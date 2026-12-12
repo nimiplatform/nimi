@@ -1,6 +1,6 @@
 schema_version: 4
 provider: volcengine_openspeech
-catalog_version: 2026-11-07-openspeech-native-v3
+catalog_version: 2026-12-12-volcengine-openspeech-curated
 generated_target: runtime/catalog/cloud/volcengine_openspeech.yaml
 runtime:
   runtime_plane: remote
@@ -40,8 +40,8 @@ defaults:
 sources:
   - source_id: openspeech_tts_v3
     url: https://docs.volcengine.com/docs/doubao-voice/http-chunked-sse-unidirectional-streaming-v3?lang=zh
-    retrieved_at: 2026-11-07
-    note: Native X-Api-Key, resource-id, audio_params, code0 chunks and explicit20000000 completion; preserve native request semantics.
+    retrieved_at: 2026-12-12
+    note: Seed TTS 2.0 resource and speaker IDs for the OpenSpeech unidirectional streaming endpoint.
   - source_id: openspeech_current_voices
     url: https://docs.volcengine.com/docs/doubao-voice/tone-list-3?lang=zh
     retrieved_at: 2026-11-07
@@ -81,17 +81,6 @@ voice_sets:
       - voice_id: en_female_dacey_uranus_bigtts
         name: Dacey
         langs_ref: en
-  - voice_set_id: seed-tts-1.0
-    langs_ref: zh_en
-    source_ids:
-      - openspeech_current_voices
-    voices:
-      - voice_id: zh_female_shuangkuaisisi_moon_bigtts
-        name: 爽快思思 / Skye
-        langs_ref: zh_en
-      - voice_id: zh_male_jingqiangkanye_moon_bigtts
-        name: 京腔侃爷 / Harmony
-        langs_ref: zh_en
 models:
   - model_id: seed-tts-2.0
     model_type: tts
@@ -103,20 +92,6 @@ models:
       supports_voice_ref_kinds:
         - preset_voice_id
       voice_set_ref: seed-tts-2.0
-      langs_ref: zh_en
-    source_ids:
-      - openspeech_tts_v3
-      - openspeech_current_voices
-  - model_id: seed-tts-1.0
-    model_type: tts
-    updated_at: 2026-11-07
-    capabilities:
-      - audio.synthesize
-    voice:
-      discovery_mode: static_catalog
-      supports_voice_ref_kinds:
-        - preset_voice_id
-      voice_set_ref: seed-tts-1.0
       langs_ref: zh_en
     source_ids:
       - openspeech_tts_v3

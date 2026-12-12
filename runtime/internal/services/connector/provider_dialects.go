@@ -416,6 +416,8 @@ func DialectQuirksForTarget(provider, wireDialect, modelID string, catalogModel 
 				},
 			}
 		}
+	case "spark_reasoning":
+		base = &nimillm.DialectQuirks{ReasoningWireMode: nimillm.ReasoningWireModeThinkingObject}
 	case "spark_maas":
 		if wireDialect == nimillm.DialectOpenAIResponses {
 			base = &nimillm.DialectQuirks{

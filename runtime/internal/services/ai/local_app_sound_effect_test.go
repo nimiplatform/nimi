@@ -30,7 +30,7 @@ func TestLocalAppSoundEffectReturnsOwnedAudio(t *testing.T) {
 		_, _ = w.Write(audio)
 	}))
 	defer server.Close()
-	const model = "eleven_text_to_sound_v2"
+	const model = "eleven_text_to_sound_v3"
 	const capability = "audio.sound_effect.generate"
 	f := newManagedCloudScenarioTestFixture(t, "elevenlabs", model, server.URL, Config{AllowLoopbackEndpoint: true})
 	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", &runtimev1.AIConfigCloudTargetOptionsQuery{CapabilityContract: capability, ConnectorRef: f.connectorID}, 100)

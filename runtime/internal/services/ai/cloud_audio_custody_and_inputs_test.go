@@ -317,7 +317,7 @@ func TestP14LabArtifactInputsTranscribeAndVoiceCreateZeroRawBytesComplete(t *tes
 		}))
 		defer server.Close()
 
-		fixture := newManagedCloudScenarioTestFixture(t, "elevenlabs", "eleven_multilingual_sts_v2", server.URL, Config{AllowLoopbackEndpoint: true})
+		fixture := newManagedCloudScenarioTestFixture(t, "elevenlabs", "eleven_v4", server.URL, Config{AllowLoopbackEndpoint: true})
 		store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)
 		fixture.service.scenarioJobs = store
 		diskArtifacts, err := runtimeartifact.NewDiskStore(t.TempDir())

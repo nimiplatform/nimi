@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spark_reasoning
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-spark-reasoning-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -28,9 +28,15 @@ models:
   - model_id: spark-x
     provider: spark_reasoning
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    profile:
+      reasoning:
+        supports_required: true
+        supports_disabled: true
+        efforts:
+          - model_default
     pricing:
       unit: token
       input: unknown
@@ -40,6 +46,6 @@ models:
       notes: Reviewed X2 native HTTP with spark-x at /x2. The same model string at /v2 identifies X1.5 and is rejected by this X2 implementation.
     source_ref:
       url: https://www.xfyun.cn/doc/spark/X1http.html
-      retrieved_at: 2026-11-07
-      note: Official native X2 HTTP schema, original sid/code/status and thinking controls; /v2 describes distinct X1.5, not a route migration.
+      retrieved_at: 2026-12-12
+      note: Spark X2 at /x2 accepts thinking.type enabled or disabled. Its separate input and output limits do not specify a total context window.
 voices: []

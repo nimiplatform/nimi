@@ -1,6 +1,6 @@
 schema_version: 4
 provider: fish_audio
-catalog_version: 2026-11-04-fish-audio-s21
+catalog_version: 2026-12-12-fish-audio-curated
 generated_target: runtime/catalog/cloud/fish_audio.yaml
 runtime:
   runtime_plane: remote
@@ -37,25 +37,17 @@ defaults:
     input: unknown
     output: unknown
     currency: USD
-    as_of: 2026-04-18
-    notes: Fish Audio now publishes stable TTS pricing at $15.00 per 1M UTF-8 bytes for both `s1` and `s2-pro`, but the catalog pricing contract only normalizes token|char|second|request units, so byte-accurate pricing remains descriptive rather than numerically encoded here.
+    as_of: 2026-12-12
+    notes: Synthesis rates depend on the model and UTF-8 byte count.
 sources:
-  - source_id: fish_audio_s21_models_doc
-    url: https://docs.fish.audio/developer-guide/models-pricing/models-overview
-    retrieved_at: 2026-11-04
-    note: S2.1-Pro production model and distinct free developer tier; free has fair-use limits and no TTFA or DPA guarantees. S1 remains deprecated until its December 31 retirement, not an alias to the newer model during this review.
-  - source_id: fish_audio_s21_tts_api
-    url: https://docs.fish.audio/api-reference/openapi.json
-    retrieved_at: 2026-11-04
-    note: Exact model header prevents silent default routing. Native v1 TTS accepts an existing voice id, four audio formats with format-specific sample rates, and speed from 0.5 to 2.0. Per-call audio requires MessagePack and is not admitted by this JSON saved-voice path.
   - source_id: fish_audio_quickstart_doc
     url: https://docs.fish.audio/developer-guide/getting-started/quickstart
     retrieved_at: 2026-04-18
     note: Fish Audio quickstart and SDK usage.
   - source_id: fish_audio_api_doc
     url: https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech
-    retrieved_at: 2026-04-18
-    note: Fish Audio TTS API reference.
+    retrieved_at: 2026-12-12
+    note: Use the model header and the reference_id returned by voice creation for single-speaker output.
   - source_id: fish_audio_create_model_doc
     url: https://docs.fish.audio/api-reference/endpoint/model/create-model
     retrieved_at: 2026-04-18
@@ -64,30 +56,22 @@ sources:
     url: https://docs.fish.audio/api-reference/endpoint/model/delete-model
     retrieved_at: 2026-04-18
     note: Fish Audio delete custom TTS model API reference.
-  - source_id: fish_audio_models_doc
-    url: https://docs.fish.audio/developer-guide/core-features/text-to-speech
-    retrieved_at: 2026-04-18
-    note: Fish Audio text-to-speech guide with current voice and request-option examples.
   - source_id: fish_audio_models_overview_doc
     url: https://docs.fish.audio/developer-guide/models-pricing/models-overview
-    retrieved_at: 2026-04-18
-    note: Fish Audio current TTS model overview and language support notes.
-  - source_id: fish_audio_choosing_model_doc
-    url: https://docs.fish.audio/developer-guide/models-pricing/choosing-a-model
-    retrieved_at: 2026-04-18
-    note: Fish Audio model recommendation page.
+    retrieved_at: 2026-12-12
+    note: S3 Pro, free developer tier and Drama 3 are finite TTS routes. Live 3 requires the separate duplex API.
   - source_id: fish_audio_pricing_doc
     url: https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits
-    retrieved_at: 2026-04-18
-    note: Fish Audio public API pricing and concurrency tiers.
-  - source_id: fish_audio_deprecations_doc
-    url: https://docs.fish.audio/developer-guide/models-pricing/deprecations
-    retrieved_at: 2026-04-18
-    note: Fish Audio active and deprecated TTS model lines.
-  - source_id: fish_audio_changelog_doc
-    url: https://docs.fish.audio/developer-guide/getting-started/changelog
-    retrieved_at: 2026-04-18
-    note: Fish Audio changelog confirming the March 2026 S2 release.
+    retrieved_at: 2026-12-12
+    note: Current S3 pricing and developer tier restrictions.
+  - source_id: fish_audio_egirl
+    url: https://fish.audio/m/ca3007f96ae7499ab87d27ea3599956a
+    retrieved_at: 2026-12-12
+    note: Public voice referenced in the Fish Audio quickstart.
+  - source_id: fish_audio_hannah
+    url: https://fish.audio/m/9a9cf47702da476aa4629e2506d4a857
+    retrieved_at: 2026-12-12
+    note: Public voice referenced in the Fish Audio quickstart.
 language_profiles:
   short_multilingual_v1:
     - en
@@ -100,42 +84,25 @@ language_profiles:
     - pt
     - it
     - ru
-  fish_audio_s1_languages_v1:
-    - en
-    - zh
-    - ja
-    - de
-    - fr
-    - es
-    - ko
-    - ar
-    - ru
-    - nl
-    - it
-    - pl
-    - pt
 voice_sets:
   - voice_set_id: default-voices-v1
     langs_ref: short_multilingual_v1
     source_ids:
-      - fish_audio_api_doc
-      - fish_audio_models_doc
+      - fish_audio_quickstart_doc
+      - fish_audio_egirl
+      - fish_audio_hannah
     voices:
-      - voice_id: bf322df2096a46f18c579d0baa36f41d
-        name: Adrian
+      - voice_id: ca3007f96ae7499ab87d27ea3599956a
+        name: E-girl
         langs:
           - en
-      - voice_id: 8ef4a238714b45718ce04243307c57a7
-        name: E-Girl Voice
-        langs:
-          - en
-      - voice_id: 7f92f8afb8ec43bf81429cc1c9199cb1
-        name: Playground Voice
+      - voice_id: 9a9cf47702da476aa4629e2506d4a857
+        name: Hannah
         langs:
           - en
 models:
-  - model_id: s2.1-pro
-    updated_at: 2026-11-04
+  - model_id: s3-pro
+    updated_at: 2026-12-12
     capabilities:
       - audio.synthesize
       - voice.create
@@ -154,14 +121,15 @@ models:
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-11-04
-      notes: Production S2.1-Pro; byte-metered pricing cannot be represented as a request price.
+      as_of: 2026-12-12
+      notes: S3 Pro is metered per million UTF-8 bytes.
     source_ids:
-      - fish_audio_s21_models_doc
-      - fish_audio_s21_tts_api
+      - fish_audio_models_overview_doc
+      - fish_audio_api_doc
       - fish_audio_create_model_doc
-  - model_id: s2.1-pro-free
-    updated_at: 2026-11-04
+      - fish_audio_pricing_doc
+  - model_id: s3-pro-free
+    updated_at: 2026-12-12
     capabilities:
       - audio.synthesize
       - voice.create
@@ -180,14 +148,15 @@ models:
       input: "0"
       output: "0"
       currency: USD
-      as_of: 2026-11-04
-      notes: Free developer tier under fair-use limits, without production TTFA or DPA guarantees; never substituted for the paid model.
+      as_of: 2026-12-12
+      notes: Development tier subject to fair-use limits. Low latency mode is unavailable.
     source_ids:
-      - fish_audio_s21_models_doc
-      - fish_audio_s21_tts_api
+      - fish_audio_models_overview_doc
+      - fish_audio_api_doc
       - fish_audio_create_model_doc
-  - model_id: s2-pro
-    updated_at: 2026-04-18
+      - fish_audio_pricing_doc
+  - model_id: drama-3
+    updated_at: 2026-12-12
     capabilities:
       - audio.synthesize
       - voice.create
@@ -206,42 +175,13 @@ models:
       input: unknown
       output: unknown
       currency: USD
-      as_of: 2026-04-18
-      notes: Fish Audio publishes `$15.00 / 1M UTF-8 bytes` for `s2-pro`, but the catalog pricing contract cannot encode byte-metered billing exactly.
+      as_of: 2026-12-12
+      notes: Expressive TTS is billed according to the current service plan.
     source_ids:
-      - fish_audio_api_doc
       - fish_audio_models_overview_doc
-      - fish_audio_choosing_model_doc
-      - fish_audio_pricing_doc
-      - fish_audio_changelog_doc
-  - model_id: s1
-    updated_at: 2026-04-18
-    capabilities:
-      - audio.synthesize
-      - voice.create
-    features:
-      - input.audio
-    voice:
-      discovery_mode: static_catalog
-      supports_voice_ref_kinds:
-        - preset_voice_id
-        - provider_voice_ref
-        - voice_asset_id
-      voice_set_ref: default-voices-v1
-      langs_ref: fish_audio_s1_languages_v1
-    pricing:
-      unit: request
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-04-18
-      notes: Fish Audio publishes `$15.00 / 1M UTF-8 bytes` for `s1`, but the catalog pricing contract cannot encode byte-metered billing exactly.
-    source_ids:
-      - fish_audio_quickstart_doc
       - fish_audio_api_doc
-      - fish_audio_models_overview_doc
+      - fish_audio_create_model_doc
       - fish_audio_pricing_doc
-      - fish_audio_deprecations_doc
 voice_workflow_models:
   - workflow_model_id: fish-audio-create-model
     workflow_type: reference_audio
@@ -262,31 +202,25 @@ voice_workflow_models:
         - audio/mp4
         - audio/m4a
     target_model_refs:
-      - s1
-      - s2-pro
-      - s2.1-pro
-      - s2.1-pro-free
+      - s3-pro
+      - s3-pro-free
+      - drama-3
     langs_ref: short_multilingual_v1
     source_ids:
       - fish_audio_create_model_doc
       - fish_audio_quickstart_doc
 model_workflow_bindings:
-  - model_id: s2.1-pro
+  - model_id: s3-pro
     workflow_model_refs:
       - fish-audio-create-model
     workflow_types:
       - reference_audio
-  - model_id: s2.1-pro-free
+  - model_id: s3-pro-free
     workflow_model_refs:
       - fish-audio-create-model
     workflow_types:
       - reference_audio
-  - model_id: s1
-    workflow_model_refs:
-      - fish-audio-create-model
-    workflow_types:
-      - reference_audio
-  - model_id: s2-pro
+  - model_id: drama-3
     workflow_model_refs:
       - fish-audio-create-model
     workflow_types:

@@ -38,44 +38,21 @@ func TestOpenSpeechProtectedFiniteSynthesisAndTranscription(t *testing.T) {
 		audio[format] = data
 	}
 	wav := mistralVoiceServiceWAV()
-	cases := []struct {
+	type testCase struct {
 		model, voice, format string
 		silent               bool
-	}{}
-	openSpeechVoices := func(model string) []string {
-		switch model {
-		case "seed-tts-2.0":
-			return []string{"zh_female_vv_uranus_bigtts", "zh_female_xiaohe_uranus_bigtts", "zh_male_m191_uranus_bigtts", "en_male_tim_uranus_bigtts", "en_female_dacey_uranus_bigtts"}
-		case "seed-tts-1.0":
-			return []string{"zh_female_shuangkuaisisi_moon_bigtts", "zh_male_jingqiangkanye_moon_bigtts"}
-		default:
-			return nil
-		}
 	}
-	for _, model := range []string{"seed-tts-1.0", "seed-tts-2.0"} {
-		for _, voice := range openSpeechVoices(model) {
-			cases = append(cases, struct {
-				model, voice, format string
-				silent               bool
-			}{model, voice, "mp3", false})
-		}
+	voices := []string{"zh_female_vv_uranus_bigtts", "zh_female_xiaohe_uranus_bigtts", "zh_male_m191_uranus_bigtts", "en_male_tim_uranus_bigtts", "en_female_dacey_uranus_bigtts"}
+	cases := []testCase{
+		{"seed-tts-2.0", voices[0], "pcm", false},
+		{"seed-tts-2.0", voices[0], "ogg_opus", false},
+		{"volc.bigasr.auc_turbo", "", "wav", false},
+		{"volc.bigasr.auc_turbo", "", "mp3", false},
+		{"volc.bigasr.auc_turbo", "", "wav", true},
 	}
-	cases = append(cases, struct {
-		model, voice, format string
-		silent               bool
-	}{"seed-tts-2.0", openSpeechVoices("seed-tts-2.0")[0], "pcm", false}, struct {
-		model, voice, format string
-		silent               bool
-	}{"seed-tts-2.0", openSpeechVoices("seed-tts-2.0")[0], "ogg_opus", false}, struct {
-		model, voice, format string
-		silent               bool
-	}{"volc.bigasr.auc_turbo", "", "wav", false}, struct {
-		model, voice, format string
-		silent               bool
-	}{"volc.bigasr.auc_turbo", "", "mp3", false}, struct {
-		model, voice, format string
-		silent               bool
-	}{"volc.bigasr.auc_turbo", "", "wav", true})
+	for _, voice := range voices {
+		cases = append(cases, testCase{"seed-tts-2.0", voice, "mp3", false})
+	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%s/%s/%v", tc.model, tc.voice, tc.format, tc.silent), func(t *testing.T) {
 			tts := tc.voice != ""

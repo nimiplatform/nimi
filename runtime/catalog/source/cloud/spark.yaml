@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spark
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-spark-curated
 generated_target: runtime/catalog/cloud/spark.yaml
 runtime:
   runtime_plane: remote
@@ -37,8 +37,8 @@ defaults:
 sources:
   - source_id: spark_http_doc
     url: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
-    retrieved_at: 2026-11-07
-    note: Official Spark HTTP chat documentation for the current `/v1/chat/completions` general-language surface.
+    retrieved_at: 2026-12-12
+    note: Spark v1 HTTP models expose no caller-selectable X2 thinking switch or reasoning effort.
   - source_id: spark_batch_doc
     url: https://www.xfyun.cn/doc/spark/BatchAPI.html
     retrieved_at: 2026-04-18
@@ -46,7 +46,7 @@ sources:
 models:
   - model_id: 4.0Ultra
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     pricing:
@@ -59,9 +59,12 @@ models:
     source_ids:
       - spark_http_doc
       - spark_batch_doc
+    profile:
+      reasoning:
+        supports_required: false
   - model_id: lite
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
     pricing:
@@ -73,3 +76,6 @@ models:
       notes: Lite is the current admitted lightweight public id on the stable `/v1` general-chat surface.
     source_ids:
       - spark_http_doc
+    profile:
+      reasoning:
+        supports_required: false

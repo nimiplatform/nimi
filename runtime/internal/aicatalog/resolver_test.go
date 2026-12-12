@@ -178,16 +178,11 @@ func TestResolveVoicesVolcengineOpenSpeechCanonicalModels(t *testing.T) {
 		t.Fatal("expected non-empty volcengine_openspeech models")
 	}
 
-	for modelID, count := range map[string]int{"seed-tts-1.0": 2, "seed-tts-2.0": 5} {
-		result, err := resolver.ResolveVoices("volcengine_openspeech", modelID)
-		if err != nil {
-			t.Fatalf("ResolveVoices(%s): %v", modelID, err)
-		}
-		if len(result.Voices) != count {
-			t.Fatalf("expected %d voices for %s, got=%d", count, modelID, len(result.Voices))
-		}
+	voices, err := resolver.ResolveVoices("volcengine_openspeech", "seed-tts-2.0")
+	if err != nil || len(voices.Voices) != 5 {
+		t.Fatalf("Seed TTS 2.0 system voices: %d, %v", len(voices.Voices), err)
 	}
-	for _, old := range []string{"volc.service_type.10029", "doubao-tts"} {
+	for _, old := range []string{"volc.service_type.10029", "doubao-tts", "seed-tts-1.0"} {
 		if _, err := resolver.ResolveVoices("volcengine_openspeech", old); err == nil {
 			t.Fatal("old synthetic target retained", old)
 		}
@@ -281,14 +276,14 @@ func TestResolveVoicesElevenLabsModel(t *testing.T) {
 	if len(result.Voices) == 0 {
 		t.Fatalf("expected non-empty elevenlabs voices")
 	}
-	foundRachel := false
+	foundElara := false
 	for _, voice := range result.Voices {
-		if voice.VoiceID == "21m00Tcm4TlvDq8ikWAM" {
-			foundRachel = true
+		if voice.VoiceID == "WQP7cQUF5aAS6Axh5yaa" {
+			foundElara = true
 		}
 	}
-	if !foundRachel {
-		t.Fatalf("expected Rachel in built-in elevenlabs voice catalog")
+	if !foundElara {
+		t.Fatalf("expected Elara in built-in elevenlabs voice catalog")
 	}
 }
 
@@ -417,7 +412,7 @@ func TestResolveVoiceWorkflowElevenLabsClone(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	resolved, err := resolver.ResolveVoiceWorkflow("elevenlabs", "eleven_multilingual_sts_v2", "reference_audio")
+	resolved, err := resolver.ResolveVoiceWorkflow("elevenlabs", "eleven_v4", "reference_audio")
 	if err != nil {
 		t.Fatalf("ResolveVoiceWorkflow: %v", err)
 	}
@@ -438,13 +433,13 @@ func TestResolveVoiceWorkflowElevenLabsClone(t *testing.T) {
 	}
 }
 
-func TestResolveVoiceWorkflowElevenLabsDesignUsesDedicatedModels(t *testing.T) {
+func TestResolveVoiceWorkflowElevenLabsDesignBindsSynthesisTarget(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	resolved, err := resolver.ResolveVoiceWorkflow("elevenlabs", "eleven_ttv_v3", "text_description")
+	resolved, err := resolver.ResolveVoiceWorkflow("elevenlabs", "eleven_v4_turbo", "text_description")
 	if err != nil {
 		t.Fatalf("ResolveVoiceWorkflow: %v", err)
 	}
@@ -467,18 +462,15 @@ func TestResolveVoiceWorkflowElevenLabsDesignUsesDedicatedModels(t *testing.T) {
 	}
 }
 
-func TestResolveVoiceWorkflowDesignOnlyModelRejectsClone(t *testing.T) {
+func TestElevenLabsVoiceProcessingIDsAreNotSynthesisTargets(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
+		t.Fatal(err)
 	}
-
-	_, err = resolver.ResolveVoiceWorkflow("elevenlabs", "eleven_ttv_v3", "reference_audio")
-	if err == nil {
-		t.Fatalf("expected design-only model to reject voice_clone")
-	}
-	if err != ErrVoiceWorkflowUnsupported {
-		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
+	for _, id := range []string{"eleven_ttv_v3", "eleven_multilingual_sts_v2"} {
+		if _, err := resolver.ResolveModelEntry("elevenlabs", id); err != ErrModelNotFound {
+			t.Fatalf("%s should not be listed as a synthesis model: %v", id, err)
+		}
 	}
 }
 
@@ -488,7 +480,7 @@ func TestResolveVoiceWorkflowFishAudioClone(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	resolved, err := resolver.ResolveVoiceWorkflow("fish_audio", "s1", "reference_audio")
+	resolved, err := resolver.ResolveVoiceWorkflow("fish_audio", "s3-pro", "reference_audio")
 	if err != nil {
 		t.Fatalf("ResolveVoiceWorkflow: %v", err)
 	}
@@ -509,7 +501,7 @@ func TestResolveVoiceWorkflowCloneOnlyModelRejectsDesign(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	_, err = resolver.ResolveVoiceWorkflow("fish_audio", "s1", "text_description")
+	_, err = resolver.ResolveVoiceWorkflow("fish_audio", "s3-pro", "text_description")
 	if err == nil {
 		t.Fatalf("expected clone-only model to reject voice_design")
 	}

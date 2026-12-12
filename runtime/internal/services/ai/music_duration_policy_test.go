@@ -355,7 +355,7 @@ func TestElevenLabsOmittedDurationFreezesAndSendsProfileDefault30s(t *testing.T)
 	profile := connector.ProjectCloudCapabilityProfile(
 		"elevenlabs",
 		aicapabilities.MusicGenerate,
-		"music_v2",
+		"music_v2_5",
 		nimillm.DialectElevenLabsMusic,
 
 		nil,
@@ -385,7 +385,7 @@ func TestElevenLabsOmittedDurationFreezesAndSendsProfileDefault30s(t *testing.T)
 	}))
 	defer srv.Close()
 
-	runOmittedDurationCloudMusicJob(t, "elevenlabs", "music_v2", srv.URL, Config{AllowLoopbackEndpoint: true}, ffmpeg, ffprobe)
+	runOmittedDurationCloudMusicJob(t, "elevenlabs", "music_v2_5", srv.URL, Config{AllowLoopbackEndpoint: true}, ffmpeg, ffprobe)
 	if got := gotLengthMS.Load(); got != 30000 {
 		t.Fatalf("elevenlabs omitted duration sent music_length_ms=%d, want 30000 (NOT 600000)", got)
 	}

@@ -1,6 +1,6 @@
 schema_version: 4
 provider: spark
-catalog_version: 2026-12-12-model-windows
+catalog_version: 2026-12-12-spark-curated
 runtime:
   runtime_plane: remote
   managed_connector_supported: true
@@ -28,9 +28,12 @@ models:
   - model_id: 4.0Ultra
     provider: spark
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    profile:
+      reasoning:
+        supports_required: false
     pricing:
       unit: token
       input: unknown
@@ -40,14 +43,17 @@ models:
       notes: Spark 4.0 Ultra is the current admitted flagship on the stable `/v1` general-chat surface.
     source_ref:
       url: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
-      retrieved_at: 2026-11-07
-      note: Official Spark HTTP chat documentation for the current `/v1/chat/completions` general-language surface.
+      retrieved_at: 2026-12-12
+      note: Spark v1 HTTP models expose no caller-selectable X2 thinking switch or reasoning effort.
   - model_id: lite
     provider: spark
     model_type: chat
-    updated_at: 2026-11-07
+    updated_at: 2026-12-12
     capabilities:
       - text.generate
+    profile:
+      reasoning:
+        supports_required: false
     pricing:
       unit: token
       input: unknown
@@ -57,6 +63,6 @@ models:
       notes: Lite is the current admitted lightweight public id on the stable `/v1` general-chat surface.
     source_ref:
       url: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
-      retrieved_at: 2026-11-07
-      note: Official Spark HTTP chat documentation for the current `/v1/chat/completions` general-language surface.
+      retrieved_at: 2026-12-12
+      note: Spark v1 HTTP models expose no caller-selectable X2 thinking switch or reasoning effort.
 voices: []

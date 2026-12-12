@@ -13,7 +13,7 @@ import (
 func TestMusicVideoCapturedAssemblyRebuildRetainsEffectiveInputs(t *testing.T) {
 	target := &runtimev1.CloudModelTarget{
 		Provider:     "elevenlabs",
-		ModelId:      "music_v2",
+		ModelId:      "music_v2_5",
 		WireDialect:  nimillm.DialectElevenLabsMusic,
 		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}

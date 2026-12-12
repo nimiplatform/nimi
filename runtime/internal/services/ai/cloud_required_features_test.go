@@ -138,7 +138,7 @@ func TestCloudRequiredFeaturesPublicConfigAndCapture(t *testing.T) {
 }
 
 func TestCloudVoiceRequiredFeaturesRejectBeforePublication(t *testing.T) {
-	fixture := newManagedCloudScenarioTestFixture(t, "fish_audio", "s2.1-pro", "https://provider.example.test", Config{})
+	fixture := newManagedCloudScenarioTestFixture(t, "fish_audio", "s3-pro", "https://provider.example.test", Config{})
 	const appID = "app.voice-required-features"
 	intent := publicCloudFeatureIntent(t, fixture, appID, "voice.create")
 	intent.RequiredFeatures = []string{"input.text"}

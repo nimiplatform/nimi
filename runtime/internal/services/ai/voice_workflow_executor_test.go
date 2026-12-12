@@ -328,7 +328,7 @@ func TestFishAudioVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 		req,
 		catalog.ResolveVoiceWorkflowResult{
 			Provider:        "fish_audio",
-			ModelID:         "fish_audio/s1",
+			ModelID:         "fish_audio/s3-pro",
 			WorkflowType:    "reference_audio",
 			WorkflowModelID: "fish-audio-create-model",
 		},
@@ -400,7 +400,7 @@ func TestElevenLabsVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 		req,
 		catalog.ResolveVoiceWorkflowResult{
 			Provider:        "elevenlabs",
-			ModelID:         "elevenlabs/eleven_multilingual_sts_v2",
+			ModelID:         "elevenlabs/eleven_v4",
 			WorkflowType:    "reference_audio",
 			WorkflowModelID: "elevenlabs-voice-clone",
 		},
@@ -457,7 +457,7 @@ func TestElevenLabsVoiceTextDescriptionWorkflowSuccess(t *testing.T) {
 		voiceTextDescriptionRequest(),
 		catalog.ResolveVoiceWorkflowResult{
 			Provider:        "elevenlabs",
-			ModelID:         "elevenlabs/eleven_ttv_v3",
+			ModelID:         "elevenlabs/eleven_v4_turbo",
 			WorkflowType:    "text_description",
 			WorkflowModelID: "elevenlabs-voice-design",
 		},

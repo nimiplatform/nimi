@@ -235,3 +235,31 @@ func TestGLM53ProtectedOwnedImageAndUnsupportedOff(t *testing.T) {
 		}
 	}
 }
+
+func TestSparkX2ThinkingSwitch(t *testing.T) {
+	for _, want := range []string{"enabled", "disabled"} {
+		t.Run(want, func(t *testing.T) {
+			fixture, decision := nativeReasoningAppFixture(t, "spark_reasoning", "spark-x", func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Thinking struct{ Type string }
+					Effort   any `json:"reasoning_effort"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Thinking.Type != want || body.Effort != nil || r.URL.Path != "/proxy/x2/chat/completions" {
+					t.Errorf("X2 request %s: %+v, %v", r.URL.Path, body, err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"spark-turn","model":"spark-x","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+			})
+			reasoning := &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}
+			if want == "enabled" {
+				reasoning.Activation = runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED
+				reasoning.Intensity = &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT}
+			}
+			spec := &runtimev1.LocalAppTextTurnSpec{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "hello"}}, Reasoning: reasoning}
+			_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: spec}})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

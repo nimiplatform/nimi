@@ -23,10 +23,10 @@ func TestMusicVideoRecoveryChargesCapturedCopyThroughTerminalReopen(t *testing.T
 				t.Fatal(err)
 			}
 			job := completedScenarioJobForIsolationTest("music-video-budget")
-			job.ScenarioType, job.Status, job.ModelResolved = runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, "music_v2"
+			job.ScenarioType, job.Status, job.ModelResolved = runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, "music_v2_5"
 			target := &runtimev1.CloudModelTarget{
 				Provider:     "elevenlabs",
-				ModelId:      "music_v2",
+				ModelId:      "music_v2_5",
 				WireDialect:  nimillm.DialectElevenLabsMusic,
 				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 			}
