@@ -117,6 +117,13 @@ func canonicalizeCapability(capability *runtimev1.AIConfigCapabilityIntent) erro
 	if err := validateDefaults(capability.GetDefaults(), "defaults"); err != nil {
 		return fmt.Errorf("capability %q: %w", contract, err)
 	}
+	if contract == aicapabilities.ImageGenerate {
+		for key := range capability.GetDefaults().GetFields() {
+			if isImageDeliveryField(key) {
+				return fmt.Errorf("image.generate defaults.%s is a transport option, use output_format for image encoding", key)
+			}
+		}
+	}
 	if _, exists := capability.GetDefaults().GetFields()["reasoning"]; exists {
 		if contract != aicapabilities.TextGenerate {
 			return fmt.Errorf("defaults.reasoning requires text.generate")
@@ -145,6 +152,10 @@ func canonicalizeCapability(capability *runtimev1.AIConfigCapabilityIntent) erro
 		return fmt.Errorf("capability %q: route must be Local, Cloud, or External", contract)
 	}
 	return nil
+}
+
+func isImageDeliveryField(key string) bool {
+	return key == "response_format" || key == "responseFormat"
 }
 
 func validateOwner(owner *runtimev1.AIConfigOwner) error {

@@ -37,7 +37,6 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
     string('quality'),
     string('style'),
     integer('seed'),
-    string('response_format'),
     string('background'),
     string('output_format'),
   ]),

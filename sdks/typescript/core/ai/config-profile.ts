@@ -171,7 +171,7 @@ export function parseNimiPortableAIProfile(
     const requiredFeatures = parseRequiredFeatures(value.requiredFeatures, contract);
     const defaults = value.defaults === undefined
       ? undefined
-      : normalizeJsonObject(value.defaults, `AIProfile ${contract} defaults`);
+      : normalizeCapabilityDefaults(contract, value.defaults, `AIProfile ${contract} defaults`);
     if (route === 'local') {
       if (value.target !== undefined || value.supportedFeatures !== undefined) {
         profileError(`AIProfile ${contract} Local intent cannot contain a Cloud recommendation`);
@@ -289,7 +289,7 @@ export function createNimiCloudAIConfigCapabilityIntent(
   return {
     capabilityContract,
     requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
-    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeJsonObject(input.defaults, 'Cloud defaults')) } : {}),
+    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeCapabilityDefaults(capabilityContract, input.defaults, 'Cloud defaults')) } : {}),
     route: {
       oneofKind: 'cloud',
       cloud: {
@@ -309,7 +309,7 @@ export function createNimiLocalAIConfigCapabilityIntent(input: {
   return {
     capabilityContract,
     requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
-    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeJsonObject(input.defaults, 'Local defaults')) } : {}),
+    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeCapabilityDefaults(capabilityContract, input.defaults, 'Local defaults')) } : {}),
     route: { oneofKind: 'local', local: {} },
   };
 }
@@ -323,7 +323,7 @@ export function createNimiExternalAIConfigCapabilityIntent(
   return {
     capabilityContract,
     requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
-    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeJsonObject(input.defaults, 'External defaults')) } : {}),
+    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeCapabilityDefaults(capabilityContract, input.defaults, 'External defaults')) } : {}),
     route: {
       oneofKind: 'external',
       external: {
@@ -484,6 +484,18 @@ function parseFeatureSet(value: unknown, label: string): readonly string[] {
   const features = value.map((feature) => requireText(feature, `${label} contains an invalid feature`)).sort();
   if (new Set(features).size !== features.length) profileError(`${label} must be unique`);
   return Object.freeze(features);
+}
+
+function normalizeCapabilityDefaults(contract: string, value: unknown, label: string): NimiJsonObject {
+  const defaults = normalizeJsonObject(value, label);
+  if (contract === 'image.generate') {
+    for (const key of ['response_format', 'responseFormat']) {
+      if (Object.hasOwn(defaults, key)) {
+        profileError(`Remove ${label}.${key}. Image delivery belongs to the gateway request. Use output_format for image encoding.`);
+      }
+    }
+  }
+  return defaults;
 }
 
 function normalizeJsonObject(value: unknown, label: string): NimiJsonObject {

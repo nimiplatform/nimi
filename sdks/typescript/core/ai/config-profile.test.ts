@@ -10,6 +10,7 @@ import {
   createNimiAppAIProfileClient,
   createNimiCloudAIConfigCapabilityIntent,
   createNimiExternalAIConfigCapabilityIntent,
+  createNimiLocalAIConfigCapabilityIntent,
   parseNimiPortableAIProfile,
   projectNimiPortableLoadoutIntent,
   runtimeAIConfigStructToJson,
@@ -76,6 +77,30 @@ test('Cloud AIConfig constructor rejects retired fields or incomplete CloudModel
     connectorRef: 'connector-work',
     target: { provider: 'openai', modelId: 'gpt-test' } as never,
   }), /targetSource/u);
+});
+
+test('image defaults keep encoding separate from gateway delivery across profiles and routes', () => {
+  const capabilityContract = 'image.generate';
+  const target = { provider: 'example', modelId: 'picture', wireDialect: 'openai.images', targetSource: 'direct' as const };
+  for (const field of ['response_format', 'responseFormat']) {
+    const defaults = { [field]: 'b64_json', output_format: 'png' };
+    const input = { capabilityContract, defaults };
+    const failure = new RegExp(field);
+    assert.throws(() => createNimiLocalAIConfigCapabilityIntent(input), failure);
+    assert.throws(() => createNimiCloudAIConfigCapabilityIntent({ ...input, connectorRef: 'picture-connector', target }), failure);
+    assert.throws(() => createNimiExternalAIConfigCapabilityIntent({ ...input, executorRef: 'host', targetRef: 'model' }), failure);
+    assert.throws(() => parseNimiPortableAIProfile({
+      profileId: 'picture', title: 'Picture', capabilities: { [capabilityContract]: { route: 'local', defaults } },
+    }), failure);
+  }
+  const image = createNimiCloudAIConfigCapabilityIntent({
+    capabilityContract, connectorRef: 'picture-connector', target, defaults: { output_format: 'png', background: 'transparent' },
+  });
+  assert.deepEqual(runtimeAIConfigStructToJson(image.defaults), { output_format: 'png', background: 'transparent' });
+  const audio = createNimiLocalAIConfigCapabilityIntent({
+    capabilityContract: 'audio.transcribe', defaults: { response_format: 'verbose_json' },
+  });
+  assert.deepEqual(runtimeAIConfigStructToJson(audio.defaults), { response_format: 'verbose_json' });
 });
 
 test('External AIConfig constructor carries only executorRef and targetRef', () => {

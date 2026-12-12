@@ -1,6 +1,7 @@
 package aiconfig
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +13,105 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestRetiredImageResponseFormatNeverBecomesAnOutputCodec(t *testing.T) {
+	for _, key := range []string{"response_format", "responseFormat"} {
+		image := localIntent(t, "image.generate", nil, map[string]any{key: "png"})
+		before := proto.Clone(image)
+		assertCanonicalizeFails(t, image, key)
+		if !proto.Equal(image, before) {
+			t.Fatal("rejected write changed the caller's defaults")
+		}
+	}
+}
+
+func TestSQLiteRetiresImageDeliveryOnNextOwnerSave(t *testing.T) {
+	ctx := context.Background()
+	backend, err := runtimepersistence.Open(nil, t.TempDir()+"/state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = backend.Close() })
+	store, err := NewSQLiteStore(backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, slot string
+		owner      *runtimev1.AIConfigOwner
+		image      *runtimev1.AIConfigCapabilityIntent
+	}{
+		{"app", "art", appOwner("app.paint"), localIntent(t, "image.generate", []string{"input.image"}, nil)},
+		{"account", "main", AccountDefaultOwner(), cloudIntent(t, "image.generate")},
+		{"partners", "main", LocalAgentSubsystemOwner(), externalIntent(t, "image.generate", "exec", "target", nil)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := tc.owner
+			key, err := canonicalStoreKey("account", owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			audio := localIntent(t, "audio.transcribe", nil, map[string]any{"response_format": "verbose_json"})
+			if tc.name == "account" {
+				tc.image.Defaults = mustStruct(t, map[string]any{"output_format": "png", "background": "transparent", "seed": 0})
+			}
+			want := &runtimev1.AIConfig{Owner: owner, Capabilities: []*runtimev1.AIConfigCapabilityIntent{audio, tc.image}}
+			old := proto.Clone(want).(*runtimev1.AIConfig)
+			oldFields := old.Capabilities[1].Defaults.AsMap()
+			oldFields["response_format"] = "b64_json"
+			old.Capabilities[1].Defaults = mustStruct(t, oldFields)
+			raw, err := proto.Marshal(old)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = backend.WriteTx(ctx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, "INSERT INTO runtime_ai_config(account_namespace,owner_kind,owner_id,slot_id,revision,config_blob) VALUES(?,?,?,?,7,?)", key.accountNamespace, key.ownerKind, key.ownerID, tc.slot, raw)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored := func() []byte {
+				t.Helper()
+				var data []byte
+				if err := backend.DB().QueryRowContext(ctx, "SELECT config_blob FROM runtime_ai_config WHERE account_namespace=? AND owner_kind=? AND owner_id=? AND slot_id=?", key.accountNamespace, key.ownerKind, key.ownerID, tc.slot).Scan(&data); err != nil {
+					t.Fatal(err)
+				}
+				return data
+			}
+			snap, err := store.ReadRecord(ctx, "account", owner, tc.slot, true)
+			if err != nil || snap.Revision() != "7" || !proto.Equal(snap.Config, want) {
+				t.Fatalf("read: %v, %v", snap, err)
+			}
+			if tc.name == "account" {
+				refs, err := store.ConnectorReferences(ctx, "account", "connector:provider-a")
+				if err != nil || len(refs.References) != 1 {
+					t.Fatalf("connector index lost a reference: %v %v", refs, err)
+				}
+			}
+			if stale, ok, err := store.OverwriteSlot(ctx, "account", tc.slot, "6", snap.Config); err != nil || ok || !proto.Equal(stale.Config, want) {
+				t.Fatalf("stale save: %v %v %v", stale, ok, err)
+			}
+			if _, ok, err := store.OverwriteSlot(ctx, "account", tc.slot, "7", old); err == nil || ok {
+				t.Fatal("accepted a retired image default")
+			}
+			if !bytes.Equal(raw, stored()) {
+				t.Fatal("read, conflict or rejected write changed persisted bytes")
+			}
+			next, ok, err := store.OverwriteSlot(ctx, "account", tc.slot, "7", snap.Config)
+			if err != nil || !ok || next.Revision() != "8" {
+				t.Fatalf("save: %v %v %v", next, ok, err)
+			}
+			var cleaned runtimev1.AIConfig
+			if err := proto.Unmarshal(stored(), &cleaned); err != nil || !proto.Equal(&cleaned, want) {
+				t.Fatalf("persisted unexpected configuration: %v, %v", &cleaned, err)
+			}
+			if again, ok, err := store.OverwriteSlot(ctx, "account", tc.slot, "8", next.Config); err != nil || !ok || again.Revision() != "8" {
+				t.Fatalf("second save was not a no-op: %v, %v", again, err)
+			}
+		})
+	}
+}
 
 func TestMemoryStoreIsolatesAccountsAppsAndClones(t *testing.T) {
 	ctx := context.Background()

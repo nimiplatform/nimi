@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"google.golang.org/protobuf/proto"
 )
@@ -47,8 +48,9 @@ type MemoryStore struct {
 }
 
 type memoryRow struct {
-	config   *runtimev1.AIConfig
-	revision uint64
+	config       *runtimev1.AIConfig
+	revision     uint64
+	needsRewrite bool
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -68,6 +70,41 @@ func NewSQLiteStore(backend *runtimepersistence.Backend) (*SQLiteStore, error) {
 
 func invalidPersistedConfig(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidPersistedConfig, fmt.Sprintf(format, args...))
+}
+
+// Older editors saved a delivery preference on image slots. It carries no
+// codec information. Reads project the clean intent without changing the
+// database. Only the next successful owner CAS may rewrite that exact row.
+func decodeStoredConfig(raw []byte) (*runtimev1.AIConfig, bool, error) {
+	var cfg runtimev1.AIConfig
+	if err := proto.Unmarshal(raw, &cfg); err != nil {
+		return nil, false, invalidPersistedConfig("decode: %v", err)
+	}
+	changed := false
+	for _, intent := range cfg.Capabilities {
+		if intent.GetCapabilityContract() != aicapabilities.ImageGenerate {
+			continue
+		}
+		fields := intent.GetDefaults().GetFields()
+		for key, value := range fields {
+			if !isImageDeliveryField(key) {
+				continue
+			}
+			if err := validateValue(value, "defaults."+key, defaultsKeyAllowed); err != nil {
+				return nil, false, invalidPersistedConfig("invalid config: %v", err)
+			}
+			delete(fields, key)
+			if len(fields) == 0 {
+				intent.Defaults = nil
+			}
+			changed = true
+		}
+	}
+	canonical, err := Canonicalize(&cfg)
+	if err != nil {
+		return nil, false, invalidPersistedConfig("invalid config: %v", err)
+	}
+	return canonical, changed, nil
 }
 
 func parseRevision(value string) (uint64, error) {

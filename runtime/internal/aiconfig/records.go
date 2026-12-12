@@ -138,7 +138,7 @@ func (rr records) overwriteSlot(key storeKey, slotID string, expected uint64, ca
 		rr[slotID] = memoryRow{config: candidate, revision: nextInitialRevision()}
 		return rr.snapshot(slotID, false), true, nil
 	}
-	if proto.Equal(row.config, candidate) {
+	if !row.needsRewrite && proto.Equal(row.config, candidate) {
 		return rr.snapshot(slotID, false), true, nil
 	}
 	row.revision++
@@ -147,6 +147,7 @@ func (rr records) overwriteSlot(key storeKey, slotID string, expected uint64, ca
 	}
 	advanceRevisionFloor(row.revision)
 	row.config = candidate
+	row.needsRewrite = false
 	rr[slotID] = row
 	return rr.snapshot(slotID, false), true, nil
 }
@@ -359,13 +360,9 @@ func readSQLRecords(ctx context.Context, db queryer, k storeKey, slotID string, 
 		if r.revision == 0 || !ValidSlotID(id) {
 			return nil, invalidPersistedConfig("invalid slot metadata")
 		}
-		c := &v1.AIConfig{}
-		if e = proto.Unmarshal(raw, c); e != nil {
-			return nil, invalidPersistedConfig("decode: %v", e)
-		}
-		r.config, e = Canonicalize(c)
+		r.config, r.needsRewrite, e = decodeStoredConfig(raw)
 		if e != nil {
-			return nil, invalidPersistedConfig("invalid config: %v", e)
+			return nil, e
 		}
 		actual, e := canonicalStoreKey(k.accountNamespace, r.config.Owner)
 		if e != nil || actual != k {

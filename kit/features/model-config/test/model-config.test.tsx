@@ -206,7 +206,7 @@ describe('public Model Config contract', () => {
       'frequencyPenalty', 'seed', 'stop', 'reasoning.activation', 'reasoning.effort',
     ]);
     expect(paths('image.generate')).toEqual([
-      'negative_prompt', 'n', 'size', 'aspect_ratio', 'quality', 'style', 'seed', 'response_format',
+      'negative_prompt', 'n', 'size', 'aspect_ratio', 'quality', 'style', 'seed',
       'background', 'output_format',
     ]);
     expect(paths('video.generate')).toEqual([
@@ -816,6 +816,32 @@ describe('public Model Config contract', () => {
     await setTemperature(container, '');
     expect(save.disabled).toBe(false);
     expect(save.textContent).toBe('Save settings');
+  });
+
+  it('removes an obsolete image delivery setting on explicit save without guessing a codec', async () => {
+    const onOverwrite = committedOverwrite();
+    const capabilityContract = 'image.generate';
+    const audio = createNimiLocalAIConfigCapabilityIntent({
+      capabilityContract: 'audio.transcribe', defaults: { response_format: 'verbose_json' },
+    });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      capabilityContracts: [capabilityContract, 'audio.transcribe'], initialCapabilityContract: capabilityContract,
+      capabilities: [audio, {
+        ...createNimiLocalAIConfigCapabilityIntent({ capabilityContract }),
+        defaults: { fields: {
+          response_format: { kind: { oneofKind: 'stringValue', stringValue: 'b64_json' } },
+          seed: { kind: { oneofKind: 'numberValue', numberValue: 0 } },
+        } },
+      }],
+    });
+    expect(node.querySelector('[data-nimi-default-parameter="response_format"]')).toBeNull();
+    expect(onOverwrite).not.toHaveBeenCalled();
+    const save = node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:image.generate"]')!;
+    await act(async () => save.click());
+    const saved = onOverwrite.mock.calls[0]![0].capabilities;
+    expect(saved.find((entry) => entry.capabilityContract === 'audio.transcribe')).toEqual(audio);
+    expect(runtimeAIConfigStructToJson(saved.find((entry) => entry.capabilityContract === capabilityContract)?.defaults))
+      .toEqual({ seed: 0 });
   });
 
   it.each(['output_format', 'outputFormat'])('preserves an image background and %s when changing another default', async (formatKey) => {

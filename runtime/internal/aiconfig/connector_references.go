@@ -72,10 +72,10 @@ func (s *SQLiteStore) ConnectorReferences(ctx context.Context, account, connecto
 			_ = result.Close()
 			return nil, err
 		}
-		row.Config = &runtimev1.AIConfig{}
-		if err := proto.Unmarshal(raw, row.Config); err != nil {
+		row.Config, _, err = decodeStoredConfig(raw)
+		if err != nil {
 			_ = result.Close()
-			return nil, invalidPersistedConfig("reference owner decode")
+			return nil, err
 		}
 		rows = append(rows, row)
 	}
@@ -123,8 +123,8 @@ func referenceSnapshot(account, connector string, rows []referenceOwnerRow) (*Co
 	}, 0, len(rows))
 	refs := make([]*runtimev1.DesktopConnectorReference, 0)
 	for _, row := range rows {
-		config, err := Canonicalize(row.Config)
-		if err != nil || row.Revision == 0 {
+		config := row.Config
+		if row.Revision == 0 {
 			return nil, invalidPersistedConfig("invalid reference owner")
 		}
 		key, err := canonicalStoreKey(account, config.GetOwner())
