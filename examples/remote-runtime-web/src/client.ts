@@ -8,7 +8,8 @@ import {
 import { connectRemoteRuntime, type RemoteRuntimeConnection } from '@nimiplatform/sdk/runtime/remote';
 import type { RuntimeClientSession, RuntimeClientIdentity } from '@nimiplatform/sdk/realm/runtime-client';
 import { createNimiClientId, extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import type { NimiAppRuntimeClient, NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
+import type { NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
+import { isLocalOnlySlotReady, isWriteSlotReady } from './slot-readiness.ts';
 
 type SiteState = {
   user: { id: string; username: string; nimiAccountId: string | null } | null;
@@ -54,7 +55,8 @@ function buildSnapshot(): NimiAppSessionSnapshot {
   let runtime: NimiAppSessionSnapshot['runtime'];
   if (connection && !connection.closed && connection.role === 'app' && runtimeSession?.active) {
     const scope = {
-      client: connection as unknown as NimiAppRuntimeClient,
+      client: connection,
+      features: connection.features,
       signal: runtimeSession.signal,
       viewKey: `${activeIdentityViewKey}:rt`,
     };
@@ -109,8 +111,8 @@ function updateWorkspaceControls(): void {
   const shell = getNimiShell();
   const writeSlot = shell?.getSlotState('write') ?? null;
   const annotateSlot = shell?.getSlotState('annotate') ?? null;
-  const writeReady = available && writeSlot?.posture === 'ready';
-  const annotateReady = available && annotateSlot?.posture === 'ready';
+  const writeReady = available && isWriteSlotReady(writeSlot);
+  const annotateReady = available && isLocalOnlySlotReady(annotateSlot);
 
   const disable = (id: string, unavailable: boolean) => {
     const button = element<HTMLButtonElement>(id);

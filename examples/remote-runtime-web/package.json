@@ -8,7 +8,7 @@
     "check": "tsc --noEmit",
     "build": "node build.mjs",
     "start": "node src/server.ts",
-    "test": "node --test src/accounts.test.ts src/server-network.test.ts"
+    "test": "node --test src/accounts.test.ts src/server-network.test.ts src/slot-readiness.test.ts"
   },
   "dependencies": {
     "@nimiplatform/app-shell": "workspace:*",
