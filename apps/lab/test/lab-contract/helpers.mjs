@@ -36,6 +36,7 @@ function buildBehaviorModules() {
     'false',
     'src/lab/local-app-conversation-journey.ts',
     'src/lab/lab-ai-config-store.ts',
+    'src/lab/lab-ai-slots.ts',
     'src/lab/lab-capabilities.ts',
     'src/lab/workbench/workbench-context.ts',
     'src/lab/lab-run-target.ts',

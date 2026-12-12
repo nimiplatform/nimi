@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -181,31 +181,48 @@ test('lab-only capability tests join the existing section-based navigation witho
   }
 });
 
-test('lab mounts the shared App AIConfig editor with self-owner CAS and optional Desktop handoff', () => {
-  const source = readFileSync(path.join(
-    root,
-    'src/lab/workbench/lab-ai-config-settings-panel.tsx',
-  ), 'utf8');
-  assert.match(source, /ModelConfigAIConfigSurface/u);
-  assert.doesNotMatch(source, /consumer: 'third-party-app'/u);
-  assert.match(source, /initialCapabilityContract=\{capabilityId\}/u);
-  assert.match(source, /sdk\.aiConfig\.listOptions\(query\)/u);
-  assert.match(source, /sdk\.aiConfig\.overwrite\(input\)/u);
-  // Every outcome re-reads this panel; a commit also reaches every other
-  // mounted consumer, even when the drawer closed before the write finished.
-  assert.match(
-    source,
-    /if \(result\.outcome === 'committed'\) onCommitted\(\);\s*else void refresh\(\);/u,
+test('lab routes every AI Model configuration surface through single-track Nimi Center on the main slot', async () => {
+  assert.equal(
+    existsSync(path.join(root, 'src/lab/workbench/lab-ai-config-settings-panel.tsx')),
+    false,
+    'retired dual-track LabAiConfigSettingsPanel must be deleted',
   );
+  for (const file of readdirSync(path.join(root, 'src'), { recursive: true })) {
+    if (!/\.(ts|tsx)$/u.test(String(file))) continue;
+    const source = readFileSync(path.join(root, 'src', String(file)), 'utf8');
+    assert.doesNotMatch(source, /LabAiConfigSettingsPanel|ModelConfigAIConfigSurface/u, `src/${file}`);
+    assert.doesNotMatch(source, /sdk\.modelConfig|open-runtime-config/u, `src/${file}`);
+  }
+  const { buildLabShellAiSlots, LAB_AI_CONFIG_RECORD_SLOT_ID } = await importBehaviorModule('lab/lab-ai-slots.js');
+  const { labModelConfigCapabilityContracts } = await importBehaviorModule('lab/lab-capabilities.js');
+  const { isLabLocalRouteOnlyCapability } = await importBehaviorModule('lab/lab-only/capability-test-descriptors.js');
+  const slots = buildLabShellAiSlots((key) => key);
+  assert.equal(LAB_AI_CONFIG_RECORD_SLOT_ID, 'main');
+  assert.deepEqual(slots.map((slot) => slot.slotId), labModelConfigCapabilityContracts);
+  for (const slot of slots) {
+    assert.equal(slot.recordSlotId, 'main');
+    assert.equal(slot.capabilityContract, slot.slotId);
+    assert.equal(slot.required, false);
+    assert.equal(Boolean(slot.localOnly), isLabLocalRouteOnlyCapability(slot.capabilityContract));
+  }
   const workbench = readFileSync(path.join(root, 'src/lab/lab-workbench.tsx'), 'utf8');
-  assert.match(workbench, /renderAIConfigPanel=\{\(\{ runtime, capabilityId, onCommitted \}\) =>[\s\S]{0,200}?onCommitted=\{onCommitted\}/u);
-  assert.match(source, /onOpenOwnerConfiguration/u);
-  assert.match(source, /kind: 'open-apps'[\s\S]*appId[\s\S]*section: 'ai-models'/u);
-  assert.match(
-    source,
-    /subscribeLabAIConfigOwnerRefresh\([\s\S]{0,240}?window,[\s\S]{0,80}?document/u,
-  );
-  assert.doesNotMatch(source, /sdk\.modelConfig|open-runtime-config/u);
+  assert.match(workbench, /onOpenAIConfig=\{\(capabilityContract\) => \{\s*openLabModelSettings\(capabilityContract\);\s*\}\}/u);
+  assert.doesNotMatch(workbench, /renderAIConfigPanel/u);
+  for (const page of [
+    'src/lab/lab-only/text-conversation-page.tsx',
+    'src/lab/lab-only/chat-session-page.tsx',
+    'src/lab/lab-only/ai-realtime-page.tsx',
+  ]) {
+    const source = readFileSync(path.join(root, page), 'utf8');
+    assert.match(source, /openLabModelSettings\(/u, page);
+    assert.doesNotMatch(source, /OverlayShell/u, page);
+  }
+  const authGate = readFileSync(path.join(root, 'src/shell/auth/auth-gate.tsx'), 'utf8');
+  assert.match(authGate, /buildLabShellAiSlots/u);
+  assert.match(authGate, /nimi:slot-change/u);
+  const webApp = readFileSync(path.join(root, 'src/web/app.tsx'), 'utf8');
+  assert.match(webApp, /buildLabShellAiSlots/u);
+  assert.match(webApp, /nimi:slot-change/u);
 });
 
 test('lab renderer exposes the canonical self-owner App AIConfig manager', () => {

@@ -856,6 +856,7 @@ export function SectionAITesting({
   verboseConsole,
   draftPersistence,
   headerActions,
+  onOpenAIConfig,
   renderAIConfigPanel,
   rootTestId,
 }: SectionAITestingProps) {
@@ -863,6 +864,12 @@ export function SectionAITesting({
   const capability = registration.descriptor;
   const [configOpen, setConfigOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const capabilityContract = capability.capabilityContract ?? capability.id;
+  const openConfigHandler = onOpenAIConfig
+    ? () => onOpenAIConfig(capabilityContract)
+    : renderAIConfigPanel
+      ? () => setConfigOpen(true)
+      : undefined;
 
   // Mounted consumers (run target, parameter fields, recovery panels) cache
   // AIConfig readiness; a drawer write happens in this window, so no focus or
@@ -893,7 +900,7 @@ export function SectionAITesting({
           onResult={onResult}
           verboseConsole={verboseConsole}
           draftPersistence={draftPersistence}
-          onOpenConfig={renderAIConfigPanel ? () => setConfigOpen(true) : undefined}
+          onOpenConfig={openConfigHandler}
           history={history}
           historySelectionRequest={historySelectionRequest}
           onSelectHistoryRun={onSelectHistoryRun}
@@ -901,7 +908,7 @@ export function SectionAITesting({
         />
       </div>
 
-      {renderAIConfigPanel ? <OverlayShell
+      {!onOpenAIConfig && renderAIConfigPanel ? <OverlayShell
         open={configOpen}
         kind="drawer"
         closeLabel={t('Common.close')}
@@ -914,7 +921,7 @@ export function SectionAITesting({
       >
         <DrawerErrorBoundary onClose={closeConfig} translate={t}>
           <Suspense fallback={<div className="p-5"><LoadingSkeleton lines={4} label={t('Common.loading')} /></div>}>
-            {renderAIConfigPanel({ runtime, capabilityId: capability.capabilityContract ?? capability.id, onCommitted: reportCommitted })}
+            {renderAIConfigPanel({ runtime, capabilityId: capabilityContract, onCommitted: reportCommitted })}
           </Suspense>
         </DrawerErrorBoundary>
       </OverlayShell> : null}

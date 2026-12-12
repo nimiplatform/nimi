@@ -97,7 +97,8 @@ export type AIStudioWorkspaceProps = {
   readonly registrations: readonly StudioCapabilityRegistration[];
   readonly runtime: StudioRuntimeInspection | null;
   readonly controller: AIStudioWorkspaceController;
-  readonly renderAIConfigPanel: (input: StudioAIConfigPanelRenderInput) => ReactNode;
+  readonly onOpenAIConfig?: (capabilityContract: string) => void;
+  readonly renderAIConfigPanel?: (input: StudioAIConfigPanelRenderInput) => ReactNode;
   readonly verboseConsole?: boolean;
   readonly draftPersistence?: boolean;
   readonly headerActions?: ReactNode;
@@ -520,6 +521,7 @@ export function AIStudioWorkspace({
   registrations,
   runtime,
   controller,
+  onOpenAIConfig,
   renderAIConfigPanel,
   verboseConsole = false,
   draftPersistence = true,
@@ -554,6 +556,7 @@ export function AIStudioWorkspace({
               verboseConsole={verboseConsole}
               draftPersistence={draftPersistence}
               headerActions={headerActions}
+              onOpenAIConfig={onOpenAIConfig}
               renderAIConfigPanel={renderAIConfigPanel}
               rootTestId={rootTestId}
             />

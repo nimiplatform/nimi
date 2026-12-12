@@ -1,10 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   ConfirmDialog,
   InlineAlert,
-  LoadingSkeleton,
-  OverlayShell,
   StatusBadge,
   TextareaField,
 } from '@nimiplatform/kit/ui';
@@ -16,9 +14,9 @@ import {
 
 import type { StudioRuntimeInspection } from '../../ai-studio-core/runtime-types.js';
 import { useStudioRunTargetSummary } from '../../ai-studio-core/section-ai-testing-run.js';
-import { notifyStudioAIConfigChanged } from '../../ai-studio-core/ai-config.js';
 import { useLabRendererHost, useLabWebView } from '../../renderer/context.js';
 import { useTranslation } from '../../shell/i18n/index.js';
+import { openLabModelSettings } from '../lab-ai-slots.js';
 import { LabAIStudioAdapter } from '../lab-ai-studio-adapter.js';
 import { labChatSessionCapability } from './capability-test-registrations.js';
 import {
@@ -43,10 +41,6 @@ import {
   type LabTextConversationNotice,
   type LabTextConversationRequest,
 } from './text-conversation.js';
-
-const LabAiConfigSettingsPanel = lazy(async () => ({
-  default: (await import('../workbench/lab-ai-config-settings-panel.js')).LabAiConfigSettingsPanel,
-}));
 
 export function LabChatSessionPage(props: { readonly runtime: StudioRuntimeInspection | null }) {
   return (
@@ -75,14 +69,12 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
   const [notices, setNotices] = useState<readonly LabTextConversationNotice[]>([]);
   const [lastRequest, setLastRequest] = useState<LabTextConversationRequest | null>(null);
   const [draft, setDraft] = useState('');
-  const [configOpen, setConfigOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [confirmStartOverOpen, setConfirmStartOverOpen] = useState(false);
   const contextStartRef = useRef(0);
   const requestRef = useRef<ReturnType<typeof labChatSessionInput> | null>(null);
   const activeRef = useRef(true);
-  const rootRef = useRef<HTMLDivElement>(null);
   // Saving starts once the saved conversation has been read (or replaced by
   // New conversation). writtenRef is the document last read or written.
   const savingAllowedRef = useRef(false);
@@ -217,7 +209,7 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
   };
 
   return (
-    <div ref={rootRef} className="lab-realtime lab-conversation" data-testid="lab-chat-session">
+    <div className="lab-realtime lab-conversation" data-testid="lab-chat-session">
       <header className="lab-realtime__head">
         <div>
           <h1>{t('CapabilityTests.chatSession.title')}</h1>
@@ -234,7 +226,7 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
               const stored = await saveLabTextConversation(client.storage, document, LAB_CHAT_SESSION_PATH);
               writtenRef.current = JSON.stringify(stored);
               setSaved(stored);
-              setConfigOpen(true);
+              openLabModelSettings('text.generate');
             } catch (error) {
               setNotices([{ type: 'save-failed', detail: labErrorText(error) }]);
             } finally { setSwitching(false); }
@@ -294,29 +286,6 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
         <p className="lab-realtime__meta">{t('CapabilityTests.textConversation.continuityNote')}</p>
       </details>
 
-      <OverlayShell
-        open={configOpen}
-        kind="drawer"
-        closeLabel={t('Common.close')}
-        size="md"
-        title={t('StudioModelConfig.drawerTitle')}
-        panelClassName="flex flex-col"
-        contentClassName="min-h-0 flex-1 overflow-y-auto p-0"
-        onClose={() => {
-          setConfigOpen(false);
-          if (rootRef.current) notifyStudioAIConfigChanged(rootRef.current);
-        }}
-      >
-        <Suspense fallback={<div className="p-5"><LoadingSkeleton lines={4} label={t('Common.loading')} /></div>}>
-          {configOpen ? (
-            <LabAiConfigSettingsPanel
-              runtime={runtime}
-              capabilityId="text.generate"
-              onCommitted={() => notifyStudioAIConfigChanged(rootRef.current ?? window)}
-            />
-          ) : null}
-        </Suspense>
-      </OverlayShell>
       <ConfirmDialog
         open={confirmStartOverOpen}
         title={t('CapabilityTests.textConversation.confirmStartOverTitle')}

@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { NimiAppSession, NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
 import { createDesktopNimiAppSession, registerNimiShellElements } from '@nimiplatform/app-shell/runtime';
 import { notifyStudioAIConfigChanged } from '../../ai-studio-core/ai-config.js';
+import { buildLabShellAiSlots } from '../../lab/lab-ai-slots.js';
+import { useTranslation } from '../i18n/index.js';
 import { appId, appTitle, clearRuntimePlatformProjection } from './runtime-platform.js';
 import { subscribeLabLocalAppSessionLoss } from './session-loss.js';
 import { useLabNavigationOwner } from '../routes/app-navigation.js';
@@ -51,6 +53,10 @@ function AuthGateInner({
 }) {
   const { setReady } = useLabNavigationOwner();
   const { scheme } = useLabTheme();
+  const { t } = useTranslation();
+  const aiSlots = useMemo(() => buildLabShellAiSlots(t), [t]);
+  const aiSlotsRef = useRef(aiSlots);
+  aiSlotsRef.current = aiSlots;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<NimiShellElement | null>(null);
   const wasConnectedRef = useRef(false);
@@ -78,6 +84,7 @@ function AuthGateInner({
         appId,
         displayName: appTitle,
         surfaceTone: scheme,
+        aiSlots: aiSlotsRef.current,
       };
       const script = doc.createElement('script');
       script.id = 'nimi-shell-bootstrap';
@@ -90,16 +97,26 @@ function AuthGateInner({
     const shell = doc.createElement('nimi-shell') as NimiShellElement;
     shell.setAttribute('app-id', appId);
     shell.setAttribute('surface-tone', scheme);
+    shell.setDeclaredSlots(aiSlotsRef.current);
+    const onSlotChange = () => {
+      refreshAIConfigViews();
+    };
+    shell.addEventListener('nimi:slot-change', onSlotChange);
     shell.attachSession(activeSession, { autoStart: false });
     container.prepend(shell);
     shellRef.current = shell;
 
     return () => {
+      shell.removeEventListener('nimi:slot-change', onSlotChange);
       shellRef.current = null;
       shell.remove();
       createdBootstrapScript?.remove();
     };
   }, [activeSession]);
+
+  useEffect(() => {
+    shellRef.current?.setDeclaredSlots(aiSlots);
+  }, [aiSlots]);
 
   useEffect(() => {
     shellRef.current?.setAttribute('surface-tone', scheme);

@@ -1,9 +1,7 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   InlineAlert,
-  LoadingSkeleton,
-  OverlayShell,
   SelectField,
   StatusBadge,
   TextareaField,
@@ -16,13 +14,13 @@ import type { AIStudioWorkspaceController } from '../../ai-studio-core/workspace
 import type { StudioCapabilityRunResult, StudioRuntimeInspection } from '../../ai-studio-core/runtime-types.js';
 import { createRunConfigSnapshot, studioConfiguredTargetLabel, useStudioRunTargetSummary } from '../../ai-studio-core/section-ai-testing-run.js';
 import { studioNonSuccessDiagnostics } from '../../ai-studio-core/runtime.js';
-import { notifyStudioAIConfigChanged } from '../../ai-studio-core/ai-config.js';
 import { SessionSummaryView } from '../../ai-studio-core/section-ai-testing-session-result.js';
 import { KnownJobNotice } from '../../ai-studio-core/section-ai-testing-output.js';
 import { formatStudioRunHistoryTimestamp, restoreStudioCapabilityRunResult, type StudioRunHistoryRecord } from '../../ai-studio-core/history.js';
 import { useLabRendererHost } from '../../renderer/context.js';
 import { requireLabNativeClient } from '../../shell/local-app-runtime-platform.js';
 import { useTranslation } from '../../shell/i18n/index.js';
+import { openLabModelSettings } from '../lab-ai-slots.js';
 import { LabAIStudioAdapter } from '../lab-ai-studio-adapter.js';
 import { capabilityNonSuccess } from '../lab-non-success.js';
 import { labAiRealtimeCapability } from './capability-test-registrations.js';
@@ -40,10 +38,6 @@ import { LAB_AI_REALTIME_MAX_RECORDING_BYTES, readLabRealtimeRecording, sendLabR
 function hasReasonCode(message: string, code: string) {
   return message.toLowerCase().replaceAll('_', '-').includes(code.toLowerCase().replaceAll('_', '-'));
 }
-
-const LabAiConfigSettingsPanel = lazy(async () => ({
-  default: (await import('../workbench/lab-ai-config-settings-panel.js')).LabAiConfigSettingsPanel,
-}));
 
 type Capture = { readonly inputTrackId: string; readonly utteranceId: string; readonly stop: () => Promise<void> };
 
@@ -85,7 +79,6 @@ function LabAiRealtimeSurface({
   const [recordingSubmitted, setRecordingSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [configOpen, setConfigOpen] = useState(false);
   const [recorded, setRecorded] = useState<StudioCapabilityRunResult | null>(null);
   const [reviewed, setReviewed] = useState<StudioRunHistoryRecord | null>(null);
   // Recorded Sessions are reviewed read-only; a closed Session is never reopened.
@@ -100,7 +93,6 @@ function LabAiRealtimeSurface({
   const sessionRef = useRef<LabRealtimeController | null>(null);
   const captureRef = useRef<Capture | null>(null);
   const recordedRef = useRef(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   const latest = useRef({ runTarget, workspace, t, interactionMode, turnDetection, audioOutputEnabled, inputSampleRate });
   latest.current = { runTarget, workspace, t, interactionMode, turnDetection, audioOutputEnabled, inputSampleRate };
 
@@ -282,7 +274,7 @@ function LabAiRealtimeSurface({
   const interruptibleTracks = state.tracks.filter((track) => track.lifecycle === 'active' || track.playbackPending);
 
   return (
-    <div ref={rootRef} className="lab-realtime" data-testid="lab-ai-realtime">
+    <div className="lab-realtime" data-testid="lab-ai-realtime">
       <header className="lab-realtime__head">
         <div>
           <h1>{t('CapabilityTests.aiRealtime.title')}</h1>
@@ -290,7 +282,7 @@ function LabAiRealtimeSurface({
         </div>
         <div className="lab-realtime__head-actions">
           <StatusBadge tone={runTarget.canDispatch ? 'info' : 'warning'} shape="dot">{studioConfiguredTargetLabel(runTarget, t)}</StatusBadge>
-          <Button type="button" size="sm" tone="secondary" onClick={() => setConfigOpen(true)}>{t('CapabilityTests.aiRealtime.configure')}</Button>
+          <Button type="button" size="sm" tone="secondary" onClick={() => openLabModelSettings('realtime.interact')}>{t('CapabilityTests.aiRealtime.configure')}</Button>
         </div>
       </header>
       {runTarget.source === 'local' ? <InlineAlert tone="info">{t('CapabilityTests.aiRealtime.localRouteNote')}</InlineAlert> : null}
@@ -486,30 +478,6 @@ function LabAiRealtimeSurface({
           ) : null}
         </section>
       ) : null}
-
-      <OverlayShell
-        open={configOpen}
-        kind="drawer"
-        closeLabel={t('Common.close')}
-        size="md"
-        title={t('StudioModelConfig.drawerTitle')}
-        panelClassName="flex flex-col"
-        contentClassName="min-h-0 flex-1 overflow-y-auto p-0"
-        onClose={() => {
-          setConfigOpen(false);
-          if (rootRef.current) notifyStudioAIConfigChanged(rootRef.current);
-        }}
-      >
-        <Suspense fallback={<div className="p-5"><LoadingSkeleton lines={4} label={t('Common.loading')} /></div>}>
-          {configOpen ? (
-            <LabAiConfigSettingsPanel
-              runtime={runtime}
-              capabilityId="realtime.interact"
-              onCommitted={() => notifyStudioAIConfigChanged(rootRef.current ?? window)}
-            />
-          ) : null}
-        </Suspense>
-      </OverlayShell>
     </div>
   );
 }

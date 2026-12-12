@@ -46,6 +46,7 @@ export type SectionAITestingProps = {
   readonly verboseConsole: boolean;
   readonly draftPersistence: boolean;
   readonly headerActions?: ReactNode;
+  readonly onOpenAIConfig?: (capabilityContract: string) => void;
   readonly renderAIConfigPanel?: (input: StudioAIConfigPanelRenderInput) => ReactNode;
   readonly rootTestId?: string;
 };

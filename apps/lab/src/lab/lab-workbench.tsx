@@ -15,6 +15,7 @@ import { WorkbenchCore, type WorkbenchNavigationGroup, type WorkbenchNavigationI
 import { AppAccessPanel } from './app-access/app-access-panel.js';
 import { getLabCapability, labCapabilities, type LabCapabilityId } from './lab-capabilities.js';
 import type { LabAIConfigSummary } from './lab-ai-config.js';
+import { openLabModelSettings } from './lab-ai-slots.js';
 import {
   LabAIStudioWorkspace,
   useLabAIStudioHistoryRepository,
@@ -39,9 +40,6 @@ const LabActivityPanel = lazy(async () => ({
 }));
 const KitComponentGallery = lazy(async () => ({
   default: (await import('./kit-component-gallery.js')).KitComponentGallery,
-}));
-const LabAiConfigSettingsPanel = lazy(async () => ({
-  default: (await import('./workbench/lab-ai-config-settings-panel.js')).LabAiConfigSettingsPanel,
 }));
 const AgentCenterCapability = lazy(async () => ({
   default: (await import('../product-modules/agent-center/index.js')).AgentCenterCapability,
@@ -349,9 +347,9 @@ export function LabWorkbench(_props: LabWorkbenchProps) {
           verboseConsole={preferences.verboseConsole}
           draftPersistence={preferences.draftPersistence}
           rootTestId={labTestIds.sectionAI}
-          renderAIConfigPanel={({ runtime, capabilityId, onCommitted }) => (
-            <LabAiConfigSettingsPanel runtime={runtime} capabilityId={capabilityId} onCommitted={onCommitted} />
-          )}
+          onOpenAIConfig={(capabilityContract) => {
+            openLabModelSettings(capabilityContract);
+          }}
           headerActions={(
             <>
               {!('role' in rendererHost.sdk.localAppClient) && activeCapabilityId === 'video.face_swap' ? (
