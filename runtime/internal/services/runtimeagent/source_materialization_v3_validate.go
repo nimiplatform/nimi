@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"sort"
 	"strings"
+	"time"
 )
+
+// Realm stamps issuedAt on its own clock. Allow a small lead only on
+// issuance; packet and challenge expiry remain strict on the Runtime clock.
+const sourceMaterializationMaxIssuerClockSkewV3 = 60 * time.Second
 
 type sourceMaterializationSemanticEntryV3 struct {
 	ComponentID   string
@@ -84,7 +89,7 @@ func validateSourceMaterializationPacketV3(packet *sourceMaterializationPacketV3
 	}
 
 	now := expected.Now.UTC()
-	if issuedAt.After(now) {
+	if issuedAt.After(now.Add(sourceMaterializationMaxIssuerClockSkewV3)) {
 		return sourceMaterializationV3Error(sourceMaterializationFailurePacketContractV3, "packet is not yet valid")
 	}
 	if !expiresAt.After(now) {

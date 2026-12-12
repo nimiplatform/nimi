@@ -79,6 +79,40 @@ func TestVerifySourceMaterializationPacketV3ReferenceVectors(t *testing.T) {
 	}
 }
 
+func TestVerifySourceMaterializationPacketV3IssuerClockSkew(t *testing.T) {
+	vector := loadSourceMaterializationReferenceVectorV3(t, "world-character")
+	expected := sourceMaterializationExpectationFromVectorV3(t, vector)
+	issuedAt := expected.Challenge.IssuedAt
+	// The signed vector is issued at 00:00 and expires at 00:05. Start the
+	// local challenge early enough to cover every verification time below.
+	expected.Challenge.IssuedAt = issuedAt.Add(-2 * time.Minute)
+	expected.Challenge.ExpiresAt = expected.Challenge.IssuedAt.Add(realmSourceMaterializationChallengeTTL)
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want sourceMaterializationFailureCodeV3
+	}{
+		{"runtime ten seconds behind", issuedAt.Add(-10 * time.Second), ""},
+		{"at skew limit", issuedAt.Add(-time.Minute), ""},
+		{"beyond skew limit", issuedAt.Add(-time.Minute - time.Millisecond), sourceMaterializationFailurePacketContractV3},
+		{"at packet expiry", issuedAt.Add(5 * time.Minute), sourceMaterializationFailurePacketExpiredV3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expected.Now = tc.now
+			verified, err := verifySourceMaterializationPacketV3(bytes.NewReader(vector.Packet), bytes.NewReader(vector.CurrentJWKS), expected)
+			if tc.want != "" {
+				if err == nil || sourceMaterializationV3FailureCode(err) != tc.want {
+					t.Fatalf("want %s, got %v", tc.want, err)
+				}
+				return
+			}
+			if err != nil || !verified.VerifiedAt.Equal(tc.now) {
+				t.Fatalf("verified at %v, want %v: %v", verified.VerifiedAt, tc.now, err)
+			}
+		})
+	}
+}
+
 func TestVerifySourceMaterializationPacketV3NegativeManifest(t *testing.T) {
 	vector := loadSourceMaterializationReferenceVectorV3(t, "world-character")
 	manifestBytes, err := os.ReadFile(sourceMaterializationReferenceVectorPathV3("negative-mutations"))
