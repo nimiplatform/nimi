@@ -2,7 +2,9 @@
 
 # Changelog
 
-## Unreleased
+## 0.26.0-rc.1
+
+Use Kit and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) at `0.26.0-rc.1` with SDK `0.26.0-rc.1`, App Shell `0.26.0-rc.1`, and the updated Runtime. New projects created with App Tools `0.17.0-rc.1` select this combination. Native hosts consuming the Rust carrier crate directly need `nimi-shell-protected-local` `0.14.0`.
 
 - **Embedded Agent Center**: Minor additions for embedded hosts. `mountEmbeddedAgentCenter` can update its language in place via `setLanguage()` without replacing the Manager Session, supports `referenceVoiceSlotId` so reference voice checks and job submission use the same App slot, and accepts `hideSinglePartnerHeader` / `onSolePartnerChange`. Kit UI provides a scoped overlay container (`NimiOverlayContainer`), and Agent Center exposes a single embedded mount with guarded navigation and disposal. Nimi Center uses the existing App client and Manager Session; ordinary Apps open it through App Shell while Zhiyu continues to present it on the Conversation stage.
 - **Protected local-app streams & r122 uncertain outcomes**: Separate `ai-stream-broken` and `ai-provider-endpoint-forbidden` from protected session lifetime, add `upstream-failed` to the standard `textTurnStream` negative states, and preserve Runtime's `confirm_outcome_and_charges_before_new_request` action hint for `ai-stream-broken`, `ai-provider-timeout`, and `ai-provider-unavailable` instead of falling back to `retry_later`.

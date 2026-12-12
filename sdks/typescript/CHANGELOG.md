@@ -2,7 +2,9 @@
 
 # SDK migration notes
 
-## Unreleased
+## 0.26.0-rc.1
+
+Update SDK, App Shell, Kit, and exact-pinned Kit native carrier packages (`win32-x64` / `darwin-arm64`) to `0.26.0-rc.1`, App Tools to `0.17.0-rc.1`, and the Vercel AI adapter to `0.10.0-rc.1` if used. Native hosts using the protected carrier crate directly need `nimi-shell-protected-local` `0.14.0` alongside the updated Runtime.
 
 - Import `CloudModelTargetSource` and `TextReplayExecutionMode` in `core/ai/capability-profile` from `runtime/wire-types` so bundled App consumers share enum initialization without pulling configuration protobuf codecs.
 
