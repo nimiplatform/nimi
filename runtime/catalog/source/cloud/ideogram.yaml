@@ -37,7 +37,7 @@ sources:
   - source_id: ideogram45_generate
     url: https://developer.ideogram.ai/api-reference/images/generate/ideogram-4-5
     retrieved_at: 2026-12-12
-    note: Synchronous v2 generation by model slug. Multipart edits use the first of up to five images with an optional mask.
+    note: Synchronous v2 generation supports automatic, transparent and opaque backgrounds. A mask fixes the output size to the first image and allows up to three additional references.
 models:
   - model_id: ideogram-4-5
     model_type: image
@@ -47,5 +47,7 @@ models:
     features:
       - input.image
       - input.mask
+    profile:
+      image_backgrounds: ["auto", "transparent", "opaque"]
     source_ids:
       - ideogram45_generate

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -1016,6 +1017,8 @@ func (d *IdeogramImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 		SupportedFields: map[string]bool{
 			"prompt": true, "n": true, "size": true, "quality": true, "background": true, "seed": true,
 		},
+		MaxOutputs:             8,
+		SupportedBackgrounds:   []string{"auto", "transparent", "opaque"},
 		SupportedOutputFormats: []string{"png", "jpeg", "webp"},
 	}
 }
@@ -1044,10 +1047,16 @@ func (d *IdeogramImagesDialect) GenerateImage(
 	if prompt == "" {
 		return nil, dialectInputError(d.ID(), "prompt", "image prompt is required", nil)
 	}
-	if req.N < 0 || req.N > 8 {
+	surface := d.Surface(target.Quirks)
+	if req.N < 0 || int(req.N) > surface.MaxOutputs {
 		return nil, dialectInputError(d.ID(), "n", "Ideogram accepts one to eight images", nil)
 	}
-	surface := d.Surface(target.Quirks)
+	if req.Seed != nil && (*req.Seed < 0 || *req.Seed > math.MaxInt32) {
+		return nil, dialectInputError(d.ID(), "seed", "Ideogram seed must be between 0 and 2147483647", nil)
+	}
+	if err := ValidateImageBackground(req.Background, req.OutputFormat); err != nil {
+		return nil, err
+	}
 	if err := validateResolvedMediaAgainstSurface(d.ID(), surface, media); err != nil {
 		return nil, err
 	}
@@ -1081,16 +1090,34 @@ func (d *IdeogramImagesDialect) GenerateImage(
 	sources := orderedMediaByRole(media, mediacustody.RoleSource)
 	refs := orderedMediaByRole(media, mediacustody.RoleReference)
 	masks := orderedMediaByRole(media, mediacustody.RoleMask)
-	if len(sources)+len(refs) > 5 {
+	imageCount := len(sources) + len(refs)
+	if imageCount > 5 {
 		return nil, visualSurfaceError(d.ID(), "images", "Ideogram accepts at most five input images")
 	}
-	if len(masks) != 0 && len(sources) == 0 {
-		return nil, dialectInputError(d.ID(), "mask", "a mask requires a source image", nil)
+	size, quality := strings.TrimSpace(req.Size), strings.TrimSpace(req.Quality)
+	if imageCount == 0 && size == "source" {
+		return nil, visualSurfaceError(d.ID(), "size", "Ideogram source size requires an input image")
+	}
+	if imageCount == 0 && quality == "very_low" {
+		return nil, visualSurfaceError(d.ID(), "quality", "Ideogram very_low quality requires an input image")
+	}
+	if len(masks) != 0 {
+		if len(sources) == 0 {
+			return nil, dialectInputError(d.ID(), "mask", "a mask requires a source image", nil)
+		}
+		if size != "" {
+			return nil, visualSurfaceError(d.ID(), "size", "Ideogram masked edits use the source image size")
+		}
+		if len(refs) > 3 {
+			return nil, visualSurfaceError(d.ID(), "images", "Ideogram masked edits accept up to three additional references")
+		}
+		if masks[0].Width != sources[0].Width || masks[0].Height != sources[0].Height {
+			return nil, dialectInputError(d.ID(), "mask", "mask dimensions must match the source image", nil)
+		}
 	}
 	var buf bytes.Buffer
 	writer := multipart.NewWriter(&buf)
-	fields := map[string]string{"prompt": prompt, "size": strings.TrimSpace(req.Size),
-		"quality": strings.TrimSpace(req.Quality), "background": strings.TrimSpace(req.Background)}
+	fields := map[string]string{"prompt": prompt, "size": size, "quality": quality, "background": req.Background}
 	if req.Seed != nil {
 		fields["seed"] = strconv.FormatInt(*req.Seed, 10)
 	}

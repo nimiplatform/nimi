@@ -33,7 +33,7 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 	putImageArtifactRecordForTest(t, f.service, "foreign-mask", foreign, "image/png", b.Bytes())
 	request := func(mask string) *runtimev1.SubmitLocalAppScenarioJobRequest {
 		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-			Prompt: "change white area",
+			Prompt: "change the black area", Background: "transparent",
 			Inputs: []*runtimev1.MediaInputItem{
 				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "source"),
 				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, mask),
@@ -79,6 +79,9 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 	effective, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(retained)
 	if err != nil {
 		t.Fatal("restoration reread inventory", err)
+	}
+	if got := buildCloudImageRequest(effective.request.GetSpec().GetImageGenerate()).Background; got != "transparent" {
+		t.Fatalf("restored background = %q", got)
 	}
 	effective.release()
 	for i := range retained.Inputs {

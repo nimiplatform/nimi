@@ -15,6 +15,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
@@ -327,7 +328,13 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		if err := applyCloudImageDefaults(imageSpec, intent.Defaults); err != nil {
 			return nil, err
 		}
-		if provider == "openai" && strings.EqualFold(strings.TrimSpace(imageSpec.GetOutputFormat()), "svg") {
+		format := strings.ToLower(strings.TrimSpace(imageSpec.GetOutputFormat()))
+		if provider == "openai" && imageSpec.GetBackground() == "transparent" && (format == "gif" || format == "svg") {
+			return nil, aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+				Layer: aidiagnostic.DialectSurface, Dialect: wireDialect, Field: "background",
+			}, "OpenAI transparent backgrounds require PNG or WebP output")
+		}
+		if provider == "openai" && format == "svg" {
 			if !connector.ValidSVGAuthor(connectorRecord.SVGAuthor) {
 				return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{
 					Message:    "SVG output requires an explicitly configured author model",

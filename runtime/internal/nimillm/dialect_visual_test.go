@@ -219,7 +219,7 @@ func TestCloudVisualImageProvidersSyncAll6(t *testing.T) {
 				t.Error("model belongs in the request path")
 			}
 			if r.FormValue("prompt") == "poster" {
-				if r.FormValue("size") != "1024x1024" || r.FormValue("quality") != "high" || r.FormValue("background") != "opaque" || len(r.MultipartForm.File["images"]) != 2 || len(r.MultipartForm.File["mask"]) != 1 {
+				if r.FormValue("size") != "" || r.FormValue("quality") != "high" || r.FormValue("background") != "opaque" || len(r.MultipartForm.File["images"]) != 2 || len(r.MultipartForm.File["mask"]) != 1 {
 					t.Errorf("unexpected Ideogram edit fields: %+v", r.MultipartForm)
 				}
 			}
@@ -299,7 +299,8 @@ func TestCloudVisualImageProvidersSyncAll6(t *testing.T) {
 		"ref":    {id: "ref", mime: "image/png", data: outPNG},
 		"mask":   {id: "mask", mime: "image/png", data: refPNG},
 	}, []mediacustody.CaptureInput{{Role: mediacustody.RoleReference, ArtifactID: "ref"}, {Role: mediacustody.RoleSource, ArtifactID: "source"}, {Role: mediacustody.RoleMask, ArtifactID: "mask"}})
-	res, err = ideoImg.GenerateImage(ctx, DialectTarget{Provider: "ideogram", ModelID: "ideogram-day0-v9", Endpoint: apiSrv.URL, APIKey: "ideo-secret"}, &ImageRequest{Prompt: "poster", Size: "1024x1024", Quality: "high", Background: "opaque"}, ideoMedia)
+	ideoTarget := DialectTarget{Provider: "ideogram", ModelID: "ideogram-day0-v9", Endpoint: apiSrv.URL, APIKey: "ideo-secret"}
+	res, err = ideoImg.GenerateImage(ctx, ideoTarget, &ImageRequest{Prompt: "poster", Quality: "high", Background: "opaque"}, ideoMedia)
 	if err != nil || len(res.Artifacts) != 1 || gotIdeogram != "ideo-secret" {
 		t.Fatalf("ideogram.images failed: hdr=%q res=%+v err=%v", gotIdeogram, res, err)
 	}
@@ -333,6 +334,52 @@ func TestCloudVisualImageProvidersSyncAll6(t *testing.T) {
 
 	if len(seenModels) < 6 {
 		t.Fatalf("expected all 6 sync image dialects to hit upstream with Day-0 models, got %v", seenModels)
+	}
+}
+
+func TestIdeogramEditConstraintsBeforeDispatch(t *testing.T) {
+	dialect := NewIdeogramImagesDialect()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("invalid Ideogram request reached the provider")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	target := DialectTarget{Provider: "ideogram", ModelID: "ideogram-4-5", Endpoint: server.URL, APIKey: "test-key"}
+	source := makeCloudTestPNG(t, 4, 4, color.NRGBA{A: 255})
+	masked := func(width, references int) *mediacustody.CapturedSet {
+		artifacts := map[string]cloudTestArtifact{
+			"source": {id: "source", mime: "image/png", data: source},
+			"mask":   {id: "mask", mime: "image/png", data: makeCloudTestPNG(t, width, 4, color.NRGBA{A: 255})},
+		}
+		inputs := []mediacustody.CaptureInput{{Role: mediacustody.RoleSource, ArtifactID: "source"}, {Role: mediacustody.RoleMask, ArtifactID: "mask"}}
+		for i := range references {
+			id := fmt.Sprintf("ref-%d", i)
+			artifacts[id] = cloudTestArtifact{id: id, mime: "image/png", data: source}
+			inputs = append(inputs, mediacustody.CaptureInput{Role: mediacustody.RoleReference, ArtifactID: id})
+		}
+		return captureCloudTestMedia(t, dialect, nil, artifacts, inputs)
+	}
+	seed := int64(1 << 31)
+	for _, tc := range []struct {
+		name  string
+		req   ImageRequest
+		media mediacustody.ResolvedMedia
+	}{
+		{"masked size", ImageRequest{Size: "1024x1024"}, masked(4, 0)},
+		{"mismatched mask", ImageRequest{}, masked(5, 0)},
+		{"four extra references with mask", ImageRequest{}, masked(4, 4)},
+		{"source size without image", ImageRequest{Size: "source"}, nil},
+		{"edit quality without image", ImageRequest{Quality: "very_low"}, nil},
+		{"seed out of range", ImageRequest{Seed: &seed}, nil},
+		{"transparent JPEG", ImageRequest{Background: "transparent", OutputFormat: "jpeg"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.req.Prompt = "poster"
+			_, err := dialect.GenerateImage(cloudLoopbackCtx(), target, &tc.req, tc.media)
+			if diag, ok := aidiagnostic.FromError(err); !ok || (diag.ReasonCode != runtimev1.ReasonCode_AI_INPUT_INVALID && diag.ReasonCode != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED) {
+				t.Fatalf("expected a pre-dispatch input or option error, got %v", err)
+			}
+		})
 	}
 }
 

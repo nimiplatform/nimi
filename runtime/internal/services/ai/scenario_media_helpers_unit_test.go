@@ -658,3 +658,24 @@ func TestImageBackgroundDefaultsReachWireRequest(t *testing.T) {
 		t.Fatalf("default transparency with JPEG: %v", reason)
 	}
 }
+
+func TestOpenAITransparentOutputRejectedBeforeJob(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("incompatible image output reached the provider")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	ctx := bindImageTargetForTest(t, f, cloudModelTargetForDescriptor(f.descriptor, "image.generate"))
+	for _, format := range []string{"svg", "gif"} {
+		resp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+			Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "portrait", Background: "transparent", OutputFormat: format,
+			}},
+		})
+		reason, _ := grpcerr.ExtractReasonCode(err)
+		if resp.GetJob() != nil || status.Code(err) != codes.InvalidArgument || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+			t.Errorf("%s with transparency should fail before job creation or SVG author lookup, got job=%v, error=%v", format, resp.GetJob() != nil, err)
+		}
+	}
+}
