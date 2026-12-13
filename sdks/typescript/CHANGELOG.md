@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.26.0
+
+Promote the v2 coordinated component generation from `0.26.0-rc.1` to npm `latest`: `@nimiplatform/sdk` `0.26.0`, `@nimiplatform/app-shell` `0.26.0`, `@nimiplatform/kit` and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) `0.26.0`, `@nimiplatform/app-tools` `0.17.0`, and `@nimiplatform/sdk-adapter-vercel-ai` `0.10.0`. Native hosts using the protected carrier crate directly continue to pair with `nimi-shell-protected-local` `0.14.0` and the updated Runtime.
+
 ## 0.26.0-rc.1
 
 Update SDK, App Shell, Kit, and exact-pinned Kit native carrier packages (`win32-x64` / `darwin-arm64`) to `0.26.0-rc.1`, App Tools to `0.17.0-rc.1`, and the Vercel AI adapter to `0.10.0-rc.1` if used. Native hosts using the protected carrier crate directly need `nimi-shell-protected-local` `0.14.0` alongside the updated Runtime.

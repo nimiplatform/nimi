@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.26.0
+
+Promote Kit and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) from `0.26.0-rc.1` to `0.26.0` on npm `latest`, paired with SDK `0.26.0`, App Shell `0.26.0`, App Tools `0.17.0`, and `nimi-shell-protected-local` `0.14.0`.
+
 ## 0.26.0-rc.1
 
 Use Kit and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) at `0.26.0-rc.1` with SDK `0.26.0-rc.1`, App Shell `0.26.0-rc.1`, and the updated Runtime. New projects created with App Tools `0.17.0-rc.1` select this combination. Native hosts consuming the Rust carrier crate directly need `nimi-shell-protected-local` `0.14.0`.
