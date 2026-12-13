@@ -35,7 +35,7 @@ async function readBundledApps(file, target, temp) {
       : execFileSync(sevenZip, ['e', '-so', file, entry], { encoding: 'utf8' });
     const manifest = parse(yaml);
     if (typeof manifest?.app_id !== 'string' || !manifest.app_id) throw new Error(`Missing App ID in ${entry}`);
-    if (manifest.disposition !== 'first_party_host_with_formal_app_self') apps.push(manifest.app_id);
+    if (manifest.app_id !== 'nimi.desktop') apps.push(manifest.app_id);
   }
   return apps.sort();
 }
