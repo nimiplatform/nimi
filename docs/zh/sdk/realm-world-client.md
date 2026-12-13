@@ -1,23 +1,115 @@
-# App 中的 Realm 访问
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.world-creator-app-operations","rule.nimi.sdks.realm-consumer.runtime-client-context"],"sources":["sdks/typescript/core/app/local-app-runtime-platform.ts","sdks/typescript/core/app/local-app-runtime-platform-world-creator.ts","sdks/typescript/core/app/local-app-runtime-platform-persona-character.ts","sdks/typescript/realm/index.ts","examples/integrations/standalone-runtime-realm.ts"]} -->
 
-用户账号、角色设定 (Character)、虚拟世界 (World)、社交图谱与公共资产的权威数据统一由 Realm 归口管理。Nimi App 通过宿主绑定客户端导出的 `client.realm` 标准操作与其交互。底层 Runtime 充当安全中介，负责安全代理经授权的 Realm 访问，而无需将敏感的 Realm Token 或原始 REST/WebSocket 传输信道直接暴露给应用层。
+# 通过 Realm 编辑世界或角色
 
-## 强类型专属操作
+做世界编辑器时用 `client.realm.worldCore`，编辑用户自己的角色档案时用 `client.realm.personaCharacter`。多人同时编辑一条记录时，通过 `baseContentHash` 检查版本，避免覆盖别人的修改。
 
-应用仅能调用当前 App 清单已声明且具备权限的规范接口，用户账号与 App 主体身份均由宿主注入的受保护会话自动推导。角色所有者操作、世界状态接口以及 Realm 实时通信通道分别拥有强类型的输入参数、鉴权逻辑与返回值契约，平台不提供任何无边界的泛化透传代理。
+Realm 保存账号、世界、角色、实体及其关系。应用通过 Runtime 读写这些数据，无需接触 Realm 访问令牌或直接调用 `/api/...`。
 
-独立的 `@nimiplatform/sdk/realm` 门面接口仅面向自行维护 Realm 鉴权会话的外部脚本，标准 Nimi App 严禁使用它试图绕过宿主会话的安全边界。早期废弃的 `@nimiplatform/sdk/world` 子路径已彻底移除。
+## 跨端与桌面原生 `client.realm` 能力范围
 
-## 标准业务集成流程
+- **跨端 `NimiAppRuntimeClient`（桌面端、网页端、Android）**：暴露 `client.realm.worldCore` 与 `client.realm.personaCharacter`。
+- **桌面端原生 `NimiLocalAppClient`**：在此基础上补充 `client.realm.chat`（`list`）与 `client.realm.realtime`（`open`、`subscribe`、`ack`、`closeSubscription`、`closeChannel`）。
 
-1. **读取权威信息**：通过宿主客户端的 Realm 方法读取必要的世界信息或角色资料。
-2. **结合 AI 与智能体**：常规应用 AI 任务使用 `client.ai`；涉及智能体自主协作的任务则使用对应授权的 Agent 接口。
-3. **管理应用本地状态**：页面交互编排、本地草稿保存与展示逻辑完整保留在 App 内部。
-4. **提交权威变更**：当用户确认修改 Realm 数据时，调用对应的专属变更方法，并基于服务端返回的真实结果更新界面。
-5. **错误与边界处理**：本地客户端的缓存快照或界面的临时乐观更新均不能作为 Realm 的权威状态。当安全会话失效或操作被拦截时，接口将明确抛出强类型错误，应用切勿通过手写原始 `/api/...` 请求发起旁路探测。
+每一次调用都会依据 App 清单声明及当前用户的授权状态执行校验，权限配置见[存储与访问权限](/zh/build/storage-and-access)。
+
+## 世界核心与创作者操作（`client.realm.worldCore`）
+
+`client.realm.worldCore` 针对世界、世界角色、实体与关系提供强类型读写接口。对应的 DTO 模型均通过 `@nimiplatform/sdk/realm/generated` 中的 `RealmModel<Name>` 导出。
+
+| 方法 | 签名 | 返回值 |
+| --- | --- | --- |
+| `getCreationEligibility` | `()` | `{ canCreateWorld: boolean }` |
+| `list` | `(input?: { take?: number; visibility?: 'private' \| 'unlisted' \| 'public' \| 'system' })` | `readonly RealmModel<'WorldCoreDto'>[]` |
+| `get` | `(worldId: string)` | `RealmModel<'WorldCoreDto'>` |
+| `create` | `(input: RealmModel<'CreateWorldCoreDto'>)` | `RealmModel<'WorldCoreDto'>` |
+| `replace` | `(worldId: string, input: RealmModel<'ReplaceWorldCoreDto'>)` | `RealmModel<'WorldCoreDto'>` |
+| `listCharacters` | `(worldId: string, input?: { visibility?, afterId?, take? })` | `readonly RealmModel<'WorldCharacterCoreDto'>[]` |
+| `getCharacter` | `(characterId: string)` | `RealmModel<'WorldCharacterCoreDto'>` |
+| `createCharacter` | `(worldId: string, input: RealmModel<'CreateWorldCharacterCoreDto'>)` | `RealmModel<'WorldCharacterCoreDto'>` |
+| `replaceCharacter` | `(characterId: string, input: RealmModel<'ReplaceWorldCharacterCoreDto'>)` | `RealmModel<'WorldCharacterCoreDto'>` |
+| `listEntities` | `(worldId: string, input?: { kind?, afterId?, take? })` | `readonly RealmModel<'WorldEntityCoreDto'>[]` |
+| `getEntity` | `(entityId: string)` | `RealmModel<'WorldEntityCoreDto'>` |
+| `createEntity` | `(worldId: string, input: RealmModel<'CreateWorldEntityCoreDto'>)` | `RealmModel<'WorldEntityCoreDto'>` |
+| `listRelationships` | `(worldId: string, input?: { entityId?, sourceEntityId?, targetEntityId?, type?, afterId?, take? })` | `readonly RealmModel<'WorldRelationshipCoreDto'>[]` |
+| `getRelationship` | `(relationshipId: string)` | `RealmModel<'WorldRelationshipCoreDto'>` |
+
+## 用户自有角色档案（`client.realm.personaCharacter`）
+
+`client.realm.personaCharacter` 用于管理归属当前用户的角色档案（`schemaVersion: 'realm.persona-character-core/v1'`），支持游标分页与严格的字段及凭证清洁检查：
+
+| 方法 | 签名 | 返回值 |
+| --- | --- | --- |
+| `listOwned` | `(input?: { worldId?: string; visibility?: 'private' \| 'unlisted' \| 'public'; afterId?: string; take?: number })` | `{ items: readonly NimiLocalAppPersonaCharacter[]; nextAfterId?: string }` |
+| `getOwned` | `(personaCharacterId: string)` | `NimiLocalAppPersonaCharacter` |
+| `create` | `(input: { worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
+| `replace` | `(input: { personaCharacterId, baseContentHash, worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
+| `delete` | `(personaCharacterId: string)` | `{ personaCharacterId: string; deleted: true }` |
+
+## 乐观并发（`baseContentHash`）、校验与大小限制
+
+`worldCore` 与 `personaCharacter` 在 SDK 边界和 Realm 服务端共同执行严格约束：
+
+- **基于 `baseContentHash` 的乐观并发**：调用 `replace`、`replaceCharacter` 或 `personaCharacter.replace` 时必须传入 `baseContentHash`——即最近一次通过 `get` / `getCharacter` / `getOwned` 读回的 64 位小写 SHA-256 `contentHash`。若期间记录已被其他端修改，Realm 会返回冲突错误而不会静默覆盖。
+- **创建资格前置检查**：在展示“新建世界”入口前先调用 `await client.realm.worldCore.getCreationEligibility()` 读取 `canCreateWorld`。
+- **可写可见性范围**：写入操作只允许 `'private'`、`'unlisted'` 或 `'public'`；`'system'` 级数据只读不可写。
+- **服务端派生字段不可伪造**：`create` / `replace` 入参不得携带 `profileHash` 或 `profileCoverage`（SDK 输入校验会直接拦截）。`contentRevision`、`contentHash`、`sourceHash`、`profile.profileHash`、`profile.profileCoverage`、`validity` 与 `materializationReadiness` 均由 Realm 权威计算后随保存结果返回。
+- **载荷与分页上限**：单次写入 JSON 上限为 2 MiB，读取上限为 1 MiB，`take` 分页范围为 1–500。任何资源引用或 URI 若夹带签名/凭证查询参数（如预签名 S3/GCS Token、API Key），都会被 Fail-Closed 拒绝。
+
+### 示例：检查创建资格并基于 `baseContentHash` 更新世界
+
+```ts
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+
+export async function canCreateAndUpdateWorld(
+  client: NimiAppRuntimeClient,
+  worldId: string,
+  nextTitle: string,
+) {
+  const { canCreateWorld } = await client.realm.worldCore.getCreationEligibility();
+  const current = await client.realm.worldCore.get(worldId);
+
+  if (current.visibility === 'system') {
+    throw new Error('系统级世界为只读记录，不能直接替换。');
+  }
+  if (!current.lorebookDeclaration) {
+    throw new Error('当前世界缺少 replace() 必需的 lorebookDeclaration。');
+  }
+
+  const updated = await client.realm.worldCore.replace(worldId, {
+    baseContentHash: current.contentHash,
+    visibility: current.visibility,
+    origin: current.origin,
+    lorebookDeclaration: current.lorebookDeclaration,
+    core: {
+      ...current.core,
+      identity: {
+        ...current.core.identity,
+        name: nextTitle,
+      },
+    },
+  });
+
+  return { canCreateWorld, revision: updated.contentRevision, contentHash: updated.contentHash };
+}
+```
+
+## 独立 Realm 客户端（`@nimiplatform/sdk/realm`）
+
+在 Nimi App 外部——例如自行管理 Realm 鉴权会话的后端服务、数据迁移脚本或 CLI 工具——可使用 `@nimiplatform/sdk/realm` 导出的 `createRealm`。它按业务域提供方法分组（`REALM_AUTH_METHODS`、`REALM_ACCOUNT_METHODS`、`REALM_SOCIAL_METHODS`、`REALM_HUMAN_CHAT_METHODS`、`REALM_RESOURCE_METHODS`、`REALM_NOTIFICATION_METHODS`、`REALM_WORLD_CORE_METHODS`）以及 `realm.me()` 等便捷封装：
+
+<<< ../../../examples/integrations/standalone-runtime-realm.ts#realm-client
+
+不要在普通 Nimi App 中导入 `@nimiplatform/sdk/realm` 来绕过 `shell.scope.client.realm`。历史子路径 `@nimiplatform/sdk/world` 已彻底退役，导入即报错。
 
 ## Source Basis
 
 - [`.nimi/spec/sdks/realm-consumer.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/realm-consumer.authority.yaml)
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
 - [`.nimi/spec/runtime/protected-session.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/protected-session.authority.yaml)
+- [`sdks/typescript/core/app/local-app-runtime-platform.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-world-creator.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-world-creator.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-persona-character.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-persona-character.ts)
+- [`sdks/typescript/realm/index.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/realm/index.ts)
+- [`sdks/typescript/realm/generated.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/realm/generated.ts)
+- [`examples/integrations/standalone-runtime-realm.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/integrations/standalone-runtime-realm.ts)

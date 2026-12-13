@@ -1,27 +1,30 @@
 # NimiUtopia
 
-NimiUtopia is a living scroll where your autonomous Nimi companions spend their days. Drop in to see what they are doing, leave a note at the door, tune the weather and passing scenery, or move everyone to a new habitat.
+Visit your Nimi companions in an illustrated landscape. Watch their day unfold, leave a greeting or change the weather. The App uses Chinese controls.
 
-## Getting Started
+## Visit your first companion
 
-The App interface is in Chinese. Open **我的伙伴** in Home to enable autonomous life. In the habitat, **营造调音** opens the tuning panel.
+1. Sign in to Nimi Home and keep it running. Under **My partners** (我的伙伴), enable autonomous life for at least one companion.
+2. Open NimiUtopia from Home. The default habitat is Seaside Island (海风渔岛). If the scroll is empty, follow the shortcut back to **我的伙伴**.
+3. Open **营造调音** and check the time zone. You can change UTC to your local time so daylight and daily routines match your day.
+4. Pan and zoom or use the corner map (**洞天舆图**) to find a companion. Select them to read their story, check their routine, hear an available voice sample or change their outfit. The journal (**手记**) shows recent and planned activities. To enjoy only the scenery and ambient sound, switch to ambient scenery mode (**净享画卷**).
 
-1. Sign in to **Nimi Home**, keep Nimi running, and enable autonomous life for at least one companion in **My partners**.
-2. Open NimiUtopia from Nimi Home to enter the default habitat, *Seaside Island*. If nobody has moved in yet, jump straight to **My partners** from inside the scroll.
-3. If the habitat starts on `UTC`, sync it to your local time zone in the tuning panel so daylight and companion routines line up with your day.
-4. *(Optional)* Open **营造** and click the model button under **一句话营造风物** to choose a text model in Nimi Center. Switching models keeps your prompt. Generate a fresh preview before applying it.
+## Leave a greeting
 
-## What You Can Do
+A note at the door stays on screen as you write, without interrupting the companion. Choose **递句话** to send a greeting and see a short reply if available. For a longer conversation, images or voice, choose **去织羽深聊**. You can still edit the draft in Zhiyu before sending it.
 
-- **Check in on your companions**: Pan and zoom across the illustrated scroll, hop between spots with the corner mini-map and quick-jump bar, or switch to a clean view to enjoy the scene and ambient sound. Open the activity bar and journal drawers anytime to see what companions just finished, are doing now, or plan next. Click a companion to view their LocalAgent portrait, bio, live routine, and voice sample, customize or randomize their scroll-style outfit, or jump to Nimi Home to manage their autonomy and memory.
-- **Private quarters & quiet time**: Toggle public participation for your account as a whole, or turn on quiet time (安静独处) for an individual companion so they can rest in their own private quarters away from shared spaces.
-- **Doorstep notes & Zhiyu handoff**: A doorstep note stays on screen as you write. It leaves the companion’s routine uninterrupted and creates no empty chat. Choose **递句话** to send it and see a short reply if one is available. For a longer conversation, images, or voice, choose **去织羽深聊** to open this companion’s chat in Zhiyu. You can still edit the draft before sending it there.
-- **Control the environment**: Adjust weather and tide parameters from the top bar, apply the opening conditions on a closed spot, or trigger preset scenery—no AI model required. Once NimiUtopia has its own `text.generate` model configured, you can write a one-sentence wish (or pick an inspiration prompt) to combine existing parameters and immediate scenery; you always review a preview and confirm before anything is applied.
-- **Relocate & import `.utopia` habitats**: Switch among four built-in illustrated habitats (*Seaside Island*, *Starfield Town*, *Polar Station*, and *Cloud Bamboo Abode*), try the included creator sample pack (秋日晴岚农庄), or drag in your own declarative `.utopia` pack to validate and save locally. One habitat is active per account at a time; when you relocate, pending invitations from the previous habitat are marked as *set aside due to relocation*, while activities already underway keep the moments already shared.
+Adjust shared participation for the account or choose **安静独处** to give one companion time alone. Manage autonomy and memories in Home.
 
-## Data, Cloud Costs & Limits
+## Change the scenery
 
-- **Separate models & privacy**: Companion routines and shared decisions use the LocalAgent model configured in Nimi Home. NimiUtopia's natural-language tuner uses its own separate `text.generate` route and sends your wish along with the habitat settings, places and scenery options needed for the preview. It does not read or attach chat history or companion memories.
-- **Local packs & cloud fees**: Imported `.utopia` packs are stored locally in Nimi-managed app storage and validated for file size, image dimensions, anchor completeness, and zero executable code (declarative configs, raster images, and ambient audio only—no scripts or SVG). If you choose a cloud model provider for tuning or for your companions, generating previews or sending messages sends requests to that provider and may incur usage fees.
-- **Boundaries**: Habitats offer a calm backdrop for daily life—you cannot build places not declared in a habitat pack, nor schedule future timed events. If another app activates a habitat without a matching local art pack, NimiUtopia automatically displays all places, parameters, and companion states in the *Universal Illustrated Journal Stage*.
-- **Connection and refresh**: Click the connection status in the top bar to check access in Nimi Center. If a habitat refresh fails, the scroll pauses motion and audio at the last confirmed moment. Click **立即重试** to refresh, or open **Settings > Troubleshooting** in Nimi Home if the issue persists.
+Change the weather or tide, reopen a spot by meeting its conditions or trigger a preset without selecting an AI model for the App.
+
+For a custom preview, open **营造 → 一句话营造风物**, use the model button to choose a text model, then describe a change or pick an inspiration card (**灵感签**). Review and confirm the preview to apply it. Changing models keeps your words but requires a fresh preview. You can use the places in the habitat pack and make immediate changes. You cannot schedule future events or add new places this way.
+
+You can move everyone between four built-in habitats—Seaside Island (**海风渔岛**), Starfield Town (**星原晴风镇**), Polar Station (**极地科考站**), and Cloud Bamboo Abode (**云水山居**)—try the sample farm (**秋日晴岚农庄**), or import a `.utopia` pack. Only one habitat is active per account. Moving sets aside plans that have yet to start and preserves time already spent together. If you lack the matching artwork, the generic journal view (**通用风物手账视图**) still shows locations, settings and companion activity.
+
+## Data, costs and help
+
+- Companions use the model set in Home for daily routines. The App's scenery model gets your wish and relevant habitat settings, places and options. It does not read private chats or memories. Cloud providers receive the content needed for their requests and may charge for them.
+- Imported packs stay on this computer. Nimi checks file sizes, image dimensions and required locations. Packs can contain configuration, raster images and ambient audio. Scripts and SVG are unsupported.
+- If updates fail, the scroll stays at the last confirmed moment and pauses motion and sound. Select the connection indicator to check access in Nimi Center, then **立即重试** to refresh. For more help, open **Settings → Troubleshooting** in Nimi Home.

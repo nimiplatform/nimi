@@ -1,72 +1,91 @@
-# 音色资源生命周期与语音合成（Voice Asset Lifecycle）
+# 创建音色并用它朗读文本
 
-在 Nimi 的语音体系中，音色创建（`voice.create`）与语音合成（`audio.synthesize`）分为两个职责明确的阶段。开发者可以通过参考音频复刻真实声线，也可以通过文字描述设计专属音色；生成的音色资源由 Runtime 统一托管为 `VoiceAsset`，供后续语音交互直接引用。
+朗读一段文字时，如果用内置音色，直接把预置 ID 交给 `speech-synthesize` 任务（`audio.synthesize`）。如果要自定义旁白，先用文字描述或参考录音调用 `voice.create`。保存返回的 `voiceAssetId`，再次使用前确认音色仍有效且与语音合成模型兼容。
 
-## 音色创建的两种来源模式
+## 两种音色创建来源
 
-应用可通过 SDK 发起音色创建请求，支持两种来源模式：
+线协议（`proto/runtime/v1/voice.proto`）通过 `VoiceCreationSource` 定义了两种创建模式：
 
-| 创建来源 | 必需参数 | 底层能力要求 | 适用场景 |
+| 协议枚举（`VoiceCreationSource`） | SDK `creationSource` | 必需输入 | 典型场景 |
 | --- | --- | --- | --- |
-| **参考音频（Reference Audio）** | `referenceAudio` 字节流/URI、`referenceAudioMime`、`preferredName`、`languageHints`、`text`（无参考转写时传空字符串 `""`） | 推理模型支持 `input.audio` | 声音克隆、复刻真实人物声线 |
-| **文字描述（Text Description）** | `instructionText`（音色提示词）、`previewText`（试听文本）、`language`、`preferredName` | 推理模型支持 `input.text` | 创意设计虚构角色的个性化声线 |
+| `VOICE_CREATION_SOURCE_TEXT_DESCRIPTION` | `'text-description'` | `instructionText`、`previewText`、`language`、`preferredName` | 通过自然语言描述设计全新音色 |
+| `VOICE_CREATION_SOURCE_REFERENCE_AUDIO` | `'reference-audio'` | 已上传的参考音频产物（`inputs`）、`preferredName`、`languageHints`、`text`（无转写文本时传 `""`） | 基于参考录音复刻音色 |
 
-在底层协议中，这两种方式分别对应 `VoiceCreationSource` 的 `REFERENCE_AUDIO` 与 `TEXT_DESCRIPTION`，统一输出由 Runtime 管理的标准 `VoiceAsset`。
+创建完成的 `VoiceAsset` 会记录持久化类型 `persistence`（`PROVIDER_PERSISTENT` 或 `SESSION_EPHEMERAL`）、状态 `status`（`ACTIVE`、`EXPIRED`、`DELETED` 或 `FAILED`）以及模型兼容信息（`model_id`、`target_model_id`）。厂商内部的原始句柄（`provider_voice_ref`）仅限 Runtime 内部保管，普通 App 只能传入 `preset` 或 `voice-asset` 引用。
 
-## 代码示例：通过文字描述创建音色
+## 第一步：提交 `voice-create` 任务
+
+提交前先在 App 本地存储持久化唯一的 `clientSubmissionId`，确保遇到中断时能够通过 `client.ai.scenarioJobs.lookupSubmission(clientSubmissionId)` 找回原始任务。
+
+<<< ../../../examples/sdk/07-voice-create.ts#submit
+
+## 第二步：轮询终态并提取 `voiceAssetId`
+
+当 `job.status === 'completed'` 时，从任务响应中读取 `voiceReference` 与 `asset`：
+
+| 结果字段 | 结构与含义 |
+| --- | --- |
+| `asset.voiceAssetId` | Runtime 托管的自定义音色全局唯一 ID |
+| `asset.creationSource` | 创建来源（`'text-description'` 或 `'reference-audio'`） |
+| `asset.status` | 资产状态（`'active'`、`'expired'`、`'deleted'` 或 `'failed'`） |
+| `voiceReference` | 任务结果句柄 `{ kind: 'voice_asset_id', voiceAssetId }` |
+
+<<< ../../../examples/sdk/07-voice-create.ts#poll-result
+
+## 第三步：查询与删除自定义音色资产
+
+使用 `client.ai.voiceAssets` 管理归属于当前 App 的自定义音色；若需获取当前 `audio.synthesize` 目标内置的预置音色，调用 `client.aiConfig.listOptions({ kind: 'preset-voices' })`。
+
+<<< ../../../examples/sdk/07-voice-create.ts#manage-assets
+
+## 第四步：在语音合成中绑定 `voiceRef`
+
+`voiceReference` 是音色创建任务返回的结果结构，而 `speech-synthesize` 要求的输入字段是 `voiceRef`，格式为 `{ type: 'voice-asset', id }` 或 `{ type: 'preset', id }`。切勿直接透传 `voiceReference` 对象。
 
 ```ts
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-/**
- * 通过文字音色描述发起音色创建任务
- * 在调用前推荐在应用本地存储中生成并保存唯一的 clientSubmissionId，以便在网络重连时追踪该任务
- */
-export async function submitVoiceDescription(
-  client: NimiLocalAppClient,
+export async function synthesizeWithVoiceAsset(
+  client: NimiAppRuntimeClient,
   clientSubmissionId: string,
-  instructionText: string,
-  previewText: string,
+  voiceAssetId: string,
+  text: string,
+  slotId?: string,
 ) {
-  return await client.ai.scenarioJobs.submit({
-    type: 'voice-create',
-    creationSource: 'text-description',
-    instructionText,
-    previewText,
-    language: 'en',
-    preferredName: 'My custom voice',
-  }, { clientSubmissionId });
+  return client.ai.scenarioJobs.submit(
+    {
+      type: 'speech-synthesize',
+      text,
+      language: 'zh',
+      audioFormat: 'wav',
+      emotion: '',
+      voiceRef: { type: 'voice-asset', id: voiceAssetId },
+      timingMode: 'word',
+      voiceRenderHints: null,
+    },
+    {
+      clientSubmissionId,
+      ...(slotId ? { selection: { slotId } } : {}),
+    },
+  );
 }
 ```
 
-任务提交成功后，接口会返回唯一的 `jobId`。应用可通过 `client.ai.scenarioJobs.get(jobId)` 查询任务状态，待任务处理完成后即可获取生成的音色资源详情。
+Runtime 会校验所选 `voiceRef` 是否与当前配置的 `audio.synthesize` 目标兼容，并在任务完成后返回音频产物。请注意：`voiceAssetId` 仅用于指定合成音色，不是通用音频文件下载句柄。
 
-## 音色资源结果与引用结构
+在流式语音与 LocalAgent 语音编排场景下，`proto/runtime/v1/voice.proto` 还通过 `VoiceOutputMode` 显式区分 `NATIVE_STREAM`、`SIMULATED_STREAM`、`BATCH_FINAL_ARTIFACT` 与 `TEXT_ONLY`，调用方应直接读取该字段而非根据事件形状猜测。
 
-当任务顺利完成（状态为 `completed`）时，读取接口会返回完整的音色资源及标准引用对象：
+## 相关文档
 
-| 结果字段 | 业务含义 | 用途说明 |
-| --- | --- | --- |
-| `asset.voiceAssetId` | Runtime 托管的音色资源全局唯一 ID | 用于后续语音合成时的音色指定 |
-| `asset.creationSource` | 音色创建模式（音频克隆或文字生成） | 元数据追溯 |
-| `asset.status` | 资源当前状态（`active`, `expired`, `deleted`） | 校验该音色是否处于可用状态 |
-| `voiceReference` | 标准化的音色引用结构体 `{ kind: 'voice_asset_id', voiceAssetId }` | 取出 `voiceAssetId`，按下方的合成入参格式构造引用 |
-
-`voiceReference` 是任务结果的引用格式；语音合成使用的是另一种入参格式 `voiceRef`。请将结果中的 `voiceReference.voiceAssetId` 放入 `{ type: 'voice-asset', id: voiceAssetId }`，不要原样传入整个结果对象。
-
-## 音色的日常管理与语音合成使用
-
-| 业务任务 | 推荐 SDK 接口 |
-| --- | --- |
-| **查询系统内置的预设音色** | `client.aiConfig.listOptions({ kind: 'preset-voices' })` |
-| **查询当前应用可用的自建音色** | `client.ai.voiceAssets.list({ pageSize: 20 })` |
-| **删除已创建的自建音色** | `client.ai.voiceAssets.delete(voiceAssetId)` |
-
-在发起语音合成任务时，只需将 `voiceRef` 设为 `{ type: 'voice-asset', id: voiceAssetId }` 或 `{ type: 'preset', id: presetVoiceId }`，Runtime 在已配置的 `audio.synthesize` 路由上校验音色兼容性并执行任务；完成后读取音频产物。
+- [多模态能力与媒体托管](/zh/runtime/multimodal)
+- [流式输出、Scenario Job 与实时会话](/zh/runtime/streaming)
+- [LocalAgent、形象表现与 Cognition 记忆](/zh/runtime/agents-and-memory)
 
 ## Source Basis
 
-- [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
+- [`proto/runtime/v1/voice.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/voice.proto)
 - [`examples/sdk/07-voice-create.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/07-voice-create.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-ai.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai.ts)

@@ -1,83 +1,77 @@
 /**
- * Stream one text turn and stop it on request.
+ * Stream one text turn through `@nimiplatform/sdk/ai` and stop it on request.
  *
- * Deltas are partial text. Only a `completed` event makes the answer final; a
- * `failed` event keeps its typed reason instead of becoming a generic error.
+ * `createNimiLocalAppTextModel` handles `AbortSignal`, stream cancellation,
+ * cleanup error merging, and typed runtime errors automatically. Deltas are
+ * partial text; only a `done` event confirms completion. For direct low-level
+ * `client.ai.text.streamTurn` handling, see `advanced/raw-stream-turn.ts`.
  */
 
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
-import { createNimiError, isNimiError } from '@nimiplatform/sdk/types';
+import { createNimiLocalAppTextModel } from '@nimiplatform/sdk/ai';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { textPart } from '@nimiplatform/sdk/contracts';
 
+export type StreamAnswerOptions = {
+  readonly slotId?: string;
+  readonly signal?: AbortSignal;
+  readonly onReasoningSummary?: (delta: string) => void;
+};
+
+// #region stream-answer
 export async function streamAnswer(
-  client: NimiLocalAppClient,
+  client: NimiAppRuntimeClient,
   question: string,
-  onText: (text: string) => void,
-  signal?: AbortSignal,
+  onText: (delta: string) => void,
+  optionsOrSignal?: AbortSignal | StreamAnswerOptions,
 ): Promise<string> {
-  signal?.throwIfAborted();
-  const stream = await client.ai.text.streamTurn({
-    messages: [{ role: 'user', text: question }],
+  const options: StreamAnswerOptions = optionsOrSignal instanceof AbortSignal
+    ? { signal: optionsOrSignal }
+    : (optionsOrSignal ?? {});
+
+  const model = createNimiLocalAppTextModel(
+    client.ai,
+    options.slotId ? { slotId: options.slotId } : undefined,
+  );
+  const events = await model.streamText!({
+    messages: [{ role: 'user', content: [textPart(question)] }],
+    ...(options.signal ? { signal: options.signal } : {}),
   });
-  let cancellation: Promise<void> | undefined;
-  const cancel = () => cancellation ??= stream.cancel();
-  const stop = () => {
-    // Event listeners cannot await. The finally block observes this rejection.
-    void cancel().catch(() => {});
-  };
-  signal?.addEventListener('abort', stop, { once: true });
+
   let text = '';
-  let failed = false;
-  let primaryFailure: unknown;
-  try {
-    // Abort may have happened while the Host was establishing the stream.
-    signal?.throwIfAborted();
-    for await (const event of stream) {
-      // A buffered terminal/delta cannot turn a stopped request into success.
-      signal?.throwIfAborted();
-      if (event.type === 'delta') {
-        text += event.text;
-        onText(event.text);
-      } else if (event.type === 'failed') {
-        throw createNimiError({
-          message: `Text turn failed: ${event.reasonCode}`,
-          code: event.reasonCode,
-          reasonCode: event.reasonCode,
-          actionHint: event.actionHint,
-          traceId: event.traceId,
-          source: 'runtime',
-          interruption: event.interruption,
-          retryable: event.interruption?.resubmitDisposition === 'caller-may-resubmit',
-        });
-      } else if (event.type === 'completed') {
-        return text;
-      }
-    }
-    signal?.throwIfAborted();
-    throw new Error('Text turn ended without a completed event.');
-  } catch (error) {
-    failed = true;
-    primaryFailure = error;
-    throw error;
-  } finally {
-    signal?.removeEventListener('abort', stop);
-    try { await cancel(); }
-    catch (cleanupError) {
-      if (!failed) throw cleanupError;
-      if (primaryFailure === cleanupError) throw primaryFailure;
-      if (primaryFailure instanceof AggregateError && primaryFailure.errors.includes(cleanupError)) throw primaryFailure;
-      // Keep typed recovery information and both errors; cleanup cannot replace it.
-      const combined = new AggregateError(
-        [primaryFailure, cleanupError],
-        primaryFailure instanceof Error ? primaryFailure.message : 'Text stream failed and cleanup also failed.',
-        { cause: primaryFailure },
-      );
-      if (isNimiError(primaryFailure)) Object.assign(combined, {
-        code: primaryFailure.code, reasonCode: primaryFailure.reasonCode,
-        actionHint: primaryFailure.actionHint, traceId: primaryFailure.traceId,
-        retryable: primaryFailure.retryable, source: primaryFailure.source,
-        details: primaryFailure.details, interruption: primaryFailure.interruption,
-      });
-      throw combined;
+  let completed = false;
+  for await (const event of events) {
+    if (event.type === 'text-delta') {
+      text += event.text;
+      onText(event.text);
+    } else if (event.type === 'reasoning-summary-delta') {
+      options.onReasoningSummary?.(event.text);
+    } else if (event.type === 'done') {
+      completed = true;
+      return text;
     }
   }
+  if (!completed) {
+    throw new Error('Text turn ended without a completed event.');
+  }
+  return text;
 }
+// #endregion stream-answer
+
+// #region stream-with-abort
+export function startCancellableStream(
+  client: NimiAppRuntimeClient,
+  question: string,
+  onText: (delta: string) => void,
+  slotId?: string,
+): { readonly promise: Promise<string>; readonly cancel: (reason?: unknown) => void } {
+  const controller = new AbortController();
+  const promise = streamAnswer(client, question, onText, {
+    ...(slotId ? { slotId } : {}),
+    signal: controller.signal,
+  });
+  return {
+    promise,
+    cancel: (reason?: unknown) => controller.abort(reason ?? new Error('User cancelled streaming.')),
+  };
+}
+// #endregion stream-with-abort

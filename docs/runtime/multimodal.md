@@ -1,83 +1,125 @@
 <!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.operation-carrier","rule.nimi.runtime.remote-access.asset-write-stream","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["runtime/internal/grpcserver/remote_transport.go","sdks/typescript/runtime/remote-data-channel.ts","examples/sdk/09-media-jobs.ts","sdks/typescript/core/app/local-app-runtime-platform-ai.ts","apps/lab/src/lab/lab-only/upscale.ts"]} -->
 
-# Multimodal Capabilities and Asset Custody
+# Submit a media job and keep the result
 
-Nimi provides typed APIs for image and video generation, upscaling, speech, music and visual reasoning. For example, an App can upload a small image, submit an `image.upscale` Job, then retain the enlarged PNG in its project. The selected model and execution route determine which inputs are available.
+For a photo editor, a reference image needs to reach the model, a generated preview needs to survive a slow connection, and the chosen result needs a permanent home in the project.
 
-## Request and Input Conventions
+1. Upload input bytes with `client.ai.artifacts.uploadStream` and refer to the returned `artifactId` in `inputs`. Local `file://` paths are rejected.
+2. Save a unique `clientSubmissionId` before calling `client.ai.scenarioJobs.submit`. Save the returned `jobId` to [track the job or recover it](/runtime/streaming).
+3. Once the job completes, use `client.storage.assets.adoptArtifact` for outputs the user wants to keep in [App storage](/build/storage-and-access).
 
-When dispatching multimodal requests, use standard SDK client interfaces:
+## Unified `inputs[]` media contract
 
-- **Clean Inputs**: Pass structured prompt text, media byte buffers, or secured asset references without embedding vendor-specific proprietary headers in application logic.
-- **Media Adapters**: Tasks accept tailored multimedia payloads conforming to specific operation contracts. For example, on carriers that admit URL inputs, text and vision turns accept HTTP/HTTPS image URLs or uploaded artifact references (`artifact-ref` obtained via the SDK artifact upload API), while operations such as vision-locate require an `imageArtifactId`; voice cloning tasks accept reference audio buffers subject to duration and format constraints. Direct `file://` URIs are not accepted for local image inputs.
+Multimodal Scenario Jobs accept an ordered `inputs` array of `NimiMediaInputItem` entries (`sdks/typescript/core/ai/capability-profile.ts`):
 
-## Image and Video Upscaling
+```ts
+type NimiMediaInputItem = {
+  readonly role:
+    | 'source'
+    | 'reference'
+    | 'mask'
+    | 'markup'
+    | 'control'
+    | 'identity'
+    | 'performance'
+    | 'first_frame'
+    | 'last_frame'
+    | 'score';
+  readonly mediaKind?: 'image' | 'video' | 'audio' | 'document' | 'score';
+  readonly ref:
+    | { readonly artifactId: string; readonly displayName?: string }
+    | { readonly httpsUrl: string; readonly displayName?: string };
+  readonly attributes?: {
+    readonly controlType?: 'openpose' | 'depth' | 'scribble' | 'canny' | 'normal' | 'segment' | 'tile' | 'repaint';
+    readonly strength?: number;
+    readonly audioRange?: { readonly startFrame: string; readonly endFrame: string };
+    readonly transcriptText?: string;
+    readonly worldProjection?: 'ordinary' | 'equirectangular-360';
+    readonly azimuthDegrees?: number;
+    readonly scoreFormat?: 'abc' | 'midi';
+  };
+};
+```
 
-`image.upscale` and `video.upscale` are separate capability intents. The native App Job types are `image-upscale` and `video-upscale`. Neither takes a prompt. Prepare a compatible model in Home, save the App's Local intent, then submit one `inputs` item with `role: 'source'`, the matching `mediaKind`, and the uploaded `ref.artifactId`, `scale: 2 | 4`, and an optional integer `seed` from 0 through 2147483647. Omitting the seed uses 42; zero is a valid fixed seed.
+The selected model, Loadout, or Cloud dialect determines which `role`, `mediaKind`, and `attributes` combinations are accepted. Unsupported combinations fail closed before dispatch.
 
-| Contract | Source | Output and limits |
-| --- | --- | --- |
-| `image.upscale` | One PNG or JPEG, at most 32 MiB | One PNG at exactly 2× or 4× the source dimensions; each output axis is at most 4096 pixels |
-| `video.upscale` | One complete MP4, at most 32 MiB; one H264 stream at nominal 24, 25 or 30 FPS; at most 10 seconds and 300 frames; zero or one AAC stream | One MP4 preserving frame count, order, timestamps and source audio; each output axis is at most 4096 pixels and all decoded output RGB frames together are at most 512 MiB |
+## Text-to-image generation (`image-generate`)
 
-Video timestamps must increase from a zero origin. Runtime checks the actual media, including timing and decoded output size; changing a filename or MIME label cannot make an unsupported file valid. Upscaling can reconstruct detail and is not a pixel-preserving resize.
+For standard text-to-image generation, submit `type: 'image-generate'` without `inputs`. Unused optional string fields (`negativePrompt`, `aspectRatio`, `quality`, `style`) stay empty strings rather than `undefined`.
 
-Verified Windows combinations use amd64 with NVIDIA acceleration. RelayVSR 2x and 4x require their matching scale-specific transformer and VAE; SeedVR2 3B and 7B Sharp accept 2× or 4× and remain experimental. Cloud execution is not implemented for either capability. See [Local models](/runtime/local-models#local-image-and-video-models) for component and platform requirements, Apple Silicon results, and the INT8 ConvRot limitation.
+<<< ../../examples/sdk/09-media-jobs.ts#image-generate
 
-Use the matching source-built SDK, Kit, and Runtime described in [development setup](/start/install)—a matching package version string alone does not guarantee these additions are present. The following functions take the App's existing host-bound client. Before submitting, save a unique `clientSubmissionId` in App storage and persist the returned Job ID. If observing the submission response is interrupted, call `client.ai.scenarioJobs.lookupSubmission(clientSubmissionId)` to recover the original request instead of submitting another Job automatically.
+## Control maps (`role: 'control'`) and reference editing (`role: 'reference'`)
 
-<<< ../../examples/sdk/09-media-jobs.ts#upscale
+Both ControlNet guidance and single-reference image editing run through `image-generate` using the unified `inputs[]` array—neither creates a separate capability contract.
 
-## Control Images and Ordinary Reference Images
+### Prepared control map (SDXL ControlNet Union ProMax)
 
-SDXL ControlNet Union ProMax extends `image.generate`; it is not a separate capability. Its `controlImage` contains an owned `imageArtifactId`, an explicit `ImageControlType`, and optional `strength` from 0 through 2, defaulting to 1. The prepared map must match the requested canvas dimensions. The public enum is exported from `@nimiplatform/sdk/runtime/wire-types`.
+Pass one `inputs` entry with `role: 'control'`, `mediaKind: 'image'`, `ref: { artifactId }`, and `attributes: { controlType, strength? }`:
 
-Supported type values are `OPENPOSE`, `DEPTH`, `SCRIBBLE`, `CANNY`, `NORMAL`, `SEGMENT`, `TILE` and `REPAINT`. Prepare the appropriate map before uploading: Runtime does not automatically run a pose, depth or edge detector. Repaint follows the model's prepared control-map convention and does not guarantee preservation outside a mask. Canny and Tile have been exercised in native Lab; real execution of the other six types remains **NOT-VERIFIED**.
-
-Select the SDXL ControlNet Union configuration in Home before using this example. Supply a 1024×1024 Canny PNG and a scene prompt. The native image Job type requires empty strings/arrays for unused standard fields; these represent absent controls, not a request to use those features:
+- **Supported `controlType` values:** `'openpose'`, `'depth'`, `'scribble'`, `'canny'`, `'normal'`, `'segment'`, `'tile'`, `'repaint'`.
+- **`strength`:** optional number in `0..2` (defaults to `1`).
+- **Pre-generated map required:** Runtime does not automatically run an edge, pose, or depth extractor on raw photographs. Supply a prepared control map whose dimensions match the requested output canvas.
 
 <<< ../../examples/sdk/09-media-jobs.ts#control
 
-For ordinary image editing, MiniMax-H3-Image uses `referenceImageArtifactId` with a single uploaded reference image and does not accept a mask or negative prompt. For text-to-image generation, submit `image-generate` with a prompt and omit the reference. The current recipe produces one image using a six-step Euler schedule and CFG 1, with a default 1024×1024 canvas and axes aligned to 32 pixels.
+### Single-reference image editing
+
+For compatible models (such as MiniMax-H3-Image or cloud editing targets), pass one `inputs` entry with `role: 'reference'`, `mediaKind: 'image'`, and `ref: { artifactId }`. Do not combine `role: 'reference'` or `role: 'mask'` with `role: 'control'` unless the selected target explicitly declares support.
 
 <<< ../../examples/sdk/09-media-jobs.ts#reference
 
-Do not combine an ordinary reference or mask with ControlNet input. Other image implementations reject `controlImage` until they explicitly support it. See the [Lab guide](/start/use-nimi-lab#try-local-image-and-video-models) to exercise both input modes through the UI.
+## Image and video upscaling (`image-upscale`, `video-upscale`)
 
-## Observe, Cancel and Retain a Media Job
+`image.upscale` and `video.upscale` are separate capability contracts submitted as `image-upscale` and `video-upscale` Jobs. Neither takes a prompt, and both require exactly one `inputs` entry with `role: 'source'` and the matching `mediaKind`.
 
-After submission, query the original Job until it reaches a terminal state. An observation error is not a failed inference result. Failed, canceled and timed-out Jobs do not produce a completed output. Stopping polling does not cancel inference: send an explicit Cancel request and inspect the resulting Job state.
+- **Local upscaling (`image.upscale` and local `video.upscale`)**: Pass `scale: 2 | 4` and an optional integer `seed` (`0..2147483647`; omitting `seed` uses `42`, and `0` is a valid fixed seed). Local Loadouts (RelayVSR 2x/4x or experimental SeedVR2 3B/7B Sharp) inspect actual media streams directly rather than trusting filename extensions or MIME strings:
 
-This example adopts the completed result into App-private storage without buffering the entire output in the renderer. Pass a new App-relative destination—such as a project path containing the Job ID—and save the returned asset metadata. If the adoption response is lost, inspect that destination before trying another explicit save; do not overwrite an existing project file or regenerate the result automatically. Consume the retained asset with `client.storage.assets.read` or the supported Kit media preview.
+| Local Capability | Accepted Source Input | Local Output & Validation Limits |
+| --- | --- | --- |
+| **`image.upscale`** *(local only)* | One PNG or JPEG, up to 32 MiB | One PNG at exact 2x or 4x source dimensions; each output axis at most 4096 px |
+| **`video.upscale`** *(local Loadout path)* | One complete MP4, up to 32 MiB; single H.264 stream at nominal 24, 25, or 30 FPS; at most 10 s and 300 frames; 0 or 1 AAC stream; strictly increasing timestamps from zero origin | One MP4 preserving frame count, order, timestamps, and source audio; each axis at most 4096 px; total decoded output RGB frames at most 512 MiB |
+
+- **Cloud video upscaling (`video.upscale` cloud path)**: Unlike `image.upscale` (which runs on Local Loadouts only), `video.upscale` also has an independent cloud dialect path (for example, Vidu's visual job dialect) that takes **`targetResolution`** instead of `scale` / `seed`, with a single `source` video supplied as an accessible HTTPS URL. Do not apply local `scale` fields, local MP4 size/frame bounds, or local Loadout selection rules to the cloud `video.upscale` path.
+
+<<< ../../examples/sdk/09-media-jobs.ts#upscale
+
+## Speech synthesis and transcription (`speech-synthesize`, `speech-transcribe`)
+
+Speech synthesis returns an audio artifact (with optional word or character timing alignment) using either a preset voice or a managed custom voice asset (`voiceRef`). Speech transcription uploads audio bytes via `uploadStream` and submits `inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId } }]`, returning structured text and optional timestamps.
+
+<<< ../../examples/sdk/09-media-jobs.ts#speech
+
+For custom voice cloning and text-to-voice creation, see [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle).
+
+## Observing Jobs and retaining media artifacts
+
+Generated outputs live in Runtime-managed transient artifact custody with verified MIME types, SHA-256 checksums, and strict per-App isolation. To keep a generated image, video, or audio file inside your App's durable project storage without loading large blobs into the renderer heap, call `client.storage.assets.adoptArtifact` once the Job reaches `completed`:
 
 <<< ../../examples/sdk/09-media-jobs.ts#result
 
-These examples are typechecked against the workspace SDK; they are not standalone CLI programs. The Windows RTX 5090 model observations used native, Desktop-supervised Lab with sd.cpp `master-1088-32d516c` on 2026-11-11. The linked Local Models guide records the separate Apple Silicon development and macOS installed-candidate results (including `master-1147-3b0426f` HyperFlow Ref2VA on 2026-11-29 and the H3 single-reference edit timeout on the official CPU INT8 ConvRot path). Windows installed distributions, general release builds outside those recorded macOS candidates, remote Web/Android, and other inputs remain **NOT-VERIFIED**.
+## Remote Web and Android media rules
 
-## Asynchronous Outcomes and Structured Data
+When an App runs over a direct WebRTC peer (`nimi-runtime-v1`):
 
-Multimodal operations typically run as asynchronous scenario jobs:
+- **Media Input Refs:** Pass inline bytes or uploaded `artifactId` references. `httpsUrl` inside `MediaInputItem.ref` is accepted **only** for pure Cloud pass-through dialects after syntax-only validation (`https://` only, rejecting userinfo, `localhost`, single-label hosts, `.local`/`.internal`, loopback, RFC1918, link-local, ULA, and metadata addresses)—the PC Runtime never fetches client-supplied URLs or performs DNS lookups for Local or External routes.
+- **Credit-Bounded Asset Uploads:** Incremental asset writes (`CLIENT_STREAM_OPEN` / `DATA` / `END`) send up to 1 MiB chunks fragmented into 16 KiB transport frames with at most 4 in-flight message credits. Disconnect or cancellation fails the upload cleanly without publishing a partial file or resuming automatically.
+- **Job Recovery After Disconnect:** Reconcile already submitted durable Jobs via `get(jobId)` or `lookupSubmission(clientSubmissionId)` instead of resubmitting (see [Streaming & Async Jobs](/runtime/streaming)).
 
-- **Managed Artifacts**: Generated images, video clips, and audio files are held in managed custody by Runtime. Applications read or adopt files using returned artifact IDs. A `voiceAssetId` selects a voice; it is not a generic file-download handle.
-- **Structured Values**: Operations such as admitted visual grounding or speech transcription return structured JSON records (e.g., bounding boxes, aligned timestamps, categorized labels) for immediate programmatic consumption.
+## Related documentation
 
-## Asset Custody and Retention
-
-- **Integrity & Access Control**: Managed media assets are stored with verified MIME types, SHA-256 integrity checksums, and strict inter-app isolation.
-- **Persistence Best Practices**: Runtime maintains transient caching policies for generated artifacts. If your app requires long-term persistence for projects, copy finalized assets into app-local storage upon job completion.
-
-## Remote Web/Android Media
-
-The current remote carrier rejects raw URL or URI values in typed media fields. Pass inline bytes or artifact/asset references that the App is authorized to read, and do not ask the PC Runtime to fetch arbitrary client-selected addresses. Even when a general capability contract defines an input mode, it is only available remotely if the remote carrier supports it; native file reveal and unimplemented bidirectional realtime sessions remain explicitly unavailable.
-
-App asset writes use incremental input within bounded credits, while the existing owner handles total limits, quotas and atomic commit. Cancellation or disconnect cannot publish a partial file or trigger automatic resumption. Query accepted durable Jobs by their existing identifiers rather than resubmitting after a disconnect.
+- [Local Models, Loadouts & AIProfile Execution](/runtime/local-models)
+- [Streaming, Scenario Jobs & Live Sessions](/runtime/streaming)
+- [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle)
+- [Storage & App Access](/build/storage-and-access)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
 - [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
-- [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
 - [`examples/sdk/09-media-jobs.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/09-media-jobs.ts)
+- [`sdks/typescript/core/ai/capability-profile.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/ai/capability-profile.ts)
 - [`sdks/typescript/core/app/local-app-runtime-platform-ai.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai.ts)
+- [`runtime/internal/nimillm/dialect_vidu_visual_jobs.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/nimillm/dialect_vidu_visual_jobs.go)

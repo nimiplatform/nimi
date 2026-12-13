@@ -1,23 +1,31 @@
-# Reference Manual
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-scaf-004"],"sources":["app-tools/README.md","config/platform-canonical-capability-catalog.yaml","runtime/internal/localappop/contract.go"]} -->
 
-The Reference Manual serves as the central directory of technical specifications, field schemas, state machines, and system invariants across the Nimi platform. Use these pages to quickly verify interface definitions, parameter names, and architectural boundaries.
+# Developer reference
 
-## Reference Catalog
+A note editor needs a model to summarize text, space to save a draft and permission to publish a review request. Each has a different requirement. Look up the part you are adding or debugging.
 
-| Reference Document | Key Topics & Coverage |
+## Plan a change
+
+| I need to… | Look up |
 | --- | --- |
-| [Glossary](/reference/glossary) | Core platform terminology and cross-system concept definitions |
-| [World Fields](/reference/world-fields) | World entity data schemas, state definitions, and metadata |
-| [Agent Fields](/reference/agent-fields) | Identity schema and mapping from Character assets to LocalAgent execution |
-| [Six Primitives](/reference/six-primitives) | Cross-world foundation protocol specifications and schemas |
-| [State Machines](/reference/state-machines) | Core state machines including daemon health, sessions, and task lifecycles |
-| [Authority Domains](/reference/authority-domains) | Single Source of Truth assignments across Realm, Runtime, SDK, and App layers |
-| [Error Ownership](/reference/error-ownership) | Standard error prefixes, propagation chains, and handling layers |
-| [Compatibility Posture](/reference/compatibility-posture) | Semantic versioning, cross-layer dependency contracts, and upgrade strategies |
-| [Architectural Invariants](/reference/forbidden-claims) | Core design constraints, anti-patterns, and verified best practices |
+| Add a desktop or Web target, storage policy or localized description | [`nimi.app.yaml` v2 fields and examples](/reference/manifest) |
+| Request a model for a specific task | [Capability IDs, inputs, outputs and execution modes](/reference/capabilities) |
+| Check what the App can read, invoke or share | [App Access domains, base operations and remote approval](/reference/app-access) |
+| Set up a project, run checks or build a package | [`nimi-app` commands and Vite options](/reference/cli) |
+
+## Understand a result
+
+| What happened? | Look up |
+| --- | --- |
+| The request failed or the connection dropped | [Use `reasonCode` and `actionHint` to choose the next step](/reference/error-ownership) |
+| A job was submitted or stopped, but the result is unclear | [Job states, `stopOutcome` and Runtime health](/reference/state-machines) |
+| A field or identifier is unfamiliar | [App, AI, Agent and World terms](/reference/glossary) |
+
+If you contribute to Nimi itself, see [Nimi Coding](/nimicoding/) and the [contributor CLI reference](/nimicoding/cli-reference).
 
 ## Source Basis
 
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
-- [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`config/platform-canonical-capability-catalog.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/platform-canonical-capability-catalog.yaml)
+- [`runtime/internal/localappop/contract.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/localappop/contract.go)

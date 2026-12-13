@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { StoryText } from '../../content/story-copy.js';
 import { PublicSiteLink } from '../../../pages/public-site-shell.js';
 
-export function StoryHeading({ t, section, children }: { t: StoryText; section: 'experience' | 'worlds' | 'showcase' | 'integrations' | 'builder'; children?: ReactNode }) {
+export function StoryHeading({ t, section, children }: { t: StoryText; section: 'experience' | 'worlds' | 'builder'; children?: ReactNode }) {
   const title = t(`${section}.title`);
   const hasIntro = section !== 'experience';
   return <header className="story-heading">

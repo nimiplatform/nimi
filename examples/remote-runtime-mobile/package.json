@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": { "check": "tsc --noEmit" },
   "dependencies": {
-    "@nimiplatform/sdk": "0.22.2",
+    "@nimiplatform/sdk": "^0.26.0",
     "react": "19.3.1",
     "react-native": "0.88.2",
     "react-native-get-random-values": "2.1.0",

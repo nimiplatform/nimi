@@ -1,137 +1,86 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["app-tools/scripts/dev-shell.mjs","runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
 
-# 常见问题与故障排查
+# 故障排查
 
-在开发 Nimi App、调用 SDK、运行 Nimi Lab 测试或启动本地 Runtime 时遇到异常？本文整理了最常见的接入问题、原因分析与排查步骤。
+先找到与你遇到的情况最接近的一项。应用[没能启动](#launch)、[连不上](#session)、[没收到回复](#model)、[远程访问失败](#remote)，还是[构建报错](#build)？
 
----
+## 应用没有启动 {#launch}
 
-## 1. 确认 Runtime 的启动模式
+| 现象 | 常见原因 | 处理方式 |
+| --- | --- | --- |
+| v2 项目启动时报 `local-development-project-changed` | Home 版本过旧或已注册项目发生变化 | 桌面开发需要 [Home 0.3.0-rc.1 或更高版本](/zh/start/install)（Beta `0.2.5-rc.16` 尚不支持 v2；发布前调试可使用 `pnpm dev:desktop` 源码宿主），更新后重启 Home。如果版本已满足要求，检查项目路径、`app_id` 和 `package.json` 中的开发脚本。 |
+| `pnpm dev` 无法注册或拉起开发中的应用 | Nimi Home 未启动、未登录，或未开启**开发者模式** | 打开 **Nimi Home** 并完成登录，在 **设置 → 开发者模式** 中启用后再运行 `pnpm dev`。 |
+| 在终端直接执行 `nimi serve` 报错 | `nimi serve` 仅用于后台守护进程拉起 | 日常开发由 Nimi Home 管理 Runtime；若参与主仓库源码开发，请使用 `pnpm dev:runtime`（见 [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md)）。 |
+| 不确定 Windows 安装版的服务是否在运行 | 后台服务已停止或不健康 | 用 `nimi status`、`nimi health --json` 或 `nimi doctor` 查看服务状态。服务停止时可用 `nimi start` 启动。登录和模型状态需在 Home 中另行确认。macOS 和 Linux 由桌面端直接管理 Runtime。 |
+| `local-development-cdp-configuration-conflict` | Nimi Home 已用不同的 CDP 参数启动了同一个开发应用 | 在 Nimi Home 中正常停止该应用，再使用 `pnpm dev -- --resume <selector>` 搭配目标端口复用原注册项，不要通过新建注册项绕过冲突。 |
 
-请根据当前的运行环境，选择对应的 Runtime 启动方式：
+## 登录后仍连不上 Runtime {#session}
 
-### 源码 Home 与 Runtime
-
-普通原生 App 使用当前匹配的 Home，默认是已安装 Nimi 和官方 Realm。平台源码开发先在 Nimi 根目录运行 `pnpm doctor:dev -- --host source --realm official`。探测到匹配的宿主即可复用，需要启动 Home 时运行 `pnpm dev:desktop`。联调 Realm 或需要受控数据才选 `--realm local`。启动错误见所属终端和 `.nimi/local/dev-services/`。详见[环境准备](/zh/start/install)。
-
-分别确认 Home 接入与登录、目标 App 的 Nimi Access，以及保存配置后的真实模型调用。进程运行不代表 App 已获准，也不代表模型就绪。
-
-### Windows 系统服务
-如果你安装了 Nimi 官方桌面客户端并注册了 Windows 后台服务，可通过以下命令管理：
-- `nimi status`：查看服务运行状态。
-- `nimi start`：启动后台服务。
-- `nimi doctor`：运行本地环境体检。
-- `nimi health --json`：以 JSON 查看固定服务控制器的状态。
-
-`nimi health --json` 只报告固定服务控制器的 `service-running/stopped` 状态，不证明 RPC 或 AI 就绪，也不检测源码 supervisor。当前 macOS 等没有对应控制器的路径会返回不可用错误。
-
-> [!NOTE] 启动注意事项
-> `nimi serve` 仅供后台守护进程（daemon）调用，在普通开发终端中直接运行会被系统拒绝；源码开发请使用 `pnpm dev:runtime`。日常运行请使用对应平台受支持的启动器（目前应用包生命周期仅支持 macOS arm64 与 Windows x86_64）。
-
----
-
-## 2. 检查 App 与桌面宿主的会话绑定
-
-在脚手架创建的 App 中，从 App Shell 读取当前 scope。若 scope 为空，请先检查登录状态和 Runtime 连接。
+应用代码始终通过 `<nimi-shell>` 与 `@nimiplatform/app-shell` 的 `waitForNimiShell()` 获取 Runtime 客户端：
 
 ```ts
 import { waitForNimiShell } from '@nimiplatform/app-shell';
+
 const shell = await waitForNimiShell();
-const scope = shell.scope;
+const scope = shell.scope; // 登录且成功连上 Runtime 后才非空
 ```
 
-- **避免手动直连**：不要在 App 内调用 `createNimiClient({ appId, ... })` 手动传入 gRPC 地址或凭证。App 渲染层必须复用受保护的宿主会话；自行创建的直连客户端无法获取该 App 的受保护访问权限（具体报错取决于被拒绝的操作类型）。
-- **妥善处理会话轮换**：当用户切换账号或重建会话后，应停止旧任务并丢弃已失效的句柄，再基于新会话重新读取状态和建立订阅。仅刷新列表本身不会将正在运行的任务重新绑定到新会话。
+| 现象 | 常见原因 | 处理方式 |
+| --- | --- | --- |
+| `shell.scope` 一直为 `null` | 用户未登录，或已登录但 Runtime 尚未连上 / 正在恢复 | 检查 `shell.snapshot.identity.status`、`shell.snapshot.runtime.status` 与 `shell.snapshot.issue`。界面上应将“登录态”与“Runtime 连接态”分开提示，并引导调用 `shell.openCenter({ section: 'account' })`。 |
+| `principal-unauthorized` 或受保护接口被拒绝 | 在应用里直接构造了独立 gRPC 客户端（如 `createNimiClient({ appId, ... })`），或 `nimi.app.yaml` 缺少所需 `app_access` 权限域 | 改用 `shell.scope.client`（`NimiAppRuntimeClient`），并核对 `nimi.app.yaml` 的 `app_access` 是否声明了对应权限域（例如调用 AI 需要 `runtime.consume`）。 |
+| 登出或切换账号后旧请求结果覆盖了界面 | 应用未监听 `scope.signal` 与 `nimi:revoked`，导致在途流式响应写回新视图 | 发起请求时传入 `AbortSignal.any([scope.signal, controller.signal])`；收到 `nimi:revoked` 立刻中止任务并清空草稿与列表；在 `nimi:scope-change` 时按新作用域重新加载数据。 |
 
----
+## 选过模型仍然无法生成 {#model}
 
-## 3. 解决 `AI_CONFIG_NOT_FOUND` 错误
+界面上应明确区分三种状态：**已配置（Configured）**（槽位已绑定模型或连接器）、**已就绪（Prepared）**（本地引擎与权重已在 PC 上完成准备）、**运行中（Running）**（实际调用正常执行）。
 
-如果发起 AI 推理请求时收到 `AI_CONFIG_NOT_FOUND` 或 `ai-config-not-found` 错误：
+| 现象 | 常见原因 | 处理方式 |
+| --- | --- | --- |
+| `AI_CONFIG_NOT_FOUND` 或 `slot.source === 'unset'` | 声明的 `slot_id` 尚未保存模型配置，且没有可用的账号默认配置 | 调用 `shell.openCenter({ section: 'models', slotId: 'main' })`（或点击 `<nimi-model-pill slot-id="main">`），让用户在 Nimi Center 中选定本地或云端模型。 |
+| 槽位已配置，但调用时报资源未就绪 | 本地模型仅下载了权重但未完成 Loadout 准备，或云端连接器密钥缺失/失效 | 在 PC 端打开 **Nimi Home → AI 能力** 完成本地 Loadout 准备或核对云端连接器。仅下载模型文件并不等同于已就绪。 |
+| 槽位列表里不显示云端模型 | `nimi.app.yaml` 中为该 `ai_slots` 设置了 `local_only: true` 或限制了 `allowed_routes` | Runtime 会强制执行清单中的 `local_only` 下限，即使运行期调用 `setDeclaredSlots()` 也无法放宽。仅在业务允许上云时再修改清单。 |
+| 云端文本生成被拦截（`AI_CONTENT_FILTER_BLOCKED`） | 发往云端的提示词或工具参数命中了出站密钥检测规则（如 PEM 私钥或 GitHub PAT） | 使用 `extractNimiErrorFields(error)` 向用户展示结构化的 `reasonCode` 与 `actionHint`，同时保留用户草稿以便删去敏感内容或改用本地模型。详见[AI 风险控制](/zh/runtime/ai-risk-control)。 |
 
-### 原因
-当前应用尚未在本地 Runtime 中保存对应能力（如 `text.generate`）的路由配置。
+## 网页、Android 或本地接口连接失败 {#remote}
 
-### 解决方法
-1. 打开应用的 **AI 设置面板**（或在 Nimi Home 中打开该应用的设置项）。
-2. 为所需能力选择执行策略：
-   - **Local（本地模型）**：选择 Nimi 中已为该能力选定并就绪的本地模型资源。
-   - **Cloud（云端模型）**：选择已配置有效 API Key 的云端服务商连接器（如 OpenAI、Anthropic 等）。
-3. 保存配置后重新发起请求。
+| 观察到的状态 | 原因与下一步 |
+| --- | --- |
+| 已登出或登录事务过期 | 通过应用的官方浏览器入口重新发起登录，确认注册的 origin 与回调地址完全一致。 |
+| 未找到主 PC Runtime | 在 PC 端 **Nimi Home** 发起主 Runtime 绑定，并在 `https://nimi.ai/account` 完成确认。 |
+| 停留在 `awaiting-pc-approval` | 请求了 Tier-2 高权限（如 `remote.tunnel`、更广的 Agent/集成域或 `official_manager`）或来源发生实质修订时，需要在主 PC 的 **Nimi Home → 连接与接入** 中确认一次。 |
+| 已登录但 WebRTC 直连失败 | 检查 PC 是否在线且已绑定为主 PC、Home 已开启远程访问且该来源未在 **Nimi Home → 连接与接入** 中被暂停、Realm 环境一致、浏览器信任站点 HTTPS 证书（正式/联调 Web），以及两端网络是否支持直连（纯 STUN 规则见[账号与会话认证](/zh/runtime/account-and-session)）。 |
+| `pc-app-tunnel` 请求返回 `404` 或 `app-not-running` | 核对请求路径与 HTTP 方法是否精确声明在 `nimi.app.yaml` 的 `remote_access.routes` 中（`/api/*` 通配与 `/api/admin` 等保留前缀会被拦截）。查看 `shell.tunnelStatus`，如需按需唤醒 PC 端应用，请在 Home 中为该安装实例开启远程唤醒策略。 |
+| 提交持久化 Job 后断连 | 切勿自动重放 `Submit`。重连后用提交前保存的 `clientSubmissionId` 调用 `lookupSubmission` 核对原任务，详见[流式与异步任务](/zh/runtime/streaming)。 |
+| Android `android-dev-scheme` 被官方 Realm 拒绝 | `android-dev-scheme` 仅限显式指定 `--realm local` 的本地开发使用。对接官方 Realm 的调试与发布构建必须使用经系统校验的 HTTPS App Link（`android-app-link`）。见[接入 Android 应用](/zh/start/connect-android-app)。 |
 
-> [!TIP] 能力意图设计
-> Nimi 采用“能力意图（Capability Intent）”模式：App 只需声明需要什么能力（如生成文本、计算向量），由 Runtime 根据用户配置将请求派发到目标模型。业务代码无需硬编码模型名称或服务商地址，用户始终掌握算力与密钥的路由选择权。
+## 安装依赖、构建或检查失败 {#build}
 
----
-
-## 4. Nimi Lab 错误状态速查表
-
-在 Nimi Lab 中测试和验证能力时，常见错误状态的含义与处理方式如下：
-
-| 错误状态 | 产生原因 | 推荐解决步骤 |
-| :--- | :--- | :--- |
-| `runtime-unavailable` | 无法连接到 Runtime 服务。 | 检查 Home 的接入与启动日志；独立源码 Runtime 请查看前台日志，远程客户端还需检查主机运行与直连状态。 |
-| `principal-unauthorized` | 当前会话或调用主体未获准执行该操作。 | 检查 Nimi Home 的登录与该应用的 Nimi Access 状态，并核对 `nimi.app.yaml` 中所需的访问声明；AI 调用需要 `runtime.consume`。 |
-| `input-invalid` | 传入的 Prompt、消息体或参数格式不合法。 | 检查调用传参，确保 messages 结构完整且包含必需字段。 |
-| `sdk-method-unavailable` | 当前安装的 SDK 版本未导出或不支持该方法。 | 检查 `package.json` 中的 `@nimiplatform/sdk` 版本，选择匹配的发布包或源码包；远程入口的版本要求见[环境准备](/zh/start/install)。 |
-| `runtime-call-failed` | Runtime 执行过程中遇到底层模型异常或网络中断。 | 查看 Runtime 终端日志或 Nimi Desktop 控制台，获取详细错误堆栈。 |
-
----
-
-## 5. 项目工程健康检查
-
-在 App 工程根目录下，可使用内置脚本检查项目状态：
+拉取代码或升级包版本后，按以下顺序校验项目健康度：
 
 ```bash
-# 校验项目声明与受管配置
+pnpm install --frozen-lockfile
+pnpm run sync
 pnpm run check
-
-# 运行自动化测试
 pnpm run test
 ```
 
-如果更新依赖或切换 Git 分支后出现配置不同步的提示，可按顺序执行：
-
-```bash
-# 严格按照锁文件同步依赖
-pnpm install --frozen-lockfile
-
-# 刷新受管配置文件（保留你的业务代码）
-pnpm run sync
-
-# 再次校验项目健康度
-pnpm run check
-```
-
----
-
-## 6. 开发者最佳实践
-
-1. **复用单一宿主客户端**：始终使用脚手架生成的 `getNimiLocalAppClient()`，不要重复创建客户端实例。
-2. **面向能力意图编程**：通过能力意图请求 AI 服务，不在业务代码中硬编码模型名称或远端地址。
-3. **提供清晰的状态反馈**：在界面上明确区分“等待推理”、“服务未连接”与“访问未就绪”等状态，并提供直达设置页的操作入口。
-
-## 远程接入按层排查
-
-| 当前状态 | 下一步 |
+| `nimi-app check` 报错 | 原因与修复方式 |
 | --- | --- |
-| 未登录或登录事务失效 | 通过当前 App 的官方浏览器入口重新登录，并核对精确来源与回调地址 |
-| 没有主 Runtime | 在 PC Home 发起绑定，再到官方账号网站完成确认 |
-| 来源待确认、已暂停或版本变化 | 在主 PC Home 查看该来源状态；有效确认可直接复用，其余按实际状态完成确认或恢复 |
-| 已登录但直连失败 | 检查主机运行状态、远程接入开关、同一 Realm 环境、可信 TLS 及两端直连条件；不支持中继兜底 |
-| 已连接但操作不可用 | 核对实际包入口、当前载体支持的操作子集与 App 声明，切勿伪造原生身份绕过限制 |
-| AIConfig 缺失或模型未就绪 | 先在 App 保存配置意图，再到 PC 准备对应的模型资源或云服务，就绪后再发起实际调用 |
-| 已提交 Job 后失联 | 使用已保存的 Job 或提交标识查询并展示实际结果，不要自动重新提交 |
-
-Android 开发 Scheme 与正式 App Link 的包名、签名、回调及环境条件不同；开发 Scheme 仅适用于明确准入的本机开发。排查步骤见 [Android 指南](/zh/start/connect-android-app)。
-
-## 已运行开发 App 的 CDP 配置冲突
-
-如果 Home 已启动同一个开发 App，再使用不同 CDP 配置启动会返回 `local-development-cdp-configuration-conflict`。请先在 Home 中正常停止该 App，再使用同一登记项当前的 `--resume` selector 和所需端口恢复启动。不要通过新建登记来绕过冲突，也不要把 Home 的 CDP 当作 App 的验收目标。
+| `node_modules` 版本陈旧 | 已安装的 `@nimiplatform/*` 版本与 `pnpm-lock.yaml` 不一致。重新运行 `pnpm install`，不要手改 `node_modules` 内容。 |
+| 命中已退役的清单字段或配置文件 | `nimi.app.yaml` 仍包含 v1 字段（`platform`、`storage`、`version`、`metadata.readme`、`required_standardized_feature_refs`）或残留 `.nimi/config/build-profile.yaml`。请按[开发 App](/zh/build/)迁移到 `schema_version: 2`（`carriers`、内联 `build`、`ai_slots`、`locales`）。 |
+| `<nimi-model-pill>` AST 规则报错 | 误用了原生 HTML 的 `slot="main"` 而非 `slot-id="main"`，或引用的 `slot-id` 未在 `nimi.app.yaml` 中声明。 |
+| 导入 `@nimiplatform/app-shell/runtime` 报错 | `managed-web` 与 `web` 应用禁止直接导入 `@nimiplatform/app-shell/runtime` 或 `@nimiplatform/app-shell/mobile`；仅导入 `@nimiplatform/app-shell` 并通过 `nimiAppVitePlugin()` 挂载 `<nimi-shell>`。 |
+| 导入已退役的 Kit / SDK 符号报错 | 普通 App 禁止再使用 `ModelConfigAIConfigSurface`、`AppModelConfigSurface`、`@nimiplatform/kit/auth/app` 或 `@nimiplatform/sdk/ai-runner`。请改用 Nimi Center（`shell.openCenter(...)`）与 `@nimiplatform/sdk/ai`。 |
+| `--production` 拒绝本地 `.tgz` 或 `workspace:*` | 在运行生产校验、Storefront 打包或 Hosted Web 构建前，将 `package.json` 与 `pnpm-workspace.yaml` 中的本地归档或工作区依赖替换为已发布的 npm 版本范围。 |
 
 ## Source Basis
 
-- [`runtime/cmd/nimi/onboarding_helpers.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/cmd/nimi/onboarding_helpers.go)
-- [`sdks/typescript/root-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/root-client.ts)
-- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
+- [`app-tools/scripts/dev-shell.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/scripts/dev-shell.mjs)
+- [`runtime/cmd/nimi/runtime_health_commands.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/cmd/nimi/runtime_health_commands.go)
+- [`scripts/dev-app.mjs`](https://github.com/nimiplatform/nimi/blob/main/scripts/dev-app.mjs)
+- [`packages/app-shell/src/core/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/app-session.ts)
+- [`app-tools/lib/app-ast-checks.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-ast-checks.mjs)
 - [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
+- [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)

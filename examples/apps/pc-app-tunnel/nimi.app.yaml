@@ -1,0 +1,47 @@
+schema_version: 2
+app_id: dev.nimi.examples.tunnel-notes
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - managed-web
+  - web
+locales:
+  en:
+    display_name: Tunnel Notes Reference
+    summary: Reach allowlisted local PC /api/* routes over WebRTC DC2 using pc-app-tunnel.
+surface_tone: auto
+app_access:
+  - remote.tunnel
+remote_access:
+  mode: pc-app-tunnel
+  routes:
+    - path: /api/notes
+      methods:
+        - GET
+        - POST
+      kind: http
+    - path: /api/notes/:id
+      methods:
+        - GET
+        - DELETE
+      kind: http
+storage_policy:
+  kind: nimi-mediated-default
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build
+  test_command: pnpm run test:app
+desktop:
+  window:
+    title_bar_style: hidden
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:1452
+  web:
+    origin: ""
+    redirect_uri: ""
+    client_id: ""
+    realm_environment_id: production
+    realm_url: https://realm.nimi.ai
+    official_web_url: https://nimi.ai
+    command: pnpm run dev:web-renderer

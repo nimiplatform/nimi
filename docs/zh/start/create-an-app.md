@@ -1,113 +1,65 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["app-tools/bin/nimi-app.mjs","app-tools/package.json","app-tools/lib/app-project-lifecycle.mjs"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.p-napp-035a","rule.nimi.platform.app-ecosystem.p-scaf-001a"],"sources":["app-tools/bin/nimi-app.mjs","app-tools/package.json","app-tools/lib/app-scaffold.mjs","app-tools/templates/default-starter/src/main.ts","app-tools/templates/default-starter/index.html","app-tools/scripts/dev-shell.mjs"]} -->
 
-# 创建你的第一个 Nimi App
+# 收到第一条 AI 回复
 
-欢迎来到 Nimi App 开发世界！借助 Nimi 工具链，你可以快速构建现代化桌面应用，在受管宿主环境中安全调用本地与云端 AI 能力。
+默认模板已经有输入框。你只需在 Nimi Center 选好模型，发一个问题，就可以在窗口里看着回答逐渐出现。全程不用改源码，也不用把服务商密钥填进应用。
 
-本页从稳定版工具开始创建桌面 App。如果产品同时面向 PC 和浏览器，建桌面工程时就选用[网页端指南](/zh/start/connect-web-app)列出的已发布版本，在同一个仓库、同一个产品 ID 下增加网页入口。已有业务工程可以直接走[存量 App 接入流程](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/adapt.md)。
+**先[准备开发环境](/zh/start/install)**（Node.js 24.24+、pnpm 10.34.9、兼容版本的 Nimi Home，开启开发者模式并准备好文本模型）。
 
----
+已经有仓库？[接入已有项目](/zh/build/#adopt)。想直接运行完整的笔记应用？[从现成示例开始](/zh/start/hello-nimi-notes)。
 
-## 1. 使用脚手架生成工程
+## 1. 创建项目
 
-打开终端，进入工作目录并运行已发布的 App Tools 脚手架命令：
+打开交互式终端，进入一个可以新建文件夹的目录。
 
 ```bash
-pnpm dlx --package @nimiplatform/app-tools@0.14.0 nimi-app create \
-  --dir my-nimi-app \
-  --profile standalone \
-  --features studio-create \
-  --app-id example.app \
-  --title "My Nimi App" \
-  --package-name my-nimi-app \
-  --author "Your Name"
+pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create --dir hello-nimi --carrier managed-web,web
 ```
 
-进入新建的项目目录：
+向导会询问应用 ID、初始版本、显示名称、包名和作者。在本地试用时可接受建议值，也可以自行填写。核对预览内容，在 **Create this App?** 处输入 **`y`** 确认写入。
+
+同一个项目已经包含桌面窗口（`managed-web`）和浏览器入口（`web`）。先试桌面端。
+
+## 2. 安装依赖并检查模板
 
 ```bash
-cd my-nimi-app
-```
-
-### 关键参数说明
-
-- `--profile standalone`：生成独立的单应用工程结构。
-- `--features studio-create`：加入文本生成、流式聊天和向量计算，并为这些 Runtime 操作声明 `runtime.consume`。
-- `--app-id`：全局唯一的应用标识符（推荐使用反向域名格式，如 `com.mycompany.myapp` 或 `example.app`）。
-
----
-
-## 2. 确认依赖版本
-
-保留脚手架生成的依赖组合并提交锁文件。上面的 `0.14.0` 示例适用于原生桌面 App；如果要开发 **Web 或 Android** 客户端，请选用[开发环境准备](/zh/start/install)中列出的已发布 npm 预发行包组合与匹配宿主。
-
----
-
-## 3. 安装、校验与本地调试
-
-在项目根目录下依次执行：
-
-```bash
+cd hello-nimi
 pnpm install
 pnpm run init
+pnpm run sync
 pnpm run check
+```
+
+请在修改模板文件之前执行 `init`。它会添加项目指南和发布工作流。接着用 `sync` 同步工具管理的文件，`check` 会检查清单、源码和依赖。
+
+## 3. 发出第一个问题
+
+保持 Home 运行，在项目目录执行下面的命令。
+
+```bash
 pnpm dev
 ```
 
-### 常用命令说明
+1. 如果按钮显示 **Set up**，点击后在 Nimi Center 中为 **Main Model**（`main`）选一个可用的文本模型。如果已经显示 **Send**，说明已选好模型。
+2. 输入 **请给一场关于城市花园的讲座起一个简短标题。**
+3. 点击 **Send**。回答会逐渐出现在输入框下方。看到完整回复且没有报错，就说明这次调用成功了。
 
-1. **`pnpm run init`**：在安装依赖后生成受管配置文件，并初始化脚手架锁文件。
-2. **`pnpm run check`**：校验脚手架结构、依赖版本组合与项目声明（应用自身的类型检查与单元测试仍需通过对应脚本单独运行）。
-3. **`pnpm run sync`**：升级依赖或调整脚手架配置后，用于刷新受管配置文件，不会覆盖你的业务代码。
-4. **`pnpm dev`**：在 Nimi Desktop 托管的 Electron 开发环境中启动应用。运行前请先在 Nimi Home 开启开发者模式；启动器会自动新建或复用开发注册项，若存在多个注册项，按终端提示选择即可。
+**第一个应用已经可以用了。** 如果还有其他可用模型，试着从窗口边缘打开 Nimi Center 换一个模型，再问同一个问题。应用里的代码一行都不用改。
 
----
+窗口没打开，先[检查 Home 和项目注册](/zh/start/troubleshooting#launch)。能选模型但发送后报错，去[检查模型是否就绪](/zh/start/troubleshooting#model)。
 
-## 4. 构建与分发打包
+## 下一步
 
-先在 `test/*.test.mjs` 加入一项实际业务测试，或配置工程已有的测试命令，再运行 `pnpm run test`。补齐应用摘要、作者和链接，提供 `metadata.icon` 指向的 PNG、版本说明和用户介绍 `NIMI_APP.md`。在 `package.json.license` 填写与根目录 `LICENSE` 一致的许可证标识。先运行 `pnpm exec nimi-app check --production` 检查分发资料，再在对应系统上构建并打包。
-
-```bash
-# macOS
-pnpm exec nimi-app build --target macos-aarch64 --production
-pnpm exec nimi-app pack --target macos-aarch64 --production
-
-# Windows
-pnpm exec nimi-app build --target windows-x86_64 --production
-pnpm exec nimi-app pack --target windows-x86_64 --production
-```
-
-`pack --production` 会校验构建产物的代码签名与运行前置条件，生成可用于本地导入（Local Import）测试的安装包。请注意，打包成功仅代表产物符合打包规范，实际安装体验与业务流程仍需在宿主环境中完成验收。若计划将应用上架至官方 Registry，还需通过完整的平台预检与审核流程。
-
----
-
-## 使用本地源码归档（源码仓库贡献者）
-
-仅在联调未发布的 Nimi 源码构建时需要。使用本地 `.tgz` 归档生成工程，并通过[源码包归档](/zh/start/install#source-package-archives)同时配置匹配的 SDK、Kit 和原生包（勿将新版源码归档与同数字版本的旧 npm 包混用）：
-
-```bash
-pnpm dlx --package=file:./nimi-packages/nimiplatform-app-tools-<version>.tgz nimi-app create \
-  --dir my-nimi-app \
-  --profile standalone \
-  --features studio-create \
-  --app-id example.app \
-  --title "My Nimi App" \
-  --package-name my-nimi-app \
-  --author "Your Name"
-```
-
----
-
-## 接下来
-
-- [升级 App Tools、SDK 和 Kit](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md)可查受支持的版本组合、受管文件变更预览及锁文件验证步骤。
-- 准备上架桌面端时，按[原生包发布指南](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github)配置标签保护，为实际发布的系统和架构提交审核。
-- [发起第一次 AI 调用](/zh/sdk/first-ai-call) — 几行代码连接本地模型与云端模型
-- [使用 Nimi Kit 丰富 UI 界面](/zh/platform/kit/use-kit-in-app) — 打造美观一致的沉浸式体验
-- [配置 AI 能力意图](/zh/sdk/ai-config-surface) — 让用户自主选择模型路由与密钥
+- [读默认模板源码](https://github.com/nimiplatform/nimi/blob/main/app-tools/templates/default-starter/src/main.ts)。`waitForNimiShell()` 等待界面初始化，进入有效会话后，通过 `shell.scope.client` 读取流式回复。[了解 SDK 调用](/zh/sdk/first-ai-call)。
+- [做一个笔记工具](/zh/start/hello-nimi-notes)，加入中途取消、手动保存和重开后读回笔记的功能。
+- 在同一个项目里[试用浏览器入口](/zh/start/connect-web-app#local)。
 
 ## Source Basis
 
-- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
-- [`apps/lab/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)
+- [`app-tools/bin/nimi-app.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/bin/nimi-app.mjs)
+- [`app-tools/package.json`](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)
+- [`app-tools/lib/app-scaffold.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-scaffold.mjs)
+- [`app-tools/templates/default-starter/src/main.ts`](https://github.com/nimiplatform/nimi/blob/main/app-tools/templates/default-starter/src/main.ts)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`app-tools/templates/default-starter/index.html`](https://github.com/nimiplatform/nimi/blob/main/app-tools/templates/default-starter/index.html)
+- [`app-tools/scripts/dev-shell.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/scripts/dev-shell.mjs)

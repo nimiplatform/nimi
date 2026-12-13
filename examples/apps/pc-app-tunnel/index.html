@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tunnel Notes Reference</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 20px;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+      }
+      main {
+        flex: 1;
+        max-width: 680px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 24px 20px;
+        box-sizing: border-box;
+        display: grid;
+        gap: 16px;
+        align-content: start;
+      }
+      form {
+        display: flex;
+        gap: 8px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        padding: 9px 14px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        border-color: transparent;
+        background: #2563eb;
+        color: #ffffff;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 8px;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+        border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+      }
+      .banner {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+        font-size: 0.92rem;
+      }
+    </style>
+  </head>
+  <body>
+    <nimi-shell></nimi-shell>
+    <header>
+      <strong>Tunnel Notes Reference</strong>
+      <span id="tunnel-status">Checking tunnel posture...</span>
+    </header>
+    <main>
+      <div id="status-message" class="banner" role="status">
+        Calls relative <code>/api/notes</code> endpoints; when opened remotely, App Shell tunnels matching allowlisted paths over WebRTC DC2.
+      </div>
+      <form id="note-form">
+        <input id="note-title" type="text" aria-label="New note" placeholder="Add a note..." autocomplete="off" disabled />
+        <button id="add-button" class="primary" type="submit" disabled>Add</button>
+        <button id="refresh-button" type="button" disabled>Refresh</button>
+      </form>
+      <ul id="notes-list"></ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

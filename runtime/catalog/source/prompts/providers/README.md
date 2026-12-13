@@ -1,13 +1,6 @@
 # Provider-Specific Prompts
 
-This directory stores provider-specific maintenance prompts for catalog source
-updates.
-
-Use these only when the general prompt in
-`runtime/catalog/source/provider-browser-curator-prompt.md` is too weak for the
-provider's shape.
-
-Typical reasons to add a provider-specific prompt:
+Start with the [general catalog review prompt](../../provider-browser-curator-prompt.md). Use a provider-specific guide here when updating a catalog requires an additional check. Common cases include the following.
 
 - provider has multiple product families that must be curated separately
 - provider mixes first-party and third-party model mall inventory

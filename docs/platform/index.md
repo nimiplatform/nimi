@@ -1,48 +1,46 @@
-# Platform Architecture Overview
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","definition.nimi.platform.core-protocol.cognition-domain"],"sources":["runtime/README.md","nimi-cognition/README.md","packages/app-shell/README.md"]} -->
 
-Nimi is building a user-controlled AI foundation designed to span mobile, Web, PC, and future embedded devices and smart homes. Today, its installable personal AI product and App ecosystem center execution on a PC Runtime, with Desktop, Web, and Android consuming local or cloud AI through their supported carriers. Focused tools, creation, companions, and worlds are experiences built on that foundation.
+# How independent apps work together
 
-Nimi Home is the primary user entry point, currently hosted by the Desktop app. It brings the user experience together and coordinates the underlying subsystems without taking over their domains:
+Imagine a reader that sends a passage to a pronunciation tool. The reader knows which passage you selected. The tool knows how to turn it into an exercise. You choose whether the reader may call that operation. Neither app needs the other’s entire library.
 
-- **Realm**: Maintains the ecosystem identity network, including characters, social relationships, world definitions, and authoritative world contracts.
-- **Runtime**: The AI execution engine. Operates independently of Realm, instantiates Realm character definitions into executable LocalAgents on your machine, mediates access to per-agent long-term memory in Cognition, and schedules local models (Ollama, llama.cpp) as well as cloud AI providers.
-- **SDK**: The single typed client interface through which Apps invoke explicitly admitted Runtime and Realm operations.
-- **Avatar**: Renders characters on screen—2D/3D embodiment, gaze tracking, and emotional reactions—without managing underlying AI decisions.
-- **Kit**: Shared UI primitives and feature surfaces used when apps need consistent styling and host integration.
+Nimi is an open-source, local-first personal AI system built around a PC. When designing an app, start by deciding what it needs to share.
 
-These subsystems are deliberately decoupled. The system that defines who a character is does not own model execution or graphics rendering, allowing the same character to keep a continuous identity across interfaces and worlds.
+## Choose the smallest connection that does the job
 
-## Character Identity and LocalAgent Execution
+| What you want | What to use | What stays separate |
+| --- | --- | --- |
+| Use a model the person already configured | Declare a capability such as `text.generate` in [an AI slot](/sdk/ai-config-surface). | Your app keeps its settings. Runtime handles credentials and enforces allowed routes, including `local_only`. |
+| Use another service or offer an operation | [Integrations](/runtime/integrations) describe the input, result and effect of each operation. The user grants access to a particular target. | The provider controls its objects, must be available to handle calls and decides what constitutes a completed operation. |
+| Invite a familiar companion into a task | [Agent Work](/platform/agents) lets an app supply instructions, sources and tools to a selected LocalAgent. | The app owns the workflow. Work access alone never grants the chat transcript. |
+| Return to an item in another app | Publish an [activity](/runtime/integrations) with an object reference. The source app confirms whether it can open the item. | A notification gives no access to the source app’s private storage. Opening the item does not restart a task. |
 
-When you create or select a character, Realm issues a structured Character Source that defines its persona and traits. Runtime uses this definition to initialize and run a dedicated LocalAgent on your device. A LocalAgent can read world context shared by Realm, while canonical character identity and authoritative world state/history contracts remain within Realm's domain.
+For a concrete example, [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness) can look up permitted integrations while working on a project. It also offers operations for authorized clients to submit tasks, inspect progress and request results. Each direction has its own permissions.
 
-Apps access capabilities through the SDK over a verified local Host session or an admitted remote peer, with Runtime checking the current identity and permitted operations on each call. Remote sources also need the user’s first-use confirmation in Home; that confirmation does not grant unrestricted App access. Apps never receive Realm account credentials, internal Runtime proofs, or AI provider API keys, and they cannot enumerate unpermitted account-wide agents.
+## Follow a request
 
-For deeper architectural context, see [Character and LocalAgent](/platform/agents/) and [Realm and Runtime as Siblings](/platform/architecture/realm-runtime-siblings).
+1. **The app** owns its interface, accounts, tools, workflow and results. Its [manifest](/reference/manifest) declares access and where it runs. The author can keep an existing project and release it from its own repository.
+2. **App Shell and the SDK** connect the app to the current session. App Shell provides Nimi Center. The TypeScript SDK carries calls and results. Kit provides optional React UI and the Electron host tools required for a custom native host.
+3. **Runtime** runs on the primary PC. It checks the session and permissions, then routes an AI request to a prepared local model, a cloud connector or a compatible external executor such as Ollama or ComfyUI. It also runs LocalAgents, manages conversations and provides app-private storage.
+4. **Cognition** runs inside the Runtime process. It holds long-term memory separately for each LocalAgent and stores typed Agent Source material. Apps use Runtime for authorized memory operations.
+5. **Realm** is the external, private service for identity, social relationships, characters, worlds, primary PC binding and connection signaling. Apps access permitted Realm data through the SDK. A local inference request does not require sending the prompt to Realm.
 
-## The Six Protocol Primitives
+In architecture discussions, the **Brain** is the LocalAgent’s decision-making role in Runtime. **Nerves** are the public clients and verified connections. **Replaceable Cyberware** refers to a role an app can take, such as displaying a companion or executing a workspace task. Selecting a different receiver affects future tasks. Existing tasks keep the recipient the user confirmed.
 
-The platform defines six core protocol primitives to structure operations across system and world boundaries, ensuring no component silently overrides another's authoritative state:
+## Where the app runs
 
-- **Timeflow**: Progression, temporal rhythms, and scheduling across worlds.
-- **Social**: Relationship graphs and interaction semantics.
-- **Economy**: Asset values, credential exchanges, and transaction records.
-- **Transit**: Travel and context transitions between worlds.
-- **Context**: Shared environmental framing and situational state.
-- **Presence**: Spatial occupancy and admission boundaries.
+[Nimi Home](/desktop/) is the management interface. Desktop Home runs on the PC. The signed-in web interface manages accounts and supported remote actions. Authors publish [Hosted Web apps](/ship/web-and-mobile) separately.
 
-See [Platform Protocol](/platform/protocol) and [Execution Protocol](/platform/execution-protocol).
+A `managed-web` desktop app uses Nimi’s sandboxed host on Windows x64 and Apple Silicon macOS. A `native` app supplies its own Electron host. Both use protected local sessions. Admitted `web` and Android `mobile` clients connect directly to the account’s primary PC. No relay or second Runtime is involved. [Compare deployment options](/start/) or [trace a connection](/platform/protocol).
 
-## System Boundaries and Scope
-
-The current core loop spans Realm, Runtime, SDK, Nimi Home, and independent Apps. Generalized workflow orchestration (Workflow), external protocol bridges (MCP), autonomous world evolution, public app marketplaces, and commercial settlement are not prerequisites for running the core system. Future capabilities will integrate within their own bounded domains.
-
-Use Desktop-supervised Electron for App development and verification. See [Create an App](/start/create-an-app).
+For an app that needs people, characters or shared worlds, see [Realm and worlds](/platform/worlds-and-realm).
 
 ## Source Basis
 
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
-- [`.nimi/spec/runtime/agent-service.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-service.authority.yaml)
-- [`.nimi/spec/runtime/app-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/app-surface.authority.yaml)
+- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
+- [`.nimi/spec/cognition/memory.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/cognition/memory.authority.yaml)
+- [`runtime/README.md`](https://github.com/nimiplatform/nimi/blob/main/runtime/README.md)
+- [`nimi-cognition/README.md`](https://github.com/nimiplatform/nimi/blob/main/nimi-cognition/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

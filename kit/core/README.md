@@ -1,39 +1,25 @@
 # Kit Core
 
-## What It Is
-Pure shared logic module providing shell-mode detection, environment helpers, OAuth utilities, renderer-safe JSON storage helpers, bounded navigation and command registries, canonical PCM audio utilities, and headless notification presentation helpers.
+Reuse framework-independent utilities in App code, workers or UI adapters. Supply App-specific storage, credentials and network access through the appropriate clients. These modules have no CSS or React hooks.
 
-## Public Surfaces
-- `@nimiplatform/kit/core/shell-mode`
-- `@nimiplatform/kit/core/oauth`
-- `@nimiplatform/kit/core/storage-json`
-- `@nimiplatform/kit/core/app-record-storage`: App-owned record documents over an injected SDK asset client. Each record publishes atomically under its own ID; listing is not a snapshot, and explicit removal targets only selected IDs. Schema and retention remain App-owned; each document is bounded to 16 MiB.
-- `@nimiplatform/kit/core/offline-coordinator`
-- `@nimiplatform/kit/core/notifications`
-- `@nimiplatform/kit/core/navigation`: Typed window-local destinations and immutable snapshots via `createNimiNavigation`, supporting `push`, `replace`, `back`, `forward`, a single pending App-leave policy, forced reset/dispose, and a fixed 100-entry history bound.
-- `@nimiplatform/kit/core/app-commands`: Standard command IDs, App declaration types, and `createNimiAppCommandSet`. App-defined command IDs cannot use the reserved `nimi.` prefix; duplicate IDs, unknown references, and conflicting shortcuts are rejected.
-- `@nimiplatform/kit/core/audio`: Bounded `float32` WAV frames, min/max waveforms, same-rate/channel mixing, and streaming WAV output over an explicit Worker port.
-- Current surfaces:
-  - `headless`: active
-  - `ui`: none
-  - `runtime`: none
-  - `realm`: none
+## Pick a subpath
 
-## When To Use It
-- Share pure logic that must remain UI-free and framework-light.
-- Parameterize OAuth or capability logic without coupling to app bindings.
-- Coordinate app-shell connectivity and reconnect state without owning Runtime or Realm reachability truth.
-- Reuse notification filter, badge, and action-eligibility helpers without duplicating presentation vocabulary in the SDK or app-local forks.
+Append the subpath to `@nimiplatform/kit/core/` as in `@nimiplatform/kit/core/audio`.
 
-## What Stays Outside
-- React hooks and CSS.
-- App shell assumptions.
-- Direct Runtime or Realm business-service integration.
-
-## Current Consumers
-- `desktop`
-- `lab`
-- `web`
+| Task | Entry and behavior |
+| --- | --- |
+| Keep navigation in one window | `navigation` exports `createNimiNavigation` with typed destinations, immutable snapshots, push, replace, back and forward. It supports one pending leave policy, explicit reset or disposal and up to 100 history entries. |
+| Register shortcuts | `app-commands` exports `createNimiAppCommandSet`. Avoid the reserved `nimi.` prefix. Duplicate IDs, conflicting shortcuts and unknown references are rejected. |
+| Parse a Desktop open request | `desktop-open` supplies `parseNimiDesktopOpenIntentEnvelope` and `composeNimiDesktopOpenIntentEnvelope`. |
+| Store and compare JSON | `storage-json` offers renderer helpers. `json-value` exposes `jsonValuesEqual` for structural comparisons. |
+| Store App records | `app-record-storage` uses an injected asset client. Each ID publishes atomically, with a 16 MiB document limit. Listings can change while you read them. Your App controls schema, retention and which IDs to remove. |
+| Preview private media | `app-asset-media` reads through a supplied asset reader and creates a revocable Blob URL without exposing a file path. Your App supplies download controls. |
+| Read, mix or export PCM | [`audio`](#canonical-audio) supports windowed reads, waveforms, mixing and streaming WAV output. |
+| Detect the environment or coordinate reconnects | `shell-mode`, `oauth` and `offline-coordinator` let the App supply the actual host and connectivity state. |
+| Display notifications | `notifications` covers filters, badges and action eligibility. |
+| Inspect known capabilities | `runtime-capabilities` exports `CANONICAL_CAPABILITY_CATALOG`, `CANONICAL_CAPABILITY_IDS` and `CANONICAL_CAPABILITY_DEFERRED` from `config/platform-canonical-capability-catalog.yaml`. A listing alone cannot establish model readiness. |
+| Share SDK types within Kit | `sdk-contract` exposes the SDK types and helpers available to Kit modules. |
+| Work with OpenAI-compatible messages | `openai-compat` supplies codecs and normalizes usage, finish reasons and error envelopes for the loopback bridge. |
 
 ## Canonical Audio
 
@@ -61,7 +47,6 @@ Pass the Worker to `createPcmWorkerClient`, `await` each block, and call `close(
 - The audio module opens no files, selects no models, and owns no project state. Successful PCM operations do not certify synthesis or listening quality.
 
 ## Verification
+
 - `pnpm --filter @nimiplatform/kit build`
 - `pnpm check:nimi-kit`
-
-`@nimiplatform/kit/core/app-asset-media` reads an admitted App asset into a Blob and provides a revocable object URL. The reader and URL port are supplied to it; it has no file path, native Host or alternate network access. Browser download UI remains App-owned.

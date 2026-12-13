@@ -1,137 +1,86 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.connection-lifetime","rule.nimi.runtime.service-operations.r086"],"sources":["app-tools/scripts/dev-shell.mjs","runtime/cmd/nimi/runtime_health_commands.go","scripts/dev-app.mjs","packages/app-shell/src/core/app-session.ts"]} -->
 
-# Troubleshooting Nimi App Integration
+# Troubleshooting
 
-Running into issues while developing a Nimi App, invoking SDK methods, running Nimi Lab tests, or launching local Runtime? This guide covers the most common integration hurdles, explains their root causes, and walks through how to resolve them.
+Start with the symptom you can observe. Check [launch](#launch), [sign-in](#session), [model output](#model), [remote connections](#remote) or [build errors](#build).
 
----
+## The app window does not open {#launch}
 
-## 1. Verify Runtime Startup Mode
+| Symptom | Likely Cause | Next Step |
+| --- | --- | --- |
+| `local-development-project-changed` on a v2 project | An older Home version or a change to the registered project | Check for [Home 0.3.0-rc.1 or later](/start/install) (Beta `0.2.5-rc.16` predates v2 support; use a `pnpm dev:desktop` source host if testing before release) and restart Home after an update. If already compatible, check the project path, `app_id`, and development scripts in `package.json`. |
+| `pnpm dev` cannot register or launch your App | Nimi Home is closed, signed out, or **Developer Mode** is disabled | Open **Nimi Home**, sign in, and enable **Settings → Developer Mode**, then rerun `pnpm dev`. |
+| `nimi serve` fails in an interactive terminal | `nimi serve` is reserved for background daemon execution | Let Nimi Home manage Runtime, or for monorepo source debugging use `pnpm dev:runtime` (see [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md)). |
+| Windows service status is unclear | Installed service stopped or unhealthy | Check `nimi status`, `nimi health --json` or `nimi doctor`. Use `nimi start` to start a stopped service. These concern the Windows service only. Verify sign-in and model readiness in Home. On macOS and Linux, Desktop supervises Runtime directly. |
+| `local-development-cdp-configuration-conflict` | Nimi Home is already running this development App with different CDP flags | Stop the running App in Nimi Home, then resume the same registration with `pnpm dev -- --resume <selector>` and your target port instead of creating a duplicate registration. |
 
-Choose the Runtime startup method that matches your environment:
+## The app cannot use its session {#session}
 
-### Source Home and Runtime
-
-For ordinary native App work, use a matching active Home—typically installed Nimi with official Realm. For platform development, run `pnpm doctor:dev -- --host source --realm official` from the Nimi root, and reuse the observed source host when it matches. If Home is not running, start it with `pnpm dev:desktop` (choose `--realm local` for Realm integration or controlled test data). Inspect errors in the owner's terminal and `.nimi/local/dev-services/`. See [Environment Setup](/start/install).
-
-Check Home connection and sign-in, the target App's Nimi Access, and an actual model call after configuration separately. A running process does not establish App admission or model readiness.
-
-### Windows Background Service
-If you installed the official Nimi desktop installer and registered the Windows system service:
-- Run `nimi status` to check service state.
-- Run `nimi start` to start the background service.
-- Run `nimi doctor` to verify system prerequisites.
-- Run `nimi health --json` to read the fixed service controller’s status as JSON.
-
-`nimi health --json` reports only the fixed-service controller state, `service-running/stopped`. It does not establish RPC or AI readiness or inspect the source supervisor. Systems without that controller, including the current macOS path, return an unavailable error.
-
-> [!NOTE] Startup Caveat
-> `nimi serve` is reserved for background daemon execution and is rejected by design when run in a standard developer shell. During local development, use `pnpm dev:runtime` instead. For packaged builds, always use the supported launcher for your platform (package lifecycle support is currently limited to macOS arm64 and Windows x86_64).
-
----
-
-## 2. Check Host-Bound Client Session
-
-In a scaffolded App, read the current scope from App Shell. A missing scope means the App is waiting for sign-in or a Runtime connection.
+Always consume Runtime through `<nimi-shell>` and `waitForNimiShell()` from `@nimiplatform/app-shell`:
 
 ```ts
 import { waitForNimiShell } from '@nimiplatform/app-shell';
+
 const shell = await waitForNimiShell();
-const scope = shell.scope;
+const scope = shell.scope; // null until signed in and connected to Runtime
 ```
 
-- **Avoid standalone gRPC construction**: Never call `createNimiClient({ appId, ... })` with manual gRPC addresses inside an App. The App renderer relies on the protected host session—a standalone client cannot acquire protected access for that App, and requests will fail according to the rejected operation.
-- **Recover cleanly on session rotation**: When a user switches accounts or re-establishes a session, stop in-flight work and discard stale handles before reading fresh state and recreating subscriptions under the new session. Simply refreshing a UI list will not rebind active background work.
+| Symptom | Likely Cause | Next Step |
+| --- | --- | --- |
+| `shell.scope` stays `null` | User is signed out, or signed in while Runtime is disconnected/recovering | Inspect `shell.snapshot.identity.status`, `shell.snapshot.runtime.status`, and `shell.snapshot.issue`. Render sign-in and Runtime connectivity as separate states; offer `shell.openCenter({ section: 'account' })`. |
+| `principal-unauthorized` or rejected protected operation | Code constructed a standalone client (`createNimiClient({ appId, ... })`) directly inside an App, or `nimi.app.yaml` omits the required `app_access` domain | Use `shell.scope.client` (`NimiAppRuntimeClient`) instead of standalone gRPC clients, and verify `app_access` in `nimi.app.yaml` includes the required domain (for example, `runtime.consume` for AI calls). |
+| Stale responses overwrite UI after sign-out or account switch | App kept observing old promises/streams instead of cancelling on `scope.signal` and `nimi:revoked` | Pass `AbortSignal.any([scope.signal, controller.signal])` to requests, clear drafts and cached lists on `nimi:revoked`, and reload state on `nimi:scope-change`. |
 
----
+## A model is selected but the request fails {#model}
 
-## 3. Resolving `AI_CONFIG_NOT_FOUND`
+Distinguish three independent states in your UI: **configured** (slot points to a model/connector), **prepared** (local engine and weights verified on the PC), and **running** (active request succeeding).
 
-If your AI generation request fails with `AI_CONFIG_NOT_FOUND` or `ai-config-not-found`:
+| Symptom | Likely Cause | Next Step |
+| --- | --- | --- |
+| `AI_CONFIG_NOT_FOUND` or `slot.source === 'unset'` | The declared `slot_id` has no saved model binding and no compatible Account Default seed | Call `shell.openCenter({ section: 'models', slotId: 'main' })` (or click `<nimi-model-pill slot-id="main">`) so the user can pick a Local or Cloud model. |
+| Slot is configured, but execution fails with resource not ready | Local model weights are downloaded without a prepared Loadout, or the Cloud Connector key is missing/invalid | Open **Nimi Home → AI Capabilities** on the PC to finish preparing the Local Loadout or verify the Cloud Connector. Downloading weights alone does not mark a Loadout ready. |
+| Cloud models do not appear for a slot | `nimi.app.yaml` sets `local_only: true` or restricts `allowed_routes` on that `ai_slots` entry | Runtime enforces the manifest `local_only` floor even if runtime UI code calls `setDeclaredSlots()`. Update `nimi.app.yaml` only if cloud routing is genuinely appropriate for that feature. |
+| Outbound text generation blocked (`AI_CONTENT_FILTER_BLOCKED`) | Prompt or tool arguments matched an outbound secret filter (e.g., PEM private key or GitHub PAT) on a cloud route | Display the structured `reasonCode` / `actionHint` from `extractNimiErrorFields(error)` while preserving the user's draft so they can remove sensitive text or switch to a local model. See [AI Risk Control](/runtime/ai-risk-control). |
 
-### Root Cause
-Your app has not yet saved a capability routing intent (such as `text.generate`) in the local Runtime.
+## Web, Android or tunnel access fails {#remote}
 
-### Resolution
-1. Open the app's **AI Settings** modal (or configure it via Nimi Home's App Settings).
-2. Choose an execution strategy for the required capability:
-   - **Local Model**: Select a ready local resource configured for this capability in Nimi.
-   - **Cloud Model**: Select a configured provider connector (e.g. OpenAI, Anthropic) with a valid API key.
-3. Save the configuration and retry your request.
+| Observed State | Cause & Next Step |
+| --- | --- |
+| Signed out or expired login transaction | Restart sign-in from the App's official browser flow; verify the registered origin and callback URI match exactly. |
+| No primary PC Runtime found | Bind the user's PC as primary in **Nimi Home** and confirm the binding on `https://nimi.ai/account`. |
+| Stuck at `awaiting-pc-approval` | Tier-2 scopes (such as `remote.tunnel`, broader agent/integration domains, or `official_manager`) or a revised source require one-time approval in PC **Nimi Home → Connections & Access**. |
+| Signed in, but WebRTC connection fails | Check that the PC is awake and bound as primary, remote access is enabled and the source is not paused in **Nimi Home → Connections & Access**, the Realm environment matches, the browser trusts your HTTPS certificate (for `--realm` / deployed Web), and a direct network path exists (see [Account & Session Auth](/runtime/account-and-session) for STUN-only direct networking). |
+| `pc-app-tunnel` request returns `404` or `app-not-running` | Verify the exact path and HTTP method are declared in `nimi.app.yaml` under `remote_access.routes` (wildcards like `/api/*` and reserved prefixes like `/api/admin` are blocked). Check `shell.tunnelStatus` and enable per-installation remote wake in Home if you expect the PC App to wake on demand. |
+| Connection dropped after submitting a durable Job | Never auto-replay `Submit`. Reconcile using your saved `clientSubmissionId` via `lookupSubmission` after reconnecting; see [Streaming & Async Jobs](/runtime/streaming). |
+| Android `android-dev-scheme` rejected by official Realm | `android-dev-scheme` is restricted to explicit `--realm local` development. Use an OS-verified HTTPS App Link (`android-app-link`) for official Realm debug and release builds. See [Connect an Android App](/start/connect-android-app). |
 
-> [!TIP] Capability Intent Architecture
-> Nimi uses a "Capability Intent" pattern: applications declare *what* capability they need (e.g. text generation, embeddings), while Runtime resolves *which* model satisfies it based on user preference. Applications stay decoupled from specific providers, giving users full control over their keys and compute.
+## Installation, build or project checks fail {#build}
 
----
-
-## 4. Nimi Lab Error States Reference
-
-When running validation suites in Nimi Lab, standard error states indicate specific failure modes:
-
-| Error State | Root Cause | Recommended Action |
-| :--- | :--- | :--- |
-| `runtime-unavailable` | Cannot connect to the local Runtime service. | Inspect Home connection and startup logs; use foreground logs for a separate source Runtime, and host/direct-connection state for a remote client. |
-| `principal-unauthorized` | The current session or caller is not authorized for this operation. | Check sign-in and this app’s Nimi Access status in Nimi Home, then verify the required access declarations in `nimi.app.yaml`; AI calls require `runtime.consume`. |
-| `input-invalid` | Prompt or parameter schema is missing or invalid. | Check your request parameters and ensure `messages` follow the required schema. |
-| `sdk-method-unavailable` | The installed SDK version lacks the invoked method. | Choose matching published or source packages; see [Environment Setup](/start/install) for the remote entry requirements. |
-| `runtime-call-failed` | An unhandled error occurred during model execution or network request. | Inspect Runtime terminal logs or the Desktop console for detailed stack traces. |
-
----
-
-## 5. Project Health and Hygiene Checks
-
-Inside your application repository, use the built-in scripts to verify project integrity:
+Run the built-in validation loop after pulling changes or upgrading packages:
 
 ```bash
-# Validate project inputs and managed configuration
+pnpm install --frozen-lockfile
+pnpm run sync
 pnpm run check
-
-# Run automated tests
 pnpm run test
 ```
 
-After updating dependencies or switching branches:
-
-```bash
-# Sync dependencies cleanly against the lockfile
-pnpm install --frozen-lockfile
-
-# Refresh managed configuration files (preserves your business logic)
-pnpm run sync
-
-# Verify project health
-pnpm run check
-```
-
----
-
-## 6. Development Best Practices
-
-1. **Stick to the host-bound client**: Reuse `getNimiLocalAppClient()` rather than creating multiple client instances.
-2. **Program against capability intents**: Never hardcode model names or remote endpoints in your app logic.
-3. **Provide actionable UI feedback**: Clearly distinguish between "waiting for inference", "service disconnected", and "access unavailable", and give users direct links to the relevant settings.
-
-## Diagnose Remote Access by Layer
-
-| Observed state | Next step |
+| `nimi-app check` Failure | Cause & Fix |
 | --- | --- |
-| Signed out or expired login transaction | Sign in through this App's official browser entry; check exact source and callback |
-| No primary Runtime | Start binding in PC Home and confirm on the official account website |
-| Source pending, paused or revised | Inspect that source in primary PC Home; reuse valid confirmation and confirm/resume only as needed |
-| Signed in but direct connection fails | Check host process, remote-access setting, matching Realm environment, trusted TLS and direct network reachability; no relay fallback exists |
-| Connected but operation unavailable | Check actual package exports, carrier operation subset and App declaration; do not synthesize native identity |
-| Missing AIConfig or model not ready | Save App intent, prepare model/cloud resources on the PC and submit a real call |
-| Connection lost after Job submission | Query the saved Job/submission identifier and display the actual outcome; do not automatically resubmit |
-
-Android development Scheme and distributed App Link have distinct package, signature, callback and environment requirements. The former applies only to explicitly admitted local development. See [Android setup](/start/connect-android-app).
-
-## CDP Configuration Conflict for a Running Development App
-
-If Home already launched the same development App, a launch requesting different CDP settings returns `local-development-cdp-configuration-conflict`. Stop that App normally in Home, then resume the same registration with its current `--resume` selector and desired port. Do not create another registration to bypass the conflict or use Home's CDP target as the App acceptance target.
+| `node_modules` staleness error | Installed `@nimiplatform/*` versions differ from `pnpm-lock.yaml`. Re-run `pnpm install` (do not hand-edit files under `node_modules`). |
+| Retired manifest field or file rejected | `nimi.app.yaml` still uses v1 keys (`platform`, `storage`, `version`, `metadata.readme`, `required_standardized_feature_refs`) or `.nimi/config/build-profile.yaml` still exists. Migrate to `schema_version: 2` (`carriers`, inline `build`, `ai_slots`, `locales`). See [Build Apps](/build/). |
+| AST error on `<nimi-model-pill>` | Used HTML `slot="main"` instead of `slot-id="main"`, or referenced a `slot-id` not declared in `nimi.app.yaml`. |
+| AST error importing `@nimiplatform/app-shell/runtime` | `managed-web` and `web` apps must never import `@nimiplatform/app-shell/runtime` or `@nimiplatform/app-shell/mobile`; import only `@nimiplatform/app-shell` and mount `<nimi-shell>` via `nimiAppVitePlugin()`. |
+| AST error importing retired Kit/SDK symbols | Removed imports such as `ModelConfigAIConfigSurface`, `AppModelConfigSurface`, `@nimiplatform/kit/auth/app`, or `@nimiplatform/sdk/ai-runner` are blocked in ordinary Apps. Use Nimi Center (`shell.openCenter(...)`) and `@nimiplatform/sdk/ai`. |
+| `--production` check rejects local `.tgz` or `workspace:*` | Replace local tarball overrides or workspace links in `package.json` / `pnpm-workspace.yaml` with published npm registry ranges before running production checks, Storefront packing, or Hosted Web releases. |
 
 ## Source Basis
 
-- [`runtime/cmd/nimi/onboarding_helpers.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/cmd/nimi/onboarding_helpers.go)
-- [`sdks/typescript/root-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/root-client.ts)
-- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
+- [`app-tools/scripts/dev-shell.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/scripts/dev-shell.mjs)
+- [`runtime/cmd/nimi/runtime_health_commands.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/cmd/nimi/runtime_health_commands.go)
+- [`scripts/dev-app.mjs`](https://github.com/nimiplatform/nimi/blob/main/scripts/dev-app.mjs)
+- [`packages/app-shell/src/core/app-session.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/app-session.ts)
+- [`app-tools/lib/app-ast-checks.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-ast-checks.mjs)
 - [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
+- [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)

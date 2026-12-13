@@ -1,55 +1,39 @@
-# Nimi Home 桌面工作空间
+<!-- nimi-docs: {"authority":["definition.nimi.platform.product-lifecycle.home-surface","rule.nimi.platform.product-lifecycle.p-web-005a","rule.nimi.platform.product-lifecycle.remote-runtime-management"],"sources":["apps/web/src/auth/account-center-model.ts","apps/web/README.md","apps/desktop/README.md"]} -->
 
-Nimi Home 是 Nimi 个人 AI 平台的统一桌面工作空间。它将人机深度对话、数字角色互动、内容创作、虚拟世界探索与个人桌面应用整合在同一入口中，让你在自己的设备上组织日常任务，并灵活调用本地或云端 AI。
+# 首次使用 Nimi Home
 
-在平台架构分工中：
-- **Runtime** 负责本地 GPU 推理调度、云端连接器与密钥安全存储。
-- **Realm** 维护生态身份、社交关系与持久化的世界状态。
-- **Nimi Home** 是面向用户的使用入口，当前由 Desktop 承载并监管各 App 进程。
+在 Home 里，你可以准备模型、打开应用，也能决定哪些设备和应用可以连接自己的电脑。先从运行 AI 的那台电脑开始。
 
----
+## 收到第一条回复
 
-## 核心功能区域
+1. [下载桌面 Beta](https://nimi.ai/download)。支持 Apple Silicon Mac（macOS 26 及以上）与 Windows x64（10.0.19041 起）。
+2. 打开 **Nimi Home**，选择**登录**。在系统浏览器里完成登录和必要的二次验证，随后回到 Home。密码只在浏览器中输入，本机 Runtime 使用系统受保护存储保管凭据。
+3. 进入 **AI 能力**，[准备一个本地文本模型或连接云服务](/zh/desktop/local-ai)。使用云服务时，请求所需的上下文会发给服务商，可能产生费用。
+4. 在 Home 首页试着问一个简短的问题。想和特定伙伴持续交流，可以打开[伙伴对话](/zh/desktop/conversations)。桌面安装包还包含织羽和 Avatar。
 
-1. **主页与动态中心（Home & Activity）**
-   - 随时接续上次未完成的对话、任务与创作草稿。
-   - 查看本地服务健康度、硬件加速就绪状态与待处理提醒。
-   - 浏览关注好友与认证 AI 角色的最新动态。
-2. **角色与世界（Characters & Worlds）**
-   - 与拥有持久记忆和独特说话风格的 AI 角色持续交流。
-   - 探索由生态创作者构建的数字世界。
-3. **应用中心（Apps & Developer Mode）**
-   - **应用库**：启动并管理已安装的官方与第三方桌面应用。
-   - **本地导入（Local Import）**：直接导入手动选择的不可变 `.nimiapp` 包，无需经过 Registry 准入；若应用自身包含在线功能，运行时仍需联网。
-   - **开发者模式（Developer Mode）**：面向应用开发者，支持注册本地工程目录、调试权限声明与即时热重载。
-4. **AI 能力与算力配置（Capability Settings）**
-   - 管理本机模型权重及所需的推理引擎。
-   - 为不同能力（如文本生成、语音合成、视觉理解）指定默认运行方案（Loadout），或配置云端服务连接器。
+## 在电脑上可以做什么？
 
----
+| 位置 | 可以做的事 |
+| --- | --- |
+| **主页与活动** | 继续一项任务，从通知回到来源应用，查看服务和硬件状态。 |
+| **应用** | 从目录安装审核通过的版本，导入本地 `.nimiapp`，或为自己的项目[开启开发者模式](/zh/start/install)。安装前先看应用会使用哪些能力。 |
+| **AI 能力** | 复用本地模型、云端连接器和外部执行器。要给某个应用换模型，在应用内打开 Nimi Center 即可。 |
+| **连接与接入** | 查看其他设备的接入请求，暂停或撤销访问，也可以单独允许某款已安装的隧道应用被远程唤醒。 |
+| **集成** | 决定某项连接的哪些操作可以由哪些应用调用。收回一款应用的权限，其他应用仍可继续使用原来的连接。 |
 
-## 本地 App 开发与运行
+## 在浏览器里可以做什么？
 
-Nimi Home 通过进程隔离与开发工具链支持桌面应用的运行与调试：
+登录[网页版 Nimi Home](https://nimi.ai/account)，可以管理个人资料、好友、隐私、安全、会话和账号数据。还可以探索世界与角色、[打开已发布的网页应用](https://nimi.ai/account/apps)，或[连接主电脑](https://nimi.ai/account/connect)。
 
-- **受管 Electron 宿主**：App 运行在由 Desktop 监管的独立宿主进程中，安全通信桥接由宿主自动注入，前端代码无需也不应硬编码 API Key 或底层 gRPC 端口。
-- **三种生命周期模式**：
-  1. **开发者模式（Developer Mode）**：直接加载本地工程源码，支持热更新与本地回环 CDP 调试检查。
-  2. **本地导入（Local Import）**：导入手动选择的不可变应用包，用于本地验证与使用。
-  3. **官方目录（Registry）**：通过 Registry 准入审核后上架公开目录。应用包由发布者负责签名；符合适用策略的未签名包也可获准收录。
-- **当前受支持平台**：桌面应用运行与生命周期管理当前支持 **Windows (x86_64)** 与 **macOS (arm64)**。这两个平台已实现本地导入功能（整体产品验收与公开发布准备独立评估）；其他平台的应用包生命周期暂不可用；所有平台的常规修复也尚未开放。
+如果已配置远程管理，并在桌面端 Home 确认过接入，可以在 [Runtime 页面](https://nimi.ai/account/runtime)查看服务状态、暂停或恢复已批准的来源、修改已有应用的模型设置，或停止 Runtime。关闭网页只会断开本次连接。**如果你选择停止 Runtime，需要回到电脑上重新启动。**
 
----
-
-## 快速导航
-
-- [创建第一个 Nimi App](/zh/start/create-an-app) — 使用脚手架创建并启动首个项目
-- [发起第一次 AI 调用](/zh/sdk/first-ai-call) — 用几行代码接入本地或云端模型
-- [AI 能力与模型配置](/zh/desktop/local-ai) — 管理本机模型与算力调度方案
-- [对话模式与消息历史](/zh/desktop/chat) — 了解智能体会话与流式交互机制
+独立网页应用有自己的网址。要使用电脑上的 AI，需要主电脑在线且网络支持[直连](/zh/platform/protocol)。允许网页应用接入，并不会把 Home 的管理权限交给它。
 
 ## Source Basis
 
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`.nimi/spec/desktop/shell-ui.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/shell-ui.authority.yaml)
+- [`apps/web/src/auth/account-center-model.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/web/src/auth/account-center-model.ts)
+- [`apps/web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/web/README.md)
+- [`apps/desktop/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/desktop/README.md)

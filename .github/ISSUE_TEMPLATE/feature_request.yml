@@ -8,29 +8,29 @@ body:
     id: component
     attributes:
       label: Component
-      description: runtime / sdk / desktop / docs / proto / web
-      placeholder: sdk
+      description: Which app or shared feature would change?
+      placeholder: Model selection in Nimi Center
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
       label: Problem statement
-      description: What user/developer problem are you solving?
+      description: Describe one person, the task they want to complete and where they get stuck today.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Proposed solution
-      description: Describe expected behavior and API/UX shape
+      description: What should happen when they try it? If apps work together, explain what each needs to share.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: What alternatives did you consider and why not?
+      description: What have you tried, and what is still missing?
   - type: textarea
     id: impact
     attributes:

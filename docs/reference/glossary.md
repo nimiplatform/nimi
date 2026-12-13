@@ -1,36 +1,67 @@
-# Technical Glossary
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","definition.nimi.platform.product-lifecycle.home-surface"],"sources":["app-tools/README.md","packages/app-shell/README.md","nimi-cognition/README.md"]} -->
 
-This glossary defines core concepts, subsystem roles, and architectural terms used across the Nimi platform.
+# Glossary
 
-## Identity, Agents, and Cognition
+**Home** is where the user manages the computer’s AI resources. **Nimi Center** is where they choose which of those resources an App uses. The App addresses a **slot**, and **Runtime** routes the request.
 
-- **Character**: The authoritative character definition stored in Realm, including durable identity, unique identifiers, and canonical lore. Characters take two forms: PersonaCharacter (general companion) and WorldCharacter (world-specific character).
-- **Character Source**: A certified character specification issued by Realm that Runtime uses to instantiate a LocalAgent.
-- **World Source**: Realm-managed context that defines environmental rules and lore for characters in a given world.
-- **LocalAgent**: A local execution instance created by Runtime under a user session to handle inference, actions, and working context.
-- **ConversationAnchor**: A durable handle assigned by Runtime. Each LocalAgent maintains a single continuous conversation stream bound to this anchor.
-- **Memory**: Agent-specific long-term memory owned by Cognition and accessed or consolidated exclusively through Runtime.
-- **Knowledge**: A Cognition-owned domain that currently has no active V1 ingestion, query, or public client path.
+## Product and services
 
-## Subsystems and Product Surfaces
+| Term | Definition |
+| --- | --- |
+| **Nimi** | A user-controlled AI foundation for Apps on different devices. Today it includes an open-source, local-first personal AI product and an App ecosystem built around the user’s PC Runtime. |
+| **Nimi Home** | The replaceable user-facing entry point and control center for managing Runtime, AI models, Apps, remote approvals, and companions. Delivered as **Desktop Home** and **Nimi Home Web**. |
+| **Desktop Home** | The installed Electron desktop application (`apps/desktop`, Windows x86_64 and macOS arm64) implementing Nimi Home, supervising local Apps, and handling Tier-2 remote approvals and local AI setup. |
+| **Nimi Home Web** | The bounded authenticated browser surface under `/account` on `apps/web` (`nimi.ai`) for account/security settings, Explore, published Web App launch, primary Runtime connection, and verified `official_manager` remote management. |
+| **Realm** | External server-side ecosystem platform (not in this public repo) owning Account identity, OAuth, social graph, human DirectChat, persistent Characters, Worlds (`WorldCore`), primary Runtime binding, and WebRTC signaling. |
+| **Runtime** | The local Go daemon and CLI (`runtime/`) on the user's PC owning local/cloud/external AI execution, Connectors, Loadouts, slot-addressed `AIConfig`, `LocalAgent` execution, App-private storage, protected sessions, direct WebRTC access, and local audit. |
+| **Cognition** | Independent Go module (`nimi-cognition/`) embedded in-process behind Runtime's typed bridge, owning `LocalAgent` long-term **Memory** and snapshot-bound typed **Agent Source** indexing. |
+| **Primary Runtime** | The single account-bound PC Runtime that serves local Desktop Apps and admitted remote Web/Android clients for that account. |
 
-- **SDK**: The type-safe client interface (`@nimiplatform/sdk`) that connects applications to admitted Runtime and Realm operations.
-- **Kit**: Shared cross-platform UI components and presets (`@nimiplatform/kit`), including ready-made building blocks such as chat feeds and settings panels.
-- **Nimi Home**: The user entry portal—currently hosted by Desktop—for managing local models, viewing system status, and launching apps in protected host sessions.
-- **Avatar**: A dedicated rendering engine for Live2D and 3D VRM pipelines that consumes Runtime presentation events for lip-sync and expressive motion.
-- **Runtime**: The local background engine that manages local models, hardware drivers, cloud connectors, per-agent memory mediation, and protected execution channels.
-- **Realm**: The server-side service governing global identities, social graphs, and world definitions and planned state contracts.
+## App architecture and carriers
 
-## Architectural Principles and Operational Terms
+| Term | Definition |
+| --- | --- |
+| **App Shell (`@nimiplatform/app-shell`)** | Framework-agnostic Shadow DOM platform shell (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id>`, Nimi Center, tunnel preload bridge, and `./mobile` Capacitor plugin). Zero React or Kit required for ordinary Apps. |
+| **Nimi Center** | The unified control panel inside `@nimiplatform/app-shell` (`shell.openCenter()`) where users manage account connection, declared `ai_slots`, and partner settings without Apps building custom model drawers. |
+| **Kit (`@nimiplatform/kit`)** | Optional React 19 + Tailwind v4 UI primitive and feature toolkit (`chat`, `avatar`, `agent-center`, `model-config`, `generation`) plus Electron/Rust protected-local host infrastructure. |
+| **Carrier** | Target runtime host for a Nimi App declared in `nimi.app.yaml` `carriers`: **`managed-web`** (default sandboxed universal desktop web App), **`native`** (platform-specific Electron App), **`web`** (Hosted Web `*.nimi.xyz` or standalone HTTPS), or **`mobile`** (Android Capacitor). |
+| **PC App Tunnel (`pc-app-tunnel`)** | Secondary WebRTC DataChannel (`nimi-app-tunnel-v1`, DC2) letting admitted remote Web/mobile clients invoke explicitly allowlisted HTTP/WebSocket routes on a PC-hosted App without TURN/relay. Requires `remote.tunnel` in `app_access` (Tier-2). |
+| **Nimi App Registry** | [Public GitHub registry](https://github.com/nimiplatform/nimi-app-registry) of reviewed product, source and release metadata. Publishers keep their repositories and immutable GitHub Releases. See [publishing](/ship/). |
+| **Storefront v2** | Localized App listing schema (`metadata.storefront.schema_version: 2`, `locales.<lang>`, `NIMI_APP.md`) validated and packaged via `nimi-app check/pack --storefront`. |
 
-- **State Projection**: A structured, read-only view emitted by an authoritative subsystem for downstream UI rendering while persistence stays upstream.
-- **Capability Intent**: A structured request from an app declaring the capability it needs (such as text generation or transcription), which Runtime resolves into a concrete model and execution route.
-- **Typed Unavailable**: A structured failure response explaining why a capability cannot run right now (for example, missing drivers, unconfigured models, or an unadmitted session operation) so the app can guide the user.
-- **Commit Envelope**: The planned structured payload specification for shared world state mutations, capturing target entities, mutation scopes, effect classes, and provenance evidence.
-- **Single Source of Truth**: The sole subsystem authorized to own, persist, and arbitrate a given domain of state.
+## Working across Apps
+
+| Term | When to use it |
+| --- | --- |
+| [Integration](/runtime/integrations) | Call a specific operation that another App or connected service offers. The user grants access to a target and operations. |
+| [App Activity](/runtime/integrations#activity) | Publish a status update or to-do and let the user open the original item in its source App. |
+| [Agent Work](/runtime/agents-and-memory#agent-work) | Give a selected Agent a task with your App’s material and tools. Your App manages the workflow and decides whether the result meets the goal. |
+
+## AI execution and configuration
+
+| Term | Definition |
+| --- | --- |
+| **AI Slot (`ai_slots`)** | Semantic, slug-addressed capability slot (`^[a-z][a-z0-9_-]{0,31}$`, e.g. `main`) declared in `nimi.app.yaml`, mapped to one of the 29 canonical capability IDs and optional `local_only` / `allowed_routes` bounds. |
+| **Loadout** | Machine-local execution recipe pairing verified local model weights with engine parameters for a canonical capability, managed in Desktop Home. |
+| **Connector** | Runtime-managed cloud provider credential and endpoint binding (API key, OAuth/plan connector, or OpenAI-compatible endpoint) stored in OS-protected custody. |
+| **External Executor** | Local or network external inference service (such as Ollama or ComfyUI) registered with Runtime (`external` route) so Apps consume it through standard capability contracts. |
+
+## Key `WorldCore` and `LocalAgent` fields
+
+| Entity / Field | Definition |
+| --- | --- |
+| **`WorldCore`** | Realm's canonical world record: `id`, `schemaVersion`, `contentRevision`, `contentHash`, `origin`, `visibility` (`private \| unlisted \| public \| system`), `lorebookDeclaration`, `core`, `createdAt`, `updatedAt`, `creatorId`. |
+| **`baseContentHash`** | Optimistic concurrency token required when calling `replace` on `WorldCore` or `WorldCharacter`; must match the current `contentHash` in Realm. |
+| **OASIS** | The unique platform-owned system main world (`system` visibility) serving as the protocol's hub-and-spoke transit and fallback return anchor. |
+| **`LocalAgent`** | Runtime-materialized companion instantiated from an acquired Realm `PersonaCharacter` or `WorldCharacter`, with Runtime-owned Brain/Conversation and Cognition-owned long-term Memory. |
+| **`agentHandle`** | Opaque, **session-scoped** reference (`agent_ref_...`) minted by Runtime for one App session and generation. Receiving Apps never reuse another App's handle as authority; they resolve their own handle from Runtime. |
+| **`conversationAnchorId`** | Identifier linking authorized surfaces to a `LocalAgent`'s single durable Runtime-owned `Conversation`. Acts as a locator, never an access credential. |
 
 ## Source Basis
 
-- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/runtime/agent-service.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-service.authority.yaml)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
+- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`nimi-cognition/README.md`](https://github.com/nimiplatform/nimi/blob/main/nimi-cognition/README.md)

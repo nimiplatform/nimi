@@ -1,15 +1,15 @@
 # Acme Widget
 
-*(Draft introduction — replace this copy with your App's real description before publishing.)*
+Ask a question and watch the answer appear as the model generates it.
 
-Acme Widget helps you [describe the main task in one clear sentence].
+## Get your first reply
 
-## Get Started
+1. Open Acme Widget with Nimi Home running and signed in.
+2. If you see **Set up**, choose a text model in Nimi Center. You can return there to change models.
+3. Enter a short question and select **Send**. Wait for the reply to finish before starting another.
 
-1. Open Acme Widget from Nimi Home or its hosted Web URL while Nimi Runtime is running.
-2. Open Nimi Center to apply your account defaults or choose a model for this App.
+## Data and limits
 
-## Data, Limits & Help
+The app displays the latest response and keeps no in-app chat history. Your question goes to the model you choose. If you use a cloud service, the provider receives your question and may charge for the request.
 
-- Explain what stays on the user's computer and when requests go to a chosen cloud provider (cloud calls may incur provider charges).
-- Note any important current limitations and where users can get support.
+If you cannot send a question, check the connection in Nimi Center and make sure a text model is ready in Nimi Home. See [model setup](https://docs.nimi.ai/desktop/local-ai) for help.

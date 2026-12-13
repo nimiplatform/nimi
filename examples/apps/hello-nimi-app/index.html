@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hello Nimi Notes</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 20px;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+      }
+      main {
+        flex: 1;
+        max-width: 720px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 24px 20px;
+        box-sizing: border-box;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        overflow-wrap: anywhere;
+        gap: 20px;
+        align-content: start;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 112px;
+        padding: 12px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        box-sizing: border-box;
+        resize: vertical;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      button {
+        padding: 9px 14px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        border-color: transparent;
+        background: #2563eb;
+        color: #ffffff;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .status-banner {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+        font-size: 0.92rem;
+      }
+      .status-banner[data-kind='error'] {
+        border-color: #dc2626;
+      }
+      .status-banner[hidden] {
+        display: none;
+      }
+      pre.summary-box {
+        white-space: pre-wrap;
+        margin: 0;
+        padding: 14px;
+        border-radius: 10px;
+        background: color-mix(in srgb, currentColor 6%, transparent);
+        min-height: 76px;
+        font: inherit;
+      }
+      ul.notes-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.notes-list li {
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+        display: grid;
+        gap: 6px;
+      }
+      .note-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.85rem;
+        opacity: 0.78;
+      }
+      .note-original {
+        font-size: 0.9rem;
+        opacity: 0.85;
+      }
+    </style>
+  </head>
+  <body>
+    <nimi-shell></nimi-shell>
+    <header>
+      <strong>Hello Nimi Notes</strong>
+      <nimi-model-pill slot-id="main"></nimi-model-pill>
+    </header>
+    <main>
+      <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+      <section aria-labelledby="composer-heading">
+        <form id="note-form">
+          <label id="composer-heading" for="note-input">Short note to summarize</label>
+          <textarea
+            id="note-input"
+            aria-describedby="model-privacy"
+            placeholder="Paste meeting bullets, study notes, or an idea..."
+          ></textarea>
+          <small id="model-privacy">If you choose a cloud model, the provider receives your note and may charge for the request.</small>
+          <div class="actions">
+            <button id="summarize-button" class="primary" type="submit" disabled>Summarize</button>
+            <button id="cancel-button" type="button" disabled>Cancel</button>
+            <button id="save-button" type="button" disabled>Save Note</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="summary-heading">
+        <h2 id="summary-heading">Streaming Summary</h2>
+        <pre id="summary-output" class="summary-box" aria-live="polite"></pre>
+      </section>
+
+      <section aria-labelledby="saved-heading">
+        <h2 id="saved-heading">Saved Notes (App Private Storage)</h2>
+        <p id="saved-empty">No saved notes yet. Summarize a note and click Save Note to keep it.</p>
+        <ul id="saved-list" class="notes-list"></ul>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

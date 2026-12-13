@@ -6,7 +6,7 @@ import { sidebarZh } from './sidebar-zh'
 
 export default defineConfig({
   title: 'Nimi',
-  description: 'Documentation for Nimi — the installable, open-source, local-first personal AI product.',
+  description: 'Build and publish independent apps with Nimi. Connect to user-selected models and work with other apps by permission.',
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' }],
@@ -34,7 +34,7 @@ export default defineConfig({
       label: '中文',
       lang: 'zh-CN',
       title: 'Nimi',
-      description: 'Nimi 文档：可安装、开源、本地优先的个人 AI 产品。',
+      description: '用 Nimi 开发和发布独立应用，接入用户选择的模型，与获授权的其他应用协作。',
       themeConfig: {
         nav: navZh,
         sidebar: sidebarZh,
@@ -57,7 +57,7 @@ export default defineConfig({
         darkModeSwitchLabel: '深色模式',
         langMenuLabel: '语言',
         footer: {
-          message: 'Nimi 文档：可安装、开源、本地优先的个人 AI 产品。',
+          message: 'Nimi · 用开源工具开发独立 AI 应用',
           copyright: 'Copyright 2026-present Nimi Platform',
         },
       },
@@ -103,7 +103,7 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Documentation for Nimi — the installable, open-source, local-first personal AI product.',
+      message: 'Nimi · Open-source tools for independent AI apps',
       copyright: 'Copyright 2026-present Nimi Platform',
     },
   },

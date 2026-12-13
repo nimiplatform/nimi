@@ -201,8 +201,8 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
   usePublicDocumentMetadata(
     zh ? '探索应用 | Nimi' : 'Explore Apps | Nimi',
     zh
-      ? '探索 Nimi 上的 AI 游戏、伙伴、创作工坊与日常应用。'
-      : 'Explore AI games, companions, creative studios, and everyday apps on Nimi.',
+      ? '浏览已发布的 Nimi 应用，查看源码与所需权限，了解哪些版本适用于你的电脑或浏览器。'
+      : 'Browse published Nimi apps, check their source and permissions, and see which versions are available for your computer or browser.',
     '/apps',
     locale,
     { enabled: !slug },
@@ -259,11 +259,11 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
 
           <section id="create-your-own" className="sf sf-web-create-band">
             <div>
-              <h2>{zh ? '开发 Nimi 应用，或接入开源项目' : 'Build a Nimi app or adapt an open-source project'}</h2>
+              <h2>{zh ? '开发 Nimi 应用，或适配已有开源项目' : 'Build a Nimi app or adapt an open-source project'}</h2>
               <p>
                 {zh
-                  ? '配好一次 AI 能力与权限，即可把自研应用或开源工具接入 Nimi 目录，同时面向桌面与浏览器用户发布。'
-                  : 'Connect your own AI app or adapt an open-source favorite once to share Nimi local and cloud compute across desktop and web.'}
+                  ? '保留原有界面与业务流程，调用用户自选的模型，从自己的 GitHub 仓库发布桌面版或网页版。'
+                  : 'Keep your interface and workflow, use the models people choose and publish desktop or web releases from your own GitHub repository.'}
               </p>
             </div>
             <div className="sf-web-create-actions">
@@ -280,7 +280,7 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
                 to={withLocaleQuery('/developers', locale)}
                 className="sf-action sf-secondary"
               >
-                <span>{zh ? '开发者文档与 SDK' : 'Developer docs & SDK'}</span>
+                <span>{zh ? '开发者中心' : 'Developer overview'}</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </PublicSiteLink>
             </div>

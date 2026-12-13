@@ -1,15 +1,60 @@
-import { connectRemoteRuntime } from '@nimiplatform/sdk/runtime/remote';
-import type { RuntimeClientSession } from '@nimiplatform/sdk/realm/runtime-client';
+/**
+ * Remote Runtime login and one-shot text generation over a direct WebRTC
+ * connection to the user's primary PC.
+ *
+ * Uses `prepareRuntimeClientLogin` / `completeRuntimeClientLogin` for official
+ * sign-in, then `connectRemoteRuntime` to execute a text scenario on the
+ * primary PC and close the connection when finished.
+ */
 
-/** Receives a current session established by official Runtime-client login.
- * The App owns UI lifetime; this one-shot example closes only its connection. */
+import { connectRemoteRuntime, type RemoteRuntimeConnectState } from '@nimiplatform/sdk/runtime/remote';
+import {
+  completeRuntimeClientLogin,
+  prepareRuntimeClientLogin,
+  type RuntimeClientLoginOptions,
+  type RuntimeClientLoginTransaction,
+  type RuntimeClientSession,
+} from '@nimiplatform/sdk/realm/runtime-client';
+
+// #region login
+export async function beginRemoteLogin(
+  options: RuntimeClientLoginOptions,
+): Promise<{ readonly authorizationUrl: string; readonly transaction: RuntimeClientLoginTransaction }> {
+  return prepareRuntimeClientLogin(options);
+}
+
+export async function finishRemoteLogin(
+  options: RuntimeClientLoginOptions,
+  transaction: RuntimeClientLoginTransaction,
+  callbackUrl: string,
+): Promise<RuntimeClientSession> {
+  return completeRuntimeClientLogin(options, transaction, callbackUrl);
+}
+// #endregion login
+
+// #region connect
+export type RemoteGenerateOptions = {
+  readonly slotId?: string;
+  readonly enableTunnel?: boolean;
+  readonly onState?: (state: RemoteRuntimeConnectState) => void;
+};
+
+/**
+ * Receives a current session established by official Runtime-client login.
+ * The App owns UI lifetime; this one-shot example closes only its connection.
+ */
 export async function generateThroughPrimaryRuntime(
   session: RuntimeClientSession,
   prompt: string,
   signal: AbortSignal,
-  slotId?: string,
+  options?: string | RemoteGenerateOptions,
 ): Promise<string> {
-  const connection = await connectRemoteRuntime(session, { signal });
+  const resolved: RemoteGenerateOptions = typeof options === 'string' ? { slotId: options } : (options ?? {});
+  const connection = await connectRemoteRuntime(session, {
+    signal,
+    ...(resolved.onState ? { onState: resolved.onState } : {}),
+    ...(resolved.enableTunnel !== undefined ? { enableTunnel: resolved.enableTunnel } : {}),
+  });
   try {
     if (connection.role !== 'app') throw new Error('An ordinary App session is required.');
     const response = await connection.ai.scenario.execute(
@@ -19,7 +64,7 @@ export async function generateThroughPrimaryRuntime(
       },
       {
         signal,
-        ...(slotId ? { selection: { slotId } } : {}),
+        ...(resolved.slotId ? { selection: { slotId: resolved.slotId } } : {}),
       },
     );
     signal.throwIfAborted();
@@ -34,3 +79,4 @@ export async function generateThroughPrimaryRuntime(
     connection.close();
   }
 }
+// #endregion connect

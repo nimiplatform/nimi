@@ -1,11 +1,8 @@
 # Vercel AI Upstream Compatibility Matrix
 
-Status: active test plan
-Adapter: `sdks/typescript/adapters/vercel-ai`
-Target packages: `ai@7.0.130`, `@ai-sdk/provider@4.0.24`
+Check the `ai` and `@ai-sdk/provider` versions pinned in [package.json](package.json) when comparing test results. The adapter targets AI SDK 7 and Provider V4. Run `pnpm --filter @nimiplatform/sdk-adapter-vercel-ai test:upstream` from the repository root.
 
-The suite exercises the installed AI SDK 7 public contract and Provider V4.
-The migration covers tagged file inputs, typed reasoning, `isStepCount`,
+The suite covers tagged file inputs, typed reasoning, `isStepCount`,
 `onStepEnd` / `onEnd`, aggregate usage, and opt-in request/response bodies.
 
 ## Policy

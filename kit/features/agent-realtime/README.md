@@ -1,6 +1,6 @@
-# Agent Realtime
+# Talk with a companion in real time
 
-Canonical Kit entry and headless session management for the formal App client's typed `agentRealtime` namespace.
+Use `AgentRealtimeEntry` to let a user choose a companion, start microphone capture and interrupt a spoken reply. Supply the current App's `agentRealtime` client and a host media adapter. For playback of a saved conversation message, see [Chat](../chat/README.md).
 
 ## Public Surfaces
 
@@ -11,7 +11,7 @@ Canonical Kit entry and headless session management for the formal App client's 
 
 ## Entry and Session Behavior
 
-`AgentRealtimeEntry` accepts:
+Pass the following inputs to `AgentRealtimeEntry`.
 
 - A formal App client narrowed to `agents` and `agentRealtime`
 - An optional Host-supplied `initialAgentHandle`
@@ -19,11 +19,11 @@ Canonical Kit entry and headless session management for the formal App client's 
 - A proposed input format (actual capture uses the negotiated tuple returned by Runtime)
 - A Host media-mechanics port
 
-Kit lists only the canonical minimal Agent references, requires an explicit selection when `initialAgentHandle` is omitted, and binds the chosen handle to the shared headless session. Apps do not need to duplicate reference state, selector copy, or session helpers. The shared session manages lifecycle, pressure, error, output-track, and local session-epoch state without opening a second SDK client or Runtime session family.
+If you omit `initialAgentHandle`, the entry lists references for the current session and waits for the user to select one. It tracks input pressure, errors, output and session changes through the headless session. Reuse the existing SDK client.
 
 ## Browser and Electron Media Port
 
-`createBrowserAgentRealtimeHostMediaPort()` provides the shared browser and Electron renderer media mechanics:
+Use `createBrowserAgentRealtimeHostMediaPort()` in a browser or Electron renderer. The adapter handles local capture and playback.
 
 - Calls `getUserMedia` only after an explicit `requestCapture` action.
 - Owns OS microphone state, PCM framing, device-loss cleanup, Web Audio scheduling, and physical playback.
@@ -31,7 +31,7 @@ Kit lists only the canonical minimal Agent references, requires an explicit sele
 
 ## Output Playback and Interruption
 
-The updated LocalAgent life and close behavior requires matching Runtime, SDK, and Kit/native source builds for the next 0.x minor release.
+Use matching Runtime, SDK, Kit and native builds to verify session closure.
 
 Runtime can finish generating an output track before local audio finishes playing. The Host media adapter's `finishOutputTrack` promise settles only after queued audio drains (or when interruption or session close releases it). Until then, Kit keeps the output track interruptible without blocking incoming Runtime events.
 

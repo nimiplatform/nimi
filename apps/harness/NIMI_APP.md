@@ -1,28 +1,32 @@
 # Nimi Harness
 
-Nimi Harness is a separate desktop App for work with your Nimi local partners. It executes multi-step code, document, and local file tasks on your machine with step-by-step approval, file diff review, and pre-write snapshot recovery while Nimi Runtime coordinates your partner's memory, session routing, and model access.
+Ask a Nimi partner to work on code, documents or files. Review proposed changes before approving them, compare versions, and restore files when a change goes wrong.
 
-## Getting Started
+## Try a first task
 
-1. Sign in to **Nimi Home** and add a local partner. In Harness, open **Nimi Center → Local agents** to choose the text model shared by all local partners. It handles tasks and summarizes long sessions.
-2. Start a task either directly from the **Nimi Home** Omni-Composer (assigning a workspace or escalating a multi-turn question) or by launching **Nimi Harness** from Nimi Home.
-3. Follow task progress, approvals and deliverables in the conversation. Open the project workspace to inspect folders, file changes and execution details. Use the sidebar to switch sessions or filter them by partner. Opening another partner’s settings leaves the current task with its assigned partner.
+1. Keep Nimi Home and Runtime running on an Apple Silicon Mac or Windows x64 PC. Sign in, add a partner and open Harness from Home. Harness is a separate desktop App.
+2. In **Nimi Center → Local agents**, choose the text model shared by your local partners. It handles tasks and summarizes long sessions.
+3. Choose a workspace, select **Plan Only** and ask your partner to review a document and suggest changes. You can also send a task from Home to your chosen PC work App.
+4. Check the conversation for progress, decisions and results. Open **Project workspace** to inspect files, differences and execution details. The sidebar groups sessions by partner. Opening another partner's settings leaves the current task with its assigned partner.
 
-## Key Tasks & Controls
+## Decide what your partner can change
 
-- **Permission Modes & Approval Cards**: Choose **Strict** (asks before writes, edits, shell commands, and write integrations), **Auto-Edit** (auto-approves normal workspace file edits while still requiring initial approval — optionally remembered for the current session — for control-plane files such as `.git/**`, `package.json`, build/test configs, scripts, and one-time approval for any shell command), or **Plan Only** (blocks mutations and commands).
-- **Pre-Write File Recovery**: Before typed `write`, `edit`, or `delete` actions modify a workspace file, Harness saves a snapshot under Nimi's managed snapshot directory so you can restore the exact pre-edit file with one click if no external edits conflict.
-- In the inspector, open **Session** and save **Workspace instructions** for the current project. Your partner receives them with subsequent tasks in this session. If the partner uses a cloud model, its provider receives these instructions with the request. Clear the field and save to stop sharing them.
-- Choose **Transcription** in the sidebar to select a speech model in **Nimi Center → AI Models**. Ask your partner to transcribe a WAV, MP3 or FLAC file up to 32 MiB. Check the path and model before approving each recording. A cloud transcription service receives the audio. Your partner receives the transcript, including when its text model runs in the cloud.
+- **Plan Only** allows analysis and blocks file changes, shell commands and writes through integrations.
+- **Strict** asks for approval before writes, edits, commands and changes to connected services.
+- **Auto-Edit** lets ordinary workspace edits proceed. Configuration files and scripts still need initial approval, which you can remember for this session. Approve each shell command separately.
 
-## Data Handling & Security Boundaries
+Shell commands are available only in a development workspace you explicitly bind. **Approved commands run with your computer account's privileges.** Check the target and arguments carefully.
 
-- **Local Workspace Execution**: File reads, writes, edits, and approved commands execute locally on your PC under your current OS user account. Harness protects workspace boundaries by blocking path escapes, symbolic-link escapes, and default access to sensitive files such as `.env*`, `*.pem`, `*.key`, and `.ssh/**`, while reading workspace hardlinks safely and using atomic break-on-write replacement so external hardlink targets are never modified.
-- **Shell Commands**: Free shell commands are only available inside explicitly bound development workspaces, always require one-time approval (`allow_once`), inherit your local shell toolchain environment while stripping denylisted internal and credential variables inside a managed process group (terminating child and grandchild processes together on stop), and redact detected `.env*` secret values from output logs. Note: approved commands still execute under your desktop user account privileges.
-- **Storage & Deletion**: Session transcripts, file snapshots, and temporary spill files are stored locally under your account-partitioned Nimi data directory. Deleting a session in Nimi Home or Harness removes the session's Harness transcript and Runtime index without deleting files inside a bound local project folder.
+Before its file tools write, edit or delete, Harness saves a snapshot. You can restore the earlier file if there are no conflicting changes. Restoring a file cannot undo a shell command or a change in another service.
 
-## Limitations & Help
+## Choose what to share
 
-- **Desktop Requirement**: Nimi Harness requires Nimi Home and Nimi Runtime to be running on your PC (Windows x64 or macOS arm64).
-- **Shell Rollback**: File-level one-click restore applies to typed file tool mutations (`write`/`edit`/`delete`) only; arbitrary shell commands and external integrations cannot be automatically rolled back.
-- Open **Nimi account** to check the connection. For a model error, check **Local agents** for tasks or **AI Models** for recordings. If no partner appears, add or authorize one in Nimi Home, then return to Harness and choose **Check again**.
+- In the inspector, open **Session** and save **Workspace instructions** for future tasks in that session. Clear and save to stop sharing them. A cloud text provider receives these instructions with the request.
+- Open **Transcription** and choose a speech model in **Nimi Center → AI Models**. Ask your partner to transcribe a WAV, MP3 or FLAC file up to 32 MiB. Check the path and model before approving each recording. A cloud speech provider receives the recording. Your partner and its text model receive the transcript.
+- You can authorize another App to use selected Harness operations in Home. Review access to session history, decisions and files before granting it. Remove access in Home when it is no longer needed.
+
+## Storage and help
+
+Sessions, snapshots and temporary files stay on this PC under your account. Deleting a session clears its records and snapshots. Files in a project folder you bound remain in that folder. Cloud services may charge for requests.
+
+Check **Nimi account** for connectivity, **Local agents** for task model errors and **AI Models** for transcription issues. If no partner appears, add or authorize one in Home and select **Check again** in Harness. For further connection or model issues, open **Settings → Troubleshooting** in Nimi Home.

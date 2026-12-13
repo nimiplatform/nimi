@@ -1,13 +1,31 @@
-# Native remote Runtime carrier
+# Connect a React Native WebRTC peer
 
-This package is the first native portion of the shared remote Runtime implementation: a real `react-native-webrtc` peer/channel adapter and the platform CSPRNG initialization. It does not run a local Runtime, relay AI, assert an App role or change business permissions.
+Use this adapter if your React Native application already handles sign-in and needs a WebRTC connection to a user's PC. It supplies a peer for `@nimiplatform/sdk/runtime/remote`. Your App supplies the UI, account flow and native callbacks.
 
-Pass `createReactNativeRuntimePeer` as `peerFactory` to the SDK's `connectRemoteRuntime` after completing an admitted native client's official-browser login. It uses the same scoped identity, primary discovery, protobuf frames, own AIConfig and AI clients as Web. A Nimi-only app uses a local sign-in-attempt generation for `currentUserContext`; only the verified Realm result establishes its Nimi identity. Native packages must actually link both native dependencies; a JavaScript import alone is insufficient.
+**Building an Android App with Capacitor?** Start with [Connect an Android App](../../docs/start/connect-android-app.md). [Zhiyu's Android build](../../apps/zhiyu/README.md#android-development--release) uses `@nimiplatform/app-shell/mobile` and the `NimiAppAccess` plugin.
 
-This package is only a React Native byte-carrier adapter, not a complete Android app. The maintained Android container integration lives in Kit `auth/app/mobile` and is used by [Zhiyu](../../apps/zhiyu/README.md#android-普通开发与本地联调). Because this example does not include a native login or callback shell, you still need a valid mobile source registration: `android-app-link` for distributed builds, or `android-dev-scheme` strictly for local non-production development. Do not reuse a Web registration or rely on a self-declared native flag. Public Registry admission and release availability must be established for your actual app source rather than inferred from this adapter. For the complete setup, see the [Android guide](../../docs/start/connect-android-app.md).
+## Connect the adapter
 
-Install this reference as a standalone package, outside the root desktop/web pnpm workspace. React Native's optional peer dependencies must not change existing desktop/web package resolution. During local development, select the complete SDK tarball with a pnpm override, as for the Web reference. The current archive may expose APIs not yet present in the published SDK of the same version; reinstall when the archive changes.
+1. Register your mobile source. Use a verified `android-app-link` for distribution or `android-dev-scheme` for local development only. A Web registration cannot authorize a native App.
+2. Link `react-native-get-random-values` and [react-native-webrtc](https://github.com/react-native-webrtc/react-native-webrtc) in a native build. An ordinary browser preview or Expo Go cannot load those native dependencies.
+3. Complete the official browser sign-in and callback. Use the current sign-in attempt as `currentUserContext` in a Nimi-only App. Accept the user's Nimi identity only from the verified Realm result.
+4. Pass [createReactNativeRuntimePeer](src/index.ts) as `peerFactory` to `connectRemoteRuntime`. Check that the connection reaches the bound primary PC and that the session has the expected App role before making a call.
 
-`pnpm check` only validates this adapter against the upstream React Native/WebRTC declarations and the public SDK. It does not build an APK, run a live native WebRTC test, or replace mobile acceptance. For mobile acceptance, validate the native binding, admitted source, and device and network paths on your target build; any device path you have not run remains **NOT-VERIFIED**.
+The adapter supplies secure random values, ICE candidate events, the main `createDataChannel` and optional `createTunnelChannel` for `pc-app-tunnel`. It uses the same SDK discovery, message framing and per-App model settings as Web. It cannot grant access, relay AI traffic or run a second Runtime.
 
-Upstream native integration: https://github.com/react-native-webrtc/react-native-webrtc . The package requires a native build and cannot run in an ordinary browser preview or Expo Go.
+## Check compatibility
+
+Install this reference in a separate workspace so its React Native peers stay independent of Desktop and Web. To test with the SDK from the Nimi repository, run this at the repository root.
+
+```bash
+node scripts/prepare-docs-mobile-reference.mjs
+```
+
+In the temporary directory printed by the script, run the following. Generate a fresh copy after changing the SDK archive.
+
+```bash
+pnpm install --no-frozen-lockfile
+pnpm check
+```
+
+This checks TypeScript against the SDK and WebRTC declarations. To verify the mobile experience, build the native App, confirm the registered callback on the device, and exercise a direct connection and a real request.

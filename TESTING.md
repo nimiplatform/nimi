@@ -1,58 +1,74 @@
 # Testing Strategy & Reference
 
-Testing in Nimi follows a targeted, proportional approach: verify the immediate behavior being modified first, then run the nearest unit or integration test suite, expanding validation outward as needed.
+Start with the user action or public API that changed. Pick the closest check below, then expand to other consumers if they share the affected behavior. Run workspace commands from the repository root unless a row names another directory.
 
-This document serves as an operational reference for local testing and CI workflows.
+For a tutorial, follow the published steps from a clean project. For an app, record the version, platform, entry point and observed result. Distinguish a passing build, a simulated response and a real model call in your pull request.
 
----
-
-## 1. Quick Component Verification
-
-Run tests directly against the affected component:
+## 1. Component Verification Matrix
 
 | Changed Component | Immediate Verification Command | Expanded Scope (When Needed) |
 | :--- | :--- | :--- |
-| **Runtime (Go)** | `go test ./...` in the affected `runtime/` subpackage | `pnpm test:runtime:go` for full Runtime suite |
-| **TypeScript SDK** | `pnpm --filter @nimiplatform/sdk test` | `pnpm --filter @nimiplatform/sdk build` and downstream consumers |
-| **Kit (UI Components)** | `pnpm --filter @nimiplatform/kit test` | `pnpm check:nimi-kit` and design token checks |
-| **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `typecheck` |
-| **Official Web Site** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web build` |
-| **Documentation** | `pnpm docs:build` | Builds the site; separately verify changed anchors, code examples, and reader journeys |
-| **App Tools** | `pnpm --filter @nimiplatform/app-tools test` | Scaffolding and packaging tests |
-| **Protocol Buffers** | `pnpm proto:lint` | `pnpm proto:drift-check` and `pnpm proto:breaking` |
+| **Runtime (Go)** | `go test ./...` inside the affected `runtime/` subpackage | `pnpm test:runtime:go`, `pnpm check:runtime-golangci-lint`, `pnpm check:runtime-govulncheck` |
+| **Runtime (Python helpers)** | `pnpm test:runtime:python` | Included in `pnpm test:full` and `pnpm pre-release` |
+| **Cognition (Go)** | `cd nimi-cognition && go test ./...` (or `pnpm --filter @nimiplatform/cognition test`) | `pnpm check:cognition-golangci-lint` |
+| **TypeScript SDK** | `pnpm --filter @nimiplatform/sdk test` | `pnpm --filter @nimiplatform/sdk build`, `pnpm check:sdks-conformance-typed-core`, `pnpm check:sdk-vnext-public-surface-smoke` |
+| **Vercel AI Adapter** | `pnpm --filter @nimiplatform/sdk-adapter-vercel-ai test` | `pnpm test:sdks-adapters:upstream` |
+| **App Shell** | `pnpm --filter @nimiplatform/app-shell test` | `pnpm --filter @nimiplatform/app-shell typecheck` & `pnpm --filter @nimiplatform/app-shell build` |
+| **Kit (UI & Shell)** | `pnpm --filter @nimiplatform/kit test` | `pnpm check:nimi-kit`, `pnpm test:kit:native` (Rust/NAPI crates) |
+| **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
+| **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `pnpm --filter @nimiplatform/desktop typecheck` |
+| **First-Party Apps (`zhiyu`, `harness`, `avatar`, `lab`, `utopia`)** | `pnpm --filter @nimiplatform/<app> test` | `pnpm --filter @nimiplatform/<app> typecheck` & `build` (`avatar` also checks `pnpm check:apps-avatar-isolation`) |
+| **Official Web Site (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
+| **Hosted Web (`apps/hosted-web`)** | `pnpm --filter @nimiplatform/hosted-web test` | Review Cloudflare Worker policy and bundle validation |
+| **Install Gateway (`apps/install-gateway`)** | `pnpm --filter @nimiplatform/install-gateway test` | `pnpm build:install-gateway` |
+| **App Tools** | `pnpm --filter @nimiplatform/app-tools test` | `pnpm --filter @nimiplatform/app-tools run test:large-archive` |
+| **Examples** | `pnpm check:examples` | `pnpm check:examples:remote` |
+| **Documentation & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `pnpm docs:build` (verify links, anchors, and reader journeys) |
+| **Protocol Buffers** | `pnpm proto:lint` | `pnpm proto:drift-check` & `pnpm proto:breaking` |
+| **Canonical Authority (`.nimi/spec/**`)** | `pnpm spec:authority:check` | `pnpm spec:authority:audit` & `pnpm check:nimi-coding-seed-sync` |
 
 ---
 
-## 2. Workspace-Wide Test Suites
+## 2. Workspace-Wide Suites & Governance Gates
 
-When preparing for cross-cutting PRs or verifying branch health:
+When preparing cross-cutting PRs or verifying branch health:
 
 ```bash
-# Run unit and integration tests across all workspace packages
+# Unit and integration tests across workspace JS/TS packages
 pnpm test
 
-# Typecheck an affected package (for example Desktop)
-pnpm --filter @nimiplatform/desktop typecheck
-
-# Full workspace test suite across all workspace packages and repo script tests (run proto checks separately)
+# Workspace tests plus repo script tests
 pnpm test:workspace:full
+
+# Full suite including Go and Python Runtime tests
+pnpm test:full
+
+# Repository-level lint, path hygiene, and license checks
+pnpm lint
+pnpm check:no-absolute-user-paths
+pnpm check:license-file-map
+
+# Full pre-release verification gate (proto, builds, bundle size, tests, Go/Cognition lint, govulncheck, examples)
+pnpm pre-release
 ```
+
+Root `package.json` does not define a top-level `pnpm typecheck`; run `pnpm --filter <pkg> typecheck` against affected packages.
 
 ---
 
-## 3. Protocol & Breaking Change Verification
+## 3. Protocol & Generated Artifact Verification
 
 Protocol Buffers govern the wire format between Runtime and client SDKs:
 
-- **`pnpm proto:breaking`**: Runs the configured wire breaking-change checks; see `scripts/proto-breaking.mjs` for the comparison baseline.
-- **`pnpm proto:generate`**: Recompiles Go protobuf/gRPC bindings under `runtime/gen/` and syncs `.proto` files into `kit/shell/protected-local/proto/` (TypeScript SDK bindings are generated via `pnpm generate:sdks`; there is no Rust SDK).
-- **Drift Checks**: Generated artifacts must match generator output exactly; hand-edited generated files will fail CI.
+- **`pnpm proto:breaking`**: Runs wire breaking-change verification against the baseline configured in `scripts/proto-breaking.mjs`.
+- **`pnpm proto:generate`**: Recompiles Go protobuf/gRPC bindings under `runtime/gen/` and syncs `.proto` files into `kit/shell/protected-local/proto/`. TypeScript SDK bindings are generated via `pnpm generate:sdks`.
+- **Drift Checks**: Generated code, design projections (`pnpm check:nimi-design-artifacts`), catalogs, and authority outputs must match generator output exactly; hand-edited generated files fail CI.
 
 ---
 
 ## 4. Product Acceptance & Target Platforms
 
-Automated unit tests and type checks verify modular and static correctness, but do not replace full product acceptance:
+Automated unit tests and type checks verify static and modular behavior, but do not replace real product acceptance:
 
-- **End-to-End Verification**: User flows that have not been executed end-to-end on supported product paths remain marked as **`NOT-VERIFIED`**.
-- **Target Hardware Validation**: Production packaging (`pack --production`) must be tested on the matching target OS and architecture (macOS arm64 or Windows x86_64) to verify native signatures and OS execution permissions. Note that packaging itself creates no OS sandbox.
+- **End-to-End Verification**: User journeys that have not been exercised end-to-end on supported product paths remain marked **`NOT-VERIFIED`**.
+- **Target Hardware Validation**: Production installers and native `.nimiapp` bundles (`pack --production`) must be verified on the matching target OS and architecture (macOS `arm64` or Windows `x86_64`) to confirm native signatures and OS execution behavior. Packaging itself does not create an OS sandbox.

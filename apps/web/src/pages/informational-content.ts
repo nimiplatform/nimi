@@ -314,163 +314,51 @@ export type InformationalContent = {
     downloadCta: string;
     appsCta: string;
   };
-  apps: {
-    metaTitle: string;
-    title: string;
-    intro: string;
-    statusNote: string;
-    listTitle: string;
-    platformsLabel: string;
-    platforms: ReadonlyArray<string>;
-    capabilitiesLabel: string;
-    sourceLabel: string;
-    licenseLabel: string;
-    summaryFallback: string;
-    itemCta: string;
-    createTitle: string;
-    createIntro: string;
-    createSteps: ReadonlyArray<string>;
-    createCaveat: string;
-    guideCta: string;
-    notFoundTitle: string;
-    notFoundBody: string;
-    backToApps: string;
-  };
-  shared: {
-    skipToContent: string;
-    navHome: string;
-    navApps: string;
-    navDownload: string;
-    navCodeSigning: string;
-    language: string;
-    switchEnglish: string;
-    switchChinese: string;
-  };
 };
 
 export const INFORMATIONAL_CONTENT: Record<InformationalLocale, InformationalContent> = {
   zh: {
     home: {
-      metaTitle: '伙伴与世界：把喜欢的 AI 伙伴请进电脑里',
-      title: '把喜欢的 AI 伙伴，请进自己的电脑里',
+      metaTitle: '在 Nimi Home 认识伙伴与世界',
+      title: '在电脑上认识一位 AI 伙伴',
       intro:
-        '在 Nimi Home 统一管理 AI 模型与应用，遇见有声音、记得你、安静不打扰的常驻伙伴。',
-      worldsTitle: '三步，把角色请进电脑常驻',
+        '从一段声音、一个故事开始。在 Home 认识伙伴，打开织羽继续聊天，也可以在桌面上看到伙伴的形象。',
+      worldsTitle: '把喜欢的角色带到电脑上',
       worldsBody:
-        '每一位伙伴都有完整的来历与性格，住进你的电脑后，就成了只属于你的日常朋友。',
+        '看看角色来自怎样的世界，再决定想邀请谁。',
       worldsExampleTitle: '怎么开始相处',
       worldsExampleSteps: [
-        '挑一位合眼缘的角色：在故事世界里听听声音，或自己动手捏一个专属角色。',
-        '落户你的电脑文件夹：在自己电脑里安家，同一个角色在你的账号下独一无二。',
-        '私聊只属于你们：日常聊天与记忆只留在本地，既不会传回公开世界，也不会被别人改动。',
+        '浏览角色故事，试听声音，挑一位喜欢的角色。',
+        '在 Home 中添加伙伴，选择一个可用的对话模型。',
+        '长期记忆保存在电脑上。使用云端模型时，必要的对话内容和相关记忆可能发给服务商。',
       ],
-      startTitle: '两分钟装好开箱',
+      startTitle: '安装 Nimi',
       startBody:
-        '下载安装包 → 浏览器登录账号 → 选一个本地文件夹就能直接进入，AI 模型可以进去后再慢慢配。',
+        '安装 Nimi，在浏览器登录账号并选择本地数据目录。开始对话前，准备本地模型或连接云服务。',
       downloadCta: '查看下载与支持平台',
       appsCta: '逛逛全部应用',
-    },
-    apps: {
-      metaTitle: 'Nimi 应用生态：配好一次 AI，二十多款工具直接用',
-      title: '配好一次 AI，二十多款好工具直接用',
-      intro:
-        '不用每装一个软件就重复下载几个 G 的运行环境、挨个填密钥——11 款官方应用与 13 款开源好工具共享同一套电脑算力。',
-      statusNote:
-        '打开 Nimi 桌面客户端的应用目录，可安装、更新或卸载对应的 PC 版本。',
-      listTitle: '探索应用',
-      platformsLabel: '平台',
-      platforms: ['macOS arm64', 'Windows x86_64'],
-      capabilitiesLabel: 'AI 能力',
-      sourceLabel: '源码',
-      licenseLabel: '许可',
-      summaryFallback: '已上架的 Nimi 应用。',
-      itemCta: '了解应用',
-      createTitle: '开发 Nimi 应用，或接入开源工具',
-      createIntro:
-        '无论从零开发一款自己的 AI 应用，还是把现成的开源 AI 项目接入 Nimi，都能在本地快速跑通。',
-      createSteps: [
-        '选定所需的 AI 能力：文本、语音、视觉，或按需调用常驻伙伴。',
-        '一行命令初始化工程：用脚手架自动生成应用模板与权限清单。',
-        '几行代码调通模型：直接接入 SDK 或 Vercel AI 适配器，无需自建模型环境。',
-        '桌面端实时联调：在本地验证顺畅后，即可开源并提交到应用目录。',
-      ],
-      createCaveat: '目前需在本地代码环境开发调试，暂不提供网页零代码生成器。',
-      guideCta: '阅读创建指南',
-      notFoundTitle: '未找到这个应用',
-      notFoundBody: '未找到符合条件的应用。',
-      backToApps: '返回全部应用',
-    },
-    shared: {
-      skipToContent: '跳转到主要内容',
-      navHome: '伙伴与世界',
-      navApps: '应用生态',
-      navDownload: '下载状态',
-      navCodeSigning: '代码签名',
-      language: '语言',
-      switchEnglish: '切换语言为英文',
-      switchChinese: '切换语言为中文',
     },
   },
   en: {
     home: {
-      metaTitle: 'Companions & Worlds: Invite AI Companions onto Your Computer',
-      title: 'Invite an AI companion to live on your computer',
+      metaTitle: 'Meet companions in Nimi Home',
+      title: 'Meet an AI companion on your computer',
       intro:
-        'Manage your AI models and apps in Nimi Home, and meet voiced companions that remember you without interrupting.',
-      worldsTitle: 'Three steps to bring a character home',
+        'Listen to a voice sample, explore a story and meet a companion in Home. Keep talking in Zhiyu or bring the character onto your desktop.',
+      worldsTitle: 'Bring a character home',
       worldsBody:
-        'Every companion starts from a rich world story and settles onto your computer as someone uniquely yours.',
+        'Explore a character’s world before deciding who to invite.',
       worldsExampleTitle: 'How it works',
       worldsExampleSteps: [
-        'Pick someone you click with: listen to character voices across shared worlds, or craft your own Persona.',
-        'Settle into a local folder: Nimi sets up one dedicated home on your computer for that companion.',
-        'Keep your chats private: everyday conversations stay on your machine—never sent back to the public world.',
+        'Browse the stories and listen to character voices.',
+        'Add a companion in Home and choose an available model for chat.',
+        'Long-term memory stays on your PC. A cloud model may receive relevant chat and memory excerpts.',
       ],
-      startTitle: 'Ready in two minutes',
+      startTitle: 'Install Nimi',
       startBody:
-        'Grab the installer, sign in via your browser, and pick a local folder—you can set up AI models afterward whenever you are ready.',
+        'Install Nimi, sign in through your browser and choose a local data folder. Prepare a local model or connect a cloud service before chatting.',
       downloadCta: 'Check downloads & platforms',
       appsCta: 'Browse all apps',
-    },
-    apps: {
-      metaTitle: 'Nimi Apps: Set Up AI Once, Run 20+ Tools',
-      title: 'Set up AI once. Run 20+ lightweight tools',
-      intro:
-        'Skip multi-gigabyte duplicate runtimes and per-app API keys—11 official apps and 13 adapted open-source favorites share one AI setup on your computer.',
-      statusNote:
-        'Open the app catalog in Nimi on your PC to install, update, or remove the desktop version.',
-      listTitle: 'Explore apps',
-      platformsLabel: 'Platforms',
-      platforms: ['macOS arm64', 'Windows x86_64'],
-      capabilitiesLabel: 'AI capabilities',
-      sourceLabel: 'Source',
-      licenseLabel: 'License',
-      summaryFallback: 'An available app in the current catalog.',
-      itemCta: 'View app',
-      createTitle: 'Build a Nimi app or adapt an open-source tool',
-      createIntro:
-        'Build a custom AI app from scratch or wire an existing open-source AI project onto Nimi in local developer mode.',
-      createSteps: [
-        'Pick the AI capabilities you need: text, voice, vision, or optional companion help.',
-        'Initialize the project in one command: scaffold a typed app template and permission manifest.',
-        'Connect models in a few lines: call the SDK directly or drop in the Vercel AI SDK 7 adapter.',
-        'Preview live on desktop: verify locally, then open-source and submit to the app catalog.',
-      ],
-      createCaveat: 'App creation runs in a local code environment; there is no web no-code builder.',
-      guideCta: 'Read the creation guide',
-      notFoundTitle: 'App not found',
-      notFoundBody: 'No available app matches this address.',
-      backToApps: 'Back to all apps',
-    },
-    shared: {
-      skipToContent: 'Skip to main content',
-      navHome: 'Companions & Worlds',
-      navApps: 'Apps',
-      navDownload: 'Download status',
-      navCodeSigning: 'Code signing',
-      language: 'Language',
-      switchEnglish: 'Switch language to English',
-      switchChinese: 'Switch language to Chinese',
     },
   },
 };

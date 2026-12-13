@@ -1,109 +1,109 @@
-[App introduction and usage](NIMI_APP.md)
+# Zhiyu
 
-# 织羽开发
+Zhiyu (`nimi.zhiyu`) uses one React renderer to let people discover characters, add companions and resume conversations from Home. The desktop version ships with Nimi. Web and Android are development targets with no public download here.
 
-织羽默认使用 Nimi 账号，与既有伙伴的身份、Conversation、记忆及配置交互。Web 和 Desktop 共享产品 renderer，通过 SDK／Kit 的不同平台入口接入；应用不保管 Nimi 账号凭据，也不建立另一套伙伴或用户系统。
+[User guide](NIMI_APP.md) · [中文使用说明](NIMI_APP.zh.md)
 
-## 角色发现
+## Follow a conversation across Apps
 
-发现页使用公开 `agents.listCharacters` / `agents.connectCharacter`。声明中的 `agent.acquire` 与原有 `agent.local` 分开：前者只承接 Realm 公开目录和 Runtime 建立／复用伙伴，后者承接已有伙伴交流。更新时需要匹配的 Runtime、SDK、Kit 和 native binding；不得把 Home 的 account-product client 注入普通 App。
+- **Discover a character.** With `agent.acquire`, call `agents.listCharacters` to find one and `agents.connectCharacter` to create or reopen the companion. A link from Home uses `#sourceRef=...` to open a profile. The user still decides whether to connect and send a first message.
+- **Return to a conversation.** Use `agent.local` for the current companion. Desktop can launch Avatar and import native resource packs. The [activity panel](src/shell/agent-chat/ZhiyuAgentActivityReferences.tsx) can show App messages related to the companion and open the source object when supported.
+- **Hand off a task.** On a desktop with a work App selected in Home, [build an editable brief](src/shell/agent-chat/zhiyu-work-handoff.ts). Confirm the recipient and the selected text before handing over the task. Keep the original conversation in Zhiyu.
 
-远程来源也必须在其正式登记中声明 `agent.acquire`；修改 `nimi.app.yaml` 不会自动扩大已登记 Web/Android 的范围。来源声明变更需新 revision 和 Home 重新确认。开发配置和本地验收不代表公开发布；当前没有公开织羽网页或 Android 下载入口。
+Desktop uses `createDesktopNimiAppSession` from `@nimiplatform/app-shell/runtime`, Web uses `@nimiplatform/app-shell`, and Android uses `createMobileNimiAppSession` from `@nimiplatform/app-shell/mobile`. All three bind views to the current `NimiAppScope` and remove stale state on disconnect or revocation. Nimi manages credentials and companion identity.
 
-## Web 开发
+## Workspace Setup
 
-从 Home 打开的角色链接在 URL 片段 `#sourceRef=…` 携带公开的角色来源。织羽登录并连接主电脑后，通过 `agent.acquire` 对应的 SDK 精确查询核对来源与本机伙伴。打开链接只读资料，成为伙伴或进入对话均由用户显式选择。
+Run these commands at the repository root.
 
-开发前需准备 Node/pnpm、版本匹配的 SDK/Kit/App Tools 和已登录的 Nimi Home。在 Home 设置中开启开发者模式，进入织羽目录运行 `pnpm dev:web`。首次启动时在 Home 确认项目，然后用同一台电脑的浏览器打开终端打印的 HTTP App 地址，点击“使用 Nimi 账号登录”。再次启动会复用该项目的开发登记。
-
-### 通过 Realm 联调
-
-在主机 Home 开启远程接入。浏览器所在设备可通过已登记的 HTTPS 来源连接主机。新来源需经 Registry 接纳并在主机 Home 确认一次，后续重连复用既有许可。更改域名或回调地址后需重新接纳。
-
-1. 将 `.env.web.example` 复制为 `.env.web.local`，填写该来源的浏览器受信任证书和私钥路径。已有的本机文件可直接复用。
-2. 联调官方 Realm 时，在 `nimi.app.yaml` 的 `local_development.web` 中填写织羽获准的 HTTPS origin、回调地址和 client_id，然后运行 `pnpm dev:web --realm official`。联调本地 Realm 时，运行 `pnpm dev:web --realm local`。这会读取 `local_development.web.local`，其默认来源为 `https://zhiyu.localhost:4472`，回调为同来源的 `/`，客户端为 `nimi.zhiyu.web.dev`。
-3. 打开该 HTTPS 地址，点击“使用 Nimi 账号登录”，完成所选环境的登录流程后连接主 Runtime。
-
-浏览器已登录与 PC 在线是两个状态。断开只关闭当前 Runtime 连接；“退出此应用”结束当前应用上下文，不退出 Home 或其它应用。重新连接不会重复提交旧业务。真实功能验证必须走此入口，不能以直接 Vite 页面或构建成功代替。
-
-常用命令在织羽目录运行：
-
-```sh
-pnpm typecheck
-pnpm test
-pnpm build:web
-pnpm dev:web
-```
-
-`typecheck`、`test` 和两种 renderer 构建只消费已安装的公开包，不调用 Nimi 父仓脚本。输出 `dist-web/` 是网页资源，不是已部署网站。App Tools 提供的开发服务只协调身份和连接；生产托管需要相同的正式协调路由，AI／文件仍直达 PC，不加入 Relay 或网站后端业务转发。
-
-正式 Web 资源通过 `pnpm build:web:release` 构建。按 [App Tools 的 Web 接入说明](../../app-tools/README.md) 提供正式来源、登录和回跳参数；官方登录 origin 使用 `https://nimi.ai`。Cloudflare Pages 部署包含 `dist-web/` 和根目录 `functions/`，Functions 配置 `NIMI_WEB_ORIGIN` 与 `NIMI_REALM_URL`。`public/_routes.json` 仅把 `/api/*` 交给协调函数，AI、Agent 与文件请求继续直连主 Runtime。构建成功不授予来源准入，也不代表正式部署或登录验收通过。
-
-## 工作区源码联调
-
-在 Nimi 仓库根目录安装依赖并准备当前 SDK／Kit，然后启动 Home：
-
-```sh
+```bash
 pnpm install
 pnpm dev:prepare
+pnpm --filter @nimiplatform/app-shell build
 pnpm dev:desktop
 ```
 
-在另一终端运行 `pnpm --filter @nimiplatform/zhiyu dev:web`。更新 SDK／Kit 源码后重新准备包，必要时重启 App 开发服务；织羽没有源码 alias 或仓库 CSS 扫描兜底。工作区的 `workspace:*` 只负责选择包，仍通过公开 exports 消费构建产物。
+`pnpm dev:prepare` builds `@nimiplatform/sdk` and `@nimiplatform/kit` only (and `pnpm dev:prepare:watch` does not watch `@nimiplatform/app-shell`). After updating workspace SDK or Kit source, rerun `pnpm dev:prepare`; after updating `@nimiplatform/app-shell` source, run `pnpm --filter @nimiplatform/app-shell build`, then restart the App dev server. Zhiyu consumes workspace packages strictly through their built public exports (`workspace:*`).
 
-## 独立目录消费与更新
+## Desktop Development
 
-复制同一份织羽源码到独立目录，排除 `node_modules`、构建目录和本机 `.env*.local`；不要重新生成一个业务不同的样例。
+Sign in to Nimi Home, enable Developer Mode and keep Home open.
 
-1. 将 `package.json` 中 SDK、Kit 和 App Tools 的 `workspace:*` 改成所选完整包的版本。可从 npm 安装 SDK `0.24.0-rc.10`、Kit `0.24.0-rc.16` 与 App Tools `0.16.0-rc.9`。
-2. 若使用本地源码包，在该目录的 `pnpm-workspace.yaml` 中通过 `overrides` 选定完整 `.tgz`，包括 Kit 需要的同版本 native optional 包。三者必须是兼容的目标组合；不得改成指向父仓源码目录的依赖。
-3. 执行 `pnpm install`，保留实际 lockfile。随后运行上面的类型检查、测试和 Web 构建；复制 TLS 示例并填写本机路径后，通过原已批准来源启动。
-4. 更新时先检查当前 Git 修改，再更换选定包／override，重新安装并按 package migration notes 修改应用调用。查看 diff，确认业务源码、App ID、来源、回调和用户自有修改未被覆盖，再运行受影响检查与真实业务。
+```bash
+# First launch
+pnpm dev:zhiyu
 
-同一开发版本号的两个 tarball 可能包含不同源码；请保留所选文件路径与 lock integrity，不要仅凭版本号判断更新是否成功。织羽是手写应用，不含 scaffold-managed glue，请勿通过伪造 scaffold lock 或运行 `sync` 覆盖业务入口。同目录下 Desktop 与 Web 的 `init/sync/check/test/build` 目前不由 App Tools 统一接管。
-
-`build:electron` 构建仓库内的受监督开发 Host。原生织羽随 Nimi 安装包交付，Web 按各自来源部署。
-
-## Desktop 联调
-
-主机 Home 就绪后，App 命令使用当前 Home。普通开发先打开已安装 Nimi；源码联调先退出当前 Runtime，再启动源码 Nimi。在仓库根目录执行 `pnpm dev:zhiyu -- --list-registrations`，按返回的当前 selector 用 `pnpm dev:zhiyu -- --resume <selector>` 继续原登记。原生 App 经 Desktop supervisor 和正式 Host 接入，账号登录、切换与全局退出仍在 Home 管理。
-
-`pnpm build` 检查共享 TypeScript 并构建原生 renderer；`dev:renderer` 只供纯布局调试，不能建立受保护 App 会话或证明伙伴调用成功。工作区环境说明见 [LOCAL_DEVELOPMENT.md](../../LOCAL_DEVELOPMENT.md)。
-
-## 共享接入与验证边界
-
-Web 使用 Kit `auth/app/web`，Desktop 使用 `auth/app/desktop`；两者共享 Provider、AccountControl 和 AccessGate。业务组件捕获当前 scope 的客户端，身份失效或断开时卸载旧视图。可选自有账号关联通过 Kit 输出当前上下文的 verified identity，网站自己的后端仍负责正式验证；织羽默认无需此关联层。
-
-Web 已验证文本聊天、重开已有对话、伙伴配置，以及对话外观的预览、应用和清除。迁移共享接入与公开包后的页面复验单独记录。浏览器不支持启动原生 Avatar 或使用原生资源包投放入口；其它语音和媒体组合、公网连接按实际场景验证。Android 已有本机开发入口，正式 App Link 分发仍需单独验证。
-
-## Android 普通开发与本地联调
-
-Debug 构建默认连接官方 Realm。先登记 Android App Link，设置 `NIMI_ANDROID_CLIENT_ID`、`NIMI_ANDROID_REDIRECT_URI`（HTTPS），必要时设置自己的 `NIMI_ANDROID_PACKAGE_NAME`；默认 debug 包为 `ai.nimi.apps.zhiyu.dev`。为实际 debug 证书和包名发布 Digital Asset Links，然后运行 `pnpm dev:mobile`。无需 release APK、私有 Realm 仓库或本地 API server。没有正式来源配置时会明确报错，不会自动切到本地服务。
-
-下面的 private-use Scheme 路径仅适用于显式 `NIMI_DEV_REALM=local` 的 Realm 维护者联调。
-
-`src/mobile/main.tsx` 与 Web 共用 `production/remote-entry` 和同一 renderer。当前 Android 12+ 开发包为 `ai.nimi.apps.zhiyu.dev`，Nimi 客户端为 `nimi.zhiyu.android.dev`，配置位于 `capacitor.config.ts`。开发回调使用 `ai.nimi.apps.zhiyu.dev:/oauth/callback`，由 debug Manifest 声明，无需部署公网域名。
-
-先在本机开发 Realm 使用的 Registry 中登记 `android-dev-scheme` 来源、精确回调、包名和实际 debug 签名指纹，沿用维护者接纳与 Home 首次确认流程。Realm 仅在非生产环境下接受显式本地 Registry 中的此类来源，生产环境与公共 Registry 均会拒绝。Kit 会核对 debug 宿主、安装包签名和回调；登录仍由系统浏览器完成，授权码/PKCE/state 与业务权限完全复用。该模式不提供 App Link 的域名证明，也不会将正式来源自动降级。
-
-安装所选完整 SDK/Kit 与 Capacitor 包并配置 JDK/Android SDK 后，启动本机 Realm、官方登录 Web 和 Nimi Home。USB 设备允许调试后，可在 Android SDK 的 adb 命令目录准备登录与协调端口：
-
-```sh
-adb -d reverse tcp:3000 tcp:3000
-adb -d reverse tcp:3002 tcp:3002
-pnpm dev:mobile -- --realm local
+# Resume an existing development registration
+pnpm dev:zhiyu -- --list-registrations
+pnpm dev:zhiyu -- --resume <selector>
 ```
 
-`dev:mobile` 经 App Tools 调用应用自己的 `dev:android`，由 Capacitor 构建和运行。它不受 Desktop supervisor 托管。首次使用新来源时，用户在系统浏览器完成 Nimi 登录，并在 PC Home 确认该来源；普通同签名更新与重连不重复批准。
+Run the package checks from `apps/zhiyu` or use `pnpm --filter @nimiplatform/zhiyu <script>` at the root.
 
-USB reverse 仅用于本机开发登录和 Realm 协调，AI 与文件仍通过手机与 Runtime 之间的既有直接 peer 通道传输，因此 PC 与手机需具备直连条件。请保留 `loggingBehavior: 'none'`，防止原生桥接调试日志记录登录参数。应用切入后台时会结束旧连接，回到前台时重新核对当前身份与技术连接，不会重放业务或续接旧流。
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm build:electron
+pnpm check:resource-pack-support
+```
 
-Debug 明文网络例外仅覆盖 localhost/127.0.0.1；其它目标仍要求 TLS。可通过 Gradle `-PnimiDebugKeystore=<path>` 使用自己的开发签名；指纹须与来源登记一致。当前工程使用 JDK 21、compileSdk 37、targetSdk 36、minSdk 31。Gradle 按已同步 callback 选择 App Link 或 local Scheme Manifest，构建前必须同步匹配的环境。App Link 的真实系统关联与登录验收不能由本地 Scheme 结果代替。
+`pnpm dev:renderer` runs Vite on `127.0.0.1:1472` for layout debugging only. It does not establish a protected App session. See [LOCAL_DEVELOPMENT.md](../../LOCAL_DEVELOPMENT.md) for monorepo environment details.
 
-### Android 发行构建
+## Web Development
 
-准备正式 `NIMI_ANDROID_PACKAGE_NAME`、`NIMI_ANDROID_CLIENT_ID`、`NIMI_ANDROID_REALM_ENVIRONMENT_ID`、`NIMI_ANDROID_REALM_URL`、`NIMI_ANDROID_OFFICIAL_WEB_URL`、`NIMI_ANDROID_REDIRECT_URI` 与递增的 `NIMI_ANDROID_VERSION_CODE`。Realm、官方登录和回跳使用实际 HTTPS 地址。通过签名环境提供 `NIMI_ANDROID_KEYSTORE`、`NIMI_ANDROID_STORE_PASSWORD`、`NIMI_ANDROID_KEY_ALIAS` 和 `NIMI_ANDROID_KEY_PASSWORD`。
+Enable Developer Mode in Nimi Home, then start local Web development.
 
-在织羽目录运行 `pnpm build:android:release`。命令用同一组配置构建 renderer、同步 Capacitor、组装签名 APK。按实际安装证书发布回跳域的 `/.well-known/assetlinks.json`，再核对 Registry 接纳、系统 App Link、正式登录及同签名升级。
+```bash
+pnpm --filter @nimiplatform/zhiyu dev:web
+```
 
-发行输出为 `android/app/build/outputs/apk/release/app-release.apk`。正式包名、client、证书和回跳须作为同一来源由 Registry owner 接纳；本地工程签名构建只验证打包链，不可作为正式分发或真机 App Link 的通过依据。切回调试构建使用 `pnpm sync:android`，重新同步调试配置，避免沿用发行 assets。
+`dev:web` runs `nimi-app dev --platform web`. On first launch, confirm the development project in Nimi Home, open the printed address in a browser on the same machine, and sign in with Nimi.
+
+### Remote Realm & HTTPS Testing
+
+1. Enable remote access in your primary PC's Nimi Home.
+2. Copy `apps/zhiyu/.env.web.example` to `apps/zhiyu/.env.web.local` and configure a browser-trusted TLS certificate and private key for the registered HTTPS origin.
+3. Run `pnpm --filter @nimiplatform/zhiyu dev:web -- --realm official` (using the Registry-admitted origin/callback/client ID under `local_development.web` in `nimi.app.yaml`) or `-- --realm local` (reads `local_development.web.local`, defaulting to `https://zhiyu.localhost:4472` and client `nimi.zhiyu.web.dev`).
+
+If sign-in works but the conversation will not load, check the WebRTC connection to the PC separately. Disconnecting leaves Home signed in. Reconnecting does not resend previous requests.
+
+Use these commands to check browser builds.
+
+```bash
+pnpm --filter @nimiplatform/zhiyu build:web
+pnpm --filter @nimiplatform/zhiyu build:web:release
+```
+
+`build:web:release` outputs static assets to `dist-web/` (paired with Cloudflare Pages `functions/` and `public/_routes.json`, routing only `/api/*` through the coordination handler while AI, Agent, and file traffic travels directly to the primary PC Runtime). See [App Tools Web setup](../../app-tools/README.md) for release parameters.
+
+## Android Development & Release
+
+Requirements: JDK 21, Android SDK (`compileSdk 37`, `targetSdk 36`, `minSdk 31`), Capacitor dependencies installed.
+
+### Debug Builds
+
+- **Official Realm (App Link)**: Register the Android App Link, publish `/.well-known/assetlinks.json` for your debug certificate/package (default debug package `ai.nimi.apps.zhiyu.dev`), set `NIMI_ANDROID_CLIENT_ID` and HTTPS `NIMI_ANDROID_REDIRECT_URI` (and optional `NIMI_ANDROID_PACKAGE_NAME`), then run `pnpm --filter @nimiplatform/zhiyu dev:mobile`.
+- **Local Realm maintainer debugging (`android-dev-scheme`)**: Register the local `android-dev-scheme` source (`ai.nimi.apps.zhiyu.dev:/oauth/callback`, client `nimi.zhiyu.android.dev`, debug signing fingerprint) in your local Realm Registry, forward ports over USB, and launch:
+
+```bash
+adb -d reverse tcp:3000 tcp:3000
+adb -d reverse tcp:3002 tcp:3002
+pnpm --filter @nimiplatform/zhiyu dev:mobile -- --realm local
+```
+
+USB port forwarding handles local login and Realm signaling only. AI and file channels connect directly between the phone and PC Runtime. Keep `loggingBehavior: 'none'` in Capacitor config so login parameters are not logged. Backgrounding closes the active Runtime connection without replaying requests on resume.
+
+### Release APK Build
+
+Set `NIMI_ANDROID_PACKAGE_NAME`, `NIMI_ANDROID_CLIENT_ID`, `NIMI_ANDROID_REALM_ENVIRONMENT_ID`, `NIMI_ANDROID_REALM_URL`, `NIMI_ANDROID_OFFICIAL_WEB_URL`, `NIMI_ANDROID_REDIRECT_URI`, incrementing `NIMI_ANDROID_VERSION_CODE`, and signing variables (`NIMI_ANDROID_KEYSTORE`, `NIMI_ANDROID_STORE_PASSWORD`, `NIMI_ANDROID_KEY_ALIAS`, `NIMI_ANDROID_KEY_PASSWORD`), then run:
+
+```bash
+pnpm --filter @nimiplatform/zhiyu build:android:release
+```
+
+This builds the mobile renderer, syncs Capacitor, and outputs `android/app/build/outputs/apk/release/app-release.apk`. Run `pnpm --filter @nimiplatform/zhiyu sync:android` when switching back to debug configuration so release assets are not carried over.
+
+## Standalone Directory Builds
+
+If testing Zhiyu outside this monorepo checkout, copy the source (excluding `node_modules`, build directories, and `.env*.local`), replace `workspace:*` entries in `package.json` with compatible published `@nimiplatform/sdk`, `@nimiplatform/kit`, `@nimiplatform/app-shell`, and `@nimiplatform/app-tools` versions (or local `.tgz` overrides including matching native optional packages), and run `pnpm install`. Zhiyu is hand-authored and does not use scaffold `init` or `sync`.

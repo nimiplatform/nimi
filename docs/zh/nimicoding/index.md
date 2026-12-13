@@ -1,46 +1,79 @@
-<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs","scripts/detect-ci-scope.mjs"]} -->
+<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs"]} -->
 
-# Nimi Coding
+# Nimi Coding 贡献者指南
 
-Nimi Coding 为 AI 宿主环境与工程工具链提供确定性的规范权威（Canonical Authority）检索与校验能力。它负责规范文件的格式化、静态结构校验、关系图谱查询、依赖导航与变更影响审查；其定位是专注的底层规范效能工具，而非自主决策的 AI Agent、代码生成器或产品设计生成器。
+要追溯 Nimi 的产品决策、检查 `.nimi/spec/**` 下的规范改动，或定位依赖这些规则的代码，可以使用 `@nimiplatform/nimi-coding`。在 Nimi 主仓根目录执行下列命令。
 
-本章节基于当前工作区精确锁定的 `@nimiplatform/nimi-coding@0.7.0` 版本编写。具体 CLI 指令细节与参数请以软件包随附的 README 与终端输出为准。
+**开发自己的应用？** 请用 [App Tools](/zh/reference/cli)。[接入已有项目](/zh/build/#adopt)需要在项目内安装 `@nimiplatform/nimi-coding` 并显式执行 `init --adopt`，无需修改 Nimi 主仓规范。
 
-## 规范与配置边界划分
+## 安装与调用方式
 
-| 文件路径模式 | 核心定位与职责 |
+当前仓库在根目录 `package.json` 的 `devDependencies` 中锁定 **`@nimiplatform/nimi-coding@0.7.1`**。请始终在仓库根目录通过 `pnpm exec nimicoding` 调用项目本地版本，不要依赖全局 `PATH` 中的 `nimicoding`：
+
+```bash
+pnpm exec nimicoding --version
+# 0.7.1
+
+pnpm exec nimicoding doctor
+pnpm exec nimicoding sync --check
+```
+
+仓库根目录 `package.json` 已封装常用脚本：
+
+- `pnpm nimicoding:sync` 检查托管文件是否与已安装版本一致。用 `pnpm exec nimicoding sync --dry-run` 预览改动。
+- `pnpm nimicoding:doctor` — 检查本地 CLI 与仓库结构兼容性。
+- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review` — 对 `.nimi/spec` 执行校验、编译、审计与评审。
+
+本仓库仅在根目录 `AGENTS.md` 中维护 `<!-- nimicoding:managed:agents:start -->` 托管区块。
+
+## 目录职责边界
+
+| 路径 | 职责范围 |
 | --- | --- |
-| `.nimi/spec/**/*.authority.{yaml,md}` | 全局唯一的平台级规范权威来源 (Canonical Product Authority) |
-| `.nimi/config/**` | 仓库自有的 Nimi Coding 宿主运行配置 |
-| `.nimi/methodology/authority-authoring.yaml` | 权威规范编写与维护的官方指导方法论 |
-| `.nimi/local/**` | 本地测试产物与校验缓存（已被 Git 忽略，绝不作为权威依据） |
-| `config/**` | 应用、代码生成器与宿主实现的静态输入，不属于 Nimi Coding 内部配置 |
+| `.nimi/spec/**/*.authority.{yaml,md}` | 唯一权威产品规范（`nimicoding.authority/v2`） |
+| `.nimi/config/**` | 仓库自有的 Nimi Coding 作用域绑定与宿主配置 |
+| `.nimi/methodology/authority-authoring.yaml` | 权威规范编写方法论指南（编辑规范前按需查阅） |
+| `.nimi/local/**` | 本地校验产物与缓存（已忽略进 Git，不具备权威效力） |
+| `config/**` | 应用与代码生成器的静态配置表（不属于 Nimi Coding 配置） |
 
-Nimi Coding 保持严格的单一真实源（Single Source of Truth）：任何下游生成的开发文档、测试用例、临时构建产物或审计报告，均不得反向定义或修改权威规范。
+## 最小 `nimicoding.authority/v2` 示例
 
-## 边界清晰的代码上下文检索
+规范 YAML 容器声明 `format: nimicoding.authority/v2`、可选文件级默认 `owner` / `scope`，以及封闭的 `definition` / `rule` 单元：
 
-- **`code context`**：从指定的 TypeScript / TSX 源码文件、合规声明的顶层符号（不要求导出）与 `tsconfig` 中，即时分析并提取有界的向外静态依赖上下文（Outbound Context）。
-- **`code authority`**：在 Git 纳管的 TypeScript、TSX、Go、Python 与 Rust 代码中，精确扫描按物理行声明的 `@nimi-authority` 或 `@nimi-deprecated` 规范锚点，亦支持从单个源文件反查其绑定的规范条目。
+```yaml
+format: nimicoding.authority/v2
+owner: team.example
+scope: api.orders
+units:
+  - id: definition.order-session
+    kind: definition
+    title: Order session
+    meaning: Authenticated request identity required to create orders.
+  - id: rule.order-require-session
+    kind: rule
+    title: Reject anonymous orders
+    modality: must_not
+    statement: Order creation succeeds without an authenticated session.
+    condition: Always.
+    failure: Reject order creation fail-closed.
+    relations:
+      - type: applies_to
+        target: definition.order-session
+```
 
-上述两项指令均为纯只读操作，且完全遵循按需调用原则：它们不作为强制的前置流水线门禁，不变更任务生命周期，亦不会对未标记的代码进行推断或评价。
+活跃规则必须通过 `applies_to` 关联至少一个活跃定义，使用 `modality: must | must_not`，且所有文本字段均需为去首尾空白的单行 Unicode 字符串。
 
-## 规范变更与维护工作流
+## 日常维护与受限代码查询
 
-1. **有界检索**：在尚未明确具体规范 ID 时，先通过 `authority discover` 进行有界发现，再由维护者锁定目标条目。
-2. **提取上下文**：在动手修改规范前，先通过 `authority context` 读取该条目的完整声明依赖。
-3. **格式化与校验**：修改完成后，逐一使用 `authority fmt` 格式化规范文件，并运行 `authority check` 针对全局规范集执行完整性校验。
-4. **影响分析**：使用显式限制字节预算的 `authority diff` 与 `authority impact` 审查变更影响范围。
-5. **重构候选排查**：在涉及深层重构时，通过 `authority change-candidates` 检索受影响候选集；该命令仅作为线索召回，不代替人工语义评审。
+1. **检索与读取上下文**：不确定 ID 时先执行 `authority discover`，再通过 `authority query` 或 `authority context` 读取声明的出向依赖。
+2. **编辑、格式化与全量校验**：每次修改 `.nimi/spec/**` 后，先对每个改动文件执行 `pnpm exec nimicoding authority fmt <file>`，再对完整语料根目录执行 `pnpm exec nimicoding authority check .nimi/spec`。
+3. **代码绑定导航**：用 `code authority` 检索 Git 跟踪的 TypeScript、TSX、Go、Python 和 Rust 源码中的独立物理行标记（`// @nimi-authority: <id>`、`# @nimi-authority: <id>`）；用 `code context` 获取 TypeScript/TSX 顶层符号的直接静态出向引用。
+4. **变更影响分析**：提交语义改动前，带显式预算运行 `authority diff`、`authority impact` 与 `authority change-candidates`。
 
-项目根目录的 `AGENTS.md` 与 `.nimi/methodology/authority-authoring.yaml` 定义了详细的规范编写守则。
-
-## 延伸阅读
-
-- [宿主环境集成](/zh/nimicoding/installation)
-- [CLI 命令参考速查](/zh/nimicoding/cli-reference)
+全部 24 个子命令的精确签名、必填预算参数与可直接复制的命令示例请参阅 [Nimi Coding CLI 参考](/zh/nimicoding/cli-reference)。
 
 ## Source Basis
 
-- [`nimi-coding/README.zh-CN.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.zh-CN.md)
+- [`nimi-coding/README.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.md)
+- [`package.json`](https://github.com/nimiplatform/nimi/blob/main/package.json)
 - [`.nimi/methodology/authority-authoring.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/methodology/authority-authoring.yaml)

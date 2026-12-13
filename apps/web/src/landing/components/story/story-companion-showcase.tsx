@@ -290,8 +290,8 @@ export function StoryCompanionShowcase({
                       <Moon size={12.5} aria-hidden="true" />
                       <span>
                         {locale === 'zh'
-                          ? '23:00–08:00 免打扰 · 支持拓展 .utopia 包'
-                          : 'Quiet 11 PM–8 AM · Custom .utopia packs'}
+                          ? '23:00–08:00 免打扰 · 支持自定义场景'
+                          : 'Quiet 11 PM–8 AM · Custom habitats'}
                       </span>
                     </span>
 
@@ -334,13 +334,13 @@ export function StoryCompanionShowcase({
                           ? '仅白天空闲时轻声问候（每日最多 1 次）'
                           : 'Gentle daytime check-ins (max 1 per day)'
                         : locale === 'zh'
-                          ? '默认静音，你不开口绝不打扰'
-                          : 'Quiet by default—never interrupts uninvited'}
+                          ? '默认关闭主动问候'
+                          : 'Quiet by default — outreach off'}
                     </strong>
                     <small>
                       {locale === 'zh'
-                        ? '门前便签不建空会话，想长聊可一键带草稿去织羽'
-                        : 'Send a quick doorstep note, or hand off to Zhiyu for full chat'}
+                        ? '可以先留一句短便签，想长聊再打开织羽继续'
+                        : 'Leave a short note, or open Zhiyu for a longer chat'}
                     </small>
                   </div>
                   <div className="story-utopia-control-actions">
@@ -447,7 +447,7 @@ export function StoryCompanionShowcase({
                       <img src="/demo/zhiyu-icon.png" alt="" width={28} height={28} />
                       <img src="/demo/utopia-icon.png" alt="" width={28} height={28} />
                       <img src="/logo.svg" alt="" width={28} height={28} />
-                      <span>{locale === 'zh' ? '相伴时无缝延续（织羽 · 洞天 · Home）' : 'Together Across Zhiyu, Utopia & Home'}</span>
+                      <span>{locale === 'zh' ? '在织羽、洞天与 Home 中接着聊' : 'Together Across Zhiyu, Utopia & Home'}</span>
                     </div>
                     <div className="story-split-bubble">
                       <img src="/demo/explore/emberware-court-character-0.png" alt="" width={34} height={34} />
@@ -471,7 +471,7 @@ export function StoryCompanionShowcase({
                     <div className="story-split-lane-head">
                       <img src="/demo/parentos-icon.png" alt="" width={28} height={28} />
                       <img src="/demo/vane-icon.png" alt="" width={28} height={28} />
-                      <span>{locale === 'zh' ? '去工具软件帮忙时' : 'Helping Inside Utility Apps'}</span>
+                      <span>{locale === 'zh' ? '在工具应用中帮忙' : 'Helping Inside Utility Apps'}</span>
                     </div>
                     <div className="story-split-bubble is-utility">
                       <p>
@@ -482,7 +482,7 @@ export function StoryCompanionShowcase({
                     </div>
                     <ul className="story-split-checks">
                       <li><Check size={14} aria-hidden="true" /><span>{locale === 'zh' ? '仅传入当前交给它的这件任务' : 'Only receives the current task snippet'}</span></li>
-                      <li className="is-blocked"><X size={14} aria-hidden="true" /><span>{locale === 'zh' ? '绝不读取你们平时的私聊记录' : 'Never reads your private chat history'}</span></li>
+                      <li className="is-blocked"><X size={14} aria-hidden="true" /><span>{locale === 'zh' ? '不读取平时的私聊记录' : 'Does not read your private chat history'}</span></li>
                     </ul>
                   </div>
                 </div>

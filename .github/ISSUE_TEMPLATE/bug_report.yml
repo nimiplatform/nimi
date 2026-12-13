@@ -7,13 +7,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Please include reproducible details.
+        Tell us which task failed and where you started. Report vulnerabilities privately at https://github.com/nimiplatform/nimi/security/advisories/new.
   - type: input
     id: component
     attributes:
       label: Component
-      description: runtime / sdk / desktop / docs / proto / web
-      placeholder: runtime
+      description: Name the app, page or component where the problem appeared.
+      placeholder: Nimi Home on desktop
     validations:
       required: true
   - type: textarea
@@ -27,7 +27,7 @@ body:
     id: steps
     attributes:
       label: Reproduction steps
-      description: Provide minimal steps to reproduce
+      description: List the steps from opening the app or page to the first unexpected result.
       placeholder: |
         1. Run ...
         2. Call ...
@@ -38,11 +38,11 @@ body:
     id: logs
     attributes:
       label: Logs / errors
-      description: Paste key logs or stack traces (remove secrets)
+      description: Include the error message and any relevant logs. Remove credentials, personal data and private content.
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: OS / versions / commit SHA
+      description: Include OS, app and Home versions. For source builds include the commit. Mention local or cloud execution if relevant.
     validations:
       required: true

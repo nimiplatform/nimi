@@ -1,26 +1,31 @@
 # Nimi Home
 
-Nimi Home 是使用 Nimi 的日常入口。你可以在这里管理应用、准备 AI 能力、与伙伴交流，并查看各个应用和任务发来的消息。
+Set up a model on your computer, then choose it in any compatible Nimi App. You can also talk with a companion, install Apps and see which tasks need your attention.
 
-## 开始使用
+## Use a model in an App
 
-1. 按界面提示完成 Nimi 账号登录。
-2. 在 AI 能力与云服务中准备所需资源。完成配置不代表资源当前可用，请以界面的就绪提示为准。
-3. 在首页超级指令栏直接向伙伴提问，使用 `@真人` 带入真人聊天草稿（绝不自动发送）、`~伙伴` 指定伙伴或 `#任务` 续接历史会话，拖拽只读文件或显式授权本地工作区后可由已授权的电脑工作台处理文件与工具任务。
-4. 在应用中浏览介绍，安装或导入可用的 App 后启动使用；下载与安装进度可在下载入口查看。
+1. Open Nimi Home and sign in through your browser.
+2. In **AI Capabilities**, prepare a local model, or add and test a provider under **Cloud Services**. Check that the resource is ready before using it.
+3. Open **Apps**. Read the App introduction and requested access. Launch an installed App, install an available one or import a local package. Track installation in Downloads.
+4. In the App, open **Nimi Center** to choose or change a compatible model. Each App can keep its own selection.
 
-使用首页指令栏进行轻问答，需要电脑操作时由大脑路由至已授权的电脑工作台；在“聊天与联系人”中与真人或伙伴交流。在联系人的“伙伴”页面，你可以查看资料、管理配置和应用活动；如果伙伴已开启生活模拟，这里还会显示其当前的洞天栖居近况，并提供进入 NimiUtopia 的入口。选择“在织羽打开”会直接进入对应伙伴的织羽对话。从首页带入真人对话的文字只作为草稿，不会自动发送。
+Local models run on your PC. Cloud providers receive the data needed for each request and may charge for it. Check the App introduction and Nimi Access summary for storage and sharing details.
 
-开发模式中的源码项目与已安装应用分别管理。开发项目能够在本地启动，不代表它已经公开发布或通过应用目录准入。
+## Continue a conversation or a task
 
-打开 Nimi Home 时会启动本地 AI 服务。关闭窗口会隐藏到托盘或菜单栏，Nimi 仍在运行；选择“退出 Nimi”会关闭应用和本地 AI 服务，正在进行的任务可能中断。Nimi 默认不会随电脑开机或登录自动启动。
+Use the Home command bar for a quick question. Type `~` to address a companion or `#` to return to a task. With `@`, you can carry a draft to a person's chat and decide when to send it.
 
-## 配置、数据与排查
+In **Chats & Contacts → Partners**, open a profile to adjust settings, view App activity or choose **Open in Zhiyu** to continue the same conversation. For companions with autonomous life enabled, you can also check on their day and open NimiUtopia if available.
 
-在“连接与接入”查看主 Runtime、应用来源许可和实际连接。同一来源可以同时有多个连接；每条连接显示自己的标识和建立时间，可以分别结束。结束连接会中断该连接上的实时请求，但不会暂停来源、影响其他连接或代替后台任务的取消操作。客户端可按已有许可重新连接。
+To work on files, drop in read-only material or explicitly authorize a workspace. Select an eligible PC work App to handle the task. Watch for progress and approval requests in Home.
 
-网页管理入口使用已配置的 HTTPS 管理站点。本机开发预览会明确标注，不能拿它连接另一台设备；没有可用入口时不会提供假链接。织羽的网页和 Android 客户端仍以实际发布状态为准，当前不提供公开下载入口。
+## Manage connections and stop work
 
-本地资源在当前设备上执行；选用云端资源时，请求所需的数据会发送至你配置的服务处理，并可能产生相应费用。各 App 的具体数据用途与存储方式，请查看其应用介绍及 Nimi Access 信息。
+- **Connections & access** shows the primary PC, approved sources and each active connection's ID and start time. Ending one connection interrupts its live requests. Other connections can stay open and the source can reconnect. Pause the source to block new access. Cancel background jobs separately.
+- Use the configured HTTPS management site for remote access. A local development preview works only on this PC.
+- **Developer Mode** keeps local projects separate from installed Apps. Starting a project locally does not publish it in the App catalog.
+- Home starts the local AI service when you open it. Closing the window leaves it running in the menu bar or tray. **Quit Nimi** stops the service and can interrupt tasks. Automatic launch at login is off by default.
 
-账号与偏好设置位于“设置”，关于信息位于“帮助”。遇到连接、安装或运行问题时，请先前往“设置 > 故障排查”使用诊断与恢复操作；反馈日志前请移除私人信息。
+## Get help
+
+Account and preference controls are in **Settings**. Find your version in **Help**. For installation, connection or model issues, open **Settings → Troubleshooting**. Remove private information before sharing logs.

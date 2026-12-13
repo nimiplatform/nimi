@@ -91,58 +91,58 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
   pillars: ReadonlyArray<PillarMeta>;
 }>> = {
   zh: {
-    workbenchAria: '智能体生命层五大核心能力与三域架构工作台',
-    railHeading: '五大核心能力',
+    workbenchAria: '伙伴的对话、记忆与工作方式',
+    railHeading: '伙伴能做什么',
     pillarsAria: '选择核心能力体验交互机制',
-    todayLabel: '现已可用',
-    horizonLabel: '下一步',
-    foundationHeading: '底层三域分工',
-    foundationHint: '高亮为当前能力的支撑域 · 点击切换',
-    domainActiveBadge: '当前支撑',
+    todayLabel: '当前能力',
+    horizonLabel: '未来探索',
+    foundationHeading: '背后的服务',
+    foundationHint: '选择服务查看分工',
+    domainActiveBadge: '相关服务',
     pillars: [
       {
         id: 'context',
         num: '01',
-        tabTitle: '一致性上下文',
-        tabSub: '跨窗不失忆',
-        headline: '换一扇窗，还是刚刚聊到一半的它',
-        premise: '本机维护唯一主对话流，设定、滚动摘要与记忆均在内核私密装配。',
+        tabTitle: '继续对话',
+        tabSub: '接着上次的话题',
+        headline: '换个窗口，接着聊',
+        premise: '伙伴结合自己的设定、对话摘要和已授权的记忆理解你说的话。',
         activeDomains: ['runtime', 'cognition'],
-        todayPath: 'Nimi Home 与织羽共享同一条本机主对话流，原词零外泄。',
-        futureHorizon: '直连受准入手机与网页视口，不经第三方聊天云中转。',
+        todayPath: '在 Home 和织羽中继续同一段伙伴对话。',
+        futureHorizon: '让更多已授权的设备也能接上这段对话。',
       },
       {
         id: 'projection',
         num: '02',
-        tabTitle: '实时切换投影',
-        tabSub: '一核多形态',
-        headline: '界面只是窗口，它的状态始终常驻后台',
-        premise: '对话、语音、2D/3D 化身与工具侧栏共享同一个常驻内核，切窗零重启。',
+        tabTitle: '桌面形象',
+        tabSub: '同一位伙伴',
+        headline: '让伙伴出现在桌面上',
+        premise: '聊天、语音与桌面形象可以围绕同一位伙伴展开。',
         activeDomains: ['runtime', 'realm'],
-        todayPath: '界面层为无状态薄投影，切窗仅交接临时句柄，同步情绪与口型。',
-        futureHorizon: '向桌面副屏、扬声器与空间穿戴设备开放同一投影契约。',
+        todayPath: 'Avatar 可以根据一条语音回复的时间信息同步口型。',
+        futureHorizon: '探索副屏、音箱与可穿戴设备上的互动方式。',
       },
       {
         id: 'memory',
         num: '03',
-        tabTitle: '连续记忆与遗忘',
-        tabSub: '可改可真忘',
-        headline: '越相处越懂你，但“改”与“忘”全听你的',
-        premise: '每条记忆标明出处并按伙伴隔离，可随时纠偏或彻底抹除且绝不复活。',
+        tabTitle: '记忆与遗忘',
+        tabSub: '查看、更正、忘掉',
+        headline: '随时查看、更正或删除记忆',
+        premise: '查看记忆的来源，更正记错的细节，或让伙伴忘掉一件事。',
         activeDomains: ['cognition'],
-        todayPath: '按伙伴独立建库、拒收密码密钥，遗忘同步清空全文与向量索引。',
-        futureHorizon: '支持可迁移的本地记忆胶囊与结构化长期知识库。',
+        todayPath: '每位伙伴分别保存自己的记忆，遗忘操作也会处理对应的检索索引。',
+        futureHorizon: '探索换设备时怎样带走自己选择的记忆。',
       },
       {
         id: 'delegation',
         num: '04',
-        tabTitle: '授权与受控放权',
-        tabSub: '能干活不越界',
-        headline: '放心让它进工具帮忙，红线由系统硬守',
-        premise: '按场景自动收紧权限，隔离私聊、筛查注入并拦截外部副作用操作。',
+        tabTitle: '协作与放权',
+        tabSub: '分级控制权限',
+        headline: '按任务分级授权，外部修改需你确认',
+        premise: '在应用内协助创作、查询外部资料，或发起发送与修改时，按不同级别限制可见范围与操作权限。',
         activeDomains: ['runtime'],
-        todayPath: '应用协作不碰私聊、外部返回先经输出防火墙、高风险操作需本人审批。',
-        futureHorizon: '扩展至跨智能体（A2A）委托，沿用同一权限快照与审计链。',
+        todayPath: '应用内协作不读取私聊记录；涉及外部发送或修改的操作会暂停并等待你确认。',
+        futureHorizon: '探索多个伙伴怎样在明确授权下协作。',
       },
       {
         id: 'utopia',
@@ -152,75 +152,75 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
         headline: '合上窗口后，伙伴在本地海岛有自己的日常',
         premise: '伙伴拥有独立作息与海岛偶遇，开口即刻让路，也可随时切回独处。',
         activeDomains: ['runtime', 'realm'],
-        todayPath: '内置本地海岛，默认关闭打扰，后台绝不触发外部操作。',
-        futureHorizon: '衔接 Realm 六大共享世界原语，步入跨创作者世界。',
+        todayPath: '在 NimiUtopia 里看望伙伴，也可以为伙伴安排独处。',
+        futureHorizon: '探索不同作者创造的世界之间怎样建立联系。',
       },
     ],
   },
   en: {
-    workbenchAria: 'Five Core Capabilities of Living Intelligence Workbench',
-    railHeading: 'Five Core Capabilities',
+    workbenchAria: 'Companion conversations, memory and work',
+    railHeading: 'What companions can do',
     pillarsAria: 'Select a capability to explore how it works',
-    todayLabel: 'Live Today',
-    horizonLabel: 'Next',
-    foundationHeading: 'Three Isolated Domains Underneath',
-    foundationHint: 'Highlighted domains power this capability · Click to switch',
-    domainActiveBadge: 'Active Owner',
+    todayLabel: 'Today',
+    horizonLabel: 'Exploring',
+    foundationHeading: 'Services involved',
+    foundationHint: 'Choose a service to learn what it does',
+    domainActiveBadge: 'In use',
     pillars: [
       {
         id: 'context',
         num: '01',
-        tabTitle: 'Consistent Context',
-        tabSub: 'Zero recaps',
-        headline: 'Switch windows mid-thought—still the exact same mind',
-        premise: 'One local thread privately compiles persona, rolling summaries, and recalled memories in the kernel.',
+        tabTitle: 'Conversations',
+        tabSub: 'Pick up a thread',
+        headline: 'Keep talking in another window',
+        premise: 'A companion uses its profile, summaries and permitted memories to follow a conversation.',
         activeDomains: ['runtime', 'cognition'],
-        todayPath: 'Nimi Home and Zhiyu share one local canonical thread with zero raw prompt leakage.',
-        futureHorizon: 'Extends directly to admitted mobile and web viewports without third-party chat clouds.',
+        todayPath: 'Continue the same companion conversation in Home or Zhiyu.',
+        futureHorizon: 'Continue the same conversation on more authorized devices.',
       },
       {
         id: 'projection',
         num: '02',
-        tabTitle: 'Live Projection',
-        tabSub: 'One core, many lenses',
-        headline: 'Interfaces are thin lenses; the agent stays resident',
-        premise: 'Chat desk, voice, 2D/3D avatar, and tool sidekick are live views of one running core.',
+        tabTitle: 'Appearance',
+        tabSub: 'One companion',
+        headline: 'Bring a companion onto your desktop',
+        premise: 'Chat, voice and a desktop character can all belong to the same companion.',
         activeDomains: ['runtime', 'realm'],
-        todayPath: 'Stateless UI views hand off an opaque handle only while streaming mood and lip-sync.',
-        futureHorizon: 'Opens the same projection contract to desk displays, speakers, and spatial wearables.',
+        todayPath: 'Avatar uses the timing of a voice reply to animate the character’s mouth.',
+        futureHorizon: 'Explore interactions on a second screen, a speaker or a wearable.',
       },
       {
         id: 'memory',
         num: '03',
-        tabTitle: 'Memory & Forgetting',
-        tabSub: 'Editable & erasable',
-        headline: 'Understands you deeper—while edit and erase stay yours',
-        premise: 'Per-companion local banks trace every fact to its source, with live edits and true erasure.',
+        tabTitle: 'Memory',
+        tabSub: 'Review or correct',
+        headline: 'Review, correct or erase any memory',
+        premise: 'Inspect where a memory came from, correct a detail or ask the companion to forget it.',
         activeDomains: ['cognition'],
-        todayPath: 'Isolated per companion, rejects secrets upfront, and purges FTS and vector indexes on forget.',
-        futureHorizon: 'Portable logical memory capsules and structured Knowledge banks for new machines.',
+        todayPath: 'Each companion has a separate memory store. Forgetting a memory also affects its search indexes.',
+        futureHorizon: 'Explore how to take selected memories to a new device.',
       },
       {
         id: 'delegation',
         num: '04',
-        tabTitle: 'Scoped Delegation',
-        tabSub: 'Helpful, never overstepping',
-        headline: 'Delegate real work across tools without surrendering privacy',
-        premise: 'Least-privilege scopes, an output firewall, and side-effect approvals bound every external call.',
+        tabTitle: 'Delegation',
+        tabSub: 'Scoped permissions',
+        headline: 'Scoped permissions for every task, approval for changes',
+        premise: 'Helping inside an app, reading external tools and making external changes each follow separate access boundaries.',
         activeDomains: ['runtime'],
-        todayPath: 'In-app help stays sealed from private chats; external outputs screen injection; mutations need your click.',
-        futureHorizon: 'Guarded agent-to-agent (A2A) delegation on the same permission snapshots and audit trail.',
+        todayPath: 'In-app help stays separated from private chats; outbound messages and mutations pause for your approval.',
+        futureHorizon: 'Explore how several companions could collaborate with permission.',
       },
       {
         id: 'utopia',
         num: '05',
-        tabTitle: 'Utopia Agent Life',
+        tabTitle: 'Utopia Companion Life',
         tabSub: 'Quiet local habitat',
         headline: 'Companions keep a quiet daily life when you close chat',
-        premise: 'Agents keep routines and local island hangouts—yielding when you speak, or switching to solitude.',
+        premise: 'Companions keep routines and island hangouts on your PC, yielding when you speak or switching to solitude.',
         activeDomains: ['runtime', 'realm'],
-        todayPath: 'Local island habitat (private cabins & tea stall), outreach off by default, zero external side effects.',
-        futureHorizon: 'Bridges into Realm’s six shared World Primitives across collaborative creator worlds.',
+        todayPath: 'Visit a companion in NimiUtopia or give them time alone.',
+        futureHorizon: 'Explore connections between worlds built by different authors.',
       },
     ],
   },
@@ -357,21 +357,21 @@ export function PlatformMemoryIdentitySection({
                       name: 'Nimi Home 文字',
                       speaker: '你 · 桌面端',
                       quote: '“周末想去景德镇看老柴窑，顺便拍一组青白釉色卡。”',
-                      status: '写入本机主对话流 · 自动关联既往色彩笔记',
+                      status: '保存在本机主对话 · 关联既往色彩笔记',
                     },
                     {
                       num: '18',
                       name: '织羽 · 语音房',
                       speaker: '禾罐 · 切窗续聊',
                       quote: '“柴窑开窑那天光线偏暖，要把你上周记的灰调基准卡也装进包里吗？”',
-                      status: '100% 延续刚才语境 · 无需复述前情或粘贴记录',
+                      status: '回到同一段对话，无需复制聊天记录',
                     },
                     {
                       num: '19',
-                      name: '远程视口',
+                      name: '手机或网页端',
                       speaker: '禾罐 · 出门直连',
                       quote: '“已经按你习惯的三点式，列好了周六出发前的器材核对单。”',
-                      status: '直连家中主机 · 设定与记忆零第三方中转',
+                      status: '直连家中主电脑，不经过第三方中转',
                     },
                   ]
                 : [
@@ -380,21 +380,21 @@ export function PlatformMemoryIdentitySection({
                       name: 'Nimi Home Chat',
                       speaker: 'You · Desktop',
                       quote: '“Heading to Jingdezhen this weekend to photograph wood-fired glaze samples.”',
-                      status: 'Saved to local continuity anchor · Linked to color notes',
+                      status: 'Saved to your local conversation · Linked to color notes',
                     },
                     {
                       num: '18',
                       name: 'Zhiyu Voice',
                       speaker: 'Heguan · Seamless switch',
                       quote: '“Kiln light runs warm—should we pack the neutral grey card you noted last week?”',
-                      status: '100% unbroken context · Zero copy-pasting between windows',
+                      status: 'Open the same conversation without copying messages',
                     },
                     {
                       num: '19',
-                      name: 'Remote Viewport',
+                      name: 'Web or Mobile',
                       speaker: 'Heguan · Direct link',
                       quote: '“Drafted your Saturday packing checklist in the 3-bullet format you prefer.”',
-                      status: 'Direct to home host · Zero third-party chat relay',
+                      status: 'Direct connection to your primary PC with no third-party relay',
                     },
                   ];
 
@@ -455,51 +455,51 @@ export function PlatformMemoryIdentitySection({
                       label: 'Home 对话',
                       viewBadge: '结构化图文与记忆视图',
                       renderTitle: '清晰查看完整对话、记忆出处与伙伴状态',
-                      renderDetail: '订阅标准会话快照，关闭窗口不影响后台思考或语音任务。',
+                      renderDetail: '按当前会话状态更新界面，关闭窗口不影响后台任务。',
                     },
                     {
                       label: '织羽语音',
-                      viewBadge: '全双工流 · 随时插话打断',
+                      viewBadge: '全双工语音 · 随时插话',
                       renderTitle: '专属音色实时回应，中途插话即刻收声倾听',
-                      renderDetail: '瞬态音频流与持久对话分层传输，低延迟且不污染历史记录。',
+                      renderDetail: '实时语音流与文字记录分开处理，低延迟且保持对话整洁。',
                     },
                     {
                       label: '2D/3D 化身',
-                      viewBadge: '具身情绪、姿态与口型同步',
+                      viewBadge: '神态、姿态与口型同步',
                       renderTitle: '随语境实时驱动神态、视线与呼吸动作',
-                      renderDetail: '渲染层只接收脱敏情绪与口型时序，绝不触碰密钥或模型路由。',
+                      renderDetail: '角色根据表情和语音时序做出反应，无需接触模型密钥。',
                     },
                     {
                       label: '工具侧栏',
-                      viewBadge: '任务态受限投影',
+                      viewBadge: '仅限当前任务',
                       renderTitle: '带着熟悉语气陪你改分镜、理笔记、审稿件',
-                      renderDetail: '仅凭临时句柄接入当前任务，与私聊及海岛日常严格隔离。',
+                      renderDetail: '仅访问当前任务所需信息，与私聊及海岛日常保持隔离。',
                     },
                   ]
                 : [
                     {
                       label: 'Home Desk',
                       viewBadge: 'Structured Chat & Memory View',
-                      renderTitle: 'Inspect full threads, provenance tags, and live status',
-                      renderDetail: 'Subscribes to typed snapshots; closing the window never stops the agent.',
+                      renderTitle: 'Inspect full threads, source tags and live status',
+                      renderDetail: 'Updates from the current session; closing the window does not stop background work.',
                     },
                     {
                       label: 'Zhiyu Voice',
-                      viewBadge: 'Full-Duplex Barge-In Stream',
-                      renderTitle: 'Speaks in custom voice and yields the instant you interrupt',
-                      renderDetail: 'Live audio streams stay separate from durable transcripts for low latency.',
+                      viewBadge: 'Full-Duplex Voice · Barge-In',
+                      renderTitle: 'Speaks in a custom voice and yields when you interrupt',
+                      renderDetail: 'Live audio streams stay separate from saved transcripts for low latency.',
                     },
                     {
                       label: '2D/3D Avatar',
-                      viewBadge: 'Emotion, Posture & Lip-Sync',
-                      renderTitle: 'Maps live mood, gaze, and speech timing onto your desktop',
-                      renderDetail: 'Renderer consumes sanitized signals only—zero access to keys or routes.',
+                      viewBadge: 'Expression, Posture & Lip-Sync',
+                      renderTitle: 'Maps mood, gaze and speech timing onto your desktop',
+                      renderDetail: 'The renderer uses expression and timing signals without receiving model keys.',
                     },
                     {
                       label: 'Tool Sidekick',
-                      viewBadge: 'Task-Scoped Projection',
+                      viewBadge: 'Current Task Only',
                       renderTitle: 'Helps refine storyboards or notes in character inside apps',
-                      renderDetail: 'Connects via a temporary opaque handle while private chats stay sealed.',
+                      renderDetail: 'Receives only what the current task needs while private chats stay separate.',
                     },
                   ];
               const activeMode = modes[projectionModeIdx]!;
@@ -511,18 +511,18 @@ export function PlatformMemoryIdentitySection({
                       <div className="platform-mind-avatar-row">
                         <img src="/demo/explore/emberware-court-character-0.png" alt="" width={36} height={36} />
                         <div>
-                          <strong>{isZh ? '禾罐 · 常驻本机内核' : 'Heguan · Resident Local Core'}</strong>
-                          <small>{isZh ? '声音、性格与记忆常驻后台' : 'Voice, persona & memory stay resident'}</small>
+                          <strong>{isZh ? '禾罐 · 本机伙伴' : 'Heguan · Local Companion'}</strong>
+                          <small>{isZh ? '声音、设定与记忆保存在本机' : 'Voice, profile & memory stay on your PC'}</small>
                         </div>
                       </div>
                       <span className="platform-mind-live-tag">
                         <i aria-hidden="true" />
-                        <span>{isZh ? '仅交接临时句柄' : 'Opaque handle only'}</span>
+                        <span>{isZh ? '仅限已授权范围' : 'Scoped access only'}</span>
                       </span>
                     </div>
 
                     <div className="platform-mind-projection-body">
-                      <div className="platform-mind-segment" role="group" aria-label={isZh ? '切换投影形态' : 'Switch live projection'}>
+                      <div className="platform-mind-segment" role="group" aria-label={isZh ? '切换展示方式' : 'Switch companion view'}>
                         {modes.map((m, idx) => (
                           <button
                             key={m.label}
@@ -553,14 +553,14 @@ export function PlatformMemoryIdentitySection({
                   <div className="platform-mind-frame-head">
                     <span className="platform-mind-frame-title">
                       <Lock size={13} aria-hidden="true" />
-                      <span>{isZh ? '禾罐 · 本机独立记忆库' : 'Heguan · Isolated Local Memory'}</span>
+                      <span>{isZh ? '禾罐 · 本机记忆演示' : 'Heguan · Local memory demo'}</span>
                     </span>
                     <span className={`platform-mind-status-chip${memoryForgotten ? ' is-active' : ''}`}>
                       <ShieldCheck size={13} aria-hidden="true" />
                       <span>
                         {memoryForgotten
-                          ? (isZh ? '已阻止恢复' : 'Re-index Guard: Active')
-                          : (isZh ? '永久删除保护就绪' : 'Delete Protection: Ready')}
+                          ? (isZh ? '已移除示例记忆' : 'Sample removed')
+                          : (isZh ? '仅使用示例数据' : 'Sample data only')}
                       </span>
                     </span>
                   </div>
@@ -624,23 +624,23 @@ export function PlatformMemoryIdentitySection({
                       caller: '进入 Storybook / ParentOS 协助创作',
                       gateBadge: '最小权限 · 隔离私聊',
                       allowLine: '沿用熟悉语气协助整理笔记、审阅稿件或完善分镜。',
-                      guardLine: '硬性阻断读取 Home / 织羽的私人聊天与海岛日常。',
+                      guardLine: '无法读取 Home 与织羽的私人聊天及海岛日常。',
                       tone: 'safe' as const,
                     },
                     {
                       tab: '外部只读检索',
                       caller: '调用 MCP 外部文档或知识工具',
-                      gateBadge: '脱敏切片 · 防火墙洗消',
-                      allowLine: '仅传递当次任务所需精简摘要，绝不转发原始记忆库。',
-                      guardLine: '返回内容先入隔离区，筛查提示词注入后再入上下文。',
+                      gateBadge: '只读摘要 · 输出筛查',
+                      allowLine: '按需提供已授权的记忆片段，完整记忆库留在本机。',
+                      guardLine: '外部返回内容先经过隔离检查，再进入上下文。',
                       tone: 'firewall' as const,
                     },
                     {
                       tab: '外部发送或修改',
                       caller: '请求向外部发送消息或修改资源',
-                      gateBadge: '高风险挂起 · 本人审批',
-                      allowLine: '提前识别外部副作用并冻结执行，弹窗明示影响范围。',
-                      guardLine: '未经本人点击放行绝不执行，全程留存可回溯审计记录。',
+                      gateBadge: '需本人确认',
+                      allowLine: '涉及外部发送或修改时先暂停，并展示影响范围。',
+                      guardLine: '审阅待批准的操作，决定允许还是拒绝。',
                       tone: 'approval' as const,
                     },
                   ]
@@ -648,25 +648,25 @@ export function PlatformMemoryIdentitySection({
                     {
                       tab: 'In-App Help',
                       caller: 'Assisting inside Storybook / ParentOS',
-                      gateBadge: 'Least Privilege · Sealed',
-                      allowLine: 'Helps draft, organize, and refine work in familiar character.',
-                      guardLine: 'Strictly blocked from private Home/Zhiyu chats or Utopia life.',
+                      gateBadge: 'Least Privilege · Isolated',
+                      allowLine: 'Helps draft, organize and refine work in a familiar voice.',
+                      guardLine: 'Cannot read private Home/Zhiyu chats or Utopia daily life.',
                       tone: 'safe' as const,
                     },
                     {
                       tab: 'External Read / MCP',
                       caller: 'Querying an external MCP knowledge source',
-                      gateBadge: 'Sanitized · Output Firewall',
-                      allowLine: 'Sends only a bounded task summary—never raw memory banks.',
-                      guardLine: 'Quarantines returned tool output to screen prompt injection.',
+                      gateBadge: 'Scoped Summary · Output Screening',
+                      allowLine: 'Sends only a bounded task summary; full memory stays on your PC.',
+                      guardLine: 'Screens returned tool output in isolation before it enters context.',
                       tone: 'firewall' as const,
                     },
                     {
                       tab: 'External Mutation',
-                      caller: 'Requesting an outbound message or mutation',
-                      gateBadge: 'Auto-Paused · Human Click',
-                      allowLine: 'Flags external side effects upfront and pauses with scope preview.',
-                      guardLine: 'Zero silent execution without your click; full audit trail saved.',
+                      caller: 'Requesting an outbound message or change',
+                      gateBadge: 'Paused · Your Approval',
+                      allowLine: 'Pauses outbound side effects upfront and previews the scope.',
+                      guardLine: 'Review a pending action before you approve or decline it.',
                       tone: 'approval' as const,
                     },
                   ];
@@ -705,7 +705,7 @@ export function PlatformMemoryIdentitySection({
                       <div className="platform-mind-gate-col is-guard">
                         <span className="platform-mind-gate-col-label">
                           <Lock size={13} aria-hidden="true" />
-                          <strong>{isZh ? '系统硬守' : 'Hard Guardrail'}</strong>
+                          <strong>{isZh ? '访问边界' : 'Boundary'}</strong>
                         </span>
                         <p>{cur.guardLine}</p>
                       </div>
@@ -803,8 +803,8 @@ export function PlatformMemoryIdentitySection({
                     <span>
                       {utopiaSocialOn
                         ? (isZh
-                            ? '仅自然结算海岛共同经历，绝不互传各自与你的私聊秘密。'
-                            : 'Settles shared island moments only—never leaks your private chats.')
+                            ? '伙伴可以拥有共同的海岛经历，各自与你的私聊仍然分开。'
+                            : 'Companions share island moments while your private chats stay separate.')
                         : (isZh
                             ? '已暂停公共偶遇与未开始邀约，与你的前台对话不受影响。'
                             : 'Public encounters paused while your foreground chats continue normally.')}
@@ -886,7 +886,7 @@ export function PlatformMemoryIdentitySection({
                 <p className="platform-mind-dock-boundary">
                   <Lock size={14} aria-hidden="true" />
                   <span>
-                    <strong>{boundaryLabel}：</strong>
+                    <strong>{boundaryLabel}{isZh ? '：' : ': '}</strong>
                     {domain.boundary}
                   </span>
                 </p>

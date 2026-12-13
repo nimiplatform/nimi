@@ -232,6 +232,12 @@ test('SDK and adapter changes compile the SDK examples; example edits run the do
 
 test('remote client checks follow shared contracts and mapped guides without every prose edit', () => {
   assert.equal(selectCiScope(['docs/avatar/index.md'], { docsReviewTargets: ['docs/avatar/index.md'] }).remote_clients_changed, false);
+  for (const page of ['platform/index', 'platform/protocol', 'build/kit-ui', 'build/app-shell', 'ship/web-and-mobile']) {
+    for (const prefix of ['docs/', 'docs/zh/']) {
+      const file = prefix + page + '.md';
+      assert.equal(selectCiScope([file], { docsReviewTargets: [file] }).remote_clients_changed, true, file);
+    }
+  }
   for (const file of ['sdks/typescript/runtime/remote.ts', 'kit/auth/src/app/mobile.ts', 'examples/remote-runtime-web/src/client.ts']) {
     const scope = selectCiScope([file]);
     assert.equal(scope.docs_changed, true);

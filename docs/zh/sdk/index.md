@@ -2,107 +2,138 @@
 aside: false
 ---
 
-<!-- nimi-docs: {"authority":["rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["sdks/typescript/package.json","kit/package.json","sdks/typescript/adapters/vercel-ai/package.json"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["sdks/typescript/package.json","sdks/typescript/root-client.ts","sdks/typescript/core/app/portable-client.ts","packages/app-shell/package.json","sdks/typescript/adapters/vercel-ai/package.json"]} -->
 
-# SDK 开发指南
+# 在应用中使用 TypeScript SDK
 
-Nimi SDK 是 App 面向 Runtime、Realm、AI 推理、Agent 协作、扩展 Feature 以及共享类型的官方集成边界。当前核心实现在 `sdks/typescript`，即公开发布的 `@nimiplatform/sdk` npm 包。
+给现有编辑器加一个“生成摘要”按钮，可以保留原有界面、账号和存储。声明一个 `text.generate` 槽位，让用户在 Nimi Center 选模型，再通过 `shell.scope.client` 调用。用户可为同一槽位选择本地、外部或云端模型，应用无需保存服务商密钥。
 
-原生和远程 App 都需要兼容的主机。开发 Web 或 Android App 时，选择带远程入口的 SDK 和 Kit，例如 SDK `0.24.0-rc.10` 与 Kit `0.24.0-rc.16`。配套版本见[环境准备](/zh/start/install)。[Vercel 示例](/zh/sdk/adapters)使用稳定版适配器 `0.6.2` 与 AI SDK 7。
+[获取第一条回复](/zh/sdk/first-ai-call) · [接入已有应用](/zh/build/#adopt) · [创建新项目](/zh/start/create-an-app)
 
-## 快速上手：Nimi App 开发
+## 按功能选择接口
 
-对于标准的 Nimi App，开发时**只需使用一个绑定宿主会话的客户端 (Host-bound Client)**。当 Nimi Home 在受监管的桌面宿主中启动 App 时，宿主会自动注入标准 Shell 桥接，底层 Runtime 会直接从该受保护会话中解析当前登录账号、App 身份标识与对应权限范围。App ID 仍需在项目清单中声明；业务调用从宿主获取身份，无需逐次传入 App ID、账号凭证、Token 或 Runtime 监听端口。
+| 想实现的功能 | 从哪里开始 |
+| --- | --- |
+| 逐字显示回复，用户可以随时中止 | [文本生成与取消](/zh/sdk/first-ai-call) · [让用户切换模型](/zh/sdk/ai-config-surface) |
+| 从文档提取信息或搜索内容 | [结构化输出、工具、向量与重排](/zh/sdk/tools-and-structured) |
+| 继续使用 Vercel AI SDK 7 | [接入 `generateText` 或 `streamText`](/zh/sdk/adapters) |
+| 生成图像、转写录音或合成语音 | [提交媒体任务并保留结果](/zh/runtime/multimodal) |
+| 邀请已有伙伴参与一项工作 | [使用已授权记忆，保留私聊边界](/zh/runtime/agents-and-memory) |
+| 让其他应用使用你的专业能力 | [集成的发现、授权与提供](/zh/runtime/integrations) |
+| 重开应用后恢复草稿 | [私有存储与权限](/zh/build/storage-and-access) |
+| 编辑世界或角色 | [Realm 与世界数据接口](/zh/sdk/realm-world-client) |
+| 断线后恢复工作 | [连接与客户端](/zh/sdk/runtime-client) · [错误处理与测试](/zh/sdk/transport-and-error) |
+
+::: details 按操作查找 SDK 方法
+
+| 业务需求 | 推荐入口 | 对应文档 |
+| --- | --- | --- |
+| 单轮非流式文本生成 | `client.ai.scenario.execute({ type: 'text-generate', ... })` | [首次 AI 调用与流式输出](/zh/sdk/first-ai-call) |
+| 流式输出、取消请求与推理摘要 | `@nimiplatform/sdk/ai` 中的 `createNimiLocalAppTextModel(client.ai, { slotId })` | [首次 AI 调用与流式输出](/zh/sdk/first-ai-call) |
+| JSON Schema 结构化输出与多步工具调用循环 | `createNimiLocalAppTextModel(client.ai)`（`responseFormat`、`tools`、`turnItems`） | [结构化结果与工具调用](/zh/sdk/tools-and-structured) |
+| 向量嵌入、相关性重排与结构化判定 | `client.ai.scenario.execute({ type: 'text-embed' \| 'text-rerank' \| 'text-decide', ... })` | [结构化结果与工具调用](/zh/sdk/tools-and-structured) |
+| 异步媒体任务（生图、语音、超分、音色创建） | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` | [Runtime 与远程客户端](/zh/sdk/runtime-client) |
+| AI 槽位配置与可用选项查询 | `shell.openCenter(...)` + `client.aiConfig.{get,overwrite,listOptions,seedFromAccountDefault,deleteSlot}` | [AI 配置与槽位](/zh/sdk/ai-config-surface) |
+| 接入 Vercel AI SDK 7 | `@nimiplatform/sdk-adapter-vercel-ai` 中的 `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` | [框架适配器](/zh/sdk/adapters) |
+| 访问 Realm 世界与用户角色 | `client.realm.worldCore`、`client.realm.personaCharacter` | [Realm 与世界数据](/zh/sdk/realm-world-client) |
+| 结构化错误处理、离线判定与单元测试 | `./types`（`isNimiError`、`extractNimiErrorFields`、`classifyOfflineError`）；`./testing`（`createNimiMockModel`） | [传输、错误处理与测试](/zh/sdk/transport-and-error) |
+
+:::
+
+## 获取合适的客户端
+
+在桌面、网页和 Android 应用中，通过 App Shell 获取用户登录并连接后的客户端。维护宿主或独立服务时，再选择对应的专用入口。
+
+| 运行环境 | 入口方式 | 客户端类型 | 适用场景 |
+| --- | --- | --- | --- |
+| 桌面、网页和 Android 应用 | `@nimiplatform/app-shell` 的 `waitForNimiShell()` → `shell.scope.client` | `NimiAppRuntimeClient` | 跨端通用的应用操作。使用可选方法时，请先检查当前客户端是否提供。 |
+| 桌面端原生宿主初始化 | `@nimiplatform/sdk` 的 `createNimiClient({ localApp: { standardShell } })` | `NimiLocalAppClient` | 由受管桌面端预加载壳层注入标准桥接后构造，在跨端能力子集基础上补充桌面原生专属能力（`ai.videoSessions`、`storage.assets.reveal`、`realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`、`auth.status`、`currentUser.get`、`host.getLocale`）。 |
+| 独立授权的 Node.js 脚本与后端服务 | `@nimiplatform/sdk/runtime` 的 `createRuntime()`、`@nimiplatform/sdk/realm` 的 `createRealm()` | `Runtime`、`Realm` | 在 App 壳层之外自行管理授权传输或 Realm 登录态的 CLI 工具、后台服务与宿主管理工具。 |
+
+### 普通 Nimi App（`@nimiplatform/app-shell`）
+
+这个辅助函数假设应用声明了 `main` 槽位。`waitForNimiShell()` 等待界面初始化：`scope` 为空说明用户还未登录或连接，此时应打开 `account` 页签；已连接但 `main` 槽位尚未选定时，再打开 `models` 页签。
 
 ```ts
-import { createNimiClient, type NimiLocalAppClient } from '@nimiplatform/sdk';
-import { createNimiLocalAppStandardShellSurface } from '@nimiplatform/kit/shell/renderer/bridge';
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-let client: NimiLocalAppClient | null = null;
-
-export function getNimiLocalAppClient(): NimiLocalAppClient {
-  client ??= createNimiClient({
-    localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
-  });
-  return client;
+export async function getActiveClient(): Promise<NimiAppRuntimeClient> {
+  const shell = await waitForNimiShell();
+  if (!shell.scope) {
+    shell.openCenter({ section: 'account' });
+    throw new Error('请先登录并连接 Nimi Runtime。');
+  }
+  const slot = shell.getSlotState('main');
+  if (!slot || slot.source === 'unset' ||
+      !['local-configured', 'cloud-configured', 'external-configured'].includes(slot.posture)) {
+    shell.openCenter({ section: 'models', slotId: 'main' });
+    throw new Error('请先为 main 槽位选择模型。');
+  }
+  return shell.scope.client;
 }
 ```
 
-使用 Nimi 官方工具链创建的项目已在 `src/shell/auth/local-app-client.ts` 中内置了此初始化封装，直接复用即可。接下来可以通过它快速完成[第一次 AI 调用](/zh/sdk/first-ai-call)。
+### 桌面端原生宿主入口（`createNimiClient`）
 
-## 常用 API 入口与适用场景
+`@nimiplatform/sdk` 导出的 `createNimiClient` 仅接受 `{ localApp: { standardShell } }` 这一种配置形态并返回 `NimiLocalAppClient`。传入任何其他字段都会立即以 `SDK_CLIENT_CONFIG_INVALID` 报错拒绝。
 
-| API 入口 | 适用场景与推荐实践 |
-| --- | --- |
-| `client.ai.text.generateCandidate` | App 需要标准单轮文本生成。完整步骤请参阅[第一次 AI 调用](/zh/sdk/first-ai-call)。 |
-| `client.aiConfig` | App 查询或持久化自身的 AI 能力偏好设置。详见 [AI 配置](/zh/sdk/ai-config-surface)。 |
-| `createNimiLocalAppTextModel(client.ai)` (位于 `@nimiplatform/sdk/ai`) | App 需要驱动多轮 Tool-calling 循环、结构化 JSON 输出或图文多模态内容，底层复用同一宿主客户端。 |
-| `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` (位于 `@nimiplatform/sdk-adapter-vercel-ai`) | App 基于 Vercel AI SDK 7 生态构建。作为独立适配器包分发，版本对照见[适配器](/zh/sdk/adapters)。 |
-| `createNimiClient({ appId, runtime, realm })` | 仅适用于 App 外部的独立守护进程或测试脚本（自行维护 Realm 鉴权与 Token 会话）。 |
+独立的 `createRuntime()` 连接没有受验证的应用宿主会话。若调用 AI、配置、存储或机器管理接口时收到 `SDK_RUNTIME_METHOD_UNAVAILABLE` 或 `PROTECTED_ORIGIN_ROLE_MISMATCH`，先检查是否选错了客户端。
 
-> [!WARNING]
-> 最后一种 `createNimiClient({ appId, ... })` 返回的是直连式 `NimiClient`，而非 App 宿主客户端。仅在配置中传入 App ID 并不会赋予任何受管权限。通过普通本机 gRPC 连接时，Runtime 会以 `PROTECTED_ORIGIN_ROLE_MISMATCH` 严格拒绝 App 专属操作（如 AI 执行、Job 调度、App AIConfig、本地安全存储及 Agent 会话）。切勿在 App 内部使用它取代宿主客户端。
+## 配套版本
 
-## SDK 架构表面
+按[安装指南](/zh/start/install)选用配套版本。普通前端可按需选择 Kit，使用 Vercel AI SDK 时另装适配器。
+
+- `@nimiplatform/sdk` `0.26.0`
+- `@nimiplatform/app-shell` `0.26.0`
+- `@nimiplatform/kit` `0.26.0`
+- `@nimiplatform/sdk-adapter-vercel-ai` `0.10.0`（peer 依赖 `@nimiplatform/sdk@^0.26.0`、`ai@^7.0.0`、`@ai-sdk/provider@^4.0.0`）
+
+## SDK 模块总览
 
 <SdkSurfaces />
 
-## 章节导航
+## 公开导出子路径（共 17 个）
 
-- [边界规范](/zh/sdk/boundaries)：App 必须遵守的代码导入与 API 调用准则。
-- [第一次 AI 调用](/zh/sdk/first-ai-call)：通过宿主绑定客户端完成开箱即用的文本生成。
-- [AI 配置](/zh/sdk/ai-config-surface)：管理 App 专属的模型偏好与路由意图。
-- [Runtime Client](/zh/sdk/runtime-client)：面向受支持场景的强类型 Runtime 客户端用法。
-- [Realm 与组合](/zh/sdk/realm-world-client)：消费 Realm 权威状态与规范支持的世界级组合能力。
-- [适配器](/zh/sdk/adapters)：对接第三方生态框架的扩展包（如 `@nimiplatform/sdk-adapter-vercel-ai`）。
-- [共享类型](/zh/sdk/types)：可复用的公共类型定义与标准错误模型。
+`@nimiplatform/sdk` 在 `sdks/typescript/package.json` 中声明了 17 个公开导出子路径；外部框架适配器以独立包形式发布。
 
-## 公共导出子路径
+| 公开子路径 | 对应源文件 | 职责说明 |
+| --- | --- | --- |
+| `@nimiplatform/sdk` | `index.ts` | 根入口，重导出 `createNimiClient`、App/AI/Runtime/Realm 核心工厂函数、契约工具与基础错误类型。 |
+| `@nimiplatform/sdk/app` | `core/app/index.ts` | 跨端 `NimiAppRuntimeClient`、桌面端 `NimiLocalAppClient`、`NimiLocalAppStandardShell` 及各领域操作接口。 |
+| `@nimiplatform/sdk/ai` | `core/ai/index.ts` | `NimiAiModel`、`createNimiLocalAppTextModel`、`createNimiRuntimeAIModel`、`collectNimiTextStream` 与 AIConfig 校验类型。 |
+| `@nimiplatform/sdk/runtime` | `runtime/index.ts` | 独立 `createRuntime`、`createRuntimeElectronIpcTransport`、`createNimiRuntimeLocalEnvironmentClient` 与 Runtime 方法分组。 |
+| `@nimiplatform/sdk/runtime/remote` | `runtime/remote.ts` | 远程直连 WebRTC 客户端 `connectRemoteRuntime`、`RemoteRuntimeAppConnection`、`createBrowserRuntimePeer` 与隧道辅助接口。 |
+| `@nimiplatform/sdk/runtime/generated` | `runtime/generated.ts` | 生成的 Runtime protobuf DTO 类型、枚举常量、线协议编解码器与 RPC 鉴权要求。 |
+| `@nimiplatform/sdk/runtime/host` | `runtime/host.ts` | 仅限宿主使用的 `createNimiHostRuntimeTypedClient`、宿主编解码器、AIConfig 请求解码器与连接器鉴权获取工具。 |
+| `@nimiplatform/sdk/runtime/wire-types` | `runtime/wire-types/index.ts` | 生成的公共线协议类型与枚举集合，涵盖身份、Agent 参与、本地记忆、Reason Code 与 AI 场景契约。 |
+| `@nimiplatform/sdk/realm` | `realm/index.ts` | 面向外部授权脚本与后端工具的独立 `createRealm` 客户端及 Realm HTTP 方法分组。 |
+| `@nimiplatform/sdk/realm/runtime-client` | `realm/runtime-client.ts` | 正式远程来源登录（`prepareRuntimeClientLogin`、`completeRuntimeClientLogin`、`readRuntimeClientSource`）与 `RuntimeClientSession`。 |
+| `@nimiplatform/sdk/realm/generated` | `realm/generated.ts` | 生成的公共 Realm DTO 模型（`RealmModel<Name>`）及强类型请求/响应别名。 |
+| `@nimiplatform/sdk/types` | `types/index.ts` | `JsonValue` 基础类型、`NimiError`、`isNimiError`、`extractNimiErrorFields`、`ReasonCode`、离线判定、重试工具与 ID/ULID 生成器。 |
+| `@nimiplatform/sdk/contracts` | `core/contracts/index.ts` | 平台基础类型和工具（`textPart`、`NimiMessage`、`NimiFunctionTool`、`NimiRunEvent`、`NimiUsage` 与能力清单定义）。 |
+| `@nimiplatform/sdk/testing` | `core/testing/index.ts` | 无需运行真实 Runtime 的确定性测试桩（`createNimiMockModel`、`createNimiTestingHarness`、`createNimiTestingAiModel`、事件与 Schema 断言）。 |
+| `@nimiplatform/sdk/features/conversation` | `features/conversation/index.ts` | 会话历史预算裁剪、窗口长度测量与流式文本累积工具。 |
+| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | 媒体生成场景构造器、参数归一化与 Runtime Scenario Job 提交辅助函数。 |
+| `@nimiplatform/sdk/features/evaluation` | `features/evaluation/index.ts` | Golden Run 事件顺序校验、适配器能力对等检查以及结构化 JSON 解析与修复辅助。 |
 
-TypeScript SDK 保持单一基础包设计，针对外部框架的适配层作为独立包分发：
+`@nimiplatform/sdk` 仅导出上述 17 个子路径，任何已退役或未声明的子路径导入均会在解析阶段直接失败。对于 App 会话引导：普通 `web` 与 `managed-web` App 导入 `@nimiplatform/app-shell`（由宿主注入运行时）；`@nimiplatform/app-shell/runtime` 仅用于 `native` Electron 渲染进程及 `nimi-app` 之外的独立自托管站点；`mobile` Android Capacitor App 使用 `@nimiplatform/app-shell/mobile`。详见[接入 Web App](/zh/start/connect-web-app)与[接入 Android App](/zh/start/connect-android-app)。
 
-| 公开子路径 / 包名 | 职责与定位 |
-| --- | --- |
-| `@nimiplatform/sdk` | 核心工厂函数 `createNimiClient` 与通用公共导出；App 创建宿主客户端的主入口 |
-| `@nimiplatform/sdk/app` | 宿主绑定 App 客户端类型、标准 Shell 契约与高阶强类型操作 |
-| `@nimiplatform/sdk/ai` | AI Model 基础接口与文本模型绑定工具 |
-| `@nimiplatform/sdk/runtime` | 强类型 Runtime 客户端；用于受信任场景，无法绕过 App 权限约束 |
-| `@nimiplatform/sdk/runtime/remote` | 主 Runtime 直连与远程客户端类型 |
-| `@nimiplatform/sdk/realm/runtime-client` | 正式远程来源登录、受限身份和连接协调 |
-| `@nimiplatform/sdk/realm` | 独立 Realm 客户端，供外部脚本使用；App 内通常通过宿主客户端访问 Realm |
-| `@nimiplatform/sdk/types` | 全局通用类型定义与标准化 SDK 错误模型 |
-| `@nimiplatform/sdk/contracts` | 开放的协议契约描述符 (Contract Descriptors) |
-| `@nimiplatform/sdk/ai-runner` | 框架无关的 AI 执行器门面 (Runner Facade) |
-| `@nimiplatform/sdk/testing` | 面向 SDK 消费者的测试辅助工具 |
-| `@nimiplatform/sdk/features/*` | 按需演进的业务特性模块 |
+## 公开导入边界
 
-早期废弃的历史子路径（如 `@nimiplatform/sdk/world`、`@nimiplatform/sdk/scope`、`@nimiplatform/sdk/ai-provider` 等）已全部永久下线，直接引用将触发编译阻断。
+在编写 App 或外部集成代码时，请遵守四条边界准则：
 
-## SDK 的定位与核心价值
-
-Nimi 系统拥有清晰的所有权域划分：Runtime 管理执行环境与本地 Agent 会话；Cognition 沉淀长期记忆；Realm 维护角色设定、虚拟世界与社交图谱的权威状态；Desktop 负责底层原生 Shell 交互。
-
-应用层代码需要以稳定、优雅且安全的方式使用这些底层能力，而无需关心内部私有实现。SDK 正是这条标准契约边界——它将底层各域的规范能力投射为符合 TypeScript 习惯的高质量 API，同时保证平台单一可信源的完整性。
-
-## 典型场景：App 首次接入平台能力
-
-一个需要读取 Realm 数据并调用本地 AI 生成的 App 应当：
-
-1. **复用宿主客户端**：直接使用模板预置的宿主绑定 client，无需自行实例化第二个 client。
-2. **声明所需能力**：通过 `client.aiConfig` 或预置的配置界面声明 `text.generate` 等所需意图。
-3. **调用 AI 推理**：通过 `client.ai` 发起生成任务，参考[第一次 AI 调用](/zh/sdk/first-ai-call)。
-4. **访问 Realm 资源**：通过宿主客户端提供的 Realm 接口安全查询虚拟世界与角色资料。
-5. **规范处理异常**：根据标准错误中的 Reason Code 编写健壮的容错逻辑，并保留必要信息供用户排查。
-
-App 无需、也不应该直接拼接内部 gRPC 地址或 Realm REST 路由，遵循标准 SDK 即可获得最佳的稳定性与跨版本兼容保障。
-
-## 远程 App 入口
-
-Web 与 Android 使用受限的远程客户端，不构造假的原生宿主会话。SDK 的远程入口为 `@nimiplatform/sdk/runtime/remote`、`@nimiplatform/sdk/realm/runtime-client`；共享产品界面通常从 Kit 的 `auth/app/web` 或 `auth/app/mobile` 开始。依赖选择见[环境准备](/zh/start/install)，实际接入见 [Web](/zh/start/connect-web-app)、[Android](/zh/start/connect-android-app)及 [Runtime 客户端](/zh/sdk/runtime-client)。
+1. **只导入已声明的公开子路径**：不要引用 `runtime/internal/**`、`kit/internal/**`、`sdks/typescript/core-generated/**` 或任何未导出的内部文件路径，内部实现随时可能重构而不经过弃用期。
+2. **所有平台访问经由 Runtime 与 Realm 契约中介**：普通 App 统一通过 `shell.scope.client` 访问平台能力，不要自行拼接回环 gRPC 请求、扫描本机目录或端口，也不要绕开客户端直接请求 Realm `/api/...` 接口。
+3. **不在业务代码中硬编码凭证与模型**：严禁在 App 中写入商业 API Key、用户 Token 或固定供应商/模型 ID；所有能力需求和 AI 槽位应在 `nimi.app.yaml` 中声明，并由用户在 AIConfig 中配置。
+4. **区分宿主工具与第三方 App 能力**：`@nimiplatform/sdk/runtime/host`、`createNimiRuntimeLocalEnvironmentClient` 以及 Kit 的 `ModelConfigAIConfigSurface` 仅面向受管宿主（如 Nimi Home），普通 App 无法获取其权限，部分符号在构建检查阶段即会被拦截。
 
 ## Source Basis
 
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
 - [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
+- [`sdks/typescript/package.json`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/package.json)
 - [`sdks/typescript/root-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/root-client.ts)
+- [`sdks/typescript/core/app/portable-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/portable-client.ts)
+- [`packages/app-shell/package.json`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/package.json)
 - [`runtime/internal/grpcserver/interceptor_public_transport.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/grpcserver/interceptor_public_transport.go)

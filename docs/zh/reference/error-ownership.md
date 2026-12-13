@@ -1,38 +1,93 @@
-# 错误模型与分层归属（Error Ownership）
+<!-- nimi-docs: {"authority":["definition.nimi.runtime.rpc-foundations.error-plane","definition.nimi.sdks.client-core.error-projection-plane","rule.nimi.sdks.client-core.r021"],"sources":["sdks/typescript/types/errors.ts","proto/runtime/v1/common.proto","config/sdks-error-codes.yaml"]} -->
 
-在 Nimi 架构中，系统通过标准化的错误码前缀与分层映射机制，清晰标识错误的产生来源、责任主体与推荐处理方案。
+# 根据 SDK 错误决定下一步
 
-## 各层级错误归属对照
+先看 `NimiError.reasonCode` 和 `actionHint`。缺少模型配置时，请用户打开 Nimi Center。提交任务后没有收到回执时，用原来的 `clientSubmissionId` 查询状态。保留 `traceId` 便于排查，同时保留用户草稿。
 
-| 架构层级 | 归属契约规范 | 权威作用域 / 平面 | 核心职责与错误范畴 |
-| --- | --- | --- | --- |
-| **平台核心协议** | `.nimi/spec/platform/core-protocol.authority.yaml` | `platform.core-protocol`（`P-PROTO-*`） | 跨世界基础协议错误、世界准入拦截、时空连续性违规 |
-| **本地运行时（Runtime）** | `.nimi/spec/runtime/rpc-foundations.authority.yaml` | `definition.nimi.runtime.rpc-foundations.error-plane` | 推理超时、硬件驱动不可用、显存溢出、凭据失效 |
-| **Runtime 流式通道** | `.nimi/spec/runtime/rpc-foundations.authority.yaml` | `definition.nimi.runtime.rpc-foundations.streaming-plane` | 增量分片解析错误、背压溢出、流提前中止 |
-| **SDK 客户端** | `.nimi/spec/sdks/client-core.authority.yaml` | `definition.nimi.sdks.client-core.error-projection-plane` | 参数格式校验失败、客户端网络断开、本地状态不一致 |
-| **桌面端前端（Desktop）** | `.nimi/spec/desktop/shell-ui.authority.yaml` | `definition.nimi.desktop.shell-ui.error-boundary` | UI 错误边界捕获、用户交互引导、视图渲染异常 |
+处理[传输中断与恢复测试](/zh/sdk/transport-and-error)时，先查看中断详情，再决定是否允许重试。
 
-## 错误分类与可恢复性判定
+## `NimiError` 字段结构
 
-| 错误分类 | 典型表现 | 推荐处理策略 |
+| 字段 | 类型 | 含义 |
 | --- | --- | --- |
-| **瞬时传输错误** | 偶发网络超时、连接闪断、HTTP 502/503 | 传输重试严格遵循操作幂等契约：安全读或幂等调用可执行指数退避重试；外部副作用未确认的操作须先查询原任务/调用状态，禁止盲目重新提交 |
-| **凭据过期** | Token 过期、会话需要刷新 | Runtime 在后台静默刷新凭据；重新发起未完成请求须遵循操作幂等契约与未确认副作用边界 |
-| **契约与参数错误** | 缺少必填字段、MIME 类型不符、Schema 校验未通过 | 系统直接返回类型化错误，指导开发者在代码中修正入参 |
-| **流式中断错误** | 模型生成中途中断、用户主动点击停止 | 前端优雅清理残缺未提交内容，并保留已落地的完整历史消息 |
+| `reasonCode` | `string` | 机器可读的主错误码（如 `AI_MODEL_NOT_READY`、`APP_AUTHORIZATION_DENIED`、`AI_PROVIDER_RATE_LIMITED`）。 |
+| `code` | `string` | 与 `reasonCode` 或传输错误标识对齐的错误码。 |
+| `source` | `'realm' \| 'runtime' \| 'sdk'` | 标识产生故障的层级。 |
+| `actionHint` | `string` | 推荐处置提示（如 `check_runtime_logs`、`retry_or_check_runtime_status`）。 |
+| `traceId` | `string` | 串联客户端错误与 Runtime 审计日志的追踪 ID（离线生成的错误带 `offline_*` 前缀）。 |
+| `retryable` | `boolean` | 是否允许安全重试；当 `interruption.resubmitDisposition === 'outcome-uncertain'` 时强制为 `false`。 |
+| `interruption` | `{ cause, resubmitDisposition }` | 执行中途被打断时出现（如 `cause: 'runtime-restart'`，区分 `caller-may-resubmit` 与 `outcome-uncertain`）。 |
+| `diagnostic` | `NimiExecutionDiagnostic` | 可选的 7 字段执行诊断：`layer`、`dialect`、`field`、`upstreamStatus?`、`upstreamCode`、`upstreamMessage`、`retryable`。 |
 
-## 端到端错误传播与呈现示例
+其中 `diagnostic.layer` 把 AI 执行失败精确定位到 6 个封闭分层：`config_or_routing`、`custody_or_input`、`dialect_surface`、`upstream_or_engine`、`wire_decode` 和 `transport`。
 
-当底层云端模型服务发生临时故障时，系统经历清晰的错误传播与映射链路：
+## 常用 `reasonCode` 族
 
-1. **Provider 返回异常**：远程大模型服务返回 HTTP 500 内部错误。
-2. **Runtime 归类与捕获**：本地执行驱动将其捕获，按 `.nimi/spec/runtime/rpc-foundations.authority.yaml` 归类为标准原因码 `AI_PROVIDER_INTERNAL`，并记录现场审计日志与 Trace ID。
-3. **SDK 结构化封装**：SDK 门面将其包装为结构化 `NimiError` 对象（包含 `reasonCode: 'AI_PROVIDER_INTERNAL'` 与该操作实际返回的 `actionHint`）。
-4. **桌面端友好呈现**：UI 界面在消息气泡旁展示准确的提示信息（例如：“模型服务商发生内部错误，请稍后重试或切换模型”），并提供明确的操作选项。
+### Runtime 错误码（`proto/runtime/v1/common.proto`）
+
+| 家族 / 前缀 | 代表错误码 | 常见原因与处置 |
+| --- | --- | --- |
+| **会话与信封** | `SESSION_EXPIRED`、`PRINCIPAL_UNAUTHORIZED`、`APP_NOT_REGISTERED`、`PROTOCOL_ENVELOPE_INVALID` | 受保护 App 会话过期、账号切换或请求信封无效。通过 `@nimiplatform/app-shell` 重新建立会话并刷新句柄。 |
+| **App 授权（`APP_*`）** | `APP_AUTHORIZATION_DENIED`、`APP_CONSENT_MISSING`、`APP_RESOURCE_OUT_OF_SCOPE`、`APP_TOKEN_REVOKED` | `nimi.app.yaml` 缺少 `app_access` 声明、Tier-2 远程来源尚未在 PC Home 确认，或授权已被吊销。 |
+| **认证（`AUTH_*`）** | `AUTH_TOKEN_INVALID`、`AUTH_TOKEN_EXPIRED`、`AUTH_REVOCATION_UNAVAILABLE` | Realm JWT 校验或吊销检查失败；提示用户在 Nimi Home 重新联机登录。 |
+| **AI 配置与路由（`AI_MODEL_*`、`AI_ROUTE_*`、`AI_CONNECTOR_*`）** | `AI_MODEL_NOT_FOUND`、`AI_MODEL_NOT_READY`、`AI_ROUTE_UNSUPPORTED`、`AI_ROUTE_FALLBACK_DENIED`、`AI_CONNECTOR_DISABLED`、`AI_CONNECTOR_CREDENTIAL_MISSING` | 槽位未配置、本地权重未就绪、路由违反 `local_only`，或云端 Connector 未启用。调用 `shell.openCenter({ section: 'models', slotId })` 引导配置。 |
+| **本地模型与引擎（`AI_LOCAL_*`）** | `AI_LOCAL_MODEL_UNAVAILABLE`、`AI_LOCAL_SERVICE_UNAVAILABLE`、`AI_LOCAL_DOWNLOAD_HASH_MISMATCH`、`AI_LOCAL_COMPONENT_INCOMPATIBLE` | 本地引擎未运行、缺少配套资产槽位或哈希校验不通过；引导用户在 Nimi Home -> **AI 能力** 中修复或重导。 |
+| **服务商与执行（`AI_PROVIDER_*`、`AI_CONTENT_FILTER_BLOCKED`、`AI_EXECUTION_INTERRUPTED`）** | `AI_PROVIDER_UNAVAILABLE`、`AI_PROVIDER_AUTH_FAILED`、`AI_PROVIDER_RATE_LIMITED`、`AI_PROVIDER_TIMEOUT`、`AI_PROVIDER_INTERNAL`、`AI_CONTENT_FILTER_BLOCKED`、`AI_EXECUTION_INTERRUPTED`、`AI_INPUT_LIMIT_EXCEEDED` | 出站内容检查拦截敏感密钥、上游限流或超时、或 Runtime 中途重启。先核对 `retryable`、`diagnostic` 与 `interruption.resubmitDisposition`。 |
+| **多模态与任务（`AI_MEDIA_*`）** | `AI_MEDIA_SPEC_INVALID`、`AI_MEDIA_OPTION_UNSUPPORTED`、`AI_MEDIA_JOB_NOT_FOUND`、`AI_MEDIA_JOB_NOT_CANCELLABLE`、`AI_MEDIA_IDEMPOTENCY_CONFLICT` | 多模态 `inputs[]` 或参数非法、任务 ID 不存在或 `clientSubmissionId` 冲突；请校验输入并通过 `lookupSubmission` 查询任务。 |
+
+### SDK 错误码（`config/sdks-error-codes.yaml`）
+
+- **`SDK_CONFIG` / `SDK_CORE`**（`SDK_APP_ID_REQUIRED`、`SDK_TRANSPORT_INVALID`、`SDK_CORE_TRANSPORT_REQUIRED`）：客户端初始化参数错误，应修复调用方代码，切勿盲目重试。
+- **`SDK_HOST`**（`SDK_HOST_UNAVAILABLE`、`SDK_HOST_CAPABILITY_DENIED`、`SDK_INVALID_INPUT`）：宿主桥接不可用或参数被宿主拒绝。
+- **`SDK_RUNTIME` / `SDK_AI`**（`SDK_RUNTIME_NODE_GRPC_STREAM_BACKPRESSURE`、`SDK_AI_CONFIG_INVALID`、`SDK_AI_RUNTIME_OUTPUT_INVALID`）：传输背压、槽位配置非法或 Runtime 返回体不符合契约。
+
+## 在 App 中处理 `NimiError`
+
+```ts
+import type { NimiShellElement } from '@nimiplatform/app-shell';
+import { asNimiError, isNimiError } from '@nimiplatform/sdk/types';
+
+export async function runWithErrorHandling(
+  shell: NimiShellElement,
+  operation: () => Promise<void>,
+): Promise<void> {
+  try {
+    // 例如调用 client.ai.text.streamTurn(...) 或 client.ai.scenarioJobs.submit(...)
+    await operation();
+  } catch (cause) {
+    const err = asNimiError(cause);
+    if (err.reasonCode === 'AI_MODEL_NOT_READY' || err.reasonCode === 'AI_MODEL_NOT_FOUND') {
+      shell.openCenter({ section: 'models', slotId: 'main' });
+      return;
+    }
+    if (err.interruption?.resubmitDisposition === 'outcome-uncertain') {
+      // 存在不确定副作用时，先查询既有任务状态而非盲目重发。
+      console.warn('Check job status before retrying', err.traceId);
+      return;
+    }
+    if (err.retryable) {
+      // 幂等操作可按退避策略重试。
+    }
+    if (isNimiError(err) && err.diagnostic) {
+      console.error(err.diagnostic.layer, err.diagnostic.upstreamCode, err.traceId);
+    }
+  }
+}
+```
+
+## 分层归属与重试原则
+
+| 层级 | 负责范围 | 重试策略 |
+| --- | --- | --- |
+| **Realm** | 账号认证、社交图谱、世界写操作（`baseContentHash` 冲突） | `replace` 冲突时先重新读取最新版本；认证类错误不可静默重试。 |
+| **Runtime** | 模型推理、Connector、Loadout、异步任务、内容检查、会话与权限校验 | 仅在 `retryable: true` 且操作幂等时重试；`outcome-uncertain` 或异步任务须先调用 `lookupSubmission` / `get`。 |
+| **SDK** | 参数校验、传输封包与 `NimiError` 归一化 | 参数校验失败一律不重试（`retryable: false`）；离线错误附带 `offline_*` 追踪 ID。 |
+| **App / Home UI** | 场景化提示、打开 Nimi Center、流中断时清理半截输出 | 停止或断连时丢弃未完成片段，保留已提交的历史记录。 |
 
 ## Source Basis
 
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
-- [`.nimi/spec/desktop/shell-ui.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/shell-ui.authority.yaml)
+- [`sdks/typescript/types/errors.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/types/errors.ts)
+- [`proto/runtime/v1/common.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/common.proto)
+- [`config/sdks-error-codes.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/sdks-error-codes.yaml)

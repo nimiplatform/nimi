@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-`runtime/catalog/source/` stores human-maintained source catalogs in the physical two-plane layout:
+Choose the source file by what a person will do in Nimi Home. Edit a cloud provider if they connect an account. Edit a local offer if they download model files. Regenerate the matching snapshots after editing the source.
 
 - Cloud sources: `runtime/catalog/source/cloud/<provider>.yaml` -> generated snapshot `runtime/catalog/cloud/<provider>.yaml`
 - Local sources: `runtime/catalog/source/local/*.yaml` -> generated snapshot `runtime/catalog/local/offers.yaml`

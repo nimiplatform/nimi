@@ -51,7 +51,7 @@ export const PUBLIC_SITE_NAV_ITEMS: ReadonlyArray<PublicNavItem> = [
   { id: 'overview', path: '/', exact: true, label: { zh: '概览', en: 'Overview' } },
   { id: 'home', path: '/home', label: { zh: '伙伴与世界', en: 'Companions & Worlds' } },
   { id: 'apps', path: '/apps', label: { zh: '应用生态', en: 'Apps' } },
-  { id: 'platform', path: '/platform', label: { zh: '平台底座', en: 'Platform' } },
+  { id: 'platform', path: '/platform', label: { zh: '平台', en: 'Platform' } },
   { id: 'developers', path: '/developers', label: { zh: '开发者', en: 'Developers' } },
 ];
 

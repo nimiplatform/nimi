@@ -18,15 +18,12 @@ import { useCopyCommand } from '../landing/components/use-copy-command.js';
 import { getStoryCopy, type StoryText } from '../landing/content/story-copy.js';
 import { CREATE_APP_COMMAND } from '../landing/content/story-model.js';
 import type { LandingLocale } from '../landing/i18n/locale.js';
-import { getEcosystemAppCounts } from './app-ecosystem-data.js';
 import {
   PublicSiteShell,
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
-
-const DEVELOPER_APP_COUNTS = getEcosystemAppCounts('en');
 
 const TOOLCHAIN_PACKAGES = [
   {
@@ -35,6 +32,13 @@ const TOOLCHAIN_PACKAGES = [
     license: 'Apache-2.0',
     command: CREATE_APP_COMMAND,
     href: 'https://github.com/nimiplatform/nimi/tree/main/app-tools',
+  },
+  {
+    id: 'shell',
+    Icon: Blocks,
+    license: 'MIT',
+    command: 'pnpm add @nimiplatform/app-shell @nimiplatform/sdk',
+    href: 'https://github.com/nimiplatform/nimi/tree/main/packages/app-shell',
   },
   {
     id: 'sdk',
@@ -130,28 +134,28 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
   adaptationBannerAction: string;
 }>> = {
   zh: {
-    metaTitle: '开发者中心：做一款不用打包模型的轻量 AI 软件 | Nimi',
-    metaDescription: '几行代码接入 @nimiplatform/sdk、Vercel AI 适配器与 Kit 组件，无需捆绑几 GB 推理环境或索要 API Key。',
-    eyebrow: '开发者中心 · 轻装开发 · 快速适配',
-    title: '不用塞几个 G 模型，专注做你的好软件',
-    lead: '把模型环境、密钥托管和跨应用记忆交给 Nimi——你的安装包轻巧干净，用户装上就能直接用。',
-    guideCta: '阅读创建指南',
-    adaptationsCta: `看 ${DEVELOPER_APP_COUNTS.adapted} 款开源适配案例`,
+    metaTitle: '用 Nimi 开发和发布 AI 应用 | Nimi',
+    metaDescription: '带上你的项目，接入用户自选的模型，从 GitHub 发布桌面或网页应用。',
+    eyebrow: '开发者中心',
+    title: '从你的项目出发，接入用户自己的 AI',
+    lead: '保留界面、账号和业务逻辑。让用户选择模型，在你的 GitHub 仓库里打包桌面应用或发布网页版。',
+    guideCta: '创建第一个应用',
+    adaptationsCta: '浏览已发布的应用',
     repoCta: 'GitHub 仓库',
     highlights: [
-      '零 Python / CUDA 打包体积负担',
-      '一行接入 Vercel AI SDK 7 流式与工具循环',
-      '开箱即用 React 19 伙伴记忆组件',
+      '复用本地模型或云服务',
+      '沿用 Vercel AI SDK 7',
+      '按需接入 React 19 组件',
     ],
-    tracksEyebrow: '按你的产品形态选路径',
-    tracksTitle: '只借用 AI 算力，或深度接入常驻伙伴',
-    tracksBody: '现成开源工具几步即可完成改造；原生陪伴与创作应用可直接复用记忆与世界设定。',
+    tracksEyebrow: '从一项功能开始',
+    tracksTitle: '调用模型，或请伙伴参与工作',
+    tracksBody: '先看用户要完成什么。两种方式可以并用，应用也可以把选定的操作开放给其他已授权的应用。',
     tracks: [
       {
         id: 'compute',
-        badge: '路径 A · 借用多模态算力',
-        title: '改造现有开源工具 / 独立效率软件',
-        summary: '适合搜索、音视频剪辑、画图白板与笔记软件——省掉环境配置与填 Key 门槛。',
+        badge: '模型调用',
+        title: '给现有工具加上 AI',
+        summary: '让字幕编辑器把录音转成带时间信息的文本。用户选择语音模型，编辑器负责分段、校对和导出。',
         specs: [
           {
             label: '接入方式',
@@ -160,20 +164,20 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
           },
           {
             label: '核心能力',
-            value: '文字、生图、视频、语音与音乐等 20 项统一能力',
+            value: '文本、图像、音视频和音乐，取决于选择的模型',
           },
           {
             label: '数据与状态',
-            value: '独立本地目录，界面与状态完全自控',
+            value: '保留自己的界面、项目格式和存储方式',
           },
         ],
         examples: '已适配：Vane · OpenMontage · Next AI Draw.io · VideoLingo · SillyTavern',
       },
       {
         id: 'agent',
-        badge: '路径 B · 接入伙伴与世界',
-        title: '构建原生陪伴、故事或生活记录应用',
-        summary: '适合有声伴侣、互动故事、成长档案与世界创作工坊——共享鲜活角色与记忆。',
+        badge: '伙伴与世界',
+        title: '请伙伴参与一项具体工作',
+        summary: '在故事应用里延续一段对话，或只提供本次工作的材料和工具。参与工作不会自动取得私聊历史。',
         specs: [
           {
             label: '接入方式',
@@ -186,48 +190,52 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
           },
           {
             label: '数据与状态',
-            value: '按需结合共享世界设定与本地海岛状态',
+            value: '由应用保存进度和结果',
           },
         ],
         examples: '原生代表：织羽 · ParentOS · Storybook · 奇物局 · World Studio',
       },
     ],
-    lifecycleTitle: '四步从本地跑通到开源上架',
+    lifecycleTitle: '从仓库到公开目录',
     lifecycleSteps: [
       {
-        step: '01 · 创建工程',
-        title: '一行命令建好模板',
-        body: '运行 create-app 生成带类型的独立工程结构。',
+        step: '01 · 准备项目',
+        title: '创建应用或接入已有仓库',
+        body: '用 nimi-app create 新建项目，或按接入指南预览 init --adopt 会修改的文件。',
       },
       {
         step: '02 · 写清清单',
-        title: '声明 nimi.app.yaml 与 NIMI_APP.md',
-        body: '列明所需能力权限，并写好给用户看的功能介绍。',
+        title: '准备 nimi.app.yaml 与 NIMI_APP.md',
+        body: '声明模型需求和权限，告诉用户数据会去哪里。',
       },
       {
         step: '03 · 实时联调',
-        title: '连上桌面端边改边看',
-        body: '在桌面开发者模式直接调用本机模型或云接口热更新调试。',
+        title: '在桌面上跑通一项功能',
+        body: 'v2 应用需要 Home 0.3.0-rc.1 或更高版本；下一个安装包发布前，可先从源码运行 pnpm dev:desktop。登录、准备模型并开启开发者模式后再试。',
       },
       {
-        step: '04 · 开源上架',
-        title: '提交公开应用目录',
-        body: '开源仓库并提交索引后，用户即可在 Nimi Home 内发现你的软件。',
+        step: '04 · 发布',
+        title: '从自己的 GitHub 仓库发行',
+        body: '把不可变发行包提交至 Registry。审核通过并启用商店资料后，用户才能在目录中找到它。',
       },
     ],
-    stackTitle: '一键复制安装命令',
-    stackBody: '按需挑选脚手架、SDK、AI SDK 7 适配器或界面组件包。',
+    stackTitle: '选择项目需要的工具',
+    stackBody: '新项目从 App Tools 开始。已有项目按功能添加 App Shell、SDK、适配器或界面组件。',
     sourceAction: '源码',
     copyAction: '复制命令',
     copyError: '复制失败。请选择命令后手动复制。',
     packages: {
       tools: {
         title: 'App Tools',
-        description: '一行命令创建新应用、校验权限清单并在本地联调。',
+        description: '创建应用、校验清单、本地调试，并打包桌面或网页版本。',
+      },
+      shell: {
+        title: 'App Shell',
+        description: '接入 Nimi Center、模型选择器、登录状态和会话作用域，无需重写界面。',
       },
       sdk: {
         title: 'TypeScript SDK',
-        description: '调用 20 项全感官 AI 能力、零暴露安全连接器与伙伴记忆接口。',
+        description: '调用用户选择的模型，发现已授权的服务，或请伙伴参与工作。',
       },
       vercel: {
         title: 'Vercel AI SDK 适配器',
@@ -235,46 +243,46 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
       },
       kit: {
         title: 'Kit',
-        description: '开箱即用的 React 19 界面组件、桌面桥接与伙伴记忆视图。',
+        description: '复用 React 19 界面组件、原生桌面宿主与记忆视图。',
       },
     },
     references: {
       bindings: {
         label: '浏览 TypeScript SDK 与生成契约',
-        description: '主仓库 sdks/ 目录内维护的 @nimiplatform/sdk 源码、契约生成器与一致性测试（旧多语言源码绑定已退役）。',
+        description: '查看 @nimiplatform/sdk 的实现、契约生成器和一致性测试。',
       },
       spec: {
         label: '查阅平台协议规范',
         description: '深入了解能力路由、应用准入与隐私边界定义。',
       },
     },
-    adaptationBannerTitle: '想看看现成开源项目接入后长什么样？',
-    adaptationBannerBody: '先去应用生态页在线试玩 Vane、Next AI Draw.io、OpenMontage 等改造实例，再动手跑你的第一个工程。',
-    adaptationBannerAction: `试玩 ${DEVELOPER_APP_COUNTS.total} 款已接入应用`,
+    adaptationBannerTitle: '看看其他作者做了什么',
+    adaptationBannerBody: '到应用目录查看已经发布的项目，了解每款应用支持哪些平台、需要哪些权限。',
+    adaptationBannerAction: '查看应用目录',
   },
   en: {
-    metaTitle: 'Developers: Ship Lightweight AI Apps Without Model Bloat | Nimi',
-    metaDescription: 'Build with @nimiplatform/sdk, Vercel AI Adapter, Kit UI, and App Tools—zero bundled model runtimes or per-app API keys.',
-    eyebrow: 'Developers · Lightweight Stack · Fast Adaptation',
-    title: 'Skip multi-GB model bundles. Just build your app',
-    lead: 'Let Nimi handle model runtimes, API keys, and cross-app memory—so your installer stays tiny and works out of the box.',
-    guideCta: 'Read Creation Guide',
-    adaptationsCta: `See ${DEVELOPER_APP_COUNTS.adapted} Open-Source Examples`,
+    metaTitle: 'Build and publish AI apps | Nimi',
+    metaDescription: 'Bring your own project, use the models people choose and ship a desktop or web app from GitHub.',
+    eyebrow: 'For developers',
+    title: 'Build on the AI people already use',
+    lead: 'Keep your interface, accounts and workflow. Let people choose a model and publish desktop or web releases from your own GitHub repository.',
+    guideCta: 'Create your first app',
+    adaptationsCta: 'Browse published apps',
     repoCta: 'GitHub Repository',
     highlights: [
-      'Zero bundled Python / CUDA runtime bloat',
-      'Drop-in Vercel AI SDK 7 streaming & tool loops',
-      'Ready-made React 19 companion memory views',
+      'Reuse local or cloud models',
+      'Keep your Vercel AI SDK 7 tools',
+      'Add React 19 components as needed',
     ],
-    tracksEyebrow: 'Pick Your Depth',
-    tracksTitle: 'Use AI compute alone, or plug into living companions',
-    tracksBody: 'Adapt an existing open-source utility in minutes, or build a native companion app with shared memory.',
+    tracksEyebrow: 'Start with one feature',
+    tracksTitle: 'Use a model or invite a companion',
+    tracksBody: 'Choose what fits the task. You can combine both approaches and offer selected operations to other apps with the user’s permission.',
     tracks: [
       {
         id: 'compute',
-        badge: 'Track A · Shared AI Compute',
-        title: 'Adapt open-source tools & focused utilities',
-        summary: 'Great for search, media editors, diagramming, and notebooks—no model setup or key prompts.',
+        badge: 'Model access',
+        title: 'Add AI to an existing tool',
+        summary: 'A subtitle editor can send audio to a model the user chooses, then handle timing, edits and export in its own timeline.',
         specs: [
           {
             label: 'Integration',
@@ -283,20 +291,20 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
           },
           {
             label: 'Capabilities',
-            value: '20 unified APIs across text, image, video, voice & music',
+            value: 'Text, images, audio, video and music, depending on the selected model',
           },
           {
             label: 'Data & State',
-            value: 'Isolated local folder; full control over UI and state',
+            value: 'Keep your own UI, project format and storage',
           },
         ],
         examples: 'Adapted examples: Vane · OpenMontage · Next AI Draw.io · VideoLingo · SillyTavern',
       },
       {
         id: 'agent',
-        badge: 'Track B · Companions & Worlds',
-        title: 'Build voiced companions, stories & journals',
-        summary: 'Great for interactive fiction, family journals, and creative studios powered by persistent memory.',
+        badge: 'Companions and worlds',
+        title: 'Invite a companion into a task',
+        summary: 'Continue a story in chat or supply just the material and tools for one task. Work access alone never grants the chat history.',
         specs: [
           {
             label: 'Integration',
@@ -309,48 +317,52 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
           },
           {
             label: 'Data & State',
-            value: 'Shared world lore and local island state on demand',
+            value: 'Your app keeps its progress and results',
           },
         ],
         examples: 'Native examples: Zhiyu · ParentOS · Storybook · Odd Bureau · World Studio',
       },
     ],
-    lifecycleTitle: 'Four steps from starter to Desktop Catalog',
+    lifecycleTitle: 'From repository to public catalog',
     lifecycleSteps: [
       {
-        step: '01 · Scaffold',
-        title: 'Generate a starter',
-        body: 'Run create-app to scaffold a typed standalone project.',
+        step: '01 · Project',
+        title: 'Start fresh or use your repository',
+        body: 'Run nimi-app create for a new project. For an existing app, preview the changes from init --adopt first.',
       },
       {
         step: '02 · Declare',
-        title: 'Write nimi.app.yaml & NIMI_APP.md',
-        body: 'List minimal permissions and add a clear user-facing intro.',
+        title: 'Prepare nimi.app.yaml and NIMI_APP.md',
+        body: 'Declare the access and models you need. Explain where user data goes.',
       },
       {
-        step: '03 · Live Debug',
-        title: 'Hot-reload on desktop',
-        body: 'Test live against local GPUs or cloud connectors in Dev Mode.',
+        step: '03 · Test',
+        title: 'Run a task on desktop',
+        body: 'v2 apps require Home 0.3.0-rc.1 or later; until the next installer ships, run pnpm dev:desktop from source. Sign in, prepare a model and enable Developer Mode.',
       },
       {
         step: '04 · Publish',
-        title: 'Share to the catalog',
-        body: 'Publish open source and submit to appear inside Nimi Home.',
+        title: 'Release from your GitHub repository',
+        body: 'Submit an immutable release for Registry review. Discovery requires approval and an active storefront listing.',
       },
     ],
-    stackTitle: 'Copy & install packages',
-    stackBody: 'Pick the CLI, typed SDK, Vercel AI 7 adapter, or React UI kit.',
+    stackTitle: 'Choose your tools',
+    stackBody: 'Start a new project with App Tools. Add App Shell, the SDK, an adapter or UI components to suit your workflow.',
     sourceAction: 'Source',
     copyAction: 'Copy command',
     copyError: 'Couldn’t copy the command. Select it and copy it manually.',
     packages: {
       tools: {
         title: 'App Tools',
-        description: 'Scaffold standalone apps, validate manifests, and debug locally.',
+        description: 'Scaffold apps, validate manifests, debug locally and package desktop or web releases.',
+      },
+      shell: {
+        title: 'App Shell',
+        description: 'Add Nimi Center, model pickers, sign-in controls and session scope without rebuilding your UI.',
       },
       sdk: {
         title: 'TypeScript SDK',
-        description: 'Typed calls across 20 AI capabilities, zero-exposure integrations, and companion memory.',
+        description: 'Use the selected model, discover authorized services and invite a companion to work.',
       },
       vercel: {
         title: 'Vercel AI SDK Adapter',
@@ -358,22 +370,22 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
       },
       kit: {
         title: 'Kit',
-        description: 'Reusable React 19 UI components, desktop bridges, and memory views.',
+        description: 'Reusable React 19 UI components, native desktop hosts and memory views.',
       },
     },
     references: {
       bindings: {
         label: 'Browse TypeScript SDK & Generators',
-        description: 'TypeScript SDK source, contract generators, and conformance suites under sdks/ (retired Rust/Go/Python source SDKs are no longer active).',
+        description: 'Inspect the SDK implementation, contract generators and conformance tests in sdks/.',
       },
       spec: {
         label: 'Read the platform specification',
         description: 'Detailed protocol, routing, admission, and privacy rules.',
       },
     },
-    adaptationBannerTitle: 'Want to see adapted open-source apps in action first?',
-    adaptationBannerBody: 'Try Vane, Next AI Draw.io, OpenMontage, and SillyTavern right in your browser on the Apps page.',
-    adaptationBannerAction: `Preview ${DEVELOPER_APP_COUNTS.total} Live Apps`,
+    adaptationBannerTitle: 'See what other authors build',
+    adaptationBannerBody: 'Check the catalog for published apps, available platforms and requested permissions.',
+    adaptationBannerAction: 'Explore the app catalog',
   },
 };
 
@@ -564,11 +576,11 @@ export function DevelopersPage() {
                 </span>
                 <span className="public-domain-badge">Apache-2.0 / MIT</span>
               </div>
-              <h3>{locale === 'zh' ? 'Nimi 开源主仓库' : 'Nimi Open-Source Monorepo'}</h3>
+              <h3>{locale === 'zh' ? 'Nimi 开源仓库' : 'Nimi open-source repository'}</h3>
               <p>
                 {locale === 'zh'
-                  ? '查看 Runtime、Cognition、Desktop、SDK、Kit 与 App Tools 源代码，提 Issue 或参与社区贡献。'
-                  : 'Browse source code across Runtime, Cognition, Desktop, SDK, Kit, and App Tools—open issues or contribute.'}
+                  ? '查看 Runtime、Cognition、Desktop、App Shell、SDK、Kit 与 App Tools 的源代码，提交问题或参与贡献。'
+                  : 'Browse source code for Runtime, Cognition, Desktop, App Shell, SDK, Kit and App Tools, open issues or contribute.'}
               </p>
               <span className="story-portal-action">
                 <span>github.com/nimiplatform/nimi</span>
@@ -588,14 +600,14 @@ export function DevelopersPage() {
                 </span>
                 <span className="public-domain-badge">Discord</span>
               </div>
-              <h3>{locale === 'zh' ? '加入开发者与玩家社区' : 'Join Builders & Early Users'}</h3>
+              <h3>{locale === 'zh' ? '加入社区讨论' : 'Join the community'}</h3>
               <p>
                 {locale === 'zh'
-                  ? '和工程团队及其他创作者直接交流本地模型心得、开源工具改造经验与新版本动向。'
-                  : 'Chat directly with the team and fellow creators about local setups, open-source adaptations, and updates.'}
+                  ? '和团队及其他开发者交流本地模型配置、开源项目适配与版本更新。'
+                  : 'Talk with the team and other developers about local model setups, open-source adaptations and releases.'}
               </p>
               <span className="story-portal-action">
-                <span>{locale === 'zh' ? '前往 Discord 社区' : 'Join Nimi Discord'}</span>
+                <span>{locale === 'zh' ? '前往 Discord' : 'Open Discord'}</span>
                 <ArrowUpRight size={15} aria-hidden="true" />
               </span>
             </a>

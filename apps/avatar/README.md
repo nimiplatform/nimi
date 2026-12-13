@@ -1,48 +1,49 @@
-[App introduction and usage](NIMI_APP.md)
+# Nimi Avatar
 
-# @nimiplatform/avatar
+Avatar displays a Nimi companion as a floating Live2D or VRM character on the desktop. The conversation can stay open in Home or Zhiyu while Avatar animates the model, plays audio and synchronizes mouth movement.
 
-`@nimiplatform/avatar` is the desktop floating embodiment carrier for Nimi AI characters, supporting `live2d` and `vrm` rendering backends under a unified presentation model.
+[User guide](NIMI_APP.md) · [中文使用说明](NIMI_APP.zh.md)
 
-> This README is an operator and developer guide. Normative authority lives in [`../../.nimi/spec/avatar/embodiment-surface.authority.yaml`](../../.nimi/spec/avatar/embodiment-surface.authority.yaml), with admitted machine inputs under `config/avatar-*.yaml`.
+## Choose a starting point
 
-## Quick Links
+- For new assets, see [Live2D integration](../../docs/avatar/live2d-integration.md) or [VRM motion authoring](../../docs/avatar/vrm-motion-authoring.md).
+- To debug a silent or missing character, check the [launch context](#launch-model--ownership) and the [renderer state](#carrier-validation--renderer-states).
+- For changes to the renderer, see the [commands](#commands) and [module instructions](AGENTS.md). Backend configuration lives in `config/avatar-*.yaml`.
 
-- [Avatar authority](../../.nimi/spec/avatar/embodiment-surface.authority.yaml)
-- [Live2D integration](../../docs/avatar/live2d-integration.md)
-- [VRM motion authoring](../../docs/avatar/vrm-motion-authoring.md)
-- [Module instructions](AGENTS.md)
+## Launch Model & Ownership
 
-## Launch Model
+Open a companion in Home or Zhiyu and select Avatar. Desktop passes the current session's `agent_handle`, an optional `conversation_anchor_id`, the `avatar_instance_id` and the `launch_source`. Runtime and the SDK validate the session before launch. Invalid or missing context stops the launch without selecting another partner.
 
-In normal operation, Desktop bridges and hands off launch context to a local Avatar asset:
+Avatar receives no raw tokens, `subject_user_id` or Realm base URLs. It relies on Nimi for account and session access. Realm maintains character identity and relationships, Runtime coordinates execution and conversations, and Cognition stores long-term memory. Avatar computes visible geometry, hit regions and window bounds.
 
-- **Session-bound selectors**: Launch context requires a canonical `agent_handle` from the current session. The common Host handoff accepts an optional `conversation_anchor_id`, revalidates the session fence before native launch, and preserves `avatar_instance_id` and any optional `launch_source`. The handle and anchor act only as selectors, not authorization proof; Runtime/SDK validates their active session binding.
-- **Fail-closed startup**: If the launch context is missing or invalid, Avatar fails closed rather than picking a default agent.
-- **Validated assets**: Local Live2D and VRM assets load strictly through their validated package and profile boundaries.
-- **Zero auth custody**: Runtime bootstrap runs through the Desktop/Runtime bridge. Avatar does not read shared auth, create a Realm client, or own login/session state. Handoff payloads never carry raw tokens, `subject_user_id`, or Realm base URLs.
-- **Degraded surface**: When Runtime binding becomes unavailable, Avatar halts interaction, voice, and activity consumption, unmounts the active carrier, and renders only the degraded surface.
-
-## Runtime and Fixtures
-
-- Normal boot uses the Desktop-selected launch context, local Avatar asset, Runtime bridge, and public SDK projections.
+If the connection breaks, Avatar stops interaction, voice and activity updates and removes the character from the stage. A rendering error leaves the companion's identity, conversations and memory intact.
 
 ## Architecture
 
-- **Shell**: Desktop-supervised Electron `BrowserWindow` (Avatar has no standalone native shell or native bundle)
-- **Renderer**: React 19, Vite 8, Tailwind 4
-- **Backends**: `live2d | vrm`
-- **Shared contracts and UI**: `@nimiplatform/kit`
-- **Runtime/Realm projections**: Public `@nimiplatform/sdk` entrypoints
-- **Renderer-local state**: Zustand
+Desktop creates an Electron `BrowserWindow` and supervises the renderer (React 19, Vite 8, Tailwind 4 and Zustand). Follow incoming activity from the public SDK and Kit through the presentation mapping into the `live2d` or `vrm` backend.
 
-Data flows through three distinct layers:
+## Key Paths
 
-`agent semantics -> embodiment projection -> backend-specific execution`
-
-Runtime owns execution and conversation semantics; the SDK carries their typed contracts. Avatar owns embodiment projection, validated package/profile binding, and carrier execution. Kit provides reusable primitives and typed projection surfaces.
+```text
+apps/avatar/
+├── src/shell/renderer/
+│   ├── app-shell/           # renderer-local state and composition
+│   ├── carrier/             # backend-branch validation and carrier states
+│   ├── companion-surface/   # floating companion UI controls
+│   ├── degraded-surface/    # fail-closed degraded view
+│   ├── embodiment-stage/    # viewport framing and stage composition
+│   ├── live2d/              # Live2D backend
+│   ├── sdk/                 # Runtime/SDK adapter
+│   ├── semantic-projection/ # activity and event projection wiring
+│   ├── voice-lipsync/       # audio playback and lipsync driving
+│   └── vrm/                 # VRM backend and diagnostics
+├── src-electron/            # preload sources for Desktop-supervised BrowserWindow
+└── test/fixtures/vrm/       # VRM mock scenario JSON fixtures
+```
 
 ## Commands
+
+Run commands from the repository root. Choose one launch mode at a time. Replace the handle example with a current session value.
 
 ```bash
 pnpm --filter @nimiplatform/avatar dev:renderer
@@ -52,27 +53,49 @@ pnpm dev:avatar --agent-handle agent_ref_<current-session-handle>
 pnpm --filter @nimiplatform/avatar typecheck
 pnpm --filter @nimiplatform/avatar lint
 pnpm --filter @nimiplatform/avatar test
+pnpm --filter @nimiplatform/avatar build
+pnpm --filter @nimiplatform/avatar run check:apps-avatar-isolation
+pnpm smoke:avatar-live2d
 ```
 
-The root `pnpm dev:avatar` command launches the Desktop-owned Electron carrier with deterministic loopback CDP port `9336` enabled by default (`--cdp-port <port>` overrides the port; `--no-cdp` disables it). Because both supervise a Desktop instance, the avatar-only Electron carrier and `pnpm dev:desktop` cannot run simultaneously.
+`pnpm dev:avatar` launches the Desktop-owned Electron carrier with loopback CDP on port `9336` (`--cdp-port <port>` overrides it; `--no-cdp` disables it). Because both supervise a Desktop instance, `pnpm dev:avatar` and `pnpm dev:desktop` cannot run simultaneously.
 
-## Main Paths
+## Developer & QA Verification
 
-```text
-apps/avatar/
-├── src/shell/renderer/
-│   ├── app-shell/           # renderer-local state and composition
-│   ├── semantic-projection/ # built-in activity and event projection wiring
-│   ├── live2d/              # Live2D backend
-│   ├── vrm/                 # VRM backend
-│   └── sdk/                 # real Runtime/SDK adapter
-└── src-electron/            # preload sources consumed by the Desktop-supervised BrowserWindow
-```
+### Carrier Validation & Renderer States
+
+`src/shell/renderer/carrier/backend-branch.ts` validates the backend kind (`live2d` or `vrm`) before initializing graphics pipelines and rejects unknown kinds or incomplete assets without placeholder fallbacks.
+
+A Live2D package needs a valid `model3` definition and every referenced MOC3 file, texture and resource. Viewport adjustments may use configured `surfaceBounds`. A missing asset cannot be replaced by a screenshot or lower-detail mesh.
+
+| State | What to check |
+| --- | --- |
+| `loading` | Check validation and loading of both the backend and character files. |
+| `ready` | The backend is ready. Exercise the controls with a live App session, Runtime binding, driver and model. |
+| `recovering` | The renderer is recovering from a transient fault without changing packages. |
+| `unavailable` | Check file integrity and renderer errors. |
+
+### Visual Acceptance Checklist
+
+Use a real Desktop-supervised Avatar window to check movement, interaction and framing. A Vite preview is useful for layout work only.
+
+1. Start matching Runtime and Nimi Home, sign in, and prepare a validated Live2D or VRM model with its capability profile.
+2. Launch Avatar for the target Agent through a formal caller entry point so Desktop and Runtime revalidate launch intent and conversation anchor (`pnpm dev:avatar` alone does not pick a default Agent or prove readiness).
+3. Verify the changed surface directly in the real window: visible model rendering (no blank canvas/placeholder), active session & controls, triggered activity/expression behavior on that specific model, affected window bounds/scale/click-through hit regions, and clear error/recovery handling.
+4. Note that Live2D verification does not validate VRM, and `pnpm smoke:avatar-live2d` only validates imported Live2D file structure and asset references without launching a renderer or rendering pixels.
+
+### VRM Fixtures & Diagnostics
+
+- VRM scenario tests (`src/shell/renderer/vrm/vrm-mock-scenarios.test.tsx`) load JSON fixtures from `apps/avatar/test/fixtures/vrm/*.mock.json` covering listening, speaking, expressions, and render context recovery. Keep `scenario_id` aligned with the filename prefix before `.mock.json`.
+- When debugging a VRM load or WebGL context-loss issue, inspect `getVrmDiagnosticsSnapshot()` (`src/shell/renderer/vrm/vrm-diagnostics.ts`), which returns `null` when detached or an object with the following fields.
+  - `state` — Current VRM render state
+  - `retryAttempted` — Whether context-loss recovery was attempted
+  - `vrmLoaded` — Whether a VRM model is loaded (including while awaiting recovery)
+  - `frameStats.framedWidth` / `frameStats.framedHeight` — Latest measured framing dimensions
+  - `frameStats.visibleDrawableCount` — Always `null` (verify rendered output directly during visual acceptance)
 
 ## Upstream Contracts
 
 - [Avatar embodiment surface](../../.nimi/spec/avatar/embodiment-surface.authority.yaml)
 - [Runtime participation and presentation](../../.nimi/spec/runtime/agent-participation.authority.yaml)
 - [SDK client surface](../../.nimi/spec/sdks/client-core.authority.yaml)
-
-The carrier consumes Runtime-owned conversation, activity, audio, timing, playback, and interruption projections, while Avatar manages local rendering, playback, backend lipsync, visible geometry, hit regions, and bounded window behavior.

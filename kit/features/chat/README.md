@@ -1,37 +1,30 @@
-# Kit Feature: Chat
+# Chat and conversations
 
-Reusable chat capability module for unified conversation shells, target-first chat surfaces, input composition, AI session UX, and default chat views.
+Choose a chat implementation based on who keeps the conversation. Your App can combine a shared composer, transcript and media controls with its own navigation and partner selection.
 
-## Canonical Parity Matrix
-
-Kit owns the common rendering and interaction of its named chat primitives. Apps may compose those primitives into their own pages, navigation, partner selection, and admitted layout; sharing Conversation consumption does not require identical App screens.
-
-| Surface | Canonical contract | Canonical kit requirement |
-| --- | --- | --- |
-| Target pane | Minimal bubble field landing | Same bubble field and target-entry behavior; only `AI / Human / Agent` pills may be added |
-| Character rail | Hero avatar, presence badge, relationship badge, profile anchor | Same layout, badge ordering, and avatar anchor semantics |
-| Conversation pane | Right-aligned stage/history + settings actions, fixed stage/composer width | Same header control order and width constraints |
-| Stage panel | Anchored stage card, first-beat-first, wheel-up intent to history | Same anchor, pending, and history-intent behavior |
-| Transcript | Grouped bubbles, date dividers, focused assistant group, welcome/history intro | Same grouping landmarks and scroll behavior |
-| Composer | Canonical shell with voice/media affordances and runtime hint | Same shell and placement; source-specific logic only through adapters/hooks |
-| Settings drawer | Drawer header/body shell with independent scroll surface | Same drawer chrome; sections fed by canonical content |
-| Profile drawer | Drawer shell for relationship/memory/target details | Same drawer chrome; sections fed by canonical content |
-| Right sidebar | Prewarm, fixed width, boundary, overlay menu | Same shell and failure behavior |
-| Voice menu | Overlay transcript toggle/context menu | Same overlay position contract and canonical hook path |
-
-Regression fixtures live in `kit/features/chat/test/conversation-shell-ui.test.tsx`. They check the shared shell contract; product authority remains in `.nimi/spec/**`, and fixture success does not replace consumer acceptance.
+| Goal | Start here |
+| --- | --- |
+| Resume a companion conversation from another App | Use `AppConversationEntry` or the shared LocalAgent observer with the current handle and conversation anchor. |
+| Chat with an App-selected model | Use `useAppAiChatSession` or the `simple-ai` provider. Your App keeps history and decides how to replay it when models change. |
+| Show a person's messages | Use `chat/realm` for confirmed messages and timeline updates. |
+| Reuse only a composer or transcript | Use `chat/ui` and provide your own state through the shared adapters. |
 
 ## Public Surfaces
 
-- **`@nimiplatform/kit/features/chat`**: Root feature entry (stays adapter-driven).
-- **`@nimiplatform/kit/features/chat/headless`**: Unified `AI / Human / Agent` conversation contracts, target-first shell adapters, LocalAgent conversation observers/persistence helpers, `createBrowserAppConversationHostPort()`, and shared composer helpers.
-- **`@nimiplatform/kit/features/chat/ui`**: Shared UI components and shells, including `AppConversationEntry` and LocalAgent playback/stop/follow-up controls.
-- **`@nimiplatform/kit/features/chat/runtime`**: Runtime-client-backed app-AI composer/session adapters and orchestration provider integration (`simple-ai`, provider registry wiring, history budgeting, and stream normalization). Ordinary app-AI text generate/stream helpers consume vNext `@nimiplatform/sdk/ai` model surfaces; Runtime Agent Chat remains part of the Runtime Agent lifecycle, not this Kit surface.
-- **`@nimiplatform/kit/features/chat/realm`**: Generated typed human chat send/list/read/sync-window integration, confirmed-message cache helpers, and timeline composition/display modeling. SDK-backed default realm bindings live only under `src/realm/**`. Realtime protocol, session, replay, token, and socket ownership remain outside Kit until Runtime authority admits them.
+| Entry | Use it for |
+| --- | --- |
+| `@nimiplatform/kit/features/chat` | Shared adapters and components |
+| `@nimiplatform/kit/features/chat/headless` | Conversation contracts, target selection, LocalAgent observation, draft recovery and `createBrowserAppConversationHostPort()` |
+| `@nimiplatform/kit/features/chat/ui` | Composers, transcripts, `AppConversationEntry`, playback and follow-up controls |
+| `@nimiplatform/kit/features/chat/runtime` | App AI sessions, the `simple-ai` provider, history budgets and stream handling through `@nimiplatform/sdk/ai` |
+| `@nimiplatform/kit/features/chat/realm` | Human message send, list, read, sync, cache and timeline helpers |
 
-## When To Use It
+Use Runtime's companion conversation API for ongoing Agent chat. Realm message helpers use SDK bindings in `src/realm`. The host and SDK retain socket, authentication and event replay responsibilities.
+
+## Connect a view
 
 ### 1. Conversation Shell & UI Primitives
+
 - **Full canonical shell**: Reuse `CanonicalConversationShell` when a product needs the canonical target landing, character rail, stage/chat switch, drawer, overlay, and message-surface interactions while swapping only the underlying source adapter.
 - **Extracted layout primitives**: Reuse `CanonicalTargetPane`, `CanonicalCharacterRail`, `CanonicalConversationPane`, `CanonicalStagePanel`, `CanonicalTranscriptView`, `CanonicalMessageBubble`, `CanonicalTypingBubble`, `CanonicalRightSidebar`, `CanonicalDrawerShell`, `CanonicalDrawerSection`, and `CanonicalComposer` when you need individual canonical layout building blocks without mounting the full shell.
 - **Shared thread & composer chrome**:
@@ -42,7 +35,7 @@ Regression fixtures live in `kit/features/chat/test/conversation-shell-ui.test.t
 
 ### 2. Protected App Conversation Entry & LocalAgent Controls
 
-The new shared LocalAgent observation and recovery APIs require matching Runtime, SDK, native carrier, and Kit source builds for the next 0.x minor release.
+Shared LocalAgent observation and recovery APIs require matching Runtime, SDK, native carrier, and Kit builds.
 
 - **`AppConversationEntry`**: Optional UI composition for a formal protected App client (used by Lab's registered `agent-conversation` workspace).
   - Requires explicit bounded Agent-reference selection, opens one canonical Conversation, and hydrates with subscribe-before-snapshot high-water fencing.
@@ -68,7 +61,8 @@ The new shared LocalAgent observation and recovery APIs require matching Runtime
   - None of the playback, transcript, or turn controls enable capabilities implicitly.
 
 ### 3. App-AI Orchestration & Model Replay
-- **Text generation & orchestration**: Bind ordinary app-AI text generation through vNext `@nimiplatform/sdk/ai` model surfaces. Use `chat/headless` orchestration contracts/registry before writing app-local mode-specific submit loops, and use `chat/runtime` when you need reusable Kit composer/session adapters or the `simple-ai` conversation provider.
+
+- **Text generation & orchestration**: Bind ordinary app-AI text generation through `@nimiplatform/sdk/ai` model surfaces. Use `chat/headless` orchestration contracts/registry before writing app-local mode-specific submit loops, and use `chat/runtime` when you need reusable Kit composer/session adapters or the `simple-ai` conversation provider.
 - **`simple-ai` provider & `outputItems` continuity**:
   - When a turn's `turn-completed` event carries `outputItems` (final text, authorized summary parts, and opaque reasoning continuity), store them on that assistant history message.
   - The provider replays them unmodified; summaries remain separate from final text, and opaque carriers are never displayed.
@@ -85,6 +79,7 @@ The new shared LocalAgent observation and recovery APIs require matching Runtime
   8. Media must stay in the original records and fail explicitly when the chosen route cannot accept it; never convert missing media into a text-only success.
 
 ### 4. Human Chat (Realm)
+
 - Bind human chat send/list/read flows through `chat/realm`.
 - Reuse the neutral confirmed-message cache merge helpers without moving backend event vocabulary into Kit.
 - Reuse `useRealmMessageTimeline(...)` and `getRealmChatTimelineDisplayModel(...)` instead of reimplementing timeline merge and message-kind display rules.
@@ -99,12 +94,24 @@ Pass the current reference name/avatar, locale, and controlled-draft prefill cal
 - Key the component by the current handle so static audio stops when the partner or session changes.
 - The reader discards late results from older handles or reader scopes, exposing loading and unavailable states separately from Conversation readiness.
 
-## Before Building Locally
+## Keep interactions consistent
 
-- Check `chat/ui` before creating a new composer shell, app AI chat panel, human chat timeline, LocalAgent conversation control, or shared stream status block.
-- Check `chat/headless` before writing local input-state orchestration, submit wiring, cancel handling, LocalAgent observation/draft recovery, or shared session state.
-- Check vNext `@nimiplatform/sdk/ai` model surfaces for ordinary app-AI generate/stream helpers, then check `chat/runtime` for reusable composer/session adapters and orchestration providers before wrapping runtime text APIs directly in app code.
-- Check `chat/realm` for generated human chat send/list/read/sync-window and timeline helpers before rebuilding HTTP chat composition.
+Use these behaviors when you adopt the named primitives. The surrounding pages and navigation can differ across Apps.
+
+| View | Contents | Behavior to preserve |
+| --- | --- | --- |
+| Target pane | Minimal bubble field landing | Same bubble field and target-entry behavior; only `AI / Human / Agent` pills may be added |
+| Character rail | Hero avatar, presence badge, relationship badge, profile anchor | Same layout, badge ordering, and avatar anchor semantics |
+| Conversation pane | Right-aligned stage/history + settings actions, fixed stage/composer width | Same header control order and width constraints |
+| Stage panel | Anchored stage card, first-beat-first, wheel-up intent to history | Same anchor, pending, and history-intent behavior |
+| Transcript | Grouped bubbles, date dividers, focused assistant group, welcome/history intro | Same grouping landmarks and scroll behavior |
+| Composer | Canonical shell with voice/media affordances and runtime hint | Same shell and placement; source-specific logic only through adapters/hooks |
+| Settings drawer | Drawer header/body shell with independent scroll surface | Same drawer chrome; sections fed by canonical content |
+| Profile drawer | Drawer shell for relationship/memory/target details | Same drawer chrome; sections fed by canonical content |
+| Right sidebar | Prewarm, fixed width, boundary, overlay menu | Same shell and failure behavior |
+| Voice menu | Overlay transcript toggle/context menu | Same overlay position contract and canonical hook path |
+
+Run the regression fixtures in `kit/features/chat/test/conversation-shell-ui.test.tsx`, then try the changed interaction in the consuming App.
 
 ## What Stays Outside
 
@@ -120,13 +127,13 @@ Pass the current reference name/avatar, locale, and controlled-draft prefill cal
 - **`desktop`**: Uses `chat/headless`, `chat/realm`, and `chat/ui` for human chat composer wiring, confirmed-message cache projection, timeline rendering, stream status, and thread shell.
 - **`lab`**: Uses `AppConversationEntry` in its registered `agent-conversation` workspace, along with `chat/headless` composer and attachment helpers and `chat/realm`. Its `chat.stream` capability page runs through Lab's own SDK capability host rather than `chat/runtime`.
 
+## Managed Realm media
+
+Canonical image/video messages consume `metadata.mediaDelivery` and the containing business read's `metadata.refreshMedia` callback. Use the canonical bubble instead of replacing it with raw image/video tags: it owns responsive candidates, HLS, expiry recovery and original-image preview. Original downloads use `metadata.openMediaOriginal(url)` when the consumer supplies its admitted host opener; ordinary browsers retain their link behavior. Expired original grants are refreshed before opening, and refresh/open failures remain visible in the dialog. No new Electron window or navigation permission is required.
+
 ## Verification
 
 ```bash
 pnpm --filter @nimiplatform/kit test
 pnpm check:nimi-kit
 ```
-
-## Managed Realm media
-
-Canonical image/video messages consume `metadata.mediaDelivery` and the containing business read's `metadata.refreshMedia` callback. Use the canonical bubble instead of replacing it with raw image/video tags: it owns responsive candidates, HLS, expiry recovery and original-image preview. Original downloads use `metadata.openMediaOriginal(url)` when the consumer supplies its admitted host opener; ordinary browsers retain their link behavior. Expired original grants are refreshed before opening, and refresh/open failures remain visible in the dialog. No new Electron window or navigation permission is required.

@@ -1,13 +1,15 @@
 # Nimi Avatar
 
-Nimi Avatar brings your current partner to your desktop as a Live2D or VRM character. Movement, voice and lip sync depend on the character and the voice you have configured.
+Bring a companion onto your desktop as a floating Live2D or VRM character. Avatar installs and updates with Nimi.
 
-## Open your avatar
+## Show your companion
 
-1. Choose a partner with an available character asset in Nimi.
-2. Open the avatar from the partner in Nimi Home or select the avatar button in Zhiyu.
-3. Keep Nimi running while you interact. If the connection is lost, Avatar pauses interaction and voice. Reconnect the partner and follow the prompt to return.
+1. In Nimi Home, select a companion with a working character model.
+2. Open their avatar from Home or use the avatar button in Zhiyu.
+3. Keep Nimi running. To hear the companion speak, check their voice settings. Movement and lip sync also depend on the selected character model.
 
-Avatar reads the character asset you select. Nimi manages partner identity, conversations and model settings. Local models process interactions on your device. Cloud models receive the information needed for the interaction and may charge for use.
+## Data and playback
 
-For connection or playback issues, open **Settings → Troubleshooting** in Nimi Home. Include the asset format, the steps you took and any error message when reporting a problem.
+Avatar reads the character files you select. Nimi manages your companion, conversations and AI settings. Local models process requests on your computer. If you select a cloud model, the provider receives the information required for that request and may charge for usage.
+
+If Avatar loses its connection, interaction and voice stop. Reconnect your companion and follow the prompt to return. If the character still fails to appear or play audio, open **Settings → Troubleshooting** in Nimi Home. Include the model format, steps and error message when reporting a problem.

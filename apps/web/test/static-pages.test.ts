@@ -145,8 +145,13 @@ test('platform page renders three-domain boundaries, visual architecture map, se
     assert.doesNotMatch(html, /CapabilityContract|Machine Loadout|Atomic Job Capture/);
     assert.doesNotMatch(html, /world\.generate|agent\.autonomy|memory\.manage/);
     assert.doesNotMatch(html, /\b(OpenAI|Anthropic|Claude|Gemini|DeepSeek|Ollama)\b/i);
+    assert.ok(
+      html.includes(locale === 'zh' ? 'href="https://docs.nimi.ai/zh/platform/protocol"' : 'href="https://docs.nimi.ai/platform/protocol"'),
+      `protocol link should point to docs (${locale})`,
+    );
     if (locale === 'en') {
       assert.doesNotMatch(html, /\p{Script=Han}/u);
+      assert.doesNotMatch(html, /：/u);
     }
   }
 });
@@ -260,6 +265,9 @@ test('developers page renders two integration tracks, StoryBuilder, and a comman
     assert.ok(html.includes('NIMI_APP.md'));
     assert.ok(html.includes('id="developers"'));
     assert.ok(html.includes('Vercel AI'));
+    assert.ok(html.includes('waitForNimiShell'));
+    assert.doesNotMatch(html, /createNimiLocalAppStandardShellSurface|@nimiplatform\/kit\/shell\/renderer\/bridge/);
+    assert.ok(html.includes('@nimiplatform/app-shell'));
     assert.ok(html.includes('@nimiplatform/sdk'));
     assert.ok(html.includes('@nimiplatform/sdk-adapter-vercel-ai'));
     assert.ok(html.includes('@nimiplatform/kit'));
@@ -269,6 +277,7 @@ test('developers page renders two integration tracks, StoryBuilder, and a comman
       .map(([, command]) => command?.replaceAll('&quot;', '"'));
     assert.deepEqual(commands, [
       CREATE_APP_COMMAND,
+      'pnpm add @nimiplatform/app-shell @nimiplatform/sdk',
       'pnpm add @nimiplatform/sdk',
       'pnpm add @nimiplatform/sdk-adapter-vercel-ai @nimiplatform/sdk "ai@^7" "@ai-sdk/provider@^4"',
       'pnpm add @nimiplatform/kit @nimiplatform/sdk',

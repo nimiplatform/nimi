@@ -1,35 +1,38 @@
 # Nimi Lab
 
-Nimi Lab is a developer workbench for trying Nimi models and partner capabilities with your own inputs. Inspect the output, execution status and failure details for each run.
+Try a model with your own input before using it in an App. See what comes back, how far a job progressed and why a request failed. Lab is a development workbench with no public installer.
 
-## Run an experiment
+## Run a first experiment
 
-1. Open the registered development App from Nimi Home and keep Home running.
-2. Choose a capability and configure a local or cloud resource that supports it.
-3. Provide the input, run it and inspect the returned result. Available inputs and parameters depend on the selected model.
+1. In Nimi Home, prepare a model under **AI Capabilities**. Open the registered Lab project and leave Home running.
+2. Choose an experiment, such as text generation, and select a compatible model. Try a short prompt. A cloud provider receives the inputs you send and may charge for each request.
+3. Inspect the output and the final status. If you leave a submitted job, reopen its saved record to look up the result. To stop the job, use its cancel action.
 
-## Images and video
+## Work with images and video
 
-Prepare a compatible model in Home under **AI Capabilities**, then select it for the capability in Lab. Image upscaling accepts PNG or JPEG. Video upscaling takes an H.264 MP4 at 24, 25 or 30 FPS, up to 10 seconds and 300 frames, optionally with one AAC track. Either input must fit within 32 MiB. Start small and select 2× or 4×. Output is limited to 4096 pixels per side, with an additional decoded-size limit for video. Choose the matching scale for RelayVSR. SeedVR2 support is experimental.
+For local editing, ControlNet and upscaling, use a native development build with compatible models. Start with a small sample.
 
-For H3 image editing, add an ordinary reference image and describe the edit. Text-to-image takes just the prompt. ControlNet uses a preprocessed control image, its control type and a matching canvas size. The default strength is 1. Reset the parameters before returning to ordinary reference editing. HyperFlow supports text and supported reference modes for video generation. Select the Sol-H3-VAE video component in Home. Local editing, ControlNet and upscaling require the native development build and compatible resources.
+- **Upscale an image or video.** Choose the corresponding model and select 2× or 4×. Match RelayVSR to its scale. SeedVR2 is experimental. Use PNG or JPEG, or H.264 MP4 at 24, 25 or 30 FPS, up to 10 seconds and 300 frames with at most one AAC track. Input limit is 32 MiB. Output is capped at 4096 pixels per side, with an additional decoded-size limit for video.
+- **Edit with H3.** Add a reference image and describe the change. Leave the control image, mask and negative prompt empty. Omit the reference for text-to-image.
+- **Guide an image with ControlNet.** Supply a preprocessed map, its control type and a matching canvas size. The default strength is 1. Reset parameters before returning to ordinary reference edits.
+- **Generate video with HyperFlow.** Use text or a supported reference mode. Choose the Sol-H3-VAE component in Home.
 
-## Use Lab in a browser
+## Rank documents or try a live conversation
 
-An independently approved HTTPS deployment can connect to your primary PC. Enable remote access in Nimi Home, sign in on the official website, then confirm the exact Lab source in Home. Approval follows your account, primary Runtime and source revision when you switch browsers or devices. Runtime keeps cloud credentials on the PC.
+In the embedding experiment, enter several documents and one query. Lab makes two model calls and computes cosine similarity only for vectors in the same space. Scores are only comparable across documents in the same run. It saves the query, snippets and ranking together.
 
-Web Lab supports the AI workbench, model configuration, run history, Agent Center, partner conversations, bounded file uploads and downloads, and annotation documents. App Access diagnostics, integrations, activity, realtime media, World Tour and locating a file on the PC require native Lab. Closing the page ends live calls. Reconnect to inspect saved durable jobs. Use the job’s cancel action to cancel an ongoing job.
+In native Lab, choose turn-by-turn control or continuous conversation. In continuous mode the model switches between listening and speaking, and individual turns cannot be canceled separately. Mute pauses input. Sending a recording mutes input until the next recording or until you turn the microphone on. Review any request for additional context and supply it yourself.
 
-## Retrieval and realtime
+Closing a session releases local media and requests provider shutdown. Check the separate confirmation from the provider. Audio seconds may be provisional and do not indicate the bill. Continuous transcription shows the latest 200 segments with timestamps when available.
 
-To rank documents, enter the documents and a query in the embedding experiment. Lab runs the model twice and computes cosine similarity for vectors from the same space. The query, document snippets and ranking are saved together.
+## Connect from a browser
 
-In native realtime experiments choose turn-by-turn or continuous conversation. Continuous mode lets the model switch between listening and speaking. Mute pauses input. Close the session to request provider shutdown. Sending a recording in continuous mode mutes input until you send the next recording or turn the microphone on. When the model requests additional context, review and supply it yourself.
+For an approved Lab website, enable remote access on your primary PC and sign in through the official Nimi page. Confirm the source in Home if prompted. Approval follows the account, primary PC and source revision, so switching devices does not require re-approval while those stay unchanged. The browser needs a direct connection to your PC, where Nimi manages cloud credentials.
 
-## History, privacy and help
+Web Lab supports experiments, model settings, history, Agent Center, partner chat, bounded file transfers and annotation documents. Use native Lab for access diagnostics, integrations, App activity, realtime media, World Tour or opening folders. Closing the page ends live calls. Reconnect to check a saved job.
 
-Saved results and prompt drafts use the current account’s App-private storage. A complete history record can occupy up to 16 MiB. Sign out to close the private workspace. Live media exists for the current session. Continuous transcription keeps the latest 200 segments and shows timestamps when the provider supplies them. Closing a session reports local cleanup and provider confirmation separately. Reported audio seconds can be provisional.
+## What Lab saves
 
-Cloud resources receive the experiment inputs and may charge for use. Multi-turn models may return continuation data that includes plaintext reasoning. Lab saves and sends that data for subsequent turns even when the reasoning summary is hidden.
+Results and drafts use this account's private App storage. Each complete history record is capped at 16 MiB; exceeding the limit fails to save. Signing out closes the workspace. Ordinary UI preferences may stay in browser storage. Live media lasts only for the session. Multi-turn models may return continuation data containing plaintext reasoning. Lab stores and resends it even when reasoning summaries are hidden.
 
-Lab is available as a local development workbench. For help, open **Settings → Troubleshooting** in Nimi Home and include the tested capability, model, steps and error. The [Lab guide](https://github.com/nimiplatform/nimi/blob/main/docs/start/use-nimi-lab.md) describes model setup and parameter limits.
+For problems, open **Settings → Troubleshooting** in Home. Report the tested capability, model, steps and error without sensitive input. The [Lab guide](https://docs.nimi.ai/start/use-nimi-lab) covers model setup and parameter limits.

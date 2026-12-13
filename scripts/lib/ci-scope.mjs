@@ -118,7 +118,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const productWorkspaces = filters.size > 0;
   if (sdkTestsChanged && !sdk && !filters.has('*')) filters.add('@nimiplatform/sdk');
 
-  const remoteGuide = /^docs\/(?:zh\/)?(?:sdk\/|start\/(?:connect-|install\.|troubleshooting\.|use-nimi-lab\.)|runtime\/(?:account-and-session|multimodal)|platform\/(?:kit\/|architecture\/))/u;
+  const remoteGuide = /^docs\/(?:zh\/)?(?:sdk\/|start\/(?:connect-|install\.|troubleshooting\.|use-nimi-lab\.)|runtime\/(?:account-and-session|multimodal)|platform\/(?:index|protocol)\.md$|build\/(?:kit-ui|app-shell)\.md$|ship\/web-and-mobile\.md$)/u;
   const remoteClients = full || sdk || kit || appShell || touches(/^app-tools\//u)
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))

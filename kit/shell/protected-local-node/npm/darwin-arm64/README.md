@@ -1,9 +1,10 @@
-# Nimi protected-local macOS arm64 binding
+# @nimiplatform/kit-protected-local-darwin-arm64
 
-This host-only Node-API package carries the fixed macOS filesystem-UDS Desktop and local-app transports. It has no renderer export, endpoint selector, portable token, or arbitrary RPC surface.
+Use `@nimiplatform/kit/shell/electron/main` to load this host-only Node-API binary. It connects Desktop and local Apps to Runtime through fixed filesystem Unix domain sockets. Renderer code cannot select an endpoint, read a portable token or invoke arbitrary RPCs.
 
 ## Signing and Runtime Admission
 
-- **Production build:** Requires the compile-time Developer ID team.
-- **Local-development build:** Mutually exclusive with production; requires an ad-hoc signature and does not consume a Team ID.
-- **Local-development Runtime admission:** Uses the live audit-token peer, root-owned fixed executable path, exact signing identifier, strict SecCode identity, ad-hoc signature class, hardened-runtime validation, and process exit-or-exec liveness. It does not consume release-trust records or pre-recorded artifact hashes.
+Choose a build profile before signing. The local development and production profiles are mutually exclusive.
+
+- A production build requires the compile-time Developer ID team.
+- A local build requires an ad hoc signature and uses no Team ID. Runtime checks the live audit-token peer, root-owned fixed executable path, exact signing identifier, strict SecCode identity, ad hoc signature class, hardened runtime and process exit or execution changes. It does not use release trust records or prerecorded hashes.

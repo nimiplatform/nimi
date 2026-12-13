@@ -1,29 +1,171 @@
-# External Integrations and Service Operations
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.integration.admission","rule.nimi.runtime.integration.snapshot-observation","rule.nimi.sdks.feature-clients.integrations"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-integration.ts","sdks/typescript/core/app/portable-client.ts","sdks/typescript/core/app/local-app-runtime-platform-activity.ts","runtime/internal/grpcserver/remote_transport.go","runtime/internal/services/integration/provider.go","runtime/internal/services/integration/service.go","runtime/internal/services/integration/store.go","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
-Through the `client.integration` API in the SDK, Nimi applications can discover and execute authorized operations provided by external services (such as chat bots, developer tooling, or automated services) as well as peer Nimi Apps. Integration operations are deterministic service actions distinct from open-ended generative AI, providing efficient, structured execution.
+# Connect Apps and services
 
-## Connection Setup and Scoped Grants
+A document editor can keep its own files and interface while offering a translation operation to another App. The user decides which App can call it. If the translated document needs review, publish a to-do that opens the original editor.
 
-Users manage third-party service connections and authorization permissions centrally in Nimi Home under **Integrations**:
+| Goal | API | Declare in `app_access` |
+| --- | --- | --- |
+| Find and call an operation on a connected service or another App | `client.integration.listCatalog` and `invoke` | `integration.consume` |
+| Let other Apps request work from your App | `client.integration.registerProvider` on the local PC host | `integration.provide` |
+| Show a notification or take the user back to a specific object | `client.activity.put` and `open` | `app.activity` |
 
-- **Account Linkage & Credential Storage**: Link external service accounts (such as Telegram Bots, Lark applications, or MCP servers). Secrets and access tokens are managed securely in protected local storage by Runtime; the UI only displays sanitized connection metadata.
-- **Standing Permissions**: Standing permissions binding the app subject, target, and actions must be granted in Nimi Home under **Integrations**. When an invocation lacks required permissions, Runtime returns `INTEGRATION_PERMISSION_REQUIRED`, and the application guides the user to grant permission in the management interface.
-- **Supported Standards**: Supports Model Context Protocol (MCP) servers alongside messaging platform adapters. Operational capabilities depend on the declared JSON Schema of the integration.
+An App can take either or both integration roles, with or without an Agent. Its own code controls its workflow, objects and results. To invite a user’s Agent to work with your App’s tools, see [Agent work](/runtime/agents-and-memory#agent-work).
 
-## Standard Invocation Workflow
+## Call an operation {#consume}
 
-1. **Discovery**: The application calls `client.integration.listCatalog()` or `client.integration.listConnections()` to inspect available integration connectors, connection instances, and supported actions.
-2. **Execution**: Dispatches `client.integration.invoke()` with the target identifier, action name, and validated arguments.
-3. **Observation**: Tracks execution using `getCall`, handling terminal statuses (`completed`, `failed`, `canceled`, or `unconfirmed`).
-4. **Workflow Integration**: Consumes the structured response into the app's internal business logic.
+1. Declare `integration.consume`. In **Nimi Home → Integrations**, the user connects a service or selects an App provider and grants specific operations to your App. Runtime keeps connection credentials.
+2. Use `listCatalog()` to find targets. Match the intended provider and operation, check `available` and `permittedOperations`, then validate the input against the current schema. If several targets match, ask the user to choose.
+3. Call `invoke` with the selected `targetRef`. Keep the `callId` so you can check the outcome without repeating the operation.
 
-## Error Handling and Idempotency
+A grant applies to the selected App, target and operations. It can be reused and revoked separately for each consumer. Harness may still ask for confirmation before a particular write. If an operation lacks permission, direct the user to Home when you receive `INTEGRATION_PERMISSION_REQUIRED`.
 
-- **External Side Effects**: When dispatching actions with external side effects (such as outbound chat messages), verify call status rather than issuing blind retries upon network timeout to prevent duplicate messages.
-- **Graceful Failure**: If a remote integration service is unreachable or credentials have expired, Runtime returns actionable diagnostics guiding the user to re-link or verify network connectivity.
+### Methods on `client.integration`
+
+Desktop and authorized remote Web and Android Apps share six consumer methods. The last row is optional.
+
+| SDK Method | Wire RPC | Availability & Purpose |
+| --- | --- | --- |
+| `listCatalog()` | `ListIntegrationCatalog` | Visible App providers and external connections, with `operations` and `permittedOperations`. |
+| `listConnections()` | `ListIntegrationConnections` | Configured external connections only. |
+| `invoke({ targetRef, operation, inputJson, asset? })` | `InvokeIntegrationCall` | Standard (local & remote). Starts a typed integration call (`inputJson` up to 256 KiB; optional `asset` transfer up to 32 MiB). |
+| `getCall({ callId })` | `GetIntegrationCall` | Standard (local & remote). Polls status (`accepted`, `completed`, `failed`, `canceled`, `unconfirmed`) and `resultJson`. |
+| `listCalls({ limit })` | `ListIntegrationCalls` | Standard (local & remote). Reads recent call history (`limit` up to `100`). |
+| `cancelCall({ callId })` | `CancelIntegrationCall` | Request cancellation in the current scope. A delivered write may already have taken effect. |
+| `subscribeSnapshots?(query, { signal })` | `SubscribeIntegrationSnapshots` | Remote consumers can observe `{ cursor, resultJson }` updates from an online App provider. |
+
+Check that `subscribeSnapshots` exists. This optional method requires permission for a read operation marked `snapshotRead: true`. Such operations require a subscription and reject `invoke`. The local `NimiLocalAppIntegrationClient` does not expose subscriptions.
+
+### Read the receipt
+
+The following TypeScript example assumes a single eligible provider for the operation and performs one status check. It can still return `accepted`.
+
+```ts
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+
+export async function runPermittedIntegration(
+  client: NimiAppRuntimeClient,
+  operationName: string,
+  payload: Record<string, unknown>,
+) {
+  const targets = await client.integration.listCatalog();
+  const target = targets.find(
+    (item) => item.available && item.permittedOperations.includes(operationName),
+  );
+  if (!target) {
+    throw new Error(`No available integration permits operation "${operationName}".`);
+  }
+
+  try {
+    const call = await client.integration.invoke({
+      targetRef: target.targetRef,
+      operation: operationName,
+      inputJson: JSON.stringify(payload),
+    });
+
+    if (call.status === 'accepted') {
+      return client.integration.getCall({ callId: call.callId });
+    }
+    return call;
+  } catch (error) {
+    const { reasonCode } = extractNimiErrorFields(error);
+    if (reasonCode === 'INTEGRATION_PERMISSION_REQUIRED') {
+      throw new Error('Ask the user to grant this operation in Nimi Home Integrations.');
+    }
+    throw error;
+  }
+}
+```
+
+| Status | What to do |
+| --- | --- |
+| `accepted` | Keep the receipt. Query the same call with `getCall` and let the user continue working. |
+| `completed` | Read the provider’s result and check its business meaning. A new task ID may mean the task has only just started. If the result has expired, the receipt may remain available with `INTEGRATION_RESULT_EXPIRED`. |
+| `failed` or `canceled` | Show the outcome and preserve the draft for the user to inspect. |
+| `unconfirmed` | A write may have reached the destination. Check the destination before offering another attempt. |
+
+## Offer your own operations {#provide}
+
+A local App can serve operations through `RuntimeIntegrationService` while its protected PC host session and handler remain active. The portable `NimiAppRuntimeClient` exposes the consumer API. Use the local `NimiLocalAppIntegrationClient` for provider methods. Remote Web and Android clients can consume operations. Only Nimi Home manages connections and permissions.
+
+1. Declare `integration.provide`. Call `registerProvider({ integrationId, displayName, operations, skill })` (`RegisterIntegrationProvider`). Supply a purpose, input/output JSON Schemas, `effect` (`'read'` or `'write'`), **`retryPolicy: 'none'` and `supportsCancel: false`**. Runtime rejects `'safe'` retries and provider cancellation support for App-hosted operations.
+2. Call `pollProvider({ waitMs })` (`PollIntegrationProvider`, up to 25,000 ms). Process `calls` and respect `canceledCallIds`. Use the Runtime-issued `consumerRef` when checking access to each caller’s objects.
+3. Report the actual result or error through `completeProvider({ callId, resultJson, errorCode })` (`CompleteIntegrationProvider`). Keep long-running business progress in your App.
+4. Call `unregisterProvider({ targetRef })` (`UnregisterIntegrationProvider`) when the handler stops. A retained catalog entry can describe an offline provider. Integration calls do not launch it.
+
+For an implementation, compare how [Harness discovers granted operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts) and [provides its own session operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts). For example, the provider separates submitting a task from checking the receipt and reading the answer.
+
+## Connect an external service
+
+Home supports `mcp`, `telegram`, `weixin`, `feishu`, `qq-official` and `onebot-v11`. An MCP connection imports tool descriptions and schemas into the same catalog. Apps use the same `client.integration` methods and grants as for App providers. Home handles setup (`putConnection`, `startConnectionSetup`), inspection (`getManagement`), removal (`removeConnection`) and permission changes (`setPermission`). A2A is not available as a production adapter.
+
+## Bring users back to the original App {#activity}
+
+Use `RuntimeAppActivityService` (`proto/runtime/v1/app_activity.proto`) when a draft needs attention. Every App on the account with `app.activity` can read published fields including custom data. Keep private content in the editor. Opening the item grants no access to the file and marking it read does not complete the task.
+
+- **Publish & Upsert:** `client.activity.put` publishes an `'activity'` or `'todo'` (`todoState: 'open' | 'completed' | 'cancelled'`, requiring `objectRef`) with optimistic `revision`, `attention` flag, versioned `type` (e.g. `my-app.review.v1`; prefix `nimi.runtime.` is reserved), and optional `data` JSON (up to 32 KiB).
+- **List, Stream & Mark Read:** `client.activity.list` returns paginated records plus `baselineChangeSeq`; pass that cursor into `client.activity.subscribe({ afterChangeSeq })` for live `upsert` / `remove` changes, and call `client.activity.markRead({ activityId, displayedRevision })` when viewed.
+- **Cross-App Open Handoff:** Source Apps register `client.activity.onOpenRequest(handler)` to verify that the current signed-in account can open `req.objectRef`, actually navigate to that object, and resolve `'opened'` **only** after navigation succeeds (otherwise resolve `'object-unavailable'`, never acknowledging `'opened'` from a bare ID check). Consumers call `client.activity.open({ activityId })`—Desktop Home can launch or focus the source App on PC, whereas remote clients deliver open requests only to an already-online handler without launching Desktop targets.
+
+```ts
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+
+export async function publishAndHandleActivity(
+  client: NimiAppRuntimeClient,
+  openLocalDraftForCurrentAccount: (
+    objectRef: string,
+  ) => Promise<'opened' | 'not-found' | 'unavailable'>,
+) {
+  // Publish a versioned to-do item pointing to an App-owned object
+  await client.activity.put({
+    key: 'draft-42',
+    revision: 1,
+    kind: 'todo',
+    todoState: 'open',
+    attention: true,
+    title: 'Review generated summary',
+    objectRef: 'draft-42',
+    type: 'notes-app.summary-review.v1',
+    occurredAt: new Date(),
+  });
+
+  // Handle cross-app open handoffs when the user clicks this item in Home or another App
+  const registration = client.activity.onOpenRequest(async (req) => {
+    const result = await openLocalDraftForCurrentAccount(req.objectRef);
+    // Return 'opened' only after verifying the current signed-in account can open
+    // the object and completing navigation; report 'object-unavailable' otherwise.
+    return result === 'opened' ? 'opened' : 'object-unavailable';
+  });
+
+  return registration;
+}
+```
+
+## Inter-App messaging (`RuntimeAppService`)
+
+At the Runtime gRPC layer, `RuntimeAppService` (`proto/runtime/v1/app.proto`) also exposes `SendAppMessage` and `SubscribeAppMessages` for supervised app-to-app message delivery alongside App launch/bind and private JSON/asset storage. For durable cross-App state sharing or user-facing notifications, prefer `client.integration` (explicit user-permitted tool/operation contracts) and `client.activity` (structured feed items with open handoffs).
+
+## Related documentation
+
+- [Storage & App Access](/build/storage-and-access)
+- [App Access Reference](/reference/app-access)
+- [Account Sessions, JWT Validation & Remote Access](/runtime/account-and-session)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/integration.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/integration.authority.yaml)
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
+- [`.nimi/spec/runtime/delegation.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/delegation.authority.yaml)
+- [`.nimi/spec/runtime/app-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/app-surface.authority.yaml)
+- [`proto/runtime/v1/integration.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/integration.proto)
+- [`proto/runtime/v1/app_activity.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/app_activity.proto)
+- [`proto/runtime/v1/app.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/app.proto)
 - [`sdks/typescript/core/app/local-app-runtime-platform-integration.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-integration.ts)
+- [`sdks/typescript/core/app/portable-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/portable-client.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-activity.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-activity.ts)
+- [`runtime/internal/grpcserver/remote_transport.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/grpcserver/remote_transport.go)
+- [`runtime/internal/services/integration/provider.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/integration/provider.go)
+- [`runtime/internal/services/integration/store.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/integration/store.go)
+- [`runtime/internal/services/integration/service.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/integration/service.go)
+- [`apps/harness/src-electron/integration-tools.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts)
+- [`apps/harness/src-electron/session-provider.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts)

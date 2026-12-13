@@ -1,78 +1,92 @@
 # Release Architecture & Process
 
-This document outlines the release process, versioning policies, and CI publishing pipelines across the Nimi ecosystem.
+Looking for an installer? Check the [download page](https://nimi.ai/download) and the matching [GitHub Release](https://github.com/nimiplatform/nimi/releases).
 
-User-facing download and release status is canonically maintained at <https://nimi.ai/download>.
+| What you are shipping | Use this path |
+| --- | --- |
+| An independent app in its own repository | [App publishing guide](https://docs.nimi.ai/ship/) and [Registry submissions](https://github.com/nimiplatform/nimi-app-registry) |
+| The desktop product, including the bundled apps | [Product release handoff](scripts/release/PRODUCT-RELEASE.md) |
+| A shared npm package or Rust crate | Check the release matrix and [publish dependencies in order](#3-publication-dependency-order) |
+| The website or a delivery service | [Web and edge workflows](#product-web--edge-deployment-workflows) |
 
----
+## 1. Release Tracks & Tag Namespaces
 
-## 1. Three Distinct Release Identities
+Use the tag or workflow for the artifact you intend to publish. A bare `v<SemVer>` does not release this monorepo.
 
-The Nimi repository manages three independent publication tracks:
-
-1. **Nimi Installable Product (Desktop & Runtime)**: Coordinated release of Desktop installers and local Runtime daemons across supported platforms (macOS arm64, Windows x86_64).
-2. **First-party libraries and tooling** include the public SDK, Kit, App Tools and Vercel AI adapter npm packages, plus the `nimi-shell-protected-local` crate.
-3. **Ecosystem Applications**: Distributed as `.nimiapp` packages via the public [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry).
+1. **Installable Product (`nimi/v<version>`)**: Coordinated macOS (`arm64`) and Windows (`x86_64`) installers packaging Desktop Home, Runtime, Avatar, Zhiyu, and required system helpers. Standalone component tags (`desktop/v*`, `runtime/v*`) remain separate from full-product releases.
+2. **First-Party Public Packages & Tooling**: Independent npm packages and Rust crates triggered from protected component tags.
+3. **Web & Edge Services**: Controlled Cloudflare Pages and Worker deployments (`apps/web`, `apps/install-gateway`, `apps/hosted-web`) plus first-party storefront releases (`storefront-*-v<rev>`).
+4. **Third-Party Ecosystem Apps**: Open-source App repositories publishing immutable GitHub Releases (`.nimiapp` bundles, Hosted Web bundles, and Storefront v2 assets) admitted through the public [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry).
 
 ---
 
 ## 2. Public Component Release Matrix
 
-First-party component publication starts exclusively from protected Git tags. Manual CI dispatches perform dry-run verification only.
+First-party package publication starts exclusively from protected Git tags on commits in `origin/main`. Manual `workflow_dispatch` runs perform dry-run validation only.
 
-| Package | Tag Format | Workflow | Registry |
+| Component | Tag Format | Workflow | Destination |
 | :--- | :--- | :--- | :--- |
-| `@nimiplatform/sdk` | `sdk/v<version>` | `release.yml` | npm |
-| `@nimiplatform/kit` and matching `kit-protected-local-*` npm packages | `kit/v<version>` | `release-kit.yml` | npm |
-| `@nimiplatform/sdk-adapter-vercel-ai` | `sdk-adapter-vercel-ai/v<version>` | `release-sdk-adapter-vercel-ai.yml` | npm |
-| `@nimiplatform/app-tools` | `app-tools/v<version>` | `release-app-tools.yml` | npm |
-| `nimi-shell-protected-local` | `nimi-shell-protected-local/v<version>` | `release-nimi-shell-protected-local.yml` | crates.io |
+| `@nimiplatform/sdk` | `sdk/v<version>` | `.github/workflows/release.yml` | npm |
+| `@nimiplatform/app-shell` | `app-shell/v<version>` | `.github/workflows/release-app-shell.yml` | npm |
+| `@nimiplatform/kit` and `kit-protected-local-*` native packages | `kit/v<version>` | `.github/workflows/release-kit.yml` | npm |
+| `@nimiplatform/sdk-adapter-vercel-ai` | `sdk-adapter-vercel-ai/v<version>` | `.github/workflows/release-sdk-adapter-vercel-ai.yml` | npm |
+| `@nimiplatform/app-tools` | `app-tools/v<version>` | `.github/workflows/release-app-tools.yml` | npm |
+| `nimi-shell-protected-local` | `nimi-shell-protected-local/v<version>` | `.github/workflows/release-nimi-shell-protected-local.yml` | crates.io |
+| `@nimiplatform/nimi` and 6 platform binary packages (`npm-packages/nimi*`) | `runtime/v<version>` (stamped from `0.0.0-dev` on release; GoReleaser in `.goreleaser.yml`) | Prepared for future npm release (**not yet published on public npmjs.com**; see [npm-packages/nimi/README.md](npm-packages/nimi/README.md); smoke-checked via `pnpm check:npm-binary-smoke`) | Prepared for npm / GitHub Releases |
 
-### Provenance & Security
-- All npm packages publish using GitHub Actions OIDC and npm provenance (without static `NPM_TOKEN` secrets).
-- Release jobs validate the exact tarball before publication. For an already published npm version, they compare its SHA-1 with the immutable registry package rather than overwriting it.
+> **Scripted CLI checks**: When smoke-testing a source-built Runtime binary in scripts, use `nimi version` (or `pnpm runtime:cmd -- version`). Do not assert exit code `0` on `nimi --help` (it prints usage text and exits with status `2`; `pnpm runtime:cmd -- --help` exits `1`).
+
+### Product, Web & Edge Deployment Workflows
+
+| Surface | Trigger / Tag | Workflow | Target |
+| :--- | :--- | :--- | :--- |
+| **Complete Nimi Product** (`nimi/v<version>`) | `workflow_dispatch` with admission JSON | `.github/workflows/release-product.yml` | GitHub Releases (`macos-arm64` `.pkg`, `windows-amd64` `.exe`, signed manifests) |
+| **Official Web & Nimi Home Web** (`apps/web`) | `workflow_call` / `workflow_dispatch` | `.github/workflows/deploy-web.yml` | Cloudflare Pages (`nimi.ai`) |
+| **Install Gateway** (`apps/install-gateway`) | `workflow_dispatch` (exact `main` SHA) | `.github/workflows/deploy-install-gateway.yml` | Cloudflare Worker (`install.nimi.ai`) |
+| **Hosted Web Delivery** (`apps/hosted-web`) | Scheduled / `workflow_dispatch` | `.github/workflows/publish-hosted-web.yml` | Cloudflare Worker / R2 / D1 (`*.nimi.xyz`, `media.nimi.ai`) |
+| **First-Party Storefront** (e.g. Zhiyu) | `storefront-zhiyu-v<rev>` | `.github/workflows/nimi-storefront-release.yml` | Immutable GitHub Release storefront bundle |
+
+### Provenance & Immutability
+
+- All npm packages publish through GitHub Actions OIDC with npm provenance (no static `NPM_TOKEN` secrets).
+- Release workflows validate the packed tarball before publishing. If a version already exists on npm, the job compares its SHA-1 digest with the immutable registry package rather than attempting an overwrite.
+- Complete product signing, notarization, update manifest verification, and rollback procedures live in [scripts/release/PRODUCT-RELEASE.md](scripts/release/PRODUCT-RELEASE.md).
 
 ---
 
 ## 3. Publication Dependency Order
 
-First-party components must be published in dependency order so downstream packages can resolve their declared versions from the public registry:
+Publish first-party components strictly in dependency order so downstream packages resolve live versions from the public registry:
 
-1. **Independent Release Roots**: `@nimiplatform/sdk` and `nimi-shell-protected-local` have no internal release dependencies and can be published first.
-2. **First-Level Dependents**:
-   - `@nimiplatform/kit` and `@nimiplatform/sdk-adapter-vercel-ai` wait for their declared `@nimiplatform/sdk` version. (Under a `kit/v<version>` tag, Kit publishes its platform-native `kit-protected-local-*` npm packages before the main `@nimiplatform/kit` package.)
-3. **Scaffolding tooling** waits for the SDK and Kit versions declared in the packed App Tools manifest.
+1. **Independent Release Roots**:
+   - `@nimiplatform/sdk` (`sdk/v<version>`)
+   - `nimi-shell-protected-local` (`nimi-shell-protected-local/v<version>`)
+2. **First-Level Dependents** (wait for their declared `@nimiplatform/sdk` version on npm):
+   - `@nimiplatform/app-shell` (`app-shell/v<version>`)
+   - `@nimiplatform/kit` (`kit/v<version>`, which publishes its platform-native `kit-protected-local-*` packages before `@nimiplatform/kit`)
+   - `@nimiplatform/sdk-adapter-vercel-ai` (`sdk-adapter-vercel-ai/v<version>`)
+3. **Authoring & Scaffolding Tooling** (wait for all versions declared in `app-tools/package.json` `nimiScaffoldVersions` — `@nimiplatform/sdk`, `@nimiplatform/app-shell`, and `@nimiplatform/kit` — to be live on npm):
+   - `@nimiplatform/app-tools` (`app-tools/v<version>`)
 
-### Tagging & Versioning Rules
-- Use each component's own manifest version and confirm that upstream dependencies are live in the public registry before tagging.
-- Tags must point to commits already in `origin/main`.
-- **Immutable Tags**: Never move, delete, or reuse a component release tag. Retry transient failures on the unchanged tag, and bump to a new version whenever code changes are needed.
+### Tagging Rules
 
-The installable product follows a separate [release procedure](scripts/release/PRODUCT-RELEASE.md), which covers coordinated signing, update, and rollback checks.
+- Match each tag version exactly to the component's manifest version and verify upstream dependencies are live before tagging.
+- Every release tag must point to a commit already on `origin/main`.
+- **Immutable tags**: Never move, delete, or reuse a component release tag. Retry transient CI failures on the unchanged tag; bump the version whenever code changes are required.
 
-### Migration for the next component releases
-
-The Apps migration uses SDK `0.24.0-rc.14`, Kit and its native npm packages `0.24.0-rc.23`, App Tools `0.16.0-rc.21`, and the Vercel AI adapter `0.8.0-rc.3`. New scaffolds select SDK rc.14 and Kit rc.23. Existing Apps on SDK rc.13 and Kit rc.21 or rc.22 can sync and upgrade on their own schedule. The cancelled App Tools rc.17 tag stays reserved. Publish version-bound information readers before writing new packages. Verify the dependency combination through a real App task on each supported carrier, then release software and storefront artwork on their own tag channels.
-
-Projects upgrading from the Tauri-era SDK (`0.24.0-rc.11`), Kit (`0.24.0-rc.18`) or App Tools (`0.16.0-rc.15`) should migrate before adopting these candidates. The last tagged Tauri shell crate is `nimi-shell-tauri/v0.11.1`. The workspace retirement in these candidates removed the Tauri shell, the legacy source SDKs and adapters, and Nimi2D together.
-
-- **Native App developers** should move to the Electron shell. Replace the SDK's `tauri-ipc` transport and Kit's `./shell/renderer/tauri` imports with the Electron integration generated by the current scaffold. A Tauri-dependent App needs a rebuilt host to use this path.
-- **Existing scaffold projects** should preserve the App ID and the exact OS bundle ID. In `.nimi/app-scaffold/intent.json` and `lock.json`, use `nativeBundleIdentifier` for the same value and remove `tauriIdentifier`, including in nested `appIdentity` records. In `.nimi/config/app-identity.yaml` and `.nimi/admission/submission.yaml`, rename `tauri_identifier` to `native_bundle_identifier` with its value intact. Update build scripts that read the retired field to use the retained identifier for Electron's `appBundleId`. Run `nimi-app sync --dry-run`, review the changes, then run `nimi-app sync`, `nimi-app check`, and the target's `build` and `pack`. These steps preserve project-owned data and the existing identity.
-- **Source SDK and adapter consumers** can use the TypeScript SDK, the maintained Vercel AI adapter, or generate clients from the published wire contracts. The retirement covers the Python, Go and Rust source SDKs, the LangGraph, LlamaIndex, Next, OpenAI-compatible and React adapters, and the Mastra integration. See the [SDK language guidance](sdks/README.md).
-- **Nimi2D tool users** who need to edit or export existing layered packages can keep a separate checkout at the [public pre-retirement source snapshot `ef17dfc502`](https://github.com/nimiplatform/nimi/tree/ef17dfc502b4b3acb0ef2226e13086c991c21e26/nimi2d). Existing files remain on disk. See the [Avatar backend guide](docs/avatar/backend-branches.md).
-- **Realm consumers** should update the matching Realm service, Runtime, native carriers, SDK, and Kit together. These candidates remove WalletAuth/SIWE, the Realm transit client, retired Economy operations, and legacy realtime chat payloads. See the [SDK migration notes](sdks/typescript/CHANGELOG.md) and [Kit changelog](kit/CHANGELOG.md) for the affected interfaces.
-
-These source and tooling migrations require no reset of Desktop user data or credentials. For a direct upgrade from Desktop Beta `nimi/v0.2.4`, consult the installable candidate's upgrade results and recovery instructions before relying on data continuity.
-
-If a pre-release Runtime database fails to open with `no such column: is_default` while creating `runtime_ai_config_default`, use the [offline App AIConfig migration](LOCAL_DEVELOPMENT.md#旧版-app-aiconfig-离线迁移) before restarting that Runtime.
+For version-specific migration notes, consult [CHANGELOG.md](CHANGELOG.md), [sdks/typescript/CHANGELOG.md](sdks/typescript/CHANGELOG.md), [kit/CHANGELOG.md](kit/CHANGELOG.md), and the corresponding GitHub Release notes. For pre-release local database repairs, see [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#11-troubleshooting).
 
 ---
 
 ## 4. Third-Party App Release Flow
 
-Ecosystem apps developed with `@nimiplatform/app-tools` follow an immutable release chain:
+Ecosystem Apps built with `@nimiplatform/app-tools` (`nimi.app.yaml` `schema_version: 2`) follow an immutable GitHub release chain:
 
-1. **Local Pre-flight**: App authors run `pnpm exec nimi-app check --production` locally.
-2. **Automated Packaging**: After configuring protected tags, Release immutability, and the read-only repository-settings credential described in [App Tools](app-tools/README.md#publishing-on-github), pushing an annotated `v<version>` tag triggers the app's GitHub Actions workflow to build and package `.nimiapp` along with its metadata sidecars.
-3. **Registry Submission**: The author opens an admission PR in the Nimi App Registry referencing the immutable GitHub Release.
-4. **Admission & Lifecycle Verification**: Human Registry admission makes the approved target available to Catalog consumers. Installation, launch, and Nimi Access remain separate checks; current package lifecycle targets are macOS arm64 and Windows x86_64.
+1. **Local Pre-flight**: Verify dependencies resolve from the public registry (no local `.tgz` overrides) and run `pnpm exec nimi-app check --production`.
+2. **GitHub Repository Setup**: Enable **Release immutability**, configure protected tag rulesets (`v*`, and `web-v*` / `storefront-*-v*` as applicable), and provision the read-only `NIMI_REPOSITORY_ADMIN_TOKEN` secret as documented in [app-tools/README.md](app-tools/README.md#publishing-on-github).
+3. **Automated Packaging (Three Independent Trigger Tags)**: Push an annotated tag on the default branch for the delivery track you are releasing—each track triggers its own GitHub Actions workflow independently:
+   - **Desktop `.nimiapp` (`v<version>`, e.g. `v0.1.0`)**: Matches `package.json` `version` and produces immutable `.nimiapp` bundles (`desktop-universal` for `managed-web`, or `macos-aarch64` / `windows-x86_64` for `native`).
+   - **Hosted Web (`web-v<version>`, e.g. `web-v0.1.0`)**: Matches `package.json` `version` and produces the Hosted Web bundle (`nimi-web-bundle.json` and immutable ZIP32 archive).
+   - **Storefront v2 (`storefront-<slug>-v<rev>`, e.g. `storefront-example-editor-v1`)**: Advances independently of code releases and packages Storefront v2 metadata and media assets (`nimi-app pack --storefront --rev <int> --production`).
+4. **Registry Admission**: Open an admission PR in [nimiplatform/nimi-app-registry](https://github.com/nimiplatform/nimi-app-registry) referencing the immutable GitHub Release.
+5. **Verification**: Human Registry review admits the release to catalog consumers. Desktop package installation, launch, and Runtime App Access remain independent runtime checks on supported targets (currently macOS `arm64` and Windows `x86_64`).

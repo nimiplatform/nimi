@@ -1,19 +1,26 @@
-# Kit Agent Center
+# Agent Center
 
-`@nimiplatform/kit/features/agent-center` is the reusable Runtime Local Agent Center surface.
+Use `AppAgentCenterEntry` from `@nimiplatform/kit/features/agent-center` to let someone choose a companion, review memories, change appearance or manage background activity. For ordinary account and model controls in an App, use the [Nimi Center in App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md).
 
-## Ownership Boundary
+## Choose the change
 
-- **Owns:** Generic Agent Center layout, sections, state assembly, typed Runtime adapter contracts, failure states, disabled states, and narrow layout behavior.
-- **Does not own:** Runtime lifecycle, Runtime Agent model-settings persistence, memory truth, SDK transport, app shell chrome, provider secrets, or app-specific developer tools.
+| Task | What the user can expect |
+| --- | --- |
+| Change appearance | A confirmed selection saves immediately. The previous profile is available for one-step restore. |
+| Try a conversation resource pack | Preview it first, then choose whether to apply it. The host opts in with `showResourcePack`. |
+| Inspect context or memory | The manager shows the data available for the selected companion and distinguishes missing information from a failed read. |
+| Change the text model | Shared LocalAgent settings can affect other partners. Voice binding and appearance have their own revisions. |
+| Limit background use | Set the output limit per generation separately from the daily usage window. Zero has a different meaning for each setting. |
 
-Runtime truth enters through a nominal `AgentCenterSession` created by the canonical covered-App factory. The React component accepts no state seed, carrier adapter, access posture, or raw Agent identity. Apps must not pass arbitrary feature panels or reconstruct Runtime execution truth inside Agent Center.
+## Connect one manager session
+
+Kit assembles the views and displays loading, partial availability and errors. Use the factory below to create an `AgentCenterSession` from the protected App client. Runtime controls model settings, memory and lifecycle. Keep App-specific tools, credentials and navigation in the host. Do not pass raw Agent identity or supply your own initial state to the React view.
 
 ## Entry and Appearance Flows
 
 ### Bootstrap Entry (`AppAgentCenterEntry`)
 
-`AppAgentCenterEntry` is the canonical formal-App bootstrap composition:
+When mounting `AppAgentCenterEntry`, choose how the user will select a companion.
 
 - A Host may supply the current non-authorizing Manager handle directly; otherwise, the entry lists minimal current-session Agent references and requires an exact handle choice.
 - Each `LocalAgent` has a single persistent Conversation whose anchor (`conversationAnchorId`) provides continuity across Apps. `AppAgentCenterEntry` creates and disposes exactly one canonical Manager Session, pairs an optional `conversationAnchorId` only with the matching supplied handle, and never associates by display name, ordering, raw identity, or App-owned state.
@@ -47,9 +54,9 @@ Hosts may implement `AgentCenterHostMechanics.resolveCommittedPreview` by relayi
 
 Hosts can import the mechanics evidence types and `isAvatarControlledPreviewSurfaceRef` from `@nimiplatform/kit/features/agent-center/headless`. The controlled-surface predicate is owned by Avatar headless and shared by both features.
 
-### 0.x hard cut (2026-08-30)
+### Check a committed preview
 
-Committed-preview evidence no longer carries `visiblePixels`, `nonPlaceholder`, or `renderVisiblePixels`. There is no compatibility layer. Consumers must use the controlled `previewImageRef`, typed preview state, and the exact `backendKind`, `avatarAssetRef`, and `previewMaterialRef` binding.
+Use the controlled `previewImageRef`, the typed preview state and the exact `backendKind`, `avatarAssetRef` and `previewMaterialRef`. Pixel-count or placeholder flags cannot validate a preview.
 
 ## Bounded Source, Context, and Behavior
 
@@ -65,7 +72,7 @@ These read-only Manager source/context summaries do not expose raw Agent/account
 
 ### Conversation Context Selection (State & Memory)
 
-These context controls and the updated life/contact contract below require matching Runtime, SDK, Kit/native, and Home source builds for the next 0.x minor release.
+These context controls and the life/contact contract below require matching Runtime, SDK, Kit/native, and Home builds.
 
 In **State & memory**, user-confirmed Conversation context selection adjusts where future history references begin and can optionally omit supplemental Memory and retrieval for that Conversation:
 
@@ -122,7 +129,7 @@ Each mounted `AgentCenter` consumes exactly one `AgentCenterSession`. The sessio
 
 Call `session.invalidate()` (or `session.dispose()`) before replacing the account, protected session, or Agent handle. Invalidation permanently fences mutations and ignores late async results from the retired session.
 
-Agent Center ships its typed `en` and `zh` catalogs through the headless surface. Hosts may mount `agentCenterLocaleResources` in an existing locale runtime or use `createAgentCenterI18n`. Resolution order is host `t()` override, active Kit catalog, then the Kit English base. The removed copy-object props have no compatibility path; app-specific wording belongs only in the injected i18n seam.
+Agent Center ships its typed `en` and `zh` catalogs through the headless surface. Hosts may mount `agentCenterLocaleResources` in an existing locale runtime or use `createAgentCenterI18n`. Resolution order is host `t()` override, active Kit catalog, then the Kit English base. Supply App-specific wording through the injected i18n adapter.
 
 ## Before Building Locally
 

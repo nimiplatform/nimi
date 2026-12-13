@@ -1,22 +1,12 @@
-# Shell Capabilities
+# Connect window controls to a host
 
-`kit/shell/capabilities` is the standard contract surface for Nimi shell hosts.
-It owns capability ids, operation ids, standard command names, and the standard
-error envelope consumed by Electron and renderer bridge code.
+Use `@nimiplatform/kit/shell/capabilities` for shared operation IDs, command names and error types. The [renderer bridge](../renderer/README.md) sends requests to the host. [Electron main](../electron/README.md) handles native operations. The command catalog comes from [platform-standard-shell-capabilities.yaml](https://github.com/nimiplatform/nimi/blob/main/config/platform-standard-shell-capabilities.yaml).
 
-The machine authority for this module is
-`config/platform-standard-shell-capabilities.yaml`.
-Human guides, acceptance matrices, and gate descriptions may reference that
-table, but they do not create a parallel source of truth.
+## Bind a window
 
-## Chrome Contract
+1. Bind through the standard bridge with `NimiChromeBindRequest`. If the host cannot bind, report the typed unavailable state.
+2. Read `NimiChromeState`. Check menu placement, window dragging, caption geometry, native commands and shortcut handling independently. These values describe behaviors and cannot identify the OS.
+3. Update through `NimiChromeStateSetRequest` and send commands with `NimiChromeCommandRequest`. Every operation after bind, including command and state events, uses the generation issued by the host. State updates carry only registered command IDs and booleans. Locale selects an English or Chinese command catalog.
+4. Release the binding with `NimiChromeUnbindRequest` when the view closes.
 
-This entry exports the chrome contract: `NimiChromeBindRequest`, `NimiChromeState`,
-`NimiChromeStateSetRequest`, `NimiChromeCommandRequest`, and `NimiChromeUnbindRequest`.
-Its four operations use the existing standard bridge.
-
-- **Generation fencing**: Every non-bind operation and command/state event carries the current Host-issued generation.
-- **Catalogs and commands**: Locale selects a registered `en`/`zh` catalog; state updates carry only registered command IDs and booleans.
-- **Security and isolation**: Renderer code cannot select a window, inject a role, label, URL, or script, or receive native handles or clipboard text. Native platform selection remains in Electron main.
-- **State projection**: Chrome state projects independent UI behavior (menu placement, drag availability, geometry, supported native commands, and shortcut execution ownership). Consumers use each fact directly; the facade exposes no OS identifier or combined Host presentation mode.
-- **Availability posture**: Declaring this contract does not establish a working Host implementation; unsupported or unbound Hosts return typed unavailable.
+Electron main selects the native platform and window. Renderer code cannot inject a role, label, URL or script, select a different window, or receive native handles or clipboard text.

@@ -1,9 +1,8 @@
 # Complete Nimi Product Release Handoff
 
-This is the concrete execution guide for `nimi/v<Desktop package version>`,
-separate from SDK, Runtime-only, and third-party App releases. Source preparation,
-actual artifacts, and real product acceptance represent distinct stages: a successful
-build or publication does not establish installed-product acceptance.
+Follow this handoff for a complete `nimi/v<Desktop package version>` installer. For SDK, Runtime-only or independent app releases, choose the appropriate [release track](../../RELEASE.md).
+
+Record the source commit, the exact signed update metadata and the result of an installation on each target separately. A build can finish before anyone has used the installed product.
 
 ## Inputs and custody
 

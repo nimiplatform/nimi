@@ -1,83 +1,125 @@
 <!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.operation-carrier","rule.nimi.runtime.remote-access.asset-write-stream","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["runtime/internal/grpcserver/remote_transport.go","sdks/typescript/runtime/remote-data-channel.ts","examples/sdk/09-media-jobs.ts","sdks/typescript/core/app/local-app-runtime-platform-ai.ts","apps/lab/src/lab/lab-only/upscale.ts"]} -->
 
-# 多模态能力与资产托管架构
+# 提交媒体任务并保留结果
 
-Nimi 为图像与视频生成、超分辨率、语音、音乐及视觉推理提供类型化 API。例如，App 可以上传一张小图，提交 `image.upscale` 任务，再把放大后的 PNG 保存到项目中。可用的输入方式由所选模型和执行路由决定。
+以图像编辑器为例。先把参考图交给模型，生成期间可能断线，最后还要将用户选中的版本保存到项目里。
 
-## 请求与资源输入规范
+1. 用 `client.ai.artifacts.uploadStream` 上传输入文件的字节，在 `inputs` 中引用返回的 `artifactId`。不能使用本机 `file://` 路径。
+2. 调用 `client.ai.scenarioJobs.submit` 前，先保存唯一的 `clientSubmissionId`。收到 `jobId` 后一并保存，用来[跟踪或找回任务](/zh/runtime/streaming)。
+3. 任务完成后，使用 `client.storage.assets.adoptArtifact` 将用户想保留的结果存入[应用私有存储](/zh/build/storage-and-access)。
 
-分发多模态请求时，请使用标准 SDK 客户端接口：
+## 统一 `inputs[]` 媒体输入契约
 
-- **结构化输入**：直接传入结构化提示词文本、媒体字节流或安全的资产引用，无需在应用逻辑中注入供应商私有请求头。
-- **媒体适配器**：不同任务接受符合具体操作契约的专门多媒体载荷。例如，在允许 URL 输入的载体上，文本与视觉对话接受 HTTP/HTTPS 图片 URL 或已上传的产物引用（通过 SDK 产物上传 API 获取的 `artifact-ref`）；而视觉定位（vision-locate）等操作要求传入 `imageArtifactId`；语音克隆任务则接受满足时长与格式约束的参考音频 Buffer。系统不接收本地 `file://` URI 作为图片输入。
+多模态 Scenario Job 统一采用 `NimiMediaInputItem` 有序数组（定义见 `sdks/typescript/core/ai/capability-profile.ts`）：
 
-## 图像与视频超分辨率
+```ts
+type NimiMediaInputItem = {
+  readonly role:
+    | 'source'
+    | 'reference'
+    | 'mask'
+    | 'markup'
+    | 'control'
+    | 'identity'
+    | 'performance'
+    | 'first_frame'
+    | 'last_frame'
+    | 'score';
+  readonly mediaKind?: 'image' | 'video' | 'audio' | 'document' | 'score';
+  readonly ref:
+    | { readonly artifactId: string; readonly displayName?: string }
+    | { readonly httpsUrl: string; readonly displayName?: string };
+  readonly attributes?: {
+    readonly controlType?: 'openpose' | 'depth' | 'scribble' | 'canny' | 'normal' | 'segment' | 'tile' | 'repaint';
+    readonly strength?: number;
+    readonly audioRange?: { readonly startFrame: string; readonly endFrame: string };
+    readonly transcriptText?: string;
+    readonly worldProjection?: 'ordinary' | 'equirectangular-360';
+    readonly azimuthDegrees?: number;
+    readonly scoreFormat?: 'abc' | 'midi';
+  };
+};
+```
 
-`image.upscale` 和 `video.upscale` 是两项独立的能力意图，在原生 App 中对应 `image-upscale` 和 `video-upscale` Job 类型，均不需要提示词。先在 Home 准备匹配的模型，再保存 App 的 Local 意图。请求包含一项 `inputs`，包含 `role: 'source'`、对应的 `mediaKind` 和上传后返回的 `ref.artifactId`、`scale: 2 | 4`，以及可选的整数 `seed`（0～2147483647）。省略种子时使用 42，显式传入 0 也有效。
+具体支持哪些 `role`、`mediaKind` 与 `attributes` 组合，由当前选定的模型、Loadout 或云端协议方言决定；不被目标支持的组合会在派发前直接报错拦截。
 
-| 能力 | 输入要求 | 输出与限制 |
-| --- | --- | --- |
-| `image.upscale` | 一张 PNG 或 JPEG，最大 32 MiB | 一张 PNG，宽高分别为原图的 2 倍或 4 倍，输出每边不超过 4096 像素 |
-| `video.upscale` | 一个完整 MP4，最大 32 MiB；包含一路 H264 视频，标称帧率为 24、25 或 30 FPS；不超过 10 秒和 300 帧；可包含一路 AAC 音轨 | 一个 MP4，保留源帧数、顺序、时间戳和音轨；输出每边不超过 4096 像素，全部输出帧解码为 RGB 后合计不超过 512 MiB |
+## 文生图（`image-generate`）
 
-视频时间戳须从零开始递增。Runtime 会检查实际媒体、时间信息和解码后的输出大小；修改扩展名或 MIME 类型不能让不合规文件变得可用。超分模型会重建细节，不是逐像素保真的普通缩放。
+常规文生图只需提交 `type: 'image-generate'` 且不附带 `inputs`。未启用的标准字符串字段（`negativePrompt`、`aspectRatio`、`quality`、`style`）保持空字符串 `''` 即可。
 
-已通过的 Windows 组合使用 amd64 和 NVIDIA 加速。RelayVSR 2x、4x 分别需要对应倍率的主模型与 VAE；SeedVR2 3B、7B Sharp 可选 2× 或 4×，仍属实验性支持。这两项能力目前没有 Cloud 实现。Apple Silicon 的实测结果、INT8 ConvRot 限制，以及完整组件和平台要求见[本地模型指南](/zh/runtime/local-models#本地图像与视频模型)。
+<<< ../../../examples/sdk/09-media-jobs.ts#image-generate
 
-请按[开发环境安装](/zh/start/install)使用配套的源码构建 SDK、Kit 和 Runtime；包版本号相同不代表一定包含这些新增实现。下面的函数使用 App 已有的宿主客户端。提交前，将唯一的 `clientSubmissionId` 写入 App 存储，收到结果后保存 Job ID。若提交过程中无法获知结果，调用 `client.ai.scenarioJobs.lookupSubmission(clientSubmissionId)` 查询原请求，不要自动再提交一个任务。
+## 控制图引导（`role: 'control'`）与参考图编辑（`role: 'reference'`）
 
-<<< ../../../examples/sdk/09-media-jobs.ts#upscale
+ControlNet 引导与单参考图编辑都复用了 `image-generate` 与统一 `inputs[]` 结构，无需引入额外的能力契约。
 
-## 控制图与普通参考图
+### 预处理控制图（SDXL ControlNet Union ProMax）
 
-SDXL ControlNet Union ProMax 扩展的是 `image.generate`，没有新增能力 ID。它的 `controlImage` 包含本应用可读取的 `imageArtifactId`、明确的 `ImageControlType`，以及可选的 `strength`（0～2，默认 1）。预处理后的控制图必须与输出画布同尺寸。枚举从公开入口 `@nimiplatform/sdk/runtime/wire-types` 导出。
+在 `inputs` 中传入一项 `role: 'control'`、`mediaKind: 'image'`、`ref: { artifactId }` 以及 `attributes: { controlType, strength? }`：
 
-可用类型为 `OPENPOSE`、`DEPTH`、`SCRIBBLE`、`CANNY`、`NORMAL`、`SEGMENT`、`TILE` 和 `REPAINT`。上传前应准备好对应控制图；Runtime 不会自动进行姿态、深度或边缘检测。重绘输入须遵循模型的控制图约定，不保证蒙版外像素不变。目前 Canny 和 Tile 已在原生 Lab 实测，其余六种类型的真实模型执行仍为 **NOT-VERIFIED**。
-
-使用下面的示例前，先在 Home 选用 SDXL ControlNet Union 配置，再提供一张 1024×1024 的 Canny PNG 和场景提示词。原生图像 Job 类型要求未使用的标准字段填空字符串或空数组，表示不启用相应控制选项：
+- **支持的 `controlType` 取值：** `'openpose'`、`'depth'`、`'scribble'`、`'canny'`、`'normal'`、`'segment'`、`'tile'`、`'repaint'`。
+- **`strength`：** 可选数值，范围 `0..2`（默认为 `1`）。
+- **需提前生成控制图：** Runtime 不会自动对原始照片做边缘检测、姿态估计或深度提取。请先准备与目标输出画布尺寸一致的控制图再上传。
 
 <<< ../../../examples/sdk/09-media-jobs.ts#control
 
-MiniMax-H3-Image 的普通编辑使用 `referenceImageArtifactId`，只传入一张已上传的参考图，不接受蒙版或负向提示词。文生图则提交 `image-generate` 和提示词，省略参考图。当前配方每次生成一张图，采用六步 Euler、CFG 1；默认画布为 1024×1024，宽高须为 32 的倍数。
+### 单参考图编辑
+
+对于支持参考图编辑的模型（如 MiniMax-H3-Image 或对应云端模型），传入一项 `role: 'reference'`、`mediaKind: 'image'` 与 `ref: { artifactId }`。除非目标模型显式声明支持，否则不要把 `role: 'reference'` 或 `role: 'mask'` 与 `role: 'control'` 混用在同一请求中。
 
 <<< ../../../examples/sdk/09-media-jobs.ts#reference
 
-ControlNet 请求不能同时携带普通参考图或蒙版。其他图像实现只有明确支持后才会接受 `controlImage`。通过界面测试两种输入方式的步骤见 [Lab 指南](/zh/start/use-nimi-lab#实测本地图像与视频模型)。
+## 图像与视频超分放大（`image-upscale`、`video-upscale`）
 
-## 查询、取消和保存媒体任务
+`image.upscale` 与 `video.upscale` 是独立的能力契约，对应任务类型为 `image-upscale` 与 `video-upscale`。两者均不接受提示词，且只允许传入一项 `role: 'source'` 且 `mediaKind` 匹配的媒体输入。
 
-提交后持续查询原 Job，直到出现终态。观察失败不等于推理失败；失败、取消和超时任务都不能当成完整输出。停止轮询也不会停止推理：取消需要显式发送 Cancel，并查看后续任务状态。
+- **本地超分路径（`image.upscale` 与本地 `video.upscale`）：** 传入 `scale: 2 | 4` 以及可选整数 `seed`（范围 `0..2147483647`；省略时默认 `42`，`0` 为有效固定种子）。本地 Loadout（RelayVSR 2x/4x 或实验性 SeedVR2 3B/7B Sharp）会直接检查媒体流本身，而不轻信文件扩展名或 MIME 标签：
 
-下面的示例将完整产物保存到 App 私有存储，避免一次性将大文件全部读入渲染进程。请传入新的 App 相对路径，例如包含 Job ID 的项目路径，并保存返回的资产元数据。若保存过程中丢失响应，应先检查该路径，再决定是否保存；不要覆盖已有项目文件或自动重新生成。随后可通过 `client.storage.assets.read` 或 Kit 提供的媒体预览使用该资产。
+| 本地能力路径 | 接受的源文件 | 本地输出与校验限制 |
+| --- | --- | --- |
+| **`image.upscale`** *（仅本地）* | 单张 PNG 或 JPEG，上限 32 MiB | 输出单张精确放大 2 倍或 4 倍的 PNG，单边上限 4096 像素 |
+| **`video.upscale`** *（本地 Loadout 路径）* | 单个完整 MP4，上限 32 MiB；单路 H.264 视频流，标称帧率 24、25 或 30 FPS；最长 10 秒且不超过 300 帧；0 或 1 路 AAC 音轨；时间戳自 0 起严格递增 | 输出单个 MP4，完整保留帧数、顺序、时间戳与原始音轨；单边上限 4096 像素，解码后全部输出 RGB 帧总计不超过 512 MiB |
+
+- **云端视频超分路径（`video.upscale` 独立云端路径）：** `image.upscale` 目前仅通过本地 Loadout 执行，而 `video.upscale` 另有一条独立的云端协议路径（例如 Vidu 视觉任务方言），使用 **`targetResolution`** 替代 `scale` / `seed`，并要求单路 `source` 视频以可访问的 HTTPS URL 传入。请勿将本地路径的 `scale` 参数、本地 MP4 体积/帧数限制或本地驱动选择规则套用到云端 `video.upscale` 上。
+
+<<< ../../../examples/sdk/09-media-jobs.ts#upscale
+
+## 语音合成与转写（`speech-synthesize`、`speech-transcribe`）
+
+语音合成接收预置音色或自定义音色引用（`voiceRef`），返回音频产物以及可选的词级/字级时间对齐信息；语音转写通过 `uploadStream` 上传音频并以 `inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId } }]` 提交，返回结构化文本及时间戳。
+
+<<< ../../../examples/sdk/09-media-jobs.ts#speech
+
+如需通过文本描述或参考音频创建自定义音色，请参阅[音色资产全生命周期](/zh/runtime/voice-asset-lifecycle)。
+
+## 观测任务与保存媒体产物
+
+生成产物最初保存在 Runtime 托管的临时产物区中，带有经校验的 MIME 类型、SHA-256 摘要以及严格的 App 隔离。若要把最终图片、视频或音频长期保存到 App 项目存储中，建议在任务进入 `completed` 后调用 `client.storage.assets.adoptArtifact` 直接保存，避免把大体积二进制完整读入渲染进程内存：
 
 <<< ../../../examples/sdk/09-media-jobs.ts#result
 
-这些示例会使用工作区 SDK 进行类型检查，不是可独立运行的命令行程序。Windows RTX 5090 模型实测来自 2026-11-11 的开发环境，通过 Desktop 监管的原生 Lab 使用 sd.cpp `master-1088-32d516c` 执行。Apple Silicon 开发环境与 macOS 安装候选包的实测（含 2026-11-29 基于 `master-1147-3b0426f` 的 HyperFlow Ref2VA 通过，以及官方 CPU INT8 ConvRot 路径上 H3 单参考图编辑超时失败）单独记录于本地模型指南。Windows 安装版、未记录的其他发行包、远程 Web/Android 和其他输入组合仍为 **NOT-VERIFIED**。
+## 远程网页端与 Android 媒体传输规则
 
-## 异步任务结果与结构化数据
+当 App 通过 WebRTC 直连（`nimi-runtime-v1`）访问主 PC Runtime 时：
 
-多模态操作通常作为异步场景作业（Scenario Jobs）运行：
+- **媒体输入引用：** 优先使用内联字节或上传得到的 `artifactId`。`MediaInputItem.ref.httpsUrl` **仅限**纯云端直通方言，且须通过严格的纯语法校验（仅允许 `https://`，拒绝 userinfo、`localhost`、单标签主机名、`.local`/`.internal` 后缀、回环、RFC1918 内网、链路本地、ULA 及元数据地址）——主 PC Runtime 绝不会代远程客户端抓取 URL 或在本地/外部路由中发起 DNS 查询。
+- **基于信用的分片上传：** 资产写入流（`CLIENT_STREAM_OPEN` / `DATA` / `END`）每次发送不超过 1 MiB 数据块并切分为 16 KiB 传输帧，同时最多持有 4 个在途消息信用。若中途取消或断连，上传会干净失败，既不会落盘半成品文件，也不会自动续传。
+- **断连后恢复任务：** 断线重连后应使用 `get(jobId)` 或 `lookupSubmission(clientSubmissionId)` 核对已提交的持久化任务，切勿重复提交（详见[流式与异步任务](/zh/runtime/streaming)）。
 
-- **托管产物（Managed Artifacts）**：生成的图像、视频片段和音频文件由 Runtime 进行托管。应用可通过返回的产物 ID 读取或接收文件；`voiceAssetId` 用于引用音色，不是通用文件下载句柄。
-- **结构化数据**：对于视觉定位（visual grounding）、语音转写（STT）等已准入操作，接口直接返回结构化 JSON 记录（如边界框、对齐时间戳、分类标签），方便程序直接解析使用。
+## 相关文档
 
-## 资产托管与保留策略
-
-- **完整性与访问控制**：由 Runtime 托管的媒体资产具备经过验证的 MIME 类型与 SHA-256 完整性哈希，并在应用之间实行严格隔离。
-- **持久化建议**：Runtime 对生成的产物采用临时缓存策略。若应用需要在项目中长期保存资源，应在作业完成后将最终资产复制到应用的本地存储中。
-
-## 远程 Web/Android 媒体
-
-当前远程载体不接受类型化媒体字段中的原始 URL/URI，请使用内联字节或 App 有权限读取的 artifact/asset 引用，不要让 PC 代取客户端任意指定的地址。此外，存在能力合同并不代表远程载体已支持该操作；原生文件定位和尚未实现的双向实时会话应在界面上明确显示不可用。
-
-App 资产写入采用有界 credit 下的增量输入，由原 owner 管理总量、配额和原子提交。取消操作或连接断开不会发布未完成的部分文件，也不会自动续传。已提交的持久 Job 应按现有标识查询状态，不要因断线而重复提交。
+- [本地模型、Loadout 与 AIProfile 执行机制](/zh/runtime/local-models)
+- [流式输出、Scenario Job 与实时会话](/zh/runtime/streaming)
+- [音色资产全生命周期](/zh/runtime/voice-asset-lifecycle)
+- [应用存储与权限访问](/zh/build/storage-and-access)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
 - [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
-- [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
 - [`examples/sdk/09-media-jobs.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/09-media-jobs.ts)
+- [`sdks/typescript/core/ai/capability-profile.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/ai/capability-profile.ts)
 - [`sdks/typescript/core/app/local-app-runtime-platform-ai.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai.ts)
+- [`runtime/internal/nimillm/dialect_vidu_visual_jobs.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/nimillm/dialect_vidu_visual_jobs.go)

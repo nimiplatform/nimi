@@ -1,11 +1,11 @@
 ## Summary
 
-- What changed?
-- Why now?
+- What can a user or developer do after this change?
+- Which previous behavior or limitation prompted it?
 
 ## Scope
 
-- Component(s): runtime / sdk / desktop / docs / proto / web
+- Affected components and any other apps or public clients that use them
 - Type: bug / feature / breaking / docs / refactor
 
 ## Verification
@@ -14,7 +14,7 @@
 - [ ] Lint/type checks pass
 - [ ] Manual verification completed (if applicable)
 
-Commands used:
+Include the entry point, commands, observed results and any untested paths. Label results that use simulated services.
 
 ```bash
 # paste commands here

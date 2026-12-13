@@ -1,20 +1,15 @@
 # nimi-cognition
 
-`nimi-cognition` is the local owner implementation for the admitted V1
-Cognition capabilities.
+A companion can use a remembered preference to help with a task while the app keeps its own business data. This Go module runs inside Runtime and stores two kinds of local information for each agent.
 
-It owns exactly two durable product families:
+- **Long-term memory** — `memoryv1.Core` records, recalls, corrects and forgets memories.
+- **Agent Source** — The typed source store ingests, inspects, searches and deletes material tied to a specific snapshot.
 
-- canonical LocalAgent long-term Memory through `memoryv1.Core`
-- snapshot-bound typed Agent Source ingest, inspect, search, and delete
-
-It does not initialize or expose Knowledge, kernel, graph, digest, skill or
-plugin registry, working state, prompt serving, a generic scheduler, or a
-generic Cognition RPC/bridge.
+If you are writing an app, start with [agent permissions and tasks](https://docs.nimi.ai/platform/agents). Runtime checks access before calling Cognition. App task scheduling, tools and working state stay with the app. Knowledge is inactive in V1.
 
 ## V1 composition
 
-Runtime constructs the bounded in-process owner:
+Runtime initializes both stores together and closes them on shutdown.
 
 ```go
 owner, err := cognition.NewV1Owner("/path/to/runtime-cognition")

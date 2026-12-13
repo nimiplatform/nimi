@@ -1,34 +1,34 @@
 import type { DefaultTheme } from 'vitepress'
 
 export const navEn: DefaultTheme.NavItem[] = [
-  { text: 'Start', link: '/start/' },
   {
-    text: 'Docs',
-    items: [
-      {
-        text: 'Core',
-        items: [
-          { text: 'Platform', link: '/platform/' },
-          { text: 'Runtime', link: '/runtime/' },
-          { text: 'SDK', link: '/sdk/' },
-          { text: 'Desktop', link: '/desktop/' },
-        ],
-      },
-      {
-        text: 'Worlds & Embodiment',
-        items: [
-          { text: 'Realm', link: '/realm/' },
-          { text: 'Avatar', link: '/avatar/' },
-          { text: 'Cognition', link: '/cognition/' },
-        ],
-      },
-      {
-        text: 'Methodology',
-        items: [
-          { text: 'Nimi Coding', link: '/nimicoding/' },
-        ],
-      },
-    ],
+    text: 'Start',
+    link: '/start/',
+    activeMatch: '^/start/(index\\.html|install|create-an-app|hello-nimi-notes|troubleshooting|$)',
   },
-  { text: 'Reference', link: '/reference/' },
+  {
+    text: 'Build Apps',
+    link: '/build/',
+    activeMatch: '^(/build/|/start/(connect-web-app|connect-android-app|use-nimi-lab))',
+  },
+  {
+    text: 'Capabilities',
+    link: '/sdk/',
+    activeMatch: '^/(sdk|runtime)/',
+  },
+  {
+    text: 'Ship',
+    link: '/ship/',
+    activeMatch: '^/ship/',
+  },
+  {
+    text: 'Reference',
+    link: '/reference/',
+    activeMatch: '^/(reference|nimicoding)/',
+  },
+  {
+    text: 'Nimi Home',
+    link: '/desktop/',
+    activeMatch: '^/(platform|desktop|avatar)/',
+  },
 ]

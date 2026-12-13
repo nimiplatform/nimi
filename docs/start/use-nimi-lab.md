@@ -1,96 +1,108 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.lab-web-carrier","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["apps/lab/README.md","apps/lab/NIMI_APP.md","apps/lab/package.json","apps/lab/src/lab/lab-only/upscale.ts","apps/lab/src/studio-modules/studio-media/parameter-panel.tsx"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.lab-web-carrier","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["apps/lab/README.md","apps/lab/NIMI_APP.md","apps/lab/package.json","apps/lab/src/lab/lab-ai-slots.ts","apps/lab/src/lab/lab-only/upscale.ts","apps/lab/src/studio-modules/studio-media/parameter-panel.tsx"]} -->
 
-# Use Nimi Lab
+# Test a capability in Nimi Lab
 
-`apps/lab/` is Nimi's local capability workbench. Built as a fully functional Nimi App, it integrates the latest SDK, Kit, Runtime, Realm, and App Tools capabilities so developers can evaluate and test new features before they are broadly exposed through project templates.
+If your editor fails to upscale an image, try the same image and model in Lab on that computer. If both fail, check the model and Runtime. If only the editor fails, inspect the app's inputs, access and result handling.
 
-Nimi Lab serves as a reference implementation for capability integration. Core responsibilities—such as permissions, session tokens, model scheduling, and data persistence—remain strictly governed by standard platform boundaries and security invariants.
+Lab (`apps/lab`) is a local workbench in the Nimi monorepo for AI calls, companion conversations, multimodal jobs and private storage. It is unavailable in installers and the Storefront. For a standalone app, you can [run the starter](/start/create-an-app) without setting up Lab. The Lab workspace does not use `nimi-app init` or `sync`.
 
-## Running and Debugging
+## 1. Run Lab locally
 
-After completing [Development Environment Setup](/start/install), start Runtime and Nimi Home and sign in. Run the following command from the repository root in a separate terminal:
+Prepare the monorepo environment following [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md), launch **Nimi Home** with a matching Runtime, sign in, and enable **Developer Mode**.
+
+### Native desktop workbench
+
+From the repository root:
 
 ```bash
 pnpm dev:lab
 ```
 
-Key development scripts provided in `apps/lab/`:
+### Browser workbench (`dev:web`)
+
+Lab also ships a browser renderer entry (`vite --mode web`) that connects to your primary PC Runtime over remote WebRTC:
 
 ```bash
-pnpm dev:shell      # Start the app in the official Electron host
-pnpm run validate   # Validate the App manifest and access declarations
-pnpm run typecheck  # Check TypeScript types
-pnpm run test       # Execute unit and integration tests
+pnpm --filter @nimiplatform/lab dev:web
 ```
 
-On Windows and macOS, Nimi Lab runs inside Desktop's supervised Electron development environment. Register local development builds through Developer Mode in Nimi Home and check their Nimi Access session status. Lab is maintained directly in the root workspace; it does not use scaffold init/sync or a public release workflow.
+For full remote sign-in against an admitted Registry source, copy `apps/lab/.env.web.example` to `apps/lab/.env.web.local`, provide a browser-trusted TLS certificate for the configured HTTPS origin (default `https://lab.localhost:4468`), enable remote access in Nimi Home, and confirm the Lab source once in Home.
 
-## Try Local Image and Video Models
+### Useful package scripts
 
-Use matching source-built Desktop/Runtime, SDK, Kit and Lab. Start native Lab through the supervised command above. The official Apple Silicon sd.cpp `master-1147-3b0426f` package uses Metal for ordinary operators and CPU for INT8 ConvRot. Check the recorded development and macOS installed-candidate scenarios in [Local Models](/runtime/local-models#local-image-and-video-models). Windows installed distributions and remote browser execution remain **NOT-VERIFIED** for these model paths.
+Run inside `apps/lab` or via `pnpm --filter @nimiplatform/lab <script>`:
 
-1. In Home, open **AI Capabilities** and select **Image generation**, **Video generation**, **Image super-resolution** or **Video super-resolution**. Choose the model, download missing components and select compatible files already on disk. Wait for preparation to finish and make that configuration current. Downloaded weights alone do not establish readiness.
-2. In Lab, open the corresponding entry and configure its AI intent to **Local**. Check the model shown for the next run. Image and video upscaling have separate capability configurations; switching one does not select the other.
-3. Open **Parameters** and prepare the input for your task:
+```bash
+pnpm typecheck       # Type-check with prepared workspace packages
+pnpm test            # Run Lab unit and contract tests
+pnpm validate        # Validate Lab manifest and canonical capability coverage
+pnpm check           # Run test + validate
+pnpm build           # Type-check and build both native and web renderers
+pnpm build:electron  # Build the supervised Electron host
+```
 
-| Task | Input and next action |
+`pnpm validate` checks that every canonical capability contract has a corresponding Lab entry.
+
+## 2. Configure AI models in Lab (`lab-ai-slots.ts` and Nimi Center)
+
+Lab does not embed a custom settings modal. Instead, [`apps/lab/src/lab/lab-ai-slots.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-slots.ts) builds runtime `NimiDeclaredAiSlot[]` descriptors via `buildLabShellAiSlots()` and registers them on `<nimi-shell>` with `shell.setDeclaredSlots(...)`:
+
+- Every capability contract gets its own UI slot entry (such as `text.generate`, `image.generate`, `image.upscale`, `video.upscale`) while mapping onto a shared Runtime AIConfig record (`recordSlotId: 'main'`).
+- Local-only capabilities mark `localOnly: true` so Nimi Center displays only compatible local candidates.
+- Calling `openLabModelSettings(capabilityContract)` delegates directly to `shell.openCenter({ section: 'models', slotId })`.
+
+## 3. Run local image, video, and multimodal experiments
+
+1. Open **Nimi Home → AI Capabilities**, select the capability (such as **Image generation**, **Video generation**, **Image super-resolution**, or **Video super-resolution**), download required components, and wait for preparation to complete. Downloading weights alone does not make a Loadout ready.
+2. In Lab, open the matching experiment entry, open **Nimi Center** to select your **Local** (or **Cloud**) model for that capability, and confirm the active model before running. Image upscaling and video upscaling have separate slot entries.
+3. Configure the experiment inputs according to the active capability limits:
+
+| Experiment | Input & Key Limits |
 | --- | --- |
-| H3 text generation | Enter a scene prompt in Image generation; leave reference, control image, mask and negative prompt empty, then generate |
-| H3 single-image edit | Upload one ordinary **Reference image file** and describe the edit; leave Control image and Mask empty |
-| RelayVSR or SeedVR2 upscaling | Upload a PNG/JPEG for Image super-resolution or a complete H264/AAC MP4 for Video super-resolution; select 2× or 4×, matching the RelayVSR recipe; the seed may be left empty |
-| SDXL ControlNet Union | Upload a prepared **Control image file**, select its type, and set a canvas matching the map dimensions; Canny and Tile are the exercised modes; strength may be left empty for 1 |
-| HyperFlow video | Use Video generation with a text prompt or its supported reference-image mode; prepare the FL2VA/Ref2VA components and select the original video VAE or Sol-H3-VAE in Home |
+| Text-to-image / Reference edit | Text-to-image takes a prompt only; single-image reference editing adds an ordinary reference image without ControlNet or mask fields. ControlNet and ordinary reference editing are mutually exclusive—reset parameters when switching modes. |
+| ControlNet | Provide a preprocessed control map matching the target canvas size and select its control type; default strength is `1`. |
+| Image & Video Upscaling (`2×` / `4×`) | PNG/JPEG images or H.264 MP4 videos at 24/25/30 FPS, up to 10 seconds (300 frames) and optional single AAC track. Inputs are capped at **32 MiB**; outputs are capped at **4096 px** per side. |
+| Video Generation | Text prompt or supported first-frame / reference-image modes with compatible local video VAE components prepared in Home. |
+| App Files Transfer Test | Exercises `storage.assets.write` / `storage.assets.read` under `lab-transfer-tests/` with byte-for-byte readback verification. |
 
-4. Run the task and inspect the completed image or play the video. A queued/running Job, a downloaded model or an existing history row is not a new successful run. Failed and canceled Jobs retain their actual status. Use the Job's Cancel action to stop inference; navigating away or stopping observation is not the same operation.
-5. Reopen the saved result from history. To try a different source, select the input file again. Before switching between ControlNet and ordinary editing, reset parameters so the next request contains only the intended input mode.
+4. Run the task and monitor live status. Use the Job's explicit **Cancel** control to stop active inference; navigating away only stops observing. Supported durable jobs persist a `clientSubmissionId` before submission so you can reopen history and recover status without auto-replaying. See [Multimodal Capabilities](/runtime/multimodal) and [Local Models](/runtime/local-models) for full parameter contracts.
 
-Start with a small image or short video. Upscale inputs are capped at 32 MiB; video inputs must also be at most 10 seconds (300 frames), nominal 24/25/30 FPS, with zero or one AAC audio stream. See [Multimodal capabilities](/runtime/multimodal) for other limits. ControlNet expects prepared maps without automatic preprocessing, and repaint does not guarantee masked pixel preservation.
+## 4. Desktop vs. browser capabilities
 
-The native Windows RTX 5090 development runs on 2026-11-11 produced real outputs for H3 generation/editing, HyperFlow FL2VA and Ref2VA with Sol, RelayVSR 2x/4x, SeedVR2 3B/7B Sharp and ControlNet Canny/Tile. SeedVR2 is experimental. On Apple M4 Max, recorded macOS installed candidates passed ControlNet Canny/Tile, H3 text-to-image (512×512), RelayVSR 2x/4x and SeedVR2 3B/7B image/video upscaling, and HyperFlow FL2VA/Ref2VA (including `master-1147-3b0426f` Ref2VA on 2026-11-29), while H3 single-reference editing timed out at the 20-minute budget on the official CPU INT8 ConvRot path. The remaining ControlNet types, HyperFlow four/eight-step presets, Windows installed distributions, general release builds outside those recorded macOS candidates, and unlisted platform combinations remain **NOT-VERIFIED**. See [model scope](/runtime/local-models#local-image-and-video-models) for full platform details.
+- **Available in both Native and Browser Lab**: AI text, embeddings, rerank, decide, scenario jobs, Nimi Center slot configuration, App-private JSON history (up to 16 MiB per record), managed binary asset read/write/adoption, Agent Center, and LocalAgent conversations.
+- **Native Desktop Lab only**: Native App Access diagnostics, Integration and Activity views, realtime duplex media sessions, the World Tour Electron viewer, and revealing files on the PC filesystem (Browser Lab exports via standard browser downloads).
 
-## Key Code and Architectural References
+## 5. Key code references
 
-| Area of Interest | Source Path |
+| Area | Source Path |
 | --- | --- |
-| Workspace scripts & local checks | `apps/lab/package.json` |
-| Protected shell host routing and communication | `apps/lab/README.md` and shell route modules |
-| AIConfig storage and application data isolation | `apps/lab/src/lab/lab-ai-config-store.ts` |
-| Capability Intent-driven Runtime AI dispatch | `apps/lab/src/lab/lab-runtime.ts` |
-| Structured error handling & state mapping | `apps/lab/src/lab/lab-non-success.ts` |
-| AI configuration UI component design | `apps/lab/src/lab/workbench/lab-ai-config-settings-panel.tsx` |
+| Workspace scripts & validation | `apps/lab/package.json` |
+| Runtime slot declaration & Nimi Center handoff | `apps/lab/src/lab/lab-ai-slots.ts` |
+| AIConfig store & App-private persistence | `apps/lab/src/lab/lab-ai-config-store.ts` |
+| Capability-driven Runtime AI dispatch | `apps/lab/src/lab/lab-runtime.ts` |
+| Structured error & non-success state mapping | `apps/lab/src/lab/lab-non-success.ts` |
 | Contract compliance test suites | `apps/lab/test/lab-contract/` |
 
-## Integration Principles
+## 6. Common Lab state codes
 
-- **Independent Application Identity**: The app ID `nimi.lab` belongs specifically to Nimi Lab; custom applications must declare their own unique App IDs.
-- **Data and Fixture Isolation**: Test fixtures, mock datasets, and diagnostics in Lab are for exploration and testing; design dedicated models for your own product logic.
-- **Progressive Adoption**: Evaluate new capabilities in Lab first, then adapt relevant patterns into your custom application based on your product needs.
-- **Actionable User Guidance**: Surface structured states to users (such as prompting service startup or checking access readiness) to provide clear next steps when an action cannot proceed.
-
-## Common State Codes
-
-| State Code | Meaning | User Feedback Strategy |
+| State Code | Cause | Recommended Action |
 | --- | --- | --- |
-| `runtime-unavailable` | Local Runtime service is not responding. | Check that local Runtime and Nimi Home are running. |
-| `principal-unauthorized` | The current session or caller is not authorized for this operation. | Check sign-in and this app’s Nimi Access status in Nimi Home, then verify the required access declarations in `nimi.app.yaml`; AI calls require `runtime.consume`. |
-| `input-invalid` | Prompt or required parameters are missing or malformed. | Prompt the user to verify required parameters and input format. |
-| `sdk-method-unavailable` | Capability is not exposed in the current build. | Prompt the user to update the SDK package. |
-| `runtime-call-failed` | An error occurred during request processing. | Display a descriptive error message and retain diagnostic logs. |
-
-## Lab in a Browser
-
-Lab also has a declared HTTPS Web entry that reuses the workbench through ordinary remote App admission to the primary PC Runtime. Follow the [Lab README](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md) and [Web guide](/start/connect-web-app), using matching source packages, official login, source confirmation and a reachable direct network.
-
-The Web entry provides the AI workbench, App AIConfig, run history, Agent Center, Conversation, and bounded file operations. Native App Access diagnostics, integrations, realtime media, World Tour, and PC file reveal still require native Lab. Closing the page ends live calls, while durable Jobs remain observable through their original identifiers.
+| `runtime-unavailable` | Local Runtime or remote peer connection is unavailable | Check Nimi Home status, Runtime logs, or remote WebRTC reachability. |
+| `principal-unauthorized` | Session lacks authorization for the requested operation | Check sign-in and Nimi Access status in Home; verify `app_access` declarations (`runtime.consume`, `agent.local`, etc.). |
+| `input-invalid` | Missing or malformed prompt or capability parameters | Check required fields, file size/format limits, and mutually exclusive parameters. |
+| `sdk-method-unavailable` | Installed workspace SDK build lacks the invoked method | Rebuild workspace packages (`pnpm dev:prepare`) and restart Lab. |
+| `runtime-call-failed` | Model execution or provider call returned an error | Inspect the structured `reasonCode`, `actionHint`, and Runtime terminal logs. |
 
 ## Source Basis
 
 - [`apps/lab/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)
-- [`apps/lab/src/lab/lab-runtime.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-runtime.ts)
-- [`apps/lab/src/lab/lab-ai-config-store.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-config-store.ts)
-- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
 - [`apps/lab/NIMI_APP.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/NIMI_APP.md)
-- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
-- [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`apps/lab/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/package.json)
+- [`apps/lab/src/lab/lab-ai-slots.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-slots.ts)
+- [`apps/lab/src/lab/lab-ai-config-store.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-config-store.ts)
+- [`apps/lab/src/lab/lab-runtime.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-runtime.ts)
+- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
 - [`apps/lab/src/lab/lab-only/upscale.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-only/upscale.ts)
 - [`apps/lab/src/studio-modules/studio-media/parameter-panel.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/studio-modules/studio-media/parameter-panel.tsx)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)

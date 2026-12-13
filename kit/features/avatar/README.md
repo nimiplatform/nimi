@@ -1,6 +1,6 @@
-# Kit Feature: Avatar
+# Avatar stages and previews
 
-Reusable agent avatar surfaces for Runtime-adjacent presentation records, voice playback cues, and surface-local interaction state.
+Use `AvatarStage` to display a companion in an App. The default stage shows a poster or placeholder. For your own viewport, supply a `renderers` map. Each callback receives an `AvatarStageRendererContext`. For an interactive floating companion, launch the [Avatar desktop App](https://github.com/nimiplatform/nimi/tree/main/apps/avatar).
 
 ## Public Surfaces
 
@@ -10,36 +10,19 @@ Reusable agent avatar surfaces for Runtime-adjacent presentation records, voice 
 | `@nimiplatform/kit/features/avatar/headless` | Normalized presentation and transient interaction contracts |
 | `@nimiplatform/kit/features/avatar/ui` | Default avatar stage shell and Agent Center preview facade |
 | `@nimiplatform/kit/features/avatar/runtime` | Avatar presentation records, playback cue envelopes, and estimator helpers (consumes typed projection data from Runtime/SDK) |
-| `realm` | None |
+| `@nimiplatform/kit/features/avatar/visual-presentation` | `joinAvatarPresentation` connects an authorized video element to a live session with an `artc` grant. Install the optional `aliyun-rtc-sdk` peer for this path. |
 
-## When To Use It
+## Connect a stage to a companion
 
-- **Shared stage shell**: Reuse a common avatar stage instead of building a chat-private or app-private agent renderer shell.
-- **Contract normalization**: Normalize runtime-owned presentation profiles and app-owned interaction cues before passing them to renderer code.
-- **Runtime-adjacent playback**: Bind first-party avatar presentation records and playback cues without pushing transient voice or session state into Runtime truth.
+1. Normalize the presentation profile and temporary interaction cues through `avatar/headless`. Keep the App's layout, placement and store bindings in the App.
+2. Use `avatar/runtime` for typed presentation records and playback cues. The SDK schedules Runtime events. Temporary playback state belongs in the renderer.
+3. For Agent Center, wait for Avatar to bind the committed asset, backend and presentation revision. Require a typed backend result and an Avatar-controlled blob or same-origin preview URL. If that output is missing, show an unavailable preview.
 
-For a host-owned viewport, pass a `renderers` map to `AvatarStage`. Each callback receives an `AvatarStageRendererContext`. The default stage displays a poster or placeholder for a model. Use the Avatar App for an interactive desktop companion.
+## Hand off to Desktop
 
-### Host Handoff Mechanics
+The host launches or focuses a window and checks presence using an opaque handle and conversation anchor. Optional references identify committed presentation, temporary custody and instance state. Never pass file paths, account identity or credentials through the handoff.
 
-The canonical Host handoff port handles launch, focus, and presence as native mechanics over a single opaque handle-and-anchor target, plus optional opaque references for committed-presentation, temporary-custody, and instance state.
-
-It never determines product availability, nor does it carry truth for configuration, declaration, coverage, product availability, Runtime result/error, raw identity, renderer, backend, motion, lipsync, path, or storage.
-
-## Before Building Locally
-
-- **`avatar/ui`**: Check here before building a new avatar stage, idle shell, or reusable agent render container.
-- **`avatar/ui` + `avatar/headless` (Agent Center previews)**: Check both before rendering Agent Center avatar previews. A configured Agent Center avatar is ready only when the Avatar renderer binds the exact committed asset, backend, and presentation revision, reports a typed backend terminal state, and returns an Avatar-controlled blob or same-origin render-surface URL.
-- **`avatar/headless`**: Check here before introducing app-local presentation normalization, emotion cue mapping, or transient avatar interaction state contracts.
-- **`avatar/runtime`**: Check here before rebuilding avatar presentation-record or playback-cue helpers in app code. Runtime event scheduling decisions belong in `@nimiplatform/sdk/runtime`.
-
-## What Stays Outside
-
-- Runtime canonical agent identity, canonical memory, and autonomy truth.
-- Voice workflows, voice asset lifecycle, and standalone voice-library semantics.
-- App-specific layout placement, permissions, and shell orchestration.
-- Agent Center asset bytes, file adaptation, and preview rendering (Kit renders fail-closed when Avatar preview output is missing).
-- Desktop-only thread/session meaning and app-local store ownership.
+Launching a window alone cannot confirm model availability or successful rendering. Runtime manages identity, memory and autonomy. The host and Avatar handle asset bytes, rendering, motion and lip sync. Voice workflows and library actions remain separate.
 
 ## Current Consumers
 

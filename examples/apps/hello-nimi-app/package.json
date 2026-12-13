@@ -1,0 +1,43 @@
+{
+  "name": "hello-nimi-app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.24.0 <25.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "scripts": {
+    "dev": "nimi-app dev --shell electron",
+    "dev:renderer": "vite --host 127.0.0.1 --port 1451 --strictPort",
+    "dev:shell": "nimi-app dev",
+    "dev:web-renderer": "vite",
+    "init": "nimi-app init",
+    "sync": "nimi-app sync",
+    "check": "nimi-app check",
+    "test": "nimi-app test",
+    "test:app": "tsc --noEmit",
+    "app:build": "nimi-app build",
+    "pack": "nimi-app pack",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:release": "tsc --noEmit && vite build --mode web-release"
+  },
+  "dependencies": {
+    "@nimiplatform/sdk": "^0.26.0",
+    "@nimiplatform/app-shell": "^0.26.0"
+  },
+  "devDependencies": {
+    "@nimiplatform/app-tools": "^0.17.0",
+    "@nimiplatform/nimi-coding": "^0.7.1",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2"
+  }
+}

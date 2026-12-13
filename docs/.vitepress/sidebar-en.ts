@@ -1,356 +1,133 @@
 import type { DefaultTheme } from 'vitepress'
 
-type DomainKey =
-  | 'platform'
-  | 'runtime'
-  | 'sdk'
-  | 'desktop'
-  | 'realm'
-  | 'avatar'
-  | 'cognition'
-  | 'nimicoding'
-
-interface DomainEntry {
-  key: DomainKey
-  text: string
-  groups: DefaultTheme.SidebarItem[]
-}
-
-const platformGroups: DefaultTheme.SidebarItem[] = [
+const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: 'Overview',
+    text: 'Start',
     items: [
-      { text: 'Overview', link: '/platform/' },
-      { text: 'Vision', link: '/platform/vision' },
-      { text: 'Protocol (Six Primitives)', link: '/platform/protocol' },
-      { text: 'Authority Model', link: '/platform/authority-model' },
-      { text: 'AI Last Mile', link: '/platform/ai-last-mile' },
-      { text: 'AIConfig Owners', link: '/platform/ai-scope-identity' },
-      { text: 'Execution Protocol', link: '/platform/execution-protocol' },
-      { text: 'Roadmap', link: '/platform/roadmap' },
-      { text: 'Governance', link: '/platform/governance' },
+      { text: 'Choose a starting point', link: '/start/' },
+      { text: 'Set up your environment', link: '/start/install' },
+      { text: 'Get a first reply', link: '/start/create-an-app' },
+      { text: 'Build a notes app', link: '/start/hello-nimi-notes' },
+      { text: 'Troubleshooting', link: '/start/troubleshooting' },
     ],
   },
   {
-    text: 'Worlds',
+    text: 'Build Apps',
     items: [
-      { text: 'Worlds Overview', link: '/platform/worlds/' },
-      { text: 'State vs History', link: '/platform/worlds/state-vs-history' },
-      { text: 'OASIS', link: '/platform/worlds/oasis' },
-      { text: 'World Lifecycle', link: '/platform/worlds/lifecycle' },
+      { text: 'Connect an existing app', link: '/build/' },
+      { text: 'App Shell & Nimi Center', link: '/build/app-shell' },
+      { text: 'Storage & Access', link: '/build/storage-and-access' },
+      { text: 'Work with other apps', link: '/runtime/integrations' },
+      { text: 'Connect a Web App', link: '/start/connect-web-app' },
+      { text: 'Connect an Android App', link: '/start/connect-android-app' },
+      { text: 'Kit UI (Optional)', link: '/build/kit-ui' },
+      { text: 'Reference Apps', link: '/build/reference-apps' },
+      { text: 'Use Nimi Lab', link: '/start/use-nimi-lab' },
     ],
   },
   {
-    text: 'Character And LocalAgent',
+    text: 'Ship',
     items: [
-      { text: 'Overview', link: '/platform/agents/' },
-      { text: 'Conversation Anchor', link: '/platform/agents/conversation-anchor' },
-      { text: 'Cross-Surface Continuity', link: '/platform/agents/cross-surface-continuity' },
-      { text: 'LocalAgent Access', link: '/platform/agents/participation-authority' },
-      { text: 'Cross-World Identity', link: '/platform/agents/cross-world-identity' },
-      { text: 'External Participation', link: '/platform/agents/external-agents' },
-    ],
-  },
-  {
-    text: 'Architecture',
-    items: [
-      { text: 'Architecture Overview', link: '/platform/architecture/' },
-      { text: 'Realm And Runtime As Siblings', link: '/platform/architecture/realm-runtime-siblings' },
-      { text: 'Local and Remote Runtime', link: '/platform/architecture/local-first-with-federation' },
-      { text: 'Cross-Domain Product Stories', link: '/platform/architecture/cross-domain-product-stories' },
-    ],
-  },
-  {
-    text: 'Kit',
-    items: [
-      { text: 'Platform Kit', link: '/platform/kit/' },
-      { text: 'Use Kit In An App', link: '/platform/kit/use-kit-in-app' },
-      { text: 'Design Pattern', link: '/platform/kit/design-pattern' },
-      { text: 'Nimi UI Material', link: '/platform/kit/nimi-ui-material' },
+      { text: 'Publishing Overview', link: '/ship/' },
+      { text: 'Desktop & Storefront', link: '/ship/desktop' },
+      { text: 'Hosted Web & Mobile', link: '/ship/web-and-mobile' },
     ],
   },
 ]
 
-const runtimeGroups: DefaultTheme.SidebarItem[] = [
+const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: 'Overview',
+    text: 'TypeScript SDK',
     items: [
-      { text: 'Overview', link: '/runtime/' },
-      { text: 'CLI And Daemon', link: '/runtime/cli-and-daemon' },
-    ],
-  },
-  {
-    text: 'Provider Routing',
-    items: [
-      { text: 'Connectors And Providers', link: '/runtime/connectors-and-providers' },
-      { text: 'Local Models', link: '/runtime/local-models' },
-    ],
-  },
-  {
-    text: 'Execution',
-    items: [
-      { text: 'Streaming', link: '/runtime/streaming' },
-      { text: 'Content Checks', link: '/runtime/ai-risk-control' },
-      { text: 'Streaming Protocol', link: '/runtime/streaming-protocol' },
-      { text: 'Multimodal', link: '/runtime/multimodal' },
-      { text: 'Voice Asset Lifecycle', link: '/runtime/voice-asset-lifecycle' },
-    ],
-  },
-  {
-    text: 'Agent And Memory',
-    items: [
-      { text: 'Agent Execution', link: '/runtime/agent-execution' },
-      { text: 'Agent Presentation Stream', link: '/runtime/presentation-stream' },
-      { text: 'Account And Session', link: '/runtime/account-and-session' },
-      { text: 'Auth Token Validation', link: '/runtime/auth-token-validation' },
-      { text: 'AI Profile Execution', link: '/runtime/ai-profile-execution' },
-      { text: 'Key Source Routing', link: '/runtime/key-source-routing' },
-      { text: 'Runtime Config', link: '/runtime/config-contract' },
-      { text: 'Integrations', link: '/runtime/integrations' },
-      { text: 'App Coordination', link: '/runtime/app-messaging' },
-      { text: 'Memory And Knowledge', link: '/runtime/memory-and-knowledge' },
-    ],
-  },
-  {
-    text: 'Capability And Audit',
-    items: [
-      { text: 'Delegated Capability', link: '/runtime/delegated-capability' },
-      { text: 'Local Audit', link: '/runtime/audit-local' },
-    ],
-  },
-]
-
-const sdkGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Overview',
-    items: [
-      { text: 'Overview', link: '/sdk/' },
+      { text: 'SDK Overview', link: '/sdk/' },
       { text: 'First AI Call', link: '/sdk/first-ai-call' },
-      { text: 'Boundaries', link: '/sdk/boundaries' },
-    ],
-  },
-  {
-    text: 'Sub-Paths',
-    items: [
+      { text: 'Tools & Structured Output', link: '/sdk/tools-and-structured' },
+      { text: 'Vercel AI Adapter', link: '/sdk/adapters' },
+      { text: 'Let users choose models', link: '/sdk/ai-config-surface' },
       { text: 'Runtime Client', link: '/sdk/runtime-client' },
-      { text: 'Realm And Composition', link: '/sdk/realm-world-client' },
-      { text: 'Adapters', link: '/sdk/adapters' },
-      { text: 'Shared Types', link: '/sdk/types' },
+      { text: 'Realm & World Client', link: '/sdk/realm-world-client' },
+      { text: 'Transport, Types & Errors', link: '/sdk/transport-and-error' },
     ],
   },
   {
-    text: 'Client APIs',
+    text: 'Runtime & Cognition',
     items: [
-      { text: 'Delegation Client', link: '/sdk/delegation-client' },
-      { text: 'Local Environment Projection', link: '/sdk/local-environment-projection' },
-      { text: 'AI Config Surface', link: '/sdk/ai-config-surface' },
-      { text: 'Transport And Error', link: '/sdk/transport-and-error' },
-    ],
-  },
-]
-
-const desktopGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Overview',
-    items: [
-      { text: 'Overview', link: '/desktop/' },
-      { text: 'Web and Nimi Home', link: '/desktop/web-mode' },
-    ],
-  },
-  {
-    text: 'User Surfaces',
-    items: [
-      { text: 'Chat', link: '/desktop/chat' },
-      { text: 'Agent Avatar (Chat Surface)', link: '/desktop/agent-avatar' },
-      { text: 'Voice Session', link: '/desktop/voice-session' },
-      { text: 'Conversation Capability', link: '/desktop/conversation-capability' },
-      { text: 'Message Actions', link: '/desktop/message-actions' },
-      { text: 'AI Profile Config', link: '/desktop/ai-profile-config' },
-      { text: 'Delegation Control', link: '/desktop/delegation-control' },
-      { text: 'Relationships And Social', link: '/desktop/contacts-and-social' },
-      { text: 'Profile', link: '/desktop/profile' },
-      { text: 'Explore And Worlds', link: '/desktop/explore-and-worlds' },
-      { text: 'Home And Notification', link: '/desktop/home-and-notification' },
-    ],
-  },
-  {
-    text: 'External AI',
-    items: [
-      { text: 'External Agent Access', link: '/desktop/external-agent' },
-    ],
-  },
-  {
-    text: 'Local AI',
-    items: [
-      { text: 'Local AI', link: '/desktop/local-ai' },
+      { text: 'Runtime Overview', link: '/runtime/' },
+      { text: 'CLI & Config', link: '/runtime/cli-and-config' },
+      { text: 'Local Models & Loadouts', link: '/runtime/local-models' },
+      { text: 'Connectors & Providers', link: '/runtime/connectors-and-providers' },
+      { text: 'Streaming & Async Jobs', link: '/runtime/streaming' },
+      { text: 'Multimodal Media', link: '/runtime/multimodal' },
+      { text: 'Voice Asset Lifecycle', link: '/runtime/voice-asset-lifecycle' },
+      { text: 'AI Risk Control', link: '/runtime/ai-risk-control' },
+      { text: 'Account & Session Auth', link: '/runtime/account-and-session' },
+      { text: 'LocalAgents & Memory', link: '/runtime/agents-and-memory' },
+      { text: 'Local Audit & Usage', link: '/runtime/audit-local' },
     ],
   },
 ]
 
-const realmGroups: DefaultTheme.SidebarItem[] = [
+const referenceSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: 'Overview',
+    text: 'Developer Reference',
     items: [
-      { text: 'Overview', link: '/realm/' },
+      { text: 'Reference Hub', link: '/reference/' },
+      { text: 'App Manifest (v2)', link: '/reference/manifest' },
+      { text: 'nimi-app CLI & Vite Plugin', link: '/reference/cli' },
+      { text: 'AI capabilities', link: '/reference/capabilities' },
+      { text: 'App Access Scopes', link: '/reference/app-access' },
+      { text: 'Error Ownership & Codes', link: '/reference/error-ownership' },
+      { text: 'States and transitions', link: '/reference/state-machines' },
+      { text: 'Glossary', link: '/reference/glossary' },
     ],
   },
   {
-    text: 'World Semantics',
+    text: 'Contributors (Nimi Coding)',
     items: [
-      { text: 'External Truth Boundary', link: '/realm/truth' },
-      { text: 'World State', link: '/realm/world-state' },
-      { text: 'World History', link: '/realm/world-history' },
-      { text: 'Consumer Projection', link: '/realm/projection' },
-    ],
-  },
-  {
-    text: 'Domain Surfaces',
-    items: [
-      { text: 'Chat', link: '/realm/chat' },
-      { text: 'Social Graph', link: '/realm/social-and-economy' },
-      { text: 'Transit', link: '/realm/transit' },
-    ],
-  },
-  {
-    text: 'Creator + App',
-    items: [
-      { text: 'App Interconnect', link: '/realm/app-interconnect' },
+      { text: 'Nimi Coding Overview', link: '/nimicoding/' },
+      { text: 'Nimi Coding CLI Reference', link: '/nimicoding/cli-reference' },
     ],
   },
 ]
 
-const avatarGroups: DefaultTheme.SidebarItem[] = [
+const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: 'Overview',
+    text: 'Platform Architecture',
     items: [
-      { text: 'Overview', link: '/avatar/' },
-      { text: 'Nimi Avatar (App)', link: '/avatar/nimi-avatar' },
-      { text: 'Host-Agnostic Architecture', link: '/avatar/host-agnostic-architecture' },
-      { text: 'Instance Lifecycle', link: '/avatar/instance-lifecycle' },
+      { text: 'Platform Overview', link: '/platform/' },
+      { text: 'Protocol & Remote Topology', link: '/platform/protocol' },
+      { text: 'Characters & LocalAgents', link: '/platform/agents' },
+      { text: 'Realm & Worlds', link: '/platform/worlds-and-realm' },
     ],
   },
   {
-    text: 'Embodiment',
+    text: 'Nimi Home',
     items: [
-      { text: 'Embodiment Projection', link: '/avatar/embodiment-projection' },
-      { text: 'Backend Branches', link: '/avatar/backend-branches' },
+      { text: 'Get started with Home', link: '/desktop/' },
+      { text: 'Conversations, Voice & Handoff', link: '/desktop/conversations' },
+      { text: 'Models, Loadouts & Connectors', link: '/desktop/local-ai' },
+    ],
+  },
+  {
+    text: 'Avatar',
+    items: [
+      { text: 'Use Avatar', link: '/avatar/' },
       { text: 'Live2D Integration', link: '/avatar/live2d-integration' },
-      { text: 'VRM Motion Authoring', link: '/avatar/vrm-motion-authoring' },
-      { text: 'Generated Motion Provider', link: '/avatar/generated-motion-provider' },
-      { text: 'Carrier Visual Acceptance', link: '/avatar/carrier-acceptance' },
-      { text: 'Visual Acceptance', link: '/avatar/visual-acceptance' },
-    ],
-  },
-  {
-    text: 'Semantic Mapping',
-    items: [
-      { text: 'Activity Mapping', link: '/avatar/activity-mapping' },
-      { text: 'Model Capabilities', link: '/avatar/model-capabilities' },
-      { text: 'Avatar Events', link: '/avatar/avatar-events' },
-    ],
-  },
-  {
-    text: 'Tooling',
-    items: [
-      { text: 'Test Fixtures', link: '/avatar/test-fixtures' },
-      { text: 'Backend Diagnostics', link: '/avatar/debug-workbench' },
+      { text: 'VRM Capabilities & Motion', link: '/avatar/vrm-motion-authoring' },
     ],
   },
 ]
-
-const cognitionGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Overview',
-    items: [
-      { text: 'Overview', link: '/cognition/' },
-    ],
-  },
-]
-
-const nimicodingGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Nimi Coding',
-    items: [
-      { text: 'Overview', link: '/nimicoding/' },
-      { text: 'Host Integration', link: '/nimicoding/installation' },
-      { text: 'CLI Reference', link: '/nimicoding/cli-reference' },
-    ],
-  },
-]
-
-const DOMAINS: DomainEntry[] = [
-  { key: 'platform', text: 'Platform', groups: platformGroups },
-  { key: 'runtime', text: 'Runtime', groups: runtimeGroups },
-  { key: 'sdk', text: 'SDK', groups: sdkGroups },
-  { key: 'desktop', text: 'Desktop', groups: desktopGroups },
-  { key: 'realm', text: 'Realm', groups: realmGroups },
-  { key: 'avatar', text: 'Avatar', groups: avatarGroups },
-  { key: 'cognition', text: 'Cognition', groups: cognitionGroups },
-  { key: 'nimicoding', text: 'Nimi Coding', groups: nimicodingGroups },
-]
-
-function buildDocsSidebar(currentKey: DomainKey): DefaultTheme.SidebarItem[] {
-  return DOMAINS.map((d) => ({
-    text: d.text,
-    collapsed: d.key !== currentKey,
-    items: d.groups,
-  }))
-}
 
 export const sidebarEn: DefaultTheme.Sidebar = {
-  '/start/': [
-    {
-      text: 'Start',
-      items: [
-        { text: 'Start Here', link: '/start/' },
-        { text: 'Personas', link: '/start/personas' },
-        { text: 'Installation And Availability', link: '/start/install' },
-        { text: 'Create A Nimi App', link: '/start/create-an-app' },
-        { text: 'Connect a Web App', link: '/start/connect-web-app' },
-        { text: 'Connect an Android App', link: '/start/connect-android-app' },
-        { text: 'Use Nimi Lab', link: '/start/use-nimi-lab' },
-        { text: 'Troubleshooting', link: '/start/troubleshooting' },
-      ],
-    },
-    {
-      text: 'Continue',
-      items: [
-        { text: 'Platform', link: '/platform/' },
-        { text: 'Runtime', link: '/runtime/' },
-        { text: 'SDK', link: '/sdk/' },
-        { text: 'Desktop', link: '/desktop/' },
-        { text: 'Realm', link: '/realm/' },
-        { text: 'Avatar', link: '/avatar/' },
-        { text: 'Cognition', link: '/cognition/' },
-        { text: 'Nimi Coding', link: '/nimicoding/' },
-      ],
-    },
-  ],
-
-  '/platform/': buildDocsSidebar('platform'),
-  '/runtime/': buildDocsSidebar('runtime'),
-  '/sdk/': buildDocsSidebar('sdk'),
-  '/desktop/': buildDocsSidebar('desktop'),
-  '/realm/': buildDocsSidebar('realm'),
-  '/avatar/': buildDocsSidebar('avatar'),
-  '/cognition/': buildDocsSidebar('cognition'),
-  '/nimicoding/': buildDocsSidebar('nimicoding'),
-
-  '/reference/': [
-    {
-      text: 'Reference',
-      items: [
-        { text: 'Overview', link: '/reference/' },
-        { text: 'Glossary', link: '/reference/glossary' },
-        { text: 'World Fields', link: '/reference/world-fields' },
-        { text: 'Agent Fields', link: '/reference/agent-fields' },
-        { text: 'Six Primitives', link: '/reference/six-primitives' },
-        { text: 'State Machines', link: '/reference/state-machines' },
-        { text: 'Authority Domains', link: '/reference/authority-domains' },
-        { text: 'Error Ownership', link: '/reference/error-ownership' },
-        { text: 'Compatibility Posture', link: '/reference/compatibility-posture' },
-        { text: 'Capability Limits', link: '/reference/forbidden-claims' },
-      ],
-    },
-  ],
+  '/start/': buildJourneySidebar,
+  '/build/': buildJourneySidebar,
+  '/ship/': buildJourneySidebar,
+  '/runtime/integrations': buildJourneySidebar,
+  '/sdk/': capabilitiesSidebar,
+  '/runtime/': capabilitiesSidebar,
+  '/reference/': referenceSidebar,
+  '/nimicoding/': referenceSidebar,
+  '/platform/': architectureHomeSidebar,
+  '/desktop/': architectureHomeSidebar,
+  '/avatar/': architectureHomeSidebar,
 }

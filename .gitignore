@@ -80,6 +80,8 @@ __pycache__/
 .coverage.*
 htmlcov/
 build/
+!docs/build/
+!docs/zh/build/
 site/
 .eggs/
 *.egg

@@ -32,39 +32,37 @@ export function storyAgent(demo: HeroDemo, id: string) {
 }
 // Copied from the public App Tools quickstart and generic starter; identifiers stay immutable.
 export const CREATE_APP_COMMAND = 'pnpm dlx --package @nimiplatform/app-tools nimi-app create --dir my-editor-app --carrier managed-web --app-id com.example.editor --version 0.1.0 --title "Example Editor" --package-name example-editor --author "Your Team"';
-export const SDK_EXAMPLE = `import { createNimiClient } from '@nimiplatform/sdk';
+export const SDK_EXAMPLE = `import { waitForNimiShell } from '@nimiplatform/app-shell';
 import { createNimiLocalAppTextModel } from '@nimiplatform/sdk/ai';
-import { createNimiLocalAppStandardShellSurface }
-  from '@nimiplatform/kit/shell/renderer/bridge';
+import { textPart } from '@nimiplatform/sdk/contracts';
 
-const client = createNimiClient({
-  localApp: {
-    standardShell: createNimiLocalAppStandardShellSurface(),
-  },
-});
-const model = createNimiLocalAppTextModel(client.ai, {
-  executionMode: 'sync',
+const shell = await waitForNimiShell();
+const scope = shell.scope;
+if (!scope) throw new Error('Connect in Nimi Center first.');
+
+const model = createNimiLocalAppTextModel(scope.client.ai, {
   slotId: 'main',
 });
 const { text } = await model.generateText({
-  messages: [{ role: 'user', content: [{ type: 'text', text: 'Summarize today’s notes.' }] }],
+  messages: [{ role: 'user', content: [textPart('Summarize today’s notes.')] }],
 });`;
 
-export const VERCEL_AI_EXAMPLE = `import { convertToModelMessages, isStepCount, streamText } from 'ai';
-import { createNimiClient } from '@nimiplatform/sdk';
-import { createNimiLocalAppStandardShellSurface } from '@nimiplatform/kit/shell/renderer/bridge';
+export const VERCEL_AI_EXAMPLE = `import { isStepCount, streamText } from 'ai';
+import { waitForNimiShell } from '@nimiplatform/app-shell';
 import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
 
-const client = createNimiClient({
-  localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
-});
+const shell = await waitForNimiShell();
+const scope = shell.scope;
+if (!scope) throw new Error('Connect in Nimi Center first.');
+
 const model = createNimiLocalAppVercelLanguageModel({
-  ai: client.ai,
-  executionMode: 'sync',
+  ai: scope.client.ai,
+  executionMode: 'stream',
+  slotId: 'main',
 });
 const result = streamText({
   model,
-  messages: await convertToModelMessages(uiMessages),
+  prompt: 'Summarize today’s notes.',
   stopWhen: isStepCount(5),
 });`;
 export function kitExample(action: string, result: string) {

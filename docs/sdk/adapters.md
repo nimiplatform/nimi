@@ -1,43 +1,73 @@
-<!-- nimi-docs: {"authority":[],"sources":["sdks/typescript/adapters/vercel-ai/package.json","sdks/typescript/adapters/vercel-ai/index.ts",".nimi/spec/sdks/feature-clients.authority.yaml"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.sdks.feature-clients.r005"],"sources":["sdks/typescript/adapters/vercel-ai/package.json","sdks/typescript/adapters/vercel-ai/index.ts","examples/sdk/04-vercel-ai-sdk.ts"]} -->
 
-# Framework Adapters
+# Use Nimi with Vercel AI SDK 7
 
-Adapters bridge third-party framework interfaces with Nimi AI client operations. Runtime handles model routing and execution, while the application manages tool callbacks, presentation, and its own business state.
+Keep your `generateText`, `streamText` and tool callbacks. Create the model from the current Nimi App client and pass it to the Vercel call. The user can switch compatible models in Nimi Center while your App keeps its interface and workflow.
 
-## Choose the Adapter and Dependencies
+## Connect the adapter
 
-Published `@nimiplatform/sdk-adapter-vercel-ai@0.6.2` declares SDK `^0.22.2`, AI SDK `^7.0.0` and `@ai-sdk/provider` `^4.0.0`, and returns a `LanguageModelV4`. See [Environment Setup](/start/install) for complete artifact selection and source-only entry restrictions. Historical adapter `0.1.0` targets AI SDK 6 and is not the version used here.
+Use [App Shell](/build/app-shell) to get a connected client, then bind the text slot your App declares in `nimi.app.yaml`. Runtime checks access, selects the route and keeps provider credentials. The adapter is a separate package with these peer requirements.
 
-After installing the selected combination, reuse the native App's current host client:
+| Package | Version / Peer Range |
+| --- | --- |
+| `@nimiplatform/sdk-adapter-vercel-ai` | `0.10.0` |
+| `@nimiplatform/sdk` (peer) | `^0.26.0` |
+| `ai` (peer) | `^7.0.0` |
+| `@ai-sdk/provider` (peer) | `^4.0.0` |
+
+This adapter returns a `LanguageModelV4` instance and does not target AI SDK 6. Check [Environment Setup](/start/install) to keep SDK, App Shell, and adapter versions aligned.
+
+### Single-Turn Generation in a Nimi App
+
+Pass `shell.scope.client.ai` (from `@nimiplatform/app-shell`) and an optional `slotId` to `createNimiLocalAppVercelLanguageModel`. The adapter wraps `createNimiLocalAppTextModel` and automatically prepares local media attachments through Runtime before dispatch:
+
+<<< ../../examples/sdk/04-vercel-ai-sdk.ts#generate
+
+### Streaming Text
+
+Pass `executionMode: 'stream'` when driving `streamText` and wire an `AbortSignal` so stopping the UI cancels the underlying Runtime stream:
+
+<<< ../../examples/sdk/04-vercel-ai-sdk.ts#stream
+
+### Multi-Step Caller-Owned Tools
+
+Use Vercel AI SDK 7's `tool`, `jsonSchema`, and `stopWhen: isStepCount(...)` to orchestrate multi-step tool execution inside the App while Runtime executes each model turn:
+
+<<< ../../examples/sdk/04-vercel-ai-sdk.ts#tools
+
+### Wrapping Any `NimiAiModel` (`createNimiVercelLanguageModel`)
+
+For standalone Node.js integrations (`createNimiRuntimeAIModel` from `@nimiplatform/sdk/ai`) or unit tests (`createNimiMockModel` from `@nimiplatform/sdk/testing`), wrap any `NimiAiModel` directly:
+
+This unit test supplies a mock response. To verify delivery to a real model, run the earlier App example with a configured slot.
 
 ```ts
-import { isStepCount, streamText } from 'ai';
-import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
-import { getNimiLocalAppClient } from './shell/auth/local-app-client.js';
+import { generateText } from 'ai';
+import { createNimiVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
+import { createNimiMockModel } from '@nimiplatform/sdk/testing';
 
-const model = createNimiLocalAppVercelLanguageModel({
-  ai: getNimiLocalAppClient().ai,
+const model = createNimiVercelLanguageModel({
+  model: createNimiMockModel({ text: 'Verified adapter response.' }),
 });
 
-const result = streamText({
-  model,
-  prompt: 'Summarize this note in three sentences.',
-  stopWhen: isStepCount(5),
-});
+const { text } = await generateText({ model, prompt: 'Ping' });
 ```
 
-This source adapter implementation returns a `LanguageModelV4` instance and does not pair with AI SDK 6. Execution also requires the application's configured `AIConfig`, valid capability declarations, and an active desktop session. The adapter itself does not supply credentials, verify model readiness, or bypass platform authorization rules.
+## Error Contract & Media URL Boundaries
 
-## Other Entry Points
+- **Unsupported features fail closed**: When a Vercel AI SDK call requests a feature that Nimi does not map onto Runtime (for example, calling `doStream` on a `NimiAiModel` without `streamText`, or passing unsupported provider options), the adapter throws `NimiVercelAiUnsupportedFeatureError` with `code: 'SDK_ADAPTER_FEATURE_UNSUPPORTED'` (`NIMI_VERCEL_AI_UNSUPPORTED_FEATURE_CODE`) and `feature` identifying the rejected surface.
+- **No silent client-side HTTP downloads**: `createNimiLocalAppVercelLanguageModel` declares catch-all `supportedUrls` so the Vercel AI SDK passes URLs straight to Nimi's validation boundary rather than downloading plaintext `http://` URLs client-side. Nimi's input boundary then explicitly rejects plaintext `http://` before execution.
+- **Runtime prerequisites still apply**: The adapter does not inject credentials, skip `AIConfig` slot resolution, or bypass `runtime.consume` authorization. Runtime errors surface as typed `NimiError` instances; inspect them with `isNimiError` / `extractNimiErrorFields` (see [Transport, Errors & Testing](/sdk/transport-and-error)).
 
-Consume public AI runner, Runtime, and AI utility subpaths according to their documented contracts. The retired `@nimiplatform/sdk/ai-provider` subpath has been removed and does not route to framework adapters.
+## Other Frameworks
 
-`@nimiplatform/sdk-adapter-vercel-ai` is the only maintained framework adapter in this repository. The former unmanifested source adapters (`langgraph`, `llamaindex`, `next`, `openai-compatible`, `react`) and the private `mastra` adapter have been retired; applications targeting other frameworks should consume the public `@nimiplatform/sdk` AI and Runtime clients directly.
+`@nimiplatform/sdk-adapter-vercel-ai` is the only maintained framework adapter in this repository. The retired `@nimiplatform/sdk/ai-provider` subpath and earlier source adapters (`langgraph`, `llamaindex`, `next`, `openai-compatible`, `react`, `mastra`) have been removed. Applications using other frameworks should consume `createNimiLocalAppTextModel` (`@nimiplatform/sdk/ai`) or `client.ai` directly.
 
 ## Source Basis
 
 - [`sdks/typescript/adapters/vercel-ai/package.json`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/adapters/vercel-ai/package.json)
 - [`sdks/typescript/adapters/vercel-ai/index.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/adapters/vercel-ai/index.ts)
 - [`sdks/typescript/adapters/vercel-ai/README.md`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/adapters/vercel-ai/README.md)
+- [`examples/sdk/04-vercel-ai-sdk.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/04-vercel-ai-sdk.ts)
 - [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)

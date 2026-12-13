@@ -1,56 +1,36 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["app-tools/package.json","app-tools/README.md"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["app-tools/package.json","app-tools/README.md"]} -->
 
-# Nimi App 开发快速入门
+# 让应用用上用户已有的 AI
 
-从你要运行 App 的终端选择接入路径。当前由 PC Runtime 执行 AI，Desktop、Web 和 Android 通过各自受支持的载体使用能力。先选[制品与开发环境](/zh/start/install)，再进入对应指南。
+给笔记编辑器加一个“总结”按钮。你决定把哪段文字交给模型、怎样呈现摘要、保存到哪里。用户在 Nimi Center 中选择可用的模型。编辑器原有的账号和存储可以继续使用，应用无需收集用户的服务商密钥。
 
-## 选择接入路径
+## 从手头的项目开始
 
-| 载体 | 指南 | 当前范围 |
+| 你现在有什么 | 下一步 | 怎样算成功 |
 | --- | --- | --- |
-| Desktop | [创建原生 App](/zh/start/create-an-app) | 受 Desktop 监管的原生 Host；匹配的发布版或源码包 |
-| Web | [接入网站](/zh/start/connect-web-app) | HTTPS 来源、官方登录、主 Runtime 直连 |
-| Android | [接入已有 App](/zh/start/connect-android-app) | Kit Capacitor，开发 Scheme 与正式 App Link 分别验证 |
+| 一个新想法 | [检查环境](/zh/start/install)，再[创建桌面应用](/zh/start/create-an-app) | 输入问题，看到模型在窗口里逐步给出完整回复。 |
+| 已有的应用仓库 | [先接入一个功能](/zh/build/#adopt) | 用原来的操作完成任务，结果仍能在应用里继续使用。 |
+| 能回复的默认模板 | [运行 Hello Nimi 笔记](/zh/start/hello-nimi-notes) | 生成摘要，试一次中途取消，再保存完整结果，重开后仍能看到。 |
+| 一个想扩展的 Nimi 应用 | [选择 AI 能力](/zh/sdk/)或[接入其他应用](/zh/runtime/integrations) | 找到所需操作、访问权限和业务要用的结果。 |
 
----
+第一次做桌面应用，建议从 **`managed-web`** 开始。Nimi 在桌面沙箱窗口中运行你的前端。可用原生 TypeScript，也可以沿用熟悉的前端框架，无需编译 Nimi 主仓或自己维护 Electron 主进程。
 
-## 4 步走通第一个原生 App
+## 用户会在哪里打开应用？
 
-1. **[准备开发环境](/zh/start/install)**：安装 Node.js 与 pnpm，启动作为调试宿主的 Nimi Desktop 与本地 Runtime 守护进程。
-2. **[快速创建 App](/zh/start/create-an-app)**：使用 `@nimiplatform/app-tools` 脚手架生成具备受保护宿主访问能力的标准工程，在热重载环境下高效开发。
-3. **[发起第一次 AI 调用](/zh/sdk/first-ai-call)**：通过强类型的 Nimi SDK 请求文本生成、流式对话或多模态推理，无需手动管理底层凭据或 RPC 端点。
-4. **[常见问题与排错](/zh/start/troubleshooting)**：遇到服务未连接、权限缺失或模型未配置？对照排错指南快速定位并解决问题。
+在 `nimi.app.yaml` 的 `carriers` 中声明应用要运行的环境，可以同时选几种。
 
-> **进阶探索**：
-> - 需要统一的界面组件与设计规范？查阅 [在 App 中使用 Kit](/zh/platform/kit/use-kit-in-app)。
-> - 想在交互式实验台中直观测试各项模型能力？查阅 [使用 Nimi Lab](/zh/start/use-nimi-lab)。
+- **桌面端**。只有静态前端，选 `managed-web`。需要自带 Electron 宿主、原生模块或本地辅助进程，选 `native`。[比较桌面安装包](/zh/ship/desktop)。
+- **浏览器**。加入 `web`，就可以在浏览器里调试同一项目。[接入网页端](/zh/start/connect-web-app)后，可选 Hosted Web 或自有 HTTPS 站点。
+- **Android**。为[已有的 Capacitor 应用](/zh/start/connect-android-app)接入 `mobile`，继续使用自己的构建与签名流程。
 
----
+网页端和 Android 调用 Nimi AI 时要经授权直连用户的主电脑。如果网页本身有无需连接就能体验的功能，可以先让访客试用，等需要 AI 时再引导登录。
 
-## 原生 App 的运行与分发形态 {#三种运行与分发形态}
-
-本机原生 App 有三种运行与分发路径，分别服务于源码开发、本地安装和目录发现：
-
-- **开发者模式 (Developer Mode)**：直接运行本地未打包的源码工程，由 Nimi Desktop 托管进程生命周期，支持前端热重载与实时调试。
-- **本地包导入 (Local Import)**：手动选择打包后的不可变应用归档包，导入 Nimi Desktop 进行本地验证（macOS arm64 与 Windows x86_64 已有实现；整体产品验收与公开发布准备仍需单独确认）。
-- **官方应用目录分发 (Registry Catalog)**：应用通过官方 Registry 准入审核后，用户即可在 Nimi Home 中发现、安装与更新。应用包的签名由发布者自行负责；Registry 审核仅覆盖目录准入，不替代操作系统签名或安全背书。
-
-*注：当前版本的应用安装包生命周期管理仅支持 macOS (arm64) 与 Windows (x86_64)，其他平台的安装包生命周期及各平台的常规 App 修复通道暂未开放。提交上架前，请参阅 [App Tools 发布说明](https://github.com/nimiplatform/nimi/tree/main/app-tools#canonical-release-boundary)。*
-
----
-
-## 查阅参考手册
-
-- **[SDK 接口文档](/zh/sdk/)** 与 **[SDK 设计边界](/zh/sdk/boundaries)**：公开 API 规范、客户端约定与边界准则。
-- **[Runtime 架构设计](/zh/runtime/)**：底层模型调度、会话生命周期与受保护访问机制。
-- **[平台核心架构](/zh/platform/)** 与 **[专业术语表](/zh/reference/glossary)**：Nimi 的核心设计理念与权威术语定义。
-
-想直接下载体验 Nimi 桌面客户端？请访问 [Nimi 官网](https://nimi.ai) 与 [下载页面](https://nimi.ai/download)。
-
----
+[比较四种运行环境](/zh/build/#carriers) · [排查首次运行问题](/zh/start/troubleshooting) · [准备发布](/zh/ship/)
 
 ## Source Basis
 
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
-- [`nimi-coding/README.zh-CN.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.zh-CN.md)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`app-tools/package.json`](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)
+- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

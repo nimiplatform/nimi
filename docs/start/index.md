@@ -1,56 +1,36 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["app-tools/package.json","app-tools/README.md"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["app-tools/package.json","app-tools/README.md"]} -->
 
-# Getting Started with Nimi App Development
+# Build an app with the user's AI
 
-Choose the entry for the device where your App runs. The current PC Runtime executes AI, while Desktop, Web and Android consume it through their supported carriers. Start with [artifacts and environment](/start/install), then follow the matching guide.
+Imagine adding **Summarize** to a note editor. Your app decides which text to send and where the result goes. The user chooses an available model in Nimi Center. You can keep your editor, accounts and storage, and leave provider credentials with Nimi.
 
-## Choose an App Carrier
+## Start from what you have
 
-| Carrier | Guide | Current scope |
+| Starting point | Next step | What to look for |
 | --- | --- | --- |
-| Desktop | [Create a native App](/start/create-an-app) | Desktop-supervised native Host with matching released or source packages |
-| Web | [Connect a website](/start/connect-web-app) | HTTPS source, official login, and direct primary Runtime access |
-| Android | [Connect an existing App](/start/connect-android-app) | Kit Capacitor with separate verification for development Scheme and release App Link |
+| A new idea | [Check your setup](/start/install) and [create a desktop app](/start/create-an-app) | Type a question and see a real reply arrive in the window. |
+| An existing repository | [Connect one feature](/build/#adopt) | Run the same user task before and after connecting Nimi. Keep the output usable in your app. |
+| A working starter | [Run Hello Nimi Notes](/start/hello-nimi-notes) | Stream a summary, cancel an attempt, save a complete result and reopen it. |
+| A Nimi app with a new requirement | [Choose a capability](/sdk/) or [connect to other apps](/runtime/integrations) | Find the operation, required access and result your feature needs. |
 
----
+For a first desktop app, start with **`managed-web`**. Nimi runs your frontend in a sandboxed desktop window. You can use plain TypeScript or your existing UI framework. You do not need to compile Nimi or maintain an Electron main process.
 
-## 4 Steps to Your First Native App
+## Where will people use your app?
 
-1. **[Development Setup](/start/install)**: Install Node.js and pnpm, and launch the Nimi Desktop supervisor alongside the local Runtime daemon.
-2. **[Create an App](/start/create-an-app)**: Use the `@nimiplatform/app-tools` CLI to scaffold a project with protected host access and frontend hot reload.
-3. **[Make Your First AI Call](/sdk/first-ai-call)**: Request text completions, streaming responses, or multimodal inference via the strongly-typed Nimi SDK—without managing API keys or low-level RPC endpoints.
-4. **[Troubleshooting & Diagnostics](/start/troubleshooting)**: Pinpoint and resolve service disconnections, permission mismatches, or missing model configurations.
+A **carrier** is the environment that runs your app. Declare one or more in `nimi.app.yaml`.
 
-> **Going Further**:
-> - Need consistent UI components and design tokens? See [Use Kit in an App](/platform/kit/use-kit-in-app).
-> - Want an interactive playground to test capability routes? Explore [Nimi Lab](/start/use-nimi-lab).
+- **Desktop.** Choose `managed-web` for a static frontend, or `native` if your app needs its own Electron host, native modules or local helper processes. [Compare desktop packages](/ship/desktop).
+- **Browser.** Add `web` to test the same project in a browser. [Connect a Web app](/start/connect-web-app) to the user's primary PC, then choose Hosted Web or your own HTTPS site.
+- **Android.** Connect an [existing Capacitor app](/start/connect-android-app) using `mobile`. You keep your Android build and signing process.
 
----
+Web and Android clients need an authorized direct connection to the primary PC for Nimi AI. For a browser demo, you can let visitors try features that work without a connection before they sign in.
 
-## Native App Lifecycle Modes {#three-app-lifecycle-modes}
-
-Native package and local-development paths have three distinct lifecycle modes:
-
-- **Developer Mode**: Run live, unbundled source code directly under Nimi Desktop supervision, with instant frontend hot-reloading and interactive inspection.
-- **Local Package Import**: Import an immutable packaged archive into Nimi Desktop for local verification (implemented on macOS arm64 and Windows x86_64). Local import lets you verify packaged builds on your machine, while full product acceptance and public release readiness are evaluated separately.
-- **Official Registry Catalog**: Submit an audited application package to the Nimi Registry so users can discover, install, and update it in Nimi Home. Publishers remain responsible for signing their packages; Registry review governs catalog admission and does not replace an OS signature or serve as a safety guarantee.
-
-*Note: In the current release, package management is supported on macOS (arm64) and Windows (x86_64); package lifecycles on other platforms and ordinary App repair are not yet available. Before submitting for distribution, consult the [App Tools Release Guide](https://github.com/nimiplatform/nimi/tree/main/app-tools#canonical-release-boundary).*
-
----
-
-## Architecture & API References
-
-- **[SDK Reference](/sdk/)** & **[SDK Boundaries](/sdk/boundaries)**: Public API surface, client conventions, and boundary rules.
-- **[Runtime Architecture](/runtime/)**: Model execution, session lifecycles, and protected access.
-- **[Platform Architecture](/platform/)** & **[Glossary](/reference/glossary)**: Core platform concepts and authoritative definitions.
-
-Looking to install and experience the Nimi desktop client directly? Visit [nimi.ai](https://nimi.ai) and check the [download page](https://nimi.ai/download).
-
----
+[Compare all carriers](/build/#carriers) · [Troubleshoot a first run](/start/troubleshooting) · [Prepare a release](/ship/)
 
 ## Source Basis
 
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
-- [`nimi-coding/README.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.md)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`app-tools/package.json`](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)
+- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

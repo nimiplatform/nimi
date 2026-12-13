@@ -1,61 +1,98 @@
-# Making Your First AI Call
+<!-- nimi-docs: {"authority":["rule.nimi.sdks.feature-clients.local-app-text-behaviors"],"sources":["app-tools/templates/default-starter/src/main.ts","examples/sdk/01-first-call.ts","examples/sdk/02-streaming.ts","examples/sdk/advanced/raw-stream-turn.ts","sdks/typescript/core/ai/local-app-model.ts"]} -->
 
-Welcome to building your first AI-native Nimi App! In this walkthrough, you will make a live text generation request in just a few lines of code.
+# Get a response and stream text
 
-Along the way, you will see Nimi's core design philosophy in action: **your application code never touches API keys, internal gRPC endpoints, or vendor-specific routing logic—it simply declares what it wants to achieve.**
+Connect a text box to the user’s selected model. For a **single reply**, call `client.ai.scenario.execute`. For a **live preview with a Stop button**, use `createNimiLocalAppTextModel`.
 
----
+If you want a running project first, [launch the starter](/start/create-an-app). The snippets below belong inside that App. Its `nimi.app.yaml` needs `runtime.consume` and a `text.generate` slot named `main`. App Shell connects to Runtime, which selects the configured local, external or cloud model.
 
-## 1. Prepare the App
+## 1. Get the current client
 
-Start the App with its scaffolded `pnpm dev` entry. Use the App Shell status control to sign in and connect to your Runtime. Select a model for the declared `main` slot before sending a prompt.
-
-## 2. Stream a Text Reply
-
-The starter's `src/main.ts` already contains a prompt form and the code to send a request. Its submit handler reads the current App Shell scope. Here is the same call as a function that appends each text delta through a callback.
+Wait for `<nimi-shell>` and check the active session and slot. If setup is incomplete, open Nimi Center and return control to the user.
 
 ```ts
 import { waitForNimiShell } from '@nimiplatform/app-shell';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-export async function streamReply(prompt: string, append: (text: string) => void) {
+export async function getReadyClient(): Promise<NimiAppRuntimeClient | null> {
   const shell = await waitForNimiShell();
-  const scope = shell.scope;
-  if (!scope) throw new Error('Sign in and connect to your Nimi Runtime.');
-
-  const stream = await scope.client.ai.text.streamTurn({
-    messages: [{ role: 'user', text: prompt }],
-  });
-  for await (const event of stream) {
-    if (scope.signal.aborted) return;
-    if (event.type === 'delta') append(event.text);
-    if (event.type === 'failed') throw new Error(event.actionHint || event.reasonCode);
+  if (!shell.scope) {
+    shell.openCenter({ section: 'account' });
+    return null;
   }
+  const slot = shell.getSlotState('main');
+  if (!slot || slot.source === 'unset' ||
+      !['local-configured', 'cloud-configured', 'external-configured'].includes(slot.posture)) {
+    shell.openCenter({ section: 'models', slotId: 'main' });
+    return null;
+  }
+
+  return shell.scope.client;
 }
 ```
 
----
+If `getReadyClient()` returns `null`, wait for the user to finish setup and submit again. A selected model can still fail to run. On `nimi:scope-change`, `nimi:slot-change` or `nimi:revoked`, refresh the UI and discard results from the previous session. See [App Shell](/build/app-shell).
 
-## 3. Quick Diagnostics
+## 2. Single-turn synchronous text generation
 
-When troubleshooting, distinguish between a request that is still in flight and one that has failed, and preserve the full error details for inspection. Note that `principal-unauthorized` and `runtime-unavailable` below are Lab presentation categories rather than universal raw SDK error codes:
+For a single non-streaming response, call `client.ai.scenario.execute` with `{ type: 'text-generate', messages }`. Pass an optional `selection: { slotId }`, `signal`, or `timeoutMs` in the second argument:
 
-| Issue | Root Cause | Resolution |
-| :--- | :--- | :--- |
-| `AI_CONFIG_NOT_FOUND` | No model is configured for this capability | Open the model control for the `main` slot and choose an available route. |
-| `principal-unauthorized` | The current session or caller is not authorized for this operation. | Check sign-in and this app’s Nimi Access status in Nimi Home, then verify the required access declarations in `nimi.app.yaml`; AI calls require `runtime.consume`. |
-| `runtime-unavailable` | Local Runtime service is not running | Open or restart Nimi Home and confirm Runtime is running (monorepo source contributors can also check `pnpm dev:runtime`). |
-| Timeout / Unresponsive | Insufficient local VRAM or remote network latency | Check Runtime terminal output, switch to a smaller model, or verify internet connectivity. |
+<<< ../../examples/sdk/01-first-call.ts#first-call
 
----
+The example uses `answerWithMetadata` below. Keep the two helpers together or use the [complete TypeScript recipe](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts). Call `answer(client, 'Summarize this note: Move the review to Friday.', 'main')` and display its resolved text. Use `answerWithMetadata` when you also need `finishReason`, `usage` or `traceId`.
 
-## Next Steps
+<<< ../../examples/sdk/01-first-call.ts#call-options
 
-- [Explore SDK Capabilities](/sdk/) — Discover streaming, Agent orchestration, and Realm resources
-- [AI Capability Intent Architecture](/sdk/ai-config-surface) — Deep dive into multi-model dispatch and user sovereignty
-- [Build Rich UI with Nimi Kit](/platform/kit/use-kit-in-app) — Integrate ready-to-use cross-platform components
+## 3. Streaming text and cancellation (recommended)
+
+For interactive UIs, bind `client.ai` with `createNimiLocalAppTextModel` from `@nimiplatform/sdk/ai`. It wraps `client.ai.text.streamTurn` and handles `AbortSignal` wiring, stream cancellation, cleanup error merging, and typed Runtime error normalization automatically.
+
+Stream deltas are partial output only — treat the response as complete only after observing the terminal `done` event:
+
+<<< ../../examples/sdk/02-streaming.ts#stream-answer
+
+Wire user-initiated stop controls directly to an `AbortController`:
+
+<<< ../../examples/sdk/02-streaming.ts#stream-with-abort
+
+`createNimiLocalAppTextModel` also accepts `executionMode: 'sync'` when you want the same `NimiAiModel` interface backed by a single `client.ai.scenario.execute` call, or `routePolicy: 'local-only'` when an operation must refuse non-local targets.
+
+## 4. Low-level direct `streamTurn` handling
+
+Prefer `createNimiLocalAppTextModel` for ordinary Apps. When you consume `client.ai.text.streamTurn` directly — for example, to inspect raw Runtime turn events — enforce three invariants:
+
+1. Check `signal?.throwIfAborted()` before opening the stream, immediately after the host resolves the handle, and on every buffered event.
+2. Call `stream.cancel()` exactly once in `finally` regardless of normal completion, user abort, or error.
+3. Preserve the primary `NimiError` (including `interruption.resubmitDisposition` and `traceId`) if `stream.cancel()` also fails during cleanup.
+
+<<< ../../examples/sdk/advanced/raw-stream-turn.ts#raw-stream-turn
+
+## 5. Quick diagnostics
+
+Inspect `NimiError` fields (`reasonCode`, `actionHint`, `traceId`, `interruption`) rather than matching raw message text. See [Transport, Errors & Testing](/sdk/transport-and-error) for full classification helpers.
+
+| Symptom / Reason Code | Root Cause | Resolution |
+| --- | --- | --- |
+| `AI_CONFIG_NOT_FOUND` (or unset slot in `shell.getSlotState('main')`) | No model or route has been selected for the target slot (`main` by default) in Nimi Center. | Open Nimi Center (`shell.openCenter({ section: 'models', slotId: 'main' })`) so the user can bind a Local Loadout, Local Service, or Cloud model. |
+| `AI_LOADOUT_NOT_CONFIGURED` | The host's local Loadout assembly or main local model target is incomplete on the PC (or no valid local loadout is configured for the selected slot). | Open Nimi Center to choose a configured route, or finish setting up the Local Loadout and model target in Desktop Home. |
+| `AI_MODEL_NOT_READY` or `AI_CONNECTOR_CREDENTIAL_MISSING` | Selected local model assets are not prepared in Home, or the cloud connector lacks credentials. | Direct the user to Nimi Home to finish local model preparation or update connector credentials. |
+| `LOCAL_APP_OPERATION_UNAVAILABLE` | The App's active manifest declaration generation does not cover `runtime.consume` (or the invoked domain). | Add `runtime.consume` to `app_access` in `nimi.app.yaml`, re-run `sync` and `check`, re-register or update the App, and establish a fresh session (`app_access` is declaration-derived, not a per-item toggle in Home). |
+| `LOCAL_APP_SESSION_REVOKED` or `LOCAL_APP_ACCESS_DENIED` | The protected session expired, was revoked/stale after a registration or account change, or failed caller assertion (or a remote source was paused in PC Home). | Reconnect in Nimi Center to obtain a fresh session, or check remote source status in PC Home **Connections & Access**. |
+| `RUNTIME_UNAVAILABLE` or `SDK_RUNTIME_REMOTE_UNAVAILABLE` | Local Runtime daemon is stopped, or the direct remote WebRTC connection dropped. Note that `classifyOfflineError(err)` returns `'runtime'` for `RUNTIME_UNAVAILABLE`, but returns `null` for `SDK_RUNTIME_REMOTE_UNAVAILABLE`. | Check both `shell.snapshot.runtime.status` and the exact `reasonCode` (`RUNTIME_UNAVAILABLE` / `SDK_RUNTIME_REMOTE_UNAVAILABLE`), then prompt the user to start Nimi Home or reconnect; see [Troubleshooting](/start/troubleshooting). |
+| `AI_CONTENT_FILTER_BLOCKED` | Outbound cloud request triggered Runtime's content filter. | Inspect the diagnostic details and ask the user to revise input; see [AI Risk Control](/runtime/ai-risk-control). |
+
+## Next steps
+
+- [Tools, Structured Output & Text Primitives](/sdk/tools-and-structured) — Add JSON Schema output, caller-owned tools, embeddings, reranking, and `text-decide`.
+- [AI Config Surface](/sdk/ai-config-surface) — Manage named slots, Account Default seeding, and `LOCAL_ONLY` policies.
+- [Framework Adapters](/sdk/adapters) — Plug `client.ai` into Vercel AI SDK 7.
+- [Kit UI](/build/kit-ui) — Compose shared chat, media, and platform UI primitives.
 
 ## Source Basis
 
 - [`app-tools/templates/default-starter/src/main.ts`](https://github.com/nimiplatform/nimi/blob/main/app-tools/templates/default-starter/src/main.ts)
-- [`sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts)
+- [`examples/sdk/01-first-call.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts)
+- [`examples/sdk/02-streaming.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/02-streaming.ts)
+- [`examples/sdk/advanced/raw-stream-turn.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/advanced/raw-stream-turn.ts)
+- [`sdks/typescript/core/ai/local-app-model.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/ai/local-app-model.ts)
 - [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)

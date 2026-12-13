@@ -1,44 +1,118 @@
 <!-- nimi-docs: {"authority":["rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.primary-control"],"sources":["sdks/typescript/realm/runtime-client.ts","packages/app-shell/src/core/app-session.ts"]} -->
 
-# Account Authentication and Protected App Sessions
+# Sign-in, offline use and remote access
 
-In the Nimi architecture, universal user identity and account authorizations are authoritatively issued by Realm. The local `RuntimeAccountService` coordinates browser authorization flows, authorization code exchanges, session refreshes, and protected credential custody. Desktop launches the system browser and assists with loopback callbacks, keeping bearer credentials confined to protected Runtime custody rather than exposing them to frontend renderers.
+A user can be signed in on the PC while a Web App is disconnected. Check `shell.snapshot.identity.status` for sign-in and `shell.scope` for an active Runtime connection before enabling an action. A previously trusted PC can keep working offline with prepared local resources. New online access needs valid Realm credentials.
 
-## Authentication Flow and Handshake Sequence
+Realm issues the account identity. On the PC, Runtime protects credentials, verifies local App sessions and accepts authorized WebRTC connections from Web and Android clients.
 
-1. **Transaction Request**: Nimi Home requests a new authentication transaction from `RuntimeAccountService`.
-2. **Browser Launch**: Desktop opens the official authentication URL in the default system browser.
-3. **Realm Verification**: The user signs in through the browser and completes any required multi-factor or passkey verification.
-4. **Callback Handshake**: The browser redirects the authorization code via the transaction's dedicated loopback callback to the local Runtime.
-5. **Credential Custody**: Runtime verifies and exchanges the code with Realm for durable credentials, storing them in protected local storage.
-6. **Session Activation**: Home receives the ready signal and presents the active account context to the user.
+## Loopback OAuth and protected local sessions
 
-## Protected Session Isolation for Applications
+Desktop Home never handles raw Realm access or refresh tokens in renderer code. Login runs through a loopback OAuth transaction coordinated by `RuntimeAccountService`:
 
-Apps launched through Nimi Home establish a protected session binding through the official SDK:
-- **Implicit Context Derivation**: Runtime derives caller identity, application ID, and admitted permission scopes directly from the supervised peer connection. Apps never manage raw bearer tokens.
-- **Protected Token Custody**: Client apps never access raw Realm access or refresh tokens. Protected Nimi AI calls run through Runtime, while an app's own online services use their own data paths.
-- **Boundary Enforcement**: Unmanaged standalone clients cannot bypass host supervision to claim application scopes, preserving protected channel access boundaries.
+```text
+  Desktop Home            RuntimeAccountService         System Browser           Realm
+       |                           |                          |                    |
+       |-- BeginLogin ------------>|                          |                    |
+       |<-- authUrl + txId --------|                          |                    |
+       |-- open system browser ------------------------------>|                    |
+       |                           |                          |-- Sign in / MFA -->|
+       |                           |<-- loopback callback ----|<-- auth code ------|
+       |                           |-- exchange code + store in SecretStore ------>|
+       |<-- SessionActive event ---|                          |                    |
+```
 
-## Session Lifecycle Events and Offline Continuity
+When Desktop Home launches a native or `managed-web` App, Runtime opens a supervised local session (`RuntimeAuthService.OpenLocalAppSession`) bound to the verified process/carrier:
 
-- **Local Identity vs. Online Credentials**: Runtime separates previously established trusted local sign-in custody from short-lived online Realm access and refresh tokens. When a signed-in device goes offline or cold-starts after the online access token naturally expires, Home stays signed in locally, authorized local data and prepared Local models keep working, and verified installed Apps may continue reusing their last verified official Registry approval for that exact installed target regardless of elapsed time while installation identity, account validity, and local authorization remain intact.
-- **Silent Refresh and Ambiguous Refresh Recovery**: Runtime refreshes expiring online credentials in the background when reachable. If a refresh fails before dispatch (e.g., offline), Runtime defers refresh and keeps both local identity and recoverable refresh custody. If a refresh outcome is ambiguous or possibly rotated (post-dispatch transport loss, Realm 503 verification unavailability, or crash recovery across a pre-refresh fence), Runtime immediately clears and fences the potentially rotated online tokens without replaying them while retaining local sign-in identity; online Realm and protected Remote Access calls then report online-auth-required until fresh online re-authentication in Home succeeds (same-identity re-authentication preserves the local session generation).
-- **Immediate Enforcement of Logout, Switch, Revocation, and Kill-Switch**: Explicit logout, account switching, confirmed revocation, ban, account deletion, or contract-invalid refresh atomically invalidates both online credentials and local authenticated identity, immediately fencing active App sessions and cancelling local work (external effects that already occurred cannot be undone). For verified installed Apps, an observed active kill-switch or absent Registry record immediately blocks new launch and bind even when later offline.
-- **Technical Session Changes**: Session rotation or detaching an observer does not by itself revoke work already admitted under a finite Job permit. Reading results still requires current authorization.
+- **Implicit Identity Derivation:** Runtime derives Account ID, App ID, and admitted `AppAccess` scopes from the verified peer—Apps never pass bearer tokens or self-declare scopes.
+- **Session Lifecycle:** `@nimiplatform/app-shell` exposes separated `identity` and `runtime` connection states on `shell.snapshot` across Desktop, Web, and Android carriers without ever touching token bytes (lower-level native `NimiLocalAppClient` hosts also expose `auth.status()`).
 
-## Remote App Identity and Source Confirmation
+```ts
+import { waitForNimiShell } from '@nimiplatform/app-shell';
 
-Web and Android use official Runtime-client browser login to establish a scoped App context, then discover the account-bound primary Runtime. Registry owns source qualification; Runtime owns first source confirmation and per-operation access. A website domain, App name or self-declared role cannot substitute for those decisions.
+export async function ensureSignedIn() {
+  const shell = await waitForNimiShell();
+  if (shell.snapshot.identity.status !== 'signed-in' || !shell.scope) {
+    // Prompt the user to sign in or reconnect via Nimi Center.
+    shell.openCenter({ section: 'account' });
+    return null;
+  }
+  return shell.scope.client;
+}
+```
 
-App Shell separates identity views from Runtime connection scopes: an unavailable PC does not mean the user signed out. Account switch, confirmed identity invalidation, source pause and connection loss retire the corresponding old scope. Confirmation is bound to Account, primary Runtime and source revision, not a separate per-device business grant. Ordinary Apps receive no generic Account bearer; Android retains only the short login transaction and keeps current context in memory. See [Shared App Sessions](/platform/kit/use-kit-in-app).
+## Offline continuity and ambiguous refresh fencing
+
+Runtime separates **trusted local sign-in custody** from **short-lived online Realm access/refresh tokens**:
+
+- **Offline Operation:** If a signed-in PC goes offline or restarts after the online access token expires, Home stays signed in locally. Authorized local data, prepared Local Loadouts, and verified installed Apps (reusing their last verified official Registry approval for that exact installed target) keep working.
+- **Pre-Dispatch Refresh Failure:** When background refresh fails before network dispatch (for example, offline), Runtime defers refresh and keeps recoverable refresh custody intact.
+- **Ambiguous Refresh Fencing:** When a refresh outcome is uncertain (post-dispatch transport drop, Realm `503` verification outage, or crash recovery across a pre-refresh fence), Runtime immediately clears and fences the potentially rotated online tokens without replaying them, while preserving local sign-in identity. Online Realm and Remote Access calls report `online-auth-required` until fresh re-authentication in Home succeeds (same-identity re-authentication preserves the local session generation).
+- **Immediate Hard Invalidation:** Explicit logout, account switch, confirmed revocation, account ban/deletion, or contract-invalid refresh atomically invalidates both online credentials and local identity, fencing active App sessions and canceling local work. An observed active Registry kill-switch blocks new launch/bind immediately even if the machine later goes offline.
+
+## Bearer JWT validation (`runtime/internal/authn`)
+
+For direct gRPC endpoints accepting `Authorization: Bearer <jwt>`, Runtime's unary and stream interceptors (`runtime/internal/authn/interceptor.go`, `validator.go`) enforce strict fail-closed validation:
+
+| Validation Check | Live Runtime Enforcement |
+| --- | --- |
+| **Algorithm** | Strictly `RS256` (`alg=none` and all non-RSA algorithms rejected; minimum 2048-bit RSA modulus). |
+| **Key ID & JWKS** | `kid` header required; fetched from `jwksUrl` (HTTPS required except loopback, no redirects followed, max 1 MiB body, 5 min cache TTL + 2 min fallback TTL, 1 s refresh coalescing). |
+| **Claims & Skew** | Requires `sub`, `iat`, `exp`, `sid`, plus matching `iss` and `aud`; clock skew tolerance `±60s`; max token lifetime `24h`. |
+| **Atomic Config Group** | `issuer`, `audience`, `jwksUrl`, and `revocationUrl` must be configured all together or omitted together (`ValidateConfigGroup`). Partial configuration fails closed. |
+| **Revocation Check** | Mandatory POST to `revocationUrl` with `{ session_id, subject_user_id, issuer, audience, issued_at, expires_at }`, expecting JSON containing both `active` and `revoked` booleans (15 s bounded cache, single-flight coalesced). |
+
+Mapped gRPC failure reason codes:
+
+| Condition | gRPC Code | Reason Code | Retryable |
+| --- | --- | --- | --- |
+| Malformed header, bad signature, missing `kid`/`sid`, expired/skewed JWT | `Unauthenticated` | `AUTH_TOKEN_INVALID` | `false` |
+| Revocation endpoint reports `revoked: true` or `active: false` | `Unauthenticated` | `SESSION_EXPIRED` | `false` |
+| Revocation endpoint unreachable, non-200, non-JSON, or invalid schema | `Unavailable` | `AUTH_REVOCATION_UNAVAILABLE` | `true` |
+
+## Remote direct access (`RuntimeRemoteAccessService`)
+
+Hosted Web (`*.nimi.xyz`), Nimi Home Web (`/account`), and Android clients connect directly to the user's account-bound **primary PC Runtime** over WebRTC DataChannels (Pion WebRTC v4 + STUN/STUNS only—TURN URLs and relay candidates are explicitly rejected). No second Runtime runs on the browser or phone.
+
+### Primary Ed25519 host identity
+
+Runtime generates and stores a private **Ed25519** host key in the service SecretStore scoped to the Realm environment and Account. Desktop Home prepares binding via `GetPrimaryRuntimeState` / `PreparePrimaryRuntime` (signing Realm's canonical primary-host proof without ever receiving the private key) and sends the user to the official account site to confirm primary ownership.
+
+### Two-tier remote source admission
+
+Remote access is opt-in in Desktop Home and admits sources strictly by **(Account, primary binding, source revision)**—never by browser cookie or device ID. Tier-1 sources auto-admit atomically on interactive consent (`ownerApprovedBindingId`, never silent `prompt=none`) only while `paused == 0`, whereas Tier-2 sources wait for explicit Desktop Home confirmation (`ConfirmRemoteSource`); see [App Access Scopes — Remote Admission Tiers](/reference/app-access#remote-tiers) for the canonical scope matrix.
+
+> Note: Realm's wire protocol reports pending Tier-2 confirmation as status `awaiting_pc_approval` (underscores), which `@nimiplatform/sdk` and `@nimiplatform/app-shell` normalize to connection stage `'awaiting-pc-approval'` (hyphens).
+
+### Direct DataChannels (`DC1` and `DC2`), remote wake, and 15s grace
+
+```text
+  Web / Android Client  <--- STUN-only WebRTC Peer --->  Primary PC Runtime
+     - DC1: nimi-runtime-v1 (protocol: nimi-runtime-protobuf-v1)
+            Typed Runtime RPCs, streams, bounded asset uploads (max 16 active calls)
+     - DC2: nimi-app-tunnel-v1 (Tier-2 remote.tunnel only)
+            HTTP & WebSocket tunnel frames (OPEN/RESPONSE_HEAD/DATA/CREDIT/RESET/GOAWAY)
+            Bidirectional byte CREDIT flow control (low threshold 64-128 KiB, ceiling 256 KiB)
+```
+
+- **Per-Install Remote Wake:** Disabled by default. Desktop Home configures wake policy per exact installed `launch_selector` (`SetInstalledAppRemoteWakePolicy`), listens via `SubscribeRemoteAppWakeRequests`, and reports outcomes with `ReportRemoteAppWakeResult`. If Desktop Home is not actively subscribed, `RequestRemoteAppWake` returns `DESKTOP_HOME_UNAVAILABLE` immediately without queuing.
+- **15-Second Disconnect Grace & Immediate Revocation:** Unplanned transport disconnects grant a symmetric **15-second disconnect grace window** before releasing peer resources. Explicit source pause, revocation, user-context loss, expired authorization, or host shutdown immediately terminates affected peers, live streams, and tunnel sessions. If only the tunneled target App Host exits, Runtime resets DC2 streams without tearing down DC1 (`nimi-runtime-v1`). Disconnected clients never stop the PC Runtime or trigger automatic business replay.
+
+## Related documentation
+
+- [Connect a Web App](/start/connect-web-app)
+- [Connect an Android App](/start/connect-android-app)
+- [App Shell & Nimi Center](/build/app-shell)
+- [Transport, Retries & Error Handling](/sdk/transport-and-error)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/protected-session.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/protected-session.authority.yaml)
-- [`.nimi/spec/runtime/app-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/app-surface.authority.yaml)
 - [`.nimi/spec/runtime/security-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/security-core.authority.yaml)
-- [`proto/runtime/v1/account.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/account.proto)
-- [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
+- [`proto/runtime/v1/account.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/account.proto)
+- [`proto/runtime/v1/auth.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/auth.proto)
+- [`proto/runtime/v1/remote_access.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/remote_access.proto)
+- [`runtime/internal/authn/validator.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/authn/validator.go)
+- [`runtime/internal/authn/interceptor.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/authn/interceptor.go)

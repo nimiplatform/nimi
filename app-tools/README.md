@@ -1,6 +1,10 @@
 # @nimiplatform/app-tools
 
-Use App Tools to create, validate, test, and package Nimi Apps across `managed-web`, `native` (Electron on Windows x64 and macOS arm64), `web` (Hosted Web / standalone HTTPS), and `mobile` (Android Capacitor) carriers under a single `nimi.app.yaml` (`schema_version: 2`) manifest.
+Build in your own repository. App Tools creates a starter or adds the Nimi guides and GitHub workflows to an existing project. You keep your product code, accounts and release history.
+
+- **New project** — [Get a first reply](https://docs.nimi.ai/start/create-an-app) with the built-in desktop host. You can use plain TypeScript or your own framework.
+- **Existing app** — [Connect one feature](https://docs.nimi.ai/build/#adopt). Prepare the manifest and app introduction, then preview changes with `pnpm exec nimi-app init --adopt --dry-run --json`.
+- **Ready to share** — [Package a desktop app](https://docs.nimi.ai/ship/desktop) or [publish a web build](https://docs.nimi.ai/ship/web-and-mobile). Review and public listing follow publication in your repository.
 
 ## 1. The Application Lifecycle
 
@@ -19,9 +23,9 @@ Create a project, install its dependencies with `pnpm install`, and run `pnpm ex
 
 ### Working with an AI coding assistant
 
-**Before initialization**, open the [packaged lifecycle guide](skills/nimi-app-lifecycle/SKILL.md) or run `pnpm exec nimi-app --help` in a project with App Tools installed to find its local path. Choose the guide for the current task. You can [assess an existing App](skills/nimi-app-lifecycle/references/audit.md) without installing dependencies or changing its files.
+**Before initialization**, open the [packaged lifecycle guide](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/SKILL.md) or run `pnpm exec nimi-app --help` in a project with App Tools installed to find its local path. Choose the guide for the current task. You can [assess an existing App](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/audit.md) without installing dependencies or changing its files.
 
-**When integrating**, run `init` after installing a new starter's dependencies. For [first-time adoption of an existing App](skills/nimi-app-lifecycle/references/adapt.md#adoption-flow-init---adopt), prepare the Home introduction and App scripts, preview `init --adopt --dry-run --json` and install the matching project-local `@nimiplatform/nimi-coding` before applying `init --adopt`.
+**When integrating**, run `init` after installing a new starter's dependencies. For [first-time adoption of an existing App](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/adapt.md#adoption-flow-init---adopt), prepare the Home introduction and App scripts, preview `init --adopt --dry-run --json` and install the matching project-local `@nimiplatform/nimi-coding` before applying `init --adopt`.
 
 Initialization places the guide at `.agents/skills/nimi-app-lifecycle/SKILL.md` and adds a marked block to `AGENTS.md`. Keep project-specific advice outside that block and the managed skill directory. Installing the package alone leaves project instructions unchanged.
 
@@ -43,8 +47,10 @@ Give the assistant a starting point, a constraint and an observable result. Adap
 
 ## 2. Quickstart: Creating a Nimi App
 
+Use Node.js 24.24 or later in the 24.x line and pnpm 10.34.9. For desktop launch, [check your Home version](https://docs.nimi.ai/start/install) first. The v2 template requires Home 0.3.0-rc.1 or later. In an interactive terminal, review the proposed files and confirm creation with `y`.
+
 ```bash
-pnpm dlx --package @nimiplatform/app-tools nimi-app create \
+pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create \
   --dir my-editor-app \
   --carrier managed-web \
   --app-id com.example.editor \
@@ -62,7 +68,7 @@ pnpm run check
 pnpm dev
 ```
 
-- Default carrier is `managed-web` (9 files, ~200 LOC, zero React/Tailwind bloat).
+- The default `managed-web` starter runs in a Nimi desktop window. Choose **Set up** if needed, select a text model, enter a question and select **Send**. A complete reply confirms the app can use that model.
 - Pass `--carrier native` to include an Electron main/preload host (`src-electron/`, `scripts/`, `@nimiplatform/kit`, and `@nimiplatform/app-shell/runtime` in `src/main.ts`).
 - Pass `--carrier web` or multi-carrier `--carrier managed-web,web` to target Hosted Web / standalone browser origins.
 
@@ -83,7 +89,7 @@ export default defineConfig({
 ```
 
 - In `serve`, `nimiAppVitePlugin()` injects `#nimi-shell-bootstrap` (XSS-escaped JSON), `/__nimi/shell/dev/shell.js` (for `web`/`managed-web`), and single-track blocking `/__nimi/shell/dev/shell-preload.js` when `remote_access.mode: pc-app-tunnel` (no Service Worker). All other `/__nimi/*` paths and unmatched `/api/*` requests fail closed with `404`.
-- `web` and `managed-web` carriers must NEVER import `@nimiplatform/app-shell/runtime` or `@nimiplatform/app-shell/mobile`; `@nimiplatform/app-shell/runtime` is only for `native` Electron renderers, and `@nimiplatform/app-shell/mobile` is only for `mobile` Android Capacitor apps.
+- `web` and `managed-web` carriers must not import `@nimiplatform/app-shell/runtime` or `@nimiplatform/app-shell/mobile`; `@nimiplatform/app-shell/runtime` is only for `native` Electron renderers, and `@nimiplatform/app-shell/mobile` is only for `mobile` Android Capacitor apps.
 
 <a id="local-development-packages"></a>
 
@@ -92,8 +98,8 @@ export default defineConfig({
 New Apps start with the verified defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for `native`) and `@nimiplatform/nimi-coding`. `sync` fills missing declarations. `check` verifies the installed App Shell browser assets and runs the project-local `nimi-coding` selected by the App.
 
 - **Local Tarball Overrides (`.tgz`)**: Complete `.tgz` overrides in `pnpm-workspace.yaml` are explicitly **allowed** in `dev` and local `pack --target <t> --production`, and **hard-blocked** in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`.
-- **Unconditional `node_modules` Staleness Check**: `nimi-app check` always verifies that `node_modules/.pnpm/lock.yaml` and installed `node_modules/@nimiplatform/*/package.json` versions exactly match `pnpm-lock.yaml` for BOTH registry and `.tgz` dependencies.
-- **No Retired Legacy Scaffold Files**: `.nimi/app-scaffold/intent.json`, `.nimi/scaffold.lock.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, and `.nimi/contracts/scaffold-boundary.yaml` are retired and fail closed.
+- **Installed versions**: `nimi-app check` always verifies that `node_modules/.pnpm/lock.yaml` and installed `node_modules/@nimiplatform/*/package.json` versions exactly match `pnpm-lock.yaml` for both registry and `.tgz` dependencies.
+- **Migrating an old project**: `.nimi/app-scaffold/intent.json`, `.nimi/scaffold.lock.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, and `.nimi/contracts/scaffold-boundary.yaml` are retired and fail closed.
 
 ---
 
@@ -149,7 +155,16 @@ Sign in to Nimi Home, enable Developer Mode, and run `pnpm dev`. Reopen an exist
 
 ### Web Development (`web`)
 
-Run `nimi-app dev --platform web` for same-machine HTTP/WebRTC development (`web-local-dev.mjs` serves an inline branded SSR authorize page with `CSP: default-src 'none'` and fails closed with `404` on unmatched `/api/*`). Pass `--realm official` or `--realm local` for Realm-backed HTTPS development with `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT` in `.env.local`.
+Run `nimi-app dev --platform web` for same-machine HTTP/WebRTC development (`web-local-dev.mjs` serves an inline branded SSR authorize page with `CSP: default-src 'none'` and fails closed with `404` on unmatched `/api/*`).
+
+For Realm-backed HTTPS development (`--realm official` or `--realm local`), `nimiAppVitePlugin()` reads `process.env` and optional `options.env` (`lib/vite-plugin.mjs`)—placing `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT` **only** in `.env.local` leaves Vite on plain HTTP. Either pass both variables directly to the `nimi-app dev` process:
+
+```bash
+NIMI_WEB_TLS_KEY=./certs/dev-key.pem NIMI_WEB_TLS_CERT=./certs/dev-cert.pem \
+  pnpm exec nimi-app dev --platform web --realm official
+```
+
+or load `.env.local` with Vite's `loadEnv` in `vite.config.ts` and forward `{ env }` to `nimiAppVitePlugin({ env })`, then confirm the printed Vite `https://...` URL matches your registered `local_development.web.origin` and `redirect_uri`.
 
 An Express or Next server can mount `createNimiLocalWebDevServer({ root })` from `@nimiplatform/app-tools/web/server` before its own routes.
 
@@ -195,10 +210,17 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 1. In **Settings → General → Releases**, enable **Release immutability**.
 2. In **Settings → Rules → Rulesets**, create an active tag ruleset for `v*` (and `web-v*` / `storefront-*-v*` as applicable) with **Restrict updates** and **Restrict deletions**.
 3. Create a fine-grained PAT scoped only to this repository with **Administration: Read-only** and save it as Actions secret `NIMI_REPOSITORY_ADMIN_TOKEN`.
-4. Tag an annotated commit on the default branch matching `package.json` `version` (`git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0`).
+4. Push an annotated tag on the default branch for the delivery track you are releasing (each track triggers its own GitHub Actions workflow independently):
+   - **Desktop `.nimiapp` (`v<version>`)**: matches `package.json` `version` (`git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0`).
+   - **Hosted Web (`web-v<version>`)**: matches `package.json` `version` (`git tag -a web-v0.1.0 -m "Web Release 0.1.0" && git push origin web-v0.1.0`).
+   - **Storefront v2 (`storefront-<slug>-v<rev>`)**: advances independently of code versions (`git tag -a storefront-example-editor-v1 -m "Storefront rev 1" && git push origin storefront-example-editor-v1`).
 
 ---
 
+## Notes
+
+- **Scripted Runtime CLI checks**: When checking the standalone `nimi` Runtime binary in scripts, use `nimi version` rather than `nimi --help` (which prints usage text and exits with status `2`). `@nimiplatform/nimi` is currently prepared for future npm release and not yet published on public npmjs.com (see [npm-packages/nimi/README.md](https://github.com/nimiplatform/nimi/blob/main/npm-packages/nimi/README.md)).
+
 ## License
 
-Licensed under [Apache-2.0](../licenses/Apache-2.0.txt).
+Licensed under [Apache-2.0](https://github.com/nimiplatform/nimi/blob/main/licenses/Apache-2.0.txt).

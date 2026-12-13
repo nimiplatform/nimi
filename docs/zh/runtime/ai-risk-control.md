@@ -1,112 +1,150 @@
-# Runtime AI 内容检查
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.ai-provider.text-content-rules","rule.nimi.runtime.ai-provider.text-content-boundaries","rule.nimi.runtime.ai-provider.text-content-history"],"sources":["runtime/internal/riskcontrol/detector.go","runtime/internal/services/ai/text_risk_checks.go","runtime/internal/services/ai/local_text_execution.go","runtime/internal/services/ai/external_sync_stream.go"]} -->
 
-Nimi 在用户本机的 Runtime 中直接执行内容检查。凡是通过 `text.generate` 调用模型的 App，都会对输入、生成输出和完整工具参数应用同一套检查规则，无论请求发往本地模型还是云端服务商。
+# 处理被拦截的出站文本请求
 
-比如，研究类 App 读取了一份包含私钥的文档，准备放入下一次提问；或者工具返回的令牌即将作为上下文再次送入模型。如果这些内容符合下述规则，请求会在发给模型前被拒绝。模型返回的内容也会接受检查。各个 App 保持自己的业务流程，无需分别维护一套扫描逻辑。
+用户把配置文件粘贴到编辑器里，请求生成摘要。如果 `text.generate` 会将已识别的凭据发出本机，Runtime 可以拦截请求并返回 `AI_CONTENT_FILTER_BLOCKED`。保留原稿，方便用户移除敏感内容后再试。
 
-::: info 开发预览
-当前 Runtime 源码构建已支持内容检查，配套的界面提醒与对话上下文控制需要对应的 Runtime、SDK、Kit/native 与 Home 源码构建。这些配套控件属于开发预览；预构建包的支持情况请以对应版本的发布说明为准。App 接入内容检查无需增加请求字段、注册步骤或必填配置。
-:::
+检查在本机完成，无需接入外部扫描服务或逐个应用配置。规则只覆盖特定类型的凭据，提交前仍要让用户知道文本将发到哪里。
 
-## 本机检查如何工作
+## 作用域划分：`ScopeLocal` 与 `ScopeOutbound`
 
-Runtime 本身负责识别调用方身份、托管服务商凭据并派发模型请求。在这里用确定性代码检查已知凭据格式，防护效果不再依赖模型是否遵守提示词中的安全指令。
+是否触发 PEM / PAT 硬拦截，严格取决于请求文本是否离开当前本机（见 `runtime/internal/riskcontrol/detector.go`、`runtime/internal/services/ai/local_text_execution.go` 与 `external_sync_stream.go`）：
 
-检查完全在用户本机完成，不依赖网络，也不会把内容额外发送给远程检测服务。当 App 选择云端模型时，通过检查的请求仍会正常发送给所选的模型提供方。
-
-各层职责保持独立：
-
-| 工作 | 负责方 |
-| --- | --- |
-| 检查模型业务输入、输出与完整工具参数 | Runtime AI |
-| 校验身份、权限、凭据托管与资源访问 | 既有 Runtime 资源服务 |
-| 执行业务工具、组织多轮对话、展示结果与取得业务批准 | App 宿主 |
-
-通过内容检查不代表获得权限，模型生成的 `approved: true` 等文字也不能代替真实授权。Integration 的业务结果与 Delegation 的审批策略保持原有行为。
-
-## 检查范围与时机
-
-当前检查仅覆盖 `text.generate` 的 `SYNC` 与 `STREAM` 路径；候选生成和 `RuntimeAgent` 调用在复用该路径时同样生效。其他 AI 能力、图片/音视频原始字节、`opaque continuity` 以及不经过该路径的调用不在覆盖范围内。
-
-| 阶段 | 检查内容 | 命中后的处理 |
+| 执行路径 | 风控作用域 | PEM / PAT 拦截行为 |
 | --- | --- | --- |
-| 模型输入 | 规范化后的业务文本和 JSON 字符串值：包括 system 文本、入选历史与摘要、工具说明与 schema、工具结果，以及可见媒体引用字符串 | 在派发模型、获取媒体资源、捕获请求体或创建新 Job 之前拒绝 |
-| 流式输出 | 生成文本和可见推理概要（增量检查） | 停止未发送的输出，并通过既有流式 `failed` 与 Job 失败路径报告错误 |
-| 工具调用 | 完整组装后的工具参数（先将 JSON 转义还原为实际值） | 在转发给 App 之前拒绝 |
-| 最终结果 | 自然形成的完整文本、可见概要与工具参数 | 在发送尾部缓冲、正常完成或保存成功结果之前拒绝 |
+| **本地托管 Loadout**（本机 `llama.cpp`） | `ScopeLocal` | **豁免** — 开发者在纯本地模型中分析密钥或令牌不会被硬拦截。 |
+| **同机外部执行器**（`EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST`，如本机 `127.0.0.1` 上的 Ollama） | `ScopeLocal` | **豁免** — 流量不离开本机。 |
+| **云端 Connector**（任意远端云厂商） | `ScopeOutbound` | **硬拦截** — 返回 gRPC `FailedPrecondition` / `AI_CONTENT_FILTER_BLOCKED`。 |
+| **局域网或云端外部执行器**（`LOCALITY_LAN` / `LOCALITY_CLOUD`） | `ScopeOutbound` | **硬拦截** — 返回 gRPC `FailedPrecondition` / `AI_CONTENT_FILTER_BLOCKED`。 |
 
-普通输出沿用原有的分块和缓冲机制，不新增等待定时器、整步缓冲或额外的输出长度上限。由于传输分块边界不一定是完整的值边界，部分候选内容需要等到分隔符或逻辑项结束才能确认是否命中。
+`ScopeLocal` 豁免仅针对 Runtime 的出站 PEM/PAT 文本规则，不会放宽 App 权限校验、身份认证、存储隔离或 Cognition 的入库过滤。
 
-在流式输出中，确认命中前已经显示在界面上的文字无法撤回。这项检查用于拦截意外出现的凭据格式，但不能保证零泄露，也不是操作系统沙箱，无法阻止所有提示注入、恶意模型行为或任意数据外传。
+## 支持检查的凭据规则
 
-## 当前规则
+出站 `text.generate` 检查覆盖 `SYNC` 与 `STREAM` 路径（包含经由出站 `text.generate` 执行的 `RuntimeAgent` 轮次），当前包含两条确定性解析规则：
 
-首批规则只针对少量结构明确的凭据格式，不会因为出现敏感词或高熵字符串就一概拦截。
-
-| 规则 | 命中条件 | 检查方式 |
+| `rule_id` | 精确匹配条件 | 检测模式 |
 | --- | --- | --- |
-| `pem-private-key` | 完整、未加密且可解析的 PEM 私钥：PKCS8（`PRIVATE KEY`）、PKCS1（`RSA PRIVATE KEY`）、SEC1（`EC PRIVATE KEY`） | 仅检查自然完整值 |
-| `github-classic-pat` | `ghp_` 后接恰好 36 个 ASCII 字母或数字，且两侧满足标识符边界 | 完整值与增量文本 |
+| `pem-private-key` | 完整且未加密的 PEM 块（`PRIVATE KEY`、`RSA PRIVATE KEY` 或 `EC PRIVATE KEY`），且载荷可分别由 `x509.ParsePKCS8PrivateKey`、`ParsePKCS1PrivateKey` 或 `ParseECPrivateKey` 解析 | 仅检查自然完整值（流式输出不会为解析整把私钥而整段缓存） |
+| `github-classic-pat` | 严格以 `ghp_` 开头后接 36 位 ASCII 字母或数字（`[A-Za-z0-9]`），两侧必须为值边界或非标识符字节（ASCII 字母、数字、`_` 及非 ASCII 字节均视为延续标识符） | 完整值与有界 40 字节流式增量状态机 |
 
-在 `github-classic-pat` 规则中，ASCII 字母、数字、下划线（`_`）和非 ASCII 字节均视为标识符的一部分，只有独立的 token 才会触发命中。规则仅判断格式是否匹配，不会联网验证凭据是否真实签发或仍然有效。
+当输出格式为 `JSON_OBJECT` 或 `JSON_SCHEMA` 且最终输出构成合法 JSON 文档时，Runtime 还会按文档顺序对每个解码后的字符串值执行同样检查（包括重复对象键对应的值），且跳过对象字段名本身。
 
-其他 token 格式、加密私钥、OpenSSH 私钥以及任意编码后的内容不在覆盖范围内。占位符和常见技术文本——例如 `token: string`、`password: <redacted>`、空值、普通哈希、单独的 PEM 头、公钥、证书、普通 `Bearer` 字样、敏感属性名、高熵字符串或提示注入措辞——都不会单独触发拒绝。
+以下内容**不会**单独触发拒绝：孤立 PEM 标头、公钥、证书、加密私钥或 OpenSSH 私钥、占位符（如 `password: <redacted>`）、哈希、凭据 ID、泛化 `Bearer` 字样、高熵字符串启发式判断或提示词注入话术。命中只代表文本符合特定格式，不证明密钥真实有效或具备权限。图像、音频、视频原始字节以及 `text.generate` 以外的能力不在检查范围内。
 
-本地模型与云端模型使用相同的规则。请求中如果包含上述格式的完整私钥，即使用本地模型进行合法分析，也会被拒绝。可以通过 App 的输入控件提供自己脱敏后的副本；Runtime 不会静默改写原始内容。
+## 检查阶段与流式边界
 
-## 在 App 中处理拒绝
+| `failure_stage` | 覆盖字段（`content_part`） | 命中后的行为 |
+| --- | --- | --- |
+| `input` | `system`、`message`、`message_part`（含可见媒体 URL 与产物展示名）、`history`、`tool_name`、`tool_arguments`、`tool_result`、`tool_definition`、`tool_schema`、`text_options`、`response_schema` | 在向上游派发、媒体物化、请求体落盘或创建 Job **之前**直接拒绝，抛出调用错误，不创建 Job 也不发送流式 `failed` 事件。 |
+| `output` | `text`、`text_item`（模型输出增量与可见思考摘要）、`tool_name`、`tool_arguments`（解码后的 JSON 字符串） | 立即中断尚未送达的后续输出，不刷出缓冲块，并沿现有流/Job 失败路径报告终态失败；此前已送达前端的流式分片无法撤回。 |
 
-当内容被拦截时，Runtime 会返回 gRPC `FailedPrecondition` 与错误码 `AI_CONTENT_FILTER_BLOCKED`（受保护的 App 载体对应标识为 `ai-content-filter-blocked`）。请通过 SDK 提供的类型化错误或事件分支处理，不要靠解析面向用户的错误文案来判断原因。
+检查不引入额外等待、整步缓冲、重试或静默切换路由。真实的用户取消、超时、权限失效、Runtime 关闭与传输错误仍保持各自的错误码与优先级。
 
-- **输入被拒绝**：调用在创建新 Job 或建立输出流之前直接返回错误。按调用错误处理，此时没有流内 `failed` 事件或成功结果。
-- **输出被拒绝**：已建立且仍可发送的流会通过既有 `failed` 路径报告失败（并记录 Job 失败）。请将整轮模型调用视为失败，**禁止继续执行该失败轮次中先前收到的任何 `ToolCall`**。
-- **用户引导**：提示用户内容过滤阻止了本次请求或响应，引导其检查并移除或脱敏输入与所选上下文后再重新提交。不要自动原样重试、重放工具，或自动切换模型、Provider 及本地/云端路由。
+## 拒绝契约与 App 侧错误处理
 
-可参考如下提示：
+命中出站规则时，Runtime 返回 gRPC `FailedPrecondition`：
 
-> 这次请求或响应未通过内容检查。请检查输入和所选上下文，移除或脱敏受限内容后再提交。
+- **错误码：** `AI_CONTENT_FILTER_BLOCKED`（在受保护 App 载体与流事件中对应 `'ai-content-filter-blocked'`）。
+- **处理提示：** `provide_redacted_content_or_change_context`（`retryable: false`）。
+- **固定诊断元数据：** `rule_id`、`failure_stage`、`content_part`（均为 Runtime 常量，绝不在日志或错误中回显命中的敏感内容）。
 
-### 界面提示与诊断
+App 应按类型化错误码分支处理，向用户展示可见的非模态提示，保留用户草稿以便修改，并**严禁**执行来自失败批次的任何工具调用，也不得自动重试或静默切换模型/路由：
 
-取消、超时、权限错误、Runtime 关闭和传输失败仍保留各自的错误原因与优先级。内容检查触发拦截时，界面提供的安全诊断只包含失败原因及已有的固定规则、阶段标识，不会保存命中的敏感内容。格式命中仅代表文本符合凭据结构，不代表凭据真实有效、模型存在恶意行为或数据已经外泄。
+```ts
+import type { NimiAppRuntimeClient, NimiLocalAppToolCall } from '@nimiplatform/sdk/app';
+import { createNimiError, extractNimiErrorFields } from '@nimiplatform/sdk/types';
 
-在向用户展示状态时，请注意以下两点：
+function isContentFilterBlocked(reasonCode: string | undefined): boolean {
+  return (
+    reasonCode === 'AI_CONTENT_FILTER_BLOCKED' ||
+    reasonCode === 'ai-content-filter-blocked'
+  );
+}
 
-- **用量与计费**：已知用量可随原有的 Job 记录保留；失败调用缺少用量数据，并不代表该次调用没有产生服务商费用。
-- **多轮调用边界**：如果 `RuntimeAgent` 在后续模型轮次中被拒绝，前面的轮次或工具步骤可能已经执行，不能向用户表述为整次操作完全停留在设备本地。
+export async function runOutboundTextTurn(
+  client: NimiAppRuntimeClient,
+  prompt: string,
+  onDelta: (text: string) => void,
+  onNotice: (message: string) => void,
+): Promise<{ readonly blocked: true } | { readonly blocked: false; readonly pendingTools: readonly NimiLocalAppToolCall[] }> {
+  try {
+    const stream = await client.ai.text.streamTurn({
+      messages: [{ role: 'user', text: prompt }],
+    });
 
-在配套的 Home 与标准 Kit Shell 源码构建中，界面会显示一次非模态提醒，同时保留 App 原有的失败结果。用户可以直接修改输入或继续处理其他任务，无需先提交反馈或关闭检查。
+    const pendingTools: NimiLocalAppToolCall[] = [];
+    try {
+      for await (const event of stream) {
+        if (event.type === 'delta') {
+          onDelta(event.text);
+        } else if (event.type === 'tool-call') {
+          // 先暂存工具调用，未收到 completed 前绝不执行失败批次里的工具。
+          pendingTools.push(event.toolCall);
+        } else if (event.type === 'failed') {
+          pendingTools.length = 0;
+          if (isContentFilterBlocked(event.reasonCode)) {
+            onNotice(
+              '出站内容检查拦截了本次响应，请检查并脱敏输入或上下文中的私钥/令牌后重试。',
+            );
+            return { blocked: true };
+          }
+          throw createNimiError({
+            message: `Text turn failed: ${event.reasonCode}`,
+            code: event.reasonCode,
+            reasonCode: event.reasonCode,
+            actionHint: event.actionHint,
+            traceId: event.traceId,
+            source: 'runtime',
+            interruption: event.interruption,
+            retryable: event.interruption?.resubmitDisposition === 'caller-may-resubmit',
+          });
+        } else if (event.type === 'completed') {
+          return { blocked: false, pendingTools };
+        }
+      }
+      pendingTools.length = 0;
+      throw new Error('Text turn ended without a completed event.');
+    } finally {
+      await stream.cancel();
+    }
+  } catch (error) {
+    const { reasonCode } = extractNimiErrorFields(error);
+    if (isContentFilterBlocked(reasonCode)) {
+      // 保留用户草稿，切勿自动重试或悄悄切换本地/云端路由。
+      onNotice(
+        '出站内容检查在发送前拦截了本次请求，请脱敏命中的私钥或令牌后重新提交。',
+      );
+      return { blocked: true };
+    }
+    throw error;
+  }
+}
+```
 
-## 历史记录与会话恢复
+在 Nimi Home 以及 `@nimiplatform/app-shell` / Kit 宿主中，被拦截的请求会显示一条非模态提示，同时完整保留 App 原始失败结果和用户当前可编辑的草稿。
 
-Runtime 不会全局改写或清理 App 已保存的历史记录，产生诊断事件也不代表旧记录已被清理。历史消息依然可读，但只要历史记录或摘要被选入新的请求，就会再次接受检查；如果其中仍包含命中内容，后续哪怕是普通提问也会被拒绝。
+## 历史保留与对话上下文恢复
 
-由 App 自行管理上下文的会话，可继续通过 App 原有的输入和上下文编辑入口处理。
+触发拦截后，Runtime 绝不会静默改写、删除或截断已存储的历史记录：
 
-### 恢复 `RuntimeAgent`（`LocalAgent`）对话
+- 既有聊天记录仍由其所有者完整保留并可读。
+- 由于后续出站请求会重新携带选中的历史和摘要，只要受限密钥仍留在上下文窗口内，后续看似无害的新提问仍会被出站规则拒绝。
+- **App 自管历史：** 引导用户通过 App 现有控件编辑或裁剪历史后再提交。
+- **`LocalAgent` 持久对话：** 重新打开对话会复用同一锚点，不会清空旧记录。持有 `agent.configure` 权限的用户（或在 Agent Center 中）可通过 `client.agentConfigure.conversationContext.update` 前移 `firstTurnSequence` 并按需开启 `omitSupplementalContext: true`——既让完整记录保持可读，又将旧轮次排除在后续出站提示之外。修改上下文时必须传入最新 `expectedContextRevision`，且 Agent 忙碌时会被拒绝。
 
-每个 `LocalAgent` 只有一个持久对话，通过 `anchor` 在不同 App 之间连续使用。单纯重新打开对话只会复用原 `anchor`，不会清空已有历史。
+## 相关文档
 
-在配套的 Runtime、SDK、Kit/native 与 Home 源码构建中，**伙伴中心（Agent Center）→ 状态与记忆** 提供了对话上下文控制，帮助用户保留对话记录并调整后续引用的历史范围：
-
-- **可调整的范围**：用户确认影响范围后，可以调整后续对话引用历史的起点，也可以按对话选择省略补充 Memory 与检索内容。
-- **跨 App 连续生效**：原有消息依然保留可读，新消息继续使用同一个 `anchor`。由于每个 Agent 共享同一个持久对话，这项选择会对所有 App 中该 Agent 的后续对话生效，并在重新打开或重启后继续保持，直到用户再次修改。如果恢复为完整历史范围，早期消息会重新纳入上下文并接受检查，若仍含受限内容可能再次触发拒绝。
-- **不会改变的内容**：调整上下文选择不会删除原对话或已存 Memory，不会关闭 Memory，也不会自动发送当前草稿。它保留必需的角色设定、App 指令与权限（若必需的角色或 App 指令本身包含受限内容，需由对应来源方修正，调整历史起点无法移除它们）。此外，它不会取消已接受的自主生活活动，也不会控制生活规划自身的 Memory 检索。
-- **权限与状态条件**：此操作需要已有的 `agent.configure` 权限；当 Agent 正忙或状态修订（revision）已过期时，修改会被拒绝。仅有聊天权限的 App 可通过 `open-agent-center` 将已知 `anchor` 传给 Home，由 Home 在自身管理权限下解析目标 Agent。
-
-Memory 仍保持自身的记忆写入与修改校验规则。若提交的记忆修改未通过校验，原记忆保持不变，草稿仍可继续编辑。在对话中选择省略补充记忆，不会关闭这些校验规则，也不会豁免内容检查。
-
-## 继续接入
-
-- [完成第一次 AI 调用](/zh/sdk/first-ai-call)
-- [流式行为](/zh/runtime/streaming)
-- [传输与错误](/zh/sdk/transport-and-error)
+- [云端 Connector、厂商目录与外部执行器](/zh/runtime/connectors-and-providers)
+- [LocalAgent、形象表现与 Cognition 记忆](/zh/runtime/agents-and-memory)
+- [传输、重试与错误处理](/zh/sdk/transport-and-error)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
 - [`.nimi/spec/runtime/security-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/security-core.authority.yaml)
 - [`.nimi/spec/runtime/agent-participation.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-participation.authority.yaml)
-- [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
 - [`runtime/internal/riskcontrol/detector.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/riskcontrol/detector.go)
 - [`runtime/internal/services/ai/text_risk_checks.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/text_risk_checks.go)
+- [`runtime/internal/services/ai/local_text_execution.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/local_text_execution.go)
+- [`runtime/internal/services/ai/external_sync_stream.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/external_sync_stream.go)

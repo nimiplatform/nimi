@@ -1,46 +1,79 @@
-<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs","scripts/detect-ci-scope.mjs"]} -->
+<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs"]} -->
 
-# Nimi Coding
+# Nimi Coding for contributors
 
-Nimi Coding provides deterministic access to project-owned canonical authority for AI hosts and repository tooling. It handles authority formatting, schema validation, relationship queries, dependency navigation, and impact review; it is designed as a focused specification tool rather than an autonomous AI agent, code generator, or product-spec synthesizer.
+Use `@nimiplatform/nimi-coding` when you are tracing a Nimi product decision to its source, checking a change in `.nimi/spec/**` or finding the code that depends on it. Run commands from the Nimi repository root.
 
-This documentation corresponds to `@nimiplatform/nimi-coding@0.7.0` pinned by this workspace. Command ergonomics and parameters are described authoritatively in the package's CLI help and bundled README.
+**Building your own App?** Use [App Tools](/reference/cli). [Adopting an existing App](/build/#adopt) requires a project-local `@nimiplatform/nimi-coding` dependency and an explicit `init --adopt` step. You can build your App without editing Nimi’s specifications.
 
-## Specification and Configuration Boundaries
+## Installation and Invocation
 
-| Path Pattern | Role & Scope |
+This repository pins **`@nimiplatform/nimi-coding@0.7.1`** in root `devDependencies`. Always invoke the project-local binary from the repository root with `pnpm exec nimicoding`—never rely on a globally installed `nimicoding` binary in `PATH`:
+
+```bash
+pnpm exec nimicoding --version
+# 0.7.1
+
+pnpm exec nimicoding doctor
+pnpm exec nimicoding sync --check
+```
+
+Repository scripts wrap the most common checks in root `package.json`:
+
+- `pnpm nimicoding:sync` — Check whether managed files match the installed version. Preview updates with `pnpm exec nimicoding sync --dry-run`.
+- `pnpm nimicoding:doctor` — Verify local CLI and repository layout compatibility.
+- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review` — Validate, compile, audit, and review `.nimi/spec`.
+
+Only root `AGENTS.md` carries the managed Nimi Coding block (`<!-- nimicoding:managed:agents:start -->`).
+
+## Specification and Configuration Layout
+
+| Path | Role |
 | --- | --- |
-| `.nimi/spec/**/*.authority.{yaml,md}` | The single canonical product authority source |
-| `.nimi/config/**` | Repository-owned Nimi Coding host execution configuration |
-| `.nimi/methodology/authority-authoring.yaml` | Official methodology guide for authoring authority |
-| `.nimi/local/**` | Local verification artifacts and cache outputs (git-ignored; never authoritative) |
-| `config/**` | Static inputs for apps, code generators, and host implementations; outside Nimi Coding configuration |
+| `.nimi/spec/**/*.authority.{yaml,md}` | Canonical product authority (`nimicoding.authority/v2`) |
+| `.nimi/config/**` | Repository-owned Nimi Coding scope bindings and host config |
+| `.nimi/methodology/authority-authoring.yaml` | Managed authoring methodology guide read on demand before editing specs |
+| `.nimi/local/**` | Derived verification outputs and local cache (git-ignored; never authoritative) |
+| `config/**` | Non-authoritative machine tables and codegen inputs (outside Nimi Coding config) |
 
-Nimi Coding maintains a strict single source of truth: downstream developer documentation, test fixtures, compiler outputs, or audit reports must never override or redefine product authority.
+## Minimal `nimicoding.authority/v2` Example
 
-## Bounded Code Context Reads
+Canonical YAML containers declare `format: nimicoding.authority/v2`, optional file-level default `owner` and `scope`, and closed `definition` / `rule` units:
 
-- **`code context`**: Analyzes a specified TypeScript or TSX file, an admitted top-level symbol (exported or unexported), and `tsconfig` to extract a bounded outbound static context.
-- **`code authority`**: Locates explicit `@nimi-authority` and `@nimi-deprecated` marker comments in Git-tracked TypeScript, TSX, Go, Python, and Rust source files, or inspects authority bindings for a given file.
+```yaml
+format: nimicoding.authority/v2
+owner: team.example
+scope: api.orders
+units:
+  - id: definition.order-session
+    kind: definition
+    title: Order session
+    meaning: Authenticated request identity required to create orders.
+  - id: rule.order-require-session
+    kind: rule
+    title: Reject anonymous orders
+    modality: must_not
+    statement: Order creation succeeds without an authenticated session.
+    condition: Always.
+    failure: Reject order creation fail-closed.
+    relations:
+      - type: applies_to
+        target: definition.order-session
+```
 
-Both commands are request-local and read-only. AI hosts invoke them on demand; they do not install mandatory preflight hooks, alter host task state, or attempt to evaluate unannotated code.
+Active rules must target at least one active definition via `applies_to`, use `modality: must | must_not`, and keep all text fields single-line trimmed Unicode.
 
-## Authority Maintenance Workflow
+## Authority Maintenance and Bounded Code Queries
 
-1. **Discovery**: When the exact authority identifier is unknown, run `authority discover` within a bounded scope to locate candidate units.
-2. **Context resolution**: Before making changes, retrieve the declared outbound context via `authority context`.
-3. **Format and validate**: After editing, format each changed file with `authority fmt` and run `authority check` across the full `.nimi/spec` corpus.
-4. **Impact analysis**: Run `authority diff` and `authority impact` with explicit byte budgets to review semantic blast radius.
-5. **Refactoring sweep**: When planning architectural changes, use `authority change-candidates` to recall impacted nodes across deterministic channels. This output serves as recall input rather than automated arbitration.
+1. **Discover & inspect**: Run `authority discover` when an ID is unknown, then read declared outgoing context with `authority query` or `authority context`.
+2. **Edit, format, and validate**: After editing `.nimi/spec/**`, run `pnpm exec nimicoding authority fmt <changed-file>` on every changed file, then `pnpm exec nimicoding authority check .nimi/spec` across the complete corpus.
+3. **Inspect code bindings**: Use `code authority` to query standalone physical `@nimi-authority` / `@nimi-deprecated` markers across tracked TypeScript, TSX, Go, Python, and Rust files, and `code context` for root-direct static outbound TypeScript/TSX symbol dependencies.
+4. **Assess blast radius**: Run `authority diff`, `authority impact`, and `authority change-candidates` with explicit budgets before merging semantic changes.
 
-The repository instructions in `AGENTS.md` and `.nimi/methodology/authority-authoring.yaml` define authoring guidelines in detail.
-
-## Next Steps
-
-- [Host Integration Guide](/nimicoding/installation)
-- [CLI Reference](/nimicoding/cli-reference)
+See the [Nimi Coding CLI Reference](/nimicoding/cli-reference) for exact signatures, required budget flags, and copy-pasteable examples for all 24 subcommands.
 
 ## Source Basis
 
 - [`nimi-coding/README.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.md)
+- [`package.json`](https://github.com/nimiplatform/nimi/blob/main/package.json)
 - [`.nimi/methodology/authority-authoring.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/methodology/authority-authoring.yaml)

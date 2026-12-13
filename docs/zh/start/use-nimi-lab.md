@@ -1,96 +1,108 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.lab-web-carrier","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["apps/lab/README.md","apps/lab/NIMI_APP.md","apps/lab/package.json","apps/lab/src/lab/lab-only/upscale.ts","apps/lab/src/studio-modules/studio-media/parameter-panel.tsx"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.lab-web-carrier","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["apps/lab/README.md","apps/lab/NIMI_APP.md","apps/lab/package.json","apps/lab/src/lab/lab-ai-slots.ts","apps/lab/src/lab/lab-only/upscale.ts","apps/lab/src/studio-modules/studio-media/parameter-panel.tsx"]} -->
 
-# 使用 Nimi Lab
+# 用 Nimi Lab 单独测试模型和功能
 
-`apps/lab/` 是 Nimi 官方的能力实验台（Capability Workbench）。作为一个完整的 Nimi App，它集成了 SDK、Kit、Runtime、Realm 与 App Tools 的最新能力，方便开发者在新特性正式纳入项目模板前，先行体验端到端流程并验证集成方案。
+你的编辑器里图片放大失败了？可以在同一台电脑的 Lab 中选相同的模型，用同一张测试图复现。两处都失败时，先查模型和 Runtime。只有编辑器失败时，检查应用的输入、权限和结果处理。
 
-Nimi Lab 可作为平台能力集成的参考实现。其中涉及的权限校验、会话令牌、模型调度与数据持久化等核心机制，均严格遵循平台统一的架构边界与安全契约。
+Lab（`apps/lab`）是主仓开发工作台，覆盖模型调用、伙伴对话、多模态任务与私有存储。它不随安装包提供，也不在应用商店上架。开发独立应用可直接[运行默认模板](/zh/start/create-an-app)，无需先准备 Lab。工作区里的 Lab 不使用 `nimi-app init` 或 `sync`。
 
-## 运行与调试
+## 1. 启动 Nimi Lab
 
-按[开发环境安装](/zh/start/install)完成准备，启动 Runtime 和 Nimi Home 并登录后，在仓库根目录的另一个终端执行：
+先按 [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md) 配好主仓库环境，启动配套的 **Nimi Home** 与 Runtime，登录账号并开启**开发者模式**。
+
+### 原生桌面工作台
+
+在仓库根目录执行：
 
 ```bash
 pnpm dev:lab
 ```
 
-若在 `apps/lab/` 目录下操作，可使用以下常用工程脚本：
+### 浏览器工作台（`dev:web`）
+
+Lab 同时提供浏览器入口（`vite --mode web`），可通过远程 WebRTC 直连主 PC Runtime：
 
 ```bash
-pnpm dev:shell      # 在官方 Electron 宿主容器中启动应用
-pnpm run validate   # 校验 App 清单与访问声明
-pnpm run typecheck  # 运行 TypeScript 类型检查
-pnpm run test       # 运行单元测试与集成测试
+pnpm --filter @nimiplatform/lab dev:web
 ```
 
-在 Windows 和 macOS 上，Nimi Lab 运行在桌面端监管的 Electron 开发环境中。本地开发构建可通过 Nimi Home 的开发者模式（Developer Mode）完成注册并检查访问就绪状态。Lab 直接在根工作区维护，不运行脚手架 init/sync，也没有公开发布流程。
+如需基于已准入的 Registry 来源演练完整远程登录，将 `apps/lab/.env.web.example` 复制为 `apps/lab/.env.web.local`，为配置的 HTTPS origin（默认 `https://lab.localhost:4468`）准备受浏览器信任的 TLS 证书，在 Nimi Home 中开启远程访问，并确认一次该 Lab 来源。
 
-## 实测本地图像与视频模型
+### 常用开发脚本
 
-请使用同一工作区构建的 Desktop/Runtime、SDK、Kit 和 Lab，并按上文的托管启动命令打开原生 Lab。Apple Silicon 上的官方 sd.cpp `master-1147-3b0426f` 包使用 Metal 执行常规算子、使用 CPU 执行 INT8 ConvRot 算子。各组合在开发环境及 macOS 安装候选包中的实测结果见[本地模型指南](/zh/runtime/local-models#本地图像与视频模型)。Windows 安装版与远程浏览器执行在这些模型路径上仍为 **NOT-VERIFIED**。
+在 `apps/lab` 目录或通过 `pnpm --filter @nimiplatform/lab <script>` 执行：
 
-1. 在 Home 的 **AI 能力** 中选择 **图像生成**、**视频生成**、**图像超分辨率** 或 **视频超分辨率**。选好模型后，下载缺失组件并选用可复用的本机兼容文件，等待准备完成，再将该配置设为本机当前模型。文件下载完成不等于模型已就绪。
-2. 在 Lab 中打开对应入口，将该能力的 AI 意图设为 **本地**，并核对“下次运行”显示的模型。图像超分和视频超分各自独立配置，切换其中一项不会影响另一项的模型选择。
-3. 打开 **参数**，按任务准备输入：
+```bash
+pnpm typecheck       # 使用已准备好的工作区包进行类型检查
+pnpm test            # 运行 Lab 单元测试与契约测试
+pnpm validate        # 校验 Lab 清单及规范能力覆盖完整性
+pnpm check           # 依次执行 test 与 validate
+pnpm build           # 类型检查并构建原生与浏览器渲染层
+pnpm build:electron  # 构建受托管的 Electron 宿主
+```
 
-| 任务 | 输入与操作 |
+只要有任何一项规范能力缺少对应的 Lab 入口，`pnpm validate` 就会报错提醒。
+
+## 2. Lab 如何管理模型槽位（`lab-ai-slots.ts` 与 Nimi Center）
+
+Lab 不再维护独立的应用内模型设置弹窗，而是通过 [`apps/lab/src/lab/lab-ai-slots.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-slots.ts) 中的 `buildLabShellAiSlots()` 在运行期生成 `NimiDeclaredAiSlot[]`，并调用 `shell.setDeclaredSlots(...)` 注册到 `<nimi-shell>`：
+
+- 每项能力契约（如 `text.generate`、`image.generate`、`image.upscale`、`video.upscale`）在 Nimi Center 中显示为独立条目，底层共享同一条 Runtime AIConfig 记录（`recordSlotId: 'main'`）。
+- 仅支持本地运行的能力会标记 `localOnly: true`，确保 Nimi Center 只列出兼容的本地候选模型。
+- 点击模型设置时，`openLabModelSettings(capabilityContract)` 直接调用 `shell.openCenter({ section: 'models', slotId })`。
+
+## 3. 运行本地图像、视频与多模态实验
+
+1. 在 PC 端打开 **Nimi Home → AI 能力**，进入对应能力（如**图像生成**、**视频生成**、**图像超分**或**视频超分**），下载所需组件并等待准备完成。仅下载权重文件并不代表 Loadout 已就绪。
+2. 在 Lab 中打开对应实验页，通过 **Nimi Center** 为该能力选定已就绪的**本地**（或**云端**）模型并确认当前生效配置。图像超分与视频超分使用各自独立的槽位条目。
+3. 按能力边界准备输入参数：
+
+| 实验类型 | 输入要求与主要上限 |
 | --- | --- |
-| H3 文生图 | 在图像生成中输入场景提示词，参考图、控制图、蒙版和负向提示词均留空，然后生成 |
-| H3 单参考图编辑 | 在普通 **参考图文件** 中上传一张图片，描述修改要求；控制图和蒙版留空 |
-| RelayVSR 或 SeedVR2 超分 | 图像超分上传 PNG/JPEG，视频超分上传完整 H264/AAC MP4；选择 2× 或 4×，RelayVSR 必须与配方倍率一致；种子可留空 |
-| SDXL ControlNet Union | 上传预处理后的 **控制图文件**，选择控制类型，输出画布尺寸与控制图一致；Canny、Tile 已实测，强度留空时为 1 |
-| HyperFlow 视频 | 在视频生成中使用文本提示词或受支持的参考图模式；在 Home 准备 FL2VA/Ref2VA 组件，并选择原视频 VAE 或 Sol-H3-VAE |
+| 文生图 / 单图参考编辑 | 文生图仅需提示词；参考编辑上传一张普通参考图并描述修改要求，不要同时混填 ControlNet 或蒙版字段。ControlNet 与普通参考编辑互斥，切换前请重置参数。 |
+| ControlNet | 上传已预处理的控制图并选择对应控制类型，画布尺寸需与控制图匹配，默认强度为 `1`。 |
+| 图像与视频超分（`2×` / `4×`） | 图像支持 PNG/JPEG；视频支持 24/25/30 FPS 的 H.264 MP4，最长 10 秒（300 帧），可选含单路 AAC 音轨。单文件上限 **32 MiB**，输出单边上限 **4096 px**。 |
+| 视频生成 | 支持文本提示词或受支持的首帧 / 参考图模式，需在 Home 中备妥对应的视频 VAE 组件。 |
+| 应用文件传输测试 | 在 `lab-transfer-tests/` 下执行 `storage.assets.write` / `storage.assets.read` 并逐字节校验回读结果。 |
 
-4. 发起任务，完成后查看图片或播放视频。排队、运行中、已下载模型或旧历史记录，都不等于这次生成成功。失败和取消会保留实际状态。停止推理请使用任务的取消操作，离开页面或停止观察并不等于取消。
-5. 从历史中重新打开已保存结果。更换源文件时需重新选择输入。切换 ControlNet 和普通编辑前，先重置参数，确保下一次请求只包含需要的输入方式。
+4. 发起任务并观察实时状态。如需中止推理，请点击任务自身的**取消（Cancel）**按钮；离开页面仅停止监听，不会取消后台推理。受支持的持久化任务会在提交前保存 `clientSubmissionId`，重开历史页即可查询真实状态而不会自动重放。完整参数契约见[多模态能力](/zh/runtime/multimodal)与[本地模型](/zh/runtime/local-models)。
 
-建议先用小图或短视频测试。超分输入最大 32 MiB；视频还须满足不超过 10 秒/300 帧、标称 24/25/30 FPS，以及最多一路 AAC 音轨。完整限制见[多模态指南](/zh/runtime/multimodal)。ControlNet 不会自动预处理控制图，重绘也不保证蒙版外像素保持不变。
+## 4. 桌面版与浏览器版能力差异
 
-2026-11-11 的 Windows RTX 5090 原生开发环境已实际生成 H3 文生图/编辑、HyperFlow FL2VA 与搭配 Sol 的 Ref2VA、RelayVSR 2x/4x、SeedVR2 3B/7B Sharp 和 ControlNet Canny/Tile 结果。SeedVR2 仍属实验性支持。在 Apple M4 Max 上，已记录的 macOS 安装候选包通过了 ControlNet Canny/Tile、H3 文生图（512×512）、RelayVSR 2x/4x 与 SeedVR2 3B/7B 图像/视频超分，以及 HyperFlow FL2VA/Ref2VA（含 2026-11-29 基于 `master-1147-3b0426f` 的 Ref2VA），但 H3 单参考图编辑在官方 CPU INT8 ConvRot 路径上于 20 分钟时限超时失败。其余 ControlNet 类型、HyperFlow 四步/八步配置、Windows 安装版、未记录的其他发行包及平台组合仍为 **NOT-VERIFIED**，详见[模型支持范围](/zh/runtime/local-models#本地图像与视频模型)。
+- **原生与浏览器均支持**：文本、向量、重排、决策、多模态持久化任务、Nimi Center 槽位配置、应用私有 JSON 历史记录（单条上限 16 MiB）、托管二进制资源读写与保存生成结果、Agent Center 以及 LocalAgent 对话。
+- **仅原生桌面版支持**：原生 App Access 诊断页、集成（Integration）与动态（Activity）面板、双工实时音视频会话、World Tour Electron 视图以及在宿主机文件管理器中定位文件（浏览器版通过普通下载导出）。
 
-## 关键代码与架构参考
+## 5. 核心代码索引
 
-| 探索方向 | 对应源码路径 |
+| 关注领域 | 源码路径 |
 | --- | --- |
-| 工作区脚本与本地检查 | `apps/lab/package.json` |
-| 受保护的 Shell 宿主通信与路由 | `apps/lab/README.md` 与 shell 路由模块 |
-| AIConfig 存储与应用数据隔离 | `apps/lab/src/lab/lab-ai-config-store.ts` |
-| 基于能力意图（Capability Intent）的 Runtime AI 调度 | `apps/lab/src/lab/lab-runtime.ts` |
-| 结构化错误处理与异常状态映射 | `apps/lab/src/lab/lab-non-success.ts` |
-| AI 配置面板 UI 组件设计 | `apps/lab/src/lab/workbench/lab-ai-config-settings-panel.tsx` |
-| 平台契约一致性测试套件 | `apps/lab/test/lab-contract/` |
+| 工作区脚本与校验 | `apps/lab/package.json` |
+| 运行期槽位声明与 Nimi Center 唤起 | `apps/lab/src/lab/lab-ai-slots.ts` |
+| AIConfig 存储与私有数据持久化 | `apps/lab/src/lab/lab-ai-config-store.ts` |
+| 基于能力槽位的 Runtime AI 调用 | `apps/lab/src/lab/lab-runtime.ts` |
+| 结构化错误与非成功态映射 | `apps/lab/src/lab/lab-non-success.ts` |
+| 契约合规测试套件 | `apps/lab/test/lab-contract/` |
 
-## 实践要点
+## 6. 常见状态码速查
 
-- **保持应用身份独立**：应用标识 `nimi.lab` 专属于 Nimi Lab；开发自定义应用时必须声明独立的唯一 App ID。
-- **隔离测试数据与夹具**：Lab 中的测试夹具（fixtures）、模拟数据与诊断信息仅用于探索与调试，自研应用应根据业务需求设计独立的数据模型。
-- **按需渐进式引入**：建议先在 Lab 中评估和验证新能力，再结合自身产品场景，将成熟的实现模式迁移到自己的应用中。
-- **提供可操作的状态引导**：参考 Lab 的交互方式，向用户展示结构化的运行状态（例如提示启动服务或检查访问状态），在流程受阻时给出明确的下一步操作指引。
-
-## 常见状态反馈对照
-
-| 状态码 | 业务含义 | 推荐提示方案 |
-| --- | :--- | :--- |
-| `runtime-unavailable` | 本地 Runtime 服务未响应。 | 检查本地 Runtime 与 Nimi Home 是否已启动。 |
-| `principal-unauthorized` | 当前会话或调用主体未获准执行该操作。 | 检查 Nimi Home 的登录与该应用的 Nimi Access 状态，并核对 `nimi.app.yaml` 中所需的访问声明；AI 调用需要 `runtime.consume`。 |
-| `input-invalid` | 输入参数或提示词缺失、格式不合规。 | 提示用户检查必填参数与输入格式。 |
-| `sdk-method-unavailable` | 当前构建版本未暴露该能力。 | 提示更新 SDK 依赖包版本。 |
-| `runtime-call-failed` | 请求处理过程中发生底层错误。 | 展示清晰的错误说明，并保留诊断日志供排查。 |
-
-## 浏览器中的 Lab
-
-Lab 也提供已声明的 HTTPS Web 入口，复用同一套工作台，并按普通远程 App 的准入流程连接主 PC Runtime。配置与启动步骤见 [Lab README](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md) 及 [Web 指南](/zh/start/connect-web-app)。使用时需满足匹配的源码包、正式登录、来源确认以及可直连网络等条件。
-
-Web 端提供已实现的 AI 工作台、App AIConfig、运行记录、Agent Center、对话和受限文件操作。原生 App Access 诊断、集成、实时媒体、World Tour 和 PC 文件定位等功能仍需使用原生 Lab；具体以当前 App 入口显示的支持范围为准。关闭页面会结束实时调用，已提交的持久 Job 可通过原标识查询。
+| 状态码 | 原因 | 排查建议 |
+| --- | --- | --- |
+| `runtime-unavailable` | 本地 Runtime 未响应或远程对等连接不可用 | 检查 Nimi Home 运行态、Runtime 日志或远程 WebRTC 网络可达性。 |
+| `principal-unauthorized` | 当前会话未获该操作授权 | 检查 Home 登录与 Nimi Access 状态，核对 `nimi.app.yaml` 中的 `app_access`（如 `runtime.consume`、`agent.local`）。 |
+| `input-invalid` | 提示词或能力参数缺失/格式不合法 | 核对必填字段、文件体积/格式限制及互斥参数。 |
+| `sdk-method-unavailable` | 当前工作区 SDK 构建缺少被调用的方法 | 重新执行 `pnpm dev:prepare` 并重启 Lab。 |
+| `runtime-call-failed` | 模型推理或服务商调用返回错误 | 查看结构化 `reasonCode`、`actionHint` 与 Runtime 终端日志。 |
 
 ## Source Basis
 
 - [`apps/lab/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)
-- [`apps/lab/src/lab/lab-runtime.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-runtime.ts)
-- [`apps/lab/src/lab/lab-ai-config-store.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-config-store.ts)
-- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
 - [`apps/lab/NIMI_APP.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/NIMI_APP.md)
-- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
-- [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`apps/lab/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/package.json)
+- [`apps/lab/src/lab/lab-ai-slots.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-slots.ts)
+- [`apps/lab/src/lab/lab-ai-config-store.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-ai-config-store.ts)
+- [`apps/lab/src/lab/lab-runtime.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-runtime.ts)
+- [`apps/lab/src/lab/lab-non-success.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-non-success.ts)
 - [`apps/lab/src/lab/lab-only/upscale.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/lab/lab-only/upscale.ts)
 - [`apps/lab/src/studio-modules/studio-media/parameter-panel.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/src/studio-modules/studio-media/parameter-panel.tsx)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)

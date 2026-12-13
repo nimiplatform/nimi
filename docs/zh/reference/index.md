@@ -1,23 +1,31 @@
-# 参考手册（Reference）
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-scaf-004"],"sources":["app-tools/README.md","config/platform-canonical-capability-catalog.yaml","runtime/internal/localappop/contract.go"]} -->
 
-本手册是 Nimi 平台的概念字典与规范速查中心。各章节提供精炼的字段定义、枚举列表、状态机图谱与架构分工表格，便于开发者快速核对具体接口、参数命名与系统契约。
+# 开发者参考
 
-## 参考手册索引
+以笔记应用为例，生成摘要、保存草稿和发布待办各有不同的要求。按正在做的改动或遇到的问题查找。
 
-| 专题手册 | 查阅内容指南 |
+## 准备修改应用
+
+| 要做什么 | 查哪里 |
 | --- | --- |
-| [统一术语表](/zh/reference/glossary) | 平台核心概念与跨系统统一术语对照 |
-| [数字世界核心字段](/zh/reference/world-fields) | 世界（World）实体的数据结构与状态定义 |
-| [角色与智能体字段](/zh/reference/agent-fields) | Character 资产到 LocalAgent 运行态的映射关系 |
-| [六大核心基础协议](/zh/reference/six-primitives) | 跨世界基础通信协议的规约矩阵 |
-| [系统核心状态机](/zh/reference/state-machines) | 守护进程健康度、任务生命周期等核心状态机模型 |
-| [权威域职责划分](/zh/reference/authority-domains) | 各子系统（Realm, Runtime, SDK, App）的数据归属边界 |
-| [错误模型与分层归属](/zh/reference/error-ownership) | 错误码前缀体系、传播链路与异常处理分级 |
-| [兼容性准则与版本发布](/zh/reference/compatibility-posture) | 语义化版本演进、依赖匹配与升级策略 |
-| [架构不变量与误区对照](/zh/reference/forbidden-claims) | 核心设计约束、常见集成误区与正规做法 |
+| 增加桌面或网页版本、设定存储方式、补充多语言简介 | [`nimi.app.yaml` v2 字段与示例](/zh/reference/manifest) |
+| 给某项功能选用模型能力 | [能力 ID、输入输出与执行方式](/zh/reference/capabilities) |
+| 确认应用可以读取、调用或分享哪些内容 | [App 权限、基础操作与远程审批](/zh/reference/app-access) |
+| 初始化项目、运行检查或打包 | [`nimi-app` 命令与 Vite 选项](/zh/reference/cli) |
+
+## 判断运行结果
+
+| 遇到了什么 | 查哪里 |
+| --- | --- |
+| 请求失败或连接中断 | [根据 `reasonCode` 和 `actionHint` 决定下一步](/zh/reference/error-ownership) |
+| 任务已提交或请求过停止，结果还不明确 | [任务状态、`stopOutcome` 与 Runtime 健康状态](/zh/reference/state-machines) |
+| 不熟悉某个字段或标识 | [应用、模型、Agent 与世界术语表](/zh/reference/glossary) |
+
+参与 Nimi 主仓开发时，可查阅 [Nimi Coding](/zh/nimicoding/) 及其 [CLI 命令参考](/zh/nimicoding/cli-reference)。
 
 ## Source Basis
 
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
-- [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
+- [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
+- [`config/platform-canonical-capability-catalog.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/platform-canonical-capability-catalog.yaml)
+- [`runtime/internal/localappop/contract.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/localappop/contract.go)

@@ -1,25 +1,36 @@
-# @nimiplatform/kit
+# Nimi Kit
 
-The shared UI design system and cross-platform component toolkit for the Nimi ecosystem.
+Bring a conversation, model picker, media preview or other shared UI into a React 19 App. For a native Electron App, use Kit to connect the main process and preload to Nimi Home.
 
-`@nimiplatform/kit` provides shared UI primitives, glass materials, physics-based motion, accessible controls, theme tokens, and feature modules (Chat, Avatar, Model Picker, and Settings) so application authors can build beautiful, consistent Nimi desktop experiences without reinventing foundational components.
+If your App only needs a model and a way for the user to choose one, start with [App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md) and the [TypeScript SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/README.md). A `managed-web` or Web App can keep its current UI framework. App Shell supplies Nimi Center, sign-in, connection status and model controls.
 
----
+## Choose the pieces you need
+
+| Task | Start here |
+| --- | --- |
+| Style a panel, toolbar or window | [UI primitives and themes](https://github.com/nimiplatform/nimi/blob/main/kit/ui/README.md) |
+| Give a companion a conversation view, settings or a voice | [Chat](https://github.com/nimiplatform/nimi/blob/main/kit/features/chat/README.md), [Agent Center](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-center/README.md), [Avatar](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/README.md) and [Realtime](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-realtime/README.md) |
+| Track a media job, display its output or read audio frames | [Generation](https://github.com/nimiplatform/nimi/blob/main/kit/features/generation/README.md) and [Core](https://github.com/nimiplatform/nimi/blob/main/kit/core/README.md) |
+| Display a Realm image, character portrait or video | [Managed media](https://github.com/nimiplatform/nimi/blob/main/kit/features/media/README.md) |
+| Build custom model selection for a supported settings view | [Picker](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-picker/README.md) for draft choices, [Model Config](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-config/README.md) for editing and saving settings |
+| Add a native window or handle background calls | [Electron host](https://github.com/nimiplatform/nimi/blob/main/kit/shell/electron/README.md), [renderer bridge](https://github.com/nimiplatform/nimi/blob/main/kit/shell/renderer/README.md) and [shell commands](https://github.com/nimiplatform/nimi/blob/main/kit/shell/capabilities/README.md) |
+| Log an event or contain an unexpected render error | [Telemetry](https://github.com/nimiplatform/nimi/blob/main/kit/telemetry/README.md) |
 
 ## 1. Installation & Peer Dependencies
 
+Install matching SDK and Kit versions for your App. The current v2 toolchain uses the 0.26 line.
+
 ```bash
-pnpm add @nimiplatform/kit @nimiplatform/sdk
+pnpm add @nimiplatform/kit@0.26.0 @nimiplatform/sdk@0.26.0
 ```
 
-- **React**: Install React 19 when using Kit components or React hooks. `shell/renderer/bridge`, `features/model-config/headless`, and `features/model-picker/headless` can be imported without React. A package manager may still install transitive UI dependencies. `react-dom` and `react-i18next` are supported peers.
-- **Styling**: Built on Tailwind CSS v4 and CSS variables.
+For React components and hooks, install `react@^19` and `react-dom@^19`. Headless imports such as `@nimiplatform/kit/core/navigation`, `@nimiplatform/kit/shell/renderer/bridge` and the headless model picker work without React. Styles use Tailwind CSS v4 and CSS custom properties.
 
----
+Check [the optional peers](https://github.com/nimiplatform/nimi/blob/main/kit/package.json) when you select a feature. They include `react-i18next`, `electron`, `three`, `simplex-noise`, `wlipsync`, `hls.js`, `sharp` and `aliyun-rtc-sdk`.
 
 ## 2. Theming & Styling Setup
 
-Kit ships base component utilities along with dark, light, and density overlays. Import Kit styles into your primary CSS entry point:
+Keep Tailwind, Kit base styles and the theme in the same CSS compilation entry. Add the compact density overlay only if you want tighter spacing.
 
 ```css
 @import 'tailwindcss';
@@ -29,100 +40,76 @@ Kit ships base component utilities along with dark, light, and density overlays.
 @import '@nimiplatform/kit/ui/themes/light.css';
 /* or: @import '@nimiplatform/kit/ui/themes/dark.css'; */
 
-/* Optional density layer: */
+/* Optional compact density overlay: */
 @import '@nimiplatform/kit/ui/themes/nimi-density-compact.css';
 ```
 
----
+See the generated design reference in [`kit/DESIGN.md`](https://github.com/nimiplatform/nimi/blob/main/kit/DESIGN.md) for tokens, materials, and visual contracts.
 
-## 3. UI Primitives & Materials
+## 3. Public Surface Families
 
-### General Components
+Import the specific subpath your App uses. [The package export map](https://github.com/nimiplatform/nimi/blob/main/kit/package.json) lists each supported entry.
+
+| Surface Family | Subpaths | Role |
+| :--- | :--- | :--- |
+| **UI Primitives & Tokens** | `./ui`, `./ui/motion`, `./ui/a11y`, `./ui/app-chrome`, `./ui/icon-frame`, `./ui/styles.css`, `./ui/themes/*` | Design tokens, glass surfaces (`Surface`), buttons/tables/controls, spring motion (`NimiMotionProvider`), accessibility helpers, standard App chrome (`NimiAppChrome`), and icon frames |
+| **Core (Headless)** | `./core/navigation`, `./core/app-commands`, `./core/audio`, `./core/shell-mode`, `./core/oauth`, `./core/storage-json`, `./core/json-value`, `./core/app-record-storage`, `./core/app-asset-media`, `./core/offline-coordinator`, `./core/notifications`, `./core/desktop-open`, `./core/runtime-capabilities`, `./core/sdk-contract`, `./core/openai-compat` | Framework-free shared logic: window navigation, command sets, canonical PCM audio, JSON/record/asset helpers, capability catalog, SDK boundary contract, and OpenAI-compatible codecs |
+| **Features** | `./features/chat`, `./features/avatar`, `./features/agent-center`, `./features/agent-realtime`, `./features/model-config`, `./features/model-picker`, `./features/generation`, `./features/media` (plus `/headless`, `/ui`, `/runtime`, `/realm`, `/types` sub-entries) | Prebuilt domain UI and headless state for conversations, avatar presentation, Agent Center, realtime voice/text, model configuration & selection, generation jobs, and managed Realm media |
+| **Official Auth** | `./auth`, `./auth/shell`, `./auth/particle-background`, `./auth/styles.css` | Official Web Account Auth (`apps/web`) and Desktop Browser Auth Gate (`apps/desktop`). Ordinary Apps use `@nimiplatform/app-shell` instead |
+| **Host & Renderer Shell** | `./shell/capabilities`, `./shell/renderer/{bridge,bootstrap,host}`, `./shell/electron/{main,host-profile,preload,preload-cjs}` | Electron main/preload carrier glue, protected-local native bridge, and host-neutral renderer bootstrap/bridge helpers |
+| **Telemetry** | `./telemetry`, `./telemetry/error-boundary` | Renderer-safe event emitters and shared React error boundary |
+
+## 4. UI Primitives Quick Examples
+
+Use a `Surface` to group controls, give the button a visible focus ring and provide status text for screen readers. Wire actions and state to your App.
+
 ```tsx
-import {
-  Button,
-  IconButton,
-  DataTable,
-  Pagination,
-  Statistic,
-  cn
-} from '@nimiplatform/kit/ui';
-```
+import { Button, Surface } from '@nimiplatform/kit/ui';
+import { NimiMotionProvider } from '@nimiplatform/kit/ui/motion';
+import { FOCUS_RING_CLASS_NAME, VISUALLY_HIDDEN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 
-### Glass & Elevation
-```tsx
-import { Surface } from '@nimiplatform/kit/ui';
-
-function Card() {
+export function Panel() {
   return (
-    <Surface material="glass-regular">
-      <h3>Personal AI Workspace</h3>
-    </Surface>
+    <NimiMotionProvider>
+      <Surface material="glass-regular">
+        <h3>Personal AI Workspace</h3>
+        <Button className={FOCUS_RING_CLASS_NAME}>Continue</Button>
+        <span className={VISUALLY_HIDDEN_CLASS_NAME}>Ready</span>
+      </Surface>
+    </NimiMotionProvider>
   );
 }
 ```
 
-### Motion & Reduced-Motion Handling
-Kit includes a spring-physics motion substrate that automatically respects the OS reduced-motion setting:
-
-```tsx
-import {
-  NimiMotionProvider,
-  nimiSpring,
-  nimiOverlayPanelMotion,
-  usePrefersReducedMotion
-} from '@nimiplatform/kit/ui/motion';
-```
-
-### Accessibility (a11y)
-- `FOCUS_RING_CLASS_NAME`: Shared keyboard focus styling. Contrast and keyboard behavior still need checking in the finished screen.
-- `VISUALLY_HIDDEN_CLASS_NAME`: Content hidden from sight but accessible to screen readers.
-- `collectFocusableElements`: Enumerates focusable elements for focus management.
-
----
-
-## 4. Prebuilt Feature Modules
-
-Kit provides shared UI surfaces for core Nimi capabilities:
-
-| Module Subpath | Feature Highlights |
-| :--- | :--- |
-| `@nimiplatform/kit/features/chat` | Conversational timeline, message bubbles, streaming tokens, and prompt composer |
-| `@nimiplatform/kit/features/avatar` | Shared avatar stage, presentation snapshots, voice cues and host handoff |
-| `@nimiplatform/kit/features/model-config` | Multi-model routing preferences and capability binding panels |
-| `@nimiplatform/kit/features/model-picker` | Candidate discovery and selection UI; the owning feature supplies candidates and commits the choice |
-| `@nimiplatform/kit/features/agent-center` | Shared Agent settings and inspection views |
-| `@nimiplatform/kit/features/agent-realtime` | Shared Agent realtime voice/text entry, headless session lifecycle, and browser/Electron media port |
-| `@nimiplatform/kit/features/generation` | Reusable generation panels, modality contracts (transcription, source separation, embeddings), and Job observation/cancellation helpers |
-| `@nimiplatform/kit/features/media` | Realm-managed media delivery components (`MediaImage`, `MediaAvatar`, `MediaVideo`) and headless candidate selection |
-
----
-
 ## 5. Architectural Boundaries
 
-- **Single SDK Contract Boundary**: All kit-internal imports of `@nimiplatform/sdk` pass through `@nimiplatform/kit/core/sdk-contract` to prevent upstream schema changes from scattering breaking changes across feature code.
-- **Fail-Closed Shell Bridge**: Renderer-to-desktop calls use host-injected security bridges (`@nimiplatform/kit/shell/renderer/bridge`) that prevent unverified gRPC bypasses.
+- Keep your workflow, private records and decisions about when a task is complete in your App. Use the SDK client for AI and data operations and Kit for the parts of the experience you want to share.
+- Renderer code uses the injected bridge. Keep Electron main and preload imports in their respective processes. Never pass raw Runtime ports or credentials to a renderer.
+- When contributing to Kit, route shared SDK types and helpers through `@nimiplatform/kit/core/sdk-contract`. The Electron host has its own restricted bridge dependencies. [Kit Auth](https://github.com/nimiplatform/nimi/blob/main/kit/auth/README.md) is for the official Web and Desktop sign-in experiences.
 
----
+## Development, Preview & Verification
 
-## Verification & Contributing
-
-Run the verification suite locally:
+From a checkout of the Nimi repository, run the relevant commands at the root.
 
 ```bash
-# Build the kit package and token projections
+# Launch the interactive Kit component preview
+pnpm kit:preview
+
+# Build Kit and dist outputs
 pnpm --filter @nimiplatform/kit build
 
-# Run unit tests
+# Run unit tests and typecheck
+pnpm --filter @nimiplatform/kit typecheck
 pnpm --filter @nimiplatform/kit test
 
-# Verify design system token parity
+# Verify Kit contracts and generated design projections
 pnpm check:nimi-kit
 pnpm check:nimi-design-artifacts
 ```
 
----
+## Documentation & License
 
-## License
-
-Licensed under [MIT](LICENSE).
+- Design system projection: [`kit/DESIGN.md`](https://github.com/nimiplatform/nimi/blob/main/kit/DESIGN.md)
+- Platform docs: [https://docs.nimi.ai](https://docs.nimi.ai)
+- Repository: [https://github.com/nimiplatform/nimi/tree/main/kit](https://github.com/nimiplatform/nimi/tree/main/kit)
+- License: [MIT](https://github.com/nimiplatform/nimi/blob/main/licenses/MIT.txt)

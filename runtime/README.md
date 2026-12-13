@@ -1,71 +1,59 @@
-# runtime
+# Nimi Runtime
 
-Nimi Runtime is the local Go daemon and CLI behind Nimi's app-facing AI surface.
+Runtime is the Go service on the user’s PC that executes AI requests, manages models and authenticated sessions, and mediates access to companion memory, app storage and integrations.
 
-It owns:
-- local and cloud execution
-- streaming and health
-- model lifecycle
-- Runtime-mediated Cognition Memory, app messaging, and audit
+| I want to… | Start here |
+| --- | --- |
+| Choose a local model, cloud service or external executor | [Set up AI in Nimi Home](https://docs.nimi.ai/desktop/local-ai) |
+| Add generation, a media job or a tool to my app | [Use the TypeScript SDK](../sdks/typescript/README.md) |
+| Expose an operation to another app | [Integrations and activity](https://docs.nimi.ai/runtime/integrations) |
+| Investigate an interrupted request | [Streaming and jobs](https://docs.nimi.ai/runtime/streaming) · [Local audit](https://docs.nimi.ai/runtime/audit-local) |
+| Change the daemon or CLI | [Build from source](#source-development) · [Run tests](#tests) |
 
 ## Released Binary First
 
-If you are using Nimi as a product, use the installed `nimi` binary.
+Use the binary that comes with the [desktop installer](https://nimi.ai/download). Run `nimi version` to identify the build. Check model readiness in Home before diagnosing a failed generation.
 
-On a build with an admitted background/service controller:
+Cross-platform CLI commands:
+- `serve` — production daemon entry point used by the platform service launcher
+- `config` — portable configuration inspection and validation (`init`, `get`, `set`, `validate`)
+- `version` — print build and version info
+
+Windows installed-service commands (return an unsupported failure on macOS and Linux builds; macOS and source development manage Runtime through Nimi Home or `pnpm dev:runtime`):
+- `start` / `stop` — control the installed Windows Runtime service (no `stop --force`)
+- `doctor` / `status` / `health` — report sanitized service-controller state (`service-running` or `stopped`) using only an admitted daemon manager or service controller, without probing protected RPCs, checking AI readiness, or falling back to another process
 
 ```bash
+# Windows installed Runtime service example
 nimi start
-
 nimi doctor
 nimi status
 ```
 
-`nimi serve` is the production daemon entry point used by the platform service launcher. For source development, use the supervised command below.
+- `logs` currently returns `protected Runtime service logs are unavailable` on all builds. Source-development logs appear in the terminal running `pnpm dev:runtime`.
 
 Connector custody and ModelAsset/Loadout selection are exposed only through
 Desktop's verified protected Runtime surface. The CLI and standalone SDK
 clients do not own parallel provider credentials, model selection, or
 generation routing.
 
-Core command groups:
-- `serve`
-- `start`
-- `doctor`
-- `version`
-- `status`
-- `stop`
-- `logs`
-
-Advanced runtime groups:
-- `health`
-- `config`
-
-Run `nimi <command> --help` for the current command contract.
+Run `nimi <command> --help` for the current command contract. Internal helper
+subcommands invoked by Runtime itself (such as `managed-image-backend`,
+`ort-worker`, `sherpa-worker`, and `macos-protected-state-*`) are not public
+CLI surfaces.
 
 App-facing inference uses the SDK's typed Runtime clients after Desktop's
 verified protected surface has committed Connector and Loadout intent.
 
 ## Source Development
 
-If you are developing Nimi Runtime itself from this repo, use the source entrypoint:
-
-Run from the repository root:
+If you are developing Nimi Runtime itself from this repo, start it from the repository root:
 
 ```bash
 pnpm dev:runtime
 ```
 
-`doctor`, `status`, and `health` use only an admitted daemon manager or
-service controller. They fail explicitly on builds without that background
-topology; they do not probe a protected Runtime method or invent a fallback
-process.
-
-Production Runtime private configuration is service-principal-owned protected
-state. `~/.nimi/runtime/config.json`, `~/.nimi/config.json`, and
-`NIMI_RUNTIME_CONFIG_PATH` are not production discovery or migration inputs.
-Product data discovery starts only at `~/.nimi/nimi.json`; Runtime independently
-validates its `dataRoot.path` and retains only derived verification state.
+See [Config Notes](#config-notes) for product data discovery and non-production portable configuration rules.
 
 ## Runtime Surface
 
@@ -73,10 +61,12 @@ Registered runtime gRPC services defined in `proto/runtime/v1/` currently includ
 - `RuntimeAiService` — local and cloud AI execution, streaming, multimodal (`ai.proto`)
 - `RuntimeAiRealtimeService` — duplex realtime text/audio session surface (`ai_realtime.proto`)
 - `RuntimeAiVideoSessionService` — realtime video frame session surface (`ai.proto`)
+- `RuntimeAiVisualSessionService` — realtime visual frame session surface (`ai.proto`)
 - `RuntimeLocalService` — local model inventory, Loadouts, acquisition, and supervision (`local_runtime.proto`)
 - `RuntimeAgentService` — live agent execution, hook lifecycle, and Runtime-mediated LocalAgent Memory (`agent_service.proto`)
 - `AgentSessionService` — durable agent session lifecycle and turns (`agent_session.proto`, protected/local-app transports)
 - `RuntimeConnectorService` — provider connector lifecycle and credential hosting (`connector.proto`)
+- `RuntimeExternalExecutorService` — external AI executor registration and management (`external_executor.proto`)
 - `RuntimeAuthService` — authentication and token management (`auth.proto`)
 - `RuntimeAccountService` — account session and Runtime-mediated account operations (`account.proto`)
 - `RuntimeRealmRealtimeService` — Realm realtime bridge and event subscriptions (`realm_realtime.proto`)
@@ -98,18 +88,15 @@ Notes:
 
 Desktop reaches Runtime through its verified native transport.
 
-CLI runtime management semantics:
-- `serve`: production daemon entry point for the admitted platform service launcher
-- `start` / `stop`: control the installed Windows fixed service; other OS builds return an unsupported failure. There is no `stop --force` option.
-- `status` / `health`: sanitized service-controller state (`service-running` or `stopped`), without probing protected RPC or AI readiness
-- `logs`: currently returns `protected Runtime service logs are unavailable`. Source-development logs appear in the terminal running `pnpm dev:runtime`.
-
 ## Config Notes
 
 - Product Control has the fixed path `~/.nimi/nimi.json`; only its
-  `dataRoot.path` selects product data storage.
-- Production Runtime private configuration has an OS-specific protected path
-  that is not a Desktop, SDK, or public CLI interface.
+  `dataRoot.path` selects product data storage (Runtime independently validates
+  that path and retains only derived verification state).
+- Production Runtime private configuration is service-principal-owned protected
+  state at an OS-specific path that is not a Desktop, SDK, or public CLI
+  interface. `~/.nimi/runtime/config.json`, `~/.nimi/config.json`, and
+  `NIMI_RUNTIME_CONFIG_PATH` are not production discovery or migration inputs.
 - The source-development portable config surface is non-production only and
   exists only when `NIMI_RUNTIME_CONFIG_PATH` explicitly names a non-retired
   path. It has no default discovery, rejects `~/.nimi/runtime/config.json`, and

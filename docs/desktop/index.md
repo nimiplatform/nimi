@@ -1,55 +1,39 @@
-# Nimi Home Desktop Workspace
+<!-- nimi-docs: {"authority":["definition.nimi.platform.product-lifecycle.home-surface","rule.nimi.platform.product-lifecycle.p-web-005a","rule.nimi.platform.product-lifecycle.remote-runtime-management"],"sources":["apps/web/src/auth/account-center-model.ts","apps/web/README.md","apps/desktop/README.md"]} -->
 
-Nimi Home is the desktop workspace for the Nimi personal AI platform. It brings human-agent conversations, digital characters, creative projects, virtual worlds, and personal desktop apps into a single hub on your machine—letting you organize your work and choose between local and cloud AI.
+# Get started with Nimi Home
 
-Across the platform architecture:
-- **Runtime** manages local GPU inference, cloud connectors, and protected credential storage.
-- **Realm** maintains ecosystem identity, social graphs, and persistent world state.
-- **Nimi Home** is your workspace entry point, hosted by Desktop, which also supervises running App processes.
+Use Home to get a model ready, open an app and decide what can connect to your computer. Start on the computer that will run your AI.
 
----
+## Get your first reply
 
-## Core Functional Zones
+1. [Download the desktop beta](https://nimi.ai/download) for an Apple Silicon Mac with macOS 26+ or a Windows x64 PC from build 10.0.19041.
+2. Open **Nimi Home** and select **Sign In**. Complete sign-in and any two-factor verification in the system browser. Return to Home. Your password stays in the browser and the local Runtime keeps credentials in protected storage.
+3. Open **AI Capabilities**. [Prepare a local text model or connect a cloud service](/desktop/local-ai). Cloud requests can send relevant context to the provider and incur charges.
+4. Ask a short question on the Home screen. To keep talking to a particular companion, open [a companion conversation](/desktop/conversations) instead. Zhiyu and Avatar come with the desktop installer.
 
-1. **Home & Activity Hub**
-   - Pick up recent conversations, active tasks, and creative drafts right where you left off.
-   - Check local service health, hardware acceleration readiness, and pending reminders.
-   - Follow activity feeds from friends and verified AI personas.
-2. **Characters & Worlds**
-   - Talk with AI personas that carry persistent memory and distinct conversational styles.
-   - Explore digital worlds crafted by creators across the ecosystem.
-3. **Apps & Developer Mode**
-   - **App Library**: Launch and organize installed official and third-party desktop apps.
-   - **Local Import**: Load an explicitly selected immutable `.nimiapp` package directly from disk without Registry admission (any online features inside the app still require network access).
-   - **Developer Mode**: Register local project workspaces, debug capability permissions, and develop with instant hot reload.
-4. **AI Capability & Compute Settings**
-   - Manage local model weights and their inference engines on your machine.
-   - Assign default execution strategies (`Loadouts`) to capabilities like text generation, voice synthesis, or vision, or connect third-party cloud providers.
+## What can I do on my computer?
 
----
+| In Home | Try this |
+| --- | --- |
+| **Home and activity** | Resume a task, open an app notification in its original window or check service and hardware status. |
+| **Apps** | Install a reviewed package from the catalog, import a local `.nimiapp` or [enable Developer Mode](/start/install) for a project you are building. Check what the app requests before installing it. |
+| **AI Capabilities** | Reuse local models, cloud connectors and external executors. In a particular app, open Nimi Center to change which compatible model it uses. |
+| **Connections & Access** | Review a request from another device, pause or revoke access, or allow a specific installed tunnel app to wake remotely. |
+| **Integrations** | Choose which apps can perform which operations on a connection. You can withdraw one app’s permission while keeping the connection for the others. |
 
-## Running & Developing Nimi Apps
+## What can I do in a browser?
 
-Nimi Home combines process isolation with straightforward local tooling for desktop apps:
+Sign in to [Nimi Home Web](https://nimi.ai/account) to manage your profile, friends, privacy, security, sessions and account data. You can explore worlds and characters, [open published web apps](https://nimi.ai/account/apps) or [connect your primary computer](https://nimi.ai/account/connect).
 
-- **Supervised Electron Shell**: Apps run inside an isolated host supervised by Desktop. Communication bridges are injected automatically, so frontend code never needs hardcoded API keys or raw gRPC ports.
-- **Three Lifecycle Modes**:
-  1. **Developer Mode**: Live local development with hot reload and loopback CDP inspection.
-  2. **Local Import**: Local verification using an explicitly selected immutable `.nimiapp` package.
-  3. **Official Registry**: Public catalog distribution after Registry admission. Publishers are responsible for package signing, though unsigned packages may also be admitted when permitted by policy.
-- **Supported Platforms**: Desktop app execution and lifecycle management currently support **Windows (x86_64)** and **macOS (arm64)**. Local import is implemented on both targets, while end-to-end product acceptance and public release readiness are tracked separately. Package lifecycles on other platforms, and ordinary repair on any platform, remain unavailable.
+When remote management is configured and approved in Desktop Home, [the Runtime page](https://nimi.ai/account/runtime) lets you inspect service status, pause or resume approved sources, adjust existing app model settings or stop Runtime. Closing the browser ends only that connection. **If you stop Runtime, restart it on the computer itself.**
 
----
-
-## Navigation & Next Steps
-
-- [Create a Nimi App](/start/create-an-app) — Scaffold and launch your first project
-- [Make Your First AI Call](/sdk/first-ai-call) — Call local or cloud models in a few lines of code
-- [Local AI & Loadout Configuration](/desktop/local-ai) — Manage on-device models and hardware dispatch
-- [Conversation Modes & History](/desktop/chat) — Understand agent dialogue and streaming controls
+An authorized web app runs at its own address. It needs an online primary PC and a network that allows a [direct connection](/platform/protocol) to use your PC’s AI. Access to a web app does not give it Home’s management permissions.
 
 ## Source Basis
 
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
+- [`.nimi/spec/desktop/shell-ui.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/shell-ui.authority.yaml)
+- [`apps/web/src/auth/account-center-model.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/web/src/auth/account-center-model.ts)
+- [`apps/web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/web/README.md)
+- [`apps/desktop/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/desktop/README.md)

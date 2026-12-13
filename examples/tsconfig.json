@@ -1,15 +1,26 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@nimiplatform/app-shell": ["../packages/app-shell/src/index.ts"]
+    }
   },
-  "include": ["./sdk/**/*.ts", "./mods/**/*.ts"]
+  "include": [
+    "./sdk/**/*.ts",
+    "./integrations/**/*.ts",
+    "./apps/hello-nimi-app/src/**/*.ts",
+    "./apps/pc-app-tunnel/src/**/*.ts",
+    "./test/**/*.ts"
+  ]
 }

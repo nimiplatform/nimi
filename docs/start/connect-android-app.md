@@ -1,78 +1,86 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
 
-# Connect an Existing Android App
+# Connect an Android app to the user's PC
 
-Android 12+ Apps connect to your primary PC Runtime through App Shell's Capacitor adapter, using the same remote Runtime protocol as Web. Zhiyu (`apps/zhiyu`) is the reference implementation.
+For example, your mobile editor can ask a model on the user's primary PC to summarize a paragraph, then place the summary back in the editor. The phone connects directly over WebRTC. Keep the user's draft if the connection drops and let them decide whether to send again.
 
-To work with this path, install matching versions from the npm `pre` channel—App Tools `0.16.0-rc.10`, SDK `0.24.0-rc.10`, and Kit `0.24.0-rc.16` (separate from `latest`)—alongside a compatible host. See [Install](/start/install) for setup details. Having these `pre` packages published lets you build and test locally, but it does not mean every Android or App Link path is end-to-end verified.
+## Before you start
 
-There is currently no `create --platform mobile` scaffold and no App Tools APK or store publishing pipeline. Native project setup, signing, device access, and build tooling remain App-owned.
+- Use an existing Android 12+ (`minSdk 31`) Capacitor 8 project with JDK 21, Android SDK, [matching Nimi dependencies](/start/install#packages) and `@capacitor/core@^8`, `@capacitor/app@^8`, `@capacitor/browser@^8`.
+- Connect with `@nimiplatform/app-shell/mobile` and its native `NimiAppAccess` plugin. Sign in to Nimi Home and enable remote access on the primary PC.
+- You own Gradle setup, signing, installation and distribution. App Tools has no `create --carrier mobile` template or APK release process. iOS requires a separate adapter.
 
-## Choose Your Realm and Callback Carrier
+## 1. Declare `mobile` in `nimi.app.yaml`
 
-Ordinary Android debug builds default to the **official Realm** and an OS-verified **HTTPS App Link** using your actual debug package name and debug signing certificate—you do not need a release APK. You only use the local development Scheme when you explicitly target a local non-production Realm with `--realm local`.
+Add `mobile` to `carriers` and point `local_development.mobile.command` to your Android dev script:
 
-| Mode | Callback carrier | What you need |
-| --- | --- | --- |
-| Default (including Android debug builds) | `android-app-link` | Admitted package name and signing certificate (debug or release), HTTPS callback, Digital Asset Links on your domain, and an OS-verified App Link |
-| Explicit `--realm local` | `android-dev-scheme` | Debug build, registered package name and signing fingerprint, exact private-use callback Scheme, and a non-production local Realm configured with a maintainer-reviewed local Registry |
-
-Keep two security boundaries in mind:
-
-- `android-dev-scheme` does not verify domain ownership. The official production Realm and public Registry reject it, and App Shell uses the configured carrier.
-- Both carriers use the official system-browser sign-in flow, PKCE/state verification, and the same permission model.
-
-## Wire Up Your Android Project
-
-Start with an existing native Android project that includes the Capacitor `App`, `Browser`, and `NimiAppAccess` plugins.
-
-1. Import `createMobileNimiAppSession` from `@nimiplatform/app-shell/mobile`.
-2. Configure the exact same admitted client and Realm in both the session factory and `plugins.NimiAppAccess`.
-3. Set `loggingBehavior: 'none'` so the native bridge disables Capacitor bridge logging. The adapter checks the installed package name, signing certificate, and selected callback carrier at runtime.
-4. Add a real `dev:android` script in `package.json`, then declare `local_development.mobile.command: pnpm run dev:android` in `nimi.app.yaml`.
-
-Running `nimi-app dev --platform mobile` delegates directly to that script. Desktop options such as `--resume`, registration selectors, and CDP flags do not apply.
-
-## Run the Zhiyu Reference App
-
-Follow the [Zhiyu README](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md#android-普通开发与本地联调) to prepare the required JDK, Android SDK, and signing configuration.
-
-On an ordinary development machine, you do not need to run a local Realm. Just run your installed, compatible Nimi Home and primary PC Runtime: make sure the PC is bound as the primary host, remote access is enabled, and the Android source is admitted and confirmed in Home. (Only start a local Realm and local login site if you plan to pass `--realm local`.)
-
-From `apps/zhiyu`, run `pnpm dev:mobile`. It builds and syncs the Android project, then launches the app.
-
-For an explicitly configured local non-production Realm, set up the login and coordination ports on the authorized USB device before starting in local mode:
-
-```bash
-adb -d reverse tcp:3000 tcp:3000
-adb -d reverse tcp:3002 tcp:3002
-pnpm dev:mobile -- --realm local
+```yaml
+schema_version: 2
+app_id: com.example.companion
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - mobile
+local_development:
+  mobile:
+    command: pnpm run dev:android
 ```
 
-AI traffic and file transfers still travel over a direct phone-to-PC peer connection, so working reverse ports do not prove that the business connection works.
+Running `pnpm exec nimi-app dev --platform mobile` delegates directly to `local_development.mobile.command`. Desktop-only flags (`--resume`, registration selectors, CDP flags) do not apply.
 
-On your physical device, complete system-browser sign-in and the callback, connect to the primary Runtime, open an existing partner, and send a real message. The shared renderer shows the host's existing Conversation and memory without creating an Android-owned Agent. Native Desktop Avatar launch and native package placement remain unavailable on Android.
+## 2. Choose how sign-in returns to your app
 
-## Handle Lifecycle and Verify on a Real Device
+Ordinary Android debug builds default to the **official Realm** with an OS-verified **HTTPS App Link** (`android-app-link`) using your debug package name and debug signing certificate—you do not need a release keystore just to test against official Realm. Reserve `android-dev-scheme` strictly for explicit `--realm local` maintainer environments.
 
-Mobile connections follow strict session boundaries:
+| Mode | Callback Carrier | Requirements |
+| --- | --- | --- |
+| Default (official Realm, debug or release builds) | `android-app-link` | Admitted package name and signing fingerprint (debug or release), HTTPS callback URI, `/.well-known/assetlinks.json` published on your domain, and OS-verified App Link |
+| Explicit `--realm local` | `android-dev-scheme` | Debug build, registered package name and signing fingerprint, exact private-use URI scheme, and a non-production local Realm + local Registry |
 
-- Moving the App to the background closes the active connection.
-- Returning to the foreground rechecks identity before rebuilding a previously active connection; it never replays messages or resumes an interrupted stream.
-- If the short-lived login transaction or in-memory context is lost, the user may need to sign in again.
-- Signing out clears only this App's session and leaves the PC Home account signed in.
+Security boundaries enforced by `@nimiplatform/app-shell/mobile` and Realm:
 
-Before calling an integration ready, test it on the actual target device and source: sign-in and callback, direct peer connection, a real Conversation round-trip, source pause or disconnect, and background/foreground transitions. Keep notes on the package and source revision, signing certificate, Android version, host state, and network setup.
+- `android-dev-scheme` cannot prove domain ownership, so the official production Realm and public Registry always reject it.
+- Both carriers run the official system-browser OAuth flow with PKCE/state validation and enforce the same `app_access` permission snapshot as Web.
 
-Passing typechecks, building an APK, or succeeding with `android-dev-scheme` does not validate a real HTTPS App Link or public-network path. Keep any untested App Link, production-source, or public-network scenario marked `NOT-VERIFIED` until you run it end to end. iOS requires its own adapter implementation.
+## 3. Wire up `@nimiplatform/app-shell/mobile` and `NimiAppAccess`
+
+In an existing Capacitor 8 Android project:
+
+1. Install `@nimiplatform/app-shell`, `@nimiplatform/sdk`, and Capacitor peers (`@capacitor/core`, `@capacitor/app`, `@capacitor/browser`), then run `npx cap sync android` so the bundled `NimiAppAccessPlugin.java` registers in Android.
+2. Configure matching admitted client and Realm settings in both `capacitor.config.ts` (`plugins.NimiAppAccess`) and your renderer's `createMobileNimiAppSession(...)` call from `@nimiplatform/app-shell/mobile`.
+3. Set `loggingBehavior: 'none'` in `capacitor.config.ts` so OAuth callback parameters never leak into Android system logs. At runtime, `NimiAppAccess` verifies the installed package name, signing certificate digest, and configured callback carrier.
+4. Attach the returned session to `<nimi-shell>` via `shell.attachSession(session)` and read `shell.scope.client` just as you do on Desktop and Web.
+
+For a complete multi-carrier Capacitor reference sharing one React renderer across Desktop, Web, and Android, inspect [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md) in the monorepo (`apps/zhiyu/capacitor.config.ts` and `apps/zhiyu/src/mobile/main.tsx`).
+
+## 4. Mobile lifecycle and device testing
+
+Mobile connections enforce strict backgrounding and isolation rules:
+
+- **Backgrounding closes the active peer**: Moving the App to the background disconnects the active WebRTC Runtime connection.
+- **Foregrounding rechecks without replay**: Returning to the foreground revalidates identity before reconnecting; it never auto-replays messages or resumes interrupted streams.
+- **Independent sign-out**: Signing out on Android clears only this mobile App's session and leaves PC Nimi Home signed in.
+- **On-device testing**: Test the sign-in callback, direct peer connection, a live capability call, background/foreground recovery, and Home pause/revoke on a physical Android 12+ device. When testing against a local Realm over USB (`adb -d reverse`), remember that USB forwarding covers only login/signaling—AI streams and files still travel over direct phone-to-PC WebRTC.
+
+## 5. Optional React Native byte-carrier adapter
+
+If you are building a **React Native** app rather than Capacitor, [`examples/remote-runtime-mobile/`](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-mobile) provides an optional `react-native-webrtc` byte-carrier adapter (`createReactNativeRuntimePeer`) you can pass as `peerFactory` to `connectRemoteRuntime` from `@nimiplatform/sdk/runtime/remote`.
+
+Unlike `@nimiplatform/app-shell/mobile`, this adapter is a low-level transport bridge only:
+
+- You must natively link both `react-native-get-random-values` and `react-native-webrtc` (cannot run in Expo Go or a browser preview).
+- You must build your own native system-browser OAuth login and `android-app-link` callback handling matching an admitted Registry source.
+
 ## Source Basis
 
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/platform/ui-design-system.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/ui-design-system.authority.yaml)
 - [`.nimi/spec/zhiyu/local-partner-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/zhiyu/local-partner-surface.authority.yaml)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
-- [`apps/zhiyu/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/package.json)
-- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
+- [`packages/app-shell/android`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/android)
+- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
+- [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx)
+- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)
+- [`examples/remote-runtime-mobile/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-mobile/README.md)

@@ -1,32 +1,16 @@
-# nimi-shell-protected-local-node
+# Native bindings for Electron main
 
-Host-only Node-API projection of the shared Nimi protected carrier for Electron
-main processes.
+Use `@nimiplatform/kit/shell/electron/main` in the App. It loads this Node-API binding to reach the [native Runtime transport](../protected-local/README.md). For renderer UI, use [the renderer bridge](../renderer/README.md).
 
-Starting in 0.19.2, the public macOS native package supports both the production Local
-App service and explicitly Desktop-supervised installed Apps in a source Runtime
-environment. Installed Apps keep this package in their own payload; Desktop
-provides only the exact source Runtime observation. Native peer verification and
-Runtime-owned installed-source/session admission remain required. A failed check
-never selects another Runtime profile, and production Desktop control is unchanged.
+## Platform & Build Profiles
 
-On macOS, building the App npm package writes only to the Kit build and package directories. Desktop stages the source-development App Supervisor during its own native preparation. Stop the source Home before preparing an updated supervisor. An identical binary can be prepared while Home is running.
+Check the active host and package together before investigating individual RPC calls.
 
-For Host diagnostics, setting `NIMI_PROTECTED_LOCAL_DIAGNOSTICS=1` writes the exact
-admitted control-invalidation reason and any available numeric gRPC status to stderr.
-It does not log status messages or other error metadata.
+- On [macOS arm64](npm/darwin-arm64/README.md), a published App uses the binary in its own payload. A source-development Home can supervise an installed App by supplying an exact Runtime process observation. Native peer verification and Runtime admission still apply. If verification fails, the host cannot switch profiles to recover. Stop source Home before updating the supervisor binary. Desktop stages the supervisor separately from the Kit build.
+- On [Windows x64](npm/win32-x64/README.md), production uses the Windows Runtime service and signed product inventory. Building the production carrier requires the Platform public key. Local development uses the separate `windows-source-local-development` Cargo feature and its own process and source checks.
+- For diagnostics, set `NIMI_PROTECTED_LOCAL_DIAGNOSTICS=1`. The binding writes the control-invalidation reason and available numeric gRPC status to stderr without sensitive metadata or status messages.
 
-The 0.19 production candidate builds the public Windows npm artifact for the
-formal Runtime service and its Platform-signed complete-product inventory.
-The admitted Platform public key is sealed into that carrier; an absent key
-refuses the build. The release workflow does not substitute a D2 artifact.
-
-The previously published 0.18.1 Windows artifact uses the separate
-`windows-source-local-development` Cargo feature for D2 Runtime. Existing D2
-projects retain their explicit dependency combination. Its process, App Access,
-and source-admission checks remain distinct from formal service admission.
-
-The addon exposes exact Local App operations:
+## Operations for a Local App
 
 - Session status, same-scope renewal, and explicit Host-private rebind
 - App AIConfig reads and revision-checked configuration
@@ -62,7 +46,7 @@ Embodiment results carry only Runtime-owned activity, emotion, semantic
 posture, provenance, and bounded voice-timing correlation; renderer motion,
 lipsync, audio clock, replay, and backend diagnostics are not native exports.
 
-For Nimi Desktop, it additionally exposes generated first-party product families:
+## Additional operations for Nimi Desktop
 
 - `desktopMachineProductUnary` and `desktopMachineProductStreamOpen`
 - `desktopAccountProductUnary` and `desktopAccountProductStreamOpen`
@@ -74,6 +58,8 @@ Each method is converted to the generated profile-and-kind-specific native enum
 before the verified channel opens. Machine and account profile markers are fixed
 by the named native entrypoint; renderer input cannot select them. Unrelated,
 wrong-profile, and wrong-kind Runtime methods fail closed.
+
+## Read a result
 
 Every call returns either `{ status: "ok", value }` or
 `{ status: "error", reasonCode, retryable, reasonMetadata? }`. Error metadata is

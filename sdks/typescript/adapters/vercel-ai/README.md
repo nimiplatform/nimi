@@ -1,77 +1,112 @@
-# Nimi adapter for Vercel AI SDK 7
+# @nimiplatform/sdk-adapter-vercel-ai
 
-Use this adapter to retain Vercel's model, streaming, and caller-owned tool-loop interfaces while Nimi owns execution configuration and protected access.
+Let users choose a model in Nimi Center. Keep Vercel AI SDK 7’s `generateText`, `streamText`, UI message streams and your tool handlers. Nimi manages model selection, credentials and the connection to Runtime.
 
-- Version `0.8.0-rc.6` declares SDK `^0.24.0-rc.16`, AI SDK `^7.0.0`, and Provider `^4.0.0` peers. For a Local App, use the SDK, Kit and native package combination supported by your App Tools version and Runtime.
-- Pass the AIConfig selection in `configuration` to use its model and revision for every step of a tool loop.
-- The Local App factory accepts an explicit `executionMode` selection; this selects the admitted execution form, not a provider or model.
-- Published component upgrade history remains in the SDK and Kit migration notes.
+## Installation & Peer Requirements
+
+```bash
+pnpm add @nimiplatform/sdk-adapter-vercel-ai @nimiplatform/sdk "ai@^7" "@ai-sdk/provider@^4"
+```
+
+- Requires `ai@^7`, `@ai-sdk/provider@^4` (`LanguageModelV4`), and a matching `@nimiplatform/sdk` version (see `peerDependencies` in `package.json`).
+- Ordinary Nimi Apps also install [`@nimiplatform/app-shell`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md) to obtain their scoped runtime client.
+
+## Usage in a Nimi App
+
+In a connected app with a `main` text slot, pass your messages, tools and cancellation signal to this function. The response carries a UI message stream. For an example that consumes text directly, see [streamSummary](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/04-vercel-ai-sdk.ts).
+
+```ts
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
+import { convertToModelMessages, isStepCount, streamText, type ToolSet, type UIMessage } from 'ai';
+
+export async function reply(uiMessages: UIMessage[], callerTools: ToolSet, abortSignal: AbortSignal) {
+  const shell = await waitForNimiShell();
+  const client = shell.scope?.client;
+  if (!client) {
+    throw new Error('Nimi Runtime is not connected.');
+  }
+
+  const model = createNimiLocalAppVercelLanguageModel({
+    ai: client.ai,
+    slotId: 'main',
+    executionMode: 'stream',
+  });
+
+  const result = streamText({
+    model,
+    messages: await convertToModelMessages(uiMessages),
+    tools: callerTools,
+    stopWhen: isStepCount(5),
+    abortSignal,
+  });
+
+  return result.toUIMessageStreamResponse();
+}
+```
+
+- Pass `slotId` (or an explicit `configuration` revision) to keep every step of a multi-step tool loop pinned to the selected slot and revision.
+- A generic `NimiAiModel` can also be wrapped via `createNimiVercelLanguageModel({ model })`; ordinary Nimi Apps should use `createNimiLocalAppVercelLanguageModel`.
 
 ## Upgrading to AI SDK 7
 
-This adapter requires `ai@^7` and `@ai-sdk/provider@^4`:
+When migrating from AI SDK 6 to `ai@^7` and `@ai-sdk/provider@^4`:
 
 - Replace `stepCountIs` with `isStepCount`, `onFinish` with `onEnd`, and `onStepFinish` with `onStepEnd`.
-- `result.usage` now sums all steps; read `result.steps.at(-1)?.usage` for the final step.
+- `result.usage` sums all steps; read `result.steps.at(-1)?.usage` for the final step.
 - Request/response bodies require `experimental_include: { requestBody: true, responseBody: true }`.
 - Direct provider calls use V4 tagged file data; provider file references fail closed.
-- Reasoning effort maps to the typed Nimi controls and still depends on the selected Runtime Driver.
+- Reasoning effort maps to typed Nimi controls and depends on the selected Runtime driver.
 
-## Local App
-
-Obtain the Host-bound `NimiLocalAppClient` through the standard Kit carrier, then construct the model in the App's request scope:
-
-```ts
-import { convertToModelMessages, isStepCount, streamText } from 'ai';
-import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
-
-const model = createNimiLocalAppVercelLanguageModel({ ai: client.ai, executionMode: 'sync' });
-const result = streamText({
-  model,
-  messages: await convertToModelMessages(uiMessages),
-  tools: callerTools,
-  stopWhen: isStepCount(5),
-  abortSignal,
-});
-return result.toUIMessageStreamResponse();
-```
-
-### Tool Execution and Output Guarantees
-
-The App continues to own tool callbacks, user approval, diagram editing, file processing, state, and UI. The model adapter emits tool calls only after the Nimi step has successful terminal evidence, so a failed or interrupted model batch cannot trigger a Vercel tool callback. Text displayed before that terminal state remains partial. Malformed output is not replaced with a success value.
+## Execution Semantics
 
 ### Execution Modes (`stream` vs. `sync`)
 
-Select the Runtime mode explicitly for the task:
+Select `executionMode` explicitly for the task (this chooses the admitted execution mode, not a provider or model):
 
 - **`stream` (default):** Streams incremental Runtime events.
-- **`sync`:** Uses protected Scenario execution and supplies the complete ordered result to the framework only after the operation finishes. Vercel's `streamText` UI interface can consume those result events, but it does not turn the underlying Runtime call into STREAM.
+- **`sync`:** Uses protected Scenario execution and delivers the ordered result to the framework once complete. Consuming it through Vercel's `streamText` UI helpers does not switch the underlying Runtime call to streaming.
 
-Both modes retain cancellation and opaque continuity and never retry in a different mode. The selected Driver still decides which tools, schema, and request-control combinations it admits.
+Both modes preserve cancellation and opaque continuity without silently retrying in the other mode.
 
-### Image, audio and PDF attachments
+### Tool Execution & Output Guarantees
 
-- Send user images, WAV (`audio/wav`), MP3 (`audio/mpeg`) and PDF files as bytes. The adapter decodes base64 file data when needed and uploads the bytes through the App's artifact API. Each upload can contain up to 32 MiB.
-- To send a PDF, select a text model with `input.pdf` and use the `application/pdf` media type. Only images can be supplied by HTTP(S) URL.
-- Keep the original file or an App storage reference for conversation history. Runtime artifact references are transient and the adapter does not cache uploads across sessions.
+Your App owns tool handlers, user approval, file operations, and state. The adapter emits tool calls only after the Nimi step completes with successful terminal evidence, so failed or interrupted model steps cannot trigger tool callbacks. Text rendered before terminal completion remains partial, and malformed output fails explicitly rather than synthesizing a fallback value.
 
-## Conversation History and Continuity
+### Image, Audio, and PDF Attachments
 
-Preserve complete UI message `parts`, including text `providerMetadata` and tool `callProviderMetadata`:
+- Supply images, WAV (`audio/wav`), MP3 (`audio/mpeg`), and PDF files as bytes. The adapter decodes base64 payloads when needed and uploads bytes via the App's artifact API (up to 32 MiB per upload).
+- PDF input requires a text model declaring `input.pdf` and `application/pdf` media type. Only images may be passed by HTTPS URL (plaintext `http://` URLs are rejected).
+- Persist original files or App storage references in your own conversation history—Runtime artifact references are temporary and are not cached across sessions.
 
-- The adapter uses versioned `providerMetadata.nimi` to relay opaque continuity before/after the associated visible part. Its base64 payload is never display reasoning.
-- `convertToModelMessages` restores it to the canonical ordered Nimi transcript; do not flatten history into text or discard provider metadata when serializing it.
-- Caller tool results retain their call IDs, tool names, and JSON/text values. Vercel may copy call metadata onto a tool result; that copy is not replayed as a second continuity item.
-- Invalid or unsupported metadata fails explicitly.
+### Conversation History & Continuity
 
-## Configuration and Supported Scope
+Preserve full UI message `parts`, including text `providerMetadata` and tool `callProviderMetadata`:
 
-Use Nimi AIConfig for execution configuration. The adapter does not select a provider/model or expose a compatibility HTTP endpoint:
+- The adapter uses versioned `providerMetadata.nimi` to carry opaque continuity items in exact transcript order. Its base64 payload is never display reasoning.
+- `convertToModelMessages` restores the canonical ordered transcript; do not flatten messages into plain text or strip provider metadata during serialization.
+- Caller tool results retain their call IDs, tool names, and values without replaying duplicated call metadata. Invalid or unsupported metadata fails explicitly.
 
-- Arbitrary provider options and HTTP headers are rejected; the framework's transport user-agent is not a Runtime generation parameter.
-- Request controls must be supported by the selected Nimi execution configuration. In particular, an App's provider-specific default `maxOutputTokens` must not be unconditionally imposed on a Nimi model.
-- **Supported:** Function tools, caller-owned loops, structured response-format mapping, and image input through their matching Nimi contracts.
-- **Rejected:** Provider-owned tools/results/approval transcripts, media output, and raw reasoning. Only permitted reasoning summaries may be exposed as reasoning.
-- Token usage remains unknown when the backing Nimi client does not project it.
+## Supported Scope & Boundaries
 
-The manifest describes framework usability and explicit gaps. A successful mapping test is not live-provider or installed-App acceptance. A generic `NimiAiModel` can be wrapped with `createNimiVercelLanguageModel({ model })`; ordinary Local Apps should use the Host-bound factory above.
+- **Supported:** Function tools, caller-owned tool loops, structured response formats, reasoning summaries where permitted, and supported multimodal inputs through Nimi capability contracts.
+- **Rejected:** Provider-owned tools/approvals, arbitrary provider options or custom HTTP headers, raw reasoning payloads, media output generation, and unconditional provider-specific `maxOutputTokens` overrides.
+- Token usage remains unknown when the backing Runtime client does not report it.
+
+## Development & Verification
+
+From the repository root:
+
+```bash
+pnpm --filter @nimiplatform/sdk-adapter-vercel-ai build
+pnpm --filter @nimiplatform/sdk-adapter-vercel-ai lint
+pnpm --filter @nimiplatform/sdk-adapter-vercel-ai test
+pnpm --filter @nimiplatform/sdk-adapter-vercel-ai test:upstream
+```
+
+## Documentation & License
+
+- SDK reference: [`@nimiplatform/sdk`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/README.md)
+- Runnable recipe: [`examples/sdk/04-vercel-ai-sdk.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/04-vercel-ai-sdk.ts)
+- Platform docs: [https://docs.nimi.ai](https://docs.nimi.ai)
+- License: [Apache-2.0](https://github.com/nimiplatform/nimi/blob/main/licenses/Apache-2.0.txt)

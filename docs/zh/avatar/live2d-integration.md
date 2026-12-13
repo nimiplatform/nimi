@@ -1,80 +1,74 @@
-# Live2D 渲染集成
+<!-- nimi-docs: {"authority":["definition.nimi.avatar.embodiment.product-boundary","rule.nimi.avatar.embodiment.r002"],"sources":["apps/avatar/src/shell/renderer/live2d/live2d-compatibility.ts"]} -->
 
-Live2D 是 Avatar 支持的核心图形渲染后端之一。它依托官方 Cubism SDK for Web 构建，但 Avatar 并不会单凭散落的 Cubism 模型文件主观推断其支持的行为特性。Avatar 会全面校验资源包结构、计算形式化验证后证明的**实际兼容层级**，并将模型平滑接入统一的跨端具身化表面。
+# 为 Avatar 准备 Live2D 模型
 
-本文档同时涵盖 Live2D Adapter Manifest 适配清单的编写指引。通过 Adapter 清单文件，创作者可以清晰描述一个现成的 Cubism 模型如何与 Avatar 的活动、表情、口型同步、物理仿真、姿态以及点击区域建立映射，而完全无需改动原始的 Live2D 模型工程。
+从 Cubism 的 `*.model3.json` 和它引用的模型文件开始。只有分层图片压缩包，还无法驱动 Live2D 角色。通过适配清单把模型自身的参数、表情、动作和点击区域映射到 Avatar 的交互，无需修改原始美术资源。
 
-## SDK 与渲染器边界
+Avatar 使用 Cubism SDK for Web（`kind: 'live2d'`）。要在应用里使用某个动作或表情，先核对下方的兼容等级。
 
-| 关注维度 | 实现技术与组件 |
+## SDK 与渲染边界
+
+| 环节 | 负责组件 |
 | --- | --- |
-| 底层 SDK 内核 | 官方 Cubism SDK for Web |
-| 前端画布渲染器 | `apps/avatar` 统筹管理的 WebGL Canvas 上下文 |
-| 模型入口描述 | `model3.json`，及其声明的动作、表情、物理仿真配置、纹理集与碰撞区 |
-| 逐帧逻辑更新 | Cubism `model.update()` 结合 Avatar 后端时钟调度 |
-| 音频口型驱动 | `wLipSync` 算法驱动 `ParamMouthOpenY`，配合可选嘴型参数计算 |
-| 模型包元数据 | 经由 Adapter Manifest 校验的兼容性评级 |
+| 底层引擎 | 官方 Cubism SDK for Web |
+| 画布渲染 | `apps/avatar` 内部托管的 WebGL Canvas |
+| 模型入口 | `*.model3.json` 及其声明的动作、表情、物理、姿势、纹理与点击区域 |
+| 帧更新周期 | Cubism `model.update()`，由 Avatar 帧调度统一驱动 |
+| 音频口型桥接 | `wLipSync` 驱动 `ParamMouthOpenY`（及可选 `ParamMouthForm`） |
+| 包级元数据 | 经校验的 Live2D 适配清单 v1 与兼容性报告 |
 
-在 Avatar 的封闭渲染引擎枚举中，Live2D 分支标识符为 `kind: 'live2d'`。Avatar 内部的宿主载体适配层只面向中立具身接口工作，创作者脚本不会直接接触 Cubism 内部类或 Live2D 的底层参数扩展。
+底层参数写入能力仅在内部严格收窄到 `kind === 'live2d'` 后供翻译层使用；模型包与创作者脚本无法访问 Cubism 内部对象或运行自定义 JS。
 
-## 模型资产加载流程
+## 资产加载管线
 
-Avatar 加载一个 Live2D 资产包经过以下四个确定性步骤：
+Avatar 按四个确定性步骤处理 Live2D 模型包：
 
-1. **安全解析**：通过 Avatar 资产解析器定位并校验本地资源路径。
-2. **完整加载**：加载指定的 `model3.json` 及其声明的 Moc 核心数据、贴图与动作文件。
-3. **兼容性验真**：严格核对 Adapter 适配声明、版权许可凭据与实际包含的文件证据。
-4. **窗口边界测算**：向桌面宿主上报模型的名义物理边界与网格包围盒，以便桌面透明悬浮窗根据角色身材自适应贴合调整尺寸。
+1. **路径解析**：通过隔离的资产解析器定位并校验本地文件路径。
+2. **资源加载**：解析 `*.model3.json`，载入 Moc 字节码、纹理、动作组、表情、物理与姿势文件。
+3. **兼容性校验**：校验适配清单结构、授权元数据，并逐一核对清单中声明的语义目标在模型资源中是否真实存在。
+4. **窗口边界计算**：根据物理与网格范围计算逻辑尺寸，让透明桌面窗口自然贴合角色轮廓。
 
-校验未通过的包绝不会被当作正常就绪的模型加载。若缺失必要的核心文件将直接阻断退出；若仅缺失可选的装饰性表情，系统会自动平滑降低兼容层级，并向开发者返回结构化排错信息。
+## 兼容等级
 
-## 兼容性层级定义 (Compatibility Tiers)
-
-| 兼容层级 | 评级含义与系统支持策略 |
+| 等级 | 说明 |
 | --- | --- |
-| `unsupported` | 校验失败：缺少核心 Schema、版权许可不合规或关键文件损坏 |
-| `render_only` | 仅支持基础渲染：角色可正常绘制，但不提供动态表情、手势动作、口型或点击交互保证 |
-| `semantic_basic` | 达到伴随基线：已完整映射核心伴随活动（日常待机、聆听、思考、问候），可选能力处置清晰 |
-| `companion_complete` | 完整伴随体验：经过充分验证，完整支持当前 Avatar 桌面端的所有高级交互特性 |
+| `unsupported` | 校验失败——只要产生任意一条诊断错误，计算结果即降为 `unsupported` |
+| `render_only` | 基础渲染：可正常绘制模型（未提供适配清单或主动申请该等级时生效），但不承诺伙伴动作映射 |
+| `semantic_basic` | 基础伙伴：`idle`、`neutral`、`greet`、`listening`、`thinking` 均映射到已验证的 Cubism 动作组 |
+| `companion_complete` | 完整伙伴：覆盖全部 20 项标准伙伴动作（`happy`、`sad`、`shy`、`angry`、`surprised`、`confused`、`excited`、`worried`、`embarrassed`、`neutral`、`greet`、`farewell`、`agree`、`disagree`、`listening`、`thinking`、`idle`、`celebrating`、`sleeping`、`focused`） |
 
-创作者可在配置文件中声明所期望的层级，但 Avatar 仅以实测验证证据证明的最高层级为准。
+只有当诊断列表为空时，Avatar 才会授予清单申请的兼容等级。
 
-## Adapter Manifest 编写规范
+## 编写适配清单（`schema_version: 1`）
 
-创作者维护的 Live2D 模型包推荐直接内嵌 Adapter 配置文件：
+适配清单可直接内嵌在模型包中：
 
 ```text
 <model-package>/runtime/nimi/live2d-adapter.json
 ```
 
-若针对已有模型补充适配，亦可在 Desktop 侧配置外部 Sidecar 适配文件。启动时系统遵循单一来源原则，绝不会将多个配置文件隐式拼接混杂。
+也可由启动器指定外部 Sidecar 文件；系统严格遵循单一来源原则，绝不合并内嵌清单与外部 Sidecar。
 
-Adapter 配置文件头部固定声明：
+### 核心字段参考
 
-```json
-{
-  "manifest_kind": "nimi.avatar.live2d.adapter",
-  "schema_version": 1
-}
-```
-
-### 核心属性字段速查
-
-| 字段名称 | 用途与配置约定 |
+| 字段 | 要求与用途 |
 | --- | --- |
-| `adapter_id` | 适配器文件的唯一标识符 |
-| `target_model` | 目标模型 ID 及 `model3.json` 的相对入口文件 |
-| `license` | 声明模型的再分发与测试使用版权许可信息 |
-| `compatibility.requested_tier` | 创作者期望申请评估的兼容层级 |
-| `semantics.motions` | 映射通用活动（idle, greet, thinking 等）至模型对应的 Motion 组 |
-| `semantics.expressions` | 将标准 Avatar 表情名映射至模型的表情文件 ID |
-| `semantics.lipsync` | 指定用于音频口型同步的嘴部开合参数名称 |
-| `semantics.physics` | 声明模型的物理摆动仿真配置 |
-| `semantics.hit_regions` | 映射交互点击区域别名（如 head, body）至模型内部碰撞盒 |
+| `manifest_kind` | 固定为 `"nimi.avatar.live2d.adapter"` |
+| `schema_version` | 固定为 `1` |
+| `adapter_id` | 适配清单的稳定唯一标识 |
+| `target_model` | `{ model_id, model3, expected_runtime_digest? }`（`model3` 为相对路径或 `"auto"`） |
+| `license` | `{ redistribution: "allowed" \| "forbidden" \| "unknown", evidence, fixture_use: "committable" \| "operator_local_only" \| "not_allowed" }` |
+| `compatibility.requested_tier` | `"render_only" \| "semantic_basic" \| "companion_complete"` |
+| `semantics.motions` | `idle: { group }`、可选 `activities`（`group`、`weak_group`、`strong_group`、`disposition`）以及 `missing_activity`（`"diagnostic_no_success" \| "idle_degraded_with_diagnostic"`） |
+| `semantics.expressions` | 可选 `map`（语义名 -> Cubism 表情 ID）与 `disposition` |
+| `semantics.poses` | 可选 `map` 与 `disposition`（`status: "supported" \| "unsupported" \| "not_applicable"`；非 `supported` 时必须提供 `reason`） |
+| `semantics.lipsync` | 可选 `mouth_open_y_parameter`、可选 `paramMouthForm`（`"supported" \| "absent"`）与 `disposition` |
+| `semantics.physics` | `mode: "model_physics" \| "absent" \| "unsupported"` 与 `disposition` |
+| `semantics.hit_regions` | 可选 `map`（`head`、`face`、`body`、`accessory` 对应的名称数组）、`fallback: "alpha_mask_only" \| "fail_closed"` 与 `disposition` |
 
-所有功能声明应当明确客观：若当前模型未制作特定动作，应显式标记为 `unsupported` 或 `not_applicable` 并注明原因，切勿留白让加载器盲目猜测。
+缺失或不支持的能力必须显式标记为 `unsupported` 或 `not_applicable` 并附带非空 `reason`；任何未定义的未知键都会直接触发结构校验失败。
 
-## 最小可用 Adapter 示例
+### 最小清单示例
 
 ```json
 {
@@ -135,43 +129,35 @@ Adapter 配置文件头部固定声明：
 }
 ```
 
-## 编写与验收检查清单
+## 制作核对清单
 
-- [ ] 模型根目录下包含唯一指定的 `*.model3.json` 主入口。
-- [ ] `target_model.model_id` 与解析出的模型 ID 精确一致。
-- [ ] `FileReferences.Moc` 核心网格与所有引用的纹理贴图文件完整无缺失。
-- [ ] 必须包含可正常循环播放的 `idle` 待机动作组。
-- [ ] 若申请 `semantic_basic` 层级，必须将 `neutral`、`greet`、`listening`、`thinking` 映射至有效动作组。
-- [ ] 映射的所有表情 ID 必须在 `FileReferences.Expressions` 中明确声明。
-- [ ] 口型同步参数准确指向可用的开合通道（如 `ParamMouthOpenY`）。
-- [ ] 碰撞区域别名准确指向模型声明的 Hit Area，或配置 Alpha 遮罩兜底。
-- [ ] 提交或分发前，已认真核对版权与分发许可证明。
+- [ ] 模型根目录有且仅有一个 `*.model3.json`。
+- [ ] `target_model.model_id` 与解析出的模型 ID 完全一致。
+- [ ] `FileReferences.Moc` 与所有引用的纹理文件均存在。
+- [ ] 已配置有效的循环 `idle` 动作组。
+- [ ] 申请 `semantic_basic` 时，`neutral`、`greet`、`listening`、`thinking` 均有有效映射（申请 `companion_complete` 时覆盖全部 20 项动作）。
+- [ ] 所有映射的表情 ID 均存在于 `FileReferences.Expressions` 中。
+- [ ] 声明支持口型同步时，`mouth_open_y_parameter` 已在 `model3.json` 的 `Groups` 中声明。
+- [ ] 点击区域别名匹配 `HitAreas` 声明，或已设置合理的 `fallback`。
+- [ ] `fixture_use: "committable"` 的测试模型必须具备 `license.redistribution: "allowed"`。
 
-## 强类型排错诊断码速查
+## 诊断错误码（全部 11 项）
 
-| 诊断错误码 | 常见原因与排查方案 |
+只要命中以下任意一项诊断，兼容性报告的等级就会置为 `unsupported`，避免掩盖部分失效：
+
+| 诊断错误码 | 触发原因与修复建议 |
 | --- | --- |
-| `AVATAR_LIVE2D_COMPAT_MANIFEST_INVALID` | Adapter JSON 语法错误或未通过 Schema 模式校验 |
-| `AVATAR_LIVE2D_COMPAT_MODEL_ID_MISMATCH` | Adapter 中指定的模型 ID 与实际加载的模型不一致 |
-| `AVATAR_LIVE2D_COMPAT_LICENSE_UNVERIFIED` | 缺少版权许可字段或合规证据声明不足 |
-| `AVATAR_LIVE2D_COMPAT_MOTION_MISSING` | 配置声明的动作组在模型文件中实际不存在 |
-| `AVATAR_LIVE2D_COMPAT_EXPRESSION_MISSING` | 配置声明的表情 ID 在表情列表中缺失 |
-| `AVATAR_LIVE2D_COMPAT_POSE_UNAVAILABLE` | 声明了姿态映射，但 FileReferences.Pose 缺失或不可用 |
-| `AVATAR_LIVE2D_COMPAT_LIPSYNC_PARAMETER_MISSING` | 指定的嘴部开合参数在模型中未被定义 |
-| `AVATAR_LIVE2D_COMPAT_HIT_REGION_MISSING` | 映射的点击碰撞区域名称无法在模型中找到 |
-
-诊断日志明确告知创作者哪项声明需要修正，系统绝不会将故障隐瞒为虚假的成功。
-
-## 典型场景：资源校验诊断与修复
-
-创作者引入了一个新的 Live2D 资产包并声明了姿态支持：
-
-1. **执行静态与动态验真**：Avatar 按照所申请层级解析模型及其适配文件。
-2. **捕获资源缺失**：适配文件中声明了姿态映射，但 `FileReferences.Pose` 实际上缺失或不可用。
-3. **输出类型化诊断**：系统输出结构化诊断码 `AVATAR_LIVE2D_COMPAT_POSE_UNAVAILABLE`，并将该层级判定为不支持，拒绝伪成功。
-4. **针对性修复**：创作者根据诊断修正适配声明（移除未包含的姿态配置）或补充缺失的姿态资源后重新提交验证。
-
-平台如实反映模型包经过验证的技术水准，既保障了展示的健壮性，也确保了规范的严肃性。
+| `AVATAR_LIVE2D_COMPAT_MANIFEST_MISSING` | 当前校验路径要求提供适配清单，但未找到清单文件；请补充 `<model-package>/runtime/nimi/live2d-adapter.json` 或配置外部 Sidecar。 |
+| `AVATAR_LIVE2D_COMPAT_MANIFEST_INVALID` | 清单 JSON 无法通过严格结构校验（语法错误、`manifest_kind`/`schema_version` 不符、缺少必填项、包含未知字段，或非 `supported` 的 `disposition` 缺少 `reason`）。 |
+| `AVATAR_LIVE2D_COMPAT_MODEL_ID_MISMATCH` | `target_model.model_id` 与已加载模型的 `modelId` 不一致。 |
+| `AVATAR_LIVE2D_COMPAT_LICENSE_UNVERIFIED` | `license.fixture_use` 为 `"committable"`，但 `license.redistribution` 不是 `"allowed"`。 |
+| `AVATAR_LIVE2D_COMPAT_MOTION_MISSING` | `semantics.motions.idle.group` 或某项动作的 `group` / `weak_group` / `strong_group` 在模型动作组中不存在。 |
+| `AVATAR_LIVE2D_COMPAT_EXPRESSION_MISSING` | `semantics.expressions.map` 中某个条目指向了模型中不存在的表情 ID。 |
+| `AVATAR_LIVE2D_COMPAT_POSE_UNAVAILABLE` | 清单声明了姿势映射或 `poses.disposition.status: "supported"`，但模型缺少 `pose3.json`（`posePath` 为空）。 |
+| `AVATAR_LIVE2D_COMPAT_LIPSYNC_PARAMETER_MISSING` | `lipsync.disposition.status` 为 `"supported"`，但未填写 `mouth_open_y_parameter` 或该参数未在 `model3.json` 的 `Groups` 中声明。 |
+| `AVATAR_LIVE2D_COMPAT_PHYSICS_UNAVAILABLE` | `physics.mode` 为 `"model_physics"` 或 `physics.disposition.status` 为 `"supported"`，但模型缺少 `physics3.json`（`physicsPath` 为空）。 |
+| `AVATAR_LIVE2D_COMPAT_HIT_REGION_MISSING` | `hit_regions.disposition.status` 为 `"supported"`，但某个语义区域（`head`、`face`、`body`、`accessory`）的所有别名都无法匹配 `HitAreas` 中的 `Id` 或 `Name`。 |
+| `AVATAR_LIVE2D_COMPAT_UNSUPPORTED_SEMANTIC` | 清单申请了 `semantic_basic` 或 `companion_complete`，但遗漏了该等级必需的 `semantics.motions.activities.<id>.group` 映射。 |
 
 ## Source Basis
 

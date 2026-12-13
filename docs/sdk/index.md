@@ -2,107 +2,138 @@
 aside: false
 ---
 
-<!-- nimi-docs: {"authority":["rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["sdks/typescript/package.json","kit/package.json","sdks/typescript/adapters/vercel-ai/package.json"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["sdks/typescript/package.json","sdks/typescript/root-client.ts","sdks/typescript/core/app/portable-client.ts","packages/app-shell/package.json","sdks/typescript/adapters/vercel-ai/package.json"]} -->
 
-# SDK Guide
+# Use the TypeScript SDK in your App
 
-The Nimi SDK is the official boundary for applications integrating Runtime, Realm, AI inference, Agent collaboration, feature modules, and shared type definitions. The core implementation lives under `sdks/typescript` and is published as `@nimiplatform/sdk`.
+Keep your editor, accounts and storage. To add a summary button, declare a `text.generate` slot, let the user choose a model in Nimi Center and call it through `shell.scope.client`. Your code can use the same slot for a local, external or cloud model without storing the user’s provider key.
 
-Native and remote apps both need a compatible host. For Web or Android, use an SDK and Kit release with the remote entrypoints, such as SDK `0.24.0-rc.10` and Kit `0.24.0-rc.16`. See [Environment Setup](/start/install) for matching packages. The [Vercel example](/sdk/adapters) uses stable adapter `0.6.2` with AI SDK 7.
+[Get the first response](/sdk/first-ai-call) · [Connect an existing App](/build/#adopt) · [Create a project](/start/create-an-app)
 
-## Quick Start: Building a Native Nimi App
+## Choose an operation
 
-For standard Nimi Apps, development requires **a single host-bound client**. When Nimi Home launches an application in a supervised host, the host automatically injects a standard Shell bridge. The underlying Runtime resolves the signed-in user, application identity, and access boundaries directly from this protected session. Declare the App ID in the project manifest; individual client calls derive identity from the host and do not take user credentials, tokens, or Runtime host endpoints.
+| What you’re building | Where to start |
+| --- | --- |
+| A reply that streams and can be stopped | [Text generation and cancellation](/sdk/first-ai-call) · [Let users switch models](/sdk/ai-config-surface) |
+| A search or extraction feature | [Structured output, tools, embeddings and reranking](/sdk/tools-and-structured) |
+| An existing Vercel AI SDK 7 workflow | [Adapt `generateText` or `streamText`](/sdk/adapters) |
+| Image generation, transcription or speech | [Submit a media job and keep its result](/runtime/multimodal) |
+| A task for an existing Agent | [Use an Agent’s permitted memory without reading private chat](/runtime/agents-and-memory) |
+| An operation another App can use | [Discover, authorize and provide integrations](/runtime/integrations) |
+| A draft that survives reopening the App | [Private storage and permissions](/build/storage-and-access) |
+| A world or a character editor | [Realm and World client](/sdk/realm-world-client) |
+| Recovery after a disconnect | [Clients and transport](/sdk/runtime-client) · [Diagnose errors and test](/sdk/transport-and-error) |
+
+::: details Method lookup
+
+| Operation | Recommended Entrypoint | Guide |
+| --- | --- | --- |
+| Single-turn text generation | `client.ai.scenario.execute({ type: 'text-generate', ... })` | [First AI Call](/sdk/first-ai-call) |
+| Streaming text, cancellation, and reasoning summaries | `createNimiLocalAppTextModel(client.ai, { slotId })` from `@nimiplatform/sdk/ai` | [First AI Call](/sdk/first-ai-call) |
+| JSON Schema structured output & caller-owned tool loops | `createNimiLocalAppTextModel(client.ai)` (`responseFormat`, `tools`, `turnItems`) | [Tools & Structured Output](/sdk/tools-and-structured) |
+| Embeddings, reranking, and calibrated decisions | `client.ai.scenario.execute({ type: 'text-embed' \| 'text-rerank' \| 'text-decide', ... })` | [Tools & Structured Output](/sdk/tools-and-structured) |
+| Durable media Jobs (image, speech, upscale, voice) | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` | [Runtime Client](/sdk/runtime-client) |
+| AI slot configuration and option discovery | `shell.openCenter(...)` + `client.aiConfig.{get,overwrite,listOptions,seedFromAccountDefault,deleteSlot}` | [AI Config Surface](/sdk/ai-config-surface) |
+| Vercel AI SDK 7 integration | `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` from `@nimiplatform/sdk-adapter-vercel-ai` | [Adapters](/sdk/adapters) |
+| Realm worlds and owned persona characters | `client.realm.worldCore`, `client.realm.personaCharacter` | [Realm & World Client](/sdk/realm-world-client) |
+| Typed errors, offline detection, and unit tests | `isNimiError`, `extractNimiErrorFields`, `classifyOfflineError` (`./types`); `createNimiMockModel` (`./testing`) | [Transport, Errors & Testing](/sdk/transport-and-error) |
+
+:::
+
+## Get the right client
+
+Start with App Shell. It provides a client for your desktop, Web or Android App once the user has signed in and connected. If you maintain a host or standalone service, choose the corresponding entry below.
+
+| Target Environment | Entrypoint | Client Type | When to Use |
+| --- | --- | --- | --- |
+| Nimi Apps (Desktop, Web, Android) | `waitForNimiShell()` from `@nimiplatform/app-shell` → `shell.scope.client` | `NimiAppRuntimeClient` | Common App operations across platforms. Check availability on the current client for optional methods. |
+| Native Desktop Host Bootstrap | `createNimiClient({ localApp: { standardShell } })` from `@nimiplatform/sdk` | `NimiLocalAppClient` | Host-bound native Desktop surface injected over an admitted preload shell. Extends the portable subset with native-only operations (`ai.videoSessions`, `storage.assets.reveal`, `realm.chat`, `realm.realtime`, `agentRealtime`, `utopia`, `auth.status`, `currentUser.get`, `host.getLocale`). |
+| Authorized Node.js Scripts & Backends | `createRuntime()` from `@nimiplatform/sdk/runtime`, `createRealm()` from `@nimiplatform/sdk/realm` | `Runtime`, `Realm` | Standalone backend services, CLIs, or host tooling managing their own admitted transport or Realm credentials outside an App shell. |
+
+### Ordinary Nimi Apps (`@nimiplatform/app-shell`)
+
+This helper assumes a slot named `main`. `waitForNimiShell()` waits for the shell to initialize. A null `scope` means the user still needs to sign in or connect, so open the `account` section; open `models` only once connected when the `main` slot is still unset.
 
 ```ts
-import { createNimiClient, type NimiLocalAppClient } from '@nimiplatform/sdk';
-import { createNimiLocalAppStandardShellSurface } from '@nimiplatform/kit/shell/renderer/bridge';
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-let client: NimiLocalAppClient | null = null;
-
-export function getNimiLocalAppClient(): NimiLocalAppClient {
-  client ??= createNimiClient({
-    localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
-  });
-  return client;
+export async function getActiveClient(): Promise<NimiAppRuntimeClient> {
+  const shell = await waitForNimiShell();
+  if (!shell.scope) {
+    shell.openCenter({ section: 'account' });
+    throw new Error('Sign in and connect to your Nimi Runtime first.');
+  }
+  const slot = shell.getSlotState('main');
+  if (!slot || slot.source === 'unset' ||
+      !['local-configured', 'cloud-configured', 'external-configured'].includes(slot.posture)) {
+    shell.openCenter({ section: 'models', slotId: 'main' });
+    throw new Error('Select a model for the main slot first.');
+  }
+  return shell.scope.client;
 }
 ```
 
-Projects created with Nimi tooling already include this client factory in `src/shell/auth/local-app-client.ts`. Simply reuse it. Next, make your [First AI Call](/sdk/first-ai-call) through it.
+### Native host bootstrap (`createNimiClient`)
 
-## Common Entry Points & Recommended Use Cases
+`createNimiClient` in `@nimiplatform/sdk` strictly accepts `{ localApp: { standardShell } }` and returns a `NimiLocalAppClient`. Passing any other configuration shape fails immediately with `SDK_CLIENT_CONFIG_INVALID`.
 
-| Entry Point | Recommended Use Case |
-| --- | --- |
-| `client.ai.text.generateCandidate` | Standard single-turn text generation. See [First AI Call](/sdk/first-ai-call) for step-by-step guidance. |
-| `client.aiConfig` | Read or persist an App's AI capability preferences and routing intents. See [AI Config](/sdk/ai-config-surface). |
-| `createNimiLocalAppTextModel(client.ai)` (from `@nimiplatform/sdk/ai`) | Multi-step tool-calling loops, structured JSON outputs, or multimodal vision inputs using the host-bound client. |
-| `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` (from `@nimiplatform/sdk-adapter-vercel-ai`) | Integration with the Vercel AI SDK 7 ecosystem. Distributed as an independent adapter package; see [Adapters](/sdk/adapters). |
-| `createNimiClient({ appId, runtime, realm })` | Independent background daemons or standalone scripts managing their own Realm authentication outside the App surface. |
+If an App tries to request protected AI, configuration, storage or machine operations through standalone `createRuntime()`, it lacks the verified host session. For `SDK_RUNTIME_METHOD_UNAVAILABLE` or `PROTECTED_ORIGIN_ROLE_MISMATCH` in an App, check the entry point first.
 
-> [!WARNING]
-> The last entry point, `createNimiClient({ appId, ... })`, returns a direct `NimiClient`, not an App client. Providing an App ID in its configuration does not grant supervised application privileges. Over standard loopback gRPC connections, Runtime strictly rejects App-scoped operations (such as AI execution, Job scheduling, App AIConfig, secure storage, and Agent conversations) with `PROTECTED_ORIGIN_ROLE_MISMATCH`. Do not replace an App's host-bound client with it.
+## Package versions
 
-## Architecture Surfaces
+For the following examples use [compatible packages](/start/install). Kit is optional for ordinary frontends, and the Vercel adapter is a separate install.
+
+- `@nimiplatform/sdk` `0.26.0`
+- `@nimiplatform/app-shell` `0.26.0`
+- `@nimiplatform/kit` `0.26.0`
+- `@nimiplatform/sdk-adapter-vercel-ai` `0.10.0` (peer dependency `@nimiplatform/sdk@^0.26.0`, `ai@^7.0.0`, `@ai-sdk/provider@^4.0.0`)
+
+## Client overview
 
 <SdkSurfaces />
 
-## Documentation Sections
+## Public export subpaths
 
-- [Boundaries](/sdk/boundaries) — Import constraints and invocation rules apps must observe.
-- [First AI Call](/sdk/first-ai-call) — Step-by-step guide to generating text through the host-bound client.
-- [AI Config](/sdk/ai-config-surface) — Managing app-level model preferences and capability routing.
-- [Runtime Client](/sdk/runtime-client) — Strongly-typed Runtime client for trusted external contexts.
-- [Realm and Composition](/sdk/realm-world-client) — Consuming Realm canonical state and supported world composition features.
-- [Adapters](/sdk/adapters) — External framework adapters (e.g. `@nimiplatform/sdk-adapter-vercel-ai`).
-- [Shared Types](/sdk/types) — Portable public interfaces and normalized SDK error models.
+`@nimiplatform/sdk` publishes 17 public entrypoints in `sdks/typescript/package.json`. Framework adapters are published as separate packages.
 
-## Public Export Subpaths
+| Subpath | Target Module | Responsibility |
+| --- | --- | --- |
+| `@nimiplatform/sdk` | `index.ts` | Root entrypoint re-exporting `createNimiClient`, core App/AI/Runtime/Realm factories, contract helpers, and primary error utilities. |
+| `@nimiplatform/sdk/app` | `core/app/index.ts` | Portable `NimiAppRuntimeClient`, native `NimiLocalAppClient`, `NimiLocalAppStandardShell`, and typed App domain operation surfaces. |
+| `@nimiplatform/sdk/ai` | `core/ai/index.ts` | `NimiAiModel`, `createNimiLocalAppTextModel`, `createNimiRuntimeAIModel`, `collectNimiTextStream`, and AIConfig validation/types. |
+| `@nimiplatform/sdk/runtime` | `runtime/index.ts` | Standalone `createRuntime`, `createRuntimeElectronIpcTransport`, `createNimiRuntimeLocalEnvironmentClient`, and Runtime method module groups. |
+| `@nimiplatform/sdk/runtime/remote` | `runtime/remote.ts` | Direct WebRTC `connectRemoteRuntime`, `RemoteRuntimeAppConnection`, `createBrowserRuntimePeer`, and remote tunnel helpers. |
+| `@nimiplatform/sdk/runtime/generated` | `runtime/generated.ts` | Generated Runtime protobuf DTO types, enum constants, wire codecs, and RPC auth posture descriptors. |
+| `@nimiplatform/sdk/runtime/host` | `runtime/host.ts` | Host-only `createNimiHostRuntimeTypedClient`, host wire codecs, AIConfig request decoders, and connector auth acquisition helpers. |
+| `@nimiplatform/sdk/runtime/wire-types` | `runtime/wire-types/index.ts` | Generated public wire-type contracts and enum sets for identity, agent participation, local memory, reason codes, and AI scenarios. |
+| `@nimiplatform/sdk/realm` | `realm/index.ts` | Standalone `createRealm` facade and Realm HTTP method modules for authorized external scripts and backend tools. |
+| `@nimiplatform/sdk/realm/runtime-client` | `realm/runtime-client.ts` | Official remote source login (`prepareRuntimeClientLogin`, `completeRuntimeClientLogin`, `readRuntimeClientSource`) and `RuntimeClientSession`. |
+| `@nimiplatform/sdk/realm/generated` | `realm/generated.ts` | Generated public Realm DTO models (`RealmModel<Name>`) and typed operation response/request aliases. |
+| `@nimiplatform/sdk/types` | `types/index.ts` | `JsonValue` primitives, `NimiError`, `isNimiError`, `extractNimiErrorFields`, `ReasonCode`, offline classifiers, retry helpers, and ID/ULID generators. |
+| `@nimiplatform/sdk/contracts` | `core/contracts/index.ts` | Open platform contract primitives (`textPart`, `NimiMessage`, `NimiFunctionTool`, `NimiRunEvent`, `NimiUsage`, capability manifests). |
+| `@nimiplatform/sdk/testing` | `core/testing/index.ts` | Deterministic unit-test doubles (`createNimiMockModel`, `createNimiTestingHarness`, `createNimiTestingAiModel`, stream/schema assertions). |
+| `@nimiplatform/sdk/features/conversation` | `features/conversation/index.ts` | Conversation history budgeting, window measurement, and streaming text accumulator utilities. |
+| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | Media generation scenario builders, parameter normalization, and Runtime Scenario Job submission helpers. |
+| `@nimiplatform/sdk/features/evaluation` | `features/evaluation/index.ts` | Golden-run assertions, adapter capability parity checks, and structured JSON output parse/repair helpers. |
 
-The TypeScript SDK adopts a single foundation package design; third-party framework adapters are distributed as distinct packages:
+Only the 17 subpaths listed above are exported by `@nimiplatform/sdk`; imports from retired or undeclared subpaths fail closed at resolution time. For App session bootstrapping, ordinary `web` and `managed-web` Apps import `@nimiplatform/app-shell` (host-injected runtime), `native` Electron renderers and standalone self-hosted sites outside `nimi-app` use `@nimiplatform/app-shell/runtime`, and `mobile` Android Capacitor Apps use `@nimiplatform/app-shell/mobile` — see [Connect a Web App](/start/connect-web-app) and [Connect an Android App](/start/connect-android-app).
 
-| Entry Point / Package | Responsibility & Role |
-| --- | --- |
-| `@nimiplatform/sdk` | Core factory `createNimiClient` and primary public exports |
-| `@nimiplatform/sdk/app` | Host-bound App client types, standard shell contracts, and typed operations |
-| `@nimiplatform/sdk/ai` | AI model interfaces and text model binding utilities |
-| `@nimiplatform/sdk/runtime` | Strongly-typed Runtime client for supported environments; strictly respects authorization boundaries |
-| `@nimiplatform/sdk/runtime/remote` | Direct primary Runtime connection and remote client types |
-| `@nimiplatform/sdk/realm/runtime-client` | Official source login, scoped identity and connection coordination |
-| `@nimiplatform/sdk/realm` | Standalone Realm client for independent scripts; Apps access Realm via their host-bound client |
-| `@nimiplatform/sdk/types` | Portable public interfaces, schema types, and SDK error models |
-| `@nimiplatform/sdk/contracts` | Open platform contract descriptors |
-| `@nimiplatform/sdk/ai-runner` | Framework-agnostic AI runner facade |
-| `@nimiplatform/sdk/testing` | Test harnesses and fixtures for SDK consumers |
-| `@nimiplatform/sdk/features/*` | Demand-driven, consumer-oriented feature modules |
+## Public import boundaries
 
-Legacy subpaths (such as `@nimiplatform/sdk/world`, `@nimiplatform/sdk/scope`, and `@nimiplatform/sdk/ai-provider`) are permanently retired and fail closed upon import.
+Observe four boundary rules across all App and integration code:
 
-## Purpose of the SDK
-
-Nimi partitions responsibilities across distinct owner domains: Runtime coordinates local execution and Agent conversations; Cognition manages long-term memory; Realm maintains characters, virtual worlds, and social graphs; Desktop delivers native Shell integration.
-
-Application code needs a reliable, idiomatic way to interact with these capabilities without coupling to private internal plumbing. The SDK establishes this formal contract boundary—projecting core platform protocols into ergonomic TypeScript APIs while safeguarding the platform's single source of truth.
-
-## Typical Scenario: First-Time Integration
-
-An application requiring Realm world data alongside local AI inference should:
-
-1. **Reuse the host-bound client**: Use the preconfigured client from the project scaffold rather than instantiating a second client.
-2. **Declare required capabilities**: Specify intents such as `text.generate` via `client.aiConfig` or the built-in configuration UI.
-3. **Execute AI operations**: Run tasks via `client.ai`, starting with [First AI Call](/sdk/first-ai-call).
-4. **Query Realm resources**: Safely access virtual worlds and personas through the host-bound client's Realm methods.
-5. **Handle structured errors**: Inspect standard error reason codes for robust error handling while preserving diagnostics for troubleshooting.
-
-Applications should never craft raw gRPC calls or bypass SDK contracts to invoke REST routes directly.
-
-## Remote App Entries
-
-Web and Android connect through a bounded remote client rather than a native Host session. The remote SDK entrypoints are `@nimiplatform/sdk/runtime/remote` and `@nimiplatform/sdk/realm/runtime-client`, while shared product UI normally starts with Kit `auth/app/web` or `auth/app/mobile`. Choose your package combination in [Environment Setup](/start/install), then follow [Web](/start/connect-web-app), [Android](/start/connect-android-app), and [Runtime Client](/sdk/runtime-client).
+1. **Import only declared package exports**: Never import from `runtime/internal/**`, `kit/internal/**`, `sdks/typescript/core-generated/**`, or unexported relative paths. Internal packages refactor without deprecation cycles.
+2. **Preserve Runtime and Realm mediation**: Ordinary Apps consume platform capabilities through `shell.scope.client`. Do not craft raw loopback gRPC calls, scrape local files or ports, or send side-channel `/api/...` requests directly to Realm.
+3. **Keep credentials and provider keys out of App code**: Never embed commercial API keys, user tokens, or hardcoded provider/model IDs. Declare capabilities and AI slots in `nimi.app.yaml` and route through user-configured AIConfig.
+4. **Separate host tooling from third-party Apps**: Privileged surfaces such as `@nimiplatform/sdk/runtime/host`, `createNimiRuntimeLocalEnvironmentClient`, and Kit's `ModelConfigAIConfigSurface` belong exclusively to controlled hosts (such as Nimi Home) and are rejected in ordinary Apps.
 
 ## Source Basis
 
 - [`.nimi/spec/sdks/client-core.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/client-core.authority.yaml)
 - [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
+- [`sdks/typescript/package.json`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/package.json)
 - [`sdks/typescript/root-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/root-client.ts)
+- [`sdks/typescript/core/app/portable-client.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/portable-client.ts)
+- [`packages/app-shell/package.json`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/package.json)
 - [`runtime/internal/grpcserver/interceptor_public_transport.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/grpcserver/interceptor_public_transport.go)

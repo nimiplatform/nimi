@@ -2,71 +2,91 @@
 import { computed, ref } from 'vue'
 import { useData } from 'vitepress'
 
-type Tier = 'live' | 'buildout' | 'direction'
-
 interface Surface {
   slug: string
-  tier: Tier
   zh: { title: string; desc: string }
   en: { title: string; desc: string }
 }
 
 const surfaces: Surface[] = [
   {
-    slug: 'delegation-client',
-    tier: 'buildout',
+    slug: 'first-ai-call',
     zh: {
-      title: '任务委派',
-      desc: '在智能体与人之间交接任务，带强类型上下文交接与审计轨迹。',
+      title: '首次 AI 调用',
+      desc: '通过宿主会话客户端调用本地或云端模型，支持流式输出、工具调用与多模态输入。',
     },
     en: {
-      title: 'Delegation',
-      desc: 'Hand tasks between agents and people, with typed context handoff and an audit trail.',
+      title: 'First AI Call',
+      desc: 'Invoke local or cloud models through the App session client with streaming, tools, and multimodal inputs.',
     },
   },
   {
-    slug: 'local-environment-projection',
-    tier: 'buildout',
+    slug: 'tools-and-structured',
     zh: {
-      title: '本地环境',
-      desc: '将共享环境映射到本地会话 —— 文件、工具与运行时状态。',
+      title: '工具调用与结构化输出',
+      desc: '使用工具循环与 JSON Schema 约束输出，让模型调用应用能力并返回稳定的结构化结果。',
     },
     en: {
-      title: 'Local Environment',
-      desc: 'Project the shared environment into a local session — files, tools, and runtime state.',
+      title: 'Tools & Structured Output',
+      desc: 'Run tool-calling loops and schema-constrained outputs so models call App capabilities and return typed JSON.',
     },
   },
   {
     slug: 'ai-config-surface',
-    tier: 'buildout',
     zh: {
-      title: 'AI 配置',
-      desc: 'App 需要哪些能力、在本地还是云端运行；由 Runtime 选择实现。',
+      title: 'AI 配置与槽位',
+      desc: '声明 App 的 AI 能力槽位与路由策略，由 Nimi Center 管理用户选择并由 Runtime 执行。',
     },
     en: {
-      title: 'AI Config',
-      desc: 'Which capabilities an App needs and whether they run locally or in the cloud; Runtime selects the implementation.',
+      title: 'AI Config & Slots',
+      desc: 'Declare App AI slots and route policies; users choose models in Nimi Center while Runtime handles execution.',
+    },
+  },
+  {
+    slug: 'runtime-client',
+    zh: {
+      title: 'Runtime 与远程客户端',
+      desc: '强类型 Runtime 接口、持久媒体任务（Scenario Jobs）以及浏览器/移动端的直连远程接入。',
+    },
+    en: {
+      title: 'Runtime & Remote Client',
+      desc: 'Strongly typed Runtime APIs, durable media Scenario Jobs, and direct remote WebRTC access from web or mobile.',
+    },
+  },
+  {
+    slug: 'realm-world-client',
+    zh: {
+      title: 'Realm 与世界数据',
+      desc: '在受限权限范围内读取与组合 Realm 维护的角色、世界和账号关联数据。',
+    },
+    en: {
+      title: 'Realm & Worlds',
+      desc: 'Read and compose Realm-owned characters, worlds, and account data within granted App access scopes.',
+    },
+  },
+  {
+    slug: 'adapters',
+    zh: {
+      title: '框架适配器',
+      desc: '通过独立适配包接入 Vercel AI SDK 等外部框架，同时保持 Nimi 的路由与权限边界。',
+    },
+    en: {
+      title: 'Framework Adapters',
+      desc: 'Connect frameworks such as Vercel AI SDK through dedicated adapter packages while preserving Nimi routing boundaries.',
     },
   },
   {
     slug: 'transport-and-error',
-    tier: 'live',
     zh: {
       title: '传输与错误',
-      desc: '强类型传输契约 + 全 SDK 一致的结构化错误语义。',
+      desc: '强类型传输契约与跨端一致的结构化错误模型（Reason Code 与可重试语义）。',
     },
     en: {
-      title: 'Transport & Error',
-      desc: 'Typed transport contracts + structured error semantics consistent across the SDK.',
+      title: 'Transport & Errors',
+      desc: 'Typed transport contracts and a consistent structured error model with reason codes and retry semantics.',
     },
   },
 ]
-
-const tierLabel: Record<Tier, { zh: string; en: string }> = {
-  live: { zh: '运行中', en: 'Running' },
-  buildout: { zh: '构建中', en: 'In build-out' },
-  direction: { zh: '平台方向', en: 'Direction' },
-}
 
 const { lang } = useData()
 const isZh = computed(() => lang.value.startsWith('zh'))
@@ -83,9 +103,6 @@ const copy = computed(() =>
 
 function tx(s: Surface) {
   return isZh.value ? s.zh : s.en
-}
-function tier(s: Surface) {
-  return isZh.value ? tierLabel[s.tier].zh : tierLabel[s.tier].en
 }
 </script>
 
@@ -119,7 +136,6 @@ function tier(s: Surface) {
           <span class="sdk-card-tagline">{{ copy.tagline }}</span>
         </div>
         <div class="sdk-card-detail">
-          <span class="sdk-card-badge" :data-tier="current.tier">{{ tier(current) }}</span>
           <span class="sdk-card-name">{{ tx(current).title }}</span>
           <span class="sdk-card-desc">{{ tx(current).desc }}</span>
         </div>
@@ -264,27 +280,6 @@ function tier(s: Surface) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.sdk-card-badge {
-  align-self: flex-start;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  color: #cdd6e0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.sdk-card-badge[data-tier='live'] {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.3);
-}
-.sdk-card-badge[data-tier='direction'] {
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.3);
 }
 .sdk-card-name {
   font-size: 16px;

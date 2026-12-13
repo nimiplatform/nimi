@@ -104,7 +104,7 @@ AppPackageInfo exposes optional, version-bound localized names, summaries and Ma
 
 ## 0.24.0-rc.12 — Local candidate
 
-The public Runtime client exposes Agent sessions and limits ordinary Apps to their admitted methods. Home reads machine inventory and detailed health through its protected machine product client. Standalone `Runtime.health()` and `Runtime.ready()` reject with `SDK_RUNTIME_METHOD_UNAVAILABLE` before dispatch. Native Apps using the retired Tauri IPC transport must migrate to the Electron integration. See the [component migration notes](../../RELEASE.md#migration-for-the-next-component-releases).
+The public Runtime client exposes Agent sessions and limits ordinary Apps to their admitted methods. Home reads machine inventory and detailed health through its protected machine product client. Standalone `Runtime.health()` and `Runtime.ready()` reject with `SDK_RUNTIME_METHOD_UNAVAILABLE` before dispatch. Native Apps using the retired Tauri IPC transport must migrate to the Electron integration. See the [component migration notes](https://github.com/nimiplatform/nimi/blob/ed73f969334e1bffe856c929a2debd43abe5055a/RELEASE.md#migration-for-the-next-component-releases).
 
 ### Realm foundation slimdown (0.24.0-rc.12, breaking)
 

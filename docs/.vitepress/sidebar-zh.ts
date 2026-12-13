@@ -1,356 +1,133 @@
 import type { DefaultTheme } from 'vitepress'
 
-type DomainKey =
-  | 'platform'
-  | 'runtime'
-  | 'sdk'
-  | 'desktop'
-  | 'realm'
-  | 'avatar'
-  | 'cognition'
-  | 'nimicoding'
-
-interface DomainEntry {
-  key: DomainKey
-  text: string
-  groups: DefaultTheme.SidebarItem[]
-}
-
-const platformGroups: DefaultTheme.SidebarItem[] = [
+const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: '总览',
+    text: '开始',
     items: [
-      { text: '总览', link: '/zh/platform/' },
-      { text: '愿景', link: '/zh/platform/vision' },
-      { text: '协议（六个基础协议）', link: '/zh/platform/protocol' },
-      { text: '权威模型', link: '/zh/platform/authority-model' },
-      { text: 'AI 最后一公里', link: '/zh/platform/ai-last-mile' },
-      { text: 'AIConfig 归属', link: '/zh/platform/ai-scope-identity' },
-      { text: '执行协议', link: '/zh/platform/execution-protocol' },
-      { text: '路线图', link: '/zh/platform/roadmap' },
-      { text: '治理', link: '/zh/platform/governance' },
+      { text: '选择运行方式', link: '/zh/start/' },
+      { text: '准备开发环境', link: '/zh/start/install' },
+      { text: '收到第一条回复', link: '/zh/start/create-an-app' },
+      { text: '制作笔记摘要应用', link: '/zh/start/hello-nimi-notes' },
+      { text: '故障排查', link: '/zh/start/troubleshooting' },
     ],
   },
   {
-    text: '世界',
+    text: '开发 App',
     items: [
-      { text: '世界总览', link: '/zh/platform/worlds/' },
-      { text: '权威状态与历史', link: '/zh/platform/worlds/state-vs-history' },
-      { text: 'OASIS', link: '/zh/platform/worlds/oasis' },
-      { text: '世界生命周期', link: '/zh/platform/worlds/lifecycle' },
+      { text: '接入已有项目', link: '/zh/build/' },
+      { text: 'App Shell 与 Nimi Center', link: '/zh/build/app-shell' },
+      { text: '存储与访问控制', link: '/zh/build/storage-and-access' },
+      { text: '应用协作', link: '/zh/runtime/integrations' },
+      { text: '接入 Web App', link: '/zh/start/connect-web-app' },
+      { text: '接入 Android App', link: '/zh/start/connect-android-app' },
+      { text: 'Kit UI（可选）', link: '/zh/build/kit-ui' },
+      { text: '参考应用', link: '/zh/build/reference-apps' },
+      { text: '使用 Nimi Lab', link: '/zh/start/use-nimi-lab' },
     ],
   },
   {
-    text: 'Character 与 LocalAgent',
+    text: '交付 App',
     items: [
-      { text: '总览', link: '/zh/platform/agents/' },
-      { text: '对话锚点', link: '/zh/platform/agents/conversation-anchor' },
-      { text: '跨表面连续性', link: '/zh/platform/agents/cross-surface-continuity' },
-      { text: 'LocalAgent 访问', link: '/zh/platform/agents/participation-authority' },
-      { text: '跨世界身份', link: '/zh/platform/agents/cross-world-identity' },
-      { text: '外部参与', link: '/zh/platform/agents/external-agents' },
-    ],
-  },
-  {
-    text: '架构',
-    items: [
-      { text: '架构总览', link: '/zh/platform/architecture/' },
-      { text: 'Realm 与 Runtime 是同侪', link: '/zh/platform/architecture/realm-runtime-siblings' },
-      { text: '本地与远程 Runtime', link: '/zh/platform/architecture/local-first-with-federation' },
-      { text: '跨域产品故事', link: '/zh/platform/architecture/cross-domain-product-stories' },
-    ],
-  },
-  {
-    text: 'Kit',
-    items: [
-      { text: '平台 Kit', link: '/zh/platform/kit/' },
-      { text: '在 App 中使用 Kit', link: '/zh/platform/kit/use-kit-in-app' },
-      { text: '设计模式', link: '/zh/platform/kit/design-pattern' },
-      { text: 'Nimi UI Material', link: '/zh/platform/kit/nimi-ui-material' },
+      { text: '发布总览', link: '/zh/ship/' },
+      { text: '桌面端与 Storefront', link: '/zh/ship/desktop' },
+      { text: 'Hosted Web 与移动端', link: '/zh/ship/web-and-mobile' },
     ],
   },
 ]
 
-const runtimeGroups: DefaultTheme.SidebarItem[] = [
+const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: '总览',
+    text: 'TypeScript SDK',
     items: [
-      { text: '总览', link: '/zh/runtime/' },
-      { text: 'CLI 与 Daemon', link: '/zh/runtime/cli-and-daemon' },
-    ],
-  },
-  {
-    text: 'Provider 路由',
-    items: [
-      { text: 'Connector 与 Provider', link: '/zh/runtime/connectors-and-providers' },
-      { text: '本地 Model', link: '/zh/runtime/local-models' },
-    ],
-  },
-  {
-    text: '执行',
-    items: [
-      { text: '流式', link: '/zh/runtime/streaming' },
-      { text: '内容检查', link: '/zh/runtime/ai-risk-control' },
-      { text: '流式协议', link: '/zh/runtime/streaming-protocol' },
-      { text: '多模态', link: '/zh/runtime/multimodal' },
-      { text: '语音资产生命周期', link: '/zh/runtime/voice-asset-lifecycle' },
-    ],
-  },
-  {
-    text: 'Agent 与记忆',
-    items: [
-      { text: 'Agent 执行', link: '/zh/runtime/agent-execution' },
-      { text: 'Agent 展示流', link: '/zh/runtime/presentation-stream' },
-      { text: '账户与会话', link: '/zh/runtime/account-and-session' },
-      { text: '认证令牌验证', link: '/zh/runtime/auth-token-validation' },
-      { text: 'AI Profile 执行', link: '/zh/runtime/ai-profile-execution' },
-      { text: '密钥源路由', link: '/zh/runtime/key-source-routing' },
-      { text: 'Runtime 配置', link: '/zh/runtime/config-contract' },
-      { text: '集成', link: '/zh/runtime/integrations' },
-      { text: 'App 协作', link: '/zh/runtime/app-messaging' },
-      { text: '记忆与知识', link: '/zh/runtime/memory-and-knowledge' },
-    ],
-  },
-  {
-    text: '能力与审计',
-    items: [
-      { text: '委派能力', link: '/zh/runtime/delegated-capability' },
-      { text: '本地审计', link: '/zh/runtime/audit-local' },
-    ],
-  },
-]
-
-const sdkGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: '总览',
-    items: [
-      { text: '总览', link: '/zh/sdk/' },
+      { text: 'SDK 总览', link: '/zh/sdk/' },
       { text: '第一次 AI 调用', link: '/zh/sdk/first-ai-call' },
-      { text: '边界', link: '/zh/sdk/boundaries' },
+      { text: '工具与结构化输出', link: '/zh/sdk/tools-and-structured' },
+      { text: 'Vercel AI 适配器', link: '/zh/sdk/adapters' },
+      { text: '让用户选择模型', link: '/zh/sdk/ai-config-surface' },
+      { text: 'Runtime 客户端', link: '/zh/sdk/runtime-client' },
+      { text: 'Realm 与世界客户端', link: '/zh/sdk/realm-world-client' },
+      { text: '传输、类型与错误', link: '/zh/sdk/transport-and-error' },
     ],
   },
   {
-    text: '子路径',
+    text: 'Runtime 与 Cognition',
     items: [
-      { text: 'Runtime Client', link: '/zh/sdk/runtime-client' },
-      { text: 'Realm 与组合', link: '/zh/sdk/realm-world-client' },
-      { text: '适配器', link: '/zh/sdk/adapters' },
-      { text: '共享类型', link: '/zh/sdk/types' },
-    ],
-  },
-  {
-    text: 'Client APIs',
-    items: [
-      { text: '委派客户端', link: '/zh/sdk/delegation-client' },
-      { text: '本地环境投影', link: '/zh/sdk/local-environment-projection' },
-      { text: 'AI 配置界面', link: '/zh/sdk/ai-config-surface' },
-      { text: '传输与错误', link: '/zh/sdk/transport-and-error' },
+      { text: 'Runtime 总览', link: '/zh/runtime/' },
+      { text: 'CLI 与配置', link: '/zh/runtime/cli-and-config' },
+      { text: '本地模型与 Loadout', link: '/zh/runtime/local-models' },
+      { text: 'Connector 与服务商', link: '/zh/runtime/connectors-and-providers' },
+      { text: '流式与异步任务', link: '/zh/runtime/streaming' },
+      { text: '多模态媒体', link: '/zh/runtime/multimodal' },
+      { text: '语音资产生命周期', link: '/zh/runtime/voice-asset-lifecycle' },
+      { text: 'AI 风险控制', link: '/zh/runtime/ai-risk-control' },
+      { text: '账号与会话认证', link: '/zh/runtime/account-and-session' },
+      { text: 'LocalAgent 与记忆', link: '/zh/runtime/agents-and-memory' },
+      { text: '本地审计与用量', link: '/zh/runtime/audit-local' },
     ],
   },
 ]
 
-const desktopGroups: DefaultTheme.SidebarItem[] = [
+const referenceSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: '总览',
+    text: '开发者参考',
     items: [
-      { text: '总览', link: '/zh/desktop/' },
-      { text: '网页端与 Nimi Home', link: '/zh/desktop/web-mode' },
+      { text: '参考中心', link: '/zh/reference/' },
+      { text: 'App 清单（v2）', link: '/zh/reference/manifest' },
+      { text: 'nimi-app CLI 与 Vite 插件', link: '/zh/reference/cli' },
+      { text: 'AI 能力清单', link: '/zh/reference/capabilities' },
+      { text: 'App 访问权限', link: '/zh/reference/app-access' },
+      { text: '错误归属与错误码', link: '/zh/reference/error-ownership' },
+      { text: '状态与转换', link: '/zh/reference/state-machines' },
+      { text: '术语表', link: '/zh/reference/glossary' },
     ],
   },
   {
-    text: '用户界面',
+    text: '贡献者工具（Nimi Coding）',
     items: [
-      { text: '聊天', link: '/zh/desktop/chat' },
-      { text: 'Agent Avatar（聊天界面）', link: '/zh/desktop/agent-avatar' },
-      { text: '语音会话', link: '/zh/desktop/voice-session' },
-      { text: '对话能力', link: '/zh/desktop/conversation-capability' },
-      { text: '消息操作', link: '/zh/desktop/message-actions' },
-      { text: 'AI Profile 配置', link: '/zh/desktop/ai-profile-config' },
-      { text: '委派控制', link: '/zh/desktop/delegation-control' },
-      { text: '关系与社交', link: '/zh/desktop/contacts-and-social' },
-      { text: '个人主页', link: '/zh/desktop/profile' },
-      { text: '探索与世界', link: '/zh/desktop/explore-and-worlds' },
-      { text: '主页与通知', link: '/zh/desktop/home-and-notification' },
-    ],
-  },
-  {
-    text: '外部 AI',
-    items: [
-      { text: '外部 Agent 接入', link: '/zh/desktop/external-agent' },
-    ],
-  },
-  {
-    text: '本地 AI',
-    items: [
-      { text: '本地 AI', link: '/zh/desktop/local-ai' },
+      { text: 'Nimi Coding 总览', link: '/zh/nimicoding/' },
+      { text: 'Nimi Coding CLI 参考', link: '/zh/nimicoding/cli-reference' },
     ],
   },
 ]
 
-const realmGroups: DefaultTheme.SidebarItem[] = [
+const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
   {
-    text: '总览',
+    text: '平台架构',
     items: [
-      { text: '总览', link: '/zh/realm/' },
+      { text: '平台总览', link: '/zh/platform/' },
+      { text: '协议与远程拓扑', link: '/zh/platform/protocol' },
+      { text: '角色与 LocalAgent', link: '/zh/platform/agents' },
+      { text: 'Realm 与世界', link: '/zh/platform/worlds-and-realm' },
     ],
   },
   {
-    text: '世界语义',
+    text: 'Nimi Home',
     items: [
-      { text: '外部权威与状态边界', link: '/zh/realm/truth' },
-      { text: '世界状态', link: '/zh/realm/world-state' },
-      { text: '世界历史', link: '/zh/realm/world-history' },
-      { text: '消费者投影', link: '/zh/realm/projection' },
+      { text: '首次使用 Nimi Home', link: '/zh/desktop/' },
+      { text: '对话、语音与交接', link: '/zh/desktop/conversations' },
+      { text: '模型、Loadout 与 Connector', link: '/zh/desktop/local-ai' },
     ],
   },
   {
-    text: 'Realm 界面',
+    text: 'Avatar',
     items: [
-      { text: '聊天', link: '/zh/realm/chat' },
-      { text: '社交图谱', link: '/zh/realm/social-and-economy' },
-      { text: '通行', link: '/zh/realm/transit' },
-    ],
-  },
-  {
-    text: '创作者与 App',
-    items: [
-      { text: 'App 互联', link: '/zh/realm/app-interconnect' },
+      { text: '使用 Avatar', link: '/zh/avatar/' },
+      { text: 'Live2D 适配与集成', link: '/zh/avatar/live2d-integration' },
+      { text: 'VRM 能力与动作编写', link: '/zh/avatar/vrm-motion-authoring' },
     ],
   },
 ]
-
-const avatarGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: '总览',
-    items: [
-      { text: '总览', link: '/zh/avatar/' },
-      { text: 'Nimi Avatar (App)', link: '/zh/avatar/nimi-avatar' },
-      { text: '宿主无关架构', link: '/zh/avatar/host-agnostic-architecture' },
-      { text: '实例生命周期', link: '/zh/avatar/instance-lifecycle' },
-    ],
-  },
-  {
-    text: '具身化',
-    items: [
-      { text: '具身化呈现', link: '/zh/avatar/embodiment-projection' },
-      { text: '后端分支', link: '/zh/avatar/backend-branches' },
-      { text: 'Live2D 集成', link: '/zh/avatar/live2d-integration' },
-      { text: 'VRM 动作编写', link: '/zh/avatar/vrm-motion-authoring' },
-      { text: '生成式动作提供器', link: '/zh/avatar/generated-motion-provider' },
-      { text: 'Carrier 视觉呈现验收', link: '/zh/avatar/carrier-acceptance' },
-      { text: '视觉呈现验收', link: '/zh/avatar/visual-acceptance' },
-    ],
-  },
-  {
-    text: '语义映射',
-    items: [
-      { text: '活动映射', link: '/zh/avatar/activity-mapping' },
-      { text: '模型能力配置', link: '/zh/avatar/model-capabilities' },
-      { text: 'Avatar 事件', link: '/zh/avatar/avatar-events' },
-    ],
-  },
-  {
-    text: '工具',
-    items: [
-      { text: '测试夹具', link: '/zh/avatar/test-fixtures' },
-      { text: '渲染后端诊断', link: '/zh/avatar/debug-workbench' },
-    ],
-  },
-]
-
-const cognitionGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: '总览',
-    items: [
-      { text: '总览', link: '/zh/cognition/' },
-    ],
-  },
-]
-
-const nimicodingGroups: DefaultTheme.SidebarItem[] = [
-  {
-    text: 'Nimi Coding',
-    items: [
-      { text: '总览', link: '/zh/nimicoding/' },
-      { text: 'Host 集成', link: '/zh/nimicoding/installation' },
-      { text: 'CLI 参考', link: '/zh/nimicoding/cli-reference' },
-    ],
-  },
-]
-
-const DOMAINS: DomainEntry[] = [
-  { key: 'platform', text: '平台', groups: platformGroups },
-  { key: 'runtime', text: 'Runtime', groups: runtimeGroups },
-  { key: 'sdk', text: 'SDK', groups: sdkGroups },
-  { key: 'desktop', text: '桌面端', groups: desktopGroups },
-  { key: 'realm', text: 'Realm', groups: realmGroups },
-  { key: 'avatar', text: 'Avatar', groups: avatarGroups },
-  { key: 'cognition', text: 'Cognition', groups: cognitionGroups },
-  { key: 'nimicoding', text: 'Nimi Coding', groups: nimicodingGroups },
-]
-
-function buildDocsSidebar(currentKey: DomainKey): DefaultTheme.SidebarItem[] {
-  return DOMAINS.map((d) => ({
-    text: d.text,
-    collapsed: d.key !== currentKey,
-    items: d.groups,
-  }))
-}
 
 export const sidebarZh: DefaultTheme.Sidebar = {
-  '/zh/start/': [
-    {
-      text: '开始',
-      items: [
-        { text: '从这里开始', link: '/zh/start/' },
-        { text: '用户画像', link: '/zh/start/personas' },
-        { text: '安装与可用性', link: '/zh/start/install' },
-        { text: '创建 Nimi App', link: '/zh/start/create-an-app' },
-        { text: '接入 Web App', link: '/zh/start/connect-web-app' },
-        { text: '接入 Android App', link: '/zh/start/connect-android-app' },
-        { text: '使用 Nimi Lab', link: '/zh/start/use-nimi-lab' },
-        { text: '故障排查', link: '/zh/start/troubleshooting' },
-      ],
-    },
-    {
-      text: '继续读',
-      items: [
-        { text: '平台', link: '/zh/platform/' },
-        { text: 'Runtime', link: '/zh/runtime/' },
-        { text: 'SDK', link: '/zh/sdk/' },
-        { text: '桌面端', link: '/zh/desktop/' },
-        { text: 'Realm', link: '/zh/realm/' },
-        { text: 'Avatar', link: '/zh/avatar/' },
-        { text: 'Cognition', link: '/zh/cognition/' },
-        { text: 'Nimi Coding', link: '/zh/nimicoding/' },
-      ],
-    },
-  ],
-
-  '/zh/platform/': buildDocsSidebar('platform'),
-  '/zh/runtime/': buildDocsSidebar('runtime'),
-  '/zh/sdk/': buildDocsSidebar('sdk'),
-  '/zh/desktop/': buildDocsSidebar('desktop'),
-  '/zh/realm/': buildDocsSidebar('realm'),
-  '/zh/avatar/': buildDocsSidebar('avatar'),
-  '/zh/cognition/': buildDocsSidebar('cognition'),
-  '/zh/nimicoding/': buildDocsSidebar('nimicoding'),
-
-  '/zh/reference/': [
-    {
-      text: '参考',
-      items: [
-        { text: '总览', link: '/zh/reference/' },
-        { text: '术语表', link: '/zh/reference/glossary' },
-        { text: 'World 字段', link: '/zh/reference/world-fields' },
-        { text: 'Agent 字段', link: '/zh/reference/agent-fields' },
-        { text: '六个基础协议', link: '/zh/reference/six-primitives' },
-        { text: '状态机', link: '/zh/reference/state-machines' },
-        { text: '权威域', link: '/zh/reference/authority-domains' },
-        { text: '错误归属', link: '/zh/reference/error-ownership' },
-        { text: '兼容性姿态', link: '/zh/reference/compatibility-posture' },
-        { text: '能力限制', link: '/zh/reference/forbidden-claims' },
-      ],
-    },
-  ],
+  '/zh/start/': buildJourneySidebar,
+  '/zh/build/': buildJourneySidebar,
+  '/zh/ship/': buildJourneySidebar,
+  '/zh/runtime/integrations': buildJourneySidebar,
+  '/zh/sdk/': capabilitiesSidebar,
+  '/zh/runtime/': capabilitiesSidebar,
+  '/zh/reference/': referenceSidebar,
+  '/zh/nimicoding/': referenceSidebar,
+  '/zh/platform/': architectureHomeSidebar,
+  '/zh/desktop/': architectureHomeSidebar,
+  '/zh/avatar/': architectureHomeSidebar,
 }

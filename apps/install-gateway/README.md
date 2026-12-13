@@ -1,25 +1,23 @@
 # Nimi Install Gateway
 
-Cloudflare Worker serving release distribution.
+This Cloudflare Worker serves the Runtime install script and verified update metadata at `install.nimi.ai`. For the Nimi desktop installer, go to [Download Nimi](https://nimi.ai/download). For publishing an independent App, follow the [App release guide](../../docs/ship/index.md).
 
-## Overview
+## Choose the endpoint
 
-Install Gateway serves the Runtime install script, Runtime release manifests, and signed Nimi product update manifests. It retrieves release metadata from the GitHub Releases API and validates the selected release before caching a successful response. All routes accept only `GET`; other methods return `405`, including when a response is already cached.
+All routes accept `GET` only. Other methods return `405` even for cached entries.
 
-### Release Ingestion Rules
+| Path | Response |
+| --- | --- |
+| `/` or `/install.sh` | Runtime install script bundled with the Worker |
+| `/healthz` | Worker availability |
+| `/runtime/latest.json` | Latest verified stable Runtime release tagged `runtime/v<SemVer>` |
+| `/nimi/{channel}/{target}/latest.json` | Signed product update for a `stable` or `beta` channel on `macos-arm64` or `windows-amd64` |
 
-The `/runtime/latest.json` endpoint distributes stable Runtime releases tagged with `runtime/v<SemVer>`:
-- **Scope Isolation:** Full Nimi suite releases (`nimi/v`), Desktop installer tags, and independent components are tracked separately and excluded from this runtime-specific feed.
-- **Verification Criteria:** A release is validated only when all target platform binaries and their corresponding `checksums.txt` digest file are present and cryptographically verified against GitHub asset digests.
-- **Serving Behavior:** Returns the latest verified version. If no qualifying releases are found, the endpoint returns a `404` with code `RUNTIME_RELEASE_NOT_FOUND`; upstream API failures return a `502`.
+## Diagnose missing or rejected releases
 
-The `/nimi/{channel}/{target}/latest.json` endpoint serves signed product update envelopes from immutable `nimi/v<SemVer>` releases. Supported channels are `stable` and `beta`; targets are `macos-arm64` and `windows-amd64`. The gateway verifies the publisher signature, release identity, target, freshness, and asset metadata. A selected-channel verification failure returns an error without falling back to an older release. Missing releases return `404`; missing trust configuration returns `503`.
+The Runtime feed excludes Desktop, product and other component tags. It requires every target binary and `checksums.txt`, with digests matching the GitHub assets. No qualifying release returns `404 RUNTIME_RELEASE_NOT_FOUND`. Upstream fetch errors return `502`.
 
-## Tech Stack
-
-- Pure ESM (no build transpilation)
-- Node.js test runner
-- Wrangler (deployment)
+The product feed checks immutable `nimi/v<SemVer>` releases for publisher signature, release identity, target, freshness and asset metadata. A failed check stops the response without selecting an older release. Missing releases return `404`. Missing trust configuration returns `503`. Check the feed itself even when `/healthz` responds.
 
 ## Architecture
 
@@ -38,6 +36,7 @@ src/
 
 ```bash
 pnpm -C apps/install-gateway run test
+pnpm -C apps/install-gateway run build # copies scripts/install.sh to dist/assets/install.sh
 ```
 
 ## Deployment
@@ -51,11 +50,3 @@ For local owner-operated deployment, the existing command is:
 ```bash
 pnpm -C apps/install-gateway run deploy
 ```
-
-## Scripts
-
-| Command | Description |
-|---|---|
-| `build` | Copy `scripts/install.sh` into `dist/assets/install.sh` for Worker asset serving |
-| `deploy` | Prepare the install-script asset and deploy with Wrangler |
-| `test` | Run tests |

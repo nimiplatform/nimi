@@ -1,14 +1,14 @@
-# Kit Electron Shell
+# Host a Nimi App in Electron
 
-`kit/shell/electron` is the shared Electron main/preload host glue for Nimi apps.
-It is consumed from Electron host code through:
+Use Kit's Electron helpers if your App needs its own native main process. A `managed-web` project already runs in Nimi's desktop host. For that setup, start with the [App Shell guide](https://docs.nimi.ai/build/app-shell).
 
-- `@nimiplatform/kit/shell/electron/main`
-- `@nimiplatform/kit/shell/electron/preload`
+| Process | Import and responsibility |
+| --- | --- |
+| Electron main | `@nimiplatform/kit/shell/electron/main` registers the bridge, validates renderer access and supplies services for background work. |
+| Preload | `@nimiplatform/kit/shell/electron/preload` or the corresponding `preload-cjs` entry connects the renderer to the bridge. |
+| Renderer | [Renderer helpers](https://github.com/nimiplatform/nimi/blob/main/kit/shell/renderer/README.md) and the SDK's `electron-ipc` transport use the injected bridge. Keep Electron main and preload imports out of this process. |
 
-Renderer application code must not import this module. Renderer code consumes
-host-neutral bridge APIs from `@nimiplatform/kit/shell/renderer/*` and SDK
-Runtime access through the explicit `electron-ipc` transport.
+Start with [bridge registration](#bridge-registration-and-protocols). If the App keeps working after the user closes its window, plan how to [stop work when access changes](#session-lifecycle-and-invalidation) and [shut down the App](#app-exit-controller). For a working example of an App that both provides and consumes operations, see [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness).
 
 ## Bridge Registration and Protocols
 
@@ -101,20 +101,14 @@ Business requests carry their own cancellation signal into the SDK model binding
 
 ## Background Work and Integrations
 
-The `agentWork` namespace uses business Agent references and independent execution
-IDs. Its finite status, tool calls, events, and successful output never read or
-write canonical chat.
+Use `bridge.services.agentWork` to invite a companion into a task that the App manages. Business Agent references and execution IDs keep its status, tools and results separate from the companion's chat.
 
-`integration.invoke` returns an accepted call. Observe `getCall` for its actual outcome
-and call `cancelCall` when the App stops waiting; do not resend an unconfirmed write.
-App providers register declared operations, use bounded `pollProvider({ waitMs })`,
-and complete each delivered call once. Validate business objects in the App handler
-and stop handling old-scope calls upon invalidation. The trusted Home management
-owner alone can configure shared connections and permissions.
+For [integrations](https://docs.nimi.ai/runtime/integrations), decide which role your App needs. An App can do both.
 
-This entrypoint has no Runtime endpoint, ordinary gRPC factory, native-host
-injection, or capability-set selection. Services become unavailable when the
-bridge is unregistered, and old resource handles cannot cross a session rebind.
+- **Consume.** Inspect the available targets and permitted operations before calling `integration.invoke`. If the call is accepted, query `getCall` for the actual outcome. Request cancellation through `cancelCall` where supported. Do not resend a write whose outcome is unconfirmed.
+- **Provide.** Register the operations you implement on the live host. For App providers, set `supportsCancel: false` and `retryPolicy: 'none'`. Poll with `pollProvider({ waitMs })` for up to 25 seconds at a time, validate the caller's access to each business object, then complete each delivered call once. Stop processing old calls when the session ends.
+
+Users manage shared connections and permissions in Home. The bridge exposes only the corresponding SDK operations. Unregistering it closes services. Do not carry old handles across a rebind.
 
 ## App Exit Controller
 
@@ -184,7 +178,7 @@ remain limited to the default Electron development host.
 
 Both paths retain their exact peer checks, Desktop supervision, and
 Runtime-owned registration/session/App Access. The carrier alone does not grant
-Catalog admission or installed launch. See the [native package guide](../protected-local-node/README.md)
+Catalog admission or installed launch. See the [native package guide](https://github.com/nimiplatform/nimi/blob/main/kit/shell/protected-local-node/README.md)
 for platform profiles and match the Runtime, SDK, Kit, and native package to the
 contracts being consumed; source-only APIs are not implied by a package version.
 

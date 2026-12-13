@@ -35,15 +35,15 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
       <div className="story-container">
         <header className="story-heading public-section-heading-wide">
           <span className="story-eyebrow">
-            {isZh ? '住进电脑里的日常伙伴' : 'Companions That Live on Your Computer'}
+            {isZh ? '住进电脑里的日常伙伴' : 'Companions on Your Computer'}
           </span>
           <h2 id="local-agent-heading">
             {isZh ? '有自己的安静日常，也把分寸交给你' : 'A quiet daily life of their own, with boundaries you set'}
           </h2>
           <p>
             {isZh
-              ? '不是关掉网页就消失的临时对话框——它记得你说过的小事，闲时待在海岛空间，打不打扰随时听你的。'
-              : 'More than a disposable chat tab—your companion remembers what matters, unwinds in an island habitat, and never interrupts uninvited.'}
+              ? '试试下面的问候设置和记忆管理。演示只使用示例数据，不会更改你电脑上的伙伴或聊天记录。'
+              : 'Try the greeting and memory controls below. This demo uses sample data and leaves your companions and chats on your PC unchanged.'}
           </p>
         </header>
 
@@ -54,11 +54,11 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
               <span className="public-domain-badge">
                 {isZh ? 'Utopia 海岛日常 · 免打扰开关' : 'Utopia Island Life · Quiet Controls'}
               </span>
-              <h3>{isZh ? '闲时过自己的日子，绝不乱弹窗' : 'Lives quietly when you are busy'}</h3>
+              <h3>{isZh ? '闲时各自安居，默认不主动打扰' : 'Lives quietly when you are busy'}</h3>
               <p className="public-domain-summary">
                 {isZh
                   ? '内置本地海岛空间，伙伴有自己的小屋与散步去处；主动问候默认关闭。'
-                  : 'Companions have private quarters and shared hangouts in Utopia—with outreach off by default.'}
+                  : 'Companions have private quarters and shared hangouts in Utopia, with outreach off by default.'}
               </p>
             </div>
 
@@ -85,13 +85,14 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                     <strong>
                       {proactiveOn
                         ? (isZh ? '白天空闲时最多轻声问候 1 次' : 'At most 1 gentle daytime check-in')
-                        : (isZh ? '默认安静，绝不主动打扰' : 'Default quiet: never messages first')}
+                        : (isZh ? '默认关闭主动问候' : 'Quiet by default: outreach off')}
                     </strong>
                     <small>{isZh ? '未读时不追问，夜间自动静默' : 'No follow-up nagging · Auto night silence'}</small>
                   </div>
                   <button
                     type="button"
                     role="switch"
+                    aria-label={isZh ? '主动问候' : 'Proactive greetings'}
                     aria-checked={proactiveOn}
                     className={`story-pill-switch${proactiveOn ? ' is-on' : ''}`}
                     onClick={() => setProactiveOn((prev) => !prev)}
@@ -113,6 +114,7 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                   <button
                     type="button"
                     role="switch"
+                    aria-label={isZh ? '独处模式' : 'Solitude mode'}
                     aria-checked={solitudeOn}
                     className={`story-pill-switch${solitudeOn ? ' is-on' : ''}`}
                     onClick={() => setSolitudeOn((prev) => !prev)}
@@ -129,13 +131,13 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
           <article className="public-domain-card home-bento-card" data-agent-mechanism="memory">
             <div className="home-bento-card-head">
               <span className="public-domain-badge">
-                {isZh ? '透明记忆抽屉 · 本机存放' : 'Transparent Local Memory'}
+                {isZh ? '本机记忆演示' : 'Local memory demo'}
               </span>
-              <h3>{isZh ? '它记住了什么，随时改、一键忘' : 'Inspect, tweak, or erase any memory'}</h3>
+              <h3>{isZh ? '查看、更正或删除记忆' : 'Review, correct or delete a memory'}</h3>
               <p className="public-domain-summary">
                 {isZh
-                  ? '每条记忆都标明来自哪次聊天，点一下就能纠正细节或彻底抹掉。'
-                  : 'Every memory links to the chat it came from—refine a detail or erase it immediately.'}
+                  ? '查看伙伴记住的细节和来源。更正或删除长期记忆会保留原对话。'
+                  : 'See what your companion remembers and where it came from. Correcting or deleting a long-term memory leaves the original chat intact.'}
               </p>
             </div>
 
@@ -155,7 +157,7 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                   onClick={() => setRefinedTeaNote((prev) => !prev)}
                 >
                   <Pencil size={12} aria-hidden="true" />
-                  <span>{refinedTeaNote ? (isZh ? '已改好' : 'Updated') : (isZh ? '顺手改改' : 'Refine')}</span>
+                  <span>{refinedTeaNote ? (isZh ? '还原' : 'Reset') : (isZh ? '更正' : 'Correct')}</span>
                 </button>
               </div>
 
@@ -163,12 +165,12 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                 <div className="home-bento-memory-text">
                   <p>
                     {forgotPigmentNote
-                      ? (isZh ? '已从本机彻底抹除，后续不再提及。' : 'Removed from your PC—never brought up again.')
+                      ? (isZh ? '已移除这条示例记忆。' : 'Sample memory removed.')
                       : (isZh ? '周末打算整理砖画里的矿彩烟痕笔记。' : 'Planning to organize mineral-pigment notes this weekend.')}
                   </p>
                   <small>
                     {forgotPigmentNote
-                      ? (isZh ? '即时生效 · 原对话不受影响' : 'Effective immediately · Chat stays intact')
+                      ? (isZh ? '原对话仍然保留' : 'Original chat retained')
                       : (isZh ? '来自：前天下午的对话' : 'From two days ago')}
                   </small>
                 </div>
@@ -178,7 +180,7 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                   onClick={() => setForgotPigmentNote((prev) => !prev)}
                 >
                   {forgotPigmentNote ? <RotateCcw size={12} aria-hidden="true" /> : <Trash2 size={12} aria-hidden="true" />}
-                  <span>{forgotPigmentNote ? (isZh ? '恢复看看' : 'Restore') : (isZh ? '忘掉这条' : 'Forget')}</span>
+                  <span>{forgotPigmentNote ? (isZh ? '重置演示' : 'Reset demo') : (isZh ? '忘掉这条' : 'Forget')}</span>
                 </button>
               </div>
 
@@ -202,11 +204,11 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                 <span className="public-domain-badge">
                   {isZh ? '专属声音与形象 · 随时去留' : 'Voice, Avatar & Clean Exit'}
                 </span>
-                <h3>{isZh ? '有声音、有模样，去哪聊都是同一个它' : 'One voice and identity across apps'}</h3>
+                <h3>{isZh ? '同一位伙伴，统一的声音、形象与去留控制' : 'One voice and identity across apps'}</h3>
                 <p className="public-domain-summary">
                   {isZh
-                    ? '可搭配专属音色与 Live2D / 3D 桌面形象；如果有一天不想继续陪伴，也能一键把本机记录干干净净清空。'
-                    : 'Pair with custom voices and Live2D or 3D avatars—and if you ever part ways, wipe all local records cleanly in one step.'}
+                    ? '可搭配专属音色与 Live2D 或 3D 桌面形象。你也可以在伙伴设置里关闭记忆，或清空这位伙伴的长期记忆。'
+                    : 'Choose a voice and a Live2D or 3D desktop avatar. In companion settings, you can turn off memory or clear this companion’s long-term memories.'}
                 </p>
 
                 <div className="home-bento-voice-box">
@@ -240,8 +242,8 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                     <strong>{isZh ? '在 Home 与织羽陪你聊' : 'In Nimi Home & Zhiyu'}</strong>
                   </div>
                   <ul>
-                    <li><Check size={14} aria-hidden="true" /><span>{isZh ? '延续同一条长久对话与共同回忆' : 'Continues one shared conversation & memory'}</span></li>
-                    <li><Check size={14} aria-hidden="true" /><span>{isZh ? '没有任何第三方软件能偷看角色底牌' : 'No outside app can read raw persona prompts'}</span></li>
+                    <li><Check size={14} aria-hidden="true" /><span>{isZh ? '延续同一条长久对话与共同回忆' : 'Continues one shared conversation and memory'}</span></li>
+                    <li><Check size={14} aria-hidden="true" /><span>{isZh ? '外部应用无法读取原始角色设定' : 'External apps cannot read raw character settings'}</span></li>
                   </ul>
                 </div>
 
@@ -254,11 +256,11 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                   <div className="home-bento-lane-top">
                     <img src="/demo/parentos-icon.png" alt="" width={24} height={24} />
                     <img src="/demo/storybook-icon.png" alt="" width={24} height={24} />
-                    <strong>{isZh ? '去工具软件搭把手' : 'Inside Utility Apps'}</strong>
+                    <strong>{isZh ? '在工具应用中协助任务' : 'In utility apps'}</strong>
                   </div>
                   <ul>
                     <li><Check size={14} aria-hidden="true" /><span>{isZh ? '保留熟悉的性格语气帮你处理眼前任务' : 'Helps with the task at hand in character'}</span></li>
-                    <li className="is-blocked"><X size={14} aria-hidden="true" /><span>{isZh ? '绝不读取你们平时的私人聊天与海岛动态' : 'Never reads private chats or Utopia life'}</span></li>
+                    <li className="is-blocked"><X size={14} aria-hidden="true" /><span>{isZh ? '不读取私人聊天记录与海岛日常' : 'Does not read private chats or Utopia life'}</span></li>
                   </ul>
                 </div>
               </div>

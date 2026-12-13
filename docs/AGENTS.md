@@ -10,12 +10,14 @@ the product, not to learn how the docs are organized.
 
 ## What docs/ Is For
 
-The docs site primarily helps ecosystem developers build third-party Nimi Apps:
-- The prerequisites, commands, and results for creating and running an App.
-- How to use the public SDK, configure access, and diagnose real failures.
+The docs site's primary audience is **third-party Nimi App & SDK developers**:
+- The prerequisites, commands, and results for creating, testing, and distributing an App across carriers.
+- How to use the public SDK, `@nimiplatform/app-shell` (Nimi Center), Kit UI, configure access, and diagnose real failures.
 - The concepts and ownership boundaries needed for the reader's current task.
-- The difference between local development, installation, access, and public distribution.
-- Source Basis links back to `.nimi/spec/**` for traceability.
+- The difference between local development, installation, remote access, and public distribution.
+- Source Basis links back to `.nimi/spec/**` and admitted source paths for traceability.
+
+Concise **Nimi Home product overviews** (what Home is and where end users download or operate it) and **repository contributor pointers** (monorepo source setup or Nimi Coding spec tooling) may live in clearly separated sections, without hijacking third-party App developer onboarding.
 
 That's it. Readers don't need to read about how we govern our docs.
 
@@ -87,6 +89,16 @@ Sentences explaining how to read the docs, e.g.:
 
 Just write the page well. Don't explain the writing style.
 
+### 6. Over-defensive disclaimer walls and internal QA logs
+
+Do not pad pages with legalistic non-claim checklists, copy-pasted limitation
+banners repeated across unrelated pages, or raw internal hardware/QA run logs
+(for example, dated GPU/machine sign-off matrices or `NOT-VERIFIED` ledger dumps).
+
+Use **direct engineering prose**: lead with what works and how to build or run
+it, then state factual prerequisites, capability boundaries, and version limits
+concisely right where they affect the reader's next action.
+
 ## What Does Belong In Pages
 
 - Direct product explanation: what a thing is, what it does, how
@@ -105,12 +117,17 @@ Just write the page well. Don't explain the writing style.
 - **SDK, API, architecture, and advanced configuration references:** preserve
   technical precision, exact fields, errors, permissions, and ownership.
   Technical vocabulary is useful when it serves the task.
-- **Product overviews:** explain purpose first, then link to the relevant
-  developer task or reference. Ordinary product download and usage information
-  can point to the public site without turning developer guides into marketing.
-- Distinguish learning a tool from a real toolchain dependency. The generated
-  App's nimicoding dependency and explicit initialization remain valid; they do
-  not require the reader to first study Nimi's internal governance workflow.
+- **Product overviews:** keep Nimi Home user overviews concise and clearly
+  separated from third-party App developer tracks. Explain purpose first, then
+  link to the relevant developer task or reference. Ordinary product download
+  and usage information can point to the public site without turning developer
+  guides into marketing.
+- **Contributor and spec-tooling pointers:** keep monorepo source builds,
+  internal verification scripts, and Nimi Coding authoring instructions out of
+  external App quickstarts; link them only from dedicated contributor or tooling
+  sections. Distinguish learning a tool from a real toolchain dependency: a
+  generated App's explicit initialization does not require the reader to first
+  study Nimi's internal governance workflow.
 
 ## Term Mapping (zh ↔ en)
 
@@ -134,8 +151,9 @@ When writing or revising zh pages, use this approved mapping:
 | host / host-agnostic | 宿主 / 宿主无关 |
 | workflow | 工作流 |
 | open world | 开放世界 |
-| primitive | 基础协议 |
-| projection | (rewrite around it; don't transliterate as 投影 / 投射 in body prose) |
+| protocol primitive | 基础协议 |
+| UI primitive | 基础组件 |
+| projection | (ban `投影` / `投射` in body prose; rewrite naturally around the actual behavior, e.g. 同步到本地视图 / 派生状态 / 只读视图 / 暴露为接口) |
 | Personas | 用户画像 |
 
 zh content is original Chinese, **not** sentence-by-sentence
@@ -144,8 +162,11 @@ translation of English. Facts must stay consistent with
 
 ## Source Basis Convention
 
-Every page ends with a `## Source Basis` section. Each ref line
-is a markdown link of shape:
+Every content page ends with a `## Source Basis` section. Pages using VitePress
+`layout: home` frontmatter (`docs/index.md` and `docs/zh/index.md`) are exempt
+from mandatory `## Source Basis` (any `nimi-docs` metadata, `<<<` code includes,
+or optional `## Source Basis` links present on a homepage are still validated).
+Each ref line is a markdown link of shape:
 
 ```
 - [`<relative path>`](https://github.com/nimiplatform/nimi/blob/main/<path>)

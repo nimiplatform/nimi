@@ -1,69 +1,124 @@
 <!-- nimi-docs: {"authority":["rule.nimi.runtime.local-compute.r067","rule.nimi.runtime.ai-provider.r064","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["config/runtime-managed-image-backend-packages.yaml","runtime/catalog/local/offers.yaml","runtime/catalog/source/local"]} -->
 
-# Local Models and Loadout Architecture
+# Prepare a local model for an App
 
-In Nimi's local compute architecture, model weight files represent static assets on disk. Turning weights into an active capability requires assembling them with an inference engine driver, execution recipes, and runtime parameters into a complete **Loadout**. Runtime maintains a global default Loadout for each capability, serving all applications that declare Local capability intents.
+The user has downloaded a model, but a local request still fails. Check three things in [Nimi Home](/desktop/local-ai).
 
-## Recommended Local Setup Workflow
+1. The model file (`ModelAsset`) is present and verified.
+2. `RuntimeLocalService` has a compatible engine, recipe and parameters for that file. Together these form a **Loadout**. Set a prepared Loadout as the machine default for the capability.
+3. The requested App slot points to the Local route in `AIConfig`. Runtime resolves it to the machine default, so the App needs no local paths or engine startup code.
 
-1. **Review Capabilities**: Browse supported capabilities and settings in Nimi Home under "AI Capabilities".
-2. **Acquire Model Weights**: Follow the model's setup flow to download missing weights or select existing verified files. Supported formats depend on the recipe (including GGUF and safetensors), and downloads verify declared SHA-256 checksums.
-3. **Assemble a Loadout**: Bind every required component and review its workload-specific settings. Image and video models may require separate transformers, encoders, and VAEs; chat settings such as context window do not apply to every capability.
-4. **Set Global Default**: Set this Loadout as the machine default for that capability so apps routed to local execution use it automatically.
-5. **Verify Inference**: Configure an app's AIConfig with Local intent and run an actual request to verify end-to-end execution.
+## How AIProfile, AIConfig and Loadout fit together
 
-## Local Image and Video Models
+Nimi keeps sharing templates, per-consumer routing intent, and concrete hardware bindings strictly separated:
 
-Home prepares a platform-specific, Runtime-managed sd.cpp `master-1147-3b0426f` archive for Windows amd64 NVIDIA or macOS 26.0+ on Apple Silicon. Import existing weights in Home and bind each model slot before preparing the engine. The official Mac archive uses Metal for ordinary operators and CPU for INT8 ConvRot. The H3 Image timeout at 1024×1024 was observed on the previous official `master-1088-32d516c` archive. The guarded source-development Runtime can explicitly prepare the separately pinned `master-1147-3b0426f` local archive built with `SD_METAL=ON` and `SD_USE_UPSTREAM_GGML=OFF`. See the [Lab developer instructions](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md).
+| Object | Scope & Owner | What It Contains | What It Never Does |
+| --- | --- | --- | --- |
+| **`AIProfile`** | Portable template for sharing or prefilling settings | Suggested parameters, capability intents, and model tags | Never stores API keys or machine IDs; applying one prefills editable UI fields and never silently overwrites `AIConfig` or switches machine Loadouts. |
+| **`AIConfig`** | Authoritative routing intent per App slot (`slotId`) or shared across an Account's LocalAgents | Revision (optimistic CAS), capability contract, route choice (`local`, `cloud`, or `external`), required features, and per-slot defaults (such as reasoning effort) | Never stores local filesystem paths or provider secrets; Local intent carries no model ID. |
+| **`Loadout`** | Machine-local execution recipe owned by `RuntimeLocalService` | Verified `ModelAsset` bindings per component slot, engine driver identity, recipe ID, and workload parameters | Never exported as a portable App config; only one Loadout per capability is marked as the active machine default. |
 
-| Model or component | Capability | Components and supported use |
+```text
+  App Slot (AIConfig)                   Machine Runtime (RuntimeLocalService)
+  +------------------------+            +--------------------------------------+
+  | slotId: "main"         |            | Active Default Loadout (per cap)     |
+  | capability: text.gen   +----------->|  - Driver: llama.cpp / sd.cpp / ...  |
+  | route: local           |  resolves  |  - Bound ModelAssets (SHA-256)       |
+  +------------------------+     to     |  - Recipe & Runtime Parameters       |
+                                        +------------------+-------------------+
+                                                           |
+                                                           v
+                                        +--------------------------------------+
+                                        | Immutable ResolvedAssembly Snapshot  |
+                                        | (frozen at Job / turn admission)     |
+                                        +--------------------------------------+
+```
+
+## Managed local compute engines
+
+Runtime supervises isolated local execution hosts and dependency environments under `<dataRoot>/environments` and `<dataRoot>/dependencies`. Startup may discover candidate packages, but heavy downloads or first-time environment materialization always run under explicit `RuntimeLocalService` local-environment dependency jobs with user confirmation.
+
+| Engine / Worker | Capabilities Served | Supervision & Platform Notes |
 | --- | --- | --- |
-| Qwen Image 2.1 | `image.generate` | On Windows NVIDIA, bind the diffusion model, Qwen3-VL 8B text encoder and dedicated Qwen Image 2.1 VAE. Generate one PNG from text with width and height divisible by 32. |
-| MiniMax-H3-Image | `image.generate` | Independent PDD image transformer, combined MiniMax-H3 Qwen3-VL GGUF encoder and dedicated image VAE; text generation or one reference-image edit, one output, no mask or negative prompt |
-| HyperFlow H3 Flash | `video.generate` | Combined FL2VA and Ref2VA safetensors transformers, combined H3 encoder, video VAE and audio VAE; the implemented distilled schedule uses six Euler steps and CFG 1 |
-| Sol-H3-VAE | `video.generate` component | An independently selectable video VAE for the H3 video path, including HyperFlow; it is not a separate generation capability and does not replace the dedicated H3 Image VAE |
-| RelayVSR 2x / 4x | `image.upscale`, `video.upscale` | Independent transformer and VAE for the requested multiplier; the 2x and 4x VAEs are not interchangeable |
-| SeedVR2 3B / 7B Sharp | `image.upscale`, `video.upscale` | Selected transformer plus SeedVR2 VAE; 2× or 4× output; experimental support |
-| SDXL ControlNet Union ProMax | `image.generate` | Complete SDXL Base checkpoint, including its encoders and VAE, plus an independent Union ProMax checkpoint; one prepared control map matching the output canvas |
+| **`llama.cpp` ExecutionHost** | `text.generate`, `text.embed`, vision-language text turns | Supervised binary (`engines.llama`, default port `1234`). Launched lazily on demand and reclaimed under memory policy. |
+| **`stable-diffusion.cpp` (`sd.cpp`)** | `image.generate`, `video.generate`, `image.upscale`, `video.upscale` | Managed archive (`config/runtime-managed-image-backend-packages.yaml`) for Windows amd64 NVIDIA (CUDA 12) and macOS 26.0+ Apple Silicon (Metal). Linux amd64 has no managed image backend package today (`unsupported`). |
+| **Audio & Speech Workers (`sherpa-worker` / `ort-worker` / Speech Engine)** | `audio.transcribe`, `audio.synthesize`, audio separation, speaker embedding, voice conversion | Managed speech engine (`engines.speech`, default port `8330`) and isolated ONNX/Sherpa workers for acoustic inference. |
+| **Resident NLP Worker (spaCy 3.8.x)** | `text.annotate` | Managed CPU Python environment running structurally validated spaCy 3.8.x pipelines (`en`, `de`, `es`, `fr`, `it`, `ru`, `zh`, `ja` `md` models; curated-transformer pipelines for `en`, `de`, `zh`). Never imports arbitrary Python entry points from model directories. |
 
-H3 Image can reuse a compatible installed H3 encoder. HyperFlow can reuse compatible H3 encoder/audio-VAE assets and select either the original video VAE or Sol-H3-VAE. Choose each component in Home: matching filenames or a shared download source do not establish compatibility. Runtime checks model structure; RelayVSR additionally checks the VAE's declared upscale factor. A valid download hash establishes file integrity, not compatibility with every recipe.
+## Local diffusion and video model families (`sd.cpp`)
 
-The 2026-11-11 Windows RTX 5090 development runs used H3 Image INT8 ConvRot, HyperFlow's pinned BennyDaBall combined INT8 conversion, RelayVSR/SeedVR2 INT8 ConvRot, and SDXL/ProMax F16. H3 text generation and one-reference editing, HyperFlow FL2VA and Ref2VA with Sol, all four upscale variants, and ControlNet Canny/Tile produced real outputs in native Lab. HyperFlow four/eight-step presets, the other six ControlNet types, other quantizations, Windows installed distributions, and general release builds outside the recorded macOS candidates below remain **NOT-VERIFIED**. These observations cover the tested samples, not general reconstruction or audio quality.
+Managed `sd.cpp` supports multi-component Loadouts where transformer weights, text encoders, and VAEs are bound to explicit component slots in Nimi Home:
 
-On Apple M4 Max, native development Lab generated 1024×1024 ControlNet Canny and Tile PNGs, and RelayVSR 2x and 4x produced the requested PNGs and MP4s while preserving all 22 source frame timestamps and AAC packet contents. With the explicit Metal INT8 archive, Lab completed H3 Image text-to-image generation and single-reference editing at 1024×1024, plus both six-step HyperFlow paths at 256×256 with five frames and stereo 32 kHz AAC (FL2VA with the original H3 video VAE, and Ref2VA with Sol-H3-VAE). SeedVR2 3B and 7B Sharp completed their small image and video samples and remain experimental. Recorded macOS installed candidates on Apple Silicon also passed ControlNet Canny/Tile (1024×1024), H3 text-to-image (512×512), RelayVSR 2x/4x and SeedVR2 3B/7B image/video upscaling, and HyperFlow FL2VA/Ref2VA (including `master-1147-3b0426f` Ref2VA on 2026-11-29), while H3 single-reference editing (256×256) timed out at the 20-minute execution budget on the official CPU INT8 ConvRot path. On-demand live conformance verification runs through the `//go:build liveprobe` conformance suite ([`runtime/internal/services/ai/liveprobe_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/liveprobe_test.go)), which writes JSON and Markdown reports to `.nimi/local/live-conformance/`; managed engine package pins live in [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml).
-
-On the M4 Max development host, native Lab used the official `master-1147-3b0426f` package and existing model files to generate two 512×512 SDXL images, one from text alone and one with a Canny control map. HyperFlow generated five-frame 256×256 clips with stereo audio from text and from a reference image. Separate Runtime tests exercised RelayVSR and SeedVR2 with grayscale PNG and JPEG inputs.
-
-Use [multimodal requests](/runtime/multimodal) for media limits and typed fields, and [the Lab walkthrough](/start/use-nimi-lab#try-local-image-and-video-models) for a first run. New source capabilities require matching SDK, Kit and Runtime builds; they are not a promise that a previously published package contains the same implementation.
-
-## Status Indicators and Diagnostics
-
-To streamline monitoring and troubleshooting, status indicators represent distinct lifecycle phases:
-
-| Indicator | Represents | Possible Values |
+| Model Family | Capability | Required Components & Usage Notes |
 | --- | --- | --- |
-| **File Verification** | Whether disk bytes match registered cryptographic hashes | `verified` / `corrupted` / `unchecked` |
-| **Resource Binding** | Whether all weights, adapters, and tokenizer assets are linked | `complete` / `missing_assets` |
-| **Environment Readiness** | Whether local drivers, CUDA/Metal runtimes, and libraries meet criteria | `ready` / `missing_dependency` |
-| **Default Selection** | Whether this Loadout is designated as the active machine default | `active_default` / `inactive` |
+| **SDXL + ControlNet Union ProMax** | `image.generate` | Complete SDXL base checkpoint (with encoders and VAE) plus an independent ControlNet Union ProMax checkpoint for prepared control maps (`canny`, `tile`, `depth`, `openpose`, `normal`, `scribble`, `segment`, `repaint`). |
+| **Qwen Image / Qwen Image 2.1** | `image.generate` | Diffusion transformer, Qwen3-VL text encoder, and dedicated Qwen Image VAE; output width and height must be divisible by 32. |
+| **MiniMax-H3-Image** | `image.generate` | Independent PDD image transformer, combined MiniMax-H3 Qwen3-VL GGUF encoder, and dedicated H3 Image VAE; supports text-to-image and single-reference editing (no mask or negative prompt). |
+| **HyperFlow H3 Flash + Sol-H3-VAE** | `video.generate` | Combined FL2VA/Ref2VA safetensors transformers, H3 encoder, video VAE (original H3 video VAE or independently selectable `Sol-H3-VAE`), and audio VAE; distilled 6-step Euler schedule (`CFG 1`). |
+| **Flux / Ideogram4 / Z-Image** | `image.generate` | Multi-component diffusion Loadouts configured through the recipe's declared model axes in Home. |
+| **RelayVSR 2x / 4x** | `image.upscale`, `video.upscale` | Scale-specific transformer and VAE; the 2x and 4x VAEs are verified by declared upscale factor and are not interchangeable. |
+| **SeedVR2 3B / 7B Sharp** | `image.upscale`, `video.upscale` | Selected transformer plus SeedVR2 VAE supporting 2x or 4x output (experimental). |
 
-Runtime provides actionable diagnostic feedback for each stage, giving developers and power users transparent visibility into the local inference stack.
+Component reuse across compatible families (for example reusing an installed H3 encoder or audio VAE across H3 Image and HyperFlow) is managed explicitly in Home. Runtime validates structural compatibility and declared component roles at bind time—a matching filename or SHA-256 download digest proves file integrity, not recipe compatibility.
 
-## Execution Stability Guarantees
+On macOS 26.0+ Apple Silicon, the managed Metal backend executes standard operators on Metal and falls back to CPU for INT8 ConvRot operators.
 
-When an application submits an inference task:
-- **Atomic Context Freezing**: Runtime records an atomic snapshot containing the active Loadout parameters, driver options, and exact model hashes.
-- **Consistent Execution Context**: Tasks in the processing queue execute against their frozen context, ensuring that parameter changes made after submission do not alter the running job.
-- **Lifecycle Management**: If the inference host process is dormant during cold start, Runtime boots the process on demand and manages process lifespan based on local memory policies.
-- **Load- and Restart-Boundary Byte Verification (Windows `llama`)**: For Windows local NTFS managed `llama` `text.generate` execution, Runtime's `ExecutionHost` verifies the complete bound model file set (declared files, entry, and content identity) on import, managed replacement, and every actual model load or reopen boundary—including new process start, model switch, reopen after idle release, and Supervisor auto-restart after crash—never skipping verification from path, PID, healthy endpoint, or process key alone. Once that verified engine instance remains resident and continues serving the same verified model set, warm `text.generate` turns skip redundant full-set disk hash reads while retaining admission capture, independent dependency validation, managed-mutation invalidation, and cancellation. Any manual on-disk overwrite of resident weights is caught at the next actual load or reopen and rejected with re-import or repair guidance; non-Windows platforms, non-`llama` drivers, and paths that cannot distinguish reopen from same-instance reuse keep full re-verification.
+## Prepare, commit, and machine default workflow
+
+1. **Import or Download `ModelAsset`s:** Acquire weights through Nimi Home (`InstallModelFromPlan` or `ImportModelAsset` / `ImportSelectedModelFile`). Runtime verifies SHA-256 digests and records asset state (`VerificationState`: `VERIFIED` or `UNVERIFIED`).
+2. **Prepare & Commit a Loadout:** Bind every required component slot (`LoadoutModelAxis`) and verify local environment dependencies (`PrepareLoadout` → `CommitLoadout`). `LoadoutValidationState` tracks whether a Loadout is `CONFIGURED`, `UNRESOLVED`, or `BLOCKED` along with exact `ReasonCode` diagnostics.
+3. **Select Machine Default:** Call `SelectLoadout` in Home so every App slot routed to `local` for that capability resolves to this Loadout.
+4. **Configure App Slot Intent:** From an App (or Nimi Center), save a portable `local` route intent without specifying machine paths or model IDs:
+
+```ts
+import type { NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+
+export async function routeSlotToLocal(
+  client: NimiAppRuntimeClient,
+  capabilityContract: string,
+  slotId = 'main',
+) {
+  const current = await client.aiConfig.get({ slotId });
+  const intent: NimiPortableAppAIConfigIntent = {
+    capabilityContract,
+    requiredFeatures: [],
+    route: { oneofKind: 'local', local: {} },
+  };
+  return client.aiConfig.overwrite({
+    slotId,
+    expectedRevision: current.revision,
+    capabilities: [
+      ...(current.config?.capabilities ?? []).filter(
+        (item) => item.capabilityContract !== capabilityContract,
+      ),
+      intent,
+    ],
+  });
+}
+```
+
+## Snapshot invariance and integrity guarantees
+
+- **Immutable Execution Capture:** When a turn or Scenario Job is admitted, Runtime freezes a `ResolvedAssembly` containing the active `AIConfig` intent, exact bound `ModelAsset` content identities, driver identity, and workload parameters. Editing `AIConfig` or switching the machine's default Loadout afterwards never mutates queued or in-flight work.
+- **No Silent Fallback:** If required weights, recipes, or hardware acceleration dependencies are missing or corrupted, Runtime fails closed with typed `ReasonCode` values (such as `AI_LOCAL_CONFIGURATION_NOT_CONFIGURED` or `AI_LOCAL_DRIVER_UNAVAILABLE`) instead of falling back to another model or a cloud provider.
+- **Load-Boundary Verification:** Runtime verifies bound model file integrity on import, managed replacement, and every engine load or restart, rejecting manual on-disk tampering.
+
+## Related documentation
+
+- [Cloud Connectors & External Executors](/runtime/connectors-and-providers)
+- [Multimodal Capabilities & Media Custody](/runtime/multimodal)
+- [AI Configuration Surface](/sdk/ai-config-surface)
+- [Try Local Models in Nimi Lab](/start/use-nimi-lab)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/local-compute.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/local-compute.authority.yaml)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/desktop/ai-consumption.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/ai-consumption.authority.yaml)
-- [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`.nimi/spec/desktop/ai-consumption.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/ai-consumption.authority.yaml)
 - [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml)
+- [`proto/runtime/v1/local_runtime.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/local_runtime.proto)
+- [`proto/runtime/v1/capability_configuration.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/capability_configuration.proto)
 - [`runtime/catalog/local/offers.yaml`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/local/offers.yaml)
 - [`runtime/catalog/source/local`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/source/local)

@@ -1,0 +1,43 @@
+schema_version: 2
+app_id: dev.nimi.examples.hello-notes
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - managed-web
+  - web
+locales:
+  en:
+    display_name: Hello Nimi Notes
+    summary: Summarize short notes with streaming AI and save confirmed results to private App storage.
+  zh:
+    display_name: Hello Nimi 笔记
+    summary: 使用流式 AI 总结短笔记，并将已确认的结果保存到应用私有存储。
+surface_tone: auto
+app_access:
+  - runtime.consume
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Note Summarizer
+    description: Summarizes short notes entered by the user.
+    required: true
+storage_policy:
+  kind: nimi-mediated-default
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build
+  test_command: pnpm run test:app
+desktop:
+  window:
+    title_bar_style: hidden
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:1451
+  web:
+    origin: ""
+    redirect_uri: ""
+    client_id: ""
+    realm_environment_id: production
+    realm_url: https://realm.nimi.ai
+    official_web_url: https://nimi.ai
+    command: pnpm run dev:web-renderer

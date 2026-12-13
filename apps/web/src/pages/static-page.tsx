@@ -7,7 +7,6 @@ import {
   Layers3,
   ShieldCheck,
   Sparkles,
-  Volume2,
 } from 'lucide-react';
 import { useLocation, useParams } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
@@ -83,14 +82,14 @@ const HOME_WORKSPACE_PILLS: Readonly<Record<LandingLocale, ReadonlyArray<{
   label: string;
 }>>> = {
   zh: [
-    { Icon: Cpu, label: 'AI 模型配一次，所有软件直接用' },
-    { Icon: Layers3, label: '在 Home 与织羽之间无缝接着聊' },
-    { Icon: ShieldCheck, label: '聊天与记忆默认留在你自己电脑上' },
+    { Icon: Cpu, label: '模型配一次，多款应用可复用' },
+    { Icon: Layers3, label: '在 Home 与织羽之间接着聊' },
+    { Icon: ShieldCheck, label: '长期记忆默认保存在你的电脑上' },
   ],
   en: [
-    { Icon: Cpu, label: 'Configure AI once across every app' },
-    { Icon: Layers3, label: 'Pick up chats seamlessly across Home & Zhiyu' },
-    { Icon: ShieldCheck, label: 'Chats and memory stay on your computer' },
+    { Icon: Cpu, label: 'Configure a model once, reuse across apps' },
+    { Icon: Layers3, label: 'Continue the same chat across Home & Zhiyu' },
+    { Icon: ShieldCheck, label: 'Long-term memory stays on your PC by default' },
   ],
 };
 
@@ -120,7 +119,7 @@ function HomePageInner({
         <div className="story-container">
           <div className="public-hero-header">
             <span className="public-eyebrow">
-              {locale === 'zh' ? '伙伴与世界 · 声音、记忆与海岛日常' : 'Companions & Worlds · Voice, Memory & Island Life'}
+              {locale === 'zh' ? 'Nimi Home · 伙伴与世界' : 'Nimi Home · Companions & Worlds'}
             </span>
             <h1>{copy.home.title}</h1>
             <p className="public-hero-lead">{copy.home.intro}</p>
@@ -130,7 +129,7 @@ function HomePageInner({
               </PublicSiteLink>
               <a href="#local-agent" className="story-button story-button-outline">
                 <Sparkles size={16} aria-hidden="true" />
-                <span>{locale === 'zh' ? '体验海岛日常与记忆开关' : 'Try Island Life & Memory'}</span>
+                <span>{locale === 'zh' ? '体验海岛日常与记忆控制' : 'Try island life & memory controls'}</span>
               </a>
               <PublicSiteLink to={withLocaleQuery('/apps', locale)} className="story-link">
                 <Blocks size={16} aria-hidden="true" />
@@ -191,8 +190,8 @@ function HomePageInner({
               <div className="public-visual-step-top">
                 <span className="public-step-num">02</span>
                 <span className="public-visual-step-chip" aria-hidden="true">
-                  <FolderLock size={14} />
-                  <span>{locale === 'zh' ? '落户本机文件夹' : 'Local Folder'}</span>
+                  <Cpu size={14} />
+                  <span>{locale === 'zh' ? '添加并选择模型' : 'Add & pick a model'}</span>
                 </span>
               </div>
               <p>{copy.home.worldsExampleSteps[1]}</p>
@@ -201,8 +200,8 @@ function HomePageInner({
               <div className="public-visual-step-top">
                 <span className="public-step-num">03</span>
                 <span className="public-visual-step-chip" aria-hidden="true">
-                  <Volume2 size={14} />
-                  <span>{locale === 'zh' ? '私聊不外传' : 'Private Forever'}</span>
+                  <FolderLock size={14} />
+                  <span>{locale === 'zh' ? '记忆存于本机' : 'Memory on your PC'}</span>
                 </span>
               </div>
               <p>{copy.home.worldsExampleSteps[2]}</p>

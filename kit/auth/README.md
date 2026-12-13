@@ -1,38 +1,23 @@
 # Kit Auth
 
-## What It Is
-Official account authentication keeps Web Account Auth for Realm-owned browser sessions separate from Desktop Browser Auth Gate for Runtime-owned OAuth attempts. Ordinary ecosystem Apps use `@nimiplatform/app-shell` rather than Kit auth.
+For an independent Nimi App, mount `<nimi-shell>` and use [App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md) to sign in and connect. The components here implement the official Nimi Web and Desktop sign-in flows.
 
-## Public Surfaces
-- `@nimiplatform/kit/auth`
-- `@nimiplatform/kit/auth/shell`
-- `@nimiplatform/kit/auth/styles.css`
-- `@nimiplatform/kit/auth/particle-background` exports the optional motion-aware background for hosts that install `three` and `simplex-noise`.
-- Current surfaces:
-  - `headless`: active
-  - `ui`: active
-  - `runtime`: none
-  - `realm`: none
+## Choose the official entry
 
-The default install includes the React i18next adapter used by the sign-in views. Hosts that omit optional dependencies can supply their own compatible adapter.
+| Host | UI and adapter | What completes sign-in |
+| --- | --- | --- |
+| Web | `WebAccountAuthPage` with `WebAccountAuthAdapter` for email, OTP, password, two-factor and provider interactions | Request Realm's browser-session response. Realm manages cookies and authorization. Keep bearer tokens out of the browser store. |
+| Desktop | `DesktopBrowserAuthGate` with `ShellOAuthCodeBridge` and `DesktopBrowserAuthRuntimeBroker` | Send the user to the browser. Runtime manages the login attempt, exchanges the code, refreshes the session and stores tokens. The gate only observes the outcome. |
 
-## When To Use It
-- Use `WebAccountAuthPage` with `WebAccountAuthAdapter` for Web email, OTP, password, two-factor, and provider interaction. The adapter must request Realm's browser-session response and expose no token persistence.
-- Use `DesktopBrowserAuthGate` with `ShellOAuthCodeBridge` and `DesktopBrowserAuthRuntimeBroker` for Desktop. It has no credential methods and no bearer projection.
-- Custom OAuth bridge callers must supply `expectedState` from the current
-  attempt. The host ignores unrelated callbacks without consuming its listener;
-  receiving a matching callback does not establish successful account login.
+Supply `expectedState` from the active attempt to a custom OAuth bridge. Unrelated callbacks leave the listener available. After a matching callback, wait for the Runtime result before showing the user as signed in.
 
-## What Stays Outside
-- Realm identity, cookie, and authorization truth; Runtime login-attempt, code-exchange, refresh, and local token custody.
-- App-local auth store wiring.
-- Direct Electron/Tauri auth imports.
-- Independent token systems outside `ui`.
+## Imports
 
-## Current Consumers
-- `web` consumes Web Account Auth.
-- `desktop` consumes Desktop Browser Auth Gate.
+Use `@nimiplatform/kit/auth`, `@nimiplatform/kit/auth/shell` and `@nimiplatform/kit/auth/styles.css`. Provide `react-i18next` for the React sign-in views. The optional `@nimiplatform/kit/auth/particle-background` needs `three` and `simplex-noise`.
+
+The host supplies App-specific store bindings and any Electron integration. Keep those imports outside the shared views.
 
 ## Verification
+
 - `pnpm --filter @nimiplatform/kit build`
 - `pnpm check:nimi-kit`

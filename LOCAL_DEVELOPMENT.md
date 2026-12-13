@@ -1,180 +1,285 @@
-# Nimi 本地开发指南 (Local Development)
+# Local Development Guide
 
-普通原生 App 开发默认使用已安装的 Nimi 连接官方 Realm；修改 Home、Runtime、SDK 或 Kit 时，可用公开仓库的源码 Runtime 对接官方 Realm；只有联调 Realm 服务或需要受控测试数据时，才显式选择 `local`。注意，官方账号会读写真实云端数据。无论走哪条路径，开始前都先确认本机是否已有满足当前任务的 Home 和 Runtime。
+Use this checkout to change Nimi itself or run a matching development host on Apple Silicon macOS or Windows x64.
 
-[按任务选择入口](#开发路径与命令矩阵) · [判断能否复用](#先判断能否复用) · [切换对身份和数据的影响](#切换会影响什么)
+| What are you working on? | Where to start |
+| --- | --- |
+| An independent app | [Check Home and the toolchain](https://docs.nimi.ai/start/install), then [create a starter](https://docs.nimi.ai/start/create-an-app) or [connect your repository](https://docs.nimi.ai/build/#adopt). With a compatible Home you can skip the monorepo build. |
+| A source build of Home, Runtime or a shared package | [Prepare the checkout](#2-prerequisites--initial-setup), then [check for an existing host](#3-check-reuse-before-launching-pnpm-doctordev) before starting processes. |
+| An existing checkout | Find the [development command](#4-development-commands-matrix) for the component and check the Realm environment before signing in. |
+| A guide or tutorial | Run `pnpm docs:dev` and follow the relevant page in English and Chinese. See [documentation checks](TESTING.md). |
 
----
+**Official Realm is the default.** Actions with official accounts can read and change real cloud data. When using an isolated local Realm stack, select `--realm local` explicitly.
 
-## 核心设计与安全模型
+## 1. Repository Map
 
-本地开发时，应用通过受保护的宿主会话访问 Nimi 能力，遵循四项核心原则：
+### Core Services, Libraries & Tooling
 
-- **桌面宿主监督**：本机原生生态应用由 Nimi Desktop 作为 Supervisor 监督启动，运行在独立的 Electron 宿主中。获准的 Web 和 Android 客户端通过远程 SDK 直连主 Runtime，不受本机 Electron supervisor 托管。
-- **受控安全信道**：本机原生 App 通过 Kit 标准 Bridge 接入；Web/Android 使用公共 SDK 的直连通道。远程客户端持有受限的当前接入上下文，不取得通用账号凭据或模型服务密钥。
-- **确定性错误反馈**：通信断开或未获授权时，接口会返回结构化错误码，严禁静默吞错或伪造成功状态。
-- **权限解耦**：开发者模式（Developer Mode）仅负责开启本地联调通道，具体的数据与 AI 能力调用仍由运行时权限系统按需鉴权。
+| Module | Directory | Stack | Responsibility |
+| :--- | :--- | :--- | :--- |
+| **Runtime** | `runtime/` | Go | Local PC AI daemon (`nimi`) and CLI: local/cloud AI execution, provider connectors, machine Loadouts, slot-addressed `AIConfig`, `LocalAgent` lifecycle/Brain/Conversation/Utopia, App-private storage, protected local sessions, and direct WebRTC remote access. |
+| **Cognition** | `nimi-cognition/` | Go | In-process library embedded behind Runtime's typed bridge; sole canonical owner of `LocalAgent` long-term Memory and snapshot-bound typed Agent Source retrieval (Knowledge is inactive in V1). |
+| **Proto** | `proto/` | Protocol Buffers | Canonical gRPC/Protobuf wire contracts (`proto/runtime/v1/*.proto`). |
+| **TypeScript SDK** | `sdks/typescript/` | TypeScript | Sole maintained public SDK (`@nimiplatform/sdk`) and Vercel AI SDK 7 adapter (`@nimiplatform/sdk-adapter-vercel-ai`). |
+| **App Shell** | `packages/app-shell/` | TypeScript | Zero-framework Shadow DOM platform shell (`@nimiplatform/app-shell`): `<nimi-shell>`, Nimi Center, status/model pills, `pc-app-tunnel` preload bridge, and Android Capacitor mobile session. |
+| **Home Shell UI** | `packages/home-shell-ui/` | TypeScript + React | Private shared UI primitives for Desktop Home and Nimi Home Web. |
+| **Storefront UI** | `packages/storefront-ui/` | TypeScript + React | Private shared Storefront v2 components consumed by Desktop Home and Nimi Home Web. |
+| **Kit** | `kit/` | TypeScript + React + Rust | Optional React 19 UI/feature toolkit (`@nimiplatform/kit`), design system (`DESIGN.md` / `kit/DESIGN.md`), and Rust/NAPI protected-local & reverse-bidi tunnel carrier (`kit/shell/protected-local*`). |
+| **App Tools** | `app-tools/` | TypeScript / Node.js | Public App authoring CLI (`nimi-app`) and Vite plugin (`@nimiplatform/app-tools`). |
+| **CLI Launcher** | `npm-packages/` | Node.js | Cross-platform npm distribution wrapper (`@nimiplatform/nimi`) for the `nimi` binary. |
+| **Examples** | `examples/` | TypeScript / Shell | Runnable App, SDK, integration, and remote-client reference examples. |
+| **Documentation** | `docs/` | VitePress | Public documentation source (`https://docs.nimi.ai`). |
+| **Canonical Authority** | `.nimi/spec/` | YAML (`nimicoding`) | Canonical product semantics and cross-domain ownership rules. |
 
----
+### Applications & Edge Services
 
-## 开发路径与命令矩阵
-
-| 开发路径 | 适用场景 | 依赖条件 |
-|---|---|---|
-| `pnpm dev:desktop` | Windows / macOS Home、Runtime、SDK 或 Kit 源码联调 | 默认官方 Realm，只需公开仓库和本机工具链 |
-| `pnpm dev:desktop -- --realm local` | Realm 与 Nimi 联调 | 显式本地 Realm；复用或按配置启动 API、Realtime、登录页 |
-| `pnpm dev:runtime` | Windows x64 / macOS arm64 本地 Runtime 源码调试 | 独立终端持续前台运行 |
-| `pnpm dev:lab` | 启动 Nimi Lab 能力测试台应用 | 需先启动并登录 Desktop |
-| `pnpm dev:zhiyu` | 启动 织羽 (Zhiyu) AI 伙伴应用 | 需先启动并登录 Desktop |
-| `pnpm dev:harness` | 启动 Nimi Harness 智能助理与 PC 工作台 | 需先启动并登录 Desktop |
-| `pnpm dev:avatar` | 启动独立的桌面 Avatar 悬浮载体 | 与普通 `pnpm dev:desktop` 互斥 |
-| `pnpm dev` / `nimi-app dev --shell electron`（App 工程内） | 启动第三方原生 App | 使用当前已登录并开启 Developer Mode 的匹配 Home |
-
----
-
-## Web 与 Android 消费端
-
-本页的 Electron/CDP 和原生 Host 命令仅适用于本机原生开发。Web 应用通过已准入的 HTTPS 来源与官方登录直连主 Runtime，见 [Web 指南](docs/zh/start/connect-web-app.md)；Android 应用使用 Kit Capacitor 和 App 自身的原生工程接入，见 [Android 指南](docs/zh/start/connect-android-app.md)。这两类接入都需要使用相互匹配的源码制品，请勿借用 Desktop 登记的 selector 伪造原生会话。
-
-## CDP 调试端口分配
-
-为了方便开发者进行自动化验收与 UI 调试，根目录下的各应用启动命令默认开启仅监听本地 `127.0.0.1` 的 Chrome DevTools Protocol (CDP)：
-
-- **Nimi Desktop**：`9333`
-- **Zhiyu**：`9334`
-- **Nimi Lab**：`9335`
-- **Avatar**：`9336`
-- **Nimi Harness**：`9337`
-
-### 自定义与关闭 CDP 端口
-- 指定端口：`pnpm dev:lab --cdp-port 19468`
-- 关闭 CDP：`pnpm dev:desktop --no-cdp`
-
-> **提示**：若默认端口被占用，启动将明确报错中断，系统不会随机切换其他端口，确保调试配置的可预测性。第三方 App 使用 `nimi-app dev` 时默认动态分配端口，并在控制台打印输出。
+| Application | Directory | Carriers / Target | Role |
+| :--- | :--- | :--- | :--- |
+| **Desktop Home** | `apps/desktop/` | Electron (macOS arm64, Windows x64) | Installed PC Nimi Home host, shared `managed-web` App carrier host, and local native App supervisor. |
+| **Zhiyu (织羽)** | `apps/zhiyu/` | `native`, `web`, `mobile` | Bundled first-party character discovery and persistent companion conversation App. |
+| **Avatar** | `apps/avatar/` | `native` (Electron) | Bundled floating desktop Live2D/VRM embodiment for the active `LocalAgent`. |
+| **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Standalone replaceable PC workspace execution and approval console (`agent.body.pc`; never bundled inside Desktop). |
+| **NimiUtopia** | `apps/utopia/` | `native` (Electron) | Standalone living-scroll habitat for autonomous companions. |
+| **Nimi Lab** | `apps/lab/` | `native`, `web` (dev-only) | Local-development-only capability and multimodal workbench (never publicly packaged or bundled). |
+| **Web Portal & Home Web** | `apps/web/` | Cloudflare Pages (`nimi.ai`) | Official site, downloads, OAuth/browser confirmation, and bounded authenticated Nimi Home Web (`/account`). |
+| **Hosted Web** | `apps/hosted-web/` | Cloudflare Worker (`*.nimi.xyz`) | Immutable ZIP32 Hosted Web App delivery, HTMLRewriter shell injection, preview sandbox (`sandbox.nimi.xyz`), and storefront media (`media.nimi.ai`). |
+| **Install Gateway** | `apps/install-gateway/` | Cloudflare Worker (`install.nimi.ai`) | Signed update feeds and installer distribution gateway. |
 
 ---
 
-## 推荐的开发流程
+## 2. Prerequisites & Initial Setup
 
-### 先判断能否复用
+Install the required toolchain:
 
-在公开 Nimi 仓库根目录按本次任务选择一条只读诊断。独立 App 开发者可以直接在已运行的 Home 确认环境和登录账号。
+- **Node.js**: `>= 24.24.0 < 25` (Node 24 LTS; matches `.node-version`)
+- **pnpm**: `10.34.9` (matches root `packageManager`)
+- **Go**: `>= 1.26.12` (matches `runtime/go.mod` and `nimi-cognition/go.mod`)
+- **Git**
 
-```sh
+Optional tools (needed only when editing those areas):
+
+- **Rust toolchain**: Required when building or testing `kit/shell/protected-local*`.
+- **Buf CLI**: Required when modifying `proto/` schemas (`pnpm proto:generate`, `pnpm proto:lint`).
+
+Verify versions:
+
+```bash
+node -v
+pnpm -v
+go version
+```
+
+### Install Dependencies & Prepare Workspace Surfaces
+
+```bash
+pnpm install
+pnpm dev:prepare
+pnpm --filter @nimiplatform/app-shell build
+```
+
+After pulling dependency changes, run `pnpm install --frozen-lockfile`. `pnpm dev:prepare` builds the watched workspace surfaces (`@nimiplatform/sdk` and `@nimiplatform/kit`) only—run `pnpm --filter @nimiplatform/app-shell build` as well whenever you need fresh build outputs for `@nimiplatform/app-shell` before starting Home, launching Apps, or running filtered checks. Run `pnpm build` to verify the default workspace app builds (`install-gateway`, `desktop`, `web`, `lab`).
+
+### Optional `.env` Configuration
+
+Source development targets the official Realm by default—no `.env` file is required. To override defaults, copy [.env.example](.env.example) to `.env` (never commit `.env`):
+
+```bash
+NIMI_RUNTIME_BRIDGE_MODE=RUNTIME
+NIMI_DEV_REALM=official
+```
+
+- `NIMI_RUNTIME_BRIDGE_MODE`: Keep `RUNTIME` for local source development (`RELEASE` is for release testing).
+- `NIMI_DEV_REALM`: `official` (default) or `local`. CLI `--realm` always takes precedence.
+- `NIMI_DEV_REALM_DIR`: Optional path to a local Realm workspace exposing `dev:infra`, `dev:api`, and `dev:realtime` scripts (used only in `local` mode).
+- Default local Realm endpoints when `--realm local` is active: API `http://127.0.0.1:3002`, Realtime `http://127.0.0.1:3003`, Web login `http://localhost:3000`.
+
+---
+
+## 3. Check Reuse Before Launching (`pnpm doctor:dev`)
+
+Only one Runtime runs on a machine at a time. Run a read-only diagnostic from the repository root before starting a new source session:
+
+```bash
 pnpm doctor:dev -- --host installed --realm official
 pnpm doctor:dev -- --host source --realm official
 pnpm doctor:dev -- --host source --realm local
 ```
 
-重点对照 `Requested Runtime` 和 `Observed Runtime`。源码启动器与诊断命令比对的是同一组公开配置，包括 Realm 名称、API、Realtime、登录页地址以及配置的环境 ID。运行中的 supervisor 会报告自己的选择；若旧的 local 进程缺少这些信息，先核对启动它的终端。服务端实际签发的环境 ID 与账号，则要在登录后核对。
+Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime/Web origins, and configured environment ID). Automation scripts can inspect `requested`, `observed`, and `reuse.state` via `--json`. Note that HTTP checks only verify reachability, and workspace SDK/Kit build freshness only affects `source` targets.
 
-脚本可从 `--json` 输出中读取 `requested`、`observed` 和 `reuse.state`。另需注意：HTTP 检查只表示请求地址可达，SDK/Kit 工作区产物只影响源码目标的检查。
+| `reuse.state` | Next Action |
+| :--- | :--- |
+| `reusable` | The active source Runtime matches your requested Realm. Continue in the existing Home window, or launch Home with the same `--realm` if only Runtime is running. To test newly edited Go code in `runtime/` or `nimi-cognition/`, coordinate a Runtime restart first. |
+| `conflict` | An incompatible Runtime target is active. Coordinate with whoever started it before stopping and switching. |
+| `unknown` | Inspect the reported reason. If no active Runtime is running, start your target; if one is starting or belongs to a fixed service without Realm details, check the owning terminal and Home window. |
 
-| Runtime reuse | 下一步 |
-|---|---|
-| `reusable` | 当前工作区的源码 Runtime 与请求的 Realm 配置匹配。已有 Home 就在该窗口继续；只有 Runtime 在运行时，用相同 Realm 参数启动 Home。要验证刚改过的 Runtime 代码，仍须协调重启以加载新二进制。 |
-| `conflict` | 已探测到不兼容的目标。需要当前环境的其他任务可以照常继续。确实需要新目标时，与启动者约定切换时间。 |
-| `unknown` | 看原因。没有活动源码 Runtime 时可按任务启动；正在启动、无法读取进程或固定服务未给出 Realm 时，先查看所属终端和 Home。 |
+---
 
-更新依赖后，在仓库根目录运行 `pnpm install --frozen-lockfile`。需要在启动 Home 前准备 SDK 与 Kit 时，运行 `pnpm dev:prepare`；它使用与源码启动器相同的构建和产物检查。
+## 4. Development Commands Matrix
 
-源码启动示例是 `pnpm dev:desktop`（默认官方）和 `pnpm dev:desktop -- --realm local`。独立调试 Go 时可先运行 `pnpm dev:runtime`，两条命令选同一 Realm。只有 local 模式会检查 API、Realtime 和本地登录页，默认分别为 `127.0.0.1:3002`、`127.0.0.1:3003` 和 `localhost:3000`。可复用已有服务，或用 `NIMI_DEV_REALM_DIR` 指定提供 `dev:infra`、`dev:api` 和 `dev:realtime` 的工作区。各地址与环境 ID 的覆盖项见 [.env.example](.env.example)。
+| Command | Purpose | Notes |
+| :--- | :--- | :--- |
+| `pnpm dev:desktop` | Launch Desktop Home + source Runtime against official Realm | Equivalent to `pnpm dev:desktop -- --realm official` on a fresh workspace. |
+| `pnpm dev:desktop -- --realm local` | Launch Desktop Home + source Runtime against local Realm | Reuses or starts local API (`3002`), Realtime (`3003`), and Web (`3000`). |
+| `pnpm dev:runtime` | Run Go Runtime supervisor in the foreground | Useful for reading Go logs directly; start Home with the matching `--realm` to reuse it. |
+| `pnpm dev:zhiyu` | Launch Zhiyu supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
+| `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
+| `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
+| `pnpm dev:avatar` | Launch standalone Avatar floating embodiment | Mutually exclusive with standard `pnpm dev:desktop`. |
+| `pnpm --filter @nimiplatform/utopia dev` | Launch NimiUtopia supervised by active Desktop Home | Renderer listens on port `1455`; requires a running, signed-in Desktop Home. |
+| `pnpm dev:web` | Launch `apps/web` (public portal & Nimi Home Web) | Serves at `http://127.0.0.1:3000`. |
+| `pnpm docs:dev` | Launch VitePress documentation server (`docs/`) | Live preview of `docs.nimi.ai`. |
+| `pnpm kit:preview` | Launch `@nimiplatform/kit` component preview | Visual inspection for shared React 19 UI primitives. |
+| `pnpm dev` (inside an external App repo) | Launch a third-party `managed-web` or `native` App | Requires a matching signed-in Nimi Home with **Developer Mode** enabled. |
 
-首次设置 Home 时，需选择数据目录并通过浏览器完成登录。原生 App 在各自工程中运行 `pnpm dev`，由当前活动的 Home 监督启动。需要继续使用既有开发数据时，先运行 `pnpm dev -- --list-registrations`，再用本次列出的 `--resume <selector>`。若本机已有匹配的源码 Home，普通 App 开发也可以直接复用；安装包验证留给安装态任务。
+On first launch of a source Desktop Home, pick a `dataRoot` directory and complete browser sign-in. To resume an existing developer App registration with its stored data, run `pnpm dev -- --list-registrations` inside the App project and then `pnpm dev -- --resume <selector>`.
 
-### 验证安装包
+### Web & Mobile Remote Clients
 
-在仓库根运行 `pnpm build:macos:release`，通过正式签名和公证流程构建 macOS PKG。退出 Nimi 后用正式卸载脚本，再安装新 PKG。官网下载的包和本地正式构建的包使用同一个安装槽。普通重装保留原数据目录和安装态状态。
+The Electron supervisor and CDP flags apply only to desktop carriers. Browser and Android clients connect directly to an account-bound primary PC Runtime over WebRTC without a local Runtime on the client device:
 
-在 Home 中卸载 App 会撤销本次登记和授权，保留项目和存档。同一账户在原环境重装同一 Registry App，或重新导入已安装过的同一份本地程序，可在新会话里直接打开原存档。同一版本仍有安装使用时会保留程序文件，最后一次卸载会释放程序空间。系统仍占用文件时，可以在「设置 → 存储与数据」运行「检查与同步」重试清理。
+- **Web carrier (`web`)**: Use `nimi-app dev --platform web` (same-machine HTTP/WebRTC) or `--platform web --realm official|local` (HTTPS with `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT`), documented in [app-tools/README.md](app-tools/README.md).
+- **Hosted Web & Install Gateway**: See [apps/hosted-web/README.md](apps/hosted-web/README.md) and [apps/install-gateway/README.md](apps/install-gateway/README.md).
+- **Android carrier (`mobile`)**: Uses `@nimiplatform/app-shell/mobile` (`NimiAppAccessPlugin.java`) and `nimi-app dev --platform mobile`. Do not reuse Desktop registration selectors to spoof a native session.
 
-### 切换会影响什么
+---
 
-一台机器同时只运行一个 Runtime。切换前先与使用它的开发者协调，完成或停下进行中的生成、下载和验收。如果 App 终端需要收到停止回执，先在该终端按 `Ctrl+C`，等候 `stopped`。先退出 Home 时，App 终端可能失去连接并报告最终状态未知。
+## 5. CDP Debugging Ports
 
-macOS 上，在 `pnpm dev:desktop` 的终端按一次 `Ctrl+C`，启动器会让 Home 关闭受其监督的开发 App，再停止本次启动的 Runtime 和服务。单独用 `pnpm dev:runtime` 启动的 Runtime 由原终端退出。等旧实例退出后再启动新目标。开发服务日志在 `.nimi/local/dev-services/`。
+Root `pnpm dev:*` launchers enable Chrome DevTools Protocol (CDP) bound strictly to `127.0.0.1` on fixed, predictable ports:
 
-| 状态 | 归属与切回后的行为 |
-|---|---|
-| Realm 和账号 | Realm 管理云端账号和业务库。Runtime 按操作系统用户在其受保护的状态目录保管当前登录材料，其中记录登录时的 API origin 和 Realm 返回的环境 ID。恢复时 origin 不匹配会尝试清除旧凭据并要求重新登录。 |
-| 源码安装身份 | 当前用户的 `RuntimeLocalDevelopment/official`、`RuntimeLocalDevelopment/local` 分别保留 `runtime/installation.json` 的 Runtime ID、Product Control 的 `.nimi/nimi.json`（安装 ID 和 dataRoot 选择）以及开发模式的 `runtime/local-development.db`。**两个不同的 local 部署会选中同一目录**，即使更改 API 地址或 `NIMI_DEV_REALM_ENVIRONMENT_ID`。同一地址背后的部署发生变化时，进程探测也无法识别它。 |
-| 主 Runtime 绑定 | Realm 保管账号的主绑定。本机证明密钥按 Product Control 安装 ID、操作系统用户、Realm 环境 ID 和账号 ID 区分。切回原环境需要原绑定和对应密钥仍有效。新环境提示其他主机已绑定时，先核对测试账号。重新初始化会改变 Web、Android 等远程客户端连接的主机。 |
-| App 登记、数据与会话 | 当前宿主按安装 ID 与操作系统用户查找登记。Runtime 在当前环境和操作系统用户范围内，按账户与已确认的 App 安装来源接回托管存档。源码项目的独立注册仍使用各自的存储。Electron 浏览器配置按安装 ID、操作系统用户和登记主体定位。Runtime 重启后须建立新会话，使用原账号和登记可以继续访问对应的持久数据。App 自管的项目文件按该 App 的保存及打开方式核对。 |
-| 共享资源与私有数据 | 安装态和源码态可以顺序使用同一个 `dataRoot`。模型、引擎、依赖及已验证的 App 程序包可复用，当前环境的选用、App 登记与授权独立保存。安装态打开 `core/`，源码态打开 `dev/local/` 或 `dev/official/`。资产文件就绪后仍需设置当前环境的模型和 App 权限。 |
+| App | Default CDP Port |
+| :--- | :---: |
+| **Desktop Home** (`pnpm dev:desktop`) | `9333` |
+| **Zhiyu** (`pnpm dev:zhiyu`) | `9334` |
+| **Nimi Lab** (`pnpm dev:lab`) | `9335` |
+| **Avatar** (`pnpm dev:avatar`) | `9336` |
+| **Harness** (`pnpm dev:harness`) | `9337` |
 
-若启动报告 `unsupported canonical_registration … constraint`，先核对报错的 App 登记库和当前代码要求的表约束。对工具支持的旧格式，`pnpm runtime:repair-app-source-schema --db <数据库绝对路径>` 只读预览。若报 `unsupported LocalAgent source snapshot schema`，受影响的是 Runtime 的 `memory.db`。这些属于数据库版本漂移；重新登录或重设主绑定无法修复表结构。实际修复应针对已确认的库，在停机后执行对应的离线工具。
+- Override port: `pnpm dev:lab --cdp-port 19468`
+- Disable CDP: `pnpm dev:desktop --no-cdp`
 
-升级后若提示 `conversation storage requires explicit offline conversion`，停止使用该库的 Runtime，再运行 `pnpm runtime:convert-chat-storage --db <该环境的 memory.db 绝对路径> --confirm-runtime-stopped` 查看是否需要转换。每个环境有自己的库和检查结果。[会话库转换说明](runtime/tools/convert-chat-storage/README.md)
+If a fixed default port is occupied, startup fails closed rather than silently picking another port. Standalone third-party Apps started with `nimi-app dev` allocate a dynamic port and print it to stdout.
 
-#### 旧版 App AIConfig 离线迁移
+---
 
-复用旧预发布环境的 `memory.db` 时，如果 Runtime 在创建 `runtime_ai_config_default` 索引时报 `no such column: is_default`，先确认报错对应上表所列的库，并停止使用该库的 Runtime。在仓库根目录运行下面的命令，将第二个路径指向一个尚不存在的独立备份文件。macOS 或 Linux 上使用 `python3`。
+## 6. Hot Reload Behavior
 
-```sh
-python scripts/migrate-app-aiconfig-records.py "<memory.db 的绝对路径>" "<新备份文件的绝对路径>"
+| Changed Area | Live Response | Notes |
+| :--- | :--- | :--- |
+| **Desktop Renderer** | Vite HMR | Fast in-window updates. |
+| **Desktop Main / Preload** | Auto-rebuild & restart | Rebuilds and restarts the Electron host automatically. |
+| **App Renderer** | Vite HMR | Updates live inside the supervised window. |
+| **Native App `src-electron`** | Debounced rebuild | Safely restarts the App's Electron host process. |
+| **Runtime / Cognition Go** | Manual restart | Stop and restart `pnpm dev:runtime` (or `pnpm dev:desktop`). |
+| **SDK / Kit** | Auto-watch rebuild | Watched by `dev:prepare:watch` when launching Desktop from source; run `pnpm dev:prepare` for one-shot builds. |
+| **App Shell (`@nimiplatform/app-shell`)** | Manual rebuild | Not built or watched by `pnpm dev:prepare` / `pnpm dev:prepare:watch`; run `pnpm --filter @nimiplatform/app-shell build` after edits and restart affected dev servers. |
+
+---
+
+## 7. Switching Environments, Shutdown & State Ownership
+
+### Clean Shutdown
+
+1. Stop supervised App terminals first with `Ctrl+C` and wait for `stopped` if you need clean stop receipts.
+2. Stop `pnpm dev:desktop` with a single `Ctrl+C` so the launcher closes supervised dev Apps and tears down the Runtime/services it started.
+3. If you started `pnpm dev:runtime` separately, stop it in its own terminal. Wait for the previous process to exit before launching a new target.
+4. Dev service logs are written under `.nimi/local/dev-services/`.
+
+### What Switching Realms or Hosts Affects
+
+| State | Ownership & Switch Behavior |
+| :--- | :--- |
+| **Realm & Account Credentials** | Realm owns cloud identity and records. Runtime stores OS-user-scoped sign-in custody alongside the API origin and Realm environment ID. A mismatched origin clears stale credentials and prompts fresh sign-in. |
+| **Source Installation Identity** | `RuntimeLocalDevelopment/official` and `RuntimeLocalDevelopment/local` each keep their own `runtime/installation.json`, `.nimi/nimi.json` (installation ID and `dataRoot`), and `runtime/local-development.db`. **Two different local Realm deployments share the `local` directory** even if you change URLs or `NIMI_DEV_REALM_ENVIRONMENT_ID`. |
+| **Primary Runtime Binding** | Realm tracks an account's primary Runtime host; local attestation keys are scoped by installation ID, OS user, Realm environment ID, and account ID. Re-initializing changes which host remote Web/Android clients connect to. |
+| **App Registrations, Storage & Sessions** | Registrations are scoped by host installation ID and OS user. Restarting Runtime requires a fresh session; reusing the same account and registration reconnects to App-private managed storage. |
+| **Shared `dataRoot`** | Installed and source builds can sequentially share one `dataRoot` for downloaded models, engines, dependencies, and verified App packages (`core/` for installed builds, `dev/official/` or `dev/local/` for source builds). Per-environment model selection, registrations, and grants remain isolated. |
+
+---
+
+## 8. App Authoring Contract (`nimi.app.yaml` v2)
+
+Nimi Apps declare their intent in a single root `nimi.app.yaml` (`schema_version: 2`), with `package.json` as the sole version source:
+
+- **Default carrier (`managed-web`)**: Static web application running in a Nimi-owned sandboxed Electron child process (`desktop-universal`) with zero third-party main-process code. Mount `<nimi-shell>`, configure `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`, and obtain the typed runtime client via `waitForNimiShell()` from `@nimiplatform/app-shell`:
+  - Call Runtime capabilities through `shell.scope.client` (zero provider API keys or hardcoded model IDs in App code).
+  - Declare semantic `ai_slots` (for example `slot_id: main` mapped to `text.generate`) and let users configure them in **Nimi Center** (`shell.openCenter({ section: 'models', slotId: 'main' })`) or an optional `<nimi-model-pill slot-id="main">`.
+  - Keep canonical English user documentation in `NIMI_APP.md` (with optional `NIMI_APP.<lang>.md` translations; `NIMI_APP.en.md` is forbidden).
+- **Native Electron carrier (`native`)**: Choose `--carrier native` only when the App genuinely needs its own Electron main process (`src-electron/`). Native renderers import `@nimiplatform/app-shell/runtime` and bridge through `@nimiplatform/kit`.
+- **Web (`web`) & Mobile (`mobile`) carriers**: `web` targets Hosted Web (`*.nimi.xyz`) or standalone HTTPS origins (with optional `pc-app-tunnel` route allowlists); `mobile` targets Android Capacitor using `@nimiplatform/app-shell/mobile`.
+
+Retired v1 scaffold files (`.nimi/app-scaffold/intent.json`, `.nimi/config/app-identity.yaml`, `.nimi/admission/submission.yaml`) fail closed. See [app-tools/README.md](app-tools/README.md) and [examples/](examples/) for complete v2 examples.
+
+---
+
+## 9. Daily Checks, Packaging & Local Acceptance
+
+### Everyday Engineering Checks
+
+Root `package.json` does not define a global `pnpm typecheck`; filter per package or run workspace suites:
+
+```bash
+pnpm lint
+pnpm test
+pnpm --filter @nimiplatform/desktop typecheck
+pnpm --filter @nimiplatform/sdk test
+pnpm --filter @nimiplatform/app-shell test
+pnpm proto:generate
+pnpm proto:lint
+pnpm spec:authority:check
 ```
 
-工具将每个所有者的旧配置保存为名为 `Default` 的 `main` 记录，保留配置内容和修订号。备份文件只包含旧 AIConfig 表及其记录。看到 `preserved … owner records` 或 `already current` 后，可启动原环境的 Runtime。
+See [TESTING.md](TESTING.md) for the complete component verification matrix.
+
+### Local Installer & Package Verification
+
+- **Complete macOS product installer**: `pnpm build:macos:release` (quit Nimi, run the official uninstall flow, then install the new `.pkg`; both downloaded and locally built signed packages use the same install slot while preserving `dataRoot` on normal reinstall).
+- **Complete Windows product installer**: `pnpm build:windows:product`.
+- **Nimi App `.nimiapp` bundle**:
+  ```bash
+  pnpm exec nimi-app check
+  pnpm exec nimi-app build --target desktop-universal
+  pnpm exec nimi-app pack --target desktop-universal --production
+  ```
+  For `native` Apps, use `--target macos-aarch64` or `--target windows-x86_64` on the matching OS. Before public release, ensure dependencies resolve from the public registry (no local `.tgz` overrides) and run `check --production` and `build --production`.
 
 ---
 
-## 层次化热重载 (Hot Reload) 与变更响应
+## 10. Architectural Rules & AI Assistant Navigation
 
-在多组件协同开发时，代码变更的响应逻辑如下：
-
-| 修改范围 | 响应行为 | 说明 |
-|---|---|---|
-| **Desktop Renderer** | Vite HMR | 页面毫秒级局部刷新 |
-| **Desktop Main / Preload** | 自动触发重新构建 | 重建后自动重启 Electron 宿主 |
-| **第三方 App Renderer** | Vite HMR | 保持在 Supervisor 宿主内热更新 |
-| **第三方 App `src-electron`** | 防抖重新构建 | 自动安全替换底层 Electron 宿主 |
-| **Runtime Go 核心** | 重启 `pnpm dev:runtime` | 守护进程重新编译并拉起服务 |
-| **SDK / Kit 共享库** | 自动 Watch 构建 | Desktop 启动时会自动 watch SDK/Kit，产物新鲜时直接生效 |
+- Never import `runtime/internal/**` from `apps/desktop` or `apps/web`.
+- Keep `sdks/` independent from Realm and Runtime internals; never bypass Runtime with App-owned Realm REST calls or provider API keys.
+- Treat `.nimi/spec/**` as canonical product authority; verify edits with `pnpm spec:authority:check`.
+- Apply every `AGENTS.md` from the repository root down to the directory you edit. For quick module orientation, see [AGENTS.md](AGENTS.md), [apps/desktop/context.md](apps/desktop/context.md), [runtime/context.md](runtime/context.md), and [app-tools/README.md#working-with-an-ai-coding-assistant](app-tools/README.md#working-with-an-ai-coding-assistant).
 
 ---
 
-## 生态应用接入的最小契约
+## 11. Troubleshooting
 
-对于第三方或独立 App，工程根目录需满足以下基础规范：
+### Check the Right Layer First
 
-### 1. `nimi.app.yaml` 清单
-必须声明唯一的 `app_id`、申请的能力权限列表（Permissions）以及本地渲染服务的 Origin 地址。
+| Layer | Where to Inspect |
+| :--- | :--- |
+| **Dev processes & Runtime startup** | Foreground terminal output and `.nimi/local/dev-services/` logs. |
+| **Home sign-in & Runtime connection** | Desktop Home window (`dataRoot` selected, Runtime connected, browser sign-in completed). |
+| **App Access** | Target App's session status after launching from Home or `pnpm dev` (**Developer Mode** enables local launch only; it does not grant permissions). |
+| **AI Execution** | Confirm a ready local Loadout or Cloud Connector in Nimi Home, assign it to the App's `ai_slots` in Nimi Center, and run a live request. |
 
-### 2. `package.json` 基础脚本
-```json
-{
-  "scripts": {
-    "dev": "nimi-app dev --shell electron",
-    "dev:shell": "nimi-app dev",
-    "dev:renderer": "vite --host 127.0.0.1 --port <manifest-port> --strictPort",
-    "build:electron": "vite build --config vite.electron.config.ts"
-  }
-}
-```
+### Common Issues
 
-### 3. 主进程与 Preload 架构
-- **Electron 主进程**：统一通过 `registerNimiElectronAppBridge` 建立安全连接。
-- **Preload 预加载层**：使用 Kit 提供的标准 Bridge 暴露安全的 API 接口。
-- **Renderer 渲染层**：保持纯前端环境，不直接接触 Node.js 原生 API 或本地文件系统。Nimi 能力调用统一通过 `@nimiplatform/sdk` 完成；应用自身的业务桥接则由应用自行维护。
-
----
-
-## 验证与发布前检查
-
-日常迭代先做与改动相关的工程检查，再在当前 Home 监督的 App 中完成实际任务。根据本次验证的目标选择下列入口。
-
-1. **工程检查**：在仓库根目录针对目标包或整个工作区运行（根目录 `package.json` 不提供顶层 `pnpm typecheck`，请通过 `--filter` 调用具体包的 `typecheck` / `test`，或运行工作区级 `pnpm lint` 与 `pnpm test`）。
-   ```bash
-   pnpm --filter @nimiplatform/desktop typecheck
-   pnpm --filter @nimiplatform/desktop test
-   pnpm lint
-   pnpm test
-   ```
-2. **开发态联调**使用 `pnpm dev`。在 Home 监督的 App 中检查访问就绪、实际调用和状态保存。验证重启恢复时，重新列出登记再恢复原来的 App 数据。
-3. **安装态专项**使用匹配的本地制品和目标平台验证包内容与安装。以下为 Apple Silicon Mac 示例。
-   ```bash
-   pnpm exec nimi-app check
-   pnpm exec nimi-app build --target macos-aarch64
-   pnpm exec nimi-app pack --target macos-aarch64 --production
-   ```
-   Windows x86_64 使用 `--target windows-x86_64`。正式公开发布前，选用从公共 registry 解析的依赖，再执行 `check --production` 与对应目标的 `build --production`。
+- **Runtime config or Go edits did not take effect**: Runtime runs as a persistent process; restart `pnpm dev:runtime` or `pnpm dev:desktop` to load new binaries or configuration.
+- **Credential or connection errors on AI calls**: Verify Home sign-in, confirm the Connector (cloud) or Loadout/engine dependencies (local) are ready in Nimi Home, and confirm the target slot is configured in Nimi Center.
+- **Using `nimi health` / `nimi doctor` via `pnpm runtime:cmd`**:
+  ```bash
+  pnpm runtime:cmd -- health --json
+  pnpm runtime:cmd -- doctor --json
+  ```
+  Service-control health checks target installed fixed system services (currently Windows service builds). They do not inspect the source `dev:runtime` supervisor and fail closed on systems without a fixed service controller (including macOS).
+- **Pre-release local SQLite schema drift**:
+  - `unsupported canonical_registration … constraint`: Stop Runtime and preview the affected registration DB with `pnpm runtime:repair-app-source-schema --db <absolute-db-path>`.
+  - `no such column: is_default` when opening a pre-release `memory.db`: Stop Runtime and run the offline App AIConfig migration from the repository root (supplying a new, non-existent backup path):
+    ```bash
+    python3 scripts/migrate-app-aiconfig-records.py "<absolute-memory-db-path>" "<new-backup-file-path>"
+    ```
+    Restart Runtime after the script reports `preserved … owner records` or `already current`.

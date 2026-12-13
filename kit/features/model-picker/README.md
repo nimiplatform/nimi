@@ -1,34 +1,20 @@
-# Kit Feature: Model Picker
+# Pick a model
 
-## What It Is
+Use Model Picker for a searchable list of candidates. The component returns a draft choice. If the screen needs to update a saved configuration, use [Model Config](../model-config/README.md) or the App Shell controls in Nimi Center.
 
-Public, non-committing candidate discovery and choice UI. The current owner
-supplies typed candidates; Model Picker provides search, filtering, grouping,
-details, draft selection, and explicit confirmation.
+## Build the selection flow
 
-The route presentation preserves the compact Local/Cloud tabs and model list
-interaction. Owner-provided item actions may deep-link to the canonical owner;
-they do not turn Model Picker into a mutation surface.
+1. Supply typed candidates. You can show the Local and Cloud tabs while their data loads and add a control such as a Connector selector.
+2. Let users search, filter, inspect details and choose a candidate. When the Connector changes, clear the draft as needed and reload that route's candidates.
+3. Allow confirmation only for a candidate in the active route. Receive the typed selection and let the relevant editor decide whether to save it.
 
-Owners may declare route tabs before candidates exist and inject route-local
-controls such as a Connector selector. A candidate outside the active route is
-never confirmable, and changing an upstream control may explicitly clear the
-dialog draft before the owner reloads candidates.
+Actions can link to a management screen. The picker does not query Realm or Runtime, handle credentials or apply model settings or machine Loadouts.
 
 ## Public Surfaces
 
 - `@nimiplatform/kit/features/model-picker`
 - `@nimiplatform/kit/features/model-picker/headless`
 - `@nimiplatform/kit/features/model-picker/ui`
-
-## Ownership Boundary
-
-Model Picker never reads Runtime or Realm directly and never commits AIConfig,
-machine Loadout selection, exact model axes, credentials, or
-routes. A confirmed result is still only a typed choice returned to the owner.
-
-The retired `features/model-picker/runtime` route-provider surface is not
-restored.
 
 ## Verification
 

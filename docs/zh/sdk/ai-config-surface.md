@@ -1,90 +1,113 @@
-# AI 能力配置 (AIConfig)
+<!-- nimi-docs: {"authority":["rule.nimi.sdks.feature-clients.r014"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts","sdks/typescript/core/ai/capability-configuration.ts","examples/sdk/03-ai-config.ts","app-tools/lib/app-ast-checks.mjs"]} -->
 
-SDK 中的 AIConfig 接口为应用提供了强类型的模型能力偏好管理边界。App 负责声明其所需的模型能力契约、必要的功能特性（如多模态、工具调用）、场景默认参数，以及选择采用本地 (Local) 还是云端 (Cloud) 推理路由。具体的物理设备匹配与底层模型实例化由 Runtime 自主管理，并在执行阶段严格遵从已固化的配置。
+# 让用户为不同功能选择模型
 
-AIConfig 维护当前主体配置的完整快照。每次更新均通过版本号全量替换能力列表；配置对象中不掺杂执行态的临时会话、瞬时就绪度或底层驱动健康状态。
+笔记应用可以用 `main` 生成摘要，用 `embed` 建立搜索索引。在 `nimi.app.yaml` 中声明两个槽位，让用户在 **Nimi Center** 分别选模型。请求只需指定对应槽位，Runtime 通过 `AIConfig` 保存选择，更新时检查版本。
 
-## 核心公开接口一览
+用户在 Home 准备好的模型或连接器可以供多个应用使用。在笔记应用里更换摘要模型，其他应用的选择保持不变。
 
-| 模块 / 接口 | 公共引入路径 | 职责与功能 |
-| --- | --- | --- |
-| App 专属 AIConfig | 宿主客户端上的 `client.aiConfig` | 读取 App 自有的配置与生效选择，列出安全可选模型，支持带 Revision 的全量覆盖 |
-| AIConfig 设置 UI 组件 | `@nimiplatform/kit/features/model-config` 导出的 `ModelConfigAIConfigSurface` | 基于 `client.aiConfig` 开箱即用的标准化可视化设置面板 |
-| 核心类型定义 | `@nimiplatform/sdk` 或 `@nimiplatform/sdk/ai` | 导出 `NimiCapabilityAIConfig`、`NimiCapabilityAIConfigIntent` 及快照/覆盖结果类型 |
-| 独立主体配置 Client | `@nimiplatform/sdk/ai` 中的 `createNimiAppAIConfigClient` | 供持有保护传输的系统宿主使用，普通 App 无需使用 |
-| Agent Center 配置分区 | `@nimiplatform/kit/features/agent-center` | 在智能体管理中心展示 Local 或 Cloud 能力偏好 |
+## 三种配置作用域
 
-## 能力意图结构 (Capability Intent)
+Runtime 将 `AIConfig` 明确划分为三类独立作用域，防止单个 App 的设置意外覆盖全局偏好或 LocalAgent 配置：
 
-能力配置列表中的每一项包含以下核心字段：
+| 作用域 | 主键 | 归属与修改方式 | 说明 |
+| --- | --- | --- | --- |
+| **账号默认配置（Account Default）** | 按当前登录账号 | Nimi Home 设置 | 用户级的默认本地 / 外部服务 / 云端选择，用于在新装 App 或空槽位初始化时填充默认路由。 |
+| **App 槽位 AIConfig** | 按 `(app, slotId)` | Nimi Center（`<nimi-shell>`、`shell.openCenter`）与 `client.aiConfig` | 默认槽位为 `'main'`；合法 `slotId` 须匹配 `^[a-z][a-z0-9_-]{0,31}$`。单个 App 可声明多个槽位（例如 `main` 用于对话、`embed` 用于索引、`vision` 用于图像生成）。 |
+| **LocalAgent 共享 AIConfig** | 按当前登录账号（所有 LocalAgent 共享） | Agent Center 与 `client.agentConfigure.sharedAIConfig` | 同一账号下的所有 LocalAgent 共用一份配置，覆盖固定参与角色（`conversation.primary`、`memory.embedding`、`conversation.input.voice`、`conversation.output.voice`、`conversation.realtime`、`conversation.action.image`）。 |
 
-| 字段名称 | 语义与作用说明 |
+## 打开模型选择界面
+
+在普通第三方 App 中，模型选择器界面统一归属 **Nimi Center**（`@nimiplatform/app-shell`）。只需在工具栏放置 `<nimi-model-pill slot-id="main">`，或在发起推理前检查 `shell.getSlotState(slotId)`；一旦槽位未配置或未就绪，直接调用 `shell.openCenter({ section: 'models', slotId })` 交给 Nimi Center 处理：
+
+<<< ../../../examples/sdk/03-ai-config.ts#slot-posture
+
+在应用内使用 `<nimi-model-pill>` 或 `shell.openCenter`。Kit 的 `ModelConfigAIConfigSurface` 与 `AppModelConfigSurface` 供 Home 和 Agent Center 等受信任界面使用。普通应用导入这些组件会触发 App Tools 的静态检查错误。
+
+## 通过 `client.aiConfig` 读写槽位配置
+
+`NimiAppRuntimeClient['aiConfig']` 暴露 5 个绑定当前 App 身份的方法（Runtime 直接从受保护会话识别当前 App，无需传入 `appId` 或账号 ID）：
+
+| 方法 | 作用 |
 | --- | --- |
-| `capabilityContract` | 请求的能力契约标识，例如 `text.generate` |
-| `requiredFeatures` | 声明底层模型实现必须支持的特性集合（如流式输出、函数调用等） |
-| `defaults` | 跨端通用的业务默认参数（如温度值、Token 上限），非物理硬件配置 |
-| 路由意图 (`route`) | 声明业务偏好的执行平面：本地 (`local`) 或云端 (`cloud`) |
+| `get({ slotId?, includeRecords? })` | 读取指定槽位的配置快照（`config`、`revision`、`effectiveSelections`）；传入 `includeRecords: true` 可同时列出当前 App 全部槽位记录。 |
+| `seedFromAccountDefault({ slots })` | 从用户的账号默认配置填充空槽位；已有配置的槽位保持原样不被覆盖。 |
+| `listOptions(query)` | 查询 Runtime 校验过的可用选项，不暴露任何密钥或原始供应商配置。 |
+| `overwrite({ slotId?, expectedRevision, capabilities })` | 基于乐观版本号校验，原子替换目标槽位的完整能力意图列表。 |
+| `deleteSlot({ slotId, expectedRevision })` | 带版本号校验地删除不再使用的命名槽位。 |
 
-- **本地意图 (Local)**：仅携带轻量路径标记 `local: {}`，不耦合具体的模型文件或本地硬件标识。
-- **云端意图 (Cloud)**：包含 `connectorRef` 与 `CloudModelTarget`（`target`：`provider`、`modelId`、`wireDialect`、`targetSource` 以及可选的 `providerBindingId`），可从 Runtime 提供的安全候选列表中选取或针对兼容协议直接指定。这些属于持久化的静态配置，而非临时的请求级覆盖。
+### 1. 用账号默认配置填充空槽位
 
-在提交生成任务时，Runtime 会直接绑定本地选中的 Loadout 或配置的云端参数，不再发起临时的动态模型替换。当前账号下的所有 LocalAgent 共享一份统一的 Agent AIConfig，单个智能体不直接充当配置 Owner。
+App 首次启动时可调用 `seedFromAccountDefault` 初始化尚未绑定的槽位。若某个槽位禁止数据出本机，可在槽位声明中指定 `routePolicy: 'local-only'`（对应 Runtime 枚举 `RoutePolicyConstraint.LOCAL_ONLY`）：
 
-## App 集成开发流程
+<<< ../../../examples/sdk/03-ai-config.ts#seed-defaults
 
-1. **复用宿主客户端**：直接使用应用模板中的 `client`，Runtime 会自动从桌面 Shell 会话中解析 App 身份。
-2. **查询当前配置**：调用 `client.aiConfig.get()` 获取最新快照及其版本号 `revision`。
-3. **安全更新配置**：当用户在界面调整意图后，携带获取到的 `expectedRevision` 全量保存能力列表，保留未变动的其他能力项。
-4. **处理并发冲突分支**：通过检查返回值 `result.outcome === 'conflict'` 而非依赖 try/catch 异常捕获；若发生并发版本冲突，重新拉取最新快照与 revision 经用户确认后再处理。
-5. **发起 AI 任务**：通过 `client.ai` 提交工作负载，请求中仅需传入业务提示词与标准参数。
+返回结果包含 `{ seededSlots, missingSlots }`。凡是出现在 `missingSlots` 中的槽位，说明账号默认配置中尚无匹配项，仍需通过 Nimi Center 引导用户选择（或在 Nimi Home 中准备本地模型）。
+
+### 2. 无密钥枚举可用选项
+
+`client.aiConfig.listOptions(query)` 支持六种查询类型：
+
+- `{ kind: 'local-loadouts', capabilityContract, search? }` — 已准备好的本地 Loadout 及其就绪/校验状态。
+- `{ kind: 'cloud-connectors', capabilityContract, search? }` — 已配置的云端连接器（`connectorRef`、`provider`、`state`）。
+- `{ kind: 'cloud-targets', capabilityContract, connectorRef, search?, refreshLive? }` — 指定连接器下的可用云端模型目标。
+- `{ kind: 'external-executors', capabilityContract, search? }` — 已接入的本机 / 局域网 / 云端外部执行器（`ollama`、`comfyui_server`、`comfy_api_v2`）。
+- `{ kind: 'external-targets', capabilityContract, executorRef, search? }` — 指定外部执行器暴露的模型或工作流目标。
+- `{ kind: 'preset-voices', slotId? }` — 当前槽位语音合成可用的预置音色列表。
+
+<<< ../../../examples/sdk/03-ai-config.ts#list-options
+
+### 3. 带 `expectedRevision` 乐观并发控制的原子覆盖
+
+每条能力意图（`NimiPortableAppAIConfigIntent`）由以下字段组成：
+
+- `capabilityContract`：能力契约标识，如 `'text.generate'`、`'text.embed'`、`'image.generate'`、`'audio.synthesize'`。
+- `requiredFeatures`：目标模型必须支持的特性列表。
+- `defaults` *（可选）*：编码为 Runtime Struct 的可移植场景默认参数（与宿主机 GPU / 硬件配置解耦）。
+- `route`：显式路由目标联合类型：
+  - `{ oneofKind: 'local', local: {} }` — 绑定到本机对应能力当前激活的 Local Loadout，不直接引用物理文件路径。
+  - `{ oneofKind: 'cloud', cloud: { connectorRef, target } }` — 绑定到已配置的云端连接器及 `CloudModelTarget`。
+  - `{ oneofKind: 'external', external: { executorRef, targetRef } }` — 绑定到外部执行器目标（例如本地 Ollama 或 ComfyUI）。
+
+由于 `overwrite` 会整份替换 `(app, slotId)` 下的能力列表，写入前请先读取快照、保留未修改的能力项，并传入 `current.revision` 作为 `expectedRevision`：
+
+<<< ../../../examples/sdk/03-ai-config.ts#overwrite-slot
+
+检查返回的 `result.outcome`：
+
+- `'committed'`：写入成功，返回最新的 `config` 与更新后的 `revision`。
+- `'conflict'`（`reasonCode: 'AI_CONFIG_REVISION_CONFLICT'`）：其他窗口或 Nimi Center 抢先修改了该槽位。此时应将返回的最新 `result.config` 与 `result.revision` 呈现给用户确认，不要静默重试强覆盖。
+
+### 4. 删除闲置槽位
+
+当业务不再需要某个自定义槽位时，携带最新版本号调用 `deleteSlot`：
 
 ```ts
-import type { NimiLocalAppClient, NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
-
-export async function useLocalTextGeneration(client: NimiLocalAppClient) {
-  // 1. 获取当前配置及版本号
-  const current = await client.aiConfig.get();
-
-  // 2. 构造新的能力意图
-  const textGeneration: NimiPortableAppAIConfigIntent = {
-    capabilityContract: 'text.generate',
-    requiredFeatures: [],
-    route: { oneofKind: 'local', local: {} },
-  };
-
-  // 3. 保留其他未修改的能力
-  const others = (current.config?.capabilities ?? [])
-    .filter((capability) => capability.capabilityContract !== 'text.generate');
-
-  // 4. 提交覆盖并核对 revision
-  return await client.aiConfig.overwrite({
-    expectedRevision: current.revision,
-    capabilities: [...others, textGeneration],
-  });
+const current = await client.aiConfig.get({ slotId: 'draft-helper' });
+const result = await client.aiConfig.deleteSlot({
+  slotId: 'draft-helper',
+  expectedRevision: current.revision,
+});
+if (result.outcome === 'conflict') {
+  // 重新加载槽位状态并交由用户确认后再删除。
 }
 ```
 
-参考示例代码可参阅 [`examples/sdk/03-ai-config.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/03-ai-config.ts)。App Client 不应硬编码私有账号或底层模型路径；外部直连客户端亦无权读写受保护应用的 AIConfig。
+## `LOCAL_ONLY` 路由约束与 Fail-Closed 原则
 
-实际模型推理执行见[第一次 AI 调用](/zh/sdk/first-ai-call)。
+当隐私或离线场景要求推理严格留在本地时，可在槽位声明、`seedFromAccountDefault` 或 `createNimiLocalAppTextModel(client.ai, { slotId, routePolicy: 'local-only' })` 中启用 `'local-only'`（`RoutePolicyConstraint.LOCAL_ONLY`）。Runtime 会在数据离开本机前直接拒绝任何非本地目标。
 
-## 严格校验与阻断机制 (Fail-Closed)
+Runtime 在所有槽位上贯彻 Fail-Closed 约束：
 
-SDK 在向外分发前会严格校验能力意图格式与 `revision` 的完整性；若返回数据畸形也会立即阻断。底层 Runtime 会在执行边界校验各项前置条件，当遇到未声明意图、未经授权的云端调用、能力特征不满足或本地硬件不可用时，均会抛出强类型错误。
-
-App 应当妥善处理并向用户呈现这些标准错误信息：
-- 不得注入虚假兜底（如伪造 `auto` 策略）；
-- 不得在业务代码中写死某个商业 Provider 或私有模型名称；
-- 不得自行搭建旁路 HTTP/REST 请求绕过 Runtime 调度。
-
-## Runtime 与应用的分工边界
-
-宿主硬件拓扑、本地已下载的模型资产、显卡驱动状态、服务健康度及底层执行耗时诊断，均由 Runtime 统一管控。诊断日志可以帮助开发者排查调用异常，但不允许应用层在每次请求时越俎代庖干预底层的硬件调度。
+- 不可用时绝不静默从本地回退到云端，也不存在隐式 `auto` 切换。
+- 不允许在单次请求中临时注入 API Key、强改供应商或绕开 Runtime 直连外部 HTTP 接口。
+- 缺少配置、特性不满足或本地资源未就绪时，一律返回标准 `ReasonCode`（如 `AI_CONFIG_NOT_FOUND`、`AI_LOADOUT_NOT_CONFIGURED`、`AI_MODEL_NOT_READY`），交由 App 向用户给出明确指引。
 
 ## Source Basis
 
 - [`.nimi/spec/sdks/feature-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/feature-clients.authority.yaml)
 - [`sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts)
 - [`sdks/typescript/core/ai/capability-configuration.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/ai/capability-configuration.ts)
-- [`sdks/typescript/core-generated/runtime-protobuf/runtime/v1/capability_configuration.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core-generated/runtime-protobuf/runtime/v1/capability_configuration.ts)
+- [`examples/sdk/03-ai-config.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/03-ai-config.ts)
+- [`app-tools/lib/app-ast-checks.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-ast-checks.mjs)
 - [`kit/features/agent-center/src/components/AgentCenterAIConfigSection.tsx`](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-center/src/components/AgentCenterAIConfigSection.tsx)

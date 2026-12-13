@@ -1,16 +1,21 @@
 /**
- * Native App media Jobs with the matching source-built SDK, Kit and Runtime.
- * Prepare the machine's model in Home first. These functions neither download
- * models nor choose provider/model IDs. See the bilingual multimodal guide.
+ * Multimodal media Jobs through the portable App Runtime client.
+ *
+ * Prepare models in Home (or choose cloud targets in Nimi Center) before
+ * running Jobs. These functions neither download models nor hardcode
+ * provider/model IDs. See the bilingual multimodal guide for supported inputs.
  */
-import type { NimiLocalAppClient, NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
+import type { NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { waitWithAbort } from './05-scenario-job.ts';
 
 // #region configure
 export async function configureLocalMedia(
-  client: NimiLocalAppClient,
-  capability: 'image.upscale' | 'video.upscale' | 'image.generate',
+  client: NimiAppRuntimeClient,
+  capability: 'image.upscale' | 'video.upscale' | 'image.generate' | 'audio.synthesize' | 'audio.transcribe',
+  slotId = 'main',
 ) {
-  const current = await client.aiConfig.get();
+  const current = await client.aiConfig.get({ slotId });
   const intent: NimiPortableAppAIConfigIntent = {
     capabilityContract: capability,
     requiredFeatures: [],
@@ -18,6 +23,7 @@ export async function configureLocalMedia(
   };
   // Show a revision conflict to the user; do not overwrite again automatically.
   return client.aiConfig.overwrite({
+    slotId,
     expectedRevision: current.revision,
     capabilities: [
       ...(current.config?.capabilities ?? []).filter(item => item.capabilityContract !== capability),
@@ -26,6 +32,96 @@ export async function configureLocalMedia(
   });
 }
 // #endregion configure
+
+// #region image-generate
+/** Everyday text-to-image Job submission. Save `clientSubmissionId` before calling. */
+export async function submitTextToImage(
+  client: NimiAppRuntimeClient,
+  clientSubmissionId: string,
+  prompt: string,
+  options: { readonly size?: string; readonly seed?: number; readonly slotId?: string } = {},
+) {
+  return client.ai.scenarioJobs.submit(
+    {
+      type: 'image-generate',
+      prompt,
+      negativePrompt: '',
+      size: options.size ?? '1024x1024',
+      aspectRatio: '',
+      quality: '',
+      style: '',
+      ...(options.seed === undefined ? {} : { seed: options.seed }),
+    },
+    {
+      clientSubmissionId,
+      ...(options.slotId ? { selection: { slotId: options.slotId } } : {}),
+    },
+  );
+}
+// #endregion image-generate
+
+// #region speech
+/** Text-to-speech synthesis Job returning an audio artifact (and optional word alignment). */
+export async function submitSpeechSynthesize(
+  client: NimiAppRuntimeClient,
+  clientSubmissionId: string,
+  text: string,
+  options: {
+    readonly language?: string;
+    readonly audioFormat?: string;
+    readonly voiceRef?: { readonly type: 'preset' | 'voice-asset'; readonly id: string } | null;
+    readonly timingMode?: 'none' | 'word' | 'char';
+    readonly slotId?: string;
+  } = {},
+) {
+  return client.ai.scenarioJobs.submit(
+    {
+      type: 'speech-synthesize',
+      text,
+      language: options.language ?? 'en',
+      audioFormat: options.audioFormat ?? 'wav',
+      emotion: '',
+      voiceRef: options.voiceRef ?? null,
+      timingMode: options.timingMode ?? 'word',
+      voiceRenderHints: null,
+    },
+    {
+      clientSubmissionId,
+      ...(options.slotId ? { selection: { slotId: options.slotId } } : {}),
+    },
+  );
+}
+
+/** Upload audio bytes and submit a speech-to-text transcription Job. */
+export async function submitSpeechTranscribe(
+  client: NimiAppRuntimeClient,
+  clientSubmissionId: string,
+  audioBytes: Uint8Array,
+  mimeType: 'audio/wav' | 'audio/mpeg' | 'audio/ogg' | 'audio/flac' | 'audio/webm',
+  options: { readonly language?: string; readonly timestamps?: boolean; readonly slotId?: string } = {},
+) {
+  const source = await client.ai.artifacts.uploadStream({ body: audioBytes, mimeType });
+  return client.ai.scenarioJobs.submit(
+    {
+      type: 'speech-transcribe',
+      mimeType,
+      language: options.language ?? 'en',
+      timestamps: options.timestamps ?? true,
+      prompt: '',
+      responseFormat: 'json',
+      inputs: [{
+        role: 'source',
+        mediaKind: 'audio',
+        ref: { artifactId: source.artifactId },
+      }],
+    },
+    {
+      clientSubmissionId,
+      ...(options.slotId ? { selection: { slotId: options.slotId } } : {}),
+    },
+  );
+}
+// #endregion speech
 
 // #region upscale
 type UpscaleInput = {
@@ -37,11 +133,12 @@ type UpscaleInput = {
   | { type: 'video-upscale'; mimeType: 'video/mp4' }
 );
 
-/** Save clientSubmissionId in App storage before calling this function. */
+/** Save `clientSubmissionId` in App storage before calling this function. */
 export async function submitUpscale(
-  client: NimiLocalAppClient,
+  client: NimiAppRuntimeClient,
   clientSubmissionId: string,
   input: UpscaleInput,
+  slotId?: string,
 ) {
   const source = await client.ai.artifacts.uploadStream({ body: input.bytes, mimeType: input.mimeType });
   return client.ai.scenarioJobs.submit({
@@ -53,18 +150,22 @@ export async function submitUpscale(
     }],
     scale: input.scale,
     ...(input.seed === undefined ? {} : { seed: input.seed }),
-  }, { clientSubmissionId });
+  }, {
+    clientSubmissionId,
+    ...(slotId ? { selection: { slotId } } : {}),
+  });
 }
 // #endregion upscale
 
 // #region control
 /** The caller supplies an already prepared 1024x1024 Canny PNG, not a raw photograph. */
 export async function submitCannyImage(
-  client: NimiLocalAppClient,
+  client: NimiAppRuntimeClient,
   clientSubmissionId: string,
   controlPng: Uint8Array,
   prompt: string,
   strength?: number,
+  slotId?: string,
 ) {
   const control = await client.ai.artifacts.uploadStream({ body: controlPng, mimeType: 'image/png' });
   return client.ai.scenarioJobs.submit({
@@ -84,17 +185,21 @@ export async function submitCannyImage(
         ...(strength === undefined ? {} : { strength }),
       },
     }],
-  }, { clientSubmissionId });
+  }, {
+    clientSubmissionId,
+    ...(slotId ? { selection: { slotId } } : {}),
+  });
 }
 // #endregion control
 
 // #region reference
 /** Ordinary single-reference editing, for a compatible image.generate model. */
 export async function submitReferenceImageEdit(
-  client: NimiLocalAppClient,
+  client: NimiAppRuntimeClient,
   clientSubmissionId: string,
   sourcePng: Uint8Array,
   prompt: string,
+  slotId?: string,
 ) {
   const reference = await client.ai.artifacts.uploadStream({ body: sourcePng, mimeType: 'image/png' });
   return client.ai.scenarioJobs.submit({
@@ -110,17 +215,21 @@ export async function submitReferenceImageEdit(
       mediaKind: 'image',
       ref: { artifactId: reference.artifactId },
     }],
-  }, { clientSubmissionId });
+  }, {
+    clientSubmissionId,
+    ...(slotId ? { selection: { slotId } } : {}),
+  });
 }
 // #endregion reference
 
 // #region result
 /** Query the original Job. Call after submission, or after reopening the App. */
 export async function retainMediaResult(
-  client: NimiLocalAppClient,
+  client: NimiAppRuntimeClient,
   jobId: string,
   relativePath: string,
   observationSignal?: AbortSignal,
+  pollIntervalMs = 1_000,
 ) {
   for (;;) {
     observationSignal?.throwIfAborted();
@@ -145,13 +254,13 @@ export async function retainMediaResult(
         jobId, reasonCode: job.reasonCode,
       });
     }
-    // Aborting observation stops polling; it does not cancel inference.
-    await new Promise<void>(resolve => setTimeout(resolve, 1_000));
+    // Aborting observation stops polling immediately; it does not cancel inference.
+    await waitWithAbort(pollIntervalMs, observationSignal);
   }
 }
 
 /** Wire to an explicit user Cancel action, then observe the returned/queried status. */
-export async function cancelMediaJob(client: NimiLocalAppClient, jobId: string) {
+export async function cancelMediaJob(client: NimiAppRuntimeClient, jobId: string) {
   return client.ai.scenarioJobs.cancel(jobId, 'user-requested');
 }
 // #endregion result

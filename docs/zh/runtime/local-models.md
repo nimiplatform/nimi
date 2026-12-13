@@ -1,69 +1,124 @@
 <!-- nimi-docs: {"authority":["rule.nimi.runtime.local-compute.r067","rule.nimi.runtime.ai-provider.r064","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["config/runtime-managed-image-backend-packages.yaml","runtime/catalog/local/offers.yaml","runtime/catalog/source/local"]} -->
 
-# 本地模型管理与运行方案（Loadout）
+# 为应用准备本地模型
 
-在 Nimi 的本地计算架构中，模型权重文件只是保存在本地磁盘上的静态资产。要将模型转化为可用的计算能力，需要将其与推理引擎驱动、执行配方和运行参数组装为一个完整的「运行方案（Loadout）」。Runtime 为每项能力维护一个全局默认 Loadout，供所有声明 Local 意图的应用调用。
+下载完模型后，本地请求仍然失败？在 [Nimi Home](/zh/desktop/local-ai) 依次检查三项。
 
-## 本地模型配置的推荐流程
+1. 模型文件（`ModelAsset`）已下载或导入，并通过校验。
+2. `RuntimeLocalService` 已为它找到兼容的引擎、配方与参数，组合成一套本机执行配置（**Loadout**）。为所需能力设置一个已就绪的默认 Loadout。
+3. 应用对应槽位的 `AIConfig` 选择了本地执行。Runtime 会使用本机默认配置，应用无需指定文件路径或自行启动推理引擎。
 
-1. **查看可用能力**：在 Nimi Home 的「AI 能力」中浏览系统支持的各项能力与运行参数。
-2. **准备模型资源**：进入所选模型的配置流程，下载缺少的权重，或选择本机已有且已校验的文件。配方支持的格式包括 GGUF、safetensors 等，下载时会校验声明的 SHA-256。
-3. **组装 Loadout**：绑定全部必需组件，并检查适用于当前任务的设置。图像和视频模型可能分别需要主模型、编码器与 VAE；聊天模型的上下文窗口等参数并不适用于所有能力。
-4. **指定全局默认项**：将该方案设为本机该能力的默认运行方案。该设置会自动应用于所有路由至本地执行的应用。
-5. **发起推理验证**：在应用的 AIConfig 中配置 Local 意图，发起真实请求验证端到端推理效果。
+## AIProfile、AIConfig 与 Loadout 怎样配合
 
-## 本地图像与视频模型
+Nimi 将分享模板、调用方路由意图与本机硬件绑定划分为三类独立对象：
 
-Home 为 Windows amd64 NVIDIA 和 macOS 26.0 及以上的 Apple Silicon 分别准备由 Runtime 管理的 sd.cpp `master-1147-3b0426f` 引擎包。已有权重可从 Home 导入，再逐个绑定模型槽位。官方 Mac 包使用 Metal 执行常规算子，INT8 ConvRot 使用 CPU。H3 Image 的 1024×1024 文生图超时记录来自上一版官方 `master-1088-32d516c` 包。原生开发环境可显式选择单独登记的 `master-1147-3b0426f` 本地包，由 Home 校验和准备。该包以 `SD_METAL=ON` 和 `SD_USE_UPSTREAM_GGML=OFF` 构建。具体入口见 [Lab 开发说明](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)。
+| 对象 | 作用域与归属 | 保存内容 | 明确边界 |
+| --- | --- | --- | --- |
+| **`AIProfile`** | 便于跨设备分享与预填的便携模板 | 推荐参数、能力路由意图与模型标签 | 不保存 API Key 或设备标识；应用 `AIProfile` 只会预填可编辑表单，绝不会静默覆盖现有 `AIConfig` 或切换本机 Loadout。 |
+| **`AIConfig`** | 按 App 槽位（`slotId`）或按账号所有 LocalAgent 共享的生效配置 | 乐观锁版本号（`revision`）、能力契约、路由类型（`local` / `cloud` / `external`）、必需特性与默认推理参数（如思考强度） | 不保存本机文件路径或厂商密钥；本地路由意图不携带模型 ID。 |
+| **`Loadout`** | 由 `RuntimeLocalService` 管理的本机执行装配方案 | 各组件槽位绑定的已校验 `ModelAsset`、推理引擎驱动标识、配方 ID 与负载参数 | 不会作为 App 便携配置导出；同一能力下每台机器同一时刻只有一个激活默认 Loadout。 |
 
-| 模型或组件 | 能力 | 组件与使用方式 |
+```text
+  App 能力槽位（AIConfig）               本机 Runtime（RuntimeLocalService）
+  +------------------------+            +--------------------------------------+
+  | slotId: "main"         |            | 当前能力激活的默认 Loadout            |
+  | capability: text.gen   +----------->|  - 引擎驱动：llama.cpp / sd.cpp / ... |
+  | route: local           |   解析绑定  |  - 已绑定 ModelAsset（SHA-256 校验） |
+  +------------------------+            |  - 执行配方与负载参数                 |
+                                        +------------------+-------------------+
+                                                           |
+                                                           v
+                                        +--------------------------------------+
+                                        | 不可变 ResolvedAssembly 执行快照      |
+                                        | （在任务或对话轮次准入时冻结）         |
+                                        +--------------------------------------+
+```
+
+## Runtime 托管的本地计算引擎
+
+Runtime 在 `<dataRoot>/environments` 与 `<dataRoot>/dependencies` 下统一监管本地执行宿主和运行依赖。启动时仅解析候选包来源，不会擅自下载大体积依赖；首次拉取引擎或运行环境必须经由 `RuntimeLocalService` 依赖任务并得到用户确认。
+
+| 引擎 / 工作进程 | 承接能力 | 托管方式与平台说明 |
 | --- | --- | --- |
-| Qwen Image 2.1 | `image.generate` | 在 Windows NVIDIA 主机上绑定扩散模型、Qwen3-VL 8B 文本编码器和 Qwen Image 2.1 专用 VAE。每次根据文本生成一张 PNG，宽和高都必须是 32 的倍数。 |
-| MiniMax-H3-Image | `image.generate` | 独立的 PDD 图像主模型、MiniMax-H3 Qwen3-VL 合并编码器 GGUF，以及专用图像 VAE；支持文生图或单参考图编辑，每次一张，不接受蒙版和负向提示词 |
-| HyperFlow H3 Flash | `video.generate` | FL2VA、Ref2VA 合并 safetensors 主模型，H3 合并编码器、视频 VAE 和音频 VAE；当前采用六步 Euler、CFG 1 的蒸馏采样方案 |
-| Sol-H3-VAE | `video.generate` 组件 | 可在 H3 视频路径中独立选择的视频 VAE，包括 HyperFlow；它不是独立生成能力，也不能替代 H3 Image 的专用图像 VAE |
-| RelayVSR 2x / 4x | `image.upscale`、`video.upscale` | 选择与倍率对应的主模型和 VAE；2x 与 4x 的 VAE 不能互换 |
-| SeedVR2 3B / 7B Sharp | `image.upscale`、`video.upscale` | 所选主模型加 SeedVR2 VAE，可选 2× 或 4×，仍属实验性支持 |
-| SDXL ControlNet Union ProMax | `image.generate` | 包含编码器和 VAE 的完整 SDXL Base checkpoint，加独立的 Union ProMax checkpoint；使用一张与输出画布同尺寸的预处理控制图 |
+| **`llama.cpp` 执行宿主** | `text.generate`、`text.embed`、视觉理解对话 | 托管二进制（`engines.llama`，默认端口 `1234`），按需冷启动并按内存策略回收。 |
+| **`stable-diffusion.cpp`（`sd.cpp`）** | `image.generate`、`video.generate`、`image.upscale`、`video.upscale` | 托管归档（`config/runtime-managed-image-backend-packages.yaml`），支持 Windows amd64 NVIDIA（CUDA 12）与 macOS 26.0+ Apple Silicon（Metal）。Linux amd64 目前暂无托管图像后端包（`unsupported`）。 |
+| **语音与音频工作进程（`sherpa-worker` / `ort-worker` / 语音引擎）** | `audio.transcribe`、`audio.synthesize`、音轨分离、声纹提取、音色转换 | 托管语音引擎（`engines.speech`，默认端口 `8330`）与独立 ONNX/Sherpa 推理工作进程。 |
+| **常驻 NLP 工作进程（spaCy 3.8.x）** | `text.annotate` | 托管 CPU Python 环境，通过结构校验加载 `en`、`de`、`es`、`fr`、`it`、`ru`、`zh`、`ja` 的 `md` 流水线以及 `en`、`de`、`zh` 的 curated-transformer 流水线，绝不执行模型目录中的任意 Python 入口。 |
 
-H3 Image 可以复用已安装且兼容的 H3 编码器。HyperFlow 可以复用兼容的 H3 编码器、音频 VAE，并选择原版视频 VAE 或 Sol-H3-VAE。请在 Home 中逐个选择组件；文件名相似、下载来源相同都不能证明兼容。Runtime 会检查模型结构，RelayVSR 还会检查 VAE 声明的放大倍率。哈希校验通过表示文件完整，不代表它适用于所有配方。
+## 本地扩散与视频模型家族（`sd.cpp`）
 
-2026-11-11 的 Windows RTX 5090 开发环境实测使用 H3 Image INT8 ConvRot、固定版本的 BennyDaBall HyperFlow 合并 INT8 转换权重、RelayVSR/SeedVR2 INT8 ConvRot，以及 SDXL/ProMax F16。原生 Lab 已实际完成 H3 文生图和单参考图编辑、HyperFlow FL2VA 与搭配 Sol 的 Ref2VA、四种超分模型及 ControlNet Canny/Tile。HyperFlow 四步/八步配置、另外六种 ControlNet 类型、其他量化版本、Windows 安装版，以及下文所列 macOS 安装候选包之外的一般发行包仍为 **NOT-VERIFIED**。这些结果只覆盖相应样例，不代表通用重建质量或音频质量评测。
+托管 `sd.cpp` 支持多组件 Loadout，需要在 Nimi Home 中为扩散主干、文本编码器与 VAE 分别绑定对应权重槽位：
 
-媒体限制及类型化字段见[多模态指南](/zh/runtime/multimodal)，首次操作可按 [Lab 步骤](/zh/start/use-nimi-lab#实测本地图像与视频模型)进行。使用这些源码新增能力需要配套构建的 SDK、Kit 和 Runtime；不能据此认定此前发布的包已经包含相同实现。
-
-在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。已记录的 Apple Silicon macOS 安装候选包也通过了 ControlNet Canny/Tile（1024×1024）、H3 文生图（512×512）、RelayVSR 2x/4x 与 SeedVR2 3B/7B 图像/视频超分，以及 HyperFlow FL2VA/Ref2VA（含 2026-11-29 基于 `master-1147-3b0426f` 的 Ref2VA），但 256×256 的 H3 单参考图编辑在官方 CPU INT8 ConvRot 路径上达到 20 分钟执行上限超时失败。按需执行的实时一致性验证通过 `//go:build liveprobe` 套件（[`runtime/internal/services/ai/liveprobe_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/liveprobe_test.go)）运行，并将 JSON 与 Markdown 报告写入 `.nimi/local/live-conformance/`；受管引擎包版本清单见 [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml)。
-
-在 M4 Max 开发机上，原生 Lab 通过官方 `master-1147-3b0426f` 包复用已有权重，分别用文本提示和 Canny 控制图生成了 512×512 的 SDXL 图像。HyperFlow 的文生视频和参考图生视频各生成了一段 256×256、5 帧的立体声短片。同一版本的 Runtime 原生测试还验证了 RelayVSR 和 SeedVR2 对灰度 PNG 和 JPEG 的处理。
-
-## 状态指标与诊断排查
-
-为了便于系统监控与故障排查，各项状态指标对应了不同的生命周期阶段：
-
-| 状态指标 | 代表含义 | 可能的状态值 |
+| 模型家族 | 对应能力 | 组件绑定与使用要点 |
 | --- | --- | --- |
-| **文件校验状态** | 本地文件字节哈希是否与已注册的哈希一致 | `verified` / `corrupted` / `unchecked` |
-| **资源绑定状态** | 某个 Loadout 所需的模型权重、适配器与分词器资产是否齐全 | `complete` / `missing_assets` |
-| **运行环境就绪度** | 本机 GPU 驱动、CUDA / Metal 运行时及依赖库是否满足要求 | `ready` / `missing_dependency` |
-| **默认配置标记** | 当前方案是否已被指定为本机默认运行方案 | `active_default` / `inactive` |
+| **SDXL + ControlNet Union ProMax** | `image.generate` | 完整 SDXL 基础权重（含编码器与 VAE）加上独立的 ControlNet Union ProMax 权重，接收预处理后的控制图（`canny`、`tile`、`depth`、`openpose`、`normal`、`scribble`、`segment`、`repaint`）。 |
+| **Qwen Image / Qwen Image 2.1** | `image.generate` | 扩散主干、Qwen3-VL 文本编码器与专用 Qwen Image VAE；输出宽高须为 32 的倍数。 |
+| **MiniMax-H3-Image** | `image.generate` | 独立 PDD 图像主干、组合式 MiniMax-H3 Qwen3-VL GGUF 编码器与专用图像 VAE；支持文生图与单参考图编辑（不支持遮罩与负向提示词）。 |
+| **HyperFlow H3 Flash + Sol-H3-VAE** | `video.generate` | 组合 FL2VA / Ref2VA safetensors 主干、H3 编码器、视频 VAE（可选原始 H3 视频 VAE 或独立的 `Sol-H3-VAE`）与音频 VAE；采用 6 步 Euler 蒸馏调度（`CFG 1`）。 |
+| **Flux / Ideogram4 / Z-Image** | `image.generate` | 在 Home 中按配方声明的模型槽位完成多组件绑定。 |
+| **RelayVSR 2x / 4x** | `image.upscale`、`video.upscale` | 需绑定与倍率严格匹配的主干与 VAE；Runtime 会校验 VAE 声明的超分倍率，2x 与 4x VAE 不可混用。 |
+| **SeedVR2 3B / 7B Sharp** | `image.upscale`、`video.upscale` | 选定主干搭配 SeedVR2 VAE，支持 2x 或 4x 输出（实验性支持）。 |
 
-Runtime 会为各个阶段提供具体的诊断反馈，让开发者和高级用户对本地推理栈的运行状态一目了然。
+兼容家族之间可在 Home 中复用已安装的共享组件（例如在 H3 Image 与 HyperFlow 之间复用 H3 编码器或音频 VAE）。Runtime 会在绑定阶段校验模型结构与角色——SHA-256 哈希只证明文件字节完整，不代表与任意配方兼容。
 
-## 任务执行的稳定性保障
+在 macOS 26.0+ Apple Silicon 上，托管 Metal 后端对常规算子启用 Metal 加速，并对 INT8 ConvRot 算子回退至 CPU。
 
-当应用提交推理任务时：
-- **原子性参数固化**：Runtime 会记录包含当前 Loadout 参数、驱动选项与确切模型哈希的原子快照。
-- **执行环境受控**：排队与执行中的任务严格基于该快照运行，提交后发生的配置变更不会影响正在执行的任务。
-- **资源生命周期调度**：若在冷启动阶段检测到推理宿主进程未就绪，Runtime 会按需拉起进程，并根据本地内存策略管理其常驻生命周期。
-- **Windows `llama` 加载与重启边界字节校验**：在 Windows 本地 NTFS 的受管 `llama` `text.generate` 路径上，Runtime 的 `ExecutionHost` 会在模型导入、受管替换以及每次实际加载或重新打开权重文件的边界（包括新进程启动、切换模型、空闲释放后重新加载、Supervisor 崩溃自动重启等）校验完整模型文件集合（声明文件、入口与内容哈希），绝不因路径、PID、健康端口或进程键相同而跳过校验。当同一个经校验的 `llama` 引擎实例持续常驻并服务同一套已校验模型时，后续热推理轮次可跳过重复的全量磁盘哈希读取，同时完整保留准入快照捕获、独立依赖校验、受管变更失效与取消语义。若常驻权重在磁盘上被手动篡改，会在下一次实际加载或重开时被拦截并提示重新导入或修复；非 Windows 平台、非 `llama` 驱动以及无法区分重开与同实例复用的路径保持全量重校验。
+## 准备、提交与本机默认 Loadout 流程
+
+1. **导入或下载 `ModelAsset`：** 在 Nimi Home 中下载模型或导入本地文件（`InstallModelFromPlan`、`ImportModelAsset`、`ImportSelectedModelFile`）。Runtime 会校验 SHA-256 摘要并记录校验状态（`VerificationState`：`VERIFIED` 或 `UNVERIFIED`）。
+2. **装配并提交 Loadout：** 为配方声明的所有必需槽位（`LoadoutModelAxis`）绑定权重并确认运行依赖（`PrepareLoadout` → `CommitLoadout`）。`LoadoutValidationState` 会以 `CONFIGURED`、`UNRESOLVED` 或 `BLOCKED` 配合明确 `ReasonCode` 反馈就绪情况。
+3. **设为本机默认：** 在 Home 中调用 `SelectLoadout`，将目标 Loadout 设为当前能力的默认本地实现。
+4. **在 App 中写入本地路由意图：** App 或 Nimi Center 只需保存便携的 `local` 意图，无需触碰本机路径或模型 ID：
+
+```ts
+import type { NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+
+export async function routeSlotToLocal(
+  client: NimiAppRuntimeClient,
+  capabilityContract: string,
+  slotId = 'main',
+) {
+  const current = await client.aiConfig.get({ slotId });
+  const intent: NimiPortableAppAIConfigIntent = {
+    capabilityContract,
+    requiredFeatures: [],
+    route: { oneofKind: 'local', local: {} },
+  };
+  return client.aiConfig.overwrite({
+    slotId,
+    expectedRevision: current.revision,
+    capabilities: [
+      ...(current.config?.capabilities ?? []).filter(
+        (item) => item.capabilityContract !== capabilityContract,
+      ),
+      intent,
+    ],
+  });
+}
+```
+
+## 快照不变性与完整性保障
+
+- **执行快照冻结：** 每次对话轮次或 Scenario Job 准入时，Runtime 会立即生成不可变的 `ResolvedAssembly`，固定当时的 `AIConfig` 意图、绑定的 `ModelAsset` 内容身份、引擎驱动与运行参数。后续修改 `AIConfig` 或切换机器默认 Loadout 不会影响已排队或正在执行的任务。
+- **拒绝静默回退：** 若所需权重、配方或硬件加速依赖缺失或损坏，Runtime 直接返回结构化错误码（如 `AI_LOCAL_CONFIGURATION_NOT_CONFIGURED`、`AI_LOCAL_DRIVER_UNAVAILABLE`），绝不擅自切换到其他本地模型或云端厂商。
+- **加载边界完整性校验：** Runtime 在模型导入、受管替换以及每一次引擎加载或重启时校验已绑定的模型文件，直接拦截磁盘上的外部篡改。
+
+## 相关文档
+
+- [云端 Connector 与外部执行器](/zh/runtime/connectors-and-providers)
+- [多模态能力与媒体托管](/zh/runtime/multimodal)
+- [AI 配置接口（AI Config Surface）](/zh/sdk/ai-config-surface)
+- [使用 Nimi Lab 体验本地模型](/zh/start/use-nimi-lab)
 
 ## Source Basis
 
 - [`.nimi/spec/runtime/local-compute.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/local-compute.authority.yaml)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/desktop/ai-consumption.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/ai-consumption.authority.yaml)
-- [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`.nimi/spec/desktop/ai-consumption.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/desktop/ai-consumption.authority.yaml)
 - [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml)
+- [`proto/runtime/v1/local_runtime.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/local_runtime.proto)
+- [`proto/runtime/v1/capability_configuration.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/capability_configuration.proto)
 - [`runtime/catalog/local/offers.yaml`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/local/offers.yaml)
 - [`runtime/catalog/source/local`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/source/local)

@@ -1,50 +1,178 @@
-<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs","scripts/detect-ci-scope.mjs"]} -->
+<!-- nimi-docs: {"authority":[],"sources":["package.json",".nimi/methodology/authority-authoring.yaml","scripts/check-docs-source.mjs","scripts/lib/docs-source.mjs"]} -->
 
-# Nimi Coding CLI 命令参考
+# Nimi Coding CLI 参考
 
-`nimicoding` CLI 是 Nimi Coding 的标准调用入口。在脚本或自动化流程中调用时，请同时检查命令退出码与返回的 JSON 结构化数据：空结果仅表示在其限定查询边界内未命中任何条目，并不代表对代码正确性、规范合规性或范围外情况的评价。
+下列命令使用仓库本地的 `@nimiplatform/nimi-coding@0.7.1`，在仓库根目录以 `pnpm exec nimicoding` 调用。查陌生术语从 `authority discover` 开始。已知精确 ID 就用 `authority query` 或 `authority context`。修改产品规范后，逐个文件执行 `authority fmt`，再对完整规范目录执行 `authority check`。
 
-在仓库根目录下通过 `pnpm exec nimicoding ...` 调用工作区本地锁定的版本。为简洁起见，下表中省略 `pnpm exec nimicoding` 前缀。
+命令要求的查询上限（`--max-bytes`、`--max-units`、`--max-edges`、`--max-candidates` 或 `--max-files`）必须是正整数。使用结果前同时检查退出码和 JSON 状态。超出上限时缩小查询范围或调整参数。
 
-## 命令速查表
+## 1. 编写与校验规范（3 个命令）
 
-| 功能分类 | 常用命令 |
-| --- | --- |
-| 规范编写与格式化 | `authority fmt`、`authority check`、`authority compile` |
-| 仓库使用与引用分析 | `authority anchors`、`authority consumers`、`authority terms`、`authority closed-sets` |
-| 规范定位与上下文读取 | `authority discover`、`authority query`、`authority context` |
-| 拓扑关系与路径导航 | `authority refs`、`authority path`、`authority subgraph` |
-| 变更差异与影响审查 | `authority diff`、`authority change-candidates`、`authority impact`、`authority audit`、`authority review` |
-| 静态源码上下文分析 (0.6+) | `code context` |
-| 显式代码与规范关联查询 (0.6.1+) | `code authority` |
-| 仓库受管配置维护 | `start`、`sync`、`doctor`、`clear` |
+```bash
+pnpm exec nimicoding authority fmt <file> [--check] [--json]
+pnpm exec nimicoding authority check <path> [--scope-bindings <file>] [--json]
+pnpm exec nimicoding authority compile <path> [--json]
+```
 
-## 关键参数与调用约束
+示例：
 
-- **显式预算限制**：带有范围约束的命令强制要求传入正整数预算参数（如 `--max-units`、`--max-edges`、`--max-bytes`）。当实际匹配结果超出预算时，命令将直接报错拒绝（fail closed），绝不返回具有误导性的截断结果。
-- **候选召回 (`change-candidates`)**：基于调用方指定的检索通道返回确定性的相关候选条目，不进行主观的语义裁决。
-- **静态代码上下文 (`code context`)**：接收指定的 TypeScript 或 TSX 源码文件、顶层符号、`tsconfig` 路径及字节预算，返回该符号向外的直接静态引用，不涵盖运行时动态派发。
-- **规范标记扫描 (`code authority`)**：扫描源码中显式声明的保留物理行标记：
-  - TypeScript、TSX、Go 与 Rust：
-    ```text
-    // @nimi-authority: <exact-authority-id>
-    // @nimi-deprecated: <exact-authority-id>
-    ```
-  - Python：
-    ```text
-    # @nimi-authority: <exact-authority-id>
-    # @nimi-deprecated: <exact-authority-id>
-    ```
-  - 标记扫描采用精确的逐行文本匹配。标记应审慎标注于关键领域归属模块（Domain Owner），避免散落标注在常规辅助函数或测试文件中。
-- **受管工具维护**：`start`、`sync` 与 `doctor` 仅用于维护受管配置与环境健康度，不拦截正常开发流程，亦不会干预 AI 任务状态。
+```bash
+pnpm exec nimicoding authority fmt .nimi/spec/platform/core-protocol.authority.yaml
+pnpm exec nimicoding authority check .nimi/spec --scope-bindings .nimi/config/authority-scope-bindings.yaml --json
+pnpm exec nimicoding authority compile .nimi/spec --json
+```
 
-## 文档消费者复核
+## 2. 语料检视：锚点、消费方、封闭集与术语（4 个命令）
 
-本仓库的 `pnpm check:docs-source` 检查 Source Basis 路径、代码引用以及试点页的精确 authority ID。页面中的 `nimi-docs` JSON 注释只记录引用；格式见 `docs/AGENTS.md`。CI 根据这些引用列出候选页面并触发文档检查，不要求先升级 Nimi Coding。
+```bash
+pnpm exec nimicoding authority anchors <repository-path> --spec <corpus-path> \
+  [--scope-bindings <file>] [--embedded-paths] \
+  --max-units <int> --max-anchors <int> --max-bytes <int> [--json]
 
-需要查看某个提交之后的候选页面时，可向仓库脚本传入 `--changed-from` 和完整的 40 位提交 SHA。脚本会根据 authority 文件和源码路径保守筛出候选页面，但不能证明具体语义已同步。`authority diff`、`impact`、`review` 与读者路径核对各自保留原有职责。
+pnpm exec nimicoding authority consumers <repository-path> --spec <corpus-path> \
+  [--external-root <scheme>=<path>]... \
+  --max-files <int> --max-refs <int> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority closed-sets <repository-path> --spec <corpus-path> \
+  --max-units <int> --max-sets <int> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority terms <repository-path> --spec <corpus-path> \
+  [--term <t>] [--code] \
+  --max-units <int> --max-terms <int> --max-bytes <int> [--json]
+```
+
+示例：
+
+```bash
+pnpm exec nimicoding authority anchors . --spec .nimi/spec \
+  --scope-bindings .nimi/config/authority-scope-bindings.yaml \
+  --max-units 200 --max-anchors 500 --max-bytes 131072 --json
+```
+
+锚点词法规则作用于活跃单元的 `statement`、`condition`、`failure` 和 `meaning` 字段：A 类匹配以 `.mjs|.js|.ts|.tsx|.rs|.go|.yaml|.yml|.md|.json|.proto|.ps1` 结尾的相对文件路径；B 类匹配排除 pnpm 内置子命令后的 `pnpm <script-name>`；C 类（开启 `--embedded-paths`）匹配以 Git 跟踪顶层目录或 `.nimi` 开头的嵌入式路径。
+
+## 3. 检索与上下文读取（3 个命令）
+
+```bash
+pnpm exec nimicoding authority discover <path> <query> \
+  [--kind <definition|rule>] [--owner <exact-owner>] [--scope <exact-scope>] \
+  [--lifecycle <active|removed>] \
+  --max-candidates <int> --max-snippet-terms <int> --max-bytes <int> \
+  [--preview-direction <incoming|outgoing|both> --relations <csv> --max-edges <int>] [--json]
+
+pnpm exec nimicoding authority query <path> <id> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority context <path> <id> --max-units <int> --max-bytes <int> [--json]
+```
+
+示例：
+
+```bash
+pnpm exec nimicoding authority discover .nimi/spec "remote access" \
+  --max-candidates 10 --max-snippet-terms 24 --max-bytes 131072 --json
+
+pnpm exec nimicoding authority context .nimi/spec \
+  rule.nimi.platform.core-protocol.p-arch-001a \
+  --max-units 20 --max-bytes 65536 --json
+```
+
+## 4. 关系与图导航（3 个命令）
+
+```bash
+pnpm exec nimicoding authority refs <path> <id> \
+  --direction <incoming|outgoing|both> --relations <csv> \
+  --max-units <int> --max-edges <int> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority path <path> <from-id> <to-id> \
+  --traversal <directed|incidence> --relations <csv> \
+  --max-hops <int> --max-units <int> --max-edges <int> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority subgraph <path> <id> \
+  --direction <incoming|outgoing|both> --relations <csv> \
+  --depth <int> --max-units <int> --max-edges <int> --max-bytes <int> [--json]
+```
+
+示例：
+
+```bash
+pnpm exec nimicoding authority refs .nimi/spec \
+  definition.nimi.platform.core-protocol.app-operation-contract \
+  --direction incoming --relations applies_to \
+  --max-units 30 --max-edges 60 --max-bytes 65536 --json
+```
+
+## 5. 变更影响、审计与评审（5 个命令）
+
+```bash
+pnpm exec nimicoding authority change-candidates <before-path> <after-path> \
+  --channels <csv> --max-candidates <int> --max-reasons <int> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority diff <before-path> <after-path> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority impact <before-path> <after-path> --max-bytes <int> [--json]
+
+pnpm exec nimicoding authority audit <path> --bindings <file> \
+  --max-units <int> --max-edges <int> --max-bytes <int> [--json|--sarif]
+
+pnpm exec nimicoding authority review <repository-path> --base <git-ref> --bindings <file> \
+  --max-units <int> --max-edges <int> --max-bytes <int> [--json]
+```
+
+示例：
+
+```bash
+pnpm exec nimicoding authority review . --base origin/main \
+  --bindings .nimi/config/authority-scope-bindings.yaml \
+  --max-units 100 --max-edges 200 --max-bytes 131072 --json
+```
+
+## 6. 有界代码导航（2 个命令）
+
+```bash
+pnpm exec nimicoding code context <repo-relative-.ts-or-.tsx-path> \
+  --repo <exact-git-worktree-root> --symbol <top-level-identifier> \
+  --tsconfig <repo-relative-tsconfig> --max-bytes <int>=512
+
+pnpm exec nimicoding code authority --repo <exact-git-worktree-root> \
+  (--authority <exact-id> | --source <tracked-path> | --audit) \
+  --max-files <int> --max-bytes <int>=512
+```
+
+示例：
+
+```bash
+pnpm exec nimicoding code context sdks/typescript/types/errors.ts \
+  --repo . --symbol createNimiError \
+  --tsconfig sdks/typescript/tsconfig.json --max-bytes 32768
+
+pnpm exec nimicoding code authority --repo . \
+  --authority rule.nimi.platform.app-ecosystem.p-appacc-002 \
+  --max-files 20 --max-bytes 32768
+```
+
+`code authority` 扫描 Git 跟踪的 `.ts`、`.tsx`、`.go`、`.rs` 和 `.py` 文件中的独立物理注释行（`// @nimi-authority: <exact-id>` / `// @nimi-deprecated: <exact-id>`，Python 使用 `#` 前缀）。
+
+## 7. 宿主托管面生命周期（4 个命令）
+
+```bash
+pnpm exec nimicoding start [--yes]
+pnpm exec nimicoding sync [--apply|--check|--dry-run] [--json]
+pnpm exec nimicoding clear [--yes]
+pnpm exec nimicoding doctor [--verbose|--json]
+```
+
+- `start`：在仓库中初始化 Nimi Coding 托管文件。
+- `sync`：检查（`--check`）、预览（`--dry-run`）或恢复（`--apply`）`AGENTS.md` 托管区块与 `.nimi/methodology/authority-authoring.yaml` 等托管文件。
+- `doctor`：检查项目锁定 CLI 版本与当前仓库布局的兼容性。
+- `clear`：移除仓库中的 Nimi Coding 托管文件。
+
+## 仓库文档源检查（Monorepo 贡献者）
+
+在本仓库修改文档后，可运行 `pnpm check:docs-source`（或附带 `-- --changed-from <40位SHA>`）校验中英文页面的 `## Source Basis` 仓库路径、`<<<` 代码片段引用以及 `<!-- nimi-docs: ... -->` 绑定一致性。
 
 ## Source Basis
 
-- [`nimi-coding/README.zh-CN.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.zh-CN.md)
+- [`nimi-coding/README.md`](https://github.com/nimiplatform/nimi-coding/blob/main/README.md)
 - [`package.json`](https://github.com/nimiplatform/nimi/blob/main/package.json)
+- [`.nimi/methodology/authority-authoring.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/methodology/authority-authoring.yaml)
+- [`scripts/check-docs-source.mjs`](https://github.com/nimiplatform/nimi/blob/main/scripts/check-docs-source.mjs)

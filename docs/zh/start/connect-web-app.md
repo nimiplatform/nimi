@@ -1,110 +1,139 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-scaffold.mjs","sdks/typescript/package.json","kit/package.json","packages/app-shell/src/core/web.ts","sdks/typescript/runtime/remote.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.app-ecosystem.scaffold-web-carrier","rule.nimi.platform.app-ecosystem.hosted-web-publication","rule.nimi.platform.remote-clients.web-registration","rule.nimi.sdks.client-core.remote-runtime-carrier","rule.nimi.runtime.remote-access.source-admission","rule.nimi.runtime.remote-access.direct-transport"],"sources":["app-tools/package.json","app-tools/bin/nimi-app.mjs","app-tools/lib/vite-plugin.mjs","app-tools/lib/web-development.mjs","app-tools/lib/web-local-dev.mjs","packages/app-shell/src/core/web.ts","sdks/typescript/runtime/remote.ts","examples/apps/pc-app-tunnel/nimi.app.yaml","examples/remote-runtime-web/README.md"]} -->
 
-# 让 Web App 连接 PC Runtime
+# 在浏览器里使用主电脑的 AI
 
-通过 Web App，你可以在本机或其他设备的浏览器里直接使用绑定的主 PC Runtime。
+网页负责呈现界面，用户的主电脑负责处理 Nimi 请求。两端通过 WebRTC 直连。若用户选择云端模型，主电脑仍会把请求所需内容发给相应的服务商。
 
-Web 项目的脚手架和工具链已发布在 npm 的 `pre` 通道——App Tools `0.16.0-rc.10`、SDK `0.24.0-rc.10` 和 Kit `0.24.0-rc.16`（与 `latest` 区分），具体版本搭配与主机要求见[安装指南](/zh/start/install)。这些 `pre` 包可供本地建项与联调，但包已发布并不等同于端到端产品路径自动通过验证。
+先[在同一台电脑上试用](#local)。要在另一台设备上验证登录与连接，请走 [HTTPS 联调](#https)。已有网站账号和后端时，先看[部署选择](#hosting)。
 
-## 1. 准备 PC Runtime 与网站来源
+## 1. 给项目添加浏览器入口
 
-普通开发机直接使用已安装且兼容的 Nimi Home 和主 PC Runtime 连接官方 Realm 即可，无需自建或运行本地 Realm。
+[入门模板](/zh/start/create-an-app)已经包含 `web`。刚运行过这个模板，可以直接进入[第 2 步](#local)。
 
-先确认主机侧准备就绪：
-
-- 保持主 PC Runtime 运行，登录 Home，并通过官方账号流程将其绑定为主 Runtime。
-- 开启远程接入，准备好业务需要的 Local Loadout 或 Cloud Connector。
-
-网站侧需要在 Registry 中完成来源准入，登记精确的 canonical App ID、client ID、HTTPS origin 和同源回调。在本地新建工程不会自动获得准入，必须由维护者审核真实来源。用户首次使用时会在 PC Home 确认该来源；之后正常重连或换浏览器无需重复审批，但来源发生实质变更时需要重新确认。
-
-另外，浏览器必须信任网站证书（开发时也不要关闭 TLS 校验），客户端与 PC 之间需具备直连条件——当前没有 TURN/Relay 中继兜底。
-
-## 2. 新建 Web App，或接入已有网站
-
-### 从零新建
-
-使用 `pre` 通道的 App Tools 创建独立 Web 工程：
+::: details 从空目录创建同时支持桌面和网页的项目
+先[准备开发环境](/zh/start/install)。创建时核对预览并输入 `y`。
 
 ```bash
-pnpm dlx --package=@nimiplatform/app-tools@0.16.0-rc.10 nimi-app create \
-  --dir my-web-app --profile standalone --platform web \
-  --features studio-create --app-id com.example.studio --title "My Web App"
+pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create \
+  --dir my-web-app \
+  --carrier managed-web,web \
+  --app-id com.example.studio \
+  --version 0.1.0 \
+  --title "My Web App" \
+  --package-name my-web-app \
+  --author "Your Team"
 ```
 
-目前 Web 端的 `--features all` 对应已接纳的 `studio-create` 能力切片：文本生成、流式聊天和向量计算。
-
-进入 `my-web-app`，运行 `pnpm install` 安装脚手架声明的依赖。填好 Web 配置后再运行 `init`、`check` 和 `dev`：
-
-1. 在 `nimi.app.yaml` 的 `local_development.web` 下填入已准入的 `origin`、`redirect_uri`、`client_id`、`realm_environment_id`、`realm_url`、`official_web_url` 以及真实的 App 启动命令 `command`，确保与 PC 所连的 Realm 环境一致。
-2. 在 `.env.local` 中将 `NIMI_WEB_TLS_KEY` 指向 HTTPS 私钥文件，将 `NIMI_WEB_TLS_CERT` 指向配套证书文件。浏览器需要信任这张证书。
-3. 执行 `pnpm run init`。
-
-### 接入已有网站
-
-先在网站工程安装所选版本的 `@nimiplatform/app-tools` 为开发依赖，再从工程根目录运行下列命令。
-
-先准备好真实的 `nimi.app.yaml`（设置 `platform: web`，并填好已准入的 `local_development.web` 配置）和 `.nimi/config/build-profile.yaml`（使用 `web-pnpm` 并声明真实的测试与构建命令）。如果其中任一文件还不存在，可按[已有 App 接入指南](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/adapt.md)准备只包含缺失的 `manifest` 和/或 `build_profile` 对象的 `nimi-adoption.json`；两个文件都齐全时可省略 `--input`。
-
-先预览受管变更，确认后再正式写入：
-
 ```bash
-pnpm exec nimi-app init --adopt --input ./nimi-adoption.json --dry-run --json
-pnpm exec nimi-app init --adopt --input ./nimi-adoption.json
-```
-
-接入过程请保留网站原有的产品入口、测试与构建命令及账号体系；`web-pnpm` 的构建归属详见 [App Tools](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)。原生工程也可以额外声明 App 自有的 Web 开发入口，不会改动原有的原生构建配置。
-
-### 已有桌面 App 增加网页入口
-
-沿用桌面工程的 `app_id`、Electron 入口和原生构建配置。先按[安装指南](/zh/start/install)选好支持 Web 的 App Tools、SDK 和 Kit 组合。在 `local_development` 里为 `electron` 并列增加 `web`，让 `web.command` 指向网页开发脚本。浏览器入口使用 App Shell；为它单独配置 Vite，并提供 `build:web:release` 脚本，以 `web-release` 模式构建。在 Vite 配置中调用 `@nimiplatform/app-tools/vite` 的 `nimiAppVitePlugin()`。两端可以共用业务逻辑。缺少模型配置时，用户应能在网页内找到设置并继续原来的任务。
-
-先执行 `pnpm exec nimi-app sync --dry-run --json` 核对变更，再运行 `pnpm exec nimi-app sync`、`pnpm exec nimi-app check`。使用 `pnpm exec nimi-app dev --platform web` 启动网页端。共用逻辑发生变化时，在两个入口各走一次受影响的任务。后续更换平台包，按[已有项目升级指南](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md)更新并锁定依赖。
-
-## 3. 本地运行并完成首次真实调用
-
-配置就绪且 `init` 完成后，依次检查、构建并启动开发服务：
-
-```bash
+cd my-web-app
+pnpm install
+pnpm run init
+pnpm run sync
 pnpm run check
-pnpm run test
-pnpm run app:build
-pnpm dev
+```
+:::
+
+已有项目可按[接入指南](/zh/build/#adopt)保留自己的构建与测试命令。在 `nimi.app.yaml` 的 `carriers` 中加入 `web`，为 `local_development.web.command` 指定真实的前端脚本，例如 `pnpm run dev:web-renderer`。同时支持桌面端时，保留原来的 `local_development.electron`。对照[完整清单](https://github.com/nimiplatform/nimi/blob/main/examples/apps/hello-nimi-app/nimi.app.yaml)核对配置。
+
+在 `index.html` 中挂载一次 `<nimi-shell>`，在 `vite.config.ts` 中注册 `nimiAppVitePlugin()`。开发时由插件注入运行脚本，正式托管时由 Hosted Web 注入，无需自行导入 `@nimiplatform/app-shell/runtime`。
+
+## 2. 在本机调试网页 {#local}
+
+打开 Home，登录并开启**开发者模式**。在项目目录运行下面的命令。本机调试不需要 TLS 证书、公开域名或 Registry 准入。
+
+```bash
+pnpm exec nimi-app dev --platform web
 ```
 
-在浏览器打开终端输出的 HTTPS 地址：
+在 Home 确认开发项目，打开终端打印的本机地址，按网页提示授权。为 `main` 选择可用模型并发送一个问题，确认浏览器中能收到完整回复。网页通过 HTTP 加载，AI 调用通过 WebRTC 直连。未匹配的 `/api/*` 请求返回 `404`。
 
-1. 点击 Nimi 登录入口，走完官方浏览器授权流程。
-2. 如有提示，在 PC Home 确认来源后连接主 Runtime。注意登录成功与 PC 可连接是两个独立状态，界面应分开呈现。
-3. 在 AI Studio 中选择并保存 App 的 `AIConfig`，提交一条文本请求，验证真实返回的文本、流式输出或 owner 错误。App 配置只表达使用意图，模型准备仍在 PC 主机侧完成；类型化接口见 [Runtime 客户端](/zh/sdk/runtime-client)。
+若使用 Express 或 Next.js 自定义开发服务器，把 `@nimiplatform/app-tools/web/server` 的 `createNimiLocalWebDevServer({ root })` 挂载到业务路由之前。
 
-## 4. 处理鉴权、作用域与断线
+### 在其他设备验证 HTTPS 登录 {#https}
 
-使用 App Shell 源码包组合时，App Tools 通过 `nimiAppVitePlugin()` 注入会话界面。用 `@nimiplatform/app-shell` 的 `waitForNimiShell()` 读取当前 scope。
+如需基于已准入的 Registry 来源测试完整的 Realm OAuth 登录与跨设备 HTTPS 访问：
 
-- 每次发起业务调用时，捕获当前连接 scope 的 `client` 和 `signal`。当 scope 失效时及时卸载旧视图，防止迟到的结果回写界面。
-- 如果网站启用了可选的本地账号关联，必须严格绑定到网站已验证的当前用户；只用 Nimi 登录时无需另建账号系统。
-- 关闭标签页或断开连接只会结束浏览器侧的实时调用，不会停止 PC Runtime。中断的流不会自动续接，状态不确定的 `Submit` 也不会自动重放。请保存持久的 Job 或提交标识以查询真实状态，工作流支持时可使用 `lookupSubmission` 检索。
+1. 在 `nimi.app.yaml` 的 `local_development.web` 中填写已准入的 `origin`、`redirect_uri`、`client_id`、`realm_environment_id`、`realm_url` 与 `official_web_url`。
+2. 把浏览器信任的证书和私钥路径传给 Vite 插件。插件读取 `process.env` 或显式传入的 `options.env`。如果只写在 `.env.local`，插件可能收不到路径，Vite 仍会用 HTTP 启动。任选下面一种方式。
 
-## 5. 发布你的 Web App
+- **方式一：直接将两个环境变量传给 `nimi-app dev` 启动进程**
 
-调用 Runtime 时，网站服务端负责协调登录和连接。AI 内容、文件和结果直接在浏览器与 PC 之间传输。
+```bash
+NIMI_WEB_TLS_KEY=./certs/dev-key.pem \
+NIMI_WEB_TLS_CERT=./certs/dev-cert.pem \
+pnpm exec nimi-app dev --platform web --realm official
+```
 
-浏览器构建产物是静态资源。执行构建不会自动发布或上线，Web 形态也不使用桌面端的 `pack` 或原生包安装。
+- **方式二：在 `vite.config.ts` 中用 Vite 的 `loadEnv` 读取 `.env.local` 并通过 `{ env }` 传给 `nimiAppVitePlugin({ env })`**
 
-正式发行有两条路径可选：
+```ts
+import { defineConfig, loadEnv } from 'vite';
+import { nimiAppVitePlugin } from '@nimiplatform/app-tools/vite';
 
-- **独立域名部署**：自行托管在已准入的域名上，配置可信 HTTPS 与受限的协调路由。
-- **平台托管候选**：声明 `public_slug` 生成不可变托管候选，走受保护的 `web-v*` 发布流程并提交 Registry 审核。平台核实获准来源和构建产物后，候选版本才可上线。
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'NIMI_WEB_TLS_');
+  return {
+    base: './',
+    plugins: [nimiAppVitePlugin({ env })],
+    build: { outDir: 'dist/renderer', emptyOutDir: true },
+  };
+});
+```
 
-### 发布到 nimi.xyz
+随后运行 `pnpm exec nimi-app dev --platform web --realm official`（联调本地非生产 Realm 时使用 `--realm local`）。
 
-1. 为产品选定长期使用的公开短名，在 `nimi.app.yaml` 填写 `public_slug`。使用 App Tools `0.16.0-rc.10` 新建项目时，首次 `init` 会生成 `.github/workflows/nimi-web-release.yml`。已初始化的项目运行 `pnpm exec nimi-app sync`，核对并提交更新后的工作流。
-2. 设置 `NIMI_WEB_VERSION=X.Y.Z` 和 `NIMI_WEB_ARCHIVE=nimi-web-X.Y.Z.zip`，其中版本替换为本次实际版本。网页工程运行 `pnpm run build:release`，双端工程运行 `pnpm run build:web:release`。打开 ZIP，核对根目录的 `index.html`、`nimi-web-bundle.json` 中的来源和版本，以及 `/_releases/X.Y.Z/` 下的资源。
-3. 在 App 自己的 GitHub 仓库启用不可变 Release，为 `web-v*` 配置禁止更新和删除的标签保护。从已测试的提交发布 `web-vX.Y.Z`，按 [Registry 说明](https://github.com/nimiplatform/nimi-app-registry#remote-application-sources)在同一 PR 提交托管来源和确切版本。此次审核一并完成正式网页来源登记。使用其他 HTTPS 地址联调真实 Runtime 时，该开发来源须单独准入。
-4. 合并后，平台核实版本、上传资源并切换线上指针。从 `https://nimi.ai/apps/<slug>` 点击网页入口，确认打开 `https://<slug>.nimi.xyz`。开发者无需 Cloudflare 账号，也无需逐个申请 DNS 记录。
-5. 网页登录后连接主 PC，在 Home 的 **Settings → Account Security → Remote access** 核对应用和来源，点击允许。等待超时可在网页重新连接。对会保存数据的 App，完成一次真实任务，退出后用同一账号连回同一主 PC，检查刚保存的结果。普通内容更新沿用原授权，来源或权限声明有实质变化时需要重新确认。
+3. 启动后请核对 Vite 实际打印的 `https://...` 监听地址（协议、主机名与端口），确认与 `nimi.app.yaml` 中已登记的 `origin` 和 `redirect_uri` 完全一致，并确保测试证书已加入浏览器信任后再验证 Realm 登录。
 
-桌面端和网页端可分别发版。平台托管网页的服务交付与公开目录可用性遵循已应用到 Cloudflare 的显式 Registry 发布与暂停状态：已发布的生效版本会持续提供服务，直到有显式更新、回滚或暂停（不会因为超过 24 小时未重新同步或同步任务失败而自动停服；同步失败由运维排查修复后手动重跑工作流）。一旦显式的产品暂停或网页来源停用在发布状态中生效，边缘 Worker 会在读取缓存之前直接拦截新的页面与脚本请求，仅保留既有协调上下文所需的清理路径；将产品从公开目录隐藏与暂停服务相互独立。回滚网页时，由维护者选回与当前策略兼容的已审核版本。涉及存档格式变化，应先验证旧版能够读取新版已写入的数据。
+## 3. 远程审批与断线处理
+
+远程网页通过 Realm 登录后，经 WebRTC（`nimi-runtime-v1`，纯 STUN 直连，详见[账号与会话认证](/zh/runtime/account-and-session)）连接主电脑。
+
+- **基础访问（Tier 1）**覆盖仅声明 `{runtime.consume, realm.data, app.activity}` 的普通 App，登录同意后自动放行；**高权限访问（Tier 2）**（`remote.tunnel`、更广 Agent/集成域或 `official_manager`）会停留在 SDK/App Shell 阶段 `'awaiting-pc-approval'`，需用户在主电脑的 **Nimi Home → 连接与接入** 中确认一次——完整分层规则见[App 访问权限](/zh/reference/app-access)。
+
+### 断线恢复
+
+短暂断线时保留用户草稿（15 秒宽限期见[账号与会话认证](/zh/runtime/account-and-session)），不要自动重放中断的流或任务；提交持久化任务前先保存 `clientSubmissionId`，重连后通过 `lookupSubmission` 核对状态（详见[流式与异步任务](/zh/runtime/streaming)）。
+
+## 4. 通过 `pc-app-tunnel`（WebRTC DC2）访问本机 API
+
+如果你的应用在用户 PC 上带有本地 HTTP 或 WebSocket 后端（例如本地工作区服务或文档索引器），可以通过第二条 WebRTC DataChannel（`nimi-app-tunnel-v1` / DC2）把**显式白名单内的 `/api/*` 路由**安全暴露给远程 Web 会话，无需在路由器上做端口映射或将本机暴露到公网。
+
+[`examples/apps/pc-app-tunnel/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/pc-app-tunnel) 演示了 `nimi.app.yaml` v2 的 `remote_access` 声明、前端相对路径 `fetch('/api/notes')` 调用，以及本地 Node HTTP 服务配合 Vite 代理的本机联调（复制该目录后按已有项目执行 `pnpm install && pnpm exec nimi-app init --adopt && pnpm install && pnpm run sync && pnpm run check && pnpm run build`）：
+
+1. 在 `nimi.app.yaml` 中声明 `remote.tunnel` 权限，并逐条列出允许穿透的路由与方法：
+
+```yaml
+app_access:
+  - remote.tunnel
+remote_access:
+  mode: pc-app-tunnel
+  routes:
+    - path: /api/notes
+      methods: [GET, POST]
+      kind: http
+    - path: /api/notes/:id
+      methods: [GET, DELETE]
+      kind: http
+```
+
+`/api/*` 通配符以及 `/api/admin`、`/api/system`、`/api/mcp-servers`、`/api/internal`、`/__nimi` 等保留前缀会被 `nimi-app check` 与 Runtime 拒绝。
+
+2. 前端代码直接发起标准相对路径请求（`fetch('/api/notes')`、`EventSource` 或 `WebSocket`），无需拼写 PC IP 或手写隧道封装：
+
+```ts
+const response = await fetch('/api/notes', { method: 'GET' });
+```
+
+调试 `pc-app-tunnel` 时，先单独验证本地后端和 Vite 代理，再在注入了 `shell-preload.js` 的受监督 App 窗口中验证白名单拦截（无可用隧道时会直接返回 HTTP `503` `TUNNEL_UNAVAILABLE`），最后在 **Nimi Home → 连接与接入** 完成 Tier-2 确认后跨设备实测 DC2 转发，并观察 `shell.tunnelStatus`（`ready`、`app-not-running`、`waking`、`wake-failed`、`unavailable`；按安装实例的远程唤醒开关由用户在 Nimi Home 中控制）。
+
+## 5. Hosted Web 与自托管外部站点对比 {#hosting}
+
+根据你的产品形态选择合适的部署模式：
+
+| 模式 | 适用场景 | App Shell 与认证方式 |
+| --- | --- | --- |
+| **Hosted Web（`https://<slug>.nimi.xyz`）** | 无自有账号后端的标准 Nimi App（`managed-web,web` 或 `web` 载体） | 在清单中声明永久 `public_slug`，用 `vite build --mode web-release` 构建并提交 Registry。Cloudflare `HTMLRewriter` 在边缘注入 `#nimi-shell-bootstrap` 与 `/__nimi/shell/<version>/*`，同时保持你的 ZIP32 发布包不可变。详见[发布 Web 与移动端应用](/zh/ship/web-and-mobile)。 |
+| **自托管外部站点** | 已拥有**独立用户账号体系与后端**的现有网站，希望为用户提供浏览器直连 PC 的 AI 能力 | 部署在自有已准入 HTTPS 域名上，站点服务端负责身份关联与信令协调（不代理 AI 请求、不持有 Runtime 凭证），并通过 `accountBinding` 将 Nimi 会话绑定到站点已校验的当前用户。参考 [`examples/remote-runtime-web/`](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-web)。 |
 
 ## Source Basis
 
@@ -112,6 +141,12 @@ pnpm dev
 - [`.nimi/spec/platform/hosted-web.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/hosted-web.authority.yaml)
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/runtime/remote-access.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/remote-access.authority.yaml)
-- [`app-tools/README.md`](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md)
-- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
+- [`app-tools/package.json`](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)
+- [`app-tools/bin/nimi-app.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/bin/nimi-app.mjs)
+- [`app-tools/lib/vite-plugin.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/vite-plugin.mjs)
+- [`app-tools/lib/web-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/web-development.mjs)
+- [`app-tools/lib/web-local-dev.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/web-local-dev.mjs)
+- [`packages/app-shell/src/core/web.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/core/web.ts)
+- [`sdks/typescript/runtime/remote.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/runtime/remote.ts)
+- [`examples/apps/pc-app-tunnel/nimi.app.yaml`](https://github.com/nimiplatform/nimi/blob/main/examples/apps/pc-app-tunnel/nimi.app.yaml)
 - [`examples/remote-runtime-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-web/README.md)

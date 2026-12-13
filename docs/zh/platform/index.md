@@ -1,48 +1,46 @@
-# 平台架构概览
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","definition.nimi.platform.core-protocol.cognition-domain"],"sources":["runtime/README.md","nimi-cognition/README.md","packages/app-shell/README.md"]} -->
 
-Nimi 构建面向移动端、Web、PC、嵌入式与智能家居的用户可控 AI 底座。当前通过可安装的个人 AI 产品和 App 生态交付：PC Runtime 执行本地与云端 AI，Desktop、Web 和 Android 通过各自正式载体消费能力。应用工具、创作、角色陪伴与世界体验都在这一基础上展开。
+# 独立应用怎样一起工作
 
-Nimi Home 是用户的统一交互入口，当前由桌面客户端承载。它负责呈现完整的沉浸式体验，并作为连接底层各系统的产品中枢。系统由以下核心模块协同构成：
+设想一款阅读器把选中的段落交给跟读工具。阅读器知道你读到哪里，跟读工具知道怎样出练习。你可以允许阅读器调用这项操作，同时保留书库里其他内容的隐私。
 
-- **Realm**：维护整个生态的持久化身份网络，包括角色资产、好友社交关系、数字世界设定以及世界内的权威状态数据。
-- **Runtime**：本地与跨端 AI 执行引擎。它将 Realm 中的角色定义在本地设备上实例化为 LocalAgent，并统一调度本地模型（如 Ollama、llama.cpp）与各云端模型服务。
-- **SDK**：为上层应用（Apps）调用 Runtime 与 Realm 核心能力提供统一、类型安全且带受控权限的客户端接口。
-- **Avatar**：负责角色在屏幕上的形体具身呈现（包括 Live2D 与 3D VRM 形象、视线追踪与情绪动作），专注于视觉交互表现，不越界管理底层 AI 决策。
-- **Kit**：提供跨端共享的高保真 UI 组件库，在应用界面需要保持设计一致性时引入。
+Nimi 是以个人电脑为起点、开源且本地优先的个人 AI 系统。设计应用时，先看这次合作需要共享什么。
 
-这些模块在架构设计上被严格解耦：负责角色持久身份认同的系统，无需绑定具体的 AI 运行环境或图形渲染管线。正因如此，同一个角色可以在不同的客户端界面与数字世界中始终保持身份的一致性与连贯性。
+## 按任务选择接入方式
 
-## Character（角色）与 LocalAgent（运行态智能体）
+| 你的目标 | 该用什么 | 哪些事情仍然分开 |
+| --- | --- | --- |
+| 用上用户配好的模型 | 在 [AI 槽位](/zh/sdk/ai-config-surface)声明 `text.generate` 等能力 | 各应用保留独立设置。Runtime 保管凭据并落实 `local_only` 等路由限制。 |
+| 调用外部服务，或向其他应用提供操作 | [集成接口](/zh/runtime/integrations)描述操作的输入、输出和影响，由用户针对指定目标授权 | 提供方负责自己的业务对象，实际调用需要它在线。任务是否完成由业务结果决定。 |
+| 请熟悉的伙伴参与一项工作 | 通过 [Agent Work](/zh/platform/agents) 向选定的伙伴提供指令、材料和工具 | 应用仍然负责工作流程。参与工作这一权限本身不允许读取私聊记录。 |
+| 回到另一款应用查看原件 | 发布带有对象引用的[应用活动](/zh/runtime/integrations)，由来源应用确认能否打开 | 收到通知不会获得来源应用的私有存储权限，打开对象也不会自动重启任务。 |
 
-用户在 Realm 中创建或选择一个角色实体（Character）。Realm 负责签发一份结构化的角色源描述（Character Source）；Runtime 则根据这份定义，在用户本地设备上将其初始化并运行为专属于当前用户的本地智能体（LocalAgent）。LocalAgent 在交互过程中可以读取 Realm 共享的世界上下文，但绝不会反向篡改或接管角色的核心身份定义与世界的客观状态——这些事实始终受 Realm 权威保护。
+以 [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness) 为例。它在处理项目时可以查找已授权的工具，也可以向其他客户端提供提交任务、查看进度和取回结果的操作。两个方向分别授权。
 
-App 通过 SDK，经已验证的本机 Host 会话或已准入的远程连接访问能力，每次调用仍由 Runtime 核对当前身份与操作权限。远程来源首次使用还需用户在 Home 确认；这不授予通用账号凭据、模型服务密钥或对其他 App 私有数据的访问权，应用也不能越权遍历账号下的智能体清单。
+## 一次请求经过哪些地方
 
-详见 [Character 与 LocalAgent](/zh/platform/agents/) 以及 [Realm 与 Runtime 同侪架构](/zh/platform/architecture/realm-runtime-siblings)。
+1. **应用**决定界面、业务账号、工具、流程和交付结果。作者通过[清单](/zh/reference/manifest)声明权限和运行方式，可以保留已有项目，从自己的仓库发布。
+2. **App Shell 和 SDK** 连接当前会话。App Shell 提供 Nimi Center，TypeScript SDK 负责传递请求和结果。Kit 提供可选的 React 界面组件，以及自带 Electron 主进程时需要的宿主工具。
+3. **Runtime** 在主电脑上核对会话和权限。AI 请求可以交给准备好的本地模型、云端连接器，或兼容的 Ollama、ComfyUI 等外部执行器。Runtime 还负责运行伙伴、管理对话及提供应用私有存储。
+4. **Cognition** 随 Runtime 在同一进程内运行，按伙伴分别保存长期记忆和有类型约束的 Agent 来源材料。应用通过 Runtime 使用已授权的记忆操作。
+5. **Realm** 是外部私有服务，负责账号、社交关系、角色、世界、主电脑绑定和连接信令。应用通过 SDK 访问已授权的 Realm 数据。本地推理无需把提示词交给 Realm。
 
-## 六大核心协议原语
+架构资料中的**大脑（Brain）**指 Runtime 中负责决策的 LocalAgent。**神经（Nerves）**指公共客户端与经过验证的连接。**可替换义体（Replaceable Cyberware）**描述应用可以承担的角色，例如呈现伙伴形象、执行电脑任务。改选接收应用会影响今后的任务，已交接的任务仍交给当时确认的接收者。
 
-平台定义了六大核心协议原语（Protocol Primitives），用于规范跨系统、跨世界之间传递的操作语义，确保任何一方都不会越权篡改另一方的权威数据：
+## 应用在哪里运行
 
-- **Timeflow（时序流转）**：跨世界的进程推进与时间节奏定义。
-- **Social（社交网络）**：跨场景的社交关系与交互语义。
-- **Economy（价值经济）**：道具价值、凭证交换与经济状态。
-- **Transit（状态迁移）**：角色与玩家跨世界或跨上下文的穿梭迁移。
-- **Context（情境共享）**：交互环境与场域上下文定义。
-- **Presence（在场状态）**：主体在特定场景中的在场判定与交互准入。
+[Nimi Home](/zh/desktop/) 提供管理界面。桌面端在主电脑运行，登录后的网页版可管理账号和支持的远程操作。开发者可以另外发布自己的 [Hosted Web 应用](/zh/ship/web-and-mobile)。
 
-详见 [平台协议](/zh/platform/protocol) 与 [受控操作执行机制](/zh/platform/execution-protocol)。
+桌面应用可以选择 Nimi 提供的沙箱宿主（`managed-web`，支持 Windows x64 和 Apple Silicon Mac），也可以自带 Electron 宿主（`native`）。两者都使用本机受保护会话。已授权的网页端（`web`）和 Android 客户端（`mobile`）直连账号绑定的主电脑，不经过中继，也不用再运行一套 Runtime。[比较运行方式](/zh/start/)或[追踪一次连接](/zh/platform/protocol)。
 
-## 当前产品与开发边界
-
-当前 Nimi 的核心产品闭环涵盖 Realm、Runtime、SDK、Nimi Home 以及各独立 App。通用的复杂工作流编排（Workflow）、外部协议扩展（MCP）、自主世界演化（World Evolution）、公共应用市场（Marketplace）与商业结算等扩展能力，均不是运行当前核心闭环的前置依赖。未来生态扩展将在保持现有架构边界安全的前提下按需引入。
-
-应用开发与验收使用 Desktop 监管的 Electron 宿主，具体步骤见 [创建 Nimi App](/zh/start/create-an-app)。
+如果应用涉及好友、角色或共同世界，请继续阅读 [Realm 与世界](/zh/platform/worlds-and-realm)。
 
 ## Source Basis
 
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)
-- [`.nimi/spec/runtime/agent-service.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-service.authority.yaml)
-- [`.nimi/spec/runtime/app-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/app-surface.authority.yaml)
+- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
+- [`.nimi/spec/cognition/memory.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/cognition/memory.authority.yaml)
+- [`runtime/README.md`](https://github.com/nimiplatform/nimi/blob/main/runtime/README.md)
+- [`nimi-cognition/README.md`](https://github.com/nimiplatform/nimi/blob/main/nimi-cognition/README.md)
+- [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)

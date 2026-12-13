@@ -74,3 +74,133 @@ test('the CI detector selects docs for a source-only commit using page bindings'
   assert.equal(result.docs_changed, true);
   assert.deepEqual(result.docs_review_targets, ['docs/start/web.md', 'docs/zh/start/web.md']);
 });
+
+test('layout: home pages are exempt from mandatory Source Basis while still checking includes and metadata', t => {
+  const f = fixture(t);
+  f.write('examples/sample.ts', '// #region hello\nexport const ok = true;\n// #endregion hello\n');
+  f.write('docs/index.md', '---\nlayout: home\nhero:\n  name: Nimi\n---\n\n<<< ../examples/sample.ts#hello\n');
+  f.write('docs/zh/index.md', '---\nlayout: "home"\nhero:\n  name: Nimi\n---\n\nWelcome.\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, []);
+
+  // Still checks nimi-docs sources and <<< includes on a layout: home page.
+  f.write('docs/index.md', '---\nlayout: home\n---\n\n<!-- nimi-docs: {"authority":["rule.example.active"],"sources":["missing/file.ts"]} -->\n<<< ../examples/missing.ts\n');
+  f.write('docs/zh/index.md', '---\nlayout: home\n---\n\n<!-- nimi-docs: {"authority":["rule.example.active"],"sources":["missing/file.ts"]} -->\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, [
+    'docs/index.md:1: missing source missing/file.ts',
+    'docs/index.md:6: missing source examples/missing.ts',
+    'docs/zh/index.md:1: missing source missing/file.ts',
+  ]);
+});
+
+test('non-home pages missing Source Basis fail even if layout: home appears in body prose', t => {
+  const f = fixture(t);
+  f.write('docs/guide.md', '# Guide\n\nlayout: home\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, ['docs/guide.md: missing Source Basis']);
+});
+
+test('VitePress snippet #region includes verify matching start and end region markers', t => {
+  const f = fixture(t);
+  f.write('examples/sdk/demo.ts', [
+    '// #region control',
+    'export const control = 1;',
+    '// #endregion control',
+    '// #region unclosed',
+    'export const unclosed = 2;',
+  ].join('\n') + '\n');
+  f.write('examples/sdk/demo.py', '# region py-demo\nVALUE = 1\n# endregion py-demo\n');
+  f.write('docs/ok.md', [
+    '# OK',
+    '',
+    '<<< ../examples/sdk/demo.ts#control{1} [Control]',
+    '<<< ../examples/sdk/demo.py#py-demo',
+    '',
+    '## Source Basis',
+    '',
+    '- [Demo](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/demo.ts)',
+  ].join('\n') + '\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, []);
+
+  f.write('docs/bad.md', [
+    '# Bad',
+    '',
+    '<<< ../examples/sdk/demo.ts#nonexistent',
+    '<<< ../examples/sdk/demo.ts#unclosed',
+    '<<< ../examples/sdk/missing.ts#control',
+    '',
+    '## Source Basis',
+    '',
+    '- [Demo](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/demo.ts)',
+  ].join('\n') + '\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, [
+    'docs/bad.md:3: missing snippet region #nonexistent in examples/sdk/demo.ts',
+    'docs/bad.md:4: missing snippet region #unclosed in examples/sdk/demo.ts',
+    'docs/bad.md:5: missing source examples/sdk/missing.ts',
+  ]);
+});
+
+test('snippet checks follow rendered includes, ignoring fenced examples and rejecting directories', t => {
+  const f = fixture(t);
+  f.write('docs/demo.ts', '// #region ok\nconst demo = 1;\n// #endregion ok\n');
+  f.write('docs/guide.md', [
+    '# Snippets',
+    '```md',
+    '<<< ./not-included.ts#demo',
+    '```',
+    '<<< @/demo.ts#ok',
+    '  <<< ./demo.ts#missing',
+    '<<< ../sdks',
+    '## Source Basis',
+    '',
+    '- [SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/package.json)',
+  ].join('\n'));
+  assert.deepEqual(checkDocsSources(f.root).errors, [
+    'docs/guide.md:6: missing snippet region #missing in docs/demo.ts',
+    'docs/guide.md:7: snippet source is not a file sdks',
+  ]);
+});
+
+test('unrendered LaTeX math in prose fails while currency, shell variables and code blocks pass', t => {
+  const f = fixture(t);
+  f.write('docs/allowed.md', [
+    '# Pricing and Shell',
+    '',
+    'Plans start at $100 or range from $10 to $20 ($10/$20, $10-$20).',
+    'Config lives under $HOME, $HOME/$USER, and ${HOME}/${USER}.',
+    'Inline code allows `$N \\times N$` and ``$$E = mc^2$$``.',
+    'Escaped dollars \\$N \\times N\\$ are literal prose.',
+    '',
+    '```tex',
+    '$N \\times N$',
+    '$$',
+    'E = mc^2',
+    '$$',
+    '```',
+    '',
+    '## Source Basis',
+    '',
+    '- [SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/package.json)',
+  ].join('\n') + '\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, []);
+
+  f.write('docs/math.md', [
+    '# Matrix',
+    '',
+    'Avoid an $N \\times N$ integration matrix in prose.',
+    'Also avoid display blocks:',
+    '',
+    '$$',
+    'E = mc^2',
+    '$$',
+    '',
+    'Costs $10 for $O(N^2)$ work.',
+    '',
+    '## Source Basis',
+    '',
+    '- [SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/package.json)',
+  ].join('\n') + '\n');
+  assert.deepEqual(checkDocsSources(f.root).errors, [
+    'docs/math.md:3: unrendered LaTeX math $N \\times N$',
+    'docs/math.md:6: unrendered LaTeX math $$ E = mc^2 $$',
+    'docs/math.md:10: unrendered LaTeX math $O(N^2)$',
+  ]);
+});

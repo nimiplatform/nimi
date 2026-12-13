@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "pnpm --dir .. --filter @nimiplatform/sdk-adapter-vercel-ai build && tsc -p tsconfig.json --noEmit",
+    "check:types": "tsc -p tsconfig.json --noEmit",
+    "check": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(!fs.existsSync('../sdks/typescript/dist/index.d.ts')||!fs.existsSync('../sdks/typescript/adapters/vercel-ai/dist/index.d.ts')){const r=cp.spawnSync('pnpm',['--dir','..','--filter','@nimiplatform/sdk-adapter-vercel-ai','build'],{stdio:'inherit',shell:process.platform==='win32'});if(r.status!==0)process.exit(r.status??1)}\" && tsc -p tsconfig.json --noEmit",
     "test": "pnpm run check && node --test test/*.test.mjs"
   },
   "dependencies": {

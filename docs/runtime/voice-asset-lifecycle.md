@@ -1,72 +1,91 @@
-# Voice Asset Lifecycle and Speech Synthesis
+# Create a voice and use it for speech
 
-In Nimi's acoustic architecture, voice asset creation (`voice.create`) and speech synthesis (`audio.synthesize`) have distinct responsibilities. Developers can clone voices from reference audio or generate novel timbres from natural language descriptions into managed `VoiceAsset` resources, which can then be referenced across interactive voice workflows.
+To narrate a passage with a built-in voice, use a preset ID in a `speech-synthesize` job (`audio.synthesize`). For a custom narrator, first use `voice.create` with a description or reference recording. Save the resulting `voiceAssetId` and check that the voice is active and compatible with the synthesis model before using it again.
 
-## Two Voice Creation Modes
+## Voice Creation Sources
 
-Applications submit voice creation requests through the SDK:
+On the wire (`proto/runtime/v1/voice.proto`), `VoiceCreationSource` defines two creation modes:
 
-| Source Mode | Required Inputs | Model Capability Prerequisite | Use Case |
+| Wire Enum (`VoiceCreationSource`) | SDK `creationSource` | Required Inputs | Typical Use Case |
 | --- | --- | --- | --- |
-| **Reference Audio** | `referenceAudio` bytes/URI, `referenceAudioMime`, `preferredName`, `languageHints`, `text` (use `""` if no transcript is provided) | Engine supports `input.audio` | Voice cloning, realistic persona reproduction |
-| **Text Description** | `instructionText`, `previewText`, `language`, `preferredName` | Engine supports `input.text` | Crafting novel voices for fictional companions |
+| `VOICE_CREATION_SOURCE_TEXT_DESCRIPTION` | `'text-description'` | `instructionText`, `previewText`, `language`, `preferredName` | Designing a new voice timbre from natural language |
+| `VOICE_CREATION_SOURCE_REFERENCE_AUDIO` | `'reference-audio'` | Uploaded reference audio artifact (`inputs`), `preferredName`, `languageHints`, `text` (`""` when no transcript is supplied) | Cloning a voice from a reference recording |
 
-On the wire, these map to `REFERENCE_AUDIO` and `TEXT_DESCRIPTION` under `VoiceCreationSource`, producing standardized `VoiceAsset` entries managed by Runtime.
+Created `VoiceAsset` records track `persistence` (`PROVIDER_PERSISTENT` or `SESSION_EPHEMERAL`), `status` (`ACTIVE`, `EXPIRED`, `DELETED`, or `FAILED`), and provider/model compatibility (`model_id`, `target_model_id`). Provider-owned raw handles (`provider_voice_ref`) remain Runtime-private—ordinary Apps must pass only `preset` or `voice-asset` references.
 
-## Code Example: Creating a Voice from Text Description
+## Step 1: Submit a `voice-create` Job
+
+Persist a unique `clientSubmissionId` in App storage before submitting so interrupted calls can be recovered with `client.ai.scenarioJobs.lookupSubmission(clientSubmissionId)`.
+
+<<< ../../examples/sdk/07-voice-create.ts#submit
+
+## Step 2: Poll Until Completion & Extract `voiceAssetId`
+
+Once `job.status === 'completed'`, inspect `voiceReference` and `asset` on the Job response:
+
+| Result Field | Shape & Meaning |
+| --- | --- |
+| `asset.voiceAssetId` | Unique Runtime-managed ID for the created voice |
+| `asset.creationSource` | `'text-description'` or `'reference-audio'` |
+| `asset.status` | `'active'`, `'expired'`, `'deleted'`, or `'failed'` |
+| `voiceReference` | Job result descriptor `{ kind: 'voice_asset_id', voiceAssetId }` |
+
+<<< ../../examples/sdk/07-voice-create.ts#poll-result
+
+## Step 3: List & Delete Custom Voice Assets
+
+Use `client.ai.voiceAssets` to inspect or remove custom voices owned by your App, and `client.aiConfig.listOptions({ kind: 'preset-voices' })` to discover built-in preset voices supported by the active `audio.synthesize` target.
+
+<<< ../../examples/sdk/07-voice-create.ts#manage-assets
+
+## Step 4: Bind `voiceRef` in Speech Synthesis
+
+`voiceReference` is the `voice-create` result shape; `speech-synthesize` expects `voiceRef` shaped as `{ type: 'voice-asset', id }` or `{ type: 'preset', id }`. Do not pass `voiceReference` verbatim.
 
 ```ts
-import type { NimiLocalAppClient } from '@nimiplatform/sdk';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-/**
- * Submit a voice creation job from text descriptions.
- * Recommended: save clientSubmissionId in app-local storage to track across network interruptions.
- */
-export async function submitVoiceDescription(
-  client: NimiLocalAppClient,
+export async function synthesizeWithVoiceAsset(
+  client: NimiAppRuntimeClient,
   clientSubmissionId: string,
-  instructionText: string,
-  previewText: string,
+  voiceAssetId: string,
+  text: string,
+  slotId?: string,
 ) {
-  return await client.ai.scenarioJobs.submit({
-    type: 'voice-create',
-    creationSource: 'text-description',
-    instructionText,
-    previewText,
-    language: 'en',
-    preferredName: 'My custom voice',
-  }, { clientSubmissionId });
+  return client.ai.scenarioJobs.submit(
+    {
+      type: 'speech-synthesize',
+      text,
+      language: 'en',
+      audioFormat: 'wav',
+      emotion: '',
+      voiceRef: { type: 'voice-asset', id: voiceAssetId },
+      timingMode: 'word',
+      voiceRenderHints: null,
+    },
+    {
+      clientSubmissionId,
+      ...(slotId ? { selection: { slotId } } : {}),
+    },
+  );
 }
 ```
 
-The method returns a unique `jobId`. The application tracks progress with `client.ai.scenarioJobs.get(jobId)` until it achieves `completed` status.
+Runtime validates that the selected `voiceRef` is compatible with the configured `audio.synthesize` target and returns an audio artifact upon Job completion. `voiceAssetId` selects a voice for synthesis—it is not a generic audio file download handle.
 
-## Asset Results and Voice References
+For `VoiceOutputMode` on streaming speech and LocalAgent voice orchestration, Runtime explicitly distinguishes `NATIVE_STREAM`, `SIMULATED_STREAM`, `BATCH_FINAL_ARTIFACT`, and `TEXT_ONLY` in `proto/runtime/v1/voice.proto` so consumers never guess stream capability from event shape.
 
-Upon successful completion, reading the job returns the managed asset record and a canonical reference handle:
+## Related Documentation
 
-| Result Field | Meaning | Description |
-| --- | --- | --- |
-| `asset.voiceAssetId` | Globally unique ID of the managed voice asset | Passed to synthesis calls to select this voice |
-| `asset.creationSource` | Creation mode (`reference-audio` or `text-description`) | Source lineage auditing |
-| `asset.status` | Operational health (`active`, `expired`, `deleted`) | Confirms availability before initiating synthesis |
-| `voiceReference` | Standardized reference `{ kind: 'voice_asset_id', voiceAssetId }` | Read `voiceAssetId` and build the synthesis input shown below |
-
-`voiceReference` is the job-result shape; synthesis accepts a different input shape named `voiceRef`. Take `voiceReference.voiceAssetId` and build `{ type: 'voice-asset', id: voiceAssetId }` rather than passing the result object unchanged.
-
-## Managing and Synthesizing Voices
-
-| Task | Recommended SDK API |
-| --- | --- |
-| **List Built-in Preset Voices** | `client.aiConfig.listOptions({ kind: 'preset-voices' })` |
-| **List Custom Voices for this App** | `client.ai.voiceAssets.list({ pageSize: 20 })` |
-| **Delete a Custom Voice** | `client.ai.voiceAssets.delete(voiceAssetId)` |
-
-When executing speech synthesis, set `voiceRef` to `{ type: 'voice-asset', id: voiceAssetId }` or `{ type: 'preset', id: presetVoiceId }`, and Runtime validates voice compatibility with the configured `audio.synthesize` route. Read the audio artifact after the Job completes.
+- [Multimodal Capabilities & Media Custody](/runtime/multimodal)
+- [Streaming, Scenario Jobs & Live Sessions](/runtime/streaming)
+- [LocalAgents, Presentation & Cognition Memory](/runtime/agents-and-memory)
 
 ## Source Basis
 
-- [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
+- [`.nimi/spec/runtime/model-catalog.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/model-catalog.authority.yaml)
 - [`.nimi/spec/runtime/service-operations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/service-operations.authority.yaml)
+- [`proto/runtime/v1/voice.proto`](https://github.com/nimiplatform/nimi/blob/main/proto/runtime/v1/voice.proto)
 - [`examples/sdk/07-voice-create.ts`](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/07-voice-create.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-ai.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-ai.ts)

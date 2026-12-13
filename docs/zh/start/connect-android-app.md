@@ -1,78 +1,86 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["kit/package.json","packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
 
-# 接入已有 Android App
+# 从 Android 应用连接用户的电脑
 
-Android 12+ App 通过 App Shell 的 Capacitor 适配器接入主 PC Runtime，底层与 Web 共用同一套远程 Runtime 协议，织羽（`apps/zhiyu`）是参考实现。
+例如，让用户在手机里打开编辑器，把一段文字交给主电脑上的模型总结，再把结果送回原来的编辑框。手机通过 WebRTC 直连主电脑，连接中断时请保留用户输入，让用户决定是否重新发送。
 
-使用这条路径时，请从 npm 的 `pre` 通道安装配套版本——App Tools `0.16.0-rc.10`、SDK `0.24.0-rc.10` 与 Kit `0.24.0-rc.16`（与 `latest` 区分），并搭配兼容版本的主机环境，详见[安装指南](/zh/start/install)。这些 `pre` 包已发布仅代表你可以本地构建与调试，不代表所有 Android 或 App Link 路径都已自动通过端到端验证。
+## 开始前
 
-目前没有 `create --platform mobile` 脚手架，也没有 App Tools APK 或应用商店发布流程。原生工程、签名、设备访问和构建工具仍由 App 自行维护。
+- 使用现有的 Android 12+（`minSdk 31`）Capacitor 8 项目。准备 JDK 21、Android SDK、[配套的 Nimi 依赖](/zh/start/install#packages)和 `@capacitor/core@^8`、`@capacitor/app@^8`、`@capacitor/browser@^8`。
+- 通过 `@nimiplatform/app-shell/mobile` 和原生 `NimiAppAccess` 插件连接。先在主电脑的 Nimi Home 登录并启用远程访问。
+- 应用自行负责 Gradle 配置、签名、设备安装和分发。App Tools 没有 `create --carrier mobile` 模板或 APK 发布流程。iOS 需要独立适配。
 
-## 选择 Realm 与回调载体
+## 1. 在 `nimi.app.yaml` 中声明 `mobile` 载体
 
-普通 Android debug 构建默认连接**官方 Realm**，并使用系统已验证的 **HTTPS App Link**（直接使用实际 debug 包名和 debug 签名证书，无需打 release APK）。只有在显式传入 `--realm local` 指向本地非生产 Realm 时，才会使用登记好的本地开发 Scheme。
+将 `mobile` 加入 `carriers`，并在 `local_development.mobile.command` 中指向实际的 Android 启动脚本：
 
-| 模式 | 回调载体 | 前提条件 |
-| --- | --- | --- |
-| 默认（含普通 Android debug 构建） | `android-app-link` | 已准入的包名与签名证书（debug 或 release 均可）、HTTPS 回调、域名上的 Digital Asset Links，以及系统已验证的 App Link |
-| 显式 `--realm local` | `android-dev-scheme` | Debug 安装包、已登记的包名与签名指纹、精确的私有 Scheme 回调，以及配置了经维护者审核本地 Registry 的非生产本地 Realm |
-
-两点边界需要注意：
-
-- `android-dev-scheme` 不做域名验证。官方生产 Realm 和公共 Registry 会拒绝这种来源，App Shell 使用已配置的载体。
-- 两种载体都走官方系统浏览器登录、PKCE/state 校验和同一套业务权限模型。
-
-## 改造你的 Android 工程
-
-从已有的原生 Android 工程出发，接入 Capacitor 的 `App`、`Browser` 和 `NimiAppAccess` 插件：
-
-1. 从 `@nimiplatform/app-shell/mobile` 引入 `createMobileNimiAppSession`。
-2. 在会话工厂和 `plugins.NimiAppAccess` 中配置完全一致的已准入客户端与 Realm。
-3. 设置 `loggingBehavior: 'none'`，避免原生桥接记录登录载荷。适配器会在运行时核对安装包名、签名和所选回调载体。
-4. 在 `package.json` 添加真实的 `dev:android` 脚本，并在 `nimi.app.yaml` 中声明 `local_development.mobile.command: pnpm run dev:android`。
-
-执行 `nimi-app dev --platform mobile` 时，App Tools 只负责转调这条脚本；Desktop 的 `--resume`、登记 selector 和 CDP 参数在这里都不适用。
-
-## 跑通织羽参考工程
-
-先按[织羽 README](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md#android-普通开发与本地联调)准备好所需的 JDK、Android SDK 和签名配置。
-
-普通开发机直接使用已安装且兼容的 Nimi Home 和主 PC Runtime 即可，无需在本地运行 Realm：确认 PC 已绑定为主 Runtime、开启远程接入，并先在 Registry 登记 Android 来源，首次接入时在 Home 中确认。（只有当你准备使用 `--realm local` 时，才需要启动本地 Realm 与本地登录服务。）
-
-在 `apps/zhiyu` 中运行 `pnpm dev:mobile`。它会构建并同步 Android 工程，然后启动应用。
-
-如果配置的是本地非生产 Realm，请先在已授权的 USB 设备上准备登录和协调端口，再启动本地模式：
-
-```bash
-adb -d reverse tcp:3000 tcp:3000
-adb -d reverse tcp:3002 tcp:3002
-pnpm dev:mobile -- --realm local
+```yaml
+schema_version: 2
+app_id: com.example.companion
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - mobile
+local_development:
+  mobile:
+    command: pnpm run dev:android
 ```
 
-AI 对话和文件传输依然走手机与 PC 之间的直接 peer 通道，所以反向端口通了并不等于业务直连已通。
+执行 `pnpm exec nimi-app dev --platform mobile` 时会直接调用该脚本。桌面端专用参数（`--resume`、注册项选择器、CDP 标志等）不适用于移动端。
 
-在真机上完成系统浏览器登录与回调，连上主 Runtime，打开已有伙伴并发送真实消息。共享 renderer 会展示主机已有的 Conversation 和记忆，不会在 Android 侧创建自有 Agent；原生 Desktop Avatar 启动和原生包投放目前也不可用。
+## 2. 选择登录后返回应用的方式
 
-## 处理生命周期与真机自查
+日常 Android Debug 构建对接**官方 Realm** 时，默认使用经操作系统校验的 **HTTPS App Link**（`android-app-link`），只需注册实际的 debug 包名与 debug 签名指纹，不必为了联调先准备正式发布签名。仅在显式指定 `--realm local` 联调非生产本地 Realm 时，才使用私有 `android-dev-scheme`。
 
-移动端的连接和登录状态遵循明确边界：
+| 模式 | 回调载体 | 前置条件 |
+| --- | --- | --- |
+| 默认（官方 Realm，Debug 或 Release 构建） | `android-app-link` | 已准入的包名与签名证书指纹（Debug 或 Release）、HTTPS 回调 URI、域名下已发布 `/.well-known/assetlinks.json`，且通过系统 App Link 校验 |
+| 显式 `--realm local` | `android-dev-scheme` | Debug 构建、已登记的包名与签名指纹、精确匹配的私有回调 Scheme，以及配套的非生产本地 Realm 与本地 Registry |
 
-- 切到后台会关闭旧连接。
-- 回到前台会先重新核对身份，再重建先前活跃的连接，不会重放消息或续接中断的流。
-- 短期登录事务或内存上下文丢失时，可能需要重新登录。
-- “退出此应用”只结束当前 App 的会话，不会退出 PC Home 账号。
+`@nimiplatform/app-shell/mobile` 与 Realm 强制执行两条安全边界：
 
-上线或交付前，建议在目标真机和对应来源上完整跑一遍：登录与回调、直连建链、真实对话往返、来源暂停或断线恢复，以及前后台切换，并记下测试时的包与源码 revision、签名证书、Android 版本、主机状态和网络环境。
+- `android-dev-scheme` 无法证明域名归属，官方生产 Realm 与公共 Registry 一律拒绝该载体。
+- 两种载体均通过系统浏览器完成官方 OAuth 登录与 PKCE/state 校验，并遵守与 Web 一致的 `app_access` 权限快照约束。
 
-类型检查通过、打出 APK 或在 `android-dev-scheme` 下跑通，都不能代替真实 HTTPS App Link 或公网路径的验证。未实测的 App Link、生产来源和公网场景请继续标记为 `NOT-VERIFIED`。iOS 端需要独立实现对应的适配器。
+## 3. 集成 `@nimiplatform/app-shell/mobile` 与 `NimiAppAccess`
+
+在现有的 Capacitor 8 Android 工程中按四步完成接入：
+
+1. 安装 `@nimiplatform/app-shell`、`@nimiplatform/sdk` 以及 `@capacitor/core`、`@capacitor/app`、`@capacitor/browser`，执行 `npx cap sync android` 注册内置的 `NimiAppAccessPlugin.java`。
+2. 在 `capacitor.config.ts`（`plugins.NimiAppAccess`）与渲染层的 `createMobileNimiAppSession(...)`（来自 `@nimiplatform/app-shell/mobile`）中配置完全一致的已准入客户端与 Realm 参数。
+3. 在 `capacitor.config.ts` 中显式设置 `loggingBehavior: 'none'`，避免登录回调参数泄露到系统日志。运行时 `NimiAppAccess` 会校验实际安装包的包名、签名摘要与回调载体。
+4. 通过 `shell.attachSession(session)` 将会话挂载到 `<nimi-shell>`，随后像桌面端与 Web 一样通过 `shell.scope.client` 调用能力。
+
+如需对照在桌面、Web 与 Android 之间共享同一 React 渲染层的完整 Capacitor 工程，可参考主仓库中的 [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)（`apps/zhiyu/capacitor.config.ts` 与 `apps/zhiyu/src/mobile/main.tsx`）。
+
+## 4. 移动端生命周期与真机测试
+
+移动端会话严格遵循以下生命周期边界：
+
+- **切入后台即断连**：应用进入后台时主动关闭当前 WebRTC Runtime 连接。
+- **回到前台只校验、不重放**：恢复前台后先重新校验身份再重建连接，绝不自动重发消息或续传中断的流式输出。
+- **独立登出**：在 Android 端退出登录只清理当前移动应用的会话，不影响 PC 端 Nimi Home 的登录状态。
+- **真机测试**：在 Android 12+ 真机上完整测试 HTTPS App Link 登录回调、WebRTC 直连建立、一次真实能力往返、前后台切换以及在 Home 中暂停或撤销访问。使用 `adb -d reverse` 联调本地 Realm 时，USB 转发仅覆盖登录与信令，AI 流与文件仍要求手机与 PC 之间具备网络直连可达性。
+
+## 5. 可选的 React Native 传输适配层
+
+如果你的移动应用采用 **React Native** 而非 Capacitor，可参考 [`examples/remote-runtime-mobile/`](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-mobile)。它提供了一个可选的 `react-native-webrtc` 底层字节通道适配器（`createReactNativeRuntimePeer`），可作为 `peerFactory` 传入 `@nimiplatform/sdk/runtime/remote` 的 `connectRemoteRuntime`。
+
+与 `@nimiplatform/app-shell/mobile` 不同，该适配器不包含登录与回调外壳：
+
+- 必须在原生工程中正确链接 `react-native-get-random-values` 与 `react-native-webrtc`（无法在 Expo Go 或浏览器预览中运行）。
+- 应用需自行实现符合已准入 Registry 来源的系统浏览器 OAuth 登录与 `android-app-link` 回调处理。
+
 ## Source Basis
 
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/platform/ui-design-system.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/ui-design-system.authority.yaml)
 - [`.nimi/spec/zhiyu/local-partner-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/zhiyu/local-partner-surface.authority.yaml)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
-- [`apps/zhiyu/package.json`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/package.json)
-- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
+- [`packages/app-shell/android`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/android)
+- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
+- [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx)
+- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)
+- [`examples/remote-runtime-mobile/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-mobile/README.md)

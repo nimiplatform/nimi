@@ -1,39 +1,34 @@
 ---
 layout: home
-
 hero:
   name: Nimi
-  text: 开发者文档
-  tagline: 构建 Nimi App，通过 SDK 与 Runtime 接入本地或云端 AI 能力。
+  text: 接入用户已有的 AI
+  tagline: 保留现有界面和业务流程。用户自己选择本地或云端模型，应用无需保管服务商密钥。
   actions:
     - theme: brand
-      text: 选择 App 接入方式
-      link: /zh/start/
+      text: 收到第一条 AI 回复
+      link: /zh/start/create-an-app
     - theme: alt
-      text: SDK 开发指南
-      link: /zh/sdk/
-
+      text: 接入已有项目
+      link: /zh/build/#adopt
+    - theme: alt
+      text: 下载 Nimi
+      link: https://nimi.ai/download
 features:
-  - title: 快速搭建与运行
-    details: 选择 Desktop、Web 或 Android，准备匹配制品并连接 Runtime。
-    link: /zh/start/
-  - title: 接入 AI 能力
-    details: 使用强类型 SDK 声明能力偏好，调用端侧或云端模型执行推理。
-    link: /zh/sdk/first-ai-call
-  - title: Runtime 内容检查
-    details: 开发预览：在本机 Runtime 中检查 text.generate 的输入、输出和完整工具参数，供多应用共用。
-    link: /zh/runtime/ai-risk-control
-  - title: 常见排错与诊断
-    details: 提供清晰的分步排查指引，覆盖工程搭建、Runtime 接入与 AI 调用异常。
-    link: /zh/start/troubleshooting
+  - title: 跑一个完整示例
+    details: 粘贴一段笔记，看摘要逐字生成。试试中途取消，再保存一份完整结果，重开应用读回来。
+    link: /zh/start/hello-nimi-notes
+  - title: 给现有功能加上 AI
+    details: 生成文本、调用工具或处理音视频。可以直接使用 TypeScript SDK，也可以沿用 Vercel AI SDK。
+    link: /zh/sdk/
+  - title: 让应用彼此协作
+    details: 查看有哪些操作可用，确认用户授予的权限，发起调用并跟踪结果。
+    link: /zh/runtime/integrations
+  - title: 从 GitHub 发布
+    details: 打包桌面应用，或为审核通过的网页版提供独立网址。发行包留在你自己的仓库。
+    link: /zh/ship/
 ---
 
-你可以从[快速创建 Nimi App](/zh/start/create-an-app)开始，逐步为应用接入所需能力。[SDK 开发指南](/zh/sdk/)与 [Runtime 运行架构](/zh/runtime/)提供了完整的 API 规范、配置参考与运行模型说明。
+**要在桌面运行示例，先[检查环境并准备文本模型](/zh/start/install)。**
 
-若你希望直接下载并体验 Nimi 桌面客户端，请访问 [Nimi 官网](https://nimi.ai) 或前往[客户端下载](https://nimi.ai/download)页面。运行 Nimi Home 需要登录 Nimi 账号，登录验证将在浏览器中安全完成。
-
-## Source Basis
-
-- [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
-- [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
-- [`.nimi/spec/sdks/realm-consumer.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/sdks/realm-consumer.authority.yaml)
+[选择运行方式](/zh/start/) · [了解系统架构](/zh/platform/) · [使用 Nimi Home](/zh/desktop/) · [查询接口](/zh/reference/)

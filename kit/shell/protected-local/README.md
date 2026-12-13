@@ -1,19 +1,15 @@
-# Kit Protected Local Host Carrier
+# Protected local Runtime transport
 
-`kit/shell/protected-local` is the shared native Rust boundary for protected
-Windows and macOS Runtime transports. Production retains its independently
-admitted fixed-service topology; source D2 uses a per-user Runtime with thin
-current-user pipe/socket and process adapters. Both expose the same two
-connection-bound surfaces:
+This Rust crate connects Nimi hosts on Windows and macOS to Runtime. If you are building a native Electron App, start with the [Electron host](../electron/README.md). Read this guide to diagnose native admission, process verification or a transport failure.
 
-- Desktop control for fixed-service account, Developer Mode, exact product
-  control, and exact Desktop runtime-consumer unary operations
-- The common third-party Local App carrier
+## Choose the connection
 
-The Local App carrier connects only to the active profile's native protected
-endpoint, verifies the live Runtime process under that profile, performs
-the request-empty `OpenLocalAppSession`, and retains the verified process,
-channel, and Runtime boot epoch privately.
+- Desktop control supports account operations, Developer Mode, product controls and the specific Runtime requests used by Home.
+- The Local App connection supports verified third-party Apps. It checks the active profile's endpoint and live Runtime process, sends an empty `OpenLocalAppSession` request, and keeps the process, channel and Runtime boot epoch private.
+
+Production uses the installed service. Source development uses a per-user Runtime with current-user pipes or sockets. Both offer the two connections above.
+
+## Verify the platform and profile
 
 On macOS, the trust boundary relies on the fixed root-owned Runtime path and socket,
 `LOCAL_PEERTOKEN` / `LOCAL_PEERPID`, exact PID/EUID/start and exit/exec liveness, and
@@ -47,7 +43,9 @@ development certificate carries no product identity. The Host-only updater query
 has no arguments and returns the fixed admitted helper and public-key projection;
 it never replaces code, selects a release, or controls the service.
 
-Its admitted Local App operations include session status, three
+## Local App operations
+
+Local App operations include session status, three
 protected principal-partitioned JSON storage operations, exact WorldCore
 list/create, the selected RuntimeAgent conversation operations, bounded
 Runtime-selected foreground text candidates, owner-free whole-object App
@@ -64,6 +62,8 @@ or unscoped Artifact access. AI profile mutation is not exposed. The
 carrier and its target profiles; consuming a source-only contract requires the
 matching Runtime, SDK, Kit, and native builds.
 
+### Tasks and integrations
+
 Independent `agent.work` requests use business Agent references, execution IDs,
 ordered bounded events, and tool-result handoff. No work input or tool result is
 accepted by Conversation. Fixed Integration methods carry dynamic descriptors
@@ -77,6 +77,8 @@ activity, emotion, semantic posture, provenance, and bounded voice-timing
 correlation. It carries no renderer mapping, motion, lipsync parameter, audio
 clock, raw replay, backend probe, or diagnostic store.
 
+### Activity and opening the source App
+
 The `app.activity` operations carry `RuntimeAppActivityService` put, list,
 change subscription, mark-read, source open, and the source App's open-request
 subscription and completion. Records project Runtime's trusted source, user
@@ -86,6 +88,8 @@ Kit Host for the Desktop launch and never forwarded to renderer code, followed
 by the typed Runtime result; dropping the stream cancels the pending request.
 Unknown enums or missing Runtime messages fail closed as untrusted.
 
+### Deadlines and cancellation
+
 Synchronous Scenario execution carries the caller deadline as the call's
 `grpc-timeout` and a local timer (at most 120 seconds); its expiry is the typed
 `timeout` reason and never drops the cached App session. The text-decide variant
@@ -93,6 +97,8 @@ is validated against the public bounds before transport, keeps JSON content as
 the caller's text, and its answers must match the submitted questions exactly.
 The Node binding cancels one call by its Host-generated identity and bounds the
 outstanding identities.
+
+## What stays private
 
 The crate never exposes a generic method-id/bytes proxy, endpoint, credential,
 portable session proof, principal, record, grant, launch lease, process tuple,

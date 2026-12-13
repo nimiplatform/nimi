@@ -1,6 +1,8 @@
-# Kit Feature: Model Config
+# Edit model settings
 
-The public Nimi configuration presentation toolkit for canonical App AIConfig, shared LocalAgent AIConfig, and first-party machine Loadout surfaces. Every mount declares exactly one owner and consumer context.
+Most Apps can use the model picker already in Nimi Center. Use `@nimiplatform/kit/features/model-config` when building an editor that needs to load, review and save a configuration.
+
+Choose one target for each editor. A change to the current App's slot applies to that slot. A shared LocalAgent model can affect multiple partners. A machine Loadout belongs to the first-party management UI. To collect a draft selection without saving it, use [Model Picker](../model-picker/README.md).
 
 ## Public Surfaces
 
@@ -10,13 +12,11 @@ The public Nimi configuration presentation toolkit for canonical App AIConfig, s
 
 ### Styling Requirements
 
-Import Kit's Tailwind 4 stylesheet and a foundation theme in the same CSS compilation entry as `@import 'tailwindcss'` (see the package README's Theming section). Importing Kit CSS through a separate JavaScript entry can leave model-picker layout utilities uncompiled even when ordinary App styles work.
+Import Kit's Tailwind 4 stylesheet and a foundation theme in the same CSS compilation entry as `@import 'tailwindcss'` (see the [CSS example](../../README.md#2-theming--styling-setup)). Importing Kit CSS through a separate JavaScript entry can leave model-picker layout utilities uncompiled even when ordinary App styles work.
 
-## Ownership Boundary
+## Connect the editor
 
-- **Kit owns**: Controlled presentation, draft interaction, and effective-resource projection.
-- **Host injects**: Canonical reads, bounded options, and whole-object mutations.
-- **Out of scope for Kit**: Kit never persists AIConfig, invents an owner, mutates machine selection from an App or Agent surface, or presents execution readiness.
+Supply current data, allowed options and a whole-object write operation. Kit handles display and draft interaction. Keep storage and execution checks with the client managing the configuration. A saved model choice still needs a successful request to demonstrate that it can run.
 
 ### AIConfig Hub and Picker Flow
 
@@ -28,7 +28,7 @@ The AIConfig presentation provides the standard AI Model hub, capability detail,
   2. Model Config requests that Connector's targets through the owner's `listOptions`. Pass through `search` and `refreshLive` unchanged. Search reads cached results. Only the refresh action requests live discovery for the selected Connector.
   3. A single Save atomically commits the exact `connectorRef` and `CloudModelTarget` (`provider`, `modelId`, `wireDialect`, `targetSource`, and optional `providerBindingId`).
 
-If a reloaded intent has a missing or inconsistent exact target identity, it remains unconfigured and is never repaired by provider-name inference. The retired `core/model-config` scoped configuration ontology is not restored.
+If a saved target is missing or inconsistent, leave it unconfigured. Ask the user to select a target again. A provider name alone cannot identify the right target.
 
 Pass `allowedRoutes={['local']}` to offer only models on this device. The App's inference requests must also enforce its `routePolicy` constraint (`'local-only'`).
 

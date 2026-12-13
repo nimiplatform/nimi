@@ -1,57 +1,70 @@
 # Nimi Harness
 
-Nimi Harness runs a Pi durable conversation in a Desktop-supervised Electron host. Runtime supplies the partner’s configured model. Harness owns the local transcript, tasks and tool approvals.
+Harness is a separate desktop App for working on files with a Nimi partner. Ask for a plan, review the proposed edits and inspect the result in the project workspace. It also accepts tasks from other Apps and can use tools those Apps expose.
 
-When transcription is approved, Harness streams the selected WAV, MP3, or FLAC recording to Runtime and submits the resulting artifact ID to the transcription slot. Stopping the tool also cancels an active upload.
+[User guide](NIMI_APP.md) · [中文使用说明](NIMI_APP.zh.md)
 
-## Workspace development
+## Trace a task across Apps
 
-Run the following from the Nimi repository root with Node 24, the pnpm version pinned in `package.json`, and the Rust toolchain and native linker for your host. Harness uses App Shell, Kit, SDK and App Tools from this workspace. The Nimi Center integration builds on the MIT-licensed [Harness source at 7cde898cb](https://github.com/nimiplatform/nimi/tree/7cde898cb/apps/harness).
+1. **Choose who receives work.** The [manifest](nimi.app.yaml) declares `agent.body.pc` and accepts PC work handoffs. The user can select Harness in Home. Home can turn a quick question into a task, and Zhiyu can forward a user-confirmed brief. The chosen recipient stays attached to that task.
+2. **Use the assigned partner.** The renderer connects through App Shell. Runtime handles inference and context compression for that partner. Opening another partner's settings leaves the task assignment unchanged.
+3. **Choose tools.** The [session](src-electron/harness-session.ts) combines file, search, transcription and integration tools. [Integration discovery](src-electron/integration-tools.ts) checks available operations and current grants. Writing to a connected service still needs approval for the specific action. If the result is uncertain, look up its receipt before considering another request.
+4. **Report what happened.** [Harness](src-electron/harness.ts) publishes progress and approval requests as App activity. [The desktop entry](src-electron/main.ts) selects the requested session when a user follows that activity back into the App.
 
-```sh
+## Reuse the PC work App
+
+The [session provider](src-electron/session-provider.ts) registers `ai.nimi.harness.sessions.v1` while its desktop session is live. With access to the corresponding operations, a client can list sessions, submit an input with a conversation-scoped request UUID, inspect its receipt, review a pending action or fetch a result. Remote progress uses a read-only snapshot subscription. Decisions apply to a specific task and revision. Some actions require approval on the PC. See [Integrations](../../docs/runtime/integrations.md) for permission and lifecycle details.
+
+Harness runs Pi durable conversations in an Electron `utilityProcess` and keeps transcripts, task queues and pre-write snapshots in a local workspace with SQLite. Selecting or dropping files copies them into the session workspace. Nimi stores drafts, material references and request IDs for the current account. Tool edits refresh open previews.
+
+The App has one optional AI slot, `transcription` (`audio.transcribe`). After approval, Harness streams WAV, MP3 or FLAC input to Runtime and submits the resulting artifact ID. Stopping an upload cancels it.
+
+## Workspace Development
+
+Use the Node and pnpm versions in the [workspace setup](../../LOCAL_DEVELOPMENT.md), plus Rust and a native linker for your host. Harness runs as a native Electron App supervised by Desktop.
+
+From the repository root:
+
+```bash
 pnpm install --frozen-lockfile
 pnpm --filter @nimiplatform/harness test
+pnpm --filter @nimiplatform/harness typecheck
+pnpm --filter @nimiplatform/harness build
 ```
 
-The test command builds the workspace SDK and Kit. On macOS and Windows it also compiles the native Kit module used by the file preview test. The test build goes into Cargo’s debug directory.
+`pnpm --filter @nimiplatform/harness test` prepares workspace SDK/Kit packages and compiles the native Kit module used by file preview tests into Cargo's debug target.
 
-To run Harness, start Nimi Home with a matching Runtime, sign in and enable Developer Mode. Use `pnpm dev:harness` for first launch. To return to existing App data, run `pnpm dev:harness --list-registrations` and pass the current selector to `pnpm dev:harness --resume <selector>`. Open Local agents in Nimi Center to review the shared text model. Use Transcription in the sidebar to choose the recording model.
+To launch Harness locally, start Nimi Home with a matching Runtime, sign in, and enable Developer Mode:
 
-## Native packaging
+```bash
+# First launch
+pnpm dev:harness
 
-Build on the target host. Prepare the matching Kit native package for the intended host trust profile. The production builders are `node kit/shell/protected-local-node/scripts/build-darwin-arm64-package.mjs` on Apple Silicon and `node kit/shell/protected-local-node/scripts/build-windows-x64-package.mjs` on Windows x64. The macOS production builder requires the release team’s `NIMI_MACOS_TEAM_ID`.
+# Resume an existing development registration
+pnpm dev:harness --list-registrations
+pnpm dev:harness --resume <selector>
+```
 
-With the native package prepared, run these commands from the repository root on Apple Silicon. On Windows x64, use `windows-x86_64` for both target arguments.
+Open **Nimi Center → Local agents** to configure the shared partner text model, and choose **Transcription** in the sidebar to configure the `transcription` slot.
 
-```sh
+## Native Packaging & Release Preflight
+
+Build on the target host after preparing the matching production native Kit package:
+
+- **macOS Apple Silicon**: `node kit/shell/protected-local-node/scripts/build-darwin-arm64-package.mjs` (requires `NIMI_MACOS_TEAM_ID`)
+- **Windows x64**: `node kit/shell/protected-local-node/scripts/build-windows-x64-package.mjs`
+
+Then build and pack from the repository root (substitute `windows-x86_64` on Windows x64):
+
+```bash
 pnpm --filter @nimiplatform/harness exec nimi-app build --target macos-aarch64 --production
 pnpm --filter @nimiplatform/harness exec nimi-app pack --target macos-aarch64 --production
 ```
 
-The build uses the workspace production builder declared in the Harness build profile. The pack step writes the local `.nimiapp` archive and its target metadata to `apps/harness/dist/nimi-app/`.
+Packed `.nimiapp` archives and metadata are written to `apps/harness/dist/nimi-app/`.
 
-## Public release preflight
-
-Run `pnpm exec nimi-app check --production` from the standalone publisher project with compatible published SDK, Kit and App Tools versions, its frozen lockfile, managed project files and a build command that works in that checkout. The workspace manifest here uses `workspace:*`, which the public dependency check rejects. Follow the publisher workflow for release and Registry submission. [Native release guide](../../app-tools/skills/nimi-app-lifecycle/references/release.md#native-desktop)
-
-## Desktop tasks
-
-The desktop composer copies selected or dropped files into the session workspace. Draft text, selected material references and the submit ID are saved together through account-scoped Kit storage. Successful Pi writes and edits open the original from the transcript. The workspace browser reads text and Markdown directly and can reveal other files in the OS. A recorded tool result refreshes an open preview, including changes made before the next model reply.
-
-The desktop can queue a follow-up using the durable conversation inbox. Remote submissions keep their existing busy response. Session names are stored in the managed catalogue; the durable agent document owns the editable instructions used by the model. Opening a conversation with a pending run leaves the task waiting for the user's decision or explicit resume.
-
-## Configuration and session ownership
-
-The native renderer attaches its one Desktop session to App Shell. Nimi Center handles account access, AI Models and Local agents. The embedded Kit partner manager edits the shared LocalAgent configuration. Both inference and compaction use Runtime Body steps with the task’s existing partner binding. Selecting a partner for management leaves that binding unchanged.
-
-The only App slot is `transcription` for `audio.transcribe`. Each recording requires approval. The protected Scenario Job client binds this slot explicitly and Runtime captures the configured route when it accepts a new job. Model changes update the recording card in place. The text result is passed to the partner as tool output.
-
-## Remote session integration and historical notes
-
-The Desktop Host registers the `ai.nimi.harness.sessions.v1` Integration so an admitted remote client can list sessions, submit durable inputs by conversation-scoped UUID, inspect receipts/progress, and review pending tool decisions while the PC Host retains conversation, tool, and file ownership.
-
-The current workspace `package.json` and `nimi.app.yaml` declare only the Electron desktop entry (`pnpm dev` / `pnpm dev:electron`, `pnpm dev:renderer`, `pnpm dev:shell`) under canonical App ID `nimi.harness`. Earlier development logs, `0.1.0` candidate notes, and retired standalone Web/Android Capacitor setup instructions remain in Git history rather than as active package workflows here.
+For public Registry submission, run `pnpm exec nimi-app check --production` from the standalone publisher checkout using published `@nimiplatform/sdk`, `@nimiplatform/kit`, `@nimiplatform/app-shell`, and `@nimiplatform/app-tools` versions (the monorepo `package.json` uses `workspace:*`, which production dependency checks reject). See the [Native release guide](../../app-tools/skills/nimi-app-lifecycle/references/release.md#native-desktop).
 
 ## Support
 
-Open an issue in this repository for startup or Runtime problems. Include the Harness version, the platform, Runtime status and the error message. Remove credentials and conversation data before sharing logs.
+Open an issue in this repository for startup or Runtime problems. Include the Harness version, OS/arch, Runtime status, and error message, and remove credentials or private conversation data before sharing logs.

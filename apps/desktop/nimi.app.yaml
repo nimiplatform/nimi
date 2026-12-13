@@ -8,6 +8,9 @@ locales:
   en:
     display_name: Nimi Desktop
     summary: First-party Nimi Home desktop host for managing local Runtime, AI capabilities, companions, and ecosystem Apps.
+  zh:
+    display_name: Nimi Desktop
+    summary: 用于管理本地 Runtime、AI 能力、伙伴与应用生态的 Nimi Home 桌面端。
 surface_tone: auto
 storage_policy:
   kind: nimi-mediated-default

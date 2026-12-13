@@ -1,34 +1,34 @@
 import type { DefaultTheme } from 'vitepress'
 
 export const navZh: DefaultTheme.NavItem[] = [
-  { text: '开始', link: '/zh/start/' },
   {
-    text: '文档',
-    items: [
-      {
-        text: '核心',
-        items: [
-          { text: '平台', link: '/zh/platform/' },
-          { text: 'Runtime', link: '/zh/runtime/' },
-          { text: 'SDK', link: '/zh/sdk/' },
-          { text: '桌面端', link: '/zh/desktop/' },
-        ],
-      },
-      {
-        text: '世界与具身',
-        items: [
-          { text: 'Realm', link: '/zh/realm/' },
-          { text: 'Avatar', link: '/zh/avatar/' },
-          { text: 'Cognition', link: '/zh/cognition/' },
-        ],
-      },
-      {
-        text: '方法论',
-        items: [
-          { text: 'Nimi Coding', link: '/zh/nimicoding/' },
-        ],
-      },
-    ],
+    text: '开始',
+    link: '/zh/start/',
+    activeMatch: '^/zh/start/(index\\.html|install|create-an-app|hello-nimi-notes|troubleshooting|$)',
   },
-  { text: '参考', link: '/zh/reference/' },
+  {
+    text: '开发 App',
+    link: '/zh/build/',
+    activeMatch: '^(/zh/build/|/zh/start/(connect-web-app|connect-android-app|use-nimi-lab))',
+  },
+  {
+    text: '接入能力',
+    link: '/zh/sdk/',
+    activeMatch: '^/zh/(sdk|runtime)/',
+  },
+  {
+    text: '交付 App',
+    link: '/zh/ship/',
+    activeMatch: '^/zh/ship/',
+  },
+  {
+    text: '参考',
+    link: '/zh/reference/',
+    activeMatch: '^/zh/(reference|nimicoding)/',
+  },
+  {
+    text: 'Nimi Home',
+    link: '/zh/desktop/',
+    activeMatch: '^/zh/(platform|desktop|avatar)/',
+  },
 ]

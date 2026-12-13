@@ -114,7 +114,7 @@ The public core/storefront entry validates read-only directory responses and sel
 
 ## 0.24.0-rc.19 — Local candidate
 
-The Kit package targets SDK `^0.24.0-rc.12` and matching `0.24.0-rc.19` native carriers. Native Apps importing `./shell/renderer/tauri` must move to the Electron renderer integration. See the [component migration notes](../RELEASE.md#migration-for-the-next-component-releases).
+The Kit package targets SDK `^0.24.0-rc.12` and matching `0.24.0-rc.19` native carriers. Native Apps importing `./shell/renderer/tauri` must move to the Electron renderer integration. See the [component migration notes](https://github.com/nimiplatform/nimi/blob/ed73f969334e1bffe856c929a2debd43abe5055a/RELEASE.md#migration-for-the-next-component-releases).
 
 ### Realm foundation slimdown (breaking)
 

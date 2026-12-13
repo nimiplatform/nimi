@@ -3,6 +3,143 @@ import path from 'node:path';
 
 const marker = /^<!-- nimi-docs: (.+) -->$/gmu;
 const ownSource = /^https:\/\/github\.com\/nimiplatform\/nimi\/blob\/main\/([^?#]+)(?:[?#].*)?$/u;
+const displayMathRegexp = /(?<!\\|\$)\$\$(?!\$)((?:(?!\n[ \t]*\n)[\s\S])+?)(?<!\\)\$\$(?!\$)/gu;
+const inlineMathRegexp = /(?<![A-Za-z0-9_\\$])\$(?!\$)(?=\S)([^$\n]*\S)(?<!\\)\$(?![A-Za-z0-9_{$\\])/gu;
+const regionRegexps = [
+  /^\/\/ ?#?((?:end)?region) ([\w*-]+)$/u,
+  /^\/\* ?#((?:end)?region) ([\w*-]+) ?\*\/$/u,
+  /^#pragma ((?:end)?region) ([\w*-]+)$/u,
+  /^<!-- #?((?:end)?region) ([\w*-]+) -->$/u,
+  /^#((?:End )Region) ([\w*-]+)$/u,
+  /^::#((?:end)region) ([\w*-]+)$/u,
+  /^# ?((?:end)?region) ([\w*-]+)$/u,
+];
+
+function hasHomeLayout(text) {
+  const match = /^(?:\uFEFF)?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(text);
+  return Boolean(match && /^layout:[ \t]*(?:home|'home'|"home")[ \t]*(?:#.*)?$/mu.test(match[1]));
+}
+
+function stripMarkdownCode(text) {
+  const lines = text.replace(/\r\n/gu, '\n').split('\n');
+  let fenceChar = null;
+  let fenceLen = 0;
+  const unfenced = lines.map(line => {
+    const trimmed = line.replace(/^(?:[ \t]*>[ \t]?)*[ \t]*/u, '');
+    if (fenceChar === null) {
+      const open = /^(`{3,}|~{3,})(.*)$/u.exec(trimmed);
+      if (open && (open[1][0] !== '`' || !open[2].includes('`'))) {
+        fenceChar = open[1][0];
+        fenceLen = open[1].length;
+        return '';
+      }
+      return line;
+    }
+    if (new RegExp(`^${fenceChar}{${fenceLen},}[ \\t]*$`, 'u').test(trimmed)) {
+      fenceChar = null;
+      fenceLen = 0;
+    }
+    return '';
+  }).join('\n');
+
+  let out = '';
+  for (let i = 0; i < unfenced.length;) {
+    if (unfenced[i] === '`') {
+      let backslashes = 0;
+      for (let j = i - 1; j >= 0 && unfenced[j] === '\\'; j -= 1) backslashes += 1;
+      let run = 0;
+      while (unfenced[i + run] === '`') run += 1;
+      if (backslashes % 2 === 0) {
+        const paraBreak = unfenced.slice(i + run).search(/\n[ \t]*\n/u);
+        const limit = paraBreak === -1 ? unfenced.length : i + run + paraBreak;
+        let close = -1;
+        for (let k = i + run; k < limit;) {
+          if (unfenced[k] === '`') {
+            let closeRun = 0;
+            while (k + closeRun < limit && unfenced[k + closeRun] === '`') closeRun += 1;
+            if (closeRun === run) {
+              close = k + closeRun;
+              break;
+            }
+            k += closeRun;
+          } else {
+            k += 1;
+          }
+        }
+        if (close !== -1) {
+          out += unfenced.slice(i, close).replace(/[^\n]/gu, ' ');
+          i = close;
+          continue;
+        }
+      }
+      out += unfenced.slice(i, i + run);
+      i += run;
+    } else {
+      out += unfenced[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function isLikelyLatexMath(inner) {
+  if (/\\(?:[A-Za-z]+|[{}])/u.test(inner)) return true;
+  if (/[A-Za-z0-9)\]}](?:\^(?:[A-Za-z0-9+-]|\{[^}]+\})|_(?:\{[^}]+\}|[0-9]|[A-Za-z](?![A-Za-z])))/u.test(inner)) return true;
+  if (/^[A-Za-z]$/u.test(inner)) return true;
+  if (/^[A-Za-z]\([A-Za-z0-9, +\-*/^_{}\\()]+\)$/u.test(inner)) return true;
+  if (
+    /^[A-Za-z0-9_.,()[\] ]+(?:[=<>≤≥≠±≈×÷+*/-][A-Za-z0-9_.,()[\] ]+)+$/u.test(inner)
+    && !/[A-Za-z]{2,}\s+[A-Za-z]{2,}/u.test(inner)
+  ) return true;
+  return false;
+}
+
+function findUnrenderedLatexMath(prose) {
+  const findings = [];
+  const withoutDisplay = prose.replace(displayMathRegexp, (full, inner, offset) => {
+    if (/\S/u.test(inner)) {
+      findings.push({ index: offset, snippet: full.replace(/\s+/gu, ' ').slice(0, 60) });
+    }
+    return full.replace(/[^\n]/gu, ' ');
+  });
+  inlineMathRegexp.lastIndex = 0;
+  let match;
+  while ((match = inlineMathRegexp.exec(withoutDisplay)) !== null) {
+    if (isLikelyLatexMath(match[1])) {
+      findings.push({ index: match.index, snippet: match[0].slice(0, 60) });
+    } else {
+      inlineMathRegexp.lastIndex = match.index + 1;
+    }
+  }
+  findings.sort((a, b) => a.index - b.index);
+  return findings.map(finding => ({
+    line: prose.slice(0, finding.index).split('\n').length,
+    snippet: finding.snippet,
+  }));
+}
+
+function matchRegionTag(line, regexp, regionName, end = false) {
+  const [full, tag, name] = regexp.exec(line.trim()) || [];
+  return Boolean(full && tag && name === regionName && (end ? /^[Ee]nd ?[rR]egion$/u : /^[rR]egion$/u).test(tag));
+}
+
+function hasSnippetRegion(filePath, regionName) {
+  const lines = fs.readFileSync(filePath, 'utf8').replace(/\r\n/gu, '\n').split('\n');
+  let activeRegexp = null;
+  for (const line of lines) {
+    if (activeRegexp === null) {
+      for (const regexp of regionRegexps) {
+        if (matchRegionTag(line, regexp, regionName, false)) {
+          activeRegexp = regexp;
+          break;
+        }
+      }
+    } else if (matchRegionTag(line, activeRegexp, regionName, true)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function filesUnder(root, accept) {
   if (!fs.existsSync(root)) return [];
@@ -70,23 +207,48 @@ export function checkDocsSources(repoRoot) {
   const errors = [];
   const exists = (record, target, line) => {
     try {
-      if (!fs.existsSync(inside(repoRoot, target))) errors.push(`${record.file}:${line}: missing source ${target}`);
-    } catch (error) { errors.push(`${record.file}:${line}: ${error.message}`); }
+      const resolved = inside(repoRoot, target);
+      if (!fs.existsSync(resolved)) {
+        errors.push(`${record.file}:${line}: missing source ${target}`);
+        return null;
+      }
+      return resolved;
+    } catch (error) {
+      errors.push(`${record.file}:${line}: ${error.message}`);
+      return null;
+    }
   };
   for (const record of records) {
     const basis = /^## Source Basis\s*$/mu.exec(record.text);
-    if (!basis) { errors.push(`${record.file}: missing Source Basis`); continue; }
-    const tail = record.text.slice(basis.index);
-    for (const link of tail.matchAll(/\[[^\]]*\]\(([^)]+)\)/gu)) {
-      const match = ownSource.exec(link[1]);
-      if (!match) continue; // Other repositories and release URLs have external owners.
-      const line = record.text.slice(0, basis.index + link.index).split('\n').length;
-      exists(record, decodeURIComponent(match[1]), line);
+    if (basis) {
+      const tail = record.text.slice(basis.index);
+      for (const link of tail.matchAll(/\[[^\]]*\]\(([^)]+)\)/gu)) {
+        const match = ownSource.exec(link[1]);
+        if (!match) continue; // Other repositories and release URLs have external owners.
+        const line = record.text.slice(0, basis.index + link.index).split('\n').length;
+        exists(record, decodeURIComponent(match[1]), line);
+      }
+    } else if (!hasHomeLayout(record.text)) {
+      errors.push(`${record.file}: missing Source Basis`);
     }
     for (const source of record.sources) exists(record, source, 1);
-    for (const include of record.text.matchAll(/^<<<\s+([^\s#{]+)(?:.*)$/gmu)) {
-      const target = path.relative(repoRoot, path.resolve(repoRoot, path.dirname(record.file), include[1])).replaceAll('\\', '/');
-      exists(record, target, record.text.slice(0, include.index).split('\n').length);
+    const prose = stripMarkdownCode(record.text);
+    for (const include of prose.matchAll(/^ {0,3}<<<[ \t]*([^\s#{]+)(?:#([^\s{\[]+))?.*$/gmu)) {
+      const source = include[1].startsWith('@/')
+        ? path.resolve(repoRoot, 'docs', include[1].slice(2))
+        : path.resolve(repoRoot, path.dirname(record.file), include[1]);
+      const target = path.relative(repoRoot, source).replaceAll('\\', '/');
+      const line = prose.slice(0, include.index).split('\n').length;
+      const resolved = exists(record, target, line);
+      if (!resolved) continue;
+      if (!fs.statSync(resolved).isFile()) {
+        errors.push(`${record.file}:${line}: snippet source is not a file ${target}`);
+      } else if (include[2] && !hasSnippetRegion(resolved, include[2])) {
+        errors.push(`${record.file}:${line}: missing snippet region #${include[2]} in ${target}`);
+      }
+    }
+    for (const finding of findUnrenderedLatexMath(prose)) {
+      errors.push(`${record.file}:${finding.line}: unrendered LaTeX math ${finding.snippet}`);
     }
     if (record.mapped && !record.file.startsWith('docs/zh/')) {
       const counterpart = records.find(row => row.file === record.file.replace('docs/', 'docs/zh/'));

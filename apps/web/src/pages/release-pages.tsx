@@ -142,7 +142,7 @@ const EN_COPY: PublicPageCopy = {
     switchEnglish: 'Switch language to English',
     switchChinese: 'Switch language to Chinese',
     currentStatus: 'Current status',
-    reviewed: "Release status updated October 14, 2026",
+    reviewed: "Release status updated December 13, 2026",
     securityAdvisoryDetail: 'Private vulnerability report',
     securityEmailDetail: 'Private security contact',
   },
@@ -175,7 +175,7 @@ const EN_COPY: PublicPageCopy = {
     meta: {
       title: 'Code signing policy | Nimi',
       description:
-        "Nimi code signing policy: current Public Beta signing and metadata verification posture, planned SignPath attribution, artifact scope, and release controls.",
+        "Nimi code signing policy: current Public Beta signing and metadata verification status, planned SignPath attribution, artifact scope, and release controls.",
       canonical: 'https://nimi.ai/code-signing',
     },
     kicker: 'Trust and release integrity',
@@ -332,7 +332,7 @@ const ZH_COPY: PublicPageCopy = {
     switchEnglish: '切换语言为英文',
     switchChinese: '切换语言为中文',
     currentStatus: '当前状态',
-    reviewed: "发布状态更新于 2026 年 10 月 14 日",
+    reviewed: "发布状态更新于 2026 年 12 月 13 日",
     securityAdvisoryDetail: '私下提交漏洞',
     securityEmailDetail: '私下安全联系',
   },
@@ -654,7 +654,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
       },
       {
         title: '02 · 在浏览器登录 Nimi 账号',
-        body: '首次启动 Nimi Home 会打开系统默认浏览器完成登录授权，建立受保护的本机所有者会话。',
+        body: '首次启动 Nimi Home 会打开浏览器完成登录，将账号连接到这台电脑。',
       },
       {
         title: '03 · 配置模型并开启伙伴对话',
@@ -676,7 +676,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
       },
       {
         title: '02 · Sign in via your browser',
-        body: 'On first launch, Nimi Home opens your browser to sign in to your Nimi account and bind your protected local session.',
+        body: 'On first launch, Nimi Home opens your browser to sign in and connect your account to this computer.',
       },
       {
         title: '03 · Configure AI & explore apps',
