@@ -32,13 +32,16 @@ The Cloudflare Pages project **`nimi`** (`nimi-6jb.pages.dev`), deployed with th
 Download and account pages use [the published installer snapshot](../../config/published-installers.json). Updating the snapshot changes which installers visitors can download.
 
 1. Download the complete installer set from the official `nimi/v*` product release into a local directory. Keep the [platform signing status](https://nimi.ai/code-signing) separate from verification of the signed feed.
-2. From the repository root, refresh the snapshot.
+2. Wait for both beta update feeds to serve the new version. From the repository root, pass the absolute path to the folder containing both installers.
 
 ```bash
-pnpm --filter @nimiplatform/web run refresh:installers <installer-directory>
+pnpm --filter @nimiplatform/web run refresh:installers "$PWD/.nimi/local/product-release/ready"
 ```
 
-This requires 7-Zip and BSD `tar` (optional executable paths can be passed after `<installer-directory>`). The script verifies the platform-signed release feed, byte sizes, SHA-256 digests, and bundled App manifests. Missing targets omit download actions. Commit the updated projection.
+The script accepts optional paths to 7-Zip and BSD `tar`, in that order, after the installer directory. If macOS system `tar` lists the PKG payload path twice on the same line, use Homebrew's `libarchive` build of `bsdtar` for the last argument.
+
+3. Check both targets in the generated snapshot. The script verifies signed metadata, file sizes and SHA-256 digests and reads bundled App IDs from the packages. A missing target removes its download action.
+4. Run `pnpm check:secrets`. If the new digests are flagged, compare each value with the immutable GitHub asset digest and the signed update feed. Refresh only those verified public checksum entries in `.secrets.baseline` and rerun the check. Commit the snapshot and any reviewed baseline changes together.
 
 ## Public Build Configuration
 
