@@ -1020,6 +1020,17 @@ func verifyNimiDataRootMutationAccess(root string) error {
 	// to unlink top-level entries belonging to other environments.
 	for _, dir := range nimiDataRootRequiredDirectories {
 		directory := filepath.Join(root, dir)
+		// Like the selected root, apps is a container. The native carrier
+		// grants file mutation in apps/packages, where App releases live.
+		if dir == "apps" {
+			directory = filepath.Join(directory, "packages")
+			if err := os.Mkdir(directory, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+				return fmt.Errorf("create package directory %s: %w", directory, err)
+			}
+			if err := validateProductControlDataRootPlatform(directory, ProductControlDataRootSecurityBinding{}); err != nil {
+				return fmt.Errorf("validate package directory %s: %w", directory, err)
+			}
+		}
 		if err := verifyNimiDataRootDirectoryAccess(directory); err != nil {
 			return fmt.Errorf("directory %s: %w", directory, err)
 		}

@@ -43,13 +43,37 @@ func TestDataRootMutationCheckUsesManagedDirectories(t *testing.T) {
 		})
 	}
 	denyChildDeletion(root)
+	apps := filepath.Join(root, "apps")
+	if err := os.Mkdir(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	denyChildDeletion(apps)
 	if err := ensureNimiDataRootLayout(root, ProductControlDataRootSecurityBinding{}); err != nil {
 		t.Fatalf("usable asset directories under a creation-only root: %v", err)
+	}
+	packages := filepath.Join(apps, "packages")
+	denyChildDeletion(packages)
+	if err := verifyNimiDataRootMutationAccess(root); err == nil || !strings.Contains(err.Error(), packages) {
+		t.Fatalf("unusable package directory must fail with its own location: %v", err)
 	}
 	models := filepath.Join(root, "models")
 	denyChildDeletion(models)
 	if err := verifyNimiDataRootMutationAccess(root); err == nil || !strings.Contains(err.Error(), models) {
 		t.Fatalf("unusable model directory must still fail with its own location: %v", err)
+	}
+}
+
+func TestDataRootMutationCheckRejectsLinkedPackageDirectory(t *testing.T) {
+	root := t.TempDir()
+	apps := filepath.Join(root, "apps")
+	if err := os.Mkdir(apps, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(apps, "packages")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureNimiDataRootLayout(root, ProductControlDataRootSecurityBinding{}); err == nil {
+		t.Fatal("package probe accepted a symlink")
 	}
 }
 
