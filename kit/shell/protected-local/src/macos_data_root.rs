@@ -535,6 +535,44 @@ mod tests {
     #[cfg(not(feature = "macos-source-local-development"))]
     #[test]
     #[ignore = "requires the installed fixed Runtime service identity"]
+    fn product_control_checks_acl_without_reading_record() {
+        let root = fixture("control-record");
+        let control = root.join(".nimi");
+        fs::create_dir(&control).unwrap();
+        let record = control.join("nimi.json");
+        fs::write(&record, b"private").unwrap();
+        prepare_existing_product_control_record(&record).expect("grant the Runtime its record ACL");
+
+        // Reproduce the Host's lack of read access without changing the fixture's owner.
+        fs::set_permissions(&record, fs::Permissions::from_mode(0o000)).unwrap();
+        let assert_unreadable = || {
+            assert_eq!(fs::metadata(&record).unwrap().mode() & 0o777, 0);
+            assert_eq!(
+                fs::File::open(&record).unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+        };
+        assert_unreadable();
+        prepare_existing_product_control_record(&record).expect("accept the existing Runtime ACL");
+        validate_native_acl(&record, ACL_MODIFY_FILE);
+        assert_unreadable();
+
+        let linked = root.join("linked");
+        symlink(&control, &linked).unwrap();
+        prepare_existing_product_control_record(&linked.join("nimi.json"))
+            .expect_err("a symlink ancestor must not reach the valid ACL");
+
+        fs::remove_file(&record).unwrap();
+        fs::write(&record, b"unprepared").unwrap();
+        fs::set_permissions(&record, fs::Permissions::from_mode(0o000)).unwrap();
+        prepare_existing_product_control_record(&record)
+            .expect_err("an unreadable file without the Runtime ACL must fail");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(not(feature = "macos-source-local-development"))]
+    #[test]
+    #[ignore = "requires the installed fixed Runtime service identity"]
     fn selection_prepares_shared_boundaries_and_preserves_preexisting_material() {
         let fixture_root = fixture("existing-tree");
         let selected = fixture_root.join("selected");

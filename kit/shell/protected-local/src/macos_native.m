@@ -19,17 +19,21 @@
 #include <pwd.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/acl.h>
+#include <sys/attr.h>
 #include <sys/event.h>
+#include <sys/kauth.h>
 #include <sys/proc_info.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/un.h>
+#include <sys/vnode.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -316,15 +320,10 @@ static int nimi_acl_entry_is_broad_group(acl_entry_t entry, int *broad) {
     return 0;
 }
 
-static int nimi_inspect_fixed_runtime_acl_fd(int fd, uid_t expected_owner,
-                                             uid_t runtime_owner, int policy,
-                                             const uuid_t runtime_uuid,
-                                             struct stat *info_out, int *exact) {
-    if (fd < 0 || runtime_uuid == NULL || exact == NULL) return EINVAL;
+static int nimi_inspect_fixed_runtime_acl(struct stat info, acl_t acl, uid_t expected_owner,
+                                          uid_t runtime_owner, int policy,
+                                          const uuid_t runtime_uuid, int *exact) {
     *exact = 0;
-    struct stat info;
-    if (fstat(fd, &info) != 0) return errno == 0 ? EIO : errno;
-    if (info_out != NULL) *info_out = info;
     bool is_data_path = nimi_acl_is_data_path(policy);
     bool is_shared = nimi_acl_is_shared(policy);
     bool is_shared_dir = nimi_acl_is_shared_directory(policy);
@@ -338,18 +337,13 @@ static int nimi_inspect_fixed_runtime_acl_fd(int fd, uid_t expected_owner,
     uint32_t expected_flags = 0;
     int status = nimi_acl_policy(policy, info.st_mode, &expected_permissions, &expected_flags);
     if (status != 0) return status;
-    errno = 0;
-    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
-    if (acl == NULL) {
-        if (errno == ENOENT || errno == ENOATTR) return 0;
-        return errno == 0 ? EIO : errno;
-    }
+    if (acl == NULL) return 0;
     int exact_owner_files = 0, exact_runtime_files = 0;
     int exact_owner = 0;
     uuid_t owner_uuid;
     if (is_shared) {
         status = mbr_uid_to_uuid(expected_owner, owner_uuid);
-        if (status != 0) { acl_free(acl); return status; }
+        if (status != 0) return status;
     }
     int matching_entries = 0;
     int exact_entry = 0;
@@ -412,12 +406,59 @@ static int nimi_inspect_fixed_runtime_acl_fd(int fd, uid_t expected_owner,
     if (status == 0 && entry_status < 0 && errno != EINVAL) {
         status = errno == 0 ? EIO : errno;
     }
-    acl_free(acl);
     if (status != 0) return status;
     *exact = (is_data_path || matching_entries == 1) && exact_entry &&
         (!is_shared || exact_owner) &&
         (!is_shared_dir || (exact_runtime_files && exact_owner_files));
     return 0;
+}
+
+static int nimi_inspect_fixed_runtime_acl_fd(int fd, uid_t owner, uid_t runtime_uid, int policy,
+                                             const uuid_t runtime_uuid,
+                                             struct stat *info_out, int *exact) {
+    struct stat info;
+    if (fstat(fd, &info) != 0) return errno == 0 ? EIO : errno;
+    if (info_out != NULL) *info_out = info;
+    errno = 0;
+    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+    if (!acl && errno != ENOENT && errno != ENOATTR) return errno == 0 ? EIO : errno;
+    int status = nimi_inspect_fixed_runtime_acl(info, acl, owner, runtime_uid, policy, runtime_uuid, exact);
+    if (acl) acl_free(acl);
+    return status;
+}
+
+// Runtime writes nimi.json as a private file. Inspect ownership, type, mode
+// and ACL in one no-symlink lookup without requiring access to its contents.
+// This path cannot grant permissions or modify the record.
+static int nimi_validate_private_control_record(const char *path, uid_t owner,
+                                                uid_t runtime_uid, const uuid_t runtime_uuid) {
+    struct attrlist attrs = {
+        .bitmapcount = ATTR_BIT_MAP_COUNT,
+        .commonattr = ATTR_CMN_OBJTYPE | ATTR_CMN_OWNERID | ATTR_CMN_ACCESSMASK | ATTR_CMN_EXTENDED_SECURITY,
+    };
+    struct control_record_attributes {
+        uint32_t size, type, uid, mode;
+        attrreference_t security;
+        unsigned char data[KAUTH_FILESEC_SIZE(ACL_MAX_ENTRIES)];
+    } record = {0};
+    if (getattrlist(path, &attrs, &record, sizeof(record), FSOPT_NOFOLLOW_ANY) != 0) {
+        return errno == 0 ? EIO : errno;
+    }
+    if (record.type != VREG || record.size > sizeof(record) ||
+        record.security.attr_dataoffset != sizeof(attrreference_t) ||
+        record.security.attr_length < KAUTH_FILESEC_SIZE(0) ||
+        record.security.attr_length > sizeof(record.data) ||
+        record.size != offsetof(struct control_record_attributes, data) + record.security.attr_length) return EACCES;
+
+    acl_t acl = acl_copy_int_native(record.data);
+    if (!acl) return EACCES;
+    struct stat info = { .st_uid = record.uid, .st_mode = S_IFREG | (record.mode & ALLPERMS) };
+    int exact = 0;
+    int status = nimi_inspect_fixed_runtime_acl(info, acl, owner, runtime_uid,
+                                               NIMI_MACOS_ACL_MODIFY_FILE, runtime_uuid, &exact);
+    acl_free(acl);
+    if (status != 0) return status;
+    return exact ? 0 : EACCES;
 }
 
 static int nimi_acl_entry_is_stale_runtime(acl_entry_t entry,
@@ -527,26 +568,6 @@ static int nimi_append_fixed_runtime_acl_entry(acl_t *acl, const uuid_t runtime_
     return 0;
 }
 
-int nimi_macos_validate_fixed_runtime_path_acl(const char *path, int policy) {
-    uid_t runtime_uid = 0;
-    gid_t runtime_gid = 0;
-    uuid_t runtime_uuid;
-    int status = nimi_fixed_runtime_service_identity(&runtime_uid, &runtime_gid, runtime_uuid);
-    if (status != 0) return status;
-    (void)runtime_gid;
-    uid_t owner = geteuid();
-    if (owner == 0 || getuid() != owner) return EACCES;
-    int fd = -1;
-    status = nimi_open_pinned_path(path, policy, &fd);
-    if (status != 0) return status;
-    int exact = 0;
-    status = nimi_inspect_fixed_runtime_acl_fd(
-        fd, owner, runtime_uid, policy, runtime_uuid, NULL, &exact);
-    close(fd);
-    if (status != 0) return status;
-    return exact ? 0 : EACCES;
-}
-
 static int nimi_prepare_acl_fd(int fd, int policy, uid_t owner,
                                uid_t runtime_uid, const uuid_t runtime_uuid) {
     struct stat info;
@@ -606,17 +627,7 @@ static int nimi_prepare_acl_fd(int fd, int policy, uid_t owner,
     return status ? status : (exact ? 0 : EACCES);
 }
 
-static int nimi_prepare_acl_for_principals(const char *path, int policy, uid_t owner,
-                                           uid_t runtime_uid, const uuid_t runtime_uuid) {
-    int fd = -1;
-    int status = nimi_open_pinned_path(path, policy, &fd);
-    if (status != 0) return status;
-    status = nimi_prepare_acl_fd(fd, policy, owner, runtime_uid, runtime_uuid);
-    close(fd);
-    return status;
-}
-
-int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
+static int nimi_fixed_runtime_path_acl(const char *path, int policy, bool prepare) {
     uid_t runtime_uid = 0;
     gid_t runtime_gid = 0;
     uuid_t runtime_uuid;
@@ -625,7 +636,29 @@ int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
     (void)runtime_gid;
     uid_t owner = geteuid();
     if (owner == 0 || getuid() != owner) return EACCES;
-    return nimi_prepare_acl_for_principals(path, policy, owner, runtime_uid, runtime_uuid);
+    int fd = -1;
+    status = nimi_open_pinned_path(path, policy, &fd);
+    if (status == EACCES && policy == NIMI_MACOS_ACL_MODIFY_FILE) {
+        return nimi_validate_private_control_record(path, owner, runtime_uid, runtime_uuid);
+    }
+    if (status != 0) return status;
+    if (prepare) {
+        status = nimi_prepare_acl_fd(fd, policy, owner, runtime_uid, runtime_uuid);
+    } else {
+        int exact = 0;
+        status = nimi_inspect_fixed_runtime_acl_fd(fd, owner, runtime_uid, policy, runtime_uuid, NULL, &exact);
+        if (status == 0 && !exact) status = EACCES;
+    }
+    close(fd);
+    return status;
+}
+
+int nimi_macos_validate_fixed_runtime_path_acl(const char *path, int policy) {
+    return nimi_fixed_runtime_path_acl(path, policy, false);
+}
+
+int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
+    return nimi_fixed_runtime_path_acl(path, policy, true);
 }
 
 static int nimi_prepare_acl_subtree_fd(int dir_fd, const struct stat *dir_info, int policy,
