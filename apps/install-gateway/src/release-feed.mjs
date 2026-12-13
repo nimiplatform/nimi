@@ -121,7 +121,8 @@ export async function fetchRepositoryReleases(env = {}, fetchImpl = fetch, inclu
   let totalBytes = 0;
   for (let page = 1; page <= MAX_GITHUB_RELEASE_PAGES; page += 1) {
     let response;
-    try { response = await fetchImpl(url, { headers, signal, redirect: 'error' }); }
+    // This Worker's compatibility date rejects 'error'. Return redirects to the status check below.
+    try { response = await fetchImpl(url, { headers, signal, redirect: 'manual' }); }
     catch { throw new Error('GITHUB_RELEASE_FETCH_FAILED: request unavailable'); }
     if (!response.ok) throw new Error(`GITHUB_RELEASE_FETCH_FAILED: status=${response.status}`);
     let payload;

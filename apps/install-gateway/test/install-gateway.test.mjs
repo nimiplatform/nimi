@@ -234,7 +234,7 @@ test('Runtime discovery traverses every page before selecting the highest versio
   const response = await latest(async (url, options) => {
     requests.push(String(url));
     if (!String(url).startsWith(RELEASES_URL)) return assets(url);
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.ok(options.signal instanceof AbortSignal);
     const page = Number(new URL(url).searchParams.get('page') || 1);
     return new Response(JSON.stringify(pages[page - 1]), { headers: page < 3 ? {
@@ -245,6 +245,19 @@ test('Runtime discovery traverses every page before selecting the highest versio
   assert.equal((await response.json()).version, '1.10.0');
   assert.deepEqual(requests.slice(0, 3), [RELEASES_URL, pageUrl(2), pageUrl(3)]);
   assert.equal(requests.length, 4, 'only the selected Runtime checksum asset is fetched');
+});
+
+test('release discovery rejects redirects without following the Location header', async () => {
+  for (const status of [301, 302, 303, 307, 308]) {
+    const requests = [];
+    const response = await latest(async (url, options) => {
+      requests.push([url, options.redirect]);
+      return Response.redirect('https://example.invalid/releases', status);
+    });
+    assert.deepEqual(requests, [[RELEASES_URL, 'manual']]);
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: `GITHUB_RELEASE_FETCH_FAILED: status=${status}` });
+  }
 });
 
 test('release pagination refuses unsafe, ambiguous, skipped and incomplete Link targets before forwarding credentials', async () => {
