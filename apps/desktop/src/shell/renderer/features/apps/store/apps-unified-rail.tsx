@@ -46,7 +46,6 @@ import type { DesktopAppsEntry, DesktopAppsPanelProjection } from '../apps-panel
 import { resolveEntryLocalizedName } from '../apps-storefront.js';
 import {
   BUNDLED_ZHIYU_APP_ID,
-  BUNDLED_ZHIYU_SLUG,
   resolveUnifiedAppStatus,
   type UnifiedAppStatus,
 } from '../apps-unified-model.js';
@@ -99,8 +98,6 @@ function RailSectionLabel({ children }: { children: string }): ReactElement {
 
 interface UnifiedRailRowItem {
   readonly appId: string;
-  readonly slug: string | null;
-  readonly product: SfCard | null;
   readonly iconUrl: string | null;
   readonly status: UnifiedAppStatus;
   readonly searchableText: string;
@@ -259,8 +256,6 @@ export function AppsUnifiedRail({
         : [];
       byAppId.set(appId, {
         appId,
-        slug: product?.slug ?? (status.isBundledZhiyu && directory.status === 'loaded' ? BUNDLED_ZHIYU_SLUG : null),
-        product,
         iconUrl,
         status: { ...status, displayName },
         searchableText: searchableParts.join(' ').toLowerCase(),
@@ -299,7 +294,7 @@ export function AppsUnifiedRail({
         || a.status.displayName.localeCompare(b.status.displayName, language)
         || a.appId.localeCompare(b.appId)
       ));
-  }, [directory.products, directory.status, loadedEntries, pendingActions, language, hostTarget, searchQuery, readyOnly, filterId, genreFilter]);
+  }, [directory.products, loadedEntries, pendingActions, language, hostTarget, searchQuery, readyOnly, filterId, genreFilter]);
 
   const totalCount = unifiedRows.length + localDevEntries.length + privateImportedEntries.length;
 
@@ -478,7 +473,7 @@ export function AppsUnifiedRail({
               <section data-testid="apps-rail-unified-section" className="desktop-sidebar__items">
                 {unifiedRows.map((item) => {
                   const active = Boolean(
-                    (selectedProductSlug && item.slug === selectedProductSlug)
+                    (selectedProductSlug && item.status.slug === selectedProductSlug)
                     || (selectedEntryKey && item.status.verifiedEntry?.identity.entryKey === selectedEntryKey),
                   );
                   const muted = !item.status.readyToOpen;
@@ -498,8 +493,8 @@ export function AppsUnifiedRail({
                         aria-current={active ? 'page' : undefined}
                         onKeyDown={onKeyDown}
                         onClick={() => {
-                          if (directory.status === 'loaded' && item.slug) {
-                            onSelectProductSlug(item.slug);
+                          if (directory.status === 'loaded' && item.status.slug) {
+                            onSelectProductSlug(item.status.slug);
                           } else if (item.status.verifiedEntry) {
                             onOpenLocalEntry(item.status.verifiedEntry.identity.entryKey);
                           } else if (item.status.isBundledZhiyu) {

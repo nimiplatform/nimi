@@ -39,7 +39,6 @@ import { desktopAppsEntryKey, type DesktopAppsEntry } from './apps-panel-project
 import { formatPackageByteSize } from './apps-storefront.js';
 
 export const BUNDLED_ZHIYU_APP_ID = 'nimi.zhiyu';
-export const BUNDLED_ZHIYU_SLUG = 'zhiyu';
 
 export type UnifiedAppStateKind =
   | 'running'
@@ -466,7 +465,7 @@ export function resolveUnifiedAppStatus(input: {
 
   return {
     appId,
-    slug: product?.slug ?? (isBundledZhiyu ? BUNDLED_ZHIYU_SLUG : null),
+    slug: product?.slug ?? null,
     displayName,
     isBundledZhiyu,
     verifiedEntryKey,

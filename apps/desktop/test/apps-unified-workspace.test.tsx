@@ -29,6 +29,7 @@ import {
 import { DevelopmentStorefrontPage } from '../src/shell/renderer/features/apps/store/apps-dev-storefront-preview.js';
 import { StoreDetail } from '../src/shell/renderer/features/apps/store/apps-store-detail.js';
 import type { UnifiedDirectoryState } from '../src/shell/renderer/features/apps/store/apps-store-view.js';
+import { AppsUnifiedRail } from '../src/shell/renderer/features/apps/store/apps-unified-rail.js';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 import {
   resolveProductDesktopTarget,
@@ -819,6 +820,90 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
+      }
+    });
+  });
+
+  it('opens bundled Zhiyu from the rail unless the loaded directory supplies a product slug', async () => {
+    await initI18n();
+    await changeLocale('zh');
+
+    const other = makeProduct({ app_id: 'nimi.shijing', slug: 'shijing', display_name: '时镜' });
+    const zhiyu = makeProduct({
+      app_id: 'nimi.zhiyu',
+      slug: 'zhiyu-home',
+      display_name: '织羽',
+      distribution_modes: ['bundled'],
+      bundled_target: {
+        bundled_in: 'nimi-home-desktop',
+        min_host_version: '1.0.0',
+        installers: [{ target: 'windows-amd64', version: '1.0.0', url: 'https://nimi.ai/Home.exe' }],
+      },
+      pc_targets: [],
+      pc_target_releases: {},
+      displayed_version: null,
+    });
+    const local = makeEntry({ appId: 'nimi.zhiyu', sourceClass: 'local_development', displayName: '织羽' });
+    await withDom(async (dom) => {
+      const doc = dom.window.document;
+      const root = createRoot(doc.getElementById('root')!);
+      try {
+        for (const { products, expected } of [
+          { products: [other], expected: 'bundled' },
+          { products: [other, zhiyu], expected: 'product:zhiyu-home' },
+          { products: [], expected: 'bundled' },
+        ]) {
+          const actions: string[] = [];
+          const directory: UnifiedDirectoryState = {
+            status: 'loaded',
+            home: makeHome(),
+            products,
+            api: {
+              home: async () => makeHome(),
+              list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
+              detail: async () => { throw new Error('unexpected detail request'); },
+            },
+          };
+          await act(async () => {
+            root.render(
+              <TooltipProvider>
+                <AppsUnifiedRail
+                  directory={directory}
+                  projection={{ status: 'loaded', entries: [local], catalogStatus: 'loaded', runtimeError: null }}
+                  loadedEntries={[local]}
+                  pendingActions={[]}
+                  selectedProductSlug={null}
+                  selectedEntryKey={null}
+                  searchQuery=""
+                  onSearchChange={() => {}}
+                  genreFilter={undefined}
+                  onGenreChange={() => {}}
+                  filterId="all"
+                  filterOptions={[]}
+                  onFilterChange={() => {}}
+                  onResetFilters={() => {}}
+                  searchInputRef={React.createRef()}
+                  sidebarRef={React.createRef()}
+                  onSelectProductSlug={(slug) => actions.push(`product:${slug}`)}
+                  onOpenLocalEntry={(key) => actions.push(`local:${key}`)}
+                  onOpenBundledZhiyu={() => actions.push('bundled')}
+                  onKeyDown={() => {}}
+                  downloadsFooter={null}
+                />
+              </TooltipProvider>,
+            );
+          });
+          const bundledRow = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.zhiyu"]');
+          const localRow = doc.querySelector<HTMLButtonElement>(`[data-testid="apps-rail-entry-${local.identity.entryKey}"]`);
+          assert.ok(bundledRow);
+          assert.ok(localRow);
+          await act(async () => bundledRow.click());
+          assert.deepEqual(actions, [expected]);
+          await act(async () => localRow.click());
+          assert.deepEqual(actions, [expected, `local:${local.identity.entryKey}`]);
+        }
+      } finally {
+        await act(async () => root.unmount());
       }
     });
   });
