@@ -21,10 +21,10 @@
     "build:electron:production": "node ../../scripts/build-supervised-app-electron-production.mjs --consumer harness"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.9.0",
-    "@earendil-works/pi-ai": "1.9.0",
-    "@earendil-works/pi-durable": "1.9.0",
-    "@earendil-works/pi-schema": "1.9.0",
+    "@earendil-works/chord": "1.9.1",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-durable": "1.9.1",
+    "@earendil-works/pi-schema": "1.9.1",
     "@nimiplatform/app-shell": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
