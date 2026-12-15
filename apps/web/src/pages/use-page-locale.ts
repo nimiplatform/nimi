@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import i18n from 'i18next';
-import { loadWebLocaleFont } from '../fonts.js';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   LANDING_LOCALE_STORAGE_KEY,
@@ -33,7 +32,6 @@ export function useWebLocaleSync(): void {
       void navigate(applyLocaleToLocation(location, locale), { replace: true, preventScrollReset: true, state: location.state });
     }
     document.documentElement.lang = locale;
-    loadWebLocaleFont(locale);
     if (i18n.isInitialized && i18n.resolvedLanguage !== locale) void i18n.changeLanguage(locale);
   }, [location, navigate]);
 }

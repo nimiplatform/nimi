@@ -5,7 +5,6 @@ import { Link, useInRouterContext, useLocation } from 'react-router-dom';
 import { LanguageToggle } from '../landing/components/language-toggle.js';
 import { resolveLandingLinks, resolveLocalizedLinks, withLocaleQuery, type LandingLinks } from '../landing/config/landing-links.js';
 import type { LandingLocale } from '../landing/i18n/locale.js';
-import { loadWebLocaleFont } from '../fonts.js';
 import { useHashScroll } from '../landing/hooks/use-hash-scroll.js';
 import { usePublicPageLocale } from './use-page-locale.js';
 import { preventDecorativeDragStart } from '../prevent-decorative-drag.js';
@@ -178,7 +177,6 @@ export function applyPublicDocumentMetadata(
 ) {
   if (typeof document === 'undefined') return;
   document.documentElement.lang = locale;
-  loadWebLocaleFont(locale);
   document.title = title;
   const canonical = path === '/' ? 'https://nimi.ai' : `https://nimi.ai${path}`;
   const image = ogImage || DEFAULT_PUBLIC_OG_IMAGE;
