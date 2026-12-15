@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { storefrontFiltersSchema } from '../src/core.js';
 import type {
   StorefrontCard,
   StorefrontDetail,
@@ -345,6 +346,16 @@ describe('CapsuleCard and carrier badges', () => {
 });
 
 describe('ExperienceGallery and StoreImage', () => {
+  it('offers zoom without paging controls for a single poster', async () => {
+    const container = await renderNode(
+      <ExperienceGallery posters={[makePoster('only', 'world.nimi.alpha', HASH_1)]} language="en" defaultLocale="en" />,
+    );
+    expect(container.querySelector('.sf-gallery-controls')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('.sf-stage-zoom-hit')!.click());
+    expect(document.body.querySelector('.sf-lightbox h2')?.textContent).toBe('Poster only');
+    expect(document.body.querySelector('.sf-lightbox .sf-gallery-controls')).toBeNull();
+  });
+
   it('opens lightbox on stage click, supports window arrow keys in lightbox, and links highlights', async () => {
     const posters = [
       makePoster('one', 'world.nimi.alpha', HASH_1, { target_carrier: 'hosted-web', is_fictional_sample: true }),
@@ -362,12 +373,29 @@ describe('ExperienceGallery and StoreImage', () => {
 
     expect(container.textContent).toContain('Fictional example');
     expect(container.textContent).toContain('Slide One Callout');
+    const stage = container.querySelector('.sf-stage')!;
+    expect(stage.querySelectorAll('.sf-gallery-controls button')).toHaveLength(2);
+    expect(container.querySelector('.sf-experience .sf-caption')).toBeNull();
+    const description = container.querySelector('.sf-summary .sf-caption')!;
+    expect(description.textContent).toContain('01 / 03');
+    await act(async () => stage.querySelector<HTMLButtonElement>('[aria-label="Previous image"]')!.click());
+    expect(description.textContent).toContain('Caption for three');
+    expect(description.textContent).toContain('03 / 03');
+    expect(description.textContent).not.toContain('Slide One Callout');
+    await act(async () => stage.querySelector<HTMLButtonElement>('[aria-label="Next image"]')!.click());
+    expect(description.textContent).toContain('Caption for one');
 
     const hit = container.querySelector('.sf-stage-zoom-hit') as HTMLButtonElement;
     await act(async () => {
       hit.click();
     });
     const dialogTitle = document.body.querySelector('.sf.sf-lightbox h2');
+    expect(dialogTitle?.textContent).toBe('Poster one');
+    const full = document.body.querySelector('.sf-full-image')!;
+    await act(async () => full.querySelector<HTMLButtonElement>('[aria-label="Previous image"]')!.click());
+    expect(dialogTitle?.textContent).toBe('Poster three');
+    expect(document.body.querySelector('.sf-lightbox-foot')?.textContent).toContain('03 / 03');
+    await act(async () => full.querySelector<HTMLButtonElement>('[aria-label="Next image"]')!.click());
     expect(dialogTitle?.textContent).toBe('Poster one');
 
     await act(async () => {
@@ -499,6 +527,46 @@ describe('StorefrontDetailView', () => {
     expect(openExternal).toHaveBeenCalledWith('https://github.com/example/upstream');
   });
 
+  it('keeps the title and actions outside the localized promotion as the gallery changes', async () => {
+    const first = makeDetail('alpha');
+    const action = vi.fn();
+    const product = { ...first, media: {
+      ...first.media!,
+      hero_banner: makeSlot(first.app_id, HASH_3, 'Harbor', '港湾'),
+    } };
+    const container = await renderNode(
+      <StorefrontDetailView product={product} language="zh" onBack={vi.fn()}
+        actions={<button onClick={action}>打开</button>} requirements={<p>需要登录</p>} />,
+    );
+    expect(container.querySelector('header h1')?.textContent).toBe('应用 alpha');
+    const promo = container.querySelector<HTMLImageElement>('.sf-promo img')!;
+    expect(promo.alt).toBe('港湾');
+    expect(promo.style.objectFit).toBe('contain');
+    const primary = container.querySelector<HTMLButtonElement>('header .sf-actions button')!;
+    expect(container.querySelector('.sf-prerequisites')?.textContent).toContain('需要登录');
+    expect(container.querySelector('header .sf-detail-nav')).toBeNull();
+    expect(container.querySelector('.sf-summary-copy')?.textContent).toContain('本地优先');
+    await act(async () => container.querySelectorAll<HTMLButtonElement>('.sf-thumbs button')[1]!.click());
+    expect(container.querySelector('.sf-stage img')?.getAttribute('alt')).toBe('图 slide-2');
+    expect(container.querySelector('.sf-summary .sf-caption')?.textContent).toContain('slide-2 说明');
+    expect(container.querySelector('.sf-promo img')).toBe(promo);
+    const tabs = container.querySelectorAll<HTMLButtonElement>('.sf-detail-nav button');
+    await act(async () => tabs[1]!.click());
+    expect(container.querySelector('.sf-overview')).toBeNull();
+    expect(container.querySelector('.sf-specs')).not.toBeNull();
+    expect(container.querySelector('header .sf-actions button')).toBe(primary);
+    await act(async () => tabs[0]!.click());
+    expect(container.querySelector('.sf-specs')).toBeNull();
+    expect(container.querySelector('.sf-stage img')?.getAttribute('alt')).toBe('图 slide-2');
+    await act(async () => primary.click());
+    expect(action).toHaveBeenCalledTimes(1);
+    await renderNode(
+      <StorefrontDetailView product={{ ...first, media: { icon: first.media!.icon, capsule_wide: first.media!.capsule_wide } }}
+        language="en" onBack={vi.fn()} />,
+    );
+    expect(container.querySelector('.sf-promo img')?.getAttribute('src')).toBe(first.media!.capsule_wide.default.url);
+  });
+
   it('resets gallery slide index when switching products and supports collapsibleGallery', async () => {
     const first = makeDetail('alpha');
     const second = makeDetail('beta');
@@ -521,14 +589,82 @@ describe('StorefrontDetailView', () => {
     expect(container.querySelector('.sf-gallery')).toBeNull();
     const expandBtn = container.querySelector('.sf-gallery-collapsed button') as HTMLButtonElement;
     expect(expandBtn.textContent).toContain('Show experience gallery (2)');
+    expandBtn.focus();
     await act(async () => {
       expandBtn.click();
     });
     expect(container.querySelector('.sf-gallery')).not.toBeNull();
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(expandBtn);
+    const zoom = container.querySelector('.sf-stage-zoom-hit')!;
+    expect(expandBtn.compareDocumentPosition(zoom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => expandBtn.click());
+    expect(container.querySelector('.sf-gallery')).toBeNull();
   });
 });
 
 describe('StorefrontCatalog', () => {
+  it('accepts a full-length search and bounds the input at the directory query limit', async () => {
+    vi.useFakeTimers();
+    const home = makeHome([makeCard('studio')]);
+    const onFilters = vi.fn();
+    const container = await renderNode(
+      <StorefrontCatalog api={{ home: async () => home, list: vi.fn(), detail: vi.fn() }}
+        initialHome={home} language="zh" filters={{ genre: 'creation', after: 'cursor' }}
+        onFilters={onFilters} nav={{ onOpen: vi.fn() }} />,
+    );
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(search.maxLength).toBe(160);
+    const query = '图'.repeat(search.maxLength);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, query);
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onFilters).toHaveBeenCalledWith({ genre: 'creation', q: query });
+    expect(storefrontFiltersSchema.safeParse(onFilters.mock.calls[0]![0]).success).toBe(true);
+    expect(storefrontFiltersSchema.safeParse({ q: query + '画' }).success).toBe(false);
+  });
+
+  it('shares a pending showcase across shelf and grid and leaves the artwork in place on pointer exit', async () => {
+    vi.useFakeTimers();
+    const product = makeCard('studio');
+    const home = makeHome([product]);
+    let resolveDetail!: (detail: StorefrontDetail) => void;
+    const result = new Promise<StorefrontDetail>(resolve => { resolveDetail = resolve; });
+    const api: StorefrontDirectory = {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: REV, products: [{ ...product }], next: null }),
+      detail: vi.fn(() => result),
+    };
+    const container = await renderNode(
+      <StorefrontCatalog api={api} initialHome={home} language="en" filters={{}}
+        onFilters={vi.fn()} nav={{ onOpen: vi.fn() }} />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const pointer = async (section: string, type: 'pointerover' | 'pointerout') => {
+      const link = container.querySelector(section + ' .sf-card-link')!;
+      await act(async () => { link.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' })); });
+    };
+    await pointer('.sf-shelf', 'pointerover');
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(api.detail).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(api.detail).toHaveBeenCalledTimes(1);
+    await pointer('.sf-shelf', 'pointerout');
+    await pointer('.sf-all', 'pointerover');
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(api.detail).toHaveBeenCalledTimes(1);
+    await act(async () => { resolveDetail(makeDetail('studio')); });
+    // The first poster in this listing is identical to its cover.
+    expect(container.querySelector('.sf-all .sf-discovery-sample img')?.getAttribute('src'))
+      .toBe(makeAsset(product.app_id, HASH_2).variants.w480);
+    expect(container.querySelector('.sf-shelf .sf-discovery-sample')).toBeNull();
+    await pointer('.sf-all', 'pointerout');
+    expect(container.querySelector('.sf-discovery-sample')).toBeNull();
+    expect(container.querySelector('.sf-all .sf-card-art > img')?.getAttribute('src'))
+      .toBe(product.media.capsule_wide.default.url);
+  });
+
   it('uses de-commercialized heading, surfaces carrier quick chips, keeps previous results during search, and supports spotlight arrows', async () => {
     const cardA = makeCard('alpha');
     const cardB = makeCard('beta');

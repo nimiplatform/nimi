@@ -5,9 +5,13 @@ import {
   AppIcon,
   ExperienceGallery,
   OriginLabel,
+  StorefrontOverview,
+  StorefrontTags,
+  storefrontGenre,
   StoreImage,
   appName,
   artworkStyle,
+  deriveCarrierBadges,
   isChinese,
 } from './presentation.js';
 import type { StorefrontDirectory } from './catalog.js';
@@ -81,11 +85,13 @@ export function StorefrontDetailView({
   const name = appName(p, language);
   const [ownTab, setOwnTab] = useState<'overview' | 'specs'>('overview');
   const [galleryExpanded, setGalleryExpanded] = useState(!collapsibleGallery);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   const tab = section ?? ownTab;
   const setTab = onSection ?? setOwnTab;
 
   useEffect(() => {
     setGalleryExpanded(!collapsibleGallery);
+    setGalleryIndex(0);
   }, [collapsibleGallery, p.app_id]);
 
   const text = s ? storefrontLanguage(s.locales, language, defaultLocale) : undefined;
@@ -100,6 +106,42 @@ export function StorefrontDetailView({
     renderIntroduction ? renderIntroduction(md) : <p className="sf-plain-text">{md}</p>;
 
   const heroArt = p.media?.hero_banner ?? p.media?.capsule_wide;
+  const tagline = storefrontText(p.taglines, language, defaultLocale);
+  const summary = storefrontText(p.summaries, language, defaultLocale);
+  const badges = deriveCarrierBadges(p, language);
+  const genre = p.primary_genre && storefrontGenre(p.primary_genre, language);
+  const updated = p.updated_at && new Date(p.updated_at);
+  const artwork = heroArt && (
+    <StoreImage
+      slot={heroArt}
+      language={language}
+      defaultLocale={defaultLocale}
+      sizes="(max-width: 720px) 100vw, 450px"
+      priority
+      contain
+    />
+  );
+  const facts = (
+    <>
+      {tagline && tagline !== summary && <p className="sf-tagline">{tagline}</p>}
+      <dl className="sf-facts">
+        {genre && <div><dt>{zh ? '应用分类' : 'Category'}</dt><dd>{genre}</dd></div>}
+        {!p.blocked && !!badges.length && (
+          <div>
+            <dt>{zh ? '支持平台' : 'Platforms'}</dt>
+            <dd>{badges.map(badge => <span key={badge.id}>{badge.label}</span>)}</dd>
+          </div>
+        )}
+        {updated && Number.isFinite(updated.getTime()) && (
+          <div>
+            <dt>{zh ? '最近更新' : 'Updated'}</dt>
+            <dd>{updated.toLocaleDateString(zh ? 'zh-CN' : 'en', { dateStyle: 'long' })}</dd>
+          </div>
+        )}
+      </dl>
+      <StorefrontTags ids={p.tag_ids} language={language} />
+    </>
+  );
   const safetyVersion = p.technical?.version ?? p.web?.version;
   const safetyProfile = p.technical ? p.technical.safety_profile : p.web?.safety_profile;
   const declared = Boolean(safetyVersion && p.safety_summary?.version === safetyVersion && p.safety_summary.declared);
@@ -115,51 +157,18 @@ export function StorefrontDetailView({
         <ArrowLeft size={16} aria-hidden="true" />
         {zh ? '返回应用' : 'Back to apps'}
       </button>
-      <header
-        className={'sf-detail-hero' + (heroArt ? ' has-art' : '')}
-        data-nimi-density="expressive"
-      >
-        {heroArt && (
-          <div className="sf-hero-art">
-            <StoreImage
-              slot={heroArt}
-              language={language}
-              defaultLocale={defaultLocale}
-              sizes="(max-width: 680px) 100vw, 1360px"
-              priority
-            />
+      <header className="sf-detail-head">
+        <div className="sf-detail-identity">
+          <AppIcon product={p} language={language} />
+          <div>
+            <h1>{name}</h1>
+            <OriginLabel product={p} language={language} />
+            {summary && <p>{summary}</p>}
           </div>
-        )}
-        <div className="sf-detail-heading">
-          <div className="sf-detail-identity">
-            <AppIcon product={p} language={language} />
-            <div>
-              <OriginLabel product={p} language={language} />
-              <h1 className={p.media?.logo_mark ? 'sf-sr' : undefined}>{name}</h1>
-              {p.media?.logo_mark && (
-                <div className="sf-wordmark">
-                  <StoreImage
-                    slot={p.media.logo_mark}
-                    language={language}
-                    defaultLocale={defaultLocale}
-                    sizes="220px"
-                    contain
-                    priority
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-          <p className="sf-tagline">
-            {storefrontText(p.taglines, language, defaultLocale) ||
-              storefrontText(p.summaries, language, defaultLocale)}
-          </p>
-          {p.blocked ? (
-            <p role="status">{zh ? '此应用已暂停分发。' : 'Distribution is suspended.'}</p>
-          ) : (
-            <div className="sf-actions">{actions}</div>
-          )}
         </div>
+        {p.blocked ? (
+          <p role="status">{zh ? '此应用已暂停分发。' : 'Distribution is suspended.'}</p>
+        ) : actions && <div className="sf-actions">{actions}</div>}
       </header>
       {!p.blocked && requirements && <div className="sf-prerequisites">{requirements}</div>}
       <nav className="sf-detail-nav" aria-label={zh ? '应用详情栏目' : 'App sections'}>
@@ -179,44 +188,38 @@ export function StorefrontDetailView({
         </button>
         {extraControls}
       </nav>
+      {tab === 'overview' && s && collapsibleGallery && (
+        <div className={galleryExpanded ? 'sf-gallery-collapse-row' : 'sf-gallery-collapsed'}>
+          <button
+            type="button"
+            className="sf-inline"
+            aria-expanded={galleryExpanded}
+            onClick={() => setGalleryExpanded(!galleryExpanded)}
+          >
+            <Images size={16} aria-hidden="true" />
+            {galleryExpanded
+              ? (zh ? '收起体验展示' : 'Hide experience gallery')
+              : (zh ? `查看体验展示 (${s.media.showcase.length})` : `Show experience gallery (${s.media.showcase.length})`)}
+          </button>
+        </div>
+      )}
       {tab === 'overview' ? (
         <>
-          {s &&
-            (collapsibleGallery && !galleryExpanded ? (
-              <div className="sf-gallery-collapsed">
-                <button
-                  type="button"
-                  className="sf-action sf-secondary"
-                  onClick={() => setGalleryExpanded(true)}
-                >
-                  <Images size={16} aria-hidden="true" />
-                  {zh
-                    ? `查看体验展示 (${s.media.showcase.length})`
-                    : `Show experience gallery (${s.media.showcase.length})`}
-                </button>
-              </div>
-            ) : (
-              <>
-                {collapsibleGallery && (
-                  <div className="sf-gallery-collapse-row">
-                    <button
-                      type="button"
-                      className="sf-inline"
-                      onClick={() => setGalleryExpanded(false)}
-                    >
-                      {zh ? '收起体验展示' : 'Hide experience gallery'}
-                    </button>
-                  </div>
-                )}
-                <ExperienceGallery
-                  key={p.app_id}
-                  posters={s.media.showcase}
-                  language={language}
-                  defaultLocale={defaultLocale}
-                  highlights={highlights}
-                />
-              </>
-            ))}
+          {s && galleryExpanded ? (
+            <ExperienceGallery
+              key={p.app_id}
+              selection={[galleryIndex, setGalleryIndex]}
+              posters={s.media.showcase}
+              language={language}
+              defaultLocale={defaultLocale}
+              highlights={highlights}
+              artwork={artwork}
+            >
+              {facts}
+            </ExperienceGallery>
+          ) : (
+            <StorefrontOverview artwork={artwork}>{facts}</StorefrontOverview>
+          )}
           {!!highlights.some((h) => !h.showcase_id) && (
             <div className="sf-highlights">
               {highlights

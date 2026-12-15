@@ -303,8 +303,9 @@ export const storefrontPageSchema = z.object({
   products: z.array(storefrontCardSchema).max(50),
   next: cursor.nullable(),
 });
+export const STOREFRONT_SEARCH_MAX_LENGTH = 160;
 export const storefrontFiltersSchema = z.strictObject({
-  q: z.string().max(160).optional(),
+  q: z.string().max(STOREFRONT_SEARCH_MAX_LENGTH).optional(),
   genre: storefrontSlug.optional(),
   tag: storefrontSlug.optional(),
   carrier: carrier.optional(),

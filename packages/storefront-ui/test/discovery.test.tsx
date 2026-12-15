@@ -1,0 +1,118 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AppDiscovery, type DiscoveryApp, type AppDiscoveryProps } from '../src/index.js';
+
+const host = document.createElement('div');
+let root: Root;
+let reveal: (image: HTMLImageElement) => void;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[],
+      observer: Pick<IntersectionObserver, 'unobserve'>) => void) {
+      reveal = image => callback([{ target: image, isIntersecting: true }], this);
+    }
+    observe() {}
+    unobserve() {}
+  });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function image(name: string) {
+  return {
+    alt: { en: name },
+    default: { url: '/' + name + '.webp', media_type: 'image/webp' as const, width: 960, height: 540,
+      variants: { w480: '/' + name + '-small.webp' } },
+  };
+}
+
+function app(name: string): DiscoveryApp {
+  return { id: name, name, icon: <img alt="" src={'/icon-' + name} />, cover: image(name),
+    summary: 'Use ' + name, actionLabel: 'Open', onOpen: vi.fn(),
+    samples: [image(name + '-first'), image(name + '-second')] };
+}
+
+function mount(props: Partial<AppDiscoveryProps>) {
+  act(() => root.render(<AppDiscovery language="en" apps={[]} features={[]} shelves={[]} filtered={false}
+    onClear={vi.fn()} platform={{ value: 'all', options: [{ value: 'all', label: 'All' }], onChange: vi.fn() }}
+    {...props} />));
+}
+
+function press(label: string) {
+  const button = [...host.querySelectorAll('button')].find(item =>
+    item.getAttribute('aria-label') === label || item.textContent?.trim() === label);
+  expect(button, label).toBeDefined();
+  act(() => button!.click());
+}
+
+it('keeps media selection separate from opening an app and only reports the visible feature', () => {
+  const a = app('A'), b = app('B');
+  const onFeatureChange = vi.fn();
+  const props = { apps: [a, b], features: [a, b].map(item => ({ app: item, description: item.summary })),
+    shelves: [{ id: 'pick', title: 'Picks', items: [a, b] }], onFeatureChange };
+  mount(props);
+  const src = () => host.querySelector('.sf-discovery-art > img')?.getAttribute('src');
+  expect(src()).toBe('/A.webp');
+  expect(host.querySelector('.sf-discovery-strip')?.textContent).toBe('BUse B');
+  press('A-second');
+  expect(src()).toBe('/A-second.webp');
+  expect(a.onOpen).not.toHaveBeenCalled();
+  const next = host.querySelector<HTMLButtonElement>('[aria-label="Next feature"]')!;
+  act(() => next.focus());
+  press('Next feature');
+  expect(document.activeElement).toBe(next);
+  expect(src()).toBe('/B.webp');
+  act(() => next.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+  expect(src()).toBe('/A.webp');
+  press('Previous feature');
+  expect(src()).toBe('/B.webp');
+  press('Open');
+  expect(b.onOpen).toHaveBeenCalledTimes(1);
+  press('View all · Picks');
+  expect(host.querySelector('.sf-discovery-feature')).toBeNull();
+  expect(host.querySelectorAll('.sf-discovery-results article')).toHaveLength(2);
+  press('List view');
+  expect(host.querySelector('img[src="/icon-A"]')).toBeTruthy();
+  press('Back to explore');
+  expect(src()).toBe('/B.webp');
+  mount({ ...props, filtered: true, apps: [] });
+  expect(host.textContent).toContain('No matching apps');
+  expect(onFeatureChange.mock.calls.flat()).toEqual(['A', 'B', 'A', 'B', null, 'B', null]);
+});
+
+it('defers both cover sources, keeps retry distinct from launch, and does not cycle with reduced motion', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const a = app('Alpha');
+  mount({ apps: [a] });
+  const cover = host.querySelector<HTMLImageElement>('.sf-discovery-cover > img')!;
+  expect(cover.hasAttribute('src')).toBe(false);
+  expect(cover.hasAttribute('srcset')).toBe(false);
+  reveal(cover);
+  expect(cover.getAttribute('srcset')).toContain('/Alpha-small.webp 480w');
+  act(() => cover.dispatchEvent(new Event('error')));
+  press('Reload image');
+  const retry = host.querySelector<HTMLImageElement>('.sf-discovery-cover > img')!;
+  reveal(retry);
+  expect(retry.getAttribute('src')).toContain('retry=1');
+  expect(a.onOpen).not.toHaveBeenCalled();
+  const target = host.querySelector<HTMLButtonElement>('.sf-discovery-open')!;
+  act(() => target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })));
+  act(() => vi.advanceTimersByTime(6500));
+  expect(host.querySelector('.sf-discovery-sample img')?.getAttribute('src')).toBe('/Alpha-first-small.webp');
+  act(() => target.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' })));
+  expect(host.querySelector('.sf-discovery-sample')).toBeNull();
+  press('Alpha · Open');
+  expect(a.onOpen).toHaveBeenCalledTimes(1);
+});

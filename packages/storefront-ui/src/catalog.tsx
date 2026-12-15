@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Search, SlidersHorizontal } from 'lucide-react';
+import { useStorefrontPreviews } from './card-preview.js';
 import {
+  STOREFRONT_SEARCH_MAX_LENGTH,
   storefrontText,
   type StorefrontCard,
   type StorefrontDetail,
@@ -217,6 +219,7 @@ export function StorefrontCatalog({
   const filterKey = JSON.stringify(filters);
   const currentPage = listing?.key === filterKey ? listing.page : null;
   const page = currentPage ?? (!listError ? listing?.page : null);
+  const previewFor = useStorefrontPreviews(api, language);
 
   useEffect(() => {
     if (initialHome && refresh === 0) return;
@@ -289,6 +292,7 @@ export function StorefrontCatalog({
       <CapsuleCard
         key={p.app_id}
         product={p}
+        preview={previewFor(p)}
         language={language}
         nav={nav}
         genre={labels.get(p.primary_genre)}
@@ -338,6 +342,7 @@ export function StorefrontCatalog({
           <Search size={18} aria-hidden="true" />
           <input
             type="search"
+            maxLength={STOREFRONT_SEARCH_MAX_LENGTH}
             aria-label={zh ? '搜索应用' : 'Search apps'}
             placeholder={zh ? '搜索应用' : 'Search apps'}
             value={filters.q ?? ''}
