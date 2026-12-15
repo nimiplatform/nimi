@@ -677,6 +677,11 @@ test('AST checks in checkAppProject enforce hard errors, emit non-blocking warni
       () => checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners),
       /App AST check failed.*slot-id/u,
     );
+    writeFileSync(indexPath, origIndex.replace('</body>', '<nimi-status-pill></nimi-status-pill></body>'));
+    assert.throws(
+      () => checkAppProject(tempRoot, { dir: targetDir, json: true }, versions, runners),
+      /App AST check failed.*retired <nimi-status-pill>.*Nimi Center/u,
+    );
     writeFileSync(indexPath, origIndex);
 
     // 3. Hard error on @nimiplatform/app-shell/runtime inside managed-web

@@ -15,7 +15,7 @@ Create a project, install its dependencies with `pnpm install`, and run `pnpm ex
 | **`create`** | Scaffolds a clean `<10`-file `@nimiplatform/app-shell` starter (`nimi.app.yaml` v2, `NIMI_APP.md`, `index.html`, `src/main.ts`, `vite.config.ts` using `nimiAppVitePlugin()`). |
 | **`init`** | Materializes managed workflows, lifecycle skill, `AGENTS.md` block, and `.nimi/app-scaffold/lock.json` (or adopts an existing App via `--adopt` without creating a scaffold lock). |
 | **`sync`** | Refreshes managed files, guidance and workflows. Fills missing dependencies while preserving the App's Nimi registry ranges, product code, `LICENSE`, `NIMI_APP.md` and author declarations in `nimi.app.yaml`. |
-| **`check`** | Validates `nimi.app.yaml` v2, AST rules (`<nimi-model-pill slot-id>`, carrier import boundaries, retired Kit/SDK bans, `ai_slots` cross-check, `surface_tone` consistency, `remote_access.routes` allowlist safety), installed `node_modules` freshness, and production release gates. |
+| **`check`** | Validates `nimi.app.yaml` v2, AST rules (`<nimi-model-pill slot-id>`, carrier import boundaries, retired App Shell, Kit and SDK APIs, `ai_slots` cross-check, `surface_tone` consistency, `remote_access.routes` allowlist safety), installed `node_modules` freshness, and production release gates. |
 | **`dev`** | Launches Desktop-supervised Electron (`managed-web` / `native`), local HTTP/WebRTC Web dev (`--platform web`), Realm HTTPS Web dev (`--platform web --realm official|local`), or mobile dev (`--platform mobile`). |
 | **`test`** | Executes the test command resolved from `nimi.app.yaml` `build.test_command` or `package.json` (`build.test_command` is optional for `native`). |
 | **`build`** | Builds the selected target (`desktop-universal`, `windows-x86_64`, `macos-aarch64`, or `web`; defaults to `dist/renderer`). `--production` hard-blocks local `.tgz` overrides. |
@@ -74,7 +74,7 @@ pnpm dev
 
 ### Unified `@nimiplatform/app-shell` & `nimiAppVitePlugin()`
 
-The starter mounts `<nimi-shell>` and accesses Runtime through `waitForNimiShell()` from `@nimiplatform/app-shell`. Nimi Center provides account and model controls. Add `<nimi-status-pill>` or `<nimi-model-pill slot-id="main">` only if the App needs an inline shortcut. Use `slot-id` with a declared slot.
+The starter mounts `<nimi-shell>` and accesses Runtime through `waitForNimiShell()` from `@nimiplatform/app-shell`. The default edge handle shows connection status and opens Nimi Center for account and model controls. Keep the App header free of duplicate connection badges. For an inline model shortcut, use `<nimi-model-pill slot-id="main">` with a declared slot ID.
 
 ```ts
 // vite.config.ts

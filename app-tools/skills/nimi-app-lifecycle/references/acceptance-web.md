@@ -14,5 +14,6 @@ For Realm development, add `--realm official` or `--realm local`. Use the corres
 
 ## Affected integrations
 
-- For model controls, exercise the `<nimi-shell>` edge handle and Nimi Center, plus any inline status or model pills. Verify Account Default seeding, per-slot selection and `local_only` constraints when declared.
+- Check that the default `<nimi-shell>` edge handle shows connection status and opens Nimi Center. Verify that the App header has no duplicate connection badge and that any menu shortcut still works. If the connection drops, check that affected actions explain how to recover.
+- For model controls, exercise Nimi Center and any inline model shortcuts. Verify Account Default seeding, per-slot selection and `local_only` constraints when declared.
 - For `pc-app-tunnel`, verify blocking `shell-preload.js` injection without a tunnel Service Worker. Check explicit Tier-2 PC Home approval bound to `target_registration_handle`, each affected route and method in `remote_access.routes`, unchanged relative `/api/*` requests over DC2, and pause/resume through `/account/runtime`.

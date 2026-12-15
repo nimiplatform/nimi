@@ -37,7 +37,7 @@ function baseManifest(overrides = {}) {
 
 test('passes clean @nimiplatform/app-shell starter with third-party relative /api/* fetches (ZERO false positives)', () => {
   const dir = makeProject({
-    'index.html': '<!doctype html><html><body><nimi-shell></nimi-shell><nimi-status-pill></nimi-status-pill><nimi-model-pill slot-id="main"></nimi-model-pill></body></html>',
+    'index.html': '<!doctype html><html><body><nimi-shell></nimi-shell><nimi-model-pill slot-id="main"></nimi-model-pill></body></html>',
     'src/main.ts': [
       "import { waitForNimiShell } from '@nimiplatform/app-shell';",
       'export async function run() {',
@@ -57,6 +57,123 @@ test('passes clean @nimiplatform/app-shell starter with third-party relative /ap
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('rejects retired status pills in markup, templates and static element creation with migration guidance', (t) => {
+  const files = {
+    'index.html': '<NIMI-STATUS-PILL title="A > B"></NIMI-STATUS-PILL>',
+    'src/App.vue': '<template><nimi-status-pill :[attrName]="value" @click="open()" /></template>',
+    'src/Header.tsx': 'export const Header = () => <nimi-status-pill variant="compact" />;',
+    'src/Mixed.tsx': 'export const Header = () => <nimi-status-PILL />;',
+    'src/App.jsx': 'export const App = () => <nimi-status-pill></nimi-status-pill>;',
+    'src/template.ts': 'export const html = `<nimi-status-pill variant="${variant}"></nimi-status-pill>`;',
+    'src/render.js': "el.innerHTML = '<nimi-status-pill></nimi-status-pill>';",
+    'src/open.js': "el.innerHTML = '<nimi-status-pill>';",
+    'src/fragment.js': "el.innerHTML = 'Status <nimi-status-pill variant=\"compact\">';",
+    'src/dom.ts': "document.createElement('nimi-status-pill');",
+    'src/dom-key.ts': "window.document['createElement']('nimi-status-pill');",
+    'src/react.js': 'React.createElement(`nimi-status-pill`);',
+    'src/register.js': "customElements.define('nimi-status-pill', LocalShim);",
+    'src/view.d.ts': "declare namespace JSX { interface IntrinsicElements { 'nimi-status-pill': {}; } }",
+  };
+  const dir = makeProject(files);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { errors } = runAppAstChecks(dir, baseManifest());
+  assert.equal(errors.length, Object.keys(files).length, errors.join('\n'));
+  for (const file of Object.keys(files)) {
+    const error = errors.find(message => message.startsWith(file + ':'));
+    assert.match(error, /retired <nimi-status-pill>.*<nimi-shell>.*Nimi Center/u, file);
+  }
+});
+
+test('rejects retired App Shell status pill exports including aliases and type imports', (t) => {
+  const dir = makeProject({
+    'src/nimi-app-shell.d.ts': "import type { NimiStatusPillIntrinsicProps as Props } from '@nimiplatform/app-shell';",
+    'src/types.ts': "export type { NimiStatusPillVariant } from '@nimiplatform/app-shell';",
+    'src/refs.ts': "import type * as api from '@nimiplatform/app-shell'; type Ref = api.NimiStatusPillElement;",
+    'src/inline.ts': "type Status = import('@nimiplatform/app-shell').NimiStatusPillElement;",
+    'src/main.ts': "const { NimiStatusPillCustomElement: Pill } = await import('@nimiplatform/app-shell/runtime');",
+    'src/require.cjs': "const Pill = require('@nimiplatform/app-shell/runtime')['NimiStatusPillCustomElement'];",
+    'src/dynamic.ts': "const Pill = (await import('@nimiplatform/app-shell/runtime')).NimiStatusPillCustomElement;",
+    'index.html': `<script type="module">import { NimiStatusPillCustomElement } from '@nimiplatform/app-shell/runtime';</script>`,
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { errors } = runAppAstChecks(dir, baseManifest({ carriers: ['native'] }));
+  assert.ok(errors.some(message => message.startsWith('src/inline.ts:') && message.includes('NimiStatusPillElement')));
+  assert.ok(errors.some(message => message.startsWith('src/refs.ts:') && message.includes('NimiStatusPillElement')));
+  for (const file of ['index.html', 'src/main.ts', 'src/require.cjs', 'src/dynamic.ts']) {
+    assert.ok(errors.some(message => message.startsWith(file + ':') && message.includes('NimiStatusPillCustomElement')), file);
+  }
+  for (const suffix of ['IntrinsicProps', 'Variant', 'Element', 'CustomElement']) {
+    assert.ok(errors.some(message => message.includes('NimiStatusPill' + suffix) && message.includes('Nimi Center')), errors.join('\n'));
+  }
+});
+
+test('rejects inline HTML, Vue and aliased React status pill creation', (t) => {
+  const files = {
+    'index.html': `<script type="module">document.body.append(document.createElement('nimi-status-pill'))</script>`,
+    'other.htm': `<script>document.createElement('nimi-status-pill');</script>`,
+    'register.html': `<script>customElements.define('nimi-status-pill', LegacyShim);</script>`,
+    'src/App.vue': `<script setup>import { h } from 'vue'; const view = h('nimi-status-pill');</script>`,
+    'src/view.ts': "import { h as render } from 'vue'; export const view = () => render('nimi-status-pill');",
+    'src/namespace.ts': "import * as Vue from 'vue'; Vue.h('nimi-status-pill');",
+    'src/react.js': "import { createElement as el } from 'react'; el('nimi-status-pill');",
+    'src/common.cjs': "const React = require('react'); React.createElement('nimi-status-pill');",
+    'src/destructure.cjs': "const { createElement: h } = require('react'); h('nimi-status-pill');",
+    'src/alias.js': "import React from 'react'; const make = React.createElement; make('nimi-status-pill');",
+    'src/loop.js': "import { h } from 'vue'; for (const h of list) h('business'); h('nimi-status-pill');",
+  };
+  const dir = makeProject(files);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { errors } = runAppAstChecks(dir, baseManifest());
+  assert.equal(errors.length, Object.keys(files).length, errors.join('\n'));
+  for (const file of Object.keys(files)) {
+    assert.ok(errors.some(message => message.startsWith(file + ': retired <nimi-status-pill>')), file);
+  }
+});
+
+test('ignores inactive scripts, prose, and business functions with the same names as element factories', (t) => {
+  const dir = makeProject({
+    'index.html': [
+      "<!-- <script>document.createElement('nimi-status-pill')</script> -->",
+      "<textarea>Remove <nimi-status-pill>.</textarea>",
+      "<style>.example::before { content: '<nimi-status-pill>'; }</style>",
+      `<script type="application/json">{"example":"document.createElement('nimi-status-pill')"}</script>`,
+      `<script type="text/plain">document.createElement('nimi-status-pill')</script>`,
+      `<script src="./main.js">document.createElement('nimi-status-pill')</script>`,
+      `<script>const example = "document.createElement('nimi-status-pill')"; // <nimi-status-pill />\n</script>`,
+    ].join('\n'),
+    'src/business.ts': "import { h, createElement } from './business'; h('nimi-status-pill'); createElement('nimi-status-pill');",
+    'src/comment.vue': "<!-- <script>document.createElement('nimi-status-pill')</script> --><template><main /></template>",
+    'src/local.js': "function document() {} document.createElement('nimi-status-pill');",
+    'src/registry.js': "function register(customElements) { customElements.define('nimi-status-pill', Widget); }",
+    'src/loop.js': "import { h } from 'vue'; for (const h of list) h('nimi-status-pill');",
+    'src/alias.ts': "import { createElement as el } from 'react'; function run(el) { el('nimi-status-pill'); }",
+    'src/widgets.ts': "import { h } from 'vue'; { const h = describe; h('nimi-status-pill'); } h('nimi-model-pill');",
+    'src/helpers.ts': "import { h } from 'vue'; function run() { h('nimi-status-pill'); function h(name) { return name; } }",
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(runAppAstChecks(dir, baseManifest()).errors, []);
+});
+
+test('allows Nimi Center, model pills, status pill prose, comments and unrelated components', (t) => {
+  const dir = makeProject({
+    'index.html': '<!-- <nimi-status-pill /> --><nimi-shell></nimi-shell><nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/View.tsx': [
+      "import { NimiStatusPillElement } from './business';",
+      '// <nimi-status-pill variant="compact" />',
+      "const note = 'Remove the <nimi-status-pill> element';",
+      "const example = 'Remove <nimi-status-pill variant=\"compact\"> from the header';",
+      "const help = '<nimi-status-pill> is retired.';",
+      "const hint = 'Remove <nimi-status-pill /> before upgrading.';",
+      "const business = require('./business').NimiStatusPillCustomElement;",
+      'const view = <nimi-status-pill-preview />;',
+      "document.createElement('business-status-pill');",
+      "shell.openCenter({ section: 'account' });",
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(runAppAstChecks(dir, baseManifest()).errors, []);
 });
 
 test('hard error on <nimi-model-pill slot=...> in HTML, JSX, template string, and setAttribute', () => {

@@ -70,6 +70,10 @@ export const RETIRED_NIMI_IMPORT_SYMBOLS = Object.freeze(new Set([
   'NimiAppAccessGate',
   'NimiAppSessionProvider',
   'NimiConnectionDock',
+  'NimiStatusPillElement',
+  'NimiStatusPillVariant',
+  'NimiStatusPillIntrinsicProps',
+  'NimiStatusPillCustomElement',
   'WorkbenchRuntimeGate',
   'GeneratedAIConfigPanel',
   'createPlatformClient',
@@ -664,19 +668,28 @@ function isRetiredNimiModule(specifier) {
   ));
 }
 
-function extractScriptBlocks(text, relativePath) {
+function splitAppSource(text, relativePath) {
   const ext = path.extname(relativePath).toLowerCase();
-  if (ext === '.vue') {
-    return [...text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].map(([, attrs, code]) => ({
-      code,
-      kind: /\blang\s*=\s*['"]?tsx/iu.test(attrs)
-        ? ts.ScriptKind.TSX
-        : /\blang\s*=\s*['"]?ts/iu.test(attrs)
-          ? ts.ScriptKind.TS
-          : ts.ScriptKind.JSX,
-    }));
+  if (HTML_MARKUP_EXTENSIONS.has(ext)) {
+    const blocks = [];
+    // Inline JavaScript uses the same checks as standalone files. Leave comments,
+    // data scripts and literal text out of both the script and markup scans.
+    const markup = text.replace(/<!--[\s\S]*?-->|<(script|style|textarea|title)(?=[\s>])((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>/giu, (_, tag, rawAttrs, code) => {
+      if (tag?.toLowerCase() !== 'script' || !code) return '';
+      const attrs = parseHtmlTagAttributes(rawAttrs);
+      if (!attrs || attrs.some(attr => attr.name.toLowerCase() === 'src')) return '';
+      const attribute = key => attrs.find(attr => attr.name.toLowerCase() === key)?.value?.trim().toLowerCase();
+      const type = attribute('type');
+      if (type && !/^(?:module|(?:text|application)\/(?:java|ecma)script)$/u.test(type)) return '';
+      const lang = ext === '.vue' ? attribute('lang') : null;
+      const kind = lang === 'tsx' ? ts.ScriptKind.TSX : lang === 'ts' ? ts.ScriptKind.TS
+        : ext === '.vue' ? ts.ScriptKind.JSX : ts.ScriptKind.JS;
+      blocks.push({ code, kind });
+      return '';
+    });
+    return { blocks, markup };
   }
-  if (!SCRIPT_EXTENSIONS.has(ext)) return [];
+  if (!SCRIPT_EXTENSIONS.has(ext)) return { blocks: [] };
   const kind = ext === '.ts' || ext === '.mts' || ext === '.cts'
     ? ts.ScriptKind.TS
     : ext === '.tsx'
@@ -684,13 +697,14 @@ function extractScriptBlocks(text, relativePath) {
       : ext === '.jsx'
         ? ts.ScriptKind.JSX
         : ts.ScriptKind.JS;
-  return [{ code: text, kind }];
+  return { blocks: [{ code: text, kind }] };
 }
 
 // Limit provider/model checks to actual assignments. Comments, examples in strings
 // and ordinary prose do not choose a provider or model.
 export function hasStaticProviderModelSetting(text, relativePath, modelValue) {
-  for (const { code, kind } of extractScriptBlocks(text, relativePath)) {
+  if (!SCRIPT_EXTENSIONS.has(path.extname(relativePath).toLowerCase())) return false;
+  for (const { code, kind } of splitAppSource(text, relativePath).blocks) {
     const source = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
     function matches(node) {
       let name;
@@ -827,13 +841,96 @@ function inspectRetiredDrawerCalls(sourceFile, report) {
   visit(sourceFile, new Map());
 }
 
-function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlotIds, runtimeImportFiles, localSpecifiers }) {
+function retiredStatusPillError(relativePath, subject = '<nimi-status-pill>') {
+  return `${relativePath}: retired ${subject}. Remove it and use the default <nimi-shell> edge handle for connection status and Nimi Center.`;
+}
+
+function getModuleLoad(node) {
+  const expr = unwrapExpr(node);
+  if (!expr || !ts.isCallExpression(expr)) return null;
+  const callee = expr.expression;
+  const isLoad = callee.kind === ts.SyntaxKind.ImportKeyword
+    || (ts.isIdentifier(callee) && callee.text === 'require');
+  return isLoad ? stringLiteralText(expr.arguments[0]) : null;
+}
+
+function inspectStatusPillFactories(sourceFile, report) {
+  const bindings = new Map([
+    ['document', 'document'], ['customElements', 'registry'], ['React', 'react'],
+    ['window', 'global'], ['self', 'global'], ['globalThis', 'global'],
+  ]);
+  const framework = specifier => specifier === 'vue' || specifier === 'react' ? specifier : null;
+  const member = (owner, name) => {
+    if (owner === 'global' && name === 'document') return 'document';
+    if (owner === 'global' && name === 'customElements') return 'registry';
+    if (name === 'ownerDocument') return 'document';
+    if (owner === 'document' && name === 'createElementNS') return 'factoryNS';
+    if ((owner === 'react' || owner === 'document') && name === 'createElement') return 'factory';
+    if (owner === 'vue' && name === 'h') return 'factory';
+    if (owner === 'registry' && name === 'define') return 'register';
+    return null;
+  };
+  const binding = (node, scope) => {
+    const expr = unwrapExpr(node);
+    if (!expr) return null;
+    if (ts.isIdentifier(expr)) return scope.get(expr.text);
+    if (ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)) {
+      const name = ts.isPropertyAccessExpression(expr) ? expr.name.text : stringLiteralText(expr.argumentExpression);
+      return member(binding(expr.expression, scope), name);
+    }
+    return framework(getModuleLoad(expr));
+  };
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !statement.importClause || statement.importClause.isTypeOnly) continue;
+    const owner = framework(stringLiteralText(statement.moduleSpecifier));
+    const { name, namedBindings } = statement.importClause;
+    if (name) bindings.set(name.text, owner);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) bindings.set(namedBindings.name.text, owner);
+    if (namedBindings && ts.isNamedImports(namedBindings)) {
+      for (const item of namedBindings.elements) {
+        if (item.isTypeOnly) continue;
+        const imported = (item.propertyName ?? item.name).text;
+        bindings.set(item.name.text, imported === 'default' ? owner : member(owner, imported));
+      }
+    }
+  }
+
+  const visit = (node, scope) => {
+    if (ts.isFunctionLike(node) || ts.isBlock(node) || ts.isCatchClause(node)
+      || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) scope = new Map(scope);
+    if (ts.isSourceFile(node) || ts.isBlock(node)) {
+      for (const statement of node.statements) {
+        if (ts.isFunctionDeclaration(statement) && statement.name) scope.delete(statement.name.text);
+      }
+    }
+    if (ts.isParameter(node) || ts.isVariableDeclaration(node)) {
+      const owner = binding(node.initializer, scope);
+      if (ts.isIdentifier(node.name)) scope.set(node.name.text, owner);
+      else {
+        for (const el of node.name.elements) {
+          if (ts.isBindingElement(el) && ts.isIdentifier(el.name)) {
+            scope.set(el.name.text, member(owner, propertyNameText(el.propertyName ?? el.name)));
+          }
+        }
+      }
+    } else if (ts.isCallExpression(node)) {
+      const target = binding(node.expression, scope);
+      if (target === 'factory' || target === 'factoryNS' || target === 'register') {
+        const tag = stringLiteralText(node.arguments[target === 'factoryNS' ? 1 : 0]);
+        if (tag?.toLowerCase() === 'nimi-status-pill') report();
+      }
+    }
+    ts.forEachChild(node, child => visit(child, scope));
+  };
+  visit(sourceFile, bindings);
+}
+
+function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSlotIds, runtimeImportFiles, localSpecifiers }) {
   const hasNative = carriers.includes('native');
   const hasWeb = carriers.includes('web');
   const hasManagedWeb = carriers.includes('managed-web');
   const hasMobile = carriers.includes('mobile');
   const isHybridNative = hasNative && (hasWeb || hasManagedWeb);
-  const blocks = extractScriptBlocks(text, relativePath);
   if (blocks.length === 0) return;
 
   const checkModuleSpecifier = (specifier, { isTypeOnly = false } = {}) => {
@@ -864,6 +961,9 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
 
   for (const { code, kind } of blocks) {
     const sourceFile = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
+    if (/nimi-status-pill|\\[ux]/iu.test(code)) {
+      inspectStatusPillFactories(sourceFile, () => errors.push(retiredStatusPillError(relativePath)));
+    }
     const nimiNamespaceBindings = new Set();
     if (/(?:open|close)ModelDrawer/u.test(code)) {
       inspectRetiredDrawerCalls(sourceFile, method => {
@@ -877,22 +977,17 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
         errors.push(`${relativePath}: ordinary Apps open partner management with shell.openCenter({ section: 'agents' })`);
       }
       if (RETIRED_NIMI_IMPORT_SYMBOLS.has(symbolName)) {
+        if (symbolName.startsWith('NimiStatusPill')) {
+          errors.push(retiredStatusPillError(relativePath, symbolName));
+          return;
+        }
         errors.push(`${relativePath}: retired Nimi symbol import "${symbolName}" from ${specifier} is forbidden`);
       }
     };
 
-    const getDynamicNimiModuleLoad = (node) => {
-      const expr = unwrapExpr(node);
-      if (!expr || !ts.isCallExpression(expr) || expr.arguments.length === 0) return null;
-      const callee = expr.expression;
-      const isLoad = callee.kind === ts.SyntaxKind.ImportKeyword
-        || (ts.isIdentifier(callee) && callee.text === 'require');
-      if (!isLoad) return null;
-      return stringLiteralText(expr.arguments[0]);
-    };
-
-    const inspectJsxModelPill = (node) => {
+    const inspectJsxPill = (node) => {
       const tagName = ts.isIdentifier(node.tagName) ? node.tagName.text : null;
+      if (tagName?.toLowerCase() === 'nimi-status-pill') errors.push(retiredStatusPillError(relativePath));
       if (tagName !== 'nimi-model-pill') return;
       let hasSlotAttr = false;
       let hasSlotIdAttr = false;
@@ -924,7 +1019,7 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
       }
     };
 
-    const visit = (node) => {
+    const visit = (node, parent) => {
       if (ts.isImportDeclaration(node)) {
         const specifier = stringLiteralText(node.moduleSpecifier);
         if (specifier) {
@@ -953,6 +1048,13 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
             }
           }
         }
+      } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && node.qualifier && ts.isIdentifier(node.qualifier)) {
+        const specifier = stringLiteralText(node.argument.literal);
+        if (specifier?.startsWith('@nimiplatform/')) checkSymbolFromNimi(node.qualifier.text, specifier);
+      } else if (ts.isInterfaceDeclaration(node) && ['IntrinsicElements', 'HTMLElementTagNameMap'].includes(node.name.text)) {
+        if (node.members.some(member => propertyNameText(member.name) === 'nimi-status-pill')) {
+          errors.push(retiredStatusPillError(relativePath));
+        }
       } else if (ts.isExportDeclaration(node)) {
         const specifier = stringLiteralText(node.moduleSpecifier);
         if (specifier) {
@@ -972,7 +1074,7 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
           }
         }
       } else if (ts.isCallExpression(node)) {
-        const dynamicSpecifier = getDynamicNimiModuleLoad(node);
+        const dynamicSpecifier = getModuleLoad(node);
         if (dynamicSpecifier) {
           checkModuleSpecifier(dynamicSpecifier);
         }
@@ -1006,7 +1108,7 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
           ts.isPropertyAccessExpression(node.expression)
           && node.expression.name.text === 'then'
         ) {
-          const thenSpecifier = getDynamicNimiModuleLoad(node.expression.expression);
+          const thenSpecifier = getModuleLoad(node.expression.expression);
           if (thenSpecifier?.startsWith('@nimiplatform/')) {
             const cb = node.arguments[0];
             if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0]) {
@@ -1022,7 +1124,7 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
           }
         }
       } else if (ts.isVariableDeclaration(node) && node.initializer) {
-        const dynamicSpecifier = getDynamicNimiModuleLoad(node.initializer);
+        const dynamicSpecifier = getModuleLoad(node.initializer);
         if (dynamicSpecifier?.startsWith('@nimiplatform/')) {
           if (ts.isIdentifier(node.name)) {
             nimiNamespaceBindings.add(node.name.text);
@@ -1039,31 +1141,26 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
             }
           }
         }
-      } else if (ts.isPropertyAccessExpression(node)) {
-        const base = unwrapExpr(node.expression);
-        if (base && ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)) {
-          checkSymbolFromNimi(node.name.text, '@nimiplatform/*');
-        }
-      } else if (ts.isElementAccessExpression(node)) {
-        const base = unwrapExpr(node.expression);
-        const prop = stringLiteralText(node.argumentExpression);
-        if (prop && base && ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)) {
-          checkSymbolFromNimi(prop, '@nimiplatform/*');
+      } else if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isQualifiedName(node)) {
+        const base = ts.isQualifiedName(node) ? node.left : unwrapExpr(node.expression);
+        const specifier = ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)
+          ? '@nimiplatform/*' : getModuleLoad(base);
+        if (specifier?.startsWith('@nimiplatform/')) {
+          const prop = ts.isQualifiedName(node) ? node.right.text
+            : ts.isElementAccessExpression(node) ? stringLiteralText(node.argumentExpression) : node.name.text;
+          if (prop) checkSymbolFromNimi(prop, specifier);
         }
       } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-        inspectJsxModelPill(node);
-      } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-        if (node.text.includes('<nimi-model-pill')) {
-          inspectHtmlFragmentModelPills(relativePath, node.text, { errors, referencedSlotIds, fromStringLiteral: true });
-        }
-      } else if (ts.isTemplateExpression(node)) {
-        const reconstructed = templateExpressionText(node);
-        if (reconstructed.includes('<nimi-model-pill')) {
-          inspectHtmlFragmentModelPills(relativePath, reconstructed, { errors, referencedSlotIds, fromStringLiteral: true });
-        }
+        inspectJsxPill(node);
+      } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+        const text = ts.isTemplateExpression(node) ? templateExpressionText(node) : node.text;
+        const writesHtml = ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+          && parent.right === node && ts.isPropertyAccessExpression(parent.left)
+          && ['innerHTML', 'outerHTML'].includes(parent.left.name.text);
+        inspectHtmlFragmentPills(relativePath, text, { errors, referencedSlotIds, fromStringLiteral: !writesHtml });
       }
 
-      ts.forEachChild(node, visit);
+      ts.forEachChild(node, child => visit(child, node));
     };
 
     visit(sourceFile);
@@ -1100,10 +1197,10 @@ function isModelPillSetAttributeReceiver(expr, sourceFile) {
   return /nimi-model-pill(?![\s>+~-])/iu.test(text);
 }
 
-function scanModelPillTags(text) {
+function scanPillTags(text) {
   const clean = text.replace(/<!--[\s\S]*?-->/gu, '');
   const tags = [];
-  const openPattern = /<nimi-model-pill(?=[\s/>])/giu;
+  const openPattern = /<nimi-(model|status)-pill(?=[\s/>])/giu;
   let match;
   while ((match = openPattern.exec(clean)) !== null) {
     let i = match.index + match[0].length;
@@ -1127,7 +1224,7 @@ function scanModelPillTags(text) {
     const rawInside = clean.slice(match.index + match[0].length, i);
     const selfClosing = /\/\s*$/u.test(rawInside);
     const attrsText = rawInside.replace(/\/\s*$/u, '');
-    tags.push({ attrsText, selfClosing, afterIndex: i + 1 });
+    tags.push({ kind: match[1].toLowerCase(), attrsText, selfClosing });
     openPattern.lastIndex = i + 1;
   }
   return { clean, tags };
@@ -1175,15 +1272,22 @@ function parseHtmlTagAttributes(attrsText) {
   return attrs;
 }
 
-function inspectHtmlFragmentModelPills(relativePath, text, { errors, referencedSlotIds, fromStringLiteral = false }) {
-  const { clean, tags } = scanModelPillTags(text);
-  const hasClosingTag = /<\/nimi-model-pill\s*>/iu.test(clean);
+function inspectHtmlFragmentPills(relativePath, text, { errors, referencedSlotIds, fromStringLiteral = false }) {
+  if (!/<nimi-(?:model|status)-pill/iu.test(text)) return;
+  const { clean, tags } = scanPillTags(text);
+  const hasModelClose = /<\/nimi-model-pill\s*>/iu.test(clean);
+  const hasStatusClose = /<\/nimi-status-pill\s*>/iu.test(clean);
   for (const tag of tags) {
-    const attrs = parseHtmlTagAttributes(tag.attrsText);
-    if (attrs === null) continue;
-    if (fromStringLiteral && attrs.length === 0 && !tag.selfClosing && !hasClosingTag) {
+    if (tag.kind === 'status') {
+      // An isolated mention in prose is not a rendered tag.
+      if (!fromStringLiteral || hasStatusClose || (/>\s*$/u.test(clean) && (tag.selfClosing || /^\s*</u.test(clean)))) {
+        errors.push(retiredStatusPillError(relativePath));
+      }
       continue;
     }
+    const attrs = parseHtmlTagAttributes(tag.attrsText);
+    if (attrs === null) continue;
+    if (fromStringLiteral && attrs.length === 0 && !tag.selfClosing && !hasModelClose) continue;
     const hasForbiddenSlotAttr = attrs.some((attr) => !attr.dynamic && attr.name.toLowerCase() === 'slot' && attr.value !== null);
     if (hasForbiddenSlotAttr) {
       errors.push(`${relativePath}: <nimi-model-pill slot=...> is forbidden; use <nimi-model-pill slot-id="...">`);
@@ -1206,15 +1310,6 @@ function inspectHtmlFragmentModelPills(relativePath, text, { errors, referencedS
       referencedSlotIds.push({ file: relativePath, slotId: rawValue, kind: 'pill' });
     }
   }
-}
-
-function inspectMarkupModelPills(relativePath, text, { errors, referencedSlotIds }) {
-  const ext = path.extname(relativePath).toLowerCase();
-  if (!HTML_MARKUP_EXTENSIONS.has(ext)) return;
-  const markup = ext === '.vue'
-    ? text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, '')
-    : text;
-  inspectHtmlFragmentModelPills(relativePath, markup, { errors, referencedSlotIds });
 }
 
 function inspectSurfaceToneConsistency(relativePath, text, surfaceTone, warnings) {
@@ -1287,7 +1382,8 @@ export function runAppAstChecks(targetDir, manifest, { plannedSources } = {}) {
       }
     }
 
-    inspectScriptAst(relativePath, text, {
+    const { blocks, markup } = splitAppSource(text, relativePath);
+    inspectScriptAst(relativePath, blocks, {
       carriers,
       errors,
       referencedSlotIds,
@@ -1297,7 +1393,7 @@ export function runAppAstChecks(targetDir, manifest, { plannedSources } = {}) {
     if (localSpecifiers.length > 0) {
       localSpecifiersByFile.set(relativePath, localSpecifiers);
     }
-    inspectMarkupModelPills(relativePath, text, { errors, referencedSlotIds });
+    if (markup) inspectHtmlFragmentPills(relativePath, markup, { errors, referencedSlotIds });
     inspectSurfaceToneConsistency(relativePath, text, surfaceTone, warnings);
   }
 
