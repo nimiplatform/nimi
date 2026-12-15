@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "refresh:installers": "node scripts/refresh-published-installers.mjs",
     "generate-landing-data": "node scripts/generate-landing-data.mjs",
+    "sync:preview-artwork": "tsx ../../scripts/sync-web-preview-artwork.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "pnpm run typecheck",
     "test:dev": "node --test scripts/dev-server.test.mjs",

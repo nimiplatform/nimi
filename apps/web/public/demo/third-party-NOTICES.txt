@@ -1,6 +1,6 @@
 Third-party App preview artwork
 
-The six App icons are copied from the corresponding Nimi-adapted projects. Their original license texts are retained in ./third-party-licenses/. Product names and icons identify the demonstrated projects; they do not imply ownership by Nimi.
+App icons, promotional artwork and experience galleries come from the corresponding projects. The website uses resized copies of their storefront images, including localized examples where provided. The original license texts are retained in ./third-party-licenses/. Product names and icons identify the demonstrated projects; they do not imply ownership by Nimi.
 
 Jev Search — ./third-party-licenses/jev-search.txt
 Jev Ultrafast — ./third-party-licenses/jev-ultrafast.txt
@@ -31,3 +31,37 @@ Inscape landscape: copied from nimiapp-inscape/public/images/inner-landscape.web
 Overtone display font: Archivo Black, retained OFL-ArchivoBlack.txt.
 Presenton display font: Syne, source bundled font; retained Syne license alongside the other notices.
 All preview content is illustrative. No models, Realm writes, browser agents or trades execute from these previews.
+
+Additional previews use the artwork declared by each project. Nimi Avatar uses the Nimi logo. LangCore Live2D Studio is an independent project shown as an interface study only.
+Zhiyu — ./third-party-licenses/zhiyu.txt
+ParentOS — ./third-party-licenses/parentos.txt
+Nimi Harness — ./third-party-licenses/harness.txt
+Stage — ./third-party-licenses/stage.txt
+Nimi Lab — ./third-party-licenses/lab.txt
+Pose & Character Atlas — ./third-party-licenses/ai-pose-gallery-zh.txt
+AIRI — ./third-party-licenses/airi.txt
+AnythingLLM — ./third-party-licenses/anything-llm.txt
+bolt.diy — ./third-party-licenses/bolt-diy.txt
+Chatbox — ./third-party-licenses/chatbox.txt
+Data Formulator — ./third-party-licenses/data-formulator.txt
+Nimi DSH — ./third-party-licenses/dsh.txt
+DeerFlow — ./third-party-licenses/deer-flow.txt
+Dyad — ./third-party-licenses/dyad.txt
+LangCore Live2D Studio — ./third-party-licenses/langcore-live2d-studio.txt
+Mealie — ./third-party-licenses/mealie.txt
+Meetily — ./third-party-licenses/meetily.txt
+NextChat — ./third-party-licenses/nextchat.txt
+NoteGen — ./third-party-licenses/note-gen.txt
+OpenDesign — ./third-party-licenses/open-design.txt
+OpenPencil — ./third-party-licenses/open-pencil.txt
+OpenCut — ./third-party-licenses/opencut.txt
+Paperless-AI — ./third-party-licenses/paperless-ai.txt
+PDFMathTranslate — ./third-party-licenses/pdfmathtranslate.txt
+Prompt Optimizer — ./third-party-licenses/prompt-optimizer.txt
+Reactive Resume — ./third-party-licenses/reactive-resume.txt
+Readest — ./third-party-licenses/readest.txt
+Resume Matcher — ./third-party-licenses/resume-matcher.txt
+Screenshot to Code — ./third-party-licenses/screenshot-to-code.txt
+Shinsekai — ./third-party-licenses/shinsekai.txt
+Toonflow — ./third-party-licenses/toonflow-app.txt
+WeKnora — ./third-party-licenses/weknora.txt
