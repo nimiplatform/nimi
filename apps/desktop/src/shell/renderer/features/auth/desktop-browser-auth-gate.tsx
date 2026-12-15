@@ -30,9 +30,8 @@ export function DesktopBrowserAuthGateSurface(props: { notice?: string | null; a
       runtimeAccountBroker={auth.runtimeAccountBroker}
       logo={<img src={authLogoImage} alt="Nimi Logo" className="h-full w-full object-contain" />}
       notice={props.notice}
-      title={t('Auth.browserSignInTitle', { defaultValue: '在浏览器中安全登录 Nimi' })}
-      description={t('Auth.browserSignInDescription', { defaultValue: 'Nimi 账号凭据只在网页中输入。完成后，浏览器会安全返回此设备。' })}
-      continueLabel={t('Auth.browserSignInContinue', { defaultValue: '继续登录' })}
+      description={t('Auth.browserSignInDescription', { defaultValue: '登录完成后，此窗口会自动继续。' })}
+      continueLabel={t('Auth.browserSignInContinue', { defaultValue: '在浏览器中登录' })}
       pendingMessage={t('Auth.browserSignInPending', { defaultValue: '请在浏览器中完成登录' })}
       retryLabel={t('Auth.browserSignInRetry', { defaultValue: '重试' })}
       reopenLabel={t('Auth.browserSignInReopen', { defaultValue: '重新打开浏览器' })}

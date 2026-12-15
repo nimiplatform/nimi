@@ -1,8 +1,7 @@
 {
   "login": "登录",
-  "browserSignInTitle": "在浏览器中安全登录 Nimi",
-  "browserSignInDescription": "只需在网页中输入 Nimi 账号凭据，完成后将安全跳回此设备。",
-  "browserSignInContinue": "继续登录",
+  "browserSignInDescription": "登录完成后，此窗口会自动继续。",
+  "browserSignInContinue": "在浏览器中登录",
   "browserSignInPending": "请在浏览器中完成登录",
   "browserSignInRetry": "重试",
   "browserSignInReopen": "重新打开浏览器",

@@ -26,9 +26,6 @@ function renderGate(notice?: string, withLogo = true) {
         bridge={{} as never}
         runtimeAccountBroker={{} as never}
         logo={withLogo ? <img src="/logo.png" alt="Nimi" /> : undefined}
-        title="在浏览器中安全登录 Nimi"
-        description="凭据只在网页中输入"
-        continueLabel="继续登录"
         pendingMessage="请在浏览器中完成登录"
         retryLabel="重试"
         notice={notice}
@@ -49,7 +46,7 @@ describe('DesktopBrowserAuthGate presentation', () => {
     performDesktopBrowserAuth.mockRejectedValue(new Error('Browser unavailable'));
     const { container, root, onEntryAction } = renderGate(undefined, false);
     const action = container.querySelector<HTMLButtonElement>('[data-testid="login-action"]')!;
-    expect(action.textContent).toBe('继续登录');
+    expect(action.textContent).toBe('在浏览器中登录');
     await act(async () => { action.click(); });
     expect(onEntryAction).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
@@ -60,16 +57,22 @@ describe('DesktopBrowserAuthGate presentation', () => {
     container.remove();
   });
 
-  it('exposes a visible primary sign-in action beneath the brand logo and shows no loading dots while idle', () => {
+  it.each([
+    ['zh', '在浏览器中登录', '登录完成后，此窗口会自动继续。'],
+    ['en', 'Sign in with your browser', 'This window will continue automatically after you sign in.'],
+  ])('shows the browser handoff only on the primary action while idle (%s)', (language, label, description) => {
+    document.documentElement.lang = language;
     const { container, root } = renderGate();
-    const action = container.querySelector<HTMLButtonElement>('[data-testid="login-action"]');
+    const action = container.querySelector<HTMLButtonElement>('[data-testid="login-action"]')!;
 
     expect(container.querySelector('.nimi-shell-auth-brand-surface')).not.toBeNull();
     expect(container.querySelector('h1')?.textContent).toBe('Nimi');
     expect(container.querySelector('img')).not.toBeNull();
-    expect(action?.tagName).toBe('BUTTON');
-    expect(action?.textContent).toBe('继续登录');
-    expect(action?.getAttribute('aria-label')).toBe('继续登录');
+    expect(container.querySelector('p:not(.sr-only)')).toBeNull();
+    expect(action.textContent).toBe(label);
+    expect(action.getAttribute('aria-label')).toBe(label);
+    expect(action.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(document.getElementById(action.getAttribute('aria-describedby')!)?.textContent).toBe(description);
     expect(container.querySelectorAll('button')).toHaveLength(1);
     expect(container.querySelectorAll('.nimi-shell-auth-dot')).toHaveLength(0);
 
@@ -111,7 +114,7 @@ describe('DesktopBrowserAuthGate presentation', () => {
     await act(async () => { endButton?.click(); await Promise.resolve(); await Promise.resolve(); });
     expect(options.signal?.aborted).toBe(true);
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.querySelector('[data-testid="login-action"]')?.getAttribute('aria-label')).toBe('继续登录');
+    expect(container.querySelector('[data-testid="login-action"]')?.getAttribute('aria-label')).toBe('在浏览器中登录');
     expect(container.textContent).toContain('已结束等待');
 
     act(() => root.unmount());

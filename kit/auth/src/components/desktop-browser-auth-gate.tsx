@@ -1,4 +1,5 @@
 import { authMessage } from '../logic/auth-copy.js';
+import { ArrowUpRight } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { ShellOAuthCodeBridge } from '@nimiplatform/kit/core/oauth';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
@@ -105,7 +106,6 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
     void begin();
   }, [begin, props.autoStart]);
 
-  const title = props.title || authMessage('desktopTitle');
   const description = props.description || authMessage('desktopDescription');
   const actionLabel = status === 'error'
     ? (props.retryLabel || authMessage('desktopRetryLabel'))
@@ -143,14 +143,17 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
             <h1 className={props.logo ? 'mt-8 text-[length:var(--nimi-type-body-sm-size)] font-medium uppercase tracking-[0.38em] text-[var(--nimi-text-secondary)]' : 'text-[length:var(--nimi-type-body-sm-size)] font-medium uppercase tracking-[0.38em] text-[var(--nimi-text-secondary)]'}>
               Nimi
             </h1>
-            <p id={descriptionId} className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--nimi-text-muted)]">
-              {title}
-            </p>
-            <p className="sr-only">{description}</p>
+            {props.title ? (
+              <p className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--nimi-text-muted)]">
+                {props.title}
+              </p>
+            ) : null}
+            <p id={descriptionId} className="sr-only">{description}</p>
 
             <Button
               tone="primary"
-              size="md"
+              size="lg"
+              trailingIcon={<ArrowUpRight aria-hidden="true" className="h-4 w-4" />}
               aria-label={actionLabel}
               aria-describedby={descriptionId}
               data-testid={props.actionTestId}
@@ -158,7 +161,7 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
               onMouseEnter={() => setIsLogoHovered(true)}
               onMouseLeave={() => setIsLogoHovered(false)}
               disabled={status === 'pending'}
-              className="mt-6 px-6 shadow-[var(--nimi-elevation-base)]"
+              className="mt-6 min-w-48 text-sm"
             >
               {actionLabel}
             </Button>

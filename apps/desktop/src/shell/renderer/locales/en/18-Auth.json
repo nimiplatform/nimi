@@ -1,8 +1,7 @@
 {
   "login": "Login",
-  "browserSignInTitle": "Sign in to Nimi securely in your browser",
-  "browserSignInDescription": "Your Nimi credentials are entered only in your browser. Once you're signed in, you'll be returned securely to this device.",
-  "browserSignInContinue": "Continue to sign in",
+  "browserSignInDescription": "This window will continue automatically after you sign in.",
+  "browserSignInContinue": "Sign in with your browser",
   "browserSignInPending": "Complete sign-in in your browser",
   "browserSignInRetry": "Retry",
   "browserSignInReopen": "Open the browser again",
