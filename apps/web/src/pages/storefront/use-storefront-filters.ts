@@ -15,12 +15,13 @@ export function readStorefrontFilters(params: URLSearchParams): StorefrontFilter
 export function useStorefrontFilters(): [StorefrontFilters, (next: StorefrontFilters) => void] {
   const [params, setParams] = useSearchParams();
   function setFilters(next: StorefrontFilters) {
+    // The URL controls the search input. Commit it before the next keystroke.
     setParams((current) => {
       const result = new URLSearchParams(current);
       for (const key of Object.keys(storefrontFiltersSchema.shape)) result.delete(key);
       for (const [key, value] of Object.entries(next)) if (value !== undefined && value !== '') result.set(key, String(value));
       return result;
-    }, { replace: true, preventScrollReset: true });
+    }, { replace: true, preventScrollReset: true, flushSync: true });
   }
   return [readStorefrontFilters(params), setFilters];
 }
