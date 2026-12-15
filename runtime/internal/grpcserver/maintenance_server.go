@@ -198,7 +198,7 @@ func openMaintenanceAuditPlane(logger *slog.Logger, cfg config.Config, serviceSt
 	if !filepath.IsAbs(root) {
 		return nil, nil, fmt.Errorf("maintenance audit plane requires the absolute Runtime service state root")
 	}
-	backend, err := runtimepersistence.Open(logger, filepath.Join(root, "runtime", "maintenance", "local-state.json"))
+	backend, err := runtimepersistence.OpenMaintenanceAudit(logger, root)
 	if err != nil {
 		return nil, nil, err
 	}

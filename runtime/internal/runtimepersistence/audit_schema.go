@@ -1,5 +1,26 @@
 package runtimepersistence
 
+import (
+	"fmt"
+	"log/slog"
+	"path/filepath"
+)
+
+// OpenMaintenanceAudit reuses the service's existing maintenance database.
+// Older versions also created ordinary Runtime tables here. Their formats
+// must neither gate the recovery UI nor be migrated by the audit writer.
+func OpenMaintenanceAudit(logger *slog.Logger, serviceStateRoot string) (*Backend, error) {
+	path := filepath.Join(serviceStateRoot, "runtime", "maintenance", dbFileName)
+	return openBackend(logger, path, func(b *Backend) error {
+		for _, stmt := range AuditStorageSchema() {
+			if _, err := b.writeDB.Exec(stmt); err != nil {
+				return fmt.Errorf("initialize maintenance audit schema: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
 // AuditStorageSchema is the Runtime audit plane table set. Only the audit
 // owner (internal/auditlog) writes these rows: it redacts and size-caps each
 // record and applies the count and byte retention bounds in the same

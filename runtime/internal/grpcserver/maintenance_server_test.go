@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestProtectedStoredDataPreflightIncludesMemoryExecutionSchema(t *testing.T) {
@@ -149,6 +150,16 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 				t.Fatal(err)
 			}
 			serviceStateRoot := t.TempDir()
+			// Older maintenance stores included ordinary tables. A schema that
+			// requires offline conversion in a data root must not disable the
+			// independent audit writer needed to report that refusal.
+			maintenanceDir := filepath.Join(serviceStateRoot, "runtime", "maintenance")
+			if err := os.MkdirAll(maintenanceDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(maintenanceDir, "memory.db"), before, 0o600); err != nil {
+				t.Fatal(err)
+			}
 			maintenance, err := newProtectedMaintenanceServer(
 				slog.New(slog.NewTextHandler(io.Discard, nil)),
 				cfg,
@@ -214,6 +225,71 @@ func TestProtectedStoredDataPreflightIncludesPreCutoverSchemasAndStartsMaintenan
 				t.Fatalf("preflight/maintenance created files in refused root: %v, err=%v", files, err)
 			}
 		})
+	}
+}
+
+func TestMaintenanceAuditPreservesHistoryAndIgnoresUnrelatedTables(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Config{AuditRingBufferSize: 64}
+	store, closeStore, err := openMaintenanceAuditPlane(nil, cfg, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.AppendEventChecked(&runtimev1.AuditEventRecord{
+		AuditId: "previous-session", Domain: "runtime.auth", Operation: "OpenDesktopSession",
+		Timestamp: timestamppb.Now(),
+	})
+	closeStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A fresh maintenance plane has no application schema. Reproduce an
+	// earlier version's table next to the persisted audit record.
+	db, err := sql.Open("sqlite", filepath.Join(root, "runtime", "maintenance", "memory.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`CREATE TABLE runtime_ai_config (owner_id TEXT PRIMARY KEY, config_blob BLOB NOT NULL);
+		INSERT INTO runtime_ai_config VALUES ('legacy', X'0102')`); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, closeReopened, err := openMaintenanceAuditPlane(nil, cfg, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeReopened()
+	events, err := reopened.ListEvents(&runtimev1.ListAuditEventsRequest{Domain: "runtime.auth"})
+	if err != nil || len(events.GetEvents()) != 1 || events.GetEvents()[0].GetAuditId() != "previous-session" {
+		t.Fatalf("prior maintenance audit record lost: %v, %v", events, err)
+	}
+	var blob []byte
+	if err := db.QueryRow(`SELECT config_blob FROM runtime_ai_config WHERE owner_id='legacy'`).Scan(&blob); err != nil || !bytes.Equal(blob, []byte{1, 2}) {
+		t.Fatalf("legacy row changed: %x, %v", blob, err)
+	}
+}
+
+func TestMaintenanceAuditRejectsUnreadableDatabaseWithoutReplacingIt(t *testing.T) {
+	root := t.TempDir()
+	dbPath := filepath.Join(root, "runtime", "maintenance", "memory.db")
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := []byte("not a SQLite database")
+	if err := os.WriteFile(dbPath, before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, closeStore, err := openMaintenanceAuditPlane(nil, config.Config{AuditRingBufferSize: 64}, root)
+	if closeStore != nil {
+		closeStore()
+	}
+	if err == nil || store != nil {
+		t.Fatal("an unreadable maintenance store must not admit audited operations")
+	}
+	if after, err := os.ReadFile(dbPath); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("unreadable maintenance database was replaced or changed: %v", err)
 	}
 }
 

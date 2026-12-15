@@ -136,36 +136,35 @@ func (b *Backend) WithSerializedWriter(ctx context.Context, fn func(context.Cont
 }
 
 func Open(logger *slog.Logger, localStatePath string, inspectOwner ...func(*sql.DB, bool) error) (*Backend, error) {
-	if logger == nil {
-		logger = slog.Default()
-	}
 	path, err := databasePath(localStatePath)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create sqlite directory: %w", err)
-	}
-
 	backupDir := filepath.Join(filepath.Dir(path), backupDirName)
 	// Opening the writable connection can replay, truncate or remove SQLite
 	// side files. Decide whether recovery is admissible before that open.
 	if err := checkPrimaryOrRestore(localStatePath, path, backupDir, inspectOwner); err != nil {
 		return nil, err
 	}
+	return openBackend(logger, path, (*Backend).ensureSchema)
+}
+
+func openBackend(logger *slog.Logger, path string, initialize func(*Backend) error) (*Backend, error) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("create sqlite directory: %w", err)
+	}
 	writeDB, err := openSQLite(path, true, false)
 	if err != nil {
 		return nil, err
 	}
 	backend := &Backend{
-		logger: logger, path: path, backupDir: backupDir, writeDB: writeDB,
+		logger: logger, path: path, backupDir: filepath.Join(filepath.Dir(path), backupDirName), writeDB: writeDB,
 		writeCh: make(chan writeRequest, writeQueueBuffer), writeDone: make(chan struct{}),
 	}
-	if err := backend.requireRealmSourceMaterializationCompatibility(); err != nil {
-		_ = writeDB.Close()
-		return nil, err
-	}
-	if err := backend.ensureSchema(); err != nil {
+	if err := initialize(backend); err != nil {
 		_ = writeDB.Close()
 		return nil, err
 	}
@@ -382,6 +381,9 @@ func checkPrimaryOrRestore(localStatePath, target, backupDir string, validate []
 }
 
 func (b *Backend) ensureSchema() error {
+	if err := b.requireRealmSourceMaterializationCompatibility(); err != nil {
+		return err
+	}
 	if err := validateLocalAgentSourceSnapshotStorage(b.writeDB); err != nil {
 		return err
 	}
