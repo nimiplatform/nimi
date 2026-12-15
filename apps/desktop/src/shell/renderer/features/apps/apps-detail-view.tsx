@@ -1,11 +1,13 @@
 import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
-import { DevelopmentStorefrontPage } from './store/apps-dev-storefront-preview.js';
+import { DevelopmentStorefrontGallery, DevelopmentStorefrontPage } from './store/apps-dev-storefront-preview.js';
+import { StorefrontTags, storefrontGenre } from '@nimiplatform/storefront-ui';
 import { AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { HomeAppSection } from '../../app-shell/providers/home-navigation.js';
 import { AppsActionErrorAlert } from './apps-action-error.js';
+import { buildAppsCatalogReturnDestination } from './apps-catalog-navigation.js';
 import type { AppsActionError } from './apps-panel-controller.js';
 import type { NimiAIConfigOverwriteResult } from '@nimiplatform/kit/core/sdk-contract';
 import {
@@ -103,6 +105,42 @@ import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 
 type AppsDetailTab = 'overview' | 'access' | 'ai-models';
 
+function useAppsDetailTabs(t: TFunction, aiModelsAvailable: boolean) {
+  const group = useId();
+  const item = (value: AppsDetailTab, label: string) => ({
+    value,
+    label,
+    id: `apps-detail-tab-${value}-${group}`,
+    ariaControls: `apps-detail-panel-${value}-${group}`,
+  });
+  const overview = item('overview', t('Apps.detail.overviewTab'));
+  const access = item('access', t('Apps.detail.accessTab'));
+  const models = aiModelsAvailable ? item('ai-models', t('Apps.detail.aiModelsTab')) : null;
+  return { overview, access, models, items: models ? [overview, access, models] : [overview, access] };
+}
+
+function AppsDetailPanel({ tab, activeTab, className = '', children }: {
+  readonly tab: ReturnType<typeof useAppsDetailTabs>['items'][number] | null;
+  readonly activeTab: AppsDetailTab;
+  readonly className?: string;
+  readonly children: ReactNode;
+}): ReactElement | null {
+  if (!tab) return null;
+  const active = activeTab === tab.value;
+  return (
+    <div
+      role="tabpanel"
+      id={tab.ariaControls}
+      aria-labelledby={tab.id}
+      hidden={!active}
+      tabIndex={0}
+      className={active ? `${className} rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]` : 'hidden'}
+    >
+      {active && children}
+    </div>
+  );
+}
+
 export const APP_ACCESS_COPY_KEYS = Object.freeze({
   'realm.data': 'realmData',
   'runtime.consume': 'runtimeConsume',
@@ -174,7 +212,7 @@ export function AppsDetailView({
   ...props
 }: AppsDetailViewProps): ReactElement {
   return entry.localDevelopment
-    ? <LocalDevelopmentAppsDetailView entry={entry} {...props} />
+    ? <LocalDevelopmentAppsDetailView key={entry.identity.entryKey} entry={entry} {...props} />
     : <InstalledAppsDetailView entry={entry} {...props} />;
 }
 
@@ -214,13 +252,20 @@ function LocalDevelopmentAppsDetailView({
   const [devStorefront, setDevStorefront] = useState<LocalDevelopmentProjectStorefront | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const previewRequested = useHomeDestination().devPreview === true;
+  const gallerySelection = useState(0);
+  const destination = useHomeDestination();
   const previewRoute = (show: boolean) => void navigation.replace({
-    id: 'apps',
+    ...buildAppsCatalogReturnDestination(destination),
     appId: identity.appId,
     appEntryKey: identity.entryKey,
+    appSection: activeTab,
+    ...(activeTab === 'ai-models' && destination.appConfigRef ? { appConfigRef: destination.appConfigRef } : {}),
     ...(show ? { devPreview: true } : {}),
   });
+  const refreshPreview = () => {
+    gallerySelection[1](0);
+    setPreviewRevision((n) => n + 1);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -275,6 +320,12 @@ function LocalDevelopmentAppsDetailView({
 
   const registeredAt = formatTimestamp(registration.registeredAtUnixMs, i18n.language);
   const updatedAt = formatTimestamp(registration.updatedAtUnixMs, i18n.language);
+  const lastUpdated = formatDate(registration.updatedAtUnixMs, i18n.language);
+  const preview = devStorefront?.preview;
+  const category = devStorefrontView.category
+    ? storefrontGenre(devStorefrontView.category, i18n.language)
+      ?? t(`Apps.storefront.category.${devStorefrontView.category}`, { defaultValue: '' })
+    : null;
   const shellLabel = t(`LocalDevelopment.shell.${registration.shell}`, { defaultValue: registration.shell });
 
   const copyAppId = (): void => {
@@ -288,6 +339,12 @@ function LocalDevelopmentAppsDetailView({
   };
 
   const menuItems: NimiMenuItem[] = [
+    ...(preview ? [{
+      id: 'dev-preview',
+      label: <span data-testid="apps-dev-preview-open">{t('Apps.store.devPreview')}</span>,
+      icon: <AppWindow className="h-4 w-4" aria-hidden="true" />,
+      onSelect: () => previewRoute(true),
+    }] : []),
     {
       id: 'properties',
       label: t('Apps.detail.propertiesTitle'),
@@ -329,11 +386,7 @@ function LocalDevelopmentAppsDetailView({
     },
   ];
 
-  const tabItems = [
-    { value: 'overview', label: t('Apps.detail.overviewTab') },
-    { value: 'access', label: t('Apps.detail.accessTab') },
-    ...(aiModelsAvailable ? [{ value: 'ai-models', label: t('Apps.detail.aiModelsTab') }] : []),
-  ];
+  const tabs = useAppsDetailTabs(t, aiModelsAvailable);
 
   const propertiesSections: AppsPropertiesSection[] = [
     {
@@ -362,7 +415,23 @@ function LocalDevelopmentAppsDetailView({
     },
   ];
 
-  if (previewRequested && devStorefront?.preview) return <DevelopmentStorefrontPage preview={devStorefront.preview} language={i18n.language} onBack={()=>previewRoute(false)}/>;
+  if (destination.devPreview && preview) {
+    return (
+      <DevelopmentStorefrontPage
+        preview={preview}
+        language={i18n.language}
+        selection={gallerySelection}
+        onBack={() => previewRoute(false)}
+      />
+    );
+  }
+
+  const capabilities = (
+    <AppsCapabilitiesCard
+      capabilities={registration.capabilityContractRefs}
+      onManageCapabilities={() => { void navigation.push({ id: 'runtime' }); }}
+    />
+  );
 
   return (
     <div data-testid="apps-detail-body" className="flex min-h-0 flex-1 flex-col">
@@ -473,64 +542,65 @@ function LocalDevelopmentAppsDetailView({
 
           <NimiTabs
             className="mt-4"
-            items={tabItems}
+            items={tabs.items}
             value={activeTab}
-            onValueChange={(value) => { void navigation.replace({ id: 'apps', appId: identity.appId, appEntryKey: identity.entryKey, appSection: value as AppsDetailTab }); }}
+            onValueChange={(value) => { void navigation.replace({
+              ...buildAppsCatalogReturnDestination(destination),
+              appId: identity.appId, appEntryKey: identity.entryKey, appSection: value as AppsDetailTab,
+            }); }}
             ariaLabel={t('Apps.detail.tabsLabel')}
           />
         </header>
         <div className="min-w-0">
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
 
-          {activeTab === 'overview' ? (
-            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              {previewError ? (
-                <InlineAlert
-                  tone="warning"
-                  data-testid="apps-dev-preview-error"
-                  action={(
-                    <Button size="sm" tone="ghost" onClick={() => setPreviewRevision((n) => n + 1)}>
-                      {t('Common.retry')}
-                    </Button>
-                  )}
-                >
-                  <span>{t('Apps.store.previewError')}</span>
-                  {previewError !== 'preview-unavailable' ? (
-                    <span className="mt-1 block font-mono text-xs opacity-85">{previewError}</span>
-                  ) : null}
-                </InlineAlert>
-              ) : null}
-              {devStorefront?.preview ? (
-                <div>
-                  <Button
-                    size="sm"
-                    tone="secondary"
-                    data-testid="apps-dev-preview-open"
-                    onClick={() => previewRoute(true)}
-                  >
-                    {t('Apps.store.devPreview')}
+          <AppsDetailPanel tab={tabs.overview} activeTab={activeTab} className="space-y-4">
+            {previewError ? (
+              <InlineAlert
+                tone="warning"
+                data-testid="apps-dev-preview-error"
+                action={(
+                  <Button size="sm" tone="ghost" onClick={refreshPreview}>
+                    {t('Common.retry')}
                   </Button>
+                )}
+              >
+                <span>{t('Apps.store.previewError')}</span>
+                {previewError !== 'preview-unavailable' ? (
+                  <span className="mt-1 block font-mono text-xs opacity-85">{previewError}</span>
+                ) : null}
+              </InlineAlert>
+            ) : null}
+            {preview ? (
+              <>
+                <div className="sf [&>.sf-overview]:mt-0">
+                  <DevelopmentStorefrontGallery preview={preview} language={i18n.language} selection={gallerySelection}>
+                    <dl className="sf-facts">
+                      {category && <div><dt>{t('Apps.storefront.categoryLabel')}</dt><dd>{category}</dd></div>}
+                      <div>
+                        <dt>{t('Apps.storefront.platformLabel')}</dt>
+                        <dd><span><Monitor size={15} aria-hidden="true" />{t('Apps.unified.formatDesktop')}</span></dd>
+                      </div>
+                      <div><dt>{t('Apps.detail.lastUpdated')}</dt><dd>{lastUpdated}</dd></div>
+                    </dl>
+                    <StorefrontTags ids={preview.tag_ids} language={i18n.language} />
+                  </DevelopmentStorefrontGallery>
                 </div>
-              ) : null}
-              {devStorefrontView.hasStorefront ? (
-                <InlineAlert
-                  tone="info"
-                  data-testid="apps-dev-storefront-banner"
-                  action={(
-                    <Button
-                      tone="secondary"
-                      size="sm"
-                      data-testid="apps-dev-storefront-refresh"
-                      leadingIcon={<RotateCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                      onClick={() => setPreviewRevision((n) => n + 1)}
-                    >
-                      {t('Apps.storefront.devPreviewRefresh')}
-                    </Button>
-                  )}
-                >
-                  {t('Apps.storefront.devPreviewBanner')}
-                </InlineAlert>
-              ) : null}
+                <AppSourcesBanner entries={sourceEntries} onOpenEntry={onOpenEntry} onRemoveSource={onRemoveSource} actionsDisabled={actionsDisabled} />
+                {effectiveReadme.status === 'error' && <AppsReadmeSection readme={effectiveReadme} />}
+                <details data-testid="apps-about-section" className="group border-t border-[var(--nimi-border-subtle)] pt-4">
+                  <summary className="desktop-module-section-title flex cursor-pointer list-none items-center gap-2">
+                    <ChevronRight className="h-4 w-4 group-open:rotate-90" aria-hidden="true" />
+                    {t('Apps.detail.aboutAppTitle', { name: devStorefrontView.displayName })}
+                  </summary>
+                  <div className="mt-4 space-y-5">
+                    <AppsHighlightsGrid highlights={devStorefrontView.highlights} />
+                    {capabilities}
+                    {effectiveReadme.status !== 'error' && <AppsReadmeSection readme={effectiveReadme} />}
+                  </div>
+                </details>
+              </>
+            ) : (
               <AppsOverviewTab
                 sourceEntries={sourceEntries}
                 onRemoveSource={onRemoveSource}
@@ -540,32 +610,23 @@ function LocalDevelopmentAppsDetailView({
                 showcase={(
                   <>
                     <AppsMediaShowcase
-                      key={entry.identity.entryKey}
                       coverUrl={devStorefrontView.coverUrl}
                       gallery={devStorefrontView.gallery}
                       appName={devStorefrontView.displayName}
                     />
-                    <AppsHighlightsGrid
-                      highlights={devStorefrontView.highlights}
-                      tags={devStorefrontView.tags}
-                    />
+                    <AppsHighlightsGrid highlights={devStorefrontView.highlights} tags={devStorefrontView.tags} />
                   </>
                 )}
                 about={(
                   <>
-                    <AppsCapabilitiesCard
-                      capabilities={registration.capabilityContractRefs}
-                      onManageCapabilities={() => { void navigation.push({ id: 'runtime' }); }}
-                    />
+                    {capabilities}
                     <AppsAboutSection
                       entry={entry}
                       displayName={devStorefrontView.displayName}
                       developer={null}
                       extraFacts={[
-                        ...(devStorefrontView.category
-                          ? [{ label: t('Apps.storefront.categoryLabel'), value: t(`Apps.storefront.category.${devStorefrontView.category}`) }]
-                          : []),
-                        { label: t('Apps.detail.lastUpdated'), value: formatDate(registration.updatedAtUnixMs, i18n.language) },
+                        ...(category ? [{ label: t('Apps.storefront.categoryLabel'), value: category }] : []),
+                        { label: t('Apps.detail.lastUpdated'), value: lastUpdated },
                       ]}
                       fallbackSummary={t('Apps.detail.localSummary')}
                       onOpenProperties={() => setPropertiesOpen(true)}
@@ -573,30 +634,40 @@ function LocalDevelopmentAppsDetailView({
                   </>
                 )}
               />
-            </div>
-          ) : null}
+            )}
+            {devStorefrontView.hasStorefront && !previewError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[color:var(--nimi-text-muted)]" data-testid="apps-dev-storefront-banner">
+                <span>{t('Apps.storefront.devPreviewBanner')}</span>
+                <Button
+                  tone="ghost"
+                  size="sm"
+                  data-testid="apps-dev-storefront-refresh"
+                  leadingIcon={<RotateCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={refreshPreview}
+                >
+                  {t('Apps.storefront.devPreviewRefresh')}
+                </Button>
+              </div>
+            ) : null}
+          </AppsDetailPanel>
 
-          {activeTab === 'access' ? (
-            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              <AppsAccessTabSections
-                appId={registration.appId}
-                appAccess={registration.appAccess}
-                aiModelsAvailable={aiModelsAvailable}
-                runRequirementsDescription={t('Apps.detail.runRequirementsLocalDescription')}
-              />
-            </div>
-          ) : null}
+          <AppsDetailPanel tab={tabs.access} activeTab={activeTab} className="desktop-module-stack">
+            <AppsAccessTabSections
+              appId={registration.appId}
+              appAccess={registration.appAccess}
+              aiModelsAvailable={aiModelsAvailable}
+              runRequirementsDescription={t('Apps.detail.runRequirementsLocalDescription')}
+            />
+          </AppsDetailPanel>
 
-          {activeTab === 'ai-models' && aiModelsAvailable ? (
-            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              <AppsAIConfigSection key={entry.identity.appId}
-                appId={identity.appId}
-                allowedRoutes={registration.aiConfigAllowedRoutes}
-                declaredCapabilityRefs={registration.capabilityContractRefs}
-                onAIConfigChanged={onAIConfigChanged}
-              />
-            </div>
-          ) : null}
+          <AppsDetailPanel tab={tabs.models} activeTab={activeTab}>
+            <AppsAIConfigSection key={entry.identity.appId}
+              appId={identity.appId}
+              allowedRoutes={registration.aiConfigAllowedRoutes}
+              declaredCapabilityRefs={registration.capabilityContractRefs}
+              onAIConfigChanged={onAIConfigChanged}
+            />
+          </AppsDetailPanel>
         </div>
       </DesktopStageContent>
 
@@ -644,6 +715,11 @@ function InstalledAppsDetailView({
 }: AppsDetailViewProps): ReactElement {
   const { t, i18n } = useTranslation();
   const navigation = useHomeNavigation();
+  const destination = useHomeDestination();
+  const selectTab = (appSection: AppsDetailTab) => void navigation.replace({
+    ...buildAppsCatalogReturnDestination(destination),
+    appId: entry.identity.appId, appEntryKey: entry.identity.entryKey, appSection,
+  });
   const release = entry.committedRelease;
   const catalog = entry.catalogTarget;
   const installedRun = entry.run && 'accessAvailable' in entry.run ? entry.run : null;
@@ -745,11 +821,7 @@ function InstalledAppsDetailView({
       : []),
   ];
 
-  const tabItems = [
-    { value: 'overview', label: t('Apps.detail.overviewTab') },
-    { value: 'access', label: t('Apps.detail.accessTab') },
-    ...(aiModelsAvailable ? [{ value: 'ai-models', label: t('Apps.detail.aiModelsTab') }] : []),
-  ];
+  const tabs = useAppsDetailTabs(t, aiModelsAvailable);
 
   const copyAppId = (): void => {
     void navigator.clipboard?.writeText(entry.identity.appId).then(() => {
@@ -1040,105 +1112,99 @@ function InstalledAppsDetailView({
             : release && installedRun?.message ? <InlineAlert tone="danger" className="mt-3">{installedRun.message}</InlineAlert> : null}
           <NimiTabs
             className="mt-4"
-            items={tabItems}
+            items={tabs.items}
             value={activeTab}
-            onValueChange={(value) => { void navigation.replace({ id: 'apps', appId: entry.identity.appId, appEntryKey: entry.identity.entryKey, appSection: value as AppsDetailTab }); }}
+            onValueChange={(value) => selectTab(value as AppsDetailTab)}
             ariaLabel={t('Apps.detail.tabsLabel')}
           />
         </header>
         <div className="min-w-0">
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
-          {activeTab === 'overview' ? (
-            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              <AppsOverviewTab
-                sourceEntries={sourceEntries}
-                onRemoveSource={onRemoveSource}
-                actionsDisabled={actionsDisabled}
-                onOpenEntry={onOpenEntry}
-                readme={readme}
-                showcase={(
-                  <>
-                    <AppsMediaShowcase
-                      key={entry.identity.entryKey}
-                      coverUrl={storefrontView.coverUrl}
-                      gallery={storefrontView.gallery}
-                      appName={storefrontView.displayName}
-                      collapsedByDefault={Boolean(release)}
-                    />
-                    <AppsHighlightsGrid
-                      highlights={storefrontView.highlights}
-                      tags={storefrontView.tags}
-                    />
-                  </>
-                )}
-                footer={entry.appInfo?.releaseNotesMarkdown ? (
-                  <details
-                    data-testid="apps-detail-release-notes"
-                    className="mt-6 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4"
-                  >
-                    <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-                      {t('Apps.storefront.releaseNotesTitle')} · {entry.appInfo.version}
-                    </summary>
-                    <div className="mt-3">
-                      <AppsReadmeMarkdown content={entry.appInfo.releaseNotesMarkdown} />
-                    </div>
-                  </details>
-                ) : null}
-                about={(
-                  <>
-                    <AppsCapabilitiesCard
-                      capabilities={declaredCapabilities}
-                      opensAppModels={aiModelsAvailable}
-                      onManageCapabilities={() => {
-                        if (aiModelsAvailable) {
-                          void navigation.replace({ id: 'apps', appId: entry.identity.appId, appEntryKey: entry.identity.entryKey, appSection: 'ai-models' });
-                        } else {
-                          void navigation.push({ id: 'runtime' });
-                        }
-                      }}
-                    />
-                    <AppsAboutSection
-                      entry={entry}
-                      displayName={storefrontView.displayName}
-                      developer={aboutDeveloper}
-                      extraFacts={aboutExtraFacts}
-                      links={aboutLinks}
-                      onOpenProperties={() => setPropertiesOpen(true)}
-                    />
-                    <div className="mt-4" data-testid="apps-detail-safety-overview">
-                      {safetyDeclarationSection(true)}
-                    </div>
-                  </>
-                )}
-              />
-            </div>
-          ) : null}
-
-          {activeTab === 'access' ? (
-            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              <AppsAccessTabSections
-                appId={entry.identity.appId}
-                appAccess={declaredAppAccess}
-                aiModelsAvailable={aiModelsAvailable}
-                runRequirementsDescription={t('Apps.detail.runRequirementsInstalledDescription')}
-              />
-              {release ? (
-                <AppsRemoteWakeSection
-                  appId={entry.identity.appId}
-                  launchSelector={release.launchSelector}
-                />
+          <AppsDetailPanel tab={tabs.overview} activeTab={activeTab} className="desktop-module-stack">
+            <AppsOverviewTab
+              sourceEntries={sourceEntries}
+              onRemoveSource={onRemoveSource}
+              actionsDisabled={actionsDisabled}
+              onOpenEntry={onOpenEntry}
+              readme={readme}
+              showcase={(
+                <>
+                  <AppsMediaShowcase
+                    key={entry.identity.entryKey}
+                    coverUrl={storefrontView.coverUrl}
+                    gallery={storefrontView.gallery}
+                    appName={storefrontView.displayName}
+                    collapsedByDefault={Boolean(release)}
+                  />
+                  <AppsHighlightsGrid
+                    highlights={storefrontView.highlights}
+                    tags={storefrontView.tags}
+                  />
+                </>
+              )}
+              footer={entry.appInfo?.releaseNotesMarkdown ? (
+                <details
+                  data-testid="apps-detail-release-notes"
+                  className="mt-6 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4"
+                >
+                  <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
+                    {t('Apps.storefront.releaseNotesTitle')} · {entry.appInfo.version}
+                  </summary>
+                  <div className="mt-3">
+                    <AppsReadmeMarkdown content={entry.appInfo.releaseNotesMarkdown} />
+                  </div>
+                </details>
               ) : null}
-            </div>
-          ) : null}
+              about={(
+                <>
+                  <AppsCapabilitiesCard
+                    capabilities={declaredCapabilities}
+                    opensAppModels={aiModelsAvailable}
+                    onManageCapabilities={() => {
+                      if (aiModelsAvailable) {
+                        selectTab('ai-models');
+                      } else {
+                        void navigation.push({ id: 'runtime' });
+                      }
+                    }}
+                  />
+                  <AppsAboutSection
+                    entry={entry}
+                    displayName={storefrontView.displayName}
+                    developer={aboutDeveloper}
+                    extraFacts={aboutExtraFacts}
+                    links={aboutLinks}
+                    onOpenProperties={() => setPropertiesOpen(true)}
+                  />
+                  <div className="mt-4" data-testid="apps-detail-safety-overview">
+                    {safetyDeclarationSection(true)}
+                  </div>
+                </>
+              )}
+            />
+          </AppsDetailPanel>
 
-          {activeTab === 'ai-models' && aiModelsAvailable ? (
-            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-              <AppsAIConfigSection key={entry.identity.appId} appId={entry.identity.appId}
-                allowedRoutes={['local', 'cloud', 'external']}
-                declaredCapabilityRefs={entry.appInfo?.capabilityContractRefs ?? []}
-                onAIConfigChanged={onAIConfigChanged} />
-            </div>
-          ) : null}
+          <AppsDetailPanel tab={tabs.access} activeTab={activeTab} className="desktop-module-stack">
+            <AppsAccessTabSections
+              appId={entry.identity.appId}
+              appAccess={declaredAppAccess}
+              aiModelsAvailable={aiModelsAvailable}
+              runRequirementsDescription={t('Apps.detail.runRequirementsInstalledDescription')}
+            />
+            {release ? (
+              <AppsRemoteWakeSection
+                appId={entry.identity.appId}
+                launchSelector={release.launchSelector}
+              />
+            ) : null}
+          </AppsDetailPanel>
+
+          <AppsDetailPanel tab={tabs.models} activeTab={activeTab}>
+            <AppsAIConfigSection key={entry.identity.appId} appId={entry.identity.appId}
+              allowedRoutes={['local', 'cloud', 'external']}
+              declaredCapabilityRefs={entry.appInfo?.capabilityContractRefs ?? []}
+              onAIConfigChanged={onAIConfigChanged} />
+          </AppsDetailPanel>
         </div>
       </DesktopStageContent>
 

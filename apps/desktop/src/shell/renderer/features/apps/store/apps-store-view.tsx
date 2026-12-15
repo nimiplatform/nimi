@@ -1,10 +1,15 @@
 import { useMemo } from 'react';
+import { ChevronRight, Layers } from 'lucide-react';
+import { Button } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import {
-  StorefrontSpotlight,
-  CapsuleCard,
+  AppDiscovery,
+  AppIcon,
+  OriginLabel,
   StorefrontDetailPage,
-  type ProductNavigation,
+  useStorefrontPreviews,
+  type DiscoveryApp,
+  type DiscoveryView,
   type StorefrontDirectory,
 } from '@nimiplatform/storefront-ui';
 import {
@@ -14,9 +19,10 @@ import {
   type StorefrontHome,
 } from '@nimiplatform/storefront-ui/core';
 import { DesktopStageContent } from '../../../components/desktop-unified-stage-shell.js';
-import type { DesktopAppsEntry } from '../apps-panel-projection.js';
-import type { AppsPendingAction } from '../apps-card-actions.js';
-import { resolveUnifiedAppStatus } from '../apps-unified-model.js';
+import { appRunVisualState } from '../apps-card-fields.js';
+import { AppArtworkIcon } from '../apps-card-visuals.js';
+import { resolveEntryLocalizedName } from '../apps-storefront.js';
+import type { UnifiedAppResults } from './apps-unified-results.js';
 import { StoreDetail, type AppsStoreViewProps } from './apps-store-detail.js';
 
 export type UnifiedDirectoryState = {
@@ -36,101 +42,101 @@ const CARRIER_CHIP_KEYS: readonly {
   { id: 'bundled', key: 'Apps.unified.formatBundled' },
 ];
 
+type LocalResultsProps = {
+  results: UnifiedAppResults;
+  onOpenLocalEntry: (key: string) => void;
+  onOpenBundled: () => void;
+  onClearFilters: () => void;
+};
+
+function LocalResults({ results, onOpenLocalEntry, onOpenBundled, onClearFilters }: LocalResultsProps) {
+  const { t, i18n } = useTranslation();
+  const onlyLocal = results.localOnly;
+  const rows = results.unifiedRows.filter(row => !row.status.slug).map(({ appId, status, iconUrl }) => {
+    const entryKey = status.verifiedEntry?.identity.entryKey;
+    return {
+      key: entryKey ?? appId,
+      appId,
+      name: status.displayName,
+      iconUrl,
+      description: status.cardBadges.map(badge => badge.label).join(' · '),
+      open: entryKey ? () => onOpenLocalEntry(entryKey) : onOpenBundled,
+    };
+  });
+  for (const entry of [...results.localDevEntries, ...results.privateImportedEntries]) {
+    const { identity, localDevelopment } = entry;
+    const visual = appRunVisualState(entry.run?.state ?? null);
+    rows.push({
+      key: identity.entryKey,
+      appId: identity.appId,
+      name: resolveEntryLocalizedName(entry, i18n.language) || identity.displayName,
+      iconUrl: entry.iconUrl,
+      description: [
+        t(localDevelopment ? 'Apps.unified.localDevSection' : 'Apps.unified.privateImportedSection'),
+        results.projectSelector(entry),
+        visual !== 'stopped' && t('Apps.runState.' + visual),
+      ].filter(Boolean).join(' · '),
+      open: () => onOpenLocalEntry(identity.entryKey),
+    });
+  }
+  if (!onlyLocal && !rows.length) return null;
+  return (
+    <section data-testid="apps-local-results" className="mb-4 min-w-0">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="desktop-module-section-title">
+          {t('Apps.unified.matchingLocalTitle')} <span role="status" className="text-sm font-normal text-[var(--nimi-text-muted)]">{rows.length}</span>
+        </h2>
+        {onlyLocal && (
+          <Button tone="ghost" size="sm" onClick={onClearFilters}>{t('Apps.storefront.filter.clearFilters')}</Button>
+        )}
+      </div>
+      {rows.length ? (
+        <div className="grid min-w-0 gap-1 @min-[720px]:grid-cols-2 @min-[720px]:gap-x-4">
+          {rows.map(row => (
+            <button key={row.key} type="button" data-view-key={'local:' + row.key} onClick={row.open}
+              className="flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left outline-none hover:bg-[var(--nimi-surface-active)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
+              <AppArtworkIcon appId={row.appId} displayName={row.name} iconUrl={row.iconUrl} size="md" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{row.name}</span>
+                <span className="block truncate text-xs text-[var(--nimi-text-secondary)]">{row.description}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      ) : <p role="status" className="py-6 text-sm text-[var(--nimi-text-secondary)]">{t('Apps.unified.noLocalMatches')}</p>}
+    </section>
+  );
+}
+
 export function AppsUnifiedCoverWall({
+  view,
+  onViewMyApps,
   directory,
-  entries,
-  pending,
-  searchQuery,
+  results,
+  onOpenLocalEntry,
+  onOpenBundled,
   genreFilter,
   carrierFilter,
-  readyOnly,
-  hostTarget,
   onGenreChange,
   onCarrierChange,
   onClearFilters,
   onOpenProduct,
-}: {
+}: LocalResultsProps & {
+  readonly view: DiscoveryView;
+  readonly onViewMyApps: () => void;
   readonly directory: UnifiedDirectoryState;
-  readonly entries: readonly DesktopAppsEntry[];
-  readonly pending: readonly AppsPendingAction[];
-  readonly searchQuery: string;
   readonly genreFilter: string | undefined;
   readonly carrierFilter: StorefrontFilters['carrier'];
-  readonly readyOnly: boolean;
-  readonly hostTarget?: string | null;
   readonly onGenreChange: (genre: string | undefined) => void;
   readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
-  readonly onClearFilters: () => void;
   readonly onOpenProduct: (product: StorefrontCard) => void;
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const home = directory.home;
-  const genreLabels = useMemo(
-    () => new Map((home?.taxonomy.genres ?? []).map((genre) => [genre.id, storefrontText(genre.label, language, 'en')])),
-    [home, language],
-  );
-  const nav: ProductNavigation = useMemo(() => ({ onOpen: onOpenProduct }), [onOpenProduct]);
-
-  const statusByAppId = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof resolveUnifiedAppStatus>>();
-    const allProducts = new Map<string, StorefrontCard>();
-    for (const product of directory.products) allProducts.set(product.app_id, product);
-    for (const spot of home?.hero_spotlight ?? []) allProducts.set(spot.product.app_id, spot.product);
-    for (const shelf of home?.shelves ?? []) {
-      for (const item of shelf.items) allProducts.set(item.app_id, item);
-    }
-    for (const [appId, product] of allProducts) {
-      map.set(
-        appId,
-        resolveUnifiedAppStatus({
-          appId,
-          product,
-          allEntries: entries,
-          pending,
-          language,
-          hostTarget,
-        }),
-      );
-    }
-    return map;
-  }, [directory.products, home, entries, pending, language, hostTarget]);
-
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filtered = Boolean(normalizedQuery || genreFilter || carrierFilter || readyOnly);
-
-  const matchingProducts = useMemo(() => directory.products.filter((product) => {
-    const status = statusByAppId.get(product.app_id);
-    if (readyOnly && !status?.readyToOpen) return false;
-    if (genreFilter && product.primary_genre !== genreFilter && !product.secondary_genres.includes(genreFilter)) {
-      return false;
-    }
-    if (carrierFilter) {
-      if (carrierFilter === 'hosted-web' && !product.web && !product.distribution_modes.includes('hosted-web')) {
-        return false;
-      }
-      if (carrierFilter === 'desktop' && !product.distribution_modes.includes('desktop') && Object.keys(product.pc_target_releases).length === 0) {
-        return false;
-      }
-      if (carrierFilter === 'bundled' && !product.distribution_modes.includes('bundled')) {
-        return false;
-      }
-    }
-    if (normalizedQuery) {
-      const haystacks = [
-        product.app_id,
-        product.slug,
-        product.display_name,
-        ...Object.values(product.names),
-        ...Object.values(product.taglines),
-        ...Object.values(product.summaries),
-        ...product.tag_ids,
-      ];
-      if (!haystacks.some((item) => item.toLowerCase().includes(normalizedQuery))) return false;
-    }
-    return true;
-  }), [directory.products, statusByAppId, readyOnly, genreFilter, carrierFilter, normalizedQuery]);
-
+  const previewFor = useStorefrontPreviews(directory.api, language);
+  const { statusByAppId, filtered, matchingProducts, productsById } = results;
   const activeGenreIds = useMemo(() => {
     const ids = new Set<string>();
     for (const product of directory.products) {
@@ -145,101 +151,97 @@ export function AppsUnifiedCoverWall({
     [home, genreFilter, activeGenreIds],
   );
 
-  const renderTile = (product: StorefrontCard, portrait = false) => {
-    const status = statusByAppId.get(product.app_id);
-    return (
-      <CapsuleCard
-        key={product.app_id}
-        product={product}
-        language={language}
-        nav={nav}
-        genre={genreLabels.get(product.primary_genre)}
-        portrait={portrait}
-        statusBadges={status?.cardBadges}
-        muted={status?.cardMuted}
-      />
-    );
-  };
+  function discoveryApp(product: StorefrontCard): DiscoveryApp {
+    const status = statusByAppId.get(product.app_id)!;
+    return {
+      id: product.app_id,
+      name: status.displayName,
+      summary: storefrontText(product.taglines, language, product.default_locale)
+        || storefrontText(product.summaries, language, product.default_locale),
+      cover: product.media.capsule_wide,
+      ...previewFor(product),
+      accent: product.accent_color,
+      defaultLocale: product.default_locale,
+      icon: <AppIcon product={product} language={language} />,
+      status: (
+        <>
+          {status.cardBadges.map((badge) => (
+            <span key={badge.id} data-app-status={badge.id}
+              className={badge.tone !== 'muted' ? 'text-[color:var(--nimi-text-link,var(--sf-link))]' : undefined}>
+              {badge.label}
+            </span>
+          ))}
+          <OriginLabel product={product} language={language} />
+        </>
+      ),
+      muted: status.cardMuted,
+      actionLabel: t('Apps.unified.viewApp'),
+      onOpen: () => onOpenProduct(product),
+    };
+  }
+
+  const features = (home?.hero_spotlight ?? []).flatMap((spot) => {
+    const product = productsById.get(spot.app_id);
+    if (!product || product.blocked || product.active_revision !== spot.product.active_revision) return [];
+    const app = discoveryApp(product);
+    const description = [
+      storefrontText(spot.headline, language, app.defaultLocale),
+      storefrontText(spot.subheadline, language, app.defaultLocale),
+    ].filter((text) => text && text !== app.name).join(' ');
+    return [{ app, description: description || storefrontText(product.summaries, language, app.defaultLocale) || app.summary }];
+  });
+  const shelves = (home?.shelves ?? []).map((shelf) => ({
+    id: shelf.id,
+    title: storefrontText(shelf.title, language, 'en'),
+    subtitle: storefrontText(shelf.subtitle, language, 'en'),
+    items: shelf.items.flatMap((item) => {
+      const product = productsById.get(item.app_id);
+      return product && !product.blocked ? [discoveryApp(product)] : [];
+    }),
+  })).filter(shelf => shelf.items.length > 0);
 
   return (
-    <div
-      data-testid="apps-store-root"
-      className="sf sf-catalog"
-      data-nimi-density="regular"
-    >
-      <div className="sf-filter-bar">
-        {visibleGenres.length > 0 && (
-          <div className="sf-genres" role="group" aria-label={t('Apps.unified.genreFilterLabel')}>
-            <button
-              type="button"
-              aria-pressed={!genreFilter}
-              onClick={() => onGenreChange(undefined)}
-            >
-              {t('Apps.unified.allGenres')}
-            </button>
-            {visibleGenres.map((genre) => (
-              <button
-                key={genre.id}
-                type="button"
-                aria-pressed={genreFilter === genre.id}
-                onClick={() => onGenreChange(genreFilter === genre.id ? undefined : genre.id)}
-              >
-                {genreLabels.get(genre.id)}
-              </button>
-            ))}
-          </div>
+    <div data-testid="apps-store-root">
+      <div data-testid="apps-unified-cover-wall">
+        {filtered && (results.showLocal || results.localOnly) && (
+          <LocalResults results={results} onOpenLocalEntry={onOpenLocalEntry} onOpenBundled={onOpenBundled} onClearFilters={onClearFilters} />
         )}
-        <div className="sf-carriers" role="group" aria-label={t('Apps.unified.allFormats')}>
-          {CARRIER_CHIP_KEYS.map((option) => (
-            <button
-              key={option.id ?? 'all'}
-              type="button"
-              aria-pressed={carrierFilter === option.id}
-              onClick={() => onCarrierChange(carrierFilter === option.id ? undefined : option.id)}
-            >
-              {t(option.key)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {!filtered && home && (
-        <>
-          <StorefrontSpotlight home={home} language={language} nav={nav} />
-          {home.shelves.map((shelf) => (
-            <section key={shelf.id} className="sf-shelf">
-              <div className="sf-section-head">
-                <div>
-                  <h2>{storefrontText(shelf.title, language, 'en')}</h2>
-                  {shelf.subtitle && <p>{storefrontText(shelf.subtitle, language, 'en')}</p>}
-                </div>
-              </div>
-              <div
-                className={shelf.layout === 'grid' ? 'sf-grid' : shelf.layout === 'hero-pair' ? 'sf-pair' : 'sf-row'}
-                data-layout={shelf.layout}
-              >
-                {shelf.items.map((product) => renderTile(product, shelf.layout === 'portrait-row'))}
-              </div>
+        {(!filtered || !results.localOnly) && <AppDiscovery
+          view={productsById.size > 0 ? view : undefined}
+          language={language}
+          heading={t('Apps.unified.discoverTitle')}
+          allTitle={t('Apps.unified.exploreWallTitle')}
+          resultTitle={results.shelf ? storefrontText(results.shelf.title, language, 'en') : t('Apps.unified.matchingPublicTitle')}
+          noResults={t('Apps.unified.noPublicMatches')}
+          apps={matchingProducts.map(discoveryApp)}
+          features={features}
+          shelves={shelves}
+          filtered={filtered}
+          onClear={onClearFilters}
+          genre={visibleGenres.length ? {
+            value: genreFilter ?? '',
+            options: [
+              { value: '', label: t('Apps.unified.allGenres') },
+              ...visibleGenres.map((genre) => ({ value: genre.id, label: storefrontText(genre.label, language, 'en') })),
+            ],
+            onChange: (value) => onGenreChange(value || undefined),
+          } : undefined}
+          platform={{
+            value: carrierFilter ?? 'all',
+            options: CARRIER_CHIP_KEYS.map(({ id, key }) => ({ value: id ?? 'all', label: t(key) })),
+            onChange: (value) => onCarrierChange(CARRIER_CHIP_KEYS.find(({ id }) => id === value)?.id),
+          }}
+          empty={(
+            <section data-testid="apps-public-empty"
+              className="flex min-h-[292px] flex-col items-center justify-center gap-4 rounded-2xl bg-[var(--nimi-surface-panel)] px-6 py-12 text-center">
+              <Layers size={32} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />
+              <h2 className="desktop-module-section-title">{t('Apps.unified.emptyDirectory')}</h2>
+              <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Apps.unified.emptyDirectoryHint')}</p>
+              <Button size="md" tone="secondary" onClick={onViewMyApps}>{t('Apps.unified.viewMyApps')}</Button>
             </section>
-          ))}
-        </>
-      )}
-
-      <section className="sf-all" data-testid="apps-unified-cover-wall">
-        <div className="sf-section-head">
-          <h2>{filtered ? t('Apps.unified.matchingAppsTitle') : t('Apps.unified.exploreWallTitle')}</h2>
-          {filtered && (
-            <button type="button" className="sf-inline" onClick={onClearFilters}>
-              {t('Apps.storefront.filter.clearFilters')}
-            </button>
           )}
-        </div>
-        {matchingProducts.length > 0 ? (
-          <div className="sf-grid">{matchingProducts.map((product) => renderTile(product))}</div>
-        ) : (
-          <p className="sf-status" role="status">{t(filtered ? 'Apps.unified.emptyMatch' : 'Apps.unified.emptyDirectory')}</p>
-        )}
-      </section>
+        />}
+      </div>
     </div>
   );
 }

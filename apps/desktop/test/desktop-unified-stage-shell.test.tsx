@@ -398,7 +398,15 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(doc.querySelector('[data-testid="apps-rail-reset-filters"]')?.textContent, '显示全部应用');
     await chooseFilter('全部 App');
     assert.equal(resultCount?.textContent, '匹配的应用 2', 'clearing status keeps the genre');
-    await chooseFilter('全部品类');
+    await chooseFilter('全部分类');
+    await chooseFilter('已安装');
+    assert.equal(resultCount?.textContent, '匹配的应用 1', 'bundled apps count as installed');
+    await chooseFilter('本地开发');
+    assert.equal(resultCount?.textContent, '匹配的应用 0');
+    assert.equal(doc.querySelector('[aria-label="平台筛选"]'), null);
+    await chooseFilter('本地导入');
+    assert.equal(filters.getAttribute('aria-label'), '筛选 · 本地导入');
+    await chooseFilter('全部来源');
     await act(async () => filters.click());
     assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'closing filters preserves the compact sidebar');
     assert.equal(filters.getAttribute('aria-label'), '筛选');

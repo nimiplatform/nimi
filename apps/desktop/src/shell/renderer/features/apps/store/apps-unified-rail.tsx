@@ -1,7 +1,5 @@
-import { zhiyuIcon as zhiyuBundledIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
   useId,
-  useMemo,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -31,24 +29,15 @@ import {
   Tooltip,
   cn,
 } from '@nimiplatform/kit/ui';
-import { appName as sfAppName } from '@nimiplatform/storefront-ui';
-import {
-  storefrontImage as sfStorefrontImage,
-  storefrontText as sfStorefrontText,
-  type StorefrontCard as SfCard,
-} from '@nimiplatform/storefront-ui/core';
+import { STOREFRONT_SEARCH_MAX_LENGTH, storefrontText as sfStorefrontText } from '@nimiplatform/storefront-ui/core';
 import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../../components/desktop-module-sidebar.js';
-import type { AppsPendingAction } from '../apps-card-actions.js';
-import { appRunVisualState, entryNeedsAttention } from '../apps-card-fields.js';
+import type { AppsSourceFilter, UnifiedAppResults } from './apps-unified-results.js';
+import { appRunVisualState } from '../apps-card-fields.js';
 import { AppArtworkIcon } from '../apps-card-visuals.js';
 import type { AppsRailFilterId } from '../apps-entry-groups.js';
-import type { DesktopAppsEntry, DesktopAppsPanelProjection } from '../apps-panel-projection.js';
+import type { DesktopAppsPanelProjection } from '../apps-panel-projection.js';
 import { resolveEntryLocalizedName } from '../apps-storefront.js';
-import {
-  BUNDLED_ZHIYU_APP_ID,
-  resolveUnifiedAppStatus,
-  type UnifiedAppStatus,
-} from '../apps-unified-model.js';
+import type { UnifiedAppStatus } from '../apps-unified-model.js';
 import type { UnifiedDirectoryState } from './apps-store-view.js';
 
 type RailFilterOption<T> = { readonly id: T; readonly label: string };
@@ -96,29 +85,10 @@ function RailSectionLabel({ children }: { children: string }): ReactElement {
   );
 }
 
-interface UnifiedRailRowItem {
-  readonly appId: string;
-  readonly iconUrl: string | null;
-  readonly status: UnifiedAppStatus;
-  readonly searchableText: string;
-  readonly genres: readonly string[];
-}
-
-function unifiedTierRank(status: UnifiedAppStatus): number {
-  if (status.isRunning || status.runTransition !== null) return 0;
-  if (status.activePackageJob) return 1;
-  if (status.isBundledZhiyu) return 2;
-  if (status.verifiedEntry?.committedRelease && !status.needsRepair) return 3;
-  if (status.webOpenable) return 4;
-  if (status.needsRepair) return 5;
-  return 6;
-}
-
 export function AppsUnifiedRail({
   directory,
   projection,
-  loadedEntries,
-  pendingActions,
+  results,
   selectedProductSlug,
   selectedEntryKey,
   searchQuery,
@@ -128,10 +98,10 @@ export function AppsUnifiedRail({
   filterId,
   filterOptions,
   onFilterChange,
+  onSourceChange,
   onResetFilters,
   searchInputRef,
   sidebarRef,
-  hostTarget,
   onSelectProductSlug,
   onOpenLocalEntry,
   onOpenBundledZhiyu,
@@ -140,8 +110,7 @@ export function AppsUnifiedRail({
 }: {
   readonly directory: UnifiedDirectoryState;
   readonly projection: DesktopAppsPanelProjection | null;
-  readonly loadedEntries: readonly DesktopAppsEntry[];
-  readonly pendingActions: readonly AppsPendingAction[];
+  readonly results: UnifiedAppResults;
   readonly selectedProductSlug: string | null;
   readonly selectedEntryKey: string | null;
   readonly searchQuery: string;
@@ -151,10 +120,10 @@ export function AppsUnifiedRail({
   readonly filterId: AppsRailFilterId;
   readonly filterOptions: readonly RailFilterOption<AppsRailFilterId>[];
   readonly onFilterChange: (id: AppsRailFilterId) => void;
+  readonly onSourceChange: (id: AppsSourceFilter) => void;
   readonly onResetFilters: () => void;
   readonly searchInputRef: RefObject<HTMLInputElement | null>;
   readonly sidebarRef: RefObject<DesktopModuleSidebarHandle | null>;
-  readonly hostTarget?: string | null;
   readonly onSelectProductSlug: (slug: string) => void;
   readonly onOpenLocalEntry: (entryKey: string) => void;
   readonly onOpenBundledZhiyu: () => void;
@@ -167,138 +136,39 @@ export function AppsUnifiedRail({
   const inventoryError = projection?.status === 'error' ? projection.detail : projection?.runtimeError;
   const readyOnly = filterId === 'installed';
   const searching = searchQuery.trim() !== '';
-  const filtering = filterId !== 'all' || Boolean(genreFilter);
-  const genres = (directory.home?.taxonomy.genres ?? []).map((genre) => ({
+  const filtering = results.hasFilters || Boolean(results.shelf);
+  const sourceOptions: RailFilterOption<AppsSourceFilter>[] = [
+    { id: 'all', label: t('Apps.unified.allSources') },
+    { id: 'installed', label: t('Apps.rail.installedSection') },
+    { id: 'local_development', label: t('Apps.unified.localDevSection') },
+    { id: 'user_imported', label: t('Apps.sourceBadge.userImported') },
+  ];
+  const genres = (directory.products.length ? directory.home?.taxonomy.genres ?? [] : []).map((genre) => ({
     id: genre.id,
     label: sfStorefrontText(genre.label, language, 'en'),
   }));
   const activeFilters = [
     filterId !== 'all' && !readyOnly && filterOptions.find((option) => option.id === filterId)?.label,
+    results.sourceFilter !== 'all' && sourceOptions.find(option => option.id === results.sourceFilter)?.label,
     genreFilter && (genres.find((genre) => genre.id === genreFilter)?.label ?? genreFilter),
   ].filter(Boolean);
   const filterLabel = [t('Apps.library.filterLabel'), ...activeFilters].join(' · ');
 
-  const localDevEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return loadedEntries
-      .filter((entry) => entry.identity.sourceClass === 'local_development')
-      .filter((entry) => {
-        if (filterId === 'running') {
-          const visual = appRunVisualState(entry.run?.state ?? null);
-          if (visual !== 'running' && visual !== 'starting') return false;
-        } else if (filterId === 'updates') {
-          return false;
-        } else if (filterId === 'attention' && !entryNeedsAttention(entry)) {
-          return false;
-        }
-        if (!q) return true;
-        return entry.identity.displayName.toLowerCase().includes(q)
-          || entry.identity.appId.toLowerCase().includes(q)
-          || (entry.localDevelopment?.selector.toLowerCase().includes(q) ?? false);
-      });
-  }, [loadedEntries, searchQuery, filterId]);
-
-  const privateImportedEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return loadedEntries
-      .filter((entry) => entry.identity.sourceClass === 'user_imported')
-      .filter((entry) => {
-        if (filterId === 'running') {
-          const visual = appRunVisualState(entry.run?.state ?? null);
-          if (visual !== 'running' && visual !== 'starting') return false;
-        } else if (filterId === 'updates') {
-          return false;
-        } else if (filterId === 'attention' && !entryNeedsAttention(entry)) {
-          return false;
-        }
-        if (!q) return true;
-        const localizedName = resolveEntryLocalizedName(entry, language).toLowerCase();
-        return localizedName.includes(q) || entry.identity.appId.toLowerCase().includes(q);
-      });
-  }, [loadedEntries, searchQuery, filterId, language]);
-
-  const unifiedRows = useMemo<readonly UnifiedRailRowItem[]>(() => {
-    const byAppId = new Map<string, UnifiedRailRowItem>();
-
-    const registerItem = (appId: string, product: SfCard | null) => {
-      const status = resolveUnifiedAppStatus({
-        appId,
-        product,
-        allEntries: loadedEntries,
-        pending: pendingActions,
-        language,
-        hostTarget,
-      });
-      if (product?.blocked && !status.verifiedEntry?.committedRelease) return;
-      if (status.verifiedEntry?.catalogTarget?.policyBlocked && !status.verifiedEntry.committedRelease && !product) return;
-
-      const productIconUrl = product?.media?.icon
-        ? sfStorefrontImage(product.media.icon, language).url
-        : null;
-      const iconUrl = status.isBundledZhiyu
-        ? (productIconUrl ?? status.verifiedEntry?.iconUrl ?? zhiyuBundledIcon)
-        : (productIconUrl ?? status.verifiedEntry?.iconUrl ?? null);
-      const displayName = product
-        ? sfAppName(product, language)
-        : status.verifiedEntry
-          ? (resolveEntryLocalizedName(status.verifiedEntry, language) || status.displayName)
-          : status.displayName;
-      const searchableParts = [
-        appId,
-        product?.slug ?? '',
-        displayName,
-        ...(product ? Object.values(product.names) : []),
-        ...(product ? Object.values(product.summaries) : []),
-        ...(product?.tag_ids ?? []),
-      ];
-      const itemGenres = product
-        ? [product.primary_genre, ...product.secondary_genres].filter((g): g is string => Boolean(g))
-        : [];
-      byAppId.set(appId, {
-        appId,
-        iconUrl,
-        status: { ...status, displayName },
-        searchableText: searchableParts.join(' ').toLowerCase(),
-        genres: itemGenres,
-      });
-    };
-
-    for (const product of directory.products) {
-      registerItem(product.app_id, product);
-    }
-    for (const entry of loadedEntries) {
-      if (entry.identity.sourceClass !== 'verified') continue;
-      if (!byAppId.has(entry.identity.appId)) {
-        registerItem(entry.identity.appId, null);
-      }
-    }
-    if (!byAppId.has(BUNDLED_ZHIYU_APP_ID)) {
-      registerItem(BUNDLED_ZHIYU_APP_ID, null);
-    }
-
-    const q = searchQuery.trim().toLowerCase();
-    return [...byAppId.values()]
-      .filter((item) => {
-        if (readyOnly && !item.status.readyToOpen) return false;
-        if (filterId === 'running' && !item.status.isRunning && item.status.runTransition === null) return false;
-        if (filterId === 'updates' && !item.status.hasUpdate) return false;
-        if (filterId === 'attention' && !(item.status.needsRepair || (item.status.verifiedEntry && entryNeedsAttention(item.status.verifiedEntry)))) {
-          return false;
-        }
-        if (genreFilter && !item.genres.includes(genreFilter)) return false;
-        if (q && !item.searchableText.includes(q)) return false;
-        return true;
-      })
-      .sort((a, b) => (
-        unifiedTierRank(a.status) - unifiedTierRank(b.status)
-        || a.status.displayName.localeCompare(b.status.displayName, language)
-        || a.appId.localeCompare(b.appId)
-      ));
-  }, [directory.products, loadedEntries, pendingActions, language, hostTarget, searchQuery, readyOnly, filterId, genreFilter]);
-
+  const { unifiedRows, localDevEntries, privateImportedEntries } = results;
   const totalCount = unifiedRows.length + localDevEntries.length + privateImportedEntries.length;
 
   const renderStatusCue = (status: UnifiedAppStatus): ReactElement | null => {
+    if (status.stateKind === 'blocked' || status.stateKind === 'unsupported') {
+      const label = status.cardBadges[0]!.label;
+      return (
+        <Tooltip content={label} placement="top">
+          <span className="inline-flex shrink-0 items-center text-[var(--nimi-status-warning)]">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sr-only">{label}</span>
+          </span>
+        </Tooltip>
+      );
+    }
     if (status.runTransition || status.activePackageJob) {
       return (
         <span className="inline-flex shrink-0 items-center text-[var(--nimi-action-primary-bg)]">
@@ -386,6 +256,7 @@ export function AppsUnifiedRail({
         data-testid="apps-sidebar-search"
         ref={searchInputRef}
         value={searchQuery}
+        maxLength={STOREFRONT_SEARCH_MAX_LENGTH}
         onValueChange={onSearchChange}
         clearLabel={t('Apps.sidebar.clearSearch')}
         clearButtonTestId="apps-search-clear"
@@ -434,6 +305,14 @@ export function AppsUnifiedRail({
               value={filterId}
               onChange={onFilterChange}
             />
+            <div data-testid="apps-rail-source-filter" className="border-t border-[var(--nimi-border-subtle)] pt-2">
+              <RailFilterGroup
+                label={t('Apps.detail.source')}
+                options={sourceOptions}
+                value={results.sourceFilter}
+                onChange={onSourceChange}
+              />
+            </div>
             {(genres.length > 0 || genreFilter) && (
               <div data-testid="apps-rail-genre-filter" className="border-t border-[var(--nimi-border-subtle)] pt-2">
                 <RailFilterGroup
@@ -540,6 +419,8 @@ export function AppsUnifiedRail({
                   {localDevEntries.map((entry) => {
                     const active = selectedEntryKey === entry.identity.entryKey;
                     const visual = appRunVisualState(entry.run?.state ?? null);
+                    const displayName = resolveEntryLocalizedName(entry, language) || entry.identity.displayName;
+                    const label = [displayName, results.projectSelector(entry)].filter(Boolean).join(' · ');
                     return (
                       <div
                         key={entry.identity.entryKey}
@@ -561,13 +442,13 @@ export function AppsUnifiedRail({
                         >
                           <AppArtworkIcon
                             appId={entry.identity.appId}
-                            displayName={entry.identity.displayName}
+                            displayName={displayName}
                             iconUrl={entry.iconUrl}
                             size="xs"
                             className="desktop-sidebar__icon"
                           />
-                          <span className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
-                            {entry.identity.displayName}
+                          <span title={label} className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
+                            {label}
                           </span>
                           {visual === 'running' ? (
                             <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />

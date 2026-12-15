@@ -20,6 +20,7 @@ import {
   type AppsPendingAction,
 } from '../apps-card-actions.js';
 import { AppSourcesBanner } from '../apps-detail-view.js';
+import { buildAppsCatalogReturnDestination } from '../apps-catalog-navigation.js';
 import { type DesktopAppsEntry } from '../apps-panel-projection.js';
 import { AppsReadmeMarkdown } from '../apps-readme-markdown.js';
 import { resolveUnifiedAppStatus } from '../apps-unified-model.js';
@@ -71,7 +72,7 @@ export function StoreDetail({
 
   const goLocalDetail = (entry: DesktopAppsEntry, appSection: 'overview' | 'access' | 'ai-models' = 'overview') =>
     void navigation.push({
-      id: 'apps',
+      ...buildAppsCatalogReturnDestination(destination),
       appId: entry.identity.appId,
       appEntryKey: entry.identity.entryKey,
       appSection,

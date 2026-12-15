@@ -268,6 +268,15 @@ test('Nimi Access recognizes integration consumption and preserves unknown decla
         assert.ok(accessTab);
         await act(async () => accessTab.click());
         assert.equal(store.navigation.getSnapshot().current.destination.appSection, 'access');
+        const detailTabs = [...dom.window.document.querySelectorAll('[data-testid="apps-detail-body"] header [role="tab"]')];
+        assert.equal(detailTabs.length, 3);
+        assert.equal(new Set(detailTabs.map((tab) => tab.id)).size, detailTabs.length);
+        for (const tab of detailTabs) {
+          const panel = dom.window.document.getElementById(tab.getAttribute('aria-controls')!);
+          assert.equal(panel?.getAttribute('role'), 'tabpanel');
+          assert.equal(panel?.getAttribute('aria-labelledby'), tab.id);
+          assert.equal(panel?.hidden, tab !== accessTab);
+        }
         const access = dom.window.document.querySelector('[data-testid="apps-detail-app-access"]');
         assert.ok(access);
         const integration = access.querySelector('[data-app-access="integration.consume"]');

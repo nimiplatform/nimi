@@ -46,6 +46,7 @@ export function installDomGlobals({ compact = false } = {}) {
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
     cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     ResizeObserver: ObserverStub,
+    IntersectionObserver: ObserverStub,
     React,
     IS_REACT_ACT_ENVIRONMENT: true,
   };

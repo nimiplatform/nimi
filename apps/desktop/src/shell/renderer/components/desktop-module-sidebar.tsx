@@ -41,7 +41,7 @@ export type DesktopModuleSidebarHandle = {
 };
 
 type DesktopSidebarSearchProps = Pick<ComponentProps<typeof SearchField>,
-  'ref' | 'clearButtonTestId' | 'clearLabel' | 'aria-keyshortcuts'
+  'ref' | 'clearButtonTestId' | 'clearLabel' | 'aria-keyshortcuts' | 'maxLength'
 > & {
   value: string;
   onValueChange: (value: string) => void;

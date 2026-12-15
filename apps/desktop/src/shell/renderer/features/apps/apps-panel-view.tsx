@@ -1,4 +1,3 @@
-import { zhiyuIcon as zhiyuBundledIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
   memo,
   useEffect,
@@ -12,11 +11,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { HomeAppSection, HomeDestination, HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import {
-  storefrontImage as sfStorefrontImage,
   type StorefrontCard,
   type StorefrontFilters,
 } from '@nimiplatform/storefront-ui/core';
-import { appName as sfAppName } from '@nimiplatform/storefront-ui';
+import { useDiscoveryView } from '@nimiplatform/storefront-ui';
+import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import { AppsAttentionSection } from './apps-attention-section.js';
 import { BundledZhiyuEntry } from './bundled-zhiyu-entry.js';
@@ -116,9 +115,8 @@ import {
   type UnifiedDirectoryState,
 } from './store/apps-store-view.js';
 import { AppsUnifiedRail } from './store/apps-unified-rail.js';
-import { BUNDLED_ZHIYU_APP_ID } from './apps-unified-model.js';
-
-const UNIFIED_CONTINUE_LIMIT = 4;
+import { resolveUnifiedAppResults, type AppsSourceFilter } from './store/apps-unified-results.js';
+import { AppsRecentShortcuts } from './apps-recent-shortcuts.js';
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-001a
 
@@ -209,10 +207,14 @@ export function AppsPanelView({
   onCancelInstall,
   readPackageInfo,
 }: AppsPanelViewProps): ReactElement {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [filterId, setFilterId] = useState<AppsRailFilterId>('all');
+  const [sourceFilter, setSourceFilter] = useState<AppsSourceFilter>('all');
   const [localGenre, setLocalGenre] = useState<string | undefined>(undefined);
   const [localCarrier, setLocalCarrier] = useState<StorefrontFilters['carrier']>(undefined);
+  const discoveryView = useDiscoveryView();
+  const [hiddenShortcuts, setHiddenShortcuts] = useState<readonly string[]>([]);
+  const [bundledState, setBundledState] = useState<'idle' | 'opening' | 'failed'>('idle');
   const railSearchRef = useRef<HTMLInputElement>(null);
   const railRef = useRef<DesktopModuleSidebarHandle>(null);
 
@@ -220,12 +222,32 @@ export function AppsPanelView({
   const effectiveCarrier = onCarrierChange ? carrierFilter : localCarrier;
   const setGenre = (next: string | undefined) => (onGenreChange ? onGenreChange(next) : setLocalGenre(next));
   const setCarrier = (next: StorefrontFilters['carrier']) => (onCarrierChange ? onCarrierChange(next) : setLocalCarrier(next));
-  const openBundledZhiyu = () => {
-    if (onOpenBundledZhiyu) {
-      void onOpenBundledZhiyu().catch(() => undefined);
-      return;
+  const openBundledZhiyu = async () => {
+    if (bundledState === 'opening') return;
+    setBundledState('opening');
+    try {
+      if (onOpenBundledZhiyu) await onOpenBundledZhiyu();
+      else await invokeChecked('bundled_zhiyu_open', {}, (value) => {
+        if (!value || typeof value !== 'object' || !('opened' in value) || value.opened !== true) {
+          throw new Error('bundled-zhiyu-open-invalid');
+        }
+      });
+      setBundledState('idle');
+    } catch {
+      setBundledState('failed');
     }
-    void invokeChecked('bundled_zhiyu_open', {}, (value) => value).catch(() => undefined);
+  };
+  const selectProduct = (slug: string) => {
+    if (onSelectProductSlug) onSelectProductSlug(slug);
+    else if (navigation) {
+      void navigation.push({
+        id: 'apps',
+        appSlug: slug,
+        ...(destination?.appsGenre ? { appsGenre: destination.appsGenre } : {}),
+        ...(destination?.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
+        ...(destination?.appsSearch ? { appsSearch: destination.appsSearch } : {}),
+      });
+    }
   };
 
   const loadedEntries = projection?.status === 'loaded' ? projection.entries : [];
@@ -288,7 +310,7 @@ export function AppsPanelView({
     [discoveryEntries],
   );
   const recentGroups = useMemo(
-    () => sortAppGroups(groups.filter((group) => isGroupInstalled(group) || group.active), 'activity').slice(0, RECENT_GROUPS_LIMIT),
+    () => sortAppGroups(groups.filter((group) => isGroupInstalled(group) || group.active), 'activity'),
     [groups],
   );
   const selectedEntry = loadedEntries.find(
@@ -339,6 +361,8 @@ export function AppsPanelView({
 
   const resetAllFilters = () => {
     setFilterId('all');
+    setSourceFilter('all');
+    discoveryView.setSection({ mode: 'explore', shelfId: null });
     if (onResetCatalogFilters) {
       onResetCatalogFilters();
       return;
@@ -356,12 +380,18 @@ export function AppsPanelView({
     && onRefreshInstallCatalog,
   );
 
-  const sidebar = unifiedDirectory ? (
+  const results = useMemo(() => unifiedDirectory && resolveUnifiedAppResults({
+    directory: unifiedDirectory, loadedEntries, pendingActions, language: i18n.language, hostTarget,
+    searchQuery, filterId, sourceFilter, genreFilter: effectiveGenre, carrierFilter: effectiveCarrier,
+    shelfId: discoveryView.shelfId,
+  }), [unifiedDirectory, loadedEntries, pendingActions, i18n.language, hostTarget, searchQuery,
+    filterId, sourceFilter, effectiveGenre, effectiveCarrier, discoveryView.shelfId]);
+  const exploring = !results?.filtered && (discoveryView.mode === 'explore' || !results?.productsById.size);
+  const sidebar = unifiedDirectory && results ? (
       <AppsUnifiedRail
         directory={unifiedDirectory}
         projection={projection}
-        loadedEntries={loadedEntries}
-        pendingActions={pendingActions}
+        results={results}
         selectedProductSlug={selectedProductSlug}
         selectedEntryKey={selectedEntryKey}
         searchQuery={searchQuery}
@@ -371,22 +401,11 @@ export function AppsPanelView({
         filterId={filterId}
         filterOptions={filterOptions}
         onFilterChange={setFilterId}
+        onSourceChange={setSourceFilter}
         onResetFilters={resetAllFilters}
         searchInputRef={railSearchRef}
         sidebarRef={railRef}
-        hostTarget={hostTarget}
-        onSelectProductSlug={(slug) => {
-          if (onSelectProductSlug) onSelectProductSlug(slug);
-          else if (navigation) {
-            void navigation.push({
-              id: 'apps',
-              appSlug: slug,
-              ...(destination?.appsGenre ? { appsGenre: destination.appsGenre } : {}),
-              ...(destination?.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
-              ...(destination?.appsSearch ? { appsSearch: destination.appsSearch } : {}),
-            });
-          }
-        }}
+        onSelectProductSlug={selectProduct}
         onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
         onOpenBundledZhiyu={openBundledZhiyu}
         onKeyDown={handleRailKeyDown}
@@ -435,6 +454,9 @@ export function AppsPanelView({
               {t('Apps.unified.directoryUnavailable')}
             </InlineAlert>
           </div>
+        )}
+        {bundledState === 'failed' && (
+          <div className="shrink-0 px-6 pt-4"><InlineAlert tone="warning">{t('Apps.bundled.openFailed')}</InlineAlert></div>
         )}
         {inventoryError && (
           <div className="shrink-0 px-6 pt-4">
@@ -489,29 +511,45 @@ export function AppsPanelView({
             unifiedDirectory={unifiedDirectory}
             loadedEntries={loadedEntries}
             downloads={downloads}
-            searchQuery={searchQuery}
-            genreFilter={effectiveGenre}
-            carrierFilter={effectiveCarrier}
-            readyOnly={filterId === 'installed'}
-            hostTarget={hostTarget}
-            onGenreChange={setGenre}
-            onCarrierChange={setCarrier}
-            onClearFilters={resetAllFilters}
-            onOpenProduct={(product) => {
-              if (onSelectProductSlug) onSelectProductSlug(product.slug);
-              else if (navigation) {
-                void navigation.push({
-                  id: 'apps',
-                  appSlug: product.slug,
-                  ...(destination?.appsGenre ? { appsGenre: destination.appsGenre } : {}),
-                  ...(destination?.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
-                  ...(destination?.appsSearch ? { appsSearch: destination.appsSearch } : {}),
-                });
-              }
-            }}
-            onOpenBundledZhiyu={openBundledZhiyu}
+            positionKey={JSON.stringify([
+              'apps', searchQuery.trim(), effectiveGenre, effectiveCarrier, filterId, sourceFilter,
+              discoveryView.mode, discoveryView.shelfId, !exploring && discoveryView.list,
+            ])}
+            discovery={unifiedDirectory && results && (unifiedDirectory.status === 'loaded' || results.filtered) ? (
+              <AppsUnifiedCoverWall
+                key={unifiedDirectory.home?.revision}
+                directory={unifiedDirectory}
+                results={results}
+                view={discoveryView}
+                genreFilter={effectiveGenre}
+                carrierFilter={effectiveCarrier}
+                onGenreChange={setGenre}
+                onCarrierChange={setCarrier}
+                onClearFilters={resetAllFilters}
+                onOpenProduct={(product) => selectProduct(product.slug)}
+                onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
+                onOpenBundled={openBundledZhiyu}
+                onViewMyApps={() => {
+                  setFilterId('installed');
+                  railRef.current?.focusSearch();
+                }}
+              />
+            ) : null}
             projection={projection}
-            recentWeb={recentWeb}
+            shortcuts={unifiedDirectory && exploring ? (
+              <AppsRecentShortcuts
+                groups={recentGroups}
+                directory={unifiedDirectory.status === 'loaded' ? results : undefined}
+                web={recentWeb}
+                pending={pendingActions}
+                actionFor={actionDispatcherFor}
+                onOpenProduct={(product) => selectProduct(product.slug)}
+                onOpenBundled={openBundledZhiyu}
+                bundledBusy={bundledState === 'opening'}
+                hidden={hiddenShortcuts}
+                onHiddenChange={setHiddenShortcuts}
+              />
+            ) : null}
             attentionEntries={attentionEntries}
             updateEntries={updateEntries}
             recentGroups={recentGroups}
@@ -990,19 +1028,11 @@ const RailGroupRow = memo(function RailGroupRow({
 
 function AppsHome({
   unifiedDirectory,
-  recentWeb,
+  positionKey,
+  discovery,
+  shortcuts,
   loadedEntries,
   downloads,
-  searchQuery,
-  genreFilter,
-  carrierFilter,
-  readyOnly,
-  hostTarget,
-  onGenreChange,
-  onCarrierChange,
-  onClearFilters,
-  onOpenProduct,
-  onOpenBundledZhiyu,
   projection,
   attentionEntries,
   updateEntries,
@@ -1019,17 +1049,9 @@ function AppsHome({
   readonly unifiedDirectory?: UnifiedDirectoryState;
   readonly loadedEntries: readonly DesktopAppsEntry[];
   readonly downloads?: AppsDownloadsContextValue;
-  readonly searchQuery: string;
-  readonly genreFilter: string | undefined;
-  readonly carrierFilter: StorefrontFilters['carrier'];
-  readonly readyOnly: boolean;
-  readonly hostTarget?: string | null;
-  readonly onGenreChange: (genre: string | undefined) => void;
-  readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
-  readonly onClearFilters: () => void;
-  readonly recentWeb?: AppsPanelViewProps['recentWeb'];
-  readonly onOpenProduct: (product: StorefrontCard) => void;
-  readonly onOpenBundledZhiyu: () => void;
+  readonly positionKey: string;
+  readonly discovery: ReactElement | null;
+  readonly shortcuts: ReactElement | null;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
@@ -1044,13 +1066,13 @@ function AppsHome({
   readonly sourceChoiceNotice?: string | null;
 }): ReactElement {
   const { t } = useTranslation();
-  const hasPublicCoverWall = Boolean(unifiedDirectory?.status === 'loaded' && unifiedDirectory.products.length > 0);
+  const viewport = useHomeListPosition(positionKey, unifiedDirectory?.status !== 'loading');
   const activeDownloadsCount = downloads
     ? downloads.jobs.filter((job) => isAppDownloadJob(job) && !packageJobIsTerminal(job)).length
     : 0;
   return (
-    <DesktopStageContent width="wide" contentClassName="desktop-module-stack">
-      <header className="desktop-module-header">
+    <DesktopStageContent width="wide" scrollRef={viewport} contentClassName="desktop-module-stack [@media(max-height:760px)]:!gap-2.5 [@media(max-height:760px)]:pt-3">
+      <header className="desktop-module-header !items-center">
         <h1 data-testid="apps-library-title" className="desktop-module-title">
           {t('Apps.library.pageTitle')}
         </h1>
@@ -1074,7 +1096,7 @@ function AppsHome({
       {actionError ? (
         <AppsActionErrorAlert error={actionError} />
       ) : null}
-      {!hasPublicCoverWall ? <BundledZhiyuEntry /> : null}
+      {!discovery ? <BundledZhiyuEntry /> : null}
       {sourceChoiceNotice ? (
         <InlineAlert tone="info" data-testid="apps-choose-source">{sourceChoiceNotice}</InlineAlert>
       ) : null}
@@ -1082,17 +1104,8 @@ function AppsHome({
       <AppsHomeBody
         unifiedDirectory={unifiedDirectory}
         loadedEntries={loadedEntries}
-        searchQuery={searchQuery}
-        genreFilter={genreFilter}
-        carrierFilter={carrierFilter}
-        readyOnly={readyOnly}
-        hostTarget={hostTarget}
-        onGenreChange={onGenreChange}
-        onCarrierChange={onCarrierChange}
-        onClearFilters={onClearFilters}
-        onOpenProduct={onOpenProduct}
-        recentWeb={recentWeb}
-        onOpenBundledZhiyu={onOpenBundledZhiyu}
+        discovery={discovery}
+        shortcuts={shortcuts}
         projection={projection}
         attentionEntries={attentionEntries}
         updateEntries={updateEntries}
@@ -1110,18 +1123,9 @@ function AppsHome({
 
 function AppsHomeBody({
   unifiedDirectory,
-  recentWeb,
+  discovery,
+  shortcuts,
   loadedEntries,
-  searchQuery,
-  genreFilter,
-  carrierFilter,
-  readyOnly,
-  hostTarget,
-  onGenreChange,
-  onCarrierChange,
-  onClearFilters,
-  onOpenProduct,
-  onOpenBundledZhiyu,
   projection,
   attentionEntries,
   updateEntries,
@@ -1135,17 +1139,8 @@ function AppsHomeBody({
 }: {
   readonly unifiedDirectory?: UnifiedDirectoryState;
   readonly loadedEntries: readonly DesktopAppsEntry[];
-  readonly searchQuery: string;
-  readonly genreFilter: string | undefined;
-  readonly carrierFilter: StorefrontFilters['carrier'];
-  readonly readyOnly: boolean;
-  readonly hostTarget?: string | null;
-  readonly onGenreChange: (genre: string | undefined) => void;
-  readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
-  readonly onClearFilters: () => void;
-  readonly recentWeb?: AppsPanelViewProps['recentWeb'];
-  readonly onOpenProduct: (product: StorefrontCard) => void;
-  readonly onOpenBundledZhiyu: () => void;
+  readonly discovery: ReactElement | null;
+  readonly shortcuts: ReactElement | null;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
@@ -1157,44 +1152,10 @@ function AppsHomeBody({
   readonly onImportLocal: () => void;
   readonly onFocusRailSearch: () => void;
 }): ReactElement | null {
-  const { t, i18n } = useTranslation();
-  const hasPublicCoverWall = Boolean(unifiedDirectory?.status === 'loaded' && unifiedDirectory.products.length > 0);
+  const { t } = useTranslation();
+  const directoryLoaded = unifiedDirectory?.status === 'loaded';
 
-  const unifiedContinueItems = useMemo(() => {
-    if (!hasPublicCoverWall || !unifiedDirectory) return null;
-    type ContinueItem =
-      | { readonly kind: 'group'; readonly appId: string; readonly group: DesktopAppGroup }
-      | { readonly kind: 'web'; readonly appId: string; readonly product: StorefrontCard; readonly open: () => void }
-      | { readonly kind: 'bundled-zhiyu'; readonly appId: string; readonly product: StorefrontCard | null };
-
-    const items: ContinueItem[] = [];
-    const seenAppIds = new Set<string>();
-    const pushItem = (item: ContinueItem): void => {
-      if (items.length >= UNIFIED_CONTINUE_LIMIT || seenAppIds.has(item.appId)) return;
-      seenAppIds.add(item.appId);
-      items.push(item);
-    };
-
-    for (const group of recentGroups) {
-      if (group.active) pushItem({ kind: 'group', appId: group.appId, group });
-    }
-    if (recentWeb) {
-      for (const product of recentWeb.products) {
-        const url = product.web?.url;
-        if (url) pushItem({ kind: 'web', appId: product.app_id, product, open: () => recentWeb.open(url) });
-      }
-    }
-    for (const group of recentGroups) {
-      if (!group.active) pushItem({ kind: 'group', appId: group.appId, group });
-    }
-    const zhiyuProduct = unifiedDirectory.products.find((product) => product.app_id === BUNDLED_ZHIYU_APP_ID) ?? null;
-    if (!seenAppIds.has(BUNDLED_ZHIYU_APP_ID)) {
-      pushItem({ kind: 'bundled-zhiyu', appId: BUNDLED_ZHIYU_APP_ID, product: zhiyuProduct });
-    }
-    return items;
-  }, [hasPublicCoverWall, unifiedDirectory, recentGroups, recentWeb]);
-
-  if (projection === null && !hasPublicCoverWall) {
+  if (projection === null && !directoryLoaded) {
     return (
       <div data-testid="apps-panel-loading" aria-label={t('Apps.loading')} className="space-y-2">
         {Array.from({ length: 6 }).map((_, index) => (
@@ -1211,9 +1172,9 @@ function AppsHomeBody({
     );
   }
 
-  if (projection?.status === 'error' && !hasPublicCoverWall) return null;
+  if (projection?.status === 'error' && !directoryLoaded) return null;
 
-  if (projection?.status === 'loaded' && projection.entries.length === 0 && unifiedDirectory?.status !== 'loaded') {
+  if (projection?.status === 'loaded' && projection.entries.length === 0 && !discovery) {
     return (
       <div>
         {!projection.runtimeError && (
@@ -1239,10 +1200,9 @@ function AppsHomeBody({
   }
 
   const iconUrls = appIconUrlsForEntries(hideBlockedDiscoveryEntries(loadedEntries));
-  const showContinueSection = unifiedContinueItems ? unifiedContinueItems.length > 0 : recentGroups.length > 0;
 
   return (
-    <div className="desktop-module-stack">
+    <div className="desktop-module-stack [@media(max-height:760px)]:!gap-2.5">
       {projection?.status === 'loaded' && projection.catalogStatus === 'stale' ? (
         <CatalogStatusNote
           status={projection.catalogStatus}
@@ -1280,75 +1240,19 @@ function AppsHomeBody({
         </DesktopRecessedWell>
       ) : null}
 
-      {showContinueSection ? (
+      {shortcuts}
+      {!unifiedDirectory && recentGroups.length > 0 ? (
         <DesktopRecessedWell
           as="section"
           padding="md"
           data-testid="apps-home-recent"
-          aria-label={unifiedDirectory ? t('Apps.unified.continueTitle') : t('Apps.home.recentTitle')}
+          aria-label={t('Apps.home.recentTitle')}
         >
           <h2 className="desktop-module-section-title">
-            {unifiedDirectory ? t('Apps.unified.continueTitle') : t('Apps.home.recentTitle')}
+            {t('Apps.home.recentTitle')}
           </h2>
           <div className="mt-3 grid grid-cols-1 gap-1 @min-[720px]:grid-cols-2 @min-[720px]:gap-x-4">
-            {unifiedContinueItems ? unifiedContinueItems.map((item) => {
-              if (item.kind === 'group') {
-                return (
-                  <AppListRow
-                    key={item.group.primary.identity.entryKey}
-                    entry={item.group.primary}
-                    iconUrl={item.group.iconUrl}
-                    showSourceBadge={item.group.entries.length > 1}
-                    activeAction={pendingActionForEntry(pendingActions, item.group.primary.identity.entryKey)}
-                    actionsDisabled={appsActionsLocked(pendingActions, item.group.appId)}
-                    onAction={actionDispatcherFor(item.group.primary.identity.entryKey)}
-                  />
-                );
-              }
-              if (item.kind === 'bundled-zhiyu' || item.kind === 'web') {
-                const iconUrl = item.product?.media?.icon
-                  ? sfStorefrontImage(item.product.media.icon, i18n.language).url
-                  : item.kind === 'bundled-zhiyu' ? zhiyuBundledIcon : null;
-                const displayName = item.product ? sfAppName(item.product, i18n.language) : t('Apps.bundled.zhiyu');
-                return (
-                  <div
-                    key={item.appId}
-                    data-testid={item.kind === 'web' ? 'apps-continue-web-' + item.product.slug : 'apps-continue-bundled-zhiyu'}
-                    className="flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-[var(--nimi-surface-active)]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => (item.product ? onOpenProduct(item.product) : onOpenBundledZhiyu())}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                    >
-                      <AppArtworkIcon
-                        appId={item.appId}
-                        displayName={displayName}
-                        iconUrl={iconUrl}
-                        size="md"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[color:var(--nimi-text-primary)]">
-                          {displayName}
-                        </span>
-                        <span className="block truncate text-xs text-[color:var(--nimi-text-secondary)]">
-                          {t(item.kind === 'web' ? 'Apps.unified.webBadge' : 'Apps.bundled.zhiyuDescription')}
-                        </span>
-                      </span>
-                    </button>
-                    <Button
-                      size="sm"
-                      tone="secondary"
-                      data-testid={item.kind === 'web' ? 'apps-continue-open-' + item.product.slug : 'apps-continue-open-zhiyu'}
-                      onClick={item.kind === 'web' ? item.open : onOpenBundledZhiyu}
-                    >
-                      {t(item.kind === 'web' ? 'Apps.store.web' : 'Apps.store.openZhiyu')}
-                    </Button>
-                  </div>
-                );
-              }
-              return null;
-            }) : recentGroups.map((group) => (
+            {recentGroups.slice(0, RECENT_GROUPS_LIMIT).map((group) => (
               <AppListRow
                 key={group.primary.identity.entryKey}
                 entry={group.primary}
@@ -1363,24 +1267,9 @@ function AppsHomeBody({
         </DesktopRecessedWell>
       ) : null}
 
-      {unifiedDirectory?.status === 'loaded' ? (
-        <AppsUnifiedCoverWall
-          directory={unifiedDirectory}
-          entries={loadedEntries}
-          pending={pendingActions}
-          searchQuery={searchQuery}
-          genreFilter={genreFilter}
-          carrierFilter={carrierFilter}
-          readyOnly={readyOnly}
-          hostTarget={hostTarget}
-          onGenreChange={onGenreChange}
-          onCarrierChange={onCarrierChange}
-          onClearFilters={onClearFilters}
-          onOpenProduct={onOpenProduct}
-        />
-      ) : null}
+      {discovery}
 
-      {projection?.status === 'loaded' && projection.catalogStatus !== 'stale' && !hasPublicCoverWall ? (
+      {projection?.status === 'loaded' && projection.catalogStatus !== 'stale' && (!directoryLoaded || unifiedDirectory.products.length === 0) ? (
         <CatalogStatusNote
           status={projection.catalogStatus}
           updatedAtUnixMs={projection.catalogUpdatedAtUnixMs}

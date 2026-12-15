@@ -6,7 +6,7 @@ import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useTranslation } from 'react-i18next';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import type { StorefrontCard, StorefrontHome } from '@nimiplatform/storefront-ui/core';
-import type { HomeDestination, HomeNavigation } from '../../app-shell/providers/home-navigation.js';
+import { buildAppsSearchDestination, isAppsCatalogListingDestination, navigateBackToAppsCatalog } from './apps-catalog-navigation.js';
 import { AppsPanelView } from './apps-panel-view.js';
 import { homeStorefrontDirectory } from './apps-storefront-directory.js';
 import { readHomeRecentAppTimestamps, recordHomeRecentAppOpen } from '../home/home-recent-apps-model.js';
@@ -16,34 +16,6 @@ import { packageJobKey } from './apps-downloads-observer.js';
 import { uninstallOutcomeKey } from './apps-downloads-view.js';
 import { resolveRequestedAppDetailEntry } from './apps-panel-projection.js';
 import { AppPackageJobPhase } from '@nimiplatform/sdk/runtime/wire-types';
-
-export function isAppsCatalogListingDestination(destination: HomeDestination): boolean {
-  return destination.id === 'apps'
-    && !destination.appSlug
-    && !destination.appId
-    && !destination.appEntryKey;
-}
-
-export function buildAppsCatalogReturnDestination(destination: HomeDestination): HomeDestination {
-  return {
-    id: 'apps',
-    ...(destination.appsGenre ? { appsGenre: destination.appsGenre } : {}),
-    ...(destination.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
-    ...(destination.appsSearch ? { appsSearch: destination.appsSearch } : {}),
-  };
-}
-
-export function navigateBackToAppsCatalog(
-  navigation: HomeNavigation,
-  destination: HomeDestination,
-  enteredFromAppsCatalog: boolean,
-): void {
-  if (enteredFromAppsCatalog && navigation.getSnapshot().canGoBack) {
-    void navigation.back();
-    return;
-  }
-  void navigation.push(buildAppsCatalogReturnDestination(destination));
-}
 
 export function AppsPanel({
   storefrontDirectory = homeStorefrontDirectory,
@@ -197,6 +169,12 @@ export function AppsPanel({
   }, [destination.appsSearch, setSearchQuery]);
 
   const effectiveAppsSearch = searchQuery.trim() ? searchQuery : destination.appsSearch;
+  const changeSearch = (value: string, resetFilters = false) => {
+    setSearchQuery(value);
+    void navigation.replace(buildAppsSearchDestination(destination, value, {
+      choosingSource: Boolean(sourceChoice), resetFilters,
+    }));
+  };
 
   return (
     <div data-testid="apps-panel" className="flex min-h-0 flex-1 flex-col">
@@ -233,15 +211,7 @@ export function AppsPanel({
           appsCarrier,
           appsSearch: effectiveAppsSearch,
         })}
-        onResetCatalogFilters={() => {
-          setSearchQuery('');
-          if (isCatalogListing) {
-            void navigation.replace({ id: 'apps' });
-          } else {
-            const { appsGenre: _genre, appsCarrier: _carrier, appsSearch: _search, ...rest } = destination;
-            void navigation.replace(rest);
-          }
-        }}
+        onResetCatalogFilters={() => changeSearch('', true)}
         onSelectProductSlug={(appSlug) => void navigation.push({
           id: 'apps',
           appSlug,
@@ -252,15 +222,7 @@ export function AppsPanel({
         downloads={downloads}
         projection={projection}
         searchQuery={sourceChoice ? requestedDetailAppId! : searchQuery}
-        onSearchChange={(value) => {
-          setSearchQuery(value);
-          if (isCatalogListing) {
-            void navigation.replace({
-              ...buildAppsCatalogReturnDestination(destination),
-              appsSearch: value.trim() ? value : undefined,
-            });
-          }
-        }}
+        onSearchChange={changeSearch}
         sourceChoiceNotice={sourceChoice && !detailEntryKey ? t('Apps.chooseSource', { app: sourceChoice }) : null}
         selectedEntryKey={detailEntryKey}
         requestedDetailSection={
