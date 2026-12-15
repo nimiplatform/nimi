@@ -29,7 +29,7 @@ import {
   Tooltip,
   cn,
 } from '@nimiplatform/kit/ui';
-import { STOREFRONT_SEARCH_MAX_LENGTH, storefrontText as sfStorefrontText } from '@nimiplatform/storefront-ui/core';
+import { STOREFRONT_SEARCH_MAX_LENGTH, limitStorefrontSearch, storefrontText as sfStorefrontText } from '@nimiplatform/storefront-ui/core';
 import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../../components/desktop-module-sidebar.js';
 import type { AppsSourceFilter, UnifiedAppResults } from './apps-unified-results.js';
 import { appRunVisualState } from '../apps-card-fields.js';
@@ -257,7 +257,7 @@ export function AppsUnifiedRail({
         ref={searchInputRef}
         value={searchQuery}
         maxLength={STOREFRONT_SEARCH_MAX_LENGTH}
-        onValueChange={onSearchChange}
+        onValueChange={value => onSearchChange(limitStorefrontSearch(value))}
         clearLabel={t('Apps.sidebar.clearSearch')}
         clearButtonTestId="apps-search-clear"
         label={t('Apps.sidebar.searchPlaceholder')}

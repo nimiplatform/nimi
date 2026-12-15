@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Search, SlidersHorizontal } from 'lucide-react';
 import { useStorefrontPreviews } from './card-preview.js';
 import {
   STOREFRONT_SEARCH_MAX_LENGTH,
+  limitStorefrontSearch,
   storefrontText,
   type StorefrontCard,
   type StorefrontDetail,
@@ -346,7 +347,7 @@ export function StorefrontCatalog({
             aria-label={zh ? '搜索应用' : 'Search apps'}
             placeholder={zh ? '搜索应用' : 'Search apps'}
             value={filters.q ?? ''}
-            onChange={(e) => change({ q: e.target.value || undefined })}
+            onChange={(e) => change({ q: limitStorefrontSearch(e.target.value) || undefined })}
           />
           <button
             type="button"

@@ -304,6 +304,13 @@ export const storefrontPageSchema = z.object({
   next: cursor.nullable(),
 });
 export const STOREFRONT_SEARCH_MAX_LENGTH = 160;
+
+// Some input methods deliver the entire paste despite maxLength. Keep the
+// search within the URL and navigation limit without splitting a surrogate pair.
+export function limitStorefrontSearch(value: string): string {
+  return value.slice(0, STOREFRONT_SEARCH_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/u, '');
+}
+
 export const storefrontFiltersSchema = z.strictObject({
   q: z.string().max(STOREFRONT_SEARCH_MAX_LENGTH).optional(),
   genre: storefrontSlug.optional(),

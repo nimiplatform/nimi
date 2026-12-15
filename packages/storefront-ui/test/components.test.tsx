@@ -616,13 +616,19 @@ describe('StorefrontCatalog', () => {
     const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     expect(search.maxLength).toBe(160);
     const query = '图'.repeat(search.maxLength);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, query);
+    const enter = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    await enter(query);
     expect(onFilters).toHaveBeenCalledWith({ genre: 'creation', q: query });
     expect(storefrontFiltersSchema.safeParse(onFilters.mock.calls[0]![0]).success).toBe(true);
     expect(storefrontFiltersSchema.safeParse({ q: query + '画' }).success).toBe(false);
+    await enter(query + '画');
+    expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: query });
+    const prefix = query.slice(1);
+    await enter(prefix + '🔎');
+    expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: prefix });
   });
 
   it('shares a pending showcase across shelf and grid and leaves the artwork in place on pointer exit', async () => {
