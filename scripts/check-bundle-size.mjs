@@ -51,11 +51,14 @@ async function readEntryChunkSize(targetName) {
   };
 }
 
-async function checkDesktopStartup(budgets, failures) {
-  const distDir = await resolveTargetDistDir('desktop');
+async function checkStartup(target, budgets, failures) {
+  const distDir = await resolveTargetDistDir(target);
   const manifest = JSON.parse(await fs.readFile(path.join(distDir, '.vite', 'manifest.json'), 'utf8'));
   const common = ['index.html', 'main.tsx', 'App.tsx'];
-  const routes = {
+  const routes = target === 'web' ? {
+    // Both lazy entries mount on the landing page before any interaction.
+    landing: ['index.html', 'src/landing/App.tsx', 'src/landing/components/hero-demo.tsx'],
+  } : {
     common, recovery: common,
     setup: [...common, 'features/nimi-home/first-run-gate-panel.tsx'],
     login: [...common, 'features/auth/login-page.tsx'],
@@ -66,7 +69,7 @@ async function checkDesktopStartup(budgets, failures) {
     const files = new Set();
     const visit = key => {
       const chunk = manifest[key];
-      if (!chunk) throw new Error(`Desktop ${route}: missing manifest entry ${key}`);
+      if (!chunk) throw new Error(`${target} ${route}: missing manifest entry ${key}`);
       if (files.has(chunk.file)) return;
       files.add(chunk.file);
       for (const dep of chunk.imports ?? []) visit(dep);
@@ -78,8 +81,8 @@ async function checkDesktopStartup(budgets, failures) {
       bytes += sizes.get(file);
     }
     const budget = budgets[route];
-    process.stdout.write(`[bundle-size] desktop ${route}: ${files.size} chunks, ${bytes} bytes, budget ${budget}\n`);
-    if (!(bytes <= budget)) failures.push(`desktop ${route} exceeds startup budget`);
+    process.stdout.write(`[bundle-size] ${target} ${route}: ${files.size} chunks, ${bytes} bytes, budget ${budget}\n`);
+    if (!(bytes <= budget)) failures.push(`${target} ${route} exceeds startup budget`);
   }
 }
 
@@ -184,7 +187,7 @@ async function main() {
     const budgetBytes = Number.isFinite(explicitBudgetBytes) && explicitBudgetBytes > 0
       ? explicitBudgetBytes
       : Math.floor(baselineBytes * (1 - minReductionPercent / 100));
-    if (targetName === 'desktop') await checkDesktopStartup(targetBaseline.startupBudgetBytes, failures);
+    if (targetName === 'desktop' || targetName === 'web') await checkStartup(targetName, targetBaseline.startupBudgetBytes, failures);
     const current = await readEntryChunkSize(targetName);
     const standaloneAsset = targetName === 'lab'
       ? await checkLabAgentCenter(current.html, targetBaseline.agentCenterAssetBudgetBytes, failures)

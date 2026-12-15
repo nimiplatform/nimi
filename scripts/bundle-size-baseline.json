@@ -15,6 +15,9 @@
     },
     "web": {
       "entryChunkBytes": 1968377,
+      "startupBudgetBytes": {
+        "landing": 1750000
+      },
       "maxLargestAppChunkBytes": 150000
     },
     "lab": {
