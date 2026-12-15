@@ -28,8 +28,6 @@ import type {
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
   NimiCenterTarget,
-  NimiStatusPillElement,
-  NimiStatusPillVariant,
   NimiTunnelRouteRule,
 } from './core/types.js';
 
@@ -63,8 +61,6 @@ export type {
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
   NimiCenterTarget,
-  NimiStatusPillElement,
-  NimiStatusPillVariant,
   NimiTunnelRouteRule,
 };
 
@@ -125,15 +121,9 @@ export interface NimiShellIntrinsicProps {
   'access-mode'?: NimiShellAccessMode;
   'surface-tone'?: NimiShellSurfaceTone;
   'hide-handle'?: boolean;
+  'handle-section'?: 'account';
   'hide-models'?: boolean;
   'hide-agents'?: boolean;
-  id?: string;
-  class?: string;
-  className?: string;
-}
-
-export interface NimiStatusPillIntrinsicProps {
-  variant?: NimiStatusPillVariant;
   id?: string;
   class?: string;
   className?: string;
@@ -153,7 +143,6 @@ declare global {
 
   interface HTMLElementTagNameMap {
     'nimi-shell': NimiShellElement;
-    'nimi-status-pill': NimiStatusPillElement;
     'nimi-model-pill': NimiModelPillElement;
   }
 
@@ -161,7 +150,6 @@ declare global {
   namespace JSX {
     interface IntrinsicElements {
       'nimi-shell': NimiShellIntrinsicProps;
-      'nimi-status-pill': NimiStatusPillIntrinsicProps;
       'nimi-model-pill': NimiModelPillIntrinsicProps;
     }
   }

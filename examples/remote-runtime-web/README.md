@@ -39,7 +39,7 @@ The registered callback must be `<REFERENCE_ORIGIN>/nimi/callback`. Start the se
 
 ## Adapt the reference
 
-- The page mounts `<nimi-shell>`, `<nimi-status-pill>` and a model picker for each slot. This self-hosted client imports `@nimiplatform/app-shell/runtime` directly. Projects built with `nimi-app` for `managed-web` or `web` rely on shell injection and must omit that import.
+- The page mounts `<nimi-shell>` and a model picker for each slot. Open Nimi Center at the window edge to check the PC connection. This self-hosted client imports `@nimiplatform/app-shell/runtime` directly. Projects built with `nimi-app` for `managed-web` or `web` rely on shell injection and must omit that import.
 - Website passwords use salted scrypt. SQLite stores users and associations. Website and Nimi sessions live in server memory, so restarting requires a fresh sign-in. Nimi context tokens stay on the server. If Realm revocation fails, retry it explicitly without reopening the previous local context.
 - This development server omits production features such as account recovery and deployment automation. See the [English](NIMI_APP.md) and [Chinese](NIMI_APP.zh.md) user guides for the data and connection choices.
 - To test a pre-release SDK in an isolated copy, use a complete local package archive via [pnpm overrides](../../app-tools/README.md#local-development-packages), reinstall and run the checks again. Use released packages for production.

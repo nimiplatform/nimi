@@ -54,8 +54,8 @@ test('single-track Nimi Center audit guards hold across Zhiyu source files', asy
   assert.doesNotMatch(webSrc, /setZhiyuRemoteRuntime/u);
   assert.doesNotMatch(remoteEntrySrc, /setZhiyuRemoteRuntime/u);
 
-  // 3. Desktop Native carries persistent <nimi-status-pill> and aligned Nimi Center command label.
-  assert.match(mainSrc, /chromeTrailing=\{<nimi-status-pill variant="compact" \/>\}/u);
+  // 3. Desktop keeps a direct account command alongside the shell's side entry.
+  assert.match(mainSrc, /openCenter\(\{ section: 'account' \}\)/u);
   assert.match(mainSrc, /mountBodyNimiShell\(appSession,\s*__NIMI_APP_SHELL_BOOTSTRAP__\)/u);
   assert.match(electronMainSrc, /id:\s*'zhiyu\.account\.manage'[\s\S]*labels:\s*\{\s*en:\s*'Nimi Center',\s*zh:\s*'Nimi Center'\s*\}/u);
 });
@@ -198,7 +198,7 @@ test('Nimi Center in-place handoff, async shell mount, discover preservation, un
   }
 
   try {
-    await t.test('async <nimi-shell> mount takes over nimi:open-agent-center in-place, keeps account pill clean, preserves partner from discover, guards unsaved behavior edits, and syncs locale', async () => {
+    await t.test('the side entry opens account, hands off to the current partner in place, guards unsaved behavior edits, and syncs locale', async () => {
       const agents = [
         { agentHandle: AGENT_A, agentBinding: 'binding-a', displayName: '伙伴甲', avatarUrl: null },
         { agentHandle: AGENT_B, agentBinding: 'binding-b', displayName: '伙伴乙', avatarUrl: null },
@@ -348,15 +348,15 @@ test('Nimi Center in-place handoff, async shell mount, discover preservation, un
         carrier: 'native',
       });
 
+      const shellEl = document.querySelector('nimi-shell');
       try {
-        const shellEl = document.querySelector('nimi-shell');
         assert.ok(shellEl, '<nimi-shell> mounted asynchronously after App');
         await act(async () => { await Promise.resolve(); });
 
-        // 2. Opening account (<nimi-status-pill>) lands on Connection & access (no Overview tab, not hijacked).
-        await act(async () => {
-          shellEl.openCenter({ section: 'account' });
-        });
+        // 2. The side entry keeps Connection & access reachable in a partner-only App.
+        const dock = shellEl.shadowRoot.querySelector('[data-shell-part="dock-trigger"]');
+        assert.equal(dock?.dataset.status, 'connected');
+        await act(async () => { dock.click(); });
         const dialog = shellEl.shadowRoot?.querySelector('dialog.center');
         assert.ok(dialog?.open, 'account section opens Nimi Center dialog');
         assert.equal(dialog.dataset.section, 'account');
@@ -373,16 +373,16 @@ test('Nimi Center in-place handoff, async shell mount, discover preservation, un
         assert.equal(shellEl.shadowRoot?.querySelector('.center-agents'), null, 'never mounts second embedded AgentCenter');
         assert.equal(navigation.getSnapshot().current.destination.agentHandle, AGENT_A);
 
-        // 4. Re-triggering openCenter while panel is open keeps panel open and focuses it (after dismissCenter microtask).
+        // 4. Explicit partner requests refocus the open panel after the dismissCenter microtask.
         document.body.focus();
         await act(async () => {
-          shellEl.openCenter();
+          shellEl.openCenter({ section: 'agents' });
           await Promise.resolve();
         });
         const panelEl = document.querySelector('[data-zhiyu-region="agent-panel"]');
         assert.ok(panelEl && (document.activeElement === panelEl || panelEl.contains(document.activeElement)), 're-trigger focuses open RightAgentPanel');
 
-        // 5. Navigating to discover and triggering Nimi Center returns to partner panel preserving AGENT_A.
+        // 5. The default command still returns to the current partner from discover.
         await act(async () => {
           await navigation.push({ id: 'discover', agentHandle: AGENT_A, conversationAnchorId: 'anchor-a', query: '' });
         });
@@ -462,11 +462,14 @@ test('Nimi Center in-place handoff, async shell mount, discover preservation, un
         await settle(() => navigation.getSnapshot().current.destination.panel === undefined, 'confirming Escape leave closes panel cleanly without re-prompting');
         assert.equal(document.querySelector('[role="dialog"][data-state="open"]'), null, 'no duplicate leave confirmation dialog re-opens');
       } finally {
-        unmountShell();
         await act(async () => {
           reactRoot.unmount();
         });
+        // Radix restores focus on the next task and still needs the DOM globals.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        unmountShell();
       }
+      assert.equal(shellEl.hasAttribute('handle-section'), false, 'unmount releases the account preference');
     });
 
     await t.test('createZhiyuProductionBindings uses single auth.status() on native and omits native-only commands on remote carriers', async () => {

@@ -523,7 +523,8 @@ test('Native Utopia opens one Center, binds configuration and execution to the m
     assert.equal(mountedShell.locale, 'zh');
     assert.equal(slotId, UTOPIA_MAIN_AI_SLOT_ID);
     assert.equal(mountedShell.scope?.features.agentManagement, false);
-    const status = container.querySelector('nimi-status-pill')!;
+    const dock = center.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
+    assert.equal(dock.dataset.status, 'connected');
     const pill = container.querySelector('nimi-model-pill')!;
     assert.equal(pill.getAttribute('slot-id'), slotId);
     assert.equal(pill.hasAttribute('slot'), false);
@@ -534,11 +535,10 @@ test('Native Utopia opens one Center, binds configuration and execution to the m
     assert.ok(savedDraft);
     assert.equal(generate.disabled, true);
 
-    await act(async () => { mountedShell.openCenter(); });
+    await act(async () => { dock.click(); });
     assert.equal(dialog()?.dataset.section, 'overview');
-    await act(async () => { mountedShell.closeCenter(); });
-    await act(async () => { status.shadowRoot!.querySelector('button')!.click(); });
-    assert.equal(dialog()?.dataset.section, 'account');
+    await act(async () => { center.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!.click(); });
+    assert.match(center.querySelector('[data-shell-part="connection-popover"]')?.textContent ?? '', /在 Home 管理连接与访问/u);
     await act(async () => { mountedShell.closeCenter(); });
     await act(async () => { pill.shadowRoot!.querySelector('button')!.click(); });
     assert.equal(dialog()?.dataset.section, 'models');

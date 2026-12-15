@@ -74,7 +74,7 @@ async function closeDrawer() {
 // host bound the same way as the generated App host and the Lab adapter.
 // Queued pendingSnapshots answer snapshot reads in call order, so a test can
 // settle overlapping reads out of order.
-async function mountSection(capabilityContract, renderAIConfigPanel) {
+async function mountSection(capabilityContract, renderAIConfigPanel, runtime = { status:'connected', mode:'electron-local-app', detail:'connected' }) {
   const composition = composeAIStudioModules([studioMediaModule]);
   const registration = composition.getCapability(capabilityContract);
   const state = { snapshot:unconfigured, pendingSnapshots:[] };
@@ -111,7 +111,7 @@ async function mountSection(capabilityContract, renderAIConfigPanel) {
   const renderer = createRoot(document.getElementById('root'));
   const props = {
     registration, registrations:composition.capabilities,
-    runtime:{status:'connected',mode:'electron-local-app',detail:'connected'},
+    runtime,
     lastResult:null, history:null, historySelectionRequest:null,
     onSelectHistoryRun:()=>{}, onResult:async()=>null,
     verboseConsole:false, draftPersistence:false, renderAIConfigPanel,
@@ -146,6 +146,23 @@ function deferred() {
   const promise = new Promise((onResolve, onReject) => { resolve = onResolve; reject = onReject; });
   return { promise, resolve, reject };
 }
+
+test('the studio header only reports Runtime checks and outages', async () => {
+  for (const [runtime, expected] of [
+    [null, 'Studio.run.runtimeChecking'],
+    [{ status:'unavailable', mode:'electron-local-app', detail:'offline' }, 'Studio.run.runtimeUnavailable'],
+    [{ status:'connected', mode:'electron-local-app', detail:'online' }, undefined],
+  ]) {
+    const section = await mountSection('audio.separate', undefined, runtime);
+    try {
+      const status = document.querySelector('.studio__status');
+      assert.ok(status);
+      assert.equal(status.querySelector('.studio__runtime-state')?.textContent, expected);
+    } finally {
+      await section.unmount();
+    }
+  }
+});
 
 test('mounted media parameter fields refresh readiness after the in-app AIConfig drawer closes', async () => {
   const section = await mountSeparationSection(()=>createElement('p',{'data-testid':'ai-config-panel'},'AIConfig editor'));

@@ -398,7 +398,6 @@
     },
     "run": {
       "aiConfigLoadFailed": "无法读取此应用的 AI 配置。",
-      "runtimeConnected": "Runtime 已连接",
       "runtimeChecking": "正在检查 Runtime",
       "runtimeUnavailable": "Runtime 不可用",
       "targetChanged": "模型配置已更新。请确认当前模型，然后重新运行。",

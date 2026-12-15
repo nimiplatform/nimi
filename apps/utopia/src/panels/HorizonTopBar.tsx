@@ -284,7 +284,6 @@ export function HorizonTopBar(props: {
       )}
 
       <div className="utopia-horizon-actions">
-        <nimi-status-pill variant="compact" />
         <div className="utopia-audio-control-cluster">
           <button
             type="button"

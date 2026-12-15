@@ -114,13 +114,13 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
     expect(mobileJs).toContain('getNimiShell');
   });
 
-  it('@nimiplatform/app-shell/mobile registers <nimi-shell>, <nimi-status-pill>, <nimi-model-pill> and mounts shell cleanly without importing ./runtime', async () => {
+  it('@nimiplatform/app-shell/mobile registers only the shell and model picker without importing ./runtime', async () => {
     expect(typeof mobile.installNimiShellPreload).toBe('function');
     expect(typeof mobile.ensureNimiShellMounted).toBe('function');
     expect(typeof mobile.waitForNimiShell).toBe('function');
     expect(typeof mobile.getNimiShell).toBe('function');
     expect(customElements.get('nimi-shell')).toBeDefined();
-    expect(customElements.get('nimi-status-pill')).toBeDefined();
+    expect(customElements.get('nimi-status-pill')).toBeUndefined();
     expect(customElements.get('nimi-model-pill')).toBeDefined();
 
     document.body.replaceChildren();

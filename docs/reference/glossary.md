@@ -21,7 +21,7 @@
 
 | Term | Definition |
 | --- | --- |
-| **App Shell (`@nimiplatform/app-shell`)** | Framework-agnostic Shadow DOM platform shell (`<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill slot-id>`, Nimi Center, tunnel preload bridge, and `./mobile` Capacitor plugin). Zero React or Kit required for ordinary Apps. |
+| **App Shell (`@nimiplatform/app-shell`)** | Framework-agnostic Shadow DOM platform shell (`<nimi-shell>`, `<nimi-model-pill slot-id>`, Nimi Center with its connection indicator, tunnel preload bridge, and `./mobile` Capacitor plugin). Zero React or Kit required for ordinary Apps. |
 | **Nimi Center** | The unified control panel inside `@nimiplatform/app-shell` (`shell.openCenter()`) where users manage account connection, declared `ai_slots`, and partner settings without Apps building custom model drawers. |
 | **Kit (`@nimiplatform/kit`)** | Optional React 19 + Tailwind v4 UI primitive and feature toolkit (`chat`, `avatar`, `agent-center`, `model-config`, `generation`) plus Electron/Rust protected-local host infrastructure. |
 | **Carrier** | Target runtime host for a Nimi App declared in `nimi.app.yaml` `carriers`: **`managed-web`** (default sandboxed universal desktop web App), **`native`** (platform-specific Electron App), **`web`** (Hosted Web `*.nimi.xyz` or standalone HTTPS), or **`mobile`** (Android Capacitor). |

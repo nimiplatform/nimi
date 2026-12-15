@@ -55,36 +55,26 @@ export function ZhiyuFrame({
   client,
   commands,
   appName = '织羽',
-  chromeTrailing,
   children,
 }: {
   client?: NimiAppRuntimeClient | null;
   host: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>;
   commands?: readonly NimiAppCommand[];
   appName?: string;
-  chromeTrailing?: ReactNode;
   children?: ReactNode;
 }) {
   const owner = useZhiyuNavigationOwner();
   useEffect(() => { owner.setReady(true); return () => owner.setReady(false); }, [owner.setReady]);
-  const chrome = (
-    <NimiAppChrome
-      metadata={{ name: appName, version: appPackage.version }}
-      locale="zh"
-      commands={commands}
-      navigation={owner.navigation}
-      navigationEnabled={owner.ready}
-      sidebar={owner.ready && owner.hasSidebar ? { visible: owner.sidebarVisible, onVisibleChange: owner.setSidebarVisible } : undefined}
-    />
-  );
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--nimi-app-background)] text-[var(--nimi-text-primary)]">
-      {chromeTrailing ? (
-        <div className="zhiyu-top-chrome" data-zhiyu-unified-chrome="true">
-          {chrome}
-          <div className="zhiyu-top-chrome__trailing">{chromeTrailing}</div>
-        </div>
-      ) : chrome}
+      <NimiAppChrome
+        metadata={{ name: appName, version: appPackage.version }}
+        locale="zh"
+        commands={commands}
+        navigation={owner.navigation}
+        navigationEnabled={owner.ready}
+        sidebar={owner.ready && owner.hasSidebar ? { visible: owner.sidebarVisible, onVisibleChange: owner.setSidebarVisible } : undefined}
+      />
       <div className="min-h-0 flex-1 overflow-hidden">
         {children !== undefined ? (
           <ZhiyuRuntimeClientContext.Provider value={client ?? null}>

@@ -3692,7 +3692,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         || reason === 'PRIMARY_RUNTIME_ACTIVATION_PENDING'
       ) {
         heading.textContent = copy.pcOfflineTitle(pcName);
-        subtitle.textContent = copy.pcOfflineSubtitle(pcName);
+        subtitle.textContent = copy.pcOfflineSubtitle(pcName, copy.checkAgain);
         const checkBtn = createEl(doc, 'button', 'btn btn-primary', copy.checkAgain);
         checkBtn.type = 'button';
         checkBtn.addEventListener('click', () => this.triggerCheckAgain());
@@ -3715,7 +3715,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         heading.textContent = appName;
         subtitle.textContent = issue?.actionHint === 'upgrade_sdk_or_runtime'
           ? copy.connectionDetailsMissing
-          : copy.pcOfflineSubtitle(pcName);
+          : copy.pcOfflineSubtitle(pcName, copy.connectPcCta);
         const connectBtn = createEl(doc, 'button', 'btn btn-primary', copy.connectPcCta);
         connectBtn.type = 'button';
         connectBtn.disabled = busy !== 'none';
@@ -3952,7 +3952,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         suppressNextClick = false;
         return;
       }
-      this.openCenter();
+      // An in-place partner manager can intercept the default route. Keep account access reachable.
+      this.openCenter(this.getAttribute('handle-section') === 'account' ? { section: 'account' } : {});
     });
 
     dock.appendChild(trigger);
@@ -3988,7 +3989,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     } else {
       trigger.removeAttribute('data-has-attention');
     }
-    const ariaParts = [copy.statusPillAriaLabel(statusLabel)];
+    const ariaParts = [copy.dockAriaLabel(statusLabel)];
     if (unsetSlotCount > 0) {
       ariaParts.push(copy.unsetSlotsBadgeLabel(unsetSlotCount));
     }

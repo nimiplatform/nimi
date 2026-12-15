@@ -108,7 +108,7 @@ export interface NimiShellCopy {
   readonly awaitingApprovalTitle: (pcName: string) => string;
   readonly awaitingApprovalSubtitle: (pcName: string, appName: string) => string;
   readonly pcOfflineTitle: (pcName: string) => string;
-  readonly pcOfflineSubtitle: (pcName: string) => string;
+  readonly pcOfflineSubtitle: (pcName: string, action: string) => string;
   readonly connectionDetailsMissing: string;
   readonly pcCheckingTitle: string;
   readonly pcCheckingSubtitle: string;
@@ -137,7 +137,7 @@ export interface NimiShellCopy {
   readonly statusReconnecting: string;
   readonly statusDisconnected: string;
   readonly statusSignedOut: string;
-  readonly statusPillAriaLabel: (statusLabel: string) => string;
+  readonly dockAriaLabel: (statusLabel: string) => string;
   readonly myPcStatusHeading: string;
   readonly aiModelsHeading: string;
   readonly dockTitle: (statusLabel: string) => string;
@@ -308,8 +308,8 @@ const EN_COPY: NimiShellCopy = {
   awaitingApprovalSubtitle: (pcName, appName) =>
     `Review the access prompt on ${pcName} in Nimi Home to allow ${appName} to connect.`,
   pcOfflineTitle: (pcName) => `${pcName} is offline or asleep`,
-  pcOfflineSubtitle: (pcName) =>
-    `Make sure ${pcName} is awake, connected to the internet, and running Nimi Home, then select Check again.`,
+  pcOfflineSubtitle: (pcName, action) =>
+    `Make sure ${pcName} is awake, connected to the internet, and running Nimi Home, then select ${action}.`,
   pcCheckingTitle: 'Checking your Nimi PC',
   connectionDetailsMissing: "This app couldn't read the connection details. Check for updates to Nimi Home and this app, then reconnect.",
   pcCheckingSubtitle: 'We could not confirm whether your Nimi PC is online right now. Try again shortly.',
@@ -343,10 +343,10 @@ const EN_COPY: NimiShellCopy = {
   statusReconnecting: 'Reconnecting…',
   statusDisconnected: 'PC Disconnected',
   statusSignedOut: 'Sign in with Nimi',
-  statusPillAriaLabel: (statusLabel) => `Nimi account and PC status: ${statusLabel}`,
+  dockAriaLabel: (statusLabel) => `Nimi Center · ${statusLabel}`,
   myPcStatusHeading: 'My Nimi PC',
   aiModelsHeading: 'AI Models',
-  dockTitle: (statusLabel) => `${statusLabel} · Drag to move, click to open Nimi`,
+  dockTitle: (statusLabel) => `${statusLabel} · Drag to move, click to open Nimi Center`,
   unsetSlotsBadgeLabel: (count) => `${count} model slot${count === 1 ? '' : 's'} not configured`,
   viewDeviceStatus: 'Check PC status',
   noModelSelected: 'Choose model',
@@ -519,8 +519,8 @@ const ZH_COPY: NimiShellCopy = {
   awaitingApprovalSubtitle: (pcName, appName) =>
     `请在 ${pcName} 的 Nimi Home 中查看并确认 ${appName} 的连接请求。`,
   pcOfflineTitle: (pcName) => `${pcName} 当前离线或正在休眠`,
-  pcOfflineSubtitle: (pcName) =>
-    `请确保 ${pcName} 已开机、已联网并正在运行 Nimi Home，然后点击“重新检查”。`,
+  pcOfflineSubtitle: (pcName, action) =>
+    `请确保 ${pcName} 已开机、已联网并正在运行 Nimi Home，然后点击“${action}”。`,
   pcCheckingTitle: '正在确认 Nimi 电脑状态',
   connectionDetailsMissing: '应用未能读取连接信息。请检查 Nimi Home 和此应用是否有更新，然后重新连接。',
   pcCheckingSubtitle: '暂时无法确认你的 Nimi 电脑是否在线，请稍后重试。',
@@ -554,10 +554,10 @@ const ZH_COPY: NimiShellCopy = {
   statusReconnecting: '正在重连…',
   statusDisconnected: '电脑未连接',
   statusSignedOut: '使用 Nimi 登录',
-  statusPillAriaLabel: (statusLabel) => `Nimi 账号与电脑状态：${statusLabel}`,
+  dockAriaLabel: (statusLabel) => `Nimi Center · ${statusLabel}`,
   myPcStatusHeading: '我的 Nimi 电脑',
   aiModelsHeading: 'AI 模型',
-  dockTitle: (statusLabel) => `${statusLabel} · 可拖拽吸边，点击打开 Nimi`,
+  dockTitle: (statusLabel) => `${statusLabel} · 可拖拽吸边，点击打开 Nimi Center`,
   unsetSlotsBadgeLabel: (count) => `${count} 个模型槽位未配置`,
   viewDeviceStatus: '查看电脑状态',
   noModelSelected: '选择模型',

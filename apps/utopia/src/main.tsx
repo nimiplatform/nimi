@@ -289,7 +289,7 @@ function UtopiaApp({ client, signal, features, shell }: NimiAppScope<UtopiaClien
         setChibiWardrobe({});
         setWardrobeReady(false);
         setFrozen(false);
-        setSnapshotError('当前无法访问住地。点击顶栏的连接状态，查看应用的访问权限。');
+        setSnapshotError('当前无法访问住地。请从窗口侧边打开 Nimi Center，点击电脑图标检查访问权限。');
       } else {
         setFrozen(true);
         setSnapshotError('暂时无法读取住地近况，请稍后重试。');

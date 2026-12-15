@@ -1811,41 +1811,6 @@ export const PILL_BASE_CSS = /* css */ `
   outline-offset: 2px;
 }
 
-.pill-trigger[data-variant="compact"] {
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: 0.75rem;
-}
-
-.pill-trigger[data-variant="icon"] {
-  min-height: 32px;
-  width: 32px;
-  padding: 0;
-  justify-content: center;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--_status-neutral);
-  flex-shrink: 0;
-}
-
-.status-dot[data-status="connected"] {
-  background: var(--_status-success);
-}
-
-.status-dot[data-status="connecting"],
-.status-dot[data-status="recovering"] {
-  background: var(--_status-warning);
-}
-
-.status-dot[data-status="disconnected"],
-.status-dot[data-status="unavailable"] {
-  background: var(--_status-danger);
-}
-
 .badge {
   display: inline-flex;
   align-items: center;

@@ -5,7 +5,7 @@ Create a temporary list of notes in your browser and check the list on your PC. 
 ## Try it
 
 1. Keep Nimi and the notes service running. For remote use, approve this App's access in Nimi Home and connect from an authorized browser.
-2. Check the connection indicator. Type a short note and choose **Add**. Select **Refresh** to read the current list from your PC.
+2. Check your PC connection in Nimi Center at the window edge. For tunnel status, expand **Notes service connection details** below the notes. Type a short note and choose **Add**. Select **Refresh** to read the current list from your PC.
 3. Choose **Delete** to remove a note from the list.
 
 ## Access and help

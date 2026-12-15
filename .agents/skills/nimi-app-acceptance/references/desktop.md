@@ -15,5 +15,5 @@ For launchers supporting development registrations, list them with `--list-regis
 
 ## Check the affected shell
 
-- For `managed-web`, verify host injection of `#nimi-shell-bootstrap` and `/__nimi/shell/.../shell.js` without bundling `@nimiplatform/app-shell/runtime`. Exercise `<nimi-shell>` and any declared `<nimi-status-pill>` or `<nimi-model-pill slot-id="...">` in Shadow DOM.
+- For `managed-web`, verify host injection of `#nimi-shell-bootstrap` and `/__nimi/shell/.../shell.js` without bundling `@nimiplatform/app-shell/runtime`. Verify the Nimi Center edge handle or the App’s alternate entry, connection details and any declared `<nimi-model-pill slot-id="...">` in Shadow DOM. Check that the App does not duplicate connection status in its chrome.
 - For `native` Apps, verify the App-owned Electron main process calls `configureNimiElectronAppHostProfile(app)` first and the renderer registers `@nimiplatform/app-shell/runtime`.

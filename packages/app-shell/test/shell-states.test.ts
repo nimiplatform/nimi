@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import {
   NimiShellCustomElement,
-  NimiStatusPillCustomElement,
   registerNimiShellElements,
   type NimiAppSession,
   type NimiAppSessionSnapshot,
@@ -132,7 +131,7 @@ function assertNoInlineStylesOrStyleTags(shadowRoot: ShadowRoot): void {
 
 const dummyClient = {} as unknown as NimiAppRuntimeClient;
 
-describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolation', () => {
+describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
   beforeEach(() => {
     registerNimiShellElements();
     document.head.replaceChildren();
@@ -365,11 +364,10 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(load).not.toHaveBeenCalled();
     expect(shadow.querySelector('dialog')).toBeNull();
 
-    // 2. Account section (<nimi-status-pill>) still opens Connection & access without being hijacked,
-    // and its Partners button dispatches the same cancelable event.
-    const pill = document.createElement('nimi-status-pill');
-    document.body.append(pill);
-    pill.shadowRoot!.querySelector<HTMLButtonElement>('button')!.click();
+    // 2. The handle can keep Connection & access reachable even with an in-place manager.
+    shell.setAttribute('handle-section', 'account');
+    const trigger = shadow.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
+    trigger.click();
     expect(navigate).toHaveBeenCalledOnce();
     const dialog = shadow.querySelector('dialog')!;
     expect(dialog.dataset.section).toBe('account');
@@ -378,6 +376,11 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     shadow.querySelector<HTMLButtonElement>('.account-action[data-section="agents"]')!.click();
     expect(navigate).toHaveBeenCalledTimes(2);
     expect(load).not.toHaveBeenCalled();
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    shell.removeAttribute('handle-section');
+    trigger.click();
+    expect(navigate).toHaveBeenCalledTimes(3);
     expect(shadow.querySelector('dialog')).toBeNull();
 
     // 3. Without an in-place manager, a read-only partner-only App lands directly on Local agents (no Overview tab).
@@ -554,6 +557,15 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(offlineText).toContain('Studio PC is offline or asleep');
     expect(offlineText).toContain('select Check again');
     expect(offlineText).not.toContain('will connect as soon as it is ready');
+
+    mock.setSnapshot({
+      ...mock.session.getSnapshot(),
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      issue: null,
+    });
+    const disconnected = getPrimaryVisibleText(shadow);
+    expect(disconnected).toContain('select Connect to my Nimi PC');
+    expect(disconnected).not.toContain('Check again');
 
     mock.setSnapshot({
       ...mock.session.getSnapshot(),
@@ -768,7 +780,7 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     expect(getPrimaryVisibleText(shadow)).toContain('Sign in with Nimi');
   });
 
-  it('a persistent status trigger opens the same Center when the host explicitly hides the handle', () => {
+  it('keeps connection details on the handle and in Center, including with an alternate entry', () => {
     mountBootstrap({ appId: 'app.demo.dock', displayName: 'Studio' });
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const scope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
@@ -783,24 +795,22 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
     shell.attachSession(mock.session, { autoStart: false });
     document.body.appendChild(shell);
 
-    // Before pill mounts, default floating dock is visible
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();
-
-    const pill = document.createElement('nimi-status-pill') as NimiStatusPillCustomElement;
-    document.body.appendChild(pill);
-    shell.setAttribute('hide-handle', '');
-    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).toBeNull();
-    assertNoInlineStylesOrStyleTags(pill.shadowRoot!);
-
-    const trigger = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
-    expect(trigger.textContent).toContain('PC Connected · Alice Mac');
+    expect(customElements.get('nimi-status-pill')).toBeUndefined();
+    const trigger = shell.shadowRoot!.querySelector<HTMLButtonElement>('[data-shell-part="dock-trigger"]')!;
+    expect(trigger.title).toContain('PC Connected · Alice Mac');
+    expect(trigger.getAttribute('aria-label')).toContain('PC Connected · Alice Mac');
+    expect(trigger.textContent).not.toContain('PC Connected');
     trigger.click();
     const center = shell.shadowRoot!.querySelector('dialog.center')!;
     expect(center.textContent).toContain('Alice');
     expect(center.textContent).toContain('Alice Mac');
     expect(center.textContent).toContain('Disconnect');
     expect(center.textContent).toContain('Sign out');
-    expect(pill.shadowRoot!.querySelectorAll('button')).toHaveLength(1);
+    shell.closeCenter();
+    shell.setAttribute('hide-handle', '');
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).toBeNull();
+    shell.openCenter({ section: 'account' });
+    expect(shell.shadowRoot!.querySelector('dialog.center')?.textContent).toContain('Alice Mac');
     shell.closeCenter();
     shell.removeAttribute('hide-handle');
     expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();

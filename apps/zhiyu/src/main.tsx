@@ -82,7 +82,6 @@ function DesktopZhiyuFrame({
       host={rendererHost.facade}
       client={client}
       commands={commands}
-      chromeTrailing={<nimi-status-pill variant="compact" />}
     />
   );
 }

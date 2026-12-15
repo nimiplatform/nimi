@@ -27,4 +27,4 @@ You can move everyone between four built-in habitats—Seaside Island (**海风�
 
 - Companions use the model set in Home for daily routines. The App's scenery model gets your wish and relevant habitat settings, places and options. It does not read private chats or memories. Cloud providers receive the content needed for their requests and may charge for them.
 - Imported packs stay on this computer. Nimi checks file sizes, image dimensions and required locations. Packs can contain configuration, raster images and ambient audio. Scripts and SVG are unsupported.
-- If updates fail, the scroll stays at the last confirmed moment and pauses motion and sound. Select the connection indicator to check access in Nimi Center, then **立即重试** to refresh. For more help, open **Settings → Troubleshooting** in Nimi Home.
+- If updates fail, the scroll stays at the last confirmed moment and pauses motion and sound. Open Nimi Center from the edge of the window, select the computer icon, then choose **Manage access in Nimi Home** (**在 Home 管理连接与访问**). After checking permissions, return to the scroll and select **立即重试**. For more help, open **Settings → Troubleshooting** in Nimi Home.

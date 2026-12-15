@@ -21,7 +21,7 @@
 
 | 术语 | 说明 |
 | --- | --- |
-| **App Shell（`@nimiplatform/app-shell`）** | 框架无关的 Shadow DOM 平台壳层（`<nimi-shell>`、`<nimi-status-pill>`、`<nimi-model-pill slot-id>`、Nimi Center、隧道预加载桥接及 `./mobile` Android Capacitor 插件）。普通 App 无需引入 React 或 Kit。 |
+| **App Shell（`@nimiplatform/app-shell`）** | 框架无关的 Shadow DOM 平台壳层（`<nimi-shell>`、`<nimi-model-pill slot-id>`、可显示连接状态的 Nimi Center 侧边入口、隧道预加载桥接及 `./mobile` Android Capacitor 插件）。普通 App 无需引入 React 或 Kit。 |
 | **Nimi Center** | `@nimiplatform/app-shell` 内置的统一控制面板（`shell.openCenter()`），集中承载账号连接、清单 `ai_slots` 配置与伙伴设置，App 无需自建模型抽屉。 |
 | **Kit（`@nimiplatform/kit`）** | 可选的 React 19 + Tailwind v4 基础组件与功能套件（`chat`、`avatar`、`agent-center`、`model-config`、`generation`）以及 Electron/Rust 受保护本地宿主设施。 |
 | **Carrier** | `nimi.app.yaml` 中 `carriers` 声明的运行承载形态：**`managed-web`**（默认沙箱化通用桌面网页包）、**`native`**（原生 Electron 桌面 App）、**`web`**（Hosted Web `*.nimi.xyz` 或独立 HTTPS 网页）、**`mobile`**（Android Capacitor）。 |

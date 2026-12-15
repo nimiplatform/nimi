@@ -705,10 +705,9 @@ function TextStudioShell({
                 {capability.capabilityContract ? <code>{capability.capabilityContract}</code> : null}
               </div>
               <div className="studio__status" role="status">
-                {capability.execution === 'runtime-sdk' ? (
+                {capability.execution === 'runtime-sdk' && runtime?.status !== 'connected' ? (
                   <span className="studio__runtime-state">
-                    {t(runtime?.status === 'connected' ? 'Studio.run.runtimeConnected'
-                      : runtime ? 'Studio.run.runtimeUnavailable' : 'Studio.run.runtimeChecking')}
+                    {t(runtime ? 'Studio.run.runtimeUnavailable' : 'Studio.run.runtimeChecking')}
                   </span>
                 ) : null}
                 <StatusBadge tone={admission.tone} shape="dot">

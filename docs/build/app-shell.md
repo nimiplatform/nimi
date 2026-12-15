@@ -11,26 +11,26 @@ For `managed-web` or `web`, import `waitForNimiShell()` from `@nimiplatform/app-
 | Subpath | Size / Side Effects | Allowed Carriers |
 | --- | --- | --- |
 | `@nimiplatform/app-shell` | `<2 KB`, zero side effects; exports `getNimiShell()`, `waitForNimiShell()`, and TypeScript/DOM/JSX contracts only | **All carriers** (`managed-web`, `native`, `web`, `mobile`) |
-| `@nimiplatform/app-shell/runtime` | Registers `<nimi-shell>`, `<nimi-status-pill>`, `<nimi-model-pill>`, headless session, and Electron bridge | **`native` Electron renderers** (and standalone self-hosted external websites outside `nimi-app`) |
+| `@nimiplatform/app-shell/runtime` | Registers `<nimi-shell>` and `<nimi-model-pill>`, provides the headless session and Electron bridge | **`native` Electron renderers** (and standalone self-hosted external websites outside `nimi-app`) |
 | `@nimiplatform/app-shell/mobile` | Android 12+ Capacitor session (`createMobileNimiAppSession`) and `NimiAppAccess` Android plugin | **`mobile` Android Capacitor Apps only** |
 
 For `managed-web` and `web`, `nimiAppVitePlugin()` supplies the scripts during development. The desktop host or Hosted Web supplies `shell.js`, the optional `shell-preload.js` for tunnels and the on-demand `agent-center.js` in releases. Importing `/runtime` or `/mobile` in these projects causes `nimi-app check` to reject the source or browser bundle.
 
 ## Mount the shell and optional shortcuts
 
-Mount `<nimi-shell>` once in your document body. The edge handle is visible by default so users can always open Nimi Center.
+Mount `<nimi-shell>` once in your document body. Its edge handle shows connection status and opens Nimi Center. Keep the App header free of duplicate status labels. If a connection loss interrupts a task, tell the user how to resume it.
+
+If your App opens partner controls in place, set `handle-section="account"` on `<nimi-shell>` to open **Connection & access** from the edge handle. This leaves the default destination of `shell.openCenter()` unchanged.
 
 | Element | Purpose | Key Attributes |
 | --- | --- | --- |
-| `<nimi-shell>` | Singleton Shadow DOM host and portal for Nimi Center (`Overview`, `AI Models`, `Partners`, `Connection & access`) | `hide-handle` (use only if you render a persistent alternative entry), `hide-models`, `hide-agents` |
-| `<nimi-status-pill>` | Compact inline shortcut showing account & PC connection status; clicks open the account/connection section | `variant="pill" \| "compact" \| "icon"` |
+| `<nimi-shell>` | Singleton Shadow DOM host for Nimi Center (`Overview`, `AI Models`, `Local agents`, `Connection & access`) | `hide-handle` (use only if you render a persistent alternative entry), `hide-models`, `hide-agents` |
 | `<nimi-model-pill>` | Shows active model, source (`Local` / `Local Service` / `Cloud`), and verification state for Local / Local Service models; clicks open that slot in Nimi Center | `slot-id="<id>"` — **always `slot-id`**, never standard HTML `slot` |
 
 ```html
 <nimi-shell></nimi-shell>
 <header>
   <nimi-model-pill slot-id="main"></nimi-model-pill>
-  <nimi-status-pill variant="compact"></nimi-status-pill>
 </header>
 ```
 

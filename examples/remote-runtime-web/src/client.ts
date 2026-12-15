@@ -265,7 +265,7 @@ async function connectRuntimeNow(): Promise<void> {
           'waiting-for-pc': '正在等待 PC；首次接入请在 Home 确认。',
           'awaiting-pc-approval': '等待 PC 端在 Nimi Home 确认此次接入…',
           connecting: '正在建立直连…',
-          connected: '已直连主 Runtime',
+          connected: '',
           closed: '连接已关闭，需要时可重新连接。',
         };
         if (value === 'closed') {

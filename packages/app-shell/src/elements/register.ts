@@ -1,6 +1,5 @@
 import { NimiModelPillCustomElement } from './nimi-model-pill.js';
 import { NimiShellCustomElement } from './nimi-shell.js';
-import { NimiStatusPillCustomElement } from './nimi-status-pill.js';
 
 const DOUBLE_LOAD_GUARD_SYMBOL = Symbol.for('@nimiplatform/app-shell/runtime-loaded');
 
@@ -35,10 +34,6 @@ export function registerNimiShellElements(): RegistrationResult {
   let registered = false;
   if (!customElements.get('nimi-shell')) {
     customElements.define('nimi-shell', NimiShellCustomElement);
-    registered = true;
-  }
-  if (!customElements.get('nimi-status-pill')) {
-    customElements.define('nimi-status-pill', NimiStatusPillCustomElement);
     registered = true;
   }
   if (!customElements.get('nimi-model-pill')) {

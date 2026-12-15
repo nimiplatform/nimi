@@ -100,35 +100,3 @@
   overflow: clip;
   container: nimi-ui-module-zhiyu-surface / size;
 }
-
-.zhiyu-top-chrome {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: var(--nimi-space-9);
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--nimi-border-subtle);
-  background: var(--nimi-surface-panel);
-}
-
-.zhiyu-top-chrome > .nimi-app-chrome {
-  grid-column: 1;
-  grid-row: 1;
-  border-bottom: 0;
-  background: transparent;
-}
-
-.zhiyu-top-chrome__trailing {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--nimi-space-2);
-  padding-right: var(--nimi-space-3);
-  color: var(--nimi-text-primary);
-}
-
-.zhiyu-top-chrome > :not(.nimi-app-chrome):not(.zhiyu-top-chrome__trailing) {
-  grid-column: 1 / -1;
-}

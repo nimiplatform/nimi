@@ -31,9 +31,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 0.9375rem; }
 [hidden] { display: none !important; }
-header { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px clamp(20px, 4vw, 64px); border-bottom: 1px solid var(--border); background: var(--surface); }
+header { min-height: 76px; display: flex; align-items: center; padding: 20px clamp(20px, 4vw, 64px); border-bottom: 1px solid var(--border); background: var(--surface); }
 .brand-group { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
-.header-shell { display: flex; align-items: center; gap: 12px; }
 .slot-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
 .slot-toolbar > label { margin-top: 0; }
 .slot-toolbar--compact { margin-top: 12px; }
@@ -69,6 +68,7 @@ button:disabled { background: var(--disabled-bg); color: var(--disabled-text); c
 .connection { margin-top: 25px; }
 .connection > button { margin-top: 12px; }
 #connection-state { font-weight: 550; color: var(--connection-text); margin-top: 24px; overflow-wrap: anywhere; }
+#connection-state:empty { display: none; }
 .workspace-heading { margin-bottom: 28px; }
 .workspace-heading h1 { font-size: clamp(1.6875rem, 3vw, 2.25rem); }
 #generation-state { color: var(--muted); font-size: 0.8125rem; }
@@ -83,7 +83,7 @@ button:disabled { background: var(--disabled-bg); color: var(--disabled-text); c
 .tasks summary { cursor: pointer; font-weight: 600; min-height: 36px; }
 .tasks > button { margin-top: 16px; }
 #job-result { white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8125rem/1.7 ui-monospace, monospace; max-height: 420px; overflow-y: auto; }
-@media (max-width: 800px) { header { flex-wrap: wrap; gap: 8px 18px; } main { grid-template-columns: 1fr; gap: 38px; padding-top: 28px; } aside { padding-bottom: 30px; border-bottom: 1px solid var(--border); } article { min-width: 0; } }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; gap: 38px; padding-top: 28px; } aside { padding-bottom: 30px; border-bottom: 1px solid var(--border); } article { min-width: 0; } }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f1417;

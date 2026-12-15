@@ -208,7 +208,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'disconnected state renders <nimi-shell> Shadow DOM gate card');
         assert.equal(rootEl.getAttribute('aria-hidden'), 'true', '#root is isolated when gated');
         assert.equal(overlayEl.getAttribute('aria-hidden'), 'true', 'overlayRoot on document.body is ALSO isolated when gated');
-        assert.equal(document.querySelector('[data-zhiyu-unified-chrome="true"]'), null);
+        assert.equal(rootEl.querySelector('header'), null);
 
         await act(async () => {
           snapshot = {
@@ -225,12 +225,11 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         assert.equal(shellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), null, 'gate card clears once connected');
         assert.equal(rootEl.getAttribute('aria-hidden'), null, '#root is interactive when connected');
         assert.equal(overlayEl.getAttribute('aria-hidden'), null, 'overlayRoot is interactive when connected');
-        assert.ok(document.querySelector('[data-zhiyu-unified-chrome="true"]'), 'connected view renders unified top chrome');
         assert.equal(document.querySelectorAll('header').length, 1, 'connected remote view never stacks duplicate <header> bars');
-        const trailingPill = document.querySelector('.zhiyu-top-chrome__trailing nimi-status-pill');
-        assert.ok(trailingPill, '<nimi-status-pill> lives inside unified chrome trailing slot');
-        assert.equal(trailingPill.shadowRoot?.querySelector('button')?.getAttribute('data-status'), 'connected');
+        assert.equal(rootEl.querySelector('nimi-status-pill'), null);
+        assert.equal(shellEl.shadowRoot.querySelector('[data-shell-part="dock-trigger"]')?.dataset.status, 'connected');
       } finally {
+        await act(async () => { reactRoot.render(null); });
         unmountMobileShell();
       }
 
@@ -307,6 +306,8 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
 
         // Connected webView consumes #sourceRef= and clears it from window.location.hash.
         await transition({ ...snapshot, runtime: { status: 'connected', scope }, webView: { viewKey: 'verified-context', scope } });
+        assert.equal(rootEl.querySelector('nimi-status-pill'), null);
+        assert.equal(webShellEl.shadowRoot.querySelector('[data-shell-part="dock-trigger"]')?.dataset.status, 'connected');
         assert.deepEqual(owner.navigation.getSnapshot().current.destination.sourceRef, ref);
         assert.equal(dom.window.location.hash, '', '#sourceRef= hash is cleared once consumed');
         assert.equal(mounts, 1);
@@ -321,6 +322,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
 
         // Transient disconnect: real surface stays mounted (0 disposals), textarea stays editable, send button disables.
         await transition({ ...snapshot, runtime: { status: 'recovering' }, webView: { viewKey: 'verified-context', scope: null } });
+        assert.equal(webShellEl.shadowRoot.querySelector('[data-shell-part="dock-trigger"]')?.dataset.status, 'recovering');
         assert.equal(disposals, 0, 'transient disconnect must NOT unmount/dispose the live surface');
         assert.equal(document.querySelector('textarea'), textarea, 'same textarea DOM element stays mounted');
         assert.equal(textarea.disabled, false, 'draft textarea remains editable while disconnected');

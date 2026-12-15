@@ -7,7 +7,6 @@ export type NimiShellSurfaceTone = 'light' | 'dark' | 'auto';
 export type NimiShellResolvedTone = 'light' | 'dark';
 export type NimiShellLocale = 'en' | 'zh';
 export type NimiShellCarrier = 'hosted-web' | 'managed-web' | 'native' | 'mobile' | 'unknown';
-export type NimiStatusPillVariant = 'pill' | 'compact' | 'icon';
 export type NimiCenterTarget =
   | { readonly section?: 'overview' | 'account' }
   | { readonly section: 'models'; readonly slotId?: string }
@@ -264,10 +263,6 @@ export interface NimiShellElement extends HTMLElement {
     listener: EventListenerOrEventListenerObject,
     options?: boolean | EventListenerOptions,
   ): void;
-}
-
-export interface NimiStatusPillElement extends HTMLElement {
-  variant: NimiStatusPillVariant;
 }
 
 export interface NimiModelPillElement extends HTMLElement {

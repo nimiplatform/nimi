@@ -11,26 +11,26 @@
 | 子路径 | 体积与副作用 | 允许使用的载体 |
 | --- | --- | --- |
 | `@nimiplatform/app-shell` | `<2 KB`、零副作用；仅导出 `getNimiShell()`、`waitForNimiShell()` 与 TypeScript/DOM/JSX 类型契约 | **全部载体**（`managed-web`、`native`、`web`、`mobile`） |
-| `@nimiplatform/app-shell/runtime` | 注册 `<nimi-shell>`、`<nimi-status-pill>`、`<nimi-model-pill>`、无头会话与 Electron 渲染进程桥 | 仅限 **`native` Electron 渲染进程**（以及不走 `nimi-app` 的自托管外部站点） |
+| `@nimiplatform/app-shell/runtime` | 注册 `<nimi-shell>` 和 `<nimi-model-pill>`，提供无头会话与 Electron 渲染进程桥 | 仅限 **`native` Electron 渲染进程**（以及不走 `nimi-app` 的自托管外部站点） |
 | `@nimiplatform/app-shell/mobile` | Android 12+ Capacitor 会话工厂（`createMobileNimiAppSession`）与 `NimiAppAccess` 原生插件 | 仅限 **`mobile` Android Capacitor 应用** |
 
 对于 `managed-web` 和 `web`，开发时由 `nimiAppVitePlugin()` 注入脚本，发布后由桌面宿主或 Hosted Web 注入。脚本包括 `shell.js`、隧道需要的 `shell-preload.js` 和按需加载的 `agent-center.js`。在这些项目中手动引入 `/runtime` 或 `/mobile` 会导致 `nimi-app check` 的源码或产物检查失败。
 
 ## 挂载 App Shell 和快捷按钮
 
-在页面 `<body>` 中挂载一次 `<nimi-shell>`。默认会显示边缘拉手，方便用户随时打开 Nimi Center。
+在页面 `<body>` 中挂载一次 `<nimi-shell>`。用户可以从窗口侧边查看连接状态并打开 Nimi Center，应用顶栏无需重复显示连接状态。如果断线导致任务中断，请在任务界面提示用户如何继续。
+
+如果应用在当前页面打开伙伴管理面板，可以给 `<nimi-shell>` 加上 `handle-section="account"`，让侧边入口直接打开“连接与权限”。`shell.openCenter()` 的默认行为保持不变。
 
 | 元素 | 作用 | 常用属性 |
 | --- | --- | --- |
-| `<nimi-shell>` | Shadow DOM 单例宿主，承载 Nimi Center（`概览`、`AI 模型`、`伙伴`、`连接与访问`） | `hide-handle`（仅当你提供了常驻替代入口时隐藏默认拉手）、`hide-models`、`hide-agents` |
-| `<nimi-status-pill>` | 轻量账号与 PC 连接状态胶囊，点击打开账号与连接页签 | `variant="pill" \| "compact" \| "icon"` |
+| `<nimi-shell>` | Shadow DOM 单例宿主，承载 Nimi Center（`概览`、`AI 模型`、`本地伙伴`、`连接与权限`） | `hide-handle`（仅当你提供了常驻替代入口时隐藏默认拉手）、`hide-models`、`hide-agents` |
 | `<nimi-model-pill>` | 展示对应槽位当前绑定的模型、来源（`Local` / `Local Service` / `Cloud`）及本地校验状态，点击直达该槽位配置 | `slot-id="<id>"` — **必须使用 `slot-id`**，不要写成 HTML 原生属性 `slot` |
 
 ```html
 <nimi-shell></nimi-shell>
 <header>
   <nimi-model-pill slot-id="main"></nimi-model-pill>
-  <nimi-status-pill variant="compact"></nimi-status-pill>
 </header>
 ```
 

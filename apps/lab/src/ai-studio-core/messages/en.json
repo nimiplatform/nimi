@@ -398,7 +398,6 @@
     },
     "run": {
       "aiConfigLoadFailed": "Could not read the App's AI configuration.",
-      "runtimeConnected": "Runtime connected",
       "runtimeChecking": "Checking Runtime",
       "runtimeUnavailable": "Runtime unavailable",
       "targetChanged": "The model configuration changed. Review the current model, then run again.",

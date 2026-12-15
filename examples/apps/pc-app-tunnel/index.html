@@ -16,10 +16,6 @@
         flex-direction: column;
       }
       header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
         padding: 12px 20px;
         border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
       }
@@ -92,7 +88,6 @@
     <nimi-shell></nimi-shell>
     <header>
       <strong>Tunnel Notes Reference</strong>
-      <span id="tunnel-status">Checking tunnel posture...</span>
     </header>
     <main>
       <div id="status-message" class="banner" role="status">
@@ -104,6 +99,10 @@
         <button id="refresh-button" type="button" disabled>Refresh</button>
       </form>
       <ul id="notes-list"></ul>
+      <details>
+        <summary>Notes service connection details</summary>
+        <p id="tunnel-status">Checking the tunnel…</p>
+      </details>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

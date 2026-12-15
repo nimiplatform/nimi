@@ -69,6 +69,5 @@ export type {
   NimiShellPreloadUnavailableState,
 } from './browser/preload-bridge.js';
 export { NimiShellCustomElement } from './elements/nimi-shell.js';
-export { NimiStatusPillCustomElement } from './elements/nimi-status-pill.js';
 export { NimiModelPillCustomElement } from './elements/nimi-model-pill.js';
 export { ensureNimiShellMounted, registerNimiShellElements };

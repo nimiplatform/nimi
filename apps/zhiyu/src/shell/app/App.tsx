@@ -296,10 +296,17 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     const forward = (event: NimiShellEvents['nimi:open-agent-center']) => {
       openAgentCenterHandlerRef.current(event);
     };
+    const detach = () => {
+      attachedShell?.removeEventListener('nimi:open-agent-center', forward);
+      attachedShell?.removeAttribute('handle-section');
+      attachedShell = null;
+    };
     const attach = (shell: NimiShellElement) => {
       if (!active || attachedShell === shell) return;
-      attachedShell?.removeEventListener('nimi:open-agent-center', forward);
+      detach();
       attachedShell = shell;
+      // Partner requests open in place, so the side handle keeps account and connection controls reachable.
+      shell.setAttribute('handle-section', 'account');
       shell.addEventListener('nimi:open-agent-center', forward);
     };
     const existing = getNimiShell();
@@ -311,8 +318,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     return () => {
       active = false;
       controller.abort();
-      attachedShell?.removeEventListener('nimi:open-agent-center', forward);
-      attachedShell = null;
+      detach();
     };
   }, [runtimeSignal]);
 
