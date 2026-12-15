@@ -52,6 +52,13 @@ export function DemoDrawioPreview({ content }: { content: RemainingPreviewMeta }
     setSelected(index);
     setLabel(history[next]![index]!.label);
   };
+  const reorder = (index: number) => {
+    const next = [...nodes];
+    next[index] = nodes[selected]!;
+    next[selected] = nodes[index]!;
+    commit(next);
+    setSelected(index);
+  };
   return (
     <RemainingPreview content={content} kind="drawio">
       <header className="dio-header">
@@ -75,7 +82,10 @@ export function DemoDrawioPreview({ content }: { content: RemainingPreviewMeta }
           >
             <Redo2 size={16} />
           </PreviewButton>
-          <PreviewButton aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
+          <PreviewButton aria-expanded={showHistory} onClick={() => {
+            setShowHistory(!showHistory);
+            setPanel(showHistory ? 'Diagram' : 'Assistant');
+          }}>
             <History size={15} />
             {t('drawio.header.history')}
           </PreviewButton>
@@ -205,6 +215,24 @@ export function DemoDrawioPreview({ content }: { content: RemainingPreviewMeta }
               })}
             </svg>
           </div>
+          <div className="dio-node-tools">
+            <select
+              aria-label={t('drawio.editor.fill')}
+              value={nodes[selected]!.color}
+              style={{ backgroundColor: nodes[selected]!.color }}
+              onChange={(event) => commit(nodes.map((node, i) => i === selected ? { ...node, color: event.target.value } : node))}
+            >
+              <option value="#e8f0fc">{t('drawio.editor.blue')}</option>
+              <option value="#e5f1e7">{t('drawio.editor.green')}</option>
+              <option value="#fff2d7">{t('drawio.editor.yellow')}</option>
+            </select>
+            <PreviewButton disabled={selected === 0} onClick={() => reorder(selected - 1)}>
+              {t('drawio.editor.before')}
+            </PreviewButton>
+            <PreviewButton disabled={selected === nodes.length - 1} onClick={() => reorder(selected + 1)}>
+              {t('drawio.editor.after')}
+            </PreviewButton>
+          </div>
           <div className="dio-selection">
             <label>
               {t('drawio.editor.selectedNodeLabel')}
@@ -245,6 +273,10 @@ export function DemoDrawioPreview({ content }: { content: RemainingPreviewMeta }
               <article>
                 <strong>{t('drawio.assistant.savedSuggestion')}</strong>
                 <p>{t('drawio.assistant.aReviewStepBelongsBetweenCreatingThe')}</p>
+                <PreviewButton onClick={() => {
+                  move(0);
+                  setPanel('Diagram');
+                }}>{t('drawio.assistant.replay')}</PreviewButton>
               </article>
             )}
           </div>
@@ -273,10 +305,13 @@ export function DemoDrawioPreview({ content }: { content: RemainingPreviewMeta }
           {showHistory && (
             <section className="dio-history">
               <h3>{t('drawio.history.localExampleHistory')}</h3>
-              {history.map((_, i) => (
+              {history.map((version, i) => (
                 <button type="button" key={i} aria-pressed={revision === i} onClick={() => move(i)}>
                   {t('drawio.history.revision')}
                   {i + 1}
+                  {i > 0 && <small>{t('drawio.history.changes', {
+                    count: version.filter((node, index) => history[i - 1]![index] !== node).length,
+                  })}</small>}
                 </button>
               ))}
             </section>

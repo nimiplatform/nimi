@@ -1,14 +1,16 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { projectMomentum, rubberband } from '@nimiplatform/kit/ui';
-import { getExploreWorlds } from '../../content/explore-demo-data.js';
+import { getWorldCatalog } from '../../content/explore-demo-data.js';
 import { computeGalleryReleaseVelocity, galleryDragSelection, wrapGalleryIndex } from '../../content/story-model.js';
 import type { StoryText } from '../../content/story-copy.js';
-import { exploreTopics } from '../demo-explore.js';
+import { exploreTopics } from '../../content/explore-topics.js';
 import { StoryHeading } from './story-shared.js';
+import { useVoiceSample } from './use-voice-sample.js';
 
 export function StoryWorlds({ t, onOpenWorld, locale }: { locale: 'zh' | 'en'; t: StoryText; onOpenWorld: (worldId: string) => void }) {
-  const [index, setIndex] = useState(4);
+  const [index, setIndex] = useState(0);
+  const voice = useVoiceSample();
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const reel = useRef<HTMLDivElement>(null);
@@ -19,10 +21,17 @@ export function StoryWorlds({ t, onOpenWorld, locale }: { locale: 'zh' | 'en'; t
     samples: Array<{ x: number; t: number }>;
   } | null>(null);
   const suppressClick = useRef(false);
-  const exploreWorlds = getExploreWorlds(locale);
+  const exploreWorlds = getWorldCatalog(locale);
   const world = exploreWorlds[index]!;
-  const selectIndex = (next: number) => { setIndex(wrapGalleryIndex(next, exploreWorlds.length)); setOffset(0); };
-  const openWorld = () => onOpenWorld(world.id);
+  const selectIndex = (next: number) => {
+    voice.stop();
+    setIndex(wrapGalleryIndex(next, exploreWorlds.length));
+    setOffset(0);
+  };
+  const openWorld = () => {
+    voice.stop();
+    onOpenWorld(world.id);
+  };
   const finishDrag = (el: HTMLDivElement, pointerId?: number) => {
     if (pointerId !== undefined && el.hasPointerCapture(pointerId)) {
       el.releasePointerCapture(pointerId);
@@ -92,8 +101,32 @@ export function StoryWorlds({ t, onOpenWorld, locale }: { locale: 'zh' | 'en'; t
         aria-label={t('common.next')} aria-controls="story-world-reel" onClick={() => selectIndex(index + 1)}><ChevronRight size={22} /></button>
     </div>
     <div className="story-container">
-      <div className="story-world-caption" aria-live="polite"><div><small>{t('worlds.selectedWorld')} · {String(index + 1).padStart(2, '0')} / {String(exploreWorlds.length).padStart(2, '0')}</small><h3>{world.name}</h3></div><p>{world.description ?? world.summary}</p><div className="story-world-preview-people" aria-hidden="true">{world.people.map(person => <img key={person.id} src={person.image} alt="" />)}</div><button className="story-button" type="button" aria-haspopup="dialog" onClick={openWorld}>{t('worlds.open')}<ArrowRight size={16} /></button></div>
-
+      <div className="story-world-caption">
+        <div className="story-world-intro" aria-live="polite">
+          <small>{t('worlds.selectedWorld')} · {String(index + 1).padStart(2, '0')} / {exploreWorlds.length}</small>
+          <h3>{world.name}</h3>
+          <p>{world.summary}</p>
+        </div>
+        <button className="story-button" type="button" aria-haspopup="dialog" onClick={openWorld}>
+          {t('worlds.open')}<ArrowRight size={16} />
+        </button>
+        <div className="story-world-preview-people" role="group" aria-label={t('worlds.listen')}>
+          {world.people.map(person => {
+            const playing = voice.playingUrl === person.voiceUrl;
+            const Icon = playing ? Pause : Play;
+            return (
+              <button type="button" key={person.id} aria-pressed={playing}
+                aria-label={`${playing ? t('worlds.pause') : t('worlds.listen')} · ${person.name}`}
+                onClick={() => voice.toggle(person.voiceUrl)}>
+                <img src={person.avatarUrl} alt="" width={44} height={44} loading="lazy" />
+                <span><strong>{person.name}</strong><small>{person.cardRole}</small></span>
+                <Icon size={14} fill="currentColor" aria-hidden="true" />
+              </button>
+            );
+          })}
+          {world.people.some(person => person.voiceUrl === voice.failedUrl) && <p role="alert">{t('worlds.audioError')}</p>}
+        </div>
+      </div>
     </div>
   </section>;
 }

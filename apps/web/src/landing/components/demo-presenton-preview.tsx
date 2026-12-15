@@ -44,6 +44,13 @@ export function DemoPresentonPreview({ content }: { content: RemainingPreviewMet
     { value: 'Slate', label: t('presenton.settings.slate') },
     { value: 'Paper', label: t('presenton.settings.paper') },
   ];
+  const [creating, setCreating] = useState(false);
+  const [mode, setMode] = useState('smart');
+  const [topic, setTopic] = useState(title);
+  const [count, setCount] = useState(3);
+  const [outline, setOutline] = useState(() => createSampleSlides(t));
+  const [template, setTemplate] = useState('Fern');
+  const [previous, setPrevious] = useState<{ slides: SampleSlide[]; title: string; theme: string } | null>(null);
   const [theme, setTheme] = useState('Fern');
   const [presenting, setPresenting] = useState(false);
   const [settings, setSettings] = useState(true);
@@ -78,7 +85,63 @@ export function DemoPresentonPreview({ content }: { content: RemainingPreviewMet
   };
   return (
     <RemainingPreview content={content} kind="presenton">
-      {!presenting && (
+      {creating && (
+        <section className="pn-create">
+          <h1>{t('presenton.create.new')}</h1>
+          <p>{t('presenton.create.sample')}</p>
+          <label>
+            {t('presenton.create.prompt')}
+            <textarea value={topic} rows={3} onChange={(event) => setTopic(event.target.value)} />
+          </label>
+          <div className="tp-fields">
+            <label>
+              {t('presenton.create.mode')}
+              <select value={mode} onChange={(event) => setMode(event.target.value)}>
+                <option value="smart">{t('presenton.create.smart')}</option>
+                <option value="standard">{t('presenton.create.standard')}</option>
+              </select>
+            </label>
+            <label>
+              {t('presenton.create.count')}
+              <select value={count} onChange={(event) => setCount(Number(event.target.value))}>
+                {[1, 2, 3].map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+          </div>
+          {mode === 'standard' && (
+            <>
+              <h2>{t('presenton.create.review')}</h2>
+              {outline.slice(0, count).map((item, index) => (
+                <label key={index}>
+                  {t('presenton.main.slide')} {index + 1}
+                  <input value={item.title} onChange={(event) => setOutline(outline.map((entry, i) => index === i ? { ...entry, title: event.target.value } : entry))} />
+                </label>
+              ))}
+              <label>
+                {t('presenton.create.template')}
+                <select value={template} onChange={(event) => setTemplate(event.target.value)}>
+                  {themes.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+          <div className="tp-inline">
+            <PreviewButton onClick={() => setCreating(false)}>{t('presenton.create.cancel')}</PreviewButton>
+            <PreviewButton primary disabled={!topic.trim()} onClick={() => {
+              setPrevious({ slides, title, theme });
+              setSlides((mode === 'smart' ? createSampleSlides(t) : outline).slice(0, count));
+              setTitle(topic);
+              setTheme(mode === 'smart' ? 'Fern' : template);
+              setSelected(0);
+              setSaved(false);
+              setCreating(false);
+            }}>
+              {t('presenton.create.edit')}
+            </PreviewButton>
+          </div>
+        </section>
+      )}
+      {!creating && !presenting && (
         <>
           <header className="pn-header">
             <div>
@@ -162,6 +225,24 @@ export function DemoPresentonPreview({ content }: { content: RemainingPreviewMet
                   {selected + 1} {' / '}
                   {slides.length}
                 </span>
+                <PreviewButton onClick={() => {
+                  setExportOpen(false);
+                  setCreating(true);
+                }}>
+                  <Plus size={15} /> {t('presenton.create.new')}
+                </PreviewButton>
+                {previous && (
+                  <PreviewButton onClick={() => {
+                    setPrevious({ slides, title, theme });
+                    setTitle(previous.title);
+                    setSlides(previous.slides);
+                    setTheme(previous.theme);
+                    setSelected(0);
+                    setSaved(false);
+                  }}>
+                    {t('presenton.create.previous')}
+                  </PreviewButton>
+                )}
                 <PreviewButton onClick={() => setSettings(!settings)}>
                   <SlidersHorizontal size={15} />
                   {settings ? t('presenton.main.hideSettings') : t('presenton.main.slideSettings')}
@@ -216,7 +297,7 @@ export function DemoPresentonPreview({ content }: { content: RemainingPreviewMet
                 </h2>
                 <label>
                   {t('presenton.settings.theme')}
-                  <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                  <select value={theme} onChange={(e) => { setTheme(e.target.value); setSaved(false); }}>
                     {themes.map(({ value: x, label }) => (
                       <option value={x} key={x}>
                         {label}
@@ -234,7 +315,7 @@ export function DemoPresentonPreview({ content }: { content: RemainingPreviewMet
                       })}
                       aria-pressed={theme === x}
                       className={`pn-theme-${x.toLowerCase()}`}
-                      onClick={() => setTheme(x)}
+                      onClick={() => { setTheme(x); setSaved(false); }}
                     >
                       <span>{t('presenton.settings.aa')}</span>
                       {label}

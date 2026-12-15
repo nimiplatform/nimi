@@ -3,6 +3,15 @@ import type { ReactNode } from 'react';
 import type { StoryText } from '../../content/story-copy.js';
 import { PublicSiteLink } from '../../../pages/public-site-shell.js';
 
+export function StoryLoadError({ t }: { t: StoryText }) {
+  return (
+    <div className="story-load-error flex-1" role="status">
+      <p>{t('common.loadError')}</p>
+      <button type="button" onClick={() => window.location.reload()}>{t('common.retry')}</button>
+    </div>
+  );
+}
+
 export function StoryHeading({ t, section, children }: { t: StoryText; section: 'experience' | 'worlds' | 'builder'; children?: ReactNode }) {
   const title = t(`${section}.title`);
   const hasIntro = section !== 'experience';

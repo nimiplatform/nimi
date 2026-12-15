@@ -19,8 +19,7 @@ export const vaneMessagesEn = {
   'vane.workspace.library': 'Library',
   'vane.workspace.settings': 'Settings',
   'vane.page.settings': 'Settings',
-  'vane.page.chooseResearchPreferencesAndConfigureNimiAi':
-    'Choose research preferences and configure Nimi AI in the installed App.',
+  'vane.page.chooseResearchPreferencesAndConfigureNimiAi': "For external sources, connect SearxNG in Vane on your PC. This preview uses saved sources.",
   'vane.page.exampleSearchMode': 'Example search mode',
   'vane.page.web': 'Web',
   'vane.page.academic': 'Academic',
@@ -63,9 +62,16 @@ export const vaneMessagesEn = {
   'vane.main.web': 'Web',
   'vane.main.academic': 'Academic',
   'vane.main.writing': 'Writing',
-  'vane.main.searchFocus': 'Search focus',
+  'vane.main.searchFocus': "Search sources",
   'vane.main.viewSavedResearchExample': 'View saved research example',
   'vane.main.exploreASavedResearchExample': 'Explore a saved research example',
   'vane.preview.notice':
     'Static product preview · a saved research example with illustrative sources. No web search or AI request is sent.',
+  'vane.main.social': "Social",
+  'vane.main.optimization': "Research mode",
+  'vane.main.speed': "Speed",
+  'vane.main.balanced': "Balanced",
+  'vane.main.quality': "Quality",
+  'vane.main.cite': "Read source {number}",
+  'vane.main.document': "Sample attachment",
 } as const;

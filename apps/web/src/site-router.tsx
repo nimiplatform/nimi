@@ -12,9 +12,8 @@ import {
 import { initialPublicPageLocale } from './landing/i18n/locale.js';
 import { useWebLocaleSync } from './pages/use-page-locale.js';
 
-const LandingApp = lazy(async () => ({
-  default: (await import('./landing/App.js')).App,
-}));
+const loadLanding = async () => ({ Component: (await import('./landing/App.js')).App });
+const loadingShell = <div className="public-route-loading-shell" aria-busy="true" />;
 const StaticPage = lazy(async () => ({
   default: (await import('./pages/static-page.js')).StaticPage,
 }));
@@ -113,9 +112,9 @@ export function SiteRouter() {
   const [router] = useState(() =>
     createBrowserRouter(
       createRoutesFromElements(
-        <Route element={<RootRouteLayout />} errorElement={<SharedRouteErrorElement />}>
-          <Route path="/" element={<LandingApp />} />
-          <Route path="/index.html" element={<LandingApp />} />
+        <Route element={<RootRouteLayout />} errorElement={<SharedRouteErrorElement />} hydrateFallbackElement={loadingShell}>
+          <Route path="/" lazy={loadLanding} />
+          <Route path="/index.html" lazy={loadLanding} />
           <Route element={<AccountRoutes />}>
             <Route path="/login" element={<WebAccountPage />} />
             <Route path="/register" element={<WebAccountPage />} />
@@ -149,7 +148,7 @@ export function SiteRouter() {
     ),
   );
   return (
-    <Suspense fallback={<div className="public-route-loading-shell" aria-busy="true" />}>
+    <Suspense fallback={loadingShell}>
       <RouterProvider router={router} />
     </Suspense>
   );

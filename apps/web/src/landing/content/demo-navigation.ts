@@ -1,12 +1,14 @@
 import type { HeroDemoSurface } from './landing-content.js';
 import { demoChapters, demoSectionIds } from './demo-tour.js';
 
+export type DemoAppTab = 'overview' | 'access' | 'ai-models';
+
 export type DemoDestination = {
   surface: HeroDemoSurface;
   target?: string;
-  view?: 'draft' | 'access';
+  view?: 'draft' | DemoAppTab;
 };
-export type PreviewScreen = 'home' | 'journal' | 'keepsakes' | 'companion' | 'memory';
+export type PreviewScreen = 'home' | 'discovery' | 'journal' | 'keepsakes' | 'companion' | 'memory';
 export type PreviewDestination = { appId: string; screen: PreviewScreen; partnerId?: string };
 export type DemoNavigation = {
   entries: readonly DemoDestination[];

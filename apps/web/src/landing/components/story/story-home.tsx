@@ -4,6 +4,7 @@ import { Expand } from 'lucide-react';
 import { Dialog, DialogBody, DialogContent, DialogTitle, DialogTrigger } from '@nimiplatform/kit/ui';
 import type { HeroDemoSurface } from '../../content/landing-content.js';
 import type { StoryText } from '../../content/story-copy.js';
+import { useNearViewport } from '../../hooks/use-near-viewport.js';
 import type { HeroContinuitySwitcherConfig } from '../hero-demo.js';
 import { useHeroDemoSession } from '../hero-demo-context.js';
 import { HeroDemoStatic } from '../hero-demo-static.js';
@@ -11,6 +12,7 @@ import { DemoErrorBoundary } from '../demo-error-boundary.js';
 import { DemoWindowHeader } from '../demo-window-header.js';
 import { StoryHomeCompanions } from './story-home-companions.js';
 import { StoryMacDesktop } from './story-mac-desktop.js';
+import { StoryLoadError } from './story-shared.js';
 
 const Home = lazy(async () => ({ default: (await import('../hero-demo.js')).HeroDemoView }));
 /** One complete Home renderer moves between its homepage dock and expansion. */
@@ -40,6 +42,8 @@ export function StoryHome({
   staticWhenDocked?: boolean;
 }) {
   const { demo, surface } = useHeroDemoSession();
+  const frame = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(frame, { enabled: layout === 'devices' });
   const [host] = useState(() => typeof document === 'undefined' ? null : document.createElement('div'));
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const [modal, setModal] = useState<HTMLDivElement | null>(null);
@@ -108,7 +112,8 @@ export function StoryHome({
   }, [modal, expanded]);
   const closingRef = useRef(false);
   const requestClose = useCallback(() => {
-    if (closingRef.current) return;
+    // The demo is reparented into the dialog. Its portaled menus are outside the panel in the DOM.
+    if (closingRef.current || document.querySelector('[data-demo-nested-dialog], [data-testid="demo-app-preview"], dialog[open]')) return;
     const reduced = typeof window !== 'undefined'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const panel = modal?.closest<HTMLElement>('.story-home-dialog');
@@ -156,7 +161,6 @@ export function StoryHome({
     if (!expanded) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (document.querySelector('[data-demo-nested-dialog], [data-testid="demo-app-preview"], dialog[open]')) return;
       requestClose();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -183,8 +187,15 @@ export function StoryHome({
       ? (dockedSurface === 'apps' || dockedSurface === 'chat' || dockedSurface === 'explore' ? dockedSurface : 'home')
       : (surface === 'apps' || surface === 'chat' || surface === 'explore' ? surface : 'home');
   const fallback = <HeroDemoStatic demo={demo} surface={fallbackSurface} expanded windowTitle={windowTitle} windowActions={windowActions} windowClose={windowClose} />;
-  const errorFallback = <div className="hero-demo-frame flex h-full min-h-0 flex-col"><DemoWindowHeader title={windowTitle} close={windowClose}><span className="demo-preview-badge">{demo.home.badge}</span>{windowActions}</DemoWindowHeader><div className="story-load-error flex-1" role="status"><p>{t('common.loadError')}</p><button type="button" onClick={() => window.location.reload()}>{t('common.retry')}</button></div></div>;
-  return <div className="story-home-dock">
+  const errorFallback = (
+    <div className="hero-demo-frame flex h-full min-h-0 flex-col">
+      <DemoWindowHeader title={windowTitle} close={windowClose}>
+        <span className="demo-preview-badge">{demo.home.badge}</span>{windowActions}
+      </DemoWindowHeader>
+      <StoryLoadError t={t} />
+    </div>
+  );
+  return <div className="story-home-dock" ref={frame}>
     {layout === 'hero' ? <div className="story-home-slot" ref={setDock} /> : <div className="story-home-slot">
       <StoryHomeCompanions demo={demo} />
       <div className="story-home-laptop">
@@ -202,7 +213,7 @@ export function StoryHome({
         <DialogTitle className="sr-only">Nimi Home</DialogTitle>
         <DialogBody className="story-home-dialog-body"><div ref={setModal} className="story-home-modal-slot" /></DialogBody>
       </DialogContent>
-      {host && createPortal(
+      {host && (layout === 'hero' || expanded || near) && createPortal(
         staticWhenDocked && docked
           ? fallback
           : (

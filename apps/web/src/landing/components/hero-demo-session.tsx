@@ -17,14 +17,14 @@ import type { DemoDestination, PreviewScreen } from '../content/demo-navigation.
 import { reduceDemoNavigation } from '../content/demo-navigation.js';
 import type { DemoPreferences } from './demo-settings.js';
 import { DemoSessionContext } from './hero-demo-context.js';
-import { getStoryCopy } from '../content/story-copy.js';
-import { toLocalAgentDemoPartner } from '../content/local-agent-demo-data.js';
+import { createExploreAgent, toLocalAgentDemoPartner, withDiscoveryPartners } from '../content/local-agent-demo-data.js';
 import type { HeroDemoAgent } from '../content/landing-content.js';
 import { createDemoAgentClients } from '../content/demo-agent-clients.js';
 import type { CloudExample } from '../content/demo-cloud-data.js';
 
 function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestination, section?: number) {
-  const [demo, setDemo] = useState(sourceDemo);
+  const discovery = initialDestination.surface === 'explore' && initialDestination.target === 'characters';
+  const [demo, setDemo] = useState(() => discovery ? withDiscoveryPartners(sourceDemo) : sourceDemo);
   const [agentClients] = useState(createDemoAgentClients);
   const [cloud, setCloud] = useState<CloudExample | null>(null);
   const [navigation, dispatch] = useReducer(reduceDemoNavigation, {
@@ -39,6 +39,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
   const [localMessages, setLocalMessages] = useState<
     Readonly<Record<string, readonly ConversationCanonicalMessage[]>>
   >({});
+  const [zhiyuDrafts, setZhiyuDrafts] = useState<Record<string, string>>({});
   const [composerDrafts, setComposerDrafts] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState(demo.home.messagesSeed);
   const [preferences, setPreferences] = useState<DemoPreferences>({
@@ -62,15 +63,19 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
   const guideStep = navigation.guide?.exploring ? undefined : navigation.guide?.step;
   const selectGuideStep = useCallback((step: number) => dispatch({ type: 'guide', step }), []);
   const explore = useCallback(() => dispatch({ type: 'explore' }), []);
-  const openPreview = useCallback((appId: string, screen?: PreviewScreen, partnerId?: string) => dispatch({ type: 'open-preview', appId, screen, partnerId }), []);
+  const [recentApps, setRecentApps] = useState<string[]>([]);
+  const openPreview = useCallback((appId: string, screen?: PreviewScreen, partnerId?: string) => {
+    setRecentApps(previous => [appId, ...previous.filter(id => id !== appId)].slice(0, 7));
+    dispatch({ type: 'open-preview', appId, screen, partnerId });
+  }, []);
   const closePreview = useCallback(() => dispatch({ type: 'close-preview' }), []);
   const appendPartnerMessage = useCallback((id: string, message: ConversationCanonicalMessage) => {
     setLocalMessages(previous => ({ ...previous, [id]: [...(previous[id] ?? []), message] }));
   }, []);
   const surface = current.surface;
   const selectedChatTargetId = surface === 'chat' ? (current.target ?? null) : null;
-  const navigate = (next: HeroDemoSurface, target?: string) =>
-    dispatch({ type: 'push', destination: { surface: next, target } });
+  const navigate = (next: HeroDemoSurface, target?: string, view?: DemoDestination['view']) =>
+    dispatch({ type: 'push', destination: { surface: next, target, view } });
   const goHistory = (delta: -1 | 1) => dispatch({ type: 'go', delta });
   const switchChatSide = (target: string | null) =>
     dispatch({ type: 'replace', destination: { surface: 'chat', target: target ?? undefined } });
@@ -81,34 +86,28 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
     const next = demo.appPreview.shijing
       ? (await loadLandingContent(locale)).hero.demo
       : createCoreHeroDemo(locale);
-    setDemo(next);
+    setDemo(discovery ? withDiscoveryPartners(next) : next);
     setMessages(next.home.messagesSeed);
     agentClients.clear();
     setLocalMessages({});
     setComposerDrafts({});
+    setZhiyuDrafts({});
     // Locale changes replace the demo data, including visitor-created chats
     // and companions. Retire their history entries in the same update.
     dispatch({ type: 'reset', destination: { surface: 'settings' } });
   };
 
-  const addExplorePartner = (character: ExploreCharacter) => {
+  const addPartner = (agent: HeroDemoAgent) => {
     setDemo((previous) => {
-      if (previous.chat.agents.some((agent) => agent.id === character.id)) return previous;
-      const agent: HeroDemoAgent = {
-        id: character.id, name: character.name, initial: character.name.slice(0, 1),
-        avatarUrl: character.image, worldName: character.worldName, bio: character.bio,
-        role: character.meta?.split(' | ').at(-1), messages: [],
-        replies: [getStoryCopy(previous.appPreview.locale)['experience.reply']],
-        introduction: { worldName: character.worldName, era: null, role: character.meta ?? null,
-          greeting: character.bio, referenceImageUrl: character.image, voiceSampleUrl: null,
-          voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null,
-          voiceSampleDurationSeconds: null, questionTopics: [] },
-      };
+      if (previous.chat.agents.some(item => item.id === agent.id)) return previous;
       return { ...previous, chat: { ...previous.chat, agents: [...previous.chat.agents, agent] },
         appPreview: { ...previous.appPreview, zhiyu: { ...previous.appPreview.zhiyu,
           partners: [...previous.appPreview.zhiyu.partners, toLocalAgentDemoPartner(agent, previous.appPreview.locale)] } } };
     });
   };
+
+  const addExplorePartner = (character: ExploreCharacter) =>
+    addPartner(createExploreAgent(character, demo.appPreview.locale));
 
   const baseMessages = useMemo(() => materializeChatMessages(demo.chat), [demo]);
 
@@ -117,6 +116,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
       const { text, image, quote } = submission;
       const { targetId, target: agent, mode } = resolveDemoChatTarget(demo.chat, requestedTarget);
       if (!agent) return;
+      if (mode === 'agent') agentClients.noteConversationTurn(targetId);
       const stamp = Date.now();
       const sessionId = `demo-${targetId}`;
       const echo: ConversationCanonicalMessage = {
@@ -175,7 +175,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
       });
       setComposerDrafts((previous) => ({ ...previous, [targetId]: '' }));
     },
-    [demo],
+    [agentClients, demo],
   );
 
   const createThread = () => {
@@ -210,6 +210,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
     guideStep,
     resumeStep: navigation.guide?.step ?? 0,
     preview: navigation.preview,
+    recentApps,
     openPreview,
     closePreview,
     playing,
@@ -223,6 +224,8 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
     setSidebar,
     preferences,
     setPreferences,
+    zhiyuDrafts,
+    setZhiyuDrafts,
     composerDrafts,
     setComposerDrafts,
     localMessages,
@@ -235,6 +238,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
     hideMessage,
     changeLocale,
     addExplorePartner,
+    addPartner,
     submitTo,
     createThread,
   };
@@ -256,7 +260,7 @@ export function HeroDemoSessionProvider({
   children: ReactNode;
   section?: number;
 }) {
-  useEffect(() => { void import('../hero-demo-styles.css'); }, []);
+  useEffect(() => { void import('../demo-home.css'); }, []);
   const session = useDemoSession(demo, { surface: initialSurface, target: initialTarget }, section);
   return <DemoSessionContext.Provider value={session}>{children}</DemoSessionContext.Provider>;
 }

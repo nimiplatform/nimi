@@ -57,6 +57,10 @@ export function DemoVoiceStudioPreview({ content }: { content: VoiceStudioPrevie
   const [take, setTake] = useState(false);
   const [language, setLanguage] = useState('自动');
   const [saved, setSaved] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcript, setTranscript] = useState<string>(content.script);
+  const [format, setFormat] = useState('txt');
+  const [cast, setCast] = useState<string[]>(content.voices.map((voice) => voice.name));
   const [query, setQuery] = useState(() => '');
   const pickVoice = (voice: DemoVoice) => {
     setSelected(voice.name);
@@ -111,6 +115,7 @@ export function DemoVoiceStudioPreview({ content }: { content: VoiceStudioPrevie
                 <button
                   type="button"
                   key={label}
+                  aria-label={navigationLabels[label]}
                   aria-current={view === label ? 'page' : undefined}
                   onClick={() => setView(label)}
                 >
@@ -347,17 +352,48 @@ export function DemoVoiceStudioPreview({ content }: { content: VoiceStudioPrevie
                 <p className="tp-empty">{t('voiceStudio.profiles.noMatchingSampleVoices')}</p>
               )}
             </section>
-          ) : view === 'story' || view === 'audiobook' ? (
+          ) : view === 'transcribe' ? (
+            <section className="vs-story">
+              <h2>{t('voiceStudio.story.turnRecordingsIntoText')}</h2>
+              <p>{t('voiceStudio.story.theFullAppSupportsFilesRecordingAnd')}</p>
+              <PreviewButton primary onClick={() => setRecording(true)}>
+                <Upload size={16} /> {t('voiceStudio.transcription.upload')}
+              </PreviewButton>
+              {recording && (
+                <>
+                  <p>coast.wav · 00:09</p>
+                  <PreviewWaveform label={t('voiceStudio.take.sampleAudioTrackIllustration')} />
+                  <label>
+                    {t('voiceStudio.transcription.text')}
+                    <textarea rows={4} value={transcript} onChange={(event) => setTranscript(event.target.value)} />
+                  </label>
+                  <label>
+                    {t('voiceStudio.transcription.format')}
+                    <select value={format} onChange={(event) => setFormat(event.target.value)}>
+                      <option value="txt">TXT</option>
+                      <option value="srt">SRT</option>
+                    </select>
+                  </label>
+                  <pre>{format === 'srt' ? '1\n00:00:00,000 --> 00:00:09,000\n' : ''}{transcript}</pre>
+                  <p>{t('voiceStudio.transcription.timing')}</p>
+                  <PreviewButton onClick={() => setView('dubbing')}>{t('voiceStudio.transcription.dub')}</PreviewButton>
+                </>
+              )}
+            </section>
+          ) : view === 'story' || view === 'audiobook' || view === 'dubbing' ? (
             <section className="vs-story">
               <h2>{t('voiceStudio.story.aDayByTheSea')}</h2>
-              <p className="tp-muted">{t('voiceStudio.story.sampleStoryAssignAVoiceTo')}</p>
+              <p className="tp-muted">{view === 'dubbing'
+                ? t('voiceStudio.story.importVideoOrganizeDialogueAndChooseVoices')
+                : t('voiceStudio.story.sampleStoryAssignAVoiceTo')}</p>
               <label>
                 {t('voiceStudio.story.storyText')}
                 <textarea
                   rows={6}
-                  value={script}
+                  value={view === 'dubbing' ? transcript : script}
                   onChange={(event) => {
-                    setScript(event.target.value);
+                    if (view === 'dubbing') setTranscript(event.target.value);
+                    else setScript(event.target.value);
                   }}
                 />
               </label>
@@ -367,10 +403,16 @@ export function DemoVoiceStudioPreview({ content }: { content: VoiceStudioPrevie
                     {index === 0
                       ? t('voiceStudio.story.narrator')
                       : t('voiceStudio.story.character')}
-                    <small>{voice.name}</small>
+                    <select
+                      aria-label={t('voiceStudio.transcription.clip', { index: index + 1 })}
+                      value={cast[index]}
+                      onChange={(event) => setCast(cast.map((name, i) => index === i ? event.target.value : name))}
+                    >
+                      {voices.map(({ name }) => <option key={name}>{name}</option>)}
+                    </select>
                   </span>
                   <PreviewWaveform
-                    label={t('voiceStudio.story.sampleTrack', { voiceName: voice.name })}
+                    label={t('voiceStudio.story.sampleTrack', { voiceName: cast[index]! })}
                   />
                 </div>
               ))}
@@ -378,20 +420,12 @@ export function DemoVoiceStudioPreview({ content }: { content: VoiceStudioPrevie
           ) : (
             <section className="vs-story">
               <h2>
-                {view === 'transcribe'
-                  ? t('voiceStudio.story.turnRecordingsIntoText')
-                  : view === 'dubbing'
-                    ? t('voiceStudio.story.giveVisualsAVoice')
-                    : view === 'settings'
-                      ? t('voiceStudio.story.voiceCreationPreferences')
-                      : t('voiceStudio.workspace.title', { name: navigationLabels[view]! })}
+                {view === 'settings'
+                  ? t('voiceStudio.story.voiceCreationPreferences')
+                  : t('voiceStudio.workspace.title', { name: navigationLabels[view]! })}
               </h2>
               <p>
-                {view === 'transcribe'
-                  ? t('voiceStudio.story.theFullAppSupportsFilesRecordingAnd')
-                  : view === 'dubbing'
-                    ? t('voiceStudio.story.importVideoOrganizeDialogueAndChooseVoices')
-                    : t('voiceStudio.story.manageProjectsAudioToolsAndNimiAi')}
+                {t('voiceStudio.story.manageProjectsAudioToolsAndNimiAi')}
               </p>
               <PreviewButton onClick={() => setView('design')}>
                 {t('voiceStudio.story.exploreVoiceDesign')}

@@ -9,7 +9,7 @@ export const drawioMessagesEn = {
   'drawio.header.untitledDiagramSample': 'Untitled diagram · sample',
   'drawio.header.undoDiagramEdit': 'Undo diagram edit',
   'drawio.header.redoDiagramEdit': 'Redo diagram edit',
-  'drawio.header.history': 'History',
+  'drawio.header.history': "Versions",
   'drawio.workspace.editorPanels': 'Editor panels',
   'drawio.editor.general': 'General',
   'drawio.editor.step': 'Step {nodesLength1}',
@@ -41,4 +41,12 @@ export const drawioMessagesEn = {
   'drawio.tabs.assistant': 'Assistant',
   'drawio.preview.notice':
     'Static product preview · editable sample diagram and saved suggestions. No external editor or AI service is loaded.',
+  'drawio.editor.fill': "Fill color",
+  'drawio.editor.green': "Green",
+  'drawio.editor.blue': "Blue",
+  'drawio.editor.yellow': "Yellow",
+  'drawio.editor.before': "Move earlier",
+  'drawio.editor.after': "Move later",
+  'drawio.assistant.replay': "Open saved example",
+  'drawio.history.changes': "{count} shapes changed",
 } as const;

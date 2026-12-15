@@ -28,6 +28,11 @@ test('a sample configuration refers to a bundled model and an eligible consumer 
   const transcription = ownerOptions('audio.transcribe', (_zh, en) => en).map(owner => owner.id);
   assert.ok(!transcription.includes('nimi.desktop'));
   assert.ok(transcription.includes('nimi.parentos'));
+  assert.ok(transcription.includes('io.github.nimiplatform.note-gen'));
+  assert.ok(!transcription.includes('io.github.nimiplatform.meetily'));
+  const writing = ownerOptions('text.generate', (_zh, en) => en).map(owner => owner.id);
+  assert.ok(writing.includes('io.github.nimiplatform.meetily'));
+  assert.ok(!writing.includes('nimi.inscape'));
   assert.ok(!ownerOptions('image.generate', (_zh, en) => en).some(owner => owner.id === 'nimi.storybook'));
 });
 

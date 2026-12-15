@@ -7913,6 +7913,29 @@
   color: var(--hejing-ink);
 }
 
+.sj-relationship { max-width: 850px; padding-top: 34px; line-height: 1.75; }
+.sj-relationship :is(h1, h2) { font-family: var(--hejing-font-serif); font-weight: 600; font-size: 23px; }
+.sj-relationship h1 { margin: 8px 0; font-size: clamp(24px, 3vw, 34px); }
+.sj-relationship :is(article, form) {
+  display: grid;
+  gap: 14px;
+  padding: clamp(18px, 3vw, 32px);
+  background: var(--hejing-card);
+  border: 1px solid var(--hejing-card-border);
+  border-radius: 20px;
+  box-shadow: var(--hejing-shadow);
+}
+.sj-relationship :is(header > p:last-child, time) { font-size: 13px; color: var(--hejing-ink2); }
+.sj-relationship article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sj-relationship :is(button, summary) { cursor: pointer; color: var(--hejing-acc-deep); font-weight: 550; }
+.sj-relationship :is(div, summary) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sj-relationship summary::after { content: '+'; }
+.sj-relationship details[open] summary::after { content: '−'; }
+.sj-relationship button { display: inline-flex; gap: 6px; align-items: center; width: fit-content; padding: 8px 14px; border-radius: 24px; background: var(--hejing-acc-soft); font-size: 14px; }
+.sj-relationship button:is([aria-pressed=true], :hover, [type=submit]) { color: white; background: var(--hejing-acc-deep); }
+.sj-relationship button:disabled { opacity: .5; cursor: default; }
+.sj-relationship :is(input, textarea) { display: block; width: 100%; padding: 10px; border: 1px solid #c8d9ce; border-radius: 10px; color: var(--hejing-ink); background: white; }
+
 .shijing-hejing__eyebrow {
   color: var(--hejing-acc);
   font-size: 11px;

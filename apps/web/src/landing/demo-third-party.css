@@ -386,11 +386,54 @@ button.jev-wordmark {
   align-items: center;
   gap: 5px;
 }
+.jev-engine-strip span[data-active='true'] {
+  color: var(--tp-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.jev-filter-row .tp-button {
+  min-height: 32px;
+  border-radius: 99px;
+  padding-block: 4px;
+}
+.jev-filter-row .tp-button[aria-pressed='true'] {
+  background: var(--tp-soft);
+  border-color: var(--tp-muted);
+  opacity: 1;
+}
+.jev-details,
+.ju-history details,
+.ow-meeting,
+.vl-demo-details {
+  color: var(--tp-muted);
+  font-size: 12px;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.jev-details summary,
+.ju-history summary,
+.ow-meeting summary,
+.vl-demo-library summary,
+.vl-demo-details summary {
+  cursor: pointer;
+}
+.vl-demo-details[open] summary,
+.ow-meeting[open] summary {
+  margin-bottom: 9px;
+}
+.ow-meeting summary svg {
+  display: inline;
+  vertical-align: middle;
+}
+.ow-meeting .tp-check {
+  margin-block: 10px;
+}
 .jev-search-main--results {
   padding-top: 14px;
 }
 .jev-filter-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   margin: 17px 0;
@@ -543,9 +586,12 @@ button.jev-wordmark {
   margin: 9px 0;
   color: var(--tp-muted);
 }
-.ju-url code {
+.ju-task .ju-url select {
+  width: auto;
+  max-width: 100%;
+  padding: 6px 9px;
   color: var(--tp-ink);
-  font-size: 11px;
+  font-size: 12px;
 }
 .ju-url .tp-chip {
   margin-left: auto;
@@ -770,6 +816,7 @@ button.jev-wordmark {
   font-size: 12px;
 }
 .ju-history code {
+  overflow-wrap: anywhere;
   margin-left: auto;
   color: #176743;
   font-size: 10px;
@@ -941,6 +988,7 @@ button.jev-wordmark {
   font-size: 10px;
 }
 .mpt-result {
+  overflow-wrap: anywhere;
   min-width: 0;
   border-left: 1px solid var(--tp-line);
   padding: 22px 20px;
@@ -1567,6 +1615,10 @@ button.jev-wordmark {
   margin-top: 15px;
 }
 .vl-demo-poster {
+  display: grid;
+  place-items: center;
+  background: #23394c;
+  color: white;
   position: relative;
   aspect-ratio: 16/9;
   margin-top: 22px;
@@ -1952,16 +2004,19 @@ button.jev-wordmark {
   border-top: 1px solid var(--tp-line);
 }
 .vs-track > span {
-  flex: 0 0 90px;
+  flex: 0 0 min(44%, 175px);
+  min-width: 0;
   font-size: 12px;
 }
-.vs-track small {
-  display: block;
-  color: var(--tp-muted);
-  font-size: 10px;
-  margin-top: 5px;
+.vs-story pre {
+  padding: 14px;
+  background: var(--tp-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .vs-track .tp-waveform {
+  min-width: 0;
+  overflow: hidden;
   flex: 1;
   height: 65px;
 }

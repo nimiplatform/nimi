@@ -7,13 +7,33 @@ import { PreviewButton, PreviewCredits } from './demo-third-party-shared.js';
 /** Replica of jev_ultrafast/static/index.html's task, browser, choice and history panels. */
 export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPreviewContent }) {
   const { previewLang, t } = useAppPreviewLocale();
-  const [goal, setGoal] = useState<string>(() => content.goal);
+  const [reading, setReading] = useState(true);
+  const [goal, setGoal] = useState<string>(() => t('jevUltrafast.reading.goal'));
   const [started, setStarted] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [step, setStep] = useState(0);
   const [targets, setTargets] = useState(true);
   const [stopped, setStopped] = useState(false);
-  const current = content.steps[step]!;
+  const link = reading ? t('jevUltrafast.reading.link') : content.steps[0].target;
+  const current = reading
+    ? {
+        page: step === 0 ? t('jevUltrafast.reading.page') : link,
+        url: step === 0 ? 'Forma · #reading' : 'Forma · #choices',
+        action: content.steps[step]!.action,
+        target: link,
+        detail: step === 0 ? t('jevUltrafast.reading.detail') : t('jevUltrafast.reading.body'),
+      }
+    : content.steps[step]!;
+  const reset = () => {
+    setStarted(false);
+    setChosen(false);
+    setStopped(false);
+    setStep(0);
+  };
+  const execute = () => {
+    setChosen(true);
+    setStep(1);
+  };
   const begin = () => {
     setStarted(true);
     setStopped(false);
@@ -52,8 +72,19 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
         >
           <label htmlFor="ju-demo-goal">{t('jevUltrafast.main.giveItATask')}</label>
           <div className="ju-url">
-            <span>{t('jevUltrafast.main.startUrl')}</span>
-            <code>{t('jevUltrafast.main.httpsExampleCom')}</code>
+            <select
+              aria-label={t('jevUltrafast.main.scenario')}
+              value={reading ? 'reading' : 'example'}
+              onChange={(event) => {
+                const practice = event.target.value === 'reading';
+                setReading(practice);
+                setGoal(practice ? t('jevUltrafast.reading.goal') : content.goal);
+                reset();
+              }}
+            >
+              <option value="reading">{t('jevUltrafast.main.reading')}</option>
+              <option value="example">{t('jevUltrafast.main.startUrl')} · https://example.com</option>
+            </select>
             <span className="tp-chip">{t('jevUltrafast.main.savedExample')}</span>
           </div>
           <div className="ju-task-row">
@@ -102,17 +133,17 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
             </PreviewButton>
             <PreviewButton
               disabled={!chosen || stopped || step === 1}
-              onClick={() => {
-                setStep(1);
-                setChosen(true);
-              }}
+              onClick={execute}
             >
               {t('jevUltrafast.main.executeChoice')}
+            </PreviewButton>
+            <PreviewButton disabled={!started || stopped || step === 1} onClick={execute}>
+              {t('jevUltrafast.main.auto')}
             </PreviewButton>
             {started && !stopped && step === 0 ? (
               <PreviewButton
                 aria-label={t('jevUltrafast.main.stopExample')}
-                onClick={() => setStopped(true)}
+                onClick={() => { setStopped(true); setChosen(false); }}
               >
                 <Square size={13} />
                 {t('jevUltrafast.main.stop')}
@@ -120,12 +151,7 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
             ) : (
               <PreviewButton
                 aria-label={t('jevUltrafast.main.resetExample')}
-                onClick={() => {
-                  setStarted(false);
-                  setChosen(false);
-                  setStopped(false);
-                  setStep(0);
-                }}
+                onClick={reset}
               >
                 <RotateCcw size={14} />
               </PreviewButton>
@@ -164,20 +190,20 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
                 <div className={`ju-example-domain${step === 1 ? ' ju-example-domain--iana' : ''}`}>
                   <h2>{current.page}</h2>
                   <p>
-                    {step === 0
+                    {reading
+                      ? (step ? t('jevUltrafast.reading.body') : t('jevUltrafast.reading.intro'))
+                      : step === 0
                       ? t('jevUltrafast.browser.thisDomainIsForUseInIllustrative')
                       : t('jevUltrafast.browser.asDescribedInRfc2606AndRfc')}
                   </p>
                   {step === 0 ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setChosen(true);
-                        setStep(1);
-                      }}
+                      disabled={stopped}
+                      onClick={execute}
                     >
                       {targets && <b className="ju-target">{'1'}</b>}
-                      {t('jevUltrafast.browser.moreInformation')}
+                      {link}
                     </button>
                   ) : (
                     <span className="ju-completed">
@@ -195,7 +221,8 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
           </section>
           <aside className="ju-choice">
             <h2>{t('jevUltrafast.choice.nextAction')}</h2>
-            {started && chosen ? (
+            {started && !step && <p>{t('jevUltrafast.choice.indexed')} · 1 · {link}</p>}
+            {stopped ? <p>{t('jevUltrafast.choice.stopped')}</p> : started && chosen ? (
               <>
                 <span className="ju-action">{current.action}</span>
                 <h3>{current.target}</h3>
@@ -233,20 +260,25 @@ export function DemoJevUltrafastPreview({ content }: { content: JevUltrafastPrev
             <h2>{t('jevUltrafast.history.stepHistory')}</h2>
             <div>
               <span>{'1'}</span>
-              <p>{t('jevUltrafast.history.observeExampleCom')}</p>
+              <p>{reading ? t('jevUltrafast.reading.page') : t('jevUltrafast.history.observeExampleCom')}</p>
               <code>
                 {step === 0
                   ? t('jevUltrafast.history.observe')
-                  : t('jevUltrafast.history.clickMoreInformation')}
+                  : 'CLICK → ' + link}
               </code>
             </div>
             {step === 1 && (
               <div>
                 <span>{'2'}</span>
-                <p>{t('jevUltrafast.history.openTheInformationPage')}</p>
+                <p>{current.page}</p>
                 <code>{t('jevUltrafast.history.done')}</code>
               </div>
             )}
+            <details>
+              <summary>{t('jevUltrafast.history.state')}</summary>
+              <p>{goal}</p>
+              <code>{current.url} · {current.page} · {step ? 'DONE' : link}</code>
+            </details>
           </section>
         )}
       </div>

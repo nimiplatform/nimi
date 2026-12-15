@@ -85,4 +85,17 @@ export const inscapeMessagesEn = {
   'inscape.preview.name': 'Inscape',
   'inscape.preview.notice':
     'Static product preview · for adults (18+). Reflections and profiles are examples, not psychological diagnoses. No personal data is saved.',
+  'inscape.roundtable.ni': "Which rhythm brings you closer to the life you picture?",
+  'inscape.roundtable.ne': "What new activity could fit alongside a familiar habit?",
+  'inscape.roundtable.si': "What helped you settle in the last time you tried something new?",
+  'inscape.roundtable.se': "Notice the sounds and light around you. What draws you closer?",
+  'inscape.roundtable.ti': "How do you distinguish stability from repetition?",
+  'inscape.roundtable.te': "Which idea can you test in ten minutes?",
+  'inscape.roundtable.fi': "What do you genuinely want to keep?",
+  'inscape.roundtable.fe': "Who would you like to share this small change with?",
+  'inscape.roundtable.example': "Eight preset perspectives. Your text is not analyzed.",
+  'inscape.roundtable.experiment': "Tiny experiment · Take one new turn on your usual walk and jot down a detail.",
+  'inscape.roundtable.tried': "Tried it",
+  'inscape.roundtable.undo': "Undo tried mark",
+  'inscape.roundtable.read': "See a sample reading",
 } as const;

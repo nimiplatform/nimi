@@ -1,7 +1,7 @@
 import type { PreviewTranslate } from '../i18n/preview-messages.js';
 import { useAppPreviewLocale } from '../i18n/app-preview-locale.js';
 import { useState } from 'react';
-import { ArrowUp, BookOpen, FileText, Mic, Plus, Search, Settings, StickyNote } from 'lucide-react';
+import { ArrowUp, BookOpen, FileText, Mic, Plus, Search, Settings, Shuffle, StickyNote } from 'lucide-react';
 import type { RemainingPreviewMeta } from '../content/landing-content.remaining-apps.js';
 import { PreviewButton } from './demo-third-party-shared.js';
 import {
@@ -31,13 +31,31 @@ const createSampleSources = (t: PreviewTranslate) => [
 const sampleAnswer = (t: PreviewTranslate) =>
   t('openNotebook.workspace.theSampleSourcesConnectGardensWithThree');
 
-/** Open Notebook's fern palette and Sources / Chat / Notes tri-column notebook. */
+/** Open Notebook's fern palette and Sources / Notes / Chat tri-column notebook. */
 export function DemoOpenNotebookPreview({ content }: { content: RemainingPreviewMeta }) {
   const { t } = useAppPreviewLocale();
   const [view, setView] = useState('notebook');
   const [pane, setPane] = useState('Chat');
   const [selected, setSelected] = useState<number | null>(null);
-  const [included, setIncluded] = useState([true, true, true]);
+  const sources = createSampleSources(t);
+  const [included, setIncluded] = useState(() => sources.map(() => 'full'));
+  const [keyword, setKeyword] = useState('');
+  const [instructions, setInstructions] = useState(() => t('openNotebook.page.summary'));
+  const modes = (
+    <>
+      <option value="full">{t('openNotebook.sources.full')}</option>
+      <option value="insights">{t('openNotebook.sources.insights')}</option>
+      <option value="exclude">{t('openNotebook.sources.exclude')}</option>
+    </>
+  );
+  const matches = sources.map((source, i) => view === 'search'
+    ? (source.name + source.text).toLowerCase().includes(keyword.toLowerCase())
+    : included[i] !== 'exclude');
+  const openSource = (index: number) => {
+    setSelected(index);
+    setView('notebook');
+    setPane('Sources');
+  };
   const [query, setQuery] = useState(() =>
     t('openNotebook.workspace.whatThemesConnectTheseSources'),
   );
@@ -55,6 +73,7 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
     { id: 'notebook', label: t('openNotebook.workspace.notebooks'), Icon: BookOpen },
     { id: 'search', label: t('openNotebook.workspace.askAndSearch'), Icon: Search },
     { id: 'podcasts', label: t('openNotebook.workspace.podcasts'), Icon: Mic },
+    { id: 'transformations', label: t('openNotebook.navigation.transformations'), Icon: Shuffle },
     { id: 'settings', label: t('openNotebook.workspace.settings'), Icon: Settings },
   ];
   const saveAnswer = () => {
@@ -62,6 +81,7 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
       ...v,
       { title: t('openNotebook.workspace.themesAcrossTheSources'), body: sampleAnswer(t) },
     ]);
+    setSaved(false);
     setActiveNote(notes.length);
     setPane('Notes');
   };
@@ -81,7 +101,11 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
         <div role="region" aria-label={content.name} className="rp-main nb-main">
           <PreviewHeading
             title={
-              view === 'podcasts'
+              view === 'transformations'
+                ? t('openNotebook.navigation.transformations')
+                : view === 'search'
+                  ? t('openNotebook.workspace.askAndSearch')
+                  : view === 'podcasts'
                 ? t('openNotebook.main.podcasts2')
                 : view === 'settings'
                   ? t('openNotebook.main.settings2')
@@ -89,12 +113,51 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
             }
             description={t('openNotebook.main.sampleNotebook3Sources')}
           />
-          {view === 'podcasts' ? (
+          {view === 'search' || view === 'transformations' ? (
+            <section className="rp-page">
+              {view === 'search' ? (
+                <label>
+                  {t('openNotebook.sources.keyword')}
+                  <input type="search" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+                </label>
+              ) : (
+                <label>
+                  {t('openNotebook.page.instructions')}
+                  <textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} />
+                </label>
+              )}
+              {view === 'transformations' && <p>{t('openNotebook.page.transformationsHint')}</p>}
+              <div className="nb-matches">
+                {!matches.some(Boolean) && <p>{t('openNotebook.sources.noResults')}</p>}
+                {sources.map((source, i) => matches[i] && (
+                  <PreviewButton key={source.name} onClick={() => openSource(i)}>
+                    <FileText size={16} /> {source.name}
+                  </PreviewButton>
+                ))}
+              </div>
+              <PreviewButton primary onClick={() => { setView('notebook'); setPane('Chat'); }}>
+                {t('openNotebook.chat.chat')}
+              </PreviewButton>
+            </section>
+          ) : view === 'podcasts' ? (
             <section className="rp-page">
               <div className="nb-podcast">
                 <Mic size={35} />
                 <h2>{t('openNotebook.page.turnYourResearchIntoAConversation')}</h2>
                 <p>{t('openNotebook.page.inTheFullAppPlanAndProduce')}</p>
+                <label>
+                  {t('openNotebook.page.episodeLanguage')}
+                  <select><option>{t('openNotebook.page.english')}</option><option>{t('openNotebook.page.chinese')}</option></select>
+                </label>
+                {[1, 2].map((number) => (
+                  <label key={number}>
+                    {t('openNotebook.page.speaker', { number })}
+                    <select defaultValue={number}>
+                      <option value="1">{t('openNotebook.page.voices.host')}</option>
+                      <option value="2">{t('openNotebook.page.voices.guest')}</option>
+                    </select>
+                  </label>
+                ))}
                 <label>
                   {t('openNotebook.page.episodeBrief')}
                   <textarea
@@ -130,8 +193,8 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
                 <PreviewTabs
                   items={[
                     { value: 'Sources', label: t('openNotebook.tabs.sources') },
-                    { value: 'Chat', label: t('openNotebook.tabs.chat') },
                     { value: 'Notes', label: t('openNotebook.tabs.notes') },
+                    { value: 'Chat', label: t('openNotebook.tabs.chat') },
                   ]}
                   value={pane}
                   onChange={setPane}
@@ -150,18 +213,23 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
                   <p className="tp-muted">
                     {t('openNotebook.sources.chooseWhichExampleSourcesToInclude')}
                   </p>
-                  {createSampleSources(t).map((source, i) => (
+                  <select
+                    aria-label={t('openNotebook.sources.bulk')}
+                    value=""
+                    onChange={(event) => setIncluded(sources.map(() => event.target.value))}
+                  >
+                    <option disabled value="">{t('openNotebook.sources.bulk')}</option>
+                    {modes}
+                  </select>
+                  {sources.map((source, i) => (
                     <div className="nb-source" key={source.name}>
-                      <input
-                        type="checkbox"
+                      <select
                         aria-label={t('openNotebook.sources.include', { sourceName: source.name })}
-                        checked={included[i]}
-                        onChange={(e) => {
-                          setIncluded((v) =>
-                            v.map((x, index) => (index === i ? e.target.checked : x)),
-                          );
-                        }}
-                      />
+                        value={included[i]}
+                        onChange={(event) => setIncluded(included.map((mode, index) => i === index ? event.target.value : mode))}
+                      >
+                        {modes}
+                      </select>
                       <button
                         type="button"
                         aria-expanded={selected === i}
@@ -173,65 +241,6 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
                       {selected === i && <p>{source.text}</p>}
                     </div>
                   ))}
-                </section>
-                <section data-active={pane === 'Chat'} className="nb-chat">
-                  <div className="nb-column-heading">
-                    <h2>
-                      <BookOpen size={17} />
-                      {t('openNotebook.chat.chat')}
-                    </h2>
-                    <span>{t('openNotebook.chat.sampleSession')}</span>
-                  </div>
-                  <div className="nb-conversation">
-                    {asked ? (
-                      <article>
-                        <h3>{t('openNotebook.chat.themesAcrossTheSources')}</h3>
-                        <p>{sampleAnswer(t)}</p>
-                        <small>
-                          {t('openNotebook.chat.prewrittenExampleAnswerSampleSources13')}
-                        </small>
-                        <PreviewButton onClick={saveAnswer}>
-                          <StickyNote size={14} />
-                          {t('openNotebook.chat.saveAsNote')}
-                        </PreviewButton>
-                      </article>
-                    ) : (
-                      <div className="nb-empty">
-                        <BookOpen size={33} />
-                        <h2>{t('openNotebook.chat.letYourSourcesStartAConversation')}</h2>
-                        <p>{t('openNotebook.chat.askAQuestionConnectIdeasAndKeep')}</p>
-                      </div>
-                    )}
-                  </div>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setAsked(true);
-                    }}
-                  >
-                    <textarea
-                      aria-label={t('openNotebook.chat.notebookQuestion')}
-                      value={query}
-                      rows={3}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                      }}
-                    />
-                    <div>
-                      <span>
-                        {included.filter(Boolean).length}{' '}
-                        {t('openNotebook.chat.sampleSourcesSelected')}
-                      </span>
-                      <button
-                        type="submit"
-                        aria-label={t('openNotebook.chat.showSampleNotebookAnswer')}
-                        disabled={!query.trim() || !included.some(Boolean)}
-                      >
-                        <ArrowUp size={18} />
-                      </button>
-                    </div>
-                    <small>{t('openNotebook.chat.thePreviewShowsASavedExampleSource')}</small>
-                  </form>
                 </section>
                 <section data-active={pane === 'Notes'} className="nb-notes">
                   <div className="nb-column-heading">
@@ -299,6 +308,72 @@ export function DemoOpenNotebookPreview({ content }: { content: RemainingPreview
                       ? t('openNotebook.notes.keptInThisPreview')
                       : t('openNotebook.notes.saveSampleNote')}
                   </PreviewButton>
+                </section>
+                <section data-active={pane === 'Chat'} className="nb-chat">
+                  <div className="nb-column-heading">
+                    <h2>
+                      <BookOpen size={17} />
+                      {t('openNotebook.chat.chat')}
+                    </h2>
+                    <span>{t('openNotebook.chat.sampleSession')}</span>
+                  </div>
+                  <div className="nb-conversation">
+                    {asked ? (
+                      <article>
+                        <h3>{t('openNotebook.chat.themesAcrossTheSources')}</h3>
+                        <p>{sampleAnswer(t)}</p>
+                        <small>
+                          {t('openNotebook.chat.prewrittenExampleAnswerSampleSources13')}
+                        </small>
+                        <div className="nb-citations">
+                          {sources.map((source, i) => (
+                            <button type="button" key={source.name} aria-label={t('openNotebook.sources.cite', { number: i + 1 })} onClick={() => openSource(i)}>
+                              [{i + 1}] {source.name}
+                            </button>
+                          ))}
+                        </div>
+                        <PreviewButton onClick={saveAnswer}>
+                          <StickyNote size={14} />
+                          {t('openNotebook.chat.saveAsNote')}
+                        </PreviewButton>
+                      </article>
+                    ) : (
+                      <div className="nb-empty">
+                        <BookOpen size={33} />
+                        <h2>{t('openNotebook.chat.letYourSourcesStartAConversation')}</h2>
+                        <p>{t('openNotebook.chat.askAQuestionConnectIdeasAndKeep')}</p>
+                      </div>
+                    )}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setAsked(true);
+                    }}
+                  >
+                    <textarea
+                      aria-label={t('openNotebook.chat.notebookQuestion')}
+                      value={query}
+                      rows={3}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                      }}
+                    />
+                    <div>
+                      <span>
+                        {included.filter((mode) => mode !== 'exclude').length}{' '}
+                        {t('openNotebook.chat.sampleSourcesSelected')}
+                      </span>
+                      <button
+                        type="submit"
+                        aria-label={t('openNotebook.chat.showSampleNotebookAnswer')}
+                        disabled={!query.trim() || !included.some((mode) => mode !== 'exclude')}
+                      >
+                        <ArrowUp size={18} />
+                      </button>
+                    </div>
+                    <small>{t('openNotebook.chat.thePreviewShowsASavedExampleSource')}</small>
+                  </form>
                 </section>
               </div>
             </>

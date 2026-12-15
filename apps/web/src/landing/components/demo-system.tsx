@@ -47,9 +47,9 @@ export function DemoDownloadsSurface({ demo, onNavigate }: { demo: HeroDemo; onN
     </div>
   );
 }
-export function DemoDiagnosticsSurface({ demo }: { demo: HeroDemo }) {
+export function DemoDiagnosticsSurface({ demo, target }: { demo: HeroDemo; target?: string }) {
   const t = demoText(demo);
-  const [tab, setTab] = useState('services');
+  const [tab, setTab] = useState(target ?? 'services');
   return (
     <div className="demo-simple-page">
       <h1>{demo.home.diagnostics}</h1>

@@ -1046,6 +1046,24 @@
 .sb-studio-empty > .sb-quiet-button {
   margin-left: auto;
 }
+.sb-work-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
+  gap: 22px;
+}
+.sb-work-editor-grid > section {
+  padding: 22px;
+  border: 1px solid var(--sb-line);
+  background: #fffdf8;
+  border-radius: 10px;
+}
+.sb-work-editor-grid .sb-field { font-size: 13px; color: var(--sb-green); }
+.sb-work-editor-grid h2 { font: 600 18px/1.5 var(--sb-serif); }
+.sb-work-editor-grid pre { margin-top: 16px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sb-project-list h3 { overflow-wrap: anywhere; }
+@container demo-storybook (max-width: 860px) {
+  .sb-work-editor-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .sb-project-list {
   display: grid;
   gap: 12px;
@@ -2699,6 +2717,17 @@
   font-weight: 600;
 }
 
+
+@media (max-height: 820px) {
+  .sb-reader-layout { padding-top: 23px; }
+  .sb-scene-meta { padding-bottom: 9px; margin-bottom: 13px; font-size: 11px; }
+  .sb-story-paper > h1 { margin-bottom: 14px; font-size: 26px; }
+  .sb-story-prose { line-height: 1.75; }
+  .sb-story-prose p { margin-bottom: 12px; }
+  .sb-next { margin-top: 18px; padding-top: 15px; }
+  .sb-choice-heading { margin-bottom: 10px; }
+  .sb-choice-btn { padding: 11px 15px; }
+}
 
 /* Keep localized library controls and the import invitation inside compact panes. */
 @container demo-storybook (max-width: 580px) {

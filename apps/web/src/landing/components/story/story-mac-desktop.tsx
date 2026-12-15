@@ -11,7 +11,7 @@ export function StoryMacDesktop({ demo }: { demo: HeroDemo }) {
     { id: 'messages', icon: <MessageCircle /> },
     { id: 'mail', icon: <Mail /> },
     { id: 'photos', icon: <ImageIcon /> },
-    { id: 'nimi', icon: <img src="/logo.svg" alt="" /> },
+    { id: 'nimi', icon: <img loading="lazy" src="/logo.svg" alt="" /> },
     { id: 'calendar', icon: <CalendarDays /> },
     { id: 'music', icon: <Music2 /> },
     { id: 'settings', icon: <Settings /> },
@@ -31,7 +31,7 @@ export function StoryMacDesktop({ demo }: { demo: HeroDemo }) {
         <Wifi />
         <Search />
         <span className="story-mac-control-center"><i /><i /></span>
-        <img className="story-mac-siri" src="/story/mac-menu-siri.png" alt="" />
+        <img loading="lazy" className="story-mac-siri" src="/story/mac-menu-siri.png" alt="" />
         <span className="story-mac-menu-date"><span>{demo.home.date}</span><time>14:20</time></span>
       </div>
     </div>

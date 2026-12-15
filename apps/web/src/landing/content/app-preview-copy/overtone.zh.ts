@@ -66,4 +66,14 @@ export const overtoneMessagesZh = {
   'overtone.tabs.exploreDirections': '探索方向',
   'overtone.preview.notice':
     '静态产品预览 · 音乐方向、歌词与候选音轨均为示例；不会调用模型或生成音乐。',
+  'overtone.song.sections': "分段编曲",
+  'overtone.song.length': "整曲目标时长",
+  'overtone.song.arrangement': "编曲笔记",
+  'overtone.song.introNote': "钢琴从一枚高音开始，留下两拍空白。",
+  'overtone.song.verseNote': "轻鼓衬托低声独唱。",
+  'overtone.song.chorusNote': "叠入和声，延长最后一个音。",
+  'overtone.song.outroNote': "只留下钢琴，回到开头的高音。",
+  'overtone.song.verseOne': "街角的灯，映着雨的余温\n脚步轻轻，把忙碌留给黄昏",
+  'overtone.song.verseTwo': "小巷的风翻过旧报纸\n一只猫绕着水洼走",
+  'overtone.song.chorus': "让风慢一点，让心远一点",
 } as const;

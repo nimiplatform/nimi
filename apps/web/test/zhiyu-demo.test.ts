@@ -15,6 +15,7 @@ import {
 } from '../src/landing/components/demo-zhiyu-agent-center.js';
 import { DemoZhiyuPreview } from '../src/landing/components/demo-zhiyu-preview.js';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
+import { createDemoAgentClients } from '../src/landing/content/demo-agent-clients.js';
 import { createZhiyuPreviewContent } from '../src/landing/content/landing-content.zhiyu.js';
 import { loadLandingContent, type HeroDemoZhiyuPartner } from '../src/landing/content/landing-content.js';
 
@@ -124,6 +125,32 @@ test('partner handles are nominal agent references distinct per partner', () => 
   for (const handle of handles) {
     assert.match(handle, /^agent_ref_[a-z0-9_]{43}$/u);
   }
+});
+
+test('Zhiyu turns sent before opening Agent Center are counted once per companion', async () => {
+  const clients = createDemoAgentClients();
+  const target = partner('demo:meridian-archipelago:character-0');
+  const open = () => clients.get(target.id, () => createDemoZhiyuAgentClient(target, zhiyuPreviewContent));
+  const turns = async () => {
+    const { client, handle } = open();
+    const snapshot = await client.manager.snapshot({ agentHandle: handle });
+    return snapshot.context?.transcriptTurnCount;
+  };
+  clients.noteConversationTurn(target.id);
+  clients.noteConversationTurn(target.id);
+  clients.noteConversationTurn('another-companion');
+  assert.equal(clients.has(target.id), false);
+  assert.equal(await turns(), target.manager.transcriptTurnCount + 2);
+  assert.equal(clients.has(target.id), true);
+  await new Promise<void>(resolve => {
+    const unsubscribe = open().subscribeChanges(() => { unsubscribe(); resolve(); });
+    clients.noteConversationTurn(target.id);
+  });
+  assert.equal(await turns(), target.manager.transcriptTurnCount + 3);
+  clients.clear();
+  clients.noteConversationTurn(target.id);
+  clients.clear();
+  assert.equal(await turns(), target.manager.transcriptTurnCount);
 });
 
 test('the Zhiyu preview lists no external executors or targets', async () => {

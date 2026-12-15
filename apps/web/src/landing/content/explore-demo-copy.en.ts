@@ -1,4 +1,4 @@
-import type { ExploreCharacter, ExploreCharacterId, ExploreWorld, ExploreWorldId } from './explore-demo-data.js';
+import type { ExploreCharacter, StoryCharacterId, ExploreWorld, StoryWorldId } from './explore-demo-data.js';
 
 export const worldCopyEn = {
   'cbdb-ming-lettered-networks-world': {
@@ -78,71 +78,71 @@ The city hisses with steam where intercity tracks and main cooling lines lock to
 
 Shock-resistant prosthetics and auxiliary brain modules are everyday purchases here. So are the costs of load limits, cooling allowances, and connectors that wear out. Amid the precisely fitted pipework, ordinary people and synthetics make a little room for pleasure with good metalwork, neighbors who look out for each other, and a shared streak of mischief.`,
   },
-} satisfies Record<ExploreWorldId, Pick<ExploreWorld, 'name' | 'description' | 'summary' | 'story'>>;
+} satisfies Record<StoryWorldId, Pick<ExploreWorld, 'name' | 'description' | 'summary' | 'story'>>;
 
 export const characterCopyEn = {
   'demo:cbdb-ming-lettered-networks-world:character-0': {
-    name: 'Geng Dingxiang', meta: 'Ming philosopher of the School of Mind and senior official',
+    name: 'Geng Dingxiang', cardRole: 'Ming scholar and official', meta: 'Ming philosopher of the School of Mind and senior official',
     bio: 'Talk with Geng Dingxiang about the Ming School of Mind, what scholars hoped to cultivate in themselves, and how their ideas shaped the practice of government.',
   },
   'demo:cbdb-ming-lettered-networks-world:character-1': {
-    name: 'Tang Long', meta: 'Senior civil official and mentor in the Confucian classics',
+    name: 'Tang Long', cardRole: 'Scholar and court official', meta: 'Senior civil official and mentor in the Confucian classics',
     bio: 'Explore the world of Ming officialdom, the wisdom of the classics, and how to conduct yourself in public office.',
   },
   'demo:meridian-archipelago:character-0': {
-    name: 'Liu Wenxing', meta: '173 years old',
+    name: 'Liu Wenxing', cardRole: 'Keeper of the water register', meta: '173 years old',
     bio: 'A silver-haired, deeply lined former negotiator between canal districts. Liu retired from the Stone Canal Order and now keeps the register for public draws on the land’s currents.',
   },
   'demo:meridian-archipelago:character-1': {
-    name: 'Luo Mi', meta: '35 years old',
+    name: 'Luo Mi', cardRole: 'Current-line repairer', meta: '35 years old',
     bio: 'A swift, practical repairer of current lines in Clearfork and the founder of a cooperative repair workshop.',
   },
   'demo:d10:character-0': {
-    name: 'Pei Shaoyou', meta: '21 years old',
+    name: 'Pei Shaoyou', cardRole: 'Swordsman of Spring Mountain', meta: '21 years old',
     bio: 'A young swordsman fresh from Spring Mountain, his sleeves always catching the wind. He loves a crowd and a fine sword move.',
   },
   'demo:d10:character-1': {
-    name: 'Chi Wanzhao', meta: '34 years old',
+    name: 'Chi Wanzhao', cardRole: 'Wandering flutist', meta: '34 years old',
     bio: 'An easygoing wanderer out to enjoy spring with a flute in hand. Chi can turn a bamboo melody into a martial art and likes stealing a quiet hour on the hillside.',
   },
   'demo:deepblue-observatories:character-0': {
-    name: 'Fumin', meta: '68 tide cycles old | Elder of the deep',
+    name: 'Fumin', cardRole: 'Twinfin elder of the deep', meta: '68 tide cycles old | Elder of the deep',
     bio: 'A Twinfin elder of the Side Bay household. With drilling sediment closing in and an unknown shape rising from the depths, Fumin negotiates through the glass for the survival of the waters you share.',
   },
   'demo:deepblue-observatories:character-1': {
-    name: 'Lan’e', meta: '41 years old | Deep-sea ecology observer',
+    name: 'Lan’e', cardRole: 'Deep-sea ecologist', meta: '41 years old | Deep-sea ecology observer',
     bio: 'An ecology observer who has served at Whiteridge Station for more than a decade. As the giant shape approaches and the water churns, Lan’e calmly helps you hold the first observation post.',
   },
   'demo:emberware-court:character-0': {
-    name: 'Heguan', meta: '27 years out of the kiln',
+    name: 'Heguan', cardRole: 'Clay figure and brick artist', meta: '27 years out of the kiln',
     bio: 'A small, blue-green glazed clay artist who makes pictures on bricks. Heguan’s voice rings like a stone chime, and the courtyard’s everyday life is the subject of the work.',
   },
   'demo:emberware-court:character-1': {
-    name: 'Peiyu', meta: '67 years old',
+    name: 'Peiyu', cardRole: 'Sharp-eyed former columnist', meta: '67 years old',
     bio: 'A gray-haired longtime resident who used to write for a local publication. Peiyu has a sharp eye and a soft spot for the old days.',
   },
   'demo:thinink-plains:character-0': {
-    name: 'Ke Fen', meta: '43 years old | Unflappable trader between dimensions',
+    name: 'Ke Fen', cardRole: 'Interdimensional trader', meta: '43 years old | Unflappable trader between dimensions',
     bio: 'A shrewd Yantai shopkeeper who knows the trade between dimensions and how to blend paper stock. Even with a runaway wedding-contract hound tearing across the workbench, Ke Fen can tighten a brass clip and carry on negotiating.',
   },
   'demo:thinink-plains:character-1': {
-    name: 'Yatu', meta: '36 dye seasons old | Meticulous surveyor of the ink world',
+    name: 'Yatu', cardRole: 'Surveyor of the ink world', meta: '36 dye seasons old | Meticulous surveyor of the ink world',
     bio: 'A proud two-dimensional route designer known for long indigo horns and exacting boundary work. Yatu is furious that the runaway ink hound has frayed a freshly repaired seam.',
   },
   'demo:summerwell-village:character-0': {
-    name: 'Jiang Sheng', meta: '26 years old',
+    name: 'Jiang Sheng', cardRole: 'Freelance hairstylist', meta: '26 years old',
     bio: 'An independent hairstylist who travels between a neighboring county and home. Lü Tai’s daughter has a sharp eye for style and likes to slip back to the village for a quiet half-day between buses.',
   },
   'demo:summerwell-village:character-1': {
-    name: 'Lü Tai', meta: '53 years old',
+    name: 'Lü Tai', cardRole: 'Orchard keeper and cook', meta: '53 years old',
     bio: 'A brisk, blunt, warmhearted proprietor who tends a citrus grove and runs a roadside breakfast stall. Lü Tai makes steamed buns in the morning and keeps well-chilled jelly for people who stop to rest in the afternoon.',
   },
   'demo:prism-city-network:character-0': {
-    name: 'Leng Qi', meta: '19 years of recognized personhood (no biological age) | Retired synthetic repair body and mutual-aid organizer',
+    name: 'Leng Qi', cardRole: 'Organizer for retired synthetics', meta: '19 years of recognized personhood (no biological age) | Retired synthetic repair body and mutual-aid organizer',
     bio: 'A retired repair body from a parts-replacement crew who now organizes a parts-sharing network for other retired bodies.',
   },
   'demo:prism-city-network:character-1': {
-    name: 'Qu Xian', meta: '38 years old | Independent repair technician in Saltshore',
+    name: 'Qu Xian', cardRole: 'Prosthetics shop owner', meta: '38 years old | Independent repair technician in Saltshore',
     bio: 'A seasoned, straight-talking technician who runs an independent prosthetics shop in Saltshore.',
   },
-} satisfies Record<ExploreCharacterId, Pick<ExploreCharacter, 'name' | 'meta' | 'bio'>>;
+} satisfies Record<StoryCharacterId, Pick<ExploreCharacter, 'name' | 'cardRole' | 'meta' | 'bio'>>;

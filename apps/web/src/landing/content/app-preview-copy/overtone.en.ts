@@ -72,4 +72,14 @@ export const overtoneMessagesEn = {
   'overtone.tabs.exploreDirections': 'Explore directions',
   'overtone.preview.notice':
     'Static product preview · sample directions, lyrics, and tracks. No model is called and no music is generated.',
+  'overtone.song.sections': "Song sections",
+  'overtone.song.length': "Song length budget",
+  'overtone.song.arrangement': "Arrangement notes",
+  'overtone.song.introNote': "Open with one high piano note and two beats of silence.",
+  'overtone.song.verseNote': "Keep soft drums under a quiet solo voice.",
+  'overtone.song.chorusNote': "Layer the harmony and hold the final note.",
+  'overtone.song.outroNote': "Return to the opening piano note alone.",
+  'overtone.song.verseOne': "Streetlights hold the warmth of rain\nSoft footsteps leave the rush behind",
+  'overtone.song.verseTwo': "The breeze turns a page of yesterday’s news\nA cat walks a ring around the rain",
+  'overtone.song.chorus': "Let the wind slow down\nLet the heart roam farther",
 } as const;

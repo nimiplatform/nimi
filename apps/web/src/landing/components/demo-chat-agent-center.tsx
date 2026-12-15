@@ -5,11 +5,11 @@ import {
   type AgentCenterSectionId,
 } from '@nimiplatform/kit/features/agent-center';
 import type { HeroDemo, HeroDemoAgent, HeroDemoZhiyuPartner } from '../content/landing-content.js';
+import { useHeroDemoSession } from './hero-demo-context.js';
 import {
   createDemoZhiyuAgentClient,
   createDemoZhiyuAgentCenterSession,
   type DemoZhiyuAgentCenterSession,
-  type DemoZhiyuAgentClient,
 } from './demo-zhiyu-agent-center.js';
 
 /** Same public Kit owner as Home. The existing demo-only client holds all changes in memory. */
@@ -54,7 +54,6 @@ export function createChatAgentClient(agent: HeroDemoAgent, demo: HeroDemo) {
 export function DemoChatAgentCenter({
   agent,
   demo,
-  client,
   section,
   onSection,
   onClose,
@@ -63,13 +62,14 @@ export function DemoChatAgentCenter({
 }: {
   agent: HeroDemoAgent;
   demo: HeroDemo;
-  client: DemoZhiyuAgentClient;
   section: AgentCenterSectionId;
   onSection: (section: AgentCenterSectionId) => void;
   onClose: () => void;
   onRuntime: () => void;
   onNotice: () => void;
 }) {
+  const { agentClients } = useHeroDemoSession();
+  const client = agentClients.get(agent.id, () => createChatAgentClient(agent, demo));
   const [center, setCenter] = useState<DemoZhiyuAgentCenterSession | null>(null);
   useEffect(() => {
     const created = createDemoZhiyuAgentCenterSession(client);

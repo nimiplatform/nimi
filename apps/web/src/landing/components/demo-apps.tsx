@@ -1,369 +1,240 @@
-import { useState } from 'react';
-import { ArrowLeft, ChevronRight, Code2, MoreHorizontal, Play } from 'lucide-react';
-import { Button, IconButton, NimiTabs, ScrollArea, SearchField, cn } from '@nimiplatform/kit/ui';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronRight, Ellipsis, Play } from 'lucide-react';
+import { Button, IconButton, NimiOverlayContainer, NimiTabs, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
+import { AppDiscovery, useDiscoveryImages, useDiscoveryView, type DiscoveryApp } from '@nimiplatform/storefront-ui';
+import type { DemoAppTab } from '../content/demo-navigation.js';
 import type { HeroDemo, HeroDemoAppItem } from '../content/landing-content.js';
+import { discoveryFeatures, discoveryShelves, discoveryTasks } from '../content/demo-discovery.js';
+import { previewGenres } from '../content/preview-apps.js';
+import { AppArtworkIcon } from './demo-app-artwork.js';
+import { DemoAppOverview, discoveryMedia } from './demo-app-media.js';
+import { DemoAppAccess } from './demo-app-access.js';
+import { DemoErrorBoundary } from './demo-error-boundary.js';
 
-/**
- * Identity-tile gradients mirrored from the desktop apps panel
- * (apps-card-fields.ts). The same FNV-1a hash keeps an App on the same
- * palette here as in the desktop library.
- */
-const APP_ICON_BACKGROUNDS = [
-  'linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)',
-  'linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%)',
-  'linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%)',
-  'linear-gradient(135deg, #fb7185 0%, #e11d48 100%)',
-  'linear-gradient(135deg, #fbbf24 0%, #f97316 100%)',
-  'linear-gradient(135deg, #818cf8 0%, #4f46e5 100%)',
-  'linear-gradient(135deg, #34d399 0%, #059669 100%)',
-  'linear-gradient(135deg, #22d3ee 0%, #0891b2 100%)',
-] as const;
+const AppAbout = lazy(() => import('./demo-app-about.js'));
 
-function appIconBackground(appId: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < appId.length; index += 1) {
-    hash ^= appId.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return APP_ICON_BACKGROUNDS[(hash >>> 0) % APP_ICON_BACKGROUNDS.length] ?? APP_ICON_BACKGROUNDS[0];
-}
-
-function deriveIconGlyph(displayName: string): string {
-  const trimmed = displayName.trim();
-  if (!trimmed) return '?';
-  return (Array.from(trimmed)[0] ?? '?').toLocaleUpperCase();
-}
-
-const ICON_SIZE_CLASS = {
-  xs: 'h-6 w-6 rounded-md text-xs',
-  lg: 'h-16 w-16 rounded-2xl text-2xl',
-} as const;
-
-// Presentation excerpts from the current ParentOS / Zhiyu nimi.app.yaml declarations.
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
-const DEMO_ACCESS_DOMAINS: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
-  'nimi.parentos': [['AI 能力调用', 'AI capability consumption'], ['应用活动', 'App activity']],
-  'nimi.zhiyu': [['本地伙伴访问', 'Local companion access'], ['伙伴配置', 'Companion configuration'], ['应用活动', 'App activity']],
-  'nimi.utopia': [['洞天状态读取', 'Utopia habitat read'], ['洞天环境管理', 'Utopia habitat management'], ['本地伙伴访问', 'Local companion access'], ['AI 能力调用', 'AI capability consumption']],
-};
-
-/** Replica of the desktop AppArtworkIcon: real icon when shipped, gradient glyph tile otherwise. */
-export function AppArtworkIcon({
-  item,
-  size,
-}: {
-  item: HeroDemoAppItem;
-  size: keyof typeof ICON_SIZE_CLASS;
-}) {
+// Home moves between an embedded window and a dialog. Keep its menus inside
+// that same focus and dismissal boundary when the window moves.
+function DemoAppMenu({ children }: { children: ReactNode }) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold text-white',
-        ICON_SIZE_CLASS[size],
-      )}
-      style={{
-        background: item.iconSrc ? 'transparent' : appIconBackground(item.id),
-        fontFamily: 'var(--nimi-font-display)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 6px rgba(15,23,42,0.18)',
-      }}
-    >
-      {item.iconSrc ? (
-        <img
-          src={item.iconSrc}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          width={size === 'xs' ? 24 : 64}
-          height={size === 'xs' ? 24 : 64}
-          className="absolute inset-0 h-full w-full object-contain"
-        />
-      ) : (
-        deriveIconGlyph(item.name)
-      )}
-    </span>
+    <div className="contents" ref={setContainer}>
+      <NimiOverlayContainer value={container}>
+        <Popover>{children}</Popover>
+      </NimiOverlayContainer>
+    </div>
   );
 }
 
-export function DemoAppsSurface({
-  apps,
-  preview,
-  initialAppId,
-  initialAccess = false,
-  onLaunch,
-}: {
+function AppDetails({ app, apps, locale, tab, onTabChange, onBack, onLaunch }: {
+  app: HeroDemoAppItem;
+  apps: HeroDemo['apps'];
+  locale: 'zh' | 'en';
+  tab: DemoAppTab;
+  onTabChange: (tab: DemoAppTab) => void;
+  onBack: () => void;
+  onLaunch: (id: string) => void;
+}) {
+  const zh = locale === 'zh';
+  const group = useId();
+  const gallerySelection = useState(0);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const tabs = [{ value: 'overview', label: apps.tabs[0] }];
+  if (app.access.length) tabs.push({ value: 'access', label: apps.tabs[1] });
+  if (app.capabilities.length) tabs.push({ value: 'ai-models', label: apps.tabs[2] });
+  const panel = (value: DemoAppTab) => ({
+    id: `${group}-panel-${value}`,
+    role: tabs.length > 1 ? 'tabpanel' : undefined,
+    'aria-labelledby': tabs.length > 1 ? `${group}-tab-${value}` : undefined,
+    hidden: value !== tab,
+  });
+  return (
+    <ScrollArea className="demo-app-details min-h-0 flex-1" contentClassName="demo-app-detail-content">
+      <Button tone="ghost" size="sm" className="-ml-2 mb-3" onClick={onBack}>
+        <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />{apps.backLabel}
+      </Button>
+      <header className="demo-app-detail-summary" data-tour-anchor="app">
+        <AppArtworkIcon item={app} size="lg" />
+        <h3>{app.name}</h3>
+        <p>{app.task}</p>
+        <div className="demo-app-detail-actions">
+          <Button tone="primary" data-tour-anchor="launch" aria-label={apps.launchLabel} onClick={() => onLaunch(app.id)}>
+            <Play size={14} aria-hidden="true" />
+            <span className="demo-launch-label">{apps.launchLabel}</span>
+            <span className="demo-launch-short">{zh ? '预览' : 'Preview'}</span>
+          </Button>
+          <DemoAppMenu>
+            <PopoverTrigger asChild>
+              <IconButton icon={<Ellipsis size={17} />} tone="secondary" aria-label={apps.moreInfoLabel} />
+            </PopoverTrigger>
+            <PopoverContent align="end" data-demo-nested-dialog className="grid max-w-[80vw] gap-2 text-sm">
+              <span className="break-all">{app.id}</span>
+              <a className="underline" href="/demo/third-party-NOTICES.txt" target="_blank" rel="noreferrer">
+                {zh ? '图片来源与许可' : 'Artwork and licenses'}
+              </a>
+            </PopoverContent>
+          </DemoAppMenu>
+        </div>
+      </header>
+      {tabs.length > 1 && (
+        <NimiTabs className="mt-3 w-full" ariaLabel={app.name} value={tab}
+          items={tabs.map(item => ({
+            ...item, id: `${group}-tab-${item.value}`, ariaControls: `${group}-panel-${item.value}`,
+          }))}
+          onValueChange={value => onTabChange(value as DemoAppTab)} />
+      )}
+      <div {...panel('overview')} className="sf demo-app-intro">
+        {tab === 'overview' && <DemoAppOverview item={app} locale={locale} launchLabel={apps.launchLabel}
+          versionLabel={apps.versionLabel} onLaunch={onLaunch} selection={gallerySelection} />}
+        <details onToggle={event => setAboutOpen(event.currentTarget.open)}>
+          <summary><ChevronRight size={16} aria-hidden="true" />{apps.aboutTitle} {app.name}</summary>
+          {aboutOpen && (
+            <DemoErrorBoundary fallback={<p>{zh ? '暂时无法加载介绍。' : 'Unable to load the introduction.'}</p>}>
+              <Suspense fallback={<p role="status">{zh ? '正在加载介绍…' : 'Loading introduction…'}</p>}>
+                <AppAbout app={app} locale={locale} />
+              </Suspense>
+            </DemoErrorBoundary>
+          )}
+        </details>
+      </div>
+      {app.access.length > 0 && <div {...panel('access')} className="mt-4">
+        {tab === 'access' && <DemoAppAccess app={app} locale={locale} />}
+      </div>}
+      {app.capabilities.length > 0 && <div {...panel('ai-models')} className="mt-4">
+        {tab === 'ai-models' && (
+          <>
+            <h2>{zh ? '此应用使用的 AI 能力' : 'AI capabilities used by this app'}</h2>
+            <p className="demo-muted my-3">{zh ? '运行应用时，可在 Nimi Home 选择模型。预览使用示例数据。' : 'Choose models in Nimi Home when you run the app. This preview uses sample data.'}</p>
+            {app.capabilities.map(({ key, label, localOnly }) => (
+              <div key={key} className="demo-setting-row">
+                <strong>{label}{localOnly && (zh ? ' · 仅本机' : ' · Local only')}</strong>
+                <code>{key}</code>
+              </div>
+            ))}
+          </>
+        )}
+      </div>}
+    </ScrollArea>
+  );
+}
+
+type AppsProps = {
   apps: HeroDemo['apps'];
   preview: HeroDemo['appPreview'];
+  onLaunch: (appId: string, screen?: 'discovery') => void;
+};
+
+export type AppSelection = { appId?: string; tab: DemoAppTab };
+
+export function DemoAppsSurface({ initialAppId, initialTab = 'overview', ...props }: AppsProps & {
   initialAppId?: string;
-  initialAccess?: boolean;
-  onLaunch: (appId: string) => void;
+  initialTab?: DemoAppTab;
 }) {
-  const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(initialAppId ?? null);
-  const [detailOpen, setDetailOpen] = useState(Boolean(initialAppId));
-  const [activeTab, setActiveTab] = useState(initialAccess ? '1' : '0');
+  const [selection, setSelection] = useState<AppSelection>({ appId: initialAppId, tab: initialTab });
+  return <DemoAppsWorkspace {...props} selection={selection} onSelect={setSelection} />;
+}
 
-  const t = (zh: string, en: string) => (preview.locale === 'zh' ? zh : en);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleItems = normalizedQuery
-    ? apps.items.filter(
-        (item) =>
-          item.name.toLowerCase().includes(normalizedQuery) ||
-          item.id.toLowerCase().includes(normalizedQuery),
-      )
-    : apps.items;
-  const selected = apps.items.find((item) => item.id === selectedId) ?? null;
-  const tabItems = apps.tabs
-    .slice(0, selected?.id === 'nimi.zhiyu' ? 2 : undefined)
-    .map((label, index) => ({ value: String(index), label }));
-
+export function DemoAppsWorkspace({ apps, preview, selection, onSelect, onLaunch }: AppsProps & {
+  selection: AppSelection;
+  onSelect: (selection: AppSelection) => void;
+}) {
+  const selected = apps.items.find(item => item.id === selection.appId);
   return (
-    <div className="demo-apps-workspace flex h-full min-h-0 gap-2">
-      <aside
-        className={cn(
-          'demo-apps-sidebar w-full shrink-0 flex-col overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] md:w-[248px]',
-          detailOpen ? 'hidden md:flex' : 'flex',
-        )}
-      >
-        <div className="flex min-h-[var(--nimi-sidebar-header-height,56px)] shrink-0 items-center justify-between gap-3 px-4">
-          <div className="min-w-0">
-            <p className="text-base font-semibold leading-6 text-[var(--nimi-text-primary)]">{apps.title}</p>
-            <p className="truncate text-[11px] text-[var(--nimi-text-muted)]">
-              {apps.items.length}
-              {apps.countSuffix}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1 px-2 pb-2">
-          <SearchField
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={apps.searchPlaceholder}
-            aria-label={apps.searchPlaceholder}
-            className="min-h-8 min-w-0 flex-1"
-          />
-        </div>
-        <ScrollArea className="min-h-0 flex-1">
-          <ul className="space-y-0.5 px-2 pb-2">
-            {visibleItems.map((item) => {
-              const isSelected = item.id === selectedId;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setDetailOpen(true);
-                      setActiveTab('0');
-                    }}
-                    className={cn(
-                      'flex w-full min-w-0 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 text-left transition-colors',
-                      isSelected
-                        ? 'bg-[var(--nimi-surface-active)]'
-                        : 'hover:bg-[color-mix(in_srgb,var(--nimi-surface-active)_60%,transparent)]',
-                    )}
-                  >
-                    <AppArtworkIcon item={item} size="xs" />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[var(--nimi-text-primary)]">
-                      {item.name}
-                    </span>
-                    {item.localDev ? (
-                      <span
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[var(--nimi-text-muted)]"
-                        title={item.id}
-                      >
-                        <Code2 className="h-3 w-3" aria-hidden="true" />
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </ScrollArea>
-      </aside>
-
-      <section
-        className={cn(
-          'min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-[var(--nimi-elevation-base)]',
-          'flex',
-        )}
-      >
-        {selected ? (
-          <>
-            <header className="shrink-0 px-5 pt-4 sm:px-7 sm:pt-5">
-              <Button
-                tone="ghost"
-                size="sm"
-                className="-ml-2 mb-3"
-                onClick={() => {
-                  setDetailOpen(false);
-                  setSelectedId(null);
-                }}
-              >
-                <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
-                {apps.backLabel}
-              </Button>
-
-              <div className="demo-app-detail-summary flex min-w-0 items-center gap-5" data-tour-anchor="app">
-                <AppArtworkIcon item={selected} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <h3 className="break-words text-2xl font-semibold leading-8 text-[var(--nimi-text-primary)]">
-                    {selected.name}
-                  </h3>
-                  <p className="mt-1.5 break-words text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                    {selected.task}
-                  </p>
-                </div>
-                <div className="demo-app-detail-actions flex shrink-0 items-center gap-2">
-                  <Button tone="primary" aria-label={apps.launchLabel} data-tour-anchor="launch" onClick={() => onLaunch(selected.id)}>
-                    <Play className="mr-2 h-4 w-4" aria-hidden="true" />
-                    {apps.launchLabel}
-                  </Button>
-                  <IconButton
-                    tone="secondary"
-                    aria-label={apps.moreInfoLabel}
-                    title={apps.moreInfoLabel}
-                    icon={<MoreHorizontal className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => setInfoOpen(!infoOpen)}
-                  />
-                </div>
-              </div>
-
-              {infoOpen && (
-                <p className="demo-muted mt-3">
-                  {selected.id}
-                </p>
-              )}
-              <NimiTabs
-                className="mt-5"
-                items={tabItems}
-                value={activeTab}
-                onValueChange={setActiveTab}
-                ariaLabel={apps.title}
-              />
-            </header>
-
-            <ScrollArea className="min-h-0 flex-1" viewportClassName="bg-transparent">
-              <div className="mx-auto w-full max-w-6xl px-5 py-6 sm:px-7">
-                {activeTab === '0' ? (
-                  <div className="flex flex-col gap-7 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)] xl:items-start">
-                    <section
-                      className="min-w-0 xl:order-2"
-                      aria-label={`${apps.aboutTitle} ${selected.name}`}
-                    >
-                      <h4 className="text-lg font-semibold text-[var(--nimi-text-primary)]">
-                        {apps.aboutTitle} {selected.name}
-                      </h4>
-                      <div className="mt-4 rounded-xl bg-[color-mix(in_srgb,var(--nimi-surface-active)_38%,transparent)] px-5 py-4">
-                        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                          <div className="min-w-0">
-                            <dt className="text-xs leading-4 text-[var(--nimi-text-muted)]">
-                              {apps.updatedLabel}
-                            </dt>
-                            <dd className="mt-1 break-words text-sm font-medium leading-5 text-[var(--nimi-text-primary)]">
-                              {selected.updatedAt}
-                            </dd>
-                          </div>
-                        </dl>
-                        <div className="mt-4 flex items-center">
-                          <Button
-                            tone="ghost"
-                            size="sm"
-                            className="-ml-2"
-                            onClick={() => setInfoOpen(!infoOpen)}
-                          >
-                            {apps.moreInfoLabel}
-                            <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
-                    </section>
-
-                    <div className="min-w-0 max-w-3xl xl:order-1">
-                      <h4 className="mb-3 text-xl font-semibold leading-8 text-[var(--nimi-text-primary)]">
-                        {selected.name}
-                      </h4>
-                      <p className="my-3 text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                        {selected.task}
-                      </p>
-                      <ul className="mt-3 flex flex-wrap gap-1.5">
-                        {selected.tags.map((tag) => (
-                          <li
-                            key={tag}
-                            className="rounded-md bg-[color-mix(in_srgb,var(--nimi-surface-active)_68%,transparent)] px-1.5 py-0.5 text-xs leading-4 text-[var(--nimi-text-muted)]"
-                          >
-                            {tag}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="demo-management-card" data-tour-anchor={activeTab === '1' ? 'access' : undefined}>
-                    <h2>{activeTab === '1' ? 'Nimi Access' : t('AI 配置', 'AI configuration')}</h2>
-                    <p className="demo-muted mt-3">
-                      {activeTab === '1'
-                        ? t(
-                            "以下为此应用声明的 Nimi 访问范围。实际调用仍受当前受保护会话与对应服务规则约束。",
-                            "The app’s declared Nimi access scope. Actual calls remain subject to the current protected session and the rules of the service handling them.",
-                          )
-                        : t(
-                            '应用可使用本机配置，也可以选择专属的云端模型。',
-                            'Use the local configuration or choose a cloud model for this app.',
-                          )}
-                    </p>
-                    {activeTab === '1' ? (DEMO_ACCESS_DOMAINS[selected.id] ? DEMO_ACCESS_DOMAINS[selected.id]!.map(([zh, en]) => (
-                      <div key={en} className="demo-setting-row">
-                        <strong>{t(zh, en)}</strong><span className="demo-muted">{t("已声明", "Declared")}</span>
-                      </div>
-                    )) : <p className="demo-muted mt-3">{t('此应用预览未提供声明范围，请在 Home 查看其当前 Nimi Access。', 'This preview does not include the declaration. View the app’s current Nimi Access in Home.')}</p>) : selected.tags.map((tag) => (
-                      <div key={tag} className="demo-setting-row">
-                        <strong>{tag}</strong>
-                        <span className="demo-success">{t("已配置", "Configured")}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          </>
-        ) : (
-          <div className="demo-apps-overview">
-            <h1>{t('应用中心', 'App center')}</h1>
-            <h2 className="mt-6 mb-4">{t('最近活跃', 'Recently active')}</h2>
-            <div className="demo-app-grid">
-              {visibleItems.map((item) => (
-                <article key={item.id} className="demo-management-card">
-                  <button
-                    type="button"
-                    className="demo-app-overview-title"
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setDetailOpen(true);
-                      setActiveTab('0');
-                    }}
-                  >
-                    <AppArtworkIcon item={item} size="lg" />
-                    <h2>{item.name}</h2>
-                  </button>
-                  <p className="demo-muted my-3">{item.task}</p>
-                  <Button size="sm" tone="secondary" onClick={() => onLaunch(item.id)}>
-                    <Play size={13} />
-                    {apps.launchLabel}
-                  </Button>
-                </article>
-              ))}
-            </div>
-            {visibleItems.length === 0 && (
-              <p className="demo-empty">{t('没有匹配的应用', 'No matching apps')}</p>
-            )}
-          </div>
-        )}
-      </section>
-
+    <div className="demo-apps-workspace flex h-full min-h-0 flex-col">
+      {selected ? (
+        <AppDetails key={selected.id} app={selected} apps={apps} locale={preview.locale}
+          tab={selection.tab} onTabChange={tab => onSelect({ appId: selected.id, tab })}
+          onLaunch={onLaunch} onBack={() => onSelect({ tab: 'overview' })} />
+      ) : (
+        <DemoDiscovery apps={apps} preview={preview} onLaunch={onLaunch} />
+      )}
     </div>
+  );
+}
+
+function DemoDiscovery({ apps, preview, onLaunch }: AppsProps) {
+  const [query, setQuery] = useState('');
+  const [genre, setGenre] = useState('');
+  const [format, setFormat] = useState('');
+  const view = useDiscoveryView();
+  const scroller = useRef<HTMLElement>(null);
+  const deferIcon = useDiscoveryImages();
+  const zh = preview.locale === 'zh';
+  const index = zh ? 0 : 1;
+  const needle = query.toLowerCase().trim();
+  const filtered = Boolean(needle || genre || format);
+  const clear = () => { setQuery(''); setFormat(''); setGenre(''); };
+  useLayoutEffect(() => {
+    scroller.current!.scrollTop = 0;
+    view.offsets.current.clear();
+  }, [view.mode, view.offsets, query, genre, format]);
+
+  const byId = new Map(apps.items.map(item => {
+    const card: DiscoveryApp = {
+      id: item.id,
+      name: item.name,
+      summary: discoveryTasks[item.id][index],
+      ...discoveryMedia(item, preview.locale),
+      defaultLocale: 'en',
+      icon: <AppArtworkIcon item={item} size="xs" defer={deferIcon} />,
+      status: !item.formats.length ? (zh ? '独立项目演示' : 'Independent project') : undefined,
+      actionLabel: apps.launchLabel,
+      onOpen: () => onLaunch(item.id, 'discovery'),
+    };
+    return [item.id, card] as const;
+  }));
+  const features = discoveryFeatures.map(({ id, accent, description, action }) => ({
+    app: { ...byId.get(id)!, accent, status: zh ? '交互演示' : 'Interactive demo' },
+    description: description[index],
+    actionLabel: action[index],
+  }));
+  const shelves = discoveryShelves.map(shelf => ({
+    id: shelf.id, title: shelf.title[index], items: shelf.apps.map(id => byId.get(id)!),
+  }));
+  const shelf = shelves.find(item => item.id === view.shelfId);
+  const results = !filtered && shelf ? shelf.items : apps.items.filter(item => (
+    (!shelf || shelf.items.some(app => app.id === item.id)) &&
+    (!genre || item.genre === genre) && (!format || item.formats.some(f => f === format)) &&
+    (!needle || item.searchText.includes(needle) || discoveryTasks[item.id][index].toLowerCase().includes(needle) ||
+      features.some(({ app, description }) => app.id === item.id && description.toLowerCase().includes(needle)))
+  )).map(item => byId.get(item.id)!);
+  return (
+    <section className="demo-apps-overview" aria-label={apps.title} ref={scroller}>
+      <div className="demo-discovery-page">
+        <header className="demo-discovery-heading">
+          <h2>{zh ? '探索应用' : 'Explore apps'}</h2>
+          <span>{apps.previewBadge}</span>
+        </header>
+        <AppDiscovery
+          language={preview.locale} apps={results} features={features} shelves={shelves} view={view}
+          filtered={filtered} onClear={clear}
+          resultTitle={shelf?.title ?? (needle ? (zh ? '搜索结果' : 'Search results') : undefined)}
+          genre={{
+            value: genre, onChange: setGenre, options: [
+              { value: '', label: zh ? '全部分类' : 'All categories' },
+              ...Object.entries(previewGenres).map(([value, labels]) => ({ value, label: labels[index] })),
+            ],
+          }}
+          platform={{
+            value: format, onChange: setFormat, options: [
+              { value: '', label: zh ? '全部平台' : 'All platforms' },
+              { value: 'pc', label: 'PC' },
+              { value: 'web', label: 'Web' },
+              { value: 'mobile', label: zh ? '移动端' : 'Mobile' },
+            ],
+          }}
+          search={(
+            <SearchField value={query} onChange={event => setQuery(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) results[0]?.onOpen();
+              }}
+              onClear={() => setQuery('')} clearLabel={zh ? '清除搜索' : 'Clear search'}
+              placeholder={zh ? '搜索应用' : 'Search apps'} aria-label={apps.searchPlaceholder}
+              className="h-8 min-h-8 min-w-0 gap-1.5 rounded-lg px-2"
+              trailing={<span role="status" aria-label={results.length + apps.countSuffix} className="demo-muted tabular-nums">{results.length}</span>} />
+          )}
+        />
+      </div>
+    </section>
   );
 }

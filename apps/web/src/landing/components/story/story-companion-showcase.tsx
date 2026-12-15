@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -21,9 +21,12 @@ import {
   type UtopiaHabitatId,
 } from '../../content/landing-content.utopia.js';
 import { DemoSessionContext } from '../hero-demo-context.js';
-import { UtopiaMiniChibiSvg, useUtopiaWalkers } from '../demo-utopia-preview.js';
+import { DemoErrorBoundary } from '../demo-error-boundary.js';
+import { useNearViewport } from '../../hooks/use-near-viewport.js';
 import { PublicSiteLink } from '../../../pages/public-site-shell.js';
 import { useVoiceSample } from './use-voice-sample.js';
+
+const StoryUtopiaActors = lazy(async () => ({ default: (await import('./story-utopia-actors.js')).StoryUtopiaActors }));
 
 type PillarId = 'utopia' | 'origin' | 'embodiment';
 
@@ -135,24 +138,12 @@ export function StoryCompanionShowcase({
   const voice = useVoiceSample();
 
   const utopiaBannerRef = useRef<HTMLDivElement | null>(null);
-  const utopiaActorRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const stage = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(stage, { once: false });
   const utopiaContent = createUtopiaPreviewContent(locale);
   const habitat =
     utopiaContent.habitats.find((item) => item.id === habitatId) ?? utopiaContent.habitats[0]!;
   const isTuned = Boolean(tunedByHabitat[habitat.id]);
-  useUtopiaWalkers(
-    habitat.id,
-    habitat.residents,
-    isTuned,
-    false,
-    activePillar !== 'utopia',
-    {
-      stageRef: utopiaBannerRef,
-      actorRefs: utopiaActorRefs,
-      zBase: 2,
-      zScale: 0.05,
-    },
-  );
 
   const characters = VOICE_CHARACTERS[locale];
   const currentChar = characters[charIndex] ?? characters[0]!;
@@ -197,17 +188,19 @@ export function StoryCompanionShowcase({
         </header>
 
         <div className="story-companion-showcase">
-          <div className="story-companion-stage" data-active-scene={activePillar}>
+          <div ref={stage} className="story-companion-stage" data-active-scene={activePillar}>
             {activePillar === 'utopia' && (
               <div className="story-companion-scene story-companion-scene--utopia">
                 <div ref={utopiaBannerRef} className="story-utopia-banner">
                   <img
+                    loading="lazy"
                     src={habitat.baseImageSrc}
                     alt={habitat.title}
                     className="story-utopia-base-img"
                     decoding="async"
                   />
                   <img
+                    loading="lazy"
                     src={habitat.overlayImageSrc}
                     alt=""
                     aria-hidden="true"
@@ -253,37 +246,13 @@ export function StoryCompanionShowcase({
                     </button>
                   </div>
 
-                  {/* Hand-drawn Walking Chibi Actors Positioned on the 2.5D Scroll */}
-                  {habitat.residents.map((resident, idx) => {
-                    const placement = isTuned ? resident.tuned : resident.normal;
-                    return (
-                      <div
-                        key={resident.id}
-                        ref={(node) => {
-                          if (node) utopiaActorRefs.current.set(resident.id, node);
-                          else utopiaActorRefs.current.delete(resident.id);
-                        }}
-                        className="story-utopia-map-actor"
-                        style={{
-                          left: `${placement.x.toFixed(2)}%`,
-                          top: `${placement.y.toFixed(2)}%`,
-                          zIndex: 2 + Math.round(placement.y * 0.05),
-                        }}
-                      >
-                        <UtopiaMiniChibiSvg
-                          cloakColor={resident.defaultCloak}
-                          headwear={resident.defaultHeadwear}
-                          size={40}
-                          walking={false}
-                          facing={idx % 2 === 0 ? 'right' : 'left'}
-                        />
-                        <span className="story-utopia-map-tag">
-                          <strong>{resident.name}</strong>
-                          <small>{placement.placeName}</small>
-                        </span>
-                      </div>
-                    );
-                  })}
+                  {near && (
+                    <DemoErrorBoundary fallback={null}>
+                      <Suspense fallback={null}>
+                        <StoryUtopiaActors habitat={habitat} isTuned={isTuned} stageRef={utopiaBannerRef} />
+                      </Suspense>
+                    </DemoErrorBoundary>
+                  )}
 
                   <div className="story-utopia-banner-overlay">
                     <span className="story-utopia-pill is-muted">
@@ -301,7 +270,7 @@ export function StoryCompanionShowcase({
                         className="story-utopia-open-app-btn"
                         onClick={() => session.openPreview('nimi.utopia')}
                       >
-                        <img src="/demo/utopia-icon.png" alt="" width={16} height={16} />
+                        <img loading="lazy" src="/demo/utopia-icon.png" alt="" width={16} height={16} />
                         <span>{locale === 'zh' ? '展卷试玩 NimiUtopia' : 'Try NimiUtopia'}</span>
                         <ArrowUpRight size={13} aria-hidden="true" />
                       </button>
@@ -314,7 +283,7 @@ export function StoryCompanionShowcase({
                     const placement = isTuned ? resident.tuned : resident.normal;
                     return (
                       <div key={resident.id} className="story-utopia-resident">
-                        <img src={resident.avatarSrc} alt="" width={38} height={38} />
+                        <img loading="lazy" src={resident.avatarSrc} alt="" width={38} height={38} />
                         <div>
                           <strong>
                             {resident.name} · {placement.placeName}

@@ -48,4 +48,9 @@ export const sillytavernMessagesZh = {
   'sillytavern.navigation.persona': '用户角色',
   'sillytavern.navigation.settings': '设置',
   'sillytavern.preview.notice': "静态产品预览 · 展示虚构角色与预设回复，未连接角色服务或 AI 模型。",
+  'sillytavern.demoChat.swipe': "切换回复",
+  'sillytavern.demoChat.branch': "创建分支",
+  'sillytavern.demoChat.back': "返回原对话",
+  'sillytavern.demoChat.miraAlt': "米拉把蓝色信封推过柜台。“它是随雨一起来的，愿意和我一起读吗？”",
+  'sillytavern.demoChat.rowanAlt': "罗文指着铅笔画的小路。“从这里走，会经过旧天文台。”",
 } as const;

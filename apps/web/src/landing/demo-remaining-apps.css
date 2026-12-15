@@ -1338,6 +1338,29 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
+}
+.rp-vane .vane-composer select {
+  width: auto;
+  padding: 6px;
+  font-size: 12px;
+}
+.vane-composer .tp-button {
+  padding: 5px 8px;
+  min-height: 30px;
+}
+.vane-answer .vane-citation {
+  background: #e3f0f0;
+  color: #195e65;
+  margin-left: 5px;
+  font-size: 11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.vane-answer .vane-citation[aria-expanded='true'] {
+  background: #24737b;
+  color: white;
 }
 .vane-composer .rp-tabs {
   margin: 0;
@@ -1506,7 +1529,7 @@
 }
 .nb-columns {
   display: grid;
-  grid-template-columns: 225px minmax(0, 1fr) 255px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 1;
   min-height: 0;
 }
@@ -1541,14 +1564,37 @@
 }
 .nb-source {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
   align-items: start;
   padding: 17px 0;
   border-bottom: 1px solid var(--tp-line);
 }
-.nb-source input {
-  margin-top: 4px;
+.rp-notebook .nb-sources select {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+.nb-source select {
+  order: 1;
+}
+.nb-main > .rp-page {
+  overflow-y: auto;
+}
+.nb-citations,
+.nb-matches {
+  display: grid;
+  gap: 7px;
+  margin-block: 16px;
+}
+.nb-citations button {
+  background: transparent;
+  text-align: left;
+  color: var(--tp-accent);
+  text-decoration: underline;
+  font-size: 12px;
+}
+.nb-podcast label {
+  margin-top: 12px;
 }
 .nb-source button {
   display: grid;
@@ -1904,6 +1950,20 @@
 .om-brief .tp-button {
   justify-self: start;
 }
+.om-captions pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  color: var(--tp-muted);
+}
+.om-captions fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.om-captions legend {
+  margin-bottom: 10px;
+}
 .om-final {
   position: relative;
   max-width: 900px;
@@ -2081,6 +2141,17 @@
 .st-demo-messages p {
   line-height: 1.9;
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.st-demo-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.st-demo-actions .tp-button {
+  padding: 5px 8px;
+  min-height: 31px;
 }
 .st-demo-you {
   width: 55px;
@@ -2242,6 +2313,24 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+}
+.dio-node-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 14px;
+  border-top: 1px solid var(--tp-line);
+}
+.rp-drawio .dio-node-tools select {
+  width: auto;
+  font-size: 12px;
+  padding: 7px 9px;
+}
+.dio-history small {
+  display: block;
+  color: var(--tp-muted);
 }
 .dio-canvas-tools {
   display: flex;
@@ -2501,11 +2590,28 @@
 }
 .pn-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 25px;
   font-size: 11px;
+  color: var(--tp-muted);
+}
+.pn-create {
+  width: min(630px, 100%);
+  padding: 28px 20px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+.pn-create h1 {
+  font-family: 'Demo Presenton Syne', sans-serif;
+}
+.pn-create p {
+  font-size: 13px;
   color: var(--tp-muted);
 }
 .pn-theme-fern {
@@ -2740,9 +2846,6 @@
   }
   .rp-vane {
     --rp-nav-width: 76px;
-  }
-  .nb-columns {
-    grid-template-columns: 190px minmax(0, 1fr) 220px;
   }
   .rp-notebook {
     --rp-nav-width: 155px;

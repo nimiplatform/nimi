@@ -27,10 +27,18 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
     restless: t('inscape.mood.restless'),
   };
   const [mood, setMood] = useState('calm');
-  const [exploring, setExploring] = useState(false);
+  const [exploring, setExploring] = useState<'note' | 'roundtable' | 'reading' | null>(null);
+  const [voice, setVoice] = useState(0);
+  const [tried, setTried] = useState(false);
+  const voices = [
+    ['Ni', t('inscape.roundtable.ni')], ['Ne', t('inscape.roundtable.ne')],
+    ['Si', t('inscape.roundtable.si')], ['Se', t('inscape.roundtable.se')],
+    ['Ti', t('inscape.roundtable.ti')], ['Te', t('inscape.roundtable.te')],
+    ['Fi', t('inscape.roundtable.fi')], ['Fe', t('inscape.roundtable.fe')],
+  ] as const;
   const [draft, setDraft] = useState(() => t('inscape.workspace.iWantToTrySomethingNewBut'));
   const [entries, setEntries] = useState(() => [
-    t('inscape.workspace.afterSlowingDownINoticedIWas'),
+    { text: t('inscape.workspace.afterSlowingDownINoticedIWas'), tried: false },
   ]);
   const [card, setCard] = useState(0);
   const nav = [
@@ -48,7 +56,7 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
           active={view}
           onSelect={(id) => {
             setView(id);
-            setExploring(false);
+            setExploring(null);
           }}
           footer={
             <>
@@ -85,7 +93,7 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
                     <br />
                     {t('inscape.hero.considerAPossibilityBeyondYourUsualHabits')}
                   </p>
-                  <PreviewButton primary onClick={() => setExploring(true)}>
+                  <PreviewButton primary onClick={() => setExploring('note')}>
                     {t('inscape.hero.startWithASmallMoment')}
                     <ArrowUpRight size={16} />
                   </PreviewButton>
@@ -115,30 +123,33 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
                 <div className="is-paths">
                   {[
                     {
+                      mode: 'roundtable',
                       name: t('inscape.main.innerRoundtable'),
                       text: t('inscape.main.whenYouReTornLetDifferentPerspectivesSit'),
                       Icon: MessagesSquare,
                     },
                     {
+                      mode: 'reading',
                       name: t('inscape.main.behindTheFeeling'),
                       text: t('inscape.main.startWithASmallMomentAndNotice'),
                       Icon: Leaf,
                     },
                     {
-                      name: '靠近彼此',
+                      mode: 'relationship',
+                      name: t('inscape.relationships.title'),
                       text: t('inscape.main.whyCanTheSameWordsSoundSo'),
                       Icon: Users,
                     },
-                  ].map(({ name, text, Icon }) => (
+                  ].map(({ mode, name, text, Icon }) => (
                     <button
                       type="button"
                       key={name}
-                      onClick={() =>
-                        name === '靠近彼此' ? setView('relationship') : setExploring(true)
-                      }
+                      onClick={() => mode === 'relationship'
+                        ? setView('relationship')
+                        : setExploring(mode === 'roundtable' ? 'roundtable' : 'reading')}
                     >
                       <Icon size={25} />
-                      <h3>{name === '靠近彼此' ? t('inscape.relationships.title') : name}</h3>
+                      <h3>{name}</h3>
                       <p>{text}</p>
                       <ArrowUpRight size={16} />
                     </button>
@@ -160,12 +171,12 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
               </>
             ) : exploring ? (
               <>
-                <PreviewButton onClick={() => setExploring(false)}>
+                <PreviewButton onClick={() => setExploring(null)}>
                   <ArrowLeft size={15} />
                   {t('inscape.main.backToYourSpace')}
                 </PreviewButton>
                 <PreviewHeading
-                  title={t('inscape.main.startWithThisSmallMoment')}
+                  title={exploring === 'roundtable' ? t('inscape.main.innerRoundtable') : t('inscape.main.startWithThisSmallMoment')}
                   description={t('inscape.main.feelingNowSampleReflection', {
                     mood: moodLabels[mood]!,
                   })}
@@ -180,18 +191,43 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
                     }}
                   />
                 </label>
-                <section className="is-reading">
-                  <h2>{t('inscape.reading.lookFromAnotherAngle')}</h2>
-                  <p>{t('inscape.reading.thisSavedExampleInvitesYouToNotice')}</p>
-                  <p>{t('inscape.reading.askYourselfIsThereAVerySmall')}</p>
-                </section>
+                {exploring === 'roundtable' ? (
+                  <section className="is-reading">
+                    <p>{t('inscape.roundtable.example')}</p>
+                    <div className="is-mood">
+                      <div>
+                        {voices.map(([label], i) => (
+                          <button type="button" key={label} aria-pressed={voice === i} onClick={() => setVoice(i)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p aria-live="polite">{voices[voice]![1]}</p>
+                    <p>{t('inscape.roundtable.experiment')}</p>
+                    <PreviewButton aria-pressed={tried} onClick={() => setTried(!tried)}>
+                      {tried ? t('inscape.roundtable.undo') : t('inscape.roundtable.tried')}
+                    </PreviewButton>
+                  </section>
+                ) : exploring === 'reading' ? (
+                  <section className="is-reading">
+                    <h2>{t('inscape.reading.lookFromAnotherAngle')}</h2>
+                    <p>{t('inscape.reading.thisSavedExampleInvitesYouToNotice')}</p>
+                    <p>{t('inscape.reading.askYourselfIsThereAVerySmall')}</p>
+                  </section>
+                ) : (
+                  <PreviewButton disabled={!draft.trim()} onClick={() => setExploring('reading')}>
+                    {t('inscape.roundtable.read')}
+                  </PreviewButton>
+                )}
                 <PreviewButton
                   primary
                   disabled={!draft.trim()}
                   onClick={() => {
-                    setEntries((v) => [draft, ...v]);
+                    setEntries((v) => [{ text: draft, tried: exploring === 'roundtable' && tried }, ...v]);
+                    setTried(false);
                     setView('archive');
-                    setExploring(false);
+                    setExploring(null);
                   }}
                 >
                   {t('inscape.main.addToSampleJournal')}
@@ -209,7 +245,8 @@ export function DemoInscapePreview({ content }: { content: RemainingPreviewMeta 
                       {t('inscape.main.entry')}
                       {entries.length - i} {t('inscape.main.sample')}
                     </span>
-                    <p>{entry}</p>
+                    <p>{entry.text}</p>
+                    {entry.tried && <small>{t('inscape.roundtable.tried')} · {t('inscape.roundtable.experiment')}</small>}
                   </article>
                 ))}
               </>

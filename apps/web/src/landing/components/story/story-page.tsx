@@ -10,7 +10,6 @@ import {
   Smartphone,
   Globe,
 } from 'lucide-react';
-import type { HeroDemoSurface } from '../../content/landing-content.js';
 import { withLocaleQuery, type LandingLinks } from '../../config/landing-links.js';
 import { getStoryCopy, type StoryText } from '../../content/story-copy.js';
 import { DEFAULT_STORY_AGENT, storyAgent } from '../../content/story-model.js';
@@ -48,9 +47,10 @@ export function StoryPage({
   const [expandedHome, setExpandedHome] = useState(false);
   const [expandedHero, setExpandedHero] = useState(false);
   const agent = storyAgent(session.demo, selectedId);
+  const chatPartner = session.demo.appPreview.zhiyu.partners.find(partner => partner.id === session.selectedChatTargetId);
 
-  const openHome = (surface: HeroDemoSurface, target?: string) => {
-    session.navigate(surface, target);
+  const openHome: typeof session.navigate = (surface, target, view) => {
+    session.navigate(surface, target, view);
     setExpandedHome(true);
   };
 
@@ -275,6 +275,10 @@ export function StoryPage({
                 <Smartphone size={14} aria-hidden="true" />
                 {locale === 'zh' ? '手机客户端 · 筹备中' : 'Mobile Apps · In Progress'}
               </span>
+              <button type="button" className="story-button story-button-outline" onClick={() => openHome('apps')}>
+                <Blocks size={15} aria-hidden="true" />
+                {locale === 'zh' ? `试玩全部 ${session.demo.apps.items.length} 款应用` : `Try all ${session.demo.apps.items.length} apps`}
+              </button>
             </div>
           </header>
           <div className="story-home-stage">
@@ -285,14 +289,13 @@ export function StoryPage({
               dockedSurface="home"
               disablePreviewModal={!expandedHome}
               extraWindowActions={
-                expandedHome && session.surface === 'chat' ? (
+                expandedHome && chatPartner ? (
                   <button
                     type="button"
                     className="story-modal-handoff-btn"
                     onClick={() => {
-                      const targetPartner = session.selectedChatTargetId ?? agent.id;
                       setExpandedHome(false);
-                      session.openPreview('nimi.zhiyu', 'companion', targetPartner);
+                      session.openPreview('nimi.zhiyu', 'companion', chatPartner.id);
                     }}
                   >
                     <img src="/demo/zhiyu-icon.png" alt="" width={14} height={14} />

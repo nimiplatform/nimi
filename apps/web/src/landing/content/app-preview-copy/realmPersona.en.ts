@@ -71,4 +71,11 @@ export const realmPersonaMessagesEn = {
   'realmPersona.tabs.visualAppearance': 'Visual appearance',
   'realmPersona.preview.notice':
     'Static product preview · fictional characters and drafts. Edits stay in this preview; no Realm persona is created or published.',
+  'realmPersona.schedule.title': "Local schedule candidate",
+  'realmPersona.schedule.hint': "Keep one sample schedule per persona. A new candidate replaces the previous one. Nothing is published.",
+  'realmPersona.schedule.when': "Local date and time",
+  'realmPersona.schedule.review': "I reviewed this post",
+  'realmPersona.schedule.add': "Keep sample schedule",
+  'realmPersona.schedule.future': "Choose a future time.",
+  'realmPersona.schedule.remove': "Remove schedule",
 } as const;

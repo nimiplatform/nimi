@@ -2188,17 +2188,80 @@ function NianJingTab({ content }: { content: HeroDemoShijingPreview['nianjing'] 
 /* 合镜                                                                     */
 /* ------------------------------------------------------------------------ */
 
-// 合镜 first-run state — the app's immersive intake hero
-// (nimiapp-shijing tabs/hejing/hejing-immersive-empty.tsx, 合镜 grade of
-// onboarding/immersive-intake-gate.css). The app shows this until the first
-// relationship person exists; the demo keeps it as the 合镜 entry screen.
+type HeJingRecord = { date: string; text: string };
+
 function HeJingTab({
   content,
-  onDesktopOnly,
+  records,
+  onSave,
 }: {
   content: HeroDemoShijingPreview['hejing'];
-  onDesktopOnly: () => void;
+  records: HeJingRecord[];
+  onSave: (records: HeJingRecord[]) => void;
 }) {
+  const { t } = useAppPreviewLocale();
+  const [view, setView] = useState<'intro' | 'reading' | 'records'>(records.length ? 'records' : 'intro');
+  const [draft, setDraft] = useState<(HeJingRecord & { index: number }) | null>(null);
+  if (view !== 'intro') {
+    return (
+      <section className="shijing-hejing sj-relationship" data-mirror-kind="hejing" aria-label={content.title}>
+        <header>
+          <p className="shijing-hejing__eyebrow">{content.eyebrow}</p>
+          <h1>{t('shijing.hejing.sampleName')}</h1>
+          <p>{t('shijing.hejing.sampleHint')}</p>
+        </header>
+        {draft ? (
+          <form onSubmit={event => {
+            event.preventDefault();
+            const record = { date: draft.date, text: draft.text.trim() };
+            onSave(draft.index < 0 ? [record, ...records] : records.map((item, i) => i === draft.index ? record : item));
+            setDraft(null);
+            setView('records');
+          }}>
+            <h2>{t('shijing.hejing.record')}</h2>
+            <label>{t('shijing.hejing.date')}
+              <input type="date" value={draft.date} required onChange={e => setDraft({ ...draft, date: e.target.value })} />
+            </label>
+            <label>{t('shijing.hejing.experience')}
+              <textarea rows={4} value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} />
+            </label>
+            <div>
+              <button type="button" onClick={() => setDraft(null)}>{t('shijing.hejing.cancel')}</button>
+              <button type="submit" disabled={!draft.text.trim() || !draft.date}>{t('shijing.hejing.save')}</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div>
+              <button type="button" aria-pressed={view === 'reading'} onClick={() => setView('reading')}>{t('shijing.hejing.reading')}</button>
+              <button type="button" aria-pressed={view === 'records'} onClick={() => setView('records')}>{t('shijing.hejing.records')} · {records.length}</button>
+              <button type="button" onClick={() => {
+                const date = new Date().toLocaleDateString('sv-SE');
+                setDraft({ index: -1, date, text: '' });
+              }}><Pencil size={14} /> {t('shijing.hejing.record')}</button>
+            </div>
+            {view === 'reading' ? (
+              <article>
+                <h2>{t('shijing.hejing.overview')}</h2>
+                <p>{t('shijing.hejing.pattern')}</p>
+                <details>
+                  <summary>{t('shijing.hejing.scenario')}</summary>
+                  <p>{t('shijing.hejing.action')}</p>
+                </details>
+              </article>
+            ) : records.length ? records.map((item, i) => (
+              <article key={i}>
+                <time>{item.date}</time>
+                <p>{item.text}</p>
+                <button type="button" onClick={() => setDraft({ ...item, index: i })}>{t('shijing.hejing.edit')}</button>
+              </article>
+            )) : <p>{t('shijing.hejing.empty')}</p>}
+            <button type="button" onClick={() => setView('intro')}>{t('shijing.hejing.back')}</button>
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="shijing-hejing" data-mirror-kind="hejing" aria-label={content.title}>
       <section
@@ -2222,7 +2285,7 @@ function HeJingTab({
             <button
               type="button"
               className="shijing-intake-hero__action"
-              onClick={onDesktopOnly}
+              onClick={() => setView('reading')}
             >
               {content.primaryAction}
               <span className="shijing-intake-hero__action-arrow" aria-hidden="true">
@@ -2258,6 +2321,7 @@ export function DemoShijingPreview({
 }) {
   const { previewLocale, t } = useAppPreviewLocale();
   const [activeTab, setActiveTab] = useState<HeroDemoShijingTabId>(initialTab);
+  const [records, setRecords] = useState<HeJingRecord[]>([]);
   const [methodProfile, setMethodProfile] = useState<HeroDemoShijingMethodId>(
     initialMethodProfile ?? content.methodProfiles[0]?.id ?? 'bazi_ziping_v1',
   );
@@ -2418,7 +2482,7 @@ export function DemoShijingPreview({
             />
           ) : null}
           {activeTab === 'hejing' ? (
-            <HeJingTab content={content.hejing} onDesktopOnly={showDesktopOnlyNotice} />
+            <HeJingTab content={content.hejing} records={records} onSave={setRecords} />
           ) : null}
           {activeTab === 'shijing' ? (
             <DemoShijingAsk content={content.ask} onDesktopOnly={showDesktopOnlyNotice} />

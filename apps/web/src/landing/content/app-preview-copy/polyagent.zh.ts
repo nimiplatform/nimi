@@ -1,10 +1,10 @@
 /** polyagent preview copy. Keys identify UI roles and stay stable when copy changes. */
 export const polyagentMessagesZh = {
-  'polyagent.workspace.workbench': '工作台',
-  'polyagent.workspace.positions': '持仓',
-  'polyagent.workspace.orders': '订单',
-  'polyagent.workspace.researchAndDecisions': "研究与决策",
-  'polyagent.workspace.runSettings': '运行设置',
+  'polyagent.workspace.workbench': '交易工作台',
+  'polyagent.workspace.positions': '持仓与资金',
+  'polyagent.workspace.orders': '订单账本',
+  'polyagent.workspace.researchAndDecisions': 'Agent 决策',
+  'polyagent.workspace.runSettings': '策略与连接',
   'polyagent.workspace.sampleMarketAWillTheExhibition': '示例市场 A · 展览会在计划日期开幕吗？',
   'polyagent.workspace.monitoring': '观察中',
   'polyagent.workspace.sampleMarketBWillTheCommunity': '示例市场 B · 社区项目会按期完成吗？',
@@ -13,7 +13,7 @@ export const polyagentMessagesZh = {
   'polyagent.workspace.constraintsUnmet': '约束未满足',
   'polyagent.workspace.sampleResearchAssistant': '示例研究助理',
   'polyagent.workspace.paperWorkspaceExperimental': '模拟工作区 · 实验版',
-  'polyagent.main.turnMarketChangesIntoBoundedActions': '把市场变化，变成有边界的行动。',
+  'polyagent.main.turnMarketChangesIntoBoundedActions': '使用模拟资金查看虚构市场快照。',
   'polyagent.main.fictionalDataPaperTrading': '虚构数据 · 模拟交易',
   'polyagent.main.pauseSample': '暂停示例',
   'polyagent.main.runSample': '运行示例',
@@ -25,7 +25,7 @@ export const polyagentMessagesZh = {
   'polyagent.demoSettings.staticSimulationNoTradingConnection': '静态模拟 · 无交易连接',
   'polyagent.demoSettings.thisPreviewHasNoRealAccountsPrivate':
     '此预览不提供真实账户、私钥、钱包或订单签名入口。',
-  'polyagent.demoSettings.backToWorkbench': '返回工作台',
+  'polyagent.demoSettings.backToWorkbench': '应用并返回工作台',
   'polyagent.main.showingASampleRunningState': '正在展示示例运行状态',
   'polyagent.main.samplePaused': '示例已暂停',
   'polyagent.main.thisStatusChangesOnlyOnThisPage':
@@ -65,4 +65,15 @@ export const polyagentMessagesZh = {
     '这份预设账本不代表交易所订单或真实持仓。',
   'polyagent.preview.notice':
     '静态产品预览 · 市场、资金与订单均为虚构的模拟示例；不连接钱包、不提供投资建议、不执行交易。',
+  'polyagent.scan.action': "扫描示例市场",
+  'polyagent.scan.status': "已检查 {total} 个虚构市场，{count} 个通过价格与流动性检查。",
+  'polyagent.scan.minimum': "最低入场价",
+  'polyagent.scan.maximum': "最高入场价",
+  'polyagent.scan.depth': "最低流动性（USD）",
+  'polyagent.scan.outside': "价格超出区间",
+  'polyagent.scan.thin': "流动性不足",
+  'polyagent.scan.passed': "两项检查通过",
+  'polyagent.scan.quote': "卖一价 {price} · 流动性 {liquidity} USD",
+  'polyagent.scan.hint': "修改区间后重新扫描示例数据。这里只检查两项条件，不会发出订单。",
+  'polyagent.scan.range': "价格区间 {min} – {max} · 最低流动性 {liquidity} USD",
 } as const;

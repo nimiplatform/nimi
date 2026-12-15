@@ -1,6 +1,6 @@
 /** jevSearch preview copy. Keys identify UI roles and stay stable when copy changes. */
 export const jevSearchMessagesEn = {
-  'jevSearch.tagline': 'Picks where to search. Ranks what comes back.',
+  'jevSearch.tagline': 'Search across 12 sources and compare the original links.',
   'jevSearch.query': 'Rust async runtimes on Hacker News this month',
   'jevSearch.examples.item1': 'Rust async runtimes on Hacker News this month',
   'jevSearch.examples.item2': 'What do Reddit users think of the Framework laptop?',
@@ -21,8 +21,7 @@ export const jevSearchMessagesEn = {
   'jevSearch.searchHeader.search': 'Search',
   'jevSearch.searchHeader.searchSettings': 'Search settings',
   'jevSearch.settings.searchSettings': 'Search settings',
-  'jevSearch.settings.inTheInstalledAppConnectYourSearch1api':
-    'In the installed App, connect your Search1API account and choose your AI in Nimi.',
+  'jevSearch.settings.inTheInstalledAppConnectYourSearch1api': "Save a Search1API key on your PC and choose a decision model in Nimi. Search1API receives the search terms and may charge for requests.",
   'jevSearch.settings.thisPreviewUsesASavedExampleAnd':
     'This preview uses a saved example and needs no API key.',
   'jevSearch.settings.backToSearch': 'Back to search',
@@ -41,8 +40,22 @@ export const jevSearchMessagesEn = {
   'jevSearch.workspace.anyTime': 'Any time',
   'jevSearch.workspace.pastYear': 'Past year',
   'jevSearch.workspace.exampleLinks': ' example links',
-  'jevSearch.workspace.savedExampleResultsFiltersExploreThis':
-    "Saved example results · filters apply to this sample, regardless of your query.",
+  'jevSearch.workspace.savedExampleResultsFiltersExploreThis': "Saved examples for “{topic}”. No live search.",
   'jevSearch.workspace.onTopicIllustrativeScore': '% on topic · illustrative score',
   'jevSearch.workspace.backToExamples': 'Back to examples',
+  'jevSearch.workspace.details': "Search details",
+  'jevSearch.workspace.newest': "Newest",
+  'jevSearch.workspace.order': "Sort by",
+  'jevSearch.workspace.match': "Relevance",
+  'jevSearch.workspace.pastWeek': "Past week",
+  'jevSearch.workspace.age': "{days} days ago",
+  'jevSearch.workspace.empty': "No saved examples in this range.",
+  'jevSearch.results.item4.title': "Framework laptop after a year",
+  'jevSearch.results.item4.description': "Owners compare battery life, keyboard feel and replacement parts.",
+  'jevSearch.results.item5.title': "A guide to modular laptops",
+  'jevSearch.results.item5.description': "How different generations of Framework modules fit together.",
+  'jevSearch.results.item6.title': "Adaptive speculative decoding",
+  'jevSearch.results.item6.description': "Adjusting the draft length to improve throughput.",
+  'jevSearch.results.item7.title': "Measuring decoding speed",
+  'jevSearch.results.item7.description': "A walkthrough of acceptance rates and latency.",
 } as const;

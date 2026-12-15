@@ -14,9 +14,19 @@ export function DemoOvertonePreview({ content }: { content: RemainingPreviewMeta
   const [takes, setTakes] = useState(false);
   const [favorite, setFavorite] = useState(0);
   const [compare, setCompare] = useState(false);
-  const [lyrics, setLyrics] = useState(() =>
-    t('overtone.workspace.verseStreetlightsHoldTheWarmthOfRain'),
-  );
+  const [songLength, setSongLength] = useState('2:00');
+  const [section, setSection] = useState(1);
+  const [sections, setSections] = useState(() => [
+    { name: t('overtone.demoComposer.intro'), notes: t('overtone.song.introNote'), lyrics: '' },
+    { name: t('overtone.demoComposer.verse') + ' 1', notes: t('overtone.song.verseNote'), lyrics: t('overtone.song.verseOne') },
+    { name: t('overtone.demoComposer.chorus') + ' 1', notes: t('overtone.song.chorusNote'), lyrics: t('overtone.song.chorus') },
+    { name: t('overtone.demoComposer.verse') + ' 2', notes: t('overtone.song.verseNote'), lyrics: t('overtone.song.verseTwo') },
+    { name: t('overtone.demoComposer.chorus') + ' 2', notes: t('overtone.song.chorusNote'), lyrics: t('overtone.song.chorus') },
+    { name: t('overtone.demoComposer.outro'), notes: t('overtone.song.outroNote'), lyrics: '' },
+  ]);
+  function editSection(field: 'notes' | 'lyrics', value: string) {
+    setSections(parts => parts.map((part, i) => i === section ? { ...part, [field]: value } : part));
+  }
   const [settings, setSettings] = useState(false);
   const [soundImagery, setSoundImagery] = useState(() =>
     t('overtone.workspace.rainWashedStreetsLightFootstepsAndWarmLight'),
@@ -157,26 +167,29 @@ export function DemoOvertonePreview({ content }: { content: RemainingPreviewMeta
                 {direction} {t('overtone.demoComposer.sampleSongStructure')}
               </p>
               <label>
-                {t('overtone.demoComposer.lyrics')}
-                <textarea
-                  aria-label={t('overtone.demoComposer.songLyrics')}
-                  rows={10}
-                  value={lyrics}
-                  onChange={(e) => {
-                    setLyrics(e.target.value);
-                  }}
-                />
+                {t('overtone.song.length')}
+                <select value={songLength} onChange={e => setSongLength(e.target.value)}>
+                  {['1:30', '2:00', '3:00'].map(length => <option key={length}>{length}</option>)}
+                </select>
               </label>
-              <div className="ot-demo-song-sections">
-                {[
-                  t('overtone.demoComposer.intro'),
-                  t('overtone.demoComposer.verse'),
-                  t('overtone.demoComposer.chorus'),
-                  t('overtone.demoComposer.outro'),
-                ].map((x) => (
-                  <span key={x}>{x}</span>
-                ))}
-              </div>
+              <PreviewTabs
+                label={t('overtone.song.sections')}
+                items={sections.map((part, i) => ({ value: String(i), label: part.name }))}
+                value={String(section)}
+                onChange={value => setSection(Number(value))}
+              />
+              <h2>{sections[section]!.name}</h2>
+              <label>
+                {t('overtone.song.arrangement')}
+                <textarea rows={2} maxLength={200} value={sections[section]!.notes}
+                  onChange={e => editSection('notes', e.target.value)} />
+              </label>
+              <label>
+                {t('overtone.demoComposer.lyrics')}
+                <textarea aria-label={t('overtone.demoComposer.songLyrics')} rows={4}
+                  maxLength={900} value={sections[section]!.lyrics}
+                  onChange={e => editSection('lyrics', e.target.value)} />
+              </label>
               <PreviewButton primary onClick={() => setTakes(true)}>
                 {t('overtone.demoComposer.viewSampleTakes')}
               </PreviewButton>

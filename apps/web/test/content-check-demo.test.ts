@@ -8,16 +8,24 @@ import { demoChapters } from '../src/landing/content/demo-tour.js';
 import { initialDemoSection, reduceDemoNavigation } from '../src/landing/content/demo-navigation.js';
 import { loadLandingContent } from '../src/landing/content/landing-content.js';
 
-test('the security entry displays declared access instead of model configuration or permission switches', async () => {
-  const { hero: { demo } } = await loadLandingContent('zh');
-  const html = renderToStaticMarkup(createElement(DemoAppsSurface, {
-    apps: demo.apps, preview: demo.appPreview, initialAppId: 'nimi.parentos', initialAccess: true, onLaunch() {},
-  }));
-  assert.ok(html.includes('AI 能力调用'));
-  assert.ok(html.includes('应用活动'));
-  assert.ok(html.includes('已声明'));
-  assert.ok(!html.includes('已配置'));
-  assert.ok(!html.includes('role="switch"'));
+test('the access preview explains only the selected app’s declarations and never grants permissions', async () => {
+  for (const locale of ['zh', 'en'] as const) {
+    const { hero: { demo } } = await loadLandingContent(locale);
+    const renderAccess = (initialAppId: string) => renderToStaticMarkup(createElement(DemoAppsSurface, {
+      apps: demo.apps, preview: demo.appPreview, initialAppId, initialTab: 'access', onLaunch() {},
+    }));
+    const parentos = renderAccess('nimi.parentos');
+    assert.ok(parentos.includes('runtime.consume'));
+    assert.ok(parentos.includes('app.activity'));
+    assert.ok(parentos.includes(locale === 'zh' ? '文本生成和语音转写' : 'text generation and speech transcription'));
+    assert.ok(parentos.includes(locale === 'zh' ? '不会授予任何权限' : 'grants no permissions'));
+    assert.ok(!parentos.includes('agent.local'));
+    assert.ok(!parentos.includes('role="switch"'));
+    const zhiyu = renderAccess('nimi.zhiyu');
+    assert.ok(zhiyu.includes('agent.local'));
+    assert.ok(!zhiyu.includes('runtime.consume'));
+    assert.ok(!zhiyu.includes(demo.apps.tabs[2]!));
+  }
 });
 
 test('a refusal preserves the draft until the visitor explicitly edits and resubmits', async () => {

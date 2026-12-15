@@ -1,6 +1,6 @@
 import { getStoryCopy } from './story-copy.js';
-import { getExploreCharacters } from './explore-demo-data.js';
-import type { HeroDemoAgent, HeroDemoZhiyuPartner } from './landing-content.js';
+import { getDiscoveryWorlds, getExploreCharacters, type ExploreCharacter } from './explore-demo-data.js';
+import type { HeroDemo, HeroDemoAgent, HeroDemoZhiyuPartner } from './landing-content.js';
 
 /**
  * Shared Home / Zhiyu presentation data. Identities and portraits come from the
@@ -123,6 +123,42 @@ export function createLocalAgentDemoData(locale: 'zh' | 'en'): HeroDemoAgent[] {
       replies: [greeting],
     };
   });
+}
+
+export function createExploreAgent(person: ExploreCharacter, locale: 'zh' | 'en'): HeroDemoAgent {
+  const { id, name, image, worldName, bio, voiceUrl, voiceDuration } = person;
+  const role = person.cardRole;
+  const greeting = person.greeting ?? bio;
+  return {
+    id, name, initial: name.slice(0, 1), avatarUrl: person.avatarUrl ?? image, worldName, bio, role,
+    greeting, referenceImageUrl: image, voiceUrl, voiceDuration,
+    messages: [],
+    replies: [person.greeting ?? getStoryCopy(locale)['experience.reply']],
+    introduction: {
+      worldName, era: null, role, greeting, referenceImageUrl: image,
+      voiceSampleUrl: voiceUrl ?? null,
+      voicePreviewUrl: voiceUrl ?? null,
+      voiceSampleContentHash: null,
+      voiceSampleMimeType: voiceUrl ? 'audio/mpeg' : null,
+      voiceSampleDurationSeconds: voiceDuration ?? null,
+      questionTopics: [{ kind: 'role', text: role }],
+    },
+  };
+}
+
+// The companions page starts with five of the featured residents in both chat lists.
+// Other landing stories keep their scripted cast and conversations.
+export function withDiscoveryPartners(demo: HeroDemo): HeroDemo {
+  const { locale, zhiyu } = demo.appPreview;
+  const agents = getDiscoveryWorlds(locale).slice(0, 5).map(world => createExploreAgent(world.people[0]!, locale));
+  return {
+    ...demo,
+    chat: { ...demo.chat, agents },
+    appPreview: {
+      ...demo.appPreview,
+      zhiyu: { ...zhiyu, partners: agents.map(agent => toLocalAgentDemoPartner(agent, locale)) },
+    },
+  };
 }
 
 /** Demo-only settings, shared by both public Kit Agent Center consumers. */

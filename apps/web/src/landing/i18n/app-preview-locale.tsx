@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { LandingLocale } from './locale.js';
 import { createPreviewTranslate, type PreviewMessages } from './preview-messages.js';
 
-type PreviewLocale = { locale: LandingLocale; messages: PreviewMessages };
+type PreviewLocale = { locale: LandingLocale; messages: Partial<PreviewMessages> };
 const PreviewLocaleContext = createContext<PreviewLocale | null>(null);
 
 export function AppPreviewLocaleProvider({

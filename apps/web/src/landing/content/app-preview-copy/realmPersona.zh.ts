@@ -66,4 +66,11 @@ export const realmPersonaMessagesZh = {
   'realmPersona.tabs.visualAppearance': '视觉形象',
   'realmPersona.preview.notice':
     '静态产品预览 · 使用虚构角色与草稿，编辑仅在本次预览中保留，不创建或发布 Realm 角色。',
+  'realmPersona.schedule.title': "本地排期候选",
+  'realmPersona.schedule.hint': "每个角色保留一条示例排期。更换候选会覆盖上一条，预览不会发布动态。",
+  'realmPersona.schedule.when': "当地日期与时间",
+  'realmPersona.schedule.review': "我已核对这条动态的内容",
+  'realmPersona.schedule.add': "保留示例排期",
+  'realmPersona.schedule.future': "请选择未来的时间。",
+  'realmPersona.schedule.remove': "移除排期",
 } as const;

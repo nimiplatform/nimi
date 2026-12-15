@@ -339,8 +339,12 @@ export const parentosMessagesEn = {
   'parentos.advisorPage.justNow': 'Just now',
   'parentos.journalPage.today': 'Today',
   'parentos.journalPage.you': 'You',
-  'parentos.journalPage.clickToStartRecordingSpeechIsTranscribed':
-    "Click to start recording. Speech is transcribed when you finish.",
+  'parentos.journalPage.openTranscript': 'Review a sample voice transcript · No microphone needed',
+  'parentos.journalPage.sampleTranscript': 'Xiaoman told us how she folded a paper plane and offered to teach her little brother.',
+  'parentos.journalPage.reviewTranscript': 'Check the transcript before keeping it in this preview.',
+  'parentos.journalPage.sampleTags': 'Sample tags to keep',
+  'parentos.journalPage.expression': 'Self-expression',
+  'parentos.journalPage.sharing': 'Sharing',
   'parentos.profilePage.viewAllRecords': 'View all records',
   'parentos.settingsPage.thePreviewFollowsTheLanguageSelectedAt':
     'The preview follows the language selected at the top of the page.',

@@ -3,7 +3,7 @@ import { resolveDemoChatTarget } from '../content/demo-chat-model.js';
 import { DemoHumanAvatar, DemoHumanProfileDetails } from './demo-human-profile.js';
 import { DemoChatAvatarCard } from './demo-chat-avatar-card.js';
 import { exploreCharacters } from '../content/explore-demo-data.js';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Lightbulb,
   ContactRound,
@@ -28,12 +28,15 @@ import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-cent
 import type { HeroDemo, HeroDemoAgent, LandingContent } from '../content/landing-content.js';
 import type { DemoChatSubmission } from '../content/home-chat-content.js';
 import { useHeroDemoSession } from './hero-demo-context.js';
-import { DemoChatAgentCenter, createChatAgentClient } from './demo-chat-agent-center.js';
 import { DemoChatContacts } from './demo-chat-contacts.js';
 import { DemoPartnerAvatar, demoText } from './demo-home-ui.js';
 import type { DemoNavigate } from './demo-home.js';
 
 type Panel = 'history' | 'settings' | 'identity' | 'agent-center' | null;
+
+const DemoChatAgentCenter = lazy(async () => ({
+  default: (await import('./demo-chat-agent-center.js')).DemoChatAgentCenter,
+}));
 
 export function DemoSessionChat({ targetId, logExample }: {
   targetId: string | null;
@@ -147,12 +150,7 @@ export function DemoChatSurface({
     requestedCenter.current = null;
     setNotice('');
   }
-  const { agentClients } = useHeroDemoSession();
   const root = useRef<HTMLDivElement>(null);
-  const client = useMemo(() => {
-    if (mode !== 'agent' || !target) return null;
-    return agentClients.get(target.id, () => createChatAgentClient(target, demo));
-  }, [mode, target, demo, agentClients]);
   const messages = [...(baseMessages[targetId] ?? []), ...(localMessages[targetId] ?? [])];
   const copy = useMemo(() => ({ ...getMessageInteractionCopy(chat.dateLocale), ...chat.copy }), [chat]);
   const adapter = useMemo<ChatComposerAdapter<string>>(
@@ -441,7 +439,7 @@ export function DemoChatSurface({
               formatDateLabel={formatDateLabel}
               widthClassName="w-full max-w-[720px]"
               widthPositionClassName="mx-auto"
-              contentPaddingBottomClassName={center ? 'pb-6' : 'pb-[190px]'}
+              contentPaddingBottomClassName={center || (introduction && !messages.length) ? 'pb-6' : 'pb-[190px]'}
               renderMessageAvatar={
                 human
                   ? (message, context) => (
@@ -509,21 +507,33 @@ export function DemoChatSurface({
           </div>
         )}
       </div>
-      {panel === 'agent-center' && target && client ? (
-        <DemoChatAgentCenter
-          key={targetId}
-          demo={demo}
-          agent={target}
-          client={client}
-          section={section}
-          onSection={setSection}
-          onClose={() => setPanel(null)}
-          onRuntime={() => onNavigate('runtime')}
-          onNotice={() => {
-            setPanel(null);
-            simulatedDeviceNotice();
-          }}
-        />
+      {panel === 'agent-center' && mode === 'agent' && target ? (
+        <Suspense fallback={
+          <aside className="demo-chat-agent-center" aria-busy="true">
+            <div className="demo-chat-sheet">
+              <header>
+                <h2>{t('伙伴中心', 'Agent Center')}</h2>
+                <Tool label={t('关闭面板', 'Close panel')} onClick={() => setPanel(null)}>
+                  <X size={17} />
+                </Tool>
+              </header>
+            </div>
+          </aside>
+        }>
+          <DemoChatAgentCenter
+            key={targetId}
+            demo={demo}
+            agent={target}
+            section={section}
+            onSection={setSection}
+            onClose={() => setPanel(null)}
+            onRuntime={() => onNavigate('runtime')}
+            onNotice={() => {
+              setPanel(null);
+              simulatedDeviceNotice();
+            }}
+          />
+        </Suspense>
       ) : panel ? (
         <aside className="demo-chat-sheet" data-demo-chat-panel={panel}>
           <header>

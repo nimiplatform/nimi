@@ -1,3 +1,4 @@
+import { ZhiyuDiscovery } from './demo-zhiyu-discovery.js';
 import { useDemoZhiyuPlayback } from './demo-zhiyu-playback.js';
 import { useHeroDemoSession } from './hero-demo-context.js';
 import type { NimiLocalAppConversationQuote } from '@nimiplatform/sdk/app';
@@ -11,6 +12,8 @@ import { reduceZhiyuDemoNavigation } from '../content/zhiyu-demo-navigation.js';
 import type { PreviewTranslate } from '../i18n/preview-messages.js';
 import { useAppPreviewLocale } from '../i18n/app-preview-locale.js';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -37,18 +40,12 @@ import {
   ChatStreamStatus,
 } from '@nimiplatform/kit/features/chat/ui';
 import type { ConversationCanonicalMessage } from '@nimiplatform/kit/features/chat/types';
+import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-center';
 import {
-  AgentCenter,
-  createAgentCenterI18n,
-  type AgentCenterSectionId,
-  type AgentCenterSession,
-  type AgentCenterTranslationKey,
-} from '@nimiplatform/kit/features/agent-center';
-import {
+  Compass,
   ArrowLeft,
   ArrowRight,
   PanelLeft,
-  Globe2,
   Lightbulb,
   SlidersHorizontal,
   UserRound,
@@ -59,11 +56,11 @@ import type {
   HeroDemoZhiyuPartner,
   HeroDemoZhiyuPreview,
 } from '../content/landing-content.js';
-import {
-  createDemoZhiyuAgentCenterSession,
-  createDemoZhiyuAgentClient,
-  type DemoZhiyuAgentCenterSession,
-} from './demo-zhiyu-agent-center.js';
+import type { ZhiyuPanelSession } from './demo-zhiyu-agent-panel.js';
+
+const DemoAgentPanel = lazy(async () => ({
+  default: (await import('./demo-zhiyu-agent-panel.js')).DemoAgentPanel,
+}));
 
 /**
  * Interactive replica of the Zhiyu shell (apps/zhiyu/src/shell/agent-chat).
@@ -191,6 +188,7 @@ function DemoPresenceRail({
   partners,
   copy,
   currentPartnerId,
+  onDiscover,
   onOpenCurrentAgent,
   onSelectPartner,
   onOpenPartner,
@@ -198,11 +196,12 @@ function DemoPresenceRail({
   partners: ReadonlyArray<HeroDemoZhiyuPartner>;
   copy: HeroDemoZhiyuPreview['copy'];
   currentPartnerId: string | null;
+  onDiscover: () => void;
   onOpenCurrentAgent: () => void;
   onSelectPartner: (partnerId: string) => void;
   onOpenPartner: (partnerId: string, section: 'overview' | 'cognition') => void;
 }) {
-  const { t } = useAppPreviewLocale();
+  const { t, previewLocale } = useAppPreviewLocale();
   return (
     <section className="zhiyu-agent-rail" data-zhiyu-region="presence" aria-label={copy.railLabel}>
       <div
@@ -212,6 +211,9 @@ function DemoPresenceRail({
       >
         <img src="/demo/zhiyu/logo.png" alt={''} aria-hidden="true" />
       </div>
+      <button type="button" className="demo-zhiyu-discover" onClick={onDiscover}
+        aria-label={previewLocale === 'zh' ? '发现角色' : 'Discover characters'}
+        title={previewLocale === 'zh' ? '发现角色' : 'Discover characters'}><Compass size={20} /></button>
       <div
         className="zhiyu-agent-rail__agents"
         data-zhiyu-region="relationship-rail"
@@ -256,110 +258,6 @@ function DemoPresenceRail({
         })}
       </div>
     </section>
-  );
-}
-
-/* ------------------------------------------------------------------------ */
-/* Right panel (mirrors ZhiyuAgentRightPanel.RightAgentPanel)                */
-/* ------------------------------------------------------------------------ */
-
-function DemoAgentPanel({
-  partner,
-  copy,
-  session,
-  activeTab,
-  onActiveTabChange,
-  onClose,
-  onOpenRuntimeSettings,
-  onAvatarLaunch,
-}: {
-  partner: HeroDemoZhiyuPartner;
-  copy: HeroDemoZhiyuPreview['copy'];
-  session: AgentCenterSession;
-  activeTab: AgentCenterSectionId;
-  onActiveTabChange: (tab: AgentCenterSectionId) => void;
-  onClose: () => void;
-  onOpenRuntimeSettings: () => void;
-  onAvatarLaunch: () => void;
-}) {
-  const { previewLocale, t } = useAppPreviewLocale();
-  const i18n = useMemo(() => {
-    const overrides: Partial<Record<AgentCenterTranslationKey, string>> = {
-      'AgentCenter.chrome.title': copy.panelTitle,
-      'AgentCenter.chrome.eyebrow': copy.panelEyebrow,
-      'AgentCenter.chrome.closeLabel': copy.panelCloseLabel,
-      'AgentCenter.chrome.navLabel': copy.panelNavLabel,
-      'AgentCenter.chrome.projectionLoadFailed': copy.panelLoadFailed,
-    };
-    return createAgentCenterI18n({
-      language: previewLocale,
-      t(key) {
-        return overrides[key as AgentCenterTranslationKey] || key;
-      },
-    });
-  }, [copy, t, previewLocale]);
-  const worldLabel: string | null = null;
-  return (
-    <aside
-      className="zhiyu-agent-center mr-3 my-6 flex h-[calc(100cqh-48px)] min-h-0 w-[min(460px,calc(100cqw-96px))] max-w-full shrink-0 flex-col gap-2 [grid-area:side]"
-      data-zhiyu-region="agent-panel"
-      data-zhiyu-agent-center-placement="kit"
-      data-zhiyu-agent-panel-mode="agent"
-      data-zhiyu-agent-center-side-sheet="desktop"
-      data-zhiyu-agent-panel-tab={activeTab}
-      aria-label={copy.panelAriaLabel}
-    >
-      {partner.hostMoodLabel || partner.hostActivityLabel || worldLabel ? (
-        <div
-          className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 px-1"
-          data-zhiyu-agent-center-host-context="true"
-        >
-          {partner.hostMoodLabel ? (
-            <span
-              className="rounded-full bg-violet-500/10 px-2 py-px text-[10px] font-semibold text-violet-700"
-              data-zhiyu-agent-center-state-chip="mood"
-            >
-              {partner.hostMoodLabel}
-            </span>
-          ) : null}
-          {partner.hostActivityLabel ? (
-            <span
-              className="rounded-full bg-sky-500/10 px-2 py-px text-[10px] font-semibold text-sky-700"
-              data-zhiyu-agent-center-state-chip="activity"
-            >
-              {partner.hostActivityLabel}
-            </span>
-          ) : null}
-          {worldLabel ? (
-            <span
-              className="inline-flex min-w-0 items-center gap-1 text-[10.5px] text-[var(--nimi-text-secondary)]"
-              data-zhiyu-agent-center-world-name={worldLabel}
-            >
-              <Globe2 aria-hidden="true" size={12} />
-              <span className="truncate">{worldLabel}</span>
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      <AgentCenter
-        activeSection={activeTab}
-        chrome="standalone"
-        i18n={i18n}
-        identity={{
-          displayName: partner.name,
-          avatarUrl: partner.avatarUrl,
-          avatarFallback: partnerInitial(partner.name, t),
-        }}
-        onSectionChange={onActiveTabChange}
-        placementActions={{
-          close: onClose,
-          openRuntimeSettings: onOpenRuntimeSettings,
-          launchAvatar: onAvatarLaunch,
-        }}
-        session={session}
-        showResourcePack
-      />
-    </aside>
   );
 }
 
@@ -458,6 +356,7 @@ export function DemoZhiyuPreview({
   content,
   initialPartnerId = null,
   initialPanel,
+  initialDiscovery = false,
   guiding = false,
   windowHeader,
   hideWindowChrome = false,
@@ -465,6 +364,7 @@ export function DemoZhiyuPreview({
   content: HeroDemoZhiyuPreview;
   initialPartnerId?: string | null;
   initialPanel?: AgentCenterSectionId;
+  initialDiscovery?: boolean;
   guiding?: boolean;
   windowHeader?: DemoZhiyuWindowHeaderProps;
   hideWindowChrome?: boolean;
@@ -492,13 +392,13 @@ export function DemoZhiyuPreview({
   const setRightPanelMode = (mode: RightPanelMode) =>
     navigate(activePartnerId, mode === 'closed' ? undefined : 'overview');
   const [sidebarVisible, setSidebarVisible] = useState(true);
-  const { localMessages, appendPartnerMessage: appendMessage, agentClients } = useHeroDemoSession();
+  const { localMessages, appendPartnerMessage: appendMessage, agentClients, zhiyuDrafts: drafts, setZhiyuDrafts: setDrafts } = useHeroDemoSession();
   const [stream, setStream] = useState<{
     partnerId: string;
     partial: string;
     reasoning: string | null;
   } | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [discovering, setDiscovering] = useState(initialDiscovery);
   const draft = activePartnerId ? (drafts[activePartnerId] ?? '') : '';
   const setDraft = (value: string | ((previous: string) => string)) => {
     if (activePartnerId)
@@ -555,30 +455,11 @@ export function DemoZhiyuPreview({
     [copy, previewLang],
   );
 
-  // Home and Zhiyu resolve the same visitor-session Local Agent state.
-  const agentClient = useMemo(() => activePartner
-    ? agentClients.get(activePartner.id, () => createDemoZhiyuAgentClient(activePartner, content)) : null,
-  [activePartner, content, agentClients]);
-  // The kit session is created and disposed inside one effect: disposal is
-  // permanent, and an effect pair (unlike a memo) survives StrictMode's
-  // mount → cleanup → mount replay with a fresh session.
-  const [agentCenter, setAgentCenter] = useState<DemoZhiyuAgentCenterSession | null>(null);
-  useEffect(() => {
-    if (!agentClient) {
-      setAgentCenter(null);
-      return undefined;
-    }
-    const created = createDemoZhiyuAgentCenterSession(agentClient);
-    setAgentCenter(created);
-    const unsubscribe = agentClient.subscribeChanges(() => { void created.session.refresh(); });
-    return () => {
-      unsubscribe();
-      created.session.dispose();
-      setAgentCenter((current) => (current === created ? null : current));
-    };
-  }, [agentClient]);
+  // Only load the center when requested or when an existing shared client can
+  // already have a configured appearance. Keep it mounted until partner change.
+  const [openedCenter, setOpenedCenter] = useState<ZhiyuPanelSession | null>(null);
+  const agentCenter = openedCenter?.partnerId === activePartnerId ? openedCenter : null;
   const session = agentCenter?.session ?? null;
-
   const subscribeNoop = useCallback(() => () => undefined, []);
   const readNoSnapshot = useCallback(() => null, []);
   const agentCenterSnapshot = useSyncExternalStore(
@@ -732,11 +613,11 @@ export function DemoZhiyuPreview({
         setDraft('');
         setAttachments([]);
         setQuote(undefined);
-        agentClient?.noteConversationTurn();
+        agentClients.noteConversationTurn(activePartner.id);
         startStream(activePartner);
       },
     }),
-    [activePartner, agentClient, appendMessage, startStream, quote],
+    [activePartner, agentClients, appendMessage, startStream, quote],
   );
 
   const stopVoice = useCallback(() => {
@@ -894,10 +775,15 @@ export function DemoZhiyuPreview({
           role="region"
           className="zhiyu-agent-chat"
           aria-label={content.appName}
-          data-zhiyu-screen="home"
+          data-zhiyu-screen={discovering ? 'discovery' : 'home'}
           data-zhiyu-agent-chat-shell="primary"
         >
+          {discovering && <ZhiyuDiscovery onBack={() => setDiscovering(false)} onChat={id => {
+            setDiscovering(false);
+            handleSelectPartner(id);
+          }} />}
           <div
+            hidden={discovering}
             className="zhiyu-agent-chat__workspace"
             data-zhiyu-product-shell="workspace"
             data-zhiyu-primary-ui="true"
@@ -913,6 +799,7 @@ export function DemoZhiyuPreview({
                   partners={content.partners}
                   copy={copy}
                   currentPartnerId={activePartnerId}
+                  onDiscover={() => setDiscovering(true)}
                   onOpenCurrentAgent={() => openAgentSection('overview')}
                   onSelectPartner={handleSelectPartner}
                   onOpenPartner={handleSelectPartner}
@@ -1225,17 +1112,27 @@ export function DemoZhiyuPreview({
                 </div>
               </section>
 
-              {rightPanelMode !== 'closed' && activePartner && session ? (
-                <DemoAgentPanel
-                  partner={activePartner}
-                  copy={copy}
-                  session={session}
-                  activeTab={activeAgentTab}
-                  onActiveTabChange={setActiveAgentTab}
-                  onClose={() => setRightPanelMode('closed')}
-                  onOpenRuntimeSettings={() => showNotice(content.demo.runtimeSettingsNotice)}
-                  onAvatarLaunch={() => showNotice(content.demo.avatarLaunchNotice)}
-                />
+              {activePartner && (destination.panel || agentClients.has(activePartner.id)) ? (
+                <Suspense fallback={destination.panel ? (
+                  <aside className="tour-load-state [grid-area:side]" aria-busy="true">
+                    <span>{copy.panelTitle}</span>
+                    <button type="button" onClick={() => setRightPanelMode('closed')}>{copy.panelCloseLabel}</button>
+                  </aside>
+                ) : null}>
+                  <DemoAgentPanel
+                    key={activePartner.id}
+                    partner={activePartner}
+                    content={content}
+                    avatarFallback={partnerInitial(activePartner.name, t)}
+                    session={session}
+                    onSession={setOpenedCenter}
+                    activeTab={destination.panel}
+                    onActiveTabChange={setActiveAgentTab}
+                    onClose={() => setRightPanelMode('closed')}
+                    onOpenRuntimeSettings={() => showNotice(content.demo.runtimeSettingsNotice)}
+                    onAvatarLaunch={() => showNotice(content.demo.avatarLaunchNotice)}
+                  />
+                </Suspense>
               ) : null}
             </div>
           </div>

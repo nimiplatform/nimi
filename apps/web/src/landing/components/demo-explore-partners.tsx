@@ -5,6 +5,7 @@ import { Button, SearchField } from '@nimiplatform/kit/ui';
 import type { HeroDemo } from '../content/landing-content.js';
 import type { ExploreCharacter } from '../content/explore-demo-data.js';
 import { demoText } from './demo-home-ui.js';
+import { DemoCharacterHeading } from './demo-character-heading.js';
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.partners
 export function DemoExplorePartners({
@@ -151,7 +152,7 @@ export function DemoExplorePartners({
               aria-current={selectedId === person.id ? 'true' : undefined}
               onClick={() => onSelect(person.id)}
             >
-              <img src={person.image} alt="" />
+              <img src={person.avatarUrl ?? person.image} alt="" />
               <span>
                 <strong>{person.name}</strong>
                 <small>{person.bio}</small>
@@ -170,7 +171,7 @@ export function DemoExplorePartners({
           <div className="demo-explore-character-detail" data-tour-anchor="local-partner">
             <img className="demo-explore-portrait" src={selected.image} alt={selected.name} />
             <section>
-              <h1>{selected.name}</h1>
+              <DemoCharacterHeading key={selected.id} demo={demo} person={selected} />
               <button
                 type="button"
                 className="demo-explore-world-link"

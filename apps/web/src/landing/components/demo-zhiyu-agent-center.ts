@@ -540,7 +540,7 @@ export type DemoZhiyuAgentClient = {
   /** Creates the per-session Resource Pack target controller for this partner. */
   createResourcePackController(): DemoZhiyuResourcePackController;
   /** Reflects the visitor's conversation activity into the manager snapshot. */
-  noteConversationTurn(): void;
+  noteConversationTurn(count?: number): void;
   subscribeChanges(listener: () => void): () => void;
 };
 
@@ -942,8 +942,9 @@ export function createDemoZhiyuAgentClient(
       return new DemoZhiyuResourcePackController(resourcePackFileNames);
     },
     subscribeChanges(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    noteConversationTurn() {
-      extraTurns += 1;
+    noteConversationTurn(count = 1) {
+      extraTurns += count;
+      if (listeners.size) changed();
     },
   };
 }

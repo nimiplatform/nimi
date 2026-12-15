@@ -55,4 +55,16 @@ export const presentonMessagesZh = {
   'presenton.presentation.nextSlide': '下一张幻灯片',
   'presenton.preview.notice':
     "静态产品预览 · 可编辑示例演示文稿并体验演示模式；不会生成、上传或导出幻灯片。",
+  'presenton.create.new': "新建演示文稿",
+  'presenton.create.mode': "创作模式",
+  'presenton.create.smart': "智能模式",
+  'presenton.create.standard': "标准模式",
+  'presenton.create.count': "幻灯片数量",
+  'presenton.create.prompt': "主题和受众",
+  'presenton.create.sample': "预览将打开城市主题示例。可在画布上修改文字和布局。",
+  'presenton.create.review': "查看大纲",
+  'presenton.create.edit': "在画布打开示例",
+  'presenton.create.template': "模板",
+  'presenton.create.cancel': "返回编辑器",
+  'presenton.create.previous': "上一份演示文稿",
 } as const;

@@ -222,7 +222,7 @@ export const accountCenterCopy = {
   overviewSearchNoMatchesBody: ['Try another keyword or switch back to All categories.', '试试换个关键词，或切换回「全部」分类。'],
   overviewResetFilters: ['Reset filters', '重置筛选'],
   overviewNoWebAppsTitle: ['Explore the Nimi App ecosystem', '探索 Nimi 应用生态'],
-  overviewNoWebAppsBody: ['Browse desktop catalog apps and 24 interactive previews. Apps with a published Web release can be launched from their detail page.', '浏览桌面目录已上架应用与 24 款在线交互预览；已发布网页版的应用可在详情页直接打开。'],
+  overviewNoWebAppsBody: ['Browse desktop apps in the catalog. Apps with a published Web release can be launched from their detail page.', '浏览桌面应用目录。已发布网页版的应用可在详情页直接打开。'],
   overviewIdentityTitle: ['Your Nimi identity', '我的 Nimi 身份'],
   overviewQuickAccountTitle: ['People & account', '联系与账号'],
   overviewPendingRequests: ['pending friend requests', '条好友申请待处理'],

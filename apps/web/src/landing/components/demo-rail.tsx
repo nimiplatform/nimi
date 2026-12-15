@@ -6,7 +6,7 @@ import {
   Compass,
   Cpu,
   Download,
-  MessageSquare,
+  UsersRound,
   UserRound,
   Wrench,
   Plug,
@@ -16,12 +16,12 @@ import {
 import type { HeroDemo, HeroDemoSurface } from '../content/landing-content.js';
 
 const primary = [
-  ['chat', MessageSquare],
   ['explore', Compass],
   ['apps', ShoppingBag],
   ['runtime', Cpu],
   ['cloud', Cloud],
   ['integrations', Plug],
+  ['chat', UsersRound],
 ] as const;
 
 export function DemoRail({
@@ -88,6 +88,7 @@ export function DemoRail({
             type="button"
             key={id}
             className="demo-rail-button"
+            data-section={id}
             aria-label={demo.nav[id]}
             title={demo.nav[id]}
             aria-pressed={surface === id}

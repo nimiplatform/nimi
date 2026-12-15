@@ -1690,22 +1690,28 @@ function AdvisorPage({
 
 /* ── 成长随记 ─────────────────────────────────────────────────────────── */
 
+type JournalEntry = HeroDemoParentosPreview['journal']['entries'][number] & { tags?: string[] };
+
 function JournalPage({
   content,
-  notice,
+  entries,
+  onSave,
   journalView,
   guiding,
 }: {
   content: HeroDemoParentosPreview;
-  notice: (text: string) => void;
+  entries: readonly JournalEntry[];
+  onSave: (entry: JournalEntry) => void;
   journalView?: 'journal' | 'keepsakes';
   guiding: boolean;
 }) {
   const { t } = useAppPreviewLocale();
   const journal = content.journal;
-  const [entries, setEntries] = useState(() => journal.entries);
   const [mode, setMode] = useState<'text' | 'voice'>('text');
   const [text, setText] = useState(() => '');
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const body = (mode === 'text' ? text : transcript ?? '').trim();
   const [keepsake, setKeepsake] = useState(false);
   const [filter, setFilter] = useState<'all' | 'keepsake'>(journalView === 'keepsakes' ? 'keepsake' : 'all');
   useEffect(() => {
@@ -1731,22 +1737,24 @@ function JournalPage({
   );
 
   const save = () => {
-    const body = text.trim();
     if (!body) return;
     const now = new Date();
-    setEntries((current) => [
-      {
-        id: `j-${Date.now()}`,
-        dateLabel: t('parentos.journalPage.today'),
-        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        text: body,
-        dimension: null,
-        keepsake,
-        recorder: t('parentos.journalPage.you'),
-      },
-      ...current,
-    ]);
-    setText('');
+    onSave({
+      id: `j-${Date.now()}`,
+      dateLabel: t('parentos.journalPage.today'),
+      time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+      text: body,
+      dimension: null,
+      tags: mode === 'voice' ? tags : [],
+      keepsake,
+      recorder: t('parentos.journalPage.you'),
+    });
+    if (mode === 'text') setText('');
+    else {
+      setTranscript(null);
+      setTags([]);
+    }
+    if (!keepsake) setFilter('all');
     setKeepsake(false);
   };
 
@@ -1831,10 +1839,10 @@ function JournalPage({
                 placeholder={journal.placeholder}
                 className="w-full resize-none rounded-[16px] border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_82%,transparent)] px-4 py-3 text-[15px] leading-relaxed text-[var(--nimi-text-primary)] placeholder:text-[var(--nimi-text-muted)] focus-visible:border-[var(--nimi-field-focus)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)]"
               />
-            ) : (
+            ) : transcript === null ? (
               <button
                 type="button"
-                onClick={() => notice(content.notices.hostOnly)}
+                onClick={() => setTranscript(t('parentos.journalPage.sampleTranscript'))}
                 className="flex w-full flex-col items-center justify-center gap-3 rounded-[16px] border border-dashed border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_60%,transparent)] py-8 text-[13px] text-[var(--nimi-text-muted)]"
               >
                 <span
@@ -1846,8 +1854,34 @@ function JournalPage({
                 >
                   <Mic size={22} aria-hidden="true" />
                 </span>
-                {t('parentos.journalPage.clickToStartRecordingSpeechIsTranscribed')}
+                {t('parentos.journalPage.openTranscript')}
               </button>
+            ) : (
+              <div className="space-y-3 text-[13px] text-[var(--nimi-text-secondary)]">
+                <label className="block">
+                  {t('parentos.journalPage.reviewTranscript')}
+                  <textarea
+                    value={transcript}
+                    onChange={(event) => setTranscript(event.target.value)}
+                    rows={3}
+                    className="mt-2 w-full rounded-[16px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-3 text-[15px] text-[var(--nimi-text-primary)]"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {t('parentos.journalPage.sampleTags')}
+                  {[t('parentos.journalPage.expression'), t('parentos.journalPage.sharing')].map(tag => (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={tags.includes(tag)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--nimi-border-subtle)] px-3 py-1 aria-pressed:bg-[var(--nimi-text-primary)] aria-pressed:text-[var(--nimi-text-inverse)]"
+                      onClick={() => setTags(tags.includes(tag) ? tags.filter(item => item !== tag) : [...tags, tag])}
+                    >
+                      {tags.includes(tag) && <Check size={13} aria-hidden="true" />}{tag}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <button
@@ -1867,7 +1901,7 @@ function JournalPage({
               <button
                 type="button"
                 onClick={save}
-                disabled={mode !== 'text' || !text.trim()}
+                disabled={!body}
                 className="rounded-full bg-[var(--nimi-text-primary)] px-5 py-2 text-[14px] font-medium text-[var(--nimi-text-inverse)] transition-[transform,opacity] hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40"
                 style={{ boxShadow: '0 4px 14px rgba(0,0,0,0.08)' }}
               >
@@ -1939,6 +1973,11 @@ function JournalPage({
                     <p className="mt-2 text-[14px] leading-relaxed" style={{ color: textMain }}>
                       {entry.text}
                     </p>
+                    {entry.tags?.length ? (
+                      <p className="mt-2 text-[12px]" style={{ color: textMuted }}>
+                        {entry.tags.map(tag => `#${tag}`).join('  ')}
+                      </p>
+                    ) : null}
                   </Surface>
                 ))}
               </div>
@@ -2555,6 +2594,7 @@ export function DemoParentosPreview({ content, journalView, guiding = false }: {
 }) {
   const { t } = useAppPreviewLocale();
   const [route, setRoute] = useState<ParentosRoute>(journalView ? 'journal' : 'timeline');
+  const [entries, setEntries] = useState<readonly JournalEntry[]>(content.journal.entries);
   useEffect(() => {
     if (guiding) setRoute(journalView ? 'journal' : 'timeline');
   }, [guiding, journalView]);
@@ -2578,7 +2618,10 @@ export function DemoParentosPreview({ content, journalView, guiding = false }: {
       case 'profile':
         return <ProfilePage content={content} notice={showNotice} />;
       case 'journal':
-        return <JournalPage content={content} notice={showNotice} journalView={journalView} guiding={guiding} />;
+        return (
+          <JournalPage content={content} entries={entries} onSave={entry => setEntries(current => [entry, ...current])}
+            journalView={journalView} guiding={guiding} />
+        );
       case 'advisor':
         return <AdvisorPage content={content} notice={showNotice} />;
       case 'reports':
@@ -2586,7 +2629,7 @@ export function DemoParentosPreview({ content, journalView, guiding = false }: {
       case 'settings':
         return <SettingsPage content={content} notice={showNotice} />;
     }
-  }, [content, route, showNotice, journalView, guiding]);
+  }, [content, route, showNotice, journalView, guiding, entries]);
 
   return (
     <div

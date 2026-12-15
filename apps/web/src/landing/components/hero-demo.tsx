@@ -1,19 +1,25 @@
 import { ArrowLeft, ArrowRight, Check, PanelLeft, Send, X } from 'lucide-react';
 import { DemoHomeSurface, DemoMessages } from './demo-home.js';
-import { DemoIntegrationsSurface } from './demo-connections.js';
-import { DemoDownloadsSurface, DemoDiagnosticsSurface } from './demo-system.js';
 import { cn } from '@nimiplatform/kit/ui';
-import { DemoAppsSurface } from './demo-apps.js';
-import { DemoSessionChat } from './demo-chat.js';
-import { DemoExploreSurface } from './demo-explore.js';
+import {
+  DemoAppsSurface,
+  DemoCloudSetup,
+  DemoCloudSurface,
+  DemoDiagnosticsSurface,
+  DemoDownloadsSurface,
+  DemoExploreSurface,
+  DemoIntegrationsSurface,
+  DemoRuntimeSurface,
+  DemoSessionChat,
+  DemoSettingsSurface,
+  DemoZhiyuPreview,
+} from './lazy-demo-surfaces.js';
 import { DemoRail, DemoSurfaceSwitcher } from './demo-rail.js';
-import { DemoRuntimeSurface } from './demo-runtime.js';
 import { DemoAppPreview } from './demo-app-preview.js';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { HeroDemoSurface, LandingContent } from '../content/landing-content.js';
 import { EXAMPLE_LOG } from '../content/demo-tour.js';
 import { AppPreviewLocaleProvider } from '../i18n/app-preview-locale.js';
-import { DemoSettingsSurface } from './demo-settings.js';
 
 import { useHeroDemoSession } from './hero-demo-context.js';
 import { DemoWindowHeader, type DemoWindowClose } from './demo-window-header.js';
@@ -149,15 +155,6 @@ export type HeroDemoProps = {
   openChatRef?: Ref<HTMLButtonElement>;
 };
 
-const DemoCloudSurface = lazy(async () => ({ default: (await import('./demo-cloud.js')).DemoCloudSurface }));
-const DemoCloudSetup = lazy(async () => ({ default: (await import('./demo-cloud-setup.js')).DemoCloudSetup }));
-const InlineZhiyuPreview = lazy(async () => {
-  if (typeof document !== 'undefined') {
-    await import('../demo-zhiyu.css');
-  }
-  return { default: (await import('./demo-zhiyu-preview.js')).DemoZhiyuPreview };
-});
-
 export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose, inlinePreview, disablePreviewModal, previewHeaderActions, continuitySwitcher, stageActive, surfaceOverride, onSurfaceNavigate, riskCopy, previewCaption, onPreviewBody, openChatRef }: HeroDemoProps) {
   const {
     demo,
@@ -198,13 +195,20 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
     focusChatComposer.current = false;
     node.querySelector('textarea')?.focus({ preventScroll: true });
   }, []);
+  const [navigating, startNavigation] = useTransition();
   const handleNavigate = useCallback((nextSurface: HeroDemoSurface, target?: string) => {
-    navigate(nextSurface, target);
-    onSurfaceNavigate?.();
-  }, [navigate, onSurfaceNavigate]);
+    startNavigation(() => {
+      navigate(nextSurface, target);
+      onSurfaceNavigate?.();
+    });
+  }, [navigate, onSurfaceNavigate, startNavigation]);
 
   const activeSurface = surfaceOverride ?? surface;
   const showInlineZhiyu = Boolean(continuitySwitcher && continuityMode === 'zhiyu');
+  useLayoutEffect(() => {
+    // A visitor can leave chat while its first download is still pending.
+    if (activeSurface !== 'chat' || showInlineZhiyu) focusChatComposer.current = false;
+  }, [activeSurface, showInlineZhiyu]);
   const activeContinuityTab: 'zhiyu' | 'home-chat' | 'home-overview' = showInlineZhiyu
     ? 'zhiyu'
     : activeSurface === 'chat' && selectedChatTargetId === continuitySwitcher?.partnerId
@@ -225,7 +229,7 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
     && !windowClose
     && !guideDismissed
     && !preview
-    && !(inlinePreview && preview),
+    && (activeSurface === 'home' || showInlineZhiyu || activeContinuityTab === 'home-chat'),
   );
 
   useEffect(() => {
@@ -282,8 +286,8 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
         };
       }
       return {
-        element: container.querySelector<HTMLElement>('.demo-mini-chat'),
-        preferredPlacement: 'below',
+        element: container.querySelector<HTMLElement>('.demo-home-center h1'),
+        preferredPlacement: 'above-floating',
       };
     };
 
@@ -373,7 +377,7 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
 
   const windowHeaderChildren = (
     <>
-      <span className="demo-preview-badge">
+      <span className="demo-preview-badge" title={demo.home.note}>
         {demo.home.badge}
       </span>
       {windowActions}
@@ -588,6 +592,8 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
   const windowFrame = (
     <div
       className={cn('hero-demo-frame demo-home-frame', expanded && 'flex h-full min-h-0 flex-col')}
+      data-demo-overview={activeSurface === 'home' && !showInlineZhiyu ? true : undefined}
+      data-demo-stage={!showInlineZhiyu && (activeSurface === 'home' || activeSurface === 'explore') ? activeSurface : undefined}
       data-demo-owns-scroll="true"
       data-demo-interactive="true"
       data-demo-theme={preferences.theme}
@@ -617,7 +623,7 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
             }
           >
             <AppPreviewLocaleProvider locale={demo.appPreview.locale} messages={demo.appPreview.messages}>
-              <InlineZhiyuPreview
+              <DemoZhiyuPreview
                 key={continuitySwitcher.partnerId}
                 content={demo.appPreview.zhiyu}
                 initialPartnerId={continuitySwitcher.partnerId}
@@ -684,105 +690,106 @@ export function HeroDemoView({ expanded, windowTitle, windowActions, windowClose
             <DemoRail demo={demo} surface={activeSurface} onSelect={handleNavigate} />
           </div>
         )}
-        <div className="demo-window-content min-w-0 flex-1">
-          <div
-            key={`${homeRevision}:${activeSurface}:${activeSurface === 'explore' || activeSurface === 'chat' ? '' : current.target ?? ''}`}
-            ref={activeSurface === 'chat' ? chatSurfaceRef : undefined}
-            data-demo-surface
-            className="demo-surface-enter h-full min-h-0"
+        <div className="demo-window-content min-w-0 flex-1" aria-busy={navigating || undefined} inert={navigating}>
+          <Suspense
+            fallback={<div className="tour-load-state" aria-busy="true">{demo.nav[activeSurface]}</div>}
           >
-            {activeSurface === 'home' && (
-              <DemoHomeSurface
-                demo={demo}
-                messages={messages}
-                openChatRef={openChatRef}
-                guideHighlightAppId={showHeroGuide && heroGuideStep === 'open-zhiyu' ? 'nimi.zhiyu' : undefined}
-                onOpenApp={
-                  continuitySwitcher
-                    ? (appId) => {
-                        if (appId === 'nimi.zhiyu') {
-                          openZhiyu();
-                          return true;
-                        }
-                        return false;
-                      }
-                    : undefined
-                }
-                onOpenChat={(event, agentId) => {
-                  focusChatComposer.current = event.detail === 0;
-                  handleNavigate('chat', agentId);
-                }}
-                onNavigate={handleNavigate}
-                onRead={readMessage}
-                onHide={hideMessage}
-                onReply={(id, text) => {
-                  setComposerDrafts((previous) => ({ ...previous, [id]: text }));
-                  handleNavigate('chat', id);
-                }}
-              />
-            )}
-            {activeSurface === 'chat' && (
-              <DemoSessionChat
-                key={selectedChatTargetId === EXAMPLE_LOG ? current.view ?? 'log' : 'chat'}
-                targetId={selectedChatTargetId}
-                logExample={selectedChatTargetId === EXAMPLE_LOG ? riskCopy : undefined}
-              />
-            )}
-            {activeSurface === 'explore' && (
-              <DemoExploreSurface
-                demo={demo}
-                target={current.target}
-                onNavigate={handleNavigate}
-                onAddPartner={addExplorePartner}
-                onChat={(character) => {
-                  addExplorePartner(character);
-                  handleNavigate('chat', character.id);
-                }}
-              />
-            )}
-            {activeSurface === 'apps' && (
-              <DemoAppsSurface
-                key={current.view}
-                apps={demo.apps}
-                preview={demo.appPreview}
-                onLaunch={openPreview}
-                initialAccess={current.view === 'access'}
-                initialAppId={current.surface === 'apps' ? current.target : undefined}
-              />
-            )}
-            {activeSurface === 'runtime' && (current.target?.startsWith('cloud-setup/') ?
-              <Suspense fallback={<div aria-busy="true">{demo.nav.runtime}</div>}><DemoCloudSetup target={current.target} demo={demo} /></Suspense> :
-              <DemoRuntimeSurface demo={demo} initialCapability={current.target} onNavigate={handleNavigate} />)}
-            {activeSurface === 'cloud' && <Suspense fallback={<div aria-busy="true">{demo.nav.cloud}</div>}><DemoCloudSurface demo={demo} target={current.target} /></Suspense>}
-            {activeSurface === 'integrations' && <DemoIntegrationsSurface demo={demo} target={current.target} />}
-            {activeSurface === 'messages' && (
-              <DemoMessages
-                full
-                demo={demo}
-                messages={messages}
-                onNavigate={handleNavigate}
-                onRead={readMessage}
-                onHide={hideMessage}
-              />
-            )}
-            {activeSurface === 'downloads' && <DemoDownloadsSurface demo={demo} onNavigate={handleNavigate} />}
-            {activeSurface === 'diagnostics' && <DemoDiagnosticsSurface demo={demo} />}
-            {activeSurface === 'settings' && (
-              <DemoSettingsSurface
-                demo={demo}
-                target={current.target}
-                preferences={preferences}
-                onPreferences={setPreferences}
-                onLocale={changeLocale}
-              />
-            )}
-          </div>
+            <div
+              key={`${homeRevision}:${activeSurface}:${activeSurface === 'explore' || activeSurface === 'chat' ? '' : current.target ?? ''}`}
+              ref={activeSurface === 'chat' ? chatSurfaceRef : undefined}
+              data-demo-surface
+              className="demo-surface-enter h-full min-h-0"
+            >
+              {activeSurface === 'home' && (
+                <DemoHomeSurface
+                  demo={demo}
+                  messages={messages}
+                  openChatRef={openChatRef}
+                  partnerId={continuitySwitcher?.partnerId}
+                  guideHighlightAppId={showHeroGuide && heroGuideStep === 'open-zhiyu' ? 'nimi.zhiyu' : undefined}
+                  onOpenApp={(appId) => {
+                    if (continuitySwitcher && appId === 'nimi.zhiyu') openZhiyu();
+                    else openPreview(appId);
+                  }}
+                  onOpenChat={(id, text) => {
+                    if (text && id.startsWith('human:')) {
+                      setComposerDrafts(previous => ({ ...previous, [id]: text }));
+                    } else if (text) {
+                      submitTo(id, { text });
+                    }
+                    focusChatComposer.current = true;
+                    handleNavigate('chat', id);
+                  }}
+                  onNavigate={handleNavigate}
+                  onRead={readMessage}
+                  onHide={hideMessage}
+                />
+              )}
+              {activeSurface === 'chat' && (
+                <DemoSessionChat
+                  key={selectedChatTargetId === EXAMPLE_LOG ? current.view ?? 'log' : 'chat'}
+                  targetId={selectedChatTargetId}
+                  logExample={selectedChatTargetId === EXAMPLE_LOG ? riskCopy : undefined}
+                />
+              )}
+              {activeSurface === 'explore' && (
+                <DemoExploreSurface
+                  demo={demo}
+                  target={current.target}
+                  onBackToDiscovery={history[position - 1]?.target === 'characters' ? () => goHistory(-1) : undefined}
+                  onNavigate={handleNavigate}
+                  onAddPartner={addExplorePartner}
+                  onChat={(character) => {
+                    addExplorePartner(character);
+                    handleNavigate('chat', character.id);
+                  }}
+                />
+              )}
+              {activeSurface === 'apps' && (
+                <DemoAppsSurface
+                  key={current.view}
+                  apps={demo.apps}
+                  preview={demo.appPreview}
+                  onLaunch={openPreview}
+                  initialTab={current.view === 'draft' ? undefined : current.view}
+                  initialAppId={current.surface === 'apps' ? current.target : undefined}
+                />
+              )}
+              {activeSurface === 'runtime' && (current.target?.startsWith('cloud-setup/') ?
+                <DemoCloudSetup target={current.target} demo={demo} /> :
+                <DemoRuntimeSurface demo={demo} initialCapability={current.target} onNavigate={handleNavigate} />)}
+              {activeSurface === 'cloud' && <DemoCloudSurface demo={demo} target={current.target} />}
+              {activeSurface === 'integrations' && <DemoIntegrationsSurface demo={demo} target={current.target} />}
+              {activeSurface === 'messages' && (
+                <DemoMessages
+                  full
+                  demo={demo}
+                  messages={messages}
+                  onNavigate={handleNavigate}
+                  onRead={readMessage}
+                  onHide={hideMessage}
+                />
+              )}
+              {activeSurface === 'downloads' && <DemoDownloadsSurface demo={demo} onNavigate={handleNavigate} />}
+              {activeSurface === 'diagnostics' && <DemoDiagnosticsSurface demo={demo} target={current.target} />}
+              {activeSurface === 'settings' && (
+                <DemoSettingsSurface
+                  demo={demo}
+                  target={current.target}
+                  preferences={preferences}
+                  onPreferences={setPreferences}
+                  onLocale={changeLocale}
+                />
+              )}
+            </div>
+          </Suspense>
         </div>
       </div>
         </>
       )}
       {!disablePreviewModal && (
-        <DemoAppPreview opened={preview} guiding={Boolean(preview?.guided) && guideStep !== undefined} apps={demo.apps} preview={demo.appPreview} onClose={closePreview}
+        <DemoAppPreview key={preview?.screen === 'discovery' ? preview.appId : undefined} opened={preview}
+          guiding={Boolean(preview?.guided) && guideStep !== undefined} apps={demo.apps} preview={demo.appPreview} onClose={closePreview}
           onBody={onPreviewBody} caption={previewCaption} headerActions={previewHeaderActions} />
       )}
     </div>

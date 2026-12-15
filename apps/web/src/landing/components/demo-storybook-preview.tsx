@@ -1,4 +1,5 @@
 import type { PreviewTranslate } from '../i18n/preview-messages.js';
+import type { PreviewScreen } from '../content/demo-navigation.js';
 import { useAppPreviewLocale } from '../i18n/app-preview-locale.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -49,7 +50,9 @@ import type {
 type Surface = 'play' | 'studio';
 type LibraryFilter = 'all' | 'continue';
 type PlayView = { screen: 'library'; filter: LibraryFilter } | { screen: 'run'; runId: string };
-type StudioView = 'projects' | 'intake';
+type StudioView = 'projects' | 'intake' | { work: number };
+type ExperienceDraft = { title: string; summary: string; context: string; role: string };
+type IntakeDraft = { name: string; text: string; direction: string | null };
 
 type TranscriptEntry = {
   seq: number;
@@ -211,14 +214,23 @@ function relativeDate(timestamp: number, now: number, locale: string): string {
 /* Root                                                                       */
 /* ------------------------------------------------------------------------ */
 
-export function DemoStorybookPreview({ content }: { content: HeroDemoStorybookPreview }) {
+export function DemoStorybookPreview({ content, screen }: { content: HeroDemoStorybookPreview; screen?: PreviewScreen }) {
   const { t } = useAppPreviewLocale();
   const [now] = useState(() => Date.now());
   const [surface, setSurface] = useState<Surface>('play');
-  const [playView, setPlayView] = useState<PlayView>({ screen: 'library', filter: 'all' });
+  const [runs, setRuns] = useState<DemoRun[]>(() => {
+    const seeded = seedRuns(content, now);
+    if (screen !== 'discovery') return seeded;
+    const train = content.stories.find(story => story.id === 'last-train')!;
+    return [beginStory(train, now), ...seeded];
+  });
+  const [playView, setPlayView] = useState<PlayView>(() => screen === 'discovery'
+    ? { screen: 'run', runId: runs[0]!.id }
+    : { screen: 'library', filter: 'all' });
   const [studioView, setStudioView] = useState<StudioView>('projects');
+  const [works, setWorks] = useState<ExperienceDraft[]>([]);
+  const [intake, setIntake] = useState<IntakeDraft>({ name: '', text: '', direction: content.intakeDirections[0] ?? null });
   const [settings, setSettings] = useState(false);
-  const [runs, setRuns] = useState<DemoRun[]>(() => (() => seedRuns(content, now))());
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -274,7 +286,7 @@ export function DemoStorybookPreview({ content }: { content: HeroDemoStorybookPr
       data-demo-interactive="true"
       data-storybook-surface={settings ? 'settings' : surface}
       data-storybook-screen={
-        settings ? 'settings' : surface === 'play' ? playView.screen : studioView
+        settings ? 'settings' : surface === 'play' ? playView.screen : typeof studioView === 'object' ? 'work' : studioView
       }
     >
       <AmbientBackground variant="mesh" className="app-shell">
@@ -384,12 +396,31 @@ export function DemoStorybookPreview({ content }: { content: HeroDemoStorybookPr
                 <StudioHome
                   content={content}
                   now={now}
+                  works={works}
+                  onEditWork={work => setStudioView({ work })}
+                  onNewWork={() => {
+                    setStudioView({ work: works.length });
+                    setWorks([...works, {
+                      title: t('storybook.work.seed'),
+                      summary: '',
+                      context: '',
+                      role: t('storybook.work.companion'),
+                    }]);
+                  }}
                   onNewProject={() => setStudioView('intake')}
                   onHostOnly={() => notice(content.demo.hostOnly)}
+                />
+              ) : typeof studioView === 'object' ? (
+                <WorkEditor
+                  draft={works[studioView.work]!}
+                  onChange={draft => setWorks(works.map((work, i) => i === studioView.work ? draft : work))}
+                  onBack={() => setStudioView('projects')}
                 />
               ) : (
                 <StudioIntake
                   content={content}
+                  draft={intake}
+                  onChange={setIntake}
                   onCancel={() => setStudioView('projects')}
                   onHostOnly={() => notice(content.demo.hostOnly)}
                 />
@@ -1160,11 +1191,17 @@ function PlayRun({
 function StudioHome({
   content,
   now,
+  works,
+  onNewWork,
+  onEditWork,
   onNewProject,
   onHostOnly,
 }: {
   content: HeroDemoStorybookPreview;
   now: number;
+  works: ExperienceDraft[];
+  onNewWork: () => void;
+  onEditWork: (index: number) => void;
   onNewProject: () => void;
   onHostOnly: () => void;
 }) {
@@ -1195,7 +1232,7 @@ function StudioHome({
             <br />
             {t('storybook.studioHome.andGiveEveryEncounterDifferentPossibilities')}
           </p>
-          <button type="button" className="sb-primary" onClick={onHostOnly}>
+          <button type="button" className="sb-primary" onClick={onNewWork}>
             <Plus size={18} />
             {t('storybook.studioHome.newExperience')}
             <ArrowRight size={16} />
@@ -1220,6 +1257,23 @@ function StudioHome({
           </span>
         </div>
       </section>
+      {works.length > 0 && (
+        <section>
+          <div className="sb-section-title"><h2>{t('storybook.work.continue')}</h2></div>
+          <div className="sb-project-list">
+            {works.map((work, i) => (
+              <button type="button" key={i} onClick={() => onEditWork(i)}>
+                <FileText size={24} />
+                <div>
+                  <h3>{work.title.trim() || t('storybook.work.untitled')}</h3>
+                  <p>{work.summary || t('storybook.work.previewOnly')}</p>
+                </div>
+                <ArrowRight size={17} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="sb-section-title">
         <h2>{t('storybook.studioHome.myCreations')}</h2>
         <span>{t('storybook.studioHome.1Story')}</span>
@@ -1246,20 +1300,70 @@ function StudioHome({
   );
 }
 
+function WorkEditor({ draft, onChange, onBack }: {
+  draft: ExperienceDraft;
+  onChange: (draft: ExperienceDraft) => void;
+  onBack: () => void;
+}) {
+  const { t } = useAppPreviewLocale();
+  const definition = {
+    format: 'nimi.storybook',
+    version: '0.1.0',
+    title: draft.title.trim() || t('storybook.work.untitled'),
+    summary: draft.summary,
+    roles: { companion: { label: draft.role } },
+    modules: { 'nimi.storybook.conversation': { version: '1', config: { context: draft.context } } },
+  };
+  return (
+    <div className="sb-page sb-work-editor">
+      <header className="sb-page-top">
+        <button type="button" className="sb-quiet-button" onClick={onBack}>
+          <ArrowLeft size={16} />{t('storybook.studioIntake.backToTheStudio')}
+        </button>
+        <span className="sb-eyebrow">A WORLD THAT CAN TRAVEL</span>
+      </header>
+      <div className="sb-page-heading">
+        <div><h1>{t('storybook.work.heading')}</h1><p>{t('storybook.work.previewOnly')}</p></div>
+      </div>
+      <div className="sb-work-editor-grid">
+        <section>
+          <label className="sb-field">{t('storybook.work.title')}
+            <input className="sb-input" value={draft.title} onChange={e => onChange({ ...draft, title: e.target.value })} />
+          </label>
+          <label className="sb-field">{t('storybook.work.summary')}
+            <textarea className="sb-textarea" rows={2} value={draft.summary} onChange={e => onChange({ ...draft, summary: e.target.value })} />
+          </label>
+          <label className="sb-field">{t('storybook.work.intent')}
+            <textarea className="sb-textarea" rows={5} value={draft.context} onChange={e => onChange({ ...draft, context: e.target.value })} />
+          </label>
+          <label className="sb-field">{t('storybook.work.role')}
+            <input className="sb-input" value={draft.role} onChange={e => onChange({ ...draft, role: e.target.value })} />
+          </label>
+        </section>
+        <section>
+          <h2>{t('storybook.work.definition')}</h2>
+          <pre>{JSON.stringify(definition, null, 2)}</pre>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function StudioIntake({
   content,
+  draft,
+  onChange,
   onCancel,
   onHostOnly,
 }: {
   content: HeroDemoStorybookPreview;
+  draft: IntakeDraft;
+  onChange: (draft: IntakeDraft) => void;
   onCancel: () => void;
   onHostOnly: () => void;
 }) {
   const { t } = useAppPreviewLocale();
-  const [name, setName] = useState(() => '');
-  const [text, setText] = useState(() => '');
-  const [direction, setDirection] = useState<string | null>(null);
-  const saved = text.length > 0 || name.length > 0;
+  const { name, text, direction } = draft;
   return (
     <div className="sb-page sb-intake">
       <header className="sb-page-top">
@@ -1287,7 +1391,7 @@ function StudioIntake({
               value={name}
               maxLength={60}
               onChange={(event) => {
-                setName(event.target.value);
+                onChange({ ...draft, name: event.target.value });
               }}
               placeholder={t('storybook.studioIntake.nameTheStoryOrLeaveItFor')}
             />
@@ -1304,16 +1408,14 @@ function StudioIntake({
             value={text}
             maxLength={8000}
             onChange={(event) => {
-              setText(event.target.value);
+              onChange({ ...draft, text: event.target.value });
             }}
             placeholder={t('storybook.studioIntake.pasteAShortStoryAPassageYou')}
           />
           <div className="sb-writing-footer">
             <span>
               <FileText size={13} />
-              {saved
-                ? t('storybook.studioIntake.draftSavedOnThisDevice')
-                : t('storybook.studioIntake.typingSavesAutomaticallyOnThisDevice')}
+              {t('storybook.work.previewOnly')}
             </span>
             <span>
               {text.length.toLocaleString()} {t('storybook.studioIntake.8000Characters')}
@@ -1331,7 +1433,7 @@ function StudioIntake({
                 key={item}
                 aria-pressed={direction === item}
                 className={direction === item ? 'is-active' : ''}
-                onClick={() => setDirection(item)}
+                onClick={() => onChange({ ...draft, direction: item })}
               >
                 {item === '全部' ? t('storybook.library.allStories') : item}
               </button>
@@ -1384,8 +1486,7 @@ function StudioIntake({
             type="button"
             key={item.label}
             onClick={() => {
-              setText(item.text);
-              setName(item.label);
+              onChange({ ...draft, text: item.text, name: item.label });
             }}
           >
             <span>{item.label}</span>

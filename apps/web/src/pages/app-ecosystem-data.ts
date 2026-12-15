@@ -15,7 +15,6 @@ export type EcosystemAppEntry = {
   readonly id: string;
   readonly name: string;
   readonly iconSrc?: string;
-  readonly previewImageSrc: string;
   readonly description: string;
   readonly tags: ReadonlyArray<string>;
   readonly origin: AppOrigin;
@@ -24,6 +23,10 @@ export type EcosystemAppEntry = {
 };
 
 const NIMI_OFFICIAL_APP_IDS = new Set<string>([
+  'nimi.avatar',
+  'nimi.harness',
+  'nimi.lab',
+  'nimi.stage',
   'nimi.zhiyu',
   'nimi.utopia',
   'nimi.parentos',
@@ -75,7 +78,8 @@ export function resolveAppOrigin(appId: string): AppOrigin {
 }
 
 export function getEcosystemApps(locale: LandingLocale): ReadonlyArray<EcosystemAppEntry> {
-  const demoItems = getHeroDemoAppItems(locale);
+  // The independent LangCore study has no Nimi manifest or adaptation.
+  const demoItems = getHeroDemoAppItems(locale).filter((app) => app.formats.length > 0);
   const demoById = new Map<string, HeroDemoAppItem>(
     demoItems.map((item) => [item.id, item]),
   );
@@ -99,8 +103,7 @@ export function getEcosystemApps(locale: LandingLocale): ReadonlyArray<Ecosystem
       id,
       name: demoItem.name,
       iconSrc: demoItem.iconSrc,
-      previewImageSrc: `/story/app-previews/${locale}/${id}.webp`,
-      description: catalog?.summary?.[locale] ?? demoItem.task,
+      description: demoItem.task,
       tags: demoItem.tags,
       origin,
       posture,

@@ -75,4 +75,17 @@ export const inscapeMessagesZh = {
   'inscape.preview.name': 'Inscape 心相',
   'inscape.preview.notice':
     '静态产品预览 · 面向成年人（18+）。探索内容与档案均为示例，不提供心理诊断，不保存个人资料。',
+  'inscape.roundtable.ni': "哪一种生活节奏更接近你想去的方向？",
+  'inscape.roundtable.ne': "有没有一种新尝试，可以和你熟悉的习惯并存？",
+  'inscape.roundtable.si': "上次开始一件新事时，什么让你感到安心？",
+  'inscape.roundtable.se': "留意眼前的声音和光线，什么让你想靠近一点？",
+  'inscape.roundtable.ti': "你说的稳定和重复，有哪些不同？",
+  'inscape.roundtable.te': "只用十分钟，你能试出哪个想法是否可行？",
+  'inscape.roundtable.fi': "哪一部分是你真心愿意保留的？",
+  'inscape.roundtable.fe': "你希望和谁分享这次小小的变化？",
+  'inscape.roundtable.example': "八个预设视角，不分析你输入的内容。",
+  'inscape.roundtable.experiment': "小实验：在熟悉的散步路线中拐进一条新街，记下一个细节。",
+  'inscape.roundtable.tried': "试过了",
+  'inscape.roundtable.undo': "撤销试过标记",
+  'inscape.roundtable.read': "一起看看示例解读",
 } as const;

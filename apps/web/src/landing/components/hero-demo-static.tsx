@@ -45,7 +45,7 @@ export function HeroDemoStatic({
         ? demo.home.explore
         : surface === 'chat'
           ? demo.chat.inputPlaceholder
-          : demo.home.recent;
+          : demo.home.prompt;
   return (
     <div className={frameClass}>
       <DemoWindowHeader title={windowTitle ?? demo.windowTitle} close={windowClose}>

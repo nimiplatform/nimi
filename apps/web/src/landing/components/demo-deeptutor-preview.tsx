@@ -29,6 +29,7 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
   const [question, setQuestion] = useState(() =>
     t('deeptutor.workspace.howDoesAFourierTransformDescribeSound'),
   );
+  const [problem, setProblem] = useState(false);
   const [asked, setAsked] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const [answer, setAnswer] = useState<string | null>(null);
@@ -36,10 +37,19 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
     { id: 'home', label: t('deeptutor.workspace.home'), Icon: House },
     { id: 'reading', label: t('deeptutor.workspace.immersiveReading'), Icon: BookOpen },
     { id: 'mastery', label: t('deeptutor.workspace.masteryPath'), Icon: Route },
+    { id: 'knowledge', label: t('deeptutor.workspace.knowledge'), Icon: FileText },
     { id: 'space', label: t('deeptutor.workspace.learningSpace'), Icon: Library },
     { id: 'settings', label: t('deeptutor.workspace.settings'), Icon: Settings },
   ];
   const explanation = t('deeptutor.workspace.aSoundSignalChangesOverTimeA');
+  const lesson = problem ? t('deeptutor.problem.answer') : explanation;
+  const openSound = () => {
+    setView('home');
+    setProblem(false);
+    setAsked(true);
+    setMode('Chat');
+    setQuestion(t('deeptutor.workspace.howDoesAFourierTransformDescribeSound'));
+  };
   return (
     <RemainingPreview content={content} kind="deeptutor">
       <div className="rp-shell">
@@ -47,16 +57,20 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
           content={content}
           items={nav}
           active={view}
-          onSelect={setView}
+          onSelect={(id) => {
+            setView(id);
+            if (id === 'home') {
+              setAsked(false);
+              setMode('Chat');
+              setQuestion(t('deeptutor.workspace.howDoesAFourierTransformDescribeSound'));
+            }
+          }}
           footer={
             <>
               <span>{t('deeptutor.workspace.recentSessions')}</span>
               <button
                 type="button"
-                onClick={() => {
-                  setView('home');
-                  setAsked(true);
-                }}
+                onClick={openSound}
               >
                 {t('deeptutor.workspace.understandingSound')}
               </button>
@@ -89,6 +103,10 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
                         type="button"
                         key={x}
                         onClick={() => {
+                          if (x === t('deeptutor.main.exploreAReading')) {
+                            setView('reading');
+                            return;
+                          }
                           setQuestion(
                             x === 'Work through a problem'
                               ? t('deeptutor.main.howDoIFindTheDerivativeOf')
@@ -105,10 +123,11 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
               ) : (
                 <article className="dt-answer">
                   <div className="dt-question">
-                    {t('deeptutor.main.savedLessonUnderstandingSound')}
+                    {problem ? t('deeptutor.main.howDoIFindTheDerivativeOf') : t('deeptutor.main.savedLessonUnderstandingSound')}
                   </div>
-                  <h2>{t('deeptutor.main.aDifferentWayToLookAtA')}</h2>
-                  <p>{explanation}</p>
+                  <h2>{problem ? t('deeptutor.problem.title') : t('deeptutor.main.aDifferentWayToLookAtA')}</h2>
+                  <p>{lesson}</p>
+                  {!problem && <>
                   <div
                     className="dt-frequency"
                     role="img"
@@ -130,10 +149,11 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
                       {t('deeptutor.main.inspectTheTonesThatMake')}
                     </p>
                   </div>
+                  </>}
                   <small>{t('deeptutor.main.prewrittenLessonExampleYourInputIsNot')}</small>
                   <PreviewButton
                     onClick={() => {
-                      setNotes((v) => (v.includes(explanation) ? v : [...v, explanation]));
+                      setNotes((v) => (v.includes(lesson) ? v : [...v, lesson]));
                       setView('space');
                     }}
                   >
@@ -158,7 +178,9 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
                   onSubmit={(e) => {
                     e.preventDefault();
                     setAsked(true);
+                    setProblem(mode === 'Deep Solve');
                     if (mode === 'Quiz') setView('mastery');
+                    if (mode === 'Research') setView('knowledge');
                   }}
                 >
                   <textarea
@@ -184,6 +206,18 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
                 </div>
               </div>
             </>
+          ) : view === 'knowledge' ? (
+            <>
+              <PreviewHeading title={t('deeptutor.workspace.knowledge')} description={t('deeptutor.knowledge.indexing')} />
+              <div className="dt-space">
+                <section>
+                  <h2><FileText size={18} />{t('deeptutor.main.signalsAndSoundSampleDocument')}</h2>
+                  <p>{t('deeptutor.knowledge.index')}</p>
+                  <PreviewButton onClick={() => setView('reading')}>{t('deeptutor.main.readSource')}</PreviewButton>
+                  <PreviewButton primary onClick={openSound}>{t('deeptutor.main.chat')}</PreviewButton>
+                </section>
+              </div>
+            </>
           ) : view === 'reading' ? (
             <>
               <PreviewHeading
@@ -201,13 +235,11 @@ export function DemoDeepTutorPreview({ content }: { content: RemainingPreviewMet
                   <h3>{t('deeptutor.main.readingCompanion')}</h3>
                   <p>{t('deeptutor.main.whatChangesWhenYouSwitchFromA')}</p>
                   <PreviewButton
-                    onClick={() => {
-                      setView('home');
-                      setAsked(true);
-                    }}
+                    onClick={openSound}
                   >
                     {t('deeptutor.main.exploreThisConcept')}
                   </PreviewButton>
+                  <PreviewButton onClick={() => setView('mastery')}>{t('deeptutor.knowledge.build')}</PreviewButton>
                 </aside>
               </div>
             </>

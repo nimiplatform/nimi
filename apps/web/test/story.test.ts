@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
+import { access, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -13,6 +13,9 @@ import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-ses
 import { resolveLandingLinks, resolveLocalizedLinks, withLocaleQuery } from '../src/landing/config/landing-links.js';
 import { createDemoZhiyuAgentClient, createDemoZhiyuAgentCenterSession } from '../src/landing/components/demo-zhiyu-agent-center.js';
 import { DEMO_PREVIEW_APP_IDS } from '../src/landing/components/demo-app-preview.js';
+import { discoveryMedia } from '../src/landing/components/demo-app-media.js';
+import { previewArtwork } from '../src/landing/generated/preview-artwork.js';
+import { storefrontImage } from '@nimiplatform/storefront-ui/core';
 import { PUBLIC_SITE_NAV_ITEMS } from '../src/pages/public-site-shell.js';
 import { PLATFORM_CAPABILITIES } from '../src/pages/platform-capability-samples.js';
 
@@ -33,6 +36,41 @@ test('gallery selection wraps in either direction and drag direction follows the
   assert.equal(galleryDragSelection(4, 320, 1200, 8), 3);
   assert.equal(galleryDragSelection(0, 100, 390, 8), 7);
   assert.equal(galleryDragSelection(3, 4, 1200, 8), 3);
+});
+
+test('all demo cards have independent covers and every selected storefront image ships with Web', async () => {
+  const localOnly = DEMO_PREVIEW_APP_IDS.filter(id => !previewArtwork[id]);
+  assert.deepEqual(localOnly.sort(), ['langcore-live2d-studio', 'nimi.avatar', 'nimi.harness', 'nimi.lab', 'nimi.utopia']);
+  const paths = new Set<string>();
+  for (const locale of ['en', 'zh'] as const) {
+    const screens = await readdir(new URL(`../public/story/app-previews/${locale}/`, import.meta.url));
+    assert.deepEqual(screens.sort(), localOnly.map(id => id + '.webp'));
+    for (const item of createCoreHeroDemo(locale).apps.items) {
+      const { id } = item;
+      const art = previewArtwork[id];
+      const media = discoveryMedia(item, locale);
+      const cover = storefrontImage(media.cover, locale).url;
+      paths.add(cover);
+      if (!art) {
+        assert.equal(cover, `/story/app-artwork/${id}/cover.webp`);
+        assert.deepEqual(media.samples.map(slot => storefrontImage(slot, locale).url),
+          [`/story/app-previews/${locale}/${id}.webp`]);
+        continue;
+      }
+      assert.deepEqual(media.cover, art.capsule_wide, id);
+      assert.ok(art.showcase.length, id);
+      assert.deepEqual(media.samples, art.showcase, id);
+      const banner = storefrontImage(art.hero_banner ?? art.capsule_wide, locale).url;
+      paths.add(banner);
+      for (const poster of art.showcase) {
+        const src = storefrontImage(poster, locale).url;
+        assert.ok(src !== cover && src !== banner, id);
+        assert.ok(poster.caption[locale] && poster.alt[locale], id);
+        paths.add(src);
+      }
+    }
+  }
+  await Promise.all([...paths].map(src => access(new URL('../public' + src, import.meta.url))));
 });
 
 test('the overview homepage centers on the personal AI foundation, cross-app continuity, and product layer portals', async () => {
@@ -181,12 +219,11 @@ test('the overview homepage centers on the personal AI foundation, cross-app con
     assert.ok(!ending.includes(`href="${withLocaleQuery('/platform', locale)}"`));
 
     for (const id of STORY_APPS) assert.ok((DEMO_PREVIEW_APP_IDS as readonly string[]).includes(id));
-    assert.equal(demo.apps.items.length, 24);
+    assert.equal(new Set(demo.apps.items.map(item => item.id)).size, 55);
     assert.ok(demo.apps.items.some((item) => item.id === 'nimi.utopia'));
     for (const item of demo.apps.items) {
       assert.ok((DEMO_PREVIEW_APP_IDS as readonly string[]).includes(item.id), item.id);
-      assert.ok(item.iconSrc, `${item.id} has a source App icon`);
-      await access(new URL(`../public/story/app-previews/${locale}/${item.id}.webp`, import.meta.url));
+      await access(new URL(`../public${item.iconSrc}`, import.meta.url));
     }
   }
 });
@@ -353,7 +390,6 @@ test('ShiJing preview wires all previously dead action buttons', async () => {
 
   assert.match(previewSrc, /className="shijing-import-to-consultation"[\s\S]{0,80}onClick=\{onAskInShijing\}/);
   assert.match(previewSrc, /className="shijing-rijing__lens-manage"[\s\S]{0,80}onClick=\{onDesktopOnly\}/);
-  assert.match(previewSrc, /className="shijing-intake-hero__action"[\s\S]{0,80}onClick=\{onDesktopOnly\}/);
   assert.match(previewSrc, /showDesktopOnlyNotice\(\)/);
   assert.match(askSrc, /className="shijing-ctx__manage"[\s\S]{0,80}onClick=\{onDesktopOnly\}/);
   assert.match(mingjingSrc, /className="shijing-mj-footer-cta"[\s\S]{0,80}onClick=\{onDesktopOnly\}/);

@@ -613,8 +613,10 @@
   font-size: var(--nimi-type-hero-title-size);
   font-weight: var(--nimi-type-hero-title-weight);
 }
-.demo-chat-main [data-agent-introduction] {
-  padding-bottom: 160px;
+.demo-chat-main:has([data-agent-introduction]) .demo-chat-composer-dock {
+  position: static;
+  flex: none;
+  margin-bottom: 14px;
 }
 .demo-chat-human-avatar { overflow: hidden; }
 .demo-chat-human-avatar > img { width: 100%; height: 100%; object-fit: cover; }

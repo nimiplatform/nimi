@@ -1,7 +1,7 @@
 /** deeptutor preview copy. Keys identify UI roles and stay stable when copy changes. */
 export const deeptutorMessagesZh = {
   'deeptutor.workspace.howDoesAFourierTransformDescribeSound': '傅里叶变换如何描述声音？',
-  'deeptutor.workspace.home': '首页',
+  'deeptutor.workspace.home': "新对话",
   'deeptutor.workspace.immersiveReading': '沉浸阅读',
   'deeptutor.workspace.masteryPath': '掌握路径',
   'deeptutor.workspace.learningSpace': '学习空间',
@@ -75,4 +75,10 @@ export const deeptutorMessagesZh = {
   'deeptutor.tabs.quiz': '测验',
   'deeptutor.home.solveProblem': "解一道题",
   'deeptutor.preview.notice': '静态产品预览 · 课程、文档和回复均为示例，不上传内容或调用模型。',
+  'deeptutor.workspace.knowledge': "知识中心",
+  'deeptutor.knowledge.index': "已索引 · 示例文档",
+  'deeptutor.knowledge.indexing': "索引文档前请选择嵌入模型。更换模型后需重新索引。",
+  'deeptutor.knowledge.build': "构建精通路径",
+  'deeptutor.problem.title': "求 x² 的导数",
+  'deeptutor.problem.answer': "用新值减去原值，得到 (x + h)² − x² = 2xh + h²。除以 h，再让 h 趋近于零，得到斜率 2x。",
 } as const;

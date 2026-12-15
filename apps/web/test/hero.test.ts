@@ -5,20 +5,22 @@ import { createElement, type ReactNode } from 'react';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
 import type { HeroDemo, HeroDemoSurface } from '../src/landing/content/landing-content.js';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { prerender } from 'react-dom/static';
 import { HeroDemoView } from '../src/landing/components/hero-demo.js';
 import { HeroDemoStatic } from '../src/landing/components/hero-demo-static.js';
 import { DemoAppsSurface } from '../src/landing/components/demo-apps.js';
 import { DemoZhiyuPreview } from '../src/landing/components/demo-zhiyu-preview.js';
 import { loadLandingContent } from '../src/landing/content/landing-content.js';
 
-function renderDemo(
+async function renderDemo(
   demo: HeroDemo,
   surface: HeroDemoSurface = 'home',
   children: ReactNode = createElement(HeroDemoView),
 ) {
-  return renderToStaticMarkup(
+  const { prelude } = await prerender(
     createElement(HeroDemoSessionProvider, { demo, initialSurface: surface, children }),
   );
+  return new Response(prelude).text();
 }
 
 test('Home preview opens the current overview and keeps chat as a separate workspace', async () => {
@@ -26,18 +28,28 @@ test('Home preview opens the current overview and keeps chat as a separate works
     const {
       hero: { demo },
     } = await loadLandingContent(locale);
-    const html = renderDemo(demo);
+    // The overview is immediately usable without waiting for a workspace.
+    const html = renderToStaticMarkup(
+      createElement(HeroDemoSessionProvider, { demo, children: createElement(HeroDemoView) }),
+    );
     assert.ok(html.includes(demo.home.greeting));
-    assert.ok(html.includes(demo.home.recent));
-    assert.ok(html.includes(demo.home.myApps));
+    assert.ok(html.includes(`aria-label="${demo.home.promptLabel}"`));
+    assert.ok(html.includes(`aria-label="${demo.home.quickJump}"`));
+    assert.ok(html.includes(demo.home.choosePartner));
+    assert.ok(html.includes(demo.home.frequentApps));
+    assert.ok(html.includes(demo.home.workReceiver));
+    assert.ok(html.includes('data-hero-guide-target="open-zhiyu"'));
+    assert.ok(html.includes(`+${demo.apps.items.length - 7}`));
     assert.ok(html.includes(demo.home.messages));
     assert.ok(html.includes(demo.home.badge));
-    assert.ok(html.includes(demo.home.runtimeOK));
+    assert.ok(html.includes(demo.home.engineReady));
+    assert.ok(html.includes(demo.home.activity));
+    assert.ok(!html.includes(demo.home.messagesSeed[0]!.title));
     assert.ok(!html.includes('data-canonical-transcript-root'));
     for (const surface of ['home', 'cloud', 'integrations', 'downloads', 'messages'] as const) {
       assert.ok(html.includes(demo.nav[surface]));
     }
-    const chat = renderDemo(demo, 'chat');
+    const chat = await renderDemo(demo, 'chat');
     assert.ok(chat.includes('data-canonical-transcript-root'));
     assert.ok(chat.includes(demo.chat.greeting));
     assert.ok(chat.includes(`placeholder="${demo.chat.inputPlaceholder}"`));
@@ -51,19 +63,19 @@ test('hero and expanded windows render the same destination from their shared se
     hero: { demo },
   } = await loadLandingContent('zh');
   for (const surface of ['home', 'chat', 'apps'] as const) {
-    const html = renderDemo(demo, surface, [
+    const html = await renderDemo(demo, surface, [
       createElement(HeroDemoView, { key: 'hero' }),
       createElement(HeroDemoView, { key: 'expanded', expanded: true }),
     ]);
     const expected =
-      surface === 'home' ? demo.home.greeting : surface === 'chat' ? demo.chat.greeting : '应用中心';
+      surface === 'home' ? demo.home.greeting : surface === 'chat' ? demo.chat.greeting : '探索应用';
     assert.equal(html.split(expected).length - 1, 2);
     const absent = surface === 'home' ? demo.chat.greeting : demo.home.greeting;
     assert.ok(!html.includes(absent));
   }
 });
 
-test('apps surface renders the two-pane library and the zhiyu preview mounts kit chat components', async () => {
+test('apps surface presents one discovery catalog and the zhiyu preview mounts kit chat components', async () => {
   const content = await loadLandingContent('zh');
   const demo = content.hero.demo;
 
@@ -74,6 +86,10 @@ test('apps surface renders the two-pane library and the zhiyu preview mounts kit
   assert.ok(appsHtml.includes(`${demo.apps.items.length}${demo.apps.countSuffix}`));
   assert.ok(appsHtml.includes('织羽'));
   assert.ok(appsHtml.includes(demo.apps.launchLabel));
+  assert.ok(appsHtml.includes(demo.apps.previewBadge));
+  assert.ok(appsHtml.includes('认识伙伴'));
+  assert.ok(appsHtml.includes('在分支故事中选择自己的结局'));
+  assert.ok(!appsHtml.includes('<aside'));
   assert.ok(!appsHtml.includes('data-testid="demo-app-preview"'));
 
   const zhiyu = demo.appPreview.zhiyu;
@@ -110,7 +126,7 @@ test('apps surface renders the two-pane library and the zhiyu preview mounts kit
   assert.ok(singleHeaderZhiyuHtml.includes('class="hero-demo-titlebar demo-home-titlebar"'));
   assert.ok(!singleHeaderZhiyuHtml.includes('class="demo-zhiyu-chrome"'));
 
-  const dockedHomeOverrideHtml = renderDemo(
+  const dockedHomeOverrideHtml = await renderDemo(
     demo,
     'chat',
     createElement(HeroDemoView, { surfaceOverride: 'home', expanded: true }),
@@ -123,7 +139,7 @@ test('hero continuity switcher defaults to the Nimi Home overview surface', asyn
   const {
     hero: { demo },
   } = await loadLandingContent('zh');
-  const html = renderDemo(
+  const html = await renderDemo(
     demo,
     'home',
     createElement(HeroDemoView, {
@@ -157,7 +173,7 @@ test('explore initial surface renders the Worlds atlas and explore loading fallb
     const {
       hero: { demo },
     } = await loadLandingContent(locale);
-    const liveHtml = renderDemo(demo, 'explore');
+    const liveHtml = await renderDemo(demo, 'explore');
     assert.ok(liveHtml.includes('demo-world-atlas'));
     assert.ok(liveHtml.includes('demo-explore-tabs'));
     assert.ok(!liveHtml.includes(demo.home.greeting));

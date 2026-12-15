@@ -11,6 +11,11 @@ const repoRootNormalized = repoRoot.replaceAll('\\', '/');
 function chunkName(id: string): string | undefined {
   const normalized = id.replaceAll('\\', '/');
 
+  // Cache the bilingual artwork catalog independently of the interactive App browser.
+  if (normalized === `${repoRootNormalized}/apps/web/src/landing/generated/preview-artwork.ts`) {
+    return 'preview-artwork';
+  }
+
   // Keep each App's authored locale copy in its own cacheable content chunk.
   // Combining all preview dictionaries makes the locale entry exceed the App
   // chunk budget as more previews are added. These remain non-vendor chunks.

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { RemainingPreviewMeta } from '../content/landing-content.remaining-apps.js';
 import { PreviewButton } from './demo-third-party-shared.js';
-import { PreviewNav, PreviewTabs, RemainingPreview } from './demo-remaining-shared.js';
+import { PreviewNav, RemainingPreview } from './demo-remaining-shared.js';
 
 const createSampleSources = (t: PreviewTranslate) => [
   {
@@ -39,7 +39,9 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
   const [view, setView] = useState('home');
   const [query, setQuery] = useState(() => t('vane.workspace.howCanSmallCitiesMakeWalkingMore'));
   const [asked, setAsked] = useState(false);
-  const [mode, setMode] = useState('Web');
+  const [modes, setModes] = useState(['web']);
+  const [speed, setSpeed] = useState('speed');
+  const [attached, setAttached] = useState(false);
   const [source, setSource] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
   const nav = [
@@ -48,6 +50,35 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
     { id: 'library', label: t('vane.workspace.library'), Icon: BookOpen },
     { id: 'settings', label: t('vane.workspace.settings'), Icon: Settings },
   ];
+  const sourcePicker = (
+    <div className="rp-tabs" role="group" aria-label={t('vane.main.searchFocus')}>
+      {[
+        { id: 'web', label: t('vane.main.web') },
+        { id: 'academic', label: t('vane.main.academic') },
+        { id: 'social', label: t('vane.main.social') },
+      ].map(({ id, label }) => (
+        <button
+          type="button"
+          key={id}
+          aria-pressed={modes.includes(id)}
+          onClick={() => setModes(modes.includes(id) ? modes.filter((mode) => mode !== id) : [...modes, id])}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const citation = (index: number) => (
+    <button
+      type="button"
+      className="vane-citation"
+      aria-label={t('vane.main.cite', { number: index + 1 })}
+      aria-expanded={source === index}
+      onClick={() => setSource(source === index ? null : index)}
+    >
+      {index + 1}
+    </button>
+  );
   return (
     <RemainingPreview content={content} kind="vane">
       <div className="rp-shell">
@@ -58,6 +89,7 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
           onSelect={(id) => {
             setView(id);
             setSource(null);
+            if (id === 'home') setAsked(false);
           }}
         />
         <div role="region" aria-label={content.name} className="rp-main vane-main">
@@ -65,14 +97,7 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
             <section className="rp-page">
               <h1>{t('vane.page.settings')}</h1>
               <p>{t('vane.page.chooseResearchPreferencesAndConfigureNimiAi')}</p>
-              <label>
-                {t('vane.page.exampleSearchMode')}
-                <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                  <option value="Web">{t('vane.page.web')}</option>
-                  <option value="Academic">{t('vane.page.academic')}</option>
-                  <option value="Writing">{t('vane.page.writing')}</option>
-                </select>
-              </label>
+              {sourcePicker}
             </section>
           ) : view === 'library' ? (
             <section className="rp-page">
@@ -164,7 +189,7 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
                       >
                         <span>
                           {i + 1} {' · '}
-                          {s.label}
+                          {attached && i === 0 ? 'field-notes.pdf' : s.label}
                         </span>
                         <strong>{s.title}</strong>
                         <FileText size={14} />
@@ -186,15 +211,15 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
                     <ol>
                       <li>
                         <strong>{t('vane.main.connectDailyDestinations')}</strong>{' '}
-                        {t('vane.main.startWithTheRoutesPeopleAlready')}
+                        {t('vane.main.startWithTheRoutesPeopleAlready')}{citation(1)}
                       </li>
                       <li>
                         <strong>{t('vane.main.makeCrossingsPredictable')}</strong>{' '}
-                        {t('vane.main.clearPathsHelpEveryoneNavigate')}
+                        {t('vane.main.clearPathsHelpEveryoneNavigate')}{citation(2)}
                       </li>
                       <li>
                         <strong>{t('vane.main.offerShadeAndRest')}</strong>{' '}
-                        {t('vane.main.treesBenchesAndShelterMakeLonger')}
+                        {t('vane.main.treesBenchesAndShelterMakeLonger')}{citation(0)}
                       </li>
                     </ol>
                     <p className="tp-muted">
@@ -220,16 +245,15 @@ export function DemoVanePreview({ content }: { content: RemainingPreviewMeta }) 
                   }}
                 />
                 <div>
-                  <PreviewTabs
-                    items={[
-                      { value: 'Web', label: t('vane.main.web') },
-                      { value: 'Academic', label: t('vane.main.academic') },
-                      { value: 'Writing', label: t('vane.main.writing') },
-                    ]}
-                    value={mode}
-                    onChange={setMode}
-                    label={t('vane.main.searchFocus')}
-                  />
+                  {sourcePicker}
+                  <select aria-label={t('vane.main.optimization')} value={speed} onChange={(event) => setSpeed(event.target.value)}>
+                    <option value="speed">{t('vane.main.speed')}</option>
+                    <option value="balanced">{t('vane.main.balanced')}</option>
+                    <option value="quality">{t('vane.main.quality')}</option>
+                  </select>
+                  <PreviewButton aria-pressed={attached} onClick={() => setAttached(!attached)}>
+                    <FileText size={14} />{attached ? 'field-notes.pdf ×' : t('vane.main.document')}
+                  </PreviewButton>
                   <button
                     type="submit"
                     aria-label={t('vane.main.viewSavedResearchExample')}

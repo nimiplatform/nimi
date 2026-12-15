@@ -56,4 +56,16 @@ export const presentonMessagesEn = {
   'presenton.presentation.nextSlide': 'Next slide',
   'presenton.preview.notice':
     'Static product preview · edit a sample deck and explore presentation mode. No slides are generated, uploaded or exported.',
+  'presenton.create.new': "Create new presentation",
+  'presenton.create.mode': "Creation mode",
+  'presenton.create.smart': "Smart",
+  'presenton.create.standard': "Standard",
+  'presenton.create.count': "Number of slides",
+  'presenton.create.prompt': "Topic and audience",
+  'presenton.create.sample': "This preview opens a sample city presentation. You can edit its text and layout on the canvas.",
+  'presenton.create.review': "Review outline",
+  'presenton.create.edit': "Open sample on canvas",
+  'presenton.create.template': "Template",
+  'presenton.create.cancel': "Back to editor",
+  'presenton.create.previous': "Previous presentation",
 } as const;

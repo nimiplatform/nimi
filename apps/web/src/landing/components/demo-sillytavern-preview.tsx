@@ -36,7 +36,12 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
   const [character, setCharacter] = useState(0);
   const [panel, setPanel] = useState('Characters');
   const [input, setInput] = useState(() => t('sillytavern.workspace.tellMeAboutThisPlace'));
-  const [messages, setMessages] = useState<Record<number, string[]>>({});
+  type Turn = { text: string; alternate: boolean };
+  const [messages, setMessages] = useState<Record<number, Turn[]>>({});
+  const [originals, setOriginals] = useState<Record<number, Turn[] | undefined>>({});
+  const turns = messages[character] ?? [];
+  const original = originals[character];
+  const replace = (next: Turn[]) => setMessages({ ...messages, [character]: next });
   const [worldEnabled, setWorldEnabled] = useState(true);
   const [persona, setPersona] = useState(() =>
     t('sillytavern.workspace.aCuriousVisitorWhoEnjoysListeningTo'),
@@ -44,7 +49,7 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
   const current = createSampleCharacters(t)[character]!;
   const send = () => {
     if (!input.trim()) return;
-    setMessages((v) => ({ ...v, [character]: [...(v[character] ?? []), input] }));
+    replace([...turns, { text: input, alternate: false }]);
     setInput('');
   };
   return (
@@ -90,6 +95,14 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
                 <Menu size={19} />
               </button>
             </div>
+            {original && (
+              <PreviewButton onClick={() => {
+                replace(original);
+                setOriginals({ ...originals, [character]: undefined });
+              }}>
+                {t('sillytavern.demoChat.back')}
+              </PreviewButton>
+            )}
             <div className="st-demo-messages">
               <article>
                 <img src={current.image} alt={''} />
@@ -101,7 +114,7 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
                   <p>{current.greeting}</p>
                 </div>
               </article>
-              {(messages[character] ?? []).map((message, i) => (
+              {turns.map((message, i) => (
                 <div key={i}>
                   <article className="st-demo-user">
                     <span className="st-demo-you">
@@ -109,7 +122,7 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
                     </span>
                     <div>
                       <h2>{t('sillytavern.demoChat.you')}</h2>
-                      <p>{message}</p>
+                      <p>{message.text}</p>
                     </div>
                   </article>
                   <article>
@@ -119,7 +132,24 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
                         {current.name}
                         <span>{t('sillytavern.demoChat.scriptedExample')}</span>
                       </h2>
-                      <p>{current.reply}</p>
+                      <p>{message.alternate
+                        ? t(character === 0 ? 'sillytavern.demoChat.miraAlt' : 'sillytavern.demoChat.rowanAlt')
+                        : current.reply}</p>
+                      <div className="st-demo-actions">
+                        {i === turns.length - 1 && (
+                          <PreviewButton onClick={() => replace([...turns.slice(0, i), { ...message, alternate: !message.alternate }])}>
+                            ‹ {message.alternate ? 2 : 1}/2 › {t('sillytavern.demoChat.swipe')}
+                          </PreviewButton>
+                        )}
+                        {!original && (
+                          <PreviewButton onClick={() => {
+                            setOriginals({ ...originals, [character]: turns });
+                            replace(turns.slice(0, i + 1));
+                          }}>
+                            {t('sillytavern.demoChat.branch')}
+                          </PreviewButton>
+                        )}
+                      </div>
                     </div>
                   </article>
                 </div>
@@ -176,7 +206,7 @@ export function DemoSillyTavernPreview({ content }: { content: RemainingPreviewM
                       className="st-demo-character"
                       key={c.name}
                       aria-pressed={character === i}
-                      onClick={() => setCharacter(i)}
+                      onClick={() => { setCharacter(i); setPanel('Chat'); }}
                     >
                       <img src={c.image} alt={''} />
                       <span>

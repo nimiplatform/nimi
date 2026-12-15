@@ -24,15 +24,18 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [page, setPage] = useState('视频翻译');
   const [stage, setStage] = useState(2);
-  const [title, setTitle] = useState<string>(content.project);
-  const [target, setTarget] = useState('简体中文');
+  const [city, setCity] = useState(false);
+  const title = city ? t('videoLingo.demoLibrary.cityWalkSampleProject') : content.project;
+  const file = city ? 'city-walk.mp4' : content.file;
+  const subtitles = city ? content.citySubtitles : content.subtitles;
+  const [target, setTarget] = useState(() => t('videoLingo.demoLibrary.simplifiedChinese'));
   const [polish, setPolish] = useState(true);
-  const [translations, setTranslations] = useState<string[]>(
-    content.subtitles.map((cue) => cue.target),
-  );
+  const [burn, setBurn] = useState(true);
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
+  const translations = drafts[file] ?? subtitles.map((cue) => cue.target);
   const [exportOpen, setExportOpen] = useState(false);
   const [config, setConfig] = useState(false);
-  const [voice, setVoice] = useState('温暖叙述者');
+  const [voice, setVoice] = useState(() => t('videoLingo.demoStage.warmNarrator'));
   return (
     <div className="tp-preview videolingo-preview" data-demo-videolingo-root lang={previewLang}>
       <div className="vl-demo-workspace">
@@ -109,9 +112,12 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
               <h2>{t('videoLingo.demoLibrary.projects')}</h2>
               <label>
                 {t('videoLingo.demoLibrary.currentProject')}
-                <select value={title} onChange={(event) => setTitle(event.target.value)}>
+                <select value={title} onChange={(event) => {
+                  setCity(event.target.value !== content.project);
+                  setExportOpen(false);
+                }}>
                   <option value={content.project}>{content.project}</option>
-                  <option value="城市漫步 · 示例项目">
+                  <option>
                     {t('videoLingo.demoLibrary.cityWalkSampleProject')}
                   </option>
                 </select>
@@ -145,7 +151,7 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                 <h3>{t('videoLingo.demoLibrary.processingSettings2')}</h3>
                 <label>
                   {t('videoLingo.demoLibrary.source')}
-                  <select defaultValue="English">
+                  <select defaultValue="自动检测">
                     <option value="English">{t('videoLingo.demoLibrary.english')}</option>
                     <option value="自动检测">{t('videoLingo.demoLibrary.autoDetect')}</option>
                   </select>
@@ -153,15 +159,33 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                 <label>
                   {t('videoLingo.demoLibrary.target')}
                   <select value={target} onChange={(event) => setTarget(event.target.value)}>
-                    <option value="简体中文">
+                    <option>
                       {t('videoLingo.demoLibrary.simplifiedChinese')}
                     </option>
-                    <option value="繁體中文">
+                    <option>
                       {t('videoLingo.demoLibrary.traditionalChinese')}
                     </option>
-                    <option value="日本語">{t('videoLingo.demoLibrary.japanese')}</option>
+                    <option>{t('videoLingo.demoLibrary.japanese')}</option>
                   </select>
                 </label>
+                <label>
+                  {t('videoLingo.demoLibrary.style')}
+                  <input placeholder={t('videoLingo.demoLibrary.sampleStyle')} />
+                </label>
+                <label className="tp-check">
+                  <input type="checkbox" checked={burn} onChange={(event) => setBurn(event.target.checked)} />
+                  {t('videoLingo.demoLibrary.burn')}
+                </label>
+                <details>
+                  <summary>{t('videoLingo.demoLibrary.terms')}</summary>
+                  <label>
+                    {t('videoLingo.demoLibrary.glossary')}
+                    <select>
+                      <option>{t('videoLingo.demoLibrary.bundled')}</option>
+                      <option>travel.xlsx</option>
+                    </select>
+                  </label>
+                </details>
                 <label className="tp-check">
                   <input
                     type="checkbox"
@@ -189,11 +213,18 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                   <h2>{title}</h2>
                   <p>
                     <FileVideo size={14} />
-                    {content.file} {' · 00:09'}
+                    {file} {' · 00:09'}
                   </p>
                 </div>
                 <span className="tp-chip">{t('videoLingo.demoMain.sampleProject')}</span>
               </div>
+              <details className="vl-demo-details">
+                <summary>{t('videoLingo.demoStage.details')}</summary>
+                <PreviewButton onClick={() => setStage(1)}>transcript.txt</PreviewButton>
+                <PreviewButton onClick={() => { setStage(2); setExportOpen(true); }}>
+                  {t('videoLingo.demoStage.proofread')}
+                </PreviewButton>
+              </details>
               <PreviewSteps
                 steps={content.stages}
                 active={stage}
@@ -207,7 +238,7 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                   <h3>{t('videoLingo.demoStage.aDownloadOrUploadMedia')}</h3>
                   <div className="vl-demo-import">
                     <FileVideo size={34} />
-                    <strong>{content.file}</strong>
+                    <strong>{file}</strong>
                     <p>{t('videoLingo.demoStage.savedSeasideClip9Seconds')}</p>
                     <PreviewButton primary onClick={() => setStage(1)}>
                       {t('videoLingo.demoStage.loadSampleMedia')}
@@ -221,7 +252,7 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                   <p className="tp-muted">
                     {t('videoLingo.demoStage.savedTranscriptEnglish3Segments')}
                   </p>
-                  {content.subtitles.map((cue) => (
+                  {subtitles.map((cue) => (
                     <div className="vl-demo-recognition" key={cue.time}>
                       <code>{cue.time}</code>
                       <p>{cue.source}</p>
@@ -252,7 +283,7 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                     <span>{t('videoLingo.demoStage.originalEnglish')}</span>
                     <span>{t('videoLingo.demoStage.translationSimplifiedChineseSample')}</span>
                   </div>
-                  {content.subtitles.map((cue, index) => (
+                  {subtitles.map((cue, index) => (
                     <div className="vl-demo-subtitle" key={cue.time}>
                       <code>{cue.time}</code>
                       <p>{cue.source}</p>
@@ -263,11 +294,8 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                         value={translations[index]}
                         rows={2}
                         onChange={(event) => {
-                          setTranslations((previous) =>
-                            previous.map((value, cueIndex) =>
-                              cueIndex === index ? event.target.value : value,
-                            ),
-                          );
+                          const value = event.target.value;
+                          setDrafts({ ...drafts, [file]: translations.map((text, i) => i === index ? value : text) });
                         }}
                       />
                     </div>
@@ -277,7 +305,7 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                       className="vl-demo-srt"
                       aria-label={t('videoLingo.demoStage.srtSubtitleExample')}
                     >
-                      {content.subtitles
+                      {subtitles
                         .map(
                           (cue, index) =>
                             `${index + 1}\n${cue.time.replace(' → ', ',000 --> ')},000\n${translations[index]}`,
@@ -302,16 +330,17 @@ export function DemoVideoLingoPreview({ content }: { content: VideoLingoPreviewC
                   <label>
                     {t('videoLingo.demoStage.voice')}
                     <select value={voice} onChange={(event) => setVoice(event.target.value)}>
-                      <option value="温暖叙述者">{t('videoLingo.demoStage.warmNarrator')}</option>
-                      <option value="明亮旁白">{t('videoLingo.demoStage.brightVoiceover')}</option>
+                      <option>{t('videoLingo.demoStage.warmNarrator')}</option>
+                      <option>{t('videoLingo.demoStage.brightVoiceover')}</option>
                     </select>
                   </label>
                   <div className="vl-demo-poster">
-                    <img
-                      src="/demo/storybook/harbor.jpg"
-                      alt={t('videoLingo.demoStage.sampleHarborScene')}
-                    />
-                    <p>{translations[1]}</p>
+                    {city ? (
+                      <FileVideo size={56} aria-label={t('videoLingo.demoStage.sampleCityScene')} />
+                    ) : (
+                      <img src="/demo/storybook/harbor.jpg" alt={t('videoLingo.demoStage.sampleHarborScene')} />
+                    )}
+                    {burn && <p>{translations[1]}</p>}
                     <span>{t('videoLingo.demoStage.illustrativeDubbingAndSubtitleFrame')}</span>
                   </div>
                   <PreviewWaveform

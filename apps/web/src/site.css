@@ -3470,7 +3470,7 @@
 
 @media (max-width: 700px) {
   .public-site-shell .public-home-stage {
-    --story-home-slot-height: 440px;
+    --story-home-slot-height: clamp(480px, 65vw + 200px, 640px);
   }
 }
 

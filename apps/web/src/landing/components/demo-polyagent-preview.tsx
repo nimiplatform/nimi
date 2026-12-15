@@ -10,7 +10,9 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
   const { t } = useAppPreviewLocale();
   const [view, setView] = useState('desk');
   const [running, setRunning] = useState(false);
-  const [budget, setBudget] = useState(() => '100');
+  const [policy, setPolicy] = useState({ min: 0.9, max: 0.98, liquidity: 1000 });
+  const [minimum, setMinimum] = useState(String(policy.min));
+  const [scanned, setScanned] = useState(false);
   const [selected, setSelected] = useState(0);
   const nav = [
     { id: 'desk', label: t('polyagent.workspace.workbench'), Icon: Activity },
@@ -22,23 +24,30 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
   const markets = [
     {
       title: t('polyagent.workspace.sampleMarketAWillTheExhibition'),
-      price: '0.72',
+      price: 0.92,
+      liquidity: 1800,
       volume: '1,200',
-      status: t('polyagent.workspace.monitoring'),
     },
     {
       title: t('polyagent.workspace.sampleMarketBWillTheCommunity'),
-      price: '0.64',
+      price: 0.94,
+      liquidity: 820,
       volume: '860',
-      status: t('polyagent.workspace.awaitingChecks'),
     },
     {
       title: t('polyagent.workspace.sampleMarketCWillTheNew'),
-      price: '0.81',
+      price: 0.81,
+      liquidity: 2200,
       volume: '2,100',
-      status: t('polyagent.workspace.constraintsUnmet'),
     },
   ];
+  const checks = markets.map(market => {
+    const issues = [];
+    if (market.price < policy.min || market.price > policy.max) issues.push(t('polyagent.scan.outside'));
+    if (market.liquidity < policy.liquidity) issues.push(t('polyagent.scan.thin'));
+    return issues;
+  });
+  const market = markets[selected]!;
   return (
     <RemainingPreview content={content} kind="polyagent">
       <div className="rp-shell">
@@ -46,7 +55,10 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
           content={content}
           items={nav}
           active={view}
-          onSelect={setView}
+          onSelect={id => {
+            setMinimum(String(policy.min));
+            setView(id);
+          }}
           footer={
             <>
               <Bot size={25} />
@@ -67,40 +79,36 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
             </PreviewButton>
           </PreviewHeading>
           {view === 'settings' ? (
-            <section className="pa-demo-settings">
+            <form className="pa-demo-settings" onSubmit={e => {
+              e.preventDefault();
+              const values = new FormData(e.currentTarget);
+              setPolicy({
+                min: Number(values.get('min')),
+                max: Number(values.get('max')),
+                liquidity: Number(values.get('liquidity')),
+              });
+              setScanned(false);
+              setView('desk');
+            }}>
               <h2>{t('polyagent.demoSettings.setBoundariesBeforeStarting')}</h2>
               <label>
-                {t('polyagent.demoSettings.paperFundingLimit')}
-                <input
-                  type="number"
-                  min="0"
-                  value={budget}
-                  onChange={(e) => {
-                    setBudget(e.target.value);
-                  }}
-                />
+                {t('polyagent.scan.minimum')}
+                <input type="number" name="min" min="0.5" max="0.999" step="0.001" required
+                  value={minimum} onChange={e => setMinimum(e.target.value)} />
               </label>
               <label>
-                {t('polyagent.demoSettings.researchAssistant')}
-                <select defaultValue="示例研究助理">
-                  <option value="示例研究助理">
-                    {t('polyagent.demoSettings.sampleResearchAssistant')}
-                  </option>
-                </select>
+                {t('polyagent.scan.maximum')}
+                <input type="number" name="max" min={minimum} max="0.999" step="0.001" required defaultValue={policy.max} />
               </label>
               <label>
-                {t('polyagent.demoSettings.runMode')}
-                <select value="paper" onChange={() => {}}>
-                  <option value="paper">
-                    {t('polyagent.demoSettings.staticSimulationNoTradingConnection')}
-                  </option>
-                </select>
+                {t('polyagent.scan.depth')}
+                <input type="number" name="liquidity" required min="0" max="1000000000" defaultValue={policy.liquidity} />
               </label>
-              <p>{t('polyagent.demoSettings.thisPreviewHasNoRealAccountsPrivate')}</p>
-              <PreviewButton onClick={() => setView('desk')}>
+              <p>{t('polyagent.scan.hint')}</p>
+              <PreviewButton type="submit" primary>
                 {t('polyagent.demoSettings.backToWorkbench')}
               </PreviewButton>
-            </section>
+            </form>
           ) : view === 'desk' ? (
             <>
               <div className="pa-demo-status">
@@ -118,7 +126,7 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
                 <div>
                   <small>{t('polyagent.main.paperFundsAvailable')}</small>
                   <strong>
-                    {Number(budget || 0).toFixed(2)} <span>{t('polyagent.main.usd')}</span>
+                    100.00 <span>{t('polyagent.main.usd')}</span>
                   </strong>
                 </div>
                 <div>
@@ -139,8 +147,14 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
               <section className="pa-demo-markets">
                 <div className="rp-section-heading">
                   <h2>{t('polyagent.demoMarkets.candidateMarkets')}</h2>
-                  <span>{t('polyagent.demoMarkets.sampleSnapshot')}</span>
+                  <PreviewButton onClick={() => setScanned(true)} disabled={scanned}>
+                    {t('polyagent.scan.action')}
+                  </PreviewButton>
                 </div>
+                <p>{t('polyagent.scan.range', policy)}</p>
+                {scanned && <p role="status">{t('polyagent.scan.status', {
+                  total: markets.length, count: checks.filter(issues => !issues.length).length,
+                })}</p>}
                 {markets.map((m, i) => (
                   <button
                     type="button"
@@ -156,12 +170,16 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
                         {m.volume}
                       </p>
                     </div>
-                    <span>{m.status}</span>
+                    <span>{scanned
+                      ? checks[i]!.length ? t('polyagent.workspace.constraintsUnmet') : t('polyagent.scan.passed')
+                      : t('polyagent.workspace.awaitingChecks')}</span>
                   </button>
                 ))}
               </section>
               <section className="pa-demo-decision">
-                <h2>{markets[selected]!.title}</h2>
+                <h2>{market.title}</h2>
+                <p>{t('polyagent.scan.quote', { price: market.price, liquidity: market.liquidity })}</p>
+                {scanned && <p>{checks[selected]!.join(' · ') || t('polyagent.scan.passed')}</p>}
                 <p>{t('polyagent.demoDecision.sampleResearchRecordCheckMarketRulesExpiry')}</p>
                 <PreviewButton onClick={() => setView('decisions')}>
                   {t('polyagent.demoDecision.viewSampleResearchRecord')}
@@ -171,6 +189,10 @@ export function DemoPolyagentPreview({ content }: { content: RemainingPreviewMet
           ) : view === 'decisions' ? (
             <section className="pa-demo-decision">
               <h2>{t('polyagent.demoDecision.keepTheFactsAndDecisionsFromThat')}</h2>
+              <p>{market.title}</p>
+              <p>{t('polyagent.scan.range', policy)}</p>
+              <p>{t('polyagent.scan.quote', { price: market.price, liquidity: market.liquidity })}</p>
+              {scanned && <p>{checks[selected]!.join(' · ') || t('polyagent.scan.passed')}</p>}
               <ol>
                 <li>{t('polyagent.demoDecision.readTheFictionalSnapshotAndConfirmIts')}</li>
                 <li>

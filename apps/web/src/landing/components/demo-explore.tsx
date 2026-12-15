@@ -1,35 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  Compass,
   Grid2X2,
   Globe,
-  House,
-  Landmark,
-  Leaf,
-  Orbit,
-  Sparkles,
-  Users,
+  UsersRound,
 } from 'lucide-react';
 import { Button, SearchField } from '@nimiplatform/kit/ui';
 import type { HeroDemo } from '../content/landing-content.js';
-import { getExploreWorlds, getExploreCharacters, type ExploreCharacter, type ExploreWorld } from '../content/explore-demo-data.js';
+import { getExploreWorlds, getExploreCharacters, getWorldCatalog, type ExploreCharacter, type ExploreWorld } from '../content/explore-demo-data.js';
+import { exploreTopics } from '../content/explore-topics.js';
+import { DemoExploreDiscovery, emptyDiscoveryFilters } from './demo-explore-discovery.js';
 import type { DemoNavigate } from './demo-home.js';
 import { demoText } from './demo-home-ui.js';
+import { DemoCharacterHeading } from './demo-character-heading.js';
 import { DemoExplorePartners } from './demo-explore-partners.js';
-
-export const exploreTopics = [
-  { id: 'history', zh: '历史长卷', en: 'History', icon: Landmark },
-  { id: 'everyday', zh: '市井日常', en: 'Everyday life', icon: House },
-  { id: 'fantasy', zh: '奇幻异域', en: 'Fantasy', icon: Sparkles },
-  { id: 'future', zh: '未来远方', en: 'Distant futures', icon: Orbit },
-  { id: 'ecology', zh: '山海共生', en: 'Living worlds', icon: Leaf },
-  { id: 'journey', zh: '远行与生存', en: 'Journeys & survival', icon: Compass },
-];
 
 export function filterExploreWorlds(worlds: readonly ExploreWorld[], query: string, topic: string, favorites: readonly string[]) {
   const text = query.trim().toLocaleLowerCase();
@@ -45,21 +33,24 @@ export function filterExploreWorlds(worlds: readonly ExploreWorld[], query: stri
 export function DemoExploreSurface({
   demo,
   target,
+  onBackToDiscovery,
   onNavigate,
   onAddPartner,
   onChat,
 }: {
   demo: HeroDemo;
   target?: string;
+  onBackToDiscovery?: () => void;
   onNavigate: DemoNavigate;
   onAddPartner: (character: ExploreCharacter) => void;
   onChat: (character: ExploreCharacter) => void;
 }) {
   const t = demoText(demo);
-  const exploreWorlds = getExploreWorlds(demo.appPreview.locale);
+  const exploreWorlds: readonly ExploreWorld[] = getWorldCatalog(demo.appPreview.locale);
+  const allWorlds = getExploreWorlds(demo.appPreview.locale);
   const exploreCharacters = getExploreCharacters(demo.appPreview.locale);
   const [query, setQuery] = useState('');
-  const [characterQuery, setCharacterQuery] = useState('');
+  const [filters, setFilters] = useState(emptyDiscoveryFilters);
   const [topic, setTopic] = useState('');
   const [selected, setSelected] = useState(0);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -68,7 +59,7 @@ export function DemoExploreSurface({
   const featured = exploreWorlds.filter((world) => world.featured);
   const spotlight = featured[selected]!;
   const world = target?.startsWith('world:')
-    ? exploreWorlds.find((world) => world.id === target.slice(6))
+    ? allWorlds.find((world) => world.id === target.slice(6))
     : undefined;
   useEffect(() => {
     setReading(false);
@@ -80,32 +71,47 @@ export function DemoExploreSurface({
   const partners = target === 'partners' || target?.startsWith('partner:');
   const discovering = target === 'characters';
   const browse = !query.trim() && !topic;
-  const results = filterExploreWorlds(exploreWorlds, query, topic, favorites).filter((world) => !browse || !world.featured);
+  const results = filterExploreWorlds(topic === 'favorites' ? allWorlds : exploreWorlds, query, topic, favorites)
+    .filter((world) => !browse || !world.featured);
   const openWorld = (id: string) => {
     onNavigate('explore', `world:${id}`);
   };
   const openCharacter = (id: string) => onNavigate('explore', `character:${id}`);
-  const initialPartners = [exploreCharacters[1]!, exploreCharacters[2]!, exploreCharacters[9]!];
   const owned = exploreCharacters.filter(
-    (character) =>
-      initialPartners.some((item) => item.id === character.id) ||
-      demo.chat.agents.some((agent) => agent.id === character.id),
+    (character) => demo.chat.agents.some((agent) => agent.id === character.id),
   );
+  const focusTab = useRef(false);
+  const tabs = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!focusTab.current) return;
+    tabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+    focusTab.current = false;
+  }, [discovering]);
   const nav = (
     <nav className="demo-explore-tabs" aria-label={t('探索分区', 'Explore sections')}>
-      <div role="tablist" aria-label={t('探索分区', 'Explore sections')} className="contents">
-        <button type="button" role="tab" aria-selected={!partners} onClick={() => onNavigate('explore')}>
+      <div role="tablist" aria-label={t('探索分区', 'Explore sections')} className="contents"
+        ref={tabs}
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'End' || (event.key !== 'Home' && !discovering);
+          if (next === discovering) return;
+          focusTab.current = true;
+          onNavigate('explore', next ? 'characters' : undefined);
+        }}>
+        <button type="button" role="tab" tabIndex={discovering ? -1 : 0} aria-selected={!discovering} onClick={() => onNavigate('explore')}>
           <Globe size={16} />
           {t('世界', 'Worlds')}
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={Boolean(partners)}
-          onClick={() => onNavigate('explore', 'partners')}
+          aria-selected={discovering}
+          tabIndex={discovering ? 0 : -1}
+          onClick={() => onNavigate('explore', 'characters')}
         >
-          <Users size={16} />
-          {t('我的伙伴', 'My companions')}
+          <UsersRound size={16} />
+          {t('发现伙伴', 'Discover companions')}
         </button>
       </div>
     </nav>
@@ -120,7 +126,7 @@ export function DemoExploreSurface({
   if (character)
     return (
       <div className="demo-explore-detail-scroll">
-        {back(() => openWorld(character.worldId))}
+        {back(onBackToDiscovery ?? (() => openWorld(character.worldId)))}
         <div className="demo-explore-character-detail" data-tour-anchor="character">
           <img className="demo-explore-portrait" src={character.image} alt={character.name} />
           <section>
@@ -132,7 +138,7 @@ export function DemoExploreSurface({
               {t('所在世界', 'World')} · {character.worldName}
               <ArrowRight size={15} />
             </button>
-            <h1>{character.name}</h1>
+            <DemoCharacterHeading key={character.id} demo={demo} person={character} />
             <p className="demo-muted">{character.meta}</p>
             <Button
               tone="primary"
@@ -152,7 +158,8 @@ export function DemoExploreSurface({
       </div>
     );
 
-  if (world)
+  if (world) {
+    const paragraphs = world.story.split('\n\n');
     return (
       <div key={world.id} className="demo-explore-detail-scroll">
         {back(() => onNavigate('explore'))}
@@ -194,15 +201,17 @@ export function DemoExploreSurface({
           )}
           <div>
             <p className="demo-explore-overline">{t('世界设定', 'World setting')}</p>
-            <div className={`demo-explore-original-copy ${reading ? '' : 'demo-explore-excerpt'}`}>
-              {world.story.split('\n\n').map((paragraph, index) => (
+            <div className={`demo-explore-original-copy ${paragraphs.length > 1 && !reading ? 'demo-explore-excerpt' : ''}`}>
+              {paragraphs.map((paragraph, index) => (
                 <p key={index}>{paragraph}</p>
               ))}
             </div>
-            <button type="button" className="demo-explore-world-link" onClick={() => setReading(!reading)}>
-              {reading ? t('收起', 'Show less') : t('阅读设定节选', 'Read setting excerpt')}
-              <ArrowRight size={16} />
-            </button>
+            {paragraphs.length > 1 && (
+              <button type="button" className="demo-explore-world-link" onClick={() => setReading(!reading)}>
+                {reading ? t('收起', 'Show less') : t('阅读设定节选', 'Read setting excerpt')}
+                <ArrowRight size={16} />
+              </button>
+            )}
           </div>
         </section>
         <section>
@@ -241,10 +250,11 @@ export function DemoExploreSurface({
       </div>
     );
 
+  }
+
   if (partners)
     return (
       <div className="demo-explore-root">
-        <header className="demo-explore-header">{nav}</header>
         <DemoExplorePartners
           demo={demo}
           characters={owned}
@@ -258,43 +268,9 @@ export function DemoExploreSurface({
     );
 
   if (discovering) {
-    // Show a range of worlds before the second resident of each world.
-    const people = [
-      ...exploreWorlds.flatMap((world) => world.people.slice(0, 1)),
-      ...exploreWorlds.flatMap((world) => world.people.slice(1)),
-    ].filter((person) =>
-      `${person.name} ${person.worldName} ${person.bio}`
-        .toLocaleLowerCase()
-        .includes(characterQuery.trim().toLocaleLowerCase()),
-    );
     return (
-      <div className="demo-explore-root">
-        <header className="demo-explore-header">{nav}</header>
-        <div className="demo-explore-character-discovery">
-          <header>
-            <h1>{t('寻找角色', 'Find characters')}</h1>
-            <SearchField
-              aria-label={t('搜索角色', 'Search characters')}
-              placeholder={t('搜索角色…', 'Search characters…')}
-              value={characterQuery}
-              onChange={(event) => setCharacterQuery(event.target.value)}
-            />
-          </header>
-          <div className="demo-explore-character-results" data-tour-anchor="character-gallery">
-            {people.map((person) => (
-              <button type="button" key={person.id} onClick={() => openCharacter(person.id)}>
-                <img src={person.image} alt="" />
-                <span>
-                  <strong>{person.name}</strong>
-                  <small>{person.worldName}</small>
-                  <p>{person.bio}</p>
-                </span>
-              </button>
-            ))}
-          </div>
-          {!people.length && <p className="demo-empty">{t('没有找到相关角色', 'No matching characters')}</p>}
-        </div>
-      </div>
+      <DemoExploreDiscovery demo={demo} navigation={nav} filters={filters}
+        onFiltersChange={setFilters} onOpen={openCharacter} />
     );
   }
 
@@ -317,10 +293,6 @@ export function DemoExploreSurface({
             onClear={() => setQuery('')}
             clearLabel={t('清除', 'Clear')}
           />
-          <Button tone="ghost" size="sm" onClick={() => onNavigate('explore', 'characters')}>
-            <Users size={17} />
-            {t('发现伙伴', 'Discover companions')}
-          </Button>
         </div>
       </header>
       <div className="demo-explore-scroll">

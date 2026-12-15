@@ -9,7 +9,7 @@ export const drawioMessagesZh = {
   'drawio.header.untitledDiagramSample': '无标题图表 · 示例',
   'drawio.header.undoDiagramEdit': '撤销图表编辑',
   'drawio.header.redoDiagramEdit': '重做图表编辑',
-  'drawio.header.history': '历史',
+  'drawio.header.history': "版本",
   'drawio.workspace.editorPanels': '编辑器面板',
   'drawio.editor.general': '通用',
   'drawio.editor.step': '步骤 {nodesLength1}',
@@ -40,4 +40,12 @@ export const drawioMessagesZh = {
   'drawio.tabs.assistant': '助手',
   'drawio.preview.notice':
     '静态产品预览 · 可编辑的示例图表与预设建议，不加载外部编辑器或 AI 服务。',
+  'drawio.editor.fill': "填充颜色",
+  'drawio.editor.green': "绿色",
+  'drawio.editor.blue': "蓝色",
+  'drawio.editor.yellow': "黄色",
+  'drawio.editor.before': "前移一步",
+  'drawio.editor.after': "后移一步",
+  'drawio.assistant.replay': "打开已保存示例",
+  'drawio.history.changes': "改动了 {count} 个形状",
 } as const;

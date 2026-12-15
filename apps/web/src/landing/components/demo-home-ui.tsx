@@ -7,27 +7,6 @@ export function demoText(demo: HeroDemo) {
   return (zh: string, en: string) => (demo.appPreview.locale === 'zh' ? zh : en);
 }
 
-export function DemoSectionTitle({
-  title,
-  action,
-  onAction,
-}: {
-  title: string;
-  action?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <div className="demo-section-title">
-      <h2>{title}</h2>
-      {action && (
-        <Button tone="ghost" size="sm" onClick={onAction}>
-          {action}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 export function DemoWorkspace({
   title,
   sidebar,
@@ -93,7 +72,7 @@ export function DemoPartnerAvatar({ index, name, src }: { index: number; name: s
   );
 }
 
-export function DemoServiceIcon({ id, large = false }: { id: string; large?: boolean }) {
+export function DemoServiceIcon({ id }: { id: string }) {
   const logos: Record<string, string> = {
     feishu: 'feishu.svg',
     wechat: 'weixin.png',
@@ -103,11 +82,11 @@ export function DemoServiceIcon({ id, large = false }: { id: string; large?: boo
     onebot: 'onebot-v11.png',
   };
   return (
-    <span className={large ? 'demo-service-icon' : 'demo-service-glyph'}>
+    <span className="demo-service-glyph">
       {logos[id] ? (
         <img src={`/demo/integration-logos/${logos[id]}`} alt="" />
       ) : (
-        <Blocks size={large ? 28 : 20} />
+        <Blocks size={20} />
       )}
     </span>
   );

@@ -50,4 +50,9 @@ export const sillytavernMessagesEn = {
   'sillytavern.navigation.settings': 'Settings',
   'sillytavern.preview.notice':
     'Static product preview · fictional characters and scripted example replies. No character service or AI model is connected.',
+  'sillytavern.demoChat.swipe': "Alternative reply",
+  'sillytavern.demoChat.branch': "Create branch",
+  'sillytavern.demoChat.back': "Back to original chat",
+  'sillytavern.demoChat.miraAlt': "Mira slides a blue envelope across the counter. “This arrived with the rain. Would you read it with me?”",
+  'sillytavern.demoChat.rowanAlt': "Rowan points to a pencilled path. “This way takes us past the old observatory.”",
 } as const;

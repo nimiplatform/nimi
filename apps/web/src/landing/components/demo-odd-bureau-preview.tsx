@@ -1,8 +1,10 @@
 import { PreviewMessageError } from '../i18n/preview-messages.js';
 import type { PreviewTranslate } from '../i18n/preview-messages.js';
+import type { PreviewScreen } from '../content/demo-navigation.js';
 import { useAppPreviewLocale } from '../i18n/app-preview-locale.js';
 import { loadOddBureauFont } from '../../fonts.js';
 import {
+  Activity,
   useCallback,
   useEffect,
   useMemo,
@@ -1308,14 +1310,29 @@ function StrikeGame({
 /* Photo mystery (App.tsx OddBureau)                                          */
 /* ------------------------------------------------------------------------ */
 
+function createCase(content: HeroDemoOddBureauPreview, mood: HeroDemoOddBureauMoodId, props: Prop[]): Session {
+  return {
+    id: mintId(),
+    mood,
+    props,
+    mystery: content.mysteries.find(mystery => mystery.mood === mood)!,
+    discovered: [],
+    evidence: [],
+    messages: {},
+    accusation: null,
+  };
+}
+
 function Mystery({
   content,
+  startWithBreakfast,
   onExit,
   onSettings,
   onVoice,
   onHostOnly,
 }: {
   content: HeroDemoOddBureauPreview;
+  startWithBreakfast: boolean;
   onExit: () => void;
   onSettings: () => void;
   onVoice: () => void;
@@ -1323,7 +1340,8 @@ function Mystery({
 }) {
   const { previewLocale, t } = useAppPreviewLocale();
   const photo = content.photo;
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<Session | null>(() =>
+    startWithBreakfast ? createCase(content, 'missing', [...content.props]) : null);
   const [mood, setMood] = useState<HeroDemoOddBureauMoodId>('missing');
   const [stage, setStage] = useState<'locating' | 'writing' | null>(null);
   const [foundProps, setFoundProps] = useState<Prop[]>([]);
@@ -1339,7 +1357,7 @@ function Mystery({
   const [confirmAccusation, setConfirmAccusation] = useState<string | null>(null);
   const [miss, setMiss] = useState(false);
   const operation = useRef<AbortController | null>(null);
-  const sessionRef = useRef<Session | null>(null);
+  const sessionRef = useRef(session);
   const replyIndex = useRef<Record<string, number>>({});
   const chatBottom = useRef<HTMLDivElement>(null);
   const busy = !!stage || talking;
@@ -1388,17 +1406,7 @@ function Mystery({
       }
       setStage('writing');
       await sleep(WRITE_MS, controller.signal);
-      const mystery = content.mysteries.find((m) => m.mood === mood) ?? content.mysteries[0]!;
-      updateSession({
-        id: mintId(),
-        mood,
-        props,
-        mystery,
-        discovered: [],
-        evidence: [],
-        messages: {},
-        accusation: null,
-      });
+      updateSession(createCase(content, mood, props));
     } catch (e) {
       if (!controller.signal.aborted) setError(errorMessage(e, t));
     } finally {
@@ -1497,6 +1505,7 @@ function Mystery({
     operation.current?.abort();
     setSession(null);
     sessionRef.current = null;
+    replyIndex.current = {};
     setSelected(null);
     setError('');
     setQuestion('');
@@ -1529,10 +1538,8 @@ function Mystery({
         </button>
         <Button
           className="quiet-button"
-          onClick={() => {
-            operation.current?.abort();
-            onExit();
-          }}
+          disabled={busy}
+          onClick={onExit}
         >
           {t('oddBureau.mystery.backToThePlayground')}
         </Button>
@@ -1542,10 +1549,8 @@ function Mystery({
             className="help-button"
             icon={<Settings2 size={20} />}
             aria-label={t('oddBureau.mystery.capabilitySettings')}
-            onClick={() => {
-              operation.current?.abort();
-              onSettings();
-            }}
+            disabled={busy}
+            onClick={onSettings}
           />
           <IconButton
             className="help-button"
@@ -2457,11 +2462,13 @@ function Setup({ onBack }: { onBack: () => void }) {
 /* Playground root (Playground.tsx)                                           */
 /* ------------------------------------------------------------------------ */
 
-export function DemoOddBureauPreview({ content }: { content: HeroDemoOddBureauPreview }) {
+export function DemoOddBureauPreview({ content, screen: initialScreen }: { content: HeroDemoOddBureauPreview; screen?: PreviewScreen }) {
   useEffect(loadOddBureauFont, []);
   const { previewLocale, t } = useAppPreviewLocale();
   const photo = content.photo;
-  const [route, setRoute] = useState<'home' | 'round' | 'setup' | 'mystery'>('home');
+  const startWithBreakfast = initialScreen === 'discovery';
+  const [route, setRoute] = useState<'home' | 'round' | 'setup' | 'mystery'>(startWithBreakfast ? 'mystery' : 'home');
+  const [visitedMystery, setVisitedMystery] = useState(startWithBreakfast);
   const [kind, setKind] = useState<PlayRound['kind']>('machine');
   const [save, setSave] = useState<PlaySave | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2569,15 +2576,19 @@ export function DemoOddBureauPreview({ content }: { content: HeroDemoOddBureauPr
             </button>
           </div>
         )}
-        {route === 'mystery' ? (
-          <Mystery
-            content={content}
-            onExit={() => setRoute('home')}
-            onSettings={settings}
-            onVoice={voice}
-            onHostOnly={hostOnly}
-          />
-        ) : (
+        {visitedMystery && (
+          <Activity mode={route === 'mystery' ? 'visible' : 'hidden'}>
+            <Mystery
+              content={content}
+              startWithBreakfast={startWithBreakfast}
+              onExit={() => setRoute('home')}
+              onSettings={settings}
+              onVoice={voice}
+              onHostOnly={hostOnly}
+            />
+          </Activity>
+        )}
+        {route !== 'mystery' && (
           <div className="odd-bureau playground" data-density="expressive">
             <header className="bureau-header">
               <button
@@ -2602,8 +2613,9 @@ export function DemoOddBureauPreview({ content }: { content: HeroDemoOddBureauPr
                 <button
                   type="button"
                   className="mystery-link"
+                  disabled={unavailable}
                   onClick={() => {
-                    operation.current?.abort();
+                    setVisitedMystery(true);
                     setRoute('mystery');
                   }}
                 >

@@ -1,3 +1,4 @@
+import { discoveryWorldIds, worldCatalog } from './explore-discovery-data.js';
 import { characterCopyEn, worldCopyEn } from './explore-demo-copy.en.js';
 
 /** Curated from the published World / Character views in Nimi Home on 2026-11-02.
@@ -17,6 +18,7 @@ const sourceWorlds = [
     people: [
       {
         name: '耿定向',
+        cardRole: '明代心学家与文官',
         meta: '明代心学思想家、高级官员',
         bio: '通过与耿定向的对话，用户可以深入了解明代心学的核心思想、士人的精神追求以及思想与政治实践的关系。',
         image: '/demo/explore/cbdb-ming-lettered-networks-world-character-0.png',
@@ -26,6 +28,7 @@ const sourceWorlds = [
       },
       {
         name: '唐龙',
+        cardRole: '资深文官与经学导师',
         meta: '资深文官与经学导师',
         bio: '为用户提供明代官场生态、经学智慧与为官处世之道的深度对话体验',
         image: '/demo/explore/cbdb-ming-lettered-networks-world-character-1.png',
@@ -51,6 +54,7 @@ const sourceWorlds = [
     people: [
       {
         name: '柳问荇',
+        cardRole: '石渠山门的水脉守册人',
         meta: '173岁',
         bio: '石渠山门退修与公共汲取名册管理者，银发深纹，历经风霜的前跨渠事务谈判人。',
         image: '/demo/explore/meridian-archipelago-character-0.png',
@@ -60,6 +64,7 @@ const sourceWorlds = [
       },
       {
         name: '罗弥',
+        cardRole: '澄汊河城的线路修复师',
         meta: '35岁',
         bio: '澄汊河城的线路修复师，共线路修坊的发起人，步履生风的实干年轻匠人。',
         image: '/demo/explore/meridian-archipelago-character-1.png',
@@ -84,6 +89,7 @@ const sourceWorlds = [
     people: [
       {
         name: '裴少游',
+        cardRole: '初下春山的少年剑客',
         meta: '21岁',
         bio: '初下春山的青年剑客，衣袂带风，爱凑热闹也爱漂亮剑招。',
         image: '/demo/explore/d10-character-0.png',
@@ -93,6 +99,7 @@ const sourceWorlds = [
       },
       {
         name: '池晚照',
+        cardRole: '携笛游春的江湖散人',
         meta: '34岁',
         bio: '携笛游春的江湖散人，通透随性，能以竹音入武，也爱半山偷闲。',
         image: '/demo/explore/d10-character-1.png',
@@ -118,6 +125,7 @@ const sourceWorlds = [
     people: [
       {
         name: '芙敏',
+        cardRole: '深海双鳍族长者',
         meta: '68迁潮纪 | 深海异星长者',
         bio: '侧湾家户68迁潮纪的双鳍族长者，在今夜钻探沉渣与未知深渊巨影的双重挤压下，隔窗与你协商水线存亡。',
         image: '/demo/explore/deepblue-observatories-character-0.png',
@@ -127,6 +135,7 @@ const sourceWorlds = [
       },
       {
         name: '蓝厄',
+        cardRole: '白脊居站的生态观察员',
         meta: '41岁 | 深海生态观察员',
         bio: '驻守白脊居站十余年的生态观察员，在今夜巨影逼近、水层动荡之际，沉稳地引你共同把控第一观测位。',
         image: '/demo/explore/deepblue-observatories-character-1.png',
@@ -152,6 +161,7 @@ const sourceWorlds = [
     people: [
       {
         name: '禾罐',
+        cardRole: '专画院落日常的陶偶',
         meta: '出窑27年',
         bio: '釉青陶身的小个子砖画创作者，声若击磬，专注院落日常。',
         image: '/demo/explore/emberware-court-character-0.png',
@@ -161,6 +171,7 @@ const sourceWorlds = [
       },
       {
         name: '佩榆',
+        cardRole: '眼光毒辣的老撰稿人',
         meta: '67岁',
         bio: '曾为地方刊物撰稿的花白发老住户，眼光毒辣而心底念旧。',
         image: '/demo/explore/emberware-court-character-1.png',
@@ -185,6 +196,7 @@ const sourceWorlds = [
     people: [
       {
         name: '柯芬',
+        cardRole: '穿梭于两维的材料商',
         meta: '43岁 | 从容精明的跨维行商',
         bio: '精明从容的沿台镇材料铺掌柜，熟谙两维贸易与纸质调配，哪怕婚书逃犬闹翻了长案也能稳稳旋紧铜夹谈买卖。',
         image: '/demo/explore/thinink-plains-character-0.png',
@@ -194,6 +206,7 @@ const sourceWorlds = [
       },
       {
         name: '雅图',
+        cardRole: '精于拓界的路线设计师',
         meta: '36染季 | 挑剔求精的绘界勘定师',
         bio: '心高气傲的二维路线设计师，以墨蓝长角与精准拓界著称，正为疯跑的婚书墨犬踩毛了他的新接缝而大发雷霆。',
         image: '/demo/explore/thinink-plains-character-1.png',
@@ -217,6 +230,7 @@ const sourceWorlds = [
     people: [
       {
         name: '蒋笙',
+        cardRole: '往返城乡的独立发型师',
         meta: '26岁',
         bio: '往返于邻县与家乡的独立发型师，吕苔的女儿，审美敏锐、自在洒脱，喜欢在跑班车的间隙回村偷得半日清闲。',
         image: '/demo/explore/summerwell-village-character-0.png',
@@ -226,6 +240,7 @@ const sourceWorlds = [
       },
       {
         name: '吕苔',
+        cardRole: '守着柑橘林的早餐铺掌柜',
         meta: '53岁',
         bio: '经营柑橘林与路边早餐铺的爽利掌柜，手脚麻利、嘴硬心热，清晨煮粉蒸包，午后总留着井水冰凉粉招待歇脚的人。',
         image: '/demo/explore/summerwell-village-character-1.png',
@@ -249,6 +264,7 @@ const sourceWorlds = [
     people: [
       {
         name: '棱七',
+        cardRole: '退役机体互助会组织者',
         meta: '自有人格资格19年（无生理年龄） | 退役合成维修躯体 / 自治互保组织者',
         bio: '退役换件车队维修躯体，退役躯体零件互保组织的组织者。',
         image: '/demo/explore/prism-city-network-character-0.png',
@@ -258,6 +274,7 @@ const sourceWorlds = [
       },
       {
         name: '曲弦',
+        cardRole: '盐岸城的义肢店老板',
         meta: '38岁 | 盐岸独立维修工匠',
         bio: '盐岸城独立义肢店老板，经验丰富且性格直爽的资深女技工。',
         image: '/demo/explore/prism-city-network-character-1.png',
@@ -272,15 +289,23 @@ const sourceWorlds = [
 ] as const;
 
 type SourceWorld = (typeof sourceWorlds)[number];
-export type ExploreWorldId = SourceWorld['id'];
-export type ExploreCharacterId = SourceWorld['people'][number]['id'];
+type DiscoveryWorld = (typeof worldCatalog)[number];
+export type StoryWorldId = SourceWorld['id'];
+export type StoryCharacterId = SourceWorld['people'][number]['id'];
+export type ExploreWorldId = StoryWorldId | DiscoveryWorld['id'];
+export type ExploreCharacterId = StoryCharacterId | DiscoveryWorld['people'][number]['id'];
 
 export type ExploreCharacter = {
   id: ExploreCharacterId;
   name: string;
+  cardRole: string;
   meta: string;
   bio: string;
   image: string;
+  avatarUrl?: string;
+  voiceUrl?: string;
+  voiceDuration?: number;
+  greeting?: string;
   worldId: ExploreWorldId;
   worldName: string;
 };
@@ -299,10 +324,7 @@ export type ExploreWorld = {
   people: readonly ExploreCharacter[];
 };
 
-export const exploreWorlds: readonly ExploreWorld[] = sourceWorlds;
-export const exploreCharacters = exploreWorlds.flatMap((world) => world.people);
-
-const englishWorlds: readonly ExploreWorld[] = exploreWorlds.map((world) => {
+const storyWorldsEn: readonly ExploreWorld[] = sourceWorlds.map((world) => {
   const copy = worldCopyEn[world.id];
   return {
     ...world,
@@ -315,7 +337,49 @@ const englishWorlds: readonly ExploreWorld[] = exploreWorlds.map((world) => {
     })),
   };
 });
-const englishCharacters = englishWorlds.flatMap((world) => world.people);
+
+function localizeWorlds(index: 0 | 1) {
+  const base = '/demo/explore/discovery/';
+  return worldCatalog.map((world, position) => ({
+    id: world.id,
+    name: world.name[index],
+    image: base + world.id + '-cover.webp',
+    summary: world.summary[index],
+    story: world.story[index],
+    category: world.topics[0],
+    featured: position < 5,
+    topics: world.topics,
+    people: world.people.map(person => ({
+      id: person.id,
+      worldId: world.id,
+      worldName: world.name[index],
+      name: person.name[index],
+      cardRole: person.role[index],
+      meta: person.role[index],
+      bio: person.bio[index],
+      greeting: 'greeting' in person ? person.greeting[index] : undefined,
+      image: base + person.media + '.webp',
+      avatarUrl: base + person.media + '-avatar.webp',
+      voiceUrl: base + person.media + '.mp3',
+      voiceDuration: person.voiceDuration,
+    })),
+  } satisfies ExploreWorld));
+}
+
+const catalog = { zh: localizeWorlds(0), en: localizeWorlds(1) };
+export function getWorldCatalog(locale: 'zh' | 'en') {
+  return catalog[locale];
+}
+
+export function getDiscoveryWorlds(locale: 'zh' | 'en'): readonly ExploreWorld[] {
+  return discoveryWorldIds.map(id => catalog[locale].find(world => world.id === id)!);
+}
+
+// Keep existing story and guided-tour destinations addressable alongside the new catalog.
+export const exploreWorlds: readonly ExploreWorld[] = [...sourceWorlds, ...catalog.zh];
+const englishWorlds: readonly ExploreWorld[] = [...storyWorldsEn, ...catalog.en];
+export const exploreCharacters = exploreWorlds.flatMap(world => world.people);
+const englishCharacters = englishWorlds.flatMap(world => world.people);
 
 export function getExploreWorlds(locale: 'zh' | 'en') {
   return locale === 'zh' ? exploreWorlds : englishWorlds;

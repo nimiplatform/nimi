@@ -720,3 +720,13 @@
     animation: none !important;
   }
 }
+
+.demo-utopia-workspace[data-drawer="false"] { grid-template-columns: minmax(0,1fr); }
+.demo-utopia-workspace[data-drawer="false"] .demo-utopia-drawer { display: none; }
+.demo-utopia-doorstep button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 860px), (max-height: 560px) {
+  .demo-utopia-root { min-height: 0; overflow: auto; }
+  .demo-utopia-workspace { flex: none; }
+  .demo-utopia-drawer { min-width: 0; }
+  .demo-utopia-horizon { border-radius: 18px; }
+}

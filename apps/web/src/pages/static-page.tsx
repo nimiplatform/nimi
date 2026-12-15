@@ -234,7 +234,7 @@ export const HOME_PAGE_INITIAL_DEMO: Readonly<{
   target: string;
 }> = {
   surface: 'explore',
-  target: 'partners',
+  target: 'characters',
 };
 
 function HomePage() {

@@ -51,7 +51,7 @@ export const voiceStudioMessagesZh = {
   'voiceStudio.script.chinese': '中文',
   'voiceStudio.script.english': '英语',
   'voiceStudio.script.characters': ' 字',
-  'voiceStudio.script.synthesizeAudio': '生成音频',
+  'voiceStudio.script.synthesizeAudio': "打开示例音频",
   'voiceStudio.script.thisButtonPlaysAPrerecordedExampleAudio':
     '此按钮展示预录示例，音频内容不随输入文字或声音配置变化。',
   'voiceStudio.take.latestTakePrerecordedExample': "最新录制 · 预录示例",
@@ -89,4 +89,10 @@ export const voiceStudioMessagesZh = {
   'voiceStudio.navigation.tools': '工具',
   'voiceStudio.designer.presetDescription': '{preset}风格，吐字清晰，语速自然。',
   'voiceStudio.workspace.title': '{name}工作区',
+  'voiceStudio.transcription.upload': "上传音频 · 打开示例",
+  'voiceStudio.transcription.text': "转写文本",
+  'voiceStudio.transcription.format': "导出预览",
+  'voiceStudio.transcription.timing': "此示例包含逐词时间信息。导出 SRT 需要转写模型返回时间戳。",
+  'voiceStudio.transcription.dub': "前往配音编辑对白",
+  'voiceStudio.transcription.clip': "片段 {index}",
 } as const;

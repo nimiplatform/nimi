@@ -26,6 +26,7 @@ type PersonaDraft = {
   description: string;
   image: string;
   post: string;
+  schedule?: { caption: string; when: string };
 };
 const createSamplePersonas = (t: PreviewTranslate): PersonaDraft[] => [
   {
@@ -43,6 +44,52 @@ const createSamplePersonas = (t: PreviewTranslate): PersonaDraft[] => [
     post: t('realmPersona.workspace.theSeaBreezeWasGentleTodayAnother'),
   },
 ];
+
+function SampleSchedule({ persona, onChange }: {
+  persona: PersonaDraft;
+  onChange: (schedule: PersonaDraft['schedule']) => void;
+}) {
+  const { t } = useAppPreviewLocale();
+  const [when, setWhen] = useState('');
+  const [reviewed, setReviewed] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <section className="ps-profile-form">
+      <h2>{t('realmPersona.schedule.title')}</h2>
+      <p>{t('realmPersona.schedule.hint')}</p>
+      <label>
+        {t('realmPersona.schedule.when')}
+        <input type="datetime-local" value={when} onChange={e => {
+          setWhen(e.target.value);
+          setInvalid(false);
+        }} />
+      </label>
+      {invalid && <p role="alert">{t('realmPersona.schedule.future')}</p>}
+      <label className="tp-check">
+        <input type="checkbox" checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
+        {t('realmPersona.schedule.review')}
+      </label>
+      <PreviewButton disabled={!persona.post.trim() || !reviewed || !when} onClick={() => {
+        if (!(new Date(when).getTime() > Date.now())) {
+          setInvalid(true);
+          return;
+        }
+        onChange({ caption: persona.post, when });
+        setReviewed(false);
+        setWhen('');
+      }}>
+        {t('realmPersona.schedule.add')}
+      </PreviewButton>
+      {persona.schedule && (
+        <div className="rp-soft-panel">
+          <time dateTime={persona.schedule.when}>{persona.schedule.when.replace('T', ' ')}</time>
+          <p>{persona.schedule.caption}</p>
+          <PreviewButton onClick={() => onChange(undefined)}>{t('realmPersona.schedule.remove')}</PreviewButton>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Realm Persona Studio's portfolio and owner-facing profile/draft editor. */
 export function DemoRealmPersonaPreview({ content }: { content: RemainingPreviewMeta }) {
@@ -74,10 +121,11 @@ export function DemoRealmPersonaPreview({ content }: { content: RemainingPreview
       },
     ]);
     setSelected(items.length);
+    setTab('角色资料');
     setSaved(false);
     setView('portfolio');
   };
-  const update = (field: keyof PersonaDraft, value: string) => {
+  const update = <K extends keyof PersonaDraft,>(field: K, value: PersonaDraft[K]) => {
     setItems((v) => v.map((item, i) => (i === selected ? { ...item, [field]: value } : item)));
     setSaved(false);
   };
@@ -208,6 +256,11 @@ export function DemoRealmPersonaPreview({ content }: { content: RemainingPreview
                       ? t('realmPersona.profileForm.samplePostKept')
                       : t('realmPersona.profileForm.keepSamplePostDraft')}
                   </PreviewButton>
+                  <SampleSchedule
+                    key={items[selected]!.post}
+                    persona={items[selected]!}
+                    onChange={schedule => update('schedule', schedule)}
+                  />
                 </section>
               )}
             </>
@@ -225,6 +278,7 @@ export function DemoRealmPersonaPreview({ content }: { content: RemainingPreview
                     onClick={() => {
                       setView('portfolio');
                       setSelected(i);
+                      setSaved(false);
                       setTab('视觉形象');
                     }}
                   >

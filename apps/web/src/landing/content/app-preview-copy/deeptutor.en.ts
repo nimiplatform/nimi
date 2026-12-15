@@ -2,7 +2,7 @@
 export const deeptutorMessagesEn = {
   'deeptutor.workspace.howDoesAFourierTransformDescribeSound':
     'How does a Fourier transform describe sound?',
-  'deeptutor.workspace.home': 'Home',
+  'deeptutor.workspace.home': "New chat",
   'deeptutor.workspace.immersiveReading': 'Immersive Reading',
   'deeptutor.workspace.masteryPath': 'Mastery Path',
   'deeptutor.workspace.learningSpace': 'Learning Space',
@@ -85,4 +85,10 @@ export const deeptutorMessagesEn = {
   'deeptutor.home.solveProblem': 'Work through a problem',
   'deeptutor.preview.notice':
     'Static product preview · sample lessons, documents and responses. Nothing is uploaded and no model is called.',
+  'deeptutor.workspace.knowledge': "Knowledge Center",
+  'deeptutor.knowledge.index': "Indexed · sample document",
+  'deeptutor.knowledge.indexing': "Select an embedding model before indexing documents. Rebuild the index after changing models.",
+  'deeptutor.knowledge.build': "Build Mastery Path",
+  'deeptutor.problem.title': "Derivative of x²",
+  'deeptutor.problem.answer': "Subtract the original value from the new one. (x + h)² − x² = 2xh + h². Divide by h, then let h approach zero. The slope is 2x.",
 } as const;

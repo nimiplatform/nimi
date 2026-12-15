@@ -4,6 +4,7 @@ import {
   ArrowUp,
   AudioLines,
   BarChart3,
+  Blocks,
   BookOpen,
   Check,
   Home,
@@ -17,7 +18,7 @@ import {
 import type { OpenwhisprPreviewContent } from '../content/landing-content.third-party.js';
 import { PreviewButton, PreviewCredits } from './demo-third-party-shared.js';
 
-const NAV_ICONS = [Home, BarChart3, MessageSquare, BookOpen, Upload, BookOpen, Settings];
+const NAV_ICONS = [Home, BarChart3, MessageSquare, BookOpen, Upload, BookOpen, Blocks, Settings];
 type PreviewNote = { title: string; time: string; duration: string; text: string; raw: string };
 
 /** Replica of OpenWhispr's ControlPanelSidebar, dictation history, note editor and chat. */
@@ -30,6 +31,7 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
     notes: content.navigation[3],
     uploads: content.navigation[4],
     dictionary: content.navigation[5],
+    integrations: t('openwhispr.navigation.integrations'),
     settings: content.navigation[6],
   };
   const [view, setView] = useState('home');
@@ -38,6 +40,7 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
   const [notes, setNotes] = useState<PreviewNote[]>(() => [...content.notes]);
   const [prompt, setPrompt] = useState<string>(() => content.chatPrompt);
   const [sentPrompt, setSentPrompt] = useState<string | null>(null);
+  const [speakers, setSpeakers] = useState(true);
   const [raw, setRaw] = useState(false);
   const [dictionary, setDictionary] = useState(() => t('openwhispr.workspace.openWhisprNimi'));
   const note = notes[selected]!;
@@ -58,7 +61,7 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
             <strong>{t('openwhispr.sidebar.openWhispr')}</strong>
           </div>
           <nav aria-label={t('openwhispr.sidebar.primaryNavigation')}>
-            {['home', 'statistics', 'chat', 'notes', 'uploads', 'dictionary', 'settings'].map(
+            {['home', 'statistics', 'chat', 'notes', 'uploads', 'dictionary', 'integrations', 'settings'].map(
               (value, index) => {
                 const Icon = NAV_ICONS[index]!;
                 const label = navigationLabels[value]!;
@@ -96,11 +99,14 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
+                  setView('home');
                 }}
               />
             </div>
             <PreviewButton
+              aria-label={t('openwhispr.topbar.newNote')}
               onClick={() => {
+                setQuery('');
                 setNotes((previous) => [
                   ...previous,
                   {
@@ -147,7 +153,7 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
                 (item, index) =>
                   (!query ||
                     `${item.title}${item.text}`.toLowerCase().includes(query.toLowerCase())) && (
-                    <article key={item.title} className="ow-transcript">
+                    <article key={index} className="ow-transcript">
                       <span className="ow-time">{item.time}</span>
                       <button type="button" onClick={() => openNote(index)}>
                         <span className="ow-duration">
@@ -186,6 +192,17 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
                 ))}
               </aside>
               <section>
+                <details className="ow-meeting">
+                  <summary><Mic size={15} /> {t('openwhispr.notes.meeting')}</summary>
+                  <p>{t('openwhispr.notes.meetingText')}</p>
+                  <label className="tp-check">
+                    <input type="checkbox" checked={speakers} onChange={(event) => setSpeakers(event.target.checked)} />
+                    {t('openwhispr.notes.speakers')}
+                  </label>
+                  {[t('openwhispr.notes.turn1'), t('openwhispr.notes.turn2')].map((turn) => (
+                    <p key={turn}>{speakers ? turn : turn.split(' · ')[1]}</p>
+                  ))}
+                </details>
                 <input
                   className="ow-note-title"
                   aria-label={t('openwhispr.notes.noteTitle')}
@@ -273,6 +290,18 @@ export function DemoOpenwhisprPreview({ content }: { content: OpenwhisprPreviewC
                     <span>{t('openwhispr.home.totalSampleRecordingTime')}</span>
                   </div>
                 </div>
+              ) : view === 'integrations' ? (
+                <>
+                  <p>{t('openwhispr.integrations.caption')}</p>
+                  <PreviewButton onClick={() => {
+                    setPrompt(content.chatPrompt);
+                    setSentPrompt(null);
+                    setView('chat');
+                  }}>
+                    <MessageSquare size={15} />
+                    {t('openwhispr.integrations.skill')}
+                  </PreviewButton>
+                </>
               ) : view === 'dictionary' ? (
                 <>
                   <p>{t('openwhispr.home.keepTheRightSpellingForTermsYou')}</p>

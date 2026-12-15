@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { prerender } from 'react-dom/static';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HOME_PAGE_INITIAL_DEMO, StaticPage } from '../src/pages/static-page.js';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
@@ -59,12 +60,10 @@ test('home page exposes the worlds anchor and download link without release disc
   assert.match(html, /href="\/download\?lang=(en|zh)"/);
 });
 
-test('home page demo defaults to the My companions view in both locales', () => {
-  assert.deepEqual(HOME_PAGE_INITIAL_DEMO, { surface: 'explore', target: 'partners' });
-
+test('home page opens companion discovery with the sample catalog in both locales', async () => {
   for (const locale of ['zh', 'en'] as const) {
     const demo = createCoreHeroDemo(locale);
-    const html = renderToStaticMarkup(
+    const { prelude } = await prerender(
       createElement(HeroDemoSessionProvider, {
         demo,
         initialSurface: HOME_PAGE_INITIAL_DEMO.surface,
@@ -72,13 +71,12 @@ test('home page demo defaults to the My companions view in both locales', () => 
         children: createElement(HeroDemoView, { expanded: true }),
       }),
     );
-    const partnersTabLabel = locale === 'zh' ? '我的伙伴' : 'My companions';
-    assert.ok(html.includes('demo-explore-partner-directory'), locale);
-    assert.ok(!html.includes('demo-world-atlas'), locale);
-    assert.match(
-      html,
-      new RegExp(`<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>[\\s\\S]*?${partnersTabLabel}</button>`),
-    );
+    const html = await new Response(prelude).text();
+    const activeTab = html.match(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/)?.[1];
+    assert.ok(activeTab?.includes(locale === 'zh' ? '发现伙伴' : 'Discover companions'), locale);
+    assert.ok(html.includes(locale === 'zh' ? '随机邂逅一位' : 'Meet at random'), locale);
+    assert.ok(html.includes(locale === 'zh' ? '18 位人物' : '18 characters'), locale);
+    assert.ok(!html.includes('demo-explore-partner-directory'), locale);
   }
 });
 
@@ -87,7 +85,11 @@ test('home page renders StoryWorlds gallery and LocalAgent architecture in both 
     const html = renderRoute(`/home?lang=${locale}`, '/home', createElement(StaticPage, { kind: 'home' }));
     const worlds = html.match(/<section[^>]*class="story-section story-worlds"[\s\S]*?<\/section>/)?.[0];
     assert.ok(worlds);
-    assert.ok(worlds.includes(locale === 'zh' ? '瓷炭院' : 'Emberware Court'));
+    assert.ok(worlds.includes(locale === 'zh' ? '南天门外包部：西游后五百年' : 'South Gate Contractors: Five Centuries After the Journey'));
+    assert.ok(worlds.includes(locale === 'zh' ? '猪八戒' : 'Zhu Bajie'));
+    assert.ok(worlds.includes(locale === 'zh' ? '招财金蟾' : 'Golden Toad'));
+    assert.ok(worlds.includes('01 / 36'));
+    assert.ok(worlds.includes('/demo/explore/discovery/tianting-outsourcing-cover.webp'));
     assert.ok(worlds.includes('story-world-print'));
     assert.equal(worlds.match(/story-app-showcase-arrow story-app-showcase-arrow--(?:previous|next)/g)?.length, 2);
     assert.ok(!worlds.includes('story-gallery-controls'));

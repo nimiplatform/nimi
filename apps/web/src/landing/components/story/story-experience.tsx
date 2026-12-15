@@ -1,25 +1,25 @@
-import { lazy, startTransition, Suspense, useEffect, useRef, useState } from 'react';
+import { startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Cloud, Cpu } from 'lucide-react';
 import { SegmentedControl } from '@nimiplatform/kit/ui';
 import { Link, useLocation } from 'react-router-dom';
 import type { StoryText } from '../../content/story-copy.js';
 import { scrollHashIntoView } from '../../hooks/use-hash-scroll.js';
+import { useNearViewport } from '../../hooks/use-near-viewport.js';
 import { AppPreviewLocaleProvider } from '../../i18n/app-preview-locale.js';
 import { DemoAppPreview } from '../demo-app-preview.js';
-import { DemoAppsSurface } from '../demo-apps.js';
-import type { DemoNavigate } from '../demo-home.js';
+import { DemoErrorBoundary } from '../demo-error-boundary.js';
+import {
+  DemoAppsWorkspace,
+  DemoRuntimeSurface as LocalModels,
+  DemoCloudSurface as CloudModels,
+  DemoZhiyuPreview as Zhiyu,
+} from '../lazy-demo-surfaces.js';
+import type { AppSelection } from '../demo-apps.js';
+import type { HeroDemoSession } from '../hero-demo-session.js';
 import { DemoWindowHeader } from '../demo-window-header.js';
 import { useHeroDemoSession } from '../hero-demo-context.js';
-import { StoryHeading } from './story-shared.js';
+import { StoryHeading, StoryLoadError } from './story-shared.js';
 
-const LocalModels = lazy(async () => ({ default: (await import('../demo-runtime.js')).DemoRuntimeSurface }));
-const CloudModels = lazy(async () => ({ default: (await import('../demo-cloud.js')).DemoCloudSurface }));
-const Zhiyu = lazy(async () => {
-  if (typeof document !== 'undefined') {
-    await import('../../demo-zhiyu.css');
-  }
-  return { default: (await import('../demo-zhiyu-preview.js')).DemoZhiyuPreview };
-});
 const chapters = ['models', 'memory', 'continuity'] as const;
 type Chapter = typeof chapters[number];
 type ContinuityEcosystemView = 'permissions' | 'vane' | 'parentos';
@@ -27,6 +27,22 @@ const localCapability = 'text.generate';
 const cloudCatalog = 'catalog';
 const panelId = (chapter: Chapter) => `ownership-${chapter}`;
 const stepId = (chapter: Chapter) => `${panelId(chapter)}-step`;
+
+function ChapterWindow({ active, title, t, children }: { active: boolean; title: string; t: StoryText; children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  // Desktop panels overlap in the sticky stage. Only the active one is visible.
+  const mounted = useNearViewport(body, { enabled: active });
+  const fallback = <div className="story-ownership-loading">{t('common.loading')}</div>;
+  return (
+    <div ref={body} className="story-ownership-window-body" data-demo-owns-scroll="true" data-demo-interactive="true">
+      {mounted ? (
+        <DemoErrorBoundary key={title} fallback={<StoryLoadError t={t} />}>
+          <Suspense fallback={fallback}>{children}</Suspense>
+        </DemoErrorBoundary>
+      ) : fallback}
+    </div>
+  );
+}
 
 function ChapterSummary({ chapter, showCloud, t }: { chapter: Chapter; showCloud?: boolean; t: StoryText }) {
   const showCloudNote = chapter === 'models' && Boolean(showCloud);
@@ -54,29 +70,27 @@ export function getOwnershipChapterProgress(start: number, end: number) {
 export function StoryExperience({ t, partnerId, onHome }: {
   t: StoryText;
   partnerId: string;
-  onHome: DemoNavigate;
+  onHome: HeroDemoSession['navigate'];
 }) {
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
+  const linkedChapter = chapters.find(chapter => hash === `#${panelId(chapter)}`);
   const { demo, openPreview } = useHeroDemoSession();
   const preview = demo.appPreview;
   const copies = useRef<HTMLOListElement>(null);
   const scrollTrack = useRef<HTMLDivElement>(null);
   const stickyStage = useRef<HTMLDivElement>(null);
-  const [activeChapter, setActiveChapter] = useState<Chapter>('models');
-  const [mountedChapters, setMountedChapters] = useState<ReadonlySet<Chapter>>(
-    () => new Set(['models']),
-  );
+  const [activeChapter, setActiveChapter] = useState<Chapter>(linkedChapter ?? 'models');
+  const [stacked, setStacked] = useState(false);
   const [showCloud, setShowCloud] = useState(false);
   const [modelsOverride, setModelsOverride] = useState<'local' | 'cloud' | null>(null);
   const [continuityApp, setContinuityApp] = useState<ContinuityEcosystemView>('permissions');
-  useEffect(() => {
-    setMountedChapters((current) => {
-      if (current.has(activeChapter)) return current;
-      const next = new Set(current);
-      next.add(activeChapter);
-      return next;
-    });
-  }, [activeChapter]);
+  const [appSelection, setAppSelection] = useState<AppSelection>({ appId: 'nimi.parentos', tab: 'access' });
+
+  // The router scrolls to the overlapping panel. Align its track step before
+  // measuring visibility so a deep link never starts another chapter's imports.
+  useLayoutEffect(() => {
+    if (linkedChapter) scrollHashIntoView(hash);
+  }, [hash, linkedChapter]);
 
   useEffect(() => {
     const index = copies.current;
@@ -89,9 +103,9 @@ export function StoryExperience({ t, partnerId, onHome }: {
     let frame = 0;
     const update = () => {
       frame = 0;
+      setStacked(!desktop.matches);
       if (!desktop.matches) {
         setShowCloud(false);
-        setMountedChapters(current => current.size === chapters.length ? current : new Set(chapters));
         return;
       }
       if (document.querySelector('[role="dialog"]')) {
@@ -110,7 +124,7 @@ export function StoryExperience({ t, partnerId, onHome }: {
         const progress = index === activeIndex ? activeProgress : Number(index < activeIndex);
         item.style.setProperty('--ownership-progress', String(progress));
       });
-      startTransition(() => setShowCloud(activeIndex > 0 || activeProgress >= 0.4));
+      if (activeIndex === 0) startTransition(() => setShowCloud(activeProgress >= 0.4));
     };
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
@@ -194,7 +208,7 @@ export function StoryExperience({ t, partnerId, onHome }: {
                 } else if (continuityApp === 'parentos') {
                   openPreview('nimi.parentos');
                 } else {
-                  onHome('apps', 'nimi.parentos');
+                  onHome('apps', appSelection.appId, appSelection.tab);
                 }
               };
               return <article key={chapter} className="story-ownership-panel" id={panelId(chapter)}
@@ -234,63 +248,57 @@ export function StoryExperience({ t, partnerId, onHome }: {
                         aria-label={`${t('experience.expand')} · ${title}`}>{t('experience.expand')}<ArrowUpRight size={14} aria-hidden="true" /></button>
                     </DemoWindowHeader>
                     <div className="story-ownership-window-wrap">
-                      <div className="story-ownership-window-body" data-demo-owns-scroll="true" data-demo-interactive="true">
-                        {mountedChapters.has(chapter) ? (
-                          <Suspense fallback={<div className="story-ownership-loading">{t('common.loading')}</div>}>
-                            {chapter === 'models'
-                              ? cloudModels
-                                ? <CloudModels demo={demo} target={cloudCatalog} />
-                                : <LocalModels demo={demo} initialCapability={localCapability} onNavigate={onHome} />
-                              : chapter === 'memory'
+                      <ChapterWindow active={stacked || activeChapter === chapter} title={title} t={t}>
+                        {chapter === 'models'
+                          ? cloudModels
+                            ? <CloudModels demo={demo} target={cloudCatalog} />
+                            : <LocalModels demo={demo} initialCapability={localCapability} onNavigate={onHome} />
+                          : chapter === 'memory'
+                            ? (
+                              <AppPreviewLocaleProvider locale={preview.locale} messages={preview.messages}>
+                                <Zhiyu
+                                  key={partnerId}
+                                  content={preview.zhiyu}
+                                  initialPartnerId={partnerId}
+                                  initialPanel="cognition"
+                                  hideWindowChrome
+                                />
+                              </AppPreviewLocaleProvider>
+                            )
+                            : continuityApp === 'vane'
+                              ? (
+                                <DemoAppPreview
+                                  opened={{ appId: 'nimiplatform.vane', screen: 'home' }}
+                                  inline
+                                  chromeless
+                                  guiding={false}
+                                  apps={demo.apps}
+                                  preview={demo.appPreview}
+                                  onClose={() => {}}
+                                />
+                              )
+                              : continuityApp === 'parentos'
                                 ? (
-                                  <AppPreviewLocaleProvider locale={preview.locale} messages={preview.messages}>
-                                    <Zhiyu
-                                      key={partnerId}
-                                      content={preview.zhiyu}
-                                      initialPartnerId={partnerId}
-                                      initialPanel="cognition"
-                                      hideWindowChrome
-                                    />
-                                  </AppPreviewLocaleProvider>
+                                  <DemoAppPreview
+                                    opened={{ appId: 'nimi.parentos', screen: 'home' }}
+                                    inline
+                                    chromeless
+                                    guiding={false}
+                                    apps={demo.apps}
+                                    preview={demo.appPreview}
+                                    onClose={() => {}}
+                                  />
                                 )
-                                : continuityApp === 'vane'
-                                  ? (
-                                    <DemoAppPreview
-                                      opened={{ appId: 'nimiplatform.vane', screen: 'home' }}
-                                      inline
-                                      chromeless
-                                      guiding={false}
-                                      apps={demo.apps}
-                                      preview={demo.appPreview}
-                                      onClose={() => {}}
-                                    />
-                                  )
-                                  : continuityApp === 'parentos'
-                                    ? (
-                                      <DemoAppPreview
-                                        opened={{ appId: 'nimi.parentos', screen: 'home' }}
-                                        inline
-                                        chromeless
-                                        guiding={false}
-                                        apps={demo.apps}
-                                        preview={demo.appPreview}
-                                        onClose={() => {}}
-                                      />
-                                    )
-                                    : (
-                                      <DemoAppsSurface
-                                        apps={demo.apps}
-                                        preview={demo.appPreview}
-                                        initialAppId="nimi.parentos"
-                                        initialAccess
-                                        onLaunch={(appId) => openPreview(appId)}
-                                      />
-                                    )}
-                          </Suspense>
-                        ) : (
-                          <div className="story-ownership-loading">{t('common.loading')}</div>
-                        )}
-                      </div>
+                                : (
+                                  <DemoAppsWorkspace
+                                    apps={demo.apps}
+                                    preview={demo.appPreview}
+                                    selection={appSelection}
+                                    onSelect={setAppSelection}
+                                    onLaunch={openPreview}
+                                  />
+                                )}
+                      </ChapterWindow>
                     </div>
                   </div>
                 </div>

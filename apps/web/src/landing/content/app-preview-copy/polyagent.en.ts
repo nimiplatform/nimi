@@ -1,10 +1,10 @@
 /** polyagent preview copy. Keys identify UI roles and stay stable when copy changes. */
 export const polyagentMessagesEn = {
-  'polyagent.workspace.workbench': 'Workbench',
-  'polyagent.workspace.positions': 'Positions',
-  'polyagent.workspace.orders': 'Orders',
-  'polyagent.workspace.researchAndDecisions': 'Research and decisions',
-  'polyagent.workspace.runSettings': 'Run settings',
+  'polyagent.workspace.workbench': 'Trading desk',
+  'polyagent.workspace.positions': 'Positions & funds',
+  'polyagent.workspace.orders': 'Order ledger',
+  'polyagent.workspace.researchAndDecisions': 'Agent decisions',
+  'polyagent.workspace.runSettings': 'Strategy & connections',
   'polyagent.workspace.sampleMarketAWillTheExhibition':
     'Sample market A · Will the exhibition open as scheduled?',
   'polyagent.workspace.monitoring': 'Monitoring',
@@ -16,7 +16,7 @@ export const polyagentMessagesEn = {
   'polyagent.workspace.constraintsUnmet': 'Constraints unmet',
   'polyagent.workspace.sampleResearchAssistant': 'Sample research assistant',
   'polyagent.workspace.paperWorkspaceExperimental': 'Paper workspace · experimental',
-  'polyagent.main.turnMarketChangesIntoBoundedActions': 'Turn market changes into bounded actions.',
+  'polyagent.main.turnMarketChangesIntoBoundedActions': 'Review fictional market snapshots with paper funds.',
   'polyagent.main.fictionalDataPaperTrading': 'Fictional data · paper trading',
   'polyagent.main.pauseSample': 'Pause sample',
   'polyagent.main.runSample': 'Run sample',
@@ -29,7 +29,7 @@ export const polyagentMessagesEn = {
     'Static simulation · no trading connection',
   'polyagent.demoSettings.thisPreviewHasNoRealAccountsPrivate':
     "This preview does not connect to real accounts, private keys, wallets, or order signing.",
-  'polyagent.demoSettings.backToWorkbench': 'Back to workbench',
+  'polyagent.demoSettings.backToWorkbench': 'Apply and return to desk',
   'polyagent.main.showingASampleRunningState': 'Showing a sample running state',
   'polyagent.main.samplePaused': 'Sample paused',
   'polyagent.main.thisStatusChangesOnlyOnThisPage':
@@ -70,4 +70,15 @@ export const polyagentMessagesEn = {
     'This saved ledger does not represent exchange orders or actual positions.',
   'polyagent.preview.notice':
     'Static product preview · markets, funds, and orders are fictional paper examples. No wallet connection, investment advice, or trades.',
+  'polyagent.scan.action': "Scan sample markets",
+  'polyagent.scan.status': "Checked {total} fictional markets. {count} passed the price and liquidity checks.",
+  'polyagent.scan.minimum': "Minimum entry price",
+  'polyagent.scan.maximum': "Maximum entry price",
+  'polyagent.scan.depth': "Minimum liquidity (USD)",
+  'polyagent.scan.outside': "Outside price range",
+  'polyagent.scan.thin': "Insufficient liquidity",
+  'polyagent.scan.passed': "Both checks passed",
+  'polyagent.scan.quote': "Best ask {price} · liquidity {liquidity} USD",
+  'polyagent.scan.hint': "Scan the sample data again after changing the range. This preview checks two conditions and places no orders.",
+  'polyagent.scan.range': "Price range {min} – {max} · minimum liquidity {liquidity} USD",
 } as const;

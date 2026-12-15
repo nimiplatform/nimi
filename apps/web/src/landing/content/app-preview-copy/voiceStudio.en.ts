@@ -56,7 +56,7 @@ export const voiceStudioMessagesEn = {
   'voiceStudio.script.chinese': 'Chinese',
   'voiceStudio.script.english': 'English',
   'voiceStudio.script.characters': ' characters',
-  'voiceStudio.script.synthesizeAudio': 'Synthesize audio',
+  'voiceStudio.script.synthesizeAudio': "Open sample take",
   'voiceStudio.script.thisButtonPlaysAPrerecordedExampleAudio':
     'This button plays a prerecorded example. Audio does not change with the text or voice configuration.',
   'voiceStudio.take.latestTakePrerecordedExample': 'Latest take · prerecorded example',
@@ -96,4 +96,10 @@ export const voiceStudioMessagesEn = {
   'voiceStudio.navigation.tools': 'Tools',
   'voiceStudio.designer.presetDescription': '{preset} style, clear diction, and natural pacing.',
   'voiceStudio.workspace.title': '{name} workspace',
+  'voiceStudio.transcription.upload': "Upload audio · open sample",
+  'voiceStudio.transcription.text': "Transcript",
+  'voiceStudio.transcription.format': "Export preview",
+  'voiceStudio.transcription.timing': "The sample has word timings. SRT export needs timestamps from your transcription model.",
+  'voiceStudio.transcription.dub': "Edit dialogue in Dub",
+  'voiceStudio.transcription.clip': "Clip {index}",
 } as const;

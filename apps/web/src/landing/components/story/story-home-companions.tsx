@@ -33,7 +33,7 @@ export function StoryHomeCompanions({ demo }: { demo: HeroDemo }) {
           </span>
         </div>
         <header className="story-home-phone-header">
-          <img src={partner.avatarUrl ?? undefined} alt="" />
+          <img loading="lazy" src={partner.avatarUrl ?? undefined} alt="" />
           <div><strong>{partner.name}</strong><small>Nimi</small></div>
         </header>
         <div className="story-home-phone-conversation">
@@ -55,8 +55,8 @@ export function StoryHomeCompanions({ demo }: { demo: HeroDemo }) {
         </div>
         <div className="story-home-web-viewport">
           <div className="story-home-web-rail">
-            <img className="story-home-web-logo" src="/demo/zhiyu/logo.png" alt="" />
-            {zhiyu.partners.map(candidate => <img key={candidate.id} src={candidate.avatarUrl ?? undefined} alt=""
+            <img loading="lazy" className="story-home-web-logo" src="/demo/zhiyu/logo.png" alt="" />
+            {zhiyu.partners.map(candidate => <img loading="lazy" key={candidate.id} src={candidate.avatarUrl ?? undefined} alt=""
               className={candidate.id === partner.id ? 'is-current' : undefined} />)}
           </div>
           <div className="story-home-web-chat">
@@ -68,7 +68,7 @@ export function StoryHomeCompanions({ demo }: { demo: HeroDemo }) {
             </div>
             <div className="story-home-web-composer">
               <span>{zhiyu.copy.composerPlaceholder}</span>
-              <div><img src={partner.avatarUrl ?? undefined} alt="" /><Plus /><Send /></div>
+              <div><img loading="lazy" src={partner.avatarUrl ?? undefined} alt="" /><Plus /><Send /></div>
             </div>
           </div>
         </div>

@@ -320,7 +320,12 @@ export const parentosMessagesZh = {
   'parentos.advisorPage.justNow': '刚刚',
   'parentos.journalPage.today': '今天',
   'parentos.journalPage.you': '你',
-  'parentos.journalPage.clickToStartRecordingSpeechIsTranscribed': '点击开始录音，说完自动转写',
+  'parentos.journalPage.openTranscript': '核对示例语音转写 · 无需使用麦克风',
+  'parentos.journalPage.sampleTranscript': '小满讲了她是怎么折出纸飞机的，还主动说要教弟弟。',
+  'parentos.journalPage.reviewTranscript': '核对转写文字，记录仅保留在本次预览中。',
+  'parentos.journalPage.sampleTags': '选择要保留的示例标签',
+  'parentos.journalPage.expression': '语言表达',
+  'parentos.journalPage.sharing': '主动分享',
   'parentos.profilePage.viewAllRecords': '查看全部',
   'parentos.settingsPage.thePreviewFollowsTheLanguageSelectedAt':
     '预览语言跟随页面顶部的语言选择。',

@@ -12,6 +12,55 @@ import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-ses
 import { appPreviewMessagesEn } from '../src/landing/content/app-preview-messages.en.js';
 import { appPreviewMessagesZh } from '../src/landing/content/app-preview-messages.zh.js';
 
+import { previewApps } from '../src/landing/content/preview-apps.js';
+import { loadAppPreview } from '../src/landing/components/app-preview-loaders.js';
+import { createCoreHeroDemo } from '../src/landing/content/core-hero-demo.js';
+
+test('individual previews render with only their own dictionary added to the Home seed', async () => {
+  for (const locale of ['en', 'zh'] as const) {
+    const { appPreview } = createCoreHeroDemo(locale);
+    for (const app of previewApps) {
+      if (app.preview !== 'individual' || app.id === 'nimi.zhiyu' || app.id === 'nimi.utopia') continue;
+      const { View, messages } = await loadAppPreview(app, appPreview);
+      const addedKeys = Object.keys(messages).filter(key => !Object.hasOwn(appPreview.messages, key));
+      assert.equal(new Set(addedKeys.map(key => key.split('.')[0])).size, 1, app.id);
+      const html = renderToStaticMarkup(createElement(AppPreviewLocaleProvider, {
+        locale, messages, children: createElement(View, { screen: 'home', guiding: false }),
+      }));
+      assert.match(html, /<(button|select|textarea)\b/u, app.id);
+    }
+  }
+});
+
+test('an existing localized example is preserved when previewing full landing content', async () => {
+  const app = previewApps.find(item => item.id === 'nimi.parentos')!;
+  const { appPreview } = (await loadLandingContent('en')).hero.demo;
+  const { View, messages } = await loadAppPreview(app, {
+    ...appPreview, parentos: { ...appPreview.parentos, appName: 'Example supplied by the caller' },
+  });
+  assert.equal(messages, appPreview.messages);
+  const html = renderToStaticMarkup(createElement(AppPreviewLocaleProvider, {
+    locale: 'en', messages, children: createElement(View, { screen: 'home', guiding: false }),
+  }));
+  assert.match(html, /Example supplied by the caller/u);
+});
+
+test('every grouped preview renders actionable, localized content with the lightweight Home seed', async () => {
+  for (const locale of ['en', 'zh'] as const) {
+    const { appPreview } = createCoreHeroDemo(locale);
+    for (const app of previewApps) {
+      if (app.preview === 'individual') continue;
+      const { View, messages } = await loadAppPreview(app, appPreview);
+      const html = renderToStaticMarkup(createElement(AppPreviewLocaleProvider, {
+        locale, messages, children: createElement(View, { screen: 'home', guiding: false }),
+      }));
+      assert.match(html, /<(button|select|textarea)\b/u, app.id);
+      const text = html.replace(/<[^>]*>/gu, '');
+      assert.equal(/[\u3400-\u9fff]/u.test(text), locale === 'zh', app.id);
+    }
+  }
+});
+
 const previews = [
   ['zhiyu', 'DemoZhiyuPreview', 'zhiyu'],
   ['utopia', 'DemoUtopiaPreview', 'utopia'],
@@ -39,7 +88,7 @@ const previews = [
   ['presenton', 'DemoPresentonPreview', 'remainingApps.presenton'],
 ] as const;
 
-test('all 24 previews render English UI and authored examples when the outer locale is English', async () => {
+test('individual previews render English UI and authored examples when the outer locale is English', async () => {
   const { demo } = (await loadLandingContent('en')).hero;
   const content = demo.appPreview;
   for (const [file, name, key] of previews) {

@@ -1,8 +1,7 @@
 /** jevUltrafast preview copy. Keys identify UI roles and stay stable when copy changes. */
 export const jevUltrafastMessagesEn = {
-  'jevUltrafast.title': 'Every page is a set of possibilities.',
-  'jevUltrafast.description':
-    "A decision model selects the next action and target element, while a text model fills in the fields.",
+  'jevUltrafast.title': "What should the browser do?",
+  'jevUltrafast.description': "Review a proposed action before running it, or replay the saved example automatically. Edited goals only change your draft.",
   'jevUltrafast.goal': 'Open the information link on example.com.',
   'jevUltrafast.steps.item1.title': 'Observe the page',
   'jevUltrafast.steps.item1.target': 'More information…',
@@ -63,10 +62,22 @@ export const jevUltrafastMessagesEn = {
     "Click \"Choose next\" to inspect the example decision.",
   'jevUltrafast.choice.startTheExampleToInspectItsAction':
     'Start the example to inspect its action sequence.',
-  'jevUltrafast.history.stepHistory': 'Step history',
+  'jevUltrafast.history.stepHistory': "Decision trail",
   'jevUltrafast.history.observeExampleCom': 'Observe example.com',
   'jevUltrafast.history.observe': 'OBSERVE',
   'jevUltrafast.history.clickMoreInformation': 'CLICK → More information…',
   'jevUltrafast.history.openTheInformationPage': 'Open the information page',
   'jevUltrafast.history.done': 'DONE',
+  'jevUltrafast.main.scenario': "Task source",
+  'jevUltrafast.main.reading': "Reading room · practice",
+  'jevUltrafast.main.auto': "Run automatically",
+  'jevUltrafast.reading.goal': "Open the article about using finite choices to control browser agents.",
+  'jevUltrafast.reading.page': "Forma · Reading room",
+  'jevUltrafast.reading.intro': "Field notes on browser automation",
+  'jevUltrafast.reading.link': "A browser is a choice, not a conversation",
+  'jevUltrafast.reading.detail': "Select the article about choosing among the controls on a page.",
+  'jevUltrafast.reading.body': "Observe the page, list its controls and pick the next action. Check the page again after each step.",
+  'jevUltrafast.history.state': "What the model sees",
+  'jevUltrafast.choice.indexed': "Indexed elements",
+  'jevUltrafast.choice.stopped': "Pending choice discarded.",
 } as const;

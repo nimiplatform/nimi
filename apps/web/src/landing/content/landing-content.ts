@@ -50,20 +50,7 @@ export type HeroDemoAgent = {
   messages: ReadonlyArray<HeroDemoMessageSeed>;
 };
 
-export type HeroDemoAppItem = {
-  id: string;
-  name: string;
-  task: string;
-  tags: ReadonlyArray<string>;
-  updatedAt: string;
-  /** Shows the local-development source glyph, matching the desktop list badge. */
-  localDev: boolean;
-  /**
-   * Real App icon served from /demo. Apps without one fall back to the
-   * desktop's deterministic gradient tile with the name's first glyph.
-   */
-  iconSrc?: string;
-};
+export type HeroDemoAppItem = ReturnType<typeof import('./preview-apps.js').localizedPreviewApps>[number];
 
 export type HeroDemoZhiyuMemorySeed = {
   id: string;
@@ -1140,7 +1127,7 @@ export type FullHeroDemoAppPreview = {
 
 export type HeroDemoAppPreview = {
   locale: LandingLocale;
-  messages: PreviewMessages;
+  messages: Partial<PreviewMessages>;
   zhiyu: HeroDemoZhiyuPreview;
   utopia?: UtopiaPreviewContent;
   shijing?: HeroDemoShijingPreview;
@@ -1186,7 +1173,7 @@ export type HeroDemo<TPreview extends HeroDemoAppPreview = HeroDemoAppPreview> =
     launchLabel: string;
     tabs: ReadonlyArray<string>;
     aboutTitle: string;
-    updatedLabel: string;
+    versionLabel: string;
     moreInfoLabel: string;
     previewBadge: string;
     previewUnavailableTitle: string;
