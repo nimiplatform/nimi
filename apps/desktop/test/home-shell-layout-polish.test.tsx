@@ -104,6 +104,50 @@ function installDomGlobals() {
   };
 }
 
+test('the rail bell toggles the drawer without changing the current page or filter', async () => {
+  const { dom, cleanup } = installDomGlobals();
+  const { createRoot } = await import('react-dom/client');
+  const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+  const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+  const { MessagesBell } = await import('../src/shell/renderer/app-shell/layouts/navigation-config.js');
+  const { getHomeMessagesDrawerOpen, getHomeMessagesDrawerFilter, setHomeMessagesDrawerOpen } =
+    await import('../src/shell/renderer/features/home/home-messages-drawer-state.js');
+  const { initI18n } = await import('../src/shell/renderer/i18n/index.js');
+  await initI18n();
+  const store = createAppStore();
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  try {
+    await act(async () => root.render(
+      <AppStoreProvider store={store}>
+        <TooltipProvider><MessagesBell hasUnread /></TooltipProvider>
+      </AppStoreProvider>,
+    ));
+    for (const destination of [
+      { id: 'home' }, { id: 'explore', search: 'Mars' }, { id: 'home', homeSection: 'integrations' },
+      { id: 'notification', messageFilter: 'unread', messageSource: 'realm' },
+    ] as const) {
+      await act(async () => { await store.navigation.push(destination); });
+      const before = store.navigation.getSnapshot();
+      const button = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="messages-bell"]')!;
+      assert.equal(button.getAttribute('aria-current'), destination.id === 'notification' ? 'page' : null);
+      assert.ok(button.querySelector('[role="status"]'));
+      for (const open of [true, false]) {
+        await act(async () => button.click());
+        assert.equal(button.getAttribute('aria-expanded'), String(open));
+        assert.equal(getHomeMessagesDrawerOpen(), open);
+        assert.equal(getHomeMessagesDrawerFilter(), 'all');
+        assert.equal(store.navigation.getSnapshot(), before);
+      }
+    }
+  } finally {
+    await act(async () => root.unmount());
+    setHomeMessagesDrawerOpen(false);
+    store.navigation.dispose();
+    cleanup();
+  }
+});
+
 test('OBS-004(a): Messages Drawer uses opaque Light and Dark surface tokens while preserving OBS-004(b) notice suppression', async () => {
   const [foundationCss, drawerSource, columnSource] = await Promise.all([
     readFile(new URL('../src/shell/renderer/foundation.css', import.meta.url), 'utf8'),

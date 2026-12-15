@@ -37,7 +37,7 @@
   "stayAndRetry": "Stay on this page",
   "searchTerms": {
     "appearance": "theme dark light system language animation motion",
-    "notifications": "notifications messages social email push alerts paused sources hidden",
+    "notifications": "notifications messages drawer social email push alerts paused sources hidden",
     "profile": "name avatar photo bio account profile",
     "privacy": "visibility friends messages online status",
     "security": "account password login session security two factor browser",
@@ -48,7 +48,7 @@
   },
   "searchSummary": {
     "appearance": "Theme, language and reduced motion on this device",
-    "notifications": "Home messages, device alerts and social notifications",
+    "notifications": "Message drawer, device alerts and social notifications",
     "profile": "Your profile name, photo and biography",
     "privacy": "Profile, social and message visibility",
     "security": "Browser account management and this device",

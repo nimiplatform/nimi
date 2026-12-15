@@ -37,7 +37,7 @@
   "stayAndRetry": "留在此页",
   "searchTerms": {
     "appearance": "外观 主题 深色 浅色 跟随系统 语言 动画 动效",
-    "notifications": "通知 首页消息 社交通知 私信 邮件 推送 提醒 暂停 来源 隐藏",
+    "notifications": "通知 消息侧栏 首页消息 社交通知 私信 邮件 推送 提醒 暂停 来源 隐藏",
     "profile": "个人资料 姓名 昵称 头像 照片 简介 账户",
     "privacy": "隐私 可见范围 好友 私信 在线状态",
     "security": "账号 账户 安全 密码 登录 会话 两步验证 浏览器",
@@ -48,7 +48,7 @@
   },
   "searchSummary": {
     "appearance": "此设备的主题、语言与减少动效",
-    "notifications": "首页消息、本机提醒与社交通知",
+    "notifications": "消息侧栏、本机提醒与社交通知",
     "profile": "个人姓名、头像与简介",
     "privacy": "个人资料、社交和私信的可见范围",
     "security": "浏览器账号管理与当前设备说明",

@@ -6,7 +6,7 @@ import { useHomeNavigation, useHomeDestination } from '../providers/app-store.js
 import { homeNavigationColumn } from '../providers/home-navigation.js';
 // @nimi-authority: rule.nimi.desktop.shell-ui.r023
 import { ExecutionNotificationPreferenceSync } from '../../features/home/execution-notices.js';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plug } from 'lucide-react';
 import logoImage from '../../assets/logo.png';
 import { useTranslation } from 'react-i18next';
@@ -46,17 +46,19 @@ import {
 import {
   getCoreNavItems,
   getQuickNavItems,
+  MessagesBell,
   NavLink,
 } from './navigation-config';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { useDesktopRendererBindings } from '../../renderer/binding-context';
 import { GlobalDownloadsNavigation } from '../../features/runtime-config/global-downloads-navigation.js';
-import {
-  toggleHomeMessagesDrawer,
-  useHomeMessagesDrawerOpen,
-} from '../../features/home/home-messages-drawer-state.js';
+import { setHomeMessagesDrawerOpen } from '../../features/home/home-messages-drawer-state.js';
 import { ProductUpdateNotice } from '../../features/home/product-update-notice.js';
 import { useProductUpdate } from '../../features/home/product-update-context.js';
+
+const GlobalMessagesDrawer = lazy(async () => ({
+  default: (await import('../../features/home/nimi-overview.js')).GlobalMessagesDrawer,
+}));
 
 /** Track window focus so polling queries can pause when the app is not focused. */
 function useWindowFocused(
@@ -91,10 +93,8 @@ export function MainLayoutView(props: MainLayoutViewProps) {
 
   const destination = useHomeDestination();
   const homeEntryDestination = destination.homeSection ?? 'overview';
-  const homeMessagesDrawerOpen = useHomeMessagesDrawerOpen();
-  const isHomeOverview = destination.id === 'home' && homeEntryDestination === 'overview';
-  const bellPageActive = props.activeTab === 'notification';
-  const bellActive = bellPageActive || (isHomeOverview && homeMessagesDrawerOpen);
+  const hasMessageTimeline = destination.id === 'notification' || (destination.id === 'home' && homeEntryDestination === 'overview');
+  useLayoutEffect(() => () => setHomeMessagesDrawerOpen(false), [destination.id, homeEntryDestination, authUser?.id]);
   const downloadsActive = props.activeTab === 'downloads';
   const exploreActiveSection = destination.exploreSection ?? 'worlds';
   const exploreSearchText = destination.search ?? '';
@@ -270,13 +270,6 @@ export function MainLayoutView(props: MainLayoutViewProps) {
     }
   };
 
-  const openNotificationsFromSidebar = () => {
-    if (isHomeOverview) {
-      toggleHomeMessagesDrawer();
-      return;
-    }
-    props.onNav('notification');
-  };
   const toggleSettingsMenuFromSidebar = () => {
     if (settingsMenuOpen) {
       setSettingsMenuOpen(false);
@@ -394,58 +387,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   <GlobalDownloadsNavigation selected={downloadsActive} onOpen={() => props.onNav('downloads')} />
                 </div>
               </div>
-              <Tooltip
-                content={t('Navigation.notifications')}
-                placement="right"
-                contentClassName={SHELL_CHROME_TOOLTIP_CLASS}
-              >
-                <motion.button
-                  type="button"
-                  onClick={openNotificationsFromSidebar}
-                  whileHover={interactiveMotion.whileHover}
-                  whileTap={interactiveMotion.whileTap}
-                  transition={interactiveMotion.transition}
-                  className={`relative flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
-                    bellActive
-                      ? `${bellPageActive ? '' : SHELL_CHROME_RAIL_SELECTED_BG_CLASS} text-[var(--nimi-action-primary-bg)]`
-                      : 'text-[var(--nimi-text-secondary)] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,transparent)] hover:text-[var(--nimi-text-primary)]'
-                  }`}
-                  aria-label={t('Common.openNotifications')}
-                  aria-expanded={isHomeOverview ? homeMessagesDrawerOpen : undefined}
-                  aria-current={bellPageActive ? 'page' : undefined}
-                >
-                  {bellPageActive ? (
-                    <motion.span
-                      layoutId="desktop-shell-active-nav-indicator"
-                      className={`absolute inset-0 rounded-[inherit] ${SHELL_CHROME_RAIL_SELECTED_BG_CLASS}`}
-                      transition={desktopActiveIndicatorTransition(reducedMotion)}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="relative z-10 flex items-center justify-center">
-                    <svg
-                      width={SHELL_CHROME_RAIL_ICON_SIZE}
-                      height={SHELL_CHROME_RAIL_ICON_SIZE}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={SHELL_CHROME_RAIL_ICON_STROKE_WIDTH}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                    </svg>
-                  </span>
-                  {hasUnreadMessages ? (
-                    <span
-                      className="absolute right-1.5 top-1.5 z-10 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)]"
-                      role="status"
-                      aria-label={t('runtimeConfig.overview.messages.hasUnread')}
-                    />
-                  ) : null}
-                </motion.button>
-              </Tooltip>
+              <MessagesBell hasUnread={hasUnreadMessages} />
               <Tooltip
                 content={t('Common.openAccountMenu')}
                 placement="right"
@@ -493,6 +435,12 @@ export function MainLayoutView(props: MainLayoutViewProps) {
           </DesktopUnifiedStageCard>
         </div>
       </div>
+
+      {!hasMessageTimeline ? (
+        <Suspense fallback={null}>
+          <GlobalMessagesDrawer />
+        </Suspense>
+      ) : null}
 
       <AnimatePresence initial={false}>
         {settingsMenuOpen ? (

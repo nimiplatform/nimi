@@ -29,6 +29,7 @@ export type HomeAppSection = NimiDesktopOpenAppsSection | 'overview' | 'access' 
 export type HomeDestination = {
   readonly id: AppTab;
   readonly homeSection?: 'overview' | 'integrations' | 'ai-activity';
+  readonly integrationView?: 'all-permissions';
   readonly workSessionRef?: string;
   readonly profileId?: string;
   readonly sourceRef?: CharacterSourceRefV3;
@@ -79,7 +80,7 @@ export type HomeChatPosition = {
   readonly draft?: { readonly text: string; readonly source?: string };
 };
 const CATALOG: Record<AppTab, readonly string[]> = {
-  home: ['homeSection', 'workSessionRef'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
+  home: ['homeSection', 'workSessionRef', 'integrationView'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
   connections: ['connectionAppId', 'connectionSourceId'],
   apps: ['appId', 'appEntryKey', 'appSection', 'appConfigRef', 'appSlug', 'appsGenre', 'appsSearch', 'appsTag', 'appsCarrier', 'appsOs', 'appsOrigin', 'appsSort', 'devPreview'], runtime: ['runtime'], cloud: ['runtime'], downloads: [], diagnostics: ['runtime'],
   settings: ['settingsSection'], profile: ['profileId'],
@@ -109,6 +110,7 @@ export function validateHomeDestination(value: unknown): HomeDestination {
   }
   const closed = (key: string, allowed: readonly string[]) => { if (result[key] !== undefined && !allowed.includes(result[key] as string)) throw new Error(`Invalid Home ${key}.`); };
   closed('homeSection', ['overview', 'integrations', 'ai-activity']);
+  closed('integrationView', result.homeSection === 'integrations' ? ['all-permissions'] : []);
   closed('exploreSection', ['worlds']);
   closed('partnerManagerSection', ['overview', 'ai-config', 'behavior', 'cognition', 'appearance', 'advanced']);
   if (result.partnerManagerAnchorId && result.partner) throw new Error('Conflicting partner selections.');
@@ -261,6 +263,13 @@ export type HomeNavigation = NimiNavigationController<HomeDestination> & {
 export async function openHomeContacts(navigation: HomeNavigation): Promise<NimiNavigationResult> {
   if (navigation.getSnapshot().current.destination.id === 'contacts') return { status: 'unchanged' };
   return navigation.push({ id: 'contacts' });
+}
+
+export function openHomeIntegrationPermissions(navigation: HomeNavigation) {
+  const target = { id: 'home', homeSection: 'integrations', integrationView: 'all-permissions' } as const;
+  return navigation.getSnapshot().current.destination.homeSection === 'integrations'
+    ? navigation.replace(target)
+    : navigation.push(target);
 }
 
 export function homeRuntimeDestination(page: RuntimePageId, position: HomeRuntimePosition = {}): HomeDestination {

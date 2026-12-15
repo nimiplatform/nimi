@@ -515,18 +515,21 @@ export function IntegrationsPanel({
       setSetupOpen(false);
     }
   };
-  // Consume the Home entry intent once: the requested service is already the
-  // initial selection; a connect intent opens its setup drawer directly.
-  const intentConsumedRef = useRef(false);
+  // The message drawer can request permissions while this page is already open.
+  const intentConsumedRef = useRef<IntegrationsPanelIntent | null>(null);
   useEffect(() => {
-    if (intentConsumedRef.current) return;
-    intentConsumedRef.current = true;
+    if (intentConsumedRef.current === intent) return;
+    intentConsumedRef.current = intent;
     if (!intent) return;
+    if (intent.service === 'all-permissions') {
+      entryServiceRef.current = intent.service;
+      selectService(intent.service);
+    }
     if (intent.connect && INTEGRATION_SERVICES.includes(service as (typeof INTEGRATION_SERVICES)[number])) {
       openConnection();
     }
     onIntentConsumed?.();
-  }, []);
+  }, [intent]);
   const editPermission = (permission?: NimiIntegrationPermission) => {
     if (permission) {
       const source = snapshot?.targets.find((item) => item.targetRef === permission.targetRef);

@@ -1,6 +1,6 @@
 import { HomeWorkReceiverPicker } from './home-work-receiver-picker.js';
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
-import type { IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
+import { openHomeIntegrationPermissions } from '../../app-shell/providers/home-navigation.js';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -75,7 +75,7 @@ function percentOf(used: number, total: number): number {
   return Math.max(0, Math.min(100, (used / total) * 100));
 }
 
-/** Holds one account's message consumption layer for both Home views. */
+/** The overview, drawer and full center share one timeline per account. */
 function HomeMessagesScope({ systemMessages, systemSources, children }: {
   systemMessages: readonly HomeSystemItemMessage[];
   systemSources: readonly HomeSystemListing[];
@@ -89,30 +89,50 @@ function HomeMessagesScope({ systemMessages, systemSources, children }: {
 export function NimiOverview() {
   const navigation = useHomeNavigation();
   const destination = useHomeDestination();
-  const [integrationIntent, setIntegrationIntent] = useState<IntegrationsPanelIntent | null>(null);
-  const openIntegrations = (intent?: IntegrationsPanelIntent) => {
-    setIntegrationIntent(intent ?? null);
-    void navigation.push({ id: 'home', homeSection: 'integrations' });
-  };
   if (destination.id === 'home' && destination.homeSection === 'ai-activity') {
     return <SystemEntryDetails onBack={() => void navigation.push({ id: 'home', homeSection: 'overview' })} />;
   }
   if (destination.id === 'home' && destination.homeSection === 'integrations') {
-    return <HomeIntegrations intent={integrationIntent} onIntentConsumed={() => setIntegrationIntent(null)} />;
+    return <HomeIntegrations />;
   }
-  return <HomeOverviewAndMessages openIntegrations={openIntegrations} />;
+  if (destination.id !== 'home' && destination.id !== 'notification') return null;
+  return <HomeOverviewAndMessages view={destination.id === 'notification' ? 'center' : 'overview'} />;
 }
 
-function HomeIntegrations({ intent, onIntentConsumed }: {
-  intent: IntegrationsPanelIntent | null;
-  onIntentConsumed: () => void;
-}) {
+const permissionsIntent = { service: 'all-permissions' } as const;
+
+function HomeIntegrations() {
+  const navigation = useHomeNavigation();
+  const { integrationView } = useHomeDestination();
   const apps = useAppsOverview();
   const entries = apps.data?.status === 'loaded' ? apps.data.entries : [];
-  return <IntegrationsPanel appIconUrls={appIconUrlsForEntries(entries)} intent={intent} onIntentConsumed={onIntentConsumed} />;
+  return (
+    <IntegrationsPanel
+      appIconUrls={appIconUrlsForEntries(entries)}
+      intent={integrationView === 'all-permissions' ? permissionsIntent : null}
+      onIntentConsumed={() => void navigation.replace({ id: 'home', homeSection: 'integrations' })}
+    />
+  );
 }
 
-function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (intent?: IntegrationsPanelIntent) => void }) {
+// Pages without a message timeline only need its readers while the drawer is open.
+// Let a selected work session finish opening after the drawer closes.
+export function GlobalMessagesDrawer() {
+  const open = useHomeMessagesDrawerOpen();
+  const [handoff, setHandoff] = useState<Promise<void> | null>(null);
+  if (!open && !handoff) return null;
+  return (
+    <HomeOverviewAndMessages view="drawer" onHandoff={(request) => {
+      setHandoff(request);
+      void request.finally(() => setHandoff(current => current === request ? null : current));
+    }} />
+  );
+}
+
+function HomeOverviewAndMessages({ view, onHandoff }: {
+  view: 'overview' | 'center' | 'drawer';
+  onHandoff?: (request: Promise<void>) => void;
+}) {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
   const i18n = useDesktopI18nResource();
@@ -125,8 +145,11 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
   const authUser = useAppStore((state) => state.auth.user);
   const authStatus = useAppStore((state) => state.auth.status);
   const destination = useHomeDestination();
-  const isOverviewActive = destination.id === 'home' && (destination.homeSection ?? 'overview') === 'overview';
-  const inventory = useCapabilityInventory({ enabled: isOverviewActive });
+  const isOverviewActive = view === 'overview';
+  const messagesDrawerOpen = useHomeMessagesDrawerOpen();
+  const messagesDrawerFilter = useHomeMessagesDrawerFilter();
+  const showAttention = isOverviewActive || messagesDrawerOpen;
+  const inventory = useCapabilityInventory({ enabled: showAttention });
   const downloads = useGlobalDownloads();
   const apps = useAppsOverview();
   const resources = useSystemResources(HOME_RESOURCE_POLL_MS);
@@ -153,14 +176,14 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
 
   const { sessionOverview, openWork } = useHomeSessionOverview({
     authStatus,
-    isOverviewActive,
+    isOverviewActive: showAttention,
     ownerUserId,
     sdk,
     entries,
     messagesAccountKey,
     focusGeneration,
     appActivity,
-    requestedWorkSessionRef: destination.workSessionRef,
+    requestedWorkSessionRef: isOverviewActive ? destination.workSessionRef : undefined,
     inventoryReady: !apps.isPending,
     consumeWorkSessionRequest: (ref) => {
       if (navigation.getSnapshot().current.destination.workSessionRef === ref) {
@@ -181,6 +204,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
   } = useHomeOmniContext({
     authStatus,
     isOverviewActive,
+    showAttention,
     ownerUserId,
     realmBaseUrl,
     sdk,
@@ -195,21 +219,16 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     retry: false,
   });
 
-  const homeEntryDestination = destination.id === 'notification' ? 'center' : destination.homeSection ?? 'overview';
-  const view = homeEntryDestination;
   const setView = (homeSection: 'overview' | 'integrations' | 'ai-activity') => void navigation.push({ id: 'home', homeSection });
   const centerFilter = destination.messageFilter ?? 'all';
   const centerSource = destination.messageSource ?? null;
   const setCenterFilter = (messageFilter: HomeMessageFilter) => { void navigation.replace({ id: 'notification', messageFilter, messageSource: centerSource ?? undefined }); };
   const setCenterSource = (messageSource: string | null) => { void navigation.replace({ id: 'notification', messageFilter: centerFilter, messageSource: messageSource ?? undefined }); };
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-  const messagesDrawerOpen = useHomeMessagesDrawerOpen();
-  const messagesDrawerFilter = useHomeMessagesDrawerFilter();
 
   useEffect(() => {
     if (!isOverviewActive) {
       setQuickJumpOpen(false);
-      setHomeMessagesDrawerOpen(false);
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -230,14 +249,14 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
 
   const unique = selectInstalledAppEntries(entries);
   const updates = unique.filter(hasAvailableCatalogUpdate);
-  const prepared = inventory.capabilities.filter((capability) =>
+  const prepared = isOverviewActive ? inventory.capabilities.filter((capability) =>
     capabilityPreparationState({
       capability,
       inventory: inventory.data,
       tasks: inventory.tasks,
       unavailable: inventory.isError,
     }).state === 'ready',
-  );
+  ) : [];
   const failed = selectFailedSetupTasks(inventory);
   const activeTransfers = downloads?.transfers.filter((item) => !isDownloadTerminal(item.state)) ?? [];
   const activeDownloads: HomeActiveDownloadItem[] = activeTransfers.map((item) => ({
@@ -271,10 +290,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     });
   };
   const openMessageSettings = () => {
-    void navigation.push({ id: 'settings', settingsSection: 'notifications' });
-  };
-  const openCenter = (filter: HomeMessageFilter) => {
-    void navigation.push({ id: 'notification', messageFilter: filter });
+    void openHomeSettings(navigation, 'notifications');
   };
   const openZhiyu = () => {
     recordHomeRecentAppOpen(messagesAccountKey, BUNDLED_ZHIYU_RECENT_KEY);
@@ -287,8 +303,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
   };
 
   const quickJumpItems = useMemo(
-    () =>
-      buildHomeQuickJumpItems({
+    () => isOverviewActive ? buildHomeQuickJumpItems({
         t,
         apps: entries,
         iconUrls,
@@ -307,14 +322,15 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
           onOpenCloud: () => void navigation.push({ id: 'cloud' }),
           onOpenExternalExecutors: () => void navigation.push({ id: 'runtime', runtime: { page: 'externalExecutors' } }),
           onOpenConnections: () => void navigation.push({ id: 'connections' }),
-          onOpenIntegrations: () => openIntegrations(),
+          onOpenIntegrations: () => setView('integrations'),
           onOpenDownloads: () => void navigation.push({ id: 'downloads' }),
           onOpenAIActivity: () => setView('ai-activity'),
           onOpenTroubleshooting: () => void openHomeSettings(navigation, 'troubleshooting'),
           onOpenDataStorage: () => void openHomeSettings(navigation, 'data'),
         },
-      }),
+      }) : [],
     [
+      isOverviewActive,
       t,
       entries,
       agents.data,
@@ -412,7 +428,10 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
     onCloseDrawer: () => setHomeMessagesDrawerOpen(false),
     onOpenDiagnostics: openDiagnostics,
     onOpenDataStorage: () => void openHomeSettings(navigation, 'data'),
-    onOpenWorkReceiver: openWork,
+    onOpenWorkReceiver: (ref) => {
+      const request = openWork(ref);
+      onHandoff?.(request);
+    },
     onOpenConnections: () => void navigation.push({ id: 'connections' }),
     onOpenSetupTask: (taskId) => commands.runtimeConfigNavigation.openSetupTask(taskId),
     onOpenTextSettings: () =>
@@ -517,7 +536,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
           onOpenCapabilities={() => void navigation.push({ id: 'runtime' })}
           onOpenUsageDetails={() => setView('ai-activity')}
           onOpenConnections={() => void navigation.push({ id: 'connections' })}
-          onOpenIntegrations={() => openIntegrations()}
+          onOpenIntegrations={() => setView('integrations')}
         />
 
         <HomeQuickJumpModal
@@ -544,7 +563,7 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
         onBack={() => setView('overview')}
         onOpenSettings={openMessageSettings}
       />
-    ) : (
+    ) : view !== 'drawer' ? (
       <DesktopUnifiedStageLayout>
         <DesktopStageContent
           fillHeight
@@ -553,25 +572,23 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
           {renderOverview(messages, drawerAttention)}
         </DesktopStageContent>
       </DesktopUnifiedStageLayout>
-    );
+    ) : null;
 
     return (
       <>
         {content}
-        {isOverviewActive ? (
-          <HomeMessagesDrawer
-            open={messagesDrawerOpen}
-            initialFilter={messagesDrawerFilter}
-            messages={messages}
-            context={resolvedContext}
-            attentionStrip={drawerAttention}
-            appArtworkForNotice={appArtworkForNotice}
-            onClose={() => setHomeMessagesDrawerOpen(false)}
-            onViewAll={() => openCenter('all')}
-            onOpenSettings={openMessageSettings}
-            onOpenPermissions={() => openIntegrations({ service: 'all-permissions' })}
-          />
-        ) : null}
+        <HomeMessagesDrawer
+          open={messagesDrawerOpen}
+          initialFilter={messagesDrawerFilter}
+          messages={messages}
+          context={resolvedContext}
+          attentionStrip={drawerAttention}
+          appArtworkForNotice={appArtworkForNotice}
+          onClose={() => setHomeMessagesDrawerOpen(false)}
+          onViewAll={() => void navigation.push({ id: 'notification' })}
+          onOpenSettings={openMessageSettings}
+          onOpenPermissions={() => void openHomeIntegrationPermissions(navigation)}
+        />
       </>
     );
   };

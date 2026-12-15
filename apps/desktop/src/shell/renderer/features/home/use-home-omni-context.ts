@@ -18,6 +18,7 @@ import { isHomeTextSetupNeeded, projectHomeCommittedTextRoute } from './home-omn
 export function useHomeOmniContext(input: {
   readonly authStatus: AuthStatus;
   readonly isOverviewActive: boolean;
+  readonly showAttention: boolean;
   readonly ownerUserId: string;
   readonly realmBaseUrl: string;
   readonly sdk: ReturnType<typeof useDesktopRendererSdk>;
@@ -84,7 +85,7 @@ export function useHomeOmniContext(input: {
   const sharedAgentAIConfigQuery = useQuery({
     queryKey: ['nimi-overview', 'shared-agent-ai-config', ownerUserId],
     queryFn: async () => sharedAgentAIConfig.get({ subjectUserId: ownerUserId }),
-    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive,
+    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && input.showAttention,
     staleTime: 0,
     refetchOnMount: 'always',
     retry: false,

@@ -220,8 +220,8 @@ test('Home mixes sources chronologically with compact navigation above the previ
   assert.doesNotMatch(html, /View post/, 'deferred Realm Posts have no Home action');
   assert.doesNotMatch(html, /Qilan|Replied in a conversation|Find companion/);
   assert.doesNotMatch(html, /publisher-owned/, 'publisher data is never parsed or shown');
-  assert.equal((html.match(/aria-label="Hide from Home"/g) ?? []).length, 1, 'the mirror can be hidden');
-  assert.match(html, /aria-label="Hide these 2 messages from Home"/, 'a stack hides its counted members');
+  assert.equal((html.match(/aria-label="Hide from drawer"/g) ?? []).length, 1, 'the mirror can be hidden');
+  assert.match(html, /aria-label="Hide these 2 messages from the drawer"/, 'a stack hides its counted members');
   assert.match(html, /View all messages/);
   assert.match(html, /aria-label="Filter"/);
   assert.doesNotMatch(html, /runtimeConfig\.overview\./);
@@ -254,7 +254,7 @@ test('Home applies one chronological preview limit across every source', async (
 test('Home empty states distinguish hidden, complete and not yet loaded', async () => {
   await initI18n(); await changeLocale('zh');
   const hidden = renderColumn(controller({ messages: [growthOpen], homeMessages: [], offHomeCount: 1 }));
-  assert.match(hidden, /首页消息已隐藏，可在消息中心查看。/);
+  assert.match(hidden, /侧栏中的消息已隐藏，仍可在消息中心查看。/);
   const empty = renderColumn(controller({ messages: [] }));
   assert.match(empty, /没有消息/);
   assert.doesNotMatch(empty, /data-testid="home-messages-pending"/, 'a confirmed empty timeline has no zero-count badge');
@@ -274,7 +274,7 @@ test('Home empty states distinguish hidden, complete and not yet loaded', async 
   const unreadable = renderColumn(controller({ messages: [growthOpen], preferencesStatus: 'unavailable' }), context({ canHide: false }));
   assert.match(unreadable, /data-testid="home-messages-preferences-unavailable"/);
   assert.match(unreadable, /身高|Growth record 1/, 'messages stay visible when preferences cannot be read');
-  assert.doesNotMatch(unreadable, /从首页隐藏/);
+  assert.doesNotMatch(unreadable, /从侧栏隐藏/);
 });
 
 test('the center reads summaries in full, keeps read and hidden open todos pending, and states completeness', async () => {
@@ -296,9 +296,9 @@ test('the center reads summaries in full, keeps read and hidden open todos pendi
   assert.match(pending, /Growth record 2/);
   assert.match(pending, /Growth record 6/);
   assert.doesNotMatch(pending, /Weekly reading review|Practised calligraphy/, 'summaries are never pending');
-  assert.match(pending, /Hidden from Home/);
-  assert.match(pending, /Show on Home/);
-  assert.match(pending, /This source is hidden from Home/);
+  assert.match(pending, /Hidden from drawer/);
+  assert.match(pending, /Show in drawer/);
+  assert.match(pending, /This source is hidden from the drawer/);
   assert.match(pending, /Message &amp; notification settings/);
   assert.match(pending, /Load more/);
   assert.doesNotMatch(pending, /Load more posts/, 'Pending never loads Realm posts');
@@ -533,7 +533,7 @@ test('a collapsed stack only expands, and a group hide covers exactly its shown 
     assert.ok(group, 'the group is expanded');
     assert.equal(document.activeElement?.textContent, 'Collapse', 'focus follows the replaced control');
     assert.equal(group.querySelectorAll('article').length, 2);
-    const hideGroup = [...group.querySelectorAll('button')].find((button) => button.textContent === 'Hide these 2 messages from Home');
+    const hideGroup = [...group.querySelectorAll('button')].find((button) => button.textContent === 'Hide these 2 messages from the drawer');
     assert.ok(hideGroup);
     await act(async () => { hideGroup.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
     // Newest first: the group snapshot as shown, nothing that arrives later.

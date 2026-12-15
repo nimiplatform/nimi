@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@nimiplatform/kit/ui';
 import { motion } from 'motion/react';
-import type { AppTab } from '../providers/app-store';
+import { useHomeDestination, type AppTab } from '../providers/app-store';
+import { toggleHomeMessagesDrawer, useHomeMessagesDrawerOpen } from '../../features/home/home-messages-drawer-state.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import {
   SHELL_CHROME_INTERACTIVE_RADIUS_CLASS,
@@ -195,6 +196,64 @@ export function getCoreNavItems(): NavItem[] {
 
 export function getQuickNavItems(): NavItem[] {
   return [{ id: 'contacts', label: 'Contacts & Conversations', icon: renderShellNavIcon('contacts') }];
+}
+
+// @nimi-authority: rule.nimi.desktop.product-surfaces.r036
+export function MessagesBell({ hasUnread }: { hasUnread: boolean }) {
+  const { t } = useTranslation();
+  const reducedMotion = useDesktopReducedMotion();
+  const interactiveMotion = useDesktopInteractiveMotion();
+  const open = useHomeMessagesDrawerOpen();
+  const centerActive = useHomeDestination().id === 'notification';
+  const active = centerActive || open;
+
+  return (
+    <Tooltip
+      content={t('Navigation.notifications')}
+      placement="right"
+      contentClassName={SHELL_CHROME_TOOLTIP_CLASS}
+    >
+      <motion.button
+        type="button"
+        data-testid="messages-bell"
+        onClick={() => toggleHomeMessagesDrawer()}
+        whileHover={interactiveMotion.whileHover}
+        whileTap={interactiveMotion.whileTap}
+        transition={interactiveMotion.transition}
+        className={`relative flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
+          active
+            ? `${centerActive ? '' : SHELL_CHROME_RAIL_SELECTED_BG_CLASS} text-[var(--nimi-action-primary-bg)]`
+            : 'text-[var(--nimi-text-secondary)] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,transparent)] hover:text-[var(--nimi-text-primary)]'
+        }`}
+        aria-label={t('Common.openNotifications')}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-current={centerActive ? 'page' : undefined}
+      >
+        {centerActive ? (
+          <motion.span
+            layoutId="desktop-shell-active-nav-indicator"
+            className={`absolute inset-0 rounded-[inherit] ${SHELL_CHROME_RAIL_SELECTED_BG_CLASS}`}
+            transition={desktopActiveIndicatorTransition(reducedMotion)}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span className="relative z-10 flex items-center justify-center">
+          <svg {...NAV_ICON_PROPS} aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+        </span>
+        {hasUnread ? (
+          <span
+            className="absolute right-1.5 top-1.5 z-10 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)]"
+            role="status"
+            aria-label={t('runtimeConfig.overview.messages.hasUnread')}
+          />
+        ) : null}
+      </motion.button>
+    </Tooltip>
+  );
 }
 
 export function NavLink({
