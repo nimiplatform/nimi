@@ -877,32 +877,7 @@
     "todayCost": "今日预估 {{cost}}",
     "todayCostPending": "今日用量统计中…",
     "todayCostUnavailable": "暂时无法读取今日用量",
-    "agentCard": {
-      "title": "你的 Agent",
-      "ready": "已就绪",
-      "unavailable": "暂时无法读取 Agent 状态，稍后会自动重试。",
-      "none": "还没有 Agent",
-      "noneBody": "在探索里选一个角色，把它变成你的 Agent。",
-      "explore": "去探索",
-      "continueChat": "继续对话",
-      "chatWithAgent": "和 {{name}} 聊聊",
-      "viewAllAgents": "查看全部"
-    },
     "greetingWithName": "{{greeting}}，{{name}}",
-    "recentChats": {
-      "title": "最近对话",
-      "openAll": "查看全部伙伴",
-      "openAssistantChat": "电脑工作台",
-      "countTotal": "共 {{total}} 位",
-      "countSliced": "最近 {{shown}} / {{total}}",
-      "replyLabel": "回复 {{name}}",
-      "replyPlaceholder": "回复 {{name}}…",
-      "replySend": "带草稿打开对话",
-      "yesterdayAt": "昨天 {{time}}",
-      "previewUnavailable": "暂时无法读取对话预览",
-      "noMessageYet": "还没有对话，来说第一句吧",
-      "openConversation": "打开与 {{name}} 的对话"
-    },
     "tryPrompts": "试试",
     "prompts": {
       "introduce": "介绍一下你自己",
@@ -1083,19 +1058,6 @@
         "troubleshooting": "故障排查与日志导出",
         "dataStorage": "数据与存储管理"
       }
-    },
-    "partnersHero": {
-      "title": "伙伴",
-      "exploreAction": "探索伙伴",
-      "exploreTileTitle": "探索更多伙伴",
-      "exploreTileHint": "发现世界与角色",
-      "allAction": "全部",
-      "allCountAction": "全部 {{total}} 位",
-      "unreadBadge": "{{count}} 位有新回复",
-      "draftPrefix": "草稿：",
-      "scrollPrev": "查看上一组伙伴",
-      "scrollNext": "查看下一组伙伴",
-      "moreCount": "还有 {{count}} 位"
     },
     "quickStart": {
       "placeholder": "想问什么，或让 Nimi 帮你处理什么？",

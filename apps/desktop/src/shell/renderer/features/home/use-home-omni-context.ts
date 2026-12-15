@@ -11,7 +11,7 @@ import {
   type CapabilityInventory,
 } from '../runtime-config/runtime-capability-inventory.js';
 import type { RuntimeSetupTask } from '../runtime-config/runtime-setup-task-store.js';
-import { useHomeRecentPartners } from './home-agent-card.js';
+import { useHomePartnerArtwork } from './home-agent-card.js';
 import type { OmniHumanContactOption } from './home-omni-composer.js';
 import { isHomeTextSetupNeeded, projectHomeCommittedTextRoute } from './home-omni-composer-model.js';
 
@@ -31,22 +31,14 @@ export function useHomeOmniContext(input: {
 }) {
   const { authStatus, isOverviewActive, ownerUserId, realmBaseUrl, sdk, inventory } = input;
 
+  const partnersEnabled = authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive;
   const agents = useQuery({
     queryKey: localAgentListQueryKey(ownerUserId),
     queryFn: () => fetchLocalAgentList(ownerUserId, sdk),
-    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive,
+    enabled: partnersEnabled,
     staleTime: 30_000,
   });
-  const recentPartnersState = useHomeRecentPartners(isOverviewActive, 12);
-  const partnerArtworkByRef = useMemo(
-    () => new Map(
-      recentPartnersState.partners.map((partner) => [
-        partner.localAgentRef,
-        { avatarUrl: partner.avatarUrl, media: partner.media },
-      ]),
-    ),
-    [recentPartnersState.partners],
-  );
+  const partnerArtworkByRef = useHomePartnerArtwork(ownerUserId, agents.data ?? [], partnersEnabled);
 
   const humanFriendsQuery = useQuery({
     queryKey: ['nimi-overview', 'human-friends', realmBaseUrl, ownerUserId],
@@ -120,7 +112,6 @@ export function useHomeOmniContext(input: {
 
   return {
     agents,
-    recentPartnersState,
     partnerArtworkByRef,
     omniHumanContacts,
     sharedAgentAIConfigQuery,

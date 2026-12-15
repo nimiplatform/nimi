@@ -1,20 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import React, { act } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
-import { initI18n, changeLocale } from '../src/shell/renderer/i18n';
-import { RecentPartnerAvatar } from '../src/shell/renderer/features/home/home-agent-card.js';
+import { initI18n } from '../src/shell/renderer/i18n';
+import { PartnerAvatar } from '../src/shell/renderer/features/home/home-agent-card.js';
 import type { HomeRecentChatPartner } from '../src/shell/renderer/features/home/home-recent-conversations-model.js';
-import { HomePartnersHeroCardView } from '../src/shell/renderer/features/home/home-partners-hero-card.js';
 
 (globalThis as { React?: typeof React }).React = React;
-const noop = () => undefined;
-const PARTNERS: readonly HomeRecentChatPartner[] = [
-  { localAgentRef: 'lumi', displayName: 'Lumi', avatarUrl: null, lastMessageText: '我们上次聊到的事情，还想继续吗？', conversationTitle: null, updatedAtMs: 1760614440000, hasUnread: false },
-  { localAgentRef: 'aria', displayName: 'Aria', avatarUrl: null, lastMessageText: 'See you tomorrow', conversationTitle: null, updatedAtMs: 1760500000000, hasUnread: true },
-  { localAgentRef: 'bo', displayName: 'Bo', avatarUrl: 'https://example.com/bo.png', lastMessageText: null, conversationTitle: null, updatedAtMs: null, hasUnread: false },
-];
 
 async function withMountedView(element: React.ReactElement, check: (document: Document) => void) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
@@ -48,7 +40,7 @@ async function withMountedView(element: React.ReactElement, check: (document: Do
   }
 }
 
-test('recent chat avatars render Realm-managed images when the runtime URL is absent', async () => {
+test('partner picker avatars render Realm-managed images when the runtime URL is absent', async () => {
   await initI18n();
   for (const kind of ['avatar', 'portrait'] as const) {
     const purpose = kind === 'avatar' ? 'avatar' : 'card';
@@ -90,79 +82,36 @@ test('recent chat avatars render Realm-managed images when the runtime URL is ab
       unavailableResourceRefs: [],
     };
     await withMountedView(
-      <RecentPartnerAvatar partner={{ ...PARTNERS[0]!, media }} />,
+      <PartnerAvatar displayName="Lumi" avatarUrl={null} media={media} sizes="20px" />,
       (document) => {
         const image = document.querySelector('img');
         assert.equal(image?.getAttribute('src'), 'https://media.example/character.webp');
         assert.equal(image?.getAttribute('alt'), 'Lumi');
-        assert.equal(image?.getAttribute('sizes'), '40px');
+        assert.equal(image?.getAttribute('sizes'), '20px');
         assert.ok(!document.body.innerHTML.includes('original.png'));
       },
     );
   }
 });
 
-test('external artwork, missing-image initials, and unread dot render cleanly in RecentPartnerAvatar', async () => {
+test('partner avatars show external artwork or the partner initial when no image is available', async () => {
   await initI18n();
-  await changeLocale('zh');
-  const html = renderToStaticMarkup(
-    <HomePartnersHeroCardView
-      state="ready"
-      partners={PARTNERS}
-      partnersPending={false}
-      formatTime={() => ''}
-      onOpenPartner={noop}
-      onOpenChatWithDraft={noop}
-      onOpenAll={noop}
-      onExplore={noop}
-    />,
-  );
-  assert.match(html, /data-testid="home-recent-chat-unread:aria"/);
-  assert.doesNotMatch(html, /data-testid="home-recent-chat-unread:lumi"/);
-  assert.doesNotMatch(html, /data-testid="home-recent-chat-unread:bo"/);
-
   await withMountedView(
-    <HomePartnersHeroCardView
-      state="ready"
-      partners={PARTNERS}
-      partnersPending={false}
-      formatTime={() => ''}
-      onOpenPartner={noop}
-      onOpenChatWithDraft={noop}
-      onOpenAll={noop}
-      onExplore={noop}
-    />,
+    <PartnerAvatar displayName="Bo" avatarUrl="https://example.com/bo.png" />,
     (document) => {
-      assert.equal(document.querySelector('[data-testid="home-recent-chat:bo"] img')?.getAttribute('src'), 'https://example.com/bo.png');
-      const lumi = document.querySelector('[data-testid="home-recent-chat:lumi"]');
-      assert.equal(lumi?.querySelector('img'), null);
-      assert.equal(lumi?.querySelector('[aria-hidden="true"]')?.textContent, 'L');
+      assert.equal(document.querySelector('img')?.getAttribute('src'), 'https://example.com/bo.png');
     },
   );
-});
-
-test('Home overview partner shortcuts resume the selected chat and carry only its own saved draft', async () => {
-  await initI18n();
-  const draft = '  Finish the outline  ';
-  const opened: { id: string; text?: string }[] = [];
   await withMountedView(
-    <HomePartnersHeroCardView state="ready" partners={PARTNERS} partnersPending={false} formatTime={() => ''}
-      draftByPartner={{ aria: draft }}
-      onOpenPartner={id => opened.push({ id })}
-      onOpenChatWithDraft={(id, text) => opened.push({ id, text })}
-      onOpenAll={noop} onExplore={noop} />,
-    document => {
-      const lumi = document.querySelector<HTMLButtonElement>('[data-testid="home-partner-card:lumi"]');
-      const aria = document.querySelector<HTMLButtonElement>('[data-testid="home-partner-card:aria"]');
-      assert.ok(lumi && aria);
-      act(() => lumi.click());
-      act(() => aria.click());
-      assert.deepEqual(opened, [{ id: 'lumi' }, { id: 'aria', text: draft }]);
+    <PartnerAvatar displayName="Lumi" avatarUrl={null} />,
+    (document) => {
+      assert.equal(document.querySelector('img'), null);
+      assert.equal(document.body.textContent, 'L');
     },
   );
 });
 
-test('Home shortcut drafts keep their partner and account through navigation and an outage', async () => {
+test('Home partner drafts keep their partner and account through navigation and an outage', async () => {
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { homePartnerDraftKey } = await import('../src/shell/renderer/features/home/home-partner-draft.js');
   const store = createAppStore();

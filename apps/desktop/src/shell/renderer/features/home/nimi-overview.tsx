@@ -48,7 +48,6 @@ import {
   selectFailedSetupTasks,
   selectInstalledAppEntries,
 } from './home-overview-attention.js';
-import { HomePartnersHeroCardView } from './home-partners-hero-card.js';
 import { buildHomeQuickJumpItems, HomeQuickJumpModal } from './home-quick-jump-modal.js';
 import { BUNDLED_ZHIYU_RECENT_KEY, recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 import { useHomeOmniContext } from './use-home-omni-context.js';
@@ -173,7 +172,6 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
 
   const {
     agents,
-    recentPartnersState,
     partnerArtworkByRef,
     omniHumanContacts,
     sharedAgentAIConfigQuery,
@@ -481,16 +479,10 @@ function HomeOverviewAndMessages({ openIntegrations }: { openIntegrations: (inte
             onOpenModelSwitch={() =>
               void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings', capabilityContract: 'text.generate' } })
             }
-            onOpenAllPartners={recentPartnersState.onOpenAll}
-            onExplorePartners={recentPartnersState.onExplore}
+            onOpenAllPartners={() => void navigation.push({ id: 'contacts', contactView: 'partners' })}
+            onExplorePartners={() => void navigation.push({ id: 'explore', exploreSearchKind: 'characters' })}
           />
           <div className="mt-6 flex w-full min-w-0 flex-wrap items-center justify-center gap-x-7 gap-y-3" data-testid="home-shortcuts-row">
-            {messagesAccountKey && recentPartnersState.state !== 'none' ? (
-              <div className="min-w-0 max-w-full">
-                <HomePartnersHeroCardView {...recentPartnersState} />
-              </div>
-            ) : null}
-
             <HomeAppsWorkbench
               focusGeneration={focusGeneration}
               key={`apps-dock:${messagesAccountKey ?? 'device'}`}

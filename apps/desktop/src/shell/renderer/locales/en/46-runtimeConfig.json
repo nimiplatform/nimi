@@ -877,32 +877,7 @@
     "todayCost": "Today {{cost}}",
     "todayCostPending": "Tallying today's usage…",
     "todayCostUnavailable": "Today's usage unavailable",
-    "agentCard": {
-      "title": "Your agent",
-      "ready": "Ready",
-      "unavailable": "Agent status is temporarily unavailable; Nimi will retry automatically.",
-      "none": "No agent yet",
-      "noneBody": "Pick a character in Explore to make it your agent.",
-      "explore": "Explore",
-      "continueChat": "Continue chat",
-      "chatWithAgent": "Chat with {{name}}",
-      "viewAllAgents": "View all"
-    },
     "greetingWithName": "{{greeting}}, {{name}}",
-    "recentChats": {
-      "title": "Recent chats",
-      "openAll": "View all partners",
-      "openAssistantChat": "Computer workspace",
-      "countTotal": "{{total}} total",
-      "countSliced": "Recent {{shown}} of {{total}}",
-      "replyLabel": "Reply to {{name}}",
-      "replyPlaceholder": "Reply to {{name}}…",
-      "replySend": "Open chat with draft",
-      "yesterdayAt": "Yesterday {{time}}",
-      "previewUnavailable": "Conversation preview unavailable",
-      "noMessageYet": "No conversation yet — say the first word",
-      "openConversation": "Open chat with {{name}}"
-    },
     "tryPrompts": "Try",
     "prompts": {
       "introduce": "Tell me about yourself",
@@ -1083,19 +1058,6 @@
         "troubleshooting": "Troubleshooting & logs",
         "dataStorage": "Data & storage"
       }
-    },
-    "partnersHero": {
-      "title": "Partners",
-      "exploreAction": "Explore",
-      "exploreTileTitle": "Explore more partners",
-      "exploreTileHint": "Discover worlds & characters",
-      "allAction": "All",
-      "allCountAction": "All {{total}}",
-      "unreadBadge": "{{count}} unread",
-      "draftPrefix": "Draft: ",
-      "scrollPrev": "Previous partners",
-      "scrollNext": "Next partners",
-      "moreCount": "+{{count}} more"
     },
     "quickStart": {
       "placeholder": "Ask anything, or hand a task to Nimi…",
