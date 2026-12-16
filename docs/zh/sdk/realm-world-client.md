@@ -45,6 +45,7 @@ Realm 保存账号、世界、角色、实体及其关系。应用通过 Runtime
 | `create` | `(input: { worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
 | `replace` | `(input: { personaCharacterId, baseContentHash, worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
 | `delete` | `(personaCharacterId: string)` | `{ personaCharacterId: string; deleted: true }` |
+| `toProfileInput` | `(profile: NimiLocalAppPersonaCharacterProfile)` | `NimiLocalAppPersonaCharacterProfileInput`（自动剔除服务端派生的 `profileHash` 与 `profileCoverage`，便于编辑后传入 `replace`） |
 
 ## 乐观并发（`baseContentHash`）、校验与大小限制
 
@@ -53,7 +54,7 @@ Realm 保存账号、世界、角色、实体及其关系。应用通过 Runtime
 - **基于 `baseContentHash` 的乐观并发**：调用 `replace`、`replaceCharacter` 或 `personaCharacter.replace` 时必须传入 `baseContentHash`——即最近一次通过 `get` / `getCharacter` / `getOwned` 读回的 64 位小写 SHA-256 `contentHash`。若期间记录已被其他端修改，Realm 会返回冲突错误而不会静默覆盖。
 - **创建资格前置检查**：在展示“新建世界”入口前先调用 `await client.realm.worldCore.getCreationEligibility()` 读取 `canCreateWorld`。
 - **可写可见性范围**：写入操作只允许 `'private'`、`'unlisted'` 或 `'public'`；`'system'` 级数据只读不可写。
-- **服务端派生字段不可伪造**：`create` / `replace` 入参不得携带 `profileHash` 或 `profileCoverage`（SDK 输入校验会直接拦截）。`contentRevision`、`contentHash`、`sourceHash`、`profile.profileHash`、`profile.profileCoverage`、`validity` 与 `materializationReadiness` 均由 Realm 权威计算后随保存结果返回。
+- **服务端派生字段不可伪造**：`create` / `replace` 入参不得携带 `profileHash` 或 `profileCoverage`（SDK 输入校验会直接拦截；编辑已有档案前可直接调用 `client.realm.personaCharacter.toProfileInput(current.profile)` 清理派生字段）。`contentRevision`、`contentHash`、`sourceHash`、`profile.profileHash`、`profile.profileCoverage`、`validity` 与 `materializationReadiness` 均由 Realm 权威计算后随保存结果返回。
 - **载荷与分页上限**：单次写入 JSON 上限为 2 MiB，读取上限为 1 MiB，`take` 分页范围为 1–500。任何资源引用或 URI 若夹带签名/凭证查询参数（如预签名 S3/GCS Token、API Key），都会被 Fail-Closed 拒绝。
 
 ### 示例：检查创建资格并基于 `baseContentHash` 更新世界
@@ -96,7 +97,7 @@ export async function canCreateAndUpdateWorld(
 
 ## 独立 Realm 客户端（`@nimiplatform/sdk/realm`）
 
-在 Nimi App 外部——例如自行管理 Realm 鉴权会话的后端服务、数据迁移脚本或 CLI 工具——可使用 `@nimiplatform/sdk/realm` 导出的 `createRealm`。它按业务域提供方法分组（`REALM_AUTH_METHODS`、`REALM_ACCOUNT_METHODS`、`REALM_SOCIAL_METHODS`、`REALM_HUMAN_CHAT_METHODS`、`REALM_RESOURCE_METHODS`、`REALM_NOTIFICATION_METHODS`、`REALM_WORLD_CORE_METHODS`）以及 `realm.me()` 等便捷封装：
+在 Nimi App 外部——例如自行管理 Realm 鉴权会话的后端服务、数据迁移脚本或 CLI 工具——可使用 `@nimiplatform/sdk/realm` 导出的 `createRealm`。它按业务域提供方法分组（`REALM_AUTH_METHODS`、`REALM_ACCOUNT_METHODS`、`REALM_SOCIAL_METHODS`、`REALM_HUMAN_CHAT_METHODS`、`REALM_RESOURCE_METHODS`、`REALM_NOTIFICATION_METHODS`、`REALM_WORLD_CORE_METHODS`、`REALM_WORLD_PUBLIC_METHODS`）以及 `realm.me()` 等便捷封装：
 
 <<< ../../../examples/integrations/standalone-runtime-realm.ts#realm-client
 

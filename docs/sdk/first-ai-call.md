@@ -31,17 +31,17 @@ export async function getReadyClient(): Promise<NimiAppRuntimeClient | null> {
 }
 ```
 
-If `getReadyClient()` returns `null`, wait for the user to finish setup and submit again. A selected model can still fail to run. On `nimi:scope-change`, `nimi:slot-change` or `nimi:revoked`, refresh the UI and discard results from the previous session. See [App Shell](/build/app-shell).
+If `getReadyClient()` returns `null`, wait for the user to finish setup and submit again. A selected model can still fail to run. Pass `shell.scope.signal` (or combine it with a user Stop button via `AbortSignal.any([shell.scope.signal, stopController.signal])`) so in-flight requests abort automatically on account switch or session revocation. On `nimi:scope-change`, `nimi:slot-change` or `nimi:revoked`, refresh the UI and discard results from the previous session. See [App Shell](/build/app-shell).
 
 ## 2. Single-turn synchronous text generation
 
-For a single non-streaming response, call `client.ai.scenario.execute` with `{ type: 'text-generate', messages }`. Pass an optional `selection: { slotId }`, `signal`, or `timeoutMs` in the second argument:
-
-<<< ../../examples/sdk/01-first-call.ts#first-call
-
-The example uses `answerWithMetadata` below. Keep the two helpers together or use the [complete TypeScript recipe](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts). Call `answer(client, 'Summarize this note: Move the review to Friday.', 'main')` and display its resolved text. Use `answerWithMetadata` when you also need `finishReason`, `usage` or `traceId`.
+For a single non-streaming response, call `client.ai.scenario.execute` with `{ type: 'text-generate', messages }`. Pass an optional `selection: { slotId }`, `signal`, or `timeoutMs` in the second argument. Start with `answerWithMetadata` when you need `finishReason`, `usage`, or `traceId`:
 
 <<< ../../examples/sdk/01-first-call.ts#call-options
+
+Then wrap it in a minimal `answer` helper (or see the [complete TypeScript recipe](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts)) and call `answer(client, 'Summarize this note: Move the review to Friday.', 'main')`:
+
+<<< ../../examples/sdk/01-first-call.ts#first-call
 
 ## 3. Streaming text and cancellation (recommended)
 

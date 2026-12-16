@@ -10,7 +10,7 @@ For [transport failures and recovery tests](/sdk/transport-and-error), inspect t
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `reasonCode` | `string` | Primary machine-readable error code (e.g. `AI_MODEL_NOT_READY`, `APP_AUTHORIZATION_DENIED`, `AI_PROVIDER_RATE_LIMITED`). |
+| `reasonCode` | `string` | Primary machine-readable error code (e.g. `AI_MODEL_NOT_READY`, `LOCAL_APP_SESSION_REVOKED`, `AI_PROVIDER_RATE_LIMITED`). |
 | `code` | `string` | Error code aligned with `reasonCode` or wire error token. |
 | `source` | `'realm' \| 'runtime' \| 'sdk'` | Which layer originated the failure. |
 | `actionHint` | `string` | Suggested recovery token (e.g. `check_runtime_logs`, `retry_or_check_runtime_status`). |
@@ -27,11 +27,12 @@ For [transport failures and recovery tests](/sdk/transport-and-error), inspect t
 
 | Family / Prefix | Representative Codes | Typical Cause & Remediation |
 | --- | --- | --- |
+| **Local App Session & Access (`LOCAL_APP_*`)** | `LOCAL_APP_SESSION_REVOKED`, `LOCAL_APP_ACCESS_DENIED`, `LOCAL_APP_OPERATION_UNAVAILABLE`, `LOCAL_APP_OWNER_UNAVAILABLE` | Primary v2 App session and access family. Session expired/revoked, unconfirmed Tier-2 remote source, missing `app_access` domain in `nimi.app.yaml`, or ungranted Integration operation (surfaced as `LOCAL_APP_OPERATION_UNAVAILABLE` with `'INTEGRATION_PERMISSION_REQUIRED'` in `asNimiError(error).details?.reasonMetadata?.integration_reason` or `error.message`). Re-establish via `@nimiplatform/app-shell`, declare the domain, or direct the user to **Nimi Home → Integrations**. |
 | **Session & Envelope** | `SESSION_EXPIRED`, `PRINCIPAL_UNAUTHORIZED`, `APP_NOT_REGISTERED`, `PROTOCOL_ENVELOPE_INVALID` | Protected App session expired, account switched, or invalid envelope. Re-acquire session via `@nimiplatform/app-shell` and refresh handles. |
-| **App Authorization (`APP_*`)** | `APP_AUTHORIZATION_DENIED`, `APP_CONSENT_MISSING`, `APP_RESOURCE_OUT_OF_SCOPE`, `APP_TOKEN_REVOKED` | Missing `app_access` domain in `nimi.app.yaml`, unconfirmed Tier-2 remote source, or revoked grant. Declare the needed domain or ask user to confirm in PC Home. |
+| **Scoped App Authorization (`APP_*`)** | `APP_AUTHORIZATION_DENIED`, `APP_CONSENT_MISSING`, `APP_RESOURCE_OUT_OF_SCOPE`, `APP_TOKEN_REVOKED` | Legacy or specialized authorization gates (for example, spend-visibility authorization checks). Confirm the App's declared scope or prompt re-authorization in PC Home. |
 | **Auth (`AUTH_*`)** | `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `AUTH_REVOCATION_UNAVAILABLE` | Realm JWT or revocation check failed. Prompt online re-authentication in Nimi Home. |
-| **AI Config & Routing (`AI_MODEL_*`, `AI_ROUTE_*`, `AI_CONNECTOR_*`)** | `AI_MODEL_NOT_FOUND`, `AI_MODEL_NOT_READY`, `AI_ROUTE_UNSUPPORTED`, `AI_ROUTE_FALLBACK_DENIED`, `AI_CONNECTOR_DISABLED`, `AI_CONNECTOR_CREDENTIAL_MISSING` | Slot is unconfigured, local weights are not prepared, route violates `local_only`, or cloud Connector is disabled. Open Nimi Center (`shell.openCenter({ section: 'models', slotId })`). |
-| **Local Models & Engines (`AI_LOCAL_*`)** | `AI_LOCAL_MODEL_UNAVAILABLE`, `AI_LOCAL_SERVICE_UNAVAILABLE`, `AI_LOCAL_DOWNLOAD_HASH_MISMATCH`, `AI_LOCAL_COMPONENT_INCOMPATIBLE` | Local engine stopped, missing companion asset slot, or integrity check failed. Direct user to Nimi Home -> **AI Capabilities** to repair or re-import. |
+| **AI Config, Loadouts & Routing (`AI_CONFIG_*`, `AI_LOADOUT_*`, `AI_MODEL_*`, `AI_ROUTE_*`, `AI_CONNECTOR_*`, `EXTERNAL_EXECUTOR_*`)** | `AI_CONFIG_NOT_FOUND`, `AI_LOADOUT_NOT_CONFIGURED`, `AI_LOADOUT_DRIVER_UNAVAILABLE`, `AI_MODEL_NOT_FOUND`, `AI_MODEL_NOT_READY`, `AI_ROUTE_UNSUPPORTED`, `AI_ROUTE_FALLBACK_DENIED`, `AI_CONNECTOR_DISABLED`, `AI_CONNECTOR_CREDENTIAL_MISSING`, `EXTERNAL_EXECUTOR_NOT_FOUND`, `EXTERNAL_EXECUTOR_DISABLED`, `EXTERNAL_EXECUTOR_CREDENTIAL_MISSING` | Slot is unconfigured, local weights or Loadout driver are not prepared, route violates `local_only`, or cloud Connector / External Executor is disabled. Open Nimi Center (`shell.openCenter({ section: 'models', slotId })`). |
+| **Local Models & Execution (`AI_LOCAL_*`, `AI_LOCAL_EXECUTION_*`)** | `AI_LOCAL_MODEL_UNAVAILABLE`, `AI_LOCAL_SERVICE_UNAVAILABLE`, `AI_LOCAL_DOWNLOAD_HASH_MISMATCH`, `AI_LOCAL_COMPONENT_INCOMPATIBLE`, `AI_LOCAL_EXECUTION_LOAD_FAILED`, `AI_LOCAL_EXECUTION_INFERENCE_FAILED`, `AI_LOCAL_EXECUTION_OUT_OF_MEMORY`, `AI_LOCAL_EXECUTION_PROCESS_CRASHED` | Local engine stopped, out of memory/VRAM, model load failed, missing companion asset slot, or integrity check failed. Direct user to Nimi Home -> **AI Capabilities** to repair or re-import. |
 | **Provider & Execution (`AI_PROVIDER_*`, `AI_CONTENT_FILTER_BLOCKED`, `AI_EXECUTION_INTERRUPTED`)** | `AI_PROVIDER_UNAVAILABLE`, `AI_PROVIDER_AUTH_FAILED`, `AI_PROVIDER_RATE_LIMITED`, `AI_PROVIDER_TIMEOUT`, `AI_PROVIDER_INTERNAL`, `AI_CONTENT_FILTER_BLOCKED`, `AI_EXECUTION_INTERRUPTED`, `AI_INPUT_LIMIT_EXCEEDED` | Outbound DLP blocked secret material, upstream rate-limit/timeout, or Runtime restarted mid-turn. Check `retryable`, `diagnostic`, and `interruption.resubmitDisposition`. |
 | **Media & Jobs (`AI_MEDIA_*`)** | `AI_MEDIA_SPEC_INVALID`, `AI_MEDIA_OPTION_UNSUPPORTED`, `AI_MEDIA_JOB_NOT_FOUND`, `AI_MEDIA_JOB_NOT_CANCELLABLE`, `AI_MEDIA_IDEMPOTENCY_CONFLICT` | Invalid media `inputs[]` or options, unknown job ID, or conflicting `clientSubmissionId`. Validate inputs and inspect job via `lookupSubmission`. |
 
@@ -39,7 +40,7 @@ For [transport failures and recovery tests](/sdk/transport-and-error), inspect t
 
 - **`SDK_CONFIG` / `SDK_CORE`** (`SDK_APP_ID_REQUIRED`, `SDK_TRANSPORT_INVALID`, `SDK_CORE_TRANSPORT_REQUIRED`): Client misconfiguration—fix caller setup; do not retry.
 - **`SDK_HOST`** (`SDK_HOST_UNAVAILABLE`, `SDK_HOST_CAPABILITY_DENIED`, `SDK_INVALID_INPUT`): Host bridge unavailable or rejected input.
-- **`SDK_RUNTIME` / `SDK_AI`** (`SDK_RUNTIME_NODE_GRPC_STREAM_BACKPRESSURE`, `SDK_AI_CONFIG_INVALID`, `SDK_AI_RUNTIME_OUTPUT_INVALID`): Transport failure, invalid slot config, or malformed Runtime payload.
+- **`SDK_RUNTIME` / `SDK_AI`** (`SDK_RUNTIME_REMOTE_UNAVAILABLE`, `SDK_RUNTIME_NODE_GRPC_STREAM_BACKPRESSURE`, `SDK_AI_CONFIG_INVALID`, `SDK_AI_RUNTIME_OUTPUT_INVALID`): Remote WebRTC channel disconnected (note that `classifyOfflineError` returns `null` for `SDK_RUNTIME_REMOTE_UNAVAILABLE`, so match the string explicitly alongside `shell.snapshot.runtime.status`), transport backpressure, invalid slot config, or malformed Runtime payload.
 
 ## Handling `NimiError` in an App
 

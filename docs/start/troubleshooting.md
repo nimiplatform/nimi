@@ -2,13 +2,24 @@
 
 # Troubleshooting
 
-Start with the symptom you can observe. Check [launch](#launch), [sign-in](#session), [model output](#model), [remote connections](#remote) or [build errors](#build).
+Start with the symptom you can observe. Check [AI-assisted triage](#ai-triage), [launch](#launch), [sign-in](#session), [model output](#model), [remote connections](#remote) or [build errors](#build).
+
+## Hand a failure to your AI coding agent {#ai-triage}
+
+If you are developing with an AI coding agent, use the [Diagnose & fix a failure prompt](/start/develop-with-ai#troubleshoot) and include four concrete facts:
+
+1. **Where you ran it** (desktop `pnpm dev`, installed `.nimiapp`, local Web dev, Hosted Web, or Android).
+2. **Exact steps** you took right before it failed.
+3. **Expected vs. actual result** (including screenshots or terminal output).
+4. **Error identifiers** if visible (`reasonCode`, `actionHint`, `traceId`, or `nimi-app check` output).
+
+Your agent will follow the project's `nimi-app-lifecycle` guide (including `references/platform-gaps.md`) to separate app code defects, manifest/slot mismatches, local environment readiness, and genuine Nimi platform gaps.
 
 ## The app window does not open {#launch}
 
 | Symptom | Likely Cause | Next Step |
 | --- | --- | --- |
-| `local-development-project-changed` on a v2 project | An older Home version or a change to the registered project | Check for [Home 0.3.0-rc.1 or later](/start/install) (Beta `0.2.5-rc.16` predates v2 support; use a `pnpm dev:desktop` source host if testing before release) and restart Home after an update. If already compatible, check the project path, `app_id`, and development scripts in `package.json`. |
+| `local-development-project-changed` on a v2 project | An older Home version or a change to the registered project | Confirm [Home 0.3.0-rc.1 or later](/start/install) (update to public Beta `0.3.0` or newer and restart Home). If already compatible, check the project path, `app_id`, and development scripts in `package.json`. |
 | `pnpm dev` cannot register or launch your App | Nimi Home is closed, signed out, or **Developer Mode** is disabled | Open **Nimi Home**, sign in, and enable **Settings → Developer Mode**, then rerun `pnpm dev`. |
 | `nimi serve` fails in an interactive terminal | `nimi serve` is reserved for background daemon execution | Let Nimi Home manage Runtime, or for monorepo source debugging use `pnpm dev:runtime` (see [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md)). |
 | Windows service status is unclear | Installed service stopped or unhealthy | Check `nimi status`, `nimi health --json` or `nimi doctor`. Use `nimi start` to start a stopped service. These concern the Windows service only. Verify sign-in and model readiness in Home. On macOS and Linux, Desktop supervises Runtime directly. |
@@ -37,8 +48,9 @@ Distinguish three independent states in your UI: **configured** (slot points to 
 
 | Symptom | Likely Cause | Next Step |
 | --- | --- | --- |
-| `AI_CONFIG_NOT_FOUND` or `slot.source === 'unset'` | The declared `slot_id` has no saved model binding and no compatible Account Default seed | Call `shell.openCenter({ section: 'models', slotId: 'main' })` (or click `<nimi-model-pill slot-id="main">`) so the user can pick a Local or Cloud model. |
-| Slot is configured, but execution fails with resource not ready | Local model weights are downloaded without a prepared Loadout, or the Cloud Connector key is missing/invalid | Open **Nimi Home → AI Capabilities** on the PC to finish preparing the Local Loadout or verify the Cloud Connector. Downloading weights alone does not mark a Loadout ready. |
+| `AI_CONFIG_NOT_FOUND` or `slot.source === 'unset'` | The declared `slot_id` has no saved model binding and no compatible Account Default seed | Call `shell.openCenter({ section: 'models', slotId: 'main' })` (or click `<nimi-model-pill slot-id="main">`) so the user can pick a Local, Local Service (External Executor), or Cloud model. |
+| Slot is configured, but execution fails with resource not ready | Local model weights are downloaded without a prepared Loadout, or the Cloud Connector key is missing/invalid | Open **Nimi Home → AI Capabilities** on the PC to finish preparing the Local Loadout, or verify credentials in **Nimi Home → Cloud Services**. Downloading weights alone does not mark a Loadout ready. |
+| `EXTERNAL_EXECUTOR_NOT_FOUND` / `EXTERNAL_EXECUTOR_DISABLED` or External service unreachable | Configured External Executor (such as local Ollama or ComfyUI) is stopped, disabled, or unreachable | Verify the external service is running at its configured endpoint, then test and re-enable it in **Nimi Home** (see [Cloud Connectors & External Executors](/runtime/connectors-and-providers)). |
 | Cloud models do not appear for a slot | `nimi.app.yaml` sets `local_only: true` or restricts `allowed_routes` on that `ai_slots` entry | Runtime enforces the manifest `local_only` floor even if runtime UI code calls `setDeclaredSlots()`. Update `nimi.app.yaml` only if cloud routing is genuinely appropriate for that feature. |
 | Outbound text generation blocked (`AI_CONTENT_FILTER_BLOCKED`) | Prompt or tool arguments matched an outbound secret filter (e.g., PEM private key or GitHub PAT) on a cloud route | Display the structured `reasonCode` / `actionHint` from `extractNimiErrorFields(error)` while preserving the user's draft so they can remove sensitive text or switch to a local model. See [AI Risk Control](/runtime/ai-risk-control). |
 

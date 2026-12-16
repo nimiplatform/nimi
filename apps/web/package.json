@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "pnpm run typecheck",
     "test:dev": "node --test scripts/dev-server.test.mjs",
-    "test:interaction": "vitest run --environment jsdom test/account-runtime-confirmation.test.tsx test/app-preview-interactions.test.tsx test/app-preview-loading.test.tsx test/hero-interactions.test.tsx test/storefront-search.test.tsx",
+    "test:interaction": "vitest run --environment jsdom test/account-runtime-confirmation.test.tsx test/app-preview-interactions.test.tsx test/app-preview-loading.test.tsx test/developers-interactions.test.tsx test/hero-interactions.test.tsx test/storefront-search.test.tsx",
     "test:hosting": "node --test scripts/cloudflare-hosting.test.mjs",
     "test": "pnpm run test:dev && pnpm run test:hosting && pnpm run test:interaction && node ../../scripts/with-workspace-surfaces.mjs -- tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
   },

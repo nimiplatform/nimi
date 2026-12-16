@@ -8,15 +8,16 @@
 
 ## 1. 安装 Kit 和 Tailwind v4 主题
 
-在 React 19 项目中安装[配套版本](/zh/start/install#packages)的 Kit。检查 `react` 和 `react-dom` 是否满足 `^19.0.0`。
+在 React 19 项目中安装 **Tailwind CSS v4**（如 `tailwindcss` 与 `@tailwindcss/vite`）及[配套版本](/zh/start/install#packages)的 Kit。检查 `react` 和 `react-dom` 是否满足 `^19.0.0`。
 
 ```bash
 pnpm add @nimiplatform/kit@0.26.0
 ```
 
-在样式入口引入 Kit 的 Tailwind v4 样式与基础主题文件：
+在样式入口先引入 Tailwind v4，再引入 Kit 的样式与基础主题文件：
 
 ```css
+@import 'tailwindcss';
 @import '@nimiplatform/kit/ui/styles.css';
 @import '@nimiplatform/kit/ui/themes/light.css';
 @import '@nimiplatform/kit/ui/themes/dark.css';
@@ -24,7 +25,7 @@ pnpm add @nimiplatform/kit@0.26.0
 @import '@nimiplatform/kit/ui/themes/nimi-density-compact.css';
 ```
 
-Nimi Center 的强调色和明暗样式由 `--nimi-shell-accent`、`--nimi-shell-tone` 控制。Kit 界面使用 `var(--nimi-*)` 语义变量。要加入品牌色，可在应用自己的节点上使用 `color-mix(...)`，保留全局变量。旧版强调色样式的[迁移办法](/zh/build/#upgrade)见升级表。
+切暗色模式时，在根节点设置 `data-nimi-scheme="dark"`（或 `.dark` 类），建议直接同步到 App Shell 提供的 `shell.resolvedTone`（`'light' | 'dark'`）。Nimi Center 的强调色和明暗样式由 `--nimi-shell-accent`、`--nimi-shell-tone` 控制；Kit 界面使用 `var(--nimi-*)` 语义变量。要加入品牌色，可在应用自己的节点上使用 `color-mix(...)`，保留全局变量。旧版强调色样式的迁移见 [v1 清单迁移说明](/zh/reference/manifest#v1-migration)。
 
 ## 2. 基础组件与 `<Surface material>`
 
@@ -71,7 +72,7 @@ import { usePrefersReducedMotion } from '@nimiplatform/kit/ui/motion';
 
 ## 4. 保留现有的账号和模型入口
 
-要让用户选择模型，使用 `<nimi-model-pill slot-id="...">` 或 `shell.openCenter({ section: 'models', slotId })`。登录和会话由 `@nimiplatform/app-shell` 提供。如果 `nimi-app check` 报告导入了 Home 专用的模型设置组件或已移除的认证入口，请按[升级表](/zh/build/#upgrade)替换。
+要让用户选择模型，使用 `<nimi-model-pill slot-id="...">` 或 `shell.openCenter({ section: 'models', slotId })`。登录和会话由 `@nimiplatform/app-shell` 提供。如果 `nimi-app check` 报告导入了 Home 专用的模型设置组件或已移除的认证入口，请按 [v1 迁移对照表](/zh/reference/manifest#v1-migration) 替换。
 
 ## Source Basis
 

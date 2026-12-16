@@ -18,7 +18,7 @@
 2. 用 `listCatalog()` 查找目标，核对提供方和操作，检查 `available`、`permittedOperations` 和当前输入结构。若有多个匹配目标，让用户选择。
 3. 将选定的 `targetRef` 传给 `invoke`，保存 `callId`。稍后可以用同一张回执查询结果，避免重复执行。
 
-用户可以为不同应用分别授权和撤销。一份授权可以持续使用，Harness 等应用仍可能就具体写入请求确认。收到 `INTEGRATION_PERMISSION_REQUIRED` 时，引导用户回到 Home 检查这项操作的授权。
+用户可以为不同应用分别授权和撤销。一份授权可以持续使用，Harness 等应用仍可能就具体写入请求确认。若操作未获授权或会话中途被撤销，`invoke` 会失败并返回 `reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE'`，同时在 `asNimiError(error).details?.reasonMetadata?.integration_reason`（桌面端）或 `error.message`（远程端）中携带 `'INTEGRATION_PERMISSION_REQUIRED'`；捕获后应引导用户前往 **Nimi Home → 集成** 授权。
 
 ### `client.integration` 方法
 
@@ -42,7 +42,20 @@
 
 ```ts
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { asNimiError, isJsonObject } from '@nimiplatform/sdk/types';
+
+function isIntegrationPermissionRequired(error: unknown): boolean {
+  const err = asNimiError(error);
+  if (err.reasonCode !== 'LOCAL_APP_OPERATION_UNAVAILABLE') {
+    return false;
+  }
+  const metadata = err.details?.reasonMetadata;
+  if (isJsonObject(metadata) && typeof metadata.integration_reason === 'string'
+      && metadata.integration_reason.trim()) {
+    return metadata.integration_reason.trim() === 'INTEGRATION_PERMISSION_REQUIRED';
+  }
+  return err.message === 'INTEGRATION_PERMISSION_REQUIRED';
+}
 
 export async function runPermittedIntegration(
   client: NimiAppRuntimeClient,
@@ -54,7 +67,13 @@ export async function runPermittedIntegration(
     (item) => item.available && item.permittedOperations.includes(operationName),
   );
   if (!target) {
-    throw new Error(`未找到已授权操作 "${operationName}" 的可用集成目标。`);
+    const knownTarget = targets.find((item) =>
+      item.operations.some((op) => op.name === operationName),
+    );
+    if (knownTarget && !knownTarget.available) {
+      throw new Error(`提供方 "${knownTarget.displayName}" 当前离线，请先在桌面端打开它。`);
+    }
+    throw new Error(`请提示用户在 Nimi Home -> 集成 中授予操作 "${operationName}" 的权限。`);
   }
 
   try {
@@ -69,9 +88,8 @@ export async function runPermittedIntegration(
     }
     return call;
   } catch (error) {
-    const { reasonCode } = extractNimiErrorFields(error);
-    if (reasonCode === 'INTEGRATION_PERMISSION_REQUIRED') {
-      throw new Error('请提示用户在 Nimi Home 的集成管理中授予此操作权限。');
+    if (isIntegrationPermissionRequired(error)) {
+      throw new Error('请提示用户在 Nimi Home -> 集成 中授予此操作权限。');
     }
     throw error;
   }
@@ -89,16 +107,16 @@ export async function runPermittedIntegration(
 
 只要受保护的本机 PC 宿主会话与处理程序仍在运行，应用就能通过 `RuntimeIntegrationService` 提供操作。跨端 `NimiAppRuntimeClient` 公开消费接口，提供方方法见本机 `NimiLocalAppIntegrationClient`。远程网页和 Android 客户端可以消费能力，连接和授权只能在 Nimi Home 中管理。
 
-1. 声明 `integration.provide`，通过 `registerProvider({ integrationId, displayName, operations, skill })`（`RegisterIntegrationProvider`）注册。说明每项操作的用途、输入与输出 JSON Schema、`effect`（`'read'` 或 `'write'`），并设置 **`retryPolicy: 'none'` 和 `supportsCancel: false`**。应用提供方若声明 `'safe'` 重试或支持取消，Runtime 会拒绝注册。
-2. 用 `pollProvider({ waitMs })`（`PollIntegrationProvider`，最长 25,000 毫秒）获取 `calls` 并处理 `canceledCallIds`。按 Runtime 签发的 `consumerRef` 检查调用方能否访问对应业务对象。
-3. 用 `completeProvider({ callId, resultJson, errorCode })`（`CompleteIntegrationProvider`）报告实际结果或错误。长期业务任务的进度仍由你的应用管理。
-4. 停止服务时用 `unregisterProvider({ targetRef })`（`UnregisterIntegrationProvider`）注销。目录可以保留已离线提供方的介绍，发起集成调用不会自动启动它。
+1. 声明 `integration.provide`，通过 `registerProvider({ integrationId, displayName, operations, skill })`（`RegisterIntegrationProvider`）注册。说明每项操作的用途、输入与输出 JSON Schema、`effect`（`'read'` 或 `'write'`），并设置 **`retryPolicy: 'none'` 和 `supportsCancel: false`**。应用提供方若声明 `'safe'` 重试或支持取消，Runtime 会拒绝注册。可选字段还支持声明二进制资产传输（`assetTransfer: 'to-provider' | 'to-consumer'`，仅限 `effect: 'write'`，上限 32 MiB）或远程快照订阅（`snapshotRead: true`，仅限 `effect: 'read'`，且不可与 `assetTransfer` 同用）。
+2. 用 `pollProvider({ waitMs })`（`PollIntegrationProvider`，最长 25,000 毫秒）获取 `calls` 并处理 `canceledCallIds`。按 Runtime 签发的 `consumerRef` 检查调用方能否访问对应业务对象，避免跨消费方越权读写。
+3. 用 `completeProvider({ callId, resultJson, errorCode, asset? })`（`CompleteIntegrationProvider`）报告实际结果或错误。长期业务任务的进度仍由你的应用管理。
+4. 停止服务时用 `unregisterProvider({ targetRef })`（`UnregisterIntegrationProvider`）注销。目录可以保留已离线提供方的介绍（`available: false`）；对离线或被撤销授权的提供方发起调用会直接失败，不会自动拉起对应应用。
 
 参考 Harness 的两段实现。它既能[查找已授权的其他操作](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts)，又能[让其他应用使用自己的会话能力](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts)。提交任务、查询回执和读取回答是三个独立操作。
 
 ## 连接外部服务
 
-Home 支持 `mcp`、`telegram`、`weixin`、`feishu`、`qq-official` 和 `onebot-v11`。接入 MCP 后，工具说明和参数结构会出现在同一目录。调用方仍然通过 `client.integration` 使用已授权的操作。Home 负责配置（`putConnection`、`startConnectionSetup`）、查询（`getManagement`）、移除连接（`removeConnection`）和调整授权（`setPermission`）。目前生产环境没有 A2A 适配器。
+Home 支持 `mcp`、`telegram`、`weixin`、`feishu`、`qq-official` 和 `onebot-v11`。接入 MCP 后，工具说明和参数结构会出现在同一目录。调用方仍然通过 `client.integration` 使用已授权的操作。Home 负责配置（`putConnection`、`startConnectionSetup`）、查询（`getManagement`）、移除连接（`removeConnection`）和调整授权（`setPermission`）。
 
 ## 让用户回到原应用 {#activity}
 

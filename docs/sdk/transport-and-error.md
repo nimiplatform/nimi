@@ -12,7 +12,7 @@ Use `@nimiplatform/sdk/types` to inspect errors and `@nimiplatform/sdk/testing` 
 | --- | --- |
 | `JsonPrimitive`, `JsonValue`, `JsonObject`, `isJsonObject`, `asJsonObject` | Strict JSON value types and runtime narrowers. |
 | `NimiError`, `NimiErrorSource`, `NimiExecutionDiagnostic`, `NimiExecutionInterruption`, `NimiRejectionLayer` | Normalized error shape (`'realm' \| 'runtime' \| 'sdk'`) carrying `reasonCode`, `actionHint`, `traceId`, `retryable`, `interruption`, and structured `diagnostic` metadata. |
-| `isNimiError`, `asNimiError`, `createNimiError`, `extractNimiErrorFields` | Type guards and extractors for safely narrowing unknown thrown values (including wrapped or `AggregateError`-merged errors). |
+| `isNimiError`, `asNimiError`, `createNimiError`, `extractNimiErrorFields` | Type guards and extractors for safely narrowing unknown thrown values (including wrapped or `AggregateError`-merged errors). `extractNimiErrorFields` omits `details`; use `asNimiError(error)` when reading `details` (such as `details.reasonMetadata.integration_reason`). |
 | `ReasonCode`, `ReasonCodeValue`, `isRetryableReasonCode` | Canonical platform reason code constants and retry classification. |
 | `classifyOfflineError`, `classifyOfflineReasonCode`, `isRuntimeOfflineReasonCode`, `isRealmOfflineReasonCode`, `OfflineReasonCodeOwner` | Distinguishes `RUNTIME_UNAVAILABLE` / `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE` (`'runtime'`) and `REALM_UNAVAILABLE` (`'realm'`) outages from application/input errors (returns `null` for `SDK_RUNTIME_REMOTE_UNAVAILABLE`). |
 | `CoreMetadata`, `CoreUnaryRequest`, `CoreStreamRequest`, `CoreClientStreamRequest` | Low-level transport request descriptors. |
@@ -28,7 +28,7 @@ Many SDK identifiers are strings at runtime, but they are **not interchangeable*
 
 ## Typed error inspection and recovery branching
 
-Never parse raw error messages to drive UI or retry logic. Narrow errors with `isNimiError` and `extractNimiErrorFields`:
+Use typed reason codes to choose recovery actions. Avoid substring matches on free text. Narrow errors with `isNimiError` and `extractNimiErrorFields`, and use `asNimiError(error)` whenever you need structured `details` (for example, Integration sub-reasons):
 
 <<< ../../examples/sdk/06-errors.ts#inspect
 
@@ -36,8 +36,8 @@ Branch recovery behavior in priority order:
 
 1. **`interruption.resubmitDisposition === 'outcome-uncertain'`**: Never auto-resubmit. The request may have completed or billed upstream before the connection dropped. Inspect the durable Job (`lookupSubmission` / `get`) or authoritative state first.
 2. **`interruption.resubmitDisposition === 'caller-may-resubmit'`**: Safe to retry (for example, Runtime restarted before committing work).
-3. **Offline & remote disconnect detection**: `classifyOfflineError(error)` returns `'runtime'` for `RUNTIME_UNAVAILABLE` (and `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE`) and `'realm'` for `REALM_UNAVAILABLE`, **but returns `null` for `SDK_RUNTIME_REMOTE_UNAVAILABLE`** (`sdks/typescript/runtime/remote-data-channel.ts`). Handle remote WebRTC disconnects reliably by checking **`shell.snapshot.runtime.status`** (`'disconnected'`, `'recovering'`, `'unavailable'`) **and** the exact **`reasonCode`** (`SDK_RUNTIME_REMOTE_UNAVAILABLE` / `RUNTIME_UNAVAILABLE`).
-4. **`ReasonCode` categories**: Map access/session errors (`LOCAL_APP_OPERATION_UNAVAILABLE` for an uncovered `app_access` domain, `LOCAL_APP_SESSION_REVOKED`, `LOCAL_APP_ACCESS_DENIED`, `INTEGRATION_PERMISSION_REQUIRED`, `AUTH_CONTEXT_MISSING`), model readiness (`AI_CONFIG_NOT_FOUND`, `AI_LOADOUT_NOT_CONFIGURED`, `AI_MODEL_NOT_READY`, `AI_CONNECTOR_CREDENTIAL_MISSING`), transient provider issues (`AI_PROVIDER_RATE_LIMITED`, `AI_PROVIDER_TIMEOUT`, `AI_PROVIDER_UNAVAILABLE`), and input rejections (`AI_INPUT_INVALID`, `AI_CONTENT_FILTER_BLOCKED`).
+3. **Offline & remote disconnect detection**: `classifyOfflineError(error)` returns `'runtime'` for `RUNTIME_UNAVAILABLE` (and `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE`) and `'realm'` for `REALM_UNAVAILABLE`, **but returns `null` for `SDK_RUNTIME_REMOTE_UNAVAILABLE`** (`sdks/typescript/runtime/remote-data-channel.ts`). Handle remote WebRTC disconnects reliably by checking **`shell.snapshot.runtime.status`** (`'disconnected'`, `'recovering'`, `'unavailable'`) **and** matching the exact **`reasonCode`** string (`'SDK_RUNTIME_REMOTE_UNAVAILABLE'` / `'RUNTIME_UNAVAILABLE'`).
+4. **Reason-code categories**: Match v2 session, remote, and config codes as string literals (they are not exported on the `ReasonCode` enum): `'LOCAL_APP_SESSION_REVOKED'`, `'LOCAL_APP_ACCESS_DENIED'`, `'LOCAL_APP_OPERATION_UNAVAILABLE'`, `'AI_CONFIG_NOT_FOUND'`, and `'SDK_RUNTIME_REMOTE_UNAVAILABLE'`. Integration permission denials arrive under `'LOCAL_APP_OPERATION_UNAVAILABLE'` with `'INTEGRATION_PERMISSION_REQUIRED'` in `asNimiError(error).details?.reasonMetadata?.integration_reason` (desktop) or as the exact `error.message` token on the direct remote transport when metadata is absent. Other failures with the same reason code can involve missing `app_access` domains, invalid inputs or unavailable operations. Standard Runtime codes (`ReasonCode.AI_LOADOUT_NOT_CONFIGURED`, `ReasonCode.AI_MODEL_NOT_READY`, `ReasonCode.AI_CONNECTOR_CREDENTIAL_MISSING`, `ReasonCode.AI_PROVIDER_RATE_LIMITED`, `ReasonCode.AI_INPUT_INVALID`, etc.) can be matched directly via `ReasonCode`.
 
 `error.diagnostic?.layer` further pinpoints where rejection occurred: `'config_or_routing'`, `'custody_or_input'`, `'dialect_surface'`, `'upstream_or_engine'`, `'wire_decode'`, or `'transport'`.
 

@@ -25,7 +25,7 @@
 | 元素 | 作用 | 常用属性 |
 | --- | --- | --- |
 | `<nimi-shell>` | Shadow DOM 单例宿主，承载 Nimi Center（`概览`、`AI 模型`、`本地伙伴`、`连接与权限`） | `hide-handle`（仅当你提供了常驻替代入口时隐藏默认拉手）、`hide-models`、`hide-agents` |
-| `<nimi-model-pill>` | 展示对应槽位当前绑定的模型、来源（`Local` / `Local Service` / `Cloud`）及本地校验状态，点击直达该槽位配置 | `slot-id="<id>"` — **必须使用 `slot-id`**，不要写成 HTML 原生属性 `slot` |
+| `<nimi-model-pill>` | 展示对应槽位当前绑定的模型、来源（`本地` / `本机服务` / `云端`）及本地校验状态，点击直达该槽位配置 | `slot-id="<id>"` — **必须使用 `slot-id`**，不要写成 HTML 原生属性 `slot` |
 
 ```html
 <nimi-shell></nimi-shell>
@@ -48,6 +48,17 @@ export async function runHelloTurn() {
   const scope = shell.scope;
   if (!scope) {
     shell.openCenter({ section: 'account' });
+    return null;
+  }
+
+  // 发起推理前先检查目标槽位是否已完成配置。
+  const slot = shell.getSlotState('main');
+  if (
+    !slot
+    || slot.source === 'unset'
+    || !['local-configured', 'cloud-configured', 'external-configured'].includes(slot.posture)
+  ) {
+    shell.openCenter({ section: 'models', slotId: 'main' });
     return null;
   }
 
@@ -86,7 +97,7 @@ shell.closeCenter();
 
 ### 槽位查询与常用方法
 
-- `shell.getSlotState(slotId)` / `shell.listSlotStates()` — 返回 `NimiShellSlotState`（包含 `slotId`、`capabilityContract`、`label`、`modelName`、`source`、`verificationState`、`posture`、`localOnly`、`voiceId`、`voiceName`）。判断槽位是否已配置时，请对照 SDK 的 `ModelConfigCapabilityPosture` 值（`'local-configured' | 'cloud-configured' | 'external-configured'`），切勿比较 `'ready'`。
+- `shell.getSlotState(slotId)` / `shell.listSlotStates()` — 返回 `NimiShellSlotState`（包含 `slotId`、`capabilityContract`、`label`、`modelName`、`source`、`verificationState`、`posture`、`localOnly`、`voiceId`、`voiceName`）。判断槽位是否已配置时，请对照 SDK 的 `ModelConfigCapabilityPosture` 值（`'local-configured' | 'cloud-configured' | 'external-configured'`），切勿比较 `'ready'`——`posture` 表示**配置状态**而非运行就绪态。接入外部执行器（如 Ollama 或 ComfyUI）时，请注意区分三个相关字段：槽位声明中的允许路由数组 `allowedRoutes: ['external']`、胶囊标签的来源字段 `source: 'local-service'`（界面显示为`本机服务`），以及槽位配置态 `posture: 'external-configured'`。
 - `shell.refreshSlots()` — 从 Runtime 重新刷新槽位状态。
 - `shell.seedSlotsFromAccountDefault()` — 使用用户的账号默认配置填充尚未配置的空槽位，不会覆盖已保存的选择。
 - `shell.tunnelStatus` — 查看 `pc-app-tunnel` 应用当前的 `NimiShellTunnelStatus`（`ready`、`app-not-running`、`waking`、`wake-failed`、`unavailable`）。
@@ -126,7 +137,7 @@ shell.setDeclaredSlots([
 | `nimi:ready` | `{ shell, snapshot }` | Shell 元素完成初始化 |
 | `nimi:scope-change` | `{ scope, viewKey }` | Runtime 作用域建立、轮换或清空；此时应重新加载账号维度数据 |
 | `nimi:state-change` | `{ snapshot }` | 身份状态、连接阶段（`gathering`、`waiting-for-pc`、`awaiting-pc-approval`、`connecting`、`connected`、`closed`）或错误信息变化 |
-| `nimi:slot-change` | `{ slotId, slot }` | 槽位绑定的模型、音色或就绪状态变化 |
+| `nimi:slot-change` | `{ slotId, slot }` | 槽位绑定的模型、音色或配置状态变化 |
 | `nimi:disconnected` | `{ manual, retained }` | 连接断开；`retained: true` 表示在断连宽限期内可暂时保留未提交草稿 |
 | `nimi:revoked` | `{ reasonCode? }` | 权限被撤销或用户登出——**必须立即中止在途请求并清空敏感草稿与缓存列表** |
 | `nimi:open-agent-center` | `{ agentHandle? }` | 供内嵌 Kit 伙伴面板的宿主按需接管跳转 |

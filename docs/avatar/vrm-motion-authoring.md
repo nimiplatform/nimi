@@ -8,11 +8,11 @@ Avatar checks the profile against the model fingerprint and rejects unsupported 
 
 ## VRM Capability Profile
 
-Every VRM model is evaluated against a typed capability profile declaring the model's actual facts:
+When Avatar loads a VRM model, `createVrmCapabilityProfile` derives a typed capability profile directly from the model's actual rig:
 
-- **Identity**: `profile_id`, `backend_kind` (`vrm`), and `model_fingerprint`.
+- **Identity**: `profile_id` (auto-derived as `vrm-avatar-capability-profile-v1`), `backend_kind` (`vrm`), and `model_fingerprint`.
 - **Generated motion declarations**: `generated_motion` lists disjoint `supported` and `unsupported` routes alongside joint safety limits.
-- **VRM anatomy & rigs**: Humanoid bone mappings, expression presets, LookAt gaze targets, and joint rotation limits. (By contrast, Live2D models declare motion groups, expression IDs, and parameter IDs through the [Live2D Adapter Manifest](/avatar/live2d-integration) rather than VRM sidecars.)
+- **VRM anatomy & rigs**: Inspects the 15 tracked humanoid bones (`hips`, `spine`, `chest`, `neck`, `head`, `leftUpperArm`, `leftLowerArm`, `leftHand`, `rightUpperArm`, `rightLowerArm`, `rightHand`, `leftUpperLeg`, `leftLowerLeg`, `rightUpperLeg`, `rightLowerLeg`), expression presets, LookAt gaze targets, and joint rotation limits. (By contrast, Live2D models declare motion groups, expression IDs, and parameter IDs through the [Live2D Adapter Manifest](/avatar/live2d-integration) rather than VRM sidecars.)
 
 Declare only what the model actually contains. A missing profile, fingerprint mismatch, or unsupported target fails closed rather than distorting geometry.
 
@@ -20,13 +20,13 @@ Declare only what the model actually contains. A missing profile, fingerprint mi
 
 When Runtime sends an admitted semantic activity (such as `agree`), Avatar maps it to a built-in VRM backend route:
 
-| Route ID | Role |
-| --- | --- |
-| `idle_subtle` | Subtle resting posture and idle motion |
-| `listen_lean` | Attentive leaning posture while listening |
-| `nod_yes` | Affirmative head nod |
-| `shake_no` | Negative head shake |
-| `greet_wave` | Greeting wave gesture |
+| Route ID | Role | Required Humanoid Bones |
+| --- | --- | --- |
+| `idle_subtle` | Subtle resting posture and idle motion | `spine`, `head` |
+| `listen_lean` | Attentive leaning posture while listening | `spine`, `head` |
+| `nod_yes` | Affirmative head nod | `head`, `neck` |
+| `shake_no` | Negative head shake | `head`, `neck` |
+| `greet_wave` | Greeting wave gesture | `spine`, `rightUpperArm`, `rightLowerArm`, `rightHand` |
 
 These IDs are Avatar backend routes, not public Runtime activity names. Given `(model, route, intensity, loop)`, the VRM generated-motion provider returns either a generated animation clip or a `fail_closed` result with a structured `reasonCode`. It never silently substitutes `idle_subtle` when a requested route is unsupported or unsafe.
 
@@ -39,7 +39,7 @@ A mapping sidecar binds one admitted VRM route to validated model targets. The V
 | `sidecar_id` | Non-empty unique mapping identifier |
 | `route_id` | Admitted VRM route ID from the catalog above |
 | `backend_kind` | Must equal `vrm` |
-| `profile_id` | Must match the evaluated VRM capability profile |
+| `profile_id` | Must match the runtime-derived VRM capability profile (`vrm-avatar-capability-profile-v1`) |
 | `confidence` | Number in `[0, 1]`; must be `>= threshold` for admission |
 | `threshold` | Number in `[0.82, 1]`; may raise, but never lower, the `0.82` confidence floor |
 | `manual_confirmation` | `unconfirmed`, `confirmed`, or `rejected` |
@@ -48,7 +48,8 @@ A mapping sidecar binds one admitted VRM route to validated model targets. The V
 
 Key admission rules:
 
-- **Valid `target_kind` values**: `humanoid_bone`, `expression_preset`, `lookat`, `motion_group`, and `parameter_id`. Every target must match the facts of the selected VRM capability profile.
+- **Admitted VRM `target_kind` values**: VRM evaluation only admits `humanoid_bone`, `expression_preset`, and `lookat` matching the loaded VRM capability profile. Although the shared sidecar schema parser accepts `motion_group` and `parameter_id` tokens, VRM evaluation rejects them with `mapping_target_unsupported_for_vrm`.
+- **Forbidden procedural fields**: The parser recursively rejects `keyframes`, `rotations`, `curves`, `easing`, `duration`, `apml_tag`, and `apmlTag` anywhere in the sidecar document.
 - **Manual confirmation for LLM mappings**: Any entry with `source_kind: llm_semantic_match` requires `manual_confirmation: confirmed` before admission.
 - **No ranking or fallback**: `confidence` gates admission against `threshold` rather than ranking duplicate route entries; provide one unambiguous mapping per route.
 
@@ -58,7 +59,7 @@ Key admission rules:
 sidecar_id: demo-nod
 route_id: nod_yes
 backend_kind: vrm
-profile_id: demo-vrm-profile
+profile_id: vrm-avatar-capability-profile-v1
 confidence: 0.95
 threshold: 0.9
 manual_confirmation: confirmed

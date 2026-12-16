@@ -8,7 +8,7 @@ Use **Home** for a quick question. Open a **companion** in Home or **Zhiyu** to 
 
 1. Open a conversation with a companion in Home. Send a message and wait for the reply to finish.
 2. Open the same companion in Zhiyu to pick up the conversation. You can also open [Avatar](/avatar/) for a floating desktop character. Each app uses its own access to the same conversation on your PC.
-3. To discuss a document, paste the relevant text. If the model supports images, you can attach one image per turn. The composer does not accept PDF, Markdown or source files as attachments.
+3. To discuss a document in the built-in companion chat composer (Home or Zhiyu), paste the relevant text. If the model supports images, you can attach one image per turn; this chat composer does not accept PDF, Markdown or source files as attachments (dedicated document or workspace Apps handle file uploads through their own UI).
 
 **If you use a cloud model**, the provider receives the context needed for that request. This can include relevant memory excerpts. Each companion’s long-term memory stays in its own store on your PC. [Review the model settings](/desktop/local-ai).
 

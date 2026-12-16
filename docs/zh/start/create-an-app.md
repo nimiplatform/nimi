@@ -4,6 +4,8 @@
 
 默认模板已经有输入框。你只需在 Nimi Center 选好模型，发一个问题，就可以在窗口里看着回答逐渐出现。全程不用改源码，也不用把服务商密钥填进应用。
 
+如果你希望直接用自然语言描述想法，让 AI Coding Agent 自动完成脚手架与初始功能搭建，请使用[用 AI 开发或适配 Nimi 应用 — 从零创建新应用](/zh/start/develop-with-ai#create)。下方是手工运行最小模板的完整步骤。
+
 **先[准备开发环境](/zh/start/install)**（Node.js 24.24+、pnpm 10.34.9、兼容版本的 Nimi Home，开启开发者模式并准备好文本模型）。
 
 已经有仓库？[接入已有项目](/zh/build/#adopt)。想直接运行完整的笔记应用？[从现成示例开始](/zh/start/hello-nimi-notes)。
@@ -16,7 +18,7 @@
 pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create --dir hello-nimi --carrier managed-web,web
 ```
 
-向导会询问应用 ID、初始版本、显示名称、包名和作者。在本地试用时可接受建议值，也可以自行填写。核对预览内容，在 **Create this App?** 处输入 **`y`** 确认写入。
+向导会询问应用 ID、初始版本、显示名称、包名和作者。在本地试用时可接受建议值，也可以自行填写。核对预览内容，在 **Create this App?** 处输入 **`y`** 确认写入。（注：`create --version` 设置的是**应用自身的版本**，CLI 工具版本在 `--package` 参数中指定。）
 
 同一个项目已经包含桌面窗口（`managed-web`）和浏览器入口（`web`）。先试桌面端。
 

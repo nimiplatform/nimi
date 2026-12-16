@@ -12,7 +12,7 @@ Avatar (`nimi.avatar`) comes with the desktop installer. It draws and animates t
 
 ```text
 Runtime (LocalAgent Brain & Conversation)
-  ├─ Embodiment updates (activity_requested, emotion_changed)
+  ├─ Semantic embodiment cues (activity, emotion, posture, voice-timing)
   └─ Final voice artifact (read via conversation.readArtifact)
                     │
                     v  [Protected App Session]
@@ -27,35 +27,17 @@ Avatar Neutral Layer (apps/avatar)
   (Cubism WebGL)       (Three.js / three-vrm)
 ```
 
-Avatar keeps all Runtime inputs in an engine-neutral layer before dispatching to the active graphics branch:
+Avatar keeps all Runtime inputs in an engine-neutral layer before dispatching to the active graphics branch (see [Agents, Memory & Tasks](/platform/agents) for how LocalAgent brains, conversations, and embodiment stay decoupled):
 
-- **Closed backend union**: Only `live2d` and `vrm` are supported (`nimi2d` is retired and fails closed). A single Avatar-owned factory validates the model manifest and instantiates the matching branch. Model packages cannot inject custom renderers or creator JavaScript handlers.
+- **Two supported backends**: `live2d` (Cubism WebGL) and `vrm` (Three.js / `three-vrm`). A single Avatar-owned factory validates the model manifest and instantiates the matching branch. Model packages cannot inject custom renderers or creator JavaScript handlers.
 - **Shared branch contract**: Every branch exposes `kind` (`'live2d' | 'vrm'`), `nominalBounds` (logical viewport and normalized body center), semantic update handlers (activities, emotions, resets), the rendering `surface`, `metadata()`, and `shutdown()`.
 - **Local final-voice playback**: Avatar reads the canonical Conversation's final voice `artifactId` through its own protected session and drives local playback and mouth-opening analysis. High-frequency mouth weights and WebGL draw details stay strictly inside Avatar's local renderer.
-
-## Local Observation Events
-
-Avatar's internal driver consumes Runtime embodiment signals (`runtime.agent.presentation.activity_requested`, `runtime.agent.state.emotion_changed`) and emits local observation events for rendering and interaction feedback (these are internal observations, not a cross-App command API):
-
-| Event Name | Meaning |
-| --- | --- |
-| `avatar.before.activity.start` | Pre-mapping check that the active cancellation policy may block |
-| `avatar.activity.start` | Emitted when the current activity mapping is applied |
-| `avatar.activity.end` | Emitted when that mapping settles (may follow `start` back-to-back; does not track physical clip completion) |
-| `avatar.activity.cancel` | Emitted when an activity is blocked before execution |
-| `avatar.expression.change` | Emitted when the local expression mapping changes |
-| `avatar.user.click` | Emitted on local pointer input within a validated hit region |
-| `avatar.speak.interrupt` | Emitted when active local voice playback or lipsync is interrupted |
-
-Local voice playback runs on Avatar's internal state bus (using local `avatar.conversation.voice.audio_chunk` payloads on the artifact read path) and does not emit `avatar.speak.start` or `avatar.speak.end`.
 
 ## Instance Launch and `CompositionState` Lifecycle
 
 ### Launch Handoff
 
-When Desktop Home or another surface launches or focuses Avatar, it submits an `AvatarHostHandoffRequest` through the Avatar Host port carrying targeting fields: `agentHandle`, `conversationAnchorId`, `avatarInstanceId`, `launchSource`, `switchIntentRef`, `committedPresentationRef`, and `temporaryCustodyRef` (`null` where unused).
-
-Every handoff field is treated as an untrusted targeting hint until revalidated. Because `agentHandle` is session-scoped to the caller, Avatar never reuses the handed-off handle as operational authority: it verifies its own credential-free protected App session and resolves its own session-scoped `agentHandle` from Runtime against `conversationAnchorId`. Switching an active Avatar instance to a different Agent requires user confirmation and resubmission of the one-time `switchIntentRef`.
+When Desktop Home or another surface launches or focuses Avatar, it passes target hints (such as `conversationAnchorId` and `avatarInstanceId`) through the Avatar Host handoff port. Every handoff field is revalidated before use: Avatar verifies its own credential-free protected App session and resolves its own session-scoped `agentHandle` from Runtime against `conversationAnchorId`. Switching an active Avatar instance to a different companion requires explicit user confirmation.
 
 ### Readiness Diagnostics (`CompositionState`)
 
@@ -65,14 +47,13 @@ Avatar selects its visible view from session, driver, model, and launch prerequi
 | --- | --- | --- |
 | `loading` | Shell or Runtime preparation is incomplete | Unavailable |
 | `ready` | Session, driver, and model prerequisites pass (interaction also requires a ready backend presentation) | Available when backend ready |
-| `fixture_not_verified` | Development preview model renders visually, explicitly marked as non-product output | Unavailable |
 | `degraded_reauth_required` | Protected App session needs authentication or renewal | Unavailable |
 | `degraded_cloud_offline` | Required Realm transport is unavailable | Unavailable |
 | `degraded_runtime_unavailable` | Runtime binding, driver, or model prerequisite is unavailable | Unavailable |
 | `degraded_launch_context_invalid` | Renderer launch context failed schema validation | Unavailable |
 | `error_bootstrap_fatal` | Unclassified bootstrap failure | Unavailable |
 
-If Runtime drops while Avatar is running, the model stage and Companion surface unmount until a fresh session and binding succeed.
+If Runtime drops while Avatar is running, Avatar unmounts the model stage and Companion surface and shows a diagnostic view until a fresh session and binding succeed. For internal event-bus diagnostics and contributor smoke tests, see [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md).
 
 ## Model Authoring Guides
 

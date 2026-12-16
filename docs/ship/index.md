@@ -4,6 +4,10 @@
 
 You keep the code and release files in your GitHub repository. The Nimi App Registry reviews and records each version it admits. Nimi Home and the website show published products. Start with the outcome you want.
 
+::: tip Prepare verification and release materials with AI
+Your AI coding agent can audit `NIMI_APP.md`, `safety_profile`, manifest permissions, Storefront v2 assets, and local `.nimiapp` builds using the [Verify, package & ship prompt](/start/develop-with-ai#ship). Keep explicit human review and approval before pushing release tags or submitting to the Registry.
+:::
+
 | Goal | Prepare | Verify |
 | --- | --- | --- |
 | Try a desktop package locally | [Build and import a `.nimiapp`](/ship/desktop#local) | Open the installed copy in Home and finish a core task. No public listing is required. |
@@ -42,9 +46,9 @@ Run these checks before creating a tag. If sync changes files, review and commit
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm run sync
+pnpm exec nimi-app sync
 pnpm exec nimi-app check --production
-pnpm run test
+pnpm exec nimi-app test
 ```
 
 `nimi-app check --production` verifies:
@@ -56,20 +60,20 @@ pnpm run test
 
 ## 4. Prepare a public listing {#storefront}
 
-To publish a public Storefront listing (`https://nimi.ai/apps/<slug>` and the Nimi Home Storefront), declare `en` and `zh` entries under top-level `locales.<lang>`, provide both root `NIMI_APP.md` and `NIMI_APP.zh.md`, and add a complete `metadata.storefront` (`schema_version: 2`) block with `primary_genre`, `brand` (`accent_color`, `surface_tone`), localized `tagline` / `highlights`, and `media` (`capsule_wide` and 1–6 `showcase` posters).
+To publish a public Storefront listing (`https://nimi.ai/apps/<slug>` and the Nimi Home Storefront), declare `en` and `zh` entries under top-level `locales.<lang>`, provide both root `NIMI_APP.md` and `NIMI_APP.zh.md`, and add a complete `metadata.storefront` (`schema_version: 2`, `default_locale: en`) block with `primary_genre`, `brand` (`accent_color`, `surface_tone`), localized `tagline` / `highlights`, and `media` (`capsule_wide` and 1–6 `showcase` posters).
 
-Copy the minimal passing YAML block and field constraints from [App Manifest Reference — `metadata.storefront`](/reference/manifest#storefront-v2), then validate and pack the Storefront bundle locally:
+Copy the minimal passing YAML block and field constraints from [App Manifest Reference — `metadata.storefront`](/reference/manifest#storefront-v2), run `pnpm exec nimi-app sync` to generate `.github/workflows/nimi-storefront-release.yml`, and validate/pack the Storefront bundle locally:
 
 ```bash
 pnpm exec nimi-app check --storefront --production --json
 pnpm exec nimi-app pack --storefront --rev 1 --production --json
 ```
 
-Storefront revisions (`--rev <int>`) can advance independently of desktop or web code releases.
+Storefront revisions (`--rev <int>`) can advance independently of desktop or web code releases; pushing a protected tag such as `storefront-<slug>-v1` triggers `.github/workflows/nimi-storefront-release.yml`.
 
 ## 5. Follow the release through to first use
 
-1. **Submit.** Publish an immutable GitHub Release with build attestations from a protected tag. Use `v*` for desktop, `web-v*` for Web and `storefront-<slug>-v<rev>` for listings. Follow the [Registry submission guide](https://github.com/nimiplatform/nimi-app-registry) for that version.
+1. **Submit.** Run `pnpm exec nimi-app sync` so your managed GitHub Actions workflows are up to date, then publish an immutable GitHub Release with build attestations from a protected tag: `v*` (`.github/workflows/nimi-app-release.yml`) for desktop, `web-v*` (`.github/workflows/nimi-web-release.yml`) for Hosted Web, and `storefront-<slug>-v<rev>` (`.github/workflows/nimi-storefront-release.yml`) for listings. Follow the [Registry submission guide](https://github.com/nimiplatform/nimi-app-registry) for that version.
 2. **Review.** Automated checks verify the source, version and artifacts. Maintainers review access, storage and safety declarations, app behavior and listing materials before recording admission.
 3. **Go live.** Confirm that the selected version and listing revision are active. Open the app details in Home or on the website and verify the install or launch button points to the expected release.
 4. **Use the app.** Users decide whether to install or open it. Home shows declared access. Runtime checks the app's registered identity, declarations and session on each operation. Privileged remote sources and specific integration operations require separate authorization. Complete a real task with a user-selected model.

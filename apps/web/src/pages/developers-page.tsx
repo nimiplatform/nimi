@@ -1,616 +1,1017 @@
 import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
   ArrowRight,
   ArrowUpRight,
-  Blocks,
+  BookOpen,
   Check,
+  ChevronDown,
   Clipboard,
   Code2,
-  FileCode2,
-  GitFork,
-  Package,
-  PanelsTopLeft,
-  Sparkles,
+  Globe,
+  Languages,
+  ShieldCheck,
+  Terminal,
+  Wand2,
+  Wrench,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
-import { StoryBuilder } from '../landing/components/story/story-builder.js';
-import { useCopyCommand } from '../landing/components/use-copy-command.js';
-import { getStoryCopy, type StoryText } from '../landing/content/story-copy.js';
-import { CREATE_APP_COMMAND } from '../landing/content/story-model.js';
-import type { LandingLocale } from '../landing/i18n/locale.js';
+import { useCopyFeedback, type CopyFeedbackStatus } from '../landing/components/use-copy-command.js';
+import { Matrix2DScene, ReaderOrbitScene } from './developers-backend-stage.js';
 import {
+  DEVELOPERS_CODE_EXAMPLES,
+  DEVELOPERS_PAGE_COPY,
+  LAUNCHPAD_PROMPTS,
+  LAUNCHPAD_TAB_ORDER,
+  TOOLCHAIN_INDEX,
+  type CodeFlavor,
+  type LaunchpadTab,
+  type ProofIconId,
+} from './developers-copy.js';
+import { DualWindowDemo } from './developers-dual-window.js';
+import {
+  PublicSiteLink,
   PublicSiteShell,
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
 
-const TOOLCHAIN_PACKAGES = [
-  {
-    id: 'tools',
-    Icon: Package,
-    license: 'Apache-2.0',
-    command: CREATE_APP_COMMAND,
-    href: 'https://github.com/nimiplatform/nimi/tree/main/app-tools',
-  },
-  {
-    id: 'shell',
-    Icon: Blocks,
-    license: 'MIT',
-    command: 'pnpm add @nimiplatform/app-shell @nimiplatform/sdk',
-    href: 'https://github.com/nimiplatform/nimi/tree/main/packages/app-shell',
-  },
-  {
-    id: 'sdk',
-    Icon: Code2,
-    license: 'Apache-2.0',
-    command: 'pnpm add @nimiplatform/sdk',
-    href: 'https://github.com/nimiplatform/nimi/tree/main/sdks/typescript',
-  },
-  {
-    id: 'vercel',
-    Icon: Sparkles,
-    license: 'Apache-2.0',
-    command: 'pnpm add @nimiplatform/sdk-adapter-vercel-ai @nimiplatform/sdk "ai@^7" "@ai-sdk/provider@^4"',
-    href: 'https://github.com/nimiplatform/nimi/tree/main/sdks/typescript/adapters/vercel-ai',
-  },
-  {
-    id: 'kit',
-    Icon: PanelsTopLeft,
-    license: 'MIT',
-    command: 'pnpm add @nimiplatform/kit @nimiplatform/sdk',
-    href: 'https://github.com/nimiplatform/nimi/tree/main/kit',
-  },
-] as const;
+export function buildLaunchpadContentKey(
+  locale: 'zh' | 'en',
+  tab: LaunchpadTab,
+  codeFlavor: CodeFlavor,
+): string {
+  return tab === 'code' ? `${locale}:code:${codeFlavor}` : `${locale}:${tab}`;
+}
 
-const TOOLCHAIN_REFERENCES = [
-  { id: 'bindings', Icon: FileCode2, href: 'https://github.com/nimiplatform/nimi/tree/main/sdks' },
-  { id: 'spec', Icon: Blocks, href: 'https://github.com/nimiplatform/nimi/tree/main/.nimi/spec' },
-] as const;
+export function resolveScopedCopyStatus(
+  status: CopyFeedbackStatus,
+  copiedKey: string | null,
+  activeKey: string,
+): CopyFeedbackStatus {
+  return copiedKey === activeKey ? status : 'idle';
+}
 
-const TRACK_ICONS: Record<'compute' | 'agent', ReadonlyArray<string>> = {
-  compute: [
-    '/demo/vane-icon.png',
-    '/demo/openmontage-icon.png',
-    '/demo/drawio-icon.png',
-    '/demo/videolingo-icon.png',
-  ],
-  agent: [
-    '/demo/zhiyu-icon.png',
-    '/demo/parentos-icon.png',
-    '/demo/storybook-icon.png',
-    '/demo/odd-bureau-icon.png',
-  ],
-};
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
-type ToolchainPackage = typeof TOOLCHAIN_PACKAGES[number];
-type ToolchainPackageCopy = { title: string; description: string };
+function clamp01(v: number): number {
+  return clamp(v, 0, 1);
+}
 
-// @nimi-authority: rule.nimi.platform.core-protocol.p-arch-001a
-// @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-supported-completeness
-const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
-  metaTitle: string;
-  metaDescription: string;
-  eyebrow: string;
-  title: string;
-  lead: string;
-  guideCta: string;
-  adaptationsCta: string;
-  repoCta: string;
-  highlights: ReadonlyArray<string>;
-  tracksEyebrow: string;
-  tracksTitle: string;
-  tracksBody: string;
-  tracks: ReadonlyArray<{
-    id: 'compute' | 'agent';
-    badge: string;
-    title: string;
-    summary: string;
-    specs: ReadonlyArray<{
-      label: string;
-      code?: string;
-      value: string;
-    }>;
-    examples: string;
-  }>;
-  lifecycleTitle: string;
-  lifecycleSteps: ReadonlyArray<{
-    step: string;
-    title: string;
-    body: string;
-  }>;
-  stackTitle: string;
-  stackBody: string;
-  sourceAction: string;
-  copyAction: string;
-  copyError: string;
-  packages: Record<ToolchainPackage['id'], ToolchainPackageCopy>;
-  references: Record<typeof TOOLCHAIN_REFERENCES[number]['id'], {
-    label: string;
-    description: string;
-  }>;
-  adaptationBannerTitle: string;
-  adaptationBannerBody: string;
-  adaptationBannerAction: string;
-}>> = {
-  zh: {
-    metaTitle: '用 Nimi 开发和发布 AI 应用 | Nimi',
-    metaDescription: '带上你的项目，接入用户自选的模型，从 GitHub 发布桌面或网页应用。',
-    eyebrow: '开发者中心',
-    title: '从你的项目出发，接入用户自己的 AI',
-    lead: '保留界面、账号和业务逻辑。让用户选择模型，在你的 GitHub 仓库里打包桌面应用或发布网页版。',
-    guideCta: '创建第一个应用',
-    adaptationsCta: '浏览已发布的应用',
-    repoCta: 'GitHub 仓库',
-    highlights: [
-      '复用本地模型或云服务',
-      '沿用 Vercel AI SDK 7',
-      '按需接入 React 19 组件',
-    ],
-    tracksEyebrow: '从一项功能开始',
-    tracksTitle: '调用模型，或请伙伴参与工作',
-    tracksBody: '先看用户要完成什么。两种方式可以并用，应用也可以把选定的操作开放给其他已授权的应用。',
-    tracks: [
-      {
-        id: 'compute',
-        badge: '模型调用',
-        title: '给现有工具加上 AI',
-        summary: '让字幕编辑器把录音转成带时间信息的文本。用户选择语音模型，编辑器负责分段、校对和导出。',
-        specs: [
-          {
-            label: '接入方式',
-            code: 'sdk-adapter-vercel-ai',
-            value: '复用 streamText 与工具调用',
-          },
-          {
-            label: '核心能力',
-            value: '文本、图像、音视频和音乐，取决于选择的模型',
-          },
-          {
-            label: '数据与状态',
-            value: '保留自己的界面、项目格式和存储方式',
-          },
-        ],
-        examples: '已适配：Vane · OpenMontage · Next AI Draw.io · VideoLingo · SillyTavern',
-      },
-      {
-        id: 'agent',
-        badge: '伙伴与世界',
-        title: '请伙伴参与一项具体工作',
-        summary: '在故事应用里延续一段对话，或只提供本次工作的材料和工具。参与工作不会自动取得私聊历史。',
-        specs: [
-          {
-            label: '接入方式',
-            code: '@nimiplatform/kit',
-            value: '嵌入记忆面板与桌面桥接组件',
-          },
-          {
-            label: '核心能力',
-            value: '延续伙伴主对话，或仅协办当前任务（不碰私聊）',
-          },
-          {
-            label: '数据与状态',
-            value: '由应用保存进度和结果',
-          },
-        ],
-        examples: '原生代表：织羽 · ParentOS · Storybook · 奇物局 · World Studio',
-      },
-    ],
-    lifecycleTitle: '从仓库到公开目录',
-    lifecycleSteps: [
-      {
-        step: '01 · 准备项目',
-        title: '创建应用或接入已有仓库',
-        body: '用 nimi-app create 新建项目，或按接入指南预览 init --adopt 会修改的文件。',
-      },
-      {
-        step: '02 · 写清清单',
-        title: '准备 nimi.app.yaml 与 NIMI_APP.md',
-        body: '声明模型需求和权限，告诉用户数据会去哪里。',
-      },
-      {
-        step: '03 · 实时联调',
-        title: '在桌面上跑通一项功能',
-        body: 'v2 应用需要 Home 0.3.0-rc.1 或更高版本；下一个安装包发布前，可先从源码运行 pnpm dev:desktop。登录、准备模型并开启开发者模式后再试。',
-      },
-      {
-        step: '04 · 发布',
-        title: '从自己的 GitHub 仓库发行',
-        body: '把不可变发行包提交至 Registry。审核通过并启用商店资料后，用户才能在目录中找到它。',
-      },
-    ],
-    stackTitle: '选择项目需要的工具',
-    stackBody: '新项目从 App Tools 开始。已有项目按功能添加 App Shell、SDK、适配器或界面组件。',
-    sourceAction: '源码',
-    copyAction: '复制命令',
-    copyError: '复制失败。请选择命令后手动复制。',
-    packages: {
-      tools: {
-        title: 'App Tools',
-        description: '创建应用、校验清单、本地调试，并打包桌面或网页版本。',
-      },
-      shell: {
-        title: 'App Shell',
-        description: '接入 Nimi Center、模型选择器、登录状态和会话作用域，无需重写界面。',
-      },
-      sdk: {
-        title: 'TypeScript SDK',
-        description: '调用用户选择的模型，发现已授权的服务，或请伙伴参与工作。',
-      },
-      vercel: {
-        title: 'Vercel AI SDK 适配器',
-        description: '把 Nimi 接入 AI SDK 7，保留原有的流式输出与工具调用逻辑。',
-      },
-      kit: {
-        title: 'Kit',
-        description: '复用 React 19 界面组件、原生桌面宿主与记忆视图。',
-      },
-    },
-    references: {
-      bindings: {
-        label: '浏览 TypeScript SDK 与生成契约',
-        description: '查看 @nimiplatform/sdk 的实现、契约生成器和一致性测试。',
-      },
-      spec: {
-        label: '查阅平台协议规范',
-        description: '深入了解能力路由、应用准入与隐私边界定义。',
-      },
-    },
-    adaptationBannerTitle: '看看其他作者做了什么',
-    adaptationBannerBody: '到应用目录查看已经发布的项目，了解每款应用支持哪些平台、需要哪些权限。',
-    adaptationBannerAction: '查看应用目录',
-  },
-  en: {
-    metaTitle: 'Build and publish AI apps | Nimi',
-    metaDescription: 'Bring your own project, use the models people choose and ship a desktop or web app from GitHub.',
-    eyebrow: 'For developers',
-    title: 'Build on the AI people already use',
-    lead: 'Keep your interface, accounts and workflow. Let people choose a model and publish desktop or web releases from your own GitHub repository.',
-    guideCta: 'Create your first app',
-    adaptationsCta: 'Browse published apps',
-    repoCta: 'GitHub Repository',
-    highlights: [
-      'Reuse local or cloud models',
-      'Keep your Vercel AI SDK 7 tools',
-      'Add React 19 components as needed',
-    ],
-    tracksEyebrow: 'Start with one feature',
-    tracksTitle: 'Use a model or invite a companion',
-    tracksBody: 'Choose what fits the task. You can combine both approaches and offer selected operations to other apps with the user’s permission.',
-    tracks: [
-      {
-        id: 'compute',
-        badge: 'Model access',
-        title: 'Add AI to an existing tool',
-        summary: 'A subtitle editor can send audio to a model the user chooses, then handle timing, edits and export in its own timeline.',
-        specs: [
-          {
-            label: 'Integration',
-            code: 'sdk-adapter-vercel-ai',
-            value: 'keeps streamText & tool loops',
-          },
-          {
-            label: 'Capabilities',
-            value: 'Text, images, audio, video and music, depending on the selected model',
-          },
-          {
-            label: 'Data & State',
-            value: 'Keep your own UI, project format and storage',
-          },
-        ],
-        examples: 'Adapted examples: Vane · OpenMontage · Next AI Draw.io · VideoLingo · SillyTavern',
-      },
-      {
-        id: 'agent',
-        badge: 'Companions and worlds',
-        title: 'Invite a companion into a task',
-        summary: 'Continue a story in chat or supply just the material and tools for one task. Work access alone never grants the chat history.',
-        specs: [
-          {
-            label: 'Integration',
-            code: '@nimiplatform/kit',
-            value: 'memory drawers & desktop bridges',
-          },
-          {
-            label: 'Capabilities',
-            value: 'Continue shared chats, or run tasks without private DMs',
-          },
-          {
-            label: 'Data & State',
-            value: 'Your app keeps its progress and results',
-          },
-        ],
-        examples: 'Native examples: Zhiyu · ParentOS · Storybook · Odd Bureau · World Studio',
-      },
-    ],
-    lifecycleTitle: 'From repository to public catalog',
-    lifecycleSteps: [
-      {
-        step: '01 · Project',
-        title: 'Start fresh or use your repository',
-        body: 'Run nimi-app create for a new project. For an existing app, preview the changes from init --adopt first.',
-      },
-      {
-        step: '02 · Declare',
-        title: 'Prepare nimi.app.yaml and NIMI_APP.md',
-        body: 'Declare the access and models you need. Explain where user data goes.',
-      },
-      {
-        step: '03 · Test',
-        title: 'Run a task on desktop',
-        body: 'v2 apps require Home 0.3.0-rc.1 or later; until the next installer ships, run pnpm dev:desktop from source. Sign in, prepare a model and enable Developer Mode.',
-      },
-      {
-        step: '04 · Publish',
-        title: 'Release from your GitHub repository',
-        body: 'Submit an immutable release for Registry review. Discovery requires approval and an active storefront listing.',
-      },
-    ],
-    stackTitle: 'Choose your tools',
-    stackBody: 'Start a new project with App Tools. Add App Shell, the SDK, an adapter or UI components to suit your workflow.',
-    sourceAction: 'Source',
-    copyAction: 'Copy command',
-    copyError: 'Couldn’t copy the command. Select it and copy it manually.',
-    packages: {
-      tools: {
-        title: 'App Tools',
-        description: 'Scaffold apps, validate manifests, debug locally and package desktop or web releases.',
-      },
-      shell: {
-        title: 'App Shell',
-        description: 'Add Nimi Center, model pickers, sign-in controls and session scope without rebuilding your UI.',
-      },
-      sdk: {
-        title: 'TypeScript SDK',
-        description: 'Use the selected model, discover authorized services and invite a companion to work.',
-      },
-      vercel: {
-        title: 'Vercel AI SDK Adapter',
-        description: 'Plug Nimi into AI SDK 7 while keeping your streaming and tool loops.',
-      },
-      kit: {
-        title: 'Kit',
-        description: 'Reusable React 19 UI components, native desktop hosts and memory views.',
-      },
-    },
-    references: {
-      bindings: {
-        label: 'Browse TypeScript SDK & Generators',
-        description: 'Inspect the SDK implementation, contract generators and conformance tests in sdks/.',
-      },
-      spec: {
-        label: 'Read the platform specification',
-        description: 'Detailed protocol, routing, admission, and privacy rules.',
-      },
-    },
-    adaptationBannerTitle: 'See what other authors build',
-    adaptationBannerBody: 'Check the catalog for published apps, available platforms and requested permissions.',
-    adaptationBannerAction: 'Explore the app catalog',
-  },
-};
-
-function ToolchainCard({ pkg, copy, t }: {
-  pkg: ToolchainPackage;
-  copy: typeof DEVELOPERS_COPY[LandingLocale];
-  t: StoryText;
-}) {
-  const { Icon, href, command, license } = pkg;
-  const { title, description } = copy.packages[pkg.id];
-  const { copy: copyCommand, copyStatus } = useCopyCommand(command);
-  const copyLabel = `${copy.copyAction} · ${title}`;
-
-  return (
-    <article className="public-domain-card">
-      <span className="story-pillar-icon" aria-hidden="true"><Icon size={20} /></span>
-      <h3>{title}</h3>
-      <p className="public-domain-summary">{description}</p>
-      <div className="public-pkg-footer">
-        <small>{license}</small>
-        <a href={href} target="_blank" rel="noreferrer" className="public-external-link" aria-label={`${copy.sourceAction} · ${title}`}>
-          {copy.sourceAction}
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </a>
-      </div>
-      <div className="public-toolchain-command">
-        <pre tabIndex={0}><code>{command}</code></pre>
-        <button
-          type="button"
-          onClick={copyCommand}
-          aria-label={copyLabel}
-          title={copyStatus === 'copied' ? t('builder.copiedCommand') : copyLabel}
-        >
-          {copyStatus === 'copied' ? <Check size={17} aria-hidden="true" /> : <Clipboard size={17} aria-hidden="true" />}
-        </button>
-      </div>
-      <span role="status" className={copyStatus === 'error' ? 'public-command-copy-error' : 'sr-only'}>
-        {copyStatus === 'copied' ? t('builder.copiedCommand') : copyStatus === 'error' ? copy.copyError : ''}
-      </span>
-    </article>
+function prefersReducedMotion(): boolean {
+  return Boolean(
+    typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
 }
 
+/** Pure JSX TypeScript syntax highlighter (zero dangerouslySetInnerHTML). */
+function renderHighlightedTs(code: string): ReactNode[] {
+  const tokenRe =
+    /(\/\/[^\n]*)|('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`[^`]*`)|\b(import|from|export|async|function|const|let|var|return|if|else|await|as|new|true|false|null)\b|\b([A-Za-z_$][A-Za-z0-9_$]*)(?=\s*\()/g;
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = tokenRe.exec(code);
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(code.slice(lastIndex, match.index));
+    }
+    const [full, comment, str, kw, fn] = match;
+    const key = `${match.index}-${full.length}`;
+    if (comment) {
+      nodes.push(<span key={key} className="dev-tok-com">{comment}</span>);
+    } else if (str) {
+      nodes.push(<span key={key} className="dev-tok-str">{str}</span>);
+    } else if (kw) {
+      nodes.push(<span key={key} className="dev-tok-kw">{kw}</span>);
+    } else if (fn) {
+      nodes.push(<span key={key} className="dev-tok-fn">{fn}</span>);
+    } else {
+      nodes.push(full);
+    }
+    lastIndex = match.index + full.length;
+    match = tokenRe.exec(code);
+  }
+
+  if (lastIndex < code.length) {
+    nodes.push(code.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function renderProofIcon(icon: ProofIconId) {
+  switch (icon) {
+    case 'book':
+      return <BookOpen size={18} aria-hidden="true" />;
+    case 'languages':
+      return <Languages size={18} aria-hidden="true" />;
+    case 'terminal':
+      return <Terminal size={18} aria-hidden="true" />;
+    case 'globe':
+      return <Globe size={18} aria-hidden="true" />;
+  }
+}
+
+function renderLaunchpadTabIcon(tabId: LaunchpadTab) {
+  switch (tabId) {
+    case 'audit':
+      return <ShieldCheck size={15} aria-hidden="true" />;
+    case 'adapt':
+      return <Wrench size={15} aria-hidden="true" />;
+    case 'create':
+      return <Wand2 size={15} aria-hidden="true" />;
+    case 'code':
+      return <Code2 size={15} aria-hidden="true" />;
+  }
+}
+
+type RibbonWaypoint = {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly frac: number;
+};
+
+// @nimi-authority: rule.nimi.platform.core-protocol.p-arch-001a
+// @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-positioning
+// @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-owner-boundary
+// @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-supported-completeness
 export function DevelopersPage() {
   const [locale, setLocale] = usePublicPageLocale();
-  const copy = DEVELOPERS_COPY[locale];
-  const storyCopy = getStoryCopy(locale);
-  const t: StoryText = (key) => storyCopy[key];
+  const copy = DEVELOPERS_PAGE_COPY[locale];
   const links = useResolvedPublicLinks(locale);
+
+  const [activeTab, setActiveTab] = useState<LaunchpadTab>('audit');
+  const [codeFlavor, setCodeFlavor] = useState<CodeFlavor>('sdk');
+  const [copyStateKey, setCopyStateKey] = useState<string | null>(null);
+  const { copyText, status: rawCopyStatus } = useCopyFeedback(2200);
+  const { copyText: copyGlassCode, status: glassCopyStatus } = useCopyFeedback(2200);
+
+  // Scroll choreography refs (native scroll only — zero wheel hijacking)
+  const heroStageRef = useRef<HTMLElement>(null);
+  const storySheetRef = useRef<HTMLDivElement>(null);
+  const ribbonStageRef = useRef<HTMLDivElement>(null);
+  const ribbonSvgRef = useRef<SVGSVGElement>(null);
+  const ribbonTrackRef = useRef<SVGPathElement>(null);
+  const ribbonSignalRef = useRef<SVGPathElement>(null);
+  const ribbonHeadRef = useRef<SVGCircleElement>(null);
+  const beatDemoRef = useRef<HTMLElement>(null);
+  const beatMatrixRef = useRef<HTMLElement>(null);
+  const beatOrbitRef = useRef<HTMLElement>(null);
+  const splitzViewportRef = useRef<HTMLDivElement>(null);
+
+  const ribbonTotalLengthRef = useRef(0);
+  const ribbonWaypointsRef = useRef<readonly RibbonWaypoint[]>([]);
+  const [ribbonWaypoints, setRibbonWaypoints] = useState<readonly RibbonWaypoint[]>([]);
+  const [ribbonCompact, setRibbonCompact] = useState(false);
+
+  const scrollRafRef = useRef(0);
+  const geoRafRef = useRef(0);
 
   usePublicDocumentMetadata(copy.metaTitle, copy.metaDescription, '/developers', locale);
 
+  const activeContentKey = buildLaunchpadContentKey(locale, activeTab, codeFlavor);
+  const copyStatus = resolveScopedCopyStatus(rawCopyStatus, copyStateKey, activeContentKey);
+
+  const activeContent = activeTab === 'code'
+    ? (codeFlavor === 'sdk' ? DEVELOPERS_CODE_EXAMPLES.sdk : DEVELOPERS_CODE_EXAMPLES.vercel)
+    : LAUNCHPAD_PROMPTS[locale][activeTab];
+
+  const highlightedGlass = useMemo(
+    () => renderHighlightedTs(DEVELOPERS_CODE_EXAMPLES.glass),
+    [],
+  );
+
+  const highlightedLaunchpadCode = useMemo(
+    () => (activeTab === 'code' ? renderHighlightedTs(activeContent) : null),
+    [activeTab, activeContent],
+  );
+
+  const copyLabel = copyStatus === 'copied'
+    ? copy.launchpad.copiedButton
+    : copyStatus === 'error'
+      ? copy.launchpad.copyFailedButton
+      : copy.launchpad.copyButton;
+
+  const glassCopyLabel = glassCopyStatus === 'copied'
+    ? copy.splitZ.copiedButton
+    : glassCopyStatus === 'error'
+      ? copy.splitZ.copyFailedButton
+      : copy.splitZ.copyButton;
+
+  const handleSelectTab = (tabId: LaunchpadTab) => {
+    if (tabId === activeTab) return;
+    setActiveTab(tabId);
+    setCopyStateKey(null);
+  };
+
+  const handleSelectCodeFlavor = (flavor: CodeFlavor) => {
+    if (flavor === codeFlavor) return;
+    setCodeFlavor(flavor);
+    setCopyStateKey(null);
+  };
+
+  const handleCopy = () => {
+    setCopyStateKey(activeContentKey);
+    void copyText(activeContent);
+  };
+
+  const updateScrollChoreography = useCallback(() => {
+    scrollRafRef.current = 0;
+    if (typeof window === 'undefined') return;
+    const vh = window.innerHeight || 900;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const reduced = prefersReducedMotion();
+
+    // 1. Sticky Hero Sheet-Over-Sheet Continuity
+    const heroStage = heroStageRef.current;
+    const storySheet = storySheetRef.current;
+    if (heroStage && storySheet) {
+      const sheetTop = storySheet.getBoundingClientRect().top;
+      const heroProgress = reduced ? 0 : clamp01(1 - sheetTop / Math.max(1, vh));
+      heroStage.style.setProperty('--dev-hero-progress', heroProgress.toFixed(4));
+      heroStage.style.setProperty('--dev-hero-dim', (heroProgress * 0.42).toFixed(4));
+      heroStage.style.setProperty('--dev-hero-scale', (1 - heroProgress * 0.04).toFixed(4));
+      heroStage.style.setProperty('--dev-hero-lift', `${(-heroProgress * 22).toFixed(1)}px`);
+    }
+
+    // 2. Flanking Hero Parallax Depth Cards
+    if (heroStage) {
+      const depthCards = heroStage.querySelectorAll<HTMLElement>('[data-parallax-depth]');
+      depthCards.forEach((card) => {
+        const factor = Number(card.dataset.parallaxDepth) || 0;
+        const shift = reduced ? 0 : clamp(scrollY * factor, -80, 80);
+        card.style.setProperty('--dev-px-y', `${shift.toFixed(1)}px`);
+      });
+    }
+
+    // 3. Continuous Scroll-Driven Signal Ribbon
+    const ribbonStage = ribbonStageRef.current;
+    const signal = ribbonSignalRef.current;
+    const head = ribbonHeadRef.current;
+    const totalLength = ribbonTotalLengthRef.current;
+    if (ribbonStage && signal && totalLength > 0) {
+      const rRect = ribbonStage.getBoundingClientRect();
+      const span = Math.max(1, rRect.height - vh * 0.28);
+      const rProg = reduced ? 1 : clamp01((vh * 0.62 - rRect.top) / span);
+      const drawnLen = totalLength * rProg;
+      const dashOffset = totalLength - drawnLen;
+
+      signal.style.strokeDashoffset = dashOffset.toFixed(2);
+      ribbonStage.setAttribute('data-ribbon-progress', rProg.toFixed(3));
+
+      if (head) {
+        if (reduced || rProg <= 0.005 || rProg >= 0.998) {
+          head.style.opacity = '0';
+        } else {
+          try {
+            const pt = signal.getPointAtLength(drawnLen);
+            head.setAttribute('cx', pt.x.toFixed(1));
+            head.setAttribute('cy', pt.y.toFixed(1));
+            head.style.opacity = '1';
+          } catch {
+            head.style.opacity = '0';
+          }
+        }
+      }
+
+      const wps = ribbonStage.querySelectorAll<SVGCircleElement>('.dev-ribbon-waypoint');
+      wps.forEach((wp, idx) => {
+        const wpData = ribbonWaypointsRef.current[idx];
+        const reached = reduced || (wpData !== undefined && rProg >= wpData.frac - 0.04);
+        wp.classList.toggle('is-reached', Boolean(reached));
+      });
+    }
+
+    // 4. Split-Z Multi-Plane Parallax Pause
+    const splitz = splitzViewportRef.current;
+    if (splitz) {
+      const sRect = splitz.getBoundingClientRect();
+      const centerOffset = (vh * 0.5 - (sRect.top + sRect.height * 0.5)) / Math.max(1, vh);
+      const p = reduced ? 0 : clamp(centerOffset, -1, 1);
+      splitz.style.setProperty('--dev-z-bg-y', `${(p * -24).toFixed(1)}px`);
+      splitz.style.setProperty('--dev-z-ribbon-x', `${(p * -110).toFixed(1)}px`);
+      splitz.style.setProperty('--dev-z-card-y', `${(p * 24).toFixed(1)}px`);
+    }
+  }, []);
+
+  const rebuildRibbonGeometry = useCallback(() => {
+    const stage = ribbonStageRef.current;
+    const svg = ribbonSvgRef.current;
+    const track = ribbonTrackRef.current;
+    const signal = ribbonSignalRef.current;
+    if (!stage || !svg || !track || !signal) return;
+
+    const stageRect = stage.getBoundingClientRect();
+    const w = Math.max(320, Math.round(stageRect.width));
+    const h = Math.max(400, Math.round(stage.scrollHeight));
+
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.setAttribute('width', String(w));
+    svg.setAttribute('height', String(h));
+
+    const compact = w <= 860;
+    setRibbonCompact(compact);
+
+    const yOffset = compact ? 52 : 72;
+    const y1 = beatDemoRef.current ? beatDemoRef.current.offsetTop + yOffset : h * 0.14;
+    const y2 = beatMatrixRef.current ? beatMatrixRef.current.offsetTop + yOffset : h * 0.48;
+    const y3 = beatOrbitRef.current ? beatOrbitRef.current.offsetTop + yOffset : h * 0.8;
+    const yEnd = Math.max(y3 + 220, h - 24);
+
+    let d = '';
+    let points: RibbonWaypoint[] = [];
+
+    if (compact) {
+      const xGutter = w <= 360 ? w - 6 : w <= 640 ? w - 8 : w - 14;
+      d = [
+        'M', xGutter.toFixed(1), '18',
+        'L', xGutter.toFixed(1), y1.toFixed(1),
+        'L', xGutter.toFixed(1), y2.toFixed(1),
+        'L', xGutter.toFixed(1), y3.toFixed(1),
+        'L', xGutter.toFixed(1), yEnd.toFixed(1),
+      ].join(' ');
+      points = [
+        { id: 1, x: xGutter, y: y1, frac: clamp01(y1 / Math.max(1, yEnd)) },
+        { id: 2, x: xGutter, y: y2, frac: clamp01(y2 / Math.max(1, yEnd)) },
+        { id: 3, x: xGutter, y: y3, frac: clamp01(y3 / Math.max(1, yEnd)) },
+      ];
+    } else {
+      const xStart = w * 0.5;
+      const x1 = w * 0.84;
+      const x2 = w * 0.16;
+      const x3 = w * 0.84;
+      const xEnd = w * 0.5;
+
+      d = [
+        'M', xStart.toFixed(1), '18',
+        'C', xStart.toFixed(1), ((18 + y1) * 0.55).toFixed(1),
+        x1.toFixed(1), ((18 + y1) * 0.45).toFixed(1),
+        x1.toFixed(1), y1.toFixed(1),
+        'C', x1.toFixed(1), (y1 + (y2 - y1) * 0.62).toFixed(1),
+        x2.toFixed(1), (y1 + (y2 - y1) * 0.38).toFixed(1),
+        x2.toFixed(1), y2.toFixed(1),
+        'C', x2.toFixed(1), (y2 + (y3 - y2) * 0.62).toFixed(1),
+        x3.toFixed(1), (y2 + (y3 - y2) * 0.38).toFixed(1),
+        x3.toFixed(1), y3.toFixed(1),
+        'C', x3.toFixed(1), (y3 + (yEnd - y3) * 0.55).toFixed(1),
+        xEnd.toFixed(1), (y3 + (yEnd - y3) * 0.55).toFixed(1),
+        xEnd.toFixed(1), yEnd.toFixed(1),
+      ].join(' ');
+      points = [
+        { id: 1, x: x1, y: y1, frac: clamp01(y1 / Math.max(1, yEnd)) },
+        { id: 2, x: x2, y: y2, frac: clamp01(y2 / Math.max(1, yEnd)) },
+        { id: 3, x: x3, y: y3, frac: clamp01(y3 / Math.max(1, yEnd)) },
+      ];
+    }
+
+    track.setAttribute('d', d);
+    signal.setAttribute('d', d);
+
+    let totalLen = h;
+    try {
+      totalLen = signal.getTotalLength();
+    } catch {
+      totalLen = h;
+    }
+    ribbonTotalLengthRef.current = totalLen;
+    signal.style.strokeDasharray = totalLen.toFixed(2);
+    ribbonWaypointsRef.current = points;
+    setRibbonWaypoints(points);
+
+    updateScrollChoreography();
+  }, [updateScrollChoreography]);
+
+  const scheduleGeometryRefresh = useCallback(() => {
+    if (typeof window === 'undefined' || geoRafRef.current) return;
+    geoRafRef.current = window.requestAnimationFrame(() => {
+      geoRafRef.current = 0;
+      rebuildRibbonGeometry();
+    });
+  }, [rebuildRibbonGeometry]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const scheduleScrollTick = () => {
+      if (!scrollRafRef.current) {
+        scrollRafRef.current = window.requestAnimationFrame(updateScrollChoreography);
+      }
+    };
+
+    window.addEventListener('scroll', scheduleScrollTick, { passive: true });
+    window.addEventListener('resize', scheduleGeometryRefresh, { passive: true });
+
+    const mq = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    mq?.addEventListener?.('change', scheduleScrollTick);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && ribbonStageRef.current) {
+      observer = new ResizeObserver(scheduleGeometryRefresh);
+      observer.observe(ribbonStageRef.current);
+    }
+
+    scheduleGeometryRefresh();
+
+    return () => {
+      window.removeEventListener('scroll', scheduleScrollTick);
+      window.removeEventListener('resize', scheduleGeometryRefresh);
+      mq?.removeEventListener?.('change', scheduleScrollTick);
+      observer?.disconnect();
+      if (scrollRafRef.current) window.cancelAnimationFrame(scrollRafRef.current);
+      if (geoRafRef.current) window.cancelAnimationFrame(geoRafRef.current);
+      scrollRafRef.current = 0;
+      geoRafRef.current = 0;
+    };
+  }, [scheduleGeometryRefresh, updateScrollChoreography]);
+
+  const doubledToolchain = useMemo(() => [...TOOLCHAIN_INDEX, ...TOOLCHAIN_INDEX], []);
+
   return (
-    <PublicSiteShell locale={locale} onLocaleChange={setLocale} activePath="/developers">
-      <section className="public-hero-section">
-        <div className="story-container">
-          <div className="public-hero-header">
-            <span className="public-eyebrow">{copy.eyebrow}</span>
-            <h1>{copy.title}</h1>
-            <p className="public-hero-lead">{copy.lead}</p>
-            <div className="public-hero-actions">
-              <a href={links.createGuideUrl} className="story-button">
-                <span>{copy.guideCta}</span>
-              </a>
-              <Link to={withLocaleQuery('/apps', locale)} className="story-button story-button-outline">
-                <span>{copy.adaptationsCta}</span>
-              </Link>
-              <a href={links.githubUrl} className="story-link">
-                <span>{copy.repoCta}</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </a>
-            </div>
+    <PublicSiteShell
+      locale={locale}
+      onLocaleChange={setLocale}
+      activePath="/developers"
+      shellClassName="public-developers-page"
+    >
+      {/* Chapter 1: Sticky Pinned Atmospheric Jade-Aurora Hero */}
+      <section className="dev-story-hero" ref={heroStageRef} aria-labelledby="dev-hero-title">
+        <div className="dev-story-hero-pinned">
+          <div className="dev-story-hero-aurora" aria-hidden="true">
+            <span className="dev-story-hero-orb is-orb-1" />
+            <span className="dev-story-hero-orb is-orb-2" />
+            <span className="dev-story-hero-grid" />
           </div>
 
-          <div className="public-home-highlights-strip public-dev-highlights-strip">
-            {copy.highlights.map((label) => (
-              <div key={label} className="public-home-highlight-pill">
-                <Check size={15} aria-hidden="true" />
-                <span>{label}</span>
+          <div className="dev-story-hero-depth" aria-hidden="true">
+            {copy.hero.depthCards.map((card, idx) => (
+              <div
+                key={card.label}
+                className={`dev-story-depth-card is-pos-${idx + 1}`}
+                data-parallax-depth={idx === 0 ? '0.14' : idx === 1 ? '-0.16' : '0.2'}
+                data-tone={card.tone}
+              >
+                <span className="dev-story-depth-label">{card.label}</span>
+                <code className="dev-story-depth-value">{card.value}</code>
               </div>
             ))}
+          </div>
+
+          <div className="dev-story-hero-inner">
+            <span className="dev-story-eyebrow">{copy.hero.eyebrow}</span>
+            <h1 id="dev-hero-title" className="dev-story-hero-title">
+              {copy.hero.titleLines.map((line) => (
+                <span key={line} className="dev-story-hero-line">{line}</span>
+              ))}
+            </h1>
+            <p className="dev-story-hero-lead">{copy.hero.lead}</p>
+
+            <div className="dev-story-hero-actions">
+              <a href="#start-with-ai" className="dev-story-btn dev-story-btn-primary">
+                <span>{copy.hero.primaryCta}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </a>
+              <a href="#scene-demo" className="dev-story-btn dev-story-btn-ghost">
+                <span>{copy.hero.secondaryCta}</span>
+              </a>
+            </div>
+
+            <a href="#story-sheet" className="dev-story-scroll-cue">
+              <span>{copy.hero.scrollCue}</span>
+              <ChevronDown size={15} aria-hidden="true" />
+            </a>
           </div>
         </div>
       </section>
 
-      <section id="tracks" className="public-page-section public-section-tinted" aria-labelledby="tracks-heading">
-        <div className="story-container">
-          <header className="story-heading public-section-heading-wide">
-            <span className="story-eyebrow">{copy.tracksEyebrow}</span>
-            <h2 id="tracks-heading">{copy.tracksTitle}</h2>
-            <p>{copy.tracksBody}</p>
-          </header>
+      {/* Chapter 2: Main Warm Alabaster Sheet Sliding Over Pinned Hero */}
+      <div className="dev-story-sheet" id="story-sheet" ref={storySheetRef}>
+        {/* Continuous Scroll-Driven Signal Ribbon Connecting 3 Story Beats */}
+        <div className="dev-story-ribbon-stage" ref={ribbonStageRef} data-ribbon-progress="0">
+          <svg
+            className="dev-story-ribbon-svg"
+            ref={ribbonSvgRef}
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path className="dev-ribbon-track" ref={ribbonTrackRef} d="" fill="none" />
+            <path className="dev-ribbon-signal" ref={ribbonSignalRef} d="" fill="none" />
+            <g className="dev-ribbon-nodes">
+              {ribbonWaypoints.map((pt) => (
+                <circle
+                  key={pt.id}
+                  className="dev-ribbon-waypoint"
+                  data-waypoint={pt.id}
+                  cx={pt.x.toFixed(1)}
+                  cy={pt.y.toFixed(1)}
+                  r={ribbonCompact ? 4.5 : 8}
+                />
+              ))}
+            </g>
+            <circle
+              className="dev-ribbon-head"
+              ref={ribbonHeadRef}
+              cx="-20"
+              cy="-20"
+              r={ribbonCompact ? 4 : 6}
+            />
+          </svg>
 
-          <div className="public-two-column-cards public-tracks-grid">
-            {copy.tracks.map((track) => (
-              <article key={track.id} className="public-info-card public-track-card" data-track={track.id}>
-                <div className="public-domain-card-top">
-                  <div className="public-track-icons" aria-hidden="true">
-                    {TRACK_ICONS[track.id].map((src) => (
-                      <img key={src} src={src} alt="" width={28} height={28} loading="lazy" decoding="async" />
-                    ))}
-                  </div>
-                  <span className="public-domain-badge">{track.badge}</span>
+          {/* Beat 1: Dual-Window Interactive Demo */}
+          <section
+            className="dev-story-beat dev-beat-demo"
+            id="scene-demo"
+            ref={beatDemoRef}
+            data-story-beat="1"
+            aria-labelledby="beat-demo-title"
+          >
+            <div className="dev-story-container">
+              <header className="dev-beat-header">
+                <span className="dev-beat-tag">{copy.dualWindow.stepTag}</span>
+                <h2 className="dev-beat-title" id="beat-demo-title">{copy.dualWindow.title}</h2>
+                <p className="dev-beat-lead">{copy.dualWindow.lead}</p>
+              </header>
+              <DualWindowDemo locale={locale} onLayoutChange={scheduleGeometryRefresh} />
+            </div>
+          </section>
+
+          {/* Beat 2: 2D Coexistence Matrix (#architecture) */}
+          <section
+            className="dev-story-beat dev-beat-matrix"
+            id="architecture"
+            ref={beatMatrixRef}
+            data-story-beat="2"
+            aria-labelledby="beat-matrix-title"
+          >
+            <div className="dev-story-container">
+              <header className="dev-beat-header is-right">
+                <span className="dev-beat-tag">{copy.matrix2d.stepTag}</span>
+                <h2 className="dev-beat-title" id="beat-matrix-title">{copy.matrix2d.title}</h2>
+                <p className="dev-beat-lead">{copy.matrix2d.lead}</p>
+              </header>
+              <Matrix2DScene locale={locale} onLayoutChange={scheduleGeometryRefresh} />
+            </div>
+          </section>
+
+          {/* Beat 3: Evolving Reader Orbit */}
+          <section
+            className="dev-story-beat dev-beat-orbit"
+            id="scene-orbit"
+            ref={beatOrbitRef}
+            data-story-beat="3"
+            aria-labelledby="beat-orbit-title"
+          >
+            <div className="dev-story-container">
+              <header className="dev-beat-header">
+                <div className="dev-beat-tag-row">
+                  <span className="dev-beat-tag">{copy.readerOrbit.stepTag}</span>
+                  <span className="dev-beat-scenario-badge">{copy.readerOrbit.scenarioBadge}</span>
                 </div>
-                <h3>{track.title}</h3>
-                <p>{track.summary}</p>
-                <dl className="public-track-specs">
-                  {track.specs.map((spec) => (
-                    <div key={spec.label} className="public-track-spec-row">
-                      <dt>{spec.label}</dt>
-                      <dd>
-                        {spec.code ? <code className="public-track-spec-code">{spec.code}</code> : null}
-                        <span>{spec.value}</span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <small className="public-track-examples">{track.examples}</small>
-              </article>
-            ))}
+                <h2 className="dev-beat-title" id="beat-orbit-title">{copy.readerOrbit.title}</h2>
+                <p className="dev-beat-lead">{copy.readerOrbit.lead}</p>
+              </header>
+              <ReaderOrbitScene locale={locale} onLayoutChange={scheduleGeometryRefresh} />
+            </div>
+          </section>
+        </div>
+
+        {/* Chapter 3: Mid-Page Full-Bleed Rounded Mint Callout Sheet */}
+        <section className="dev-callout-band" id="scene-callout" aria-labelledby="dev-callout-title">
+          <div className="dev-callout-sheet">
+            <div className="dev-story-container">
+              <header className="dev-callout-header">
+                <span className="dev-section-eyebrow">{copy.callout.eyebrow}</span>
+                <h2 className="dev-section-title" id="dev-callout-title">{copy.callout.title}</h2>
+              </header>
+              <div className="dev-callout-pillars">
+                {copy.callout.pillars.map((pillar) => (
+                  <article key={pillar.id} className="dev-callout-pillar" data-pillar-id={pillar.id}>
+                    <span className="dev-callout-pillar-num">{pillar.number}</span>
+                    <h3>{pillar.title}</h3>
+                    <p>{pillar.body}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Chapter 4: Split-Z Multi-Plane Depth Pause */}
+        <section className="dev-splitz-section" id="scene-splitz" aria-labelledby="dev-splitz-title">
+          <div className="dev-story-container">
+            <header className="dev-splitz-header">
+              <span className="dev-section-eyebrow">{copy.splitZ.eyebrow}</span>
+              <h2 className="dev-section-title" id="dev-splitz-title">{copy.splitZ.title}</h2>
+              <p className="dev-section-lead">{copy.splitZ.caption}</p>
+            </header>
           </div>
 
-          <div className="public-lifecycle-wrap">
-            <h3 className="public-lifecycle-heading">{copy.lifecycleTitle}</h3>
-            <div className="public-lifecycle-grid">
-              {copy.lifecycleSteps.map((item) => (
-                <article key={item.step} className="public-routing-card public-lifecycle-card">
-                  <span>{item.step}</span>
-                  <h4>{item.title}</h4>
-                  <p>{item.body}</p>
-                </article>
+          <div className="dev-splitz-viewport" ref={splitzViewportRef} data-scene="split-z">
+            <div className="dev-splitz-plane dev-splitz-plane-bg" data-z-plane="bg" aria-hidden="true">
+              <div className="dev-splitz-grid" />
+              <div className="dev-splitz-aura" />
+            </div>
+
+            <div className="dev-splitz-plane dev-splitz-plane-ribbon" data-z-plane="ribbon" aria-hidden="true">
+              <div className="dev-splitz-ribbon-band">
+                <div className="dev-splitz-ribbon-track">
+                  <span>{copy.splitZ.ribbonText}</span>
+                  <span>{copy.splitZ.ribbonText}</span>
+                  <span>{copy.splitZ.ribbonText}</span>
+                  <span>{copy.splitZ.ribbonText}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="dev-splitz-plane dev-splitz-plane-glass" data-z-plane="glass">
+              <div className="dev-splitz-glass-frame">
+                <div className="dev-splitz-glass-bar">
+                  <span className="dev-dw-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <code className="dev-splitz-filename">{copy.splitZ.fileName}</code>
+                  <div className="dev-splitz-bar-actions">
+                    <span className="dev-splitz-badge">{copy.splitZ.badge}</span>
+                    <button
+                      type="button"
+                      data-splitz-copy=""
+                      data-copy-status={glassCopyStatus}
+                      className={`dev-splitz-copy-btn${glassCopyStatus === 'copied' ? ' is-copied' : glassCopyStatus === 'error' ? ' is-error' : ''}`}
+                      onClick={() => void copyGlassCode(DEVELOPERS_CODE_EXAMPLES.glass)}
+                    >
+                      {glassCopyStatus === 'copied' ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : (
+                        <Clipboard size={13} aria-hidden="true" />
+                      )}
+                      <span>{glassCopyLabel}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="dev-splitz-code-wrap">
+                  <pre tabIndex={0}><code>{highlightedGlass}</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Chapter 5: Sticky Thesis + 4 Alternating-Tilt Proof Cards (#proof) */}
+        <section className="dev-proof-section" id="proof" aria-labelledby="dev-proof-title">
+          <div className="dev-story-container">
+            <div className="dev-proof-layout">
+              <div className="dev-proof-sticky-col">
+                <div className="dev-proof-sticky-inner">
+                  <span className="dev-section-eyebrow">{copy.proof.eyebrow}</span>
+                  <h2 className="dev-section-title" id="dev-proof-title">{copy.proof.title}</h2>
+                  <p className="dev-section-lead">{copy.proof.body}</p>
+
+                  <div className="dev-proof-boundaries">
+                    <div className="dev-proof-boundary-group is-keep">
+                      <h3>{copy.proof.keepTitle}</h3>
+                      <ul>
+                        {copy.proof.keepItems.map((line) => (
+                          <li key={line}>
+                            <Check size={15} aria-hidden="true" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="dev-proof-boundary-group is-limits">
+                      <h3>{copy.proof.limitsTitle}</h3>
+                      <ul>
+                        {copy.proof.limitsItems.map((line) => (
+                          <li key={line}>
+                            <ShieldCheck size={15} aria-hidden="true" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  <PublicSiteLink
+                    to={withLocaleQuery('/platform#capabilities', locale)}
+                    className="dev-proof-platform-link"
+                  >
+                    <span>{copy.proof.platformLinkLabel}</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </PublicSiteLink>
+                </div>
+              </div>
+
+              <div className="dev-proof-cards-col">
+                {copy.proof.cases.map((item) => (
+                  <article
+                    key={item.id}
+                    className="dev-proof-card"
+                    data-proof={item.id}
+                    data-accent={item.accent}
+                    style={{ '--dev-card-tilt': `${item.tilt}deg` } as CSSProperties}
+                  >
+                    <div className="dev-proof-card-top">
+                      <span className="dev-proof-card-icon">{renderProofIcon(item.icon)}</span>
+                      <span className="dev-proof-card-badge">{item.badge}</span>
+                    </div>
+                    <h3 className="dev-proof-card-name">{item.name}</h3>
+                    <p className="dev-proof-card-summary">{item.summary}</p>
+                    <div className="dev-proof-card-links">
+                      {item.links.map((lnk) => (
+                        <a
+                          key={lnk.href}
+                          className="dev-proof-source-link"
+                          href={lnk.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${item.name} · ${lnk.label} (${copy.proof.sourceActionLabel})`}
+                        >
+                          <code>{lnk.label}</code>
+                          <ArrowUpRight size={13} aria-hidden="true" />
+                        </a>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Chapter 6: Opposing Marquee Ecosystem Rails */}
+        <section className="dev-marquee-section" id="scene-marquee" aria-labelledby="dev-marquee-label">
+          <div className="dev-story-container">
+            <p className="dev-marquee-label" id="dev-marquee-label">{copy.marquee.label}</p>
+          </div>
+          <div className="dev-marquee-rails">
+            <div className="dev-marquee-rail is-forward">
+              {[false, true].map((isDup) => (
+                <div
+                  key={isDup ? 'apps-dup' : 'apps-main'}
+                  className="dev-marquee-track"
+                  aria-hidden={isDup ? 'true' : undefined}
+                >
+                  {copy.marquee.topApps.map((app) => (
+                    <span key={`${isDup ? 'd-' : ''}${app.name}`} className="dev-marquee-chip is-app">
+                      <strong>{app.name}</strong>
+                      <span>{app.tag}</span>
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <div className="dev-marquee-rail is-reverse">
+              {[false, true].map((isDup) => (
+                <div
+                  key={isDup ? 'pkgs-dup' : 'pkgs-main'}
+                  className="dev-marquee-track"
+                  aria-hidden={isDup ? 'true' : undefined}
+                >
+                  {doubledToolchain.map((pkg, idx) => (
+                    <a
+                      key={`${isDup ? 'd-' : ''}${pkg.id}-${idx}`}
+                      className="dev-marquee-chip is-pkg"
+                      href={pkg.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      tabIndex={isDup || idx >= TOOLCHAIN_INDEX.length ? -1 : undefined}
+                    >
+                      <code>{pkg.name}</code>
+                      <small>{pkg.license}</small>
+                    </a>
+                  ))}
+                </div>
               ))}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <StoryBuilder t={t} links={links} />
+      {/* Chapter 7: Rounded-Top High-Contrast Finale Launchpad (#start-with-ai) */}
+      <section className="dev-story-finale" id="start-with-ai" aria-labelledby="dev-lp-title">
+        <div className="dev-story-container">
+          <div className="dev-launchpad-layout">
+            <div className="dev-launchpad-intro">
+              <span className="dev-finale-eyebrow">{copy.launchpad.eyebrow}</span>
+              <h2 className="dev-finale-title" id="dev-lp-title">{copy.launchpad.title}</h2>
+              <p className="dev-finale-body">{copy.launchpad.body}</p>
 
-      <section id="surfaces" className="public-page-section public-section-tinted" aria-labelledby="surfaces-heading">
-        <div className="story-container">
-          <header className="story-heading">
-            <h2 id="surfaces-heading">{copy.stackTitle}</h2>
-            <p>{copy.stackBody}</p>
-          </header>
-
-          <div className="public-toolchain-grid">
-            {TOOLCHAIN_PACKAGES.map((pkg) => <ToolchainCard key={pkg.id} pkg={pkg} copy={copy} t={t} />)}
-          </div>
-
-          <div className="public-toolchain-references">
-            {TOOLCHAIN_REFERENCES.map(({ id, Icon, href }) => {
-              const { label, description } = copy.references[id];
-              return (
-                <a key={id} href={href} target="_blank" rel="noreferrer" className="public-toolchain-reference">
-                  <Icon size={19} aria-hidden="true" />
-                  <span>
-                    <strong>{label}</strong>
-                    <small>{description}</small>
-                  </span>
-                  <ArrowUpRight size={16} aria-hidden="true" />
+              <div className="dev-launchpad-guides">
+                <a
+                  className="dev-story-btn dev-btn-finale-primary"
+                  href={links.developWithAiUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>{copy.launchpad.guides.aiGuide}</span>
+                  <ArrowUpRight size={15} aria-hidden="true" />
                 </a>
-              );
-            })}
+
+                <div className="dev-launchpad-secondary-links">
+                  <a
+                    className="dev-finale-link"
+                    href={links.agentBootstrapUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>{copy.launchpad.guides.agent}</span>
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                  <a
+                    className="dev-finale-link"
+                    href={links.createGuideUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>{copy.launchpad.guides.manual}</span>
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div className="dev-launchpad-card">
+              <div className="dev-lp-tabs" role="tablist" aria-label={copy.launchpad.tabsAriaLabel}>
+                {LAUNCHPAD_TAB_ORDER.map((tabId, index) => {
+                  const active = tabId === activeTab;
+                  return (
+                    <button
+                      key={tabId}
+                      id={`dev-launchpad-tab-${tabId}`}
+                      type="button"
+                      role="tab"
+                      data-launchpad-tab={tabId}
+                      className={`dev-lp-tab-btn${active ? ' is-active' : ''}`}
+                      aria-selected={active}
+                      aria-controls="dev-launchpad-panel"
+                      tabIndex={active ? 0 : -1}
+                      onKeyDown={(event) => {
+                        const count = LAUNCHPAD_TAB_ORDER.length;
+                        let next: number;
+                        switch (event.key) {
+                          case 'ArrowLeft': next = (index + count - 1) % count; break;
+                          case 'ArrowRight': next = (index + 1) % count; break;
+                          case 'Home': next = 0; break;
+                          case 'End': next = count - 1; break;
+                          default: return;
+                        }
+                        event.preventDefault();
+                        const tab = LAUNCHPAD_TAB_ORDER[next]!;
+                        handleSelectTab(tab);
+                        document.getElementById(`dev-launchpad-tab-${tab}`)?.focus();
+                      }}
+                      onClick={() => handleSelectTab(tabId)}
+                    >
+                      {renderLaunchpadTabIcon(tabId)}
+                      <span>{copy.launchpad.tabs[tabId]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                id="dev-launchpad-panel"
+                role="tabpanel"
+                aria-labelledby={`dev-launchpad-tab-${activeTab}`}
+              >
+                <div className="dev-lp-meta">
+                  <span className="dev-lp-badge">{copy.launchpad.badges[activeTab]}</span>
+                  <div className="dev-lp-meta-actions">
+                    {activeTab === 'code' ? (
+                      <div
+                        className="dev-lp-flavor-group"
+                        role="group"
+                        aria-label={copy.launchpad.codeFlavorAriaLabel}
+                      >
+                        {(['sdk', 'vercel'] as const).map((flavor) => (
+                          <button
+                            key={flavor}
+                            type="button"
+                            data-code-flavor={flavor}
+                            className={`dev-lp-flavor-btn${codeFlavor === flavor ? ' is-active' : ''}`}
+                            aria-pressed={codeFlavor === flavor}
+                            onClick={() => handleSelectCodeFlavor(flavor)}
+                          >
+                            {copy.launchpad.codeFlavors[flavor]}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      data-copy-status={copyStatus}
+                      className={`dev-lp-copy-btn${copyStatus === 'copied' ? ' is-copied' : copyStatus === 'error' ? ' is-error' : ''}`}
+                      onClick={handleCopy}
+                    >
+                      {copyStatus === 'copied' ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <Clipboard size={14} aria-hidden="true" />
+                      )}
+                      <span>{copyLabel}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`dev-lp-content${activeTab === 'code' ? ' is-code' : ' is-prompt'}`}>
+                  <pre tabIndex={0}>
+                    <code>
+                      {activeTab === 'code' ? (
+                        <Fragment>{highlightedLaunchpadCode}</Fragment>
+                      ) : (
+                        activeContent
+                      )}
+                    </code>
+                  </pre>
+                </div>
+
+                <div className="dev-lp-foot">
+                  <p className="dev-lp-hint">{copy.launchpad.hints[activeTab]}</p>
+                  {copyStatus === 'error' ? (
+                    <p role="status" className="dev-lp-copy-status is-error">
+                      {copy.launchpad.copyError}
+                    </p>
+                  ) : (
+                    <span role="status" className="sr-only">
+                      {copyStatus === 'copied' ? copy.launchpad.copiedButton : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
 
-          <aside className="public-info-card public-adaptation-cta">
-            <div>
-              <h3>{copy.adaptationBannerTitle}</h3>
-              <p>{copy.adaptationBannerBody}</p>
+          <div id="surfaces" className="dev-finale-toolchain">
+            <div className="dev-finale-toolchain-head">
+              <span className="dev-finale-toolchain-label">{copy.launchpad.toolchainLabel}</span>
+              <div className="dev-finale-community-links">
+                <PublicSiteLink
+                  to={withLocaleQuery('/apps#apps-catalog', locale)}
+                  className="dev-finale-link"
+                >
+                  <span>{copy.launchpad.guides.catalog}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </PublicSiteLink>
+                <a
+                  className="dev-finale-link"
+                  href={links.githubUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>{copy.launchpad.guides.github}</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+                <a
+                  className="dev-finale-link"
+                  href={links.discordUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>{copy.launchpad.guides.discord}</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+              </div>
             </div>
-            <Link to={withLocaleQuery('/apps#apps-catalog', locale)} className="story-button">
-              <span>{copy.adaptationBannerAction}</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-          </aside>
 
-          <div className="public-two-column-cards public-community-grid">
-            <a
-              href={links.githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="public-info-card public-community-card"
-            >
-              <div className="public-domain-card-top">
-                <span className="story-pillar-icon" aria-hidden="true">
-                  <GitFork size={20} />
-                </span>
-                <span className="public-domain-badge">Apache-2.0 / MIT</span>
-              </div>
-              <h3>{locale === 'zh' ? 'Nimi 开源仓库' : 'Nimi open-source repository'}</h3>
-              <p>
-                {locale === 'zh'
-                  ? '查看 Runtime、Cognition、Desktop、App Shell、SDK、Kit 与 App Tools 的源代码，提交问题或参与贡献。'
-                  : 'Browse source code for Runtime, Cognition, Desktop, App Shell, SDK, Kit and App Tools, open issues or contribute.'}
-              </p>
-              <span className="story-portal-action">
-                <span>github.com/nimiplatform/nimi</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </span>
-            </a>
+            <div className="dev-finale-toolchain-chips">
+              {TOOLCHAIN_INDEX.map((pkg) => (
+                <a
+                  key={pkg.id}
+                  href={pkg.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="dev-finale-toolchain-chip"
+                >
+                  <code>{pkg.name}</code>
+                  <small>{pkg.license}</small>
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          </div>
 
-            <a
-              href={links.discordUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="public-info-card public-community-card"
-            >
-              <div className="public-domain-card-top">
-                <span className="story-pillar-icon" aria-hidden="true">
-                  <Sparkles size={20} />
-                </span>
-                <span className="public-domain-badge">Discord</span>
-              </div>
-              <h3>{locale === 'zh' ? '加入社区讨论' : 'Join the community'}</h3>
-              <p>
-                {locale === 'zh'
-                  ? '和团队及其他开发者交流本地模型配置、开源项目适配与版本更新。'
-                  : 'Talk with the team and other developers about local model setups, open-source adaptations and releases.'}
-              </p>
-              <span className="story-portal-action">
-                <span>{locale === 'zh' ? '前往 Discord' : 'Open Discord'}</span>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </span>
-            </a>
+          <div className="dev-finale-closing">
+            <p className="dev-finale-wordmark">{copy.launchpad.closingWordmark}</p>
+            <p className="dev-finale-caption">{copy.launchpad.closingCaption}</p>
           </div>
         </div>
       </section>

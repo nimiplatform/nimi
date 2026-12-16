@@ -42,7 +42,8 @@ Runtime 在 `<dataRoot>/environments` 与 `<dataRoot>/dependencies` 下统一监
 | --- | --- | --- |
 | **`llama.cpp` 执行宿主** | `text.generate`、`text.embed`、视觉理解对话 | 托管二进制（`engines.llama`，默认端口 `1234`），按需冷启动并按内存策略回收。 |
 | **`stable-diffusion.cpp`（`sd.cpp`）** | `image.generate`、`video.generate`、`image.upscale`、`video.upscale` | 托管归档（`config/runtime-managed-image-backend-packages.yaml`），支持 Windows amd64 NVIDIA（CUDA 12）与 macOS 26.0+ Apple Silicon（Metal）。Linux amd64 目前暂无托管图像后端包（`unsupported`）。 |
-| **语音与音频工作进程（`sherpa-worker` / `ort-worker` / 语音引擎）** | `audio.transcribe`、`audio.synthesize`、音轨分离、声纹提取、音色转换 | 托管语音引擎（`engines.speech`，默认端口 `8330`）与独立 ONNX/Sherpa 推理工作进程。 |
+| **语音与音频驱动（`audio.cpp` / `sherpa-worker` / 语音引擎）** | `audio.transcribe`、`audio.synthesize`、`audio.voice_clone`、音轨分离、声纹提取、音色转换 | 托管语音引擎（`engines.speech`，默认端口 `8330`）、Windows CUDA 下的 GGUF `audio.cpp` 语音驱动（如 Qwen3-TTS、VoxMel、Chatterbox）、Apple Silicon MLX 变体及独立 Sherpa/ONNX 声学工作进程。 |
+| **视觉、文档与 ONNX 工作进程（`ort-worker` / Sidecar 工作进程）** | `document.layout`、`document.ocr`、`vision.hand_landmarks`、`image.normal_map`、`image.face_swap`、`video.face_swap`、VAD | 在 Runtime 受管环境中隔离运行的 ONNX 与 Python/Sidecar 工作进程（如 MediaPipe 手部关键点与 Silero VAD）。 |
 | **常驻 NLP 工作进程（spaCy 3.8.x）** | `text.annotate` | 托管 CPU Python 环境，通过结构校验加载 `en`、`de`、`es`、`fr`、`it`、`ru`、`zh`、`ja` 的 `md` 流水线以及 `en`、`de`、`zh` 的 curated-transformer 流水线，绝不执行模型目录中的任意 Python 入口。 |
 
 ## 本地扩散与视频模型家族（`sd.cpp`）
@@ -55,13 +56,14 @@ Runtime 在 `<dataRoot>/environments` 与 `<dataRoot>/dependencies` 下统一监
 | **Qwen Image / Qwen Image 2.1** | `image.generate` | 扩散主干、Qwen3-VL 文本编码器与专用 Qwen Image VAE；输出宽高须为 32 的倍数。 |
 | **MiniMax-H3-Image** | `image.generate` | 独立 PDD 图像主干、组合式 MiniMax-H3 Qwen3-VL GGUF 编码器与专用图像 VAE；支持文生图与单参考图编辑（不支持遮罩与负向提示词）。 |
 | **HyperFlow H3 Flash + Sol-H3-VAE** | `video.generate` | 组合 FL2VA / Ref2VA safetensors 主干、H3 编码器、视频 VAE（可选原始 H3 视频 VAE 或独立的 `Sol-H3-VAE`）与音频 VAE；采用 6 步 Euler 蒸馏调度（`CFG 1`）。 |
-| **Flux / Ideogram4 / Z-Image** | `image.generate` | 在 Home 中按配方声明的模型槽位完成多组件绑定。 |
+| **Flux / Flux 3 / Ideogram4 / Z-Image** | `image.generate` | 在 Home 中按配方声明的模型槽位完成多组件绑定（`Flux 3` 当前随 Windows CUDA 12 托管包提供）。 |
+| **Wan 2.2 / MiniMax-H3** | `video.generate`、`image.generate` | Windows amd64 NVIDIA（CUDA 12）托管后端在跨平台家族之外额外包含 `Wan 2.2`、`Flux 3`、`MiniMax-H3` 与 `Qwen Image 2.1`。 |
 | **RelayVSR 2x / 4x** | `image.upscale`、`video.upscale` | 需绑定与倍率严格匹配的主干与 VAE；Runtime 会校验 VAE 声明的超分倍率，2x 与 4x VAE 不可混用。 |
 | **SeedVR2 3B / 7B Sharp** | `image.upscale`、`video.upscale` | 选定主干搭配 SeedVR2 VAE，支持 2x 或 4x 输出（实验性支持）。 |
 
 兼容家族之间可在 Home 中复用已安装的共享组件（例如在 H3 Image 与 HyperFlow 之间复用 H3 编码器或音频 VAE）。Runtime 会在绑定阶段校验模型结构与角色——SHA-256 哈希只证明文件字节完整，不代表与任意配方兼容。
 
-在 macOS 26.0+ Apple Silicon 上，托管 Metal 后端对常规算子启用 Metal 加速，并对 INT8 ConvRot 算子回退至 CPU。
+受管 `sd.cpp` 归档的平台差异（`config/runtime-managed-image-backend-packages.yaml`）：macOS 26.0+ Apple Silicon Metal 托管包覆盖 `Flux`、`Ideogram4`、`MiniMax-H3-Image`、`HyperFlow H3 Flash`、`Qwen Image`、`SDXL`、`RelayVSR`、`SeedVR2` 与 `Z-Image`（常规算子走 Metal 加速，INT8 ConvRot 算子回退至 CPU）；Windows amd64 NVIDIA（CUDA 12）额外支持 `Wan 2.2`、`Flux 3`、`MiniMax-H3` 与 `Qwen Image 2.1`。
 
 ## 准备、提交与本机默认 Loadout 流程
 

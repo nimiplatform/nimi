@@ -63,7 +63,7 @@ Each capability entry (`NimiPortableAppAIConfigIntent`) declares:
 
 - `capabilityContract`: Target contract ID such as `'text.generate'`, `'text.embed'`, `'image.generate'`, or `'audio.synthesize'`.
 - `requiredFeatures`: Capability features required from the target model.
-- `defaults` *(optional)*: Portable scenario defaults encoded as a Runtime struct (distinct from host GPU/hardware parameters).
+- `defaults` *(optional)*: Portable scenario defaults encoded as a Runtime protobuf `Struct` via `nimiRuntimeJsonToProtoStruct` from `@nimiplatform/sdk/ai` (distinct from host GPU/hardware parameters).
 - `route`: Explicit route union:
   - `{ oneofKind: 'local', local: {} }` — Binds to the machine's active Local Loadout for that capability (never a raw file path).
   - `{ oneofKind: 'cloud', cloud: { connectorRef, target } }` — Binds to a configured Cloud connector and `CloudModelTarget`.

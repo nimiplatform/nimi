@@ -13,7 +13,7 @@
 | `text.generate` | 文本（`chat`） | 对话消息、系统提示、可选工具定义、图片与推理参数 | 流式或完整文本 / 工具调用 | 对话轮次（`streamTurn` / `scenario.execute`） | 本地或云端 | [第一次 AI 调用](/zh/sdk/first-ai-call)、[工具与结构化输出](/zh/sdk/tools-and-structured) |
 | `text.annotate` | 文本（`chat`） | 原始文本与标注结构/任务说明 | 结构化文本标注或标签 | 异步任务（`scenarioJobs`） | 按所选路由本地执行 | [Runtime 客户端](/zh/sdk/runtime-client) |
 | `text.decide` | 文本（`chat`） | 上下文与有限决策选项/判定准则 | 结构化分类或路由决策 | 同步 Scenario（仅 `ai.scenario.execute`，`scenarioJobs` 会拒绝） | 本地或云端 | [工具与结构化输出](/zh/sdk/tools-and-structured) |
-| `text.embed` | 向量（`embed`） | 一条或多条文本输入 | 稠密浮点向量数组 | 同步 Scenario（仅 `ai.scenario.execute`，`scenarioJobs` 会拒绝） | 本地或云端 | [工具与结构化输出](/zh/sdk/tools-and-structured) |
+| `text.embed` | 向量（`embed`） | 一条或多条文本输入（受支持模型亦接受 `imageArtifactIds`） | 稠密浮点向量数组 | 同步 Scenario（仅 `ai.scenario.execute`，`scenarioJobs` 会拒绝） | 本地或云端 | [工具与结构化输出](/zh/sdk/tools-and-structured) |
 | `text.rerank` | 向量（`embed`） | 查询语句与候选文本片段 | 按相关性重排的候选与打分 | 同步 Scenario（仅 `ai.scenario.execute`，`scenarioJobs` 会拒绝） | 本地或云端 | [工具与结构化输出](/zh/sdk/tools-and-structured) |
 | `audio.synthesize` | 语音（`tts`） | 文本、预设或自定义音色资产 ID、语速/格式 | 合成后的音频资产 | 异步任务（`scenarioJobs`） | 本地或云端 | [语音资产生命周期](/zh/runtime/voice-asset-lifecycle) |
 | `voice.create` | 语音（`tts`） | 参考音频资产或目标音色文字描述 | 可复用的持久化自定义音色资产 | 异步任务（`scenarioJobs`） | 本地或云端 | [语音资产生命周期](/zh/runtime/voice-asset-lifecycle) |
@@ -39,6 +39,9 @@
 | `video.upscale` | 视频（`video`） | 源视频资产与 `scale`（本地 `2x` / `4x`），或 HTTPS 视频 URL 与 `targetResolution`（云端） | 超分放大后的视频资产 | 异步任务（`scenarioJobs`） | 本地或云端 | [多模态](/zh/runtime/multimodal)、[本地模型](/zh/runtime/local-models) |
 | `world.generate` | 世界（`world`） | 场景提示词或空间参考输入 | 生成的 3D / 世界资产 | 异步任务（`scenarioJobs`） | 本地或云端 | [多模态](/zh/runtime/multimodal) |
 | `realtime.interact` | 实时交互（`realtime`） | 双向实时音频/文本/控制会话事件 | 低延迟流式音频或文本回复（`ai.realtime`） | 实时会话 | 本地或云端 | [流式与会话](/zh/runtime/streaming) |
+
+> [!NOTE] 外部执行器路由（`external`）
+> 上表“默认数据流向”列描述的是内置本地 Loadout 与云端 Connector 路径。若槽位的 `allowed_routes` 允许 `external`，且用户选择了已登记的[外部执行器](/zh/runtime/connectors-and-providers)（如本机或局域网中的 Ollama、ComfyUI），请求数据会直接发往该外部执行器端点。
 
 ## 在 `nimi.app.yaml` 中声明槽位
 

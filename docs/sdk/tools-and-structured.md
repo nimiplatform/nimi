@@ -44,7 +44,7 @@ For retrieval, ranking, and structured classification that do not need conversat
 
 ### Embeddings (`text-embed`)
 
-Generate dense vectors for document indexing or query lookup. Store the returned `spaceId` alongside your vectors so you never mix embeddings produced by incompatible model spaces:
+Generate dense vectors for document indexing or query lookup (models that support image embeddings also accept `imageArtifactIds` instead of `inputs`). Store the returned `spaceId` alongside your vectors so you never mix embeddings produced by incompatible model spaces:
 
 <<< ../../examples/sdk/11-embeddings-rerank-decide.ts#embed
 

@@ -13411,3 +13411,8 @@
     border-color: rgba(226, 232, 240, 0.56);
   }
 }
+
+/* /platform -> /developers handoff spacing */
+.public-site-shell .public-platform-dev-handoff {
+  margin-top: 32px;
+}

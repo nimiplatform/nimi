@@ -4,14 +4,14 @@
 
 Imagine a reader that sends a passage to a pronunciation tool. The reader knows which passage you selected. The tool knows how to turn it into an exercise. You choose whether the reader may call that operation. Neither app needs the other’s entire library.
 
-Nimi is an open-source, local-first personal AI system built around a PC. When designing an app, start by deciding what it needs to share.
+Nimi is a user-controlled, cross-terminal AI foundation delivered today from your personal computer as an open-source, local-first personal AI system and open app ecosystem. Models, compute placement, persistent companions, and specialized software evolve independently. When designing an app, start by deciding what it needs to share.
 
 ## Choose the smallest connection that does the job
 
 | What you want | What to use | What stays separate |
 | --- | --- | --- |
-| Use a model the person already configured | Declare a capability such as `text.generate` in [an AI slot](/sdk/ai-config-surface). | Your app keeps its settings. Runtime handles credentials and enforces allowed routes, including `local_only`. |
-| Use another service or offer an operation | [Integrations](/runtime/integrations) describe the input, result and effect of each operation. The user grants access to a particular target. | The provider controls its objects, must be available to handle calls and decides what constitutes a completed operation. |
+| Use multimodal models the person already configured | Declare required capabilities in [an AI slot](/sdk/ai-config-surface) across [29 canonical capabilities](/reference/capabilities) (text, image upscale, OCR, video, speech, music, and realtime audio). | Your app keeps its settings. Runtime handles credentials and enforces allowed routes, including `local_only`. |
+| Use external services or offer an operation | [Integrations](/runtime/integrations) bring peer app operations, external MCP tools, and messaging channels (WeChat, Feishu, Telegram, etc.) into one unified discovery and grant model. | Providers control their own business objects, enforce caller isolation via `consumerRef`, and must be online to handle calls. |
 | Invite a familiar companion into a task | [Agent Work](/platform/agents) lets an app supply instructions, sources and tools to a selected LocalAgent. | The app owns the workflow. Work access alone never grants the chat transcript. |
 | Return to an item in another app | Publish an [activity](/runtime/integrations) with an object reference. The source app confirms whether it can open the item. | A notification gives no access to the source app’s private storage. Opening the item does not restart a task. |
 
@@ -33,7 +33,7 @@ In architecture discussions, the **Brain** is the LocalAgent’s decision-making
 
 A `managed-web` desktop app uses Nimi’s sandboxed host on Windows x64 and Apple Silicon macOS. A `native` app supplies its own Electron host. Both use protected local sessions. Admitted `web` and Android `mobile` clients connect directly to the account’s primary PC. No relay or second Runtime is involved. [Compare deployment options](/start/) or [trace a connection](/platform/protocol).
 
-For an app that needs people, characters or shared worlds, see [Realm and worlds](/platform/worlds-and-realm).
+For an app that needs people, characters or shared worlds, see [Realm and worlds](/platform/worlds-and-realm). For the principles and long-term direction behind this architecture, read [The Philosophy of Nimi](/philosophy) and [Nimi's Vision](https://github.com/nimiplatform/nimi/blob/main/VISION.md).
 
 ## Source Basis
 

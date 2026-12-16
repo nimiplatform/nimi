@@ -19,25 +19,25 @@ Realm 实时通道不向 App 开放通用的全站事件广播或任意通知流
 
 ## 世界与角色创作生命周期
 
-当前 Realm 中的世界与角色设定拆分为多类独立的类型化资源，而非打包成单一的巨型世界发布包。声明了 `realm.data` 的 App 可通过 `client.realm.worldCore` 与 `client.realm.personaCharacter` 调用 Runtime 准入的固定操作（参见 [Realm 与世界客户端](/zh/sdk/realm-world-client)）：
+当前 Realm 中的世界与角色设定拆分为多类独立的类型化资源，而非打包成单一的巨型世界发布包。声明了 `realm.data` 的 App 通过 `client.realm.worldCore` 操作 `WorldCore`、`WorldCharacter`、`WorldEntity` 与 `WorldRelationship`，通过 `client.realm.personaCharacter` 管理归属账号的 `PersonaCharacter`（参见 [Realm 与世界客户端](/zh/sdk/realm-world-client)）：
 
 | 资源类型 | 已准入的 App 操作 | 运行说明 |
 | --- | --- | --- |
 | **`WorldCore`** | `list`、`get`、`create`、`replace`、创建资格查询 | 世界核心设定与可见性（`private`、`unlisted`、`public`、`system`）。创建世界需要 Realm 管理员为账号**显式授予创建资格**；仅声明 `realm.data` 或已拥有其他世界均不足以替代，且 `create` 时 Realm 会再次权威校验。 |
-| **`WorldCharacter`** | `list`、`get`、`create`、`replace` | 归属特定世界的角色记录，与 `WorldCore` 各自独立更新，不捆绑跨对象事务。 |
-| **`WorldEntity`** | `list`、`get`、`create` | 挂接在目标世界下的结构化实体。 |
-| **`WorldRelationship`** | `list`、`get` | 对 App 仅开放只读查询，不暴露由 App 发起的关系创建操作。 |
-| **`PersonaCharacter`** | `listOwned`、`getOwned`、`create`、`replace`、`delete` | 归属账号、独立于具体世界的角色定义。 |
+| **`WorldCharacter`** | `list`、`get`、`create`、`replace` | 经 `client.realm.worldCore` 访问、归属特定世界的角色记录，与 `WorldCore` 各自独立更新，不捆绑跨对象事务。 |
+| **`WorldEntity`** | `list`、`get`、`create` | 经 `client.realm.worldCore` 访问、挂接在目标世界下的结构化实体。 |
+| **`WorldRelationship`** | `list`、`get` | 经 `client.realm.worldCore` 对 App 仅开放只读查询，不暴露由 App 发起的关系创建操作。 |
+| **`PersonaCharacter`** | `listOwned`、`getOwned`、`create`、`replace`、`delete` | 经 `client.realm.personaCharacter` 访问的账号归属角色定义。创建时仍须传入非空 `worldId`；与 `WorldCharacter` 的核心区别在于归属个人账号且不绑定 `WorldEntity`。 |
 
 ### `WorldCore` 核心字段与 `baseContentHash` 乐观锁
 
 一条 `WorldCore` 记录包含 `id`、`schemaVersion`、`contentRevision`、`contentHash`、`origin`、`visibility`、`lorebookDeclaration`、`core`、`createdAt`、`updatedAt` 以及可空的 `creatorId`。
 
-通过 `replace` 更新已有 `WorldCore` 或 `WorldCharacter` 时，必须传入编辑前读取到的 **`baseContentHash`**。Realm 只有在 `baseContentHash` 与当前存储的 `contentHash` 一致时才会写入，从而避免并发编辑彼此静默覆盖。替换成功后会直接推进 `contentRevision` 与 `contentHash`，不触发额外的目录发布流水线。
+通过 `replace` 更新已有 `WorldCore`、`WorldCharacter` 或 `PersonaCharacter` 时，必须传入编辑前读取到的 **`baseContentHash`**。Realm 只有在 `baseContentHash` 与当前存储的 `contentHash` 一致时才会写入，从而避免并发编辑彼此静默覆盖。替换成功后会直接推进 `contentRevision` 与 `contentHash`，不触发额外的目录发布流水线。
 
 ## OASIS：系统主世界
 
-**OASIS** 是平台全局唯一的系统主世界（`system` 可见性），归属平台而非任何个人创作者。App 可通过 `client.realm.worldCore` 读取 OASIS 的世界核心设定与常驻角色（底层对应 Realm 的 `GET /api/realm/core/oasis` 路由）。
+**OASIS** 是平台全局唯一的系统主世界（`system` 可见性），归属平台而非任何个人创作者。App 可通过 `client.realm.worldCore` 读取 OASIS 的世界核心设定与常驻角色。
 
 在平台协议中，OASIS 不是单体 3D 大厅，而是支撑多世界拓扑的语义与交通枢纽：
 

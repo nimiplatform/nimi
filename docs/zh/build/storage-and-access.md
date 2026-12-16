@@ -13,7 +13,7 @@ storage_policy:
   kind: nimi-mediated-default
 ```
 
-- **`nimi-mediated-default`** *（推荐）*：应用仅通过 `client.storage` 在 Runtime 分配的账号隔离目录内读写 JSON 文档与二进制文件。无需额外系统文件权限，在桌面端、网页端和 Android 上行为一致。
+- **`nimi-mediated-default`** *（推荐）*：应用仅通过 `client.storage` 在 Runtime 分配的账号隔离目录内读写 JSON 文档与二进制文件。无需额外系统文件权限，也无需额外声明 `app_access` 权限域（应用私有存储是 Runtime 自动授予的基础能力），在桌面端、网页端和 Android 上行为一致。
 - **`app-owned-os-storage`**：仅适用于确需读写用户选定本地目录的 `native` 桌面应用（如 Nimi Harness 操作代码工作区）。使用此策略必须补充 `os_storage_disclosure` 字段，如实披露触达的系统路径与数据删除方式。
 
 ## 2. 应用私有 JSON 存储
@@ -25,7 +25,7 @@ storage_policy:
 实践建议：
 
 - 仅在用户主动确认或 AI 流式输出收到终态确认后再写入，不要把未完成的流式片段自动落盘。
-- 按业务拆分文件（例如 `notes/saved.json` 或 `history/<run-id>.json`），避免将大块二进制内容塞进 JSON。
+- 按业务拆分文件（例如 `notes/saved.json` 或 `history/<run-id>.json`），避免将大块二进制内容塞进 JSON。Runtime 对单个 JSON 文档限制为 **256 KiB**，对单个账号下该应用的 JSON 分区总配额限制为 **16 MiB**（与二进制资产配额相互独立）。
 - 读取时校验数据结构，保证后续版本迭代平滑兼容。
 
 ## 3. 保存图片、音频和视频
@@ -63,7 +63,7 @@ const savedAsset = await client.storage.assets.adoptArtifact({
 | `agent.utopia.read`、`agent.utopia.manage` | 读取与管理伙伴自主生活场景状态 |
 | `agent.body.pc`、`agent.body.app` | 作为可替换的 PC 或应用执行体承接 LocalAgent 工作 |
 | `integration.consume` | 发现可用目标，并在用户授予相应操作权限后调用。 |
-| `integration.provide` | 通过受保护的本机宿主注册操作，接收请求并返回结果。普通远程客户端只能消费。 |
+| `integration.provide` | 通过受保护的本机宿主注册操作，接收请求并返回结果。普通远程客户端只能消费。处理每个来电请求时，应按 Runtime 签发的 `consumerRef` 隔离不同调用方的业务对象。 |
 | `integration.manage` | 由 Nimi Home 管理连接与授权，第三方应用不能自行授予访问。 |
 
 完整的操作与权限域映射表见[应用访问权限参考](/zh/reference/app-access)。

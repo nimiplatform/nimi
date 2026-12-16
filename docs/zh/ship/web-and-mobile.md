@@ -30,14 +30,15 @@ NIMI_WEB_VERSION=0.1.0 NIMI_WEB_ARCHIVE=nimi-web-0.1.0.zip \
 App Tools 会生成包含规范 `shell_bootstrap` 元数据的 `nimi-web-bundle.json`，并强制校验归档边界：
 
 - 应用 ZIP32 归档保持不可变，且**严禁包含** `__nimi/**` 或 `_releases/**/*.html` 路径。
-- 不要把 `@nimiplatform/app-shell/runtime` 打包进 `dist-web`；边缘 Hosted Web Worker（`apps/hosted-web`）会在响应 HTML 时通过 Cloudflare `HTMLRewriter` 注入 `<script type="application/json" id="nimi-shell-bootstrap">`、按需阻塞加载的 `/__nimi/shell/<version>/shell-preload.js`（用于 `pc-app-tunnel`）以及 `/__nimi/shell/<version>/shell.js`，并在打开伙伴管理时懒加载 `agent-center.js`。
+- 不要把 `@nimiplatform/app-shell/runtime` 打包进 Web 构建输出目录（默认为 `dist/renderer`；仅同时包含 `native` 与 `web` 的混合应用使用 `dist-web`）。边缘 Hosted Web Worker（`apps/hosted-web`）会在响应 HTML 时通过 Cloudflare `HTMLRewriter` 注入 `<script type="application/json" id="nimi-shell-bootstrap">`、按需阻塞加载的 `/__nimi/shell/<version>/shell-preload.js`（用于 `pc-app-tunnel`）以及 `/__nimi/shell/<version>/shell.js`，并在打开伙伴管理时懒加载 `agent-center.js`。
+- 在 CI 中，`.github/workflows/nimi-web-release.yml` 会执行 `build:web:release`（若未定义则回退到 `build:release`），且**不需要**配置 `NIMI_REPOSITORY_ADMIN_TOKEN`（该密钥仅用于桌面端 `nimi-app-release.yml` 发布）。
 
 ### 提交审核并验证上线版本
 
 在[发布设置](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github)中检查仓库的标签保护、不可变 Release 和工作流读取仓库设置的权限。
 
 1. 在 GitHub 仓库开启 **Release immutability**，并为 `web-v*` 创建保护标签规则集（禁止更新与删除）。
-2. 推送与发布版本对应的附注标签：
+2. 推送严格匹配 `web-vX.Y.Z` 格式（三段语义化版本，不含额外预发布后缀）的附注标签：
 
 ```bash
 git tag -a web-v0.1.0 -m "Hosted Web 0.1.0"
@@ -45,9 +46,9 @@ git push origin web-v0.1.0
 ```
 
 3. 将本次发布包与 Hosted 来源一并提交至 [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry#remote-application-sources)。
-4. 审核并同步生效后，应用即在 `https://<slug>.nimi.xyz` 提供访问。隔离预览运行在无 Cookie 域名 `https://sandbox.nimi.xyz/frame` 下，确保未上线或预览中的包无法触碰生产协调 Cookie（`__Host-nimi_rc`）。
+4. 审核并同步生效后，应用即在 `https://<slug>.nimi.xyz` 提供访问。当**已发布的** Hosted Web 应用需要展示不可信的 HTML 内容预览（如生成的网页片段）时，可通过无 Cookie 的 `https://sandbox.nimi.xyz/frame` iframe 与 `postMessage`（`nimi:sandbox-ready` -> `nimi:sandbox-render`）隔离渲染；该沙箱不接入任何 Cloudflare D1/R2 存储，也无法触碰生产协调 Cookie（`__Host-nimi_rc`），它不用于托管或预览未过审的应用包。
 
-打开正式地址，检查首次授权、连接和一个真实任务。若支持访客预览，先在未登录时确认基础功能可用，再连接主电脑验证 AI 调用。预览域名与正式域名隔离，首次登录或申请高权限时的操作详见[远程访问指南](/zh/start/connect-web-app)。
+打开正式地址，检查首次授权、连接和一个真实任务。若支持访客预览，先在未登录时确认基础功能可用，再连接主电脑验证 AI 调用。首次授权、高权限确认与连接细节见[远程访问指南](/zh/start/connect-web-app)。
 
 ### 回滚或暂停服务
 

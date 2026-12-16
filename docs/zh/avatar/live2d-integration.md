@@ -57,7 +57,7 @@ Avatar 按四个确定性步骤处理 Live2D 模型包：
 | `schema_version` | 固定为 `1` |
 | `adapter_id` | 适配清单的稳定唯一标识 |
 | `target_model` | `{ model_id, model3, expected_runtime_digest? }`（`model3` 为相对路径或 `"auto"`） |
-| `license` | `{ redistribution: "allowed" \| "forbidden" \| "unknown", evidence, fixture_use: "committable" \| "operator_local_only" \| "not_allowed" }` |
+| `license` | `{ redistribution: "allowed" \| "forbidden" \| "unknown", evidence, fixture_use: "committable" \| "operator_local_only" \| "not_allowed" }`（无法公开再分发的个人或第三方模型应设为 `"operator_local_only"`） |
 | `compatibility.requested_tier` | `"render_only" \| "semantic_basic" \| "companion_complete"` |
 | `semantics.motions` | `idle: { group }`、可选 `activities`（`group`、`weak_group`、`strong_group`、`disposition`）以及 `missing_activity`（`"diagnostic_no_success" \| "idle_degraded_with_diagnostic"`） |
 | `semantics.expressions` | 可选 `map`（语义名 -> Cubism 表情 ID）与 `disposition` |
@@ -140,6 +140,11 @@ Avatar 按四个确定性步骤处理 Live2D 模型包：
 - [ ] 声明支持口型同步时，`mouth_open_y_parameter` 已在 `model3.json` 的 `Groups` 中声明。
 - [ ] 点击区域别名匹配 `HitAreas` 声明，或已设置合理的 `fallback`。
 - [ ] `fixture_use: "committable"` 的测试模型必须具备 `license.redistribution: "allowed"`。
+
+## 验证模型变更
+
+1. 将适配清单置于 `<model-package>/runtime/nimi/live2d-adapter.json`（或指定外部 Sidecar 路径）并逐项核对上述清单。
+2. 在本地启动 Avatar 窗口，检查计算出的兼容等级以及是否产生诊断错误码（本地启动与 Live2D 验证方式见 [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md)）。
 
 ## 诊断错误码（全部 11 项）
 

@@ -4,8 +4,10 @@
  */
 
 import {
+  asNimiError,
   classifyOfflineError,
   extractNimiErrorFields,
+  isJsonObject,
   isNimiError,
   ReasonCode,
   type NimiError,
@@ -47,6 +49,7 @@ export type AppFailureRecoveryAction =
 export type ClassifiedAppFailure = {
   readonly action: AppFailureRecoveryAction;
   readonly reasonCode: string | null;
+  readonly integrationReason?: string;
   readonly actionHint: string | null;
   readonly traceId: string | null;
   readonly retryable: boolean;
@@ -56,10 +59,33 @@ export type ClassifiedAppFailure = {
   readonly message: string;
 };
 
+function readIntegrationReason(error: unknown, reasonCode: string | null): string | undefined {
+  if (reasonCode !== 'LOCAL_APP_OPERATION_UNAVAILABLE' && reasonCode !== 'LOCAL_APP_OWNER_UNAVAILABLE') {
+    return undefined;
+  }
+  // extractNimiErrorFields() omits `details`, so inspect `asNimiError(error)`
+  // when checking Integration sub-reasons such as INTEGRATION_PERMISSION_REQUIRED.
+  const normalized = asNimiError(error);
+  const metadata = normalized.details?.reasonMetadata;
+  if (
+    isJsonObject(metadata)
+    && typeof metadata.integration_reason === 'string'
+    && metadata.integration_reason.trim()
+  ) {
+    return metadata.integration_reason.trim();
+  }
+  // The direct remote transport carries this exact token without reasonMetadata.
+  if (reasonCode === 'LOCAL_APP_OPERATION_UNAVAILABLE' && normalized.message === 'INTEGRATION_PERMISSION_REQUIRED') {
+    return normalized.message;
+  }
+  return undefined;
+}
+
 export function classifyAppFailure(error: unknown): ClassifiedAppFailure {
   const fields = extractNimiErrorFields(error);
   const offlineOwner = classifyOfflineError(error);
   const reasonCode = fields.reasonCode ?? null;
+  const integrationReason = readIntegrationReason(error, reasonCode);
   const actionHint = fields.actionHint ?? null;
   const traceId = fields.traceId ?? null;
   const message = fields.message ?? (error instanceof Error ? error.message : String(error));
@@ -94,7 +120,9 @@ export function classifyAppFailure(error: unknown): ClassifiedAppFailure {
     };
   }
 
-  if (offlineOwner !== null) {
+  // classifyOfflineError() returns null for SDK_RUNTIME_REMOTE_UNAVAILABLE, so
+  // match remote WebRTC disconnects explicitly alongside offlineOwner.
+  if (offlineOwner !== null || reasonCode === 'SDK_RUNTIME_REMOTE_UNAVAILABLE') {
     return {
       action: 'check-offline',
       reasonCode,
@@ -109,12 +137,23 @@ export function classifyAppFailure(error: unknown): ClassifiedAppFailure {
 
   let action: AppFailureRecoveryAction = 'report-error';
   switch (reasonCode) {
+    case 'LOCAL_APP_SESSION_REVOKED':
+    case 'LOCAL_APP_ACCESS_DENIED':
     case ReasonCode.APP_AUTHORIZATION_DENIED:
     case ReasonCode.APP_SCOPE_REVOKED:
     case ReasonCode.APP_CONSENT_MISSING:
     case ReasonCode.AUTH_CONTEXT_MISSING:
       action = 'reauthorize';
       break;
+    case 'LOCAL_APP_OPERATION_UNAVAILABLE':
+      // Integration permission failures arrive as LOCAL_APP_OPERATION_UNAVAILABLE
+      // with integration_reason / message carrying INTEGRATION_PERMISSION_REQUIRED.
+      // Other operation failures need their own diagnosis, not a permission prompt.
+      action = integrationReason === 'INTEGRATION_PERMISSION_REQUIRED'
+        ? 'reauthorize'
+        : 'report-error';
+      break;
+    case 'AI_CONFIG_NOT_FOUND':
     case ReasonCode.AI_LOADOUT_NOT_CONFIGURED:
     case ReasonCode.AI_MODEL_NOT_READY:
     case ReasonCode.AI_MODEL_NOT_FOUND:
@@ -141,6 +180,7 @@ export function classifyAppFailure(error: unknown): ClassifiedAppFailure {
   return {
     action,
     reasonCode,
+    ...(integrationReason ? { integrationReason } : {}),
     actionHint,
     traceId,
     retryable: Boolean(fields.retryable),

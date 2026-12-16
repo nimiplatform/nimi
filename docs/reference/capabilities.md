@@ -13,7 +13,7 @@ Use the exact IDs in `config/platform-canonical-capability-catalog.yaml`. Runtim
 | `text.generate` | Text (`chat`) | Prompt messages, system instructions, optional tools, images, reasoning settings | Streamed or completed text / tool calls | Turn (`streamTurn` / `scenario.execute`) | Local or Cloud | [First AI Call](/sdk/first-ai-call), [Tools & Structured](/sdk/tools-and-structured) |
 | `text.annotate` | Text (`chat`) | Source text and annotation schema / task spec | Structured text annotations or labels | Async Job (`scenarioJobs`) | Local by selected route | [Runtime Client](/sdk/runtime-client) |
 | `text.decide` | Text (`chat`) | Prompt context and bounded decision options / rubric | Structured classification or routing decision | Sync Scenario (`ai.scenario.execute` only; rejected by `scenarioJobs`) | Local or Cloud | [Tools & Structured](/sdk/tools-and-structured) |
-| `text.embed` | Embeddings (`embed`) | One or more text inputs | Dense float embedding vectors | Sync Scenario (`ai.scenario.execute` only; rejected by `scenarioJobs`) | Local or Cloud | [Tools & Structured](/sdk/tools-and-structured) |
+| `text.embed` | Embeddings (`embed`) | One or more text inputs (or `imageArtifactIds` where supported) | Dense float embedding vectors | Sync Scenario (`ai.scenario.execute` only; rejected by `scenarioJobs`) | Local or Cloud | [Tools & Structured](/sdk/tools-and-structured) |
 | `text.rerank` | Embeddings (`embed`) | Query string and candidate passages | Relevance-scored reranked candidate list | Sync Scenario (`ai.scenario.execute` only; rejected by `scenarioJobs`) | Local or Cloud | [Tools & Structured](/sdk/tools-and-structured) |
 | `audio.synthesize` | Speech (`tts`) | Text input, optional preset or custom voice asset ID, speed/format | Synthesized audio artifact | Async Job (`scenarioJobs`) | Local or Cloud | [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle) |
 | `voice.create` | Speech (`tts`) | Reference audio artifact or text description of target voice | Reusable persisted custom voice asset | Async Job (`scenarioJobs`) | Local or Cloud | [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle) |
@@ -39,6 +39,9 @@ Use the exact IDs in `config/platform-canonical-capability-catalog.yaml`. Runtim
 | `video.upscale` | Video (`video`) | Source video artifact + `scale` (`2x` / `4x`, local) or HTTPS video URL + `targetResolution` (cloud) | Super-resolved video artifact | Async Job (`scenarioJobs`) | Local or Cloud | [Multimodal](/runtime/multimodal), [Local Models](/runtime/local-models) |
 | `world.generate` | World (`world`) | Scene prompt / spatial reference inputs | Generated 3D / world asset artifact | Async Job (`scenarioJobs`) | Local or Cloud | [Multimodal](/runtime/multimodal) |
 | `realtime.interact` | Realtime (`realtime`) | Bidirectional live audio/text/control session events | Streaming live audio/text responses (`ai.realtime`) | Realtime Session | Local or Cloud | [Streaming & Sessions](/runtime/streaming) |
+
+> [!NOTE] External Executor routing (`external`)
+> The **Default Data Movement** column lists built-in Local Loadout and Cloud Connector routes. When a slot permits `external` (`allowed_routes`) and the user selects a registered [External Executor](/runtime/connectors-and-providers) (such as local/LAN Ollama or ComfyUI), requests go to that configured executor endpoint instead.
 
 ## Using Capabilities in `nimi.app.yaml`
 

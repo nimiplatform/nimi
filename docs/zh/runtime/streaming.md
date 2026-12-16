@@ -11,7 +11,7 @@
 | 任务模式 | 受保护 App RPC / 服务 | SDK 接口 | 恢复与终态语义 |
 | --- | --- | --- | --- |
 | **交互式文本流** | `RuntimeAiService.StreamLocalAppTextTurn` | `client.ai.text.streamTurn` | 有序输出文本、思考摘要与工具调用增量，以显式终态事件（`completed` 或 `failed`）收尾；断连绝不会伪造成功终态。 |
-| **同步 Scenario** | `RuntimeAiService.ExecuteLocalAppScenario` | `client.ai.scenario.execute` | 单次请求/响应，适用于 `text-generate`、`text-embed`（附带不透明向量空间 `spaceId`）、`text-decide` 等轻量同步任务。 |
+| **同步 Scenario** | `RuntimeAiService.ExecuteLocalAppScenario` | `client.ai.scenario.execute` | 单次请求/响应，覆盖 4 类同步场景：`text-generate`、`text-embed`（附带不透明向量空间 `spaceId`）、`text-rerank` 与 `text-decide`。 |
 | **持久化 Scenario Job** | `SubmitLocalAppScenarioJob`、`GetLocalAppScenarioJob`、`SubscribeLocalAppScenarioJobEvents`、`CancelLocalAppScenarioJob` | `client.ai.scenarioJobs.{submit,get,lookupSubmission,subscribe,cancel}` | 任务状态在 Runtime 持久化，不因 App 关闭或断网而丢失；通过 `clientSubmissionId` + `lookupSubmission` 恢复不确定的提交，以 `get(jobId)` 为终态权威结果。 |
 | **双向实时会话** | `RuntimeAiRealtimeService`（`OpenRealtimeSession`、`AppendRealtimeInput`、`SubmitRealtimeOwnerControl`、`ReadRealtimeEvents`、`InterruptRealtimeOutput`、`CloseRealtimeSession`） | `client.ai.realtime.*` | 低延迟文本/PCM 音频交互会话，严格绑定 `(realtimeSessionId, generation)` 与当前在线对端会话。 |
 | **连续视觉会话** | `RuntimeAiVisualSessionService`（`OpenVisualSession`、`AppendVisualSessionInput`、`InterruptVisualSession`、`CloseVisualSession`、`ReadVisualSessionEvents`） | `client.ai.visualSessions.{open,append,interrupt,waitForEnd,close}` | 有状态多帧视觉会话，支持显式打断与结束等待。 |

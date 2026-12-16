@@ -12,7 +12,7 @@
 | --- | --- |
 | `JsonPrimitive`、`JsonValue`、`JsonObject`、`isJsonObject`、`asJsonObject` | 严格的 JSON 值类型定义及运行时类型收窄函数。 |
 | `NimiError`、`NimiErrorSource`、`NimiExecutionDiagnostic`、`NimiExecutionInterruption`、`NimiRejectionLayer` | 统一错误形态（来源为 `'realm' \| 'runtime' \| 'sdk'`），携带 `reasonCode`、`actionHint`、`traceId`、`retryable`、`interruption` 与结构化 `diagnostic` 诊断字段。 |
-| `isNimiError`、`asNimiError`、`createNimiError`、`extractNimiErrorFields` | 用于从未知异常对象（含嵌套包装或 `AggregateError` 合并错误）中安全提取 Nimi 错误字段。 |
+| `isNimiError`、`asNimiError`、`createNimiError`、`extractNimiErrorFields` | 用于从未知异常对象（含嵌套包装或 `AggregateError` 合并错误）中安全提取 Nimi 错误字段。`extractNimiErrorFields` 会省略 `details`；需要读取 `details`（如 `details.reasonMetadata.integration_reason`）时请使用 `asNimiError(error)`。 |
 | `ReasonCode`、`ReasonCodeValue`、`isRetryableReasonCode` | 平台标准 Reason Code 常量集与可重试判定函数。 |
 | `classifyOfflineError`、`classifyOfflineReasonCode`、`isRuntimeOfflineReasonCode`、`isRealmOfflineReasonCode`、`OfflineReasonCodeOwner` | 将 `RUNTIME_UNAVAILABLE` / `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE`（`'runtime'`）与 `REALM_UNAVAILABLE`（`'realm'`）离线故障同业务/输入错误区分开来（注意：对 `SDK_RUNTIME_REMOTE_UNAVAILABLE` 返回 `null`）。 |
 | `CoreMetadata`、`CoreUnaryRequest`、`CoreStreamRequest`、`CoreClientStreamRequest` | 底层传输请求描述符。 |
@@ -28,7 +28,7 @@
 
 ## 结构化错误检查与恢复分流
 
-切勿用字符串匹配错误消息来驱动界面或重试策略。在 `catch` 块中先用 `isNimiError` 或 `extractNimiErrorFields` 提取结构化字段：
+用结构化错误码选择恢复动作，避免按错误文本中的关键词判断。在 `catch` 块中先用 `isNimiError` 或 `extractNimiErrorFields` 提取结构化字段；需要检查 `details`（例如集成子原因）时使用 `asNimiError(error)`：
 
 <<< ../../../examples/sdk/06-errors.ts#inspect
 
@@ -36,8 +36,8 @@
 
 1. **`interruption.resubmitDisposition === 'outcome-uncertain'`**：**严禁自动重提**。请求可能在断线前已被上游执行或计费，必须先查询原始异步 Job（`lookupSubmission` / `get`）或权威状态，再由用户决定后续动作。
 2. **`interruption.resubmitDisposition === 'caller-may-resubmit'`**：可以安全重试（例如 Runtime 在真正落盘提交前重启）。
-3. **离线与远程断连判定**：`classifyOfflineError(error)` 对 `RUNTIME_UNAVAILABLE`（及 `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE`）返回 `'runtime'`，对 `REALM_UNAVAILABLE` 返回 `'realm'`，但对远程数据通道构造的 **`SDK_RUNTIME_REMOTE_UNAVAILABLE` 返回 `null`**（见 `sdks/typescript/runtime/remote-data-channel.ts`）。因此处理远程 WebRTC 断连时，必须结合 **`shell.snapshot.runtime.status`**（`'disconnected'` / `'recovering'` / `'unavailable'`）以及准确的 **`reasonCode`**（`SDK_RUNTIME_REMOTE_UNAVAILABLE` / `RUNTIME_UNAVAILABLE`）共同判断。
-4. **`ReasonCode` 业务分类**：分别映射到访问与会话异常（`LOCAL_APP_OPERATION_UNAVAILABLE` 表示清单未覆盖对应 `app_access` 域、`LOCAL_APP_SESSION_REVOKED`、`LOCAL_APP_ACCESS_DENIED`、`INTEGRATION_PERMISSION_REQUIRED`、`AUTH_CONTEXT_MISSING`）、模型配置与就绪（`AI_CONFIG_NOT_FOUND`、`AI_LOADOUT_NOT_CONFIGURED`、`AI_MODEL_NOT_READY`、`AI_CONNECTOR_CREDENTIAL_MISSING`）、上游瞬时故障（`AI_PROVIDER_RATE_LIMITED`、`AI_PROVIDER_TIMEOUT`、`AI_PROVIDER_UNAVAILABLE`）与输入校验拒绝（`AI_INPUT_INVALID`、`AI_CONTENT_FILTER_BLOCKED`）。
+3. **离线与远程断连判定**：`classifyOfflineError(error)` 对 `RUNTIME_UNAVAILABLE`（及 `RUNTIME_BRIDGE_DAEMON_UNAVAILABLE`）返回 `'runtime'`，对 `REALM_UNAVAILABLE` 返回 `'realm'`，但对远程数据通道构造的 **`SDK_RUNTIME_REMOTE_UNAVAILABLE` 返回 `null`**（见 `sdks/typescript/runtime/remote-data-channel.ts`）。因此处理远程 WebRTC 断连时，必须结合 **`shell.snapshot.runtime.status`**（`'disconnected'` / `'recovering'` / `'unavailable'`）以及准确的 **`reasonCode`** 字符串（`'SDK_RUNTIME_REMOTE_UNAVAILABLE'` / `'RUNTIME_UNAVAILABLE'`）共同判断。
+4. **错误码业务分类**：v2 本地会话、远程通道与槽位配置错误码未挂载在 `ReasonCode` 枚举上，应按字符串字面量匹配：`'LOCAL_APP_SESSION_REVOKED'`、`'LOCAL_APP_ACCESS_DENIED'`、`'LOCAL_APP_OPERATION_UNAVAILABLE'`、`'AI_CONFIG_NOT_FOUND'` 与 `'SDK_RUNTIME_REMOTE_UNAVAILABLE'`。其中集成操作缺少用户授权时，Runtime 返回 `'LOCAL_APP_OPERATION_UNAVAILABLE'`，并将 `'INTEGRATION_PERMISSION_REQUIRED'` 放在 `asNimiError(error).details?.reasonMetadata?.integration_reason`（桌面端）。远程直连未提供该元数据时，检查 `error.message` 是否与该标识完全相同。相同错误码也可能源于缺少 `app_access` 权限域、输入无效或操作不可用。其余标准 Runtime 错误码（如 `ReasonCode.AI_LOADOUT_NOT_CONFIGURED`、`ReasonCode.AI_MODEL_NOT_READY`、`ReasonCode.AI_CONNECTOR_CREDENTIAL_MISSING`、`ReasonCode.AI_PROVIDER_RATE_LIMITED`、`ReasonCode.AI_INPUT_INVALID`）可直接通过 `ReasonCode` 匹配。
 
 结合 `error.diagnostic?.layer` 还可进一步定位拦截发生在哪一层：`'config_or_routing'`、`'custody_or_input'`、`'dialect_surface'`、`'upstream_or_engine'`、`'wire_decode'` 或 `'transport'`。
 

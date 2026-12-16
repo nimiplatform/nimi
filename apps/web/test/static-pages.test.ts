@@ -17,11 +17,18 @@ import {
   PlatformCapabilityRouteCounts,
 } from '../src/pages/platform-capability-routes.js';
 import type { CapabilityId } from '../src/pages/platform-capability-samples.js';
-import { DevelopersPage } from '../src/pages/developers-page.js';
+import {
+  buildLaunchpadContentKey,
+  DevelopersPage,
+  resolveScopedCopyStatus,
+} from '../src/pages/developers-page.js';
+import {
+  DEVELOPERS_CODE_EXAMPLES,
+  LAUNCHPAD_PROMPTS,
+} from '../src/pages/developers-copy.js';
 import { DownloadPageView, PUBLIC_PAGE_CONTENT } from '../src/pages/release-pages.js';
 import { PublicNotFoundPage } from '../src/pages/public-site-shell.js';
 import { getStoryCopy } from '../src/landing/content/story-copy.js';
-import { CREATE_APP_COMMAND } from '../src/landing/content/story-model.js';
 import { resolveLandingLinks, resolveLocalizedLinks } from '../src/landing/config/landing-links.js';
 
 function renderRoute(path: string, routePath: string, element: ReactElement): string {
@@ -257,45 +264,118 @@ test('all twenty capability previews render rich interactive stages, valid media
   }
 });
 
-test('developers page renders two integration tracks, StoryBuilder, and a command-first toolchain with separate repository references', () => {
+test('developers page renders 4176 scroll-narrative personal backend flow, verified docs prompts, proof cards, and 4-tab launchpad', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+  const docsAiZh = fs.readFileSync(path.join(repoRoot, 'docs/zh/start/develop-with-ai.md'), 'utf8');
+  const docsAiEn = fs.readFileSync(path.join(repoRoot, 'docs/start/develop-with-ai.md'), 'utf8');
+
+  // Prompts displayed on /developers must match docs/{zh/,}start/develop-with-ai.md verbatim
+  for (const key of ['audit', 'adapt', 'create'] as const) {
+    assert.ok(docsAiZh.includes(LAUNCHPAD_PROMPTS.zh[key]), `zh ${key} prompt matches docs/zh/start/develop-with-ai.md verbatim`);
+    assert.ok(docsAiEn.includes(LAUNCHPAD_PROMPTS.en[key]), `en ${key} prompt matches docs/start/develop-with-ai.md verbatim`);
+  }
+
+  // Code examples must use real App Shell & SDK APIs with zero placeholders
+  for (const [name, snippet] of Object.entries(DEVELOPERS_CODE_EXAMPLES)) {
+    assert.ok(snippet.includes('waitForNimiShell'), `${name} imports waitForNimiShell`);
+    assert.ok(snippet.includes("shell.openCenter({ section: 'account' })"), `${name} opens Nimi Center cleanly when signed out`);
+    assert.doesNotMatch(snippet, /promptSignIn/);
+  }
+
   for (const locale of ['zh', 'en'] as const) {
     const html = renderRoute(`/developers?lang=${locale}`, '/developers', createElement(DevelopersPage));
-    assert.ok(html.includes('id="tracks"'));
-    assert.ok(html.includes('data-track="compute"'));
-    assert.ok(html.includes('data-track="agent"'));
-    assert.ok(html.includes('nimi.app.yaml'));
-    assert.ok(html.includes('NIMI_APP.md'));
-    assert.ok(html.includes('id="developers"'));
-    assert.ok(html.includes('Vercel AI'));
-    assert.ok(html.includes('waitForNimiShell'));
+    const docsPrefix = locale === 'zh' ? 'https://docs.nimi.ai/zh' : 'https://docs.nimi.ai';
+
+    // Chapter 1 & Beat 1: Hero + DualWindowDemo
+    assert.ok(html.includes('dev-story-hero'));
+    assert.ok(html.includes('dev-dw-shell'));
+    assert.ok(html.includes('reader.nimi.xyz'));
+    assert.ok(html.includes('data-window="user-a"'));
+    assert.ok(html.includes('data-window="user-b"'));
+    assert.ok(html.includes('data-dual-a-summarize'));
+    assert.ok(html.includes('data-dual-b-action'));
+    assert.ok(!html.includes('public-dev-highlights-strip'));
+
+    // Beat 2: #architecture 2D Coexistence Matrix (defaults to 100K -> 1,000,000 daily runs)
+    assert.ok(html.includes('id="architecture"'));
+    assert.ok(html.includes('data-scene="matrix-2d"'));
+    assert.ok(html.includes('data-axis="horizontal"'));
+    assert.ok(html.includes('data-axis="vertical"'));
+    assert.ok(html.includes('data-daily-runs="1000000"'));
+    assert.ok(!html.includes('id="shifts"'));
+    assert.ok(!html.includes('data-shift='));
+    assert.doesNotMatch(html, /\b(?:16|44|78|100)%/);
+
+    // Beat 3: #scene-orbit Evolving Reader Orbit + output preview
+    assert.ok(html.includes('id="scene-orbit"'));
+    assert.ok(html.includes('data-scene="reader-orbit"'));
+    assert.ok(html.includes('data-orbit-output'));
+
+    // Chapter 3 & 4: Callout + Split-Z code frame with copy button
+    assert.ok(html.includes('id="scene-callout"'));
+    assert.ok(html.includes('id="scene-splitz"'));
+    assert.ok(html.includes('summarize-notes.ts'));
+    assert.ok(html.includes('data-splitz-copy'));
+
+    // Chapter 5: #proof (4 real GitHub proof cards + honest boundaries)
+    assert.ok(html.includes('id="proof"'));
+    for (const proofId of ['readest', 'pdfmathtranslate', 'harness', 'remote-runtime-web'] as const) {
+      assert.ok(html.includes(`data-proof="${proofId}"`), `${proofId} (${locale})`);
+    }
+    assert.ok(html.includes('https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts'));
+    assert.ok(html.includes('https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts'));
+    assert.ok(html.includes('https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts'));
+    assert.ok(html.includes('https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-web'));
+    assert.doesNotMatch(html, /parentos-icon\.png|storybook-icon\.png/);
+    assert.ok(html.includes('{slug}.nimi.xyz'));
+    assert.ok(html.includes('guest-preview'));
+    assert.ok(html.includes('auth-required'));
+    assert.ok(html.includes('local_only'));
+
+    // Chapter 6: Marquee with manifest-accurate names
+    assert.ok(html.includes('id="scene-marquee"'));
+    assert.ok(html.includes(locale === 'zh' ? '织羽' : 'Zhiyu'));
+    assert.ok(html.includes('Nimi Avatar'));
+
+    // Chapter 7: #start-with-ai (4-tab AI-first launchpad + toolchain index + SPA links)
+    assert.ok(html.includes('id="start-with-ai"'));
+    assert.ok(html.includes('id="surfaces"'));
+    for (const tabId of ['audit', 'adapt', 'create', 'code'] as const) {
+      assert.ok(html.includes(`data-launchpad-tab="${tabId}"`), `${tabId} (${locale})`);
+    }
+    assert.ok(html.includes(`${docsPrefix}/start/develop-with-ai`));
+    assert.ok(html.includes(`${docsPrefix}/agent`));
     assert.doesNotMatch(html, /createNimiLocalAppStandardShellSurface|@nimiplatform\/kit\/shell\/renderer\/bridge/);
+    assert.ok(html.includes('@nimiplatform/app-tools'));
     assert.ok(html.includes('@nimiplatform/app-shell'));
     assert.ok(html.includes('@nimiplatform/sdk'));
     assert.ok(html.includes('@nimiplatform/sdk-adapter-vercel-ai'));
     assert.ok(html.includes('@nimiplatform/kit'));
-    assert.ok(html.includes('@nimiplatform/app-tools'));
-    const toolchain = html.slice(html.indexOf('<section id="surfaces"'), html.indexOf('<aside class="public-info-card public-adaptation-cta"'));
-    const commands = [...toolchain.matchAll(/<pre tabindex="0"><code>([^<]+)<\/code><\/pre>/gi)]
-      .map(([, command]) => command?.replaceAll('&quot;', '"'));
-    assert.deepEqual(commands, [
-      CREATE_APP_COMMAND,
-      'pnpm add @nimiplatform/app-shell @nimiplatform/sdk',
-      'pnpm add @nimiplatform/sdk',
-      'pnpm add @nimiplatform/sdk-adapter-vercel-ai @nimiplatform/sdk "ai@^7" "@ai-sdk/provider@^4"',
-      'pnpm add @nimiplatform/kit @nimiplatform/sdk',
-    ]);
-    const references = toolchain.slice(toolchain.indexOf('<div class="public-toolchain-references">'));
-    assert.match(toolchain, /<h3>Kit<\/h3>[^]*?<small>MIT<\/small>/);
-    assert.match(references, /href="https:\/\/github\.com\/nimiplatform\/nimi\/tree\/main\/sdks"/);
-    assert.match(references, /href="https:\/\/github\.com\/nimiplatform\/nimi\/tree\/main\/\.nimi\/spec"/);
-    assert.doesNotMatch(references, /<code>/);
-    const adaptationBanner = html.slice(
-      html.indexOf('<aside class="public-info-card public-adaptation-cta">'),
-      html.indexOf('</aside>', html.indexOf('<aside class="public-info-card public-adaptation-cta">')),
-    );
-    assert.match(adaptationBanner, new RegExp(`href="/apps\\?lang=${locale}#apps-catalog"`));
+    assert.ok(html.includes('href="https://github.com/nimiplatform/nimi/tree/main/.nimi/spec"'));
+    assert.match(html, new RegExp(`href="/platform\\?lang=${locale}#capabilities"`));
+    assert.match(html, new RegExp(`href="/apps\\?lang=${locale}#apps-catalog"`));
     assert.doesNotMatch(html, /Mastra/i);
+
+    if (locale === 'en') {
+      assert.doesNotMatch(html, /\p{Script=Han}/u);
+      assert.doesNotMatch(html, /B\/S backend|AI growth bills|Code glance|As your users grow|Developer backend &amp; ops pressure/i);
+    }
+
+    const platformHtml = renderRoute(`/platform?lang=${locale}`, '/platform', createElement(PlatformPage));
+    assert.match(platformHtml, new RegExp(`href="/developers\\?lang=${locale}"`));
   }
+
+  // Copy status must scope strictly to active (locale, tab, codeFlavor) key
+  const auditZh = buildLaunchpadContentKey('zh', 'audit', 'sdk');
+  const adaptZh = buildLaunchpadContentKey('zh', 'adapt', 'sdk');
+  const codeSdkZh = buildLaunchpadContentKey('zh', 'code', 'sdk');
+  const codeVercelZh = buildLaunchpadContentKey('zh', 'code', 'vercel');
+  const auditEn = buildLaunchpadContentKey('en', 'audit', 'sdk');
+  assert.equal(resolveScopedCopyStatus('copied', auditZh, auditZh), 'copied');
+  assert.equal(resolveScopedCopyStatus('copied', auditZh, adaptZh), 'idle');
+  assert.equal(resolveScopedCopyStatus('copied', codeSdkZh, codeVercelZh), 'idle');
+  assert.equal(resolveScopedCopyStatus('copied', auditZh, auditEn), 'idle');
+  assert.equal(resolveScopedCopyStatus('copied', null, auditZh), 'idle');
 });
 
 test('unknown wildcard route renders PublicNotFoundPage without exposing router developer errors', () => {

@@ -4,6 +4,8 @@
 
 Start with a working text box. Send a question to a model you choose in Nimi Center and watch the answer appear. You can do this without editing any source files or putting a provider key in the app.
 
+Prefer to let your AI coding agent scaffold, configure, and build your first app from a product description? Use [Develop a Nimi App with AI — Create a new App](/start/develop-with-ai#create). Follow the steps below to run the minimal starter manually.
+
 **Before you start**, [set up your environment](/start/install) (Node.js 24.24+, pnpm 10.34.9, a compatible Nimi Home with Developer Mode enabled, and a prepared text model).
 
 Already have a repository? [Adopt your project](/build/#adopt). To run the complete notes app, [start from the example](/start/hello-nimi-notes).
@@ -16,7 +18,7 @@ In an interactive terminal, start in a directory where you can create a new fold
 pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create --dir hello-nimi --carrier managed-web,web
 ```
 
-The wizard asks for the app ID, initial version, display name, package name and author. Use the suggested values for a local experiment or choose your own. Review the preview and enter **`y`** at **Create this App?** to write the files.
+The wizard asks for the app ID, initial version, display name, package name and author. Use the suggested values for a local experiment or choose your own. Review the preview and enter **`y`** at **Create this App?** to write the files. (Note: passing `--version` to `create` sets **your app's version**; select the CLI version via `--package`.)
 
 The starter includes both a desktop window (`managed-web`) and a browser entry (`web`). Run the desktop version first.
 

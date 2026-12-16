@@ -37,9 +37,9 @@ Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 R
 ## 继续一段对话
 
 - **每个 LocalAgent 拥有唯一持久对话：** 同一 LocalAgent 在所有已授权 App 间共享单个持久对话锚点（`conversationAnchorId`），在织羽或其他伙伴 App 中继续交流都会衔接同一条上下文。App 只能持有作用域限定在当前连接内的不透明 `agentHandle`，不会跨信任边界接触原始内部 Agent ID。
-- **确定性上下文通道：** 每一轮推理前，Runtime 按固定通道编排提示词预算（`runtime_policy`、`source_identity`、`source_behavior`、`world_context`、`relationship_context`、`canonical_memory`、`cognition_source`、`conversation_summary`、`conversation_history`、`app_work`、`life_context`、`current_user_turn`），并通过 `agentConfigure.manager.snapshot` 输出各通道占用与截断原因。
+- **确定性上下文通道：** 每一轮推理前，Runtime 按固定通道编排提示词预算（例如 `runtime_policy`、`source_identity`、`source_behavior`、`world_context`、`relationship_context`、`canonical_memory`、`cognition_source`、`conversation_summary`、`conversation_history`、`app_work`、`life_context` 与 `current_user_turn` 等），并通过 `agentConfigure.manager.snapshot` 输出各通道占用与截断原因。
 - **账号级共享 LocalAgent `AIConfig`：** 同一账号下所有 LocalAgent 共用一份由 Runtime 管理的 `AIConfig`（`client.agentConfigure.sharedAIConfig`），无需为每个角色重复配置模型厂商。
-- **Utopia 自主生活：** 经由 `RuntimeAgentService`（`EnableAutonomy`、`UpdateLocalAppAgentAutonomy`、`GetLocalAppAgentUtopiaSnapshot`），LocalAgent 可在每日令牌预算、单次后台输出上限（`maxBackgroundOutputTokens`）、免打扰时段与模式（`'off' | 'low' | 'medium' | 'high'`）约束下自主运行生活节奏。
+- **Utopia 自主生活：** 经由 `RuntimeAgentService`（`EnableAutonomy`、`UpdateLocalAppAgentAutonomy`、`GetLocalAppAgentUtopiaSnapshot`），LocalAgent 可在每日令牌预算、单次后台输出上限（`maxBackgroundOutputTokens`）、免打扰时段与 `mode`（`'off' | 'low' | 'medium' | 'high'`）约束下自主运行生活节奏。
 
 ### 示例：列出已授权 Agent 并流式发起一轮对话
 

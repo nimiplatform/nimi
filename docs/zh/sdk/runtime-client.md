@@ -10,24 +10,32 @@
 
 普通 App 通过 `@nimiplatform/app-shell` 获取 `shell.scope.client`（`NimiAppRuntimeClient`）。桌面端原生宿主在预加载阶段通过 `createNimiClient({ localApp: { standardShell } })` 构造完整超集 `NimiLocalAppClient`。两者共享同一套 AI、AIConfig、App 存储、Agent、对话、具身（Embodiment）、活动流、集成以及 Realm 世界/角色操作接口，应用层无需接触 Token、Runtime 监听地址或底层 gRPC 传输。
 
-### 媒体异步任务（Scenario Jobs）与统一 `inputs[]` 契约
+### 能力分发总表与异步 Scenario Job
 
-耗时较长的媒体能力——文生图、ControlNet 条件生图、参考图编辑、图像/视频超分、语音合成与转写、自定义音色创建——均以持久化异步 **Scenario Jobs** 的形式经由 `client.ai.scenarioJobs` 执行。
+`client.ai` 通过五组接口覆盖全部 29 项平台能力契约（完整契约清单见[能力目录参考](/zh/reference/capabilities)）：
 
-提交任务前先确保对应能力路由已配置（或由用户在 Nimi Center 中选定）：
+| 接口面 | 覆盖能力 | 入口方法 |
+| --- | --- | --- |
+| **流式文本生成** | 多轮对话、推理摘要、工具调用、JSON Schema | `createNimiLocalAppTextModel(client.ai, { slotId })` / `client.ai.text.streamTurn` |
+| **同步 Scenario（4 类）** | `text-generate`、`text-embed`、`text-rerank`、`text-decide` | `client.ai.scenario.execute(...)` |
+| **持久化 Scenario Job（24 类）** | 图像/视频/音频/音乐生成、超分、换脸、OCR/版面、视觉定位/关键点/法线图、`world-generate`、`voice-create`、`text-annotate` | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` |
+| **双向实时会话** | `realtime.interact` 低延迟文本与音频交互 | `client.ai.realtime.*` |
+| **视觉与视频会话** | 连续视觉流与桌面原生逐帧管线 | `client.ai.visualSessions.*`（跨端）· `client.ai.videoSessions.*`（仅桌面原生） |
 
-<<< ../../../examples/sdk/09-media-jobs.ts#configure
-
-编写媒体任务调用时遵循三条规则：
+提交异步媒体 Scenario Job 时遵循三条规则：
 
 1. **先上传源字节为 Artifact**：通过 `client.ai.artifacts.uploadStream({ body, mimeType })` 上传媒体字节并传入返回的 `artifactId`，不要传递宿主机文件路径。
-2. **所有媒体引用统一放入 `inputs[]` 数组**：
-   - **源输入**（`speech-transcribe`、`image-upscale`、`video-upscale`）：`{ role: 'source', mediaKind: 'audio' | 'image' | 'video', ref: { artifactId } }`。
-   - **ControlNet 条件图**（`image-generate`）：`{ role: 'control', mediaKind: 'image', ref: { artifactId }, attributes: { controlType: 'canny', strength? } }`。
-   - **参考图编辑**（`image-generate`）：`{ role: 'reference', mediaKind: 'image', ref: { artifactId } }`。
-3. **持久化任务标识以支持断线恢复**：调用 `submit` 前保存 `clientSubmissionId`，提交后保存 `jobId`，以便断线后通过 `lookupSubmission` / `get` 恢复、按需调用 `cancel(jobId, reason)` 取消，并通过 `client.storage.assets.adoptArtifact` 将大文件产物保存到 App 存储——完整恢复规则见[流式与异步任务](/zh/runtime/streaming)。
+2. **按任务类型匹配输入结构**：
+   - **统一 `inputs[]` 数组（`NimiMediaInputItem`）**：用于 `image-generate`（可选 `control` / `reference` / `mask`）、`image-upscale`、`video-generate`、`video-upscale`、`video-transform`、`video-portrait-animate`、`speech-synthesize`、`speech-transcribe`、`audio-speaker-embed`、`audio-separate` 及参考音频 `voice-create`。
+   - **专用顶层产物字段**：用于 `image-face-swap`、`video-face-swap`、`document-layout`、`document-ocr`、`vision-hand-landmarks`、`image-normal-map`、`vision-locate`、`world-generate`、`music-generate`、`music-transcribe` 与 `audio-voice-convert`（详见[全部 24 类 Scenario Job 对照表](/zh/runtime/multimodal)）。
+   - **纯文本/提示词任务**：`sound-effect-generate` 与 `text-annotate`。
+3. **持久化任务标识并保存产物**：调用 `submit` 前保存 `clientSubmissionId`，提交后保存 `jobId`，以便断线后通过 `lookupSubmission` / `get` 恢复、按需调用 `cancel(jobId, reason)` 取消，并通过 `client.storage.assets.adoptArtifact` 将大文件产物保存到 App 存储：
 
-完整的上传、ControlNet、参考图编辑、语音与产物保存示例见[多模态媒体](/zh/runtime/multimodal)与[本地模型](/zh/runtime/local-models)。
+<<< ../../../examples/sdk/09-media-jobs.ts#upscale
+
+<<< ../../../examples/sdk/09-media-jobs.ts#result
+
+完整的上传、控制图、参考图编辑、语音与槽位配置示例见[多模态媒体](/zh/runtime/multimodal)、[流式与异步任务](/zh/runtime/streaming)和[本地模型](/zh/runtime/local-models)。
 
 ## 2. 远程直连 WebRTC 客户端（网页端与 Android）
 
@@ -59,6 +67,7 @@
 普通远程 App（`connection.role === 'app'`）具备完整的跨端 `NimiAppRuntimeClient` 操作面（`ai`、`aiConfig`、`storage`、`agents`、`agentWork`、`agentConfigure`、`conversation`、`embodiment`、`activity`、消费侧 `integration` 及 `realm.{worldCore,personaCharacter}`），且 Runtime 在每次调用时独立校验权限。依赖桌面本机宿主的能力不会出现在远程客户端中：
 
 - `storage.assets.reveal`（打开电脑文件管理器需要原生桌面宿主）
+- `integration` 提供方方法（`registerProvider`、`pollProvider`、`completeProvider`、`unregisterProvider` 仅在本地 PC 宿主可用；远程客户端通过 `listCatalog`、`invoke`、`getCall`、`listCalls`、`cancelCall` 与可选 `subscribeSnapshots` 消费集成）
 - `ai.videoSessions` 及桌面原生专属的 `realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`
 - 远程拉起桌面 App 与宿主管理操作（`official_manager` 属于独立审批的官方管理来源角色，普通 App 无法自行声明）
 

@@ -13,22 +13,33 @@ const surfaces: Surface[] = [
     slug: 'first-ai-call',
     zh: {
       title: '首次 AI 调用',
-      desc: '通过宿主会话客户端调用本地或云端模型，支持流式输出、工具调用与多模态输入。',
+      desc: '通过宿主会话客户端调用用户选择的本地、外部或云端文本模型，支持流式输出与随时取消。',
     },
     en: {
       title: 'First AI Call',
-      desc: 'Invoke local or cloud models through the App session client with streaming, tools, and multimodal inputs.',
+      desc: 'Invoke user-selected local, external, or cloud text models through the App session client with streaming and cancellation.',
     },
   },
   {
     slug: 'tools-and-structured',
     zh: {
       title: '工具调用与结构化输出',
-      desc: '使用工具循环与 JSON Schema 约束输出，让模型调用应用能力并返回稳定的结构化结果。',
+      desc: '使用工具循环、JSON Schema 约束输出、向量嵌入、相关性重排与结构化判定。',
     },
     en: {
       title: 'Tools & Structured Output',
-      desc: 'Run tool-calling loops and schema-constrained outputs so models call App capabilities and return typed JSON.',
+      desc: 'Run caller-owned tool loops, JSON Schema outputs, embeddings, reranking, and calibrated decisions.',
+    },
+  },
+  {
+    slug: 'adapters',
+    zh: {
+      title: '框架适配器',
+      desc: '通过独立适配包接入 Vercel AI SDK 7 等外部框架，同时保持 Nimi 的路由与权限边界。',
+    },
+    en: {
+      title: 'Framework Adapters',
+      desc: 'Connect frameworks such as Vercel AI SDK 7 through dedicated adapter packages while preserving Nimi routing boundaries.',
     },
   },
   {
@@ -46,44 +57,33 @@ const surfaces: Surface[] = [
     slug: 'runtime-client',
     zh: {
       title: 'Runtime 与远程客户端',
-      desc: '强类型 Runtime 接口、持久媒体任务（Scenario Jobs）以及浏览器/移动端的直连远程接入。',
+      desc: '覆盖 29 项平台能力与 24 类持久异步任务（Scenario Jobs），支持浏览器与移动端的直连远程接入。',
     },
     en: {
       title: 'Runtime & Remote Client',
-      desc: 'Strongly typed Runtime APIs, durable media Scenario Jobs, and direct remote WebRTC access from web or mobile.',
+      desc: 'Dispatch all 29 capabilities and 24 durable Scenario Jobs, with direct remote WebRTC access from web or mobile.',
     },
   },
   {
     slug: 'realm-world-client',
     zh: {
       title: 'Realm 与世界数据',
-      desc: '在受限权限范围内读取与组合 Realm 维护的角色、世界和账号关联数据。',
+      desc: '在受限权限范围内读取与编辑 Realm 维护的角色档案、世界核心与实体数据。',
     },
     en: {
       title: 'Realm & Worlds',
-      desc: 'Read and compose Realm-owned characters, worlds, and account data within granted App access scopes.',
-    },
-  },
-  {
-    slug: 'adapters',
-    zh: {
-      title: '框架适配器',
-      desc: '通过独立适配包接入 Vercel AI SDK 等外部框架，同时保持 Nimi 的路由与权限边界。',
-    },
-    en: {
-      title: 'Framework Adapters',
-      desc: 'Connect frameworks such as Vercel AI SDK through dedicated adapter packages while preserving Nimi routing boundaries.',
+      desc: 'Read and edit Realm-owned persona characters, worlds, and entities within granted App access scopes.',
     },
   },
   {
     slug: 'transport-and-error',
     zh: {
       title: '传输与错误',
-      desc: '强类型传输契约与跨端一致的结构化错误模型（Reason Code 与可重试语义）。',
+      desc: '强类型传输契约、中断恢复与跨端一致的结构化错误模型（Reason Code 与可重试语义）。',
     },
     en: {
       title: 'Transport & Errors',
-      desc: 'Typed transport contracts and a consistent structured error model with reason codes and retry semantics.',
+      desc: 'Typed transport contracts, interruption recovery, and a consistent structured error model with reason codes and retry semantics.',
     },
   },
 ]

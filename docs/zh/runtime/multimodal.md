@@ -4,13 +4,44 @@
 
 以图像编辑器为例。先把参考图交给模型，生成期间可能断线，最后还要将用户选中的版本保存到项目里。
 
-1. 用 `client.ai.artifacts.uploadStream` 上传输入文件的字节，在 `inputs` 中引用返回的 `artifactId`。不能使用本机 `file://` 路径。
+1. 用 `client.ai.artifacts.uploadStream` 上传输入文件的字节，并按任务类型将返回的 `artifactId` 传入 `inputs[]` 或该任务专用的顶层产物字段。不能使用本机 `file://` 路径。
 2. 调用 `client.ai.scenarioJobs.submit` 前，先保存唯一的 `clientSubmissionId`。收到 `jobId` 后一并保存，用来[跟踪或找回任务](/zh/runtime/streaming)。
-3. 任务完成后，使用 `client.storage.assets.adoptArtifact` 将用户想保留的结果存入[应用私有存储](/zh/build/storage-and-access)。
+3. 任务完成后，使用 `client.storage.assets.adoptArtifact` 将用户想保留的二进制结果存入[应用私有存储](/zh/build/storage-and-access)。
+
+## 全部 24 类异步 Scenario Job（`client.ai.scenarioJobs.submit`）
+
+所有异步 Scenario Job 按输入形态分为三类：**统一 `inputs[]` 数组（`NimiMediaInputItem`）**、**专用顶层产物字段**，以及**纯文本/提示词输入**。包含 4 类同步 `scenario.execute` 和实时会话在内的完整 29 项能力清单见[能力目录参考](/zh/reference/capabilities)。
+
+| 模态 | `spec.type` | 输入结构 | 主要输出 |
+| --- | --- | --- | --- |
+| **图像与视觉** | `image-generate` | `prompt` + 可选 `inputs[]`（`control`、`reference`、`mask`） | 图像 `artifacts[]` |
+| | `image-upscale` | `inputs[]`（`role: 'source'`、`mediaKind: 'image'`），`scale: 2 \| 4` | 超分 PNG `artifacts[]` |
+| | `image-face-swap` | 专用字段：`referenceImageArtifactId`、`targetImageArtifactId` | 换脸图像 `artifacts[]` |
+| | `image-normal-map` | 专用字段：`imageArtifactId`、`convention?`、`strength?` | 法线贴图 `artifacts[]` |
+| | `vision-hand-landmarks` | 专用字段：`imageArtifactId` | 结构化手部关键点 |
+| | `vision-locate` | 专用字段：`imageArtifactId`、`query`、`geometry: 'box' \| 'point'` | 结构化目标框 / 点位 |
+| **视频** | `video-generate` | `prompt`、`mode`（`t2v` / `i2v-*`）、`inputs[]`、`options` | 视频 `artifacts[]` |
+| | `video-upscale` | `inputs[]`（`role: 'source'`、`mediaKind: 'video'`），本地用 `scale`，云端用 `targetResolution` | 超分 MP4 `artifacts[]` |
+| | `video-transform` | `transformKind`、`inputs[]`，可选 `instruction` / `text` / `voiceRef` | 变换后视频 `artifacts[]` |
+| | `video-portrait-animate` | `inputs[]`，可选 `text` / `resolution` / `timeline` | 人像驱动视频 `artifacts[]` |
+| | `video-face-swap` | 专用字段：`referenceImageArtifactId`、`targetVideoArtifactId`、`noFacePolicy` | 换脸视频 `artifacts[]` + 帧统计摘要 |
+| **语音与音频** | `speech-synthesize` | `text`、`language`、`audioFormat`、`voiceRef`、`timingMode`，可选 `inputs[]` | 音频 `artifacts[]` + 可选 `speechAlignment` |
+| | `speech-transcribe` | `mimeType`、`language`、`inputs[]`（`role: 'source'`、`mediaKind: 'audio'`） | 结构化转写文本与时间戳 |
+| | `voice-create` | `creationSource: 'reference-audio'`（`inputs[]`）或 `'text-description'`（`instructionText`、`previewText`） | 托管自定义音色 ID |
+| | `audio-speaker-embed` | `mimeType`、`inputs[]` | 说话人声纹向量 |
+| | `audio-separate` | `mimeType`、`inputs[]`、`includeInstrumentParts?` | 分离音轨 `artifacts[]` |
+| | `audio-voice-convert` | 专用字段：`sourceVocal: { artifactId, range? }`、`sourceKind`、`targetVoice`、`semitoneShift?` | `voiceConversion.vocalArtifactId` |
+| | `sound-effect-generate` | 纯文本：`prompt`，可选 `durationSeconds`、`loop`、`timingCues` | 音效音频 `artifacts[]` |
+| **音乐** | `music-generate` | 专用字段：`prompt`、`lyrics`，可选 `audioReference`、`videoReference`、`score` | `musicGeneration.mixArtifactId`（+ 可选乐谱） |
+| | `music-transcribe` | 专用字段：`sourceAudio: { artifactId, range? }`、`requestedFormats`、`requestedParts` | `musicTranscription.scores` / `timelineArtifactId` |
+| **文档** | `document-layout` | 专用字段：`imageArtifactId` | 结构化版面区块 |
+| | `document-ocr` | 专用字段：`imageArtifactId`、`languages` | 结构化 OCR 文本与区域 |
+| **世界与文本** | `world-generate` | 专用字段：`displayName`，可选 `prompt`、`image?: { artifactId, projection }` | 3D 世界产物 |
+| | `text-annotate` | 纯文本：`language`、`texts` | `textAnnotation.documents` |
 
 ## 统一 `inputs[]` 媒体输入契约
 
-多模态 Scenario Job 统一采用 `NimiMediaInputItem` 有序数组（定义见 `sdks/typescript/core/ai/capability-profile.ts`）：
+上表中标注使用 `inputs[]` 的 11 类媒体 Scenario Job 统一采用 `NimiMediaInputItem` 有序数组（定义见 `sdks/typescript/core/ai/capability-profile.ts`）：
 
 ```ts
 type NimiMediaInputItem = {
@@ -91,6 +122,37 @@ ControlNet 引导与单参考图编辑都复用了 `image-generate` 与统一 `i
 <<< ../../../examples/sdk/09-media-jobs.ts#speech
 
 如需通过文本描述或参考音频创建自定义音色，请参阅[音色资产全生命周期](/zh/runtime/voice-asset-lifecycle)。
+
+## 专用字段类视觉与文档任务（`document-ocr`、`vision-locate`、`image-face-swap` 等）
+
+面向固定具名输入的任务直接传入顶层产物 ID 字段，而不使用 `inputs[]`。流程同样是先通过 `uploadStream` 上传字节、持久化 `clientSubmissionId`、提交任务，最后通过 `get(jobId)` 读取结构化结果：
+
+```ts
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { createNimiClientId } from '@nimiplatform/sdk/types';
+
+export async function runDocumentOcr(
+  client: NimiAppRuntimeClient,
+  pagePng: Uint8Array,
+  languages: readonly string[] = ['zh', 'en'],
+) {
+  const uploaded = await client.ai.artifacts.uploadStream({
+    body: pagePng,
+    mimeType: 'image/png',
+  });
+  const clientSubmissionId = createNimiClientId('job');
+  // 提交前先持久化 clientSubmissionId，断线后可用 lookupSubmission() 找回原任务。
+  const { job } = await client.ai.scenarioJobs.submit(
+    {
+      type: 'document-ocr',
+      imageArtifactId: uploaded.artifactId,
+      languages,
+    },
+    { clientSubmissionId },
+  );
+  return job.jobId;
+}
+```
 
 ## 观测任务与保存媒体产物
 

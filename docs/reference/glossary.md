@@ -16,6 +16,9 @@
 | **Runtime** | The local Go daemon and CLI (`runtime/`) on the user's PC owning local/cloud/external AI execution, Connectors, Loadouts, slot-addressed `AIConfig`, `LocalAgent` execution, App-private storage, protected sessions, direct WebRTC access, and local audit. |
 | **Cognition** | Independent Go module (`nimi-cognition/`) embedded in-process behind Runtime's typed bridge, owning `LocalAgent` long-term **Memory** and snapshot-bound typed **Agent Source** indexing. |
 | **Primary Runtime** | The single account-bound PC Runtime that serves local Desktop Apps and admitted remote Web/Android clients for that account. |
+| **Avatar (`nimi.avatar`)** | Bundled desktop embodiment App rendering a `LocalAgent` as a Live2D or VRM character with local lipsync over a protected App session. |
+| **Zhiyu (`织羽`)** | Reference multi-carrier companion App sharing one React renderer across Desktop, Web, and Android Capacitor (`apps/zhiyu`). |
+| **Harness** | Reference PC workspace execution body (`apps/harness`, declaring `agent.body.pc`) that runs supervised file/terminal/tool steps and both consumes and provides Integrations. |
 
 ## App architecture and carriers
 
@@ -25,6 +28,7 @@
 | **Nimi Center** | The unified control panel inside `@nimiplatform/app-shell` (`shell.openCenter()`) where users manage account connection, declared `ai_slots`, and partner settings without Apps building custom model drawers. |
 | **Kit (`@nimiplatform/kit`)** | Optional React 19 + Tailwind v4 UI primitive and feature toolkit (`chat`, `avatar`, `agent-center`, `model-config`, `generation`) plus Electron/Rust protected-local host infrastructure. |
 | **Carrier** | Target runtime host for a Nimi App declared in `nimi.app.yaml` `carriers`: **`managed-web`** (default sandboxed universal desktop web App), **`native`** (platform-specific Electron App), **`web`** (Hosted Web `*.nimi.xyz` or standalone HTTPS), or **`mobile`** (Android Capacitor). |
+| **Hosted Web** | Nimi-managed edge hosting (`https://<slug>.nimi.xyz`) for immutable static `web` App ZIP releases, injecting App Shell bootstrap scripts via Cloudflare `HTMLRewriter`. |
 | **PC App Tunnel (`pc-app-tunnel`)** | Secondary WebRTC DataChannel (`nimi-app-tunnel-v1`, DC2) letting admitted remote Web/mobile clients invoke explicitly allowlisted HTTP/WebSocket routes on a PC-hosted App without TURN/relay. Requires `remote.tunnel` in `app_access` (Tier-2). |
 | **Nimi App Registry** | [Public GitHub registry](https://github.com/nimiplatform/nimi-app-registry) of reviewed product, source and release metadata. Publishers keep their repositories and immutable GitHub Releases. See [publishing](/ship/). |
 | **Storefront v2** | Localized App listing schema (`metadata.storefront.schema_version: 2`, `locales.<lang>`, `NIMI_APP.md`) validated and packaged via `nimi-app check/pack --storefront`. |
@@ -33,9 +37,11 @@
 
 | Term | When to use it |
 | --- | --- |
-| [Integration](/runtime/integrations) | Call a specific operation that another App or connected service offers. The user grants access to a target and operations. |
+| [Integration (`integration.consume` / `integration.provide`)](/runtime/integrations) | Consume or provide typed operations across Apps and connected services (such as MCP). Consumers call `listCatalog` / `invoke`; local PC providers register via `registerProvider` and isolate caller-owned data using Runtime's `consumerRef`. |
+| **`consumerRef`** | Runtime-issued, account-scoped identifier of the calling consumer passed to an Integration provider on every polled call so the provider enforces per-caller object isolation. |
 | [App Activity](/runtime/integrations#activity) | Publish a status update or to-do and let the user open the original item in its source App. |
 | [Agent Work](/runtime/agents-and-memory#agent-work) | Give a selected Agent a task with your App’s material and tools. Your App manages the workflow and decides whether the result meets the goal. |
+| **App Body (`agent.body.app`)** | Replaceable App-scoped execution body through which a `LocalAgent` can perform scoped actions inside an App (analogous to `agent.body.pc` for PC workspaces). |
 
 ## AI execution and configuration
 
@@ -51,7 +57,7 @@
 | Entity / Field | Definition |
 | --- | --- |
 | **`WorldCore`** | Realm's canonical world record: `id`, `schemaVersion`, `contentRevision`, `contentHash`, `origin`, `visibility` (`private \| unlisted \| public \| system`), `lorebookDeclaration`, `core`, `createdAt`, `updatedAt`, `creatorId`. |
-| **`baseContentHash`** | Optimistic concurrency token required when calling `replace` on `WorldCore` or `WorldCharacter`; must match the current `contentHash` in Realm. |
+| **`baseContentHash`** | Optimistic concurrency token required when calling `replace` on `WorldCore`, `WorldCharacter`, or `PersonaCharacter`; must match the current `contentHash` in Realm. |
 | **OASIS** | The unique platform-owned system main world (`system` visibility) serving as the protocol's hub-and-spoke transit and fallback return anchor. |
 | **`LocalAgent`** | Runtime-materialized companion instantiated from an acquired Realm `PersonaCharacter` or `WorldCharacter`, with Runtime-owned Brain/Conversation and Cognition-owned long-term Memory. |
 | **`agentHandle`** | Opaque, **session-scoped** reference (`agent_ref_...`) minted by Runtime for one App session and generation. Receiving Apps never reuse another App's handle as authority; they resolve their own handle from Runtime. |

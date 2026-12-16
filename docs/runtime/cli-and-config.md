@@ -2,7 +2,7 @@
 
 For an App in development, open Nimi Home and turn on [Developer Mode](/start/install). For the installed Windows service or a source checkout, choose the matching startup path below.
 
-To change where product data lives, use the data root in `nimi.json`. For daemon settings, use `config.json` or `NIMI_RUNTIME_*` environment variables and restart Runtime. Keeping these separate avoids moving a user’s data when deploying a portable configuration.
+To change where product data lives, use the data root in `nimi.json`. Production Runtime uses OS-protected service-owned configuration; for isolated non-production or test runs, pass an explicit portable JSON file via `NIMI_RUNTIME_CONFIG_PATH` or set `NIMI_RUNTIME_*` environment variables and restart Runtime. Keeping configuration separate from `nimi.json` avoids moving a user’s data when testing portable settings.
 
 ## Startup & Supervision Paths by Platform
 
@@ -10,7 +10,7 @@ To change where product data lives, use the data root in `nimi.json`. For daemon
 | --- | --- | --- |
 | **Installed Windows (x64)** | Windows fixed service (`nimi start`, `nimi stop`, `nimi status`) | Managed by the Windows Service Control Manager under the fixed service identity. `nimi serve` is the service launcher entry only—do not run it in an ordinary user shell. |
 | **Installed macOS (arm64)** | Nimi Desktop Home | Desktop supervises the local Runtime daemon directly; Windows-only service-controller commands (`nimi start`, `stop`, `status`, `health`, and service checks in `doctor`) return unavailable on macOS and Linux builds. |
-| **Monorepo Source Development (macOS / Linux / Windows)** | `pnpm dev:runtime` (`scripts/dev-runtime.mjs`) | Runs `nimi-source-supervisor` in the current user session and streams logs directly to the terminal. Connects to official Realm by default; pass `-- --realm local` to pair with a local Realm and `pnpm dev:desktop -- --realm local`. |
+| **Monorepo Source Development (macOS arm64 / Windows x64)** | `pnpm dev:runtime` (`scripts/dev-runtime.mjs`) | Runs `nimi-source-supervisor` in the current user session and streams logs directly to the terminal (Linux is unsupported and fails closed with `source-runtime-platform-unsupported`). Connects to official Realm by default; pass `-- --realm local` to pair with a local Realm and `pnpm dev:desktop -- --realm local`. |
 
 ## Public `nimi` CLI Reference
 
@@ -24,11 +24,11 @@ Run `nimi <command> --help` for full flag details. Separate CLI commands into th
 | `nimi config set [--stdin\|--file PATH] [--set k=v ...] [--unset k ...] [--json]` | Cross-platform (requires explicit `NIMI_RUNTIME_CONFIG_PATH`) | Validates and atomically updates configuration fields. |
 | `nimi config validate [--json]` | Cross-platform (requires explicit `NIMI_RUNTIME_CONFIG_PATH`) | Validates the explicit configuration file and reports schema or contract errors; fails if `NIMI_RUNTIME_CONFIG_PATH` is unset. |
 | `nimi serve` | Production service launcher | Enters the production daemon lifecycle under the installed fixed service identity. |
-| `nimi start` | Windows fixed service only | Starts the installed Windows Runtime service. |
-| `nimi stop` | Windows fixed service only | Stops the installed Windows Runtime service cleanly (no `--force` flag). |
-| `nimi status` | Windows fixed service only | Reports installed fixed-service state (`service-running` or `stopped`); exits non-zero on macOS/Linux. |
+| `nimi start [--timeout 15s] [--json]` | Windows fixed service only | Starts the installed Windows Runtime service. |
+| `nimi stop [--timeout 10s] [--json]` | Windows fixed service only | Stops the installed Windows Runtime service cleanly (no `--force` flag). |
+| `nimi status [--json]` | Windows fixed service only | Reports installed fixed-service state (`service-running` or `stopped`); exits non-zero on macOS/Linux. |
 | `nimi health [--json]` | Windows fixed service only | Queries the Windows protected service controller (`service-running` or `stopped`); exits non-zero on macOS/Linux where Desktop supervises Runtime directly. Service health alone does not verify account login or AI capability readiness. |
-| `nimi doctor [--json]` | Windows fixed service (plus cross-platform `--acknowledge-job-isolation`) | Queries the Windows protected service controller along with binary/config/SDK checks; exits non-zero on macOS/Linux unless used only for `--acknowledge-job-isolation`. |
+| `nimi doctor [--json] [--acknowledge-job-isolation PATH]` | Windows fixed service (plus cross-platform `--acknowledge-job-isolation PATH`) | Queries the Windows protected service controller along with binary/config/SDK checks; exits non-zero on macOS/Linux unless used only for `--acknowledge-job-isolation PATH`. |
 | `nimi logs` | Unavailable on all builds | Protected service logs are intentionally not exposed through the CLI; for source dev, read the terminal running `pnpm dev:runtime`. |
 
 From the monorepo root, convenience scripts wrap common Go CLI and daemon actions:
@@ -42,7 +42,7 @@ NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:init
 NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:validate
 NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:get
 
-# Start the cross-platform source development supervisor (official Realm by default)
+# Start the source development supervisor on macOS arm64 / Windows x64 (official Realm by default)
 pnpm dev:runtime
 
 # Windows-only installed fixed-service checks (exit non-zero on macOS/Linux)
@@ -90,7 +90,7 @@ Portable configuration files loaded via `NIMI_RUNTIME_CONFIG_PATH` **fail closed
 
 ### Example Portable `config.json`
 
-All top-level runtime keys are flat (`schemaVersion: 1`). Inline `providers.<id>.apiKey` and `providers.<id>.apiKeyEnv` are mutually exclusive; provider keys must use canonical registry IDs.
+All top-level runtime keys are flat (`schemaVersion: 1`). Cloud provider credentials and endpoints are managed through Desktop Home Connectors (not portable files); `nimi config set` rejects any `providers.*` mutation.
 
 ```json
 {
@@ -113,18 +113,12 @@ All top-level runtime keys are flat (`schemaVersion: 1`). Inline `providers.<id>
     "jwt": {
       "issuer": "https://realm.nimi.ai",
       "audience": "nimi-runtime",
-      "jwksUrl": "https://realm.nimi.ai/.well-known/jwks.json",
+      "jwksUrl": "https://realm.nimi.ai/api/auth/jwks",
       "revocationUrl": "https://realm.nimi.ai/api/auth/sessions/introspect"
     },
     "account": {
       "realmBaseUrl": "https://realm.nimi.ai",
-      "realmRealtimeUrl": "wss://realtime.nimi.ai"
-    }
-  },
-  "providers": {
-    "openai": {
-      "baseUrl": "https://api.openai.com/v1",
-      "apiKeyEnv": "OPENAI_API_KEY"
+      "realmRealtimeUrl": "https://realm.nimi.ai"
     }
   },
   "engines": {
@@ -187,6 +181,7 @@ Validation bounds enforced by `ValidateFileConfig`:
 | `NIMI_RUNTIME_SCHEDULING_DISK_DENIAL_THRESHOLD_BYTES` | `scheduling.diskDenialThresholdBytes` | `524288000` (500 MiB) | Free disk threshold below which scheduling denies new heavy jobs. |
 | `NIMI_RUNTIME_SCHEDULING_SLOWDOWN_{RAM,VRAM,DISK}_THRESHOLD_BYTES` | `scheduling.slowdown*ThresholdBytes` | 2 GiB / 1 GiB / 2 GiB | Free memory/disk thresholds that signal `slowdown_risk`. |
 | `NIMI_RUNTIME_SCHEDULING_PREEMPTION_OCCUPANCY_PERCENT` | `scheduling.preemptionOccupancyPercent` | `75` | Global slot occupancy threshold signaling `preemption_risk`. |
+| `NIMI_RUNTIME_CLOUD_<PROVIDER>_{BASE_URL,API_KEY}` | — | `""` | Non-production/dev cloud provider overrides for 13 canonical IDs (`DASHSCOPE`, `DEEPSEEK`, `GEMINI`, `GLM`, `KIMI`, `MINIMAX`, `MIMO`, `NIMILLM`, `OPENAI`, `OPENAI_COMPATIBLE`, `OPENROUTER`, `VOLCENGINE`, `VOLCENGINE_OPENSPEECH`). Production uses Desktop Home Connectors. |
 
 ## Retired Environment Variables & JSON Keys (Fail-Closed)
 

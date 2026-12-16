@@ -18,10 +18,9 @@ Set an **Account Default** to fill matching empty slots in new apps. Existing ch
 | --- | --- |
 | **AI Capabilities** | Assign machine-wide default **Loadouts** for local capabilities (`text.generate`, `image.generate`, `audio.transcribe`, `audio.synthesize`, `text.embed`, and more) and manage **Account Defaults** used to seed empty App slots. |
 | **Model Library** | Download curated open-weights models, import local weight files (such as GGUF), verify file integrity checksums, and manage local storage usage. |
-| **Environment & Drivers** | Inspect Runtime-managed engines (`llama`, image, speech) and GPU acceleration readiness (Metal, CUDA, Vulkan). |
-| **Cloud Services (Connectors)** | Add and test cloud provider API keys, OAuth/plan connectors (such as `openai_chatgpt_plan`), or custom OpenAI-compatible endpoints stored in OS-protected custody. |
-| **External Executors** | Register and inspect local or network external inference services—such as **Ollama** or **ComfyUI**—so Apps can route to them through Runtime (`external` route). |
-| **Download Manager** | Monitor active model, engine, and App downloads with progress and integrity verification. |
+| **Advanced & Diagnostics → Services & Components** | Inspect Runtime-managed engines (`llama`, image, speech) and GPU acceleration readiness (Metal, CUDA, Vulkan). |
+| **Cloud Services** | Add and test cloud provider API keys, OAuth/plan connectors (such as `openai_chatgpt_plan`), custom OpenAI-compatible endpoints, or local/network **External Executors** (such as **Ollama** or **ComfyUI**). Credentials are stored in OS-protected custody. |
+| **Downloads / Transfers** | Monitor active model, engine, and App downloads with progress and integrity verification. |
 
 ## Configured vs. prepared vs. running
 
@@ -43,13 +42,15 @@ Selecting `Local` for one slot routes only that capability to on-device compute�
 ## Cloud Connectors, External Executors, and Account Defaults
 
 - **Connectors**: Credentials are saved only through Desktop Home's protected Runtime surface and never exposed to Apps or the CLI. Cloud models can be selected from Runtime's curated catalog, discovered on demand from a live Connector, or specified directly.
-- **External Executors**: External services like Ollama or ComfyUI remain isolated behind Runtime (`external` route) so Apps still call standard capability contracts instead of hardcoding localhost URLs.
-- **Account Defaults & `local_only` slots**: When an App opens with an unconfigured `ai_slots` entry, Runtime can seed it from `AIConfigAccountDefaultOwner` without overwriting slots the user already customized. If a manifest declares `local_only: true` on a slot, Nimi Home and Nimi Center restrict that slot strictly to local execution.
+- **External Executors**: External services like Ollama or ComfyUI stay behind Runtime so Apps work without hardcoded URLs. Check the endpoint address before sending sensitive data—a LAN or remote External Executor receives your prompt over the network rather than keeping it on your PC.
+- **Account Defaults & local-only slots**: When an App opens with an empty slot, Runtime can seed it from your Account Default without overwriting choices you already saved. When an App marks a feature as local-only, Nimi Home and Nimi Center keep that slot restricted to local models on your PC.
 
 ## Integrity checks and multimodal engines
 
 - **File integrity on load**: Runtime verifies registered checksums at import, replacement, and actual engine load or restart boundaries (such as cold start, model switch, idle reload, or crash restart) rather than re-hashing resident weights on every warm turn. Manual edits to files on disk are caught at the next load boundary with repair guidance.
-- **Image, video, and upscaling models**: Start from the target capability in **AI Capabilities** to download required components and bind compatible companion assets; keep image and video super-resolution defaults separate. For engine versions, hardware requirements, and local execution details, see [Local Models and Loadouts](/runtime/local-models) and [Connectors & Providers](/runtime/connectors-and-providers).
+- **Image, video, and upscaling models**: Start from the target capability in **AI Capabilities** to download required components and bind compatible companion assets; keep image and video super-resolution defaults separate.
+
+Building an App? See [AI Config & Slots](/sdk/ai-config-surface), [Local Models and Loadouts](/runtime/local-models), and [Connectors & Providers](/runtime/connectors-and-providers).
 
 ## Source Basis
 

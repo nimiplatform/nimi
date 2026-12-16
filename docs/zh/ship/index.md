@@ -4,6 +4,10 @@
 
 应用和发布包保留在你的 GitHub 仓库中。Nimi App Registry 审核具体版本并记录准入信息。Nimi Home 和官网负责展示已上线的产品。先选你准备交付的内容。
 
+::: tip 让 AI 协助准备验收清单与发布材料
+可以使用[验收、打包与发布提示词](/zh/start/develop-with-ai#ship)，让 AI Coding Agent 核对 `NIMI_APP.md`、`safety_profile`、清单权限、Storefront v2 素材并完成本地 `.nimiapp` 构建；推送发布标签与提交 Registry 前仍由你亲自审阅并确认授权。
+:::
+
 | 目标 | 应准备的内容 | 怎样确认 |
 | --- | --- | --- |
 | 在本机试用桌面包 | [构建并导入 `.nimiapp`](/zh/ship/desktop#local) | 从 Home 打开安装后的应用并完成一次核心任务。无需先申请公开上架。 |
@@ -42,9 +46,9 @@
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm run sync
+pnpm exec nimi-app sync
 pnpm exec nimi-app check --production
-pnpm run test
+pnpm exec nimi-app test
 ```
 
 `nimi-app check --production` 会统一核验：
@@ -56,20 +60,20 @@ pnpm run test
 
 ## 4. 准备公开商店页面 {#storefront}
 
-如需发布公开商店页面（`https://nimi.ai/apps/<slug>` 与 Nimi Home 应用商店），请在顶层 `locales.<lang>` 中同时声明 `en` 和 `zh`，提供根目录 `NIMI_APP.md` 与 `NIMI_APP.zh.md`，并在 `nimi.app.yaml` 中补齐完整的 `metadata.storefront`（`schema_version: 2`），包含 `primary_genre`、`brand`（`accent_color`、`surface_tone`）、多语言 `tagline` / `highlights` 以及 `media`（`capsule_wide` 与 1–6 张 `showcase` 展示图）。
+如需发布公开商店页面（`https://nimi.ai/apps/<slug>` 与 Nimi Home 应用商店），请在顶层 `locales.<lang>` 中同时声明 `en` 和 `zh`，提供根目录 `NIMI_APP.md` 与 `NIMI_APP.zh.md`，并在 `nimi.app.yaml` 中补齐完整的 `metadata.storefront`（`schema_version: 2`、`default_locale: en`），包含 `primary_genre`、`brand`（`accent_color`、`surface_tone`）、多语言 `tagline` / `highlights` 以及 `media`（`capsule_wide` 与 1–6 张 `showcase` 展示图）。
 
-可直接参照[App 清单参考 —— `metadata.storefront`](/zh/reference/manifest#storefront-v2) 中的最小通过示例与字段约束，随后在本地执行 Storefront 生产校验与打包：
+可直接参照[App 清单参考 —— `metadata.storefront`](/zh/reference/manifest#storefront-v2) 中的最小通过示例与字段约束，运行 `pnpm exec nimi-app sync` 生成 `.github/workflows/nimi-storefront-release.yml`，随后在本地执行 Storefront 生产校验与打包：
 
 ```bash
 pnpm exec nimi-app check --storefront --production --json
 pnpm exec nimi-app pack --storefront --rev 1 --production --json
 ```
 
-Storefront 修订号（`--rev <int>`）可以独立于桌面端或 Web 端代码版本单独递增发布。
+Storefront 修订号（`--rev <int>`）可以独立于桌面端或 Web 端代码版本单独递增发布；推送受保护标签（如 `storefront-<slug>-v1`）即可触发 `.github/workflows/nimi-storefront-release.yml`。
 
 ## 5. 从 GitHub 发布到用户安装
 
-1. **提交**。从受保护的标签发布不可变的 GitHub Release 和构建来源证明。桌面包用 `v*`，网页包用 `web-v*`，商店展示包用 `storefront-<slug>-v<rev>`。按 [Registry 指南](https://github.com/nimiplatform/nimi-app-registry)提交该版本的审核请求。
+1. **提交**。先运行 `pnpm exec nimi-app sync` 确保托管 GitHub Actions 工作流处于最新状态，再从受保护的标签发布不可变的 GitHub Release 和构建来源证明：桌面包用 `v*`（`.github/workflows/nimi-app-release.yml`），Hosted Web 用 `web-v*`（`.github/workflows/nimi-web-release.yml`），商店展示包用 `storefront-<slug>-v<rev>`（`.github/workflows/nimi-storefront-release.yml`）。随后按 [Registry 指南](https://github.com/nimiplatform/nimi-app-registry)提交该版本的审核请求。
 2. **审核**。自动检查核对来源、版本和产物。维护者审查权限、存储与安全声明、应用内容及展示材料，记录是否准入。
 3. **上线**。确认所选版本与商店修订已生效，再从官网或 Home 打开应用详情页。检查下载或打开按钮是否对应本次发布。
 4. **实际使用**。用户决定是否安装或打开应用。Home 展示清单所需的权限域，Runtime 根据注册身份、声明和会话核验操作。高权限远程来源和具体集成操作需另行授权。用用户选择的模型完成一次真实任务。

@@ -59,14 +59,14 @@ pnpm exec nimi-app pack --target windows-x86_64 --production
 1. 在 GitHub 仓库 **Settings → General → Releases** 中开启 **Release immutability**。
 2. 在 **Settings → Rules → Rulesets** 中为 `v*`（若同步发布 Storefront 包则一并保护 `storefront-*-v*`）创建启用状态的标签规则集，勾选 **Restrict updates** 与 **Restrict deletions**。
 3. 创建一个仅授权给当前仓库、权限为 **Administration: Read-only** 的 fine-grained PAT，保存为 Actions Secret `NIMI_REPOSITORY_ADMIN_TOKEN`。
-4. 确认 `package.json` 中的 `version` 与本次发布版本一致，在默认分支推送附注标签：
+4. 运行 `pnpm exec nimi-app sync` 并提交生成的 `.github/workflows/nimi-app-release.yml`，确认 `package.json` 中的 `version` 与本次发布版本一致，再在默认分支推送附注标签：
 
 ```bash
 git tag -a v0.1.0 -m "Release 0.1.0"
 git push origin v0.1.0
 ```
 
-托管发布工作流会自动构建对应目标的 `.nimiapp` 包、执行生产校验，并发布带校验摘要的不可变 GitHub Release 资产。
+`.github/workflows/nimi-app-release.yml` 会自动构建对应目标的 `.nimiapp` 包、执行生产校验，并发布带校验摘要的不可变 GitHub Release 资产。
 
 ## 4. 提交版本，核对用户入口
 

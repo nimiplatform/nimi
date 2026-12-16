@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpRight,
   ShieldCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { withLocaleQuery } from '../landing/config/landing-links.js';
 import type { LandingLocale } from '../landing/i18n/locale.js';
 import { getEcosystemAppCounts } from './app-ecosystem-data.js';
 import { CAPABILITY_LABELS } from './informational-content.js';
@@ -679,6 +681,25 @@ export function PlatformPage() {
             resilience={copy.resilience}
             signing={copy.signing}
           />
+
+          <aside className="public-info-card public-adaptation-cta public-platform-dev-handoff">
+            <div>
+              <h3>
+                {locale === 'zh'
+                  ? '想让你的应用用上这套个人后端？'
+                  : 'Ready to build on this personal backend?'}
+              </h3>
+              <p>
+                {locale === 'zh'
+                  ? '保留现有业务后端，让用户通过自己的电脑调用本地或云端模型。云端用量计入用户配置的服务，应用无需保管密钥。可以先用 AI 编程工具做只读评估。'
+                  : 'Keep your servers and let users run local or cloud models through their own PCs. Users manage cloud costs and credentials. Start with a read-only assessment using your coding agent.'}
+              </p>
+            </div>
+            <Link to={withLocaleQuery('/developers', locale)} className="story-button">
+              <span>{locale === 'zh' ? '前往开发者中心' : 'Explore Developers'}</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </aside>
         </div>
       </section>
     </PublicSiteShell>

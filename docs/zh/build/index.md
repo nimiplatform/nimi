@@ -4,9 +4,29 @@
 
 先选一个用户看得见的结果。假如你在做字幕编辑器，可以让用户用自己的语音模型转写录音，再把带时间信息的字幕放回原有时间线。由 Nimi 负责连接模型，编辑器仍负责账号、项目存储、撤销和导出。
 
+::: tip 推荐做法：先让 AI Coding Agent 帮你评估或适配仓库
+你无需从头手工拼写 `nimi.app.yaml`、载体配置和 App Shell 注入。直接把[只读可行性评估提示词](/zh/start/develop-with-ai#audit)（无需装包、无需先装 Nimi Home）或[适配已有项目提示词](/zh/start/develop-with-ai#adapt)发给你的 AI Coding Agent，再对照下方技术契约审阅或手工微调即可。
+:::
+
+## 按现有项目形态选择路径
+
+| 现有项目形态 | 推荐接入路径 |
+| --- | --- |
+| Vite / React / Vue / 原生 Web 前端 | 按[下文步骤](#adopt)接入为 `managed-web`（桌面）或 `web`（Hosted Web） |
+| 已有 Electron 桌面应用 | 接入为 `native` 载体（保留 `src-electron/` 宿主 + `@nimiplatform/app-shell/runtime`） |
+| 已有独立账号体系的自托管网站 | 保留自有域名和账号，通过 [Web 远程接入](/zh/start/connect-web-app) 与 [`examples/remote-runtime-web/`](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-web) 直连用户 PC |
+| 带本机 HTTP/WebSocket 后端的桌面应用 | 声明 `remote.tunnel`（`pc-app-tunnel`）白名单路由，参见 [Web 远程接入](/zh/start/connect-web-app#local) 与 [`examples/apps/pc-app-tunnel/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/pc-app-tunnel) |
+| 已有 Android 12+ Capacitor 8 应用 | 通过 `@nimiplatform/app-shell/mobile` 接入，详见[接入 Android 应用](/zh/start/connect-android-app) |
+| 已有 Vercel AI SDK 7 工作流 | 保留 `generateText` / `streamText`，接入 [`@nimiplatform/sdk-adapter-vercel-ai`](/zh/sdk/adapters) |
+
 ## 接入已有仓库 {#adopt}
 
 新项目可以直接[运行默认模板](/zh/start/create-an-app)。已经用 App Tools 初始化过的项目，请跳到[同步托管文件](#sync)。
+
+### 保留什么 vs. 改什么
+
+- **保留**：原有 UI 框架、业务状态、网站账号体系、文件格式、导出逻辑及既有非 AI 后端。
+- **改动**：移除硬编码的模型服务商 API Key、Base URL 与直连大模型 HTTP 请求；在 `nimi.app.yaml` 中声明 `ai_slots`，挂载 `<nimi-shell>`，改经 `shell.scope.client` 发起推理。
 
 ### 选定一项要保留的操作
 
@@ -14,23 +34,56 @@
 
 ### 准备项目
 
-1. 按现有产品选择[运行环境](#carriers)，在应用项目里安装[配套依赖](/zh/start/install#packages)。引入 `@nimiplatform/sdk` 和 `@nimiplatform/app-shell`。自带 Electron 宿主时加上 `@nimiplatform/kit`。把 `@nimiplatform/app-tools` 和 `@nimiplatform/nimi-coding` 加入开发依赖。
-2. 在 `package.json` 中填写版本号，准备开发、构建和测试脚本。清单中的构建和测试命令应直接运行应用自身的工具，避免递归调用对应的 `nimi-app` 包装命令。
-3. 在 `nimi.app.yaml` 中写好 [v2 清单](/zh/reference/manifest)，包括运行环境、英文名称与简介、必要权限、模型槽位、存储策略、本地开发配置和构建命令。在根目录为用户编写 [`NIMI_APP.md`](/zh/ship/)。
-4. 先预览 App Tools 将要管理的文件和依赖。
+1. 按现有产品选择[运行环境](#carriers)，在应用项目里安装[配套依赖](/zh/start/install#packages)。引入 `@nimiplatform/sdk` 和 `@nimiplatform/app-shell`。自带 Electron 宿主时加上 `@nimiplatform/kit`。把 `@nimiplatform/app-tools` 和 `@nimiplatform/nimi-coding` 加入开发依赖（App Tools 在 `init` 与 `sync` 时自动调用 `@nimiplatform/nimi-coding` 维护本地指南，第三方应用开发者无需学习 Nimi 内部治理命令）。
+2. 在 `package.json` 中填写版本号，准备开发、构建和测试脚本。清单中的构建和测试命令应直接运行应用自身的工具，避免递归调用对应的 `nimi-app` 包装命令。下例同时支持桌面和 Web，需在 `scripts` 中配置 `dev:web-renderer` 启动前端，例如 `"dev:web-renderer": "vite"`。
+3. 在 `nimi.app.yaml` 中编写最小 [v2 清单](/zh/reference/manifest)，并在根目录补充面向用户的 [`NIMI_APP.md`](/zh/ship/)：
+
+```yaml
+schema_version: 2
+app_id: com.example.subtitle-editor
+profile: standalone
+manifest_role: submitted-input
+carriers: [managed-web, web]
+locales:
+  en:
+    display_name: Subtitle Editor
+    summary: Transcribe recordings and edit timed captions locally or via cloud models.
+  zh:
+    display_name: 字幕编辑器
+    summary: 使用本地或云端模型转写录音并编辑时间轴字幕。
+surface_tone: auto
+app_access: [runtime.consume]
+ai_slots:
+  - slot_id: transcribe
+    capability_contract: audio.transcribe
+    label: Speech Transcription
+    required: true
+storage_policy:
+  kind: nimi-mediated-default
+build:
+  output_dir: dist/renderer
+  build_command: pnpm run build
+  test_command: pnpm run test
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:5173
+  web:
+    command: pnpm run dev:web-renderer
+```
+
+4. 先预览 App Tools 将要管理的文件与依赖，确认无误后正式接入：
 
 ```bash
 pnpm exec nimi-app init --adopt --dry-run --json
-```
-
-核对计划写入的工作流和指南。如果项目还没有清单文件，也可以用包含 `{ "manifest": { ... } }` 的 JSON 文件，在预览和正式接入两条命令中都加上 `--input <json-path>`。应用变更前，请确认项目已安装 Nimi Coding。
-
-```bash
 pnpm exec nimi-app init --adopt
 pnpm install
 pnpm exec nimi-app sync
 pnpm exec nimi-app check
 ```
+
+::: details 通过 JSON 清单文件接入（`--input`）
+如果自动化脚本准备了包含 `{ "manifest": { ... } }` 的 JSON 文件而非先在磁盘写好 `nimi.app.yaml`，在预览与正式接入两条命令中都加上 `--input <json-path>` 即可。
+:::
 
 接入后，App Tools 会写入 `.agents/skills/nimi-app-lifecycle/`、`AGENTS.md` 中的托管段和适用的发布工作流。原有产品代码、宿主和许可证会保留，也不会新建脚手架锁文件。
 

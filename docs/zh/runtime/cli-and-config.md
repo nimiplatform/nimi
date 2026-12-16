@@ -2,7 +2,7 @@
 
 调试自己的应用时，打开 Nimi Home 并启用[开发者模式](/zh/start/install)。如果要检查 Windows 安装版服务或从主仓源码运行，请在下表选择对应的启动方式。
 
-产品数据存放位置由 `nimi.json` 中的数据根目录决定。调整守护进程参数时，使用 `config.json` 或 `NIMI_RUNTIME_*` 环境变量，重启 Runtime 后生效。这样分发便携配置时就不会改动用户的数据目录。
+产品数据存放位置由 `nimi.json` 中的数据根目录决定。正式安装的 Runtime 使用操作系统受保护的服务自有配置；仅在非生产环境或隔离测试中，可通过 `NIMI_RUNTIME_CONFIG_PATH` 显式传入便携 JSON 配置或设置 `NIMI_RUNTIME_*` 环境变量并重启 Runtime 生效。将数据根目录与便携配置拆开，可避免测试配置时误移动用户数据。
 
 ## 各平台启动与托管方式
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | **已安装 Windows（x64）** | Windows 固定服务（`nimi start` / `stop` / `status`） | 由 Windows 服务控制管理器以固定服务身份运行。`nimi serve` 仅供服务启动器调用，不要在普通用户终端里直接运行。 |
 | **已安装 macOS（arm64）** | Nimi 桌面端 Home | 由桌面端直接托管本地 Runtime 守护进程；仅限 Windows 固定服务的控制命令（`nimi start`、`stop`、`status`、`health` 以及 `doctor` 的服务检测）在 macOS 和 Linux 构建上不可用。 |
-| **仓库源码开发（macOS / Linux / Windows）** | `pnpm dev:runtime`（`scripts/dev-runtime.mjs`） | 在当前用户会话中启动 `nimi-source-supervisor` 并将日志直接输出到终端。默认对接官方 Realm；如需连接本地 Realm，请在 `pnpm dev:runtime` 和 `pnpm dev:desktop` 后同时附加 `-- --realm local`。 |
+| **仓库源码开发（macOS arm64 / Windows x64）** | `pnpm dev:runtime`（`scripts/dev-runtime.mjs`） | 在当前用户会话中启动 `nimi-source-supervisor` 并将日志直接输出到终端（不支持 Linux，会在启动检查时以 `source-runtime-platform-unsupported` 退出）。默认对接官方 Realm；如需连接本地 Realm，请在 `pnpm dev:runtime` 和 `pnpm dev:desktop` 后同时附加 `-- --realm local`。 |
 
 ## 公开 `nimi` CLI 命令参考
 
@@ -24,11 +24,11 @@
 | `nimi config set [--stdin\|--file PATH] [--set k=v ...] [--unset k ...] [--json]` | 跨平台（需显式设置 `NIMI_RUNTIME_CONFIG_PATH`） | 校验并原子更新配置项。 |
 | `nimi config validate [--json]` | 跨平台（需显式设置 `NIMI_RUNTIME_CONFIG_PATH`） | 校验显式指定的配置文件并报告字段或范围错误；未设置 `NIMI_RUNTIME_CONFIG_PATH` 时会失败退出。 |
 | `nimi serve` | 生产服务启动器 | 在已安装固定服务身份下进入生产守护进程生命周期。 |
-| `nimi start` | 仅 Windows 固定服务 | 启动已安装的 Windows Runtime 服务。 |
-| `nimi stop` | 仅 Windows 固定服务 | 正常停止已安装的 Windows Runtime 服务（不提供 `--force` 选项）。 |
-| `nimi status` | 仅 Windows 固定服务 | 查看固定服务状态（`service-running` 或 `stopped`）；在 macOS/Linux 上会返回非零退出码。 |
+| `nimi start [--timeout 15s] [--json]` | 仅 Windows 固定服务 | 启动已安装的 Windows Runtime 服务。 |
+| `nimi stop [--timeout 10s] [--json]` | 仅 Windows 固定服务 | 正常停止已安装的 Windows Runtime 服务（不提供 `--force` 选项）。 |
+| `nimi status [--json]` | 仅 Windows 固定服务 | 查看固定服务状态（`service-running` 或 `stopped`）；在 macOS/Linux 上会返回非零退出码。 |
 | `nimi health [--json]` | 仅 Windows 固定服务 | 查询 Windows 受保护服务控制器状态（`service-running` 或 `stopped`）；macOS/Linux 由桌面端托管 Runtime，执行该命令会返回不可用并退出非零。服务处于运行状态也不代表账号已登录或模型已就绪。 |
-| `nimi doctor [--json]` | 仅 Windows 固定服务（`--acknowledge-job-isolation` 跨平台可用） | 检查二进制版本、便携配置、SDK 以及 Windows 固定服务状态；在 macOS/Linux 上除 `--acknowledge-job-isolation` 外会因无系统服务控制器而退出非零。 |
+| `nimi doctor [--json] [--acknowledge-job-isolation PATH]` | 仅 Windows 固定服务（`--acknowledge-job-isolation PATH` 跨平台可用） | 检查二进制版本、便携配置、SDK 以及 Windows 固定服务状态；在 macOS/Linux 上除 `--acknowledge-job-isolation PATH` 外会因无系统服务控制器而退出非零。 |
 | `nimi logs` | 全平台不可用 | 出于保护边界，CLI 不暴露受保护服务日志；源码开发请直接查看运行 `pnpm dev:runtime` 的终端输出。 |
 
 在仓库根目录可直接通过 `pnpm` 脚本调用常用运维命令：
@@ -42,7 +42,7 @@ NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:init
 NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:validate
 NIMI_RUNTIME_CONFIG_PATH=/tmp/nimi-runtime-dev.json pnpm runtime:config:get
 
-# 跨平台启动源码开发守护进程（默认对接官方 Realm）
+# 在 macOS arm64 / Windows x64 上启动源码开发守护进程（默认对接官方 Realm）
 pnpm dev:runtime
 
 # 仅限 Windows 固定服务的检测命令（macOS/Linux 上会返回不可用并退出非零）
@@ -90,7 +90,7 @@ Runtime 按三级优先级解析配置：**环境变量 > 便携 JSON 配置文�
 
 ### 便携 `config.json` 示例
 
-除结构化分组外，顶层配置字段保持扁平（`schemaVersion: 1`）。`providers.<id>` 中的内联 `apiKey` 与 `apiKeyEnv` 互斥，且厂商键名必须使用厂商注册表中的标准 ID。
+除结构化分组外，顶层配置字段保持扁平（`schemaVersion: 1`）。云端服务商凭据与端点由桌面端 Home 的云服务连接器统一管理，`nimi config set` 会拒绝修改任何 `providers.*` 字段。
 
 ```json
 {
@@ -113,18 +113,12 @@ Runtime 按三级优先级解析配置：**环境变量 > 便携 JSON 配置文�
     "jwt": {
       "issuer": "https://realm.nimi.ai",
       "audience": "nimi-runtime",
-      "jwksUrl": "https://realm.nimi.ai/.well-known/jwks.json",
+      "jwksUrl": "https://realm.nimi.ai/api/auth/jwks",
       "revocationUrl": "https://realm.nimi.ai/api/auth/sessions/introspect"
     },
     "account": {
       "realmBaseUrl": "https://realm.nimi.ai",
-      "realmRealtimeUrl": "wss://realtime.nimi.ai"
-    }
-  },
-  "providers": {
-    "openai": {
-      "baseUrl": "https://api.openai.com/v1",
-      "apiKeyEnv": "OPENAI_API_KEY"
+      "realmRealtimeUrl": "https://realm.nimi.ai"
     }
   },
   "engines": {
@@ -187,6 +181,7 @@ Runtime 按三级优先级解析配置：**环境变量 > 便携 JSON 配置文�
 | `NIMI_RUNTIME_SCHEDULING_DISK_DENIAL_THRESHOLD_BYTES` | `scheduling.diskDenialThresholdBytes` | `524288000`（500 MiB） | 剩余磁盘低于该阈值时拒绝调度重型任务。 |
 | `NIMI_RUNTIME_SCHEDULING_SLOWDOWN_{RAM,VRAM,DISK}_THRESHOLD_BYTES` | `scheduling.slowdown*ThresholdBytes` | 2 GiB / 1 GiB / 2 GiB | 触发 `slowdown_risk` 提示的可用内存、显存与磁盘阈值。 |
 | `NIMI_RUNTIME_SCHEDULING_PREEMPTION_OCCUPANCY_PERCENT` | `scheduling.preemptionOccupancyPercent` | `75` | 触发 `preemption_risk` 的全局槽位占用百分比。 |
+| `NIMI_RUNTIME_CLOUD_<PROVIDER>_{BASE_URL,API_KEY}` | — | `""` | 非生产/开发测试用的云服务覆盖变量，支持 13 个规范 ID（`DASHSCOPE`、`DEEPSEEK`、`GEMINI`、`GLM`、`KIMI`、`MINIMAX`、`MIMO`、`NIMILLM`、`OPENAI`、`OPENAI_COMPATIBLE`、`OPENROUTER`、`VOLCENGINE`、`VOLCENGINE_OPENSPEECH`）；正式环境请使用桌面端 Home 云服务连接器。 |
 
 ## 已废弃且启动即拒绝的环境变量与配置键
 

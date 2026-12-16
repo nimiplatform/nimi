@@ -26,7 +26,7 @@ Realm：账号身份、主 Runtime 绑定、来源准入资格、WebRTC 信令�
 
 ## 两级远程来源准入
 
-远程浏览器或移动端在连接 PC Runtime 前，用户需先通过官方浏览器登录流程完成身份验证并发现账号的主 Runtime。仅申请 `{runtime.consume, realm.data, app.activity}` 的普通 App 适用 **Tier-1** 自动准入；`official_manager`、`remote.tunnel` 或更广 `agent.*` / `integration.*` 权限域属于 **Tier-2**，需在 PC Home 显式确认一次（Realm 线协议状态为 `awaiting_pc_approval`，在 SDK 与 App Shell 中映射为连接阶段 `'awaiting-pc-approval'`）——完整分级表见[App 访问权限 — 远程准入分层](/zh/reference/app-access#remote-tiers)。
+远程浏览器或移动端在连接 PC Runtime 前，用户需先通过官方浏览器登录流程完成身份验证并发现账号的主 Runtime。仅申请 `{runtime.consume, realm.data, app.activity}` 的普通 App 在用户完成交互式授权同意后适用 **Tier-1** 自动准入；`official_manager`、`remote.tunnel` 或更广 `agent.*` / `integration.*` 权限域属于 **Tier-2**，需在 PC Home 显式确认一次（Realm 线协议状态为 `awaiting_pc_approval`，在 SDK 与 App Shell 中映射为连接阶段 `'awaiting-pc-approval'`）——完整分级表见[App 访问权限 — 远程准入分层](/zh/reference/app-access#remote-tiers)。
 
 首次确认绑定在 **账号 + 主 Runtime + 来源修订版本（source revision）** 上。同一账号在其他浏览器或设备上访问同一来源修订版本时可直接复用该确认，不会生成重复的永久授权；一旦来源修订版本更新或新增了 Tier-2 权限，就需要重新审批。
 
@@ -34,7 +34,7 @@ Realm：账号身份、主 Runtime 绑定、来源准入资格、WebRTC 信令�
 
 - **`pc-app-tunnel`（WebRTC DC2）**：当网页端或移动端需要访问运行在用户 PC 上的本地 App 后端接口时，App 需在 `app_access` 中声明 `remote.tunnel`，并在 `nimi.app.yaml` 中配置 `remote_access.mode: pc-app-tunnel` 与精确的 HTTP/WebSocket 路由白名单。流量通过第二条数据通道 `nimi-app-tunnel-v1` 直达本机 App；通配路径（如 `/api/*`）以及敏感前缀（`/api/admin`、`/api/system`、`/api/mcp-servers`、`/api/internal`、`/__nimi`）会在校验阶段直接拒绝。
 - **远程唤醒（Remote Wake）**：如果隧道目标 App 当时未在 PC 上运行，已准入的远程客户端可以发起 `RequestRemoteAppWake`。某款已安装 App 是否允许被远程唤醒，完全由用户在 PC Home 中按安装项单独开关控制，清单文件无法自行开启按需唤醒。
-- **15 秒断连宽限期**：关闭远程页面或网络抖动仅影响该客户端会话，不会停止 PC Runtime。Runtime 为瞬时断连保留 **15 秒宽限窗口**，超时后才彻底清理远程连接状态。流式生成在断连后立即终止；重连后客户端需重新获取最新句柄，系统不会自动重放业务请求。已受理的异步 `ScenarioJob` 则继续按任务观测与取消契约运行。
+- **15 秒断连宽限期**：关闭远程页面或网络抖动仅影响该客户端会话，不会停止 PC Runtime。Runtime 为瞬时网络抖动保留 **15 秒宽限窗口**，超时后才最终拆毁远程连接。连接完成拆毁（或主动断开/撤销权限）后，在途流式生成随之终止；重连后客户端需重新获取最新句柄，系统不会自动重放业务请求。已受理的异步 `ScenarioJob` 则继续按任务观测与取消契约运行。
 
 ## 离线托管与降级边界
 
@@ -46,7 +46,7 @@ Runtime 将“本机可信登录身份”与“短期在线 Realm 令牌”解�
   - 已通过官方 Registry 验证安装的 App，在 Registry 不可达时沿用该精确安装目标最近一次已验证的官方准入结果（本地缓存读取和失败的联机检查不会刷新原始审批时间戳）。
 - **必须重新联机认证的场景**：
   - 过期、已清空或缺失的在线令牌绝不会发往 Realm、云端账号或远程接入接口，相关请求会明确返回网络不可用或需要重新登录。
-  - 如果在线刷新令牌时遇到状态不明的异常（例如发出请求后传输中断、Realm 返回 503 无法确认，或重启恢复命中刷新前崩溃屏障），Runtime 会立即清空并隔离可能已轮换的在线令牌，同时保留本机登录身份；恢复在线 Realm 或远程接入只需在 Home 重新完成在线登录。
+  - 如果在线刷新令牌时遇到状态不明的异常（例如发出请求后传输中断、Realm 返回 `5xx` / `408` 无法确认，或重启恢复命中刷新前崩溃屏障），Runtime 会立即清空并隔离可能已轮换的在线令牌，同时保留本机登录身份；恢复在线 Realm 或远程接入只需在 Home 重新完成在线登录。
   - 新设备首次登录、安装或更新新的官方认证 App、主 Runtime 发现以及云端模型推理均依赖在线网络。
 - **登出、吊销与 Kill-Switch 即时生效**：
   - 主动登出、切换账号、确认吊销、注销账号或刷新契约失效会同时作废在线凭据与本机身份，并立即阻断受影响的会话。

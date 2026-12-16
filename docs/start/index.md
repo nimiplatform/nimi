@@ -4,14 +4,16 @@
 
 Imagine adding **Summarize** to a note editor. Your app decides which text to send and where the result goes. The user chooses an available model in Nimi Center. You can keep your editor, accounts and storage, and leave provider credentials with Nimi.
 
-## Start from what you have
+## Start from your project state
 
-| Starting point | Next step | What to look for |
-| --- | --- | --- |
-| A new idea | [Check your setup](/start/install) and [create a desktop app](/start/create-an-app) | Type a question and see a real reply arrive in the window. |
-| An existing repository | [Connect one feature](/build/#adopt) | Run the same user task before and after connecting Nimi. Keep the output usable in your app. |
-| A working starter | [Run Hello Nimi Notes](/start/hello-nimi-notes) | Stream a summary, cancel an attempt, save a complete result and reopen it. |
-| A Nimi app with a new requirement | [Choose a capability](/sdk/) or [connect to other apps](/runtime/integrations) | Find the operation, required access and result your feature needs. |
+The recommended way to create or adapt a Nimi App is through your daily AI coding agent using [Develop a Nimi App with AI](/start/develop-with-ai). Every underlying contract and manual step remains open in these docs.
+
+| Project state | Recommended AI prompt | Manual path | What to look for |
+| --- | --- | --- | --- |
+| **I have a new idea** | [Create a new Nimi App](/start/develop-with-ai#create) | [Check setup](/start/install) & [get a first reply](/start/create-an-app) | Send a real request and see a model reply arrive in the window. |
+| **I have an existing project** | [Assess fit (read-only)](/start/develop-with-ai#audit) → [Adapt it](/start/develop-with-ai#adapt) | [Connect an existing app](/build/#adopt) | Run the same user task before and after connecting Nimi while keeping your product intact. |
+| **I have a working starter** | [Add features or integrations](/start/develop-with-ai#iterate) | [Run Hello Nimi Notes](/start/hello-nimi-notes) | Stream a summary, cancel an attempt, save a complete result, and reopen it. |
+| **I have a Nimi App to extend, debug, or ship** | [Extend](/start/develop-with-ai#iterate) · [Diagnose](/start/develop-with-ai#troubleshoot) · [Ship](/start/develop-with-ai#ship) | [SDK](/sdk/) · [Integrations](/runtime/integrations) · [Ship](/ship/) | Verify each declared capability, permission, and user journey end-to-end. |
 
 For a first desktop app, start with **`managed-web`**. Nimi runs your frontend in a sandboxed desktop window. You can use plain TypeScript or your existing UI framework. You do not need to compile Nimi or maintain an Electron main process.
 

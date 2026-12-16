@@ -32,11 +32,16 @@ Keep your editor, accounts and storage. To add a summary button, declare a `text
 | Streaming text, cancellation, and reasoning summaries | `createNimiLocalAppTextModel(client.ai, { slotId })` from `@nimiplatform/sdk/ai` | [First AI Call](/sdk/first-ai-call) |
 | JSON Schema structured output & caller-owned tool loops | `createNimiLocalAppTextModel(client.ai)` (`responseFormat`, `tools`, `turnItems`) | [Tools & Structured Output](/sdk/tools-and-structured) |
 | Embeddings, reranking, and calibrated decisions | `client.ai.scenario.execute({ type: 'text-embed' \| 'text-rerank' \| 'text-decide', ... })` | [Tools & Structured Output](/sdk/tools-and-structured) |
-| Durable media Jobs (image, speech, upscale, voice) | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` | [Runtime Client](/sdk/runtime-client) |
+| Durable Scenario Jobs (all 24 async media, vision, document, music & annotation types) | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` + `client.ai.artifacts.{uploadStream,read}` | [Multimodal Media](/runtime/multimodal) · [Capabilities Reference](/reference/capabilities) |
+| Realtime & visual sessions | `client.ai.realtime.*`, `client.ai.visualSessions.*` (and native `client.ai.videoSessions.*`) | [Streaming & Live Sessions](/runtime/streaming) |
+| Custom voice assets | `client.ai.voiceAssets.{list,get,delete}` + `voice-create` Job | [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle) |
 | AI slot configuration and option discovery | `shell.openCenter(...)` + `client.aiConfig.{get,overwrite,listOptions,seedFromAccountDefault,deleteSlot}` | [AI Config Surface](/sdk/ai-config-surface) |
+| LocalAgents, Agent Work & conversations | `client.agents`, `client.agentWork`, `client.agentConfigure`, `client.conversation`, `client.embodiment` | [Agents & Memory](/runtime/agents-and-memory) |
+| Cross-App Integrations & Activity handoffs | `client.integration.{listCatalog,invoke,getCall,...}` (native provider: `registerProvider`, `pollProvider`, `completeProvider`, `unregisterProvider`), `client.activity.{put,list,subscribe,open,onOpenRequest}` | [Integrations & Activity](/runtime/integrations) |
+| Private App JSON & binary asset storage | `client.storage.documents.*`, `client.storage.assets.{write,read,adoptArtifact,delete}` | [Storage & App Access](/build/storage-and-access) |
 | Vercel AI SDK 7 integration | `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` from `@nimiplatform/sdk-adapter-vercel-ai` | [Adapters](/sdk/adapters) |
 | Realm worlds and owned persona characters | `client.realm.worldCore`, `client.realm.personaCharacter` | [Realm & World Client](/sdk/realm-world-client) |
-| Typed errors, offline detection, and unit tests | `isNimiError`, `extractNimiErrorFields`, `classifyOfflineError` (`./types`); `createNimiMockModel` (`./testing`) | [Transport, Errors & Testing](/sdk/transport-and-error) |
+| Typed errors, offline detection, and unit tests | `isNimiError`, `asNimiError`, `extractNimiErrorFields`, `classifyOfflineError` (`./types`); `createNimiMockModel` (`./testing`) | [Transport, Errors & Testing](/sdk/transport-and-error) |
 
 :::
 
@@ -47,7 +52,7 @@ Start with App Shell. It provides a client for your desktop, Web or Android App 
 | Target Environment | Entrypoint | Client Type | When to Use |
 | --- | --- | --- | --- |
 | Nimi Apps (Desktop, Web, Android) | `waitForNimiShell()` from `@nimiplatform/app-shell` → `shell.scope.client` | `NimiAppRuntimeClient` | Common App operations across platforms. Check availability on the current client for optional methods. |
-| Native Desktop Host Bootstrap | `createNimiClient({ localApp: { standardShell } })` from `@nimiplatform/sdk` | `NimiLocalAppClient` | Host-bound native Desktop surface injected over an admitted preload shell. Extends the portable subset with native-only operations (`ai.videoSessions`, `storage.assets.reveal`, `realm.chat`, `realm.realtime`, `agentRealtime`, `utopia`, `auth.status`, `currentUser.get`, `host.getLocale`). |
+| Native Desktop Host Bootstrap | `createNimiClient({ localApp: { standardShell } })` from `@nimiplatform/sdk` | `NimiLocalAppClient` | Host-bound native Desktop surface injected over an admitted preload shell. Extends the portable subset with native-only operations (`integration` provider methods `registerProvider`/`pollProvider`/`completeProvider`/`unregisterProvider`, `ai.videoSessions`, `storage.assets.reveal`, `realm.chat`, `realm.realtime`, `agentRealtime`, `utopia`, `auth.status`, `currentUser.get`, `host.getLocale`). |
 | Authorized Node.js Scripts & Backends | `createRuntime()` from `@nimiplatform/sdk/runtime`, `createRealm()` from `@nimiplatform/sdk/realm` | `Runtime`, `Realm` | Standalone backend services, CLIs, or host tooling managing their own admitted transport or Realm credentials outside an App shell. |
 
 ### Ordinary Nimi Apps (`@nimiplatform/app-shell`)
@@ -114,7 +119,7 @@ For the following examples use [compatible packages](/start/install). Kit is opt
 | `@nimiplatform/sdk/contracts` | `core/contracts/index.ts` | Open platform contract primitives (`textPart`, `NimiMessage`, `NimiFunctionTool`, `NimiRunEvent`, `NimiUsage`, capability manifests). |
 | `@nimiplatform/sdk/testing` | `core/testing/index.ts` | Deterministic unit-test doubles (`createNimiMockModel`, `createNimiTestingHarness`, `createNimiTestingAiModel`, stream/schema assertions). |
 | `@nimiplatform/sdk/features/conversation` | `features/conversation/index.ts` | Conversation history budgeting, window measurement, and streaming text accumulator utilities. |
-| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | Media generation scenario builders, parameter normalization, and Runtime Scenario Job submission helpers. |
+| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | Media generation scenario builders and Scenario Job helpers for standalone `Runtime` clients (ordinary Apps call `shell.scope.client.ai.scenarioJobs` directly). |
 | `@nimiplatform/sdk/features/evaluation` | `features/evaluation/index.ts` | Golden-run assertions, adapter capability parity checks, and structured JSON output parse/repair helpers. |
 
 Only the 17 subpaths listed above are exported by `@nimiplatform/sdk`; imports from retired or undeclared subpaths fail closed at resolution time. For App session bootstrapping, ordinary `web` and `managed-web` Apps import `@nimiplatform/app-shell` (host-injected runtime), `native` Electron renderers and standalone self-hosted sites outside `nimi-app` use `@nimiplatform/app-shell/runtime`, and `mobile` Android Capacitor Apps use `@nimiplatform/app-shell/mobile` — see [Connect a Web App](/start/connect-web-app) and [Connect an Android App](/start/connect-android-app).
@@ -126,7 +131,7 @@ Observe four boundary rules across all App and integration code:
 1. **Import only declared package exports**: Never import from `runtime/internal/**`, `kit/internal/**`, `sdks/typescript/core-generated/**`, or unexported relative paths. Internal packages refactor without deprecation cycles.
 2. **Preserve Runtime and Realm mediation**: Ordinary Apps consume platform capabilities through `shell.scope.client`. Do not craft raw loopback gRPC calls, scrape local files or ports, or send side-channel `/api/...` requests directly to Realm.
 3. **Keep credentials and provider keys out of App code**: Never embed commercial API keys, user tokens, or hardcoded provider/model IDs. Declare capabilities and AI slots in `nimi.app.yaml` and route through user-configured AIConfig.
-4. **Separate host tooling from third-party Apps**: Privileged surfaces such as `@nimiplatform/sdk/runtime/host`, `createNimiRuntimeLocalEnvironmentClient`, and Kit's `ModelConfigAIConfigSurface` belong exclusively to controlled hosts (such as Nimi Home) and are rejected in ordinary Apps.
+4. **Separate host tooling from third-party Apps**: Privileged surfaces such as `@nimiplatform/sdk/runtime/host`, `createNimiRuntimeLocalEnvironmentClient`, and Kit's `ModelConfigAIConfigSurface` / `AppModelConfigSurface` belong exclusively to controlled hosts (such as Nimi Home) and are rejected in ordinary Apps—App Tools static checks block forbidden host-only imports at build time.
 
 ## Source Basis
 

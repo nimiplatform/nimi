@@ -30,14 +30,15 @@ NIMI_WEB_VERSION=0.1.0 NIMI_WEB_ARCHIVE=nimi-web-0.1.0.zip \
 App Tools emits `nimi-web-bundle.json` containing the canonical `shell_bootstrap` metadata and verifies archive rules:
 
 - App ZIP32 archives are immutable and **must not** contain `__nimi/**` or `_releases/**/*.html` paths.
-- Do not bundle `@nimiplatform/app-shell/runtime` in `dist-web`; the Hosted Web Worker (`apps/hosted-web`) injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` via Cloudflare `HTMLRewriter` at the edge while lazy-loading `agent-center.js` on demand.
+- Do not bundle `@nimiplatform/app-shell/runtime` into the web output directory (defaults to `dist/renderer`; `dist-web` is used only for hybrid `native` + `web` Apps). The Hosted Web Worker (`apps/hosted-web`) injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` via Cloudflare `HTMLRewriter` at the edge while lazy-loading `agent-center.js` on demand.
+- In CI, `.github/workflows/nimi-web-release.yml` runs `build:web:release` (falling back to `build:release`) and does **not** require `NIMI_REPOSITORY_ADMIN_TOKEN` (that secret is only used by desktop `nimi-app-release.yml` releases).
 
 ### Submit for review and verify the published app
 
 Check [publisher settings](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github) for tag protection, immutable releases and permission for the workflow to read repository settings.
 
 1. Enable **Release immutability** in GitHub Settings and add a tag ruleset protecting `web-v*` against updates and deletions.
-2. Push an annotated tag matching the release version:
+2. Push an annotated tag matching strict `web-vX.Y.Z` (major.minor.patch, no extra prerelease suffix):
 
 ```bash
 git tag -a web-v0.1.0 -m "Hosted Web 0.1.0"
@@ -45,7 +46,7 @@ git push origin web-v0.1.0
 ```
 
 3. Submit the release and hosted source together to the [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry#remote-application-sources).
-4. Once approved and synced, your App serves from `https://<slug>.nimi.xyz`. Cookie-free isolated previews run under `https://sandbox.nimi.xyz/frame` so unapproved or previewed bundles cannot touch production coordination cookies (`__Host-nimi_rc`).
+4. Once approved and synced, your App serves from `https://<slug>.nimi.xyz`. When a **published** Hosted Web App needs to render untrusted HTML content previews (such as generated HTML snippets), load them inside the cookie-free `https://sandbox.nimi.xyz/frame` iframe over `postMessage` (`nimi:sandbox-ready` -> `nimi:sandbox-render`); the sandbox has zero Cloudflare D1/R2 access and keeps production coordination cookies (`__Host-nimi_rc`) isolated (it is not a staging URL for unapproved app bundles).
 
 Open the production URL and check sign-in, connection and a real task. If you offer a guest preview, try the features that work without a Nimi connection while signed out first, then connect to the primary PC and verify the AI action. See [remote access](/start/connect-web-app) for consent and elevated access.
 

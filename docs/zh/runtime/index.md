@@ -7,7 +7,7 @@
 | 问题 | 指南 |
 | --- | --- |
 | 谁能连接这台电脑？ | [账号、会话与远程接入](/zh/runtime/account-and-session) |
-| 使用哪个模型，内容会发到哪里？ | [本机模型](/zh/runtime/local-models) · [云服务与外部执行器](/zh/runtime/connectors-and-providers) · [出站检查](/zh/runtime/ai-risk-control) |
+| 使用哪个模型，内容会发到哪里？ | [29 项 AI 能力](/zh/reference/capabilities) · [本机模型](/zh/runtime/local-models) · [云服务与外部执行器](/zh/runtime/connectors-and-providers) · [出站检查](/zh/runtime/ai-risk-control) |
 | 怎样中止回复，断线后如何找回任务？ | [流式输出、异步任务与实时会话](/zh/runtime/streaming) |
 | 怎样保留图像、音频和自定义音色？ | [媒体输入与结果](/zh/runtime/multimodal) · [音色资产](/zh/runtime/voice-asset-lifecycle) |
 | 能请已有伙伴参与工作，或调用另一个应用吗？ | [伙伴工作与记忆](/zh/runtime/agents-and-memory) · [集成与应用活动](/zh/runtime/integrations) |
@@ -21,7 +21,7 @@
 +-----------------------------------------------------------------------------+
 |  客户端与 App                                                                |
 |  - 桌面端 Nimi Home 及 native / managed-web App（受保护本地 IPC / NAPI）      |
-|  - Hosted Web 与 Android App                   （直连 WebRTC DC1/DC2，仅 STUN）|
+|  - Hosted Web、自托管 Web 与 Android App        （直连 WebRTC DC1/DC2，仅 STUN）|
 +--------------------------------------+--------------------------------------+
                                        |
                                        v
@@ -32,7 +32,7 @@
 |  [AI 执行面]    L1 媒体托管 -> 不可变 ResolvedAssembly -> L2 协议方言        |
 |  [LocalAgent]   会话锚点 / Utopia 自主生活 / agent.work / 跨载体编排          |
 |  [App 载体面]   应用包管理 / 私有存储 / 活动流 / 开发者模式                   |
-|  [生态与运维]   外部集成（MCP）/ 本地审计 / 健康观测 / 服务控制               |
+|  [生态与运维]   应用互调 / MCP / 消息集成 / 本地审计 / 健康观测 / 服务控制    |
 +------------------+-----------------------------------+----------------------+
                    |                                   |
                    v                                   v
@@ -42,11 +42,13 @@
 |    语音/音频工作进程、spaCy NLP       |  |    长期记忆库 + Agent Source 库    |
 |  - 外部执行器：Ollama、ComfyUI        |  |  - Realm（外部平台服务）：         |
 |    （同机、局域网或云端）             |  |    账号 OAuth、世界、角色、信令     |
-|  - 云端 Connector：50 家已注册厂商    |  |                                   |
+|  - 云端 Connector：49 种服务配置      |  |                                   |
 +--------------------------------------+  +-----------------------------------+
 ```
 
-## 完整 gRPC 服务地图（21 个服务）
+Realm 仅负责账号身份、世界、角色与 WebRTC 信令——AI 提示词、输出与文件只在客户端与用户主 PC Runtime（以及用户自选的模型服务）之间流转，从不经过 Realm 转发。
+
+## 贡献者参考：完整 gRPC 服务地图（21 个服务）
 
 全部 Runtime 线协议契约定义在 `proto/runtime/v1/*.proto`。普通第三方 App 应通过 `@nimiplatform/sdk` 的类型安全接口调用能力，无需直接拼装 gRPC；桌面端 Home 与受信任宿主通过受保护本地通道访问管理类服务。
 

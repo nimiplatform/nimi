@@ -22,7 +22,7 @@ Repository scripts wrap the most common checks in root `package.json`:
 
 - `pnpm nimicoding:sync` — Check whether managed files match the installed version. Preview updates with `pnpm exec nimicoding sync --dry-run`.
 - `pnpm nimicoding:doctor` — Verify local CLI and repository layout compatibility.
-- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review` — Validate, compile, audit, and review `.nimi/spec`.
+- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review --base origin/main` — Validate, compile, audit, and review `.nimi/spec`.
 
 Only root `AGENTS.md` carries the managed Nimi Coding block (`<!-- nimicoding:managed:agents:start -->`).
 

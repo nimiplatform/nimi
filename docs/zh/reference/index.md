@@ -8,7 +8,7 @@
 
 | 要做什么 | 查哪里 |
 | --- | --- |
-| 增加桌面或网页版本、设定存储方式、补充多语言简介 | [`nimi.app.yaml` v2 字段与示例](/zh/reference/manifest) |
+| 增加桌面或网页版本、设定存储策略、配置 Storefront v2 商店页或 `pc-app-tunnel` 隧道路由 | [`nimi.app.yaml` v2 字段与示例](/zh/reference/manifest) |
 | 给某项功能选用模型能力 | [能力 ID、输入输出与执行方式](/zh/reference/capabilities) |
 | 确认应用可以读取、调用或分享哪些内容 | [App 权限、基础操作与远程审批](/zh/reference/app-access) |
 | 初始化项目、运行检查或打包 | [`nimi-app` 命令与 Vite 选项](/zh/reference/cli) |

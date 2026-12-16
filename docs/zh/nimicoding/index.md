@@ -20,9 +20,9 @@ pnpm exec nimicoding sync --check
 
 仓库根目录 `package.json` 已封装常用脚本：
 
-- `pnpm nimicoding:sync` 检查托管文件是否与已安装版本一致。用 `pnpm exec nimicoding sync --dry-run` 预览改动。
+- `pnpm nimicoding:sync` — 检查托管文件是否与已安装版本一致。用 `pnpm exec nimicoding sync --dry-run` 预览改动。
 - `pnpm nimicoding:doctor` — 检查本地 CLI 与仓库结构兼容性。
-- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review` — 对 `.nimi/spec` 执行校验、编译、审计与评审。
+- `pnpm spec:authority:check` / `pnpm spec:authority:compile` / `pnpm spec:authority:audit` / `pnpm spec:authority:review --base origin/main` — 对 `.nimi/spec` 执行校验、编译、审计与评审。
 
 本仓库仅在根目录 `AGENTS.md` 中维护 `<!-- nimicoding:managed:agents:start -->` 托管区块。
 
@@ -67,7 +67,7 @@ units:
 
 1. **检索与读取上下文**：不确定 ID 时先执行 `authority discover`，再通过 `authority query` 或 `authority context` 读取声明的出向依赖。
 2. **编辑、格式化与全量校验**：每次修改 `.nimi/spec/**` 后，先对每个改动文件执行 `pnpm exec nimicoding authority fmt <file>`，再对完整语料根目录执行 `pnpm exec nimicoding authority check .nimi/spec`。
-3. **代码绑定导航**：用 `code authority` 检索 Git 跟踪的 TypeScript、TSX、Go、Python 和 Rust 源码中的独立物理行标记（`// @nimi-authority: <id>`、`# @nimi-authority: <id>`）；用 `code context` 获取 TypeScript/TSX 顶层符号的直接静态出向引用。
+3. **代码绑定导航**：用 `code authority` 检索 Git 跟踪的 TypeScript、TSX、Go、Python 和 Rust 源码中的独立物理行标记（`// @nimi-authority: <id>`、`// @nimi-deprecated: <id>`，Python 使用 `#` 前缀）；用 `code context` 获取 TypeScript/TSX 顶层符号的直接静态出向引用。
 4. **变更影响分析**：提交语义改动前，带显式预算运行 `authority diff`、`authority impact` 与 `authority change-candidates`。
 
 全部 24 个子命令的精确签名、必填预算参数与可直接复制的命令示例请参阅 [Nimi Coding CLI 参考](/zh/nimicoding/cli-reference)。

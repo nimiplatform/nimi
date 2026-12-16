@@ -11,7 +11,7 @@ Use the carrier in your manifest to select a build target.
 | Carrier | Build / Pack Target | Output | Build Host Requirement |
 | --- | --- | --- | --- |
 | **`managed-web`** | `desktop-universal` | One universal `.nimiapp` running on both macOS arm64 and Windows x64 | Any OS with [compatible Node.js and pnpm](/start/install) |
-| **`native`** | `macos-aarch64`, `windows-x86_64` | Platform-specific `.nimiapp` archives (optionally aggregated with `--aggregate`) | Build each target on its matching OS/architecture (with matching native Kit protected-local package) |
+| **`native`** | `macos-aarch64`, `windows-x86_64` | Platform-specific `.nimiapp` archives (with release metadata aggregated via `--aggregate`) | Build each target on its matching OS/architecture (with matching native Kit protected-local package) |
 
 ### `managed-web` (Universal Desktop Package)
 
@@ -59,14 +59,14 @@ Public catalog Apps must live in a public GitHub repository with immutable relea
 1. In GitHub **Settings → General → Releases**, enable **Release immutability**.
 2. In **Settings → Rules → Rulesets**, create an active tag ruleset protecting `v*` (plus `storefront-*-v*` if publishing Storefront bundles) with **Restrict updates** and **Restrict deletions** enabled.
 3. Create a fine-grained Personal Access Token scoped **only** to your App repository with **Administration: Read-only** permission, and save it as GitHub Actions secret `NIMI_REPOSITORY_ADMIN_TOKEN`.
-4. Ensure `package.json` `version` matches your release version, then push an annotated tag from the default branch:
+4. Run `pnpm exec nimi-app sync` and commit `.github/workflows/nimi-app-release.yml`, confirm `package.json` `version` matches your release version, then push an annotated tag from the default branch:
 
 ```bash
 git tag -a v0.1.0 -m "Release 0.1.0"
 git push origin v0.1.0
 ```
 
-Your managed release workflow builds the target `.nimiapp` archives, runs production verification, and publishes the immutable GitHub Release assets with checksums.
+`.github/workflows/nimi-app-release.yml` builds the target `.nimiapp` archives, runs production verification, and publishes the immutable GitHub Release assets with checksums.
 
 ## 4. Submit the release and check the catalog entry
 

@@ -2,7 +2,7 @@
 
 # 在浏览器里使用主电脑的 AI
 
-网页负责呈现界面，用户的主电脑负责处理 Nimi 请求。两端通过 WebRTC 直连。若用户选择云端模型，主电脑仍会把请求所需内容发给相应的服务商。
+网页负责呈现界面，用户的主电脑负责处理 Nimi 请求，两端通过 WebRTC 点对点直连，不经云端中继。本机推理停留在用户主电脑（不会把提示词发往 Realm）；若用户选择了外部执行器（如 Ollama/ComfyUI）或云端服务，则由主电脑将请求所需上下文发往对应目标。
 
 先[在同一台电脑上试用](#local)。要在另一台设备上验证登录与连接，请走 [HTTPS 联调](#https)。已有网站账号和后端时，先看[部署选择](#hosting)。
 
@@ -47,13 +47,27 @@ pnpm exec nimi-app dev --platform web
 
 在 Home 确认开发项目，打开终端打印的本机地址，按网页提示授权。为 `main` 选择可用模型并发送一个问题，确认浏览器中能收到完整回复。网页通过 HTTP 加载，AI 调用通过 WebRTC 直连。未匹配的 `/api/*` 请求返回 `404`。
 
-若使用 Express 或 Next.js 自定义开发服务器，把 `@nimiplatform/app-tools/web/server` 的 `createNimiLocalWebDevServer({ root })` 挂载到业务路由之前。
+若使用 Express 或 Next.js 自定义开发服务器，需由 `nimi-app dev --platform web` 拉起服务，先 `await` 调用 `@nimiplatform/app-tools/web/server` 的 `createNimiLocalWebDevServer({ root })`，将返回的 `middleware` 挂在业务路由之前，并严格监听其返回的 `port` 与 `host`（否则受保护校验会返回 `403`）：
+
+```ts
+import { createServer, type RequestListener } from 'node:http';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';
+
+export async function startDevServer(handleRequest: RequestListener) {
+  const nimi = await createNimiLocalWebDevServer({ root: process.cwd() });
+  return createServer((req, res) => {
+    nimi.middleware(req, res, () => handleRequest(req, res));
+  }).listen(nimi.port, nimi.host);
+}
+```
+
+把 Express 应用或准备好的 Next.js 请求处理函数传给 `startDevServer`，由它启动唯一的 HTTP 监听器。
 
 ### 在其他设备验证 HTTPS 登录 {#https}
 
 如需基于已准入的 Registry 来源测试完整的 Realm OAuth 登录与跨设备 HTTPS 访问：
 
-1. 在 `nimi.app.yaml` 的 `local_development.web` 中填写已准入的 `origin`、`redirect_uri`、`client_id`、`realm_environment_id`、`realm_url` 与 `official_web_url`。
+1. 在 `nimi.app.yaml` 的 `local_development.web` 中填写已准入的 `origin`、`redirect_uri`、`client_id`、`realm_environment_id`、`realm_url` 与 `official_web_url`（向 Registry 申请正式 Web 来源准入的步骤见[发布 Web 与移动端应用](/zh/ship/web-and-mobile)）。
 2. 把浏览器信任的证书和私钥路径传给 Vite 插件。插件读取 `process.env` 或显式传入的 `options.env`。如果只写在 `.env.local`，插件可能收不到路径，Vite 仍会用 HTTP 启动。任选下面一种方式。
 
 - **方式一：直接将两个环境变量传给 `nimi-app dev` 启动进程**
@@ -124,7 +138,7 @@ remote_access:
 const response = await fetch('/api/notes', { method: 'GET' });
 ```
 
-调试 `pc-app-tunnel` 时，先单独验证本地后端和 Vite 代理，再在注入了 `shell-preload.js` 的受监督 App 窗口中验证白名单拦截（无可用隧道时会直接返回 HTTP `503` `TUNNEL_UNAVAILABLE`），最后在 **Nimi Home → 连接与接入** 完成 Tier-2 确认后跨设备实测 DC2 转发，并观察 `shell.tunnelStatus`（`ready`、`app-not-running`、`waking`、`wake-failed`、`unavailable`；按安装实例的远程唤醒开关由用户在 Nimi Home 中控制）。
+调试 `pc-app-tunnel` 时，先单独验证本地后端和 Vite 代理，再确认 PC 端应用（桌面端或本机伴随进程）已在 Home 中注册并运行对应的本地后端目标；接着在注入了 `shell-preload.js` 的受监督 App 窗口中验证白名单拦截（无可用隧道时会直接返回 HTTP `503` `TUNNEL_UNAVAILABLE`），最后在 **Nimi Home → 连接与接入** 完成 Tier-2 确认后跨设备实测 DC2 转发，并观察 `shell.tunnelStatus`（`ready`、`app-not-running`、`waking`、`wake-failed`、`unavailable`；按安装实例的远程唤醒开关由用户在 Nimi Home 中控制）。
 
 ## 5. Hosted Web 与自托管外部站点对比 {#hosting}
 

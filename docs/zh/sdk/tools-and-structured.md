@@ -40,11 +40,11 @@ Runtime 不会代为执行 App 自身的业务工具。当请求通过 `tools` �
 
 ## 检索、重排与判定
 
-对于检索索引、候选重排或离散分类等不涉及多轮聊天的任务，直接调用 `client.ai.scenario.execute` 更为轻便。每项操作都有对应的能力要求，可通过 `selection: { slotId }` 路由到各自专属的 AI 槽位。
+对于检索索引、候选重排或离散分类等不涉及多轮聊天的任务，直接调用 `client.ai.scenario.execute` 更为轻便。每项操作都对应独立的能力契约（`text.embed`、`text.rerank`、`text.generate` / `text.decide`），可通过 `selection: { slotId }` 路由到各自专属的 AI 槽位。
 
 ### 向量嵌入（`text-embed`）
 
-批量生成文档或查询向量。持久化向量时请一并保存返回的 `spaceId`，避免把来自不同向量空间的结果混在一起检索：
+批量生成文档或查询向量（支持图像嵌入的模型还可传入 `imageArtifactIds` 替代文本 `inputs`）。持久化向量时请一并保存返回的 `spaceId`，避免把来自不同向量空间的结果混在一起检索：
 
 <<< ../../../examples/sdk/11-embeddings-rerank-decide.ts#embed
 
@@ -56,7 +56,7 @@ Runtime 不会代为执行 App 自身的业务工具。当请求通过 `tools` �
 
 ### 结构化判定（`text-decide`）
 
-在一个请求中对输入状态评估多项结构化问题（如单选 `choice` 或布尔 `boolean` 判定），无需依赖易碎的自由文本正则解析：
+在一个请求中对输入状态评估多项结构化问题（单选 `choice`、布尔 `boolean` 或校准评分 `score`），无需依赖易碎的自由文本正则解析：
 
 <<< ../../../examples/sdk/11-embeddings-rerank-decide.ts#decide
 

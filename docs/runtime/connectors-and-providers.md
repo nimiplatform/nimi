@@ -8,7 +8,7 @@ Someone who already runs Ollama can use a compatible model in a Nimi App. A crea
 | --- | --- | --- | --- | --- |
 | **Managed Local** | `RuntimeLocalService` (Loadouts) | Supervised `llama.cpp`, `sd.cpp`, speech/audio & spaCy workers | No API key; verified on-disk `ModelAsset`s | `ScopeLocal` (exempt from outbound PEM/PAT blocking) |
 | **External Executor** | `RuntimeExternalExecutorService` | User-operated **Ollama** or **ComfyUI** (`same_host`, `lan`, or `cloud`) | Optional write-only Bearer token in Runtime SecretStore; `base_url` is management-only | `same_host` -> `ScopeLocal`; `lan` or `cloud` -> `ScopeOutbound` |
-| **Cloud Connector** | `RuntimeConnectorService` | 50 registered cloud providers (API key or OAuth/plan) | Sealed API key or rotating OAuth refresh token in Runtime SecretStore | `ScopeOutbound` (full PEM/PAT content checks enforced) |
+| **Cloud Connector** | `RuntimeConnectorService` | 49 built-in cloud service configs (API key or OAuth/plan) | Sealed API key or rotating OAuth refresh token in Runtime SecretStore | `ScopeOutbound` (full PEM/PAT content checks enforced) |
 
 Apps never read `base_url`, API keys, or OAuth tokens from any plane. An App's `AIConfig` slot binds only an opaque `connectorRef` + `CloudModelTarget`, an `external` target reference, or a `local` route intent.
 
@@ -31,9 +31,9 @@ Cloud credentials live exclusively in Runtime's sealed per-account credential st
 - **Standard API-Key Connectors:** Store a user-supplied provider API key in Runtime SecretStore (or reference an environment variable `apiKeyEnv` in non-production portable configs; inline `apiKey` and `apiKeyEnv` cannot both be set).
 - **OAuth / Plan Connectors (`openai_chatgpt_plan`):** Distinct from standard API-key `openai`. Uses a Nimi-issued browser OAuth (SIWC) flow whose rotating refresh token is serialized and renewed strictly inside Runtime's local Connector custody store against `https://auth.openai.com/api/accounts/oauth/token` (no HTTP redirects followed). Live account-entitled models from `GET https://api.openai.com/v1/models` are selectable Day-0 as `DISCOVERED` targets on `POST /v1/responses`. Runtime never converts or falls back between `openai_chatgpt_plan` and API-key `openai`, and on Connector deletion explicitly attempts token revocation at `https://auth.openai.com/api/accounts/oauth/revoke`.
 
-### Registered provider registry (50 providers)
+### Registered provider catalog (49 cloud configs + `local` sentinel)
 
-`runtime/internal/providerregistry/generated.go` registers **50 canonical provider IDs** across text, multimodal, image, video, speech, music, and 3D/world capabilities:
+`runtime/internal/providerregistry/generated.go` registers **50 canonical provider IDs** (**49 cloud service configurations** plus 1 reserved `local` route sentinel) across text, multimodal, image, video, speech, music, and 3D/world capabilities:
 
 | Category | Canonical Provider IDs |
 | --- | --- |

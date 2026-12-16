@@ -45,6 +45,7 @@ Every call is validated against the App's manifest declarations and the signed-i
 | `create` | `(input: { worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
 | `replace` | `(input: { personaCharacterId, baseContentHash, worldId, visibility, origin, lorebookDeclaration, profile })` | `NimiLocalAppPersonaCharacter` |
 | `delete` | `(personaCharacterId: string)` | `{ personaCharacterId: string; deleted: true }` |
+| `toProfileInput` | `(profile: NimiLocalAppPersonaCharacterProfile)` | `NimiLocalAppPersonaCharacterProfileInput` (strips server-computed `profileHash` and `profileCoverage` before editing/replacing) |
 
 ## Concurrency (`baseContentHash`), Validation & Size Bounds
 
@@ -53,7 +54,7 @@ Both `worldCore` and `personaCharacter` enforce strict client-side and server-si
 - **Optimistic concurrency via `baseContentHash`**: `replace`, `replaceCharacter`, and `personaCharacter.replace` require `baseContentHash` — the exact 64-character lowercase SHA-256 hex string from the latest `contentHash` returned by `get` / `getCharacter` / `getOwned`. If the canonical record changed concurrently, Realm rejects the write with a conflict rather than silently clobbering state.
 - **Creation eligibility check**: Check `await client.realm.worldCore.getCreationEligibility()` before showing world-creation controls (`canCreateWorld`).
 - **Writable visibility**: Writes accept `'private'`, `'unlisted'`, or `'public'`. `'system'` records are read-only.
-- **Server-computed fields**: Never pass `profileHash` or `profileCoverage` in `create` / `replace` inputs (SDK input validation rejects them). Realm computes `contentRevision`, `contentHash`, `sourceHash`, `profile.profileHash`, `profile.profileCoverage`, `validity`, and `materializationReadiness` authoritatively on every save.
+- **Server-computed fields**: Never pass `profileHash` or `profileCoverage` in `create` / `replace` inputs (SDK input validation rejects them; use `client.realm.personaCharacter.toProfileInput(current.profile)` to strip them cleanly before editing). Realm computes `contentRevision`, `contentHash`, `sourceHash`, `profile.profileHash`, `profile.profileCoverage`, `validity`, and `materializationReadiness` authoritatively on every save.
 - **Payload and list bounds**: Writes are capped at 2 MiB JSON, reads at 1 MiB JSON, and `take` pagination at 1–500 items. Resource references and URIs carrying credential query parameters (such as signed S3/GCS tokens or API keys) are rejected fail-closed.
 
 ### Example: Eligibility Check & Optimistic World Update
@@ -96,7 +97,7 @@ export async function canCreateAndUpdateWorld(
 
 ## Standalone Realm Client (`@nimiplatform/sdk/realm`)
 
-Outside Nimi Apps — for authorized backend services, migration scripts, or CLIs that manage their own Realm authentication — use `createRealm` from `@nimiplatform/sdk/realm`. It exposes typed module groups (`REALM_AUTH_METHODS`, `REALM_ACCOUNT_METHODS`, `REALM_SOCIAL_METHODS`, `REALM_HUMAN_CHAT_METHODS`, `REALM_RESOURCE_METHODS`, `REALM_NOTIFICATION_METHODS`, `REALM_WORLD_CORE_METHODS`) and convenience helpers like `realm.me()`:
+Outside Nimi Apps — for authorized backend services, migration scripts, or CLIs that manage their own Realm authentication — use `createRealm` from `@nimiplatform/sdk/realm`. It exposes typed module groups (`REALM_AUTH_METHODS`, `REALM_ACCOUNT_METHODS`, `REALM_SOCIAL_METHODS`, `REALM_HUMAN_CHAT_METHODS`, `REALM_RESOURCE_METHODS`, `REALM_NOTIFICATION_METHODS`, `REALM_WORLD_CORE_METHODS`, `REALM_WORLD_PUBLIC_METHODS`) and convenience helpers like `realm.me()`:
 
 <<< ../../examples/integrations/standalone-runtime-realm.ts#realm-client
 

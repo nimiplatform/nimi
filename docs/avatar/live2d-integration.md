@@ -57,7 +57,7 @@ Alternatively, supply an external sidecar adapter; embedded and sidecar adapters
 | `schema_version` | Must equal `1` |
 | `adapter_id` | Stable unique identifier for the adapter |
 | `target_model` | `{ model_id, model3, expected_runtime_digest? }` (`model3` is a relative path or `"auto"`) |
-| `license` | `{ redistribution: "allowed" \| "forbidden" \| "unknown", evidence, fixture_use: "committable" \| "operator_local_only" \| "not_allowed" }` |
+| `license` | `{ redistribution: "allowed" \| "forbidden" \| "unknown", evidence, fixture_use: "committable" \| "operator_local_only" \| "not_allowed" }` (use `"operator_local_only"` for third-party or personal models that cannot be redistributed in a public repository) |
 | `compatibility.requested_tier` | `"render_only" \| "semantic_basic" \| "companion_complete"` |
 | `semantics.motions` | `idle: { group }`, optional `activities` (`group`, `weak_group`, `strong_group`, `disposition`), and `missing_activity` (`"diagnostic_no_success" \| "idle_degraded_with_diagnostic"`) |
 | `semantics.expressions` | Optional `map` (semantic name -> Cubism expression ID) and `disposition` |
@@ -140,6 +140,11 @@ Mark unsupported or missing features explicitly with `status: "unsupported"` or 
 - [ ] When lipsync is `supported`, `mouth_open_y_parameter` is declared in `model3.json` `Groups`.
 - [ ] Hit region aliases match declared `HitAreas`, or `fallback` is configured appropriately.
 - [ ] `committable` fixtures have `license.redistribution: "allowed"`.
+
+## Verifying Model Changes
+
+1. Place your manifest at `<model-package>/runtime/nimi/live2d-adapter.json` (or pass a sidecar path) and verify every checklist item above.
+2. Launch Avatar locally and inspect the computed compatibility tier and any emitted diagnostic codes (see [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md) for local launch and Live2D verification commands).
 
 ## Diagnostic Codes (All 11 Codes)
 

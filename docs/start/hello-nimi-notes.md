@@ -6,23 +6,22 @@ Try a complete feature in a small app. The user chooses a model, watches a summa
 
 ## Run the example
 
-Use the [same setup as the starter](/start/install). Copy the contents of [`examples/apps/hello-nimi-app/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/hello-nimi-app) into a new folder outside the Nimi workspace. Open a terminal there. This is an existing project, so use `init --adopt` to keep its customized files.
+Use the [same setup as the starter](/start/install). Fetch [`examples/apps/hello-nimi-app/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/hello-nimi-app) into a standalone folder outside the Nimi workspace (for example, download the folder or copy it from a shallow clone), then open a terminal there. Because this is an existing project, use `init --adopt` to keep its customized files.
 
 ```bash
 pnpm install
 pnpm exec nimi-app init --adopt
-pnpm install
 pnpm run sync
 pnpm run check
 pnpm run build
 pnpm dev
 ```
 
-If you already created [your own starter](/start/create-an-app), keep it separate. The example is ready to run as it stands.
+If `init --adopt` adds or updates any dev dependencies, run `pnpm install` once more before `pnpm run sync`. If you already created [your own starter](/start/create-an-app), keep it separate—the example is ready to run as it stands.
 
 ## Try a complete note
 
-1. Select **Choose Model** or the model control at the top and pick a compatible text model in Nimi Center. A cloud provider receives the note and may charge for generation.
+1. Select **Choose Model** or the model control at the top and pick a compatible text model for **Note Summarizer** (`main`) in Nimi Center. A cloud provider receives the note and may charge for generation.
 2. Paste **We picked the library for Friday. Jo will book the room. Bring three sketches.** Select **Summarize**. The text appears under **Streaming Summary**.
 3. When generation finishes, select **Save Note**. Find the note under **Saved Notes**. Close the app and reopen it with the same account and project. Both the note and summary should reappear.
 4. Start another summary, then select **Cancel** while the text is arriving. The saved list should stay unchanged. If the model reaches its length limit, the app shows a warning and keeps **Save Note** disabled for that partial result.

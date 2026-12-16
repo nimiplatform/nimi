@@ -19,6 +19,12 @@
 | `build` | 构建指定目标（`desktop-universal`、`windows-x86_64`、`macos-aarch64` 或 `web`）。 |
 | `pack` | 确定性打包桌面端 `.nimiapp` 安装包（`--target` / `--aggregate`）或 Storefront v2 资源包（`--storefront --rev <int>`）。 |
 
+## AI 开发技能包与 Nimi Coding 的职责边界 {#ai-guidance}
+
+- **初始化前定位内置技能**：运行 `nimi-app --help`（含 `pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app --help`）会直接打印随包发布的 15 文件 `nimi-app-lifecycle` 技能包路径（`SKILL.md` + `references/*.md`）。AI Coding Agent 应在执行 `create` 或 `init --adopt` **之前**先读取该指南。详见[面向 AI Coding Agent 的引导入口](/zh/agent)与[用 AI 开发或适配 Nimi 应用](/zh/start/develop-with-ai)。
+- **`init` 与 `sync` 维护哪些文件**：这两条命令会把 `.agents/skills/nimi-app-lifecycle/` 以及 `AGENTS.md` 中的 App Tools 托管段落同步到应用仓库。请将应用自身的定制说明写在托管区块之外，以便后续 `sync` 无损保留。
+- **`@nimiplatform/nimi-coding` 的职责**：`@nimiplatform/nimi-coding` 是由 App Tools 在 `init`、`sync`、`check` 期间内部调用的工程同步工具（执行 `nimicoding sync --apply` / `--check` 以保持托管指引一致）。它**不是**你的 AI Coding Agent（Claude Code、Codex、Cursor、Antigravity 等）的替代品，应用开发者无需手动运行 `nimicoding`。
+
 ## 命令签名与参数
 
 ### `nimi-app create`
@@ -43,7 +49,7 @@ nimi-app sync [--dry-run] [--dir <path>] [--json]
 ```
 
 - 新项目标准流程：`create` -> `pnpm install` -> `pnpm exec nimi-app init` -> `pnpm exec nimi-app sync` -> `pnpm exec nimi-app check`。
-- 首次接入既有项目：先准备好 `NIMI_APP.md` 与构建脚本，用 `init --adopt --dry-run --json` 预览变更，安装项目本地的 `@nimiplatform/nimi-coding`，再执行 `init --adopt`。
+- 首次接入既有项目：先准备好 `NIMI_APP.md` 与构建脚本，用 `init --adopt --dry-run --json` 预览变更，安装项目本地的 `@nimiplatform/nimi-coding`（由 App Tools 在内部自动调用以维护项目指南，应用开发者无需手动操作 `nimicoding`），再执行 `init --adopt`。
 
 ### `nimi-app check`
 
@@ -82,6 +88,21 @@ nimi-app pack [--dir <path>] \
 - **本地 `.tgz` 覆写规则**：`pnpm-workspace.yaml` 中完整的 `.tgz` 覆写允许用于 `dev` 和本地验证用的 `pack --target <t> --production`，但在 `check --production`、`build --production`、`check/pack --storefront --production` 与 `web-release` 中会被强制拦截。
 - `--aggregate` 用于汇总已构建目标包，不能与 `--target` 或 `--production` 同时使用。
 
+### 测试本地包归档 {#local-archives}
+
+在独立项目中测试尚未发布的 Nimi 开发包时，可在 `pnpm-workspace.yaml` 中指定完整的本地 `.tgz` 归档（自带 Electron 的 `native` 宿主还需补齐对应的 Kit 与平台 `protected-local` 归档），修改后重新运行 `pnpm install`：
+
+```yaml
+packages:
+  - .
+overrides:
+  '@nimiplatform/app-tools': file:../nimi-packages/nimiplatform-app-tools-0.17.0.tgz
+  '@nimiplatform/app-shell': file:../nimi-packages/nimiplatform-app-shell-0.26.0.tgz
+  '@nimiplatform/sdk': file:../nimi-packages/nimiplatform-sdk-0.26.0.tgz
+```
+
+在执行 `check --production`、`build --production`、Storefront 校验或 Hosted Web 发布构建前，必须恢复为已发布的 npm 版本范围。
+
 ## `nimiAppVitePlugin()` 参考
 
 从 `@nimiplatform/app-tools/vite` 导入：
@@ -111,7 +132,7 @@ export default defineConfig({
 ### 开发服务器注入行为
 
 - 自动将 `nimi.app.yaml` 中的配置（`ai_slots`、`surface_tone`、`access_mode`、`remote_access`）经 XSS 转义后注入 `#nimi-shell-bootstrap`。
-- 为 `web` 和 `managed-web` 挂载 `/__nimi/shell/dev/shell.js`（及按需加载的 `/__nimi/shell/dev/agent-center.js`）；当配置了 `remote_access.mode: pc-app-tunnel` 时，同步注入单轨阻塞式 `/__nimi/shell/dev/shell-preload.js`（不使用 Service Worker）。
+- 为 `web` 和 `managed-web` 挂载 `/__nimi/shell/dev/shell.js`（及按需加载的 `/__nimi/shell/dev/agent-center.js`）；当配置了 `remote_access.mode: pc-app-tunnel` 时，同步阻塞加载 `/__nimi/shell/dev/shell-preload.js`（不使用 Service Worker）。
 - 其余 `/__nimi/*` 路径与未匹配的 `/api/*` 请求一律返回 `404`。
 - 如果使用自定义 Express 或 Next.js 服务，可在自有路由之前挂载 `@nimiplatform/app-tools/web/server` 导出的 `createNimiLocalWebDevServer({ root })`。
 

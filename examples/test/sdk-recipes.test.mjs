@@ -417,6 +417,66 @@ test('06-errors: inspects NimiError and classifies interruptions, offline, and R
   const offlinePlan = classifyAppFailure(offline);
   assert.equal(offlinePlan.action, 'check-offline');
   assert.equal(offlinePlan.offlineOwner, 'runtime');
+
+  const remoteDisconnected = createNimiError({
+    message: 'Remote WebRTC channel closed',
+    reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE',
+    traceId: 'trace-remote',
+  });
+  const remotePlan = classifyAppFailure(remoteDisconnected);
+  assert.equal(remotePlan.action, 'check-offline');
+  assert.equal(remotePlan.offlineOwner, null);
+
+  const missingConfig = createNimiError({
+    message: 'No active AI config for slot',
+    reasonCode: 'AI_CONFIG_NOT_FOUND',
+    traceId: 'trace-ai-cfg',
+  });
+  assert.equal(classifyAppFailure(missingConfig).action, 'configure-model');
+
+  const sessionRevoked = createNimiError({
+    message: 'Local app session revoked',
+    reasonCode: 'LOCAL_APP_SESSION_REVOKED',
+    traceId: 'trace-local-revoked',
+  });
+  assert.equal(classifyAppFailure(sessionRevoked).action, 'reauthorize');
+
+  const integrationDenied = createNimiError({
+    message: 'Operation not permitted',
+    reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE',
+    traceId: 'trace-int-denied',
+    details: { reasonMetadata: { integration_reason: 'INTEGRATION_PERMISSION_REQUIRED' } },
+  });
+  const integrationPlan = classifyAppFailure(integrationDenied);
+  assert.equal(integrationPlan.action, 'reauthorize');
+  assert.equal(integrationPlan.integrationReason, 'INTEGRATION_PERMISSION_REQUIRED');
+
+  const remoteDenied = createNimiError({
+    message: 'INTEGRATION_PERMISSION_REQUIRED',
+    reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE',
+  });
+  assert.equal(classifyAppFailure(remoteDenied).action, 'reauthorize');
+
+  const otherFailure = createNimiError({
+    message: 'INTEGRATION_PERMISSION_REQUIRED',
+    reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE',
+    details: { reasonMetadata: { integration_reason: 'INTEGRATION_INPUT_INVALID' } },
+  });
+  assert.equal(classifyAppFailure(otherFailure).action, 'report-error');
+
+  const mentionedInText = createNimiError({
+    message: 'Unexpected response while checking INTEGRATION_PERMISSION_REQUIRED',
+    reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE',
+  });
+  assert.equal(classifyAppFailure(mentionedInText).action, 'report-error');
+  assert.equal(classifyAppFailure(new Error('INTEGRATION_PERMISSION_REQUIRED')).integrationReason, undefined);
+
+  const undeclaredDomain = createNimiError({
+    message: 'app_access domain not declared',
+    reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE',
+    traceId: 'trace-domain',
+  });
+  assert.equal(classifyAppFailure(undeclaredDomain).action, 'report-error');
 });
 
 test('07-voice-create: full lifecycle submit -> poll -> list -> delete', async () => {

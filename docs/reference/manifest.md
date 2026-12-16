@@ -80,10 +80,10 @@ Only the fields below are allowed at the root of `nimi.app.yaml`; unrecognized t
 | `remote_access` | No | Object (`mode`, `routes?`) | Configures `direct` or `pc-app-tunnel` remote access. |
 | `storage_policy` | Yes | Object (`kind`, `os_storage_disclosure?`) | Declares Runtime-mediated or OS-owned storage policy. |
 | `build` | No | Object | Declares `output_dir` (default `dist/renderer`), `build_command`, `test_command`, and optional `targets`. |
-| `desktop` | No | Object | Optional desktop window sizing/chrome configuration for desktop carriers. |
+| `desktop` | No | Object | Optional desktop window configuration (`desktop.window`, such as `title_bar_style` and initial/minimum dimensions) for desktop carriers. |
 | `metadata` | No | Object | Allowed keys: `icon`, `release_notes`, `author`, `homepage_url`, `support_url`, `storefront` (`schema_version: 2`; see [`metadata.storefront`](#storefront-v2)). |
-| `safety_profile` | No | Object | Optional safety profile declaration validated by `app-safety-profile.mjs`. |
-| `local_development` | Conditional | Object | Local dev origin/command config (`electron.renderer_origin`, `web.command`, `mobile.command`). **Required (`local_development.web`) when `carriers` includes `web`**. |
+| `safety_profile` | No | Object | Optional safety disclosure covering target audience, AI interaction/output behavior, and data/sharing posture (validated by `app-safety-profile.mjs`). |
+| `local_development` | Conditional | Object | Local dev origin/command config (`electron.renderer_origin`, `web.command`, `mobile.command`). **Required (`local_development.electron.renderer_origin`) when `carriers` includes a desktop carrier (`managed-web` or `native`), and required (`local_development.web`) when `carriers` includes `web`**. |
 
 ## Detailed section contracts
 
@@ -110,7 +110,7 @@ Each slot declares a stable slug that your code passes when invoking AI capabili
 
 - **`mode: direct`** *(default)*: Must not declare `routes`. Remote clients talk directly to Runtime over WebRTC DC1 (`nimi-runtime-v1`).
 - **`mode: pc-app-tunnel`**: Requires `remote.tunnel` in `app_access` and a non-empty `routes` allowlist (max 128 routes). Each route specifies:
-  - `path`: Explicit path prefix. Wildcards like `/api/*` and reserved prefixes (`/__nimi`, `/.well-known`, `/admin`, `/system`, `/mcp`, `/mcp-servers`, `/internal`, `/_internal`, `/debug`, `/agent-skills`, `/community-hub`, `/experimental`, `/api/runtime-access`, `/api/v1`, or any path segment matching `admin`, `system`, `mcp-servers`, `internal`, `_internal`, `debug`, `upload-link`) are rejected fail-closed.
+  - `path`: Explicit path or parameterized resource pattern (named `:param` segments such as `/api/items/:id` are allowed). Wildcards like `/api/*`, blanket prefixes (`/api`, `/api/:param`, `/v1`, `/v1/:param`), and reserved prefixes (`/__nimi`, `/.well-known`, `/admin`, `/system`, `/mcp`, `/mcp-servers`, `/internal`, `/_internal`, `/debug`, `/agent-skills`, `/community-hub`, `/experimental`, `/api/runtime-access`, `/api/v1`, `/api/mcp`, `/api/agent-skills`, `/api/community-hub`, `/api/experimental`, or any path segment matching `admin`, `system`, `mcp-servers`, `internal`, `_internal`, `debug`, `upload-link`) are rejected fail-closed.
   - `kind`: `'http'` *(default)* or `'websocket'`.
   - `methods`: Required non-empty unique subset of `['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']` for `http` routes; forbidden on `websocket` routes.
 

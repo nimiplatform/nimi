@@ -63,7 +63,7 @@ App 首次启动时可调用 `seedFromAccountDefault` 初始化尚未绑定的�
 
 - `capabilityContract`：能力契约标识，如 `'text.generate'`、`'text.embed'`、`'image.generate'`、`'audio.synthesize'`。
 - `requiredFeatures`：目标模型必须支持的特性列表。
-- `defaults` *（可选）*：编码为 Runtime Struct 的可移植场景默认参数（与宿主机 GPU / 硬件配置解耦）。
+- `defaults` *（可选）*：通过 `@nimiplatform/sdk/ai` 导出的 `nimiRuntimeJsonToProtoStruct` 编码为 Runtime protobuf `Struct` 的可移植场景默认参数（与宿主机 GPU / 硬件配置解耦）。
 - `route`：显式路由目标联合类型：
   - `{ oneofKind: 'local', local: {} }` — 绑定到本机对应能力当前激活的 Local Loadout，不直接引用物理文件路径。
   - `{ oneofKind: 'cloud', cloud: { connectorRef, target } }` — 绑定到已配置的云端连接器及 `CloudModelTarget`。

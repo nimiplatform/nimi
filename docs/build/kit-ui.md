@@ -8,15 +8,16 @@ If you only need Nimi sign-in and model selection, use [App Shell](/build/app-sh
 
 ## 1. Install Kit and Tailwind v4 themes
 
-Install a [compatible Kit version](/start/install#packages) in a React 19 project. Check that `react` and `react-dom` satisfy `^19.0.0`.
+Install **Tailwind CSS v4** (for example `tailwindcss` and `@tailwindcss/vite`) and a [compatible Kit version](/start/install#packages) in a React 19 project. Check that `react` and `react-dom` satisfy `^19.0.0`.
 
 ```bash
 pnpm add @nimiplatform/kit@0.26.0
 ```
 
-Import Kit's Tailwind v4 stylesheet and base theme files at your CSS entry point:
+Import Tailwind CSS v4 before Kit's stylesheet and base theme files at your CSS entry point:
 
 ```css
+@import 'tailwindcss';
 @import '@nimiplatform/kit/ui/styles.css';
 @import '@nimiplatform/kit/ui/themes/light.css';
 @import '@nimiplatform/kit/ui/themes/dark.css';
@@ -24,7 +25,7 @@ Import Kit's Tailwind v4 stylesheet and base theme files at your CSS entry point
 @import '@nimiplatform/kit/ui/themes/nimi-density-compact.css';
 ```
 
-Use `--nimi-shell-accent` and `--nimi-shell-tone` for Nimi Center. Use `var(--nimi-*)` semantic tokens for Kit UI. Apply brand colors with `color-mix(...)` on your own elements and leave global tokens intact. See [migration guidance](/build/#upgrade) for older accent stylesheets.
+Activate dark mode by setting `data-nimi-scheme="dark"` (or the `.dark` class) on your root element, synced with App Shell's `shell.resolvedTone` (`'light' | 'dark'`). Use `--nimi-shell-accent` and `--nimi-shell-tone` for Nimi Center, and `var(--nimi-*)` semantic tokens for Kit UI. Apply brand colors with `color-mix(...)` on your own elements and leave global tokens intact. See the [v1 migration reference](/reference/manifest#v1-migration) for retired accent stylesheets.
 
 ## 2. UI primitives and `<Surface material>`
 
@@ -71,7 +72,7 @@ Import only public subpaths declared in `kit/package.json` `exports` (never deep
 
 ## 4. Connect account and model controls
 
-For model selection, use `<nimi-model-pill slot-id="...">` or `shell.openCenter({ section: 'models', slotId })`. Get Nimi sign-in and session state from `@nimiplatform/app-shell`. If `nimi-app check` reports a Home-only model settings component or a removed authentication import, use the [migration table](/build/#upgrade).
+For model selection, use `<nimi-model-pill slot-id="...">` or `shell.openCenter({ section: 'models', slotId })`. Get Nimi sign-in and session state from `@nimiplatform/app-shell`. If `nimi-app check` reports a Home-only model settings component or a removed authentication import, use the [v1 migration table](/reference/manifest#v1-migration).
 
 ## Source Basis
 

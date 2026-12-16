@@ -19,6 +19,12 @@ Use `pnpm exec nimi-app <command>` inside a project with `@nimiplatform/app-tool
 | `build` | Builds the selected target (`desktop-universal`, `windows-x86_64`, `macos-aarch64`, or `web`). |
 | `pack` | Packages deterministic `.nimiapp` desktop archives (`--target` / `--aggregate`) or Storefront v2 bundles (`--storefront --rev <int>`). |
 
+## AI lifecycle skill & Nimi Coding boundary {#ai-guidance}
+
+- **Discovering the packaged Skill before `init`**: Running `nimi-app --help` (including via `pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app --help`) prints the exact local path to the packaged 15-file `nimi-app-lifecycle` Skill (`SKILL.md` + `references/*.md`). AI coding agents should read that guide **before** running `create` or `init --adopt`. See [AI Coding Agent Bootstrap](/agent) and [Develop a Nimi App with AI](/start/develop-with-ai).
+- **What `init` and `sync` write**: Both commands materialize `.agents/skills/nimi-app-lifecycle/` and the marked App Tools guidance block inside `AGENTS.md`. Keep your own App-specific instructions outside those managed sections so future `sync` runs preserve them.
+- **Role of `@nimiplatform/nimi-coding`**: `@nimiplatform/nimi-coding` is a small project-engineering dependency invoked automatically by App Tools during `init`, `sync`, and `check` (`nimicoding sync --apply` / `--check`) to keep managed guidance consistent. It is **not** a replacement for your AI coding agent (Claude Code, Codex, Cursor, Antigravity, etc.), and App developers do not need to run `nimicoding` manually.
+
 ## Command signatures and flags
 
 ### `nimi-app create`
@@ -43,7 +49,7 @@ nimi-app sync [--dry-run] [--dir <path>] [--json]
 ```
 
 - New Apps follow: `create` -> `pnpm install` -> `pnpm exec nimi-app init` -> `pnpm exec nimi-app sync` -> `pnpm exec nimi-app check`.
-- First-time adoption of an existing App prepares `NIMI_APP.md` and scripts, previews `init --adopt --dry-run --json`, installs project-local `@nimiplatform/nimi-coding`, and applies `init --adopt`.
+- First-time adoption of an existing App prepares `NIMI_APP.md` and scripts, previews `init --adopt --dry-run --json`, installs project-local `@nimiplatform/nimi-coding` (used internally by App Tools to manage App guidance—App developers do not need to run `nimicoding` manually), and applies `init --adopt`.
 
 ### `nimi-app check`
 
@@ -81,6 +87,21 @@ nimi-app pack [--dir <path>] \
 - Valid `--target` values: `desktop-universal` (`managed-web`), `windows-x86_64` and `macos-aarch64` (`native`), and `web`.
 - **Local `.tgz` override policy**: Complete `.tgz` overrides in `pnpm-workspace.yaml` are allowed in `dev` and local `pack --target <t> --production` for local import testing, and hard-blocked in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`.
 - `--aggregate` combines built target packages and cannot be paired with `--target` or `--production`.
+
+### Testing local package archives {#local-archives}
+
+When testing unpublished builds of Nimi packages in a standalone project, point `pnpm-workspace.yaml` to the complete set of `.tgz` archives (include matching Kit and platform-specific `protected-local` archives for `native` hosts), then re-run `pnpm install`:
+
+```yaml
+packages:
+  - .
+overrides:
+  '@nimiplatform/app-tools': file:../nimi-packages/nimiplatform-app-tools-0.17.0.tgz
+  '@nimiplatform/app-shell': file:../nimi-packages/nimiplatform-app-shell-0.26.0.tgz
+  '@nimiplatform/sdk': file:../nimi-packages/nimiplatform-sdk-0.26.0.tgz
+```
+
+Restore published npm ranges before running `check --production`, `build --production`, Storefront validation, or Hosted Web release builds.
 
 ## `nimiAppVitePlugin()` reference
 

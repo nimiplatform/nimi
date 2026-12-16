@@ -22,6 +22,15 @@
 
 [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness) 是独立的电脑工作区应用。对照它[发现已获授权的工具](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/integration-tools.ts)和[向其他应用提供会话操作](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/session-provider.ts)的实现，看看它怎样展示待审批事项、保留文件修改前的快照、保护任务结果。[了解集成与授权](/zh/runtime/integrations)。
 
+### 参考开源第三方适配与生态应用
+
+除了主仓示例外，[`github.com/nimiplatform`](https://github.com/orgs/nimiplatform/repositories) 下已开源 49 个原生与第三方适配应用仓库（完整清单见主仓 [README 生态应用索引](https://github.com/nimiplatform/nimi/blob/main/README.zh-CN.md)，公开目录见 [nimi.ai/apps](https://nimi.ai/apps)）。适合按场景直接读代码参考：
+
+- **[Readest](https://github.com/nimiplatform/readest)**：电子书阅读器，桌面端通过 [`library-provider.ts`](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) 开放本机书库，授权网页端通过 [`library-integration.ts`](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts) 跨端直读。
+- **[PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate)**：科学论文双语 PDF 翻译，通过 [`document-provider.ts`](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) 向其他授权应用开放文档翻译操作，并按 `consumerRef` 隔离调用方数据。
+- **[语核酱 Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio)**：独立仓库维护 [`schema_version: 2` 清单](https://github.com/nimiplatform/langcore-live2d-studio/blob/nimi/nimi.app.yaml)，并通过 [GitHub Releases](https://github.com/nimiplatform/langcore-live2d-studio/releases) 同时交付桌面包、Hosted Web 与 Storefront 资产。
+- **[Overtone](https://github.com/nimiplatform/nimiapp-overtone)**：本地优先的多模态音乐创作工坊，演示音乐生成、人声分轨、自动扒谱（MIDI）与参考录音换声组合。
+
 ### 参考专项功能
 
 - [Avatar](https://github.com/nimiplatform/nimi/tree/main/apps/avatar) 随 Nimi 安装包提供，在桌面浮窗中用 Live2D 或 VRM 呈现当前伙伴。[了解渲染方式](/zh/avatar/)。

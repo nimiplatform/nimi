@@ -2,7 +2,7 @@
 
 # Use your PC's AI from a browser
 
-Run your frontend in a browser and send Nimi requests directly to the user's primary PC over WebRTC. If the user selects a cloud model, the PC sends the required context to that provider.
+Run your frontend in a browser and send Nimi requests directly to the user's primary PC over peer-to-peer WebRTC without cloud relay. Local inference stays on the PC (prompts are never sent to Realm); if the user selects an external executor (such as Ollama or ComfyUI) or a cloud service, the PC dispatches the required context to that configured target.
 
 [Try a local browser](#local) first. For sign-in from another device, [test over HTTPS](#https). For an existing site with its own accounts and backend, [compare deployment options](#hosting).
 
@@ -47,13 +47,27 @@ pnpm exec nimi-app dev --platform web
 
 Confirm the development project in Home, open the printed local URL and follow the authorization prompt. Choose a compatible model for `main` and send a question. Look for the complete reply in your browser. The page loads over HTTP and Nimi calls go through WebRTC. Unmatched `/api/*` requests return `404`.
 
-With a custom Express or Next.js development server, mount `createNimiLocalWebDevServer({ root })` from `@nimiplatform/app-tools/web/server` before your own routes.
+With a custom Express or Next.js development server, run it under `nimi-app dev --platform web`, `await` `createNimiLocalWebDevServer({ root })` from `@nimiplatform/app-tools/web/server`, mount its `middleware` before your own routes, and listen on the exact returned `port` and `host` (binding a different port returns HTTP `403`):
+
+```ts
+import { createServer, type RequestListener } from 'node:http';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';
+
+export async function startDevServer(handleRequest: RequestListener) {
+  const nimi = await createNimiLocalWebDevServer({ root: process.cwd() });
+  return createServer((req, res) => {
+    nimi.middleware(req, res, () => handleRequest(req, res));
+  }).listen(nimi.port, nimi.host);
+}
+```
+
+Pass the Express app or the prepared Next.js request handler to `startDevServer` and let it open the HTTP listener.
 
 ### Test HTTPS sign-in from another device {#https}
 
 When you want to test full Realm OAuth login and cross-device HTTPS access against an admitted Registry source:
 
-1. Fill in your admitted `origin`, `redirect_uri`, `client_id`, `realm_environment_id`, `realm_url`, and `official_web_url` under `local_development.web` in `nimi.app.yaml`.
+1. Fill in your admitted `origin`, `redirect_uri`, `client_id`, `realm_environment_id`, `realm_url`, and `official_web_url` under `local_development.web` in `nimi.app.yaml` (see [Ship Web & Mobile Apps](/ship/web-and-mobile) for Registry web-source admission).
 2. Supply paths for a browser-trusted certificate and its private key. The plugin reads `process.env` or an explicit `options.env`. Values in `.env.local` alone may leave Vite serving plain HTTP. Choose one of the following options.
 
 - **Option A — Pass both variables directly to the `nimi-app dev` process**:
@@ -124,7 +138,7 @@ Wildcards (`/api/*`) and reserved prefixes (`/api/admin`, `/api/system`, `/api/m
 const response = await fetch('/api/notes', { method: 'GET' });
 ```
 
-When testing `pc-app-tunnel`, first verify your local backend and Vite proxy directly, then test from a supervised App window (where `shell-preload.js` intercepts allowlisted routes and returns HTTP `503` `TUNNEL_UNAVAILABLE` if no tunnel is active), and finally verify cross-device DC2 routing after Tier-2 confirmation in **Nimi Home → Connections & Access** (observing `shell.tunnelStatus` transitions such as `ready`, `app-not-running`, `waking`, `wake-failed`, and `unavailable`; per-installation remote wake is controlled in Nimi Home).
+When testing `pc-app-tunnel`, first verify your local backend and Vite proxy directly and confirm the PC-side desktop app registers and serves its local backend target in Home; then test from a supervised App window (where `shell-preload.js` intercepts allowlisted routes and returns HTTP `503` `TUNNEL_UNAVAILABLE` if no tunnel is active), and finally verify cross-device DC2 routing after Tier-2 confirmation in **Nimi Home → Connections & Access** (observing `shell.tunnelStatus` transitions such as `ready`, `app-not-running`, `waking`, `wake-failed`, and `unavailable`; per-installation remote wake is controlled in Nimi Home).
 
 ## 5. Hosted Web vs. self-hosted external websites {#hosting}
 

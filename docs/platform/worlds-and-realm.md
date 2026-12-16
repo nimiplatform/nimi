@@ -19,25 +19,25 @@ Generic world-wide event broadcasts and arbitrary notification streams are not e
 
 ## World and Character Authoring Lifecycle
 
-Active world and character data in Realm is maintained as discrete typed resources rather than bundled into monolithic world releases. Apps declaring `realm.data` access these resources through `client.realm.worldCore` and `client.realm.personaCharacter` (see [Realm & World Client](/sdk/realm-world-client)):
+Active world and character data in Realm is maintained as discrete typed resources rather than bundled into monolithic world releases. Apps declaring `realm.data` access `WorldCore`, `WorldCharacter`, `WorldEntity`, and `WorldRelationship` through `client.realm.worldCore`, and account-owned `PersonaCharacter` records through `client.realm.personaCharacter` (see [Realm & World Client](/sdk/realm-world-client)):
 
 | Resource | Admitted App Operations | Operational Notes |
 | --- | --- | --- |
 | **`WorldCore`** | `list`, `get`, `create`, `replace`, creation eligibility read | Core world definition and visibility (`private`, `unlisted`, `public`, `system`). Creating a world requires an explicit **Realm administrator grant** on the account; declaring `realm.data` or owning existing worlds is not sufficient, and Realm re-checks eligibility on `create`. |
-| **`WorldCharacter`** | `list`, `get`, `create`, `replace` | Characters bound to a specific world, updated independently of `WorldCore`. |
-| **`WorldEntity`** | `list`, `get`, `create` | Structured entities attached to a target world. |
-| **`WorldRelationship`** | `list`, `get` | Read-only for Apps; App-initiated relationship creation is not exposed. |
-| **`PersonaCharacter`** | `listOwned`, `getOwned`, `create`, `replace`, `delete` | Account-owned standalone Character definitions outside any single world. |
+| **`WorldCharacter`** | `list`, `get`, `create`, `replace` | World-scoped characters accessed via `client.realm.worldCore`, bound to a specific world and updated independently of `WorldCore`. |
+| **`WorldEntity`** | `list`, `get`, `create` | Structured entities accessed via `client.realm.worldCore` and attached to a target world. |
+| **`WorldRelationship`** | `list`, `get` | Read-only for Apps via `client.realm.worldCore`; App-initiated relationship creation is not exposed. |
+| **`PersonaCharacter`** | `listOwned`, `getOwned`, `create`, `replace`, `delete` | Account-owned character definitions accessed via `client.realm.personaCharacter`. Still requires a non-empty `worldId`; unlike `WorldCharacter`, it is owned by the user account and has no `WorldEntity` binding. |
 
 ### `WorldCore` Fields and Optimistic Concurrency (`baseContentHash`)
 
 A `WorldCore` record carries `id`, `schemaVersion`, `contentRevision`, `contentHash`, `origin`, `visibility`, `lorebookDeclaration`, `core`, `createdAt`, `updatedAt`, and nullable `creatorId`.
 
-When updating an existing `WorldCore` or `WorldCharacter` with `replace`, pass the **`baseContentHash`** from the version you loaded. Realm verifies that `baseContentHash` matches the stored `contentHash` before applying the update, preventing concurrent editors from silently overwriting each other. Replacing a record updates `contentRevision` and `contentHash` in place without a separate catalog publish pipeline.
+When updating an existing `WorldCore`, `WorldCharacter`, or `PersonaCharacter` with `replace`, pass the **`baseContentHash`** from the version you loaded. Realm verifies that `baseContentHash` matches the stored `contentHash` before applying the update, preventing concurrent editors from silently overwriting each other. Replacing a record updates `contentRevision` and `contentHash` in place without a separate catalog publish pipeline.
 
 ## OASIS: System Main World
 
-**OASIS** is the platform's unique system main world (`system` visibility), owned by the platform rather than any third-party creator. Its `WorldCore` and resident character definitions are readable through `client.realm.worldCore` (backed by Realm's `GET /api/realm/core/oasis` route).
+**OASIS** is the platform's unique system main world (`system` visibility), owned by the platform rather than any third-party creator. Its `WorldCore` and resident character definitions are readable through `client.realm.worldCore`.
 
 In the platform protocol, OASIS anchors multi-world topology as a semantic hub-and-spoke contract instead of a monolithic 3D lobby:
 

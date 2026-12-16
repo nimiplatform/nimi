@@ -50,29 +50,9 @@ Runtime separates **trusted local sign-in custody** from **short-lived online Re
 - **Ambiguous Refresh Fencing:** When a refresh outcome is uncertain (post-dispatch transport drop, Realm `503` verification outage, or crash recovery across a pre-refresh fence), Runtime immediately clears and fences the potentially rotated online tokens without replaying them, while preserving local sign-in identity. Online Realm and Remote Access calls report `online-auth-required` until fresh re-authentication in Home succeeds (same-identity re-authentication preserves the local session generation).
 - **Immediate Hard Invalidation:** Explicit logout, account switch, confirmed revocation, account ban/deletion, or contract-invalid refresh atomically invalidates both online credentials and local identity, fencing active App sessions and canceling local work. An observed active Registry kill-switch blocks new launch/bind immediately even if the machine later goes offline.
 
-## Bearer JWT validation (`runtime/internal/authn`)
-
-For direct gRPC endpoints accepting `Authorization: Bearer <jwt>`, Runtime's unary and stream interceptors (`runtime/internal/authn/interceptor.go`, `validator.go`) enforce strict fail-closed validation:
-
-| Validation Check | Live Runtime Enforcement |
-| --- | --- |
-| **Algorithm** | Strictly `RS256` (`alg=none` and all non-RSA algorithms rejected; minimum 2048-bit RSA modulus). |
-| **Key ID & JWKS** | `kid` header required; fetched from `jwksUrl` (HTTPS required except loopback, no redirects followed, max 1 MiB body, 5 min cache TTL + 2 min fallback TTL, 1 s refresh coalescing). |
-| **Claims & Skew** | Requires `sub`, `iat`, `exp`, `sid`, plus matching `iss` and `aud`; clock skew tolerance `±60s`; max token lifetime `24h`. |
-| **Atomic Config Group** | `issuer`, `audience`, `jwksUrl`, and `revocationUrl` must be configured all together or omitted together (`ValidateConfigGroup`). Partial configuration fails closed. |
-| **Revocation Check** | Mandatory POST to `revocationUrl` with `{ session_id, subject_user_id, issuer, audience, issued_at, expires_at }`, expecting JSON containing both `active` and `revoked` booleans (15 s bounded cache, single-flight coalesced). |
-
-Mapped gRPC failure reason codes:
-
-| Condition | gRPC Code | Reason Code | Retryable |
-| --- | --- | --- | --- |
-| Malformed header, bad signature, missing `kid`/`sid`, expired/skewed JWT | `Unauthenticated` | `AUTH_TOKEN_INVALID` | `false` |
-| Revocation endpoint reports `revoked: true` or `active: false` | `Unauthenticated` | `SESSION_EXPIRED` | `false` |
-| Revocation endpoint unreachable, non-200, non-JSON, or invalid schema | `Unavailable` | `AUTH_REVOCATION_UNAVAILABLE` | `true` |
-
 ## Remote direct access (`RuntimeRemoteAccessService`)
 
-Hosted Web (`*.nimi.xyz`), Nimi Home Web (`/account`), and Android clients connect directly to the user's account-bound **primary PC Runtime** over WebRTC DataChannels (Pion WebRTC v4 + STUN/STUNS only—TURN URLs and relay candidates are explicitly rejected). No second Runtime runs on the browser or phone.
+Hosted Web (`*.nimi.xyz`), admitted self-hosted external Web Apps, Nimi Home Web (`/account`), and Android clients connect directly to the user's account-bound **primary PC Runtime** over WebRTC DataChannels (Pion WebRTC v4 + STUN/STUNS only—TURN URLs and relay candidates are explicitly rejected). No second Runtime runs on the browser or phone.
 
 ### Primary Ed25519 host identity
 
@@ -97,6 +77,26 @@ Remote access is opt-in in Desktop Home and admits sources strictly by **(Accoun
 
 - **Per-Install Remote Wake:** Disabled by default. Desktop Home configures wake policy per exact installed `launch_selector` (`SetInstalledAppRemoteWakePolicy`), listens via `SubscribeRemoteAppWakeRequests`, and reports outcomes with `ReportRemoteAppWakeResult`. If Desktop Home is not actively subscribed, `RequestRemoteAppWake` returns `DESKTOP_HOME_UNAVAILABLE` immediately without queuing.
 - **15-Second Disconnect Grace & Immediate Revocation:** Unplanned transport disconnects grant a symmetric **15-second disconnect grace window** before releasing peer resources. Explicit source pause, revocation, user-context loss, expired authorization, or host shutdown immediately terminates affected peers, live streams, and tunnel sessions. If only the tunneled target App Host exits, Runtime resets DC2 streams without tearing down DC1 (`nimi-runtime-v1`). Disconnected clients never stop the PC Runtime or trigger automatic business replay.
+
+## Direct gRPC Reference: Bearer JWT validation (`runtime/internal/authn`)
+
+Ordinary Apps never attach Bearer JWTs. For direct gRPC endpoints accepting `Authorization: Bearer <jwt>`, Runtime's unary and stream interceptors (`runtime/internal/authn/interceptor.go`, `validator.go`) enforce strict fail-closed validation:
+
+| Validation Check | Live Runtime Enforcement |
+| --- | --- |
+| **Algorithm** | Strictly `RS256` (`alg=none` and all non-RSA algorithms rejected; minimum 2048-bit RSA modulus). |
+| **Key ID & JWKS** | `kid` header required; fetched from `jwksUrl` (HTTPS required except loopback, no redirects followed, max 1 MiB body, 5 min cache TTL + 2 min fallback TTL, 1 s refresh coalescing). |
+| **Claims & Skew** | Requires `sub`, `iat`, `exp`, `sid`, plus matching `iss` and `aud`; clock skew tolerance `±60s`; max token lifetime `24h`. |
+| **Atomic Config Group** | `issuer`, `audience`, `jwksUrl`, and `revocationUrl` must be configured all together or omitted together (`ValidateConfigGroup`). Partial configuration fails closed. |
+| **Revocation Check** | Mandatory POST to `revocationUrl` with `{ session_id, subject_user_id, issuer, audience, issued_at, expires_at }`, expecting JSON containing both `active` and `revoked` booleans (15 s bounded cache, single-flight coalesced). |
+
+Mapped gRPC failure reason codes:
+
+| Condition | gRPC Code | Reason Code | Retryable |
+| --- | --- | --- | --- |
+| Malformed header, bad signature, missing `kid`/`sid`, expired/skewed JWT | `Unauthenticated` | `AUTH_TOKEN_INVALID` | `false` |
+| Revocation endpoint reports `revoked: true` or `active: false` | `Unauthenticated` | `SESSION_EXPIRED` | `false` |
+| Revocation endpoint unreachable, non-200, non-JSON, or invalid schema | `Unavailable` | `AUTH_REVOCATION_UNAVAILABLE` | `true` |
 
 ## Related documentation
 

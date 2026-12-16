@@ -7,6 +7,19 @@ A companion can pick up a conversation in a different app or help prepare a docu
 - A **character** (`PersonaCharacter` or `WorldCharacter`) has a profile and source in Realm.
 - A **LocalAgent** is the companion that Runtime creates on the user’s PC from a verified Realm source. Runtime manages its actions, conversation and activity. Cognition keeps its long-term memory separate from other companions.
 
+## Choosing the right abstraction
+
+| Need | Abstraction / Plane | `app_access` & SDK Surface |
+| --- | --- | --- |
+| Call a model directly (text, image, audio, OCR) | **AI Capability** | `runtime.consume` → `client.ai.*` |
+| Continue an existing companion's chat | **LocalAgent Conversation** | `agent.local` → `client.agents`, `client.conversation` |
+| Delegate a bounded task to a companion using App tools | **Agent Work** | `agent.work` → `client.agentWork` |
+| Call another App's or MCP service's operations | **Integration** | `integration.consume` / `integration.provide` → `client.integration` |
+| Let a companion drive an App-scoped body | **App Body** | `agent.body.app` |
+| Act as a replaceable PC workspace body (e.g. Harness) | **PC Body** | `agent.body.pc` |
+| Inspect/edit isolated per-Agent long-term memory | **Cognition** (on PC Runtime) | `agent.configure` → `client.agentConfigure` |
+| Author canonical character profiles & worlds | **Realm** | `realm.data` → `client.realm.{worldCore,personaCharacter}` |
+
 [Compare app permissions](/reference/app-access) or [see a handoff from the user’s side](/desktop/conversations).
 
 ## Conversation Anchor

@@ -51,6 +51,17 @@ export async function runHelloTurn() {
     return null;
   }
 
+  // Verify the target slot is configured before invoking Runtime.
+  const slot = shell.getSlotState('main');
+  if (
+    !slot
+    || slot.source === 'unset'
+    || !['local-configured', 'cloud-configured', 'external-configured'].includes(slot.posture)
+  ) {
+    shell.openCenter({ section: 'models', slotId: 'main' });
+    return null;
+  }
+
   return scope.client.ai.scenario.execute(
     {
       type: 'text-generate',
@@ -86,7 +97,7 @@ shell.closeCenter();
 
 ### Slot inspection and helper methods
 
-- `shell.getSlotState(slotId)` / `shell.listSlotStates()` — Returns `NimiShellSlotState` (`slotId`, `capabilityContract`, `label`, `modelName`, `source`, `verificationState`, `posture`, `localOnly`, `voiceId`, `voiceName`). Check `posture` against SDK `ModelConfigCapabilityPosture` values (`'local-configured' | 'cloud-configured' | 'external-configured'`), not `'ready'`.
+- `shell.getSlotState(slotId)` / `shell.listSlotStates()` — Returns `NimiShellSlotState` (`slotId`, `capabilityContract`, `label`, `modelName`, `source`, `verificationState`, `posture`, `localOnly`, `voiceId`, `voiceName`). Check `posture` against SDK `ModelConfigCapabilityPosture` values (`'local-configured' | 'cloud-configured' | 'external-configured'`), not `'ready'`—`posture` reports **configuration state**, whereas actual model readiness is enforced at execution time. For external services (such as Ollama or ComfyUI), distinguish the three related values: `allowedRoutes: ['external']` (permitted route array in slot declarations), `source: 'local-service'` (shown as the `Local Service` badge on `<nimi-model-pill>`), and `posture: 'external-configured'`.
 - `shell.refreshSlots()` — Re-reads slot states from Runtime.
 - `shell.seedSlotsFromAccountDefault()` — Seeds unset slots from the user's Account Default configuration without overwriting already-configured slots.
 - `shell.tunnelStatus` — Current `NimiShellTunnelStatus` (`ready`, `app-not-running`, `waking`, `wake-failed`, `unavailable`) for `pc-app-tunnel` Apps.

@@ -20,9 +20,13 @@ const StaticPage = lazy(async () => ({
 const PlatformPage = lazy(async () => ({
   default: (await import('./pages/platform-page.js')).PlatformPage,
 }));
-const DevelopersPage = lazy(async () => ({
-  default: (await import('./pages/developers-page.js')).DevelopersPage,
-}));
+const DevelopersPage = lazy(async () => {
+  const [page] = await Promise.all([
+    import('./pages/developers-page.js'),
+    import('./pages/developers-story.css'),
+  ]);
+  return { default: page.DevelopersPage };
+});
 const PublicNotFoundPage = lazy(async () => ({
   default: (await import('./pages/public-site-shell.js')).PublicNotFoundPage,
 }));

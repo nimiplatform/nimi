@@ -6,23 +6,22 @@
 
 ## 运行现成示例
 
-按[开发环境指南](/zh/start/install)准备好 Home、模型和开发工具。把 [`examples/apps/hello-nimi-app/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/hello-nimi-app) 的内容复制到 Nimi 主仓之外的新文件夹，在这里打开终端。示例已经改过模板，使用 `init --adopt` 接入就能保留原有文件。
+按[开发环境指南](/zh/start/install)准备好 Home、模型和开发工具。将 [`examples/apps/hello-nimi-app/`](https://github.com/nimiplatform/nimi/tree/main/examples/apps/hello-nimi-app) 获取到 Nimi 主仓之外的独立文件夹（直接下载该目录或从浅克隆中复制），在该目录打开终端。因为示例已包含定制代码，使用 `init --adopt` 即可保留原有文件。
 
 ```bash
 pnpm install
 pnpm exec nimi-app init --adopt
-pnpm install
 pnpm run sync
 pnpm run check
 pnpm run build
 pnpm dev
 ```
 
-如果你已经[创建了自己的项目](/zh/start/create-an-app)，可以留着它，单独运行这份示例。
+若 `init --adopt` 补充了缺失的开发依赖，在 `pnpm run sync` 前再执行一次 `pnpm install`。如果你已经[创建了自己的项目](/zh/start/create-an-app)，可以留着它，单独运行这份示例。
 
 ## 试着保存一条笔记
 
-1. 点击 **Choose Model** 或顶部的模型选择按钮，在 Nimi Center 中选择兼容的文本模型。选择云端模型时，服务商会收到笔记内容，生成可能产生费用。
+1. 点击 **Choose Model** 或顶部的模型选择按钮，在 Nimi Center 中为 **Note Summarizer**（`main`）选择兼容的文本模型。选择云端模型时，服务商会收到笔记内容，生成可能产生费用。
 2. 粘贴 **周五去图书馆。小周负责订会议室。每人带三张草图。** 点击 **Summarize**，观察 **Streaming Summary** 中逐步出现的文字。
 3. 等生成结束后点击 **Save Note**。在 **Saved Notes** 里找到刚才的笔记，关闭应用，用同一账号重开同一项目。原文和摘要应当都还在。
 4. 再生成一次，趁文字还在输出时点击 **Cancel**。已保存列表应保持原样。如果模型因长度限制只输出了部分摘要，应用会显示提示，**Save Note** 仍不可用。

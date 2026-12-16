@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | **本地托管（Local）** | `RuntimeLocalService`（Loadout） | 托管 `llama.cpp`、`sd.cpp`、语音与 spaCy 工作进程 | 无 API Key；使用经 SHA-256 校验的本地 `ModelAsset` | `ScopeLocal`（豁免出站 PEM/PAT 拦截） |
 | **外部执行器（External）** | `RuntimeExternalExecutorService` | 用户自建的 **Ollama** 或 **ComfyUI**（`same_host` / `lan` / `cloud`） | 可选只写 Bearer Token（存入 Runtime SecretStore）；`base_url` 仅管理面可见 | `same_host` 归入 `ScopeLocal`；`lan` 与 `cloud` 归入 `ScopeOutbound` |
-| **云端连接（Cloud）** | `RuntimeConnectorService` | 50 家已注册云端厂商（API Key 或 OAuth/Plan） | 密封 API Key 或轮换 OAuth 刷新令牌，仅存放在 Runtime SecretStore | `ScopeOutbound`（完整执行 PEM/PAT 出站拦截） |
+| **云端连接（Cloud）** | `RuntimeConnectorService` | 内置 49 种云端服务配置（API Key 或 OAuth/Plan） | 密封 API Key 或轮换 OAuth 刷新令牌，仅存放在 Runtime SecretStore | `ScopeOutbound`（完整执行 PEM/PAT 出站拦截） |
 
 无论采用哪类执行平面，App 都读取不到 `base_url`、API Key 或 OAuth 令牌。App 的 `AIConfig` 槽位只绑定不透明的 `connectorRef` 与 `CloudModelTarget`、外部目标引用，或者 `local` 路由意图。
 
@@ -31,9 +31,9 @@
 - **标准 API Key Connector：** 将用户提供的厂商 API Key 密封保存至 Runtime SecretStore；在非生产便携配置中可通过 `apiKeyEnv` 引用环境变量，但内联 `apiKey` 与 `apiKeyEnv` 不可同时填写。
 - **OAuth / Plan Connector（`openai_chatgpt_plan`）：** 与标准 API Key 版 `openai` 严格区分。它使用 Nimi 发起的浏览器 OAuth（SIWC）授权流程，刷新令牌的轮换、并发串行化与原子落盘全部在本地 Runtime Connector 保管库内完成（直连 `https://auth.openai.com/api/accounts/oauth/token` 且不跟随 HTTP 重定向）。通过 `GET https://api.openai.com/v1/models` 发现的账号已授权新模型可在发布首日即作为 `DISCOVERED` 目标经 `POST /v1/responses` 调用。Runtime 绝不会在 `openai_chatgpt_plan` 与 API Key 版 `openai` 之间自动转换或回退；删除该 Connector 时，Runtime 会主动向 `https://auth.openai.com/api/accounts/oauth/revoke` 发起令牌吊销并如实反馈吊销确认结果。
 
-### 已注册厂商列表（共 50 家）
+### 已注册服务配置目录（49 种云端配置 + `local` 保留标识）
 
-`runtime/internal/providerregistry/generated.go` 注册了 **50 个标准厂商 ID**，覆盖文本、多模态、图像、视频、语音、音乐与 3D 世界生成：
+`runtime/internal/providerregistry/generated.go` 注册了 **50 个规范 Provider ID**（包含 **49 种云端服务配置** 与 1 个内置 `local` 路由保留标识），覆盖文本、多模态、图像、视频、语音、音乐与 3D 世界生成：
 
 | 分类 | 标准厂商 ID |
 | --- | --- |

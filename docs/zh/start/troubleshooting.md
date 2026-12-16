@@ -2,13 +2,24 @@
 
 # 故障排查
 
-先找到与你遇到的情况最接近的一项。应用[没能启动](#launch)、[连不上](#session)、[没收到回复](#model)、[远程访问失败](#remote)，还是[构建报错](#build)？
+先找到与你遇到的情况最接近的一项。想[交给 AI 排查归因](#ai-triage)，还是手动检查[没能启动](#launch)、[连不上](#session)、[没收到回复](#model)、[远程访问失败](#remote)或[构建报错](#build)？
+
+## 让 AI Coding Agent 帮你排查归因 {#ai-triage}
+
+如果正在配合 AI Coding Agent 开发，可以直接使用[排查问题与归因修复提示词](/zh/start/develop-with-ai#troubleshoot)，并提供四项具体线索：
+
+1. **运行方式**（桌面 `pnpm dev`、已安装的 `.nimiapp`、本机 Web 联调、Hosted Web 或 Android）。
+2. **触发前的精确操作步骤**。
+3. **预期结果与实际现象**（附截图或终端报错输出）。
+4. **可见的错误标识**（`reasonCode`、`actionHint`、`traceId` 或 `nimi-app check` 报错）。
+
+Agent 会按项目内的 `nimi-app-lifecycle` 指南（含 `references/platform-gaps.md`）先定位根因，明确区分业务代码问题、清单/槽位适配问题、本机环境/模型未就绪，以及真正的 Nimi 平台缺口。
 
 ## 应用没有启动 {#launch}
 
 | 现象 | 常见原因 | 处理方式 |
 | --- | --- | --- |
-| v2 项目启动时报 `local-development-project-changed` | Home 版本过旧或已注册项目发生变化 | 桌面开发需要 [Home 0.3.0-rc.1 或更高版本](/zh/start/install)（Beta `0.2.5-rc.16` 尚不支持 v2；发布前调试可使用 `pnpm dev:desktop` 源码宿主），更新后重启 Home。如果版本已满足要求，检查项目路径、`app_id` 和 `package.json` 中的开发脚本。 |
+| v2 项目启动时报 `local-development-project-changed` | Home 版本过旧或已注册项目发生变化 | 桌面开发需要 [Home 0.3.0-rc.1 或更高版本](/zh/start/install)（请升级至最新公开 Beta `0.3.0` 或更高版本，并在更新后重启 Home）。如果版本已满足要求，检查项目路径、`app_id` 和 `package.json` 中的开发脚本。 |
 | `pnpm dev` 无法注册或拉起开发中的应用 | Nimi Home 未启动、未登录，或未开启**开发者模式** | 打开 **Nimi Home** 并完成登录，在 **设置 → 开发者模式** 中启用后再运行 `pnpm dev`。 |
 | 在终端直接执行 `nimi serve` 报错 | `nimi serve` 仅用于后台守护进程拉起 | 日常开发由 Nimi Home 管理 Runtime；若参与主仓库源码开发，请使用 `pnpm dev:runtime`（见 [`LOCAL_DEVELOPMENT.md`](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md)）。 |
 | 不确定 Windows 安装版的服务是否在运行 | 后台服务已停止或不健康 | 用 `nimi status`、`nimi health --json` 或 `nimi doctor` 查看服务状态。服务停止时可用 `nimi start` 启动。登录和模型状态需在 Home 中另行确认。macOS 和 Linux 由桌面端直接管理 Runtime。 |
@@ -37,8 +48,9 @@ const scope = shell.scope; // 登录且成功连上 Runtime 后才非空
 
 | 现象 | 常见原因 | 处理方式 |
 | --- | --- | --- |
-| `AI_CONFIG_NOT_FOUND` 或 `slot.source === 'unset'` | 声明的 `slot_id` 尚未保存模型配置，且没有可用的账号默认配置 | 调用 `shell.openCenter({ section: 'models', slotId: 'main' })`（或点击 `<nimi-model-pill slot-id="main">`），让用户在 Nimi Center 中选定本地或云端模型。 |
-| 槽位已配置，但调用时报资源未就绪 | 本地模型仅下载了权重但未完成 Loadout 准备，或云端连接器密钥缺失/失效 | 在 PC 端打开 **Nimi Home → AI 能力** 完成本地 Loadout 准备或核对云端连接器。仅下载模型文件并不等同于已就绪。 |
+| `AI_CONFIG_NOT_FOUND` 或 `slot.source === 'unset'` | 声明的 `slot_id` 尚未保存模型配置，且没有可用的账号默认配置 | 调用 `shell.openCenter({ section: 'models', slotId: 'main' })`（或点击 `<nimi-model-pill slot-id="main">`），让用户在 Nimi Center 中选定本地、本机服务（外部执行器）或云端模型。 |
+| 槽位已配置，但调用时报资源未就绪 | 本地模型仅下载了权重但未完成 Loadout 准备，或云端连接器密钥缺失/失效 | 在 PC 端打开 **Nimi Home → AI 能力** 完成本地 Loadout 准备，或在 **Nimi Home → 云端服务** 核对云端连接器凭证。仅下载模型文件并不等同于已就绪。 |
+| `EXTERNAL_EXECUTOR_NOT_FOUND` / `EXTERNAL_EXECUTOR_DISABLED` 或外部服务不可达 | 已配置的外部执行器（如本机 Ollama 或 ComfyUI）未启动、已禁用或地址不可达 | 确认该外部服务已在对应地址运行，并在 **Nimi Home** 中测试并重新启用（详见[云端连接器与外部执行器](/zh/runtime/connectors-and-providers)）。 |
 | 槽位列表里不显示云端模型 | `nimi.app.yaml` 中为该 `ai_slots` 设置了 `local_only: true` 或限制了 `allowed_routes` | Runtime 会强制执行清单中的 `local_only` 下限，即使运行期调用 `setDeclaredSlots()` 也无法放宽。仅在业务允许上云时再修改清单。 |
 | 云端文本生成被拦截（`AI_CONTENT_FILTER_BLOCKED`） | 发往云端的提示词或工具参数命中了出站密钥检测规则（如 PEM 私钥或 GitHub PAT） | 使用 `extractNimiErrorFields(error)` 向用户展示结构化的 `reasonCode` 与 `actionHint`，同时保留用户草稿以便删去敏感内容或改用本地模型。详见[AI 风险控制](/zh/runtime/ai-risk-control)。 |
 

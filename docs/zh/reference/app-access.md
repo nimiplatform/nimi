@@ -26,10 +26,10 @@ Runtime 共支持 **15 个操作归属域** 以及 **2 个补充扩展域**（`a
 | `app.activity` | **Tier-1** | 7 | Home 活动/待办卡片（`put`、`list`、`subscribe`、`mark-read`、`open`）与打开请求交接（`open-request.subscribe`、`open-request.complete`）。 |
 | `remote.tunnel` | **Tier-2** | 3 | PC App 隧道操作（`tunnel.serve`、`tunnel.status.get`、`tunnel.wake.request`）；启用 `remote_access.mode: pc-app-tunnel` 时必填。 |
 | `agent.acquire` | **Tier-2** | 2 | 角色来源发现与获取（`character-source.list`、`character-source.connect`）。 |
-| `agent.local` | **Tier-2** | 30 | LocalAgent 引用列表与介绍、主对话生命周期（`open`、`turn.send`、`turn.interrupt`、`events.subscribe`、`snapshot.get`、`message.read`、`follow-up.cancel`、`attachment.upload`、`artifact.read`、`voice.transcribe`、`voice.render`）、Agent Realtime、具身状态快照与事件，以及 Agent 会话操作（`route-submit`、`split-redirect`、`get`、`list`、`update`、`delete`、`overview.watch`、`brain-events.subscribe`、`brain-turn.stop`）。 |
+| `agent.local` | **Tier-2** | 30 | LocalAgent 引用列表与介绍、主对话生命周期（`open`、`turn.send`、`turn.interrupt`、`events.subscribe`、`snapshot.get`、`message.read`、`follow-up.cancel`、`attachment.upload`、`artifact.read`、`voice.transcribe`、`voice.render`）、Agent Realtime（`open`、`input.append`、`events.subscribe`、`status.get`、`output.interrupt`、`close`）、具身状态（`snapshot.get`、`events.subscribe`），以及 Agent 会话操作（`route-submit`、`split-redirect`、`get`、`list`、`update`、`delete`、`overview.watch`、`brain-events.subscribe`、`brain-turn.stop`）。 |
 | `agent.session.manage` | **Tier-2** | *(补充域)* | 扩展 `agent.local` 下非特权 `AgentSessionService` 的可见性，不携带内置特权。 |
 | `agent.companion` | **Tier-2** | *(补充域)* | 扩展 `agent.local` 下的伙伴路由可见性，不携带内置特权。 |
-| `agent.configure` | **Tier-2** | 14 | Agent 管理快照、共享 LocalAgent `ai-config.*`、自主性开关、对话上下文更新、呈现提交，以及 Cognition 长期记忆管理（`inspect`、`correct`、`forget`、`switch`、`delete`）。 |
+| `agent.configure` | **Tier-2** | 14 | Agent 管理快照、共享 LocalAgent `ai-config.*`、自主性快照与更新、对话上下文更新、呈现提交，以及 Cognition 长期记忆管理（`inspect`、`correct`、`forget`、`switch`、`delete`）。 |
 | `agent.work` | **Tier-2** | 8 | 受限的 LocalAgent 工作流任务（`reference.list`、`start`、`get`、`status.get`、`tool-calls.list`、`tool-result.submit`、`cancel`、`events.subscribe`）。 |
 | `agent.body.pc` | **Tier-2** | 8 | 可替换 PC 工作区执行体（`register`、`heartbeat`、`unregister`、`outbox.subscribe`、`outbox.ack`、`side-effect.authorize`、`step.stream`、`projection.report`）；声明 `accepts_pc_work_handoff: true` 时必填。 |
 | `agent.body.app` | **Tier-2** | 8 | 可替换 App 级执行体（同上 8 项操作，限定在 App 域内）。 |
@@ -56,7 +56,7 @@ Runtime 共支持 **15 个操作归属域** 以及 **2 个补充扩展域**（`a
   - **`LOCAL_APP_OPERATION_UNAVAILABLE`**：所调操作依赖的 `app_access` 权限域未被当前生效的声明代次覆盖。请在 `nimi.app.yaml` 中补齐对应域、重新执行 `sync` 与 `check`、更新或重新注册应用并建立新会话——不要让用户去 Home 里找不存在的逐项开关。
   - **`LOCAL_APP_SESSION_REVOKED`**：受保护会话已过期、被撤销，或因注册与声明代次更新而失效；请重新建立会话。
   - **`LOCAL_APP_ACCESS_DENIED`**：调用方断言校验未通过当前会话或访问边界。
-- **集成操作授权**：调用外部或应用托管的集成资源时，除声明 `integration.consume` 外，还需具备按连接授予的操作许可（未授权时返回 `INTEGRATION_PERMISSION_REQUIRED`）。
+- **集成操作授权**：调用外部或应用托管的集成资源时，除声明 `integration.consume` 外，还需具备按连接授予的操作许可（未授权时返回 `reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE'`，并在 `asNimiError(error).details?.reasonMetadata?.integration_reason` 或 `error.message` 中携带 `'INTEGRATION_PERMISSION_REQUIRED'`）。
 
 ## Source Basis
 

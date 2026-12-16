@@ -46,7 +46,7 @@ Example:
 ```bash
 pnpm exec nimicoding authority anchors . --spec .nimi/spec \
   --scope-bindings .nimi/config/authority-scope-bindings.yaml \
-  --max-units 200 --max-anchors 500 --max-bytes 131072 --json
+  --max-units 5000 --max-anchors 20000 --max-bytes 4194304 --json
 ```
 
 Anchor lexical grammar inspects active `statement`, `condition`, `failure`, and `meaning` fields: Class A matches relative file paths ending in `.mjs|.js|.ts|.tsx|.rs|.go|.yaml|.yml|.md|.json|.proto|.ps1`; Class B matches `pnpm <script-name>` excluding pnpm builtins; Class C (`--embedded-paths`) scans embedded repo-relative paths rooted at tracked top-level segments or `.nimi`.
@@ -98,7 +98,7 @@ Example:
 pnpm exec nimicoding authority refs .nimi/spec \
   definition.nimi.platform.core-protocol.app-operation-contract \
   --direction incoming --relations applies_to \
-  --max-units 30 --max-edges 60 --max-bytes 65536 --json
+  --max-units 200 --max-edges 200 --max-bytes 262144 --json
 ```
 
 ## 5. Change impact, audit, and review (5 commands)
@@ -122,8 +122,8 @@ Example:
 
 ```bash
 pnpm exec nimicoding authority review . --base origin/main \
-  --bindings .nimi/config/authority-scope-bindings.yaml \
-  --max-units 100 --max-edges 200 --max-bytes 131072 --json
+  --bindings .nimi/config/authority-verifiers.yaml \
+  --max-units 5000 --max-edges 50000 --max-bytes 33554432 --json
 ```
 
 ## 6. Bounded code navigation (2 commands)
@@ -147,7 +147,7 @@ pnpm exec nimicoding code context sdks/typescript/types/errors.ts \
 
 pnpm exec nimicoding code authority --repo . \
   --authority rule.nimi.platform.app-ecosystem.p-appacc-002 \
-  --max-files 20 --max-bytes 32768
+  --max-files 20000 --max-bytes 268435456
 ```
 
 `code authority` scans standalone physical comment lines across tracked `.ts`, `.tsx`, `.go`, `.rs`, and `.py` files (`// @nimi-authority: <exact-id>` / `// @nimi-deprecated: <exact-id>`, or `# ...` in Python).

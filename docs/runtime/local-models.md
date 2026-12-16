@@ -42,7 +42,8 @@ Runtime supervises isolated local execution hosts and dependency environments un
 | --- | --- | --- |
 | **`llama.cpp` ExecutionHost** | `text.generate`, `text.embed`, vision-language text turns | Supervised binary (`engines.llama`, default port `1234`). Launched lazily on demand and reclaimed under memory policy. |
 | **`stable-diffusion.cpp` (`sd.cpp`)** | `image.generate`, `video.generate`, `image.upscale`, `video.upscale` | Managed archive (`config/runtime-managed-image-backend-packages.yaml`) for Windows amd64 NVIDIA (CUDA 12) and macOS 26.0+ Apple Silicon (Metal). Linux amd64 has no managed image backend package today (`unsupported`). |
-| **Audio & Speech Workers (`sherpa-worker` / `ort-worker` / Speech Engine)** | `audio.transcribe`, `audio.synthesize`, audio separation, speaker embedding, voice conversion | Managed speech engine (`engines.speech`, default port `8330`) and isolated ONNX/Sherpa workers for acoustic inference. |
+| **Audio & Speech Drivers (`audio.cpp` / `sherpa-worker` / Speech Engine)** | `audio.transcribe`, `audio.synthesize`, `audio.voice_clone`, audio separation, speaker embedding, voice conversion | Managed speech engine (`engines.speech`, default port `8330`), GGUF `audio.cpp` CUDA TTS drivers (such as Qwen3-TTS, VoxMel, Chatterbox), MLX Metal drivers where offered, and isolated Sherpa/ONNX acoustic workers. |
+| **Vision, Document & ONNX Workers (`ort-worker` / sidecar workers)** | `document.layout`, `document.ocr`, `vision.hand_landmarks`, `image.normal_map`, `image.face_swap`, `video.face_swap`, VAD | Isolated ONNX and Python/sidecar workers (for example MediaPipe ONNX hand landmarks and Silero VAD) supervised under Runtime's managed environments. |
 | **Resident NLP Worker (spaCy 3.8.x)** | `text.annotate` | Managed CPU Python environment running structurally validated spaCy 3.8.x pipelines (`en`, `de`, `es`, `fr`, `it`, `ru`, `zh`, `ja` `md` models; curated-transformer pipelines for `en`, `de`, `zh`). Never imports arbitrary Python entry points from model directories. |
 
 ## Local diffusion and video model families (`sd.cpp`)
@@ -55,13 +56,14 @@ Managed `sd.cpp` supports multi-component Loadouts where transformer weights, te
 | **Qwen Image / Qwen Image 2.1** | `image.generate` | Diffusion transformer, Qwen3-VL text encoder, and dedicated Qwen Image VAE; output width and height must be divisible by 32. |
 | **MiniMax-H3-Image** | `image.generate` | Independent PDD image transformer, combined MiniMax-H3 Qwen3-VL GGUF encoder, and dedicated H3 Image VAE; supports text-to-image and single-reference editing (no mask or negative prompt). |
 | **HyperFlow H3 Flash + Sol-H3-VAE** | `video.generate` | Combined FL2VA/Ref2VA safetensors transformers, H3 encoder, video VAE (original H3 video VAE or independently selectable `Sol-H3-VAE`), and audio VAE; distilled 6-step Euler schedule (`CFG 1`). |
-| **Flux / Ideogram4 / Z-Image** | `image.generate` | Multi-component diffusion Loadouts configured through the recipe's declared model axes in Home. |
+| **Flux / Flux 3 / Ideogram4 / Z-Image** | `image.generate` | Multi-component diffusion Loadouts configured through the recipe's declared model axes in Home (`Flux 3` is currently packaged in the Windows CUDA 12 backend). |
+| **Wan 2.2 / MiniMax-H3** | `video.generate`, `image.generate` | Windows amd64 NVIDIA (CUDA 12) managed backend adds `Wan 2.2`, `Flux 3`, `MiniMax-H3`, and `Qwen Image 2.1` alongside the shared cross-platform families. |
 | **RelayVSR 2x / 4x** | `image.upscale`, `video.upscale` | Scale-specific transformer and VAE; the 2x and 4x VAEs are verified by declared upscale factor and are not interchangeable. |
 | **SeedVR2 3B / 7B Sharp** | `image.upscale`, `video.upscale` | Selected transformer plus SeedVR2 VAE supporting 2x or 4x output (experimental). |
 
 Component reuse across compatible families (for example reusing an installed H3 encoder or audio VAE across H3 Image and HyperFlow) is managed explicitly in Home. Runtime validates structural compatibility and declared component roles at bind time—a matching filename or SHA-256 download digest proves file integrity, not recipe compatibility.
 
-On macOS 26.0+ Apple Silicon, the managed Metal backend executes standard operators on Metal and falls back to CPU for INT8 ConvRot operators.
+Platform differences across managed `sd.cpp` archives (`config/runtime-managed-image-backend-packages.yaml`): macOS 26.0+ Apple Silicon Metal packages ship `Flux`, `Ideogram4`, `MiniMax-H3-Image`, `HyperFlow H3 Flash`, `Qwen Image`, `SDXL`, `RelayVSR`, `SeedVR2`, and `Z-Image` (running standard operators on Metal and falling back to CPU for INT8 ConvRot); Windows amd64 NVIDIA (CUDA 12) additionally includes `Wan 2.2`, `Flux 3`, `MiniMax-H3`, and `Qwen Image 2.1`.
 
 ## Prepare, commit, and machine default workflow
 

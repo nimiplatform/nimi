@@ -15,19 +15,24 @@ Use Home to get a model ready, open an app and decide what can connect to your c
 
 | In Home | Try this |
 | --- | --- |
-| **Home and activity** | Resume a task, open an app notification in its original window or check service and hardware status. |
-| **Apps** | Install a reviewed package from the catalog, import a local `.nimiapp` or [enable Developer Mode](/start/install) for a project you are building. Check what the app requests before installing it. |
-| **AI Capabilities** | Reuse local models, cloud connectors and external executors. In a particular app, open Nimi Center to change which compatible model it uses. |
-| **Connections & Access** | Review a request from another device, pause or revoke access, or allow a specific installed tunnel app to wake remotely. |
-| **Integrations** | Choose which apps can perform which operations on a connection. You can withdraw one app’s permission while keeping the connection for the others. |
+| **Home & Activity** | Resume work and inspect service/hardware status on **Home**, or jump back to a source app from **Activity** notifications. |
+| **Contacts & Conversations** | Continue talking with your personal AI companions or message Realm friends (strictly separated). |
+| **Apps** | Install a reviewed package from the catalog or import a local `.nimiapp`. Review requested scopes before installing. |
+| **AI Capabilities** | Manage local models, inference engines, and external executors (Ollama, ComfyUI). Open Nimi Center inside any app to pick models per slot. |
+| **Cloud Services** | Dedicated top-level rail item to add and test cloud provider connectors (credentials stay in OS-protected storage). |
+| **Connections & Access** | Review remote device requests, pause or revoke access, or allow a specific installed tunnel app to wake remotely. |
+| **Integrations** | Choose which apps can perform which operations on connected services or peer apps; revoking one app leaves others intact. |
+| **Settings** | Manage preferences, enable **Settings → Developer** for [local app debugging](/start/install), and inspect diagnostics. |
 
 ## What can I do in a browser?
 
-Sign in to [Nimi Home Web](https://nimi.ai/account) to manage your profile, friends, privacy, security, sessions and account data. You can explore worlds and characters, [open published web apps](https://nimi.ai/account/apps) or [connect your primary computer](https://nimi.ai/account/connect).
+Sign in to [Nimi Home Web](https://nimi.ai/account) to manage your profile, friends, privacy, security, sessions, and account data, explore worlds and characters, or [open published web apps](https://nimi.ai/account/apps). Start primary-PC binding from Desktop Home, then confirm and manage it on [the Runtime page](https://nimi.ai/account/runtime).
 
 When remote management is configured and approved in Desktop Home, [the Runtime page](https://nimi.ai/account/runtime) lets you inspect service status, pause or resume approved sources, adjust existing app model settings or stop Runtime. Closing the browser ends only that connection. **If you stop Runtime, restart it on the computer itself.**
 
 An authorized web app runs at its own address. It needs an online primary PC and a network that allows a [direct connection](/platform/protocol) to use your PC’s AI. Access to a web app does not give it Home’s management permissions.
+
+> Building or adapting an app for Nimi Home? Start with [Set up your environment](/start/install) or [Connect an existing app](/build/#adopt).
 
 ## Source Basis
 

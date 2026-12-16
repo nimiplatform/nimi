@@ -46,7 +46,7 @@ pnpm exec nimicoding authority terms <repository-path> --spec <corpus-path> \
 ```bash
 pnpm exec nimicoding authority anchors . --spec .nimi/spec \
   --scope-bindings .nimi/config/authority-scope-bindings.yaml \
-  --max-units 200 --max-anchors 500 --max-bytes 131072 --json
+  --max-units 5000 --max-anchors 20000 --max-bytes 4194304 --json
 ```
 
 锚点词法规则作用于活跃单元的 `statement`、`condition`、`failure` 和 `meaning` 字段：A 类匹配以 `.mjs|.js|.ts|.tsx|.rs|.go|.yaml|.yml|.md|.json|.proto|.ps1` 结尾的相对文件路径；B 类匹配排除 pnpm 内置子命令后的 `pnpm <script-name>`；C 类（开启 `--embedded-paths`）匹配以 Git 跟踪顶层目录或 `.nimi` 开头的嵌入式路径。
@@ -98,7 +98,7 @@ pnpm exec nimicoding authority subgraph <path> <id> \
 pnpm exec nimicoding authority refs .nimi/spec \
   definition.nimi.platform.core-protocol.app-operation-contract \
   --direction incoming --relations applies_to \
-  --max-units 30 --max-edges 60 --max-bytes 65536 --json
+  --max-units 200 --max-edges 200 --max-bytes 262144 --json
 ```
 
 ## 5. 变更影响、审计与评审（5 个命令）
@@ -122,8 +122,8 @@ pnpm exec nimicoding authority review <repository-path> --base <git-ref> --bindi
 
 ```bash
 pnpm exec nimicoding authority review . --base origin/main \
-  --bindings .nimi/config/authority-scope-bindings.yaml \
-  --max-units 100 --max-edges 200 --max-bytes 131072 --json
+  --bindings .nimi/config/authority-verifiers.yaml \
+  --max-units 5000 --max-edges 50000 --max-bytes 33554432 --json
 ```
 
 ## 6. 有界代码导航（2 个命令）
@@ -147,7 +147,7 @@ pnpm exec nimicoding code context sdks/typescript/types/errors.ts \
 
 pnpm exec nimicoding code authority --repo . \
   --authority rule.nimi.platform.app-ecosystem.p-appacc-002 \
-  --max-files 20 --max-bytes 32768
+  --max-files 20000 --max-bytes 268435456
 ```
 
 `code authority` 扫描 Git 跟踪的 `.ts`、`.tsx`、`.go`、`.rs` 和 `.py` 文件中的独立物理注释行（`// @nimi-authority: <exact-id>` / `// @nimi-deprecated: <exact-id>`，Python 使用 `#` 前缀）。

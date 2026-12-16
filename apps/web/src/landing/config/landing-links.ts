@@ -13,6 +13,8 @@ export type LandingLinks = {
   worldsUrl: string;
   createAppUrl: string;
   createGuideUrl: string;
+  developWithAiUrl: string;
+  agentBootstrapUrl: string;
   modelsUrl: string;
   riskControlUrl: string;
   integrationsUrl: string;
@@ -36,6 +38,8 @@ const DEFAULT_LINKS: LandingLinks = {
   worldsUrl: '/home',
   createAppUrl: '/apps#create-your-own',
   createGuideUrl: 'https://docs.nimi.ai/start/create-an-app',
+  developWithAiUrl: 'https://docs.nimi.ai/start/develop-with-ai',
+  agentBootstrapUrl: 'https://docs.nimi.ai/agent',
   modelsUrl: 'https://docs.nimi.ai/runtime/connectors-and-providers',
   riskControlUrl: 'https://docs.nimi.ai/runtime/ai-risk-control',
   integrationsUrl: 'https://docs.nimi.ai/runtime/integrations',
@@ -121,6 +125,8 @@ export function resolveLocalizedLinks(links: LandingLinks, locale: 'en' | 'zh'):
     protocolUrl: localizeDocsUrl(links.protocolUrl, locale),
     desktopDownloadUrl: localizeDocsUrl(links.desktopDownloadUrl, locale),
     createGuideUrl: localizeDocsUrl(links.createGuideUrl, locale),
+    developWithAiUrl: localizeDocsUrl(links.developWithAiUrl, locale),
+    agentBootstrapUrl: localizeDocsUrl(links.agentBootstrapUrl, locale),
     modelsUrl: localizeDocsUrl(links.modelsUrl, locale),
     riskControlUrl: localizeDocsUrl(links.riskControlUrl, locale),
     integrationsUrl: localizeDocsUrl(links.integrationsUrl, locale),
@@ -167,6 +173,8 @@ export function resolveLandingLinks(env: Record<string, unknown> = {}): LandingL
     worldsUrl: DEFAULT_LINKS.worldsUrl,
     createAppUrl: DEFAULT_LINKS.createAppUrl,
     createGuideUrl: DEFAULT_LINKS.createGuideUrl,
+    developWithAiUrl: DEFAULT_LINKS.developWithAiUrl,
+    agentBootstrapUrl: DEFAULT_LINKS.agentBootstrapUrl,
     modelsUrl: normalizeUrl(env.VITE_LANDING_MODELS_URL, DEFAULT_LINKS.modelsUrl),
     riskControlUrl: DEFAULT_LINKS.riskControlUrl,
     integrationsUrl: DEFAULT_LINKS.integrationsUrl,

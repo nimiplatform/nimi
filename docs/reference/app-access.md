@@ -56,7 +56,7 @@ Remote Web and Android clients authenticate through Realm and are admitted accor
   - **`LOCAL_APP_OPERATION_UNAVAILABLE`**: The called operation requires an `app_access` domain not covered by the App's active declaration generation. Update `app_access` in `nimi.app.yaml`, re-run `sync` and `check`, re-register or update the App so the new declaration generation takes effect, and establish a fresh session—do not send users looking for a per-domain toggle in Home.
   - **`LOCAL_APP_SESSION_REVOKED`**: The protected session expired, was revoked, or became stale after a registration or declaration generation change; establish a fresh session.
   - **`LOCAL_APP_ACCESS_DENIED`**: Caller assertion failed against the active session or access boundary.
-- **Integration permissions**: Invoking external or App-provided integrations requires per-connection operation permissions in addition to `integration.consume` (`INTEGRATION_PERMISSION_REQUIRED` when not granted).
+- **Integration permissions**: Invoking external or App-provided integrations requires per-connection operation permissions in addition to `integration.consume` (missing grants return `reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE'` with `'INTEGRATION_PERMISSION_REQUIRED'` in `asNimiError(error).details?.reasonMetadata?.integration_reason` or `error.message`).
 
 ## Source Basis
 

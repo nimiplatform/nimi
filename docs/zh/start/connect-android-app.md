@@ -21,6 +21,18 @@ profile: standalone
 manifest_role: submitted-input
 carriers:
   - mobile
+locales:
+  en:
+    display_name: My Companion
+    summary: Summarize notes using a model configured on your PC.
+app_access: [runtime.consume]
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Note summary
+    required: true
+storage_policy:
+  kind: nimi-mediated-default
 local_development:
   mobile:
     command: pnpm run dev:android
@@ -44,14 +56,60 @@ local_development:
 
 ## 3. 集成 `@nimiplatform/app-shell/mobile` 与 `NimiAppAccess`
 
-在现有的 Capacitor 8 Android 工程中按四步完成接入：
+在现有的 Capacitor 8 Android 工程中完成以下步骤。
 
-1. 安装 `@nimiplatform/app-shell`、`@nimiplatform/sdk` 以及 `@capacitor/core`、`@capacitor/app`、`@capacitor/browser`，执行 `npx cap sync android` 注册内置的 `NimiAppAccessPlugin.java`。
-2. 在 `capacitor.config.ts`（`plugins.NimiAppAccess`）与渲染层的 `createMobileNimiAppSession(...)`（来自 `@nimiplatform/app-shell/mobile`）中配置完全一致的已准入客户端与 Realm 参数。
-3. 在 `capacitor.config.ts` 中显式设置 `loggingBehavior: 'none'`，避免登录回调参数泄露到系统日志。运行时 `NimiAppAccess` 会校验实际安装包的包名、签名摘要与回调载体。
-4. 通过 `shell.attachSession(session)` 将会话挂载到 `<nimi-shell>`，随后像桌面端与 Web 一样通过 `shell.scope.client` 调用能力。
+1. 安装 `@nimiplatform/app-shell`、`@nimiplatform/sdk` 以及 `@capacitor/core`、`@capacitor/app`、`@capacitor/browser`。
+2. 在 `capacitor.config.ts` 中配置已准入的客户端与 Realm 参数（`plugins.NimiAppAccess`），并固定 `loggingBehavior: 'none'` 以避免登录回调参数写入 Android 系统日志：
 
-如需对照在桌面、Web 与 Android 之间共享同一 React 渲染层的完整 Capacitor 工程，可参考主仓库中的 [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)（`apps/zhiyu/capacitor.config.ts` 与 `apps/zhiyu/src/mobile/main.tsx`）。
+```ts
+// capacitor.config.ts
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.example.companion',
+  appName: 'My Companion',
+  webDir: 'dist-mobile',
+  loggingBehavior: 'none',
+  server: { androidScheme: 'https' },
+  plugins: {
+    NimiAppAccess: {
+      realmBaseUrl: 'https://realm.nimi.ai',
+      clientId: 'com.example.companion.android',
+      redirectUri: 'https://companion.example.com/oauth/callback',
+    },
+  },
+};
+
+export default config;
+```
+
+3. 将网页资源构建到 `dist-mobile` 后，运行 `npx cap sync android` 将配置与内置的 `NimiAppAccessPlugin.java` 同步到 Android 工程。每次修改配置后都要重新同步。
+4. 在 `document.body` 就绪后，在移动端渲染入口通过 `@nimiplatform/app-shell/mobile` 的 `createMobileNimiAppSession` 创建会话（参数需与 `capacitor.config.ts` 完全一致），并挂载到 `<nimi-shell>`：
+
+```ts
+// src/mobile/main.tsx
+import { createMobileNimiAppSession } from '@nimiplatform/app-shell/mobile';
+
+const session = createMobileNimiAppSession({
+  appId: 'com.example.companion',
+  clientId: 'com.example.companion.android',
+  realmEnvironmentId: 'production',
+  realmBaseUrl: 'https://realm.nimi.ai',
+  officialWebBaseUrl: 'https://nimi.ai',
+  redirectUri: 'https://companion.example.com/oauth/callback',
+});
+
+const shell = document.querySelector('nimi-shell') ?? document.createElement('nimi-shell');
+shell.attachSession(session, { autoStart: false });
+if (!shell.isConnected) document.body.appendChild(shell);
+await session.start();
+```
+
+会话启动后，登录和 PC 连接可能仍在进行。每次操作前检查 `shell.scope`，为空时打开 `shell.openCenter({ section: 'account' })`，等用户完成连接后再调用 `scope.client`。参见[应用外壳](/zh/build/app-shell)。
+
+运行时 `NimiAppAccess` 会校验实际安装包的包名、签名证书摘要与回调载体。
+
+如需对照在桌面、Web 与 Android 之间共享同一 React 渲染层的完整 Capacitor 工程，可参考主仓库中的 [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)——特别是 [`apps/zhiyu/mobile-config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/mobile-config.ts)、[`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)、[`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx) 与 [`apps/zhiyu/src/production/remote-entry.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/production/remote-entry.tsx)。
 
 ## 4. 移动端生命周期与真机测试
 

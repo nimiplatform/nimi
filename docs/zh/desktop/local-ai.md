@@ -18,10 +18,9 @@
 | --- | --- |
 | **AI 能力（AI Capabilities）** | 为各项本地能力（`text.generate`、`image.generate`、`audio.transcribe`、`audio.synthesize`、`text.embed` 等）指定本机默认 **Loadout**，并维护用于初始化空槽位的**账号默认配置（Account Defaults）**。 |
 | **模型库（Model Library）** | 下载精选开源模型、导入本地权重文件（如 GGUF）、校验文件完整性哈希，并管理磁盘占用。 |
-| **环境与驱动（Environment & Drivers）** | 检查 Runtime 托管的推理引擎（`llama`、图像、语音等）以及 GPU 硬件加速（Metal、CUDA、Vulkan）就绪状态。 |
-| **云端服务（Connectors）** | 添加并测试云端服务商 API Key、OAuth/订阅型连接器（如 `openai_chatgpt_plan`）或自定义 OpenAI 兼容端点；凭据统一由操作系统受保护存储托管。 |
-| **外部执行器（External Executors）** | 登记并管理本机或局域网的外部推理服务（如 **Ollama**、**ComfyUI**），让 App 通过统一的 `external` 路由消费。 |
-| **下载管理器（Download Manager）** | 跟踪模型、推理引擎与 App 的后台下载进度及校验结果。 |
+| **高级与诊断 → 服务与组件** | 检查 Runtime 托管的推理引擎（`llama`、图像、语音等）以及 GPU 硬件加速（Metal、CUDA、Vulkan）就绪状态。 |
+| **云端服务（Cloud Services）** | 添加并测试云端服务商 API Key、OAuth/订阅型连接器（如 `openai_chatgpt_plan`）、自定义 OpenAI 兼容端点，以及本机、局域网或远程**外部执行器**（如 **Ollama**、**ComfyUI**）；凭据统一由操作系统受保护存储托管。 |
+| **下载 / 传输（Downloads / Transfers）** | 跟踪模型、推理引擎与 App 的后台下载进度及校验结果。 |
 
 ## 区分“已配置”、“已就绪”与“运行中”
 
@@ -42,14 +41,16 @@ Nimi 将能力准备度明确划分为三个阶段，便于快速定位为什么
 
 ## 云端 Connector、外部执行器与账号默认配置
 
-- **Connector**：云端凭据仅通过桌面端 Home 的受保护 Runtime 通道写入，绝不暴露给 App 或普通 CLI。云端模型可从内置精选目录选取、通过 Connector 按需拉取发现列表，或手动指定目标模型。
-- **外部执行器**：Ollama、ComfyUI 等外部服务由 Runtime 统一封装在 `external` 路由后方，App 依然面向标准能力契约开发，无需硬编码本机端口。
-- **账号默认配置与 `local_only` 约束**：当 App 启动且某些 `ai_slots` 为空时，Runtime 可从 `AIConfigAccountDefaultOwner` 自动填充默认配置，且不会覆盖用户已手动修改过的槽位。如果清单为某个槽位声明了 `local_only: true`，Nimi Home 与 Nimi Center 会将该槽位严格锁定为本地执行。
+- **云端连接器（Connector）**：云端凭据仅通过桌面端 Home 的受保护 Runtime 通道写入，绝不暴露给 App 或普通 CLI。云端模型可从内置精选目录选取、通过 Connector 按需拉取发现列表，或手动指定目标模型。
+- **外部执行器（External Executor）**：Ollama、ComfyUI 等外部服务由 Runtime 统一封装，App 无需硬编码服务地址。发送敏感内容前请核对端点位置——指向局域网或远程服务器的外部执行器会经网络传输内容，不会仅停留在当前电脑。
+- **账号默认配置与仅本地槽位**：当 App 打开且某个槽位尚未配置时，Runtime 可用你的账号默认配置自动填充，且不会覆盖你已经手动保存的选择。如果应用将某项功能限定为仅本地，Nimi Home 与 Nimi Center 会将其严格限制在本机模型范围内。
 
 ## 完整性校验与多模态引擎
 
 - **加载边界校验**：Runtime 会在导入、替换以及每次实际加载或重启引擎的边界（冷启动、切换模型、空闲重载、崩溃恢复）校验完整模型文件哈希，而不会在每次热对话轮次重复计算常驻权重的哈希；如果磁盘文件被手动改动，会在下一次加载时触发告警并提示重新导入或修复。
-- **图像、视频与超分模型**：从 **AI 能力** 中对应的多模态能力入口下载缺失组件并绑定配套文件，图片超分与视频超分各自维护独立默认项。具体引擎规格、硬件要求与本地推理细节请参阅 [本地模型与 Loadout](/zh/runtime/local-models) 以及 [Connector 与服务商](/zh/runtime/connectors-and-providers)。
+- **图像、视频与超分模型**：从 **AI 能力** 中对应的多模态能力入口下载缺失组件并绑定配套文件，图片超分与视频超分各自维护独立默认项。
+
+正在开发应用？参阅 [AI 配置与槽位](/zh/sdk/ai-config-surface)、[本地模型与 Loadout](/zh/runtime/local-models) 以及 [Connector 与服务商](/zh/runtime/connectors-and-providers)。
 
 ## Source Basis
 

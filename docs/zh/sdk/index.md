@@ -32,11 +32,16 @@ aside: false
 | 流式输出、取消请求与推理摘要 | `@nimiplatform/sdk/ai` 中的 `createNimiLocalAppTextModel(client.ai, { slotId })` | [首次 AI 调用与流式输出](/zh/sdk/first-ai-call) |
 | JSON Schema 结构化输出与多步工具调用循环 | `createNimiLocalAppTextModel(client.ai)`（`responseFormat`、`tools`、`turnItems`） | [结构化结果与工具调用](/zh/sdk/tools-and-structured) |
 | 向量嵌入、相关性重排与结构化判定 | `client.ai.scenario.execute({ type: 'text-embed' \| 'text-rerank' \| 'text-decide', ... })` | [结构化结果与工具调用](/zh/sdk/tools-and-structured) |
-| 异步媒体任务（生图、语音、超分、音色创建） | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` | [Runtime 与远程客户端](/zh/sdk/runtime-client) |
+| 持久化 Scenario Job（全部 24 类媒体、视觉、文档、音乐与文本标注任务） | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` + `client.ai.artifacts.{uploadStream,read}` | [多模态媒体](/zh/runtime/multimodal) · [能力目录参考](/zh/reference/capabilities) |
+| 双向实时与视觉会话 | `client.ai.realtime.*`、`client.ai.visualSessions.*`（桌面原生含 `client.ai.videoSessions.*`） | [流式与实时会话](/zh/runtime/streaming) |
+| 自定义音色资产 | `client.ai.voiceAssets.{list,get,delete}` + `voice-create` 任务 | [音色资产全生命周期](/zh/runtime/voice-asset-lifecycle) |
 | AI 槽位配置与可用选项查询 | `shell.openCenter(...)` + `client.aiConfig.{get,overwrite,listOptions,seedFromAccountDefault,deleteSlot}` | [AI 配置与槽位](/zh/sdk/ai-config-surface) |
+| LocalAgent、伙伴协作任务与对话 | `client.agents`、`client.agentWork`、`client.agentConfigure`、`client.conversation`、`client.embodiment` | [伙伴与记忆](/zh/runtime/agents-and-memory) |
+| 跨应用集成与活动待办跳转 | `client.integration.{listCatalog,invoke,getCall,...}`（桌面提供方：`registerProvider`、`pollProvider`、`completeProvider`、`unregisterProvider`），`client.activity.{put,list,subscribe,open,onOpenRequest}` | [集成与活动](/zh/runtime/integrations) |
+| 应用私有 JSON 与二进制资产存储 | `client.storage.documents.*`、`client.storage.assets.{write,read,adoptArtifact,delete}` | [应用存储与权限](/zh/build/storage-and-access) |
 | 接入 Vercel AI SDK 7 | `@nimiplatform/sdk-adapter-vercel-ai` 中的 `createNimiLocalAppVercelLanguageModel({ ai: client.ai })` | [框架适配器](/zh/sdk/adapters) |
 | 访问 Realm 世界与用户角色 | `client.realm.worldCore`、`client.realm.personaCharacter` | [Realm 与世界数据](/zh/sdk/realm-world-client) |
-| 结构化错误处理、离线判定与单元测试 | `./types`（`isNimiError`、`extractNimiErrorFields`、`classifyOfflineError`）；`./testing`（`createNimiMockModel`） | [传输、错误处理与测试](/zh/sdk/transport-and-error) |
+| 结构化错误处理、离线判定与单元测试 | `./types`（`isNimiError`、`asNimiError`、`extractNimiErrorFields`、`classifyOfflineError`）；`./testing`（`createNimiMockModel`） | [传输、错误处理与测试](/zh/sdk/transport-and-error) |
 
 :::
 
@@ -47,7 +52,7 @@ aside: false
 | 运行环境 | 入口方式 | 客户端类型 | 适用场景 |
 | --- | --- | --- | --- |
 | 桌面、网页和 Android 应用 | `@nimiplatform/app-shell` 的 `waitForNimiShell()` → `shell.scope.client` | `NimiAppRuntimeClient` | 跨端通用的应用操作。使用可选方法时，请先检查当前客户端是否提供。 |
-| 桌面端原生宿主初始化 | `@nimiplatform/sdk` 的 `createNimiClient({ localApp: { standardShell } })` | `NimiLocalAppClient` | 由受管桌面端预加载壳层注入标准桥接后构造，在跨端能力子集基础上补充桌面原生专属能力（`ai.videoSessions`、`storage.assets.reveal`、`realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`、`auth.status`、`currentUser.get`、`host.getLocale`）。 |
+| 桌面端原生宿主初始化 | `@nimiplatform/sdk` 的 `createNimiClient({ localApp: { standardShell } })` | `NimiLocalAppClient` | 由受管桌面端预加载壳层注入标准桥接后构造，在跨端能力子集基础上补充桌面原生专属能力（`integration` 提供方接口 `registerProvider`/`pollProvider`/`completeProvider`/`unregisterProvider`、`ai.videoSessions`、`storage.assets.reveal`、`realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`、`auth.status`、`currentUser.get`、`host.getLocale`）。 |
 | 独立授权的 Node.js 脚本与后端服务 | `@nimiplatform/sdk/runtime` 的 `createRuntime()`、`@nimiplatform/sdk/realm` 的 `createRealm()` | `Runtime`、`Realm` | 在 App 壳层之外自行管理授权传输或 Realm 登录态的 CLI 工具、后台服务与宿主管理工具。 |
 
 ### 普通 Nimi App（`@nimiplatform/app-shell`）
@@ -114,7 +119,7 @@ export async function getActiveClient(): Promise<NimiAppRuntimeClient> {
 | `@nimiplatform/sdk/contracts` | `core/contracts/index.ts` | 平台基础类型和工具（`textPart`、`NimiMessage`、`NimiFunctionTool`、`NimiRunEvent`、`NimiUsage` 与能力清单定义）。 |
 | `@nimiplatform/sdk/testing` | `core/testing/index.ts` | 无需运行真实 Runtime 的确定性测试桩（`createNimiMockModel`、`createNimiTestingHarness`、`createNimiTestingAiModel`、事件与 Schema 断言）。 |
 | `@nimiplatform/sdk/features/conversation` | `features/conversation/index.ts` | 会话历史预算裁剪、窗口长度测量与流式文本累积工具。 |
-| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | 媒体生成场景构造器、参数归一化与 Runtime Scenario Job 提交辅助函数。 |
+| `@nimiplatform/sdk/features/generation` | `features/generation/index.ts` | 面向独立 `Runtime` 客户端的媒体生成场景构造器与任务提交辅助函数（普通 App 直接使用 `shell.scope.client.ai.scenarioJobs`）。 |
 | `@nimiplatform/sdk/features/evaluation` | `features/evaluation/index.ts` | Golden Run 事件顺序校验、适配器能力对等检查以及结构化 JSON 解析与修复辅助。 |
 
 `@nimiplatform/sdk` 仅导出上述 17 个子路径，任何已退役或未声明的子路径导入均会在解析阶段直接失败。对于 App 会话引导：普通 `web` 与 `managed-web` App 导入 `@nimiplatform/app-shell`（由宿主注入运行时）；`@nimiplatform/app-shell/runtime` 仅用于 `native` Electron 渲染进程及 `nimi-app` 之外的独立自托管站点；`mobile` Android Capacitor App 使用 `@nimiplatform/app-shell/mobile`。详见[接入 Web App](/zh/start/connect-web-app)与[接入 Android App](/zh/start/connect-android-app)。
@@ -126,7 +131,7 @@ export async function getActiveClient(): Promise<NimiAppRuntimeClient> {
 1. **只导入已声明的公开子路径**：不要引用 `runtime/internal/**`、`kit/internal/**`、`sdks/typescript/core-generated/**` 或任何未导出的内部文件路径，内部实现随时可能重构而不经过弃用期。
 2. **所有平台访问经由 Runtime 与 Realm 契约中介**：普通 App 统一通过 `shell.scope.client` 访问平台能力，不要自行拼接回环 gRPC 请求、扫描本机目录或端口，也不要绕开客户端直接请求 Realm `/api/...` 接口。
 3. **不在业务代码中硬编码凭证与模型**：严禁在 App 中写入商业 API Key、用户 Token 或固定供应商/模型 ID；所有能力需求和 AI 槽位应在 `nimi.app.yaml` 中声明，并由用户在 AIConfig 中配置。
-4. **区分宿主工具与第三方 App 能力**：`@nimiplatform/sdk/runtime/host`、`createNimiRuntimeLocalEnvironmentClient` 以及 Kit 的 `ModelConfigAIConfigSurface` 仅面向受管宿主（如 Nimi Home），普通 App 无法获取其权限，部分符号在构建检查阶段即会被拦截。
+4. **区分宿主工具与第三方 App 能力**：`@nimiplatform/sdk/runtime/host`、`createNimiRuntimeLocalEnvironmentClient` 以及 Kit 的 `ModelConfigAIConfigSurface` / `AppModelConfigSurface` 仅面向受管宿主（如 Nimi Home），普通 App 无法获取其权限，App Tools 静态检查会在构建阶段直接拦截这些仅限宿主的导入。
 
 ## Source Basis
 

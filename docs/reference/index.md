@@ -8,7 +8,7 @@ A note editor needs a model to summarize text, space to save a draft and permiss
 
 | I need to… | Look up |
 | --- | --- |
-| Add a desktop or Web target, storage policy or localized description | [`nimi.app.yaml` v2 fields and examples](/reference/manifest) |
+| Add a desktop or Web target, storage policy, Storefront v2 listing, or `pc-app-tunnel` routes | [`nimi.app.yaml` v2 fields and examples](/reference/manifest) |
 | Request a model for a specific task | [Capability IDs, inputs, outputs and execution modes](/reference/capabilities) |
 | Check what the App can read, invoke or share | [App Access domains, base operations and remote approval](/reference/app-access) |
 | Set up a project, run checks or build a package | [`nimi-app` commands and Vite options](/reference/cli) |

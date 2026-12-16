@@ -6,7 +6,7 @@ import { sidebarZh } from './sidebar-zh'
 
 export default defineConfig({
   title: 'Nimi',
-  description: 'Build and publish independent apps with Nimi. Connect to user-selected models and work with other apps by permission.',
+  description: 'Build and publish independent apps on Nimi—user-controlled local, external, and cloud AI capabilities, companions, and permissioned app integrations.',
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' }],
@@ -34,7 +34,7 @@ export default defineConfig({
       label: '中文',
       lang: 'zh-CN',
       title: 'Nimi',
-      description: '用 Nimi 开发和发布独立应用，接入用户选择的模型，与获授权的其他应用协作。',
+      description: '基于 Nimi 开发和发布独立应用，接入用户自主掌控的本地、外部与云端 AI 能力、本机伙伴及授权应用协作。',
       themeConfig: {
         nav: navZh,
         sidebar: sidebarZh,
@@ -57,8 +57,8 @@ export default defineConfig({
         darkModeSwitchLabel: '深色模式',
         langMenuLabel: '语言',
         footer: {
-          message: 'Nimi · 用开源工具开发独立 AI 应用',
-          copyright: 'Copyright 2026-present Nimi Platform',
+          message: 'Nimi · 用户自主掌控的跨终端开源 AI 基座',
+          copyright: 'Copyright 2026-present Nimi Network Limited',
         },
       },
     },
@@ -103,8 +103,8 @@ export default defineConfig({
     },
 
     footer: {
-      message: 'Nimi · Open-source tools for independent AI apps',
-      copyright: 'Copyright 2026-present Nimi Platform',
+      message: 'Nimi · Open-source, user-controlled cross-terminal AI foundation',
+      copyright: 'Copyright 2026-present Nimi Network Limited',
     },
   },
 })

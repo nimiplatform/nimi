@@ -4,14 +4,14 @@
 
 设想一款阅读器把选中的段落交给跟读工具。阅读器知道你读到哪里，跟读工具知道怎样出练习。你可以允许阅读器调用这项操作，同时保留书库里其他内容的隐私。
 
-Nimi 是以个人电脑为起点、开源且本地优先的个人 AI 系统。设计应用时，先看这次合作需要共享什么。
+Nimi 是由用户自主掌控的跨终端 AI 底座，现阶段从个人电脑出发，以开源、本地优先的个人 AI 系统与开放应用生态形态交付。模型、算力位置、持续演进的伙伴与专业软件可以各自独立演进。设计应用时，先看这次合作需要共享什么。
 
 ## 按任务选择接入方式
 
 | 你的目标 | 该用什么 | 哪些事情仍然分开 |
 | --- | --- | --- |
-| 用上用户配好的模型 | 在 [AI 槽位](/zh/sdk/ai-config-surface)声明 `text.generate` 等能力 | 各应用保留独立设置。Runtime 保管凭据并落实 `local_only` 等路由限制。 |
-| 调用外部服务，或向其他应用提供操作 | [集成接口](/zh/runtime/integrations)描述操作的输入、输出和影响，由用户针对指定目标授权 | 提供方负责自己的业务对象，实际调用需要它在线。任务是否完成由业务结果决定。 |
+| 用上用户配好的多模态模型 | 在 [AI 槽位](/zh/sdk/ai-config-surface)声明所需能力（涵盖文本、图像超清、OCR、视频、语音与音乐等 [29 项统一能力](/zh/reference/capabilities)） | 各应用保留独立设置。Runtime 保管凭据并落实 `local_only` 等路由限制。 |
+| 调用外部服务，或向其他应用提供操作 | [集成接口](/zh/runtime/integrations)将应用提供的专业操作、外部 MCP 工具及微信/飞书等消息服务纳入统一发现与授权体系 | 提供方负责自己的业务对象并按 `consumerRef` 隔离调用方数据，实际调用需要其在线。 |
 | 请熟悉的伙伴参与一项工作 | 通过 [Agent Work](/zh/platform/agents) 向选定的伙伴提供指令、材料和工具 | 应用仍然负责工作流程。参与工作这一权限本身不允许读取私聊记录。 |
 | 回到另一款应用查看原件 | 发布带有对象引用的[应用活动](/zh/runtime/integrations)，由来源应用确认能否打开 | 收到通知不会获得来源应用的私有存储权限，打开对象也不会自动重启任务。 |
 
@@ -33,7 +33,7 @@ Nimi 是以个人电脑为起点、开源且本地优先的个人 AI 系统。�
 
 桌面应用可以选择 Nimi 提供的沙箱宿主（`managed-web`，支持 Windows x64 和 Apple Silicon Mac），也可以自带 Electron 宿主（`native`）。两者都使用本机受保护会话。已授权的网页端（`web`）和 Android 客户端（`mobile`）直连账号绑定的主电脑，不经过中继，也不用再运行一套 Runtime。[比较运行方式](/zh/start/)或[追踪一次连接](/zh/platform/protocol)。
 
-如果应用涉及好友、角色或共同世界，请继续阅读 [Realm 与世界](/zh/platform/worlds-and-realm)。
+如果应用涉及好友、角色或共同世界，请继续阅读 [Realm 与世界](/zh/platform/worlds-and-realm)。想了解背后的核心原则与长期愿景，可阅读 [Nimi 的哲学](/zh/philosophy) 与 [Nimi 的愿景](https://github.com/nimiplatform/nimi/blob/main/VISION.zh-CN.md)。
 
 ## Source Basis
 

@@ -31,17 +31,17 @@ export async function getReadyClient(): Promise<NimiAppRuntimeClient | null> {
 }
 ```
 
-如果 `getReadyClient()` 返回 `null`，等用户完成设置后再由用户提交。已选模型仍可能尚未就绪。监听 `nimi:scope-change`、`nimi:slot-change` 和 `nimi:revoked`，及时更新界面，丢弃旧会话的返回内容。详见 [App Shell](/zh/build/app-shell)。
+如果 `getReadyClient()` 返回 `null`，等用户完成设置后再由用户提交。已选模型仍可能尚未就绪。调用时传入 `shell.scope.signal`（或通过 `AbortSignal.any([shell.scope.signal, stopController.signal])` 与“停止”按钮合并），确保切换账号或会话撤销时在途请求自动中止。同时监听 `nimi:scope-change`、`nimi:slot-change` 和 `nimi:revoked`，及时更新界面并丢弃旧会话的返回内容。详见 [App Shell](/zh/build/app-shell)。
 
 ## 2. 单轮同步文本生成
 
-如果业务只需要一次完整的非流式回复，直接调用 `client.ai.scenario.execute` 并传入 `{ type: 'text-generate', messages }`。可在第二个参数中指定 `selection: { slotId }`、`signal` 或 `timeoutMs`：
-
-<<< ../../../examples/sdk/01-first-call.ts#first-call
-
-上面的 `answer` 依赖下面的 `answerWithMetadata`。把两个函数放在一起，或参考[完整 TypeScript 示例](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts)。调用 `answer(client, '请概括这条笔记：评审改到周五。', 'main')`，等待返回后显示文本。要检查 `finishReason`、`usage` 或 `traceId`，直接调用 `answerWithMetadata`。
+如果业务只需要一次完整的非流式回复，直接调用 `client.ai.scenario.execute` 并传入 `{ type: 'text-generate', messages }`。可在第二个参数中指定 `selection: { slotId }`、`signal` 或 `timeoutMs`。需要检查 `finishReason`、`usage` 或 `traceId` 时直接使用 `answerWithMetadata`：
 
 <<< ../../../examples/sdk/01-first-call.ts#call-options
+
+若只需要纯文本，可在其上封装 `answer`（或参考[完整 TypeScript 示例](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/01-first-call.ts)），调用 `answer(client, '请概括这条笔记：评审改到周五。', 'main')` 即可：
+
+<<< ../../../examples/sdk/01-first-call.ts#first-call
 
 ## 3. 流式输出与主动取消（推荐做法）
 

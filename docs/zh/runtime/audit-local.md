@@ -4,7 +4,42 @@
 
 这些只读诊断来自 `RuntimeAuditService`（`proto/runtime/v1/audit.proto`）。桌面端 Home 的诊断视图不包含提示词、模型输出、端点地址或凭据。
 
-## `RuntimeAuditService` 接口清单（共 9 个 RPC）
+## 请求失败排查流程
+
+当 App 调用异常失败时，建议按以下四步定位根因：
+
+1. **提取 SDK 结构化错误字段：** 从捕获的 `NimiError`（或流式 `failed` 事件）中取出 `reasonCode`、`actionHint`、`traceId` 与 `retryable`：
+
+```ts
+import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+
+export async function traceOperation<T>(runAppOperation: () => Promise<T>): Promise<T> {
+  try {
+    return await runAppOperation();
+  } catch (error) {
+    const { reasonCode, actionHint, traceId, retryable } = extractNimiErrorFields(error);
+    console.error({ reasonCode, actionHint, traceId, retryable });
+    throw error;
+  }
+}
+```
+
+2. **核查本机环境与服务健康状态：**
+   - **已安装 Nimi Home（全平台）：** 直接在桌面端 Home 查看 Runtime 状态、在途 AI 任务与诊断信息；**Windows 固定服务安装版**还可在终端运行 `nimi status` 或 `nimi doctor`（macOS 由桌面端 Home 直接托管 Runtime）。
+   - **主仓库贡献者（`nimi` 工作区）：** 可运行 `pnpm runtime:cmd -- doctor` 与 `pnpm runtime:health`，或直接查看运行 `pnpm dev:runtime` 的终端日志（`nimi logs` 不暴露受保护服务日志）。
+3. **凭 `traceId` 与时间窗口查询受保护审计和云端历史：**
+   - 在桌面端 Home 诊断面板（或通过受保护宿主接口）调用 `ListDesktopAuditEvents`，传入 `trace_id`（或 `request_id`）及不超过 7 天的 UTC 时间窗口，即可确认请求在哪个域（`ai`、`auth`、`integration`、`app`、`remote_access`）、哪项操作和哪个 `ReasonCode` 被拦截。
+   - 若为云端推理失败，在同一时间窗内查询 `ListDesktopAICloudHistory`，确认请求是已抵达上游厂商后失败（核对 `outcome`、`reason_code` 与 `usage_measured`），还是在配置或输入托管阶段提前拦截（`RejectionLayer`）。
+4. **排查并发与资源调度压力：** 检查 `GetRuntimeHealth`（`status`、`queue_depth`、`active_inference_jobs`、`memory_bytes`、`vram_bytes`）与 `GetDesktopAIActivitySnapshot`，排除并发槽位打满或磁盘/内存调度阈值拒绝（`diskDenialThresholdBytes`、`preemptionOccupancyPercent`）。
+
+## 审计落盘位置与完整性原则
+
+- **存储边界分离：** 持久化 Runtime 审计行存放在 `<dataRoot>/core`（源码开发模式为 `<dataRoot>/dev/<realm>`）的状态库中；操作系统级受保护安全账本保存在服务自持的受保护根目录（例如 Windows 上的 `%ProgramData%\Nimi\Runtime\Protected`）；`<dataRoot>/audit` 存放本地审计导出视图，而非受保护安全账本本身。
+- **不伪造账单与零值估算：** `DesktopAICostEstimate`（`estimated_amount`、`pricing_basis`）仅为本地参考估算，绝不代表厂商实际账单。若上游厂商未上报用量或在途任务尚未回传，Runtime 会如实返回 `usage_measured: false`、`pending_usage_count` 与 `partial_reasons`，不会用 0 冒充已计量。
+- **外部执行器遥测边界：** 桌面端 AI 活动快照与云端历史记录覆盖 Runtime 托管的 `LOCAL` Loadout 与 `CLOUD` Connector；用户自行运行的外部执行器（如 Ollama、ComfyUI）由各自服务保留日志与指标，不计入云端调用历史。
+- **全链路关联键：** 每次请求都会生成标准 `trace_id`（并在审计记录中与 `request_id` 对齐）。
+
+## 宿主与贡献者参考：`RuntimeAuditService`（共 9 个 RPC）
 
 | RPC | 流式 | 调用面 | 返回内容与边界 |
 | --- | :---: | --- | --- |
@@ -19,47 +54,6 @@
 | `ExportAuditEvents` | 服务端流 | 特权 / 内部运维 | 按时间范围流式导出 `AuditExportChunk`（含 `export_id`、`sequence`、`chunk`、`eof`、`mime_type` 与可选压缩）。流中断时只产出部分数据，需针对目标时间窗重新发起导出。 |
 
 受保护桌面端接口（`GetDesktopAIActivitySnapshot`、`GetDesktopAIUsageSummary`、`ListDesktopAICloudHistory`、`ListDesktopAuditEvents`）始终由本机受保护载体自动推导当前已登录账号，请求结构中特意不提供调用方账号选择字段。
-
-## 审计落盘位置与完整性原则
-
-- **存储边界分离：** 持久化 Runtime 审计行存放在 `<dataRoot>/core`（源码开发模式为 `<dataRoot>/dev/<realm>`）的状态库中；操作系统级受保护安全账本保存在服务自持的受保护根目录（例如 Windows 上的 `%ProgramData%\Nimi\Runtime\Protected`）；`<dataRoot>/audit` 存放本地审计导出视图，而非受保护安全账本本身。
-- **不伪造账单与零值估算：** `DesktopAICostEstimate`（`estimated_amount`、`pricing_basis`）仅为本地参考估算，绝不代表厂商实际账单。若上游厂商未上报用量或在途任务尚未回传，Runtime 会如实返回 `usage_measured: false`、`pending_usage_count` 与 `partial_reasons`，不会用 0 冒充已计量。
-- **全链路关联键：** 每次请求都会生成标准 `trace_id`（并在审计记录中与 `request_id` 对齐）。
-
-## 请求失败排查流程
-
-当 App 调用异常失败时，建议按以下四步定位根因：
-
-1. **提取 SDK 结构化错误字段：** 从捕获的 `NimiError`（或流式 `failed` 事件）中取出 `reasonCode`、`actionHint`、`traceId` 与 `retryable`：
-
-```ts
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-
-try {
-  await runAppOperation();
-} catch (error) {
-  const { reasonCode, actionHint, traceId, retryable, message } =
-    extractNimiErrorFields(error);
-  console.error({ reasonCode, actionHint, traceId, retryable, message });
-}
-```
-
-2. **核查本机环境与服务健康状态：**
-
-```sh
-# 检查本机运行环境、数据目录与依赖前提
-pnpm runtime:cmd -- doctor
-
-# 查看脱敏后的服务控制器状态（Windows 固定服务）
-pnpm runtime:health
-```
-
-源码开发时请直接查看运行 `pnpm dev:runtime` 的终端日志（`nimi logs` 不暴露受保护服务日志）。
-
-3. **凭 `traceId` 与时间窗口查询受保护审计和云端历史：**
-   - 在桌面端 Home 诊断面板（或通过受保护宿主接口）调用 `ListDesktopAuditEvents`，传入 `trace_id`（或 `request_id`）及不超过 7 天的 UTC 时间窗口，即可确认请求在哪个域（`ai`、`auth`、`integration`、`app`、`remote_access`）、哪项操作和哪个 `ReasonCode` 被拦截。
-   - 若为云端推理失败，在同一时间窗内查询 `ListDesktopAICloudHistory`，确认请求是已抵达上游厂商后失败（核对 `outcome`、`reason_code` 与 `usage_measured`），还是在配置或输入托管阶段提前拦截（`RejectionLayer`）。
-4. **排查并发与资源调度压力：** 检查 `GetRuntimeHealth`（`status`、`queue_depth`、`active_inference_jobs`、`memory_bytes`、`vram_bytes`）与 `GetDesktopAIActivitySnapshot`，排除并发槽位打满或磁盘/内存调度阈值拒绝（`diskDenialThresholdBytes`、`preemptionOccupancyPercent`）。
 
 ## 相关文档
 

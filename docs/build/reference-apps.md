@@ -22,6 +22,15 @@ Pick the smallest example that exercises the behavior you need. Most apps can st
 
 [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness) is a separate PC workspace app. Compare [how it discovers authorized tools](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/integration-tools.ts) with [the session operations it offers](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/session-provider.ts). Look at how it presents pending approvals, keeps pre-edit file snapshots and protects task results. [Learn how integrations work](/runtime/integrations).
 
+### Learn from adapted open-source & ecosystem apps
+
+Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/orgs/nimiplatform/repositories) hosts 49 public native and adapted open-source app repositories (full indexed catalog in the main [README](https://github.com/nimiplatform/nimi/blob/main/README.md); published directory at [nimi.ai/apps](https://nimi.ai/apps)):
+
+- **[Readest](https://github.com/nimiplatform/readest)**: Ebook reader whose desktop host exposes your local library via [`library-provider.ts`](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) for direct consumption by the [web client](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts).
+- **[PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate)**: Bilingual scientific PDF translation exposed to peer apps via [`document-provider.ts`](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) with `consumerRef` caller isolation.
+- **[LangCore Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio)**: Standalone [`schema_version: 2` manifest](https://github.com/nimiplatform/langcore-live2d-studio/blob/nimi/nimi.app.yaml) publishing desktop bundles, Hosted Web, and Storefront assets via [GitHub Releases](https://github.com/nimiplatform/langcore-live2d-studio/releases).
+- **[Overtone](https://github.com/nimiplatform/nimiapp-overtone)**: Local-first multimodal music studio combining music generation, stem separation, audio-to-MIDI transcription, and voice conversion.
+
 ### Choose a specialized reference
 
 - [Avatar](https://github.com/nimiplatform/nimi/tree/main/apps/avatar) renders the active companion in a floating Live2D or VRM window. It ships with Nimi. [Understand the rendering options](/avatar/).

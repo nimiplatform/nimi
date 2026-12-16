@@ -21,6 +21,18 @@ profile: standalone
 manifest_role: submitted-input
 carriers:
   - mobile
+locales:
+  en:
+    display_name: My Companion
+    summary: Summarize notes using a model configured on your PC.
+app_access: [runtime.consume]
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Note summary
+    required: true
+storage_policy:
+  kind: nimi-mediated-default
 local_development:
   mobile:
     command: pnpm run dev:android
@@ -46,12 +58,58 @@ Security boundaries enforced by `@nimiplatform/app-shell/mobile` and Realm:
 
 In an existing Capacitor 8 Android project:
 
-1. Install `@nimiplatform/app-shell`, `@nimiplatform/sdk`, and Capacitor peers (`@capacitor/core`, `@capacitor/app`, `@capacitor/browser`), then run `npx cap sync android` so the bundled `NimiAppAccessPlugin.java` registers in Android.
-2. Configure matching admitted client and Realm settings in both `capacitor.config.ts` (`plugins.NimiAppAccess`) and your renderer's `createMobileNimiAppSession(...)` call from `@nimiplatform/app-shell/mobile`.
-3. Set `loggingBehavior: 'none'` in `capacitor.config.ts` so OAuth callback parameters never leak into Android system logs. At runtime, `NimiAppAccess` verifies the installed package name, signing certificate digest, and configured callback carrier.
-4. Attach the returned session to `<nimi-shell>` via `shell.attachSession(session)` and read `shell.scope.client` just as you do on Desktop and Web.
+1. Install `@nimiplatform/app-shell`, `@nimiplatform/sdk`, and Capacitor peers (`@capacitor/core`, `@capacitor/app`, `@capacitor/browser`).
+2. Configure matching admitted client and Realm settings in `capacitor.config.ts` (`plugins.NimiAppAccess`) with `loggingBehavior: 'none'` so OAuth callback parameters never leak into Android system logs:
 
-For a complete multi-carrier Capacitor reference sharing one React renderer across Desktop, Web, and Android, inspect [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md) in the monorepo (`apps/zhiyu/capacitor.config.ts` and `apps/zhiyu/src/mobile/main.tsx`).
+```ts
+// capacitor.config.ts
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.example.companion',
+  appName: 'My Companion',
+  webDir: 'dist-mobile',
+  loggingBehavior: 'none',
+  server: { androidScheme: 'https' },
+  plugins: {
+    NimiAppAccess: {
+      realmBaseUrl: 'https://realm.nimi.ai',
+      clientId: 'com.example.companion.android',
+      redirectUri: 'https://companion.example.com/oauth/callback',
+    },
+  },
+};
+
+export default config;
+```
+
+3. After building the web assets in `dist-mobile`, run `npx cap sync android` to copy the configuration and register the bundled `NimiAppAccessPlugin.java` in the Android project. Sync again after changing the configuration.
+4. Once `document.body` exists, create the session with `createMobileNimiAppSession` from `@nimiplatform/app-shell/mobile` (matching the exact `capacitor.config.ts` values) and attach it to `<nimi-shell>`:
+
+```ts
+// src/mobile/main.tsx
+import { createMobileNimiAppSession } from '@nimiplatform/app-shell/mobile';
+
+const session = createMobileNimiAppSession({
+  appId: 'com.example.companion',
+  clientId: 'com.example.companion.android',
+  realmEnvironmentId: 'production',
+  realmBaseUrl: 'https://realm.nimi.ai',
+  officialWebBaseUrl: 'https://nimi.ai',
+  redirectUri: 'https://companion.example.com/oauth/callback',
+});
+
+const shell = document.querySelector('nimi-shell') ?? document.createElement('nimi-shell');
+shell.attachSession(session, { autoStart: false });
+if (!shell.isConnected) document.body.appendChild(shell);
+await session.start();
+```
+
+Sign-in and the PC connection may still be pending when the session starts. Check `shell.scope` before each action. If it is null, call `shell.openCenter({ section: 'account' })` and wait for the user to connect before using `scope.client`. See [App Shell](/build/app-shell).
+
+At runtime, `NimiAppAccess` verifies the installed package name, signing certificate digest, and configured callback carrier.
+
+For a complete multi-carrier Capacitor reference sharing one React renderer across Desktop, Web, and Android, inspect [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md) in the monorepo—specifically [`apps/zhiyu/mobile-config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/mobile-config.ts), [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts), [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx), and [`apps/zhiyu/src/production/remote-entry.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/production/remote-entry.tsx).
 
 ## 4. Mobile lifecycle and device testing
 

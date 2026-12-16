@@ -7,7 +7,7 @@ A reader on a phone can ask for a summary using a model configured on the user鈥
 | Question | Guide |
 | --- | --- |
 | Who can connect to the PC? | [Account, session and remote access](/runtime/account-and-session) |
-| Which model runs, and where does the input go? | [Local models](/runtime/local-models) 路 [Cloud and external services](/runtime/connectors-and-providers) 路 [Outbound checks](/runtime/ai-risk-control) |
+| Which model runs, and where does the input go? | [29 AI capabilities](/reference/capabilities) 路 [Local models](/runtime/local-models) 路 [Cloud and external services](/runtime/connectors-and-providers) 路 [Outbound checks](/runtime/ai-risk-control) |
 | How do I stop a reply or recover an interrupted job? | [Streams, jobs and live sessions](/runtime/streaming) |
 | How do I keep images, audio or a custom voice? | [Media inputs and results](/runtime/multimodal) 路 [Voice assets](/runtime/voice-asset-lifecycle) |
 | Can I invite an existing Agent or call another App? | [Agent work and memory](/runtime/agents-and-memory) 路 [Integrations and App Activity](/runtime/integrations) |
@@ -21,7 +21,7 @@ For your first implementation, [send a request from an App](/sdk/first-ai-call).
 +-----------------------------------------------------------------------------+
 |  Clients & Apps                                                             |
 |  - Desktop Home & native/managed-web Apps  (protected local IPC / NAPI)     |
-|  - Hosted Web & Android Apps               (WebRTC DC1/DC2, STUN-only)      |
+|  - Hosted Web, Self-hosted Web & Android Apps (WebRTC DC1/DC2, STUN-only)   |
 +--------------------------------------+--------------------------------------+
                                        |
                                        v
@@ -32,7 +32,7 @@ For your first implementation, [send a request from an App](/sdk/first-ai-call).
 |  [AI Execution Plane]    L1 Media Custody -> ResolvedAssembly -> L2 Dialect |
 |  [LocalAgent & Brain]    Conversation / Utopia Life / agent.work / Sessions |
 |  [App Carrier Surface]   Packages / Private Storage / Activity / Dev Mode   |
-|  [Ecosystem & Ops]       Integrations (MCP) / Audit / Health / Service Ctrl |
+|  [Ecosystem & Ops]       Integrations (App/MCP/Msg) / Audit / Health / Ctrl |
 +------------------+-----------------------------------+----------------------+
                    |                                   |
                    v                                   v
@@ -42,11 +42,13 @@ For your first implementation, [send a request from an App](/sdk/first-ai-call).
 |    audio/speech, spaCy NLP workers   |  |    Memory Bank + Agent Source DBs |
 |  - External Executors: Ollama,       |  |  - Realm (external platform):     |
 |    ComfyUI (same-host, LAN, cloud)   |  |    Account OAuth, Worlds,         |
-|  - Cloud Connectors: 50 providers    |  |    Characters, WebRTC Signaling   |
+|  - Cloud Connectors: 49 configs      |  |    Characters, WebRTC Signaling   |
 +--------------------------------------+  +-----------------------------------+
 ```
 
-## Complete gRPC Service Map (21 Services)
+Realm handles account identity, worlds, characters, and WebRTC signaling only鈥擜I prompts, outputs, and files travel directly between the client and the user's PC Runtime (or the user's chosen provider), never through Realm.
+
+## Contributor Reference: Complete gRPC Service Map (21 Services)
 
 All Runtime wire contracts live under `proto/runtime/v1/*.proto`. Ordinary third-party Apps reach Runtime through typed SDK methods rather than calling raw gRPC directly; Desktop Home and trusted host components invoke privileged management services over the protected local carrier.
 

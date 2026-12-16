@@ -5,6 +5,7 @@ const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
     text: 'Start',
     items: [
       { text: 'Choose a starting point', link: '/start/' },
+      { text: 'Develop with AI', link: '/start/develop-with-ai' },
       { text: 'Set up your environment', link: '/start/install' },
       { text: 'Get a first reply', link: '/start/create-an-app' },
       { text: 'Build a notes app', link: '/start/hello-nimi-notes' },
@@ -17,19 +18,17 @@ const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Connect an existing app', link: '/build/' },
       { text: 'App Shell & Nimi Center', link: '/build/app-shell' },
       { text: 'Storage & Access', link: '/build/storage-and-access' },
-      { text: 'Work with other apps', link: '/runtime/integrations' },
       { text: 'Connect a Web App', link: '/start/connect-web-app' },
       { text: 'Connect an Android App', link: '/start/connect-android-app' },
       { text: 'Kit UI (Optional)', link: '/build/kit-ui' },
       { text: 'Reference Apps', link: '/build/reference-apps' },
-      { text: 'Use Nimi Lab', link: '/start/use-nimi-lab' },
     ],
   },
   {
     text: 'Ship',
     items: [
       { text: 'Publishing Overview', link: '/ship/' },
-      { text: 'Desktop & Storefront', link: '/ship/desktop' },
+      { text: 'Desktop (.nimiapp)', link: '/ship/desktop' },
       { text: 'Hosted Web & Mobile', link: '/ship/web-and-mobile' },
     ],
   },
@@ -50,7 +49,7 @@ const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: 'Runtime & Cognition',
+    text: 'Runtime, Cognition & Integrations',
     items: [
       { text: 'Runtime Overview', link: '/runtime/' },
       { text: 'CLI & Config', link: '/runtime/cli-and-config' },
@@ -62,6 +61,7 @@ const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'AI Risk Control', link: '/runtime/ai-risk-control' },
       { text: 'Account & Session Auth', link: '/runtime/account-and-session' },
       { text: 'LocalAgents & Memory', link: '/runtime/agents-and-memory' },
+      { text: 'Integrations & Activity', link: '/runtime/integrations' },
       { text: 'Local Audit & Usage', link: '/runtime/audit-local' },
     ],
   },
@@ -79,27 +79,33 @@ const referenceSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Error Ownership & Codes', link: '/reference/error-ownership' },
       { text: 'States and transitions', link: '/reference/state-machines' },
       { text: 'Glossary', link: '/reference/glossary' },
+      { text: 'AI Agent Bootstrap', link: '/agent' },
     ],
   },
   {
-    text: 'Contributors (Nimi Coding)',
+    text: 'Contributors & Lab',
     items: [
       { text: 'Nimi Coding Overview', link: '/nimicoding/' },
       { text: 'Nimi Coding CLI Reference', link: '/nimicoding/cli-reference' },
+      { text: 'Use Nimi Lab', link: '/start/use-nimi-lab' },
     ],
   },
 ]
 
-const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
+const architectureSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: 'Platform Architecture',
     items: [
       { text: 'Platform Overview', link: '/platform/' },
+      { text: 'Philosophy of Nimi', link: '/philosophy' },
       { text: 'Protocol & Remote Topology', link: '/platform/protocol' },
       { text: 'Characters & LocalAgents', link: '/platform/agents' },
       { text: 'Realm & Worlds', link: '/platform/worlds-and-realm' },
     ],
   },
+]
+
+const homeSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: 'Nimi Home',
     items: [
@@ -119,15 +125,16 @@ const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
 ]
 
 export const sidebarEn: DefaultTheme.Sidebar = {
+  '/start/use-nimi-lab': referenceSidebar,
   '/start/': buildJourneySidebar,
   '/build/': buildJourneySidebar,
   '/ship/': buildJourneySidebar,
-  '/runtime/integrations': buildJourneySidebar,
   '/sdk/': capabilitiesSidebar,
   '/runtime/': capabilitiesSidebar,
   '/reference/': referenceSidebar,
   '/nimicoding/': referenceSidebar,
-  '/platform/': architectureHomeSidebar,
-  '/desktop/': architectureHomeSidebar,
-  '/avatar/': architectureHomeSidebar,
+  '/platform/': architectureSidebar,
+  '/philosophy': architectureSidebar,
+  '/desktop/': homeSidebar,
+  '/avatar/': homeSidebar,
 }

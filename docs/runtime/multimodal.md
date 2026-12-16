@@ -4,13 +4,44 @@
 
 For a photo editor, a reference image needs to reach the model, a generated preview needs to survive a slow connection, and the chosen result needs a permanent home in the project.
 
-1. Upload input bytes with `client.ai.artifacts.uploadStream` and refer to the returned `artifactId` in `inputs`. Local `file://` paths are rejected.
+1. Upload input bytes with `client.ai.artifacts.uploadStream` and pass the returned `artifactId` (inside `inputs[]` or the job's dedicated artifact field, depending on `spec.type`). Local `file://` paths are rejected.
 2. Save a unique `clientSubmissionId` before calling `client.ai.scenarioJobs.submit`. Save the returned `jobId` to [track the job or recover it](/runtime/streaming).
-3. Once the job completes, use `client.storage.assets.adoptArtifact` for outputs the user wants to keep in [App storage](/build/storage-and-access).
+3. Once the job completes, use `client.storage.assets.adoptArtifact` for binary outputs the user wants to keep in [App storage](/build/storage-and-access).
+
+## All 24 Scenario Jobs (`client.ai.scenarioJobs.submit`)
+
+Every asynchronous Scenario Job falls into one of three input shapes: **unified `inputs[]` (`NimiMediaInputItem`)**, **dedicated top-level artifact fields**, or **text/prompt-only specs**. See [Capabilities Reference](/reference/capabilities) for the full 29-capability matrix (including the 4 synchronous `scenario.execute` types and live sessions).
+
+| Modality | `spec.type` | Input Shape | Primary Output |
+| --- | --- | --- | --- |
+| **Image & Vision** | `image-generate` | `prompt` + optional `inputs[]` (`control`, `reference`, `mask`) | Image `artifacts[]` |
+| | `image-upscale` | `inputs[]` (`role: 'source'`, `mediaKind: 'image'`), `scale: 2 \| 4` | Upscaled PNG `artifacts[]` |
+| | `image-face-swap` | Dedicated: `referenceImageArtifactId`, `targetImageArtifactId` | Swapped image `artifacts[]` |
+| | `image-normal-map` | Dedicated: `imageArtifactId`, `convention?`, `strength?` | Normal-map image `artifacts[]` |
+| | `vision-hand-landmarks` | Dedicated: `imageArtifactId` | Structured hand keypoints |
+| | `vision-locate` | Dedicated: `imageArtifactId`, `query`, `geometry: 'box' \| 'point'` | Structured boxes / points |
+| **Video** | `video-generate` | `prompt`, `mode` (`t2v` / `i2v-*`), `inputs[]`, `options` | Video `artifacts[]` |
+| | `video-upscale` | `inputs[]` (`role: 'source'`, `mediaKind: 'video'`), `scale` (local) or `targetResolution` (cloud) | Upscaled MP4 `artifacts[]` |
+| | `video-transform` | `transformKind`, `inputs[]`, optional `instruction` / `text` / `voiceRef` | Transformed video `artifacts[]` |
+| | `video-portrait-animate` | `inputs[]`, optional `text` / `resolution` / `timeline` | Animated portrait video `artifacts[]` |
+| | `video-face-swap` | Dedicated: `referenceImageArtifactId`, `targetVideoArtifactId`, `noFacePolicy` | Swapped video `artifacts[]` + frame summary |
+| **Speech & Audio** | `speech-synthesize` | `text`, `language`, `audioFormat`, `voiceRef`, `timingMode`, optional `inputs[]` | Audio `artifacts[]` + optional `speechAlignment` |
+| | `speech-transcribe` | `mimeType`, `language`, `inputs[]` (`role: 'source'`, `mediaKind: 'audio'`) | Structured transcript + timestamps |
+| | `voice-create` | `creationSource: 'reference-audio'` (`inputs[]`) or `'text-description'` (`instructionText`, `previewText`) | Managed voice asset ID |
+| | `audio-speaker-embed` | `mimeType`, `inputs[]` | Speaker embedding vector |
+| | `audio-separate` | `mimeType`, `inputs[]`, `includeInstrumentParts?` | Separated stem audio `artifacts[]` |
+| | `audio-voice-convert` | Dedicated: `sourceVocal: { artifactId, range? }`, `sourceKind`, `targetVoice`, `semitoneShift?` | `voiceConversion.vocalArtifactId` |
+| | `sound-effect-generate` | Text-only: `prompt`, optional `durationSeconds`, `loop`, `timingCues` | Audio `artifacts[]` |
+| **Music** | `music-generate` | Dedicated: `prompt`, `lyrics`, optional `audioReference`, `videoReference`, `score` | `musicGeneration.mixArtifactId` (+ optional score) |
+| | `music-transcribe` | Dedicated: `sourceAudio: { artifactId, range? }`, `requestedFormats`, `requestedParts` | `musicTranscription.scores` / `timelineArtifactId` |
+| **Document** | `document-layout` | Dedicated: `imageArtifactId` | Structured page layout blocks |
+| | `document-ocr` | Dedicated: `imageArtifactId`, `languages` | Structured OCR text & regions |
+| **World & Text** | `world-generate` | Dedicated: `displayName`, optional `prompt`, `image?: { artifactId, projection }` | Generated 3D world assets |
+| | `text-annotate` | Text-only: `language`, `texts` | `textAnnotation.documents` |
 
 ## Unified `inputs[]` media contract
 
-Multimodal Scenario Jobs accept an ordered `inputs` array of `NimiMediaInputItem` entries (`sdks/typescript/core/ai/capability-profile.ts`):
+The 11 media Scenario Job families listed with `inputs[]` above accept an ordered array of `NimiMediaInputItem` entries (`sdks/typescript/core/ai/capability-profile.ts`):
 
 ```ts
 type NimiMediaInputItem = {
@@ -91,6 +122,37 @@ Speech synthesis returns an audio artifact (with optional word or character timi
 <<< ../../examples/sdk/09-media-jobs.ts#speech
 
 For custom voice cloning and text-to-voice creation, see [Voice Asset Lifecycle](/runtime/voice-asset-lifecycle).
+
+## Dedicated-field vision and document jobs (`document-ocr`, `vision-locate`, `image-face-swap`, ...)
+
+Jobs that operate on fixed named inputs pass top-level artifact IDs instead of `inputs[]`. Upload the image with `uploadStream`, persist `clientSubmissionId`, submit the job, and read the structured result via authoritative `get(jobId)`:
+
+```ts
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { createNimiClientId } from '@nimiplatform/sdk/types';
+
+export async function runDocumentOcr(
+  client: NimiAppRuntimeClient,
+  pagePng: Uint8Array,
+  languages: readonly string[] = ['en'],
+) {
+  const uploaded = await client.ai.artifacts.uploadStream({
+    body: pagePng,
+    mimeType: 'image/png',
+  });
+  const clientSubmissionId = createNimiClientId('job');
+  // Persist clientSubmissionId before submit so lookupSubmission() can recover on disconnect.
+  const { job } = await client.ai.scenarioJobs.submit(
+    {
+      type: 'document-ocr',
+      imageArtifactId: uploaded.artifactId,
+      languages,
+    },
+    { clientSubmissionId },
+  );
+  return job.jobId;
+}
+```
 
 ## Observing Jobs and retaining media artifacts
 

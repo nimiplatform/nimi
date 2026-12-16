@@ -10,24 +10,32 @@ Use `@nimiplatform/sdk/runtime/remote` when you own the remote connection lifecy
 
 Ordinary Apps receive `shell.scope.client` (`NimiAppRuntimeClient`) from `@nimiplatform/app-shell`. Inside a native Desktop preload host, `createNimiClient({ localApp: { standardShell } })` produces the superset `NimiLocalAppClient`. Both expose the same core AI, AIConfig, Storage, Agents, Conversation, Embodiment, Activity, Integration, and Realm World/Persona APIs without exposing tokens, Runtime endpoints, or raw gRPC transports.
 
-### Media Scenario Jobs and unified `inputs[]` contract
+### Capability dispatch map and Scenario Jobs
 
-Long-running media tasks — image generation, ControlNet conditioning, reference-based editing, image/video upscaling, speech synthesis/transcription, and voice creation — run as durable asynchronous **Scenario Jobs** via `client.ai.scenarioJobs`.
+`client.ai` dispatches all 29 platform capability contracts across five surfaces (see [Capabilities Reference](/reference/capabilities) for the full contract table):
 
-First configure the capability route (or let the user select it in Nimi Center):
+| Surface | Covers | Method |
+| --- | --- | --- |
+| **Streaming text** | Multi-turn chat, reasoning summaries, tool calls, JSON Schema | `createNimiLocalAppTextModel(client.ai, { slotId })` / `client.ai.text.streamTurn` |
+| **Synchronous scenarios (4)** | `text-generate`, `text-embed`, `text-rerank`, `text-decide` | `client.ai.scenario.execute(...)` |
+| **Durable Scenario Jobs (24)** | Image/video/audio/music generation, upscaling, face swap, OCR/layout, vision locate/landmarks/normal map, `world-generate`, `voice-create`, `text-annotate` | `client.ai.scenarioJobs.{submit,lookupSubmission,subscribe,get,cancel}` |
+| **Bidirectional realtime** | `realtime.interact` low-latency audio/text sessions | `client.ai.realtime.*` |
+| **Visual & video sessions** | Stateful visual streams and native Desktop frame pipelines | `client.ai.visualSessions.*` (portable) · `client.ai.videoSessions.*` (native Desktop only) |
 
-<<< ../../examples/sdk/09-media-jobs.ts#configure
-
-When submitting media Jobs:
+When submitting async media Scenario Jobs:
 
 1. **Upload source bytes as Artifacts**: call `client.ai.artifacts.uploadStream({ body, mimeType })` and pass the returned `artifactId` rather than a local filesystem path.
-2. **Use the unified `inputs[]` array** for all media references across capabilities:
-   - **Source media** (`speech-transcribe`, `image-upscale`, `video-upscale`): `{ role: 'source', mediaKind: 'audio' | 'image' | 'video', ref: { artifactId } }`.
-   - **ControlNet conditioning** (`image-generate`): `{ role: 'control', mediaKind: 'image', ref: { artifactId }, attributes: { controlType: 'canny', strength? } }`.
-   - **Reference image editing** (`image-generate`): `{ role: 'reference', mediaKind: 'image', ref: { artifactId } }`.
-3. **Persist IDs for recovery**: save `clientSubmissionId` before `submit` and save `jobId` afterward so you can reconcile across disconnects with `lookupSubmission` / `get`, cancel explicitly via `cancel(jobId, reason)`, and save large outputs via `client.storage.assets.adoptArtifact` — see [Streaming & Async Jobs](/runtime/streaming) for the full durable recovery contract.
+2. **Match the job's declared input shape**:
+   - **Unified `inputs[]` (`NimiMediaInputItem`)** — used by `image-generate` (optional `control` / `reference` / `mask`), `image-upscale`, `video-generate`, `video-upscale`, `video-transform`, `video-portrait-animate`, `speech-synthesize`, `speech-transcribe`, `audio-speaker-embed`, `audio-separate`, and reference-audio `voice-create`.
+   - **Dedicated top-level artifact fields** — used by `image-face-swap`, `video-face-swap`, `document-layout`, `document-ocr`, `vision-hand-landmarks`, `image-normal-map`, `vision-locate`, `world-generate`, `music-generate`, `music-transcribe`, and `audio-voice-convert` (see the [all-24 Scenario Job matrix](/runtime/multimodal)).
+   - **Text/prompt-only specs** — `sound-effect-generate` and `text-annotate`.
+3. **Persist IDs and adopt outputs**: save `clientSubmissionId` before `submit` and save `jobId` afterward so you can reconcile across disconnects with `lookupSubmission` / `get`, cancel explicitly via `cancel(jobId, reason)`, and save large outputs via `client.storage.assets.adoptArtifact`:
 
-See [Multimodal Media](/runtime/multimodal) and [Local Models](/runtime/local-models) for complete upload, ControlNet, reference-edit, speech, and artifact-adoption recipes.
+<<< ../../examples/sdk/09-media-jobs.ts#upscale
+
+<<< ../../examples/sdk/09-media-jobs.ts#result
+
+See [Multimodal Media](/runtime/multimodal), [Streaming & Async Jobs](/runtime/streaming), and [Local Models](/runtime/local-models) for complete recipes and slot configuration.
 
 ## 2. Remote direct WebRTC client (Web and Android)
 
@@ -59,6 +67,7 @@ When integrating at the SDK layer directly, two subpaths cooperate:
 A standard remote App (`connection.role === 'app'`) shares the portable `NimiAppRuntimeClient` contract (`ai`, `aiConfig`, `storage`, `agents`, `agentWork`, `agentConfigure`, `conversation`, `embodiment`, `activity`, consumer `integration`, and `realm.{worldCore,personaCharacter}`). Runtime validates permissions on every RPC. Operations tied to the local PC host are intentionally omitted:
 
 - `storage.assets.reveal` (opening the PC file explorer requires a native Host)
+- `integration` provider methods (`registerProvider`, `pollProvider`, `completeProvider`, `unregisterProvider` run on the local PC host only; remote clients consume integrations via `listCatalog`, `invoke`, `getCall`, `listCalls`, `cancelCall`, and optional `subscribeSnapshots`)
 - `ai.videoSessions` and native-only `realm.chat` / `realm.realtime` / `agentRealtime` / `utopia`
 - Remote PC App launching and host management operations (`official_manager` is a separately admitted source role and cannot be requested by an ordinary App)
 

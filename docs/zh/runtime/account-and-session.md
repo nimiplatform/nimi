@@ -47,32 +47,12 @@ Runtime 将**已建立的本地信任登录身份**与**短生命周期在线 Re
 
 - **断网可用性：** 已登录 PC 断网或在在线访问令牌自然过期后冷启动时，Home 仍保持本地登录态；已授权的本地数据、已准备的本地 Loadout 以及已验证安装的 App（复用该安装目标最近一次官方目录核验记录）均可继续使用。
 - **发出前刷新失败：** 后台静默刷新若在请求发出前失败（例如离线），Runtime 会推迟刷新并完整保留可恢复的刷新凭据。
-- **刷新结果不明：** 若刷新结果无法确认（例如请求已发出后断网、Realm 返回 `503` 校验不可用，或进程在刷新过程中崩溃重启），Runtime 会立刻清除并隔离可能已轮换的在线令牌而不进行重放，同时维持本地登录身份；此时在线 Realm 与远程访问调用会返回需要重新在线认证的提示，在 Home 重新以同一账号认证后即可继续使用当前本地会话。
+- **刷新结果不明：** 若刷新结果无法确认（例如请求已发出后断网、Realm 返回 `503` 校验不可用，或进程在刷新过程中崩溃重启），Runtime 会立刻清除并隔离可能已轮换的在线令牌而不进行重放，同时维持本地登录身份；此时在线 Realm 与远程访问调用会返回 `online-auth-required`，在 Home 重新以同一账号认证后会保留当前本地会话代次并恢复在线访问。
 - **即时硬失效：** 主动登出、切换账号、确认吊销、封禁/注销账号或协议级刷新失效会原子清空在线凭据与本地身份，立刻切断所有活跃 App 会话并中止本地任务。若观察到官方目录的 Kill-Switch，即便设备随后离线也会立即阻断该 App 的再次启动与绑定。
-
-## Bearer JWT 校验规范（`runtime/internal/authn`）
-
-对于接受 `Authorization: Bearer <jwt>` 元数据的直连 gRPC 入口，Runtime 拦截器（`runtime/internal/authn/interceptor.go`、`validator.go`）执行严格的默认拒绝（fail-closed）校验：
-
-| 校验项 | Runtime 实际执行规则 |
-| --- | --- |
-| **签名算法** | 仅允许 `RS256`（明确拒绝 `alg=none` 及所有非 RSA 算法；RSA 模长不得低于 2048 位）。 |
-| **密钥 ID 与 JWKS** | Header 必须包含 `kid`；从 `jwksUrl` 拉取公钥（除回环地址外强制 HTTPS、禁止 HTTP 重定向、响应体上限 1 MiB、缓存 5 分钟 + 容错窗口 2 分钟、1 秒刷新合并）。 |
-| **声明与时钟偏差** | 必须包含 `sub`、`iat`、`exp`、`sid` 并匹配 `iss` 与 `aud`；允许时钟偏差 `±60s`；令牌最大生命周期 `24h`。 |
-| **原子配置组** | `issuer`、`audience`、`jwksUrl`、`revocationUrl` 四项必须同时配置或同时留空（`ValidateConfigGroup`），缺项即启动失败。 |
-| **强制吊销查询** | 验签通过后必须 POST `revocationUrl`（携带 `session_id`、`subject_user_id`、`issuer`、`audience`、`issued_at`、`expires_at`），校验 JSON 中同时存在布尔字段 `active` 与 `revoked`（15 秒有界缓存并合并并发查询）。 |
-
-错误映射表：
-
-| 失败场景 | gRPC 状态码 | 错误原因码 | 可重试 |
-| --- | --- | --- | :---: |
-| Header 格式错误、验签失败、缺少 `kid`/`sid`、过期或时钟超限 | `Unauthenticated` | `AUTH_TOKEN_INVALID` | 否 |
-| 吊销端点返回 `revoked: true` 或 `active: false` | `Unauthenticated` | `SESSION_EXPIRED` | 否 |
-| 吊销端点不可达、状态码非 200、非 JSON 或缺少必需字段 | `Unavailable` | `AUTH_REVOCATION_UNAVAILABLE` | 是 |
 
 ## 远程直连访问（`RuntimeRemoteAccessService`）
 
-Hosted Web（`*.nimi.xyz`）、Nimi Home 网页端（`/account`）与 Android 客户端通过 WebRTC 数据通道直连用户账号绑定的**主 PC Runtime**（基于 Pion WebRTC v4，仅允许 STUN/STUNS，明确拒绝 TURN 与中继候选）。浏览器或手机端不运行第二个 Runtime。
+Hosted Web（`*.nimi.xyz`）、已准入的自托管外部 Web 应用、Nimi Home 网页端（`/account`）与 Android 客户端通过 WebRTC 数据通道直连用户账号绑定的**主 PC Runtime**（基于 Pion WebRTC v4，仅允许 STUN/STUNS，明确拒绝 TURN 与中继候选）。浏览器或手机端不运行第二个 Runtime。
 
 ### 主机 Ed25519 身份密钥
 
@@ -97,6 +77,26 @@ Runtime 在受保护服务 SecretStore 中为当前 Realm 环境与账号生成�
 
 - **按安装实例控制的远程唤醒：** 默认禁用。桌面端 Home 可通过 `SetInstalledAppRemoteWakePolicy` 为单个精确 `launch_selector` 启用唤醒，经由 `SubscribeRemoteAppWakeRequests` 接收请求并通过 `ReportRemoteAppWakeResult` 上报结果。若桌面端 Home 当前未订阅唤醒流，`RequestRemoteAppWake` 会立即返回 `DESKTOP_HOME_UNAVAILABLE` 而不会排队假成功。
 - **15 秒断连宽限与即时撤销：** 非主动的网络传输断开享有对称的 **15 秒断连宽限窗口**，超时后释放对端资源；而主动暂停来源、权限吊销、账号切换、授权过期或宿主关闭会立刻终止受影响对端、活跃流与隧道。若仅被隧道代理的目标 App 宿主退出，Runtime 只重置 DC2 隧道流而不切断 DC1（`nimi-runtime-v1`）。远程客户端断开绝不会关闭主 PC Runtime，也不会自动重放业务请求。
+
+## 直连 gRPC 参考：Bearer JWT 校验规范（`runtime/internal/authn`）
+
+普通应用无需也不会接触 Bearer JWT。对于接受 `Authorization: Bearer <jwt>` 元数据的直连 gRPC 入口，Runtime 拦截器（`runtime/internal/authn/interceptor.go`、`validator.go`）执行严格的默认拒绝（fail-closed）校验：
+
+| 校验项 | Runtime 实际执行规则 |
+| --- | --- |
+| **签名算法** | 仅允许 `RS256`（明确拒绝 `alg=none` 及所有非 RSA 算法；RSA 模长不得低于 2048 位）。 |
+| **密钥 ID 与 JWKS** | Header 必须包含 `kid`；从 `jwksUrl` 拉取公钥（除回环地址外强制 HTTPS、禁止 HTTP 重定向、响应体上限 1 MiB、缓存 5 分钟 + 容错窗口 2 分钟、1 秒刷新合并）。 |
+| **声明与时钟偏差** | 必须包含 `sub`、`iat`、`exp`、`sid` 并匹配 `iss` 与 `aud`；允许时钟偏差 `±60s`；令牌最大生命周期 `24h`。 |
+| **原子配置组** | `issuer`、`audience`、`jwksUrl`、`revocationUrl` 四项必须同时配置或同时留空（`ValidateConfigGroup`），缺项即启动失败。 |
+| **强制吊销查询** | 验签通过后必须 POST `revocationUrl`（携带 `session_id`、`subject_user_id`、`issuer`、`audience`、`issued_at`、`expires_at`），校验 JSON 中同时存在布尔字段 `active` 与 `revoked`（15 秒有界缓存并合并并发查询）。 |
+
+错误映射表：
+
+| 失败场景 | gRPC 状态码 | 错误原因码 | 可重试 |
+| --- | --- | --- | :---: |
+| Header 格式错误、验签失败、缺少 `kid`/`sid`、过期或时钟超限 | `Unauthenticated` | `AUTH_TOKEN_INVALID` | 否 |
+| 吊销端点返回 `revoked: true` 或 `active: false` | `Unauthenticated` | `SESSION_EXPIRED` | 否 |
+| 吊销端点不可达、状态码非 200、非 JSON 或缺少必需字段 | `Unavailable` | `AUTH_REVOCATION_UNAVAILABLE` | 是 |
 
 ## 相关文档
 

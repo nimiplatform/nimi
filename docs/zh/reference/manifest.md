@@ -80,10 +80,10 @@ local_development:
 | `remote_access` | 否 | 对象（`mode`、`routes?`） | 配置 `direct` 或 `pc-app-tunnel` 远程接入模式。 |
 | `storage_policy` | 是 | 对象（`kind`、`os_storage_disclosure?`） | 声明 Runtime 托管存储或原生操作系统存储策略。 |
 | `build` | 否 | 对象 | 声明 `output_dir`（默认 `dist/renderer`）、`build_command`、`test_command` 与可选 `targets`。 |
-| `desktop` | 否 | 对象 | 桌面端窗口尺寸与外观配置。 |
+| `desktop` | 否 | 对象 | 桌面端窗口配置（`desktop.window`，如 `title_bar_style`、默认与最小窗口尺寸）。 |
 | `metadata` | 否 | 对象 | 允许键：`icon`、`release_notes`、`author`、`homepage_url`、`support_url`、`storefront`（`schema_version: 2`，见 [`metadata.storefront`](#storefront-v2)）。 |
-| `safety_profile` | 否 | 对象 | 可选安全配置声明，由 `app-safety-profile.mjs` 校验。 |
-| `local_development` | 按条件必填 | 对象 | 本地开发地址或命令（如 `electron.renderer_origin`、`web.command`、`mobile.command`）。**当 `carriers` 包含 `web` 时，`local_development.web` 为必填项**。 |
+| `safety_profile` | 否 | 对象 | 可选安全披露配置，说明适用人群、AI 交互/输出以及数据使用与分享边界（由 `app-safety-profile.mjs` 校验）。 |
+| `local_development` | 按条件必填 | 对象 | 本地开发地址或命令（`electron.renderer_origin`、`web.command`、`mobile.command`）。**当 `carriers` 包含桌面载体（`managed-web` 或 `native`）时 `local_development.electron.renderer_origin` 必填；包含 `web` 时 `local_development.web` 必填**。 |
 
 ## 关键分区规则
 
@@ -110,7 +110,7 @@ local_development:
 
 - **`mode: direct`**（默认）：不得声明 `routes`。远程客户端通过 WebRTC DC1（`nimi-runtime-v1`）直连 Runtime。
 - **`mode: pc-app-tunnel`**：必须在 `app_access` 中声明 `remote.tunnel`，并提供非空 `routes` 白名单（最多 128 条）。每条路由包含：
-  - `path`：显式路径。禁止 `/api/*` 通配，且拒绝所有保留前缀（`/__nimi`、`/.well-known`、`/admin`、`/system`、`/mcp`、`/mcp-servers`、`/internal`、`/_internal`、`/debug`、`/agent-skills`、`/community-hub`、`/experimental`、`/api/runtime-access`、`/api/v1`，以及任意包含 `admin`、`system`、`mcp-servers`、`internal`、`_internal`、`debug`、`upload-link` 的路径段）。
+  - `path`：显式路径或带命名参数的资源路径（允许 `/api/items/:id` 这类 `:param` 路径段）。禁止 `/api/*` 通配、泛化前缀（`/api`、`/api/:param`、`/v1`、`/v1/:param`）以及所有保留前缀（`/__nimi`、`/.well-known`、`/admin`、`/system`、`/mcp`、`/mcp-servers`、`/internal`、`/_internal`、`/debug`、`/agent-skills`、`/community-hub`、`/experimental`、`/api/runtime-access`、`/api/v1`、`/api/mcp`、`/api/agent-skills`、`/api/community-hub`、`/api/experimental`，以及任意包含 `admin`、`system`、`mcp-servers`、`internal`、`_internal`、`debug`、`upload-link` 的路径段）。
   - `kind`：`'http'`（默认）或 `'websocket'`。
   - `methods`：`http` 路由必填，为 `['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']` 的非空去重子集；`websocket` 路由禁止填写。
 

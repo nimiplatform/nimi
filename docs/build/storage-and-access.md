@@ -13,7 +13,7 @@ storage_policy:
   kind: nimi-mediated-default
 ```
 
-- **`nimi-mediated-default`** *(recommended)*: Your App stores structured JSON documents and binary files exclusively through `client.storage` inside Runtime's account-partitioned App directory. Works identically on Desktop, Web, and Android without filesystem permissions.
+- **`nimi-mediated-default`** *(recommended)*: Your App stores structured JSON documents and binary files exclusively through `client.storage` inside Runtime's account-partitioned App directory. Works identically on Desktop, Web, and Android without filesystem permissions or any extra `app_access` domain (App-private storage is a built-in Runtime entitlement).
 - **`app-owned-os-storage`**: Reserved for `native` Desktop Apps that genuinely read or write user-chosen OS directories (such as a code workspace in Nimi Harness). Requires an `os_storage_disclosure` block explaining what OS paths the App touches and how users delete data.
 
 ## 2. App-private JSON storage
@@ -25,7 +25,7 @@ Use `client.storage.writeJson`, `readJson` and `removeJson` with relative paths.
 Best practices for JSON storage:
 
 - Write only after explicit user confirmation or a confirmed terminal AI completion—never commit partial streamed fragments automatically.
-- Partition documents cleanly (for example, `notes/saved.json` or `history/<run-id>.json`) rather than stuffing unbounded binary blobs into JSON.
+- Partition documents cleanly (for example, `notes/saved.json` or `history/<run-id>.json`) rather than stuffing unbounded binary blobs into JSON. Runtime enforces a **256 KiB** per-document JSON limit and a **16 MiB** total JSON partition quota per account/App (independent of binary asset storage quotas).
 - Always treat storage reads as untrusted data and validate shape on load so schema upgrades stay backward-compatible.
 
 ## 3. Binary assets and adopting AI artifacts
@@ -63,7 +63,7 @@ Declare only the exact domains your App actually uses under `app_access` in `nim
 | `agent.utopia.read`, `agent.utopia.manage` | Reading and managing companion autonomous life habitat state |
 | `agent.body.pc`, `agent.body.app` | Acting as a replaceable PC or App execution body for LocalAgents |
 | `integration.consume` | Discover targets and call operations the user grants. |
-| `integration.provide` | Register operations, receive requests and return results from a protected local host. Ordinary remote clients can only consume. |
+| `integration.provide` | Register operations, receive requests and return results from a protected local host. Ordinary remote clients can only consume. Isolate caller-owned objects using the Runtime-issued `consumerRef` on each incoming call. |
 | `integration.manage` | Nimi Home manages connections and permissions. Third-party apps cannot grant themselves access. |
 
 See the complete operation-to-domain table in [App Access Reference](/reference/app-access).

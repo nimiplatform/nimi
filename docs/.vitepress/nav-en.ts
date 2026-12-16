@@ -4,15 +4,15 @@ export const navEn: DefaultTheme.NavItem[] = [
   {
     text: 'Start',
     link: '/start/',
-    activeMatch: '^/start/(index\\.html|install|create-an-app|hello-nimi-notes|troubleshooting|$)',
+    activeMatch: '^/start/(index\\.html|develop-with-ai|install|create-an-app|hello-nimi-notes|troubleshooting|$)',
   },
   {
     text: 'Build Apps',
     link: '/build/',
-    activeMatch: '^(/build/|/start/(connect-web-app|connect-android-app|use-nimi-lab))',
+    activeMatch: '^(/build/|/start/(connect-web-app|connect-android-app))',
   },
   {
-    text: 'Capabilities',
+    text: 'AI & Integrations',
     link: '/sdk/',
     activeMatch: '^/(sdk|runtime)/',
   },
@@ -22,13 +22,18 @@ export const navEn: DefaultTheme.NavItem[] = [
     activeMatch: '^/ship/',
   },
   {
+    text: 'Architecture',
+    link: '/platform/',
+    activeMatch: '^/(platform|philosophy)',
+  },
+  {
     text: 'Reference',
     link: '/reference/',
-    activeMatch: '^/(reference|nimicoding)/',
+    activeMatch: '^/(reference|nimicoding|agent|start/use-nimi-lab)',
   },
   {
     text: 'Nimi Home',
     link: '/desktop/',
-    activeMatch: '^/(platform|desktop|avatar)/',
+    activeMatch: '^/(desktop|avatar)/',
   },
 ]

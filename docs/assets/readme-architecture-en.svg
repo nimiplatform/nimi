@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="700" viewBox="0 0 960 700" role="img" aria-label="SYSTEM ARCHITECTURE · OWNERSHIP, EXECUTION PATHS &amp; DATA BOUNDARIES">
+  <rect x="1" y="1" width="958" height="698" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+  <text x="22" y="34" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" letter-spacing="0.06em" fill="#1476D4">SYSTEM ARCHITECTURE · OWNERSHIP, EXECUTION PATHS &amp; DATA BOUNDARIES</text>
+
+  <!-- Layer 1 -->
+  <rect x="20" y="46" width="920" height="104" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2" />
+  <text x="34" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1E3A8A">Independent Apps &amp; Surfaces (Replaceable Carriers — Keep Own Repos, UI &amp; Storage)</text>
+
+      <rect x="34" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
+      <text x="141" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">Nimi Home</text>
+      <text x="141" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">Desktop Console · Account Web</text>
+
+      <rect x="260" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
+      <text x="367" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">First-Party Apps</text>
+      <text x="367" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">Zhiyu · Avatar · Harness</text>
+
+      <rect x="486" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
+      <text x="593" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">Desktop Apps</text>
+      <text x="593" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">Managed Web · Native Electron</text>
+
+      <rect x="712" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
+      <text x="819" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">Remote Clients</text>
+      <text x="819" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">*.nimi.xyz · Self-hosted · Android</text>
+
+
+  <!-- Connector 1 -->
+  <line x1="480" y1="150" x2="480" y2="200" stroke="#1476D4" stroke-width="2" />
+  <polygon points="480,202 474,193 486,193" fill="#1476D4" />
+  <polygon points="480,150 474,159 486,159" fill="#1476D4" />
+
+    <rect x="34" y="162" width="892" height="28" rx="14" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1" />
+    <text x="480" y="180.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#1E293B">Nerves: @nimiplatform/app-shell · @nimiplatform/sdk · @nimiplatform/kit — Protected IPC / Direct WebRTC</text>
+
+
+  <!-- Layer 2: Primary PC Host -->
+  <rect x="20" y="204" width="920" height="208" rx="16" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.6" />
+  <rect x="20" y="204" width="920" height="38" rx="16" fill="#0F172A" />
+  <rect x="20" y="228" width="920" height="14" fill="#0F172A" />
+  <text x="38" y="229" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#FFFFFF">Your Primary PC Host</text>
+
+    <rect x="728" y="211" width="196" height="24" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1" />
+    <text x="826" y="227.025" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#34D399">Local-First · Open Source Core</text>
+
+
+  <!-- Runtime -->
+  <rect x="36" y="256" width="484" height="142" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1" />
+  <text x="50" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">Nimi Runtime (runtime/ · Go)</text>
+  <line x1="50" y1="291" x2="506" y2="291" stroke="#E2E8F0" stroke-width="1" />
+  <text x="50" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 29 canonical AI routes &amp; managed engine lifecycle</text><text x="50" y="335" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• Session checks, per-op grants &amp; credential custody</text><text x="50" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• App-to-app, MCP / messaging gateway &amp; app storage</text><text x="50" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• LocalAgent orchestration &amp; authoritative commits</text>
+
+  <!-- Bridge -->
+  <line x1="522" y1="327" x2="596" y2="327" stroke="#059669" stroke-width="1.8" />
+  <polygon points="596,327 588,322 588,332" fill="#059669" />
+  <polygon points="522,327 530,322 530,332" fill="#059669" />
+  <text x="559" y="316" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="600" fill="#059669">In-process</text>
+
+  <!-- Cognition -->
+  <rect x="598" y="256" width="326" height="142" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.1" />
+  <text x="614" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#065F46">Nimi Cognition (nimi-cognition/)</text>
+  <line x1="614" y1="291" x2="910" y2="291" stroke="#BBF7D0" stroke-width="1" />
+  <text x="614" y="315" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• Independent long-term memory engine</text><text x="614" y="342" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• Strictly isolated per companion</text><text x="614" y="369" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• In-process bridge — no cloud upload</text>
+
+  <!-- 4 Independent Branches -->
+
+      <path d="M 130.5 412 L 130.5 464" stroke="#059669" stroke-width="2" fill="none" />
+      <polygon points="130.5,467 124.5,458 136.5,458" fill="#059669" />
+
+    <rect x="72.5" y="426" width="116" height="24" rx="12" fill="#ECFDF5" stroke="#05966944" stroke-width="1" />
+    <text x="130.5" y="442.025" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#059669">Local</text>
+
+      <rect x="20" y="468" width="221" height="190" rx="14" fill="#FFFFFF" stroke="#059669" stroke-width="1.4" />
+      <text x="34" y="496" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">Local Engines</text>
+
+    <rect x="34" y="507" width="193" height="25" rx="12.5" fill="#ECFDF5" />
+    <text x="130.5" y="523.63" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#059669">Runs On Your PC</text>
+
+    <text x="34" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Managed local runtimes</text><text x="34" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Metal / CUDA / Vulkan</text><text x="34" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• No silent cloud fallback</text><text x="34" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Supports local_only lock</text>
+      <path d="M 363.5 412 L 363.5 464" stroke="#0284C7" stroke-width="2" fill="none" />
+      <polygon points="363.5,467 357.5,458 369.5,458" fill="#0284C7" />
+
+    <rect x="305.5" y="426" width="116" height="24" rx="12" fill="#F0F9FF" stroke="#0284C744" stroke-width="1" />
+    <text x="363.5" y="442.025" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0284C7">External</text>
+
+      <rect x="253" y="468" width="221" height="190" rx="14" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.4" />
+      <text x="267" y="496" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">External Executors</text>
+
+    <rect x="267" y="507" width="193" height="25" rx="12.5" fill="#F0F9FF" />
+    <text x="363.5" y="523.63" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#0284C7">Your Registered Host</text>
+
+    <text x="267" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Ollama, ComfyUI &amp; more</text><text x="267" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Local, LAN, or remote</text><text x="267" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Data stays where hosted</text><text x="267" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• No hardcoded app ports</text>
+      <path d="M 596.5 412 L 596.5 464" stroke="#1476D4" stroke-width="2" stroke-dasharray="5 4" fill="none" />
+      <polygon points="596.5,467 590.5,458 602.5,458" fill="#1476D4" />
+
+    <rect x="538.5" y="426" width="116" height="24" rx="12" fill="#EFF6FF" stroke="#1476D444" stroke-width="1" />
+    <text x="596.5" y="442.025" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1476D4">Cloud (Opt.)</text>
+
+      <rect x="486" y="468" width="221" height="190" rx="14" fill="#FFFFFF" stroke="#1476D4" stroke-width="1.4" />
+      <text x="500" y="496" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">Cloud Services</text>
+
+    <rect x="500" y="507" width="193" height="25" rx="12.5" fill="#EFF6FF" />
+    <text x="596.5" y="523.63" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#1476D4">Cloud Routes Only</text>
+
+    <text x="500" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 49 built-in configs</text><text x="500" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• OpenAI-compat &amp; OAuth</text><text x="500" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Sends call context only</text><text x="500" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Keys vaulted in Runtime</text>
+      <path d="M 829.5 412 L 829.5 464" stroke="#475569" stroke-width="2" fill="none" />
+      <polygon points="829.5,467 823.5,458 835.5,458" fill="#475569" />
+
+    <rect x="771.5" y="426" width="116" height="24" rx="12" fill="#F1F5F9" stroke="#47556944" stroke-width="1" />
+    <text x="829.5" y="442.025" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#475569">Realm Plane</text>
+
+      <rect x="719" y="468" width="221" height="190" rx="14" fill="#FFFFFF" stroke="#475569" stroke-width="1.4" />
+      <text x="733" y="496" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">Realm (Private)</text>
+
+    <rect x="733" y="507" width="193" height="25" rx="12.5" fill="#F1F5F9" />
+    <text x="829.5" y="523.63" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#475569">No Local AI Prompts</text>
+
+    <text x="733" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Accounts &amp; PC binding</text><text x="733" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Direct P2P signaling</text><text x="733" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Human social (split AI)</text><text x="733" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Shared world metadata</text>
+
+  <text x="480" y="683" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#475569">Users choose where each AI call runs and can enforce strict primary-PC execution with local_only constraints.</text>
+</svg>

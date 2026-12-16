@@ -18,7 +18,7 @@ An App can take either or both integration roles, with or without an Agent. Its 
 2. Use `listCatalog()` to find targets. Match the intended provider and operation, check `available` and `permittedOperations`, then validate the input against the current schema. If several targets match, ask the user to choose.
 3. Call `invoke` with the selected `targetRef`. Keep the `callId` so you can check the outcome without repeating the operation.
 
-A grant applies to the selected App, target and operations. It can be reused and revoked separately for each consumer. Harness may still ask for confirmation before a particular write. If an operation lacks permission, direct the user to Home when you receive `INTEGRATION_PERMISSION_REQUIRED`.
+A grant applies to the selected App, target and operations. It can be reused and revoked separately for each consumer. Harness may still ask for confirmation before a particular write. If an operation lacks permission (or its grant is revoked mid-session), `invoke` fails closed with `reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE'` and surfaces `'INTEGRATION_PERMISSION_REQUIRED'` in `asNimiError(error).details?.reasonMetadata?.integration_reason` (desktop) or `error.message` (remote)—direct the user to **Nimi Home → Integrations** to grant it.
 
 ### Methods on `client.integration`
 
@@ -42,7 +42,20 @@ The following TypeScript example assumes a single eligible provider for the oper
 
 ```ts
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { asNimiError, isJsonObject } from '@nimiplatform/sdk/types';
+
+function isIntegrationPermissionRequired(error: unknown): boolean {
+  const err = asNimiError(error);
+  if (err.reasonCode !== 'LOCAL_APP_OPERATION_UNAVAILABLE') {
+    return false;
+  }
+  const metadata = err.details?.reasonMetadata;
+  if (isJsonObject(metadata) && typeof metadata.integration_reason === 'string'
+      && metadata.integration_reason.trim()) {
+    return metadata.integration_reason.trim() === 'INTEGRATION_PERMISSION_REQUIRED';
+  }
+  return err.message === 'INTEGRATION_PERMISSION_REQUIRED';
+}
 
 export async function runPermittedIntegration(
   client: NimiAppRuntimeClient,
@@ -54,7 +67,15 @@ export async function runPermittedIntegration(
     (item) => item.available && item.permittedOperations.includes(operationName),
   );
   if (!target) {
-    throw new Error(`No available integration permits operation "${operationName}".`);
+    const knownTarget = targets.find((item) =>
+      item.operations.some((op) => op.name === operationName),
+    );
+    if (knownTarget && !knownTarget.available) {
+      throw new Error(`Provider "${knownTarget.displayName}" is offline; open it on PC first.`);
+    }
+    throw new Error(
+      `Ask the user to grant "${operationName}" in Nimi Home -> Integrations.`,
+    );
   }
 
   try {
@@ -69,9 +90,8 @@ export async function runPermittedIntegration(
     }
     return call;
   } catch (error) {
-    const { reasonCode } = extractNimiErrorFields(error);
-    if (reasonCode === 'INTEGRATION_PERMISSION_REQUIRED') {
-      throw new Error('Ask the user to grant this operation in Nimi Home Integrations.');
+    if (isIntegrationPermissionRequired(error)) {
+      throw new Error('Ask the user to grant this operation in Nimi Home -> Integrations.');
     }
     throw error;
   }
@@ -89,16 +109,16 @@ export async function runPermittedIntegration(
 
 A local App can serve operations through `RuntimeIntegrationService` while its protected PC host session and handler remain active. The portable `NimiAppRuntimeClient` exposes the consumer API. Use the local `NimiLocalAppIntegrationClient` for provider methods. Remote Web and Android clients can consume operations. Only Nimi Home manages connections and permissions.
 
-1. Declare `integration.provide`. Call `registerProvider({ integrationId, displayName, operations, skill })` (`RegisterIntegrationProvider`). Supply a purpose, input/output JSON Schemas, `effect` (`'read'` or `'write'`), **`retryPolicy: 'none'` and `supportsCancel: false`**. Runtime rejects `'safe'` retries and provider cancellation support for App-hosted operations.
-2. Call `pollProvider({ waitMs })` (`PollIntegrationProvider`, up to 25,000 ms). Process `calls` and respect `canceledCallIds`. Use the Runtime-issued `consumerRef` when checking access to each caller’s objects.
-3. Report the actual result or error through `completeProvider({ callId, resultJson, errorCode })` (`CompleteIntegrationProvider`). Keep long-running business progress in your App.
-4. Call `unregisterProvider({ targetRef })` (`UnregisterIntegrationProvider`) when the handler stops. A retained catalog entry can describe an offline provider. Integration calls do not launch it.
+1. Declare `integration.provide`. Call `registerProvider({ integrationId, displayName, operations, skill })` (`RegisterIntegrationProvider`). Supply a purpose, input/output JSON Schemas, `effect` (`'read'` or `'write'`), **`retryPolicy: 'none'` and `supportsCancel: false`**. Runtime rejects `'safe'` retries and provider cancellation support for App-hosted operations. Optional operation flags let you declare binary file handoff (`assetTransfer: 'to-provider' | 'to-consumer'`, `effect: 'write'` only, up to 32 MiB) or remote snapshot streams (`snapshotRead: true`, `effect: 'read'` only, mutually exclusive with `assetTransfer`).
+2. Call `pollProvider({ waitMs })` (`PollIntegrationProvider`, up to 25,000 ms). Process `calls` and respect `canceledCallIds`. Use the Runtime-issued `consumerRef` when checking access to each caller’s objects so one consumer cannot touch another consumer’s resources.
+3. Report the actual result or error through `completeProvider({ callId, resultJson, errorCode, asset? })` (`CompleteIntegrationProvider`). Keep long-running business progress in your App.
+4. Call `unregisterProvider({ targetRef })` (`UnregisterIntegrationProvider`) when the handler stops. A retained catalog entry can describe an offline provider (`available: false`), and calls to an offline or revoked provider fail closed without auto-launching the App.
 
 For an implementation, compare how [Harness discovers granted operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts) and [provides its own session operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts). For example, the provider separates submitting a task from checking the receipt and reading the answer.
 
 ## Connect an external service
 
-Home supports `mcp`, `telegram`, `weixin`, `feishu`, `qq-official` and `onebot-v11`. An MCP connection imports tool descriptions and schemas into the same catalog. Apps use the same `client.integration` methods and grants as for App providers. Home handles setup (`putConnection`, `startConnectionSetup`), inspection (`getManagement`), removal (`removeConnection`) and permission changes (`setPermission`). A2A is not available as a production adapter.
+Home supports `mcp`, `telegram`, `weixin`, `feishu`, `qq-official` and `onebot-v11`. An MCP connection imports tool descriptions and schemas into the same catalog. Apps use the same `client.integration` methods and grants as for App providers. Home handles setup (`putConnection`, `startConnectionSetup`), inspection (`getManagement`), removal (`removeConnection`) and permission changes (`setPermission`).
 
 ## Bring users back to the original App {#activity}
 

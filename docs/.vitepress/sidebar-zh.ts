@@ -5,6 +5,7 @@ const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
     text: '开始',
     items: [
       { text: '选择运行方式', link: '/zh/start/' },
+      { text: '用 AI 开发应用', link: '/zh/start/develop-with-ai' },
       { text: '准备开发环境', link: '/zh/start/install' },
       { text: '收到第一条回复', link: '/zh/start/create-an-app' },
       { text: '制作笔记摘要应用', link: '/zh/start/hello-nimi-notes' },
@@ -12,24 +13,22 @@ const buildJourneySidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: '开发 App',
+    text: '开发应用',
     items: [
       { text: '接入已有项目', link: '/zh/build/' },
       { text: 'App Shell 与 Nimi Center', link: '/zh/build/app-shell' },
       { text: '存储与访问控制', link: '/zh/build/storage-and-access' },
-      { text: '应用协作', link: '/zh/runtime/integrations' },
       { text: '接入 Web App', link: '/zh/start/connect-web-app' },
       { text: '接入 Android App', link: '/zh/start/connect-android-app' },
       { text: 'Kit UI（可选）', link: '/zh/build/kit-ui' },
       { text: '参考应用', link: '/zh/build/reference-apps' },
-      { text: '使用 Nimi Lab', link: '/zh/start/use-nimi-lab' },
     ],
   },
   {
-    text: '交付 App',
+    text: '发布应用',
     items: [
       { text: '发布总览', link: '/zh/ship/' },
-      { text: '桌面端与 Storefront', link: '/zh/ship/desktop' },
+      { text: '桌面端（.nimiapp）', link: '/zh/ship/desktop' },
       { text: 'Hosted Web 与移动端', link: '/zh/ship/web-and-mobile' },
     ],
   },
@@ -50,7 +49,7 @@ const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: 'Runtime 与 Cognition',
+    text: 'Runtime、Cognition 与协作',
     items: [
       { text: 'Runtime 总览', link: '/zh/runtime/' },
       { text: 'CLI 与配置', link: '/zh/runtime/cli-and-config' },
@@ -62,6 +61,7 @@ const capabilitiesSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'AI 风险控制', link: '/zh/runtime/ai-risk-control' },
       { text: '账号与会话认证', link: '/zh/runtime/account-and-session' },
       { text: 'LocalAgent 与记忆', link: '/zh/runtime/agents-and-memory' },
+      { text: '应用协作与活动', link: '/zh/runtime/integrations' },
       { text: '本地审计与用量', link: '/zh/runtime/audit-local' },
     ],
   },
@@ -79,27 +79,33 @@ const referenceSidebar: DefaultTheme.SidebarItem[] = [
       { text: '错误归属与错误码', link: '/zh/reference/error-ownership' },
       { text: '状态与转换', link: '/zh/reference/state-machines' },
       { text: '术语表', link: '/zh/reference/glossary' },
+      { text: 'AI Agent 引导入口', link: '/zh/agent' },
     ],
   },
   {
-    text: '贡献者工具（Nimi Coding）',
+    text: '贡献者与调试工具',
     items: [
       { text: 'Nimi Coding 总览', link: '/zh/nimicoding/' },
       { text: 'Nimi Coding CLI 参考', link: '/zh/nimicoding/cli-reference' },
+      { text: '使用 Nimi Lab', link: '/zh/start/use-nimi-lab' },
     ],
   },
 ]
 
-const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
+const architectureSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: '平台架构',
     items: [
       { text: '平台总览', link: '/zh/platform/' },
+      { text: 'Nimi 的哲学', link: '/zh/philosophy' },
       { text: '协议与远程拓扑', link: '/zh/platform/protocol' },
       { text: '角色与 LocalAgent', link: '/zh/platform/agents' },
       { text: 'Realm 与世界', link: '/zh/platform/worlds-and-realm' },
     ],
   },
+]
+
+const homeSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: 'Nimi Home',
     items: [
@@ -119,15 +125,16 @@ const architectureHomeSidebar: DefaultTheme.SidebarItem[] = [
 ]
 
 export const sidebarZh: DefaultTheme.Sidebar = {
+  '/zh/start/use-nimi-lab': referenceSidebar,
   '/zh/start/': buildJourneySidebar,
   '/zh/build/': buildJourneySidebar,
   '/zh/ship/': buildJourneySidebar,
-  '/zh/runtime/integrations': buildJourneySidebar,
   '/zh/sdk/': capabilitiesSidebar,
   '/zh/runtime/': capabilitiesSidebar,
   '/zh/reference/': referenceSidebar,
   '/zh/nimicoding/': referenceSidebar,
-  '/zh/platform/': architectureHomeSidebar,
-  '/zh/desktop/': architectureHomeSidebar,
-  '/zh/avatar/': architectureHomeSidebar,
+  '/zh/platform/': architectureSidebar,
+  '/zh/philosophy': architectureSidebar,
+  '/zh/desktop/': homeSidebar,
+  '/zh/avatar/': homeSidebar,
 }
