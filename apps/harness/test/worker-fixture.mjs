@@ -60,7 +60,7 @@ export function createInMemoryStorage() {
     },
     assets: {
       async stat() { throw new NimiElectronLocalAppHostError('not-found', false); },
-      async list() { return { items: [], nextCursor: '' }; },
+      async list() { return { assets: [], nextCursor: '' }; },
       async remove() {},
       async move() {},
       async reveal() {},

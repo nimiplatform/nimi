@@ -39,7 +39,7 @@ import {
 } from './integration-workspace.js';
 import { IntegrationCallsView } from './integration-calls-view.js';
 import { IntegrationPermissionsView } from './integration-permissions-view.js';
-import { IntegrationConsumerDetails, integrationConsumerSourceLabel } from './integration-consumer-details.js';
+import { IntegrationConsumerDetails, integrationConsumerSourceLabel, RegistrationLine, registrationLabel, ambiguousConsumer } from './integration-consumer-details.js';
 import { IntegrationSettingsView, integrationAvailabilityKey } from './integration-settings-view.js';
 import { integrationOperationDisplayName, integrationOperationIcon, integrationOperationPresentation } from './integration-operation-presentation.js';
 
@@ -48,6 +48,12 @@ const fieldClass =
 // SelectField drops empty-string options (Radix reserves '' for the
 // placeholder), so the cleared connection choice uses a sentinel value.
 const NO_TARGET_OPTION_VALUE = '__no_target__';
+// An app can open the integrations page, but cannot select a provider on the user's behalf.
+function initialTarget(targets: readonly NimiIntegrationTarget[], kind: string) {
+  const matches = targets.filter(item => item.kind === kind);
+  if (kind === 'app' && matches.length > 1) return '';
+  return matches[0]?.targetRef ?? '';
+}
 const permissionCardClass = (selected: boolean) =>
   `rounded-xl border transition-colors ${
     selected
@@ -303,6 +309,15 @@ export function IntegrationsPanel({
     }
   };
   const target = snapshot?.targets.find((item) => item.targetRef === targetRef);
+  const origin = (ref: string) => registrationLabel(snapshot, ref, i18n.language);
+  const targetName = (item: NimiIntegrationTarget) => {
+    if (item.kind === 'app' && snapshot?.targets.some(other =>
+      other.kind === 'app' && other.targetRef !== item.targetRef && other.displayName === item.displayName)) {
+      return [item.displayName, origin(item.targetRef), '#' + item.targetRef.slice(-8)].filter(Boolean).join(' · ');
+    }
+    return item.accountLabel && !item.displayName.includes(item.accountLabel)
+      ? item.displayName + ' · ' + item.accountLabel : item.displayName;
+  };
   const describeSource = (app: NimiIntegrationConsumer | undefined) =>
     t(integrationConsumerSourceLabel(app, snapshot?.developmentConsumerShells));
   const sourceTone = (app: NimiIntegrationConsumer | undefined): 'neutral' | 'success' | 'info' =>
@@ -323,10 +338,28 @@ export function IntegrationsPanel({
   ) ?? [];
   const appName = (consumerRef: string) => {
     const app = snapshot?.consumers.find((item) => item.consumerRef === consumerRef);
-    return app?.displayName || app?.appId || t('Integrations.unavailableApp');
+    return [app?.displayName || app?.appId || t('Integrations.unavailableApp'), origin(consumerRef)].filter(Boolean).join(' · ');
   };
+  const selectionBlocked = !snapshot || consumers.some(ref => {
+    const app = permissionConsumers.find(item => item.consumerRef === ref);
+    return !app || ambiguousConsumer(snapshot, app);
+  });
   const savePermissions = (intent: PermissionIntent) =>
-    run(async () => {
+    run(async (version) => {
+      if (intent.target.kind === 'app' && intent.operations.length) {
+        const latest = await sdk.appProduct().integration.getManagement();
+        if (!active.current || version !== runVersion.current) return;
+        const current = latest.targets.find(item => item.targetRef === intent.target.targetRef);
+        if (!current || current.displayName !== intent.target.displayName || intent.operations.some(name => {
+          const selected = intent.target.operations.find(item => item.name === name);
+          const actual = current.operations.find(item => item.name === name);
+          return !selected || !actual || JSON.stringify(selected) !== JSON.stringify(actual);
+        })) {
+          setPermissionOpen(false);
+          setError({ message: t('Integrations.operationChanged') });
+          return;
+        }
+      }
       for (const consumerRef of intent.consumers)
         await sdk
           .appProduct()
@@ -339,7 +372,7 @@ export function IntegrationsPanel({
       setNotice(t('Integrations.allowed'));
     });
   const requestSave = () => {
-    if (!target || !consumers.length || (!editingConsumerRef && !operations.length)) return;
+    if (!target || selectionBlocked || !consumers.length || (!editingConsumerRef && !operations.length)) return;
     const intent: PermissionIntent = Object.freeze({
       target,
       consumers: Object.freeze([...consumers]),
@@ -445,7 +478,7 @@ export function IntegrationsPanel({
           snapshot.targets[0];
       if (first) {
         setService(first.kind);
-        selectTarget(first.targetRef);
+        selectTarget(initialTarget(snapshot.targets, first.kind));
       }
     } else if (
       target &&
@@ -457,9 +490,10 @@ export function IntegrationsPanel({
     }
   }, [snapshot, target, service]);
   const serviceTargets = snapshot?.targets.filter((item) => item.kind === service) || [];
+  const choosingProvider = service === 'app' && !target && serviceTargets.length > 0;
   const selectService = (kind: string) => {
     initialized.current = true;
-    selectTarget(snapshot?.targets.find((item) => item.kind === kind)?.targetRef || '');
+    selectTarget(initialTarget(snapshot?.targets ?? [], kind));
     setService(kind);
     setTab('permissions');
     setError(null);
@@ -558,7 +592,7 @@ export function IntegrationsPanel({
       kind: 'revoke',
       permission,
       app: app?.displayName || app?.appId || t('Integrations.unavailableApp'),
-      service: source ? serviceLabel(source.kind, t) : '',
+      service: source?.kind === 'app' ? targetName(source) : source ? serviceLabel(source.kind, t) : '',
     });
   };
   // A permission whose source disappeared must remain revocable from the all-permissions view.
@@ -620,10 +654,7 @@ export function IntegrationsPanel({
                           { value: NO_TARGET_OPTION_VALUE, label: t('Integrations.selectTarget') },
                           ...serviceTargets.map((item) => ({
                             value: item.targetRef,
-                            label:
-                              item.accountLabel && !item.displayName.includes(item.accountLabel)
-                                ? `${item.displayName} · ${item.accountLabel}`
-                                : item.displayName,
+                            label: targetName(item),
                           })),
                         ]}
                         value={targetRef || NO_TARGET_OPTION_VALUE}
@@ -631,11 +662,21 @@ export function IntegrationsPanel({
                         disabled={busy}
                       />
                     </div>
-                    {target?.available ? (
+                    {target?.kind === 'app' ? (
+                      <StatusBadge tone={target.available ? 'success' : 'neutral'} shape="soft">
+                        {t(target.available ? 'Integrations.providerOnline' : 'Integrations.providerOfflineLabel')}
+                      </StatusBadge>
+                    ) : target?.available ? (
                       <StatusBadge tone="success" shape="soft">
                         {t('Integrations.available')}
                       </StatusBadge>
                     ) : null}
+                    {target?.kind === 'app' && <RegistrationLine snapshot={snapshot} id={target.targetRef} />}
+                    {target?.kind === 'app' && serviceTargets.length > 1 && (
+                      <Button size="sm" tone="ghost" disabled={busy} onClick={() => selectService('app')}>
+                        {t('Integrations.providerAll')}
+                      </Button>
+                    )}
                   </div>
                 ) : null}
               </div>
@@ -677,7 +718,7 @@ export function IntegrationsPanel({
               </InlineAlert>
             ) : null}
           </div>
-          {!allCalls && !allPermissions ? (
+          {!allCalls && !allPermissions && !choosingProvider ? (
             <NimiTabs
               className="mt-4"
               ariaLabel={t('Integrations.title')}
@@ -700,8 +741,8 @@ export function IntegrationsPanel({
           <div
             id="integration-content"
             className="mt-5"
-            role={!allCalls && !allPermissions ? 'tabpanel' : undefined}
-            aria-labelledby={!allCalls && !allPermissions ? `integration-tab-${tab}` : undefined}
+            role={!allCalls && !allPermissions && !choosingProvider ? 'tabpanel' : undefined}
+            aria-labelledby={!allCalls && !allPermissions && !choosingProvider ? `integration-tab-${tab}` : undefined}
           >
             {!snapshot ? (
               error ? (
@@ -730,6 +771,36 @@ export function IntegrationsPanel({
                 onEdit={editPermission}
                 onRevoke={revokePermission}
               />
+            ) : choosingProvider ? (
+              <section aria-labelledby="integration-provider-choice">
+                <h2 id="integration-provider-choice" className="font-semibold">{t('Integrations.chooseProvider')}</h2>
+                <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{t('Integrations.chooseProviderHint')}</p>
+                <div className="mt-4 grid gap-3 xl:grid-cols-2">
+                  {serviceTargets.slice().sort((a, b) => Number(b.available) - Number(a.available)).map(item => {
+                    const label = targetName(item);
+                    const count = snapshot.permissions.filter(p => p.targetRef === item.targetRef && p.operations.length).length;
+                    return (
+                      <button key={item.targetRef} type="button" disabled={busy}
+                        className={`${permissionCardClass(false)} ${FIELD_FOCUS_CLASS_NAME} flex min-w-0 flex-col gap-2 p-4 text-left`}
+                        onClick={() => { setTab('permissions'); selectTarget(item.targetRef); }}>
+                        <span className="flex w-full items-start justify-between gap-2">
+                          <strong className="break-words text-sm [overflow-wrap:anywhere]">{label}</strong>
+                          <StatusBadge tone={item.available ? 'success' : 'neutral'} shape="soft" className="shrink-0">
+                            {t(item.available ? 'Integrations.providerOnline' : 'Integrations.providerOfflineLabel')}
+                          </StatusBadge>
+                        </span>
+                        <span className="text-sm leading-5 text-[var(--nimi-text-secondary)] [overflow-wrap:anywhere]">
+                          {item.operations.slice(0, 3).map(integrationOperationDisplayName).join(' · ')}
+                          {item.operations.length > 3 && ' …'}
+                        </span>
+                        <span className="mt-auto text-xs text-[var(--nimi-text-muted)]">
+                          {t('Integrations.providerGrantSummary', { count })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             ) : !target ? (
               <EmptyState
                 className="desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
@@ -1203,22 +1274,32 @@ export function IntegrationsPanel({
         contentClassName="flex min-h-0 flex-1 flex-col !p-0"
         footer={
           editingConsumerRef || permissionConsumers.length ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs leading-5 text-[var(--nimi-text-muted)]">
-                {consumers.length
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--nimi-text-secondary)] [overflow-wrap:anywhere]">
+                {target?.kind === 'app' && consumers.length ? (
+                  <div className="max-h-32 overflow-y-auto" aria-live="polite" data-testid="integration-grant-summary">
+                    <strong className="block text-[var(--nimi-text-primary)]">
+                      {t(editingConsumerRef && !operations.length ? 'Integrations.providerRemoveAccess' : 'Integrations.providerAccess', {
+                        consumer: consumers.map(appName).join(' / '), provider: targetName(target),
+                      })}
+                    </strong>
+                    {operations.length ? operations.map(name => operationName(name)).join(' · ')
+                      : !editingConsumerRef && t('Integrations.providerMissingSelection')}
+                  </div>
+                ) : consumers.length
                   ? t('Integrations.selectionSummary', {
                       apps: consumers.length,
                       ops: operations.length,
                     })
                   : t('Integrations.noAppsSelected')}
-              </p>
+              </div>
               <div className="flex shrink-0 gap-2">
                 <Button tone="secondary" disabled={busy} onClick={() => setPermissionOpen(false)}>
                   {t('Integrations.cancel')}
                 </Button>
                 <Button
                   tone="primary"
-                  disabled={busy || !consumers.length || (!editingConsumerRef && !operations.length)}
+                  disabled={busy || selectionBlocked || !consumers.length || (!editingConsumerRef && !operations.length)}
                   onClick={requestSave}
                 >
                   {t(editingConsumerRef ? 'Integrations.savePermissions' : 'Integrations.confirmAuthorization')}
@@ -1251,13 +1332,17 @@ export function IntegrationsPanel({
             <>
               <p className="mb-4 text-sm leading-6 text-[var(--nimi-text-secondary)]">
                 {t(editingConsumerRef ? 'Integrations.editPermissionsHelp' : 'Integrations.authorizeAppsHelp', {
-                  connection: target.displayName,
+                  connection: targetName(target),
                 })}
               </p>
               <fieldset className="mt-1 flex flex-col gap-2">
                 <legend className="mb-1 text-sm font-semibold">{t('Integrations.apps')}</legend>
+                {!editingConsumerRef && new Set(permissionConsumers.map(app => app.displayName)).size < permissionConsumers.length && (
+                  <p className="mb-1 text-xs leading-5 text-[var(--nimi-text-secondary)]">{t('Integrations.providerNamesake')}</p>
+                )}
                 {permissionConsumers.map((app) => {
                   const selected = consumers.includes(app.consumerRef);
+                  const ambiguous = !snapshot || ambiguousConsumer(snapshot, app);
                   return (
                     <div key={app.consumerRef} className={permissionCardClass(selected)}>
                       <label
@@ -1270,7 +1355,7 @@ export function IntegrationsPanel({
                             type="checkbox"
                             className="peer sr-only"
                             checked={selected}
-                            disabled={busy}
+                            disabled={busy || ambiguous}
                             onChange={() => toggleConsumer(app.consumerRef)}
                           />
                         ) : null}
@@ -1289,6 +1374,10 @@ export function IntegrationsPanel({
                               {describeSource(app)}
                             </StatusBadge>
                           </span>
+                          <RegistrationLine snapshot={snapshot} id={app.consumerRef} fallback={app.appId} />
+                          {ambiguous && <span className="block text-xs text-[var(--nimi-status-danger)]">
+                            {t('Integrations.ambiguousRegistration')}
+                          </span>}
                           <span className="mt-1 block text-xs leading-5 text-[var(--nimi-text-secondary)]">
                             {allowedFor(app.consumerRef).length
                               ? t('Integrations.currentOperations', {
@@ -1352,9 +1441,19 @@ export function IntegrationsPanel({
                           <span className="mt-1 block text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
                             {display.summary}
                           </span>
-                          {op.assetTransfer && <span className="mt-1 block text-xs text-[var(--nimi-text-secondary)]">
-                            {t(op.assetTransfer === 'to-provider' ? 'Integrations.sendManagedFile' : 'Integrations.receiveManagedFile')}
-                          </span>}
+                          {op.files && op.files.maxInputs > 0 && (
+                            <span className="mt-1 block break-words text-xs text-[var(--nimi-text-secondary)]">
+                              {t('Integrations.sendManagedFile', {
+                                countLabel: op.files.minInputs === op.files.maxInputs ? String(op.files.maxInputs) : `${op.files.minInputs}–${op.files.maxInputs}`,
+                                media: op.files.inputMediaType,
+                              })}
+                            </span>
+                          )}
+                          {op.files?.outputMediaType && (
+                            <span className="mt-1 block break-words text-xs text-[var(--nimi-text-secondary)]">
+                              {t('Integrations.receiveManagedFile', { media: op.files.outputMediaType })}
+                            </span>
+                          )}
                         </span>
                         <span aria-hidden="true" className={`mt-0.5 ${permissionCheckClass}`}>
                           <Check size={13} strokeWidth={3} />
@@ -1454,11 +1553,12 @@ export function IntegrationsPanel({
                 ? t('Integrations.revokeBody', { service: confirming.service })
                 : t('Integrations.revokeBodyGeneric')}
               </p>
+              <RegistrationLine snapshot={snapshot} id={confirming.permission.consumerRef} />
               <IntegrationConsumerDetails consumerRef={confirming.permission.consumerRef} />
             </div>
           ) : confirming?.kind === 'narrow' ? (
             <div className="flex flex-col gap-2">
-              <p>{confirming.intent.target.displayName}</p>
+              <p>{targetName(confirming.intent.target)}</p>
               <p>{t('Integrations.narrowBody')}</p>
               <ul className="list-disc pl-5">
                 {confirming.changes.map((change) => (

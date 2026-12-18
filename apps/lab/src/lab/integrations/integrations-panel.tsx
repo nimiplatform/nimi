@@ -17,6 +17,7 @@ import { subscribeLabLocalAppSessionLoss } from '../../shell/auth/session-loss.j
 import type { StudioRunHistoryRecord } from '../../ai-studio-core/history.js';
 import type { StudioTextExportResult } from '../../ai-studio-core/host-context.js';
 
+const messageAdapters = new Set(['weixin', 'feishu', 'qq-official', 'onebot-v11']);
 type Waiting = { controller: AbortController };
 type ReceivedBatch = { target:NimiIntegrationTarget; input:string; call:NimiIntegrationCall };
 
@@ -47,7 +48,7 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
   const exportBusy = useRef(false); const displayVersion = useRef(0);
 	const [events,setEvents] = useState<readonly NativeEvent[]>([]);
 	const [receivedCount,setReceivedCount] = useState(0);
-	const [saveReceived,setSaveReceived] = useState(false);
+  const [saveReceived,setSaveReceived] = useState(false);
   const active = useRef(true); const waiting = useRef<Waiting | null>(null);
   const receiving = useRef<Waiting|null>(null); const viewVersion = useRef(0);
   const pending = useRef(new Set<Promise<void>>());
@@ -68,7 +69,18 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
   useEffect(()=>{const update=()=>{if(active.current&&sameView())setHistoryBusy(historyWork.ids());};update();return historyWork.subscribe(update);},[host,historyWork]);
   const receivedBatches = useRef(new Map<string,ReceivedBatch>());
   const target = targets.find(item=>item.targetRef===targetRef); const descriptor = target?.operations.find(item=>item.name===operation);
-  const receipt = call?nativeReceipt(call.operation,call.resultJson):undefined;
+  const targetOptions = targets.map(item => {
+    if (item.kind === 'app') {
+      const status = t(item.available ? 'Integrations.appOnline' : 'Integrations.appOffline');
+      return { value: item.targetRef, label: `${item.displayName} · #${item.targetRef.slice(-8)} · ${status}` };
+    }
+    const account = item.accountLabel && !item.displayName.includes(item.accountLabel) ? ` · ${item.accountLabel}` : '';
+    return { value: item.targetRef, label: item.displayName + account };
+  });
+  const receiptSource = call && targets.find(item => item.targetRef === call.targetRef);
+  const receipt = call && receiptSource && messageAdapters.has(receiptSource.kind)
+    ? nativeReceipt(call.operation, call.resultJson)
+    : undefined;
   useEffect(()=>{if(savedRecordId&&savedDetail.current){savedDetail.current.focus({preventScroll:true});savedDetail.current.scrollIntoView({block:'nearest'});}},[savedRecordId]);
   const closeSaved = () => { setSavedRecordId(''); if(savedTrigger.current?.isConnected){savedTrigger.current.focus({preventScroll:true});savedTrigger.current.scrollIntoView({block:'nearest'});} };
   const errorText = (cause: unknown) => cause instanceof Error ? t(`Integrations.errors.${cause.message}`,{defaultValue:cause.message}) : t('Integrations.unavailable');
@@ -78,12 +90,12 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
     const current = () => active.current&&sameView()&&refreshVersion.current===request;
     setConnectionsLoading(true);
     await Promise.all([
-      client.listConnections().then(next=>{if(current()){setTargets(next);setRefreshError('');setScopeNotice(false);}},cause=>{if(current())setRefreshError(errorText(cause));}).finally(()=>{if(current())setConnectionsLoading(false);}),
+      client.listCatalog().then(next=>{if(current()){setTargets(next);setRefreshError('');setScopeNotice(false);}},cause=>{if(current())setRefreshError(errorText(cause));}).finally(()=>{if(current())setConnectionsLoading(false);}),
       host.app.projection.integrationHistory().then(saved=>{if(current()){setHistory(saved);setHistoryError('');}},cause=>{if(current())setHistoryError(errorText(cause));}),
     ]);
   };
   useEffect(()=>{
-    active.current=true;displayVersion.current++;exportBusy.current=false;pendingRemovedIds.current.clear();dismissUndoToasts();setExported(null);setExporting(false);setExportError('');receivedBatches.current.clear();setHistoryBusy(historyWork.ids());setEvents([]);setReceivedCount(0);setCall(null);setReceiveCall(null);setHistory([]);setTargets([]);setTargetRef('');setOperation('');setInput('{}');setSavedRecordId('');setCallInput('');setBusy(false);setReceivingBusy(false);setAssetBusy(false);setError('');setNotice('');setReceiveError('');setReceiveNotice('');setRefreshError('');setHistoryError('');void refresh();
+    active.current=true;displayVersion.current++;exportBusy.current=false;pendingRemovedIds.current.clear();dismissUndoToasts();setExported(null);setExporting(false);setExportError('');receivedBatches.current.clear();setHistoryBusy(historyWork.ids());setEvents([]);setReceivedCount(0);setCall(null);setReceiveCall(null);setHistory([]);setTargets([]);setTargetRef('');setSaveReceived(false);setOperation('');setInput('{}');setSavedRecordId('');setCallInput('');setBusy(false);setReceivingBusy(false);setAssetBusy(false);setError('');setNotice('');setReceiveError('');setReceiveNotice('');setRefreshError('');setHistoryError('');void refresh();
     const unsubscribe=subscribeLabLocalAppSessionLoss(()=>{
       if(currentHost.current!==host)return;
       scopeVersion.current++;displayVersion.current++;exportBusy.current=false;pendingRemovedIds.current.clear();dismissUndoToasts();setExported(null);setExporting(false);setExportError('');waiting.current?.controller.abort();receiving.current?.controller.abort();waiting.current=null;receiving.current=null;
@@ -91,7 +103,7 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
       setConnectionsLoading(false);
       setBusy(false);setReceivingBusy(false);setAssetBusy(false);receivedBatches.current.clear();
       historyWork.invalidate();setHistoryBusy([]);
-      setEvents([]);setReceivedCount(0);setCall(null);setReceiveCall(null);setReceiveNotice('');setReceiveError('');setCallInput('');setTargets([]);setTargetRef('');setOperation('');setInput('{}');setHistory([]);setSavedRecordId('');setError('');setNotice('');setRefreshError('');setHistoryError('');setScopeNotice(true);
+      setEvents([]);setReceivedCount(0);setCall(null);setReceiveCall(null);setReceiveNotice('');setReceiveError('');setCallInput('');setTargets([]);setTargetRef('');setSaveReceived(false);setOperation('');setInput('{}');setHistory([]);setSavedRecordId('');setError('');setNotice('');setRefreshError('');setHistoryError('');setScopeNotice(true);
     });
     return ()=>{active.current=false;viewVersion.current++;pendingRemovedIds.current.clear();dismissUndoToasts();waiting.current?.controller.abort();receiving.current?.controller.abort();void Promise.allSettled([...pending.current]).finally(unsubscribe);};
   },[client,host]);
@@ -102,6 +114,7 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
   const invoke = async (requestedOperation = operation, requestedInput = input, receiveLoop = false) => {
     const slot=receiveLoop?receiving:waiting;
     if(!target || !target.operations.some(item=>item.name===requestedOperation) || slot.current || (!receiveLoop&&assetSlot.current))return;
+    const messageRead = messageAdapters.has(target.kind) && requestedOperation === `${target.kind}.updates.read`;
     let normalized:string;try{normalized=JSON.stringify(JSON.parse(requestedInput));}catch{setError(t('Integrations.invalidJson'));return;}
     const task:Waiting={controller:new AbortController()};slot.current=task;
     const display=receiveLoop?displayVersion.current:++displayVersion.current;
@@ -121,11 +134,11 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
           if(visible()){if(receiveLoop)setReceiveCall({...next,resultJson:''});else{setCall({...next,resultJson:''});setCallInput('');}}
           await save(target,normalized,next);
         };
-        const publish=async(next:NimiIntegrationCall)=>{if(task.controller.signal.aborted || !visible())return;if(receiveLoop)setReceiveCall(next);else{setCall(next);setCallInput(normalized);}if(requestedOperation.endsWith('.updates.read')&&saveReceived)await save(target,normalized,next,true);};
+        const publish=async(next:NimiIntegrationCall)=>{if(task.controller.signal.aborted || !visible())return;if(receiveLoop)setReceiveCall(next);else{setCall(next);setCallInput(normalized);}if(messageRead&&saveReceived)await save(target,normalized,next,true);};
         try{await runLabIntegrationCall({client,targetRef:target.targetRef,operation:requestedOperation,inputJson:normalized,signal:task.controller.signal,currentScope:sameView,observed,accepted:publish,completed:async next=>{
           terminal=next;await publish(next);
           if(task.controller.signal.aborted||!visible())return;
-          if(requestedOperation.endsWith('.updates.read')&&next.status==='completed'){
+          if(messageRead&&next.status==='completed'){
             const page=nativeReadPage(next.resultJson);
             let added=0;for(const event of page.events){const key=nativeEventKey(target.kind,event);if(!receivedBatches.current.has(key))added++;receivedBatches.current.set(key,{target,input:normalized,call:next});}
             if(added)setReceivedCount(current=>current+added);
@@ -148,7 +161,7 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
     const task=waiting.current;if(!task)return;task.controller.abort();setNotice(t('Integrations.waitStopped'));
   };
   const stopReceiving=()=>{if(receiving.current){receiving.current.controller.abort();setReceiveStopping(true);setReceiveNotice(t('Integrations.waitStopped'));}};
-  const changeTarget=(value:string)=>{viewVersion.current++;displayVersion.current++;waiting.current?.controller.abort();receiving.current?.controller.abort();waiting.current=null;receiving.current=null;setBusy(false);setReceivingBusy(false);setAssetBusy(false);setTargetRef(value);setOperation('');setCall(null);setReceiveCall(null);setReceiveNotice('');setReceiveError('');setEvents([]);setReceivedCount(0);receivedBatches.current.clear();};
+  const changeTarget=(value:string)=>{viewVersion.current++;displayVersion.current++;waiting.current?.controller.abort();receiving.current?.controller.abort();waiting.current=null;receiving.current=null;setBusy(false);setReceivingBusy(false);setAssetBusy(false);setTargetRef(value);setSaveReceived(false);setInput('{}');setOperation('');setCall(null);setReceiveCall(null);setReceiveNotice('');setReceiveError('');setEvents([]);setReceivedCount(0);receivedBatches.current.clear();};
   const observe = async(record:LabIntegrationHistoryRecord)=>{
     if(locked||historyWork.busy(record.id))return;const release=holdHistory(record.id);
     const display=++displayVersion.current;const view=viewVersion.current;
@@ -280,10 +293,10 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
       </div>
       {!targets.length && connectionsLoading ? <LoadingSkeleton lines={2} label={t('Integrations.loadingConnections')} /> : null}
       {!targets.length && !connectionsLoading && !refreshError && !scopeNotice ? <p className="m-0 text-sm text-[var(--nimi-text-secondary)]">{t('Integrations.empty')}</p> : null}
-      {targets.length ? <label className="text-sm">{t('Integrations.target')}<SelectField data-testid="integration-target" placeholder={t('Integrations.selectTarget')} disabled={locked} value={targetRef} options={targets.map(item=>({value:item.targetRef,label:`${item.displayName}${item.accountLabel&&!item.displayName.includes(item.accountLabel)?` · ${item.accountLabel}`:''}`}))} onValueChange={changeTarget}/></label> : null}
+      {targets.length ? <label className="text-sm">{t('Integrations.target')}<SelectField data-testid="integration-target" placeholder={t('Integrations.selectTarget')} disabled={locked} value={targetRef} options={targetOptions} onValueChange={changeTarget}/></label> : null}
       {target&&!target.available?<InlineAlert tone="warning">{t('Integrations.connectionUnavailable')}</InlineAlert>:null}
       {target&&!target.permittedOperations.length?<InlineAlert tone="info">{t('Integrations.permissionRequired')}</InlineAlert>:null}
-      {target&&['weixin','feishu','qq-official','onebot-v11'].includes(target.kind)?<NativeMessagePanel key={target.targetRef} target={target} busy={locked} receiving={receivingBusy} stopping={receiveStopping} stopReceiving={stopReceiving} receiveStatus={receiveCall?`${t(`Integrations.states.${receiveCall.status}`)} · ${receiveCall.callId}${receiveCall.errorCode?` · ${t(`Integrations.errors.${receiveCall.errorCode}`,{defaultValue:receiveCall.errorCode})}`:''}`:''} receiveNotice={receiveNotice} receiveError={receiveError} receivedCount={receivedCount} events={events} saveReceived={saveReceived} setSaveReceived={setSaveReceived} setAssetBusy={setAssetBusy} saveEvent={saveReceivedBatch} invoke={invoke} recordAI={recordAI} recordReplyCall={(inputJson,next)=>save(target,inputJson,next)} report={report}/>:null}
+      {target&&messageAdapters.has(target.kind)?<NativeMessagePanel key={target.targetRef} target={target} busy={locked} receiving={receivingBusy} stopping={receiveStopping} stopReceiving={stopReceiving} receiveStatus={receiveCall?`${t(`Integrations.states.${receiveCall.status}`)} · ${receiveCall.callId}${receiveCall.errorCode?` · ${t(`Integrations.errors.${receiveCall.errorCode}`,{defaultValue:receiveCall.errorCode})}`:''}`:''} receiveNotice={receiveNotice} receiveError={receiveError} receivedCount={receivedCount} events={events} saveReceived={saveReceived} setSaveReceived={setSaveReceived} setAssetBusy={setAssetBusy} saveEvent={saveReceivedBatch} invoke={invoke} recordAI={recordAI} recordReplyCall={(inputJson,next)=>save(target,inputJson,next)} report={report}/>:null}
       {target ? <details className="text-sm"><summary className="cursor-pointer">{t('Integrations.advancedOperations')}</summary>
       <label className="mt-3 block text-sm">{t('Integrations.operation')}<SelectField data-testid="integration-operation" placeholder={t('Integrations.selectOperation')} disabled={locked} value={operation} options={(target?.operations??[]).map(item=>({value:item.name,label:`${item.name} · ${t(`Integrations.effects.${item.effect}`)}`,disabled:!target?.permittedOperations.includes(item.name)}))} onValueChange={value=>{setOperation(value);setInput('{}');}}/></label>
       {descriptor?<><p className="text-sm">{descriptor.description}</p><details className="text-sm"><summary>{t('Integrations.inputSchema')}</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(JSON.parse(descriptor.inputSchemaJson),null,2)}</pre></details></>:null}

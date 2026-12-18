@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { obj, str } from '@earendil-works/pi-schema';
@@ -10,7 +10,7 @@ const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const limit = 32 * 1024 * 1024;
 const types: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
-  '.pdf': 'application/pdf',
+  '.pdf': 'application/pdf', '.zip': 'application/zip',
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
   '.flac': 'audio/flac', '.webm': 'audio/webm',
   '.txt': 'text/plain', '.md': 'text/markdown', '.markdown': 'text/markdown', '.csv': 'text/csv',
@@ -26,6 +26,42 @@ export function sessionFilePath(sessionId: string, direction: 'in' | 'out', id: 
 }
 
 type ReadWorkspace = (ref: string, maxBytes: number) => Promise<Uint8Array>;
+
+// The model sees an opaque selection. The desktop, never a tool argument,
+// chooses the path and records the bytes at the instant the user attaches them.
+export function localAttachments(read: ReadWorkspace) {
+  const picks = new Map<string, { ref: string; name: string; size: number; hash: string; number: number; copy?: Uint8Array }>();
+  const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  let sequence = 0;
+  return {
+    select(item: {ref: string; name: string}, bytes: Uint8Array, transferOnly = false) {
+      const attachmentId = 'picked-' + randomUUID();
+      // The worker can hold two maximum-size private copies without putting them under workspace tools.
+      if (transferOnly) {
+        const held = [...picks.values()].reduce((n, f) => n + (f.copy?.length ?? 0), 0);
+        if (!bytes.length || bytes.length > limit || held + bytes.length > limit * 2)
+          throw Error('Use a nonempty file up to 32 MiB. A session can hold 64 MiB of private copies.');
+      }
+      const number = ++sequence;
+      picks.set(attachmentId, { ...item, number, size: bytes.length, hash: digest(bytes),
+        ...(transferOnly && { copy: Uint8Array.from(bytes) }) });
+      return { ...item, number, attachmentId, ...(transferOnly && { transferOnly: true }) };
+    },
+    label(id: string) {
+      const picked = picks.get(id);
+      return picked ? '#' + picked.number + ' · ' + picked.name + ' · ' + picked.size.toLocaleString() + ' B' : undefined;
+    },
+    async snapshot(id: string) {
+      const picked = picks.get(id);
+      if (!picked) throw Error('Select this attachment in the current work session first.');
+      const bytes = picked.copy ?? await read(picked.ref, limit);
+      if (picked !== picks.get(id) || !bytes.length || bytes.length > limit || digest(bytes) !== picked.hash)
+        throw Error('The selected file or folder changed. Reattach the intended copy.');
+      return {bytes, mediaType: types[extname(picked.name).toLowerCase()] ?? 'application/octet-stream'};
+    },
+    clear() { picks.clear(); },
+  };
+}
 
 export async function publishWorkspaceFile(assets: Assets, sessionId: string, ref: string, signal: AbortSignal, read: ReadWorkspace) {
   signal.throwIfAborted();
@@ -45,7 +81,7 @@ export function sessionFileTools(assets: Assets, sessionId: string, account: Abo
   return defineExtension({ name: 'nimi-harness.session-files', tools: [
     defineTool({
       name: 'open_attachment',
-      description: 'Copy an uploaded attachment into this session’s working directory. Use the attachment ID from the user and the returned filename with the file or transcription tools.',
+      description: 'Copy a received file to this workspace only when requested. Requires the incoming file UUID. Never call this for picked selections or transferOnly files.',
       parameters: obj({ id: str() }), replay: 'unsafe',
       async execute({ id }, _api, ctx) {
         const signal = ctx.abortSignal ? AbortSignal.any([account, ctx.abortSignal]) : account;

@@ -7,6 +7,7 @@ import { createSession, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import type { HarnessBodySymbiosisClient } from './body-symbiosis.js';
 import { openDurableFullStorage } from './durable-sqlite.js';
+import { releaseSource } from './shared/transfer.js';
 import { decision, isPermissionMode, permissionModeStrictness } from './harness-extensions.js';
 import { openSession } from './harness-session.js';
 import {
@@ -42,6 +43,8 @@ export type SessionStatus = 'idle' | 'running' | 'waiting' | 'error';
 
 export type TranscriptToolCall = {
   id: string;
+  attachmentId?: string;
+  attachmentSource?: string;
   name: string;
   args: Record<string, unknown>;
   status: 'running' | 'waiting' | 'done' | 'error';
@@ -88,6 +91,42 @@ export interface OpenHarnessOptions {
   readonly allowInsecureTestFallback?: boolean;
 }
 
+export async function resumeUploadCleanup(
+  assets: NimiElectronAppBusinessServices['storage']['assets'], signal: AbortSignal,
+) {
+  let cursor = '';
+  do {
+    signal.throwIfAborted();
+    const page = await assets.list({prefix: 'sessions/', cursor});
+    for (const item of page.assets) {
+      if (!/^sessions\/(main|[a-f0-9-]{36})\/sending\/[0-9a-f-]{36}$/.test(item.relativePath)) continue;
+      const remaining = Date.parse(item.updatedAt) + 125_000 - Date.now();
+      if (!Number.isFinite(remaining)) continue;
+      signal.throwIfAborted();
+      await releaseSource(assets, item.relativePath, remaining > 0, remaining);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+}
+
+export async function purgeSessionStorage(
+  services: Pick<NimiElectronAppBusinessServices, 'storage'>, id: string,
+) {
+  if (id !== 'main' && !/^[0-9a-f-]{36}$/.test(id)) throw Error('Invalid session.');
+  const { storage } = services;
+  const root = 'sessions/' + id + '/';
+  let cursor = '';
+  do {
+    const page = await storage.assets.list({prefix: root, cursor});
+    for (const item of page.assets) {
+      if (!item.relativePath.startsWith(root)) throw Error('Unexpected session asset.');
+      await storage.assets.remove(item.relativePath);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  await storage.removeJson('desktop-draft-' + id + '.json');
+}
+
 export async function openHarness(
   services: NimiElectronAppBusinessServices,
   signal: AbortSignal,
@@ -106,6 +145,11 @@ export async function openHarness(
   ) => new HarnessSubmissionError(code, message);
 
   let catalog: SessionCatalog = await loadSessionCatalog(services.storage, signal);
+  // An interrupted observer's in-memory cleanup timer does not survive a restart.
+  // Only temporary uploads have these names. Never collect returned files by age.
+  void resumeUploadCleanup(services.storage.assets, signal).catch(() => {
+    // Explicit session deletion still removes the whole owned prefix.
+  });
   // The Body routes with the Runtime binding. App references expose a separate
   // App-scoped binding, and their handles rotate when the connection changes.
   type PartnerReferences = Awaited<ReturnType<typeof services.agents.listReferences>>;
@@ -205,6 +249,7 @@ export async function openHarness(
       const resolved = await active.catch(() => undefined);
       await resolved?.close().catch(() => {});
     }
+    await purgeSessionStorage(services, target.id);
     const db = sessionDatabase(folder, target.id);
     // Fail-closed: ignore ENOENT only; rethrow EBUSY/EPERM BEFORE removing catalog entry
     // so the outbox consumer does NOT ACK an incomplete purge and retries cleanly.
@@ -465,11 +510,14 @@ export async function openHarness(
     });
   };
 
-  async function addSession(creationKey?: string, workspaceDir?: string) {
+  async function addSession(creationKey?: string, workspaceDir?: string, agentBinding?: string) {
+    if (agentBinding !== undefined && !(await partners(true)).refs.some(ref => ref.agentBinding === agentBinding))
+      throw Error('This partner is no longer available. Choose a partner again.');
     const resolvedWorkspace = workspaceDir ? await validateWorkspaceDir(workspaceDir, forbiddenWorkspaceRoots) : undefined;
     const item: SessionRecord = {
       id: randomUUID(),
       title: DEFAULT_NEW_SESSION_TITLE,
+      ...(agentBinding ? {agentBinding} : {}),
       ...(creationKey ? { creationKey } : {}),
       ...(resolvedWorkspace ? { workspaceDir: resolvedWorkspace } : {}),
       updatedAt: Date.now(),
@@ -577,7 +625,7 @@ export async function openHarness(
         }
       }
     },
-    importMaterial: async (id: string, name: string, data: Uint8Array) => (await session(id)).importMaterial(name, data),
+    importMaterial: async (id: string, name: string, data: Uint8Array, transferOnly = false) => (await session(id)).importMaterial(name, data, transferOnly),
     listFiles: async (id: string, folderName: string, offset: number) => (await session(id)).listWorkspace(folderName, offset),
     previewFile: async (id: string, ref: string, page?: number) => (await session(id)).previewFile(ref, page),
     revealFile: async (id: string, ref: string) => (await workspaceFile(workspaceOf(id), ref, signal)).path,
@@ -661,6 +709,7 @@ export async function openHarness(
         sessionId: selected,
         hasPartner: selectedRecord.workSessionRef ? activeSnapshot.hasPartner : Boolean(partner),
         partnerDiscoveryFailed: failed,
+        availablePartners: refs.map(({agentBinding,displayName}) => ({agentBinding,displayName})),
         partnerName: partner?.displayName,
         workspaceDir: selectedRecord.workspaceDir,
         workspaceLabel: workspaceLabelOf(selectedRecord.workspaceDir),
@@ -767,7 +816,7 @@ export async function openHarness(
     listIntegrations: () => listGrantedIntegrations(services.integration, signal),
     async setInstructions(id: string, text: string) { return (await session(id)).setInstructions(text); },
     async withdraw(id: string, input: number) { return (await session(id)).withdraw(input); },
-    create: (workspaceDir?: string) => mutate(() => addSession(undefined, workspaceDir)),
+    create: (workspaceDir?: string, agentBinding?: string) => mutate(() => addSession(undefined, workspaceDir, agentBinding)),
     createRemote: (consumerRef: string, requestId: string) => mutate(async () => {
       const creationKey = createHash('sha256').update(JSON.stringify([consumerRef, requestId])).digest('hex');
       const existing = catalog.sessions.find((item) => item.creationKey === creationKey);

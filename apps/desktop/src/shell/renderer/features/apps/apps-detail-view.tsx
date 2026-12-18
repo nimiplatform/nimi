@@ -1,4 +1,5 @@
 import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
+import { registrationTime } from './registration-time.js';
 import { DevelopmentStorefrontGallery, DevelopmentStorefrontPage } from './store/apps-dev-storefront-preview.js';
 import { StorefrontTags, storefrontGenre } from '@nimiplatform/storefront-ui';
 import { AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
@@ -318,7 +319,7 @@ function LocalDevelopmentAppsDetailView({
     }
   }, []);
 
-  const registeredAt = formatTimestamp(registration.registeredAtUnixMs, i18n.language);
+  const registeredAt = registrationTime(registration.registeredAtUnixMs, i18n.language);
   const updatedAt = formatTimestamp(registration.updatedAtUnixMs, i18n.language);
   const lastUpdated = formatDate(registration.updatedAtUnixMs, i18n.language);
   const preview = devStorefront?.preview;
@@ -1296,7 +1297,7 @@ export function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actions
           <p className="truncate text-xs leading-4 text-[color:var(--nimi-text-secondary)]">{statusText}</p>
           {sourceEntry.localDevelopment ? (
             <p className="text-xs leading-4 text-[color:var(--nimi-text-secondary)]">
-              {t('Apps.detail.registeredAt')} · {formatTimestamp(sourceEntry.localDevelopment.registeredAtUnixMs, i18n.language)}
+              {t('Apps.detail.registeredAt')} · {registrationTime(sourceEntry.localDevelopment.registeredAtUnixMs, i18n.language)}
             </p>
           ) : null}
         </div>
@@ -1350,7 +1351,7 @@ export function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actions
         message={<>
           <p>{t('Apps.confirm.removeDevelopment.message', { app: removingEntry?.identity.displayName ?? '' })}</p>
           {removingEntry?.localDevelopment ? <p className="mt-2 text-xs">
-            {t('Apps.detail.registeredAt')} · {formatTimestamp(removingEntry.localDevelopment.registeredAtUnixMs, i18n.language)}
+            {t('Apps.detail.registeredAt')} · {registrationTime(removingEntry.localDevelopment.registeredAtUnixMs, i18n.language)}
           </p> : null}
         </>}
         confirmLabel={t('Apps.confirm.removeDevelopment.confirm')}

@@ -1,4 +1,6 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
+import { ReceivedAttachment } from './received-attachment.js';
 import { ChatMarkdownRenderer } from '@nimiplatform/kit/features/chat';
 import { Button } from '@nimiplatform/kit/ui';
 import {
@@ -33,6 +35,7 @@ import {
   type AssistantStepItem,
   type TranscriptRenderGroup,
 } from './transcript-format.js';
+import { attachmentSummary } from './session-drafts.js';
 
 function toolIcon(name: string) {
   switch (name) {
@@ -106,7 +109,10 @@ function ToolCallRow({
   const outcome = useMemo(() => parseToolCallOutcome(call), [call]);
   const [expanded, setExpanded] = useState(defaultExpanded && outcome.kind === 'default');
   const Icon = toolIcon(call.name);
-  const summary = summarizeArgs(call.name, call.args);
+  const action = call.name === 'find_nimi_integrations' ? t('transcript.findIntegration')
+    : call.name === 'invoke_nimi_integration' ? t('transcript.runIntegration')
+    : call.name === 'open_attachment' ? t('transcript.copyAttachment') : call.name;
+  const summary = call.attachmentSource ?? summarizeArgs(call.name, call.args);
 
   let statusTone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' = 'info';
   let statusLabel: string = t('transcript.toolStatus.done');
@@ -167,8 +173,8 @@ function ToolCallRow({
             {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </span>
           <span className="harness-tool-card__icon" aria-hidden="true"><Icon size={13} /></span>
-          <code className="harness-tool-card__name">{call.name}</code>
-          <span className="harness-tool-card__summary" title={summary}>{summary}</span>
+          <code className="harness-tool-card__name">{action}</code>
+          <span className="harness-tool-card__summary" title={summary}>{summary !== call.name && summary}</span>
           <span className={`harness-pill harness-pill--${statusTone}`}>
             <StatusIcon size={11} className={call.status === 'running' ? 'harness-spin' : ''} aria-hidden="true" />
             {statusLabel}
@@ -204,6 +210,7 @@ function ToolCallRow({
 
       {expanded && (
         <div className="harness-tool-card__body">
+          {action !== call.name && <code>{call.name}</code>}
           {call.toolFailure === 'interrupted' && (
             <p className="harness-tool-card__hint">{t('transcript.interruptedHint')}</p>
           )}
@@ -342,12 +349,16 @@ function AssistantTurnBlock({
   );
 }
 
+
+
 export function TranscriptThread({
+  scope,
   view,
   openFile,
   onBindWorkspace,
   onUseStarterPrompt,
 }: {
+  scope?: NimiAppScope;
   view: HarnessView;
   openFile: (ref: string, opener: HTMLButtonElement) => void;
   onBindWorkspace: () => void;
@@ -463,6 +474,12 @@ export function TranscriptThread({
 
           {groups.map((group, index) => {
             const prev = groups[index - 1];
+            const picked = group.kind === 'user' && !group.fromHome && attachmentSummary(group.entry.text);
+            const deliveries = group.kind === 'assistant-turn'
+              ? group.items.flatMap(step => step.kind === 'tool' && step.call.attachmentId
+                  ? [{ key: step.key, id: step.call.attachmentId, source: step.call.attachmentSource }]
+                  : [])
+              : [];
             return (
               <Fragment key={group.key}>
                 {index === 0 && group.fromHome && (
@@ -475,11 +492,25 @@ export function TranscriptThread({
                 {group.kind === 'user' ? (
                   <article className="harness-msg harness-msg--user" data-role="user">
                     <div className="harness-msg__bubble">
-                      <p className="harness-msg__plain">{group.entry.text}</p>
+                      {picked ? <>
+                        {picked.message && <p className="harness-msg__plain">{picked.message}</p>}
+                        <details className="harness-picked-details">
+                          <summary>{t('transcript.files')} · <bdi>{picked.names.join(' · ')}</bdi></summary>
+                          <pre className="harness-code-block">{picked.details}</pre>
+                        </details>
+                      </> : <p className="harness-msg__plain">{group.entry.text}</p>}
                     </div>
                   </article>
                 ) : (
                   <AssistantTurnBlock turn={group} openFile={openFile} />
+                )}
+                {scope && deliveries.length > 0 && (
+                  <div className="harness-deliveries">
+                    {deliveries.map(item => (
+                      <ReceivedAttachment key={item.key} scope={scope} session={view.sessionId}
+                        id={item.id} source={item.source} />
+                    ))}
+                  </div>
                 )}
               </Fragment>
             );

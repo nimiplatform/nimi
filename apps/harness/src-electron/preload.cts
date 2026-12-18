@@ -15,7 +15,7 @@ installNimiElectronRuntimeBridge({
 });
 
 contextBridge.exposeInMainWorld('nimiHarness', {
-  importMaterial: (id: string, name: string, data: Uint8Array) => ipcRenderer.invoke('harness:import-material', id, name, data),
+  importMaterial: (id: string, name: string, data: Uint8Array, transferOnly: boolean) => ipcRenderer.invoke('harness:import-material', id, name, data, transferOnly),
   listFiles: (id: string, folder: string, offset: number) => ipcRenderer.invoke('harness:list-files', id, folder, offset),
   previewFile: (id: string, ref: string, page?: number) => ipcRenderer.invoke('harness:preview-file', id, ref, page),
   revealFile: (id: string, ref: string) => ipcRenderer.invoke('harness:reveal-file', id, ref),
@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
     ipcRenderer.on('harness:focus-session', listener);
     return () => { ipcRenderer.removeListener('harness:focus-session', listener); };
   },
-  create: (workspaceDir?: string) => ipcRenderer.invoke('harness:create', workspaceDir),
+  create: (workspaceDir?: string, agentBinding?: string) => ipcRenderer.invoke('harness:create', workspaceDir, agentBinding),
   select: (id: string) => ipcRenderer.invoke('harness:select', id),
   rename: (id: string, title: string) => ipcRenderer.invoke('harness:rename', id, title),
   deleteSession: (id: string) => ipcRenderer.invoke('harness:delete-session', id),

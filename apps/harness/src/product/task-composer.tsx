@@ -3,7 +3,7 @@ import { ChatComposer } from '@nimiplatform/kit/features/chat';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import { Check, ChevronDown, Eye, Loader2, Paperclip, Play, Shield, ShieldCheck, Square, UserRoundCog, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
-import { emptyDraft, type Material, type SessionDrafts, type TaskDraft } from './session-drafts.js';
+import { composeRequest, emptyDraft, materialLabel, type Material, type SessionDrafts, type TaskDraft } from './session-drafts.js';
 import { errorText, type PermissionMode } from './harness-types.js';
 import { formatWorkspaceDisplayPath } from './workspace-files.js';
 
@@ -79,6 +79,7 @@ export function TaskComposer({
   }, [focusToken]);
 
   const [importing, setImporting] = useState(false);
+  const [pendingFiles, chooseUse] = useState<File[]>([]);
   const mounted = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -114,15 +115,17 @@ export function TaskComposer({
     update({ ...current, ...patch, requestId: crypto.randomUUID() });
   }
 
-  async function importFiles(files: File[]) {
+  async function importFiles(files: File[], transferOnly: boolean) {
     if (!files.length || importingNow.current) return;
+    chooseUse([]);
     importingNow.current = true;
     setImporting(true);
     try {
       await store.load(sessionId);
       for (const file of files) {
         if (file.size > 32 * 1024 * 1024) throw new Error('Choose a file up to 32 MiB.');
-        const material = await window.nimiHarness.importMaterial(sessionId, file.name, new Uint8Array(await file.arrayBuffer()));
+        const material = await window.nimiHarness.importMaterial(sessionId, file.name, new Uint8Array(await file.arrayBuffer()), transferOnly);
+        if (!mounted.current) return;
         const current = store.current(sessionId);
         if (current) edit({ files: [...current.files, material] });
       }
@@ -212,7 +215,7 @@ export function TaskComposer({
       ref={composer}
       onBlur={() => void flush().catch(showError)}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
-      onDrop={event => { event.preventDefault(); void importFiles(Array.from(event.dataTransfer.files)); }}
+      onDrop={event => { event.preventDefault(); chooseUse(Array.from(event.dataTransfer.files)); }}
     >
       {/* Active task / stopped / queued status bar */}
       {running && (
@@ -272,10 +275,21 @@ export function TaskComposer({
         onChange={event => {
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = '';
-          void importFiles(files);
+          chooseUse(files);
         }}
       />
 
+      {pendingFiles.length > 0 && (
+        <div className="harness-file-purpose" role="group" aria-label={t('composer.attach')}>
+          <strong>{pendingFiles.map(file => file.name).join(' · ')}</strong>
+          <p>{t('composer.usageHint')}</p>
+          <div>
+            <Button size="sm" tone="secondary" onClick={() => void importFiles(pendingFiles, true)}>{t('composer.transferOnly')}</Button>
+            <Button size="sm" tone="secondary" onClick={() => void importFiles(pendingFiles, false)}>{t('composer.workspaceCopy')}</Button>
+            <Button size="sm" tone="ghost" onClick={() => chooseUse([])}>{t('composer.cancelFiles')}</Button>
+          </div>
+        </div>
+      )}
       <div className="harness-composer-card">
         <ChatComposer<Material>
           layout="stacked"
@@ -286,7 +300,7 @@ export function TaskComposer({
           sendLabel={queue ? t('composer.queue') : t('composer.send')}
           leadingSlot={leadingControls}
           disabled={!draft || importing}
-          submitDisabled={!canSend}
+          submitDisabled={!canSend || !!pendingFiles.length}
           onTextChange={text => edit({ text })}
           onAttachmentsChange={files => edit({ files: [...files] })}
           attachmentAdapter={{ openPicker: () => { fileInput.current?.click(); }, getKey: f => f.ref, getLabel: f => f.name }}
@@ -297,11 +311,12 @@ export function TaskComposer({
                   <button
                     type="button"
                     className="harness-draft-file__open"
-                    title={formatWorkspaceDisplayPath(file.ref)}
+                    disabled={file.transferOnly}
+                    title={file.transferOnly ? t('composer.transferOnly') : formatWorkspaceDisplayPath(file.ref)}
                     onClick={event => openFile(file.ref, event.currentTarget)}
                   >
                     <Paperclip size={12} aria-hidden="true" />
-                    <span className="filename">{file.name}</span>
+                    <span className="filename">{materialLabel(file)}{file.transferOnly && ' · ' + t('composer.transferOnly')}</span>
                   </button>
                   <button
                     type="button"
@@ -318,10 +333,9 @@ export function TaskComposer({
           adapter={{
             submit: async () => {
               const submitted = store.current(sessionId);
-              if (!submitted || !canSend || importingNow.current) return;
+              if (!submitted || !canSend || importingNow.current || pendingFiles.length) return;
               await flush();
-              const refs = submitted.files.map(f => JSON.stringify(f.ref));
-              const text = [submitted.text.trim(), ...(refs.length ? ['Attached workspace files:\n' + refs.join('\n')] : [])].filter(Boolean).join('\n\n');
+              const text = composeRequest(submitted);
               try {
                 await window.nimiHarness.submit(sessionId, text, submitted.requestId, queue);
               } catch (cause) {

@@ -39,7 +39,7 @@ function fixture(initial = [record('old-A'), record('old-B')]) {
   let records = initial; const queries = new Map(initial.map(row => [row.callId, deferred()])); const io = []; const files = new Map();
   const foreground = deferred();
   const host = { sdk: { localAppClient: { auth: {},
-    integration: { listConnections: async () => [{ targetRef: 'B', kind: 'mcp', displayName: 'B', available: true, operations: [{ name: 'mcp.echo', description: 'Echo', effect: 'read', inputSchemaJson: '{}' }], permittedOperations: ['mcp.echo'] }], getCall: async ({ callId }) => queries.get(callId).promise, invoke: async () => foreground.promise, cancelCall: async () => assert.fail('unexpected cancellation') },
+    integration: { listCatalog: async () => [{ targetRef: 'B', kind: 'mcp', displayName: 'B', available: true, operations: [{ name: 'mcp.echo', description: 'Echo', effect: 'read', inputSchemaJson: '{}' }], permittedOperations: ['mcp.echo'] }], getCall: async ({ callId }) => queries.get(callId).promise, invoke: async () => foreground.promise, cancelCall: async () => assert.fail('unexpected cancellation') },
     storage: { assets: {
       list: async input => { io.push(['list', input]); return { assets: [...files.values()], nextCursor: '' }; },
       stat: async path => { io.push(['stat', path]); return files.get(path); },
@@ -65,6 +65,76 @@ const select = async (document, testid, text) => {
   assert.ok(option, text);
   await act(async () => option.click());
 };
+
+test('App operations use the granted registration and stop after revocation', async () => {
+  const f = fixture([]);
+  const client = f.host.sdk.localAppClient.integration;
+  const external = await client.listCatalog();
+  const provider = {
+    kind: 'app', targetRef: 'target-1234abcd', displayName: 'Motion studio', available: true,
+    operations: [
+      { name: 'pose.read', description: 'Read a receipt', effect: 'read', inputSchemaJson: '{}' },
+      { name: 'pose.save', description: 'Save a suggestion', effect: 'write', inputSchemaJson: '{}' },
+    ],
+    permittedOperations: ['pose.read'],
+  };
+  const other = { ...provider, targetRef: 'target-5678abcd', available: false, permittedOperations: [] };
+  let granted = true;
+  client.listCatalog = async () => [...external, other, granted ? provider : { ...provider, permittedOperations: [] }];
+  const calls = [];
+  client.invoke = async input => {
+    calls.push(input);
+    return { ...call('my-receipt', input.targetRef, '{"saved":true}'), operation: input.operation, targetDisplayName: provider.displayName };
+  };
+  await panel(f.host, async document => {
+    await select(document, 'integration-target', 'Motion studio · #1234abcd');
+    await click(document.querySelector('[data-testid=integration-operation]'));
+    const options = [...document.querySelectorAll('[role=option]')];
+    assert.equal(options.find(item => item.textContent.startsWith('pose.save'))?.getAttribute('aria-disabled'), 'true');
+    await click(options.find(item => item.textContent.startsWith('pose.read')));
+    await click(button(document, 'Invoke once'));
+    assert.deepEqual(calls, [{ targetRef: provider.targetRef, operation: 'pose.read', inputJson: '{}' }]);
+    assert.equal(f.records().length, 1);
+    assert.equal(f.records()[0].adapter, 'app');
+    assert.equal(f.records()[0].resultJson, '');
+    assert.match(document.querySelector('[data-testid=integration-call]').textContent, /saved/u);
+
+    granted = false;
+    await click(button(document, 'Refresh connections'));
+    assert.ok(button(document, 'Invoke once').disabled);
+    await click(button(document, 'Invoke once'));
+    assert.equal(calls.length, 1);
+    await select(document, 'integration-target', 'B');
+    await select(document, 'integration-operation', 'mcp.echo');
+    assert.equal(button(document, 'Invoke once').disabled, false);
+  });
+});
+
+test('an app operation named updates.read never uses message decoding or a previous account’s body retention', async () => {
+  const f = fixture([]);
+  const client = f.host.sdk.localAppClient.integration;
+  const target = (kind, name) => ({
+    kind, targetRef: name, displayName: name, available: true,
+    operations: [{ name: `${name}.updates.read`, effect: 'read', description: 'Check changes', inputSchemaJson: '{}' }],
+    permittedOperations: [`${name}.updates.read`],
+  });
+  client.listCatalog = async () => [target('weixin', 'weixin'), target('app', 'review')];
+  client.invoke = async input => ({ ...call('changes', input.targetRef, '{"revision":4}'), operation: input.operation });
+  await panel(f.host, async document => {
+    await select(document, 'integration-target', 'weixin');
+    const consent = () => [...document.querySelectorAll('label')].find(node => node.textContent.includes('Explicitly save received'))?.querySelector('input');
+    await click(consent());
+    assert.equal(consent().checked, true);
+    await select(document, 'integration-target', 'review');
+    await select(document, 'integration-operation', 'review.updates.read');
+    await click(button(document, 'Invoke once'));
+    assert.match(document.querySelector('[data-testid=integration-call]').textContent, /revision/u);
+    assert.equal(f.records()[0].resultJson, '', 'the account choice must not store app results');
+    assert.doesNotMatch(document.body.textContent, /received Integration feed result is invalid/u);
+    await select(document, 'integration-target', 'weixin');
+    assert.equal(consent().checked, false);
+  });
+});
 
 for (const oldFirst of [false, true]) test(`late history observation cannot replace a new foreground receipt (${oldFirst ? 'old' : 'new'} response first)`, async () => {
   const f = fixture();

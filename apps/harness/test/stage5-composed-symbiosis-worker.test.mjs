@@ -202,7 +202,7 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
       async get() { throw new Error('aiConfig.get must not be called when Runtime owns model selection'); },
     },
     integration: {
-      async listCatalog() { return { items: [] }; },
+      async listCatalog() { return []; },
       async listConnections() { return { connections: [] }; },
       async registerProvider() { return {}; },
       async unregisterProvider() { return {}; },
@@ -654,7 +654,7 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
     activity: { async put() { return {}; } },
     aiConfig: { async get() { throw new Error('unused'); } },
     integration: {
-      async listCatalog() { return { items: [] }; },
+      async listCatalog() { return []; },
       async listConnections() { return { connections: [] }; },
       async registerProvider() { return {}; },
       async unregisterProvider() { return {}; },

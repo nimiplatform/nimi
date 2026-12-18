@@ -341,11 +341,11 @@ export async function serveSessions(
           },
           {
             name: 'session.importAttachment', displayName: 'Send a file to a PC session', description: 'Copy one file into the selected session. The file becomes available to its tools after transfer.',
-            inputSchemaJson: JSON.stringify(sessionOnly), outputSchemaJson: JSON.stringify(fileReceipt), effect: 'write', supportsCancel: false, retryPolicy: 'none', assetTransfer: 'to-provider',
+            inputSchemaJson: JSON.stringify(sessionOnly), outputSchemaJson: JSON.stringify(fileReceipt), effect: 'write', supportsCancel: false, retryPolicy: 'none', files: { minInputs: 1, maxInputs: 1, inputMediaType: '*/*', outputMediaType: '' },
           },
           {
             name: 'session.downloadResult', displayName: 'Download a session file or shared result', description: 'Copy one explicitly shared result (by fileId) or workspace file (by ref) into the requesting source’s files.',
-            inputSchemaJson: JSON.stringify(fileLookup), outputSchemaJson: JSON.stringify(fileReceipt), effect: 'write', supportsCancel: false, retryPolicy: 'none', assetTransfer: 'to-consumer',
+            inputSchemaJson: JSON.stringify(fileLookup), outputSchemaJson: JSON.stringify(fileReceipt), effect: 'write', supportsCancel: false, retryPolicy: 'none', files: { minInputs: 0, maxInputs: 0, inputMediaType: '', outputMediaType: '*/*' },
           },
         ],
       });
@@ -365,7 +365,7 @@ export async function serveSessions(
   type Completion = Parameters<typeof integration.completeProvider>[0];
   async function complete(result: Completion) {
     if (signal.aborted) return;
-    try { await integration.completeProvider(result); }
+    try { return (await integration.completeProvider(result)).accepted; }
     catch (error) {
       if (!signal.aborted) process.stderr.write(`[nimi-harness-integration] completion ${result.callId}: ${error instanceof Error ? error.name : 'Error'}\n`);
     }
@@ -415,7 +415,7 @@ export async function serveSessions(
           continue;
         }
         let errorCode = '', resultJson = '';
-        let asset: Parameters<typeof integration.completeProvider>[0]['asset'];
+        let output: Completion['output'];
         if (call.targetRef !== target.targetRef) errorCode = 'HARNESS_OPERATION_UNAVAILABLE';
         else {
           try {
@@ -424,19 +424,22 @@ export async function serveSessions(
             const sessions = await getSessions();
             switch (call.operation) {
               case 'session.importAttachment': {
-                if (!call.offeredAsset) throw new Error('Missing attached file.');
+                if (call.inputAssets.length !== 1) throw new Error('Missing attached file.');
                 const file = sessions.incomingFile(input.sessionId);
-                asset = { relativePath: file.relativePath };
-                resultJson = JSON.stringify({ fileId: file.fileId });
-                break;
+                transfers = transfers.then(async () => {
+                  const accepted = await complete({ callId: call.callId, resultJson: '', errorCode: '',
+                    receiveInputs: { destinations: [file.relativePath] } });
+                  if (accepted) await complete({ callId: call.callId, errorCode: '', resultJson: JSON.stringify({ fileId: file.fileId }) });
+                });
+                continue;
               }
               case 'session.downloadResult': {
                 if (typeof input.fileId === 'string' && input.fileId) {
-                  asset = await sessions.outgoingFile(input.sessionId, input.fileId);
+                  output = await sessions.outgoingFile(input.sessionId, input.fileId);
                   resultJson = JSON.stringify({ fileId: input.fileId });
                 } else if (typeof input.ref === 'string' && input.ref) {
                   const published = await sessions.outgoingWorkspaceFile(input.sessionId, input.ref);
-                  asset = { relativePath: published.relativePath, source: published.source };
+                  output = { relativePath: published.relativePath, source: published.source };
                   resultJson = JSON.stringify({ fileId: published.fileId, name: published.name });
                 } else {
                   errorCode = 'HARNESS_INPUT_INVALID';
@@ -499,9 +502,9 @@ export async function serveSessions(
         }
         if (signal.aborted) return;
         const result = { callId: call.callId, resultJson, errorCode };
-        if (asset && !errorCode) {
-          const transfer = { ...result, asset };
-          transfers = transfers.then(() => complete(transfer));
+        if (output && !errorCode) {
+          const transfer = { ...result, output };
+          transfers = transfers.then(async () => { await complete(transfer); });
         } else await complete(result);
       }
     }

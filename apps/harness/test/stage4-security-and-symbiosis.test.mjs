@@ -37,6 +37,13 @@ import {
 import { handleEngineWorkerRequest } from '../dist-electron/engine-worker.js';
 import { createApprovalsExtension } from '../dist-electron/harness-extensions.js';
 
+test('an app handoff ID cannot prompt for a workspace copy', async () => {
+  const extension = createApprovalsExtension({ getPermissionMode: () => 'strict' });
+  const { beforeTool } = extension.hooks.find(hook => hook.handlers.beforeTool).handlers;
+  const result = await beforeTool({ name: 'open_attachment', arguments: { id: 'picked-' + crypto.randomUUID() } }, {}, context);
+  assert.match(result.block, /attachmentIds/);
+});
+
 test('an expired durable approval blocks a workspace write before authorization', async () => {
   const grants = new Map();
   const extension = createApprovalsExtension({

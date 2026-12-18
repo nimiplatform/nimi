@@ -48,7 +48,7 @@ import {
   type SessionRuntimeMeta,
   workspaceLabelOf,
 } from './harness-session-model.js';
-import { projectSessionTranscriptEntries } from './harness-transcript-projection.js';
+import { issuedIntegrationCall, projectSessionTranscriptEntries } from './harness-transcript-projection.js';
 import { HomeHistory, type HomeMessage } from './home-handoff.js';
 import { integrationTools, lookupIntegrationOperation } from './integration-tools.js';
 import { nimiBodySymbiosisProvider } from './nimi-provider.js';
@@ -64,7 +64,7 @@ import {
 import { inspectWebFetchUrl, type LocalPrivateFetchAuthorizationRequest, searchTools } from './search-tools.js';
 import { SecureWorkspaceExecutionEnv, type PreWriteSnapshotRecord, type RecentAiEditRecord } from './secure-workspace-env.js';
 import { isControlPlanePath } from './security-policy.js';
-import { publishWorkspaceFile, sessionFileTools } from './session-files.js';
+import { localAttachments, publishWorkspaceFile, sessionFileTools } from './session-files.js';
 import { transcriptionTools } from './transcribe.js';
 import {
   copyMaterial,
@@ -254,6 +254,7 @@ export async function openSession(opts: OpenSessionOptions) {
   });
 
   let secureEnv = buildSecureEnv(currentWorkspace, explicitDevWorkspace);
+  const picks = localAttachments((ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit));
 
   const models = createModels();
   const registry = createRegistry();
@@ -274,6 +275,7 @@ export async function openSession(opts: OpenSessionOptions) {
     (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit),
   ));
   registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal));
+  let issuedCall = (_id: string) => false;
   registry.install(integrationTools(services.integration, signal, (callId, args) => {
     const grant = authorizedGrants.get(callId);
     if (!activeSymbiosis?.isReadyForProjections() || !grant || grant.leaseEpoch !== activeSymbiosis.getLeaseEpoch()
@@ -281,7 +283,7 @@ export async function openSession(opts: OpenSessionOptions) {
       throw new Error('Integration write requires a matching active tool authorization.');
     }
     authorizedGrants.delete(callId);
-  }));
+  }, {id:sessionId, assets:services.storage.assets, storage:services.storage, picks, issuedCall: id => issuedCall(id)}));
   registry.install(createApprovalsExtension({
     getPermissionMode: () => currentPermissionMode,
     getWorkspace: () => currentWorkspace,
@@ -329,6 +331,7 @@ export async function openSession(opts: OpenSessionOptions) {
       },
     });
     const watch = await conversation.watch(context);
+    issuedCall = id => issuedIntegrationCall(watch.value.entries, id);
     watch.start(async () => { if (!signal.aborted) onProgress(); });
     const storedAgent = await harness.snapshot(AgentDoc, conversation.id, context);
     let instructions = storedAgent?.instructions ?? defaultInstructions;
@@ -450,6 +453,7 @@ export async function openSession(opts: OpenSessionOptions) {
         }, context);
         if (resolve(currentWorkspace) !== resolve(nextWorkspace) || explicitDevWorkspace !== isExplicitDev) {
           sessionAllowlist.clear();
+          picks.clear();
         }
         currentWorkspace = nextWorkspace;
         explicitDevWorkspace = isExplicitDev;
@@ -458,7 +462,17 @@ export async function openSession(opts: OpenSessionOptions) {
       listWorkspace: (folderName: string, offset: number) => listWorkspace(currentWorkspace, folderName, offset, signal, secureEnv.workspaceBrowsingHost()),
       previewFile: (ref: string, page?: number) => previewWorkspaceFile(currentWorkspace, ref, signal, page, secureEnv.workspaceBrowsingHost()),
       publishFile: (ref: string) => publishWorkspaceFile(services.storage.assets, sessionId, ref, signal, (path, limit) => secureEnv.readWorkspaceFileSecure(path, limit)),
-      importMaterial: (name: string, data: Uint8Array) => copyMaterial(currentWorkspace, name, data, signal, (ref, bytes) => secureEnv.createImportedFile(ref, bytes)),
+      async importMaterial(name: string, data: Uint8Array, transferOnly = false) {
+        if (transferOnly) {
+          signal.throwIfAborted();
+          if (!name.trim() || /[\\/\x00-\x1f]/u.test(name)) throw Error('Invalid attachment name.');
+          return picks.select({ name, ref: crypto.randomUUID() }, data, true);
+        }
+        const owner = secureEnv;
+        const item = await copyMaterial(currentWorkspace, name, data, signal, (ref, bytes) => owner.createImportedFile(ref, bytes));
+        if (owner !== secureEnv) throw Error('Workspace changed. Attach the file again.');
+        return picks.select(item, data);
+      },
       listSnapshots(): readonly PreWriteSnapshotRecord[] {
         return secureEnv.getSnapshots();
       },
@@ -503,6 +517,7 @@ export async function openSession(opts: OpenSessionOptions) {
           pending.abort(new Error('Harness session closed.'));
         }
         approvedInitialLocalPrivateFetch.clear();
+        picks.clear();
         sessionAllowlist.clear();
         authorizedGrants.clear();
         return harness.close(context);
@@ -591,6 +606,8 @@ export async function openSession(opts: OpenSessionOptions) {
           const argumentsJson = JSON.stringify(call.arguments ?? {});
           const revision = createHash('sha256').update(JSON.stringify([sessionId, slot.taskId, call.id, call.name, argumentsJson])).digest('hex');
           let displayArgsObj = argsObj;
+          const attachments = call.name === 'invoke_nimi_integration' && Array.isArray(argsObj.attachmentIds)
+            ? argsObj.attachmentIds.map(id => picks.label(String(id)) ?? String(id)) : [];
           if (call.name === 'web_fetch' && typeof argsObj.url === 'string') {
             const fetchPreview = inspectWebFetchUrl(argsObj.url);
             if (fetchPreview && (fetchPreview.classification === 'loopback' || fetchPreview.classification === 'private-lan')) {
@@ -608,6 +625,7 @@ export async function openSession(opts: OpenSessionOptions) {
             id: Number(slot.taskId),
             name: call.name,
             args: sanitizeDecisionArgsForDisplay(displayArgsObj),
+            ...(attachments.length ? { attachments: sanitizeDecisionArgsForDisplay({attachments}).attachments as string[] } : {}),
             revision,
             allowSessionPermitted: canAllowToolForSession(currentPermissionMode, call.name, isControlPlane, isFreeShell),
             isControlPlane,

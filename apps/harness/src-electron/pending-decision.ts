@@ -37,6 +37,7 @@ export type PendingDecision = { state: 'none' } | { state: 'open-on-pc'; tool: s
 
 const PC_ONLY_OUTBOUND_TOOLS = new Set([
   'invoke_nimi_integration',
+  'read_nimi_integration',
   'share_result_file',
   'web_fetch',
 ]);

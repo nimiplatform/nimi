@@ -10,6 +10,7 @@ import {
   Gauge,
   PanelLeft,
   PanelRight,
+  Plug,
   Pencil,
   RotateCcw,
 } from 'lucide-react';
@@ -162,7 +163,7 @@ export function Conversations({
     catch (cause) { setError(errorText(cause)); return false; }
   }, []);
 
-  async function openSession(id?: string, pickFolder?: boolean) {
+  async function openSession(id?: string, pickFolder?: boolean, agentBinding?:string) {
     setOpeningSession(true);
     setSelectedFile(undefined);
     setEditingTitle(false);
@@ -176,7 +177,7 @@ export function Conversations({
           if (!chosen) return;
           workspaceDir = chosen;
         }
-        await bridge.create(workspaceDir);
+        await bridge.create(workspaceDir,agentBinding);
       }
       const next = await bridge.snapshot();
       setNewlyCreated(id ? undefined : next.sessionId);
@@ -190,6 +191,8 @@ export function Conversations({
     await act(async () => {
       const chosen = await bridge.chooseWorkspace();
       if (!chosen) return;
+      if (chosen === view.workspaceDir) return;
+      await draftsForScope(appScope).detachForWorkspaceChange(view.sessionId);
       await bridge.setWorkspace(view.sessionId, chosen);
       setSelectedFile(undefined);
       setWorkspacePopoverOpen(false);
@@ -316,21 +319,24 @@ export function Conversations({
       {effectiveSidebarVisible && (
         <SessionSidebar
           sessions={displaySessions}
+          availablePartners={view?.availablePartners}
           activeSessionId={snapshot?.sessionId}
           disabled={!snapshot || openingSession}
           onSelectSession={id => {
             setNarrowDrawerOpen(false);
             if (id !== snapshot?.sessionId) void openSession(id);
           }}
-          onCreateSession={pickFolder => {
+          onCreateSession={(pickFolder,agentBinding) => {
             setNarrowDrawerOpen(false);
-            void openSession(undefined, pickFolder);
+            void openSession(undefined, pickFolder,agentBinding);
           }}
           onPinSession={(id, pinned) => void act(() => bridge.pinSession(id, pinned))}
           onRenameSession={(id, title) => void act(() => bridge.rename(id, title))}
           onExportSession={id => void exportSessionMarkdown(id)}
           onDeleteSession={id => void act(async () => {
+            await draftsForScope(appScope).flush(id);
             await bridge.deleteSession(id);
+            await draftsForScope(appScope).forget(id);
             setSelectedFile(undefined);
             setView(await bridge.snapshot());
           })}
@@ -444,6 +450,7 @@ export function Conversations({
                             className="harness-popover__item"
                             disabled={view.running}
                             onClick={() => void act(async () => {
+                              await draftsForScope(appScope).detachForWorkspaceChange(view.sessionId);
                               await bridge.setWorkspace(view.sessionId, null);
                               setSelectedFile(undefined);
                               setWorkspacePopoverOpen(false);
@@ -494,6 +501,21 @@ export function Conversations({
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  className={`harness-chip-btn harness-inspector-toggle-btn ${inspectorOpen && inspectorTab === 'integrations' ? 'harness-chip-btn--active' : ''}`}
+                  aria-expanded={inspectorOpen && inspectorTab === 'integrations'}
+                  aria-controls="harness-inspector-drawer"
+                  aria-label={t('integrations.shortcut')}
+                  title={t('integrations.shortcut')}
+                  onClick={() => {
+                    setInspectorTab('integrations');
+                    setInspectorOpen(!inspectorOpen || inspectorTab !== 'integrations');
+                  }}
+                >
+                  <Plug size={14} aria-hidden="true" />
+                  <span>{t('integrations.shortcut')}</span>
+                </button>
                 {/* Inspector Drawer Toggle */}
                 <button
                   type="button"
@@ -526,6 +548,7 @@ export function Conversations({
               >
                 <TranscriptThread
                   key={view.sessionId}
+                  scope={appScope}
                   view={view}
                   openFile={ref => openFileInInspector(ref)}
                   onBindWorkspace={() => void bindWorkspaceFolder()}
@@ -569,6 +592,7 @@ export function Conversations({
                     key={view.sessionId + ':' + item.id}
                     name={item.name}
                     args={item.args}
+                    attachments={item.attachments}
                     allowSessionPermitted={item.allowSessionPermitted}
                     isControlPlane={item.isControlPlane}
                     isFreeShell={item.isFreeShell}
@@ -615,7 +639,7 @@ export function Conversations({
             {/* Unified Floating Composer Card */}
             {view && (
               <TaskComposer
-                key={appScope.viewKey + ':' + view.sessionId}
+                key={appScope.viewKey + ':' + view.sessionId + ':' + view.workspace}
                 sessionId={view.sessionId}
                 store={draftsForScope(appScope)}
                 focusOnOpen={view.sessionId === newlyCreated}

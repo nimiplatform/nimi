@@ -166,6 +166,10 @@ export function createApprovalsExtension(options: {
         const targetPath = typeof args.path === 'string' ? args.path : undefined;
         let normalizedTargetRel: string | undefined;
 
+        if (call.name === 'open_attachment' && typeof args.id === 'string' && args.id.startsWith('picked-')) {
+          return { block: 'Selected files are not incoming workspace attachments. For an authorized handoff, discover the operation with find_nimi_integrations and pass the selected IDs in attachmentIds.' };
+        }
+
         // Gate 3: Sensitive path hard-deny across read/write/edit before any approval path.
         if (targetPath && (call.name === 'read' || call.name === 'write' || call.name === 'edit')) {
           try {

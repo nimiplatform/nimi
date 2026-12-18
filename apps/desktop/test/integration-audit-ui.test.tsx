@@ -29,6 +29,66 @@ async function homePanel(integration:unknown, check:(document:Document,dom:JSDOM
   finally{await unmount();dom.window.close();for(const [key,descriptor] of previous){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);}}
 }
 const empty=async()=>({targets:[],permissions:[],consumers:[],calls:[]});
+
+test('multiple app providers require a choice, and the grant names both parties and only selected actions', async () => {
+  const operations = ['Send a file', 'Check document'].map((displayName, i) => ({
+    name: i ? 'inspect' : 'deliver',
+    ...(!i && {files:{minInputs:1,maxInputs:2,inputMediaType:'application/zip',outputMediaType:'image/png'}}),
+    displayName, description: 'User-selected copy', effect: 'write', inputSchemaJson: '{}', outputSchemaJson: '{}',
+  }));
+  const targets = ['Offline desk', 'First desk', 'Second desk'].map((displayName, index) => ({
+    displayName, targetRef: 'target-' + index, integrationId: 'files.v1', kind: 'app', accountLabel: '',
+    operations, permittedOperations: [], available: index > 0,
+  }));
+  const consumers = ['one', 'two'].map(consumerRef => ({
+    consumerRef, displayName: 'Notebook', appId: 'example.notebook', sourceKind: 'development',
+  }));
+  const appRegistrations = Object.fromEntries(consumers.map((app, i) => [app.consumerRef, {
+    appId: app.appId, sourceKind: app.sourceKind, registeredAt: '2026-12-16T10:00:00.00' + (i+1) + 'Z',
+  }]));
+  const writes: unknown[] = [];
+  await homePanel({
+    getManagement: async () => ({ targets, consumers, appRegistrations, permissions: [], calls: [] }),
+    setPermission: async (request: unknown) => { writes.push(request); },
+  }, async document => {
+    const chooser = () => document.querySelector('[aria-labelledby=integration-provider-choice]')!;
+    const buttons = [...chooser().querySelectorAll('button')];
+    assert.equal(buttons.length, 3);
+    assert.match(buttons[0]!.textContent!, /First desk.*Online.*Check document/);
+    assert.match(buttons[2]!.textContent!, /Offline desk.*Offline/);
+    assert.equal([...document.querySelectorAll('button')].some(b => b.textContent === 'Authorize apps'), false);
+    await act(async () => buttons[1]!.click());
+    await clickNamed(document, 'Authorize apps');
+    const drawer = document.querySelector('[data-testid=integration-permission-drawer][aria-hidden=false]')!;
+    const checks = drawer.querySelectorAll<HTMLInputElement>('fieldset:first-of-type input');
+    assert.equal(checks.length, 2);
+    assert.equal(drawer.querySelectorAll('input:checked').length, 0);
+    await act(async () => checks[1]!.click());
+    await act(async () => drawer.querySelector<HTMLInputElement>('[data-testid=integration-operations] input')!.click());
+    const summary = document.querySelector('[data-testid=integration-grant-summary]')?.textContent || '';
+    assert.match(drawer.textContent!, /Sends 1–2 selected files/);
+    assert.match(drawer.textContent!, /Saves one result file/);
+    assert.match(summary, /Allow Notebook.*\.002.*to use Second desk.*Send a file/);
+    assert.doesNotMatch(summary, /First desk|Check document|\.001/);
+    assert.deepEqual(writes, []);
+    await clickNamed(document, 'Confirm authorization');
+    assert.deepEqual(writes, [{ consumerRef: 'two', targetRef: 'target-2', operations: ['deliver'] }]);
+    await clickNamed(document, 'All providers');
+    assert.ok(chooser());
+    await act(async () => chooser().querySelector('button')!.click());
+    await clickNamed(document, 'Authorize apps');
+    assert.equal(document.querySelectorAll('[data-testid=integration-permission-drawer] input:checked').length, 0);
+    const reopened = document.querySelector('[data-testid=integration-permission-drawer][aria-hidden=false]')!;
+    await act(async () => reopened.querySelector<HTMLInputElement>('fieldset input')!.click());
+    await act(async () => reopened.querySelector<HTMLInputElement>('[data-testid=integration-operations] input')!.click());
+    targets[1] = { ...targets[1]!, operations: [{ ...operations[0]!, files:{
+      minInputs: 1, maxInputs: 8, inputMediaType:'*/*', outputMediaType:'image/png',
+    } }] };
+    await clickNamed(document, 'Confirm authorization');
+    assert.match(document.body.textContent!, /changed its operations/);
+    assert.equal(writes.length, 1, 'a stale selection must not grant the wider operation');
+  });
+});
 // Kit SelectField is a Radix combobox, not a native select: open the trigger,
 // then click the option rendered in the portal.
 const pickOption=async(document:Document,testid:string,optionText:string)=>{

@@ -2,7 +2,37 @@ import { useState } from 'react';
 import { IconButton } from '@nimiplatform/kit/ui';
 import { Check, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { registrationTime } from '../apps/registration-time.js';
 import type { NimiIntegrationConsumer, NimiIntegrationManagement } from '@nimiplatform/sdk/app';
+
+// Match the local time used by App Center, with enough precision for two
+// registrations created close together. The submitted reference stays opaque.
+export function registrationLabel(snapshot: NimiIntegrationManagement | null, ref: string, locale: string) {
+  const entry = snapshot?.appRegistrations?.[ref];
+  if (!entry) return '';
+  const date = registrationTime(entry.registeredAt, locale);
+  return entry.appId + ' · ' + date;
+}
+
+export function ambiguousConsumer(snapshot: NimiIntegrationManagement, app: NimiIntegrationConsumer) {
+  const shell = snapshot.developmentConsumerShells;
+  const info = snapshot.appRegistrations;
+  return snapshot.consumers.some(other => other.consumerRef !== app.consumerRef &&
+    other.displayName === app.displayName && other.appId === app.appId && other.sourceKind === app.sourceKind &&
+    shell?.[other.consumerRef] === shell?.[app.consumerRef] &&
+    (!info?.[app.consumerRef] || info[other.consumerRef]?.registeredAt === info[app.consumerRef]?.registeredAt));
+}
+
+export function RegistrationLine({snapshot, id, fallback}: {
+  snapshot: NimiIntegrationManagement | null; id: string; fallback?: string;
+}) {
+  const {t, i18n} = useTranslation();
+  const label = registrationLabel(snapshot, id, i18n.language);
+  if (!label && !fallback) return null;
+  return <span className="mt-1 block break-words text-xs leading-5 text-[var(--nimi-text-secondary)]">
+    {label ? t('Integrations.registration', { label }) : fallback}
+  </span>;
+}
 
 export function integrationConsumerSourceLabel(consumer: NimiIntegrationConsumer | undefined, shells: NimiIntegrationManagement['developmentConsumerShells']) {
   if (consumer?.sourceKind === 'development') {

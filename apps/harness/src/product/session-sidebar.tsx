@@ -41,6 +41,7 @@ function formatRelativeTime(
 
 export function SessionSidebar({
   sessions,
+  availablePartners=[],
   activeSessionId,
   disabled,
   onSelectSession,
@@ -52,10 +53,11 @@ export function SessionSidebar({
   onOpenTranscription,
 }: {
   sessions: HarnessSessionSummary[];
+  availablePartners?: {agentBinding:string;displayName:string}[];
   activeSessionId?: string;
   disabled: boolean;
   onSelectSession: (id: string) => void;
-  onCreateSession: (pickFolder?: boolean) => void;
+  onCreateSession: (pickFolder?: boolean,agentBinding?:string) => void;
   onPinSession: (id: string, pinned: boolean) => void;
   onRenameSession: (id: string, title: string) => void;
   onExportSession: (id: string) => void;
@@ -229,8 +231,8 @@ export function SessionSidebar({
                 type="button"
                 className="harness-new-menu-btn"
                 disabled={disabled}
-                aria-label={t('sidebar.newSessionInFolder')}
-                title={t('sidebar.newSessionInFolder')}
+                aria-label={t('sidebar.newOptions')}
+                title={t('sidebar.newOptions')}
               >
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
@@ -247,6 +249,14 @@ export function SessionSidebar({
                     <span>{t('sidebar.newSessionInFolder')}</span>
                   </span>
                 </button>
+                {availablePartners.length>1 && <>
+                  <div className="harness-popover__title">{t('sidebar.newWithPartner')}</div>
+                  {availablePartners.map((partner,index)=>
+                    <button type="button" className="harness-popover__item" key={partner.agentBinding}
+                      onClick={()=>{setMenuOpen(false);onCreateSession(false,partner.agentBinding);}}>
+                      {partner.displayName || t('partner.unnamed',{number:index+1})}
+                    </button>)}
+                </>}
               </div>
             </PopoverContent>
           </Popover>

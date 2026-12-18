@@ -130,7 +130,7 @@ function decodeBodyStepFailure(failed: Record<string, unknown>): DecodedBodyStep
 
 /**
  * Decodes a protobuf-ts BodyStepStreamEvent (whose oneof is stored under
- * `ev.payload = { oneofKind, ... }`), with bounded fallback for flat unit mocks.
+ * `ev.payload = { oneofKind, ... }`).
  */
 export function decodeBodyStepStreamEvent(ev: Record<string, unknown>): DecodedBodyStepEvent | null {
   const budgetTop = typeof ev.effectiveContextBudgetTokens === 'number' && ev.effectiveContextBudgetTokens > 0
@@ -180,48 +180,6 @@ export function decodeBodyStepStreamEvent(ev: Record<string, unknown>): DecodedB
       default:
         return null;
     }
-  }
-  // Legacy flat test-stub compatibility only if payload oneof is absent.
-  if (typeof ev.textDelta === 'string') {
-    return { kind: 'textDelta', textDelta: ev.textDelta, effectiveContextBudgetTokens: budgetTop };
-  }
-  if (typeof ev.reasoningSummaryDelta === 'string') {
-    return { kind: 'reasoningSummaryDelta', reasoningSummaryDelta: ev.reasoningSummaryDelta, effectiveContextBudgetTokens: budgetTop };
-  }
-  if (ev.toolCallActivity && typeof ev.toolCallActivity === 'object') {
-    const act = ev.toolCallActivity as Record<string, unknown>;
-    return {
-      kind: 'toolCallActivity',
-      callId: String(act.callId ?? ''),
-      toolName: String(act.toolName ?? ''),
-      argumentsDeltaBytes: Number(act.argumentsDeltaBytes ?? 0),
-      accumulatedBytes: Number(act.accumulatedBytes ?? 0),
-    };
-  }
-  if (ev.toolCall && typeof ev.toolCall === 'object') {
-    const tc = ev.toolCall as Record<string, unknown>;
-    return {
-      kind: 'toolCall',
-      callId: String(tc.callId ?? ''),
-      name: String(tc.name ?? ''),
-      argumentsJson: String(tc.argumentsJson ?? '{}'),
-    };
-  }
-  if (ev.done && typeof ev.done === 'object') {
-    const done = ev.done as Record<string, unknown>;
-    return {
-      kind: 'done',
-      finishReason: String(done.finishReason ?? 'stop'),
-      usageInputTokens: Number(done.usageInputTokens ?? 0),
-      usageOutputTokens: Number(done.usageOutputTokens ?? 0),
-      stepMac: String(done.stepMac ?? ''),
-      compactionSummary: String(done.compactionSummary ?? ''),
-      postCompactionMac: String(done.postCompactionMac ?? ''),
-      effectiveContextBudgetTokens: Number(done.effectiveContextBudgetTokens ?? budgetTop ?? 0),
-    };
-  }
-  if (ev.failed && typeof ev.failed === 'object') {
-    return decodeBodyStepFailure(ev.failed as Record<string, unknown>);
   }
   return null;
 }

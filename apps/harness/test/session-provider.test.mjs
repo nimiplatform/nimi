@@ -72,7 +72,7 @@ test('a later stop is handled while Runtime is still completing an attachment', 
     async pollProvider() {
       polls++;
       let calls = [];
-      if (polls === 1) calls = [call('session.importAttachment', { sessionId: 'main' }, { offeredAsset: { sizeBytes: 8192 } })];
+      if (polls === 1) calls = [call('session.importAttachment', { sessionId: 'main' }, { inputAssets: [{ sizeBytes: 8192 }] })];
       else if (polls === 2) calls = [call('session.stopInput', { sessionId: 'main', requestId: fileId })];
       else await release.promise;
       return { calls, canceledCallIds: [] };
@@ -171,7 +171,7 @@ test('nimi.harness.session.v1 handles getHistory, listFiles, feedback resolveDec
   assert.deepEqual(resolvedArgs, [['main', 7, revision, false, 'Keep header intact']]);
   assert.equal(JSON.parse(completed[5].resultJson).fileId, fileId);
   assert.equal(JSON.parse(completed[5].resultJson).name, 'report.md');
-  assert.equal(completed[5].asset.relativePath, `sessions/main/out/${fileId}`);
+  assert.equal(completed[5].output.relativePath, `sessions/main/out/${fileId}`);
 });
 
 test('serveSessions registers versioned ai.nimi.harness.sessions.v1, retries transient poll failures, and skips unregister on session invalidation', async () => {

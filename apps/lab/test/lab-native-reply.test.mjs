@@ -90,7 +90,7 @@ test('mounted workbench shows Integration completion and cancellation in its exi
  host.app.events={subscribe:()=>()=>{}};host.scope={globalName:key=>key};host.clock={now:()=>Date.parse('2026-10-06T10:01:00Z')};
  host.sdk.storage={assets:{stat:()=>assert.fail('text history has no managed assets')}};
  host.sdk.localAppClient.storage.readJson=async()=>{throw{code:'not-found'}};
- host.sdk.localAppClient.integration.listConnections=async()=>[{...target,operations:[{name:'qq-official.updates.read',inputSchemaJson:'{}'}],permittedOperations:['qq-official.updates.read','qq-official.messages.reply']}];
+ host.sdk.localAppClient.integration.listCatalog=async()=>[{...target,operations:[{name:'qq-official.updates.read',inputSchemaJson:'{}'}],permittedOperations:['qq-official.updates.read','qq-official.messages.reply']}];
  host.sdk.localAppClient.integration.invoke=async request=>{assert.match(request.operation,/updates\.read/u);return{...fact('completed'),operation:request.operation,resultJson:JSON.stringify({cursor:'fixture',events:[event('A')],coverageGap:''})}};
  const renderer=createRoot(document.getElementById('root'));
  try{
@@ -179,7 +179,7 @@ test('an explicit saved-result reference waits for its read and never selects an
 test('actual Lab first receive needs no peer ID, preserves optional filters, and shows the account once',async()=>{
  const {host,calls}=fixture();const held=deferred();const reads=[];
  const source={...target,targetRef:'first-read',kind:'weixin',displayName:'WeChat iLink · bot@im.bot',accountLabel:'bot@im.bot',operations:[{name:'weixin.updates.read'}],permittedOperations:['weixin.updates.read']};
- host.sdk.localAppClient.integration.listConnections=async()=>[source,{...source,targetRef:'remark',displayName:'My remark'}];
+ host.sdk.localAppClient.integration.listCatalog=async()=>[source,{...source,targetRef:'remark',displayName:'My remark'}];
  host.app.projection.integrationHistory=async()=>[];host.app.commands.appendIntegrationHistory=async()=>[];
  host.sdk.localAppClient.integration.invoke=async request=>{reads.push(request);return{...fact('accepted'),targetRef:source.targetRef,operation:'weixin.updates.read'}};
  host.sdk.localAppClient.integration.getCall=()=>held.promise;
@@ -207,7 +207,7 @@ test('ordinary late acceptance and cancellation keep actual facts without publis
  for(const terminal of ['canceled','completed','unconfirmed']){
   const {host}=fixture();const held=deferred();const saved=[];
   const source={...target,kind:'weixin',operations:[{name:'weixin.updates.read'}],permittedOperations:['weixin.updates.read']};
-  host.sdk.localAppClient.integration.listConnections=async()=>[source];host.app.projection.integrationHistory=async()=>[];
+  host.sdk.localAppClient.integration.listCatalog=async()=>[source];host.app.projection.integrationHistory=async()=>[];
   host.app.commands.appendIntegrationHistory=async record=>{saved.push(record);return [record]};
   host.sdk.localAppClient.integration.invoke=()=>held.promise;
   host.sdk.localAppClient.integration.cancelCall=async()=>({...fact(terminal),operation:'weixin.updates.read',resultJson:'{"private":"late-private-body","cursor":"late","events":[]}'});
@@ -227,7 +227,7 @@ test('ordinary late acceptance and cancellation keep actual facts without publis
 
 test('a connection-list failure leaves independently loaded saved history visible and exportable',async()=>{
  const {host}=fixture();const record={kind:'integration',id:'ic_saved',callId:'ic_saved',adapter:'weixin',targetRef:'old-target',targetDisplayName:'Saved account',operation:'weixin.updates.read',status:'completed',createdAt:'2026-10-06T10:00:00Z',inputJson:'',resultJson:'',errorCode:'',assetPaths:[]};
- host.sdk.localAppClient.integration.listConnections=async()=>{throw new Error('Connection lookup failed')};host.app.projection.integrationHistory=async()=>[record];
+ host.sdk.localAppClient.integration.listCatalog=async()=>{throw new Error('Connection lookup failed')};host.app.projection.integrationHistory=async()=>[record];
  let exported='';host.app.commands.exportText=async input=>{exported=input.body;return{ok:true,value:{filename:input.filename,artifactPath:'exports/fixture/history.json',byteSize:new TextEncoder().encode(input.body).byteLength,revealed:true}}};
  const renderer=createRoot(document.getElementById('root'));
  try{
@@ -239,7 +239,7 @@ test('a connection-list failure leaves independently loaded saved history visibl
 });
 
 test('history read failure presents an unknown state, without claiming the saved history is empty',async()=>{
- const {host}=fixture();host.sdk.localAppClient.integration.listConnections=async()=>[];host.app.projection.integrationHistory=async()=>{throw new Error('History permission unavailable')};
+ const {host}=fixture();host.sdk.localAppClient.integration.listCatalog=async()=>[];host.app.projection.integrationHistory=async()=>{throw new Error('History permission unavailable')};
  const renderer=createRoot(document.getElementById('root'));
  try{await act(async()=>renderer.render(createElement(LabRendererProvider,{bindings:host},createElement(LabIntegrationsPanel,{recordAI:async()=>{}}))));assert.match(document.body.textContent,/History permission unavailable/u);assert.equal(document.body.textContent.includes(i18n.t('Integrations.noHistory')),false);}
  finally{await act(async()=>renderer.unmount())}
@@ -249,7 +249,7 @@ test('history removal waits for pending reception and query writes, then the rem
  const {host}=fixture();const stopped=deferred();const queried=deferred();let records=[];let appends=0;let removes=0;
  const source={...target,kind:'weixin',operations:[{name:'weixin.updates.read'}],permittedOperations:['weixin.updates.read']};
  const read=status=>({...fact(status),operation:'weixin.updates.read'});
- host.sdk.localAppClient.integration.listConnections=async()=>[source];host.app.projection.integrationHistory=async()=>records;
+ host.sdk.localAppClient.integration.listCatalog=async()=>[source];host.app.projection.integrationHistory=async()=>records;
  host.sdk.localAppClient.integration.invoke=async()=>read('accepted');host.sdk.localAppClient.integration.cancelCall=()=>stopped.promise;host.sdk.localAppClient.integration.getCall=()=>queried.promise;
  host.app.commands.appendIntegrationHistory=async record=>{appends++;records=[record];return records};host.app.commands.removeIntegrationHistory=async()=>{removes++;records=[];return records};
  const renderer=createRoot(document.getElementById('root'));
@@ -274,7 +274,7 @@ test('bounded reception allows source selection, drafts and explicit media/save 
  const incoming={...event('incoming'),conversation:{kind:'private',id:'specified'},segments:[{kind:'text',text:'actual fixture input'},{kind:'file',mediaRef:'source-media',fileName:'received.txt',mediaType:'text/plain',sizeBytes:10}],references:[]};
  const source={...target,kind:'weixin',operations:['updates.read','messages.reply','media.fetch'].map(name=>({name:`weixin.${name}`})),permittedOperations:['weixin.updates.read','weixin.messages.reply','weixin.media.fetch']};
  const actual=(id,operation,status,resultJson='')=>({...fact(status),callId:id,operation,resultJson});
- host.sdk.localAppClient.integration.listConnections=async()=>[source];host.app.projection.integrationHistory=async()=>[];
+ host.sdk.localAppClient.integration.listCatalog=async()=>[source];host.app.projection.integrationHistory=async()=>[];
  host.app.commands.appendIntegrationHistory=async record=>{records.push(record);return [...new Map(records.map(item=>[item.id,item])).values()]};
  host.sdk.localAppClient.integration.invoke=async request=>{
   if(request.operation==='weixin.updates.read'){readCount++;return readCount===1?actual('read-1',request.operation,'completed',JSON.stringify({cursor:'reader-next',events:[incoming],coverageGap:''})):readPending.promise;}
@@ -348,7 +348,7 @@ test('replacing the actual renderer scope clears selected source and suppresses 
 
 test('a connection/history refresh answered after session loss cannot restore the previous scope in the actual Integrations page',async()=>{
  const held=deferred();const{host}=fixture();let reads=0;
- host.sdk.localAppClient.integration.listConnections=()=>++reads===1?held.promise:Promise.reject(new Error('Current refresh failed'));
+ host.sdk.localAppClient.integration.listCatalog=()=>++reads===1?held.promise:Promise.reject(new Error('Current refresh failed'));
  host.app.projection.integrationHistory=async()=>[];
  const renderer=createRoot(document.getElementById('root'));
  try{
@@ -369,7 +369,7 @@ test('a connection/history refresh answered after session loss cannot restore th
 test('the actual Integration refresh clears only its old recovery feedback and keeps saved or new business failures',async()=>{
  const{host,calls}=fixture();const held=deferred();let mode='old';let reads=0;let observations=0;
  const savedFailure={id:'saved-failure',callId:'old-failed-call',targetRef:'current-target',targetDisplayName:'Saved failure kept',operation:'qq-official.messages.reply',status:'failed',errorCode:'INTEGRATION_PERMISSION_DENIED',createdAt:'2026-10-07T05:00:00Z',inputJson:'{}',resultJson:'',assetPaths:[]};
- host.sdk.localAppClient.integration.listConnections=async()=>{
+ host.sdk.localAppClient.integration.listCatalog=async()=>{
   reads++;
   if(mode==='loss')throw Object.assign(new Error('Account changed'),{reasonCode:'account-changed'});
   if(mode==='failed')throw new Error('Refresh unavailable');

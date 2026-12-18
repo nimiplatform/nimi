@@ -166,7 +166,7 @@ test('Harness opens one Center and observes the recording slot without resetting
   assert.equal(document.querySelector('.harness-error-banner a'), null);
 });
 
-test('ToolDecision for transcribe_audio renders safely without a mounted <nimi-shell>', async t => {
+async function decisionView(t) {
   const { window } = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
   const { document } = window;
   for (const name of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'Element', 'Node',
@@ -185,12 +185,29 @@ test('ToolDecision for transcribe_audio renders safely without a mounted <nimi-s
     unregister();
   });
 
-  await act(async () => root.render(h(ToolDecision, {
-    name: 'transcribe_audio',
-    args: { path: 'notes.wav' },
-    allowSessionPermitted: false,
-    decide: async () => false,
+  const render = props => act(async () => root.render(h(ToolDecision, {
+    allowSessionPermitted: false, decide: async () => false, ...props,
   })));
+  return { document, render };
+}
+
+test('file approval distinguishes sending a copy, checking in order and making a workspace copy', async t => {
+  const { document, render } = await decisionView(t);
+  const tool = { name: 'invoke_nimi_integration', effect: 'write', targetDisplayName: 'Desk A' };
+  await render({ ...tool, args: { attachmentIds: ['picked-a'] }, attachments: ['first.zip · 22 B'] });
+  const card = () => document.querySelector('.harness-decision-card').textContent;
+  assert.match(card(), /Send these copies\?/);
+  assert.match(card(), /Desk A.*first\.zip/);
+  await render({ ...tool, args: { attachmentIds: ['picked-b', 'picked-a'] }, attachments: ['second.zip', 'first.zip'] });
+  assert.match(card(), /even if the operation fails/);
+  assert.match(card(), /A · second.zip.*B · first.zip/);
+  await render({ name: 'open_attachment', args: { id: 'file-id' } });
+  assert.match(card(), /Copy the attachment to the session folder\?/);
+});
+
+test('ToolDecision for transcribe_audio renders safely without a mounted <nimi-shell>', async t => {
+  const { document, render } = await decisionView(t);
+  await render({ name: 'transcribe_audio', args: { path: 'notes.wav' } });
   assert.equal(document.querySelector('nimi-shell'), null);
   const action = name => Array.from(document.querySelectorAll('.harness-decision-card button')).find(b => b.textContent === name);
   assert.match(document.querySelector('.harness-decision-card [aria-live]').textContent, /currently unavailable/);

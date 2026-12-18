@@ -168,7 +168,8 @@ export function InspectorDrawer({
             report={report}
           />
         )}
-        {tab === 'integrations' && <IntegrationsPanel />}
+        {tab === 'integrations' && scope && <IntegrationsPanel key={view.sessionId}
+          scope={scope} session={view.sessionId} readOnly={view.permissionMode === 'plan-readonly'} />}
       </div>
     </motion.aside>
   );

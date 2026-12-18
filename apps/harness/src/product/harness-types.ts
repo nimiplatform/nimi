@@ -21,6 +21,8 @@ export type HarnessSessionSummary = {
 
 export type HarnessToolCall = {
   id: string;
+  attachmentId?: string;
+  attachmentSource?: string;
   name: string;
   args: Record<string, unknown>;
   status: 'running' | 'waiting' | 'done' | 'error';
@@ -45,6 +47,7 @@ export type HarnessTranscriptEntry = {
 };
 
 export type HarnessDecision = {
+  attachments?: string[];
   id: number;
   name: string;
   args: Record<string, unknown>;
@@ -109,6 +112,7 @@ export type HarnessView = {
   snapshots?: HarnessPreWriteSnapshot[];
   recentAiEditedFiles?: HarnessRecentAiEdit[];
   hasPartner: boolean;
+  availablePartners?: {agentBinding:string;displayName:string}[];
   partnerName?: string;
   partnerDiscoveryFailed: boolean;
   permissionMode: PermissionMode;
@@ -137,14 +141,14 @@ declare global {
       snapshot(options?: { refreshPartners?: boolean }): Promise<HarnessView>;
       onViewChanged(notify: () => void): () => void;
       onFocusSession?(notify: (workSessionRef: string) => void): () => void;
-      importMaterial(id: string, name: string, data: Uint8Array): Promise<Material>;
+      importMaterial(id: string, name: string, data: Uint8Array, transferOnly: boolean): Promise<Material>;
       listFiles(id: string, folder: string, offset: number): Promise<{ items: WorkspaceItem[]; next: number | null }>;
       previewFile(id: string, ref: string, page?: number): Promise<FilePreview>;
       revealFile(id: string, ref: string): Promise<void>;
       revealWorkspace(id: string): Promise<void>;
       chooseWorkspace(): Promise<string | null>;
       setWorkspace(id: string, dir: string | null): Promise<void>;
-      create(workspaceDir?: string): Promise<void>;
+      create(workspaceDir?: string, agentBinding?:string): Promise<void>;
       select(id: string): Promise<void>;
       rename(session: string, title: string): Promise<void>;
       deleteSession(session: string): Promise<void>;

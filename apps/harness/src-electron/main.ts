@@ -282,9 +282,10 @@ void app.whenReady().then(async () => {
     }
     return callEngine('snapshot', [options]);
   });
-  ipcMain.handle('harness:import-material', async (event, id: string, name: string, data: Uint8Array) => {
+  ipcMain.handle('harness:import-material', async (event, id: string, name: string, data: Uint8Array, transferOnly: boolean) => {
     assertHarnessSender(event);
-    return callEngine('importMaterial', [id, name, data]);
+    if (typeof transferOnly !== 'boolean') throw Error('Choose how to use this attachment.');
+    return callEngine('importMaterial', [id, name, data, transferOnly]);
   });
   ipcMain.handle('harness:list-files', async (event, id: string, folder: string, offset: number) => {
     assertHarnessSender(event);
@@ -326,12 +327,13 @@ void app.whenReady().then(async () => {
     }
     await callEngine('setWorkspace', [id, dir]);
   });
-  ipcMain.handle('harness:create', async (event, workspaceDir?: unknown) => {
+  ipcMain.handle('harness:create', async (event, workspaceDir?: unknown, agentBinding?: unknown) => {
     assertHarnessSender(event);
     if (workspaceDir !== undefined && (typeof workspaceDir !== 'string' || !path.isAbsolute(workspaceDir) || /[\x00-\x1f]/u.test(workspaceDir))) {
       throw new Error('Invalid workspace directory.');
     }
-    await callEngine('create', [workspaceDir]);
+    if (agentBinding !== undefined && (typeof agentBinding !== 'string' || !agentBinding.trim())) throw Error('Invalid partner.');
+    await callEngine('create', [workspaceDir,agentBinding]);
   });
   ipcMain.handle('harness:select', async (event, id: unknown) => {
     assertHarnessSender(event);

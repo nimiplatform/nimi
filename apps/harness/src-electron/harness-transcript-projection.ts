@@ -152,6 +152,20 @@ type LiveSnapshotValue = Readonly<{
   }>;
 }> | undefined;
 
+export function issuedIntegrationCall(entries: readonly StoredEntry[], callId: string): boolean {
+  return entries.some(entry => ToolResultEntry.is(entry) && entry.model?.some(message => {
+    if (message.role !== 'toolResult' || message.isError ||
+      !['invoke_nimi_integration', 'read_nimi_integration'].includes(message.toolName ?? '')) return false;
+    const content = message.content;
+    if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== 'text') return false;
+    try {
+      return JSON.parse(content[0].text)?.callId === callId;
+    } catch {
+      return false;
+    }
+  }));
+}
+
 export function projectSessionTranscriptEntries(input: {
   readonly rawEntries: readonly StoredEntry[];
   readonly live: LiveSnapshotValue;
@@ -261,6 +275,21 @@ export function projectSessionTranscriptEntries(input: {
         const linked = toolCallNodes.get(toolCallId);
         if (linked) {
           linked.status = message.isError ? 'error' : 'done';
+          if (!message.isError && linked.name===message.toolName &&
+              (linked.name==='invoke_nimi_integration' || linked.name==='read_nimi_receipt')) {
+            // A model message or a clipped display preview cannot supply a file.
+            try {
+              const result = JSON.parse(text);
+              if (result?.status==='completed' && !result.errorCode &&
+                  typeof result.attachmentId==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(result.attachmentId)) {
+                linked.attachmentId=result.attachmentId;
+                // Keep the delivered source name even if an app is later renamed or goes offline.
+                if (typeof result.attachmentSource === 'string' && result.attachmentSource.length <= 512) {
+                  linked.attachmentSource = result.attachmentSource;
+                }
+              }
+            } catch { /* A plain-text tool response has no delivered attachment. */ }
+          }
           linked.output = textPreview(text, 8192).text;
           if (fileRef) linked.fileRef = fileRef;
           if (toolFailure) linked.toolFailure = toolFailure;

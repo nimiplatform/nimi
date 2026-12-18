@@ -145,6 +145,7 @@ export function ToolDecision({
   effect,
   targetDisplayName,
   operationDisplayName,
+  attachments,
   decide,
 }: {
   name: string;
@@ -156,6 +157,7 @@ export function ToolDecision({
   effect?: 'read' | 'write';
   targetDisplayName?: string;
   operationDisplayName?: string;
+  attachments?: string[];
   decide(allow: boolean, feedback?: string, allowForSession?: boolean): Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -181,6 +183,7 @@ export function ToolDecision({
   const fetchHostname = isWebFetch && typeof args.hostname === 'string' ? args.hostname : undefined;
   const fetchResolvedAddress = isWebFetch && typeof args.resolvedAddress === 'string' ? args.resolvedAddress : undefined;
   const isIntegration = name === 'invoke_nimi_integration' || name === 'read_nimi_integration';
+  const isTransfer = isIntegration && !!attachments?.length;
   const isRecording = name === 'transcribe_audio';
   const destination = useSyncExternalStore(
     isRecording ? subscribeTranscription : noSubscription,
@@ -202,7 +205,11 @@ export function ToolDecision({
               ? (fetchIsRedirect ? t('decision.webFetchPrivateRedirectTitle') : t('decision.webFetchPrivateTitle'))
               : t('decision.webFetchTitle')
           : isIntegration
-            ? t('decision.integrationTitle')
+            ? isTransfer
+              ? t('decision.sendCopy')
+              : t('decision.integrationTitle')
+            : name === 'open_attachment'
+              ? t('decision.copyToFolder')
             : isRecording
               ? t('decision.transcribeTitle')
               : sharedFile
@@ -243,7 +250,7 @@ export function ToolDecision({
               {fetchIsRedirect && (
                 <span className="harness-pill harness-pill--warning">{t('decision.redirectBadge')}</span>
               )}
-              <code className="harness-decision-card__tool-name">{name}</code>
+              {!isTransfer && <code className="harness-decision-card__tool-name">{name}</code>}
             </div>
             <strong>{title}</strong>
             {isIntegration && (
@@ -368,14 +375,19 @@ export function ToolDecision({
       {isShell && (
         <FileDiffProposal kind="command" command={String(args.command)} />
       )}
-      {isIntegration && args.input !== undefined && (
+      {isIntegration && attachments?.map((label, i) => (
+        <p className="harness-decision-card__subtitle" key={i}>
+          {attachments.length>1 && <strong>{String.fromCharCode(65+i)} · </strong>}<bdi>{label}</bdi>
+        </p>
+      ))}
+      {isIntegration && args.input !== undefined && (!attachments?.length || JSON.stringify(args.input) !== '{}') && (
         <pre className="harness-code-block">{JSON.stringify(args.input, null, 2)}</pre>
       )}
 
       {(isWrite || isEdit || isShell || isIntegration) ? (
         <details className="harness-decision-raw" onToggle={event => setReviewing(event.currentTarget.open)}>
           <summary>{t('decision.fullArgs')}</summary>
-          {reviewing && <pre className="harness-code-block">{JSON.stringify(args, null, 2)}</pre>}
+          {reviewing && <pre className="harness-code-block">{isTransfer && name + '\n'}{JSON.stringify(args, null, 2)}</pre>}
         </details>
       ) : (!isWebFetch && !isRecording && !sharedFile && (
         <pre className="harness-code-block">{JSON.stringify(args, null, 2)}</pre>

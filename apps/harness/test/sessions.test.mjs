@@ -5,10 +5,38 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
-import { openHarness } from '../dist-electron/harness.js';
+import { openHarness, purgeSessionStorage, resumeUploadCleanup } from '../dist-electron/harness.js';
 import { openSession } from '../dist-electron/harness-session.js';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 import { createInMemoryStorage, waitFor } from './worker-fixture.mjs';
+
+test('restart collects abandoned sends without deleting returned reports, tasks or input attachments', async () => {
+  const paths = ['sending/', 'in/', 'out/', 'receipts/'].map(k=>'sessions/main/'+k+randomUUID());
+  paths.push(paths[0]+'.png');
+  const removed = [];
+  await resumeUploadCleanup({
+    list:async()=>({assets:paths.map(relativePath=>({relativePath,updatedAt:'2026-01-01T00:00:00Z'})),nextCursor:''}),
+    remove:async path=>removed.push(path),
+  },new AbortController().signal);
+  assert.deepEqual(removed,paths.slice(0,1));
+});
+
+test('purge only clears the deleted session, including offline reports, tasks and projects', async () => {
+  const storage = createInMemoryStorage(), id = randomUUID(), root = 'sessions/' + id + '/';
+  const docs = ['desktop-draft-'+id+'.json'];
+  for (const path of [...docs,'desktop-draft-main.json']) await storage.writeJson(path, {});
+  const paths=['receipts','sending','in','out'].map(k=>root+k+'/file');
+  const removed=[];
+  storage.assets.list=async ({prefix,cursor})=>{
+    assert.equal(prefix,root);
+    return {assets: (cursor?paths.slice(2):paths.slice(0,2)).map(relativePath=>({relativePath})),nextCursor:cursor?'':'next'};
+  };
+  storage.assets.remove=async path=>removed.push(path);
+  await purgeSessionStorage({storage},id);
+  assert.deepEqual(removed,paths);
+  for(const p of docs) await assert.rejects(storage.readJson(p));
+  assert.deepEqual((await storage.readJson('desktop-draft-main.json')).value,{});
+});
 
 test('opening a new bound session notifies its first view before another input', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'harness-first-view-'));
@@ -99,6 +127,10 @@ test('a Home task reopens and continues with its own partner even if only the de
     await rm(root, { recursive: true, force: true });
   });
   assert.equal((await harness.snapshot()).partnerName, 'Alpha');
+  assert.deepEqual((await harness.snapshot()).availablePartners.map(p=>p.displayName), ['Alpha','Beta']);
+  await assert.rejects(harness.create(undefined, 'wrong-partner'), /no longer available/);
+  await harness.create(undefined,beta.agentBinding);
+  assert.equal((await harness.snapshot()).partnerName,'Beta');
   await harness.select(betaSession);
   const beforeBinding = await harness.snapshot();
   assert.equal(beforeBinding.hasPartner, false);

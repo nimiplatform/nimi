@@ -25,7 +25,10 @@ function createMockEnv(namespace, streamInferenceStep) {
         documents.set(key, structuredClone(value));
         return { value };
       },
+      async removeJson(key) { return {removed: documents.delete(key)}; },
       assets: {
+        async list({prefix}) { return {assets: [...assets.values()].filter(a => a.relativePath.startsWith(prefix)), nextCursor: ''}; },
+        async remove(path) { return {removed: assets.delete(path)}; },
         async write({ relativePath, mediaType, body }) {
           const chunks = [];
           for await (const chunk of body) chunks.push(Buffer.from(chunk));

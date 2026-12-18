@@ -3,6 +3,22 @@ import test from 'node:test';
 import React from 'react';
 import { JSDOM } from 'jsdom';
 
+test('same name, App ID and shell use exact registration times, never display order', async () => {
+  const { ambiguousConsumer, registrationLabel } = await import('../src/shell/renderer/features/integrations/integration-consumer-details.js');
+  const consumers = ['old', 'new'].map(consumerRef => ({ consumerRef, appId:'same.app',displayName:'Same app',sourceKind:'development' }));
+  const snapshot = { targets:[], permissions:[], calls:[], consumers, developmentConsumerShells:{old:'electron' as const,new:'electron' as const} };
+  assert.equal(ambiguousConsumer(snapshot,consumers[0]!),true);
+  const origins = {
+    old:{appId:'same.app',sourceKind:'development',registeredAt:'2026-12-09T05:31:50.176Z'},
+    new:{appId:'same.app',sourceKind:'development',registeredAt:'2026-12-16T10:21:22.788Z'},
+  };
+  const resolved={...snapshot,consumers:[...consumers].reverse(),appRegistrations:origins};
+  assert.equal(ambiguousConsumer(resolved,consumers[0]!),false);
+  assert.match(registrationLabel(resolved,'new','en'),/same\.app.*788/);
+  assert.match(registrationLabel(resolved,'old','zh'),/same\.app.*176/);
+  assert.equal(ambiguousConsumer({...resolved,appRegistrations:{...origins,new:origins.old}},consumers[1]!),true);
+});
+
 test('same-named permission rows expose their distinct connection references without merging', async () => {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { IntegrationPermissionsView } = await import('../src/shell/renderer/features/integrations/integration-permissions-view.js');
