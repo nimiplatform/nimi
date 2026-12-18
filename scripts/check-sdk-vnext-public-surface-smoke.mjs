@@ -2,6 +2,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -500,11 +501,36 @@ void buildNimiConversationHistoryWindow; void createNimiGenerationJob; void crea
 `);
 }
 
+function checkBrowserOutcomeSignals() {
+  // Import only the signals a chat surface needs. Loading Runtime as well
+  // would mask missing module initialization in a tree-shaken bundle.
+  const { buildSync } = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))('esbuild');
+  const outfile = path.join(tempRoot, 'outcomes.js');
+  buildSync({
+    platform: 'browser', bundle: true, minify: true, outfile,
+    stdin: { resolveDir: tempRoot, contents: `
+      import {
+        NIMI_OUTCOME_UNCERTAIN_ACTION_HINT, NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
+        isOutcomeUncertainError, isLocalOutcomeUnknownError,
+      } from '@nimiplatform/sdk/runtime';
+      const cloud = 'confirm_outcome_and_charges_before_new_request';
+      const local = 'confirm_local_execution_before_new_request';
+      if (NIMI_OUTCOME_UNCERTAIN_ACTION_HINT !== cloud || NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT !== local
+        || !isOutcomeUncertainError({ actionHint: cloud }) || !isLocalOutcomeUnknownError({ actionHint: local })
+        || isOutcomeUncertainError({}) || isLocalOutcomeUnknownError({})) {
+        throw new Error('The bundled SDK lost execution outcome signals');
+      }
+    ` },
+  });
+  run('execute bundled browser outcome checks', 'node', [outfile]);
+}
+
 function main() {
   if (!isSdkDistPrepared()) {
     run('build sdks/typescript', PNPM_BIN, ['--dir', vnextRoot, 'run', 'build']);
   }
   writeConsumerFiles();
+  checkBrowserOutcomeSignals();
   run('execute public surface consumer', 'node', [path.join(tempRoot, 'consumer.mjs')]);
   run('typecheck public surface declarations', PNPM_BIN, [
     '--dir', vnextRoot, 'exec', 'tsc',

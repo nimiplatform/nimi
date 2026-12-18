@@ -127,7 +127,28 @@ export * from './cloud-ai-config.js';
 export * from './config-projections';
 export * from './execution-diagnostic';
 export * from './health-coordinator';
-export * from './immediate-execution-outcome';
+// This module is also reachable through the lazy remote App client. A star
+// re-export can leave its constants uninitialized in a browser-only bundle.
+export {
+  NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
+  NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
+  NIMI_CALLER_MAY_RESUBMIT_ACTION_HINT,
+  NIMI_PRESENTATION_CANCELED_AFTER_COMPLETION_ACTION_HINT,
+  NIMI_POST_TERMINAL_CLEANUP_ACTION_HINT,
+  NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE,
+  NIMI_EXTERNAL_OUTCOME_UNCERTAIN_NOTICE,
+  NIMI_LOCAL_OUTCOME_UNCERTAIN_NOTICE,
+  type ImmediateExecutionRoute,
+  isImmediateExecutionMethod,
+  ensureOutcomeUncertainMessage,
+  ensureLocalOutcomeUnknownMessage,
+  isOutcomeUncertainError,
+  isLocalOutcomeUnknownError,
+  resolveImmediateExecutionRoute,
+  projectImmediateExecutionFailure,
+  createPostTerminalPresentationCanceledError,
+  createPostTerminalCleanupError,
+} from './immediate-execution-outcome';
 export * from './local-asset-vocabulary';
 export * from './machine-loadouts.js';
 export * from './runtime-local-environment-client';
