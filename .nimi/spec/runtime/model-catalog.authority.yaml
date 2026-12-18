@@ -460,9 +460,9 @@ units:
     kind: rule
     title: Voice assets stay tenant scoped
     modality: must_not
-    statement: A VoiceAsset read, list, new or changed presentation bind, or delete crosses the owning app_id or subject_user_id boundary, or an unrelated same-Account presentation compare-and-swap either rebinds an unchanged already-committed voice_asset_id to the caller App or retains it without Runtime rechecking the owning subject plus ACTIVE, durable, unexpired, and captured-target validity.
+    statement: A VoiceAsset read, list, bind, synthesis or delete crosses its owner App or subject boundary. A changed binding or synthesis uses an inactive, non-durable, expired or target-incompatible asset. An unrelated presentation change rebinds or discloses a retained voice.
     condition: Whenever voice assets are accessed.
-    failure: Fail closed without cross-tenant disclosure; admit an unchanged already-committed reference during another presentation-field mutation only after Runtime revalidates its original owner asset while granting the caller no read, list, create, delete, or new-bind authority over that asset.
+    failure: Deny unauthorized access, invalid binding or generation. Preserve an unchanged voice reference across independent work and setting operations without granting any new access.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.voice-plane

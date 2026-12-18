@@ -22,9 +22,9 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot
     posture: protected_origin_required

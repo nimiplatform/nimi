@@ -27,11 +27,11 @@ units:
   - id: definition.nimi.runtime.agent-participation.presentation-profile-plane
     kind: definition
     title: Runtime LocalAgent presentation configuration plane
-    meaning: Runtime owns durable LocalAgent presentation selections including the current official Avatar and background assets, default voice references, and zero-or-one current Zhiyu-targeted LocalAgent Resource Pack selection plus validation-before-commit, revisioned atomic mutation, persistence, bounded selected-resource read, cleanup, appearance-only restore-previous, and Resource-Pack-selection-only Clear semantics needed by authorized projections, while Avatar owns embodiment rendering, Zhiyu owns Resource Pack target rendering and local fallback, previous-profile restore never restores or clears the Pack selection, and no presentation profile becomes a LocalAgent, Avatar, or Zhiyu execution owner.
-  - id: definition.nimi.runtime.agent-participation.avatar-host-target-plane
+    meaning: Runtime owns the selected playable work and its previous complete revision per LocalAgent, including body, optional associated motion and verified dependencies. Supported works include paired VRM 1.0 and VRMA or a self-contained animated glTF 2.0 binary with its actual meshes and clip. No authoring project, proprietary renderer or application-specific 2D protocol is required. Voice selection, automatic speech preference, Quiet, background and the separate Zhiyu Resource Pack are independent settings. Author projects and previews stay in the creating App.
+  - id: definition.nimi.runtime.agent-participation.display-relation
     kind: definition
-    title: Runtime Avatar Host target correlation plane
-    meaning: The Runtime Avatar Host target correlation plane resolves a formal App current-session Agent handle and optional exact Conversation fence to one Runtime-minted Host-private opaque target reference used only by the verified Desktop Host to correlate the same active LocalAgent across current formal App sessions; the reference is generation-bounded, is neither a public App selector nor authorization proof, and exposes no raw LocalAgent, Account, owner, source, Conversation, presentation, or relationship identity.
+    title: Targeted desktop display
+    meaning: A display relation is a Runtime-generation-bound association of one current-account LocalAgent with the exact receiving registered subject, session, instance and selected work. It conveys no general Agent, configuration, attachment, credential or history access.
   - id: definition.nimi.runtime.agent-participation.presentation-stream-plane
     kind: definition
     title: Runtime LocalAgent presentation stream plane
@@ -348,7 +348,7 @@ units:
     kind: rule
     title: Embodiment input is a bounded LocalAgent projection
     modality: must
-    statement: Avatar embodiment consumes Runtime state, activity, emotion, semantic posture, presentation timing, supported companion state, voice correlation, continuity, and presentation input only through runtime.agent.embodiment.snapshot.get and runtime.agent.embodiment.events.subscribe on the same canonical formal App client available to every equally covered App, plus Avatar-owned shell interaction context, with no raw provider, parser, private carrier, motion-driver, backend command, or open extension payload as product truth.
+    statement: Avatar embodiment consumes Runtime state, activity, emotion, semantic posture, presentation timing, supported companion state, voice correlation, continuity, and presentation input through the authorized runtime.agent.embodiment.receive projection or the interactive runtime.agent.embodiment.snapshot.get and runtime.agent.embodiment.events.subscribe operations on the same canonical formal App client available to every equally covered App, plus Avatar-owned shell interaction context, with no raw provider, parser, private carrier, motion-driver, backend command, or open extension payload as product truth.
     condition: Whenever Avatar embodiment input is assembled.
     failure: Reject undeclared input or raw payloads and render no synthetic cue.
     relations:
@@ -358,7 +358,7 @@ units:
     kind: rule
     title: Embodiment ownership stays separated
     modality: must
-    statement: Runtime LocalAgent semantic input retains Runtime provenance and is admitted only from the receiving App's current formal session with agent.local coverage, current session-scoped opaque Agent handle, and Runtime-revalidated exact Conversation anchor; Avatar shell, renderer, mapping, diagnostics, and backend state remain Avatar-local, Host handoff, presence, instance, presentation, and custody refs remain opaque mechanics rather than identity or provenance, and neither Avatar nor another formal App writes local state back as LocalAgent truth.
+    statement: Runtime LocalAgent semantic input retains Runtime provenance and is admitted only from the receiving App's current formal session with either agent.local coverage, current session-scoped opaque Agent handle and Runtime-revalidated exact Conversation anchor, or agent.embodiment coverage restricted to the current display relation; Avatar shell, renderer, mapping, diagnostics, and backend state remain Avatar-local, Host handoff, presence, instance, presentation, and custody refs remain opaque mechanics rather than identity or provenance, and neither Avatar nor another formal App writes local state back as LocalAgent truth.
     condition: Whenever embodiment inputs are combined or rendered.
     failure: Fail closed on missing, mismatched, or local-only provenance.
     relations:
@@ -398,7 +398,7 @@ units:
     kind: rule
     title: Presentation validation and atomic replacement are Runtime-owned
     modality: must
-    statement: Runtime validates protected-Shell-imported presentation material for admitted role and target, bounded envelope and entries, type, size, structure, declared dependencies, integrity, target or backend compatibility, current authorization, and expected presentation revision before mutation, then performs official resource import, presentation-selection update, revision advance, and orphan cleanup as one atomic commit; failed validation or a stale revision changes nothing, no Runtime or product-level candidate or preview-persistence concept exists, the bounded non-canonical Zhiyu Resource Pack review admitted by rule.nimi.runtime.agent-participation.r193 remains outside Runtime owner state, and internal temporary storage remains an implementation detail that never enters the contract.
+    statement: Runtime validates protected-Shell-imported presentation material for admitted role and target, bounded envelope and entries, type, size, structure, declared dependencies, integrity, format and target compatibility, current authorization, and expected presentation revision before mutation, then performs official resource import, presentation-selection update, revision advance, and orphan cleanup as one atomic commit. Only a changed work replaces the recovery point. Explicit restoration verifies every required stored dependency including ownership, role, format, length, digest and structure before changing the work alone. Missing or corrupt presentation material is unavailable for delivery and isolated from conversation, other Agents and valid unrelated selections. An unknown owner never authorizes cleanup; failed validation or a stale revision changes nothing, no Runtime or product-level candidate or preview-persistence concept exists, the bounded non-canonical Zhiyu Resource Pack review admitted by rule.nimi.runtime.agent-participation.r193 remains outside Runtime owner state, and internal temporary storage remains an implementation detail that never enters the contract.
     condition: Whenever a LocalAgent presentation replacement is validated or committed.
     failure: Reject caller-asserted validation or compatibility, raw local paths, stale revision, partial import or selection update, candidate or preview persistence, uncommitted rendering outside the admitted Zhiyu Resource Pack review, or a canonical commit outside Runtime.
     relations:
@@ -410,7 +410,7 @@ units:
     modality: must_not
     statement: Runtime accepts client-asserted visible-pixel, renderer-success, or render-failure evidence as presentation commit authority, a validation substitute, or a security input, or automatically rolls back a committed replacement because rendering later fails.
     condition: Whenever Runtime validates or commits a LocalAgent presentation selection or a renderer reports a post-save result.
-    failure: Ignore client render evidence as authority, retain the committed selection after later render failure, surface that failure as a typed render failure distinct from save failure, admit Avatar or background recovery only through explicit appearance restore-previous, and admit Resource Pack recovery only through local Retry Render or explicit Resource-Pack-selection Clear that creates a new revisioned commit without previous-Pack history.
+    failure: Ignore client render evidence as authority, retain the committed selection after later render failure, surface that failure as a typed render failure distinct from save failure, admit work recovery only through explicit restore-previous without altering independent settings, and admit Resource Pack recovery only through local Retry Render or explicit Resource-Pack-selection Clear that creates a new revisioned commit without previous-Pack history.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.agent-participation.presentation-profile-plane
@@ -701,7 +701,7 @@ units:
       - type: applies_to
         target: definition.nimi.runtime.agent-participation.app-consume-plane
       - type: applies_to
-        target: definition.nimi.runtime.agent-participation.avatar-host-target-plane
+        target: definition.nimi.runtime.agent-participation.display-relation
       - type: applies_to
         target: definition.nimi.runtime.agent-participation.source-context-projection-plane
   - id: rule.nimi.runtime.agent-participation.r192
@@ -736,34 +736,34 @@ units:
         target: definition.nimi.zhiyu.local-partner-surface.resource-pack-target
   - id: rule.nimi.runtime.agent-participation.r194
     kind: rule
-    title: Avatar Host target correlation is private and revalidated
+    title: Exact display selection and disclosure
     modality: must
-    statement: Runtime mints the same opaque Avatar Host target reference for the same current-account active LocalAgent across current formal App sessions on one Runtime generation and a different reference for a different LocalAgent, returns it only to the verified Desktop Host after revalidating the requesting App's current exact Host connection, formal session, agent.local coverage, session-scoped Agent handle, active LocalAgent, account, generation, and optional exact Conversation fence, and rotates or invalidates it on Runtime restart, account change, LocalAgent deletion or deactivation, or generation change; the Desktop Host uses it only for native Avatar instance correlation and never exposes it to an App renderer, Avatar renderer, SDK product client, handoff result, storage, log, or product identity surface.
-    condition: Whenever the Desktop Host resolves a caller-scoped Avatar presence, launch, or focus target across formal App sessions.
-    failure: Reject stale, mismatched, caller-authored, cross-account, inactive-Agent, unverified-Host, or unauthorized resolution and expose no raw identity, portable grant, durable relationship key, or App-visible stable Agent selector.
+    statement: Runtime resolves runtime.agent.embodiment.request under agent.local against the current account, active session handle and any supplied exact Conversation anchor. Home manages local account defaults and Agent overrides separately from PC work. An explicit one-time choice precedes an override then the default, only absent choices fall through. An eligible App asking to show a partner here targets only its own admitted registration and current session, without a new launch or preference change. Recall reveals only the current authorized window for the same partner and work, without replacing the relation, transferring files again, starting another process or replaying media. A later hide or expired request supersedes recall. Revalidate the exact declared registration, program, admitted format and work before delivery. A user confirms the named receiver, disclosure scope and affected replacements before preparation. The receiver obtains only its own session selector. Private identity, source request ids and sender credentials never cross Apps.
+    condition: Whenever a user requests a desktop display or manages its preferences.
+    failure: Reject a stale selector, unavailable choice, unexpected change or unconfirmed replacement. Leave the original relation intact on preparation failure.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.agent-participation.app-consume-plane
   - id: rule.nimi.runtime.agent-participation.r195
     kind: rule
-    title: Avatar Host target resolution has one exact private operation
+    title: Display access ends with the exact relation
     modality: must
-    statement: RuntimeAgentService ResolveLocalAppAvatarHostTarget is a Host-private unary mechanic whose request contains exactly agentHandle and optional conversationAnchorId and whose response contains exactly avatarHostTargetRef; Runtime resolves it only on the requesting formal App's current verified native Host connection and protected session, applies the same current operation coverage, account, generation, active-LocalAgent, handle, owner, and optional exact Conversation-fence revalidation required by the corresponding public target, and exposes the method through the protected native Host binding only. The method is not a public App Operation Contract row, is not present on an SDK product client or renderer command surface, and neither its request nor response enters runtime.agent.reference.list, Avatar launch context, public handoff request or result, storage, logs, diagnostics, or product state.
-    condition: Whenever a formal App native Host prepares a caller-scoped Avatar presence, launch, or focus handoff for the Desktop Host Control Plane.
-    failure: Reject extra fields, an absent or stale protected session, missing corresponding agent.local coverage, invalid or stale handle, mismatched Conversation fence, inactive or foreign LocalAgent, renderer access, or projection into any public App surface, and return no raw LocalAgent or Account identity.
+    statement: The protected native runtime.agent.embodiment.receive operation requires agent.embodiment and current exact registration and session admission. It delivers only the designated target, selected work, bounded presentation signals and eligible automatic audio. Preparation grants no playback. Activation atomically rechecks the pending request, affected relations and work, revokes the replaced relations and grants the new relation. After activation the receiver separately acknowledges visibility only for a mounted, visible target. A muted instance confirms visibility and suppresses automatic playback in one acknowledgement. Runtime keeps new automatic playback silent until the old receiver acknowledges release or the trusted process owner confirms the end of that exact installed run with verified process exit. Session expiry, revocation, a lost connection or a request to stop cannot establish exit. This confirmation applies only to future replies. Expiry, revocation or loss of the target ends access without claiming recovery of disclosed bytes.
+    condition: Whenever a display App receives, reads, activates or releases a target.
+    failure: Reject cross-session delivery, unrelated assets, history, configuration or access after invalidation. Require separate coverage for interaction.
     relations:
       - type: applies_to
-        target: definition.nimi.runtime.agent-participation.avatar-host-target-plane
+        target: definition.nimi.runtime.agent-participation.display-relation
   - id: rule.nimi.runtime.agent-participation.r196
     kind: rule
-    title: Current Avatar Host target revalidation has one exact private operation
+    title: Automatic speech belongs to the original display
     modality: must
-    statement: RuntimeAgentService RevalidateLocalAppAvatarHostTarget is a Desktop-Host-private unary mechanic whose request and response each contain exactly avatarHostTargetRef; Runtime accepts it only on the current verified Desktop native Host connection and protected account-product session with current agent.local reference-list coverage, recomputes the generation-bounded refs of current-account active LocalAgents under current account and Runtime generation, requires exactly one constant-time match, and returns that same ref without raw identity or another field. The method is not a public App Operation Contract row, is not present on an SDK product client, public wire-type surface, renderer command, or ordinary formal App Host profile, and is used only to revalidate the current companion immediately before an already user-confirmed different-Agent replacement.
-    condition: Whenever Desktop Host is about to consume a one-time switch-intent ref to replace the current Avatar companion.
-    failure: Reject extra fields, an absent or stale protected Host session, missing coverage, an unknown, stale, cross-account, inactive-Agent, deleted-Agent, old-generation, ambiguous, caller-authored, or renderer-supplied ref, and leave the current Avatar instance unchanged.
+    statement: Quiet is a persistent local account and Agent preference across Apps. Hide, local mute and device pause affect their instance only. At ordinary reply commit bind automatic speech to the then eligible visible display, turn and message. Recheck effective demand and authorization before generation and delivery. Without valid automatic demand or explicit generation intent, submit no synthesis. Changing the relation, hiding, muting, Quiet or interruption invalidates pending automatic playback without replay or transfer. Explicit read-aloud belongs to its requesting surface and Realtime media to its session.
+    condition: Whenever an ordinary reply is committed, synthesized, delivered or played.
+    failure: Reject voice-configuration-only generation, reassignment, stale playback and sidecar readiness as a playback command.
     relations:
       - type: applies_to
-        target: definition.nimi.runtime.agent-participation.avatar-host-target-plane
+        target: definition.nimi.runtime.agent-participation.display-relation
   - id: definition.nimi.runtime.agent-participation.app-work-plane
     kind: definition
     title: Independent LocalAgent App business execution

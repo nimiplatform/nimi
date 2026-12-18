@@ -683,6 +683,7 @@ message AppPackageInfo {
   // Package-owned text available offline, including for private imports.
   AppPackageLocalization localization = 21;
   bool accepts_pc_work_handoff = 22;
+  repeated string embodiment_formats = 23;
 }
 
 message GetAppPackageInfoRequest {

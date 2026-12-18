@@ -73,21 +73,6 @@ apps:
     product_status: first-party-web
     source_rule: P-NAPP-012
 
-  - source_root: apps/avatar
-    product_surface: avatar-formal-app
-    canonical_app_id: nimi.avatar
-    sdk_app_id: nimi.avatar
-    runtime_app_id: nimi.avatar
-    runtime_caller_mode: formal-app-session
-    principal_posture: registered_release_eas
-    development_integration_profile: null
-    native_shell: none
-    native_bundle_identifier: null
-    native_bundle_identifier_required: false
-    npm_package: "@nimiplatform/avatar"
-    product_status: bundled-formal-app
-    source_rule: P-NAPP-012
-
   - source_root: apps/lab
     product_surface: nimi-lab
     canonical_app_id: nimi.lab

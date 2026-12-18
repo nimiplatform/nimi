@@ -191,71 +191,6 @@ capability_set_schema:
     - source_rule
 
 capability_sets:
-  - set_id: bundled-avatar-standard-shell-v1
-    host_class: verified-independent-avatar-native-host
-    app_package_kind: bundled-nimi-app
-    launch_resolution: verified_avatar_native_host_process_and_exact_native_sender_on_avatar_control
-    auth_binding: runtime_owned_bundled_avatar_protected_profile
-    authority_status: fixed_profile_app_private_and_floating_window_only
-    allowed_operations:
-      - runtime.unary
-      - runtime.streamOpen
-      - runtime.streamClose
-      - runtime-lifecycle.status
-      - storage.readJson
-      - storage.writeJson
-      - storage.removeJson
-      - diagnostics.rendererEntryProbe
-      - local-assets.resolveUrl
-      - avatar.assetResolve
-      - floating-window.setBounds
-      - floating-window.setIgnoreCursorEvents
-      - floating-window.setAlwaysOnTop
-      - floating-window.hide
-      - floating-window.close
-      - floating-window.beginManualDrag
-      - floating-window.moveManualDrag
-      - floating-window.constrainToVisibleArea
-      - shell-ui.hostLocaleGet
-    planned_operations: []
-    planned_operations_disposition: deny_until_separate_operation_admission
-    forbidden_operations:
-      - runtime-lifecycle.start
-      - runtime-lifecycle.restart
-      - runtime-defaults.get
-      - auth.sessionLoad
-      - auth.sessionSave
-      - auth.sessionClear
-      - oauth.openExternalUrl
-      - oauth.listenForCode
-      - ai-profile.get
-      - agent-center.avatarAssetImport
-      - agent-center.backgroundImport
-      - agent-center.resourcePackImport
-      - agent-center.resourcePackOpenConversation
-      - platform-projection.get
-      - file-dialog.open
-      - file-reveal.reveal
-      - export.saveFile
-      - artifacts.write
-      - desktop-private.product-control
-      - electron.raw-ipc
-      - node.raw-fs
-    negative_tests:
-      - bundled-avatar-denies-unbound-or-replaced-native-host-process
-      - bundled-avatar-denies-unbound-or-replaced-native-sender
-      - bundled-avatar-denies-non-avatar-control-carrier
-      - bundled-avatar-denies-open-desktop-session-or-live-desktop-dependency
-      - bundled-avatar-denies-desktop-account-control-inheritance
-      - bundled-avatar-denies-renderer-selected-profile
-      - bundled-avatar-denies-runtime-start-restart
-      - bundled-avatar-denies-auth-and-oauth-custody
-      - bundled-avatar-denies-agent-center-mutation
-      - bundled-avatar-denies-desktop-private-commands
-      - bundled-avatar-storage-root-stays-host-private
-      - bundled-avatar-window-commands-bind-verified-native-sender
-    source_rule: P-KIT-047
-
   - set_id: local-app-standard-shell-v1
     host_class: protected-local-app-host
     app_package_kind: nimi-app
@@ -320,6 +255,8 @@ capability_sets:
       - local-app.conversationSubscribe
       - local-app.conversationSnapshot
       - local-app.conversationMessageRead
+      - local-app.displayRequest
+      - local-app.displayReceive
       - local-app.embodimentSnapshot
       - local-app.embodimentSubscribe
       - local-app.aiRealtimeOpen
@@ -416,7 +353,6 @@ capability_sets:
       - agent-center.resourcePackImport
       - agent-center.resourcePackOpenConversation
       - desktop-open.openIntent
-      - avatar.hostHandoff
       - shell-ui.chromeBind
       - shell-ui.chromeStateSet
       - shell-ui.chromeCommand
@@ -446,7 +382,6 @@ capability_sets:
       - oauth.listenForCode
       - diagnostics.rendererEntryProbe
       - ai-profile.get
-      - avatar.assetResolve
       - platform-projection.get
       - file-dialog.open
       - file-reveal.reveal
@@ -1216,6 +1151,24 @@ local_app_operation_contract:
       effect_boundary: read
       typed_failures: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, not-found, host-internal-error ]
       owner: runtime_agent_service
+    displayRequest:
+      command: local-app.displayRequest
+      operation_id: runtime.agent.embodiment.request
+      request_fields: [ action, agentHandle, conversationAnchorId, receiverRef, requestId, quiet ]
+      response_fields: [ receivers, defaultReceiver, agentReceiver, currentReceiver, receiverRef, requestId, state, format, hasMotion, replacesOther, quiet, canPlay, needsLaunch ]
+      transport_boundary: unary
+      effect_boundary: lifecycle
+      typed_failures: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
+      owner: runtime_agent_service
+    displayReceive:
+      command: local-app.displayReceive
+      operation_id: runtime.agent.embodiment.receive
+      request_fields: [ action, displayId, material, offset, voiceId ]
+      response_fields: [ state, displayId, agentHandle, conversationAnchorId, displayName, format, hasMotion, revision, quiet, autoplay, canPlay, voiceId, voiceMediaType, voiceTurnRef, data, total, signals ]
+      transport_boundary: unary
+      effect_boundary: lifecycle
+      typed_failures: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
+      owner: runtime_agent_service
     embodimentSnapshot:
       command: local-app.embodimentSnapshot
       operation_id: runtime.agent.embodiment.snapshot.get
@@ -1576,7 +1529,7 @@ local_app_operation_contract:
       command: local-app.agentPresentationReadAsset
       operation_id: runtime.agent.presentation.snapshot.get
       request_fields: [ agentHandle, assetRef ]
-      response_fields: [ assetRef, role, backendKind, fileName, mediaType, content, sha256 ]
+      response_fields: [ assetRef, role, contentFormat, fileName, mediaType, content, sha256 ]
       transport_boundary: unary
       effect_boundary: read
       typed_failures: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
@@ -2113,6 +2066,12 @@ capabilities:
       - id: conversationMessageRead
         command: nimi.shell.localApp.conversationMessageRead
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, not-found, host-internal-error ]
+      - id: displayRequest
+        command: nimi.shell.localApp.displayRequest
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
+      - id: displayReceive
+        command: nimi.shell.localApp.displayReceive
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
       - id: embodimentSnapshot
         command: nimi.shell.localApp.embodimentSnapshot
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, not-found, host-internal-error ]
@@ -2264,24 +2223,6 @@ capabilities:
         command: nimi.shell.aiProfile.get
         negative_states:
           - capability-unavailable
-          - not-found
-  - id: avatar
-    host_contract: NimiStandardShellCapabilityHost
-    operations:
-      - id: hostHandoff
-        command: nimi.shell.avatar.hostHandoff
-        payload_owner: kit_avatar_host_handoff_contract
-        result_owner: desktop_host_mechanics
-        negative_states:
-          - capability-unavailable
-          - forbidden-renderer-access
-          - invalid-payload
-          - host-internal-error
-      - id: assetResolve
-        command: nimi.shell.avatar.assetResolve
-        negative_states:
-          - capability-unavailable
-          - invalid-path
           - not-found
   - id: agent-center
     host_contract: NimiStandardShellCapabilityHost

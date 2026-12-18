@@ -33,57 +33,29 @@ test('compiles all protected Runtime profiles and current generated consumers', 
   for (const profileId of [
     'desktop_machine_product_v1',
     'desktop_account_product_v1',
-    'bundled_avatar_v1',
+    'bundled_zhiyu_v1',
   ]) {
     assert.ok(profiles.get(profileId)?.methods.length > 0, `${profileId} must retain protected Runtime methods`);
   }
-  for (const relative of [
-    'runtime/internal/bundledavatar/profile_generated.go',
-    'kit/shell/electron/src/main/bundled-avatar-profile.generated.ts',
-  ]) {
-    const output = outputs.get(relative);
-    assert.match(output, /nimi\.avatar/u);
-    assert.match(output, /avatar-native-host/u);
-    assert.doesNotMatch(output, /nimi\.avatar\.desktop-supervised|desktop-avatar-host/u);
-  }
+  for (const output of outputs.values()) assert.doesNotMatch(output, /bundled_avatar_v1|nimi\.avatar|avatar-native-host/u);
 });
 
-test('carries every video Session operation on both formal App profiles', () => {
+test('carries every video Session operation on the Desktop profile', () => {
   const { model } = compile();
-  for (const profileId of ['desktop_account_product_v1', 'bundled_avatar_v1']) {
+  for (const profileId of ['desktop_account_product_v1']) {
     const methods = new Map(model.profiles.find(profile => profile.profileId === profileId).methods.map(method => [method.methodId, method]));
     for (const operation of ['OpenVideoSession', 'SubmitVideoSessionFrame', 'ReadVideoSessionResult', 'CloseVideoSession']) {
       const methodId = `/nimi.runtime.v1.RuntimeAiVideoSessionService/${operation}`;
       assert.equal(methods.get(methodId)?.kind, 'unary', `${profileId} must carry ${methodId}`);
-      if (profileId === 'bundled_avatar_v1') assert.equal(methods.get(methodId)?.capability, 'runtime.consume');
     }
   }
 });
 
-test('keeps raw Avatar Host target methods in native profiles and out of SDK typed groups', () => {
-  const { model, outputs } = compile();
-  const nativeOutput = outputs.get(
-    'kit/shell/electron/src/main/first-party-protected-runtime-profiles.generated.ts',
-  );
-  const sdkOutput = outputs.get(
-    'sdks/typescript/runtime/first-party-protected-runtime-profiles.generated.ts',
-  );
-  const profiles = new Map(model.profiles.map((profile) => [profile.profileId, profile]));
-  const avatarMethods = new Set(
-    profiles.get('bundled_avatar_v1')?.methods.map((method) => method.methodId),
-  );
-  const resolve = '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget';
-  const revalidate = '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget';
-
-  assert.equal(avatarMethods.has(resolve), true);
-  assert.equal(avatarMethods.has(revalidate), false);
-  for (const method of [resolve, revalidate]) {
-    assert.match(nativeOutput, new RegExp(method.replaceAll('/', '\\/'), 'u'));
+test('carries display requests without granting Home or Zhiyu a receiving session', () => {
+  for (const profile of compile().model.profiles.filter(profile => profile.identityClass !== 'machine')) {
+    assert.ok(profile.methods.some(method => method.rpc === 'RequestLocalAppDisplay'));
+    assert.ok(!profile.methods.some(method => method.rpc === 'ReceiveLocalAppDisplay'));
   }
-  assert.doesNotMatch(
-    sdkOutput,
-    /ResolveLocalAppAvatarHostTarget|resolveLocalAppAvatarHostTarget|RevalidateLocalAppAvatarHostTarget|revalidateLocalAppAvatarHostTarget/u,
-  );
 });
 
 test('admits only the typed Desktop external-AI-host RPC pair on the account profile', () => {
@@ -134,15 +106,7 @@ test('rejects unknown fields and RPCs', () => {
   rejectsMutation((value) => { value.profiles[0].methods[0].method_id = '/nimi.runtime.v1.RuntimeLocalService/DoesNotExist'; }, /unknown RPC method/u);
 });
 
-test('rejects malformed required profiles and Avatar capability closure', () => {
-  rejectsMutation((value) => { value.profiles[2].identity_class = 'account'; }, /identity_class must be avatar/u);
-  rejectsMutation((value) => { delete value.profiles[2].account_caller; }, /account_caller must be an object/u);
-  rejectsMutation((value) => {
-    const method = value.profiles[2].methods.find((entry) => entry.capability);
-    delete method.capability;
-  }, /capability must be a non-empty/u);
-  rejectsMutation((value) => {
-    value.profiles[2].methods.find((entry) => entry.method_id.endsWith('/OpenLocalAppSession')).capability = 'agent.local';
-  }, /session mechanics must not declare Avatar capability/u);
-  rejectsMutation((value) => { value.profiles[0].methods[0].capability = 'text.generate'; }, /must not duplicate non-Avatar capability authority/u);
+test('rejects malformed required profiles and private capability claims', () => {
+  rejectsMutation((value) => { value.profiles[2].identity_class = 'account'; }, /identity_class must be app/u);
+  rejectsMutation((value) => { value.profiles[0].methods[0].capability = 'text.generate'; }, /must not duplicate capability authority/u);
 });

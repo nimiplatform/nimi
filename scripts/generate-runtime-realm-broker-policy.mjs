@@ -28,15 +28,12 @@ const requiredFields = [
 
 const invokeRealmUnaryMethodID = '/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary';
 const desktopCallerMode = 'ACCOUNT_CALLER_MODE_DESKTOP_SHELL';
-const bundledAvatarCallerMode = 'ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST';
 const localAppCallerMode = 'ACCOUNT_CALLER_MODE_LOCAL_APP';
 const desktopSourceReadinessAuthorizationProfile = 'protected_desktop_source_readiness';
 const desktopProductAuthorizationProfiles = new Set([
   'protected_desktop_product',
   'protected_desktop_sensitive',
 ]);
-const bundledAvatarSourceReadinessAuthorizationProfile = 'protected_bundled_avatar_source_readiness';
-const bundledAvatarRealmOperationID = 'WorldCoreController_listPersonaCharacters';
 const localAppWorldCoreAuthorizationProfile = 'protected_local_app_world_core';
 const localAppPersonaCharacterOwnerAuthorizationProfile = 'protected_local_app_persona_character_owner';
 const localAppWorldCoreOperationIDs = new Set([
@@ -71,7 +68,7 @@ const localAppPersonaCharacterOwnerOperationIDs = new Set([
 function expectedPersonaCharacterCallerModes(operationID) {
   switch (operationID) {
     case 'WorldCoreController_listPersonaCharacters':
-      return [desktopCallerMode, bundledAvatarCallerMode, localAppCallerMode];
+      return [desktopCallerMode, localAppCallerMode];
     case 'WorldCoreController_getPersonaCharacter':
       return [desktopCallerMode, localAppCallerMode];
     case 'WorldCoreController_createPersonaCharacter':
@@ -149,13 +146,10 @@ function renderPolicy(operations) {
     if (operation.credential_response_policy !== (mediaUpload ? 'resource_scoped_upload' : 'forbidden')) {
       fail(`${operation.operation_id} must forbid credential responses`);
     }
-    const bundledAvatarOperation = operation.operation_id === bundledAvatarRealmOperationID;
     const localAppWorldCoreOperation = localAppWorldCoreOperationIDs.has(operation.operation_id);
     const localAppPersonaCharacterOwnerOperation = localAppPersonaCharacterOwnerOperationIDs.has(operation.operation_id);
     const admittedAuthorizationProfiles = localAppPersonaCharacterOwnerOperation
       ? new Set([localAppPersonaCharacterOwnerAuthorizationProfile])
-      : bundledAvatarOperation
-      ? new Set([bundledAvatarSourceReadinessAuthorizationProfile])
       : localAppWorldCoreOperation
         ? new Set([localAppWorldCoreAuthorizationProfile])
         : new Set([desktopSourceReadinessAuthorizationProfile, ...desktopProductAuthorizationProfiles]);
@@ -171,8 +165,6 @@ function renderPolicy(operations) {
     const callerModes = operation.allowed_runtime_caller_modes;
     const expectedCallerModes = localAppPersonaCharacterOwnerOperation
       ? expectedPersonaCharacterCallerModes(operation.operation_id)
-      : bundledAvatarOperation
-      ? [desktopCallerMode, bundledAvatarCallerMode]
       : localAppWorldCoreOperation
         ? (desktopWorldCoreOperationIDs.has(operation.operation_id) ? [desktopCallerMode, localAppCallerMode] : [localAppCallerMode])
         : [desktopCallerMode];
@@ -209,7 +201,6 @@ function renderPolicy(operations) {
 function renderSDKPolicy(operations) {
   const sourceReadinessRows = operations
     .filter((operation) => operation.authorization_profile === desktopSourceReadinessAuthorizationProfile
-      || operation.authorization_profile === bundledAvatarSourceReadinessAuthorizationProfile
       || (operation.authorization_profile === localAppWorldCoreAuthorizationProfile && operation.allowed_runtime_caller_modes.includes(desktopCallerMode))
       || (operation.authorization_profile === localAppPersonaCharacterOwnerAuthorizationProfile
         && operation.allowed_runtime_caller_modes.includes(desktopCallerMode)))
@@ -237,8 +228,7 @@ function renderSDKPolicy(operations) {
     `  value: string,\n` +
     `): value is NimiDesktopProductRealmOperationID {\n` +
     `  return NIMI_DESKTOP_PRODUCT_REALM_OPERATION_ID_SET.has(value.trim());\n` +
-    `}\n\n` +
-    `export const NIMI_BUNDLED_AVATAR_REALM_OPERATION_ID = ${quoted(bundledAvatarRealmOperationID)} as const;\n`;
+    `}\n`;
 }
 
 const [policyText, openAPIText] = await Promise.all([

@@ -9,6 +9,7 @@ enum AgentPresentationAssetRole {
   AGENT_PRESENTATION_ASSET_ROLE_AVATAR = 1;
   AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND = 2;
   AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK = 3;
+  AGENT_PRESENTATION_ASSET_ROLE_MOTION = 4;
 }
 
 message AgentPresentationAssetDescriptor {
@@ -27,7 +28,8 @@ message AgentPresentationAssetChunk {
 message AgentPresentationAssetMetadata {
   string asset_ref = 1;
   AgentPresentationAssetRole role = 2;
-  AgentPresentationBackendKind backend_kind = 3;
+  reserved 3;
+  AgentPresentationFormat content_format = 8;
   string file_name = 4;
   string media_type = 5;
   string sha256 = 6;
@@ -43,20 +45,23 @@ message AgentResourcePackSelection {
   uint32 target_version = 3;
 }
 
-enum AgentPresentationBackendKind {
-  AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED = 0;
-  AGENT_PRESENTATION_BACKEND_KIND_VRM = 1;
-  AGENT_PRESENTATION_BACKEND_KIND_LIVE2D = 2;
-  AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D = 3;
-  AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D = 4;
-  AGENT_PRESENTATION_BACKEND_KIND_VIDEO = 5;
+enum AgentPresentationFormat {
+  AGENT_PRESENTATION_FORMAT_UNSPECIFIED = 0;
+  AGENT_PRESENTATION_FORMAT_VRM = 1;
+  AGENT_PRESENTATION_FORMAT_LIVE2D = 2;
+  AGENT_PRESENTATION_FORMAT_IMAGE = 3;
+  AGENT_PRESENTATION_FORMAT_VRMA = 4;
+  AGENT_PRESENTATION_FORMAT_GLB = 5;
 }
 
 // K-AGCORE-023 runtime-owned persistent presentation truth. This shape is
 // intentionally narrow and stable; renderer-local execution state must remain
 // on transient app/runtime seams rather than being smuggled here.
 message AgentPresentationProfile {
-  AgentPresentationBackendKind backend_kind = 1;
+  reserved 1;
+  AgentPresentationFormat content_format = 11;
+  string motion_asset_ref = 12;
+  uint64 work_revision = 13;
   string avatar_asset_ref = 2;
   string expression_profile_ref = 3;
   string idle_preset = 4;
@@ -69,7 +74,9 @@ message AgentPresentationProfile {
 }
 
 message AgentPresentationProfilePatch {
-  optional AgentPresentationBackendKind backend_kind = 1;
+  reserved 1;
+  optional AgentPresentationFormat content_format = 9;
+  optional string motion_asset_ref = 10;
   optional string avatar_asset_ref = 2;
   optional string expression_profile_ref = 3;
   optional string idle_preset = 4;

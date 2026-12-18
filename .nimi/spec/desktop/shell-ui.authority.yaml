@@ -532,7 +532,7 @@ units:
     kind: rule
     title: Avatar UI consumes typed projections and Kit custody
     modality: must
-    statement: Desktop passes resolved Avatar and Runtime presentation projections to Kit Avatar, composes only demand-driven Kit LocalAgent settings and host capabilities, and leaves selected opaque references with Runtime and renderer execution with Avatar.
+    statement: Desktop presents the selected Agent and verified receiver choices through Kit and the public App client. Runtime owns official work and playback eligibility. The independent receiver owns its window, loading, rendering and device behavior.
     condition: Whenever Desktop presents Avatar selection, evidence, or handoff UI.
     failure: Reject arbitrary filesystem product truth and Desktop-owned picker, custody, selection, preview, or renderer truth.
     relations:
@@ -744,7 +744,7 @@ units:
     kind: rule
     title: Window close hide and explicit quit stay distinct
     modality: must
-    statement: Closing the Home main window hides it only while an actual recoverable system entry exists. Explicit user quit serializes with App launch admission, explains the impact on installed and local-development Apps, Avatar and pending launches, clears quit intent on cancellation, and preserves recovery resources on critical stop failure. Explicit production Nimi quit closes supervised Apps, stops and verifies the fixed Runtime and its supervised compute processes, then exits Home. Operating-system session end uses bounded native cleanup without an ordinary confirmation; update and data-root handoff retain their stricter owner cleanup and may restart Runtime only for the continuing Home session.
+    statement: Closing the Home main window hides it only while an actual recoverable system entry exists. Explicit user quit serializes with App launch admission, explains the impact on installed and local-development Apps and pending launches, clears quit intent on cancellation, and preserves recovery resources on critical stop failure. Explicit production Nimi quit closes supervised Apps, stops and verifies the fixed Runtime and its supervised compute processes, then exits Home. Operating-system session end uses bounded native cleanup without an ordinary confirmation; update and data-root handoff retain their stricter owner cleanup and may restart Runtime only for the continuing Home session.
     condition: Whenever the main window closes or Desktop receives quit intent.
     failure: Reject close-as-quit, successful quit with live supervised Apps or Runtime, and unverified stop success.
     relations:

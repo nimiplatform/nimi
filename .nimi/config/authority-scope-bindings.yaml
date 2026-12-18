@@ -98,12 +98,6 @@ scopes:
         value: "kit/features/avatar/src/**/*"
       - kind: path_glob
         value: "kit/features/agent-center/src/**/*"
-  - scope: avatar.embodiment-surface
-    bindings:
-      - kind: path_glob
-        value: "apps/avatar/**"
-      - kind: path_glob
-        value: "kit/features/avatar/**"
   - scope: zhiyu.local-partner-surface
     bindings:
       - kind: path_glob
@@ -282,8 +276,6 @@ scopes:
         value: "runtime/internal/localappkernel/**/*.go"
       - kind: path_glob
         value: "runtime/internal/protectedprincipal/**/*.go"
-      - kind: path_glob
-        value: "runtime/internal/bundledavatar/**/*.go"
       - kind: path_glob
         value: "runtime/internal/services/account/**/*.go"
   - scope: runtime.memory-world

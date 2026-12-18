@@ -374,26 +374,6 @@ message ResolveDesktopAgentReferenceResponse {
   LocalAppAgentReference reference = 1;
 }
 
-// Host-private Avatar correlation. This wire is reachable only through the
-// protected native Host binding and is never an App product operation.
-message ResolveLocalAppAvatarHostTargetRequest {
-  string agent_handle = 1;
-  optional string conversation_anchor_id = 2;
-}
-message ResolveLocalAppAvatarHostTargetResponse {
-  string avatar_host_target_ref = 1;
-}
-
-// Desktop-Host-private revalidation of an already minted Avatar correlation.
-// This wire is admitted only on the verified Desktop account-product binding
-// and is excluded from public SDK product and wire surfaces.
-message RevalidateLocalAppAvatarHostTargetRequest {
-  string avatar_host_target_ref = 1;
-}
-message RevalidateLocalAppAvatarHostTargetResponse {
-  string avatar_host_target_ref = 1;
-}
-
 // Bounded AgentCenter manager projection. It deliberately excludes raw Agent
 // or account identity, source/Memory corpus, hashes, prompts, reasoning,
 // internal generations, provider/model/storage detail, and reconstructable
@@ -1088,8 +1068,6 @@ service RuntimeAgentService {
   rpc GetLocalAppAgentUtopiaSnapshot(GetLocalAppAgentUtopiaSnapshotRequest) returns (GetLocalAppAgentUtopiaSnapshotResponse);
   rpc UpdateLocalAppAgentUtopiaSettings(UpdateLocalAppAgentUtopiaSettingsRequest) returns (UpdateLocalAppAgentUtopiaSettingsResponse);
   rpc ResolveDesktopAgentReference(ResolveDesktopAgentReferenceRequest) returns (ResolveDesktopAgentReferenceResponse);
-  rpc ResolveLocalAppAvatarHostTarget(ResolveLocalAppAvatarHostTargetRequest) returns (ResolveLocalAppAvatarHostTargetResponse);
-  rpc RevalidateLocalAppAvatarHostTarget(RevalidateLocalAppAvatarHostTargetRequest) returns (RevalidateLocalAppAvatarHostTargetResponse);
   rpc OpenLocalAppConversation(OpenLocalAppConversationRequest) returns (OpenLocalAppConversationResponse);
   rpc SendLocalAppConversationTurn(SendLocalAppConversationTurnRequest) returns (SendLocalAppConversationTurnResponse);
   rpc ListLocalAppAgentWorkReferences(ListLocalAppAgentWorkReferencesRequest) returns (ListLocalAppAgentWorkReferencesResponse);
@@ -1115,6 +1093,8 @@ service RuntimeAgentService {
   rpc GetLocalAppAgentRealtimeStatus(GetLocalAppAgentRealtimeStatusRequest) returns (GetLocalAppAgentRealtimeStatusResponse);
   rpc InterruptLocalAppAgentRealtimeOutput(InterruptLocalAppAgentRealtimeOutputRequest) returns (InterruptLocalAppAgentRealtimeOutputResponse);
   rpc CloseLocalAppAgentRealtime(CloseLocalAppAgentRealtimeRequest) returns (CloseLocalAppAgentRealtimeResponse);
+  rpc RequestLocalAppDisplay(RequestLocalAppDisplayRequest) returns (RequestLocalAppDisplayResponse);
+  rpc ReceiveLocalAppDisplay(ReceiveLocalAppDisplayRequest) returns (ReceiveLocalAppDisplayResponse);
   rpc GetLocalAppEmbodimentSnapshot(GetLocalAppEmbodimentSnapshotRequest) returns (GetLocalAppEmbodimentSnapshotResponse);
   rpc SubscribeLocalAppEmbodimentEvents(SubscribeLocalAppEmbodimentEventsRequest) returns (stream LocalAppEmbodimentEvent);
   rpc OpenConversationAnchor(OpenConversationAnchorRequest) returns (OpenConversationAnchorResponse);

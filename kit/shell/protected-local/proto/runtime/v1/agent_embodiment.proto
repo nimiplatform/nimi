@@ -86,3 +86,68 @@ message SubscribeLocalAppEmbodimentEventsRequest {
   string conversation_anchor_id = 2;
   uint64 after_sequence = 3;
 }
+
+// Public selection keys are account-bound opaque references, never launch credentials.
+message LocalAppDisplayReceiver {
+  string receiver_ref = 1;
+  string app_id = 2;
+  string display_name = 3;
+  string source = 4;
+  repeated string formats = 5;
+  bool interactive = 6;
+}
+
+message RequestLocalAppDisplayRequest {
+  string action = 1;
+  string agent_handle = 2;
+  string conversation_anchor_id = 3;
+  string receiver_ref = 4;
+  string request_id = 5;
+  optional bool quiet = 6;
+}
+
+message RequestLocalAppDisplayResponse {
+  repeated LocalAppDisplayReceiver receivers = 1;
+  string default_receiver = 2;
+  string agent_receiver = 3;
+  string current_receiver = 4;
+  string receiver_ref = 5;
+  string request_id = 6;
+  string state = 7;
+  string format = 8;
+  bool has_motion = 9;
+  bool replaces_other = 10;
+  bool quiet = 11;
+  bool can_play = 12;
+  bool needs_launch = 13;
+}
+
+// A receiver can address only the material selected for this exact display.
+// Data is returned in bounded chunks and authorization is checked per chunk.
+message ReceiveLocalAppDisplayRequest {
+  string action = 1;
+  string display_id = 2;
+  string material = 3;
+  uint32 offset = 4;
+  string voice_id = 5;
+}
+
+message ReceiveLocalAppDisplayResponse {
+  string state = 1;
+  string display_id = 2;
+  string agent_handle = 3;
+  string conversation_anchor_id = 4;
+  string display_name = 5;
+  string format = 6;
+  bool has_motion = 7;
+  uint64 revision = 8;
+  bool quiet = 9;
+  bool autoplay = 10;
+  bool can_play = 11;
+  string voice_id = 12;
+  string voice_media_type = 13;
+  string voice_turn_ref = 14;
+  bytes data = 15;
+  uint32 total = 16;
+  LocalAppEmbodimentSnapshot snapshot = 17;
+}
