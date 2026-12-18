@@ -20,12 +20,17 @@ test('unsigned setup architecture is separate from x64 product; unknown or certi
 });
 test('signed full inventory binds native dependencies, cohort and role; policy key is mandatory', async () => {
   const root=await mkdtemp(path.join(os.tmpdir(),'nimi-windows-identity-')); try {
-    for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar','resources/app.asar.unpacked/native.node']) { const target=path.join(root,file); await mkdir(path.dirname(target),{recursive:true}); await writeFile(target,`engineering ${file}`); }
+    for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml', 'runtime/resources/nimi-apps/zhiyu/nimi.app.yaml','resources/app.asar.unpacked/native.node']) { const target=path.join(root,file); await mkdir(path.dirname(target),{recursive:true}); await writeFile(target,`engineering ${file}`); }
     const key=generateKeyPairSync('ed25519'), publicKey=key.publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('base64');
-    const components={desktop:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'resources/app.asar'))},runtime:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'runtime/nimi.exe'))},avatar:{version:'0.2.0',sha256:'a'.repeat(64)}};
+    const components={desktop:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'resources/app.asar'))},runtime:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'runtime/nimi.exe'))}};
     const input={root,version:'0.3.0',sourceRevision:'a'.repeat(40),components,privateKey:key.privateKey.export({type:'pkcs8',format:'pem'}),publicKey};
     const result=await createWindowsProductIdentity(input); assert.deepEqual(await verifyWindowsProductIdentity(result.envelope,publicKey),result.identity);
     assert.ok(result.identity.files['resources/app.asar.unpacked/native.node']);
+    for (const app of ['desktop', 'zhiyu']) {
+      const files = { ...result.identity.files };
+      delete files[`runtime/resources/nimi-apps/${app}/nimi.app.yaml`];
+      assert.throws(() => validateWindowsProductIdentity({ ...result.identity, files }), /UPDATE_COHORT_INVALID/);
+    }
     await assert.rejects(createWindowsProductIdentity({...input,publicKey:null}),/UPDATE_TRUST_NOT_CONFIGURED/);
     for(const name of ['../escape','resources/CON.txt','Nimi.exe:evil','nimi.exe']) assert.throws(()=>validateWindowsProductIdentity({...result.identity,files:{...result.identity.files,[name]:'a'.repeat(64)}}),/UPDATE_COHORT_INVALID/);
     await assert.rejects(verifyWindowsProductIdentity({...result.envelope,signature:'A'.repeat(88)},publicKey),/UPDATE_(SIGNATURE|METADATA)_INVALID/);

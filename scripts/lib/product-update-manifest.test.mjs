@@ -11,7 +11,7 @@ test('publisher signs final bytes with only the admitted key and clean build ide
   const f = signedProductFixture(), directory = await mkdtemp(path.join(os.tmpdir(), 'nimi-update-producer-'));
   const assetPath = path.join(directory, f.candidate.asset.name);
   await writeFile(assetPath, f.bytes);
-  const identity = { schema: 'nimi-product-build/v1', version: f.candidate.version, target: f.candidate.target, minimumOsVersion: '13.0',
+  const identity = { schema: 'nimi-product-build/v2', version: f.candidate.version, target: f.candidate.target, minimumOsVersion: '13.0',
     sourceRevision: f.candidate.sourceRevision, realmOrigin: 'https://realm.nimi.ai', components: f.candidate.components, dirtyInput: [], asset: f.candidate.asset };
   const admission = { channel: f.candidate.channel, publishedAt: f.candidate.publishedAt, expiresAt: f.candidate.expiresAt, compatibility: f.candidate.compatibility };
   const privateKey = f.privateKey.export({ type: 'pkcs8', format: 'pem' });

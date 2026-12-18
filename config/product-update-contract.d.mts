@@ -1,8 +1,8 @@
 export type ProductRelease = {
-  schema: 'nimi-product-release/v1'; releaseId: string; version: string;
+  schema: 'nimi-product-release/v2'; releaseId: string; version: string;
   channel: 'stable' | 'beta'; target: 'macos-arm64' | 'windows-amd64';
   publishedAt: string; expiresAt: string; sourceRevision: string;
-  components: Record<'desktop' | 'runtime' | 'avatar', { version: string; sha256: string }>;
+  components: Record<'desktop' | 'runtime', { version: string; sha256: string }>;
   compatibility: { minimumProductVersion: string; minimumOsVersion: string; dataPolicy: 'owner-approved-forward' };
   asset: { name: string; url: string; size: number; sha256: string; installer: 'macos-pkg' | 'windows-exe' };
 };

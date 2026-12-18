@@ -6,8 +6,6 @@ export const WINDOWS_ELECTRON_LAYOUT_DIRECTORY = 'nimi-desktop-local-development
 export const WINDOWS_ELECTRON_LAYOUT_NOTICE = 'LOCAL-DEVELOPMENT-NON-PRODUCT-CANDIDATE.txt';
 
 export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
-  'avatar/dist/index.html',
-  'avatar/NIMI_APP.md',
   'zhiyu/dist/index.html',
   'zhiyu/NIMI_APP.md',
   'dist/index.html',

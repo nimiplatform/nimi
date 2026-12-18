@@ -31,7 +31,7 @@ $ExpectedRuntimeSha256 = '__BUILD_RUNTIME_SHA256__'
 $ExpectedRuntimeBuildRecordSha256 = '__BUILD_RUNTIME_RECORD_SHA256__'
 $ExpectedFormalAppReleaseManifestSha256 = @{
   'desktop' = '__BUILD_FORMAL_APP_DESKTOP_MANIFEST_SHA256__'
-  'avatar' = '__BUILD_FORMAL_APP_AVATAR_MANIFEST_SHA256__'
+  'zhiyu' = '__BUILD_FORMAL_APP_ZHIYU_MANIFEST_SHA256__'
 }
 $CandidateVersionId = '__BUILD_INSTALLER_CANDIDATE_VERSION_ID__'
 $InstalledVersionRoot = Join-Path $InstallRoot "versions\$CandidateVersionId"
@@ -171,7 +171,7 @@ function Assert-FileSha256 {
 
 function Assert-FormalAppReleaseManifests {
   param([Parameter(Mandatory = $true)] [string] $Root)
-  foreach ($releaseDirectory in @('desktop', 'avatar')) {
+  foreach ($releaseDirectory in @('desktop', 'zhiyu')) {
     $manifest = Join-Path (Join-Path $Root $releaseDirectory) 'nimi.app.yaml'
     Assert-FileSha256 -Path $manifest -Expected $ExpectedFormalAppReleaseManifestSha256[$releaseDirectory]
   }
@@ -191,7 +191,7 @@ function Copy-PlatformResources {
   $destinationBuildRecord = Join-Path $destinationResources 'runtime-build-record.json'
   $destinationFormalAppReleaseRoot = Join-Path $destinationResources 'nimi-apps'
   Copy-Item -LiteralPath $sourceRuntimeBuildRecord -Destination $destinationBuildRecord
-  foreach ($releaseDirectory in @('desktop', 'avatar')) {
+  foreach ($releaseDirectory in @('desktop', 'zhiyu')) {
     $destinationReleaseRoot = Join-Path $destinationFormalAppReleaseRoot $releaseDirectory
     New-Item -ItemType Directory -Path $destinationReleaseRoot -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path (Join-Path $sourceFormalAppReleaseRoot $releaseDirectory) 'nimi.app.yaml') -Destination (Join-Path $destinationReleaseRoot 'nimi.app.yaml')

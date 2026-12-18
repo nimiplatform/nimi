@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
 import { spawnSyncCommand } from '../../../scripts/lib/command-runner.mjs';
 import { createWindowsProductIdentity, windowsNsisScript, verifyWindowsUnsignedInstaller } from '../../../scripts/lib/windows-product-release.mjs';
-import { hashProductFile, hashProductTree } from '../../../scripts/lib/product-update-manifest.mjs';
+import { hashProductFile } from '../../../scripts/lib/product-update-manifest.mjs';
 
 import { extractFile, listPackage } from '@electron/asar';
 import { packager } from '@electron/packager';
@@ -44,7 +44,6 @@ import {
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 
@@ -150,7 +149,7 @@ try {
   const debugPath = await preserveReleaseSourceMaps({ transactionRoot, localRoot, sourceRevision, target: 'windows-amd64' });
   process.stdout.write(`Private source maps (not release assets): ${debugPath}\n`);
   if (production) {
-    await buildFormalProduct(packagedRoot, sourceRoot, version, sourceRevision, transactionRoot, args[2]);
+    await buildFormalProduct(packagedRoot, version, sourceRevision, transactionRoot, args[2]);
   } else {
   await writeFile(
     path.join(packagedRoot, WINDOWS_ELECTRON_LAYOUT_NOTICE),
@@ -178,7 +177,6 @@ async function buildLayoutInputs() {
   runPnpm(['--filter', '@nimiplatform/kit', 'build']);
   runPnpm(['--filter', '@nimiplatform/app-shell', 'build']);
   runPnpm(['--dir', desktopRoot, 'run', 'build:renderer']);
-  runPnpm(['--dir', avatarRoot, 'run', 'build:renderer']);
   runPnpm(['--dir', zhiyuRoot, 'run', 'build']);
   runPnpm(['--dir', desktopRoot, 'exec', 'tsc', '-p', 'tsconfig.electron.json', '--noEmit']);
   runLayoutCommand(process.execPath, [
@@ -203,12 +201,10 @@ function runPnpm(args) {
 }
 
 async function stageApplicationSource(sourceRoot, packageVersion) {
-  await Promise.all(['dist-electron', 'avatar', 'zhiyu'].map(name => mkdir(path.join(sourceRoot, name), { recursive: true })));
+  await Promise.all(['dist-electron', 'zhiyu'].map(name => mkdir(path.join(sourceRoot, name), { recursive: true })));
   await Promise.all([
     stageReleaseTree(path.join(desktopRoot, 'dist'), path.join(sourceRoot, 'dist'), path.join(transactionRoot, 'source-maps', 'dist')),
-    stageReleaseTree(path.join(avatarRoot, 'dist'), path.join(sourceRoot, 'avatar', 'dist'), path.join(transactionRoot, 'source-maps', 'avatar', 'dist')),
     stageReleaseTree(path.join(zhiyuRoot, 'dist'), path.join(sourceRoot, 'zhiyu', 'dist'), path.join(transactionRoot, 'source-maps', 'zhiyu', 'dist')),
-    cp(path.join(avatarRoot, 'NIMI_APP.md'), path.join(sourceRoot, 'avatar', 'NIMI_APP.md')),
     cp(path.join(zhiyuRoot, 'NIMI_APP.md'), path.join(sourceRoot, 'zhiyu', 'NIMI_APP.md')),
     cp(path.join(desktopRoot, 'assets'), path.join(sourceRoot, 'assets'), { recursive: true, force: false }),
     cp(path.join(desktopRoot, 'dist-electron', 'entry.js'), path.join(sourceRoot, 'dist-electron', 'entry.js')),
@@ -347,11 +343,11 @@ function runLayoutCommand(command, args, options = {}) {
 }
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-010
-async function buildFormalProduct(packagedRoot, sourceRoot, version, sourceRevision, transactionRoot, keyFile) {
+async function buildFormalProduct(packagedRoot, version, sourceRevision, transactionRoot, keyFile) {
   const runtimeRoot = path.join(packagedRoot, 'runtime'); await mkdir(runtimeRoot);
   await cp(path.join(repoRoot, 'runtime', 'licenses', 'basic-pitch'),
     path.join(runtimeRoot, 'licenses', 'basic-pitch'), { recursive: true, force: false, errorOnExist: true });
-  for (const [name, owner] of [['desktop', desktopRoot], ['avatar', avatarRoot], ['zhiyu', zhiyuRoot]]) {
+  for (const [name, owner] of [['desktop', desktopRoot], ['zhiyu', zhiyuRoot]]) {
     const resource = path.join(runtimeRoot, 'resources/nimi-apps', name); await mkdir(resource, { recursive: true });
     await cp(path.join(owner, 'nimi.app.yaml'), path.join(resource, 'nimi.app.yaml'));
   }
@@ -366,11 +362,10 @@ async function buildFormalProduct(packagedRoot, sourceRoot, version, sourceRevis
     await assertWindowsX64PeFile(path.join(packagedRoot, relative), relative);
     await verifyWindowsUnsignedInstaller(path.join(packagedRoot, relative));
   }
-  const avatarVersion = JSON.parse(await readFile(path.join(avatarRoot, 'package.json'), 'utf8')).version;
   await writeFile(path.join(packagedRoot, 'Recovery.txt'), 'Nimi Windows recovery\nDownload the formal Nimi product installer from https://github.com/nimiplatform/nimi/releases and allow the required Windows administrator authorization. Use an admitted forward repair release. Preserve the Runtime-owned data under ProgramData\\Nimi\\Runtime\\Protected; do not move, delete, restore or migrate it with Desktop tools. If Home cannot start, this instruction and the standalone formal installer remain available.\n', { flag: 'wx' });
   const components = { desktop: { version, sha256: await hashProductFile(path.join(packagedRoot, 'resources/app.asar')) },
     runtime: { version, sha256: await hashProductFile(path.join(packagedRoot, 'runtime/nimi.exe')) },
-    avatar: { version: avatarVersion, sha256: await hashProductTree(path.join(sourceRoot, 'avatar/dist')) } };
+  };
   const admission = await createWindowsProductIdentity({ root: packagedRoot, version, sourceRevision, components, privateKey: await readFile(keyFile) });
   await writeFile(path.join(packagedRoot, 'nimi-product-identity.json'), `${JSON.stringify(admission.envelope)}\n`, { flag: 'wx' });
   const name = `Nimi-${version}-windows-amd64.exe`, installer = path.join(transactionRoot, name);
@@ -383,7 +378,7 @@ async function buildFormalProduct(packagedRoot, sourceRoot, version, sourceRevis
   const formalOutput = path.join(desktopRoot, 'dist/windows/product');
   await mkdir(formalOutput, { recursive: true });
   const destination = path.join(formalOutput, name); await rename(installer, destination);
-  const identity = { schema: 'nimi-product-build/v1', version, target: 'windows-amd64', sourceRevision, dirtyInput: [],
+  const identity = { schema: 'nimi-product-build/v2', version, target: 'windows-amd64', sourceRevision, dirtyInput: [],
     minimumOsVersion: '10.0.19041', components, asset: { name, size: (await stat(destination)).size, sha256: await hashProductFile(destination) } };
   await writeFile(path.join(formalOutput, `${name}.identity.json`), `${JSON.stringify(identity,null,2)}\n`, { flag: 'wx' });
   await cp(path.join(packagedRoot,'nimi-product-identity.json'), path.join(formalOutput,'nimi-installed-windows-amd64.json'), { errorOnExist: true, force: false });

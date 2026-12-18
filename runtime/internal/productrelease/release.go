@@ -59,8 +59,8 @@ func VerifyRelease(raw json.RawMessage, publicKey string, now time.Time) (Releas
 	if err := decodeClosed(payload, &release); err != nil {
 		return release, err
 	}
-	probe := Identity{Schema: "nimi-windows-product-identity/v1", ReleaseID: release.ReleaseID, Version: release.Version, Channel: release.Channel, Target: release.Target, SourceRevision: release.SourceRevision, Components: release.Components, Files: map[string]string{"Nimi.exe": release.Asset.SHA256, "NimiProductUpdater.exe": release.Asset.SHA256, "runtime/nimi.exe": release.Components.Runtime.SHA256, "resources/app.asar": release.Components.Desktop.SHA256}}
-	if release.Schema != "nimi-product-release/v1" || probe.Validate() != nil {
+	cohort := Identity{ReleaseID: release.ReleaseID, Version: release.Version, Channel: release.Channel, Target: release.Target, SourceRevision: release.SourceRevision, Components: release.Components}
+	if release.Schema != "nimi-product-release/v2" || cohort.validateCohort() != nil || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(release.Asset.SHA256) {
 		return release, fmt.Errorf("UPDATE_COHORT_INVALID")
 	}
 	published, e1 := time.Parse(time.RFC3339Nano, release.PublishedAt)

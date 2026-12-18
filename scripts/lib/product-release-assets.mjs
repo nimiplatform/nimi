@@ -37,7 +37,7 @@ export async function validateProductReleaseTarget({ identity, envelope, assetPa
   requireProductReleaseTrust(publicKey);
   const release=await verifyProductEnvelope(envelope,publicKey);
   if (release.sourceRevision!==sourceRevision || release.version!==version || release.channel!==channel
-    || identity.schema!=='nimi-product-build/v1' || !Array.isArray(identity.dirtyInput) || identity.dirtyInput.length
+    || identity.schema!=='nimi-product-build/v2' || !Array.isArray(identity.dirtyInput) || identity.dirtyInput.length
     || identity.sourceRevision!==sourceRevision || identity.version!==version || identity.target!==release.target
     || identity.minimumOsVersion!==release.compatibility.minimumOsVersion || !isDeepStrictEqual(identity.components,release.components)
     || identity.asset.name!==release.asset.name || identity.asset.sha256!==release.asset.sha256 || identity.asset.size!==release.asset.size) throw new ProductUpdateError('UPDATE_RELEASE_INPUT_MISMATCH');
@@ -78,7 +78,7 @@ export async function validateProductReleaseDirectory(directory, input) {
   expected.push(WINDOWS_INSTALLED_IDENTITY);
   const entries=await readdir(directory,{withFileTypes:true});
   if (entries.some((entry)=>!entry.isFile()) || entries.map(e=>e.name).sort().join(',')!==expected.sort().join(',')) throw new ProductUpdateError('UPDATE_RELEASE_ASSETS_INCOMPLETE');
-  for (const component of ['desktop','runtime','avatar']) if (releases[0].components[component].version!==releases[1].components[component].version) throw new ProductUpdateError('UPDATE_COHORT_INVALID');
+  for (const component of ['desktop','runtime']) if (releases[0].components[component].version!==releases[1].components[component].version) throw new ProductUpdateError('UPDATE_COHORT_INVALID');
   if (releases[0].publishedAt!==releases[1].publishedAt || releases[0].expiresAt!==releases[1].expiresAt) throw new ProductUpdateError('UPDATE_RELEASE_INPUT_MISMATCH');
   const files=[];
   for (const name of expected) files.push({name,path:path.join(directory,name),size:(await lstat(path.join(directory,name))).size,sha256:await hashProductFile(path.join(directory,name))});

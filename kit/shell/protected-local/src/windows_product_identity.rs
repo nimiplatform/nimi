@@ -20,7 +20,6 @@ pub(crate) struct Component {
 pub(crate) struct Components {
     pub desktop: Component,
     pub runtime: Component,
-    pub avatar: Component,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -84,7 +83,7 @@ fn sha(value: &str, length: usize) -> bool {
 }
 impl Identity {
     fn validate(&self) -> Result<(), ()> {
-        if self.schema != "nimi-windows-product-identity/v1"
+        if self.schema != "nimi-windows-product-identity/v2"
             || self.target != "windows-amd64"
             || self.channel != "beta"
             || !version(&self.version)
@@ -94,11 +93,7 @@ impl Identity {
         {
             return Err(());
         }
-        for c in [
-            &self.components.desktop,
-            &self.components.runtime,
-            &self.components.avatar,
-        ] {
+        for c in [&self.components.desktop, &self.components.runtime] {
             if !version(&c.version) || !sha(&c.sha256, 64) {
                 return Err(());
             }
@@ -114,6 +109,9 @@ impl Identity {
             "runtime/nimi.exe",
             "NimiProductUpdater.exe",
             "resources/app.asar",
+            "runtime/resources/nimi-apps/desktop/nimi.app.yaml",
+            "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml",
+
         ] {
             if !self.files.get(name).is_some_and(|v| sha(v, 64)) {
                 return Err(());
@@ -154,7 +152,7 @@ mod tests {
     fn publisher_signature_role_and_closed_inventory_required() {
         let key = SigningKey::from_bytes(&[17; 32]);
         let digest = "ab".repeat(32);
-        let mut identity = serde_json::json!({"schema":"nimi-windows-product-identity/v1","releaseId":"nimi/v0.2.1","version":"0.2.1","channel":"beta","target":"windows-amd64","sourceRevision":"ab".repeat(20),"components":{"desktop":{"version":"0.2.1","sha256":digest},"runtime":{"version":"0.2.1","sha256":digest},"avatar":{"version":"0.2.1","sha256":digest}},"files":{"Nimi.exe":digest,"runtime/nimi.exe":digest,"NimiProductUpdater.exe":digest,"resources/app.asar":digest}});
+        let mut identity = serde_json::json!({"schema":"nimi-windows-product-identity/v2","releaseId":"nimi/v0.2.1","version":"0.2.1","channel":"beta","target":"windows-amd64","sourceRevision":"ab".repeat(20),"components":{"desktop":{"version":"0.2.1","sha256":digest},"runtime":{"version":"0.2.1","sha256":digest}},"files":{"Nimi.exe":digest,"runtime/nimi.exe":digest,"NimiProductUpdater.exe":digest,"resources/app.asar":digest,"runtime/resources/nimi-apps/desktop/nimi.app.yaml":digest,"runtime/resources/nimi-apps/zhiyu/nimi.app.yaml":digest}});
         let envelope = |v: &serde_json::Value| {
             let payload = serde_json::to_vec(v).unwrap();
             serde_json::to_vec(&serde_json::json!({"payload":STANDARD.encode(&payload),"signature":STANDARD.encode(key.sign(&payload).to_bytes())})).unwrap()

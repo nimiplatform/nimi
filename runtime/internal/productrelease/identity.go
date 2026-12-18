@@ -29,7 +29,6 @@ type Component struct {
 type Components struct {
 	Desktop Component `json:"desktop"`
 	Runtime Component `json:"runtime"`
-	Avatar  Component `json:"avatar"`
 }
 type Identity struct {
 	Schema         string            `json:"schema"`
@@ -82,17 +81,28 @@ func VerifyIdentity(raw []byte, publicKey string) (Identity, error) {
 	return identity, nil
 }
 
-func (identity Identity) Validate() error {
+func (identity Identity) validateCohort() error {
 	version := regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(beta|rc)\.([1-9][0-9]*))?$`)
 	sha := regexp.MustCompile(`^[a-f0-9]{64}$`)
-	if identity.Schema != "nimi-windows-product-identity/v1" || identity.Target != "windows-amd64" || identity.Channel != "beta" || !version.MatchString(identity.Version) || identity.ReleaseID != "nimi/v"+identity.Version || !regexp.MustCompile(`^[a-f0-9]{40}$`).MatchString(identity.SourceRevision) || len(identity.Files) > 8192 {
+	if identity.Target != "windows-amd64" || identity.Channel != "beta" || !version.MatchString(identity.Version) || identity.ReleaseID != "nimi/v"+identity.Version || !regexp.MustCompile(`^[a-f0-9]{40}$`).MatchString(identity.SourceRevision) {
 		return fmt.Errorf("invalid product identity")
 	}
-	for _, component := range []Component{identity.Components.Desktop, identity.Components.Runtime, identity.Components.Avatar} {
+	for _, component := range []Component{identity.Components.Desktop, identity.Components.Runtime} {
 		if !version.MatchString(component.Version) || !sha.MatchString(component.SHA256) {
 			return fmt.Errorf("invalid product cohort")
 		}
 	}
+	return nil
+}
+
+func (identity Identity) Validate() error {
+	if identity.Schema != "nimi-windows-product-identity/v2" || len(identity.Files) > 8192 {
+		return fmt.Errorf("invalid product inventory")
+	}
+	if err := identity.validateCohort(); err != nil {
+		return err
+	}
+	sha := regexp.MustCompile(`^[a-f0-9]{64}$`)
 	seen := make(map[string]bool)
 	for name, digest := range identity.Files {
 		if !ValidRelativeFile(name) || !sha.MatchString(digest) || seen[strings.ToLower(name)] {
@@ -100,7 +110,7 @@ func (identity Identity) Validate() error {
 		}
 		seen[strings.ToLower(name)] = true
 	}
-	for _, name := range []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar"} {
+	for _, name := range []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml", "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml"} {
 		if !sha.MatchString(identity.Files[name]) {
 			return fmt.Errorf("required product role missing")
 		}

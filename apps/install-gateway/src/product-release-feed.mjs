@@ -41,7 +41,7 @@ export async function resolveProductManifest(releases, channel, target, fetchImp
     catch { throw new ProductUpdateError('UPDATE_METADATA_INVALID'); }
     const identity = await authenticateProductEnvelope(envelope, publicKey);
     if (!identity || typeof identity !== 'object' || Array.isArray(identity)
-      || identity.schema !== 'nimi-product-release/v1' || !PRODUCT_CHANNELS.includes(identity.channel)) throw new ProductUpdateError('UPDATE_METADATA_INVALID');
+      || identity.schema !== 'nimi-product-release/v2' || !PRODUCT_CHANNELS.includes(identity.channel)) throw new ProductUpdateError('UPDATE_METADATA_INVALID');
     if (identity.releaseId !== release.tag_name || identity.version !== version) throw new ProductUpdateError('UPDATE_COHORT_INVALID');
     if (identity.target !== target) throw new ProductUpdateError('UPDATE_TARGET_MISMATCH');
     // Only an authenticated publisher identity can exclude another channel.

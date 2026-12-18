@@ -24,7 +24,7 @@ export async function createWindowsProductIdentity({ root, version, sourceRevisi
     }
   }
   await visit(root);
-  const identity = validateWindowsProductIdentity({ schema: 'nimi-windows-product-identity/v1', releaseId: `nimi/v${version}`, version, channel: 'beta', target: 'windows-amd64', sourceRevision, components, files });
+  const identity = validateWindowsProductIdentity({ schema: 'nimi-windows-product-identity/v2', releaseId: `nimi/v${version}`, version, channel: 'beta', target: 'windows-amd64', sourceRevision, components, files });
   const payload = Buffer.from(JSON.stringify(identity));
   if (payload.length > PRODUCT_UPDATE_POLICY.maximumMetadataBytes) throw new ProductUpdateError('UPDATE_COHORT_INVALID');
   const key = createPrivateKey(privateKey);

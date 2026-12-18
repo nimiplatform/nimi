@@ -104,7 +104,7 @@ pnpm release:product:prepare-target -- --identity apps/desktop/dist/windows/prod
 ```
 
 The signed installed inventory is compiled from actual packaged Desktop,
-Runtime, bundled Avatar/resources/updater assets, and files, embedded in NSIS and
+Runtime, bundled Zhiyu/resources/updater assets, and files, embedded in NSIS and
 exported unchanged. Only after NSIS completes do its final size, SHA, and sidecar
 feed into the timed envelope. The producer authenticates the inventory and verifies
 version, source, channel, and components against the sidecar and envelope.

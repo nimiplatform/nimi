@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
-import { lstat, readFile, readdir, rm, mkdtemp, rmdir } from 'node:fs/promises';
+import { lstat, readFile, rm, mkdtemp, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ProductUpdateError, authenticateProductEnvelope, validateProductRelease, type ProductRelease } from '../../../config/product-update-contract.mjs';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
@@ -185,9 +185,6 @@ export class WindowsProductUpdateAdapter {
     this.admittedHelper(); // native fixed root, ACLs, full bytes and current Home role
     const root = path.dirname(process.execPath);
     const installed = await verifyWindowsProductIdentity(JSON.parse(await readFile(path.join(root, 'nimi-product-identity.json'), 'utf8')));
-    if (installed.releaseId !== release.releaseId || installed.sourceRevision !== release.sourceRevision || !['desktop', 'runtime', 'avatar'].every((key) => installed.components[key as keyof typeof installed.components].version === release.components[key as keyof typeof release.components].version && installed.components[key as keyof typeof installed.components].sha256 === release.components[key as keyof typeof release.components].sha256)) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
-    const hash = createHash('sha256'), avatar = path.join(root, 'resources/app.asar/avatar/dist');
-    async function visit(directory: string): Promise<void> { for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a,b) => a.name.localeCompare(b.name, 'en'))) { const file = path.join(directory, entry.name); if (entry.isDirectory()) { await visit(file); continue; } if (!entry.isFile()) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED'); const body = await readFile(file); hash.update(`${path.relative(avatar,file).split(path.sep).join('/')}\0${body.length}\0`); hash.update(body); } }
-    await visit(avatar); if (hash.digest('hex') !== release.components.avatar.sha256) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
+    if (installed.releaseId !== release.releaseId || installed.sourceRevision !== release.sourceRevision || !['desktop', 'runtime'].every((key) => installed.components[key as keyof typeof installed.components].version === release.components[key as keyof typeof release.components].version && installed.components[key as keyof typeof installed.components].sha256 === release.components[key as keyof typeof release.components].sha256)) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
   }
 }

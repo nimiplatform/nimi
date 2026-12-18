@@ -12,16 +12,15 @@ import { stageProductReleaseTarget,validateProductReleaseDirectory,validateProdu
 async function fixture(t) {
   const root=await mkdtemp(path.join(os.tmpdir(),'nimi-release-assets-')); t.after(()=>rm(root,{recursive:true,force:true}));
   const first=signedProductFixture(); const pem=first.privateKey.export({type:'pkcs8',format:'pem'});
-  const cohort=first.candidate.components;
   const windowsRoot=path.join(root,'windows-payload'); await mkdir(windowsRoot);
-  for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar']) {const target=path.join(windowsRoot,file);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,`fixture ${file}`);}
-  const windowsComponents={desktop:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'resources/app.asar'))},runtime:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'runtime/nimi.exe'))},avatar:cohort.avatar};
+  for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml', 'runtime/resources/nimi-apps/zhiyu/nimi.app.yaml']) {const target=path.join(windowsRoot,file);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,`fixture ${file}`);}
+  const windowsComponents={desktop:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'resources/app.asar'))},runtime:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'runtime/nimi.exe'))}};
   const inventory=(await createWindowsProductIdentity({root:windowsRoot,version:first.candidate.version,sourceRevision:first.candidate.sourceRevision,components:windowsComponents,privateKey:pem,publicKey:first.key})).envelope;
   const second=signedProductFixture({target:'windows-amd64',publishedAt:first.candidate.publishedAt,expiresAt:first.candidate.expiresAt,components:windowsComponents},undefined,first.privateKey);
   const inputs=[];
   for(const f of [first,second]) {
     const assetPath=path.join(root,f.candidate.asset.name);await writeFile(assetPath,f.bytes);
-    const identity={schema:'nimi-product-build/v1',version:f.candidate.version,target:f.candidate.target,sourceRevision:f.candidate.sourceRevision,minimumOsVersion:'13.0',realmOrigin:'https://realm.nimi.ai',dirtyInput:[],components:f.candidate.components,asset:f.candidate.asset};
+    const identity={schema:'nimi-product-build/v2',version:f.candidate.version,target:f.candidate.target,sourceRevision:f.candidate.sourceRevision,minimumOsVersion:'13.0',realmOrigin:'https://realm.nimi.ai',dirtyInput:[],components:f.candidate.components,asset:f.candidate.asset};
     const admission={channel:'beta',publishedAt:f.candidate.publishedAt,expiresAt:f.candidate.expiresAt,compatibility:f.candidate.compatibility};
     const installedInventory=f===second?inventory:undefined;
     const envelope=await buildProductUpdateManifest({identity,assetPath,admission,installedInventory,privateKey:pem,publicKey:first.key});

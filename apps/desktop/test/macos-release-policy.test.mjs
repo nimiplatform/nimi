@@ -10,7 +10,6 @@ test('packaging inputs survive a subsequent build replacing the shared outputs',
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nimi-build-inputs-'));
   try {
     const desktopRoot = path.join(directory, 'desktop');
-    const avatarRoot = path.join(directory, 'avatar');
     const zhiyuRoot = path.join(directory, 'zhiyu');
     const nativeRoot = path.join(directory, 'native');
     const sourceRoot = path.join(directory, 'transaction');
@@ -27,8 +26,6 @@ test('packaging inputs survive a subsequent build replacing the shared outputs',
       [desktopRoot, 'dist-electron/system-entry-preload.cjs', 'desktop-app/dist-electron/system-entry-preload.cjs'],
       [desktopRoot, 'dist-electron/zhiyu-preload.cjs', 'desktop-app/dist-electron/zhiyu-preload.cjs'],
       [desktopRoot, 'dist/system-entry.html', 'desktop-app/dist/system-entry.html'],
-      [avatarRoot, 'dist/index.html', 'desktop-app/avatar/dist/index.html'],
-      [avatarRoot, 'NIMI_APP.md', 'desktop-app/avatar/NIMI_APP.md'],
       [zhiyuRoot, 'dist/index.html', 'desktop-app/zhiyu/dist/index.html'],
       [zhiyuRoot, 'NIMI_APP.md', 'desktop-app/zhiyu/NIMI_APP.md'],
       [nativeRoot, 'index.cjs', 'native-carrier/index.cjs'],
@@ -42,7 +39,7 @@ test('packaging inputs survive a subsequent build replacing the shared outputs',
       writeFileSync(file, `first-build:${relative}`);
     }
     await stageMacOSBuiltInputs({
-      sourceRoot, desktopRoot, avatarRoot, zhiyuRoot, nativeRoot,
+      sourceRoot, desktopRoot, zhiyuRoot, nativeRoot,
       supervisorPath: path.join(directory, 'target/release/nimi-app-supervisor'),
       debugRoot: path.join(directory, 'debug'),
     });

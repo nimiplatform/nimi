@@ -9,9 +9,9 @@ export function signedProductFixture(patch = {}, bytes = Buffer.from('engineerin
   const target = patch.target ?? 'macos-arm64';
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const name = `Nimi-${version}-${target}.${target === 'macos-arm64' ? 'pkg' : 'exe'}`;
-  const candidate = { schema: 'nimi-product-release/v1', releaseId: `nimi/v${version}`, version, channel: 'beta', target,
+  const candidate = { schema: 'nimi-product-release/v2', releaseId: `nimi/v${version}`, version, channel: 'beta', target,
     publishedAt: new Date(Date.now() - 60_000).toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-    sourceRevision: 'a'.repeat(40), components: Object.fromEntries(['desktop', 'runtime', 'avatar'].map((part) => [part, { version, sha256 }])),
+    sourceRevision: 'a'.repeat(40), components: Object.fromEntries(['desktop', 'runtime'].map((part) => [part, { version, sha256 }])),
     compatibility: { minimumProductVersion: '0.2.0', minimumOsVersion: '13.0', dataPolicy: 'owner-approved-forward' },
     asset: { name, url: productAssetUrl(`nimi/v${version}`, name), size: bytes.length, sha256, installer: target === 'macos-arm64' ? 'macos-pkg' : 'windows-exe' }, ...patch };
   const payload = Buffer.from(JSON.stringify(candidate));

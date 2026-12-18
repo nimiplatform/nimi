@@ -34,10 +34,10 @@ const formalAppReleases = Object.freeze([
     placeholder: '__BUILD_FORMAL_APP_DESKTOP_MANIFEST_SHA256__',
   }),
   Object.freeze({
-    appId: 'nimi.avatar',
-    directory: 'avatar',
-    source: path.join(repoRoot, 'apps', 'avatar', 'nimi.app.yaml'),
-    placeholder: '__BUILD_FORMAL_APP_AVATAR_MANIFEST_SHA256__',
+    appId: 'nimi.zhiyu',
+    directory: 'zhiyu',
+    source: path.join(repoRoot, 'apps', 'zhiyu', 'nimi.app.yaml'),
+    placeholder: '__BUILD_FORMAL_APP_ZHIYU_MANIFEST_SHA256__',
   }),
 ]);
 const identity = requireWindowsDevSigningIdentity({ cwd: repoRoot });

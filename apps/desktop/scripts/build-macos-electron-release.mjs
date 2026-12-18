@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { hashProductFile, hashProductTree } from '../../../scripts/lib/product-update-manifest.mjs';
+import { hashProductFile } from '../../../scripts/lib/product-update-manifest.mjs';
 import { buildMacOSProductUpdater } from './build-macos-product-updater.mjs';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
 import { statSync } from 'node:fs';
@@ -73,7 +73,6 @@ const requireFromScript = createRequire(import.meta.url);
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const minimumMacOSVersion = MACOS_MINIMUM_OS_VERSION;
 const localRoot = path.join(repoRoot, '.nimi', 'local');
@@ -229,13 +228,11 @@ try {
     verifySignedMacOSCode(bundledSherpaPairedORTLibrary, MACOS_SHERPA_ORT_SIGNING_IDENTIFIER, release.teamId);
     verifySignedMacOSCode(bundledRunner, 'ai.nimi.runtime.mlx-runner', release.teamId);
 
-    const avatarPackage = JSON.parse(await readFile(path.join(avatarRoot, 'package.json'), 'utf8'));
     const productIdentity = {
       releaseId: `nimi/v${version}`, version, sourceRevision,
       components: {
         desktop: { version, sha256: await hashProductFile(path.join(desktopApp, 'Contents', 'Resources', 'app.asar')) },
         runtime: { version, sha256: await hashProductFile(path.join(desktopApp, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime')) },
-        avatar: { version: avatarPackage.version, sha256: await hashProductTree(path.join(sourceRoot, 'desktop-app', 'avatar', 'dist')) },
       },
     };
     await writeFile(path.join(desktopApp, 'Contents', 'Resources', 'nimi-product-identity.json'), `${JSON.stringify(productIdentity)}\n`, { flag: 'wx', mode: 0o644 });
@@ -280,7 +277,7 @@ try {
     // The signed metadata producer consumes this build's exact final bytes.
     // This is a build sidecar, never a second product version ledger.
     await writeFile(path.join(candidateRoot, 'release-build-identity.json'), `${JSON.stringify({
-      schema: 'nimi-product-build/v1', version, target: 'macos-arm64', minimumOsVersion: minimumMacOSVersion, realmOrigin: release.realmBaseURL, sourceRevision, dirtyInput,
+      schema: 'nimi-product-build/v2', version, target: 'macos-arm64', minimumOsVersion: minimumMacOSVersion, realmOrigin: release.realmBaseURL, sourceRevision, dirtyInput,
       components: productIdentity.components,
       asset: { name: path.basename(pkgPath), size: (await stat(pkgPath)).size, sha256: await hashProductFile(pkgPath) },
     }, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
@@ -323,7 +320,6 @@ async function buildReleaseInputs({
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/app-shell', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', desktopRoot, 'run', 'build:renderer'], { cwd: repoRoot, inherit: true });
-  runReleaseCommand('pnpm', ['--dir', avatarRoot, 'run', 'build:renderer'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', zhiyuRoot, 'run', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', desktopRoot, 'exec', 'tsc', '-p', 'tsconfig.electron.json', '--noEmit'], { cwd: repoRoot, inherit: true });
   runReleaseCommand(process.execPath, [
@@ -375,7 +371,6 @@ async function buildReleaseInputs({
   await stageMacOSBuiltInputs({
     sourceRoot,
     desktopRoot,
-    avatarRoot,
     zhiyuRoot,
     debugRoot: path.join(transactionRoot, 'source-maps'),
     nativeRoot,
@@ -576,9 +571,9 @@ async function stageDesktopNativeAssets(desktopApp, sourceRoot) {
   await stageNativeCarrier(desktopApp, sourceRoot);
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
   // Runtime reads each formal App declaration from this fixed signed resource
-  // root before admitting Home or Avatar product operations.
+  // root before admitting Home or Zhiyu product operations.
   const bundledAppsRoot = path.join(desktopApp, 'Contents', 'Resources', 'nimi-apps');
-  for (const [name, appRoot] of [['desktop', desktopRoot], ['avatar', avatarRoot], ['zhiyu', zhiyuRoot]]) {
+  for (const [name, appRoot] of [['desktop', desktopRoot], ['zhiyu', zhiyuRoot]]) {
     const releaseRoot = path.join(bundledAppsRoot, name);
     await mkdir(releaseRoot, { recursive: true, mode: 0o755 });
     const manifest = path.join(releaseRoot, 'nimi.app.yaml');

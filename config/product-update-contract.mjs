@@ -46,7 +46,7 @@ export function productManifestName(target) {
 }
 export function validateProductRelease(value, now = Date.now()) {
   exactObject(value, ['schema', 'releaseId', 'version', 'channel', 'target', 'publishedAt', 'expiresAt', 'sourceRevision', 'components', 'compatibility', 'asset']);
-  if (value.schema !== 'nimi-product-release/v1' || typeof value.version !== 'string' || !VERSION.test(value.version)
+  if (value.schema !== 'nimi-product-release/v2' || typeof value.version !== 'string' || !VERSION.test(value.version)
     || value.releaseId !== `nimi/v${value.version}` || !PRODUCT_CHANNELS.includes(value.channel)
     || (value.channel === 'stable' && value.version.includes('-'))
     || !PRODUCT_TARGETS.includes(value.target) || !/^[a-f0-9]{40}$/u.test(value.sourceRevision)) {
@@ -57,7 +57,7 @@ export function validateProductRelease(value, now = Date.now()) {
     || !Number.isFinite(published) || !Number.isFinite(expires) || expires <= published
     || published > now + 5 * 60 * 1000) rejectProductUpdate('UPDATE_METADATA_INVALID');
   if (expires <= now) rejectProductUpdate('UPDATE_METADATA_EXPIRED');
-  exactObject(value.components, ['desktop', 'runtime', 'avatar']);
+  exactObject(value.components, ['desktop', 'runtime']);
   for (const component of Object.values(value.components)) {
     exactObject(component, ['version', 'sha256']);
     if (typeof component.version !== 'string' || !VERSION.test(component.version)

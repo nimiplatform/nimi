@@ -104,13 +104,13 @@ func readJob(_ file: String) throws -> Job {
           let compatibility = release["compatibility"] as? [String: String], let asset = release["asset"] as? [String: Any],
           let name = asset["name"] as? String, let size = asset["size"] as? UInt64, let digest = asset["sha256"] as? String else { throw UpdateFailure.metadata }
     _ = try version(releaseVersion)
-    try require(release["schema"] as? String == "nimi-product-release/v1" && releaseId == "nimi/v\(releaseVersion)"
+    try require(release["schema"] as? String == "nimi-product-release/v2" && releaseId == "nimi/v\(releaseVersion)"
         && release["target"] as? String == "macos-arm64" && release["channel"] as? String == updateChannel
         && source.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil, .metadata)
     guard let published = date(release["publishedAt"]), let expires = date(release["expiresAt"]) else { throw UpdateFailure.metadata }
     try require(expires > published && published <= Date().addingTimeInterval(300), .metadata)
     try require(expires > Date(), .expired)
-    try keys(components, ["desktop", "runtime", "avatar"])
+    try keys(components, ["desktop", "runtime"])
     for component in components.values {
         try keys(component, ["version", "sha256"]); _ = try version(component["version"] ?? "")
         try require(component["sha256"]?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil, .metadata)

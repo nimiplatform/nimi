@@ -72,14 +72,14 @@ test('Windows Electron ASAR inventory carries the current shell and rejects reti
     entries.map((entry) => `\\${entry.replaceAll('/', '\\')}`),
     mainSource,
   ));
-  for (const required of ['avatar/dist/index.html', 'zhiyu/dist/index.html']) {
+  for (const required of ['zhiyu/NIMI_APP.md', 'zhiyu/dist/index.html']) {
     assert.throws(
       () => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource),
       error => error.message.includes(required),
     );
   }
   assert.throws(
-    () => assertWindowsElectronAsarInventory([...entries, 'avatar/dist/assets/avatar.js.map'], mainSource),
+    () => assertWindowsElectronAsarInventory([...entries, 'zhiyu/dist/assets/zhiyu.js.map'], mainSource),
     /compiler source maps/u,
   );
   assert.throws(

@@ -8,7 +8,7 @@ import test from 'node:test';
 
 import { resolveWindowsPowerShell7 } from './lib/windows-powershell.mjs';
 
-test('platform resources copy the exact Desktop and Avatar formal release manifests', {
+test('platform resources copy the exact Desktop and Zhiyu formal release manifests', {
   skip: process.platform !== 'win32',
 }, () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-runtime-formal-app-resources-test-'));
@@ -20,7 +20,7 @@ test('platform resources copy the exact Desktop and Avatar formal release manife
     const installerPath = path.join(tempRoot, 'install.ps1');
     writeFileSync(installerPath, installerSource, 'utf8');
     const resources = path.join(tempRoot, 'resources');
-    for (const releaseDirectory of ['desktop', 'avatar']) {
+    for (const releaseDirectory of ['desktop', 'zhiyu']) {
       const releaseRoot = path.join(resources, 'nimi-apps', releaseDirectory);
       mkdirSync(releaseRoot, { recursive: true });
       writeFileSync(path.join(releaseRoot, 'nimi.app.yaml'), `app_id: nimi.${releaseDirectory}\n`, 'utf8');
@@ -34,7 +34,7 @@ test('platform resources copy the exact Desktop and Avatar formal release manife
       `function Assert-FileSha256 { param([string] $Path, [string] $Expected); if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('missing ' + $Path) } }`,
       `Copy-PlatformResources -DestinationRoot '${escapedDestination}'`,
       `$formalRoot = Join-Path (Join-Path '${escapedDestination}' 'resources') 'nimi-apps'`,
-      `[ordered]@{ desktop = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'desktop') 'nimi.app.yaml') -Raw).Trim(); avatar = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'avatar') 'nimi.app.yaml') -Raw).Trim(); files = @((Get-ChildItem -LiteralPath $formalRoot -Recurse -File).FullName).Count } | ConvertTo-Json -Compress`,
+      `[ordered]@{ desktop = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'desktop') 'nimi.app.yaml') -Raw).Trim(); zhiyu = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'zhiyu') 'nimi.app.yaml') -Raw).Trim(); files = @((Get-ChildItem -LiteralPath $formalRoot -Recurse -File).FullName).Count } | ConvertTo-Json -Compress`,
     ].join('; ');
     const result = spawnSync(resolveWindowsPowerShell7(), [
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
@@ -42,7 +42,7 @@ test('platform resources copy the exact Desktop and Avatar formal release manife
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.deepEqual(JSON.parse(result.stdout.trim()), {
       desktop: 'app_id: nimi.desktop',
-      avatar: 'app_id: nimi.avatar',
+      zhiyu: 'app_id: nimi.zhiyu',
       files: 2,
     });
   } finally {
@@ -76,7 +76,7 @@ test('platform resources fail closed when one formal release manifest is missing
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
     ], { encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /missing .*nimi-apps[\\/]avatar[\\/]nimi\.app\.yaml/u);
+    assert.match(result.stdout, /missing .*nimi-apps[\\/]zhiyu[\\/]nimi\.app\.yaml/u);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }

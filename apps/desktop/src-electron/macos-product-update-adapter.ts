@@ -2,7 +2,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readFile, readdir, rm } from 'node:fs/promises';
+import { lstat, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { ProductUpdateError, authenticateProductEnvelope, validateProductRelease, type ProductRelease } from '../../../config/product-update-contract.mjs';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
@@ -150,26 +150,13 @@ export class MacOSProductUpdateAdapter {
 async function hashFile(file: string): Promise<string> {
   const hash = createHash('sha256'); for await (const chunk of createReadStream(file)) hash.update(chunk); return hash.digest('hex');
 }
-async function hashTree(root: string): Promise<string> {
-  const hash = createHash('sha256');
-  async function visit(directory: string): Promise<void> {
-    for (const entry of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
-      const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) { await visit(file); continue; }
-      if (!entry.isFile()) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
-      const body = await readFile(file);
-      hash.update(`${path.relative(root, file).split(path.sep).join('/')}\0${body.length}\0`); hash.update(body);
-    }
-  }
-  await visit(root); return hash.digest('hex');
-}
 export async function verifyInstalledProductIdentity(release: ProductRelease): Promise<void> {
   await execute('/usr/bin/codesign', ['--verify', '--strict', '--deep', APP], { timeout: 30_000, maxBuffer: 64 * 1024 });
   const installed = JSON.parse(await readFile(`${APP}/Contents/Resources/nimi-product-identity.json`, 'utf8'));
   if (installed.releaseId !== release.releaseId || installed.version !== release.version || installed.sourceRevision !== release.sourceRevision
-    || !['desktop', 'runtime', 'avatar'].every((key) => installed.components?.[key]?.version === release.components[key as keyof typeof release.components].version
+    || !installed.components || Object.keys(installed.components).length !== 2
+    || !['desktop', 'runtime'].every((key) => installed.components?.[key]?.version === release.components[key as keyof typeof release.components].version
       && installed.components?.[key]?.sha256 === release.components[key as keyof typeof release.components].sha256)) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
   if (await hashFile(`${APP}/Contents/Resources/app.asar`) !== release.components.desktop.sha256
-    || await hashFile(`${APP}/Contents/Library/LaunchServices/nimi-runtime`) !== release.components.runtime.sha256
-    || await hashTree(`${APP}/Contents/Resources/app.asar/avatar/dist`) !== release.components.avatar.sha256) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
+    || await hashFile(`${APP}/Contents/Library/LaunchServices/nimi-runtime`) !== release.components.runtime.sha256) throw new ProductUpdateError('UPDATE_ACTIVATION_IDENTITY_FAILED');
 }

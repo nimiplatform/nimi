@@ -111,11 +111,11 @@ export function verifyMacOSMachOMinOS(
 
 // Called while the existing workspace build lock is held. Packaging and
 // signing subsequently read only this transaction's built inputs.
-export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, avatarRoot, zhiyuRoot, nativeRoot, supervisorPath, debugRoot }) {
+export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, zhiyuRoot, nativeRoot, supervisorPath, debugRoot }) {
   const desktopSource = path.join(sourceRoot, 'desktop-app');
   const nativeSource = path.join(sourceRoot, 'native-carrier');
   const hostBuild = path.join(sourceRoot, 'local-app-host-build');
-  await Promise.all(['dist-electron', 'avatar', 'zhiyu'].map(name => mkdir(path.join(desktopSource, name), { recursive: true })));
+  await Promise.all(['dist-electron', 'zhiyu'].map(name => mkdir(path.join(desktopSource, name), { recursive: true })));
   await mkdir(nativeSource, { recursive: true });
   await mkdir(hostBuild, { recursive: true });
   await Promise.all([
@@ -124,9 +124,7 @@ export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, avatarRoo
       cp(path.join(desktopRoot, 'dist-electron', name), path.join(hostBuild, name))
     )),
     stageReleaseTree(path.join(desktopRoot, 'dist'), path.join(desktopSource, 'dist'), path.join(debugRoot, 'dist')),
-    stageReleaseTree(path.join(avatarRoot, 'dist'), path.join(desktopSource, 'avatar', 'dist'), path.join(debugRoot, 'avatar', 'dist')),
     stageReleaseTree(path.join(zhiyuRoot, 'dist'), path.join(desktopSource, 'zhiyu', 'dist'), path.join(debugRoot, 'zhiyu', 'dist')),
-    cp(path.join(avatarRoot, 'NIMI_APP.md'), path.join(desktopSource, 'avatar', 'NIMI_APP.md')),
     cp(path.join(zhiyuRoot, 'NIMI_APP.md'), path.join(desktopSource, 'zhiyu', 'NIMI_APP.md')),
     cp(path.join(desktopRoot, 'assets'), path.join(desktopSource, 'assets'), { recursive: true, force: false }),
     ...['main.js', 'preload.cjs', 'system-entry-preload.cjs', 'zhiyu-preload.cjs'].map((name) => (

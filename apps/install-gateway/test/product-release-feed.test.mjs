@@ -129,3 +129,20 @@ test('selected latest failure stays failure and never falls back to an older val
     assert.deepEqual(requested, [latest.release.assets[0].browser_download_url]);
   }
 });
+
+test('signed candidates require exactly the current product schema and component set', async () => {
+  const { desktop, runtime } = signedProductFixture().candidate.components;
+  for (const patch of [
+    { schema: 'nimi-product-release/v1' },
+    { components: { desktop, runtime, avatar: desktop } },
+    { components: { desktop } },
+    { components: { runtime } },
+    { components: { desktop, runtime: { ...runtime, sha256: 'invalid' } } },
+  ]) {
+    const f = signedProductFixture(patch);
+    await assert.rejects(
+      resolveProductManifest([f.release], 'beta', 'macos-arm64', async () => new Response(f.manifestBytes), f.key),
+      /UPDATE_(METADATA|COHORT)_INVALID/u,
+    );
+  }
+});
