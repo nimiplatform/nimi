@@ -40,7 +40,6 @@ const LICENSE_MAP = [
   },
   {
     dirs: [
-      'apps/avatar',
       'apps/desktop',
       'apps/install-gateway',
       'apps/lab',

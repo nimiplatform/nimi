@@ -75,17 +75,12 @@ export function resolveDesktopDevObservationArguments(env = process.env) {
 }
 
 export function resolveDesktopDevLaunchOptions(argv = [], env = process.env) {
-  let avatarOnly = false;
   let cdpDisabled = false;
   let commandLineCdpPort;
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = String(argv[index]);
     if (argument === '--') continue;
-    if (argument === '--avatar-only') {
-      avatarOnly = true;
-      continue;
-    }
     if (argument === '--no-cdp') {
       if (cdpDisabled || commandLineCdpPort !== undefined) {
         throw new Error('Desktop Electron dev CDP may only be configured once.');
@@ -114,7 +109,6 @@ export function resolveDesktopDevLaunchOptions(argv = [], env = process.env) {
     ? env
     : { ...env, NIMI_DESKTOP_DEV_CDP_PORT: commandLineCdpPort };
   return {
-    avatarOnly,
     observationArguments: resolveDesktopDevObservationArguments(observationEnv),
   };
 }

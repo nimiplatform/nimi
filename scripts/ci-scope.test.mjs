@@ -331,7 +331,7 @@ test('RC component publication selects pre and keeps stable dependency checks', 
   assert.throws(() => npmDependencyFloor('1.2.3-rc.4', 'latest'));
 });
 
-test('first-party protected profiles, avatar isolation, and public account token gates match real inputs and activate core-static', () => {
+test('first-party protected profiles and public account token gates match real inputs and activate core-static', () => {
   for (const file of [
     'config/runtime-first-party-protected-runtime-profiles.yaml',
     'config/runtime-rpc-methods.yaml',
@@ -339,12 +339,10 @@ test('first-party protected profiles, avatar isolation, and public account token
     'scripts/generate-first-party-protected-runtime-profiles.test.mjs',
     'scripts/lib/first-party-protected-runtime-profile-compiler.mjs',
     'runtime/internal/protectedlocal/first_party_profiles_generated.go',
-    'runtime/internal/bundledavatar/profile_generated.go',
     'runtime/internal/protectedlocal/bundled_app_profiles_generated.go',
     'kit/shell/protected-local/src/first_party_profiles_generated.rs',
     'kit/shell/protected-local/src/bundled_app_profiles_generated.rs',
     'kit/shell/electron/src/main/first-party-protected-runtime-profiles.generated.ts',
-    'kit/shell/electron/src/main/bundled-avatar-profile.generated.ts',
     'kit/shell/electron/src/main/bundled-app-profiles.generated.ts',
     'sdks/typescript/runtime/first-party-protected-runtime-profiles.generated.ts',
   ]) {
@@ -353,21 +351,6 @@ test('first-party protected profiles, avatar isolation, and public account token
     assert.equal(scope.core_changed, true, file);
   }
   assert.equal(selectCiScope(['runtime/internal/protectedlocal/local_app_revalidation_darwin.go']).first_party_protected_profiles_changed, false);
-
-  for (const file of [
-    'apps/avatar/src/index.ts',
-    'apps/avatar/tsconfig.json',
-    'apps/avatar/vendored/lib.ts',
-    'scripts/check-apps-avatar-isolation.mjs',
-  ]) {
-    const scope = selectCiScope([file]);
-    assert.equal(scope.avatar_isolation_changed, true, file);
-    assert.equal(scope.core_changed, true, file);
-  }
-  for (const file of ['apps/desktop/src/shell/renderer/main.tsx', 'apps/zhiyu/src/index.ts']) {
-    const scope = selectCiScope([file]);
-    assert.equal(scope.avatar_isolation_changed, false, file);
-  }
 
   for (const file of [
     'proto/runtime/v1/account.proto',

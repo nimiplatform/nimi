@@ -17,21 +17,12 @@ export const DEV_APP_DEFINITIONS = Object.freeze({
     defaultCdpPort: 9335,
     supportsRegistrations: true,
   }),
-  avatar: Object.freeze({
-    packageName: '@nimiplatform/avatar',
-    defaultCdpPort: 9336,
-  }),
   harness: Object.freeze({
     packageName: '@nimiplatform/harness',
     defaultCdpPort: 9337,
     supportsRegistrations: true,
   }),
 });
-
-const AVATAR_VALUE_OPTIONS = new Set([
-  '--agent-handle',
-  '--instance-id',
-]);
 
 export class DevAppLaunchError extends Error {
   constructor(reasonCode, message) {
@@ -50,18 +41,10 @@ export function devAppUsage(appName) {
     `  --cdp-port <port>  Override the default loopback Electron CDP port (${definition.defaultCdpPort}).`,
     '  --no-cdp           Disable Electron CDP for this launch.',
   ];
-  if (appName === 'avatar') {
-    lines.push(
-      '  --agent-handle <h>  Select a current-session canonical Agent handle.',
-      '  --instance-id <id>  Select the Avatar instance.',
-      '',
-      'Electron Avatar is an avatar-only Desktop carrier and cannot run beside the regular Desktop dev instance.',
-    );
-  }
   if (definition.supportsRegistrations) {
     lines.push('  --list-registrations  List existing registrations without launching.', '  --resume <selector>   Resume an explicitly selected current-host registration.', '  --new-registration    Create a separate registration and App data.');
   }
-  if (['desktop', 'avatar'].includes(appName)) lines.push('  --realm official|local  Select the source Nimi Realm (default: official).');
+  if (appName === 'desktop') lines.push('  --realm official|local  Select the source Nimi Realm (default: official).');
   lines.push('', `Electron CDP defaults to 127.0.0.1:${definition.defaultCdpPort}.`, '');
   return lines.join('\n');
 }
@@ -75,7 +58,6 @@ export function parseDevAppArguments(appName, argv = []) {
   let resume;
   let newRegistration = false;
   let realm;
-  const avatarOptions = new Map();
 
   const setCdpPort = (rawValue, option) => {
     if (cdpOption !== undefined) {
@@ -89,7 +71,7 @@ export function parseDevAppArguments(appName, argv = []) {
     const argument = String(argv[index]);
     if (argument === '--') continue;
     if (argument === '--realm') {
-      if (!['desktop', 'avatar'].includes(appName) || realm !== undefined) throw launchError('dev-app-option-unsupported', '--realm is selected by the Nimi Host.');
+      if (appName !== 'desktop' || realm !== undefined) throw launchError('dev-app-option-unsupported', '--realm is selected by the Nimi Host.');
       realm = requireOptionValue(argv, index++, argument);
       if (!['official', 'local'].includes(realm)) throw launchError('dev-app-option-value-invalid', '--realm requires official or local.');
       continue;
@@ -129,28 +111,11 @@ export function parseDevAppArguments(appName, argv = []) {
       setCdpPort(argument.slice('--cdp-port='.length), '--cdp-port');
       continue;
     }
-    if (AVATAR_VALUE_OPTIONS.has(argument)) {
-      requireAvatarOption(appName, argument);
-      if (avatarOptions.has(argument)) {
-        throw launchError('dev-app-option-duplicate', `${argument} may only be provided once.`);
-      }
-      const value = requireOptionValue(argv, index, argument);
-      avatarOptions.set(argument, value);
-      index += 1;
-      continue;
-    }
     throw launchError('dev-app-option-unsupported', `Unsupported dev:${appName} option: ${argument}`);
   }
 
   const envOverrides = {};
   if (realm) envOverrides.NIMI_DEV_REALM = realm;
-  if (avatarOptions.has('--agent-handle')) {
-    envOverrides.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE = avatarOptions.get('--agent-handle');
-  }
-  if (avatarOptions.has('--instance-id')) {
-    envOverrides.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID = avatarOptions.get('--instance-id');
-  }
-
   return {
     appName,
     carrier: 'electron',
@@ -248,16 +213,10 @@ function requireDefinition(appName) {
   if (!definition) {
     throw launchError(
       'dev-app-unknown',
-      `Unknown development app: ${String(appName || '(missing)')}. Expected desktop, zhiyu, lab, avatar, or harness.`,
+      `Unknown development app: ${String(appName || '(missing)')}. Expected desktop, zhiyu, lab, or harness.`,
     );
   }
   return definition;
-}
-
-function requireAvatarOption(appName, option) {
-  if (appName !== 'avatar') {
-    throw launchError('dev-app-option-unsupported', `${option} is available only for dev:avatar.`);
-  }
 }
 
 function requireOptionValue(argv, index, option) {

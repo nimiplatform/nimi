@@ -46,13 +46,12 @@ test('development apps have stable non-conflicting default CDP ports', () => {
       desktop: 9333,
       zhiyu: 9334,
       lab: 9335,
-      avatar: 9336,
       harness: 9337,
     },
   );
   const ports = Object.values(DEV_APP_DEFINITIONS).map(({ defaultCdpPort }) => defaultCdpPort);
   assert.equal(new Set(ports).size, ports.length);
-  const rendererPorts = new Set([1420, 1427, 1449, 1468, 1472, 1523]);
+  const rendererPorts = new Set([1420, 1449, 1468, 1472, 1523]);
   assert.equal(ports.some((port) => rendererPorts.has(port)), false);
 });
 
@@ -120,31 +119,18 @@ test('CDP can be disabled explicitly and fails closed on conflicting or invalid 
   );
 });
 
-test('Avatar Electron maps launch selectors to the existing Desktop carrier contract', () => {
-  const plan = resolveDevAppLaunch('avatar', [
-    '--agent-handle',
-    `agent_ref_${'a'.repeat(43)}`,
-    '--instance-id',
-    'avatar-instance',
-  ], { platform: 'darwin' });
-  assert.equal(plan.carrier, 'electron');
-  assert.equal(plan.cdpPort, 9336);
-  assert.deepEqual(plan.envOverrides, {
-    NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE: `agent_ref_${'a'.repeat(43)}`,
-    NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID: 'avatar-instance',
-  });
-  assert.throws(
-    () => resolveDevAppLaunch('avatar', ['--uri', 'nimi-avatar://launch?agent_id=x']),
-    (error) => error.reasonCode === 'dev-app-option-unsupported',
-  );
+test('removed bundled launcher and selectors are unavailable', () => {
+  assert.throws(() => resolveDevAppLaunch('avatar'), error => error.reasonCode === 'dev-app-unknown');
+  for (const flag of ['--agent-handle', '--instance-id']) {
+    assert.throws(() => resolveDevAppLaunch('desktop', [flag, 'value']), error => error.reasonCode === 'dev-app-option-unsupported');
+  }
 });
 
 test('help exposes the short interface and carrier constraints', () => {
-  const output = devAppUsage('avatar');
-  assert.match(output, /pnpm dev:avatar \[--cdp-port <port> \| --no-cdp\]/u);
-  assert.match(output, /defaults to 127\.0\.0\.1:9336/u);
-  assert.match(output, /cannot run beside the regular Desktop dev instance/u);
-  assert.equal(resolveDevAppLaunch('avatar', ['--help']).kind, 'help');
+  const output = devAppUsage('desktop');
+  assert.match(output, /pnpm dev:desktop \[--cdp-port <port> \| --no-cdp\]/u);
+  assert.match(output, /defaults to 127\.0\.0\.1:9333/u);
+  assert.equal(resolveDevAppLaunch('desktop', ['--help']).kind, 'help');
   assert.throws(
     () => resolveDevAppLaunch('constructor'),
     (error) => error.reasonCode === 'dev-app-unknown',
@@ -175,9 +161,8 @@ test('root package commands route canonical and explicit Electron names through 
   assert.equal(packageDocument.scripts['dev:desktop'], 'node scripts/dev-app.mjs desktop');
   assert.equal(packageDocument.scripts['dev:zhiyu'], 'node scripts/dev-app.mjs zhiyu');
   assert.equal(packageDocument.scripts['dev:lab'], 'node scripts/dev-app.mjs lab');
-  assert.equal(packageDocument.scripts['dev:avatar'], 'node scripts/dev-app.mjs avatar');
   assert.equal(packageDocument.scripts['dev:harness'], 'node scripts/dev-app.mjs harness');
-  for (const appName of ['desktop', 'zhiyu', 'harness', 'lab', 'avatar']) {
+  for (const appName of ['desktop', 'zhiyu', 'harness', 'lab']) {
     assert.equal(
       packageDocument.scripts[`dev:electron:${appName}`],
       `node scripts/dev-app.mjs ${appName} --electron`,

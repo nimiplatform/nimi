@@ -70,11 +70,11 @@ assert.equal(runtimeWireTypesModule.ScenarioType.TEXT_GENERATE, 1);
 assert.equal(runtimeWireTypesModule.AccountSessionState.AUTHENTICATED, 3);
 
 const runtimeGeneratedModule = await import('@nimiplatform/sdk/runtime/generated');
-const hostPrivateRuntimeMethodIds = [
+const retiredRuntimeMethodIds = [
   '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget',
   '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget',
 ];
-for (const methodId of hostPrivateRuntimeMethodIds) {
+for (const methodId of retiredRuntimeMethodIds) {
   assert.equal(runtimeGeneratedModule.RUNTIME_METHOD_BY_ID.has(methodId), false);
   assert.equal(methodId in runtimeGeneratedModule.RUNTIME_WIRE_CODECS, false);
   assert.equal(runtimeGeneratedModule.hasRuntimeWireCodec(methodId), false);
@@ -216,14 +216,14 @@ assert.equal(typeof typesModule.ReasonCode.RUNTIME_UNAVAILABLE, 'string');
 import { createNimiClient, type NimiLocalAppStandardShell } from '@nimiplatform/sdk';
 import { createRuntime, type CoreTransport } from '@nimiplatform/sdk/runtime';
 import { ReasonCode as RuntimeGeneratedReasonCode } from '@nimiplatform/sdk/runtime/generated';
-// @ts-expect-error Host-private Avatar target messages are not public generated types.
+// @ts-expect-error Retired Avatar target messages are not public generated types.
 import type { ResolveLocalAppAvatarHostTargetRequest as GeneratedResolveLocalAppAvatarHostTargetRequest } from '@nimiplatform/sdk/runtime/generated';
-// @ts-expect-error Host-private Avatar target revalidation messages are not public generated types.
+// @ts-expect-error Retired Avatar target revalidation messages are not public generated types.
 import type { RevalidateLocalAppAvatarHostTargetRequest as GeneratedRevalidateLocalAppAvatarHostTargetRequest } from '@nimiplatform/sdk/runtime/generated';
 import { ScenarioType, type ExecuteScenarioRequest } from '@nimiplatform/sdk/runtime/wire-types';
-// @ts-expect-error Host-private Avatar target messages are not public wire types.
+// @ts-expect-error Retired Avatar target messages are not public wire types.
 import type { ResolveLocalAppAvatarHostTargetRequest } from '@nimiplatform/sdk/runtime/wire-types';
-// @ts-expect-error Host-private Avatar target revalidation messages are not public wire types.
+// @ts-expect-error Retired Avatar target revalidation messages are not public wire types.
 import type { RevalidateLocalAppAvatarHostTargetRequest } from '@nimiplatform/sdk/runtime/wire-types';
 import { createRealm, type Realm } from '@nimiplatform/sdk/realm';
 import { type RealmModel, type RealmModelName } from '@nimiplatform/sdk/realm/generated';

@@ -39,8 +39,8 @@ if (names.length === 1 && names[0] === '@nimiplatform/sdk' && process.env.SCRIPT
     '--if-present', 'build',
   ]);
   for (const pkg of packages) {
-    // Desktop and Avatar already compile their Electron host in build.
-    if (['@nimiplatform/desktop', '@nimiplatform/avatar'].includes(pkg.name)) continue;
+    // Desktop already compiles its Electron host in build.
+    if (pkg.name === '@nimiplatform/desktop') continue;
     if (existsSync(path.join(pkg.path, 'tsconfig.electron.json'))) {
       run('pnpm', ['--filter', pkg.name, 'exec', 'tsc', '--noEmit', '-p', 'tsconfig.electron.json']);
     }

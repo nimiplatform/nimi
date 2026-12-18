@@ -19,7 +19,6 @@ import { readDevelopmentRealm, developmentRealmEnvironment, parseRealmArguments 
 const require = createRequire(import.meta.url);
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(currentDir, '..');
-const avatarRoot = path.resolve(appRoot, '../avatar');
 const workspaceRoot = path.resolve(appRoot, '../..');
 const macOSSourceLocalDevelopmentRuntime = path.join(workspaceRoot, '.nimi', 'local', 'imp3', 'runtime-local-development', 'nimi-runtime');
 const windowsSourceLocalDevelopmentRuntime = path.join(workspaceRoot, '.nimi', 'local', 'imp6', 'runtime-local-development', 'nimi.exe');
@@ -39,10 +38,7 @@ const developmentRealm = readDevelopmentRealm(workspaceRoot, realmArguments.real
 Object.assign(process.env, developmentRealmEnvironment(developmentRealm));
 const sourceLocalDevelopmentRealmUrl = developmentRealm.apiOrigin;
 const rendererUrl = process.env.NIMI_DESKTOP_ELECTRON_RENDERER_URL || 'http://127.0.0.1:1420';
-const bundledAvatarRendererUrl = process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_RENDERER_URL
-  || 'http://127.0.0.1:1427';
 const {
-  avatarOnly,
   observationArguments: desktopDevObservationArguments,
 } = resolveDesktopDevLaunchOptions(realmArguments.rest);
 // Fixed development instance: anchors the dev session lock and Electron's
@@ -67,7 +63,7 @@ const children = new Set();
 // Desktop quits in bounded steps of its own: each supervised dev App stops its
 // build tool and renderer (TERM, 5 s, KILL, 5 s each), its Host (2 s) and its
 // Runtime registration, then Desktop releases formal resources (5 s) and its
-// remaining hosts (avatar handoff 2.5 s, profile slot 1 s). Give Home that
+// profile slot (1 s). Give Home that
 // time after its owner requests exit. pnpm can forward the same Ctrl-C more
 // than once, so only the timeout escalates to forced termination.
 const DESKTOP_QUIT_BACKSTOP_MS = 60_000;
@@ -112,7 +108,7 @@ async function runWindowsDesktopDev() {
         await dependencyTask;
         return '';
       } catch (error) {
-        if (error?.reasonCode !== 'source-runtime-data-root-repair-required' || avatarOnly || shuttingDown) throw error;
+        if (error?.reasonCode !== 'source-runtime-data-root-repair-required' || shuttingDown) throw error;
         return error.message;
       }
     };
@@ -141,13 +137,6 @@ async function runWindowsDesktopDev() {
       env: {
         ...process.env,
         NIMI_DESKTOP_ELECTRON_RENDERER_URL: rendererUrl,
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_RENDERER_URL: bundledAvatarRendererUrl,
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_DEV_ROOT: avatarRoot,
-        NIMI_DESKTOP_ELECTRON_AVATAR_ONLY: avatarOnly ? '1' : '0',
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE:
-          process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE || '',
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID:
-          process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID || '',
         NIMI_DESKTOP_ELECTRON_STANDARD_LOCAL_ASSET_ROOTS: localAssetRoot,
         NIMI_WINDOWS_SOURCE_DATA_ROOT_REPAIR: repairDetail,
         NIMI_WINDOWS_SOURCE_LOCAL_DEVELOPMENT: '1',
@@ -168,10 +157,8 @@ async function runWindowsDesktopDev() {
       }
       repairDetail = await prepareDependencies();
     }
-    if (!avatarOnly) {
-      spawnRenderer();
-      await waitForUrl(rendererUrl, 45_000);
-    }
+    spawnRenderer();
+    await waitForUrl(rendererUrl, 45_000);
     const exitCode = await runDesktopElectronUntilExit(launchHome);
     await requestAllChildrenShutdown('SIGTERM');
     process.exit(exitCode);
@@ -220,10 +207,8 @@ async function runMacOSDesktopDev() {
       mainIteration: 'workspace_build',
       protectedRuntime: 'source-local-development',
     })}\n`);
-    if (!avatarOnly) {
-      spawnRenderer();
-      await waitForUrl(rendererUrl, 45_000);
-    }
+    spawnRenderer();
+    await waitForUrl(rendererUrl, 45_000);
     const exitCode = await runDesktopElectronUntilExit((relaunch) => spawnDesktopTracked(electronBin, [
       ...desktopDevObservationArguments,
       `--user-data-dir=${macOSProfileRoot}`,
@@ -234,13 +219,6 @@ async function runMacOSDesktopDev() {
       env: {
         ...process.env,
         NIMI_DESKTOP_ELECTRON_RENDERER_URL: rendererUrl,
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_RENDERER_URL: bundledAvatarRendererUrl,
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_DEV_ROOT: avatarRoot,
-        NIMI_DESKTOP_ELECTRON_AVATAR_ONLY: avatarOnly ? '1' : '0',
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE:
-          process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE || '',
-        NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID:
-          process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID || '',
         NIMI_DESKTOP_ELECTRON_STANDARD_LOCAL_ASSET_ROOTS: localAssetRoot,
         NIMI_MACOS_SOURCE_LOCAL_DEVELOPMENT: '1',
         NIMI_MACOS_SOURCE_LOCAL_DEVELOPMENT_RUNTIME_EXECUTABLE: macOSSourceLocalDevelopmentRuntime,

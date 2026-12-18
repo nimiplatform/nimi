@@ -25,7 +25,6 @@ const primitivesTable = readYaml('config/platform-nimi-ui-primitives.yaml');
 
 const APP_COMPOSITION_TABLE_PATHS = [
   'config/desktop-shell-ui-kit-compositions.yaml',
-  'config/avatar-nimi-kit-compositions.yaml',
 ];
 
 function loadAppCompositionTables() {

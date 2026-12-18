@@ -9,7 +9,7 @@ For launchers supporting development registrations, list them with `--list-regis
 ## Inspect the right window
 
 - Use only the development session's loopback CDP. Generic `nimi-app dev` prints an ephemeral port and may use `NIMI_APP_DEV_CDP_PORT` from the project's `.env`. For a stable port, use `pnpm --filter <app-package> dev -- --cdp-port <free-port>` where supported.
-- Repository [launchers](../../../../scripts/lib/dev-app-launch.mjs) default to `pnpm dev:desktop` (9333), `dev:zhiyu` (9334), `dev:lab` (9335), `dev:avatar` (9336) and `dev:harness` (9337). `--cdp-port` takes precedence and `--no-cdp` disables CDP. Do not add alternative defaults.
+- Repository [launchers](../../../../scripts/lib/dev-app-launch.mjs) default to `pnpm dev:desktop` (9333), `dev:zhiyu` (9334), `dev:lab` (9335) and `dev:harness` (9337). `--cdp-port` takes precedence and `--no-cdp` disables CDP. Do not add alternative defaults.
 - Use CDP for renderer controls and Computer Use for native windows, system dialogs and behavior CDP cannot cover.
 - Preserve native sizing. Resize the window through its owner UI for responsive checks. Avoid fixed Playwright viewports and `Emulation.setDeviceMetricsOverride` in ordinary acceptance. If emulation is required, call `Emulation.clearDeviceMetricsOverride` in `finally` before disconnecting, restore other test overrides and verify that the renderer fills the native content area.
 
