@@ -16,8 +16,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -140,9 +138,38 @@ func TestIntegrationCompatibleProviderAdditionDoesNotExpandPermission(t *testing
 	if !s.permitted(context.Background(), d.AccountID, d.RegisteredAppSubject, id, "document.read") || s.permitted(context.Background(), d.AccountID, d.RegisteredAppSubject, id, "document.extra") {
 		t.Fatal("compatible operation addition changed existing permission")
 	}
+	register := func() {
+		t.Helper()
+		if _, err := s.RegisterIntegrationProvider(testContext(p, localappop.OperationIntegrationProviderRegister), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allowed := func(name string) bool {
+		return s.permitted(context.Background(), d.AccountID, d.RegisteredAppSubject, id, name)
+	}
+	grantTestTarget(t, s, d, id, "document.extra", "document.read")
+	req.Operations[0].DisplayName = proto.String("New title")
+	register()
+	if !allowed("document.read") {
+		t.Fatal("display copy changed permission")
+	}
+	pending := invokeTestCall(t, s, d, id, "document.read", "{}")
+	pollTestProvider(t, s, p)
 	req.Operations[0].Effect = "write"
-	if _, err := s.RegisterIntegrationProvider(testContext(p, localappop.OperationIntegrationProviderRegister), req); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("provider changed operation semantics in place: %v", err)
+	register()
+	if allowed("document.read") || !allowed("document.extra") {
+		t.Fatal("grant not limited to surviving operation")
+	}
+	stale, err := s.CompleteIntegrationProvider(testContext(p, localappop.OperationIntegrationProviderComplete), &runtimev1.CompleteIntegrationProviderRequest{CallId: pending, ResultJson: "{}"})
+	if err != nil || stale.Accepted {
+		t.Fatal("old handler delivered after replacement", stale, err)
+	}
+	req.Operations = req.Operations[:1]
+	register()
+	req.Operations = append(req.Operations, added)
+	register()
+	if allowed("document.extra") {
+		t.Fatal("removed operation regained its old permission")
 	}
 }
 
@@ -454,5 +481,42 @@ func TestIntegrationPermissionRevocationBeforeDispatchPreventsEffect(t *testing.
 	}
 	if call := waitTestCall(t, s, d, id); call.Status != "canceled" || calls.Load() != 0 {
 		t.Fatalf("revoked accepted call dispatched effect: %v HTTP=%d", call, calls.Load())
+	}
+}
+
+func TestProviderReplacementRequiresExactGrantEvidence(t *testing.T) {
+	s := newIntegrationTestService(t, nil)
+	p, d := testDecision("provider", 1), testDecision("consumer", 2)
+	req := &runtimev1.RegisterIntegrationProviderRequest{IntegrationId: "docs", DisplayName: "Library", Operations: []*runtimev1.IntegrationOperation{testOperation("write"), testOperation("read")}}
+	req.Operations[1].Name = "list"
+	register := func() (*runtimev1.RegisterIntegrationProviderResponse, error) {
+		return s.RegisterIntegrationProvider(testContext(p, localappop.OperationIntegrationProviderRegister), req)
+	}
+	r, err := register()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.Target.TargetRef
+	grantTestTarget(t, s, d, id, "document.read", "list")
+	ctx := context.Background()
+	// An unrecognised parameter on one operation must never be dropped to
+	// run it as a plain JSON operation or silently keep its authorization.
+	if _, err := s.backend.DB().Exec(`UPDATE runtime_integration_target SET config_json=json_set(config_json,'$.public.operations[0].extra_effect',true) WHERE target_ref=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.loadTarget(ctx, d.AccountID, id); err == nil {
+		t.Fatal("unknown operation became executable")
+	}
+	if _, err = register(); err != nil {
+		t.Fatal(err)
+	}
+	if s.permitted(ctx, d.AccountID, d.RegisteredAppSubject, id, "document.read") || !s.permitted(ctx, d.AccountID, d.RegisteredAppSubject, id, "list") {
+		t.Fatal("wrong grants retained")
+	}
+	if _, err := s.backend.DB().Exec(`UPDATE runtime_integration_target SET config_json=json_set(config_json,'$.subject','other') WHERE target_ref=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = register(); err == nil {
+		t.Fatal("foreign declaration replaced")
 	}
 }

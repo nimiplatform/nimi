@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
@@ -97,6 +98,30 @@ func TestIntegrationPermissionMetadataSurvivesEligibilityLossWithoutGrantingAcce
 	}
 	if !s.permitted(context.Background(), installed.AccountID, installed.RegisteredAppSubject, target, "document.read") || !s.permitted(context.Background(), foreign.AccountID, foreign.RegisteredAppSubject, target, "document.read") {
 		t.Fatal("metadata/revocation affected another subject or account")
+	}
+}
+
+func TestManagementProjectsSameNameRegistrationsByExactSubject(t *testing.T) {
+	s := newIntegrationTestService(t, nil)
+	one, two := testDecision("first", 1), testDecision("second", 2)
+	target := registerTestProvider(t, s, one, "read")
+	a := Consumer{Subject: one.RegisteredAppSubject, AppID: "demo.same", DisplayName: "Example",
+		SourceKind: "development", RegisteredAt: time.Unix(1797000000, 1e6)}
+	b := a
+	b.Subject, b.RegisteredAt = two.RegisteredAppSubject, a.RegisteredAt.Add(time.Second)
+	s.registrations = &integrationDescriptionRegistrations{eligible: []Consumer{b, a}, descriptions: map[string]Consumer{a.Subject: a, b.Subject: b}}
+	got, err := s.GetIntegrationManagement(desktopIntegrationContext(t, localappop.OperationIntegrationManagementGet), &runtimev1.GetIntegrationManagementRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]Consumer{target: a, ref("icons_", one.AccountID, a.Subject): a, ref("icons_", two.AccountID, b.Subject): b} {
+		origin := got.GetAppRegistrations()[id]
+		if origin.GetAppId() != want.AppID || !origin.GetRegisteredAt().AsTime().Equal(want.RegisteredAt) || origin.GetSourceKind() != "development" {
+			t.Fatal("registration joined by the wrong identity")
+		}
+	}
+	if len(got.GetAppRegistrations()) != 3 || len(got.GetPermissions()) != 0 {
+		t.Fatal("display metadata changed permission scope")
 	}
 }
 

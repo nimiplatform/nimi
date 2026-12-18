@@ -100,5 +100,6 @@ func (r integrationRegistrations) DescribeConsumer(ctx context.Context, subject 
 		kind = "installed"
 	}
 	return integration.Consumer{Subject: subject, AppID: description.AppID, DisplayName: description.DisplayName,
-		SourceKind: kind, DevelopmentShell: runtimev1.LocalDevelopmentShellKind(description.ShellKind)}, true, nil
+		RegisteredAt: description.CreatedAt,
+		SourceKind:   kind, DevelopmentShell: runtimev1.LocalDevelopmentShellKind(description.ShellKind)}, true, nil
 }

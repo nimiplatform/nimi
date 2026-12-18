@@ -128,7 +128,7 @@ func TestNativeConnectionDescriptorsComeFromCurrentRuntime(t *testing.T) {
 	for _, path := range []string{"invoke", "catalog"} {
 		ops := current.Public.Operations
 		if path == "catalog" {
-			catalog, err := s.targets(context.Background(), testDecision("consumer", 1))
+			catalog, err := s.targets(context.Background(), testDecision("consumer", 1), nil)
 			if err != nil || len(catalog) != 1 {
 				t.Fatal(catalog, err)
 			}

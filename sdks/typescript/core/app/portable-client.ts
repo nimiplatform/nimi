@@ -17,3 +17,21 @@ export type NimiAppRuntimeClient = Pick<NimiLocalAppClient,
     readonly personaCharacter: NimiLocalAppClient['realm']['personaCharacter'];
   };
 };
+
+type LocalIntegration = NimiLocalAppClient['integration'];
+export type NimiAppIntegrationProvider = Pick<LocalIntegration,
+  'registerProvider' | 'unregisterProvider' | 'pollProvider' | 'completeProvider'>;
+
+/**
+ * Return just the local provider methods of the current, already connected client.
+ * This checks carrier support only. Runtime checks integration.provide on each
+ * call. Discard the result when the App scope ends.
+ */
+export function getLocalIntegrationProvider(client: NimiAppRuntimeClient): NimiAppIntegrationProvider | null {
+  if (!('auth' in client)) return null;
+  const local: Partial<LocalIntegration> = client.integration;
+  const { registerProvider, unregisterProvider, pollProvider, completeProvider } = local;
+  if (typeof registerProvider !== 'function' || typeof unregisterProvider !== 'function'
+    || typeof pollProvider !== 'function' || typeof completeProvider !== 'function') return null;
+  return Object.freeze({ registerProvider, unregisterProvider, pollProvider, completeProvider });
+}

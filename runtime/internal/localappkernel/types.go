@@ -179,6 +179,7 @@ type RegistrationStatus struct {
 type RegistrationDescription struct {
 	AppID       string
 	DisplayName string
+	CreatedAt   time.Time
 	SourceClass SourceClass
 	ShellKind   int32
 	Platform    bool

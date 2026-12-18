@@ -13,6 +13,8 @@ export type NimiIntegrationProviderPoll = { readonly calls: readonly NimiIntegra
 export type NimiIntegrationManagement = { readonly targets: readonly NimiIntegrationTarget[]; readonly permissions: readonly NimiIntegrationPermission[]; readonly consumers: readonly NimiIntegrationConsumer[]; readonly calls: readonly NimiIntegrationCall[];
   /** Optional Home management labels keyed by the registration's account-scoped consumer reference. */
   readonly developmentConsumerShells?: Readonly<Record<string, 'web' | 'electron'>>;
+  /** Trusted Home display only. A reference remains the only permission selector. */
+  readonly appRegistrations?: Readonly<Record<string, Readonly<{appId:string; sourceKind:string; registeredAt:string}>>>;
 };
 export type NimiIntegrationInvokeIntegrationCallInput = Readonly<InvokeIntegrationCallRequest>;
 export type NimiIntegrationGetIntegrationCallInput = Readonly<GetIntegrationCallRequest>;
@@ -87,13 +89,29 @@ export function validateNimiLocalAppIntegrationInput(method: NimiLocalAppIntegra
   const connectionInput = method === 'putConnection' || method === 'startConnectionSetup';
   if (connectionInput && input?.adapter === 'weixin' && input.displayName === undefined) input.displayName = '';
   if (method === 'submitConnectionSetup' && input && input.action === undefined) input.action = '';
-  const hasAsset = (method === 'invoke' || method === 'completeProvider') && input?.asset !== undefined;
-  assertExactKeys(input, hasAsset ? [...INPUT_KEYS[method], 'asset'] : INPUT_KEYS[method], 'Integration input');
-  if (hasAsset) {
-    const asset = asRecord(input.asset);
-    assertExactKeys(asset, asset?.source === undefined ? ['relativePath'] : ['relativePath', 'source'], 'Integration asset endpoint');
-    const relativePath = text(asset.relativePath, 4096, false);
-    input.asset = { relativePath, ...(asset.source === undefined ? {} : { source: assetInfo(asset.source, false) }) };
+  const optional = method === 'invoke' ? ['files'] : method === 'completeProvider' ? ['receiveInputs', 'output'] : [];
+  assertExactKeys(input, [...INPUT_KEYS[method], ...optional.filter(key => input?.[key] !== undefined)], 'Integration input');
+  if (input.files !== undefined) {
+    const files = asRecord(input.files);
+    assertExactKeys(files, ['inputs', 'outputPath'], 'Integration files');
+    if (!Array.isArray(files.inputs) || files.inputs.length > 8) return invalid();
+    const inputs = files.inputs.map(sourceEndpoint);
+    const outputPath = text(files.outputPath, 4096, true);
+    if ((!inputs.length && !outputPath) || inputs.reduce((n, e) => n + e.source.sizeBytes, 0) > 64*1024*1024) return invalid();
+    input.files = { inputs, outputPath };
+  }
+  if (input.receiveInputs !== undefined) {
+    if (input.output !== undefined || input.resultJson !== '' || input.errorCode !== '') return invalid();
+    const receipt = asRecord(input.receiveInputs);
+    assertExactKeys(receipt, ['destinations'], 'Integration input receipt');
+    if (!Array.isArray(receipt.destinations) || !receipt.destinations.length || receipt.destinations.length > 8) return invalid();
+    const destinations = receipt.destinations.map(path => text(path, 4096));
+    if (new Set(destinations).size !== destinations.length) return invalid();
+    input.receiveInputs = { destinations };
+  }
+  if (input.output !== undefined) {
+    if (input.errorCode !== '' || !input.resultJson) return invalid();
+    input.output = sourceEndpoint(input.output);
   }
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 33 * 1024 * 1024) return invalid();
   for (const key of INPUT_KEYS[method]) {
@@ -155,18 +173,34 @@ function assetInfo(value: unknown, projection: boolean) {
   }
   return Object.freeze({ sha256, mediaType, sizeBytes: Number(sizeBytes) });
 }
+function sourceEndpoint(value: unknown) {
+  const endpoint = asRecord(value);
+  assertExactKeys(endpoint, ['relativePath','source'], 'Integration file source');
+  return { relativePath: text(endpoint.relativePath,4096), source: assetInfo(endpoint.source,false) };
+}
 // @nimi-authority: rule.nimi.runtime.integration.description
 function operation(value: unknown, projection = true): NimiIntegrationOperation {
   const row = asRecord(value); const keys = ['name','description','inputSchemaJson','outputSchemaJson','effect','supportsCancel','retryPolicy'];
   if (row && Object.hasOwn(row, 'displayName')) keys.push('displayName');
-  if (row && Object.hasOwn(row, 'assetTransfer')) keys.push('assetTransfer');
+  if (row && Object.hasOwn(row, 'files')) keys.push('files');
   if (row && Object.hasOwn(row, 'snapshotRead')) keys.push('snapshotRead');
   if (projection) assertExactProjectionKeys(row, keys, 'Integration operation'); else assertExactKeys(row, keys, 'Integration operation');
-  if (row.snapshotRead !== undefined && (row.snapshotRead !== true || row.effect !== 'read' || row.assetTransfer !== undefined)) {
+  if (row.snapshotRead !== undefined && (row.snapshotRead !== true || row.effect !== 'read' || row.files !== undefined)) {
     return projection ? localAppProjectionError('Integration snapshot read') : invalid();
   }
-  if (row.assetTransfer !== undefined && (row.effect !== 'write' || !['to-provider','to-consumer'].includes(String(row.assetTransfer)))) {
-    return projection ? localAppProjectionError('Integration asset direction') : invalid();
+  if (row.files !== undefined) {
+    const files = asRecord(row.files);
+    const fields = ['minInputs','maxInputs','inputMediaType','outputMediaType'];
+    if (projection) assertExactProjectionKeys(files, fields, 'Integration file contract');
+    else assertExactKeys(files, fields, 'Integration file contract');
+    const { minInputs: min, maxInputs: max } = files;
+    const input = text(files.inputMediaType, 255, true, projection);
+    const output = text(files.outputMediaType, 255, true, projection);
+    if (row.effect !== 'write' || !Number.isInteger(min) || !Number.isInteger(max) ||
+        Number(min) < 0 || Number(max) < Number(min) || Number(max) > 8 ||
+        Boolean(max) !== Boolean(input) || (!input && !output)) {
+      return projection ? localAppProjectionError('Integration file contract') : invalid();
+    }
   }
   if (row.displayName !== undefined) {
     const displayName = text(row.displayName, 512, false, projection);
@@ -175,7 +209,7 @@ function operation(value: unknown, projection = true): NimiIntegrationOperation 
   for (const key of ['name','description','inputSchemaJson','outputSchemaJson']) text(row[key], key.endsWith('Json') ? 65536 : key === 'name' ? 128 : 4096, key === 'description', projection);
   if (!['read','write'].includes(String(row.effect)) || !['none','safe'].includes(String(row.retryPolicy)) || typeof row.supportsCancel !== 'boolean') return projection ? localAppProjectionError('Integration operation') : invalid();
   for (const key of ['inputSchemaJson','outputSchemaJson']) { try { const schema = JSON.parse(String(row[key])); if (typeof schema !== 'boolean' && !asRecord(schema)) throw new Error(); } catch { return projection ? localAppProjectionError('Integration schema') : invalid(); } }
-  return Object.freeze({ ...row }) as NimiIntegrationOperation;
+  return Object.freeze({ ...row, ...(row.files ? { files: Object.freeze({ ...asRecord(row.files) }) } : {}) }) as NimiIntegrationOperation;
 }
 function target(value: unknown): NimiIntegrationTarget {
   const row = asRecord(value); assertExactProjectionKeys(row, ['targetRef','integrationId','displayName','accountLabel','kind','available','operations','skill','permittedOperations'], 'Integration target');
@@ -184,7 +218,8 @@ function target(value: unknown): NimiIntegrationTarget {
   return Object.freeze({ ...row, operations: Object.freeze(list(row.operations,128).map(v => operation(v))), permittedOperations: Object.freeze(list(row.permittedOperations,128).map(v => text(v,256,false,true))) }) as NimiIntegrationTarget;
 }
 function call(value: unknown): NimiIntegrationCall {
-  const row = asRecord(value); assertExactProjectionKeys(row, ['callId','targetRef','operation','status','resultJson','errorCode','consumerDisplayName','createdAt','updatedAt','targetDisplayName','accountLabel'], 'Integration call');
+  const row = asRecord(value); assertExactProjectionKeys(row, ['callId','targetRef','operation','status','resultJson','errorCode','consumerDisplayName','createdAt','updatedAt','targetDisplayName','accountLabel', ...(row?.receivedInputs !== undefined ? ['receivedInputs'] : [])], 'Integration call');
+  if (row.receivedInputs !== undefined && (!Number.isInteger(row.receivedInputs) || Number(row.receivedInputs) < 0 || Number(row.receivedInputs) > 8)) return localAppProjectionError('Integration input count');
   for (const key of ['callId','targetRef','operation','resultJson','errorCode','consumerDisplayName','targetDisplayName','accountLabel']) text(row[key], key === 'resultJson' ? 1024 * 1024 : 512, ['resultJson','errorCode','consumerDisplayName','targetDisplayName','accountLabel'].includes(key), true);
   if (!['accepted','completed','failed','canceled','unconfirmed'].includes(String(row.status))) return localAppProjectionError('Integration call');
   if (row.resultJson) { try { JSON.parse(String(row.resultJson)); } catch { return localAppProjectionError('Integration result'); } }
@@ -223,7 +258,7 @@ function project(method: NimiLocalAppIntegrationMethod, value: unknown): unknown
       const item = asRecord(value);
       const keys = ['callId', 'targetRef', 'operation', 'inputJson', 'consumerDisplayName', 'consumerRef'];
       const optional: string[] = [];
-      if (item?.offeredAsset !== undefined) optional.push('offeredAsset');
+      optional.push('inputAssets');
       if (item?.afterSnapshot !== undefined) {
         if (typeof item.afterSnapshot !== 'string' || !/^(?:[0-9a-f]{64})?$/.test(item.afterSnapshot)) return localAppProjectionError('Integration snapshot cursor');
         optional.push('afterSnapshot');
@@ -231,20 +266,45 @@ function project(method: NimiLocalAppIntegrationMethod, value: unknown): unknown
       assertExactProjectionKeys(item, [...keys, ...optional], 'Integration provider call');
       for (const key of keys) text(item[key], key === 'inputJson' ? 256*1024 : 512, key === 'consumerDisplayName', true);
       try { JSON.parse(String(item.inputJson)); } catch { return localAppProjectionError('Integration provider input'); }
-      return Object.freeze({ ...item, ...(item.offeredAsset === undefined ? {} : { offeredAsset: assetInfo(item.offeredAsset, true) }) });
+      return Object.freeze({ ...item, inputAssets: Object.freeze(list(item.inputAssets, 8).map(info => assetInfo(info, true))) });
     });
     return Object.freeze({ calls: Object.freeze(calls), canceledCallIds: Object.freeze(list(row.canceledCallIds,1024).map(v => text(v,512,false,true))) });
   }
   const hasShells = row && Object.hasOwn(row, 'developmentConsumerShells');
-  assertExactProjectionKeys(row,['targets','permissions','consumers','calls', ...(hasShells ? ['developmentConsumerShells'] : [])],'Integration management');
+  const hasOrigins = row && Object.hasOwn(row, 'appRegistrations');
+  assertExactProjectionKeys(row,['targets','permissions','consumers','calls', ...(hasShells ? ['developmentConsumerShells'] : []),
+    ...(hasOrigins ? ['appRegistrations'] : [])],'Integration management');
   const permissions = Object.freeze(list(row.permissions,4096).map(permission));
   const consumers = Object.freeze(list(row.consumers).map(consumer));
-  const management = { targets: Object.freeze(list(row.targets).map(target)), permissions, consumers, calls: Object.freeze(list(row.calls,100).map(call)) };
+  const targets = Object.freeze(list(row.targets).map(target));
+  const sources = [...consumers, ...permissions.map((item) => item.consumer)];
+  const origins: Record<string,{appId:string;sourceKind:string;registeredAt:string}> = Object.create(null);
+  if (hasOrigins) {
+    const registrations = asRecord(row.appRegistrations);
+    if (!registrations) return localAppProjectionError('Integration registration metadata');
+    const eligible = new Map(sources.filter((c): c is NimiIntegrationConsumer => !!c).map(c => [c.consumerRef,c]));
+    const providers = new Set(targets.filter(t => t.kind === 'app').map(t => t.targetRef));
+    for (const [id,value] of Object.entries(registrations)) {
+      const subject = eligible.get(id);
+      if (!subject && !providers.has(id)) continue;
+      const origin = asRecord(value);
+      assertExactProjectionKeys(origin,['appId','sourceKind','registeredAt'],'Integration registration');
+      const appId = text(origin.appId,512,false,true);
+      const sourceKind = text(origin.sourceKind,32,false,true);
+      const registeredAt = text(origin.registeredAt,64,false,true);
+      if ((subject && (subject.appId !== appId || subject.sourceKind !== sourceKind))
+        || !['development','installed','platform','remote','unknown'].includes(sourceKind)
+        || !Number.isFinite(Date.parse(registeredAt))) return localAppProjectionError('Integration registration');
+      origins[id] = Object.freeze({appId,sourceKind,registeredAt});
+    }
+  }
+  const management = { targets, permissions, consumers, calls: Object.freeze(list(row.calls,100).map(call)),
+    ...(hasOrigins && {appRegistrations:Object.freeze(origins)}) };
   if (!hasShells) return Object.freeze(management);
   const shells = asRecord(row.developmentConsumerShells);
   if (!shells) return localAppProjectionError('Integration development shells');
   const developmentConsumerShells: Record<string, 'web' | 'electron'> = Object.create(null);
-  for (const source of [...consumers, ...permissions.map((item) => item.consumer)]) {
+  for (const source of sources) {
     if (source?.sourceKind !== 'development') continue;
     const shell = shells[source.consumerRef];
     if (shell === 'web' || shell === 'electron') developmentConsumerShells[source.consumerRef] = shell;
@@ -282,7 +342,7 @@ export function createNimiLocalAppIntegrationRuntimeShell(runtime: NimiLocalAppI
   // into the same plain DTOs as the native shell, including nested messages.
   // The unknown-shell validator intentionally remains strict.
   const wireTarget = (value: IntegrationTarget | undefined) => { if (!value) throw new Error('Runtime Integration target is missing'); return { ...value,
-    operations: value.operations.map(operation => ({ ...operation })), permittedOperations: [...value.permittedOperations] }; };
+    operations: value.operations.map(operation => ({ ...operation, ...(operation.files ? { files: { ...operation.files } } : {}) })), permittedOperations: [...value.permittedOperations] }; };
   const wirePermission = (value: IntegrationPermission | undefined) => { if (!value) throw new Error('Runtime Integration permission is missing'); return { ...value, consumer: value.consumer ? { ...value.consumer } : null }; };
   const timestamp = (value: { seconds: string; nanos: number } | undefined) => value ? new Date(Number(value.seconds) * 1000 + value.nanos / 1000000).toISOString() : null;
   const wireCall = (value: IntegrationCall | undefined) => { if (!value) throw new Error('Runtime Integration call is missing'); return { ...value, createdAt: timestamp(value.createdAt), updatedAt: timestamp(value.updatedAt) }; };
@@ -295,11 +355,23 @@ export function createNimiLocalAppIntegrationRuntimeShell(runtime: NimiLocalAppI
     cancelCall: async (input) => { const value = await runtime.cancelIntegrationCall(input); return { call: wireCall(value.call) }; },
     registerProvider: async (input) => { const value = await runtime.registerIntegrationProvider(input); return { target: wireTarget(value.target) }; },
     unregisterProvider: async (input) => { const value = await runtime.unregisterIntegrationProvider(input); return { removed: value.removed }; },
-    pollProvider: async (input) => { const value = await runtime.pollIntegrationProvider(input); return { calls: value.calls.map(call => ({ ...call })), canceledCallIds: [...value.canceledCallIds] }; },
+    pollProvider: async (input) => {
+      const value = await runtime.pollIntegrationProvider(input);
+      return {
+        calls: value.calls.map(call => ({
+          ...call,
+          inputAssets: call.inputAssets.map(info => ({ ...info })),
+        })),
+        canceledCallIds: [...value.canceledCallIds],
+      };
+    },
     completeProvider: async (input) => { const value = await runtime.completeIntegrationProvider(input); return { accepted: value.accepted }; },
     getManagement: async () => { const value = await runtime.getIntegrationManagement({}); return {
       targets: value.targets.map(wireTarget), consumers: value.consumers.map(consumer => ({ ...consumer })),
       permissions: value.permissions.map(wirePermission), calls: value.calls.map(wireCall),
+      ...(Object.keys(value.appRegistrations ?? {}).length ? {appRegistrations:Object.fromEntries(
+        Object.entries(value.appRegistrations).map(([ref, row]) => [ref,{...row,registeredAt:timestamp(row.registeredAt)}])
+      )} : {}),
       ...(Object.keys(value.developmentConsumerShells ?? {}).length ? { developmentConsumerShells: { ...value.developmentConsumerShells } } : {}),
     }; },
     putConnection: async (input) => { const value = await runtime.putIntegrationConnection({ ...input, displayName: input.displayName ?? '', config: wireConnectionConfig(input.config) }); return { connection: wireTarget(value.connection) }; },

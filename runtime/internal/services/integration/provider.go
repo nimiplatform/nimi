@@ -10,6 +10,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
+
 	"google.golang.org/protobuf/proto"
 )
 
@@ -31,8 +32,8 @@ func (s *Service) RegisterIntegrationProvider(ctx context.Context, req *runtimev
 	// This first provider surface supports bounded local handlers, not nested
 	// delegated execution. Do not claim cancellation/retry absent a handler contract.
 	for _, op := range req.Operations {
-		if (op.SnapshotRead != nil && (!op.GetSnapshotRead() || op.Effect != "read" || op.AssetTransfer != nil)) || op.SupportsCancel || op.RetryPolicy != "none" || (op.AssetTransfer != nil &&
-			((op.GetAssetTransfer() != assetToConsumer && op.GetAssetTransfer() != assetToProvider) || op.Effect != "write")) {
+		if (op.SnapshotRead != nil && (!op.GetSnapshotRead() || op.Effect != "read" || op.Files != nil)) || op.SupportsCancel || op.RetryPolicy != "none" ||
+			len(op.ProtoReflect().GetUnknown()) != 0 || (op.Files != nil && (op.Effect != "write" || !validFileContract(op.Files))) {
 			return nil, failure(codes.InvalidArgument, "INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED")
 		}
 	}
@@ -53,12 +54,6 @@ func (s *Service) RegisterIntegrationProvider(ctx context.Context, req *runtimev
 	if previous := s.providers[id]; previous != nil && !sameScope(previous.decision, d) {
 		return nil, failure(codes.AlreadyExists, "INTEGRATION_PROVIDER_ALREADY_ACTIVE")
 	}
-	if old, err := s.loadTarget(ctx, d.AccountID, id); err == nil {
-		if !compatibleOperations(old.Public.Operations, t.Public.Operations) {
-			return nil, failure(codes.FailedPrecondition, "INTEGRATION_PROVIDER_CONTRACT_CHANGED")
-		}
-
-	}
 	// The provider target and its audit result commit together before the
 	// provider becomes reachable in memory.
 	if err := s.saveTargetRecorded(ctx, t, record); err != nil {
@@ -69,6 +64,11 @@ func (s *Service) RegisterIntegrationProvider(ctx context.Context, req *runtimev
 	}
 	if previous := s.providers[id]; previous != nil {
 		previous.cancel()
+		for _, c := range s.calls {
+			if c.target.Public.TargetRef == id && c.fact.Status == "accepted" {
+				s.cancelInvocationLocked(c)
+			}
+		}
 	}
 	providerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	p := &provider{target: t, decision: d, ctx: providerCtx, cancel: cancel}
@@ -147,6 +147,17 @@ func (s *Service) PollIntegrationProvider(ctx context.Context, req *runtimev1.Po
 	}
 	deadline := time.NewTimer(time.Duration(wait) * time.Millisecond)
 	defer deadline.Stop()
+	// A document may be replaced without ending its Host session. The old
+	// poll must not hold the next registration or take its deliveries.
+	poll, finish := context.WithCancel(ctx)
+	defer finish()
+	s.mu.Lock()
+	for _, p := range s.providers {
+		if sameScope(p.decision, d) {
+			defer context.AfterFunc(p.ctx, finish)()
+		}
+	}
+	s.mu.Unlock()
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -155,6 +166,10 @@ func (s *Service) PollIntegrationProvider(ctx context.Context, req *runtimev1.Po
 		}
 		result := &runtimev1.PollIntegrationProviderResponse{}
 		s.mu.Lock()
+		if poll.Err() != nil {
+			s.mu.Unlock()
+			return result, ctx.Err()
+		}
 		for _, c := range s.calls {
 			if c.target.Subject != d.RegisteredAppSubject || c.target.Account != d.AccountID || c.providerSession != d.SessionID {
 				continue
@@ -173,8 +188,8 @@ func (s *Service) PollIntegrationProvider(ctx context.Context, req *runtimev1.Po
 			}
 			c.delivered = true
 			offered := &runtimev1.IntegrationProviderCall{CallId: c.fact.CallId, TargetRef: c.target.Public.TargetRef, Operation: c.op.Name, InputJson: c.input, ConsumerDisplayName: c.fact.ConsumerDisplayName, ConsumerRef: ref("icons_", c.decision.AccountID, c.decision.RegisteredAppSubject)}
-			if c.asset != nil && c.asset.Source != nil {
-				offered.OfferedAsset = proto.Clone(c.asset.Source).(*runtimev1.IntegrationAssetInfo)
+			for _, input := range c.files.GetInputs() {
+				offered.InputAssets = append(offered.InputAssets, proto.Clone(input.Source).(*runtimev1.IntegrationAssetInfo))
 			}
 			result.Calls = append(result.Calls, offered)
 			if len(result.Calls) == 16 {
@@ -189,6 +204,8 @@ func (s *Service) PollIntegrationProvider(ctx context.Context, req *runtimev1.Po
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case <-poll.Done():
+			return result, ctx.Err()
 		case <-d.SessionInvalidated:
 			return nil, failure(codes.PermissionDenied, "INTEGRATION_SCOPE_ENDED")
 		case <-s.ctx.Done():
@@ -200,6 +217,9 @@ func (s *Service) PollIntegrationProvider(ctx context.Context, req *runtimev1.Po
 	}
 }
 func (s *Service) CompleteIntegrationProvider(ctx context.Context, req *runtimev1.CompleteIntegrationProviderRequest) (_ *runtimev1.CompleteIntegrationProviderResponse, err error) {
+	if req != nil && len(req.ProtoReflect().GetUnknown()) != 0 {
+		return nil, invalidFiles()
+	}
 	if isSnapshotRead(req.GetCallId()) {
 		return s.completeSnapshotRead(ctx, req)
 	}
@@ -220,7 +240,7 @@ func (s *Service) CompleteIntegrationProvider(ctx context.Context, req *runtimev
 		s.mu.Unlock()
 		return record.notAccepted(), nil
 	}
-	consumerAsset := c.asset
+	files, received := c.files, c.fact.GetReceivedInputs()
 	s.mu.Unlock()
 	record.set("target_ref", c.target.Public.TargetRef)
 	record.set("integration_operation", c.op.Name)
@@ -228,15 +248,24 @@ func (s *Service) CompleteIntegrationProvider(ctx context.Context, req *runtimev
 		s.cancelInvocation(c)
 		return record.notAccepted(), nil
 	}
+	if req.ReceiveInputs != nil {
+		if req.ErrorCode != "" || req.ResultJson != "" || req.Output != nil {
+			return nil, invalidFiles()
+		}
+		return s.receiveInputs(ctx, c, d, files.GetInputs(), req.ReceiveInputs.Destinations, record)
+	}
 	if req.ErrorCode != "" {
-		if len(req.ErrorCode) > 128 || req.Asset != nil {
+		if len(req.ErrorCode) > 128 || req.Output != nil || req.ResultJson != "" {
 			return nil, failure(codes.InvalidArgument, "INTEGRATION_ERROR_BOUNDS")
 		}
 		record.set("call_state", "failed")
 		return record.completion(s.finishProvider(ctx, c, d, "failed", "", "PROVIDER_FAILED", record)), nil
 	}
-	if err := validateAssetEndpoint(c.op.GetAssetTransfer(), req.Asset, false); err != nil {
-		return nil, err
+	if int(received) != len(files.GetInputs()) || (req.Output != nil) != (files.GetOutputPath() != "") {
+		return nil, invalidFiles()
+	}
+	if req.Output != nil && !validSource(req.Output, c.op.Files.OutputMediaType) {
+		return nil, invalidFiles()
 	}
 	value, err := decodeJSON(req.ResultJson, maxOutput)
 	if err != nil {
@@ -245,8 +274,8 @@ func (s *Service) CompleteIntegrationProvider(ctx context.Context, req *runtimev
 	if err := validateSchema(c.op.OutputSchemaJson, value); err != nil {
 		return nil, err
 	}
-	if consumerAsset != nil {
-		return s.completeAsset(ctx, c, d, consumerAsset, req.Asset, req.ResultJson, record)
+	if req.Output != nil {
+		return s.completeAsset(ctx, c, d, files.OutputPath, req.Output, req.ResultJson, record)
 	}
 	record.set("call_state", "completed")
 	return record.completion(s.finishProvider(ctx, c, d, "completed", req.ResultJson, "", record)), nil

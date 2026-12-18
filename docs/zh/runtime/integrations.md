@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.integration.admission","rule.nimi.runtime.integration.snapshot-observation","rule.nimi.sdks.feature-clients.integrations"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-integration.ts","sdks/typescript/core/app/portable-client.ts","sdks/typescript/core/app/local-app-runtime-platform-activity.ts","runtime/internal/grpcserver/remote_transport.go","runtime/internal/services/integration/provider.go","runtime/internal/services/integration/service.go","runtime/internal/services/integration/store.go","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.integration.admission","rule.nimi.runtime.integration.app-provider-asset-transfer","rule.nimi.runtime.integration.provider-replacement","rule.nimi.runtime.integration.snapshot-observation","rule.nimi.sdks.feature-clients.integrations"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-integration.ts","sdks/typescript/core/app/portable-client.ts","sdks/typescript/core/app/local-app-runtime-platform-activity.ts","runtime/internal/grpcserver/remote_transport.go","runtime/internal/services/integration/provider.go","runtime/internal/services/integration/service.go","runtime/internal/services/integration/store.go","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
 # 让应用和服务协作
 
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | `listCatalog()` | `ListIntegrationCatalog` | 查询当前应用可见的应用提供方和外部连接，包括 `operations` 与 `permittedOperations`。 |
 | `listConnections()` | `ListIntegrationConnections` | 仅查询已配置的外部连接。 |
-| `invoke({ targetRef, operation, inputJson, asset? })` | `InvokeIntegrationCall` | 标准方法（本机与远程）。发起一次类型化集成调用（`inputJson` 上限 256 KiB；可选附带上限 32 MiB 的资产传输）。 |
+| `invoke({ targetRef, operation, inputJson, files? })` | `InvokeIntegrationCall` | 标准方法（本机与远程）。发起一次类型化集成调用（`inputJson` 上限 256 KiB，可指定文件输入和结果位置）。 |
 | `getCall({ callId })` | `GetIntegrationCall` | 标准方法（本机与远程）。查询调用状态（`accepted`、`completed`、`failed`、`canceled`、`unconfirmed`）与 `resultJson`。 |
 | `listCalls({ limit })` | `ListIntegrationCalls` | 标准方法（本机与远程）。获取近期调用历史（`limit` 上限 `100`）。 |
 | `cancelCall({ callId })` | `CancelIntegrationCall` | 请求取消当前会话的调用。已经送达的写入可能已生效。 |
@@ -107,10 +107,41 @@ export async function runPermittedIntegration(
 
 只要受保护的本机 PC 宿主会话与处理程序仍在运行，应用就能通过 `RuntimeIntegrationService` 提供操作。跨端 `NimiAppRuntimeClient` 公开消费接口，提供方方法见本机 `NimiLocalAppIntegrationClient`。远程网页和 Android 客户端可以消费能力，连接和授权只能在 Nimi Home 中管理。
 
-1. 声明 `integration.provide`，通过 `registerProvider({ integrationId, displayName, operations, skill })`（`RegisterIntegrationProvider`）注册。说明每项操作的用途、输入与输出 JSON Schema、`effect`（`'read'` 或 `'write'`），并设置 **`retryPolicy: 'none'` 和 `supportsCancel: false`**。应用提供方若声明 `'safe'` 重试或支持取消，Runtime 会拒绝注册。可选字段还支持声明二进制资产传输（`assetTransfer: 'to-provider' | 'to-consumer'`，仅限 `effect: 'write'`，上限 32 MiB）或远程快照订阅（`snapshotRead: true`，仅限 `effect: 'read'`，且不可与 `assetTransfer` 同用）。
-2. 用 `pollProvider({ waitMs })`（`PollIntegrationProvider`，最长 25,000 毫秒）获取 `calls` 并处理 `canceledCallIds`。按 Runtime 签发的 `consumerRef` 检查调用方能否访问对应业务对象，避免跨消费方越权读写。
-3. 用 `completeProvider({ callId, resultJson, errorCode, asset? })`（`CompleteIntegrationProvider`）报告实际结果或错误。长期业务任务的进度仍由你的应用管理。
+1. 声明 `integration.provide`。从 `@nimiplatform/sdk/app` 导入 `getLocalIntegrationProvider`，传入当前客户端。本机支持时，用 `registerProvider({ integrationId, displayName, operations, skill })` 登记操作的名称、用途、输入输出 JSON Schema、`effect`、`retryPolicy: 'none'` 和 `supportsCancel: false`。每次提交完整声明。撤下或改变操作范围会使相应许可失效。仅更新显示文案不影响权限。
+2. 用 `pollProvider({ waitMs })` 取出 `calls`，最长等待 25,000 毫秒。处理 `canceledCallIds`，按 Runtime 签发的 `consumerRef` 核对业务对象归属。
+3. 用 `completeProvider({ callId, resultJson, errorCode, output? })` 交付结果，长期进度由应用保管。仅用于快照订阅的读操作声明 `snapshotRead: true`，不传文件。
 4. 停止服务时用 `unregisterProvider({ targetRef })`（`UnregisterIntegrationProvider`）注销。目录可以保留已离线提供方的介绍（`available: false`）；对离线或被撤销授权的提供方发起调用会直接失败，不会自动拉起对应应用。
+
+### 一次操作接收文件并返回结果
+
+以下接口需要配套升级的 SDK、宿主、Runtime 和应用。SDK 0.26.0 发行包不支持这组文件字段和 `getLocalIntegrationProvider`。普通 JSON 调用省略 `files`。在 `effect: 'write'` 的操作说明里加入以下 `files` 字段，约定一至两份 ZIP 和一份 PNG。
+
+```ts
+const files = {
+  minInputs: 1, maxInputs: 2,
+  inputMediaType: 'application/zip', outputMediaType: 'image/png',
+}
+```
+
+调用方通过 `invoke({ targetRef, operation, inputJson, files: { inputs, outputPath } })` 传入有序材料。`inputs` 每项为 `{ relativePath, source: { sha256, mediaType, sizeBytes } }`，使用己方受管存储写入时返回的元数据。`outputPath` 必须是己方尚未占用的相对路径。每份文件大于零且不超过 32 MiB，最多八份输入，合计最多 64 MiB。没有输入时数量填 0、类型填空串、输入列表为空。没有输出时类型和结果路径填空串。`*/*` 表示接受任意受管类型。
+
+提供方先核对元数据与对象授权，再用同一 `callId` 接收输入。下例的 `inspectAndSave` 由应用实现，按顺序读取己方文件，并返回结构化结果与写入己方存储的 `output`。它和单项输入使用相同的来源结构。
+
+```ts
+const destinations = call.inputAssets.map(() => `inbox/${crypto.randomUUID()}`)
+const receipt = await provider.completeProvider({
+  callId: call.callId, receiveInputs: { destinations }, errorCode: '', resultJson: '',
+})
+if (!receipt.accepted) return
+const { result, output } = await inspectAndSave(destinations)
+await provider.completeProvider({
+  callId: call.callId, resultJson: JSON.stringify(result), errorCode: '', output,
+})
+```
+
+无输入时跳过接收步骤。接收成功只表示文件已经送达。后续处理失败时，仍应报告失败并清理己方临时文件。用 `getCall` 查询原请求，`receivedInputs` 表示按顺序已确认送达的份数，缺失时不能推断为零。
+
+在 Harness 中，若后续操作需要使用本会话中某次文件交付返回的编号，可在输入 Schema 的该字符串属性上标注 `"x-receipt-from": "原操作名"`。例如 `document.translationStatus` 的 `requestId` 来自 `document.requestTranslation` 的同名输出字段。Harness 只允许选择当前会话、同一提供方的相应结果。此提示不会自动调用操作，也不能代替接收端的主体与对象检查。
 
 参考 Harness 的两段实现。它既能[查找已授权的其他操作](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts)，又能[让其他应用使用自己的会话能力](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts)。提交任务、查询回执和读取回答是三个独立操作。
 

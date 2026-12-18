@@ -181,7 +181,7 @@ func (s *Service) completeSnapshotRead(ctx context.Context, req *runtimev1.Compl
 		}
 		var reply snapshotResult
 		switch {
-		case req.Asset != nil:
+		case req.ReceiveInputs != nil || req.Output != nil:
 			return nil, failure(codes.InvalidArgument, "INTEGRATION_MEDIA_INVALID")
 		case req.ErrorCode != "":
 			reply.err = failure(codes.FailedPrecondition, "INTEGRATION_PROVIDER_FAILED")

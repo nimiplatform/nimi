@@ -23,7 +23,18 @@ message IntegrationOperation {
   optional string display_name = 8;
   // App providers only. Absent for ordinary JSON calls.
   optional bool snapshot_read = 10; // App provider read dedicated to bounded snapshot subscriptions.
-  optional string asset_transfer = 9; // "to-provider" or "to-consumer"
+  reserved 9;
+  reserved "asset_transfer";
+  IntegrationFileContract files = 11;
+}
+
+// A non-empty media type declares that direction. */* permits any managed type.
+// Inputs are ordered, at most 8 files and 64 MiB total, each file at most 32 MiB.
+message IntegrationFileContract {
+  uint32 min_inputs = 1;
+  uint32 max_inputs = 2;
+  string input_media_type = 3;
+  string output_media_type = 4;
 
 }
 
@@ -72,6 +83,8 @@ message IntegrationCall {
   // Display facts captured at admission, retained if the target is removed.
   string target_display_name = 10;
   string account_label = 11;
+  // Confirmed prefix of the ordered inputs. Absent if unavailable or not applicable.
+  optional uint32 received_inputs = 12;
 }
 
 message ListIntegrationCatalogRequest {}
@@ -92,11 +105,22 @@ message IntegrationAssetEndpoint {
   IntegrationAssetInfo source = 2;
 }
 
+message IntegrationCallFiles {
+  repeated IntegrationAssetEndpoint inputs = 1;
+  string output_path = 2;
+}
+message IntegrationInputReceipt {
+  // One fresh destination in the provider partition per offered input.
+  repeated string destinations = 1;
+}
+
 message InvokeIntegrationCallRequest {
   string target_ref = 1;
   string operation = 2;
   string input_json = 3;
-  IntegrationAssetEndpoint asset = 4;
+  reserved 4;
+  reserved "asset";
+  IntegrationCallFiles files = 5;
 }
 message InvokeIntegrationCallResponse { IntegrationCall call = 1; }
 message GetIntegrationCallRequest { string call_id = 1; }
@@ -125,7 +149,9 @@ message IntegrationProviderCall {
   // Runtime-derived account and Registered App Subject reference, never caller input.
   // Providers use this to scope their own multi-call business object references.
   string consumer_ref = 6;
-  IntegrationAssetInfo offered_asset = 7;
+  reserved 7;
+  reserved "offered_asset";
+  repeated IntegrationAssetInfo input_assets = 9;
   optional string after_snapshot = 8; // Empty for the first snapshot, otherwise the digest of the prior JSON.
 }
 message PollIntegrationProviderResponse {
@@ -136,13 +162,24 @@ message CompleteIntegrationProviderRequest {
   string call_id = 1;
   string result_json = 2;
   string error_code = 3;
-  IntegrationAssetEndpoint asset = 4;
+  reserved 4;
+  reserved "asset";
+  // Receive only. Mutually exclusive with a terminal completion or error.
+  IntegrationInputReceipt receive_inputs = 5;
+  IntegrationAssetEndpoint output = 6;
 }
 message CompleteIntegrationProviderResponse { bool accepted = 1; }
 
 // Home management has its own protected mapping and trusted-owner check.
 // Consumer declaration coverage cannot grant management or approve itself.
 message GetIntegrationManagementRequest {}
+// Display facts from the registration owner, never an authorization selector.
+message IntegrationAppRegistration {
+  string app_id = 1;
+  string source_kind = 2;
+  google.protobuf.Timestamp registered_at = 3;
+}
+
 message GetIntegrationManagementResponse {
   repeated IntegrationTarget targets = 1;
   repeated IntegrationPermission permissions = 2;
@@ -151,6 +188,9 @@ message GetIntegrationManagementResponse {
   // Display only, keyed by the exact consumer_ref. Present only for known
   // development registrations with a recognized shell ("web" or "electron").
   map<string, string> development_consumer_shells = 5;
+  // Home only. Keyed by an exact consumer_ref or App provider target_ref.
+  // Missing descriptions do not confer eligibility or hide existing grants.
+  map<string, IntegrationAppRegistration> app_registrations = 6;
 }
 message PutIntegrationConnectionRequest {
   // Empty creates a new connection. Updates retain only an identical target.

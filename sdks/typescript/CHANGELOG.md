@@ -2,6 +2,12 @@
 
 # SDK migration notes
 
+## Unreleased — 0.27 managed inputs and results
+
+Upgrade the Runtime, Home, SDK, native carrier and Apps that share files together. Replace `assetTransfer` with `files` (input count bounds and input/output media types). Callers pass ordered `files.inputs` and their own `files.outputPath`. Providers inspect `inputAssets`, accept them using `completeProvider` with `receiveInputs.destinations` and empty result and error strings, then complete the same call with JSON and any declared `output`. An accepted input receipt is not a final result. A later failure cannot recall the copies already delivered.
+
+Rebuild affected provider registrations using the current contract, then authorize the changed operations in Home. Removed contracts and widened operations lose their grants. Stop on unreadable stored declarations and keep original works and existing deliveries. There is no in-place conversion or dual protocol. Ordinary JSON calls and unrelated permissions are unaffected.
+
 ## 0.26.0
 
 Promote the v2 coordinated component generation from `0.26.0-rc.1` to npm `latest`: `@nimiplatform/sdk` `0.26.0`, `@nimiplatform/app-shell` `0.26.0`, `@nimiplatform/kit` and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) `0.26.0`, `@nimiplatform/app-tools` `0.17.0`, and `@nimiplatform/sdk-adapter-vercel-ai` `0.10.0`. Native hosts using the protected carrier crate directly continue to pair with `nimi-shell-protected-local` `0.14.0` and the updated Runtime.

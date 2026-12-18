@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GetIntegrationManagementResponse } from '../../core-generated/runtime-protobuf/runtime/v1/integration.js';
+import { GetIntegrationManagementResponse, PollIntegrationProviderResponse } from '../../core-generated/runtime-protobuf/runtime/v1/integration.js';
+import { getLocalIntegrationProvider, type NimiAppRuntimeClient } from './portable-client.js';
 import { createNimiLocalAppAgentWorkClient, type NimiLocalAppAgentWorkShell } from './local-app-runtime-platform-agent-work.js';
 import { createNimiLocalAppConversationClient } from './local-app-runtime-platform-conversation.js';
 import { createNimiLocalAppIntegrationClient, createNimiLocalAppIntegrationRuntimeClient, validateNimiLocalAppIntegrationInput, type NimiLocalAppIntegrationRuntime, type NimiLocalAppIntegrationShell } from './local-app-runtime-platform-integration.js';
@@ -264,6 +265,7 @@ test('Integration preserves unavailable permission source metadata without turni
   } as unknown as NimiLocalAppIntegrationShell);
   const result = await client.getManagement();
   assert.equal(Object.hasOwn(result, 'developmentConsumerShells'), false);
+  assert.equal(Object.hasOwn(result, 'appRegistrations'), false);
   assert.deepEqual(result.consumers, [development]);
   assert.deepEqual(result.permissions[0]?.consumer, installed);
   await assert.rejects(client.setPermission({ ...permission, operations: [] } as never));
@@ -280,6 +282,9 @@ test('management shell labels use exact development references and keep ordinary
   const installed = { ...base, sourceKind: 'installed', consumerRef: 'installed-ref' };
   const response = GetIntegrationManagementResponse.create({
       targets: [], permissions: [], calls: [], consumers: [...consumers, installed],
+      appRegistrations: Object.fromEntries(['web-ref','native-ref','foreign'].map((ref,index) => [ref,{
+        appId:base.appId,sourceKind:base.sourceKind,registeredAt:{seconds:'1700000000',nanos:index*1000000},
+      }])),
       developmentConsumerShells: { 'web-ref': 'web', 'native-ref': 'electron', 'installed-ref': 'web',
         'future-ref': 'other', 'unrelated-ref': 'electron' },
   });
@@ -287,27 +292,61 @@ test('management shell labels use exact development references and keep ordinary
     getIntegrationManagement: async () => GetIntegrationManagementResponse.fromBinary(GetIntegrationManagementResponse.toBinary(response)),
   } as unknown as NimiLocalAppIntegrationRuntime).getManagement();
   assert.deepEqual({ ...result.developmentConsumerShells }, { 'web-ref': 'web', 'native-ref': 'electron' });
+  assert.deepEqual(Object.keys(result.appRegistrations!).sort(), ['native-ref','web-ref']);
+  assert.equal(result.appRegistrations!['native-ref']!.registeredAt,'2023-11-14T22:13:20.001Z');
   assert.deepEqual(result.consumers, [...consumers, installed]);
+  response.appRegistrations['native-ref']!.appId='wrong.app';
+  await assert.rejects(createNimiLocalAppIntegrationRuntimeClient({
+    getIntegrationManagement: async () => response,
+  } as unknown as NimiLocalAppIntegrationRuntime).getManagement());
 });
 
 test('integration asset endpoints preserve each participant’s fields and bound offered metadata', async () => {
   const source = { sha256: 'sha256:' + 'a'.repeat(64), sizeBytes: 1472000, mediaType: 'application/pdf' };
   const asset = { relativePath: 'outgoing/report', source };
-  const input = { targetRef: 'target-1', operation: 'session.import', inputJson: '{}', asset };
-  assert.deepEqual(validateNimiLocalAppIntegrationInput('invoke', input).asset, asset);
+  const input = { targetRef: 'target-1', operation: 'session.import', inputJson: '{}', files: { inputs: [asset, asset], outputPath: 'results/combined' } };
+  assert.deepEqual(validateNimiLocalAppIntegrationInput('invoke', input).files, input.files);
+  assert.throws(() => validateNimiLocalAppIntegrationInput('invoke', { ...input, asset }));
+  assert.throws(() => validateNimiLocalAppIntegrationInput('invoke', { ...input, files: { ...input.files, inputs: Array(9).fill(asset) } }));
   for (const bad of [{ ...source, sizeBytes: 0 }, { ...source, sizeBytes: 32 * 1024 * 1024 + 1 },
     { ...source, sha256: 'short' }, { ...source, relativePath: 'some-other-source' }]) {
-    assert.throws(() => validateNimiLocalAppIntegrationInput('invoke', { ...input, asset: { ...asset, source: bad } }));
+    assert.throws(() => validateNimiLocalAppIntegrationInput('invoke', { ...input, files: { ...input.files, inputs: [{ ...asset, source: bad }] } }));
   }
   const delivered = { callId: 'c1', targetRef: 'target-1', operation: 'session.import', inputJson: '{}',
-    consumerDisplayName: 'Phone', consumerRef: 'source-1', offeredAsset: source };
+    consumerDisplayName: 'Phone', consumerRef: 'source-1', inputAssets: [source] };
   const received: unknown[] = [];
   const client = createNimiLocalAppIntegrationClient({
     pollProvider: async () => ({ calls: [delivered], canceledCallIds: [] }),
     completeProvider: async request => { received.push(request); return { accepted: true }; },
   } as NimiLocalAppIntegrationShell);
   assert.deepEqual((await client.pollProvider({ waitMs: 0 })).calls, [delivered]);
-  const completion = { callId: 'c1', resultJson: '{}', errorCode: '', asset: { relativePath: 'incoming/receipt' } };
+  const completion = { callId: 'c1', resultJson: '', errorCode: '', receiveInputs: { destinations: ['incoming/receipt'] } };
   assert.deepEqual(await client.completeProvider(completion), { accepted: true });
   assert.deepEqual(received, [completion]);
+  await assert.rejects(client.completeProvider({ ...completion, output: asset }));
+  await assert.rejects(client.completeProvider({ ...completion, resultJson: '{}' }));
+  await assert.rejects(client.completeProvider({ ...completion, receiveInputs: { destinations: ['a', 'a'] } }));
+  await client.completeProvider({ callId: 'c1', resultJson: '{}', errorCode: '', output: asset });
+  assert.equal(received.length, 2);
+});
+
+test('only a complete local provider is exposed, including binary poll asset projections', async () => {
+  const offeredAsset = { sha256: 'sha256:' + 'f'.repeat(64), sizeBytes: 42, mediaType: 'application/zip' };
+  const call = { callId: 'c', targetRef: 't', operation: 'stage', inputJson: '{}',
+    consumerDisplayName: 'Sender', consumerRef: 's', inputAssets: [offeredAsset] };
+  const poll = async () => PollIntegrationProviderResponse.fromBinary(
+    PollIntegrationProviderResponse.toBinary(PollIntegrationProviderResponse.create({ calls: [call] })));
+  const integration = createNimiLocalAppIntegrationRuntimeClient({
+    pollIntegrationProvider: poll,
+  } as unknown as NimiLocalAppIntegrationRuntime);
+  const local = { auth: {}, integration } as unknown as NimiAppRuntimeClient;
+  assert.equal(getLocalIntegrationProvider({ integration } as NimiAppRuntimeClient), null);
+  const incomplete = { ...local, integration: { ...integration, pollProvider: undefined } };
+  assert.equal(getLocalIntegrationProvider(incomplete), null);
+  const provider = getLocalIntegrationProvider(local);
+  assert.ok(provider);
+  assert.equal('setPermission' in provider, false);
+  assert.deepEqual((await provider.pollProvider({ waitMs: 0 })).calls[0], call);
+  offeredAsset.sizeBytes = 0;
+  await assert.rejects(provider.pollProvider({ waitMs: 0 }));
 });

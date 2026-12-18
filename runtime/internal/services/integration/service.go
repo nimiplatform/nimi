@@ -52,6 +52,7 @@ type Revalidator interface {
 }
 type Consumer struct {
 	Subject, AppID, DisplayName, SourceKind string
+	RegisteredAt                            time.Time
 	DevelopmentShell                        runtimev1.LocalDevelopmentShellKind
 }
 type Registrations interface {
@@ -91,7 +92,7 @@ type target struct {
 	Public               *runtimev1.IntegrationTarget           `json:"public"`
 }
 type invocation struct {
-	asset           *runtimev1.IntegrationAssetEndpoint
+	files           *runtimev1.IntegrationCallFiles
 	preparingAsset  bool
 	decision        accountservice.LocalAppCallerDecision
 	ctx             context.Context
@@ -370,7 +371,10 @@ func (s *Service) InvokeIntegrationCall(ctx context.Context, req *runtimev1.Invo
 	if t.Public.Kind == "telegram" && t.TelegramBotID <= 0 {
 		return nil, failure(codes.FailedPrecondition, "INTEGRATION_TELEGRAM_VERIFICATION_REQUIRED")
 	}
-	if err := validateAssetEndpoint(op.GetAssetTransfer(), req.Asset, true); err != nil {
+	if len(req.ProtoReflect().GetUnknown()) != 0 {
+		return nil, invalidFiles()
+	}
+	if err := validateFiles(op.Files, req.Files); err != nil {
 		return nil, err
 	}
 	if err := validateSchema(op.InputSchemaJson, input); err != nil {
@@ -402,14 +406,17 @@ func (s *Service) InvokeIntegrationCall(ctx context.Context, req *runtimev1.Invo
 	}
 	now := timestamppb.Now()
 	fact := &runtimev1.IntegrationCall{CallId: "ic_" + ulid.Make().String(), TargetRef: t.Public.TargetRef, Operation: op.Name, Status: "accepted", ConsumerDisplayName: consumerName, TargetDisplayName: t.Public.DisplayName, AccountLabel: t.Public.AccountLabel, CreatedAt: now, UpdatedAt: now}
+	if len(req.GetFiles().GetInputs()) > 0 {
+		fact.ReceivedInputs = proto.Uint32(0)
+	}
 	if err := s.saveFact(ctx, d, fact, nil); err != nil {
 		return nil, failure(codes.Unavailable, "INTEGRATION_CALL_RECORD_UNAVAILABLE")
 	}
 	execCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	c := &invocation{decision: d, ctx: execCtx, cancel: cancel, target: t, op: op, input: req.InputJson, credential: credential, fact: fact, providerSession: providerSession, done: make(chan struct{})}
 	c.ctx = context.WithValue(execCtx, invocationContextKey{}, c)
-	if req.Asset != nil {
-		c.asset = proto.Clone(req.Asset).(*runtimev1.IntegrationAssetEndpoint)
+	if req.Files != nil {
+		c.files = proto.Clone(req.Files).(*runtimev1.IntegrationCallFiles)
 	}
 	s.calls[fact.CallId] = c
 	s.workers.Add(1)
@@ -567,7 +574,7 @@ func (s *Service) finishLockedInContext(ctx context.Context, c *invocation, stat
 	if c.fact.Status != "accepted" {
 		return false
 	}
-	c.input, c.credential, c.asset = "", "", nil
+	c.input, c.credential, c.files = "", "", nil
 	c.fact.Status, c.fact.ResultJson, c.fact.ErrorCode = state, result, reason
 	c.fact.UpdatedAt = timestamppb.Now()
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminalRecordTimeout)
@@ -647,6 +654,10 @@ func (s *Service) CancelIntegrationCall(ctx context.Context, req *runtimev1.Canc
 	return &runtimev1.CancelIntegrationCallResponse{Call: cloneCall(c.fact, false)}, nil
 }
 
+func sameContract(previous, current *runtimev1.IntegrationOperation) bool {
+	return current != nil && previous.GetSnapshotRead() == current.GetSnapshotRead() && proto.Equal(previous.Files, current.Files) && previous.InputSchemaJson == current.InputSchemaJson && previous.OutputSchemaJson == current.OutputSchemaJson && previous.Effect == current.Effect && previous.SupportsCancel == current.SupportsCancel && previous.RetryPolicy == current.RetryPolicy
+}
+
 func compatibleOperations(old, next []*runtimev1.IntegrationOperation) bool {
 	for _, previous := range old {
 		var current *runtimev1.IntegrationOperation
@@ -656,7 +667,7 @@ func compatibleOperations(old, next []*runtimev1.IntegrationOperation) bool {
 				break
 			}
 		}
-		if current == nil || previous.GetSnapshotRead() != current.GetSnapshotRead() || previous.GetAssetTransfer() != current.GetAssetTransfer() || previous.InputSchemaJson != current.InputSchemaJson || previous.OutputSchemaJson != current.OutputSchemaJson || previous.Effect != current.Effect || previous.SupportsCancel != current.SupportsCancel || previous.RetryPolicy != current.RetryPolicy {
+		if !sameContract(previous, current) {
 			return false
 		}
 	}

@@ -406,6 +406,7 @@ func (store *RegistrationStore) DescribeBySubject(ctx context.Context, subject s
 	}
 	return RegistrationDescription{
 		AppID: canonical.AppID, DisplayName: canonical.DisplayName, SourceClass: canonical.SourceClass,
+		CreatedAt: canonical.CreatedAt,
 		ShellKind: canonical.ShellKind,
 		Platform:  canonical.SourceClass == SourceClassVerified && canonical.SourceRef == "platform-app:"+canonical.AppID,
 	}, nil

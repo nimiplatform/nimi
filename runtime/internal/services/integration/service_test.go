@@ -357,6 +357,43 @@ func TestIntegrationProviderCompletesAtMostOnceAndCompletedIsNotCanceled(t *test
 	}
 }
 
+func TestProviderCannotReplaceUnreadableGrantContract(t *testing.T) {
+	s := newIntegrationTestService(t, nil)
+	d := testDecision("provider", 1)
+	id := registerTestProvider(t, s, d, "read")
+	if _, err := s.backend.DB().Exec(`UPDATE runtime_integration_target SET config_json='{}' WHERE target_ref=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.RegisterIntegrationProvider(testContext(d, localappop.OperationIntegrationProviderRegister),
+		&runtimev1.RegisterIntegrationProviderRequest{IntegrationId: "documents", DisplayName: "Changed", Operations: []*runtimev1.IntegrationOperation{testOperation("write")}})
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("old contract was ignored: %v", err)
+	}
+}
+
+func TestUnregisterReleasesPendingPollOnLiveHost(t *testing.T) {
+	s := newIntegrationTestService(t, nil)
+	d := testDecision("provider", 1)
+	target := registerTestProvider(t, s, d, "write")
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.PollIntegrationProvider(testContext(d, localappop.OperationIntegrationProviderPoll), &runtimev1.PollIntegrationProviderRequest{WaitMs: 25000})
+		done <- err
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := s.UnregisterIntegrationProvider(testContext(d, localappop.OperationIntegrationProviderUnregister), &runtimev1.UnregisterIntegrationProviderRequest{TargetRef: target}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stale poll still blocking re-registration")
+	}
+}
+
 func TestIntegrationProviderStopFailsClosedAndRejectsLateCompletion(t *testing.T) {
 	s := newIntegrationTestService(t, nil)
 	provider, consumer := testDecision("provider", 1), testDecision("consumer", 2)

@@ -244,16 +244,28 @@ units:
         target: definition.nimi.runtime.integration.call-plane
   - id: rule.nimi.runtime.integration.app-provider-asset-transfer
     kind: rule
-    title: App-provider file transfer requires both active participants
+    title: App operations may receive ordered managed inputs and deliver one result
     modality: must
-    statement: A registered App provider may declare one managed asset to be transferred to the provider or to the consumer as part of an explicitly permitted write operation. The direction is part of the operation contract. Each participant supplies only a relative path in its own account and registered-subject asset partition. The sender names the exact digest, positive size and media type. The receiver selects a new non-overwriting destination. Runtime retains bounded metadata with the accepted call and offers only safe metadata to the provider. At completion it reads the identified immutable source, verifies no more than 32 MiB, and adopts the bytes using the receiving asset owner. Final publication holds the existing consumer and provider session, current permission and cancellation fences. Only successful asset publication permits a completed result. Bytes, private paths and credentials stay out of call history and audit. A transfer direction change requires a new operation identity or a fresh explicit grant. Existing JSON-only operations retain their declared behavior.
-    condition: When a consumer invokes an App-provided Integration operation with one managed file.
-    failure: Reject missing, changed, foreign or oversized sources, wrong-direction endpoints, occupied destinations and expired authority. Report an uncertain effect when publication succeeded but its terminal fact could not be recorded.
+    statement: An explicitly permitted App write may declare bounded ordered file inputs, one file result, or both. Each side selects only paths within its own account and registered-subject partition. Every source is bound to its digest, positive size of at most 32 MiB and media type. Only metadata is offered to the current provider. Under provider completion the handler may first accept exactly the bound inputs into fresh destinations for this invocation, without completing the business operation. Each publication rechecks both sessions, the current grant, cancellation and file integrity. Each received input remains an actual disclosure even when later processing or output fails. Report the confirmed prefix while the live result is retained and unknown when it cannot be established. Successful completion requires all inputs received and any declared result published without overwrite. Never put bytes, private paths or credentials in call history or audit.
+    condition: When a registered App operation declares files or either participant transfers a file.
+    failure: Reject changed, foreign, oversized or undeclared input, duplicate receipt, wrong endpoints, scope loss or missing output. Preserve partial delivery and report uncertain outcomes without blind resend.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.app-projection-plane
       - type: applies_to
         target: definition.nimi.runtime.integration.call-plane
+  - id: rule.nimi.runtime.integration.provider-replacement
+    kind: rule
+    title: The current App declaration determines callable operations
+    modality: must
+    statement: A verified provider may replace its complete declaration under the same account, registered subject and integration identity. Atomically retire missing operations and invalidate permissions for removed or changed operation contracts while preserving unrelated grants and historical call facts. Display copy alone does not change permission identity. Reintroducing a retired operation cannot restore a grant. Retire prior handlers and pending deliveries on replacement.
+    condition: When an App registers again for an existing provider target.
+    failure: Refuse unreadable or foreign registrations, stale grants and calls against replaced handlers.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.integration.call-plane
+      - type: applies_to
+        target: definition.nimi.runtime.integration.provider-plane
   - id: rule.nimi.runtime.integration.feishu-inbound-bounds
     kind: rule
     title: Feishu WebSocket limits precede allocation and task creation

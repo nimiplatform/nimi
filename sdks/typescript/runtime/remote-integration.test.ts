@@ -29,7 +29,7 @@ test('typed Integration projects nested permission identities, provider calls an
   const management = GetIntegrationManagementResponse.fromBinary(GetIntegrationManagementResponse.toBinary(
     GetIntegrationManagementResponse.create({ targets: [], consumers: [consumer], permissions: [permission], calls: [] }),
   ));
-  const call = { callId: 'call-1', targetRef: 'pc-search', operation: 'search.run', inputJson: '{}', consumerDisplayName: 'Web', consumerRef: consumer.consumerRef };
+  const call = { callId: 'call-1', targetRef: 'pc-search', operation: 'search.run', inputJson: '{}', inputAssets: [], consumerDisplayName: 'Web', consumerRef: consumer.consumerRef };
   const poll = PollIntegrationProviderResponse.fromBinary(PollIntegrationProviderResponse.toBinary({ calls: [call], canceledCallIds: [] }));
   const client = createNimiLocalAppIntegrationRuntimeClient({
     getIntegrationManagement: async () => management,
@@ -60,7 +60,7 @@ test('remote Integration exposes consumer operations and preserves the typed own
 });
 
 test('provider call identity is required separately from display copy', async () => {
-  const call = { callId: 'call-1', targetRef: 'pc-search', operation: 'search.run', inputJson: '{}', consumerDisplayName: 'Same name' };
+  const call = { callId: 'call-1', targetRef: 'pc-search', operation: 'search.run', inputJson: '{}', inputAssets: [], consumerDisplayName: 'Same name' };
   let row: Record<string, unknown> = call;
   const client = createNimiLocalAppIntegrationClient({ pollProvider: async () => ({ calls: [row], canceledCallIds: [] }) } as unknown as NimiLocalAppIntegrationShell);
   await assert.rejects(client.pollProvider({ waitMs: 0 }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });

@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.integration.admission","rule.nimi.runtime.integration.snapshot-observation","rule.nimi.sdks.feature-clients.integrations"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-integration.ts","sdks/typescript/core/app/portable-client.ts","sdks/typescript/core/app/local-app-runtime-platform-activity.ts","runtime/internal/grpcserver/remote_transport.go","runtime/internal/services/integration/provider.go","runtime/internal/services/integration/service.go","runtime/internal/services/integration/store.go","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.integration.admission","rule.nimi.runtime.integration.app-provider-asset-transfer","rule.nimi.runtime.integration.provider-replacement","rule.nimi.runtime.integration.snapshot-observation","rule.nimi.sdks.feature-clients.integrations"],"sources":["sdks/typescript/core/app/local-app-runtime-platform-integration.ts","sdks/typescript/core/app/portable-client.ts","sdks/typescript/core/app/local-app-runtime-platform-activity.ts","runtime/internal/grpcserver/remote_transport.go","runtime/internal/services/integration/provider.go","runtime/internal/services/integration/service.go","runtime/internal/services/integration/store.go","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
 # Connect Apps and services
 
@@ -28,7 +28,7 @@ Desktop and authorized remote Web and Android Apps share six consumer methods. T
 | --- | --- | --- |
 | `listCatalog()` | `ListIntegrationCatalog` | Visible App providers and external connections, with `operations` and `permittedOperations`. |
 | `listConnections()` | `ListIntegrationConnections` | Configured external connections only. |
-| `invoke({ targetRef, operation, inputJson, asset? })` | `InvokeIntegrationCall` | Standard (local & remote). Starts a typed integration call (`inputJson` up to 256 KiB; optional `asset` transfer up to 32 MiB). |
+| `invoke({ targetRef, operation, inputJson, files? })` | `InvokeIntegrationCall` | Standard (local & remote). Starts a typed integration call (`inputJson` up to 256 KiB, with optional file inputs and a result destination). |
 | `getCall({ callId })` | `GetIntegrationCall` | Standard (local & remote). Polls status (`accepted`, `completed`, `failed`, `canceled`, `unconfirmed`) and `resultJson`. |
 | `listCalls({ limit })` | `ListIntegrationCalls` | Standard (local & remote). Reads recent call history (`limit` up to `100`). |
 | `cancelCall({ callId })` | `CancelIntegrationCall` | Request cancellation in the current scope. A delivered write may already have taken effect. |
@@ -109,10 +109,41 @@ export async function runPermittedIntegration(
 
 A local App can serve operations through `RuntimeIntegrationService` while its protected PC host session and handler remain active. The portable `NimiAppRuntimeClient` exposes the consumer API. Use the local `NimiLocalAppIntegrationClient` for provider methods. Remote Web and Android clients can consume operations. Only Nimi Home manages connections and permissions.
 
-1. Declare `integration.provide`. Call `registerProvider({ integrationId, displayName, operations, skill })` (`RegisterIntegrationProvider`). Supply a purpose, input/output JSON Schemas, `effect` (`'read'` or `'write'`), **`retryPolicy: 'none'` and `supportsCancel: false`**. Runtime rejects `'safe'` retries and provider cancellation support for App-hosted operations. Optional operation flags let you declare binary file handoff (`assetTransfer: 'to-provider' | 'to-consumer'`, `effect: 'write'` only, up to 32 MiB) or remote snapshot streams (`snapshotRead: true`, `effect: 'read'` only, mutually exclusive with `assetTransfer`).
-2. Call `pollProvider({ waitMs })` (`PollIntegrationProvider`, up to 25,000 ms). Process `calls` and respect `canceledCallIds`. Use the Runtime-issued `consumerRef` when checking access to each caller’s objects so one consumer cannot touch another consumer’s resources.
-3. Report the actual result or error through `completeProvider({ callId, resultJson, errorCode, asset? })` (`CompleteIntegrationProvider`). Keep long-running business progress in your App.
+1. Declare `integration.provide`. Pass your current client to `getLocalIntegrationProvider` from `@nimiplatform/sdk/app`. When supported, use `registerProvider({ integrationId, displayName, operations, skill })` with a name, purpose, input and output JSON Schemas, `effect`, `retryPolicy: 'none'` and `supportsCancel: false`. Register the complete set each time. Removing or changing an operation's scope invalidates its grants. Display copy alone does not.
+2. Call `pollProvider({ waitMs })` with a wait of up to 25,000 ms. Process `calls`, respect `canceledCallIds` and check object ownership against the Runtime-issued `consumerRef`.
+3. Report the result via `completeProvider({ callId, resultJson, errorCode, output? })`. Keep long-running business progress in your App. Declare `snapshotRead: true` for snapshot-only reads, which cannot transfer files.
 4. Call `unregisterProvider({ targetRef })` (`UnregisterIntegrationProvider`) when the handler stops. A retained catalog entry can describe an offline provider (`available: false`), and calls to an offline or revoked provider fail closed without auto-launching the App.
+
+### Receive files and return a result
+
+This example requires coordinated SDK, host, Runtime and App upgrades. The published SDK 0.26.0 lacks these fields and `getLocalIntegrationProvider`. Omit `files` for JSON-only calls. Add this `files` declaration to a write operation that checks one or two ZIPs and returns one PNG.
+
+```ts
+const files = {
+  minInputs: 1, maxInputs: 2,
+  inputMediaType: 'application/zip', outputMediaType: 'image/png',
+}
+```
+
+Invoke with `invoke({ targetRef, operation, inputJson, files: { inputs, outputPath } })`. Supply each ordered input as `{ relativePath, source: { sha256, mediaType, sizeBytes } }` using metadata from your managed asset write. Use a fresh relative destination in your own partition. Each file must be nonempty and at most 32 MiB. Send at most eight inputs totaling at most 64 MiB. For no input, use zero counts, an empty media type and an empty array. For no output, leave the output type and path empty. Use `*/*` to allow any managed media type.
+
+After checking the metadata and object access, receive the inputs under the original call ID. Implement `inspectAndSave` to read your own copies in order and return the structured result and your saved output using the same source shape as a single input.
+
+```ts
+const destinations = call.inputAssets.map(() => `inbox/${crypto.randomUUID()}`)
+const receipt = await provider.completeProvider({
+  callId: call.callId, receiveInputs: { destinations }, errorCode: '', resultJson: '',
+})
+if (!receipt.accepted) return
+const { result, output } = await inspectAndSave(destinations)
+await provider.completeProvider({
+  callId: call.callId, resultJson: JSON.stringify(result), errorCode: '', output,
+})
+```
+
+Skip receipt for zero inputs. The copies may have arrived even if processing later fails. Report the failure and clean up temporary files. Use `getCall` on the original call. `receivedInputs` counts confirmed inputs in order. A missing count means unknown.
+
+In Harness, a follow-up action can take a string identifier from a previous file delivery in the same session. For example, add `"x-receipt-from": "document.requestTranslation"` to the `requestId` property in the input schema for `document.translationStatus`. Harness limits the choice to that result field from the same provider and session. This optional hint never triggers an operation or grants access. Providers still check caller and object ownership.
 
 For an implementation, compare how [Harness discovers granted operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/integration-tools.ts) and [provides its own session operations](https://github.com/nimiplatform/nimi/blob/main/apps/harness/src-electron/session-provider.ts). For example, the provider separates submitting a task from checking the receipt and reading the answer.
 

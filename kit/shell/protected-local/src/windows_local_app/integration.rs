@@ -60,17 +60,45 @@ fn asset_endpoint(input: &Value) -> Result<IntegrationAssetEndpoint, LocalAppOpe
         }
         Some(IntegrationAssetInfo { sha256: hash, media_type: text(info, "mediaType", 255, false)?, size_bytes: size })
     } else {
-        exact(input, &["relativePath"])?;
-        None
+        return Err(invalid_payload());
     };
     Ok(IntegrationAssetEndpoint { relative_path: text(input, "relativePath", 4096, false)?, source })
 }
 
-fn call_asset(input: &Value, fields: &[&str]) -> Result<Option<IntegrationAssetEndpoint>, LocalAppOperationError> {
-    let mut keys = fields.to_vec();
-    if input.get("asset").is_some() { keys.push("asset"); }
-    exact(input, &keys)?;
-    input.get("asset").map(asset_endpoint).transpose()
+fn call_files(input: &Value) -> Result<Option<IntegrationCallFiles>,LocalAppOperationError> {
+    let mut keys = vec!["targetRef", "operation", "inputJson"];
+    if input.get("files").is_some() { keys.push("files"); }
+    exact(input,&keys)?;
+    let Some(files) = input.get("files") else {return Ok(None)};
+    exact(files,&["inputs","outputPath"])?;
+    let items=files["inputs"].as_array().ok_or_else(invalid_payload)?;
+    let output_path=text(files,"outputPath",4096,true)?;
+    if items.len()>8 || items.is_empty() && output_path.is_empty() {return Err(invalid_payload());}
+    let inputs=items.iter().map(asset_endpoint).collect::<Result<Vec<_>,_>>()?;
+    Ok(Some(IntegrationCallFiles {inputs,output_path}))
+}
+
+fn file_contract(v: &Value) -> Result<IntegrationFileContract,LocalAppOperationError> {
+    exact(v,&["minInputs","maxInputs","inputMediaType","outputMediaType"])?;
+    let max_inputs=number(v,"maxInputs",8)?;
+    let min_inputs=number(v,"minInputs",max_inputs)?;
+    let input_media_type=text(v,"inputMediaType",255,true)?;
+    let output_media_type=text(v,"outputMediaType",255,true)?;
+    if (max_inputs==0)!=input_media_type.is_empty() || max_inputs==0 && output_media_type.is_empty() {return Err(invalid_payload());}
+    Ok(IntegrationFileContract{min_inputs,max_inputs,input_media_type,output_media_type})
+}
+
+fn input_receipt(v:&Value)->Result<IntegrationInputReceipt,LocalAppOperationError>{
+    exact(v,&["destinations"])?;
+    let paths = v["destinations"].as_array().ok_or_else(invalid_payload)?;
+    if paths.is_empty() || paths.len()>8 {return Err(invalid_payload());}
+    let mut destinations=Vec::new();
+    for path in paths {
+        let path=path.as_str().ok_or_else(invalid_payload)?.to_owned();
+        if path.is_empty()||path.len()>4096||destinations.contains(&path){return Err(invalid_payload());}
+        destinations.push(path);
+    }
+    Ok(IntegrationInputReceipt{destinations})
 }
 
 // @nimi-authority: rule.nimi.runtime.integration.description
@@ -88,7 +116,7 @@ fn operation(input: &Value) -> Result<IntegrationOperation, LocalAppOperationErr
         keys.push("displayName");
     }
     if input.get("snapshotRead").is_some() { keys.push("snapshotRead"); }
-    if input.get("assetTransfer").is_some() { keys.push("assetTransfer"); }
+    if input.get("files").is_some() { keys.push("files"); }
     exact(input, &keys)?;
     let display_name = input.get("displayName")
         .map(|_| text(input, "displayName", 512, false))
@@ -111,15 +139,13 @@ fn operation(input: &Value) -> Result<IntegrationOperation, LocalAppOperationErr
     {
         return Err(invalid_payload());
     }
-    let asset_transfer = input.get("assetTransfer").map(|_| text(input, "assetTransfer", 16, false)).transpose()?;
-    if asset_transfer.as_deref().is_some_and(|direction| !["to-provider", "to-consumer"].contains(&direction) || effect != "write") {
-        return Err(invalid_payload());
-    }
+    let files = input.get("files").map(file_contract).transpose()?;
+    if files.is_some() && effect!="write" { return Err(invalid_payload()); }
     let snapshot_read = input.get("snapshotRead").map(|value| value.as_bool().ok_or_else(invalid_payload)).transpose()?;
-    if snapshot_read.is_some() && (snapshot_read != Some(true) || effect != "read" || asset_transfer.is_some()) { return Err(invalid_payload()); }
+    if snapshot_read.is_some() && (snapshot_read != Some(true) || effect != "read" || files.is_some()) { return Err(invalid_payload()); }
     Ok(IntegrationOperation {
         snapshot_read,
-        asset_transfer,
+        files,
         name: text(input, "name", 128, false)?,
         display_name,
         description: text(input, "description", 4096, true)?,
@@ -142,7 +168,10 @@ fn operations(input: &Value) -> Result<Vec<IntegrationOperation>, LocalAppOperat
 fn project_operation(v: IntegrationOperation) -> Value {
     let mut result = json!({"name":v.name,"description":v.description,"inputSchemaJson":v.input_schema_json,"outputSchemaJson":v.output_schema_json,"effect":v.effect,"supportsCancel":v.supports_cancel,"retryPolicy":v.retry_policy});
     if let Some(mode) = v.snapshot_read { result["snapshotRead"] = json!(mode); }
-    if let Some(direction) = v.asset_transfer { result["assetTransfer"] = json!(direction); }
+    if let Some(f) = v.files {
+        result["files"] = json!({"minInputs":f.min_inputs, "maxInputs":f.max_inputs,
+            "inputMediaType":f.input_media_type, "outputMediaType":f.output_media_type});
+    }
     if let Some(display_name) = v.display_name {
         result["displayName"] = Value::String(display_name);
     }
@@ -173,9 +202,9 @@ fn call(v: IntegrationCall) -> Result<Value, LocalAppOperationError> {
     {
         return Err(untrusted());
     }
-    Ok(
-        json!({"callId":v.call_id,"targetRef":v.target_ref,"operation":v.operation,"status":v.status,"resultJson":v.result_json,"errorCode":v.error_code,"consumerDisplayName":v.consumer_display_name,"createdAt":timestamp(v.created_at)?,"updatedAt":timestamp(v.updated_at)?,"targetDisplayName":v.target_display_name,"accountLabel":v.account_label}),
-    )
+    let mut value = json!({"callId":v.call_id,"targetRef":v.target_ref,"operation":v.operation,"status":v.status,"resultJson":v.result_json,"errorCode":v.error_code,"consumerDisplayName":v.consumer_display_name,"createdAt":timestamp(v.created_at)?,"updatedAt":timestamp(v.updated_at)?,"targetDisplayName":v.target_display_name,"accountLabel":v.account_label});
+    if let Some(count)=v.received_inputs {value["receivedInputs"]=json!(count);}
+    Ok(value)
 }
 
 #[cfg(test)]
@@ -233,9 +262,8 @@ pub(super) async fn invoke(
     channel: Channel,
     input: Value,
 ) -> Result<Value, LocalAppOperationError> {
-    let asset = call_asset(&input, &["targetRef", "operation", "inputJson"])?;
     let request = InvokeIntegrationCallRequest {
-        asset,
+        files: call_files(&input)?,
         target_ref: text(&input, "targetRef", 512, false)?,
         operation: text(&input, "operation", 256, false)?,
         input_json: text(&input, "inputJson", 256 * 1024, false)?,
@@ -344,9 +372,8 @@ pub(super) async fn poll_provider(
     let calls: Vec<_> = response.calls.into_iter().map(|v| {
         let mut call = json!({"callId":v.call_id,"targetRef":v.target_ref,"operation":v.operation,"inputJson":v.input_json,"consumerDisplayName":v.consumer_display_name,"consumerRef":v.consumer_ref});
         if let Some(cursor) = v.after_snapshot { call["afterSnapshot"] = json!(cursor); }
-        if let Some(asset) = v.offered_asset {
-            call["offeredAsset"] = json!({"sha256": asset.sha256, "mediaType": asset.media_type, "sizeBytes": asset.size_bytes});
-        }
+        call["inputAssets"] = Value::Array(v.input_assets.into_iter().map(|asset|
+            json!({"sha256":asset.sha256,"mediaType":asset.media_type,"sizeBytes":asset.size_bytes})).collect());
         call
     }).collect();
     Ok(json!({"calls":calls,"canceledCallIds":response.canceled_call_ids}))
@@ -355,9 +382,13 @@ pub(super) async fn complete_provider(
     channel: Channel,
     input: Value,
 ) -> Result<Value, LocalAppOperationError> {
-    let asset = call_asset(&input, &["callId", "resultJson", "errorCode"])?;
+    let mut keys = vec!["callId","resultJson","errorCode"];
+    if input.get("output").is_some() {keys.push("output");}
+    if input.get("receiveInputs").is_some() {keys.push("receiveInputs");}
+    exact(&input,&keys)?;
     let request = CompleteIntegrationProviderRequest {
-        asset,
+        output: input.get("output").map(asset_endpoint).transpose()?,
+        receive_inputs: input.get("receiveInputs").map(input_receipt).transpose()?,
         call_id: text(&input, "callId", 512, false)?,
         result_json: text(&input, "resultJson", 1024 * 1024, true)?,
         error_code: text(&input, "errorCode", 512, true)?,

@@ -1,11 +1,13 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -20,13 +22,27 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// An unknown stored operation field may carry an effect (such as file
+// disclosure). Never interpret an unreadable declaration as JSON-only.
+func decodeTarget(raw string, t *target) error {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(t) != nil || decoder.Decode(new(any)) != io.EOF || t.Public == nil {
+		return failure(codes.Unavailable, "INTEGRATION_TARGET_UNAVAILABLE")
+	}
+	return nil
+}
+
 func (s *Service) loadTarget(ctx context.Context, account, id string) (target, error) {
 	var raw string
 	var t target
 	if err := s.backend.DB().QueryRowContext(ctx, `SELECT config_json FROM runtime_integration_target WHERE account_id=? AND target_ref=?`, account, id).Scan(&raw); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return t, failure(codes.Unavailable, "INTEGRATION_TARGET_UNAVAILABLE")
+		}
 		return t, failure(codes.NotFound, "INTEGRATION_TARGET_NOT_FOUND")
 	}
-	if err := json.Unmarshal([]byte(raw), &t); err != nil || t.Public == nil {
+	if err := decodeTarget(raw, &t); err != nil {
 		return t, failure(codes.Unavailable, "INTEGRATION_TARGET_UNAVAILABLE")
 	}
 	if isNativeAdapter(t.Public.Kind) {
@@ -43,6 +59,11 @@ func (s *Service) saveTargetRecorded(ctx context.Context, t target, record *oper
 		return err
 	}
 	if err := s.backend.WriteTx(ctx, func(tx *sql.Tx) error {
+		if t.Public.Kind == "app" {
+			if err := retainProviderGrants(ctx, tx, t); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO runtime_integration_target(account_id,target_ref,config_json) VALUES(?,?,?) ON CONFLICT(account_id,target_ref) DO UPDATE SET config_json=excluded.config_json`, t.Account, t.Public.TargetRef, string(raw)); err != nil {
 			return err
 		}
@@ -53,7 +74,82 @@ func (s *Service) saveTargetRecorded(ctx context.Context, t target, record *oper
 	record.committed()
 	return nil
 }
-func (s *Service) targets(ctx context.Context, d accountservice.LocalAppCallerDecision) ([]*runtimev1.IntegrationTarget, error) {
+
+// @nimi-authority: rule.nimi.runtime.integration.provider-replacement
+func retainProviderGrants(ctx context.Context, tx *sql.Tx, t target) error {
+	// A provider replaces its own complete declaration. Old descriptions are
+	// evidence for grant continuity only, never an executable contract.
+	var raw []byte
+	err := tx.QueryRowContext(ctx, `SELECT config_json FROM runtime_integration_target WHERE account_id=? AND target_ref=?`, t.Account, t.Public.TargetRef).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var previous target
+	var descriptor struct {
+		Public struct {
+			Operations []json.RawMessage `json:"operations"`
+		} `json:"public"`
+	}
+	if json.Unmarshal(raw, &previous) != nil || previous.Public == nil || json.Unmarshal(raw, &descriptor) != nil ||
+		previous.Account != t.Account || previous.Subject != t.Subject || previous.Public.TargetRef != t.Public.TargetRef ||
+		previous.Public.Kind != "app" || previous.Public.IntegrationId != t.Public.IntegrationId ||
+		validateOperations(previous.Public.Operations) != nil || len(previous.Public.Operations) != len(descriptor.Public.Operations) {
+		return failure(codes.Unavailable, "INTEGRATION_TARGET_UNAVAILABLE")
+	}
+	keep := make(map[string]bool)
+	for i, op := range previous.Public.Operations {
+		// Saved operations come from json.Marshal. If any field is unknown or
+		// cannot round-trip, this operation cannot inherit permission.
+		known, err := json.Marshal(op)
+		if err != nil {
+			return err
+		}
+		keep[op.Name] = bytes.Equal(known, descriptor.Public.Operations[i]) && sameContract(op, operation(t, op.Name))
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT consumer_subject,operations_json FROM runtime_integration_permission WHERE account_id=? AND target_ref=?`, t.Account, t.Public.TargetRef)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	changes := make(map[string]string)
+	for rows.Next() {
+		var subject, raw string
+		if err := rows.Scan(&subject, &raw); err != nil {
+			return err
+		}
+		var names []string
+		if err := json.Unmarshal([]byte(raw), &names); err != nil {
+			return err
+		}
+		kept := names[:0]
+		for _, name := range names {
+			if keep[name] {
+				kept = append(kept, name)
+			}
+		}
+		if len(kept) != len(names) {
+			encoded, err := json.Marshal(kept)
+			if err != nil {
+				return err
+			}
+			changes[subject] = string(encoded)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for subject, raw := range changes {
+		if _, err := tx.ExecContext(ctx, `UPDATE runtime_integration_permission SET operations_json=? WHERE account_id=? AND target_ref=? AND consumer_subject=?`, raw, t.Account, t.Public.TargetRef, subject); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) targets(ctx context.Context, d accountservice.LocalAppCallerDecision, providerSubjects map[string]string) ([]*runtimev1.IntegrationTarget, error) {
 	rows, err := s.backend.DB().QueryContext(ctx, `SELECT config_json FROM runtime_integration_target WHERE account_id=? ORDER BY target_ref`, d.AccountID)
 	if err != nil {
 		return nil, failure(codes.Unavailable, "INTEGRATION_UNAVAILABLE")
@@ -66,9 +162,9 @@ func (s *Service) targets(ctx context.Context, d accountservice.LocalAppCallerDe
 			return nil, err
 		}
 		var t target
-		if err := json.Unmarshal([]byte(raw), &t); err != nil {
-			_ = rows.Close()
-			return nil, err
+		if err := decodeTarget(raw, &t); err != nil {
+			// Keep unrelated targets available. Never overwrite an unreadable row.
+			continue
 		}
 		stored = append(stored, t)
 	}
@@ -96,6 +192,9 @@ func (s *Service) targets(ctx context.Context, d accountservice.LocalAppCallerDe
 			p.Available = false
 		}
 		if p.Kind == "app" {
+			if providerSubjects != nil && t.Subject != "" {
+				providerSubjects[p.TargetRef] = t.Subject
+			}
 			s.mu.Lock()
 			provider := s.providers[p.TargetRef]
 			p.Available = provider != nil && s.scopeLive(provider.ctx, provider.decision, localappop.IngressIntegrationProviderPoll)
@@ -115,7 +214,7 @@ func (s *Service) ListIntegrationCatalog(ctx context.Context, _ *runtimev1.ListI
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.targets(ctx, d)
+	targets, err := s.targets(ctx, d, nil)
 	return &runtimev1.ListIntegrationCatalogResponse{Targets: targets}, err
 }
 func (s *Service) ListIntegrationConnections(ctx context.Context, _ *runtimev1.ListIntegrationConnectionsRequest) (*runtimev1.ListIntegrationConnectionsResponse, error) {
@@ -123,7 +222,7 @@ func (s *Service) ListIntegrationConnections(ctx context.Context, _ *runtimev1.L
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.targets(ctx, d)
+	targets, err := s.targets(ctx, d, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +417,8 @@ func (s *Service) GetIntegrationManagement(ctx context.Context, _ *runtimev1.Get
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.targets(ctx, d)
+	providerSubjects := make(map[string]string)
+	targets, err := s.targets(ctx, d, providerSubjects)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +427,26 @@ func (s *Service) GetIntegrationManagement(ctx context.Context, _ *runtimev1.Get
 		return nil, err
 	}
 	developmentShells := make(map[string]string)
+	// Neither the App-supplied name nor an App ID can identify a registration.
+	// Keep this projection confined to the authenticated management response.
+	origins := make(map[string]*runtimev1.IntegrationAppRegistration)
+	recordOrigin := func(id string, c Consumer) {
+		if c.AppID == "" || c.RegisteredAt.IsZero() {
+			return
+		}
+		origins[id] = &runtimev1.IntegrationAppRegistration{
+			AppId: c.AppID, SourceKind: consumerProjection(d.AccountID, c).SourceKind,
+			RegisteredAt: timestamppb.New(c.RegisteredAt),
+		}
+	}
+	for id, subject := range providerSubjects {
+		c, found, err := s.registrations.DescribeConsumer(ctx, subject)
+		if err == nil && found && c.Subject == subject {
+			recordOrigin(id, c)
+		}
+	}
 	recordShell := func(consumerRef string, candidate Consumer) {
+		recordOrigin(consumerRef, candidate)
 		if candidate.SourceKind != "development" {
 			return
 		}
@@ -386,7 +505,7 @@ func (s *Service) GetIntegrationManagement(ctx context.Context, _ *runtimev1.Get
 		permissions[index].Consumer = description
 	}
 	return &runtimev1.GetIntegrationManagementResponse{Targets: targets, Consumers: consumers, Permissions: permissions, Calls: calls,
-		DevelopmentConsumerShells: developmentShells}, nil
+		DevelopmentConsumerShells: developmentShells, AppRegistrations: origins}, nil
 }
 func (s *Service) SetIntegrationPermission(ctx context.Context, req *runtimev1.SetIntegrationPermissionRequest) (_ *runtimev1.SetIntegrationPermissionResponse, err error) {
 	record := s.beginAudit(ctx, "integration.permission.set")
@@ -441,8 +560,14 @@ func (s *Service) SetIntegrationPermission(ctx context.Context, req *runtimev1.S
 	if s.closed || s.quiesced.Load() {
 		return nil, failure(codes.Unavailable, "INTEGRATION_UNAVAILABLE")
 	}
-	if _, err := s.loadTarget(ctx, d.AccountID, req.TargetRef); err != nil {
+	current, err := s.loadTarget(ctx, d.AccountID, req.TargetRef)
+	if err != nil {
 		return nil, err
+	}
+	for _, op := range ops {
+		if !sameContract(operation(t, op), operation(current, op)) {
+			return nil, failure(codes.FailedPrecondition, "INTEGRATION_PROVIDER_CONTRACT_CHANGED")
+		}
 	}
 	// The grant row and its audit result commit in one transaction.
 	err = s.commitManagementLocked(ctx, d, localappop.IngressIntegrationPermissionSet, func(current context.Context) error {
