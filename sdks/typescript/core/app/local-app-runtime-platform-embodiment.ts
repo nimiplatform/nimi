@@ -1,5 +1,9 @@
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import type {
+  RequestLocalAppDisplayRequest,
+  RequestLocalAppDisplayResponse,
+  ReceiveLocalAppDisplayRequest,
+  ReceiveLocalAppDisplayResponse,
   GetLocalAppEmbodimentSnapshotRequest,
   GetLocalAppEmbodimentSnapshotResponse,
   LocalAppEmbodimentEvent as RuntimeLocalAppEmbodimentEvent,
@@ -89,7 +93,44 @@ export type NimiLocalAppEmbodimentShellSubscription = {
   readonly cancel: () => Promise<void>;
 };
 
+export type NimiDisplayRequest = Readonly<{
+  action: 'list' | 'default' | 'override' | 'prepare' | 'prepare-here' | 'confirm' | 'status' | 'cancel' | 'quiet' | 'recall';
+  agentHandle: NimiLocalAppAgentHandle;
+  conversationAnchorId?: string;
+  receiverRef?: string;
+  requestId?: string;
+  quiet?: boolean;
+}>;
+
+export type NimiDisplaySelection = Readonly<Omit<RequestLocalAppDisplayResponse, 'receivers'> & {
+  receivers: readonly Readonly<RequestLocalAppDisplayResponse['receivers'][number]>[];
+}>;
+
+export type NimiDisplayReceive = Readonly<{
+  /**
+   * After activation, report `hidden` until the target is mounted and visible.
+   * For a visible target report `muted` directly while this instance suppresses
+   * automatic speech, including during a call. Otherwise report `visible`.
+   * Automatic playback still requires the delivery's canPlay permission.
+   */
+  action: 'poll' | 'read' | 'activate' | 'visible' | 'hidden' | 'muted' | 'release' | 'reject';
+  displayId?: string;
+  material?: 'body' | 'motion' | 'voice';
+  offset?: number;
+  voiceId?: string;
+}>;
+
+export type NimiDisplayDelivery = Readonly<Omit<ReceiveLocalAppDisplayResponse, 'agentHandle' | 'state' | 'snapshot'> & {
+  state: 'idle' | 'prepare' | 'active' | 'released';
+  /** Reveal the existing window and report actual visibility. Keep the same work and session. */
+  recall?: boolean;
+  agentHandle: NimiLocalAppAgentHandle;
+  signals: NimiLocalAppEmbodimentSnapshot | null;
+}>;
+
 export type NimiLocalAppEmbodimentShell = {
+  readonly request: (input: RequestLocalAppDisplayRequest) => Promise<unknown>;
+  readonly receive: (input: ReceiveLocalAppDisplayRequest) => Promise<unknown>;
   readonly snapshot: (input: { readonly agentHandle: string; readonly conversationAnchorId: string }) => Promise<unknown>;
   readonly subscribe: (input: {
     readonly agentHandle: string;
@@ -99,11 +140,15 @@ export type NimiLocalAppEmbodimentShell = {
 };
 
 export type NimiLocalAppEmbodimentClient = {
+  readonly request: (input: NimiDisplayRequest) => Promise<NimiDisplaySelection>;
+  readonly receive: (input: NimiDisplayReceive) => Promise<NimiDisplayDelivery>;
   readonly snapshot: (input: NimiLocalAppEmbodimentScopeInput) => Promise<NimiLocalAppEmbodimentSnapshot>;
   readonly subscribe: (input: NimiLocalAppEmbodimentSubscribeInput) => Promise<NimiLocalAppEmbodimentSubscription>;
 };
 
 export type NimiLocalAppEmbodimentRuntime = {
+  readonly requestLocalAppDisplay: (input: RequestLocalAppDisplayRequest) => Promise<RequestLocalAppDisplayResponse>;
+  readonly receiveLocalAppDisplay: (input: ReceiveLocalAppDisplayRequest) => Promise<ReceiveLocalAppDisplayResponse>;
   readonly getLocalAppEmbodimentSnapshot: (
     request: GetLocalAppEmbodimentSnapshotRequest,
   ) => Promise<GetLocalAppEmbodimentSnapshotResponse>;
@@ -117,6 +162,14 @@ export function createNimiLocalAppEmbodimentRuntimeClient(
   runtime: NimiLocalAppEmbodimentRuntime,
 ): NimiLocalAppEmbodimentClient {
   return createNimiLocalAppEmbodimentClient({
+    request: async (input) => {
+      const response = await runtime.requestLocalAppDisplay(input);
+      return { ...response, receivers: response.receivers.map(receiver => ({ ...receiver })) };
+    },
+    receive: async (input) => {
+      const { snapshot, ...result } = await runtime.receiveLocalAppDisplay(input);
+      return { ...result, signals: snapshot ? runtimeEmbodimentSnapshot(snapshot) : null };
+    },
     snapshot: async (input) => {
       const response = await runtime.getLocalAppEmbodimentSnapshot(input);
       if (!response.snapshot) return localAppProjectionError('Runtime embodiment snapshot');
@@ -145,6 +198,63 @@ export function createNimiLocalAppEmbodimentClient(
   shell: NimiLocalAppEmbodimentShell,
 ): NimiLocalAppEmbodimentClient {
   return Object.freeze({
+    request: async (input) => {
+      assertExactKeys(input, ['action', 'agentHandle', 'conversationAnchorId', 'receiverRef', 'requestId', 'quiet'], 'display request');
+      if (!['list','default','override','prepare','prepare-here','confirm','status','cancel','quiet','recall'].includes(input.action)
+          || (input.action === 'prepare-here' && input.receiverRef)
+          || (input.action === 'recall' && !input.receiverRef)
+          || (input.action === 'quiet' ? typeof input.quiet !== 'boolean' : input.quiet !== undefined)) {
+        return localAppProjectionError('display action');
+      }
+      const result = await shell.request({
+        action: input.action, agentHandle: validateAgentHandle(input.agentHandle),
+        conversationAnchorId: optionalText(input.conversationAnchorId ?? '', 'conversationAnchorId'),
+        receiverRef: optionalText(input.receiverRef ?? '', 'receiverRef'),
+        requestId: optionalText(input.requestId ?? '', 'requestId'),
+        ...(input.quiet === undefined ? {} : { quiet: input.quiet }),
+      });
+      assertSafeProjection(result);
+      assertExactProjectionKeys(result, ['receivers','defaultReceiver','agentReceiver','currentReceiver','receiverRef','requestId','state','format','hasMotion','replacesOther','quiet','canPlay','needsLaunch'], 'display selection');
+      if (!Array.isArray(result.receivers)) return localAppProjectionError('display receivers');
+      for (const receiver of result.receivers) {
+        assertExactProjectionKeys(receiver, ['receiverRef','appId','displayName','source','formats','interactive'], 'display receiver');
+        for (const key of ['receiverRef','appId','displayName','source']) text(receiver[key], key);
+        if (typeof receiver.interactive !== 'boolean' || !Array.isArray(receiver.formats) || !receiver.formats.length ||
+          !receiver.formats.every(value => ['self','vrm','vrma','image','live2d','glb'].includes(value))) return localAppProjectionError('display formats');
+      }
+      for (const key of ['defaultReceiver','agentReceiver','currentReceiver','receiverRef','requestId','state','format']) optionalText(result[key], key);
+      for (const key of ['hasMotion','replacesOther','quiet','canPlay','needsLaunch']) if (typeof result[key] !== 'boolean') return localAppProjectionError(key);
+      return Object.freeze(result) as NimiDisplaySelection;
+    },
+    receive: async (input) => {
+      assertExactKeys(input, ['action','displayId','material','offset','voiceId'], 'display receipt');
+      const offset = input.offset ?? 0;
+      if (!['poll','read','activate','visible','hidden','muted','release','reject'].includes(input.action)
+          || (input.action !== 'poll' && !input.displayId) || !Number.isSafeInteger(offset) || offset < 0 || offset > 64 * 1024 * 1024
+          || (input.action === 'read' ? !['body','motion','voice'].includes(input.material ?? '') : !!(input.material || offset || input.voiceId))) {
+        return localAppProjectionError('display receipt');
+      }
+      const result = await shell.receive({
+        action: input.action, displayId: optionalText(input.displayId ?? '', 'displayId'),
+        material: input.material ?? '', offset, voiceId: optionalText(input.voiceId ?? '', 'voiceId'),
+      });
+      assertSafeProjection(result);
+      assertExactProjectionKeys(result, ['state','displayId','agentHandle','conversationAnchorId','displayName','format','hasMotion','revision','quiet','autoplay','canPlay','voiceId','voiceMediaType','voiceTurnRef','data','total','signals'], 'display delivery');
+      for (const key of ['displayId','agentHandle','conversationAnchorId','displayName','format','voiceId','voiceMediaType','voiceTurnRef']) optionalText(result[key], key);
+      for (const key of ['hasMotion','quiet','autoplay','canPlay']) if (typeof result[key] !== 'boolean') return localAppProjectionError(key);
+      decimalCursor(result.revision, 'work revision');
+      const recall = result.state === 'recall';
+      if ((recall && (input.action !== 'poll' || !input.displayId || result.displayId !== input.displayId))
+          || !['idle','prepare','active','released','recall'].includes(String(result.state)) || !(result.data instanceof Uint8Array)
+          || typeof result.total !== 'number' || !Number.isSafeInteger(result.total) || result.total < 0 || result.total > 64 * 1024 * 1024
+          || result.data.byteLength > 1024 * 1024 || offset + result.data.byteLength > result.total) return localAppProjectionError('display payload');
+      if (result.state === 'active' || result.state === 'prepare' || recall) {
+        selector(result.displayId, 'displayId');
+        validateAgentHandle(result.agentHandle);
+      }
+      return Object.freeze({ ...result, ...(recall ? { state: 'active', recall: true } : {}),
+        signals: result.signals === null ? null : projectSnapshot(result.signals) }) as NimiDisplayDelivery;
+    },
     snapshot: async (input) => projectSnapshot(await shell.snapshot(projectScope(input, 'snapshot'))),
     subscribe: async (input) => {
       assertExactKeys(

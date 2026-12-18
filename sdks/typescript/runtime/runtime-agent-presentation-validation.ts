@@ -1,5 +1,5 @@
 import {
-  AgentPresentationBackendKind,
+  AgentPresentationFormat,
   type AgentPresentationProfile,
   type LocalAgentRecord,
 } from '../core-generated/runtime-typed-client';
@@ -109,9 +109,11 @@ export function projectNimiRuntimeAgentPresentationRecord(
   const previousRevision = record.previousPresentationProfile && typeof record.previousPresentationProfile === 'object'
     ? normalizeNimiRuntimeAgentPresentationRevision((record.previousPresentationProfile as Record<string, unknown>).revision)
     : null;
-  const previousProfile = previousRevision
+  const previous = previousRevision && BigInt(previousRevision) < BigInt(committedRevision)
     ? projectPersistedPresentationProfile(record.previousPresentationProfile, previousRevision)
     : null;
+  const previousProfile = previous?.avatarAssetRef && !previous.defaultVoiceReference
+    && !previous.backgroundAssetRef && !previous.avatarAutoplay ? previous : null;
   if (record.presentationProfile === undefined || record.presentationProfile === null) {
     return { profile: null, previousProfile, committedRevision };
   }
@@ -136,8 +138,10 @@ function projectPersistedPresentationProfile(
   if (typeof profile.avatarAutoplay !== 'boolean') {
     return null;
   }
-  const backendKind = projectBackendKind(profile.backendKind);
+  const contentFormat = projectContentFormat(profile.contentFormat);
   const avatarAssetRef = projectOptionalOpaqueRef(profile.avatarAssetRef);
+  const motionAssetRef = projectOptionalOpaqueRef(profile.motionAssetRef);
+  const workRevision = normalizeNimiRuntimeAgentPresentationRevision(profile.workRevision);
   const expressionProfileRef = projectOptionalOpaqueRef(profile.expressionProfileRef);
   const idlePreset = projectOptionalOpaqueRef(profile.idlePreset);
   const interactionPolicyRef = projectOptionalOpaqueRef(profile.interactionPolicyRef);
@@ -145,6 +149,10 @@ function projectPersistedPresentationProfile(
   const defaultVoiceReference = normalizeNimiRuntimeAgentPresentationVoiceReference(profile.defaultVoiceReference);
   if (
     avatarAssetRef === undefined
+    || motionAssetRef === undefined
+    || (motionAssetRef !== '' && (contentFormat !== 'vrm' || !avatarAssetRef))
+    || workRevision === null || BigInt(workRevision) > BigInt(revision)
+    || (Boolean(avatarAssetRef) !== (workRevision !== '0'))
     || expressionProfileRef === undefined
     || idlePreset === undefined
     || interactionPolicyRef === undefined
@@ -155,11 +163,11 @@ function projectPersistedPresentationProfile(
     return null;
   }
   if (avatarAssetRef) {
-    if (!backendKind) {
+    if (!contentFormat) {
       return null;
     }
   } else if (
-    profile.backendKind !== AgentPresentationBackendKind.UNSPECIFIED
+    profile.contentFormat !== AgentPresentationFormat.UNSPECIFIED
     || expressionProfileRef
     || idlePreset
     || interactionPolicyRef
@@ -170,8 +178,10 @@ function projectPersistedPresentationProfile(
     return null;
   }
   return {
-    backendKind,
+    contentFormat,
     avatarAssetRef: avatarAssetRef || null,
+    motionAssetRef: motionAssetRef || null,
+    workRevision,
     expressionProfileRef: expressionProfileRef || null,
     idlePreset: idlePreset || null,
     interactionPolicyRef: interactionPolicyRef || null,
@@ -191,21 +201,17 @@ function projectOptionalOpaqueRef(value: unknown): string | undefined {
   return isNimiRuntimeAgentPresentationOpaqueRef(value) ? value : undefined;
 }
 
-function projectBackendKind(value: unknown): NimiRuntimeAgentPresentationProfileProjection['backendKind'] | null {
+function projectContentFormat(value: unknown): NimiRuntimeAgentPresentationProfileProjection['contentFormat'] | null {
   if (typeof value !== 'number' || !Number.isInteger(value)) {
     return null;
   }
   switch (value) {
-    case AgentPresentationBackendKind.VRM:
+    case AgentPresentationFormat.GLB: return 'glb';
+    case AgentPresentationFormat.VRM:
       return 'vrm';
-    case AgentPresentationBackendKind.LIVE2D:
+    case AgentPresentationFormat.LIVE2D:
       return 'live2d';
-    case AgentPresentationBackendKind.SPRITE2D:
-      return 'sprite2d';
-    case AgentPresentationBackendKind.CANVAS2D:
-      return 'canvas2d';
-    case AgentPresentationBackendKind.VIDEO:
-      return 'video';
+    case AgentPresentationFormat.IMAGE: return 'image';
     default:
       return null;
   }

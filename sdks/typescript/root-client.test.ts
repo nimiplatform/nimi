@@ -153,6 +153,7 @@ function stubStandardShell(): NimiLocalAppStandardShell {
       readMessage: unavailable,
     },
     embodiment: {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
       snapshot: unavailable,
       subscribe: unavailable,
     },

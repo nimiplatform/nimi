@@ -133,7 +133,7 @@ export {
   AgentExecutionState,
   AgentLifecycleStatus,
   LocalAppSessionState,
-  AgentPresentationBackendKind,
+  AgentPresentationFormat,
   CallerKind,
   CapabilityFieldMode,
   CatalogModelSource,

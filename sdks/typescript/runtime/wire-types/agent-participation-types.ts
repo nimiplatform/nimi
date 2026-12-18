@@ -82,24 +82,34 @@ export type {
 import type {
   GetLocalAppEmbodimentSnapshotRequest,
   GetLocalAppEmbodimentSnapshotResponse,
+  LocalAppDisplayReceiver,
   LocalAppEmbodimentActivity,
   LocalAppEmbodimentEmotion,
   LocalAppEmbodimentEvent,
   LocalAppEmbodimentPosture,
   LocalAppEmbodimentSnapshot,
   LocalAppEmbodimentVoiceTiming,
+  ReceiveLocalAppDisplayRequest,
+  ReceiveLocalAppDisplayResponse,
+  RequestLocalAppDisplayRequest,
+  RequestLocalAppDisplayResponse,
   SubscribeLocalAppEmbodimentEventsRequest,
 } from "../../core-generated/runtime-protobuf/runtime/v1/agent_embodiment";
 
 export type {
   GetLocalAppEmbodimentSnapshotRequest,
   GetLocalAppEmbodimentSnapshotResponse,
+  LocalAppDisplayReceiver,
   LocalAppEmbodimentActivity,
   LocalAppEmbodimentEmotion,
   LocalAppEmbodimentEvent,
   LocalAppEmbodimentPosture,
   LocalAppEmbodimentSnapshot,
   LocalAppEmbodimentVoiceTiming,
+  ReceiveLocalAppDisplayRequest,
+  ReceiveLocalAppDisplayResponse,
+  RequestLocalAppDisplayRequest,
+  RequestLocalAppDisplayResponse,
   SubscribeLocalAppEmbodimentEventsRequest,
 };
 

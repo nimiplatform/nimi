@@ -233,7 +233,7 @@ test('Desktop source-readiness Realm transport rejects bundled caller modes', ()
       appId: 'nimi.zhiyu',
       appInstanceId: 'nimi.avatar.native-host',
       deviceId: 'avatar-native-host',
-      mode: AccountCallerMode.AVATAR_NATIVE_HOST,
+      mode: 3 as AccountCallerMode,
       scopes: [],
     },
     runtime: {

@@ -401,6 +401,8 @@ const localAppStandardShell: NimiLocalAppStandardShell = {
     async snapshot() { return {}; },
   },
   embodiment: {
+    request: unavailableCarrier,
+    receive: unavailableCarrier,
     snapshot: unavailableCarrier,
     subscribe: unavailableCarrier,
   },

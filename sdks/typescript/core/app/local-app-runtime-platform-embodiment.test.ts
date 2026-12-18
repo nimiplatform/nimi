@@ -9,14 +9,78 @@ import {
 
 const HANDLE = `agent_ref_${'a'.repeat(43)}` as NimiLocalAppAgentHandle;
 
+test('a running viewer asks for its own registration without guessing a receiver', async () => {
+  const calls: unknown[] = [];
+  const client = createNimiLocalAppEmbodimentClient({
+    async request(input) {
+      calls.push(input);
+      return { receivers: [], defaultReceiver: 'another', agentReceiver: '', currentReceiver: '', receiverRef: '',
+        requestId: '', state: 'unavailable', format: 'self', hasMotion: false, replacesOther: false,
+        quiet: false, canPlay: false, needsLaunch: false };
+    },
+    async snapshot() { throw new Error('unexpected snapshot'); },
+    async subscribe() { throw new Error('unexpected subscription'); },
+    async receive() { throw new Error('unexpected receipt'); },
+  });
+  const input = { action: 'prepare-here', agentHandle: HANDLE } as const;
+  await assert.rejects(client.request({ ...input, receiverRef: 'another' }));
+  assert.equal((await client.request(input)).state, 'unavailable');
+  assert.deepEqual(calls, [{ ...input, receiverRef: '', conversationAnchorId: '', requestId: '' }]);
+});
+
 function base(sequence: string) {
   return { sequence, observedAt: { seconds: '1', nanos: 2 }, provenance: 'runtime_agent_owner' };
 }
+
+test('recall is an active poll on the existing window, never a new grant or another window', async () => {
+  const client = createNimiLocalAppEmbodimentClient({
+    async request() { throw new Error('no launch expected'); },
+    async snapshot() { throw new Error('unexpected snapshot'); },
+    async subscribe() { throw new Error('unexpected subscription'); },
+    async receive() {
+      return { state: 'recall', displayId: 'bound', agentHandle: HANDLE, conversationAnchorId: 'live',
+        displayName: 'Companion', format: 'self', hasMotion: false, revision: '1',
+        quiet: true, autoplay: true, canPlay: false, voiceId: '', voiceMediaType: '', voiceTurnRef: '',
+        data: new Uint8Array(), total: 0, signals: null };
+    },
+  });
+  const current = await client.receive({ action: 'poll', displayId: 'bound' });
+  assert.equal(current.state, 'active');
+  assert.equal(current.recall, true);
+  assert.equal(current.canPlay, false);
+  await assert.rejects(client.receive({ action: 'poll' }));
+  await assert.rejects(client.receive({ action: 'poll', displayId: 'other' }));
+  await assert.rejects(client.receive({ action: 'activate', displayId: 'bound' }));
+});
+
+test('visible but muted display sends a single receipt without requesting audible playback', async () => {
+  const calls: unknown[] = [];
+  const client = createNimiLocalAppEmbodimentClient({
+    async request() { throw new Error('unexpected request'); },
+    async snapshot() { throw new Error('unexpected snapshot'); },
+    async subscribe() { throw new Error('unexpected subscription'); },
+    async receive(input) {
+      calls.push(input);
+      return {
+        state: 'active', displayId: input.displayId, agentHandle: HANDLE, conversationAnchorId: 'anchor-1',
+        displayName: 'Companion', format: 'self', hasMotion: false, revision: '1',
+        quiet: false, autoplay: true, canPlay: false, voiceId: '', voiceMediaType: '', voiceTurnRef: '',
+        data: new Uint8Array(), total: 0, signals: null,
+      };
+    },
+  });
+  const delivery = await client.receive({ action: 'muted', displayId: 'display-1' });
+  assert.equal(delivery.canPlay, false);
+  assert.equal(delivery.autoplay, true);
+  assert.equal(delivery.quiet, false);
+  assert.deepEqual(calls, [{ action: 'muted', displayId: 'display-1', material: '', offset: 0, voiceId: '' }]);
+});
 
 test('canonical embodiment client projects bounded snapshot and ordered events', async () => {
   const calls: unknown[] = [];
   let canceled = false;
   const shell: NimiLocalAppEmbodimentShell = {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
     async snapshot(input) {
       calls.push(input);
       return {
@@ -57,6 +121,7 @@ test('canonical embodiment client projects bounded snapshot and ordered events',
 test('canonical embodiment client rejects authority, renderer, raw identity, and unbounded timing', async () => {
   let calls = 0;
   const shell: NimiLocalAppEmbodimentShell = {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
     async snapshot() {
       calls++;
       return {
@@ -77,6 +142,7 @@ test('canonical embodiment client rejects authority, renderer, raw identity, and
   assert.equal(calls, 1);
 
   const rawShell: NimiLocalAppEmbodimentShell = {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
     async snapshot() {
       return {
         ...base('2'), activity: null, emotion: null, posture: null, voiceTiming: null,
@@ -95,6 +161,7 @@ test('canonical embodiment client enforces proto uint64 cursors before transport
   const subscribeInputs: unknown[] = [];
   let snapshotSequence = '18446744073709551615';
   const shell: NimiLocalAppEmbodimentShell = {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
     async snapshot() {
       return {
         ...base(snapshotSequence),

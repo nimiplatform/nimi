@@ -25,7 +25,7 @@ import {
   AgentLocalSourceCoverageSection,
   AgentLocalSourceCoverageState,
   AgentPresentationAssetRole,
-  AgentPresentationBackendKind,
+  AgentPresentationFormat,
   AgentSourceCognitionStatus,
   AgentTurnContextLaneId,
   AgentTurnContextLaneState,
@@ -98,7 +98,7 @@ import {
 import { copyNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
 
 export type NimiLocalAppAgentAutonomyMode = 'off' | 'low' | 'medium' | 'high';
-export type NimiLocalAppAgentPresentationBackendKind = 'vrm' | 'live2d' | 'sprite2d' | 'canvas2d' | 'video';
+export type NimiLocalAppAgentPresentationFormat = 'vrm' | 'live2d' | 'image' | 'glb';
 export type NimiLocalAppRevision = string;
 
 export type NimiLocalAppTimestamp = {
@@ -139,8 +139,10 @@ export type NimiLocalAppAgentAutonomyIntent = {
 };
 
 export type NimiLocalAppAgentPresentationProfile = {
-  readonly backendKind: NimiLocalAppAgentPresentationBackendKind | null;
+  readonly contentFormat: NimiLocalAppAgentPresentationFormat | null;
   readonly avatarAssetRef: string;
+  readonly motionAssetRef: string;
+  readonly workRevision: NimiLocalAppRevision;
   readonly expressionProfileRef: string;
   readonly idlePreset: string;
   readonly interactionPolicyRef: string;
@@ -174,7 +176,7 @@ type NimiLocalAppAgentPresentationMaterialBase = {
 
 export type NimiLocalAppAgentPresentationAssetMaterial =
   | (NimiLocalAppAgentPresentationMaterialBase & {
-    readonly role: 'avatar' | 'background';
+    readonly role: 'avatar' | 'background' | 'motion';
     readonly mediaType: string;
   })
   | (NimiLocalAppAgentPresentationMaterialBase & {
@@ -191,12 +193,12 @@ type NimiLocalAppAgentPresentationAssetBase = {
 
 export type NimiLocalAppAgentPresentationAsset =
   | (NimiLocalAppAgentPresentationAssetBase & {
-    readonly role: 'background';
+    readonly role: 'background' | 'motion';
     readonly mediaType: string;
   })
   | (NimiLocalAppAgentPresentationAssetBase & {
     readonly role: 'avatar';
-    readonly backendKind: NimiLocalAppAgentPresentationBackendKind;
+    readonly contentFormat: NimiLocalAppAgentPresentationFormat;
     readonly mediaType: string;
   })
   | (NimiLocalAppAgentPresentationAssetBase & {
@@ -205,8 +207,9 @@ export type NimiLocalAppAgentPresentationAsset =
   });
 
 export type NimiLocalAppAgentPresentationAppearanceIntent = {
-  readonly backendKind?: NimiLocalAppAgentPresentationBackendKind;
+  readonly contentFormat?: NimiLocalAppAgentPresentationFormat;
   readonly avatarAssetRef?: string;
+  readonly motionAssetRef?: string;
   readonly expressionProfileRef?: string;
   readonly idlePreset?: string;
   readonly interactionPolicyRef?: string;
@@ -669,8 +672,9 @@ export type NimiLocalAppAgentConfigureClient = {
 const MAX_AGENT_CONFIGURE_TEXT_BYTES = 512;
 const MAX_AGENT_MEMORY_PAGE_SIZE = 100;
 const MAX_AGENT_MEMORY_PAGE_TOKEN_BYTES = 1024;
-const MAX_PRESENTATION_IMPORTED_ASSETS = 2;
+const MAX_PRESENTATION_IMPORTED_ASSETS = 3;
 export const NIMI_PRESENTATION_ASSET_MAX_BYTES = Object.freeze({
+  motion: 16 * 1024 * 1024,
   avatar: 64 * 1024 * 1024,
   background: 16 * 1024 * 1024,
   'resource-pack': 2 * 1024 * 1024,
@@ -680,12 +684,11 @@ const SHARED_VOICE_ASSET_OPTIONS_LIMIT = 100;
 const SHARED_VOICE_ASSET_ID_MAX_SCALARS = 128;
 
 const AUTONOMY_MODES = new Set<NimiLocalAppAgentAutonomyMode>(['off', 'low', 'medium', 'high']);
-const PRESENTATION_BACKENDS = new Set<NimiLocalAppAgentPresentationBackendKind>([
+const PRESENTATION_FORMATS = new Set<NimiLocalAppAgentPresentationFormat>([
   'vrm',
+  'glb',
   'live2d',
-  'sprite2d',
-  'canvas2d',
-  'video',
+  'image',
 ]);
 const MANAGER_LIFECYCLE_STATUSES = new Set<NimiLocalAppAgentLifecycleStatus>([
   'initializing', 'active', 'suspended', 'terminating', 'terminated',
@@ -1197,8 +1200,9 @@ function validatePresentationIntent(
   assertExactKeys(
     intent,
     [
-      'backendKind',
+      'contentFormat',
       'avatarAssetRef',
+      'motionAssetRef',
       'expressionProfileRef',
       'idlePreset',
       'interactionPolicyRef',
@@ -1214,16 +1218,17 @@ function validatePresentationIntent(
   if (Object.keys(intent).length === 0 && importedAssets.length === 0) {
     return invalidPresentationInput('at least one patch field is required');
   }
-  const backendKind = intent.backendKind;
-  if (backendKind !== undefined && (typeof backendKind !== 'string'
-    || !PRESENTATION_BACKENDS.has(backendKind as NimiLocalAppAgentPresentationBackendKind))) {
-    return invalidPresentationInput('backendKind');
+  const contentFormat = intent.contentFormat;
+  if (contentFormat !== undefined && (typeof contentFormat !== 'string'
+    || !PRESENTATION_FORMATS.has(contentFormat as NimiLocalAppAgentPresentationFormat))) {
+    return invalidPresentationInput('contentFormat');
   }
   if (intent.avatarAutoplay !== undefined && typeof intent.avatarAutoplay !== 'boolean') {
     return invalidPresentationInput('avatarAutoplay');
   }
   return Object.freeze({
-    ...(backendKind === undefined ? {} : { backendKind: backendKind as NimiLocalAppAgentPresentationBackendKind }),
+    ...(contentFormat === undefined ? {} : { contentFormat: contentFormat as NimiLocalAppAgentPresentationFormat }),
+    ...(intent.motionAssetRef === undefined ? {} : { motionAssetRef: configureText(intent.motionAssetRef, 'motionAssetRef') }),
     ...(intent.avatarAssetRef === undefined ? {} : { avatarAssetRef: configureText(intent.avatarAssetRef, 'avatarAssetRef') }),
     ...(intent.expressionProfileRef === undefined ? {} : { expressionProfileRef: configureText(intent.expressionProfileRef, 'expressionProfileRef') }),
     ...(intent.idlePreset === undefined ? {} : { idlePreset: configureText(intent.idlePreset, 'idlePreset') }),
@@ -1249,7 +1254,7 @@ function validatePresentationAssets(
       ['role', 'fileName', 'mediaType', 'content', 'sha256'],
       `local-app presentation asset ${index}`,
     );
-    if (asset.role !== 'avatar' && asset.role !== 'background' && asset.role !== 'resource-pack') {
+    if (asset.role !== 'avatar' && asset.role !== 'motion' && asset.role !== 'background' && asset.role !== 'resource-pack') {
       return invalidPresentationInput(`importedAssets[${index}].role`);
     }
     if (seenRoles.has(asset.role)) return invalidPresentationInput(`importedAssets[${index}].role duplicate`);
@@ -1726,24 +1731,22 @@ function projectRuntimeAutonomy(projection: RuntimeLocalAppAgentAutonomyProjecti
   };
 }
 
-function runtimePresentationBackend(value: NimiLocalAppAgentPresentationBackendKind): AgentPresentationBackendKind {
+function runtimePresentationFormat(value: NimiLocalAppAgentPresentationFormat): AgentPresentationFormat {
   switch (value) {
-    case 'vrm': return AgentPresentationBackendKind.VRM;
-    case 'live2d': return AgentPresentationBackendKind.LIVE2D;
-    case 'sprite2d': return AgentPresentationBackendKind.SPRITE2D;
-    case 'canvas2d': return AgentPresentationBackendKind.CANVAS2D;
-    case 'video': return AgentPresentationBackendKind.VIDEO;
+    case 'glb': return AgentPresentationFormat.GLB;
+    case 'vrm': return AgentPresentationFormat.VRM;
+    case 'live2d': return AgentPresentationFormat.LIVE2D;
+    case 'image': return AgentPresentationFormat.IMAGE;
   }
 }
 
-function projectRuntimePresentationBackend(value: AgentPresentationBackendKind): NimiLocalAppAgentPresentationBackendKind | null {
+function projectRuntimePresentationFormat(value: AgentPresentationFormat): NimiLocalAppAgentPresentationFormat | null {
   switch (value) {
-    case AgentPresentationBackendKind.UNSPECIFIED: return null;
-    case AgentPresentationBackendKind.VRM: return 'vrm';
-    case AgentPresentationBackendKind.LIVE2D: return 'live2d';
-    case AgentPresentationBackendKind.SPRITE2D: return 'sprite2d';
-    case AgentPresentationBackendKind.CANVAS2D: return 'canvas2d';
-    case AgentPresentationBackendKind.VIDEO: return 'video';
+    case AgentPresentationFormat.UNSPECIFIED: return null;
+    case AgentPresentationFormat.GLB: return 'glb';
+    case AgentPresentationFormat.VRM: return 'vrm';
+    case AgentPresentationFormat.LIVE2D: return 'live2d';
+    case AgentPresentationFormat.IMAGE: return 'image';
     default: return localAppProjectionError('agent presentation backend');
   }
 }
@@ -1752,6 +1755,7 @@ function runtimePresentationAssetRole(
   role: NimiLocalAppAgentPresentationAssetMaterial['role'],
 ): AgentPresentationAssetRole {
   switch (role) {
+    case 'motion': return AgentPresentationAssetRole.MOTION;
     case 'avatar': return AgentPresentationAssetRole.AVATAR;
     case 'background': return AgentPresentationAssetRole.BACKGROUND;
     case 'resource-pack': return AgentPresentationAssetRole.RESOURCE_PACK;
@@ -1774,7 +1778,8 @@ function runtimePresentationIntent(intent: NimiLocalAppAgentPresentationIntent) 
 
 function runtimePresentationPatch(intent: NimiLocalAppAgentPresentationAppearanceIntent) {
   return {
-    ...(intent.backendKind === undefined ? {} : { backendKind: runtimePresentationBackend(intent.backendKind) }),
+    ...(intent.contentFormat === undefined ? {} : { contentFormat: runtimePresentationFormat(intent.contentFormat) }),
+    ...(intent.motionAssetRef === undefined ? {} : { motionAssetRef: intent.motionAssetRef }),
     ...(intent.avatarAssetRef === undefined ? {} : { avatarAssetRef: intent.avatarAssetRef }),
     ...(intent.expressionProfileRef === undefined ? {} : { expressionProfileRef: intent.expressionProfileRef }),
     ...(intent.idlePreset === undefined ? {} : { idlePreset: intent.idlePreset }),
@@ -1790,8 +1795,10 @@ function projectRuntimePresentationProfile(
 ) {
   if (!profile) return null;
   return {
-    backendKind: projectRuntimePresentationBackend(profile.backendKind),
+    contentFormat: projectRuntimePresentationFormat(profile.contentFormat),
     avatarAssetRef: profile.avatarAssetRef,
+    motionAssetRef: profile.motionAssetRef,
+    workRevision: profile.workRevision,
     expressionProfileRef: profile.expressionProfileRef,
     idlePreset: profile.idlePreset,
     interactionPolicyRef: profile.interactionPolicyRef,
@@ -2729,14 +2736,25 @@ function projectPresentation(value: unknown): NimiLocalAppAgentPresentationProje
     'agent presentation projection',
   );
   assertSafeProjection(record);
+  const presentationRevision = projectedRevision(record.presentationRevision, 'presentationRevision');
+  const profile = projectPresentationProfile(record.profile);
+  const previousProfile = projectPresentationProfile(record.previousProfile);
+  if (profile && profile.revision !== presentationRevision) {
+    return localAppProjectionError('agent presentation revision');
+  }
+  if (previousProfile && (!previousProfile.avatarAssetRef || previousProfile.defaultVoiceReference
+    || previousProfile.backgroundAssetRef || previousProfile.avatarAutoplay
+    || BigInt(previousProfile.revision) >= BigInt(presentationRevision))) {
+    return localAppProjectionError('agent presentation restore point');
+  }
   return Object.freeze({
-    profile: projectPresentationProfile(record.profile),
-    previousProfile: projectPresentationProfile(record.previousProfile),
+    profile,
+    previousProfile,
     defaultVoiceReference: projectedConfigureText(record.defaultVoiceReference, 'defaultVoiceReference'),
     avatarAutoplay: typeof record.avatarAutoplay === 'boolean'
       ? record.avatarAutoplay
       : localAppProjectionError('agent presentation avatarAutoplay'),
-    presentationRevision: projectedRevision(record.presentationRevision, 'presentationRevision'),
+    presentationRevision,
     resourcePackSelection: projectResourcePackSelection(record.resourcePackSelection),
   });
 }
@@ -2787,6 +2805,7 @@ async function readPresentationAsset(frames: AsyncIterable<GetAgentPresentationA
       metadata = payload.metadata;
       const size = Number(metadata.byteLength);
       const limit = metadata.role === AgentPresentationAssetRole.RESOURCE_PACK ? NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack']
+        : metadata.role === AgentPresentationAssetRole.MOTION ? NIMI_PRESENTATION_ASSET_MAX_BYTES.motion
         : metadata.role === AgentPresentationAssetRole.BACKGROUND ? NIMI_PRESENTATION_ASSET_MAX_BYTES.background
         : metadata.role === AgentPresentationAssetRole.AVATAR ? NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar : 0;
       if (metadata.assetRef !== assetRef || !Number.isSafeInteger(size) || size <= 0 || size > limit) {
@@ -2812,14 +2831,18 @@ async function readPresentationAsset(frames: AsyncIterable<GetAgentPresentationA
 function projectRuntimePresentationAsset(
   value: AgentPresentationAssetMetadata & { content: Uint8Array },
 ): NimiLocalAppAgentPresentationAsset {
-  const backendKind = projectRuntimePresentationBackend(value.backendKind);
+  if (value.role === AgentPresentationAssetRole.MOTION && value.contentFormat === AgentPresentationFormat.VRMA) {
+    return projectPresentationAsset({ assetRef: value.assetRef, role: 'motion', fileName: value.fileName,
+      mediaType: value.mediaType, content: value.content, sha256: value.sha256 });
+  }
+  const contentFormat = projectRuntimePresentationFormat(value.contentFormat);
   if (value.role === AgentPresentationAssetRole.BACKGROUND) {
     return projectPresentationAsset({ assetRef: value.assetRef, role: 'background', fileName: value.fileName,
       mediaType: value.mediaType, content: value.content, sha256: value.sha256 });
   }
   if (value.role === AgentPresentationAssetRole.RESOURCE_PACK) {
-    if (backendKind !== null || value.mediaType !== RESOURCE_PACK_MEDIA_TYPE) {
-      return localAppProjectionError('agent Resource Pack asset role, backendKind, or mediaType');
+    if (contentFormat !== null || value.mediaType !== RESOURCE_PACK_MEDIA_TYPE) {
+      return localAppProjectionError('agent Resource Pack asset role, contentFormat, or mediaType');
     }
     return projectPresentationAsset({
       assetRef: value.assetRef,
@@ -2830,13 +2853,13 @@ function projectRuntimePresentationAsset(
       sha256: value.sha256,
     });
   }
-  if (value.role !== AgentPresentationAssetRole.AVATAR || backendKind === null) {
-    return localAppProjectionError('agent presentation asset role or backendKind');
+  if (value.role !== AgentPresentationAssetRole.AVATAR || contentFormat === null) {
+    return localAppProjectionError('agent presentation asset role or contentFormat');
   }
   return projectPresentationAsset({
     assetRef: value.assetRef,
     role: 'avatar',
-    backendKind,
+    contentFormat,
     fileName: value.fileName,
     mediaType: value.mediaType,
     content: value.content,
@@ -2847,25 +2870,26 @@ function projectRuntimePresentationAsset(
 function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentationAsset {
   const record = asRecord(value);
   if (!record) return localAppProjectionError('agent presentation asset');
+  const motion = record.role === 'motion';
   const background = record.role === 'background';
   const resourcePack = record.role === 'resource-pack';
   assertExactProjectionKeys(
     record,
-    resourcePack || background
+    resourcePack || background || motion
       ? ['assetRef', 'role', 'fileName', 'mediaType', 'content', 'sha256']
-      : ['assetRef', 'role', 'backendKind', 'fileName', 'mediaType', 'content', 'sha256'],
+      : ['assetRef', 'role', 'contentFormat', 'fileName', 'mediaType', 'content', 'sha256'],
     'agent presentation asset',
   );
   assertSafeProjection(record);
-  if (!resourcePack && !background && (record.role !== 'avatar'
-    || typeof record.backendKind !== 'string'
-    || !PRESENTATION_BACKENDS.has(record.backendKind as NimiLocalAppAgentPresentationBackendKind))) {
-    return localAppProjectionError('agent presentation asset role or backendKind');
+  if (!resourcePack && !background && !motion && (record.role !== 'avatar'
+    || typeof record.contentFormat !== 'string'
+    || !PRESENTATION_FORMATS.has(record.contentFormat as NimiLocalAppAgentPresentationFormat))) {
+    return localAppProjectionError('agent presentation asset role or contentFormat');
   }
   const content = isNimiLocalAppByteView(record.content)
     ? copyNimiLocalAppBytes(record.content)
     : localAppProjectionError('agent presentation asset content');
-  const contentLimit = resourcePack ? NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack'] : background ? NIMI_PRESENTATION_ASSET_MAX_BYTES.background : NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar;
+  const contentLimit = motion ? NIMI_PRESENTATION_ASSET_MAX_BYTES.motion : resourcePack ? NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack'] : background ? NIMI_PRESENTATION_ASSET_MAX_BYTES.background : NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar;
   if (content.byteLength === 0 || content.byteLength > contentLimit) {
     return localAppProjectionError('agent presentation asset content');
   }
@@ -2878,6 +2902,10 @@ function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentation
   const mediaType = projectedConfigureText(record.mediaType, 'presentation asset mediaType');
   if (!assetRef || !fileName || !mediaType) {
     return localAppProjectionError('agent presentation asset identity');
+  }
+  if (motion) {
+    if (mediaType !== 'model/gltf-binary') return localAppProjectionError('motion mediaType');
+    return Object.freeze({ assetRef, role: 'motion', fileName, mediaType, content, sha256 });
   }
   if (background) {
     if (mediaType !== 'image/png' && mediaType !== 'image/jpeg') return localAppProjectionError('background mediaType');
@@ -2897,7 +2925,7 @@ function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentation
   return Object.freeze({
     assetRef,
     role: 'avatar',
-    backendKind: record.backendKind as NimiLocalAppAgentPresentationBackendKind,
+    contentFormat: record.contentFormat as NimiLocalAppAgentPresentationFormat,
     fileName,
     mediaType,
     content,
@@ -2911,39 +2939,50 @@ function projectPresentationProfile(value: unknown): NimiLocalAppAgentPresentati
   assertExactProjectionKeys(
     record,
     [
-      'backendKind',
+      'contentFormat',
       'avatarAssetRef',
+      'motionAssetRef',
       'expressionProfileRef',
       'idlePreset',
       'interactionPolicyRef',
       'defaultVoiceReference',
       'avatarAutoplay',
       'backgroundAssetRef',
+      'workRevision',
       'revision',
     ],
     'agent presentation profile',
   );
-  const backendKind = record.backendKind;
+  const contentFormat = record.contentFormat;
   const avatarAssetRef = projectedConfigureText(record.avatarAssetRef, 'avatarAssetRef');
-  if (backendKind === null) {
-    if (avatarAssetRef) localAppProjectionError('agent presentation backendKind');
-  } else if (typeof backendKind !== 'string'
-    || !PRESENTATION_BACKENDS.has(backendKind as NimiLocalAppAgentPresentationBackendKind)) {
-    localAppProjectionError('agent presentation backendKind');
+  const motionAssetRef = projectedConfigureText(record.motionAssetRef, 'motionAssetRef');
+  const workRevision = projectedRevision(record.workRevision, 'work revision');
+  const revision = projectedRevision(record.revision, 'presentation profile revision');
+  if (revision === '0' || (motionAssetRef && (contentFormat !== 'vrm' || !avatarAssetRef))
+    || Boolean(avatarAssetRef) !== (workRevision !== '0') || BigInt(workRevision) > BigInt(revision)) {
+    return localAppProjectionError('agent presentation work');
+  }
+  if (contentFormat === null) {
+    if (avatarAssetRef) localAppProjectionError('agent presentation contentFormat');
+  } else if (!avatarAssetRef || typeof contentFormat !== 'string'
+    || !PRESENTATION_FORMATS.has(contentFormat as NimiLocalAppAgentPresentationFormat)) {
+    localAppProjectionError('agent presentation contentFormat');
   }
   if (typeof record.avatarAutoplay !== 'boolean') {
     localAppProjectionError('agent presentation avatarAutoplay');
   }
   return Object.freeze({
-    backendKind: backendKind as NimiLocalAppAgentPresentationBackendKind | null,
+    contentFormat: contentFormat as NimiLocalAppAgentPresentationFormat | null,
     avatarAssetRef,
+    motionAssetRef,
+    workRevision,
     expressionProfileRef: projectedConfigureText(record.expressionProfileRef, 'expressionProfileRef'),
     idlePreset: projectedConfigureText(record.idlePreset, 'idlePreset'),
     interactionPolicyRef: projectedConfigureText(record.interactionPolicyRef, 'interactionPolicyRef'),
     defaultVoiceReference: projectedConfigureText(record.defaultVoiceReference, 'defaultVoiceReference'),
     avatarAutoplay: record.avatarAutoplay,
     backgroundAssetRef: projectedConfigureText(record.backgroundAssetRef, 'backgroundAssetRef'),
-    revision: projectedRevision(record.revision, 'presentation profile revision'),
+    revision,
   });
 }
 

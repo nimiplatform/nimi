@@ -862,6 +862,7 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
       readMessage: touched('conversation.readMessage'),
     },
     embodiment: {
+      request: async () => { throw new Error("unexpected request"); }, receive: async () => { throw new Error("unexpected receipt"); },
       snapshot: touched('embodiment.snapshot'),
       subscribe: touched('embodiment.subscribe'),
     },
@@ -1008,7 +1009,7 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload', 'uploadStream']);
   assert.deepEqual(Object.keys(client.realm.chat), ['list']);
   assert.deepEqual(Object.keys(client.realm.realtime).sort(), ['ack', 'closeChannel', 'closeSubscription', 'open', 'subscribe']);
-  assert.deepEqual(Object.keys(client.embodiment).sort(), ['snapshot', 'subscribe']);
+  assert.deepEqual(Object.keys(client.embodiment).sort(), ['receive','request','snapshot', 'subscribe']);
   assert.deepEqual(Object.keys(client.agentConfigure).sort(), ['autonomy', 'conversationContext', 'manager', 'memory', 'presentation', 'sharedAIConfig']);
   assert.deepEqual(Object.keys(client.agentConfigure.sharedAIConfig).sort(), ['get', 'listOptions', 'overwrite']);
   assert.deepEqual(Object.keys(client.agentConfigure.autonomy).sort(), ['snapshot', 'update']);
@@ -2119,7 +2120,7 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
       agentHandle: handle,
       expectedPresentationRevision: '0',
       intent: {
-        backendKind: 'vrm',
+        contentFormat: 'vrm',
         avatarAssetRef: '',
         expressionProfileRef: '',
         idlePreset: '',

@@ -28,8 +28,6 @@ try {
     env.NIMI_TEST_PRESENTATION_HANDLE = handle;
     run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', 'ui/vitest.config.ts',
       'shell/electron/test/electron-presentation-interop.test.ts'], path.join(root, 'kit'));
-    run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'src/shell/renderer/vrm/presentation-stream-interop.test.ts'],
-      path.join(root, 'apps/avatar'));
     run('cargo', ['test', '--locked', '--manifest-path', 'kit/shell/protected-local/Cargo.toml',
       'presentation_interop_roundtrip', '--', '--ignored'], root);
   } finally {

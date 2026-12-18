@@ -506,8 +506,6 @@ function bindRuntimeModule<const Keys extends readonly RuntimeTypedMethodName[]>
 export type RuntimePublicGeneratedClient = Omit<
   RuntimeTypedClient,
   | 'materializeRealmSource'
-  | 'resolveLocalAppAvatarHostTarget'
-  | 'revalidateLocalAppAvatarHostTarget'
 >;
 
 function createPublicRuntimeGeneratedClient(
@@ -518,9 +516,7 @@ function createPublicRuntimeGeneratedClient(
     if (property === 'constructor') {
       continue;
     }
-    if (property === 'materializeRealmSource'
-      || property === 'resolveLocalAppAvatarHostTarget'
-      || property === 'revalidateLocalAppAvatarHostTarget') {
+    if (property === 'materializeRealmSource') {
       continue;
     }
     if (RUNTIME_PUBLIC_GENERATED_BLOCKED_METHODS.has(property)) {

@@ -59,6 +59,7 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'routing_mode',
   'app_access',
   'accepts_pc_work_handoff',
+  'embodiment_formats',
   'ai_slots',
   'remote_access',
   'storage_policy',
@@ -419,6 +420,18 @@ export function validateStoragePolicy(raw, label = 'nimi.app.yaml storage_policy
   });
 }
 
+export function validateEmbodimentFormats(value, appAccess, carriers) {
+  if (value === undefined && !appAccess.includes('agent.embodiment')) return;
+  if (!Array.isArray(value) || !value.length || value.length !== new Set(value).size
+      || value.some(format => !['vrm', 'vrma', 'live2d', 'image', 'self', 'glb'].includes(format))
+      || (value.includes('vrma') && !value.includes('vrm'))) {
+    throw new Error('embodiment_formats requires distinct supported formats. VRMA requires VRM.');
+  }
+  if (!appAccess.includes('agent.embodiment') || !carriers.some(c => c === 'native' || c === 'managed-web')) {
+    throw new Error('embodiment_formats requires agent.embodiment and a Desktop carrier');
+  }
+}
+
 export function validatePcWorkHandoffReceiver(value, appAccess, carriers) {
   if (value === undefined) return;
   if (typeof value !== 'boolean') throw new Error('accepts_pc_work_handoff must be a boolean');
@@ -604,6 +617,7 @@ export function parseAppManifestV2(source, options = {}) {
     throw new Error('Submitted manifest app_access declaration is required');
   }
   const appAccess = Object.freeze(normalizeAppAccessItems(document.app_access));
+  validateEmbodimentFormats(document.embodiment_formats, appAccess, carriers);
   validatePcWorkHandoffReceiver(document.accepts_pc_work_handoff, appAccess, carriers);
   const aiSlots = validateAiSlots(document.ai_slots);
   const capabilityContractRefs = deriveCapabilityContractRefs(aiSlots);
@@ -646,6 +660,7 @@ export function parseAppManifestV2(source, options = {}) {
     public_slug: hosted?.slug,
     routing_mode: routingMode,
     app_access: appAccess,
+    ...(document.embodiment_formats ? { embodiment_formats: Object.freeze([...document.embodiment_formats]) } : {}),
     ...(document.accepts_pc_work_handoff === true ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: aiSlots,
     capability_contract_refs: capabilityContractRefs,
@@ -804,6 +819,7 @@ export function projectPackagedRuntimeDeclaration(manifest, version) {
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
     app_access: [...manifest.app_access],
+    ...(manifest.embodiment_formats ? { embodiment_formats: [...manifest.embodiment_formats] } : {}),
     ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,

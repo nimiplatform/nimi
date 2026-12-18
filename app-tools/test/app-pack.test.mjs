@@ -883,3 +883,26 @@ test('the info document rejects unsupported top-level keys and a non-canonical d
     assert.deepEqual(validateAppInfo(info), info);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('desktop display declarations are closed, distinct from PC work and bound to both package documents', async t => {
+  const root = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'nimi.app.yaml');
+  const source = readFileSync(manifest, 'utf8');
+  const receiver = source.replace('app_access: []', 'app_access: [agent.embodiment]');
+  for (const invalid of [source + '\nembodiment_formats: [self]', receiver, receiver + '\nembodiment_formats: [vrma]',
+    receiver + '\nembodiment_formats: [vrm, vrm]', receiver + '\nembodiment_formats: [unknown]']) {
+    writeFileSync(manifest, invalid);
+    assert.throws(() => readAppInfo(root, 'windows-x86_64'), /embodiment_formats/);
+  }
+  writeFileSync(manifest, receiver + '\nembodiment_formats: [self, vrm, vrma, glb]\n');
+  const packed = await packAppTarget(root, { target: 'windows-x86_64' });
+  const entries = readNimiAppArchive(readFileSync(packed.artifactPath));
+  const declaration = parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8'));
+  const info = JSON.parse(entries.get('app-info.json').bytes.toString('utf8'));
+  assert.deepEqual(info.embodiment_formats, ['self', 'vrm', 'vrma', 'glb']);
+  assert.deepEqual(info.embodiment_formats, declaration.embodiment_formats);
+  assert.deepEqual(info.app_access, ['agent.embodiment']);
+  assert.equal(info.accepts_pc_work_handoff, undefined);
+  assert.throws(() => validateAppInfo({ ...info, app_access: ['agent.local'] }), /agent\.embodiment/);
+});

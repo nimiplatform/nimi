@@ -256,6 +256,7 @@ export {
   createNimiLocalAppEmbodimentRuntimeClient,
 } from './local-app-runtime-platform-embodiment.js';
 export type {
+  NimiDisplayRequest, NimiDisplaySelection, NimiDisplayReceive, NimiDisplayDelivery,
   NimiLocalAppEmbodimentActivity,
   NimiLocalAppEmbodimentClient,
   NimiLocalAppEmbodimentRuntime,
@@ -344,7 +345,7 @@ export type {
   NimiLocalAppAgentPresentationAssetMaterial,
   NimiLocalAppAgentPresentationAsset,
   NimiLocalAppAgentPresentationAppearanceIntent,
-  NimiLocalAppAgentPresentationBackendKind,
+  NimiLocalAppAgentPresentationFormat,
   NimiLocalAppAgentPresentationIntent,
   NimiLocalAppAgentPresentationProfile,
   NimiLocalAppAgentPresentationProjection,
@@ -627,7 +628,7 @@ export function createNimiLocalAppClient(
   assertExactMethodNamespace(standardShell.agentWork, ['listReferences', 'start', 'get', 'status', 'listToolCalls', 'submitToolResult', 'cancel', 'subscribe'], 'agentWork');
   assertExactMethodNamespace(standardShell.agents, ['listReferences', 'getIntroduction', 'listCharacters', 'connectCharacter'], 'agents');
   assertExactMethodNamespace(standardShell.conversation, ['open', 'send', 'uploadAttachment', 'readArtifact', 'transcribeVoice', 'renderVoice', 'interruptTurn', 'subscribe', 'snapshot', 'readMessage', 'cancelFollowUp'], 'conversation');
-  assertExactMethodNamespace(standardShell.embodiment, ['snapshot', 'subscribe'], 'embodiment');
+  assertExactMethodNamespace(standardShell.embodiment, ['snapshot', 'subscribe', 'request', 'receive'], 'embodiment');
   assertExactMethodNamespace(standardShell.agentRealtime, ['open', 'appendInput', 'subscribe', 'status', 'interruptOutput', 'close'], 'agentRealtime');
   const agentConfigure = asRecord(standardShell.agentConfigure);
   if (!agentConfigure

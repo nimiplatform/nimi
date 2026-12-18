@@ -18,8 +18,6 @@ import { Runtime } from './index';
 import { ReasonCode } from '../types';
 
 const HOST_PRIVATE_AVATAR_METHOD_IDS = [
-  '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget',
-  '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget',
 ] as const;
 
 test('public Runtime generated facade excludes Host-private Avatar methods', () => {

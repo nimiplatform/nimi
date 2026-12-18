@@ -174,15 +174,16 @@ export enum AgentPresentationAssetRole {
   AVATAR = 1,
   BACKGROUND = 2,
   RESOURCE_PACK = 3,
+  MOTION = 4,
 }
 
-export enum AgentPresentationBackendKind {
+export enum AgentPresentationFormat {
   UNSPECIFIED = 0,
   VRM = 1,
   LIVE2D = 2,
-  SPRITE2D = 3,
-  CANVAS2D = 4,
-  VIDEO = 5,
+  IMAGE = 3,
+  VRMA = 4,
+  GLB = 5,
 }
 
 export enum AgentProactiveDeliveryChannel {

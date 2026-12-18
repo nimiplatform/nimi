@@ -11,7 +11,7 @@ import {
 import type { NimiLocalAppAgentHandle } from './local-app-runtime-platform-conversation.js';
 import {
   AgentPresentationAssetRole,
-  AgentPresentationBackendKind,
+  AgentPresentationFormat,
   AgentContextProjectionReasonCode,
   AgentConversationSummaryStatus,
   AgentExecutionState,
@@ -67,7 +67,8 @@ const AUTONOMY_PROJECTION = {
 
 const PRESENTATION_PROJECTION = {
   profile: {
-    backendKind: 'vrm',
+    contentFormat: 'vrm',
+    motionAssetRef: '', workRevision: '3',
     avatarAssetRef: 'asset://avatar/current',
     expressionProfileRef: '',
     idlePreset: 'idle-soft',
@@ -242,7 +243,7 @@ function shell(calls: unknown[]): NimiLocalAppAgentConfigureShell {
         return {
           assetRef: 'vrm_0123456789ab',
           role: 'avatar',
-          backendKind: 'vrm',
+          contentFormat: 'vrm',
           fileName: 'avatar.vrm',
           mediaType: 'model/gltf-binary',
           content: new Uint8Array([1, 2, 3]),
@@ -753,7 +754,7 @@ test('Runtime presentation adapter projects selected Resource Pack and carries e
       const bytes = Uint8Array.of(80, 75, 3, 4);
       yield { payload: { oneofKind: 'metadata', metadata: {
         assetRef: 'pack_0123456789ab', role: AgentPresentationAssetRole.RESOURCE_PACK,
-        backendKind: AgentPresentationBackendKind.UNSPECIFIED, fileName: 'technical-a.nimipack',
+        contentFormat: AgentPresentationFormat.UNSPECIFIED, fileName: 'technical-a.nimipack',
         mediaType: 'application/vnd.nimi.resource-pack+zip', byteLength: String(bytes.byteLength),
         sha256: createHash('sha256').update(bytes).digest('hex'),
       } } };
@@ -783,7 +784,7 @@ test('Runtime presentation adapter projects selected Resource Pack and carries e
   });
   const read = await client.presentation.readAsset({ agentHandle: HANDLE, assetRef: 'pack_0123456789ab' });
   assert.equal(read.role, 'resource-pack');
-  assert.equal('backendKind' in read, false);
+  assert.equal('contentFormat' in read, false);
   assert.deepEqual([...read.content], [80, 75, 3, 4]);
 
   const reviewedBytes = new Uint8Array([80, 75, 3, 4, 1]);
@@ -889,7 +890,7 @@ test('presentation commit carries exact intent, imported assets, and the restore
     agentHandle: HANDLE,
     expectedPresentationRevision: '0',
     intent: {
-      backendKind: 'vrm',
+      contentFormat: 'vrm',
       avatarAssetRef: 'asset://avatar/current',
       expressionProfileRef: '',
       idlePreset: 'idle-soft',
@@ -945,7 +946,8 @@ test('presentation commit admits an asset-only background replacement without in
 test('presentation snapshot projects the previous profile restore carrier', async () => {
   const base = shell([]);
   const previous = {
-    backendKind: 'sprite2d',
+    contentFormat: 'image',
+    motionAssetRef: '', workRevision: '2',
     avatarAssetRef: 'asset://avatar/previous',
     expressionProfileRef: '',
     idlePreset: '',
@@ -963,8 +965,27 @@ test('presentation snapshot projects the previous profile restore carrier', asyn
     },
   });
   const snapshot = await client.presentation.snapshot({ agentHandle: HANDLE });
-  assert.equal(snapshot.previousProfile?.backendKind, 'sprite2d');
+  assert.equal(snapshot.previousProfile?.contentFormat, 'image');
   assert.equal(snapshot.previousProfile?.revision, '2');
+});
+
+test('a restore point cannot offer a newer selection or include independent preferences', async () => {
+  const base = shell([]);
+  const previous = { ...PRESENTATION_PROJECTION.profile, revision: '2', workRevision: '1', avatarAutoplay: false };
+  for (const patch of [{ revision: '3' }, { workRevision: '3' }, { avatarAutoplay: true },
+    { backgroundAssetRef: 'image_other' }, { defaultVoiceReference: 'preset_voice_id:other' }]) {
+    const client = createNimiLocalAppAgentConfigureClient({
+      ...base,
+      presentation: {
+        ...base.presentation,
+        snapshot: async () => ({ ...PRESENTATION_PROJECTION, previousProfile: { ...previous, ...patch } }),
+      },
+    });
+    await assert.rejects(
+      client.presentation.snapshot({ agentHandle: HANDLE }),
+      (error: unknown) => reasonCode(error) === 'SDK_LOCAL_APP_PROJECTION_INVALID',
+    );
+  }
 });
 
 test('presentation snapshot rejects a malformed Resource Pack target projection', async () => {
@@ -1001,7 +1022,7 @@ test('presentation asset read carries only current handle and committed asset re
     assetRef: 'vrm_0123456789ab',
   }]]);
   assert.equal(asset.role, 'avatar');
-  assert.equal(asset.backendKind, 'vrm');
+  assert.equal(asset.contentFormat, 'vrm');
   assert.deepEqual([...asset.content], [1, 2, 3]);
   assert.equal(Object.isFrozen(asset), true);
 });
@@ -1014,7 +1035,7 @@ test('presentation asset read rejects the retired JSON byte array and non-byte v
       presentation: {
         ...base.presentation,
         readAsset: async () => ({
-          assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm', fileName: 'avatar.vrm',
+          assetRef: 'vrm_0123456789ab', role: 'avatar', contentFormat: 'vrm', fileName: 'avatar.vrm',
           mediaType: 'model/gltf-binary', content, sha256: 'a'.repeat(64),
         }),
       },
@@ -1044,7 +1065,8 @@ test('presentation voice-only patch preserves top-level voice and autoplay witho
         const autoplay = Boolean(input.intent.avatarAutoplay);
         return {
           profile: {
-            backendKind: null,
+            contentFormat: null,
+            motionAssetRef: '', workRevision: '0',
             avatarAssetRef: '',
             expressionProfileRef: '',
             idlePreset: '',
@@ -1072,7 +1094,8 @@ test('presentation voice-only patch preserves top-level voice and autoplay witho
   });
   assert.deepEqual(committed, {
     profile: {
-      backendKind: null,
+      contentFormat: null,
+      motionAssetRef: '', workRevision: '0',
       avatarAssetRef: '',
       expressionProfileRef: '',
       idlePreset: '',
@@ -1100,7 +1123,7 @@ test('presentation commit rejects expanded intent and malformed assets before th
   const calls: unknown[] = [];
   const client = createNimiLocalAppAgentConfigureClient(shell(calls));
   const intent = {
-    backendKind: 'vrm',
+    contentFormat: 'vrm',
     avatarAssetRef: '',
     expressionProfileRef: '',
     idlePreset: '',

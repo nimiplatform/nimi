@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — 0.27 targeted desktop display
+
+Rebuild native Apps with the matching SDK, Kit and App Shell. Register each desktop receiver independently with `agent.embodiment` and its `embodiment_formats`. Use `client.embodiment.request` for user selection and `receive` for the receiving session. The bundled account mode, private target RPCs, launch port and privileged preview are removed. Replace `backendKind` with `contentFormat` and include `motionAssetRef` and `workRevision` in work projections. Reimport retained originals explicitly in a clean installation. A voice selection alone no longer requests synthesis.
+
 ## Unreleased — 0.27 managed inputs and results
 
 Upgrade the Runtime, Home, SDK, native carrier and Apps that share files together. Replace `assetTransfer` with `files` (input count bounds and input/output media types). Callers pass ordered `files.inputs` and their own `files.outputPath`. Providers inspect `inputAssets`, accept them using `completeProvider` with `receiveInputs.destinations` and empty result and error strings, then complete the same call with JSON and any declared `output`. An accepted input receipt is not a final result. A later failure cannot recall the copies already delivered.

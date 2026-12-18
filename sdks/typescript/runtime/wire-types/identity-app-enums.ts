@@ -4,7 +4,6 @@
 export enum AccountCallerMode {
   UNSPECIFIED = 0,
   DESKTOP_SHELL = 2,
-  AVATAR_NATIVE_HOST = 3,
   WEB_CLOUD = 5,
   EXTERNAL_PRINCIPAL = 6,
   LOCAL_APP = 9,

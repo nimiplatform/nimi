@@ -16,6 +16,7 @@ import {
   validateAiSlots,
   validateCarriers,
   validateRemoteAccess,
+  validateEmbodimentFormats,
   validatePcWorkHandoffReceiver,
 } from './app-manifest-v2.mjs';
 import { readAppResource as resource } from './app-resources.mjs';
@@ -42,6 +43,7 @@ export const APP_INFO_FIELDS = Object.freeze([
   'access_mode',
   'app_access',
   'accepts_pc_work_handoff',
+  'embodiment_formats',
   'ai_slots',
   'capability_contract_refs',
   'remote_access',
@@ -62,6 +64,7 @@ export const APP_INFO_DECLARATION_FIELDS = Object.freeze([
   'access_mode',
   'app_access',
   'accepts_pc_work_handoff',
+  'embodiment_formats',
   'ai_slots',
   'capability_contract_refs',
   'remote_access',
@@ -231,6 +234,7 @@ export function validateAppInfo(info) {
   }
   refs(info.app_access, 'app_access');
   normalizeAppAccessItems(info.app_access);
+  validateEmbodimentFormats(info.embodiment_formats, info.app_access, info.carriers);
   validatePcWorkHandoffReceiver(info.accepts_pc_work_handoff, info.app_access, info.carriers);
   const slots = validateAiSlots(info.ai_slots);
   const derivedCaps = deriveCapabilityContractRefs(slots);
@@ -311,6 +315,7 @@ export function readAppInfo(root, targetId) {
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
     app_access: [...manifest.app_access],
+    ...(manifest.embodiment_formats ? { embodiment_formats: [...manifest.embodiment_formats] } : {}),
     ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,

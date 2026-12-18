@@ -101,8 +101,10 @@ export interface NimiRuntimeAgentProactiveInterruptibilityProjection {
 }
 
 export interface NimiRuntimeAgentPresentationProfileProjection {
-  readonly backendKind: 'vrm' | 'live2d' | 'sprite2d' | 'canvas2d' | 'video' | null;
+  readonly contentFormat: 'vrm' | 'live2d' | 'image' | 'glb' | null;
   readonly avatarAssetRef: string | null;
+  readonly motionAssetRef: string | null;
+  readonly workRevision: string;
   readonly expressionProfileRef: string | null;
   readonly idlePreset: string | null;
   readonly interactionPolicyRef: string | null;
