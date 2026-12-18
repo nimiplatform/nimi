@@ -17,7 +17,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/health"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
@@ -77,7 +76,7 @@ func (admission *recordingFormalAppAdmission) BindFormalAppSession(ctx context.C
 	return ctx, func() {}, nil
 }
 
-func TestBundledAvatarFormalSessionUsesRequestEmptyMechanicBinding(t *testing.T) {
+func TestBundledAppFormalSessionUsesRequestEmptyMechanicBinding(t *testing.T) {
 	manager, connection := newProtectedRPCFixture(t)
 	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
 		t.Fatalf("open Desktop session: %v", err)
@@ -85,7 +84,7 @@ func TestBundledAvatarFormalSessionUsesRequestEmptyMechanicBinding(t *testing.T)
 	admission := &recordingFormalAppAdmission{}
 	reached := false
 	_, err := newUnaryProtectedDesktopTransportInterceptor(manager, nil, nil, admission)(
-		bundledAvatarProfileTestContext(connection),
+		bundledAppProfileTestContext(connection),
 		&runtimev1.OpenLocalAppSessionRequest{},
 		&grpc.UnaryServerInfo{FullMethod: protectedOpenLocalAppSessionMethod},
 		func(context.Context, any) (any, error) {
@@ -96,43 +95,43 @@ func TestBundledAvatarFormalSessionUsesRequestEmptyMechanicBinding(t *testing.T)
 	if err != nil || !reached {
 		t.Fatalf("formal session reached=%v err=%v", reached, err)
 	}
-	if len(admission.calls) != 1 || admission.calls[0] != bundledavatar.AppID+":session" {
+	if len(admission.calls) != 1 || admission.calls[0] != "nimi.zhiyu"+":session" {
 		t.Fatalf("formal session calls = %v", admission.calls)
 	}
-	if len(admission.bindingSlots) != 1 || admission.bindingSlots[0] != bundledavatar.ProfileID {
+	if len(admission.bindingSlots) != 1 || admission.bindingSlots[0] != "bundled_zhiyu_v1" {
 		t.Fatalf("formal session binding slots = %v", admission.bindingSlots)
 	}
 }
 
-func TestBundledAvatarUnaryInterceptorInjectsCanonicalConversationDecision(t *testing.T) {
+func TestBundledAppUnaryInterceptorInjectsCanonicalConversationDecision(t *testing.T) {
 	manager, connection := newProtectedRPCFixture(t)
 	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
 		t.Fatalf("open Desktop session: %v", err)
 	}
 	provider := &protectedAccountPrincipalTestProvider{invalidated: make(chan struct{})}
 	admission := &recordingFormalAppAdmission{}
-	ctx := bundledAvatarProfileTestContext(connection)
+	ctx := bundledAppProfileTestContext(connection)
 	reached := false
 	_, err := newUnaryProtectedDesktopTransportInterceptor(manager, provider, nil, admission)(ctx, &runtimev1.OpenLocalAppConversationRequest{}, &grpc.UnaryServerInfo{
 		FullMethod: "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation",
 	}, func(callContext context.Context, _ any) (any, error) {
 		reached = true
 		decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(callContext)
-		if !ok || decision.AppID != bundledavatar.AppID || decision.Operation != accountservice.LocalAppOperationOpenConversation ||
+		if !ok || decision.AppID != "nimi.zhiyu" || decision.Operation != accountservice.LocalAppOperationOpenConversation ||
 			decision.RegisteredAppSubject != "ras_v1_formal_test_subject" || strings.HasPrefix(decision.RegisteredAppSubject, "protected-product:") {
-			t.Fatalf("bundled Avatar unary decision = %+v ok=%v", decision, ok)
+			t.Fatalf("bundled Zhiyu unary decision = %+v ok=%v", decision, ok)
 		}
 		return &runtimev1.OpenLocalAppConversationResponse{}, nil
 	})
 	if err != nil || !reached {
-		t.Fatalf("bundled Avatar unary reached=%v err=%v", reached, err)
+		t.Fatalf("bundled Zhiyu unary reached=%v err=%v", reached, err)
 	}
 	if len(admission.calls) != 1 {
 		t.Fatalf("built-in App admission calls = %v", admission.calls)
 	}
 }
 
-func TestBundledAvatarStreamInterceptorInjectsCanonicalConversationDecision(t *testing.T) {
+func TestBundledAppStreamInterceptorInjectsCanonicalConversationDecision(t *testing.T) {
 	manager, connection := newProtectedRPCFixture(t)
 	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
 		t.Fatalf("open Desktop session: %v", err)
@@ -140,20 +139,20 @@ func TestBundledAvatarStreamInterceptorInjectsCanonicalConversationDecision(t *t
 	provider := &protectedAccountPrincipalTestProvider{invalidated: make(chan struct{})}
 	admission := &recordingFormalAppAdmission{}
 	reached := false
-	err := newStreamProtectedDesktopTransportInterceptor(manager, provider, admission)(nil, &recordingServerStream{ctx: bundledAvatarProfileTestContext(connection)}, &grpc.StreamServerInfo{
+	err := newStreamProtectedDesktopTransportInterceptor(manager, provider, admission)(nil, &recordingServerStream{ctx: bundledAppProfileTestContext(connection)}, &grpc.StreamServerInfo{
 		FullMethod:     "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents",
 		IsServerStream: true,
 	}, func(_ any, protectedStream grpc.ServerStream) error {
 		reached = true
 		decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(protectedStream.Context())
-		if !ok || decision.AppID != bundledavatar.AppID || decision.Operation != accountservice.LocalAppOperationSubscribeConversation ||
+		if !ok || decision.AppID != "nimi.zhiyu" || decision.Operation != accountservice.LocalAppOperationSubscribeConversation ||
 			decision.RegisteredAppSubject != "ras_v1_formal_test_subject" || strings.HasPrefix(decision.RegisteredAppSubject, "protected-product:") {
-			t.Fatalf("bundled Avatar stream decision = %+v ok=%v", decision, ok)
+			t.Fatalf("bundled Zhiyu stream decision = %+v ok=%v", decision, ok)
 		}
 		return nil
 	})
 	if err != nil || !reached {
-		t.Fatalf("bundled Avatar stream reached=%v err=%v", reached, err)
+		t.Fatalf("bundled Zhiyu stream reached=%v err=%v", reached, err)
 	}
 }
 
@@ -168,7 +167,7 @@ func TestFormalAppUnaryAdmissionPrecedesAccountProductPrincipal(t *testing.T) {
 		ctx   context.Context
 	}{
 		{name: "Desktop self", appID: envelope.ProtectedDesktopAppID, ctx: protectedAccountProfileTestContext(connection)},
-		{name: "bundled Avatar", appID: bundledavatar.AppID, ctx: bundledAvatarProfileTestContext(connection)},
+		{name: "bundled Zhiyu", appID: "nimi.zhiyu", ctx: bundledAppProfileTestContext(connection)},
 		{name: "bundled Zhiyu", appID: "nimi.zhiyu", ctx: bundledZhiyuProfileTestContext(connection)},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -206,7 +205,6 @@ func TestFormalVideoSessionBindsExistingTechnicalSessionCleanup(t *testing.T) {
 		ctx  context.Context
 	}{
 		{"Desktop", protectedAccountProfileTestContext(desktop)},
-		{"Avatar", bundledAvatarProfileTestContext(desktop)},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
 			connection := newGRPCLocalAppConnection(t, 0x78)
@@ -254,7 +252,7 @@ func TestFormalAppStreamAdmissionPrecedesAccountProductPrincipal(t *testing.T) {
 		ctx   context.Context
 	}{
 		{name: "Desktop self", appID: envelope.ProtectedDesktopAppID, ctx: protectedAccountProfileTestContext(connection)},
-		{name: "bundled Avatar", appID: bundledavatar.AppID, ctx: bundledAvatarProfileTestContext(connection)},
+		{name: "bundled Zhiyu", appID: "nimi.zhiyu", ctx: bundledAppProfileTestContext(connection)},
 		{name: "bundled Zhiyu", appID: "nimi.zhiyu", ctx: bundledZhiyuProfileTestContext(connection)},
 	} {
 		for _, rpc := range []struct {
@@ -292,7 +290,7 @@ func TestFormalAppStreamAdmissionPrecedesAccountProductPrincipal(t *testing.T) {
 	}
 }
 
-func TestBundledAvatarClientStreamInjectsCanonicalBaseOperationDecision(t *testing.T) {
+func TestBundledAppClientStreamInjectsCanonicalBaseOperationDecision(t *testing.T) {
 	manager, connection := newProtectedRPCFixture(t)
 	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
 		t.Fatalf("open Desktop session: %v", err)
@@ -300,31 +298,31 @@ func TestBundledAvatarClientStreamInjectsCanonicalBaseOperationDecision(t *testi
 	provider := &protectedAccountPrincipalTestProvider{invalidated: make(chan struct{})}
 	admission := &recordingFormalAppAdmission{}
 	reached := false
-	err := newStreamProtectedDesktopTransportInterceptor(manager, provider, admission)(nil, &recordingServerStream{ctx: bundledAvatarProfileTestContext(connection)}, &grpc.StreamServerInfo{
+	err := newStreamProtectedDesktopTransportInterceptor(manager, provider, admission)(nil, &recordingServerStream{ctx: bundledAppProfileTestContext(connection)}, &grpc.StreamServerInfo{
 		FullMethod:     protectedWriteLocalAppAssetMethod,
 		IsClientStream: true,
 	}, func(_ any, protectedStream grpc.ServerStream) error {
 		reached = true
 		decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(protectedStream.Context())
-		if !ok || decision.AppID != bundledavatar.AppID ||
+		if !ok || decision.AppID != "nimi.zhiyu" ||
 			decision.Operation != accountservice.LocalAppOperationStorageAssetWrite ||
 			decision.AuthorityClass != localappop.AuthorityClassBase {
-			t.Fatalf("bundled Avatar base operation decision = %+v ok=%v", decision, ok)
+			t.Fatalf("bundled Zhiyu base operation decision = %+v ok=%v", decision, ok)
 		}
 		return nil
 	})
 	if err != nil || !reached {
-		t.Fatalf("bundled Avatar client stream reached=%v err=%v", reached, err)
+		t.Fatalf("bundled Zhiyu client stream reached=%v err=%v", reached, err)
 	}
-	if len(admission.calls) != 1 || admission.calls[0] != bundledavatar.AppID+":" {
-		t.Fatalf("bundled Avatar base admission calls = %v", admission.calls)
+	if len(admission.calls) != 1 || admission.calls[0] != "nimi.zhiyu"+":" {
+		t.Fatalf("bundled Zhiyu base admission calls = %v", admission.calls)
 	}
 }
 
-func bundledAvatarProfileTestContext(connection *protectedlocal.Connection) context.Context {
+func bundledAppProfileTestContext(connection *protectedlocal.Connection) context.Context {
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
-		protectedBundledProfileMetadata, bundledavatar.NativeProfileMarker,
-		"x-nimi-app-id", bundledavatar.AppID,
+		protectedBundledProfileMetadata, "zhiyu-v1",
+		"x-nimi-app-id", "nimi.zhiyu",
 	))
 	return peer.NewContext(ctx, &peer.Peer{AuthInfo: &protectedDesktopAuthInfo{connection: connection}})
 }

@@ -72,10 +72,9 @@ func (r publicChatRuntime) projectCommittedStatusCue(session publicChatAnchorSta
 }
 
 // projectCommittedConversationVoice synthesizes the provider-neutral Conversation
-// voice sidecar and semantic artifact/timing timeline. Avatar autoplay and
-// renderer lipsync are not Runtime inputs or outputs.
+// voice sidecar only for automatic demand captured at message commit.
 // @nimi-authority: rule.nimi.runtime.agent-participation.r181
-func (r publicChatRuntime) projectCommittedConversationVoice(ctx context.Context, session publicChatAnchorState, turn publicChatTurnState, structured *publicChatStructuredEnvelope) {
+func (r publicChatRuntime) projectCommittedConversationVoice(ctx context.Context, session publicChatAnchorState, turn publicChatTurnState, structured *publicChatStructuredEnvelope, speech *displaySpeech) {
 	if r.svc == nil || r.svc.isClosed() || structured == nil {
 		return
 	}
@@ -89,6 +88,9 @@ func (r publicChatRuntime) projectCommittedConversationVoice(ctx context.Context
 	messageID := strings.TrimSpace(structured.Message.MessageID)
 	turnID := strings.TrimSpace(turn.TurnID)
 	if text == "" || messageID == "" || turnID == "" {
+		return
+	}
+	if speech == nil || speech.turn != turnID || speech.message != messageID || !r.svc.displaySpeechEligible(speech, "") {
 		return
 	}
 	policy, ok, policyReason := r.agentVoiceOutputPolicyForSession(ctx, session)
@@ -120,6 +122,9 @@ func (r publicChatRuntime) projectCommittedConversationVoice(ctx context.Context
 		SpeechAppID:            policy.SpeechAppID,
 		OwnerUserID:            policy.OwnerUserID,
 		AgentID:                session.AgentID,
+	}
+	if ctx.Err() != nil || speech.voice != policy.DefaultVoiceReference || !r.svc.displaySpeechEligible(speech, "") {
+		return
 	}
 	out, err := r.svc.voiceLipsync.synthesize(synthesisInput)
 	if err != nil {
@@ -168,6 +173,7 @@ func (r publicChatRuntime) projectCommittedConversationVoice(ctx context.Context
 		}
 		return
 	}
+	r.svc.displaySpeechEligible(speech, out.AudioArtifactID)
 	if err := r.emitVoiceArtifactTimelineEvent(session, turn, publicChatVoiceArtifactProjection{
 		AudioArtifactID:  out.AudioArtifactID,
 		AudioMimeType:    out.AudioMimeType,

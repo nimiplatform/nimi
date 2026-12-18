@@ -1101,9 +1101,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	var activityRegistrations appactivity.RegistrationResolver = unavailableActivityRegistrations{}
 	if localAppKernel != nil {
 		activityRegistrations = kernelActivityRegistrations{registrations: localAppKernel.Registrations()}
+		agentSvc.SetDisplayInventory(displayReceivers(localAppKernel))
 	}
 	activitySvc := appactivity.New(appactivity.Options{
-		Backend: backend, Registrations: activityRegistrations, Agents: agentSvc, Revalidator: appSvc, Logger: logger,
+		DisplayLaunch: agentSvc.ResolveDisplayLaunch,
+		Backend:       backend, Registrations: activityRegistrations, Agents: agentSvc, Revalidator: appSvc, Logger: logger,
 	})
 	s.appActivityService = activitySvc
 	agentSvc.SetAppActivityNotifier(activitySvc)

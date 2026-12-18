@@ -90,7 +90,7 @@ func TestRealmBrokerOperationSetContainsExactDesktopProductVocabulary(t *testing
 	}
 	for _, id := range []string{"applyFriendshipAction", "getMyRelationshipWithUser", "getMyHandleChangeEligibility", "updateMyHandle", "listMyAccountSessions", "revokeMyAccountSession", "revokeMyOtherAccountSessions"} {
 		op, ok := realmBrokerOperations[id]
-		if !ok || !op.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL) || op.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_LOCAL_APP) || op.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST) {
+		if !ok || !op.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL) || op.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_LOCAL_APP) || op.admitsCallerMode(runtimev1.AccountCallerMode(3)) {
 			t.Fatalf("user foundation operation must remain Home-owned: %s", id)
 		}
 	}
@@ -105,17 +105,7 @@ func TestRealmBrokerOperationSetContainsExactDesktopProductVocabulary(t *testing
 		if operation.method != want.method || operation.path != want.path {
 			t.Fatalf("%s route = %s %s, want %s %s", operationID, operation.method, operation.path, want.method, want.path)
 		}
-		if operationID == "WorldCoreController_listPersonaCharacters" {
-			if operation.authorizationProfile != realmBrokerProtectedLocalAppPersonaCharacterOwnerProfile ||
-				len(operation.allowedCallerModes) != 3 ||
-				!operation.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL) ||
-				!operation.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST) ||
-				!operation.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_LOCAL_APP) {
-				t.Fatalf("%s must admit the exact Desktop, protected bundled Avatar, and Local App callers: %+v", operationID, operation)
-			}
-			continue
-		}
-		if operationID == "WorldCoreController_getPersonaCharacter" {
+		if operationID == "WorldCoreController_getPersonaCharacter" || operationID == "WorldCoreController_listPersonaCharacters" {
 			if operation.authorizationProfile != realmBrokerProtectedLocalAppPersonaCharacterOwnerProfile ||
 				len(operation.allowedCallerModes) != 2 ||
 				!operation.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL) ||

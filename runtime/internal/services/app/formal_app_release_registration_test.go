@@ -152,7 +152,7 @@ func TestFormalAppReleaseRegistrationFailsClosedWithoutCanonicalInput(t *testing
 	}
 	t.Cleanup(func() { _ = kernel.Close() })
 	process := protectedlocal.ProcessTuple{ExecutableDigest: localAppSessionTestIdentifier(0x94)}
-	if _, err := New(nil, WithLocalAppKernel(kernel)).registerFormalAppRelease(ctx, "nimi.avatar", formalReleaseTestBindingSlot, process); !errors.Is(err, errFormalAppReleaseUnavailable) {
+	if _, err := New(nil, WithLocalAppKernel(kernel)).registerFormalAppRelease(ctx, "nimi.zhiyu", formalReleaseTestBindingSlot, process); !errors.Is(err, errFormalAppReleaseUnavailable) {
 		t.Fatalf("missing resolver error = %v", err)
 	}
 	service := New(nil,
@@ -161,7 +161,7 @@ func TestFormalAppReleaseRegistrationFailsClosedWithoutCanonicalInput(t *testing
 			return FormalAppRelease{AppID: "nimi.desktop"}, nil
 		})),
 	)
-	if _, err := service.registerFormalAppRelease(ctx, "nimi.avatar", formalReleaseTestBindingSlot, process); !errors.Is(err, errFormalAppReleaseUnavailable) {
+	if _, err := service.registerFormalAppRelease(ctx, "nimi.zhiyu", formalReleaseTestBindingSlot, process); !errors.Is(err, errFormalAppReleaseUnavailable) {
 		t.Fatalf("mismatched canonical input error = %v", err)
 	}
 	if _, err := kernel.Registrations().GetActiveByBindingSlot(ctx, formalReleaseTestBindingSlot); !errors.Is(err, localappkernel.ErrNotFound) {
@@ -176,7 +176,7 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 		manifest  string
 	}{
 		{directory: "desktop", manifest: "schema_version: 2\napp_id: nimi.desktop\ndisplay_name: Nimi Desktop\napp_access:\n  - runtime.consume\n  - agent.local\n"},
-		{directory: "avatar", manifest: "schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access:\n  - agent.local\n  - agent.configure\n"},
+		{directory: "zhiyu", manifest: "schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access:\n  - agent.local\n  - agent.configure\n"},
 	} {
 		releaseRoot := filepath.Join(root, fixture.directory)
 		if err := os.MkdirAll(releaseRoot, 0o700); err != nil {
@@ -193,20 +193,20 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.avatar")
+	release, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.zhiyu")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if release.AppID != "nimi.avatar" || release.DisplayName != "Nimi Avatar" ||
-		release.SourceRef != "platform-app:nimi.avatar" ||
+	if release.AppID != "nimi.zhiyu" || release.DisplayName != "Zhiyu" ||
+		release.SourceRef != "platform-app:nimi.zhiyu" ||
 		!containsAll(release.Declaration, "agent.local", "agent.configure") ||
 		strings.TrimSpace(release.ImmutableLineageID) == "" || len(release.ProvenanceAttestationRefs) == 0 ||
 		release.ProvenanceRevision == 0 || strings.TrimSpace(release.ExecutionProfileRef) == "" || strings.TrimSpace(release.PayloadRootDigest) == "" ||
-		filepath.Base(release.ManifestRef) != "nimi.app.yaml" || filepath.Base(release.InstallRoot) != "avatar" {
+		filepath.Base(release.ManifestRef) != "nimi.app.yaml" || filepath.Base(release.InstallRoot) != "zhiyu" {
 		t.Fatalf("formal manifest release = %+v", release)
 	}
 	release.Declaration[0] = "mutated"
-	again, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.avatar")
+	again, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.zhiyu")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 	}
 }
 
-func TestManifestFormalAppReleaseResolverAcceptsShippedDesktopAndAvatarInputs(t *testing.T) {
+func TestManifestFormalAppReleaseResolverAcceptsShippedDesktopAndZhiyuInputs(t *testing.T) {
 	root := t.TempDir()
 	for _, fixture := range []struct {
 		directory string
@@ -226,7 +226,7 @@ func TestManifestFormalAppReleaseResolverAcceptsShippedDesktopAndAvatarInputs(t 
 		source    string
 	}{
 		{directory: "desktop", appID: "nimi.desktop", source: filepath.Join("..", "..", "..", "..", "apps", "desktop", "nimi.app.yaml")},
-		{directory: "avatar", appID: "nimi.avatar", source: filepath.Join("..", "..", "..", "..", "apps", "avatar", "nimi.app.yaml")},
+		{directory: "zhiyu", appID: "nimi.zhiyu", source: filepath.Join("..", "..", "..", "..", "apps", "zhiyu", "nimi.app.yaml")},
 	} {
 		raw, err := os.ReadFile(fixture.source)
 		if err != nil {
@@ -245,12 +245,18 @@ func TestManifestFormalAppReleaseResolverAcceptsShippedDesktopAndAvatarInputs(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, appID := range []string{"nimi.desktop", "nimi.avatar"} {
+	for _, appID := range []string{"nimi.desktop", "nimi.zhiyu"} {
 		release, err := resolver.ResolveFormalAppRelease(context.Background(), appID)
 		if err != nil {
 			t.Fatalf("resolve shipped %s release: %v", appID, err)
 		}
-		if release.AppID != appID || !containsAll(release.Declaration, "realm.data", "runtime.consume", "agent.local", "agent.configure") {
+		required := []string{"agent.local", "agent.configure"}
+		if appID == "nimi.desktop" {
+			required = append(required, "realm.data", "runtime.consume")
+		} else {
+			required = append(required, "agent.companion", "agent.acquire", "app.activity")
+		}
+		if release.AppID != appID || !containsAll(release.Declaration, required...) {
 			t.Fatalf("shipped %s release = %+v", appID, release)
 		}
 	}
@@ -262,14 +268,14 @@ func TestManifestFormalAppReleaseResolverRejectsDuplicateOrLegacyDeclaration(t *
 		manifests []string
 	}{
 		{name: "duplicate", manifests: []string{
-			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access: [agent.local]\n",
-			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Duplicate Avatar\napp_access: [agent.configure]\n",
+			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access: [agent.local]\n",
+			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Duplicate Zhiyu\napp_access: [agent.configure]\n",
 		}},
 		{name: "legacy", manifests: []string{
-			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\npermissions: [agent.local]\napp_access: [agent.local]\n",
+			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\npermissions: [agent.local]\napp_access: [agent.local]\n",
 		}},
 		{name: "missing_schema_version", manifests: []string{
-			"app_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access: [agent.local]\n",
+			"app_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access: [agent.local]\n",
 		}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

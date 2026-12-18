@@ -153,6 +153,8 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDConversationArtifactRead, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDConversationVoiceTranscribe, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDConversationVoiceRender, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentDisplayRequest, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentDisplayReceive, class: AuthorityClassAppAccess, domain: "agent.embodiment"},
 		{id: AppOperationIDAgentEmbodimentSnapshotGet, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDAgentEmbodimentEventsSubscribe, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: "runtime.agent.manager.snapshot.get", class: AuthorityClassAppAccess, domain: "agent.configure"},

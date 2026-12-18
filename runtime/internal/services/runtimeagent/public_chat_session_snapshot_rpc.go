@@ -73,7 +73,7 @@ func (s *Service) GetPublicChatSessionSnapshot(ctx context.Context, req *runtime
 			}
 		}
 	}
-	if err := s.authorizeBundledAvatarIdentity(ctx, requestContext, identity, runtimeAgentReadScope); err != nil {
+	if err := s.authorizeDesktopAgentIdentity(ctx, requestContext, identity, runtimeAgentReadScope); err != nil {
 		return nil, err
 	}
 	snapshot, session, _, _, _, err := s.publicChatRuntime().buildSessionSnapshot(callerAppID, anchorID, req.GetRequestId())

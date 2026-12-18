@@ -468,7 +468,7 @@ func TestCommitAgentPresentationAcceptsCanonicalLocalDurableVoiceAssetTargets(t 
 	}
 }
 
-func TestCommitAgentPresentationRevalidatesMergedVoiceAndClearSkipsResolver(t *testing.T) {
+func TestCommitAgentPresentationRetainsExpiredVoiceAcrossIndependentChanges(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -491,24 +491,22 @@ func TestCommitAgentPresentationRevalidatesMergedVoiceAndClearSkipsResolver(t *t
 	_, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
 		BackgroundAssetRef: proto.String("background-after-voice"),
 	}})
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("unchanged voice revalidation code = %s, want FailedPrecondition: %v", status.Code(err), err)
+	if err != nil || resolverCalls != 1 {
+		t.Fatalf("unrelated work rebound voice: %v, calls %d", err, resolverCalls)
 	}
-	assertPresentationVoiceNotCommitted(t, svc, requestContext, 1)
-
 	svc.SetVoiceAssetResolver(testVoiceAssetResolver(func(context.Context, string) (*runtimev1.VoiceAsset, error) {
 		resolverCalls++
 		return nil, errors.New("cleared voice must not resolve")
 	}))
-	response, err := setPresentationVoiceReference(context.Background(), svc, requestContext, 1, "")
+	response, err := setPresentationVoiceReference(context.Background(), svc, requestContext, 2, "")
 	if err != nil {
 		t.Fatalf("clear voice reference: %v", err)
 	}
-	if resolverCalls != 2 {
-		t.Fatalf("resolver calls = %d, want 2 (set + failed revalidation only)", resolverCalls)
+	if resolverCalls != 1 {
+		t.Fatalf("resolver calls = %d, want only the initial bind", resolverCalls)
 	}
-	if response.GetPresentationRevision() != 2 || response.GetProfile() != nil {
-		t.Fatalf("clear response = %#v, want absent profile at revision 2", response)
+	if response.GetPresentationRevision() != 3 || response.GetProfile().GetDefaultVoiceReference() != "" || response.GetProfile().GetBackgroundAssetRef() != "background-after-voice" {
+		t.Fatalf("clear response = %#v, want the background alone at revision 3", response)
 	}
 }
 
@@ -540,18 +538,6 @@ func TestCommitAgentPresentationKeepsCrossAppUnchangedVoiceButRejectsChangedBind
 		asset.Status = runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_EXPIRED
 		return asset, nil
 	}))
-	_, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
-		AvatarAutoplay: proto.Bool(true),
-	}})
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("cross-App unchanged expired voice code = %s, want FailedPrecondition: %v", status.Code(err), err)
-	}
-	assertPresentationVoiceNotCommitted(t, svc, requestContext, 1)
-
-	svc.SetVoiceAssetResolver(testVoiceAssetResolver(func(_ context.Context, id string) (*runtimev1.VoiceAsset, error) {
-		resolverCalls++
-		return bindableVoiceAsset(id), nil
-	}))
 	response, err := commitTestPresentation(svc, context.Background(), requestContext, 1, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
 		AvatarAutoplay: proto.Bool(true),
 	}})
@@ -577,8 +563,8 @@ func TestCommitAgentPresentationKeepsCrossAppUnchangedVoiceButRejectsChangedBind
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_VOICE_ASSET_SCOPE_FORBIDDEN {
 		t.Fatalf("cross-App changed voice reason = %s, %v", reason, ok)
 	}
-	if resolverCalls != 4 {
-		t.Fatalf("resolver calls = %d, want initial, expired and valid unchanged revalidation, and rejected changed binding", resolverCalls)
+	if resolverCalls != 2 {
+		t.Fatalf("resolver calls = %d, want initial and rejected changed binding", resolverCalls)
 	}
 	assertPresentationVoiceNotCommitted(t, svc, requestContext, 2)
 }

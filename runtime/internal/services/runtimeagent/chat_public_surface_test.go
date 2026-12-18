@@ -343,7 +343,7 @@ func newRuntimeAgentServiceForPublicChatStatePathWithClose(t *testing.T, localSt
 	// Owner tests use an already admitted synthetic caller. Production injects
 	// the App service's Account/registration/session commit implementation.
 	svc.SetLocalAppIngressRevalidator(localAppIngressRevalidatorFunc(func(ctx context.Context, _ localappop.Ingress) (context.Context, error) { return ctx, nil }))
-	svc.SetRuntimeAccountProjectionProvider(bundledAvatarTestProjectionProvider{accountID: "user-1"})
+	svc.SetRuntimeAccountProjectionProvider(testAccountProjectionProvider{accountID: "user-1"})
 	if _, err := materializeRealmSourceTestAgent(t, svc, context.Background(), &realmSourceTestAgentInput{
 		Context: testRuntimeAgentIdentityContext("agent-alpha"),
 	}); err != nil {

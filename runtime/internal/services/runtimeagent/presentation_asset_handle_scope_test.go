@@ -28,7 +28,7 @@ func TestPresentationAssetContentRefRemainsStrictlyHandleAndAgentScoped(t *testi
 			AgentHandle:                  mintLocalAppAgentHandle(commitDecision, agentRef),
 			ExpectedPresentationRevision: 0,
 			Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
-				BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
+				ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
 			}},
 			ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 		})

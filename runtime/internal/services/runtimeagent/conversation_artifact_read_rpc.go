@@ -47,7 +47,7 @@ func (s *Service) ReadConversationArtifact(
 			return nil, err
 		}
 	}
-	if err := s.authorizeBundledAvatarIdentity(ctx, requestContext, identity, runtimeAgentReadScope); err != nil {
+	if err := s.authorizeDesktopAgentIdentity(ctx, requestContext, identity, runtimeAgentReadScope); err != nil {
 		return nil, err
 	}
 	s.chatSurfaceMu.Lock()

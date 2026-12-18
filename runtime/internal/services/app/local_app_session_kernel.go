@@ -975,6 +975,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		localappop.OperationConversationArtifactRead,
 		localappop.OperationConversationVoiceTranscribe,
 		localappop.OperationConversationVoiceRender,
+		localappop.OperationAgentDisplayRequest,
+		localappop.OperationAgentDisplayReceive,
 		localappop.OperationAgentEmbodimentSnapshotGet,
 		localappop.OperationAgentEmbodimentEventsSubscribe,
 		localappop.OperationAgentManagerSnapshotGet,

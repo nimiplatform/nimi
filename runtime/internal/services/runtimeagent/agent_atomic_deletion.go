@@ -34,7 +34,10 @@ func agentAtomicProjectionDeletionHook(
 		if err := deleteLocalAgentSourceSnapshotV2Tx(tx, ref); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_asset WHERE local_agent_ref = ?`, ref); err != nil {
+		if _, err := tx.Exec(`DELETE FROM runtime_display_preference WHERE local_agent_ref = ?`, ref); err != nil {
+			return fmt.Errorf("delete display preference: %w", err)
+		}
+		if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_material WHERE local_agent_ref = ?`, ref); err != nil {
 			return fmt.Errorf("delete runtime agent presentation assets: %w", err)
 		}
 		if _, err := tx.Exec(`

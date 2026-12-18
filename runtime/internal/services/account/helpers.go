@@ -9,8 +9,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
-	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -20,13 +18,6 @@ func validateProductionCaller(caller *runtimev1.AccountCaller) (runtimev1.Accoun
 	switch caller.GetMode() {
 	case runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL:
 		if strings.TrimSpace(caller.GetAppId()) == "" || strings.TrimSpace(caller.GetAppInstanceId()) == "" {
-			return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_CALLER_UNAUTHORIZED, false
-		}
-		return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACTION_EXECUTED, true
-	case runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST:
-		if strings.TrimSpace(caller.GetAppId()) != bundledavatar.AppID ||
-			strings.TrimSpace(caller.GetAppInstanceId()) != bundledavatar.AppInstanceID ||
-			strings.TrimSpace(caller.GetDeviceId()) != bundledavatar.DeviceID {
 			return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_CALLER_UNAUTHORIZED, false
 		}
 		return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACTION_EXECUTED, true
@@ -44,11 +35,6 @@ func (s *Service) validateRuntimeAdmittedCaller(ctx context.Context, caller *run
 	case runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL:
 		if reason, ok := s.validateDesktopAccountHost(ctx, caller); !ok {
 			return reason, false
-		}
-	case runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST:
-		if !envelope.HasValidatedProtectedCapability(ctx, bundledavatar.AppID, "account.session.read") &&
-			!envelope.HasValidatedProtectedCapability(ctx, bundledavatar.AppID, "account.realm.read") {
-			return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_CALLER_ENVELOPE_MISMATCH, false
 		}
 	default:
 		return runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_CALLER_UNAUTHORIZED, false

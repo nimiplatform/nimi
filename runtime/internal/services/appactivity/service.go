@@ -69,6 +69,7 @@ type IngressRevalidator interface {
 }
 
 type Options struct {
+	DisplayLaunch func(context.Context, string, string) (string, error)
 	Backend       Backend
 	Registrations RegistrationResolver
 	Agents        AgentResolver
@@ -80,6 +81,7 @@ type Options struct {
 // @nimi-authority: definition.nimi.runtime.app-surface.app-activity-plane
 // Service is the Runtime App activity owner.
 type Service struct {
+	displayLaunch func(context.Context, string, string) (string, error)
 	backend       Backend
 	registrations RegistrationResolver
 	agents        AgentResolver
@@ -110,7 +112,8 @@ func New(options Options) *Service {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	service := &Service{
-		backend: options.Backend, registrations: options.Registrations, agents: options.Agents,
+		displayLaunch: options.DisplayLaunch,
+		backend:       options.Backend, registrations: options.Registrations, agents: options.Agents,
 		revalidator: options.Revalidator, logger: logger, now: now,
 		wakers: make(map[string]chan struct{}), lifecycleCtx: ctx, lifecycleCancel: cancel,
 	}

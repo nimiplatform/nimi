@@ -116,12 +116,13 @@ func TestPublicChatVoiceAssetPreservesVoiceDemoOwnerAndDashScopeTarget(t *testin
 	)
 	if _, err := commitTestPresentation(svc, commitContext, presentationContext, 0, agentPresentationMutation{patch: &runtimev1.AgentPresentationProfilePatch{
 		DefaultVoiceReference: proto.String("voice_asset_id:" + voiceAssetID),
-		AvatarAutoplay:        proto.Bool(false),
+		AvatarAutoplay:        proto.Bool(true),
 	}}); err != nil {
 		t.Fatalf("commit Voice Demo-owned presentation voice: %v", err)
 	}
 
 	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", ownerUserID)
+	showVoiceTestDisplay(t, svc, anchorID)
 	capture := newPublicChatEmitCapture()
 	svc.SetPublicChatAppEmitter(capture.emit)
 

@@ -10,8 +10,6 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-const avatarAppID = "nimi.avatar"
-
 // GetAppStorage returns only current app-private data/cache/tmp roots. It never
 // reads an ordinary package release pointer or install evidence.
 func (s *Service) GetAppStorage(ctx context.Context, req *runtimev1.GetAppStorageRequest) (*runtimev1.GetAppStorageResponse, error) {

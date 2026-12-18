@@ -225,6 +225,8 @@ func (s *Service) commitPublicChatTranscriptTurn(
 			return err
 		}
 	}
+	s.displays.mu.Lock()
+	defer s.displays.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.chatSurfaceMu.Lock()
@@ -415,6 +417,9 @@ func (s *Service) commitPublicChatTranscriptTurn(
 	}
 	if nextAgent != nil {
 		s.agents[session.LocalAgentRef] = nextAgent
+	}
+	if turn != nil && !replayed && !userOnlyAttachmentFailure && !isProactiveOrigin(origin) && turn.RetryOfTurnID == "" {
+		s.captureDisplaySpeechLocked(session, committedTurnID, session.LastMessageID)
 	}
 	if memoryQueued {
 		s.triggerCognitionMemory(session.LocalAgentRef)

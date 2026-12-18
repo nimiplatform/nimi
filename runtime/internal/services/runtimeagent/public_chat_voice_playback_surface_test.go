@@ -29,7 +29,7 @@ func TestProactiveTextLeavesVoiceForExplicitAuthorizedRender(t *testing.T) {
 				ConversationAnchorID: anchorID, TurnID: "proactive-voice", StreamID: "proactive-stream", Origin: origin,
 			}, &publicChatStructuredEnvelope{
 				Message: publicChatStructuredMessage{MessageID: "proactive-message", Text: "A quiet evening."},
-			})
+			}, nil)
 			if called || len(capture.messageTypes()) != 0 {
 				t.Fatal("autonomous text started an unauthorized speech Job or published a failed voice sidecar")
 			}
@@ -59,7 +59,7 @@ func TestPublicChatCommittedTurnSkipsConversationVoiceOnEmptyText(t *testing.T) 
 
 	svc.publicChatRuntime().projectCommittedConversationVoice(context.Background(), session, turn, &publicChatStructuredEnvelope{
 		Message: publicChatStructuredMessage{MessageID: "message-empty", Text: "   "},
-	})
+	}, nil)
 	if emitted != 0 {
 		t.Fatalf("expected zero emitted events for empty committed text, got %d", emitted)
 	}
@@ -94,6 +94,6 @@ func TestPublicChatCommittedTurnDoesNotExposeReadyVoiceWithoutArtifactStore(t *t
 			MessageID: "message-no-store-1",
 			Text:      "artifact custody is required before Conversation voice becomes ready",
 		},
-	})
+	}, nil)
 	requireNoReadyVoicePresentation(t, svc)
 }

@@ -59,6 +59,7 @@ func appPackageInfoProjection(info nimiapppackage.AppInfo) *runtimev1.AppPackage
 		LicenseIdentifier: info.License.Identifier, LicenseText: info.License.Text, Author: info.Author, HomepageUrl: info.HomepageURL, SupportUrl: info.SupportURL,
 		AppAccess: append([]string{}, info.AppAccess...), CapabilityContractRefs: append([]string{}, info.CapabilityContractRefs...), StoragePolicyKind: info.StoragePolicy.Kind,
 		SafetyDeclaration:    appSafetyDeclarationProjection(info.SafetyProfile),
+		EmbodimentFormats:    info.EmbodimentFormats,
 		AcceptsPcWorkHandoff: info.AcceptsPCWorkHandoff,
 	}
 	if loc := info.Localization; loc != nil {

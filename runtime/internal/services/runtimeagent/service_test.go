@@ -187,7 +187,7 @@ func TestRuntimeAgentSetPresentationProfilePersistsAndClearsTypedFields(t *testi
 	}
 
 	resp, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D,
 		AvatarAssetRef:        "agent-center-avatar",
 		ExpressionProfileRef:  "expression:airi/default",
 		IdlePreset:            "idle.soft",
@@ -212,8 +212,8 @@ func TestRuntimeAgentSetPresentationProfilePersistsAndClearsTypedFields(t *testi
 		t.Fatalf("GetAgent: %v", err)
 	}
 	presentation := agentResp.GetAgent().GetPresentationProfile()
-	if presentation.GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D {
-		t.Fatalf("unexpected typed backend kind: %s", presentation.GetBackendKind())
+	if presentation.GetContentFormat() != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D {
+		t.Fatalf("unexpected typed backend kind: %s", presentation.GetContentFormat())
 	}
 	if got := presentation.GetAvatarAssetRef(); got != "agent-center-avatar" {
 		t.Fatalf("unexpected typed avatar asset ref: %q", got)
@@ -330,7 +330,7 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 	}
 
 	_, err := commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED,
+		ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED,
 		AvatarAssetRef: "avatar-invalid",
 	}})
 	if status.Code(err) != codes.InvalidArgument {
@@ -338,7 +338,7 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 	}
 
 	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef: "   ",
 	}})
 	if status.Code(err) != codes.InvalidArgument {
@@ -346,7 +346,7 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 	}
 
 	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "avatar-valid",
 		DefaultVoiceReference: "voice://airi/default",
 	}})
@@ -355,7 +355,7 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 	}
 
 	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "avatar-valid",
 		DefaultVoiceReference: "voice_asset_id:   ",
 	}})
@@ -364,7 +364,7 @@ func TestRuntimeAgentSetPresentationProfileRejectsInvalidProfiles(t *testing.T) 
 	}
 
 	_, err = commitTestPresentation(svc, ctx, testRuntimeAgentIdentityContext("agent-presentation-profile-invalid"), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "avatar-valid",
 		DefaultVoiceReference: "provider_voice_ref:dashscope/raw-voice-handle",
 	}})

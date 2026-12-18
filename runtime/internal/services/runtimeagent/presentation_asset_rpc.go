@@ -33,9 +33,10 @@ func (s *Service) GetAgentPresentationAsset(
 	profile := resolved.entry.GetPresentationProfile()
 	resourcePack := resolved.entry.GetResourcePackSelection()
 	isAvatar := profile != nil && strings.TrimSpace(profile.GetAvatarAssetRef()) == assetRef
+	isMotion := profile.GetMotionAssetRef() == assetRef
 	isBackground := profile != nil && profile.GetBackgroundAssetRef() == assetRef
 	isResourcePack := resourcePack != nil && strings.TrimSpace(resourcePack.GetAssetRef()) == assetRef
-	if !isAvatar && !isBackground && !isResourcePack {
+	if !isAvatar && !isMotion && !isBackground && !isResourcePack {
 		return status.Error(codes.NotFound, "presentation asset not found")
 	}
 
@@ -48,12 +49,11 @@ func (s *Service) GetAgentPresentationAsset(
 		return status.Error(codes.NotFound, "presentation asset not found")
 	}
 	valid := false
-	if isAvatar || isBackground {
-		role := runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR
-		if isBackground {
-			role = runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND
-		}
-		valid = validCommittedAppearanceAsset(record, localAgentRef, assetRef, role) && (!isAvatar || record.BackendKind == profile.GetBackendKind())
+	if isAvatar || isMotion {
+		_, _, err := s.validatedWork(ctx, localAgentRef, profile, nil)
+		valid = err == nil
+	} else if isBackground {
+		valid = validCommittedAppearanceAsset(record, localAgentRef, assetRef, backgroundRole) && record.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE && validatePresentationImage(strings.ToLower(record.FileName), record.MediaType, record.Content) == nil
 	}
 	if isResourcePack {
 		valid = validCommittedResourcePackRecord(record, localAgentRef, assetRef, resourcePack)
@@ -65,13 +65,13 @@ func (s *Service) GetAgentPresentationAsset(
 	if err := stream.Send(&runtimev1.GetAgentPresentationAssetChunk{
 		Payload: &runtimev1.GetAgentPresentationAssetChunk_Metadata{
 			Metadata: &runtimev1.AgentPresentationAssetMetadata{
-				AssetRef:    record.Ref,
-				Role:        record.Role,
-				BackendKind: record.BackendKind,
-				FileName:    record.FileName,
-				MediaType:   record.MediaType,
-				Sha256:      record.SHA256,
-				ByteLength:  uint64(record.ByteLength),
+				AssetRef:      record.Ref,
+				Role:          record.Role,
+				ContentFormat: record.ContentFormat,
+				FileName:      record.FileName,
+				MediaType:     record.MediaType,
+				Sha256:        record.SHA256,
+				ByteLength:    uint64(record.ByteLength),
 			},
 		},
 	}); err != nil {
@@ -102,7 +102,7 @@ func validCommittedResourcePackRecord(
 	if record == nil || selection == nil ||
 		record.Ref != assetRef || record.LocalAgentRef != localAgentRef ||
 		record.Role != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK ||
-		record.BackendKind != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
+		record.ContentFormat != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED ||
 		record.ByteLength != len(record.Content) || record.ByteLength <= 0 || record.ByteLength > maxResourcePackArchiveBytes ||
 		selection.GetAssetRef() != assetRef || validateResourcePackSelection(selection) != nil {
 		return false

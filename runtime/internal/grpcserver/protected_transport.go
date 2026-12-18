@@ -10,7 +10,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -399,22 +398,10 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 			return handler(formalContext, req)
 		}
 		var cancel context.CancelFunc
-		if bundled && bundledProfile.AppID != bundledavatar.AppID {
+		if bundled {
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 		}
-		if bundled {
-			principal, err := bindBundledAvatarPrincipal(protectedContext, bundledProfile.Capability, desktopSessions, accountPrincipalProvider)
-			if err != nil {
-				return nil, err
-			}
-			protectedContext, cancel = context.WithCancel(protectedContext)
-			protectedContext = bindProtectedPrincipalContext(protectedContext, principal, cancel)
-			protectedContext = envelope.WithValidatedProtectedCapability(
-				protectedContext,
-				bundledavatar.AppID,
-				bundledProfile.Capability,
-			)
-		} else if firstPartyProfile.account {
+		if firstPartyProfile.account {
 			principal, err := bindDesktopAccountProductPrincipal(protectedContext, firstPartyProfile.profileID, desktopSessions, accountPrincipalProvider)
 			if err != nil {
 				return nil, err
@@ -641,23 +628,10 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 		}
 		var principal *protectedprincipal.Principal
 		var cancel context.CancelFunc
-		if bundled && bundledProfile.AppID != bundledavatar.AppID {
+		if bundled {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 		}
-		if bundled {
-			bound, err := bindBundledAvatarPrincipal(protectedContext, bundledProfile.Capability, desktopSessions, accountPrincipalProvider)
-			if err != nil {
-				return err
-			}
-			protectedContext, cancel = context.WithCancel(protectedContext)
-			protectedContext = bindProtectedPrincipalContext(protectedContext, bound, cancel)
-			protectedContext = envelope.WithValidatedProtectedCapability(
-				protectedContext,
-				bundledavatar.AppID,
-				bundledProfile.Capability,
-			)
-			principal = &bound
-		} else if firstPartyProfile.account || info.FullMethod == protectedUploadArtifactMethod {
+		if firstPartyProfile.account || info.FullMethod == protectedUploadArtifactMethod {
 			profileID := firstPartyProfile.profileID
 			if info.FullMethod == protectedUploadArtifactMethod {
 				profileID = protectedlocal.DesktopAccountProductProfileID
@@ -693,36 +667,6 @@ func bindProtectedPrincipalContext(ctx context.Context, principal protectedprinc
 		}
 	}()
 	return protectedprincipal.With(ctx, principal)
-}
-
-func bindBundledAvatarPrincipal(
-	ctx context.Context,
-	capability string,
-	desktopSessions *protectedlocal.DesktopSessionManager,
-	provider protectedAccountPrincipalProvider,
-) (protectedprincipal.Principal, error) {
-	if desktopSessions == nil || provider == nil {
-		return protectedprincipal.Principal{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_PROTECTED_LOCAL_LEDGER_UNAVAILABLE)
-	}
-	projection, generation, invalidated, ok := provider.BindAuthenticatedRuntimeGeneration(ctx)
-	connection, connected := protectedlocal.DesktopConnectionFromContext(ctx)
-	var principal protectedprincipal.Principal
-	if _, direct := connection.DirectDesktopPeer(); connected && direct {
-		principal = protectedprincipal.NewDirect(
-			bundledavatar.AppID, bundledavatar.ProfileID, capability, projection,
-			generation, invalidated, connection.Done(),
-		)
-	} else {
-		principal = protectedprincipal.New(
-			bundledavatar.AppID, bundledavatar.ProfileID, capability, projection,
-			generation, desktopSessions.BootEpoch(), invalidated,
-		)
-	}
-	principal.BootEpoch = desktopSessions.OperationSessionID()
-	if !ok || !principal.Valid() {
-		return protectedprincipal.Principal{}, grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
-	}
-	return principal, nil
 }
 
 func bindDesktopAccountProductPrincipal(
@@ -884,11 +828,11 @@ func authorizeProtectedDesktopMethodForProfile(
 	ctx context.Context,
 	method string,
 	desktopSessions *protectedlocal.DesktopSessionManager,
-	bundledAvatar bool,
+	bundledApp bool,
 	firstParty protectedFirstPartyProfile,
 	hasFirstParty bool,
 ) error {
-	if bundledAvatar {
+	if bundledApp {
 		if desktopSessions == nil {
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_PROTECTED_LOCAL_LEDGER_UNAVAILABLE)
 		}

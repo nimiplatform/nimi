@@ -664,11 +664,15 @@ func (b *Backend) ensureSchema() error {
 			updated_at TEXT NOT NULL,
 			PRIMARY KEY(account_namespace, profile_id)
 		)`,
-		`CREATE TABLE IF NOT EXISTS runtime_agent_presentation_asset (
+		`CREATE TABLE IF NOT EXISTS runtime_display_preference (
+ account_id TEXT NOT NULL, local_agent_ref TEXT NOT NULL, receiver_ref TEXT NOT NULL DEFAULT '', quiet INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(account_id, local_agent_ref)
+ )`,
+		`CREATE TABLE IF NOT EXISTS runtime_agent_presentation_material (
 			asset_ref TEXT NOT NULL,
 			local_agent_ref TEXT NOT NULL,
 			asset_role INTEGER NOT NULL,
-			backend_kind INTEGER NOT NULL,
+			content_format INTEGER NOT NULL,
 			file_name TEXT NOT NULL,
 			media_type TEXT NOT NULL,
 			sha256 TEXT NOT NULL,
@@ -677,7 +681,7 @@ func (b *Backend) ensureSchema() error {
 			created_at TEXT NOT NULL,
 			PRIMARY KEY(local_agent_ref, asset_ref)
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_runtime_agent_presentation_asset_agent ON runtime_agent_presentation_asset(local_agent_ref)`,
+		`CREATE INDEX IF NOT EXISTS idx_runtime_agent_presentation_material_agent ON runtime_agent_presentation_material(local_agent_ref)`,
 		// Integration resource policy and bounded call facts; no business tasks.
 		`CREATE TABLE IF NOT EXISTS runtime_integration_target (account_id TEXT NOT NULL,target_ref TEXT NOT NULL,config_json TEXT NOT NULL,PRIMARY KEY(account_id,target_ref))`,
 		`CREATE TABLE IF NOT EXISTS runtime_integration_permission (account_id TEXT NOT NULL,consumer_subject TEXT NOT NULL,target_ref TEXT NOT NULL,operations_json TEXT NOT NULL,PRIMARY KEY(account_id,consumer_subject,target_ref))`,

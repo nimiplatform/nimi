@@ -48,7 +48,7 @@ func TestCBDBAgentChatIgnoresForgedAnchorMetadataForModelContext(t *testing.T) {
 	}
 	upsertPublicChatTestAgentAIConfigForContext(t, svc, ctx, publicChatTestAudioSynthesizeBinding())
 	if _, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "cbdb-su-zhe-avatar",
 		DefaultVoiceReference: "preset_voice_id:zh_narrator",
 		AvatarAutoplay:        true,
@@ -93,6 +93,7 @@ func TestCBDBAgentChatIgnoresForgedAnchorMetadataForModelContext(t *testing.T) {
 		t.Fatalf("OpenConversationAnchor(CBDB profile context): %v", err)
 	}
 	anchorID := anchorResp.GetSnapshot().GetAnchor().GetConversationAnchorId()
+	showVoiceTestDisplay(t, svc, anchorID)
 	if strings.TrimSpace(anchorID) == "" {
 		t.Fatalf("OpenConversationAnchor(CBDB profile context) returned empty anchor id")
 	}

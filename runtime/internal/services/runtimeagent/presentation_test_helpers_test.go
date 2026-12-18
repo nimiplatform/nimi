@@ -2,10 +2,14 @@ package runtimeagent
 
 import (
 	"context"
-	"crypto/sha256"
+
+	"archive/zip"
+	"bytes"
 	"database/sql"
 	"encoding/binary"
-	"encoding/hex"
+	"fmt"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 	"time"
@@ -20,19 +24,24 @@ type presentationTestMaterial struct {
 }
 
 func testPresentationVRMMaterial() *presentationTestMaterial {
-	jsonChunk := []byte("{}  ")
-	content := make([]byte, 20+len(jsonChunk))
-	copy(content[:4], "glTF")
-	binary.LittleEndian.PutUint32(content[4:8], 2)
-	binary.LittleEndian.PutUint32(content[8:12], uint32(len(content)))
-	binary.LittleEndian.PutUint32(content[12:16], uint32(len(jsonChunk)))
-	binary.LittleEndian.PutUint32(content[16:20], 0x4e4f534a)
-	copy(content[20:], jsonChunk)
-	digest := sha256.Sum256(content)
-	return &presentationTestMaterial{
-		Role:     runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR,
-		FileName: "avatar.vrm", MediaType: "model/gltf-binary", Content: content, Sha256: hex.EncodeToString(digest[:]),
+	return presentationGLBFixture(fmt.Sprintf(presentationVRMManifest, 36), make([]byte, 36), bodyRole, "avatar.vrm")
+}
+func presentationGLBFixture(doc string, bin []byte, role runtimev1.AgentPresentationAssetRole, fileName string) *presentationTestMaterial {
+	for len(doc)%4 != 0 {
+		doc += " "
 	}
+	n := 20 + len(doc)
+	content := make([]byte, n+8+len(bin))
+	copy(content, "glTF")
+	binary.LittleEndian.PutUint32(content[4:], 2)
+	binary.LittleEndian.PutUint32(content[8:], uint32(len(content)))
+	binary.LittleEndian.PutUint32(content[12:], uint32(len(doc)))
+	copy(content[16:], "JSON")
+	copy(content[20:], doc)
+	binary.LittleEndian.PutUint32(content[n:], uint32(len(bin)))
+	copy(content[n+4:], "BIN\x00")
+	copy(content[n+8:], bin)
+	return &presentationTestMaterial{Role: role, FileName: fileName, MediaType: "model/gltf-binary", Content: content, Sha256: sha256HexBytes(content)}
 }
 
 func TestPresentationOfficialAssetRefIsStableContentAddressedAndScopeIndependent(t *testing.T) {
@@ -57,16 +66,16 @@ func TestPresentationOfficialAssetRefIsStableContentAddressedAndScopeIndependent
 func commitTestPresentation(svc *Service, ctx context.Context, requestContext *runtimev1.AgentRequestContext, expectedRevision uint64, mutation agentPresentationMutation) (*runtimev1.LocalAppAgentPresentationProjection, error) {
 	// Other presentation tests use synthetic references to exercise profile and voice invariants.
 	localAgentRef := requestContext.GetLocalAgentRef()
-	backend := runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM
+	backend := runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM
 	refs := map[string]runtimev1.AgentPresentationAssetRole{}
 	if profile := mutation.profile; profile != nil {
-		backend = profile.GetBackendKind()
+		backend = profile.GetContentFormat()
 		refs[profile.GetAvatarAssetRef()] = runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR
 		refs[profile.GetBackgroundAssetRef()] = runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND
 	}
 	if patch := mutation.patch; patch != nil {
-		if patch.BackendKind != nil {
-			backend = patch.GetBackendKind()
+		if patch.ContentFormat != nil {
+			backend = patch.GetContentFormat()
 		}
 		if patch.AvatarAssetRef != nil {
 			refs[patch.GetAvatarAssetRef()] = runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR
@@ -80,7 +89,40 @@ func commitTestPresentation(svc *Service, ctx context.Context, requestContext *r
 			if strings.TrimSpace(ref) == "" {
 				continue
 			}
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO runtime_agent_presentation_asset(asset_ref, local_agent_ref, asset_role, backend_kind, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ref, localAgentRef, int32(role), int32(backend), "fixture.vrm", "model/gltf-binary", strings.Repeat("0", 64), 1, []byte{0}, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			m := testPresentationVRMMaterial()
+			format := backend
+			if format == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D {
+				var buf bytes.Buffer
+				w := zip.NewWriter(&buf)
+				for path, content := range map[string]string{"rig.model3.json": `{"Version":3,"FileReferences":{"Moc":"rig.moc3","Textures":["rig.png"]}}`, "rig.moc3": "MOC3", "rig.png": "color"} {
+					f, err := w.Create(path)
+					if err != nil {
+						return err
+					}
+					if _, err = f.Write([]byte(content)); err != nil {
+						return err
+					}
+				}
+				if err := w.Close(); err != nil {
+					return err
+				}
+				m.Content = buf.Bytes()
+				m.Sha256 = sha256HexBytes(m.Content)
+				m.FileName = "rig.zip"
+				m.MediaType = "application/zip"
+			}
+			if role == backgroundRole {
+				var buf bytes.Buffer
+				if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+					return err
+				}
+				format = runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE
+				m.Content = buf.Bytes()
+				m.Sha256 = sha256HexBytes(m.Content)
+				m.FileName = "background.png"
+				m.MediaType = "image/png"
+			}
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO runtime_agent_presentation_material(asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ref, localAgentRef, int32(role), int32(format), m.FileName, m.MediaType, m.Sha256, len(m.Content), m.Content, time.Now().UTC().Format(time.RFC3339)); err != nil {
 				return err
 			}
 		}

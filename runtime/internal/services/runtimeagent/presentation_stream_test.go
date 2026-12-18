@@ -144,7 +144,7 @@ func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 	decision, ctx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x6d, account)
 	_, readCtx := localAppConfigureContext(accountservice.LocalAppOperationPresentationSnapshot, 0x6d, account)
 	handle := mintLocalAppAgentHandle(decision, agent)
-	input := &presentationCommitFixture{AgentHandle: handle, Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum()}}}
+	input := &presentationCommitFixture{AgentHandle: handle, Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum()}}}
 	var savedRef string
 	for _, mib := range []int{12, 40} {
 		asset := largePresentationVRMFixture(mib)
@@ -175,7 +175,7 @@ func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 	}
 	countRows := func() int {
 		var n int
-		if err := svc.backend.DB().QueryRow("SELECT COUNT(*) FROM runtime_agent_presentation_asset").Scan(&n); err != nil {
+		if err := svc.backend.DB().QueryRow("SELECT COUNT(*) FROM runtime_agent_presentation_material").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

@@ -169,7 +169,7 @@ func (s *Service) authorizeRemoteAppIngress(ctx context.Context, peer remoteAppP
 	if err != nil {
 		return nil, localAppIngressError(err)
 	}
-	if admission.Domain == localappop.Domain("agent.body.pc") {
+	if admission.Domain == localappop.Domain("agent.body.pc") || admission.Domain == "agent.embodiment" || admission.Operation == localappop.OperationAgentDisplayRequest {
 		return nil, remoteAdmissionDenied()
 	}
 	capability, supported := appOperationCapability(admission)

@@ -573,6 +573,7 @@ func (r publicChatRuntime) runTurn(
 		r.failUncommittedPublicChatTurn(session, turn, traceID, modelResolved, routeDecision, structured, usage, finish, runtimev1.ReasonCode_AI_STREAM_BROKEN, "commit Runtime transcript failed: "+commitErr.Error())
 		return
 	}
+	speech := r.svc.committedDisplaySpeech(session.ConversationAnchorID, turn.TurnID, structured.Message.MessageID)
 	scheduleConversationSummary = true
 	// Once the durable commit succeeds, app-facing text_delta may expose the
 	// typed message text. It must never expose raw APML/model chunks, and it
@@ -608,7 +609,7 @@ func (r publicChatRuntime) runTurn(
 	// speech model, route, voice reference, or audio bytes leaves the turn as
 	// normal text-only output.
 	if turn.RetryOfTurnID == "" {
-		r.projectCommittedConversationVoice(ctx, session, turn, structured)
+		r.projectCommittedConversationVoice(ctx, session, turn, structured, speech)
 	}
 	postCommitReasonCode := runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	postCommitDiagnostic := ""

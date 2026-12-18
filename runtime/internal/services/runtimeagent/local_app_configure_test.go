@@ -416,7 +416,7 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 	first, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 0,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
+			ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
 		}},
 		ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 	})
@@ -430,7 +430,7 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 	second, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 1,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
+			ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
 			AvatarAssetRef: proto.String(first.GetProjection().GetProfile().GetAvatarAssetRef()),
 			IdlePreset:     proto.String("idle-breathe"),
 		}},
@@ -446,7 +446,7 @@ func TestLocalAppPresentationCommitKeepsPreviousProfileRestoreCarrier(t *testing
 	_, err = commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 1,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
+			ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
 		}},
 	})
 	if status.Code(err) != codes.Aborted {
@@ -472,13 +472,13 @@ func TestLocalAppPresentationVoiceOnlyPatchUsesCanonicalProfileWithoutAvatarProj
 		t.Fatalf("voice-only presentation commit: %v", err)
 	}
 	projection := voiceOnly.GetProjection()
-	if projection.GetProfile() == nil || projection.GetProfile().GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
+	if projection.GetProfile() == nil || projection.GetProfile().GetContentFormat() != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED ||
 		projection.GetProfile().GetAvatarAssetRef() != "" || projection.GetDefaultVoiceReference() != "preset_voice_id:serena" ||
 		projection.GetAvatarAutoplay() || projection.GetPresentationRevision() != 1 {
 		t.Fatalf("voice-only LocalApp projection = %+v", projection)
 	}
 	stored, err := svc.agentByID(localAgentRef)
-	if err != nil || stored.Agent.GetPresentationProfile().GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
+	if err != nil || stored.Agent.GetPresentationProfile().GetContentFormat() != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED ||
 		stored.Agent.GetPresentationProfile().GetDefaultVoiceReference() != "preset_voice_id:serena" {
 		t.Fatalf("voice-only Runtime profile = (%+v, %v)", stored.Agent.GetPresentationProfile(), err)
 	}
@@ -490,8 +490,8 @@ func TestLocalAppPresentationVoiceOnlyPatchUsesCanonicalProfileWithoutAvatarProj
 		}},
 	})
 	previous := autoplay.GetProjection().GetPreviousProfile()
-	if err != nil || autoplay.GetProjection().GetProfile() == nil || autoplay.GetProjection().GetProfile().GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
-		previous == nil || previous.GetDefaultVoiceReference() != "preset_voice_id:serena" || previous.GetAvatarAutoplay() ||
+	if err != nil || autoplay.GetProjection().GetProfile() == nil || autoplay.GetProjection().GetProfile().GetContentFormat() != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED ||
+		previous != nil ||
 		!autoplay.GetProjection().GetAvatarAutoplay() ||
 		autoplay.GetProjection().GetDefaultVoiceReference() != "preset_voice_id:serena" || autoplay.GetProjection().GetPresentationRevision() != 2 {
 		t.Fatalf("voice/autoplay LocalApp projection = (%+v, %v)", autoplay.GetProjection(), err)

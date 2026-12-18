@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"google.golang.org/grpc"
@@ -81,8 +80,8 @@ var publicTransportBlockedMethods = map[string]runtimev1.ReasonCode{
 	"/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":                       runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction":              runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences":               runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget":           runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget":        runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
+	"/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay":                    runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
+	"/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay":                    runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":                  runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":              runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment":      runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
@@ -150,9 +149,6 @@ func newStreamPublicTransportInterceptor() grpc.StreamServerInterceptor {
 func publicTransportDenial(fullMethod string) (runtimev1.ReasonCode, bool) {
 	if formalAppSessionMethod(fullMethod) {
 		return publicTransportBlockedMethods[fullMethod], true
-	}
-	if _, bundledAvatarMethod := bundledavatar.Method(fullMethod); bundledAvatarMethod {
-		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true
 	}
 	if protectedlocal.IsFirstPartyProtectedProfileMethod(fullMethod) {
 		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true

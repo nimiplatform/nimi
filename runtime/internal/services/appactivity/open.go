@@ -488,6 +488,17 @@ func (s *Service) ResolveAppActivityOpenLaunch(ctx context.Context, req *runtime
 	if decision.AppID != desktopHostAppID || decision.TrustClass != accountservice.LocalAppTrustClassBuiltIn {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED)
 	}
+	if s.displayLaunch != nil && strings.HasPrefix(req.GetOpenRequestId(), "dpr_") && boundedLine(req.GetOpenRequestId(), 64) {
+		subject, err := s.displayLaunch(ctx, decision.AccountID, req.GetOpenRequestId())
+		if err != nil {
+			return nil, err
+		}
+		source, err := s.registrations.ActivitySource(ctx, subject)
+		if err != nil || !source.Active {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_APP_ACTIVITY_OPEN_REQUEST_UNAVAILABLE)
+		}
+		return supervisedLaunchTarget(source)
+	}
 	if req == nil || !strings.HasPrefix(req.GetOpenRequestId(), "aor_") || !boundedLine(req.GetOpenRequestId(), 64) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_ACTIVITY_INPUT_INVALID)
 	}
@@ -499,7 +510,10 @@ func (s *Service) ResolveAppActivityOpenLaunch(ctx context.Context, req *runtime
 		s.opens.resolve(request, failure)
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_ACTIVITY_OPEN_REQUEST_UNAVAILABLE)
 	}
-	source := request.source
+	return supervisedLaunchTarget(request.source)
+}
+
+func supervisedLaunchTarget(source SourceFacts) (*runtimev1.ResolveAppActivityOpenLaunchResponse, error) {
 	response := &runtimev1.ResolveAppActivityOpenLaunchResponse{AppId: source.AppID, LaunchSelector: append([]byte(nil), source.LaunchSelector...)}
 	switch source.SourceClass {
 	case SourceClassVerified, SourceClassUserImported:

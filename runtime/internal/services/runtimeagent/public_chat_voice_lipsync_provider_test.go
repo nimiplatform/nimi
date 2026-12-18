@@ -85,7 +85,7 @@ func TestPublicChatCommittedTurnSkipsVoiceProjectionWithoutVoiceConfiguration(t 
 	requireNoReadyVoicePresentation(t, svc)
 }
 
-func TestPublicChatCommittedTurnEmitsProviderVoiceProjectionWithoutAvatarAutoplay(t *testing.T) {
+func TestPublicChatCommittedTurnEmitsProviderVoiceProjectionForVisibleDisplay(t *testing.T) {
 	t.Parallel()
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	installMachineAIConfigForTest(t, svc, "user-1", capabilitydriver.LlamaCapabilityContract, capabilitydriver.AudioSynthesizeContract)
@@ -105,8 +105,9 @@ func TestPublicChatCommittedTurnEmitsProviderVoiceProjectionWithoutAvatarAutopla
 			capabilitydriver.AudioSynthesizeContract: selectedSpeech,
 		},
 	})
-	setPublicChatTestPresentationProfile(t, svc, "agent-alpha", "desktop.app", "user-1", false)
+	setPublicChatTestPresentationProfile(t, svc, "agent-alpha", "desktop.app", "user-1", true)
 	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
+	showVoiceTestDisplay(t, svc, anchorID)
 	capture := newPublicChatEmitCapture()
 	svc.SetPublicChatAppEmitter(capture.emit)
 
@@ -248,6 +249,7 @@ func TestPublicChatCommittedTurnEmitsTypedVoiceFailureWithoutRollingBackText(t *
 	})
 	setPublicChatTestPresentationProfile(t, svc, "agent-alpha", "desktop.app", "user-1", true)
 	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
+	showVoiceTestDisplay(t, svc, anchorID)
 	capture := newPublicChatEmitCapture()
 	svc.SetPublicChatAppEmitter(capture.emit)
 

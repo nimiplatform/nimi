@@ -204,6 +204,9 @@ type LocalAppCallerDecision struct {
 	ProjectRoot           string
 	RegisteredAppSubject  string
 	SessionInvalidated    <-chan struct{}
+	// The installed process owner confirmed the end of this exact run.
+	// Revoking a session alone does not imply that local playback stopped.
+	InstalledRunStopped <-chan struct{}
 }
 
 // HasActivatedDomain reports whether the caller's verified Effective App Access

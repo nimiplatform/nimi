@@ -320,8 +320,8 @@ func isKnownReadOperation(operation string) bool {
 	switch operation {
 	case "ResolveDesktopAgentReference",
 		"RevealLocalAppAsset",
-		"ResolveLocalAppAvatarHostTarget",
-		"RevalidateLocalAppAvatarHostTarget",
+		"RequestLocalAppDisplay",
+		"ReceiveLocalAppDisplay",
 		"ResolveLocalEnvironmentPlan",
 		"ResolveModelInstallPlan":
 		return true

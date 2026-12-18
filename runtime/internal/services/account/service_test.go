@@ -12,8 +12,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
-	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 )
 
 func accountStatusState(response *runtimev1.GetAccountSessionStatusResponse) runtimev1.AccountSessionState {
@@ -677,7 +675,7 @@ func TestAccountStatusRejectsExplicitLocalAppCallerAssertion(t *testing.T) {
 	}
 }
 
-func TestSubscribeAccountSessionEventsRequiresAdmittedCallerAndProtectsBundledAvatar(t *testing.T) {
+func TestSubscribeAccountSessionEventsRequiresAdmittedCallerAndRejectsRetiredMode(t *testing.T) {
 	svc := newHarnessService(t, nil)
 	completeLogin(t, svc)
 	eventCount := len(svc.events)
@@ -696,21 +694,9 @@ func TestSubscribeAccountSessionEventsRequiresAdmittedCallerAndProtectsBundledAv
 		t.Fatalf("rejected subscription must not register subscriber or append events subscribers=%d before=%d after=%d", len(svc.subscribers), eventCount, len(svc.events))
 	}
 
-	avatar := *firstPartyCaller()
-	avatar.AppId = bundledavatar.AppID
-	avatar.AppInstanceId = bundledavatar.AppInstanceID
-	avatar.DeviceId = bundledavatar.DeviceID
-	avatar.Mode = runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST
-	avatarCtx := envelope.WithValidatedProtectedCapability(context.Background(), bundledavatar.AppID, "account.session.read")
-	avatarCtx, avatarCancel := context.WithCancel(avatarCtx)
-	avatarStream := &accountSessionEventStream{ctx: avatarCtx, afterSend: avatarCancel}
-	if err := svc.SubscribeAccountSessionEvents(&runtimev1.SubscribeAccountSessionEventsRequest{Caller: &avatar}, avatarStream); err != context.Canceled {
-		t.Fatalf("protected Avatar SubscribeAccountSessionEvents should exit on cancellation, got %v", err)
+	if _, ok := validateProductionCaller(&runtimev1.AccountCaller{Mode: runtimev1.AccountCallerMode(3), AppId: "nimi.avatar"}); ok {
+		t.Fatal("retired caller admitted")
 	}
-	if len(avatarStream.sent) == 0 || accountEventProjection(avatarStream.sent[0]).GetAccountId() != "acct-1" {
-		t.Fatalf("protected bundled Avatar must receive the Runtime-owned account projection: %+v", avatarStream.sent)
-	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	admitted := &accountSessionEventStream{ctx: ctx, afterSend: cancel}
 	if err := svc.SubscribeAccountSessionEvents(&runtimev1.SubscribeAccountSessionEventsRequest{Caller: firstPartyCaller()}, admitted); err != context.Canceled {

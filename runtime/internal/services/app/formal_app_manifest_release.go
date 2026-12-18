@@ -184,6 +184,7 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
 	}
 	return FormalAppRelease{
+		EmbodimentFormats:    parsed.EmbodimentFormats,
 		AcceptsPCWorkHandoff: parsed.AcceptsPCWorkHandoff,
 		AppID:                appID,
 		DisplayName:          displayName,

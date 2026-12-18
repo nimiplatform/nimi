@@ -31,7 +31,7 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 	appearance, err := commitStreamFixture(t, svc, commitCtx, &presentationCommitFixture{
 		AgentHandle: handle, ExpectedPresentationRevision: 0,
 		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
-			BackendKind: runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM.Enum(),
+			ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
 		}},
 		ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
 	})
@@ -63,7 +63,7 @@ func TestLocalAppResourcePackApplySnapshotReadStaleReplaceAndClear(t *testing.T)
 		AgentHandle: handle, AssetRef: selectionA.GetAssetRef(),
 	})
 	if err != nil || readA.GetRole() != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK ||
-		readA.GetBackendKind() != runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED ||
+		readA.GetContentFormat() != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED ||
 		!bytes.Equal(readA.content, packA.Content) {
 		t.Fatalf("selected Pack A read = (%+v, %v)", readA, err)
 	}
@@ -156,8 +156,8 @@ func TestResourcePackStoreRecoveryRetainsSelectionAndRemovesOrphan(t *testing.T)
 		t.Fatalf("validate orphan material: %v", err)
 	}
 	if err := svc.backend.WriteTx(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO runtime_agent_presentation_asset(asset_ref, local_agent_ref, asset_role, backend_kind, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			orphan.ref, localAgentRef, int32(orphan.role), int32(orphan.backendKind), orphan.fileName, orphan.mediaType,
+		_, err := tx.Exec(`INSERT INTO runtime_agent_presentation_material(asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			orphan.ref, localAgentRef, int32(orphan.role), int32(orphan.contentFormat), orphan.fileName, orphan.mediaType,
 			orphan.sha256, len(orphan.content), orphan.content, time.Now().UTC().Format(time.RFC3339))
 		return err
 	}); err != nil {

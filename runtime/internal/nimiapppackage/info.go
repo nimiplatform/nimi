@@ -28,6 +28,7 @@ const MaxAppInfoBytes = 1024 * 1024
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042d
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043c
 type AppInfo struct {
+	EmbodimentFormats      []string              `json:"embodiment_formats,omitempty"`
 	AcceptsPCWorkHandoff   bool                  `json:"accepts_pc_work_handoff,omitempty"`
 	Format                 string                `json:"format"`
 	AppID                  string                `json:"app_id"`
@@ -137,6 +138,9 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	}
 	if _, _, err := appaccess.ResolveDeclaration(info.AppAccess); err != nil {
 		return invalid("App Access declaration")
+	}
+	if err := validateEmbodimentFormats(info.EmbodimentFormats, info.AppAccess, info.Carriers); err != nil {
+		return AppInfo{}, err
 	}
 	if err := validatePCWorkHandoffDeclaration(info.AcceptsPCWorkHandoff, info.AppAccess, info.Carriers); err != nil {
 		return AppInfo{}, err
@@ -307,8 +311,9 @@ func ValidateAppInfoSelection(info AppInfo, raw []byte, expected Expected) error
 
 func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte) error {
 	var declaration struct {
-		AcceptsPCWorkHandoff bool   `yaml:"accepts_pc_work_handoff"`
-		DisplayName          string `yaml:"display_name"`
+		EmbodimentFormats    []string `yaml:"embodiment_formats"`
+		AcceptsPCWorkHandoff bool     `yaml:"accepts_pc_work_handoff"`
+		DisplayName          string   `yaml:"display_name"`
 		Locales              map[string]struct {
 			DisplayName string `yaml:"display_name"`
 		} `yaml:"locales"`
@@ -332,7 +337,7 @@ func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte)
 	if declCaps == nil {
 		declCaps = deriveCapabilityContractRefs(declaration.AISlots)
 	}
-	if declDisplayName != info.DisplayName || declaration.AcceptsPCWorkHandoff != info.AcceptsPCWorkHandoff ||
+	if !equalStrings(declaration.EmbodimentFormats, info.EmbodimentFormats) || declDisplayName != info.DisplayName || declaration.AcceptsPCWorkHandoff != info.AcceptsPCWorkHandoff ||
 		!equalStrings(declCaps, info.CapabilityContractRefs) ||
 		!reflect.DeepEqual(declaration.StoragePolicy, info.StoragePolicy) ||
 		!appsafety.Equal(declaration.SafetyProfile, info.SafetyProfile) ||

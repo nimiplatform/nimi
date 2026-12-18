@@ -1731,3 +1731,100 @@ func TestConversationSnapshotRetainsAdmittedStopReasonOnly(t *testing.T) {
 		})
 	}
 }
+
+// Losing the unary reply after admission does not give the next App the
+// original request id or require another model call to discover the turn.
+func TestConversationHandoffAfterLostReceiptAndLateInterrupt(t *testing.T) {
+	svc := newRuntimeAgentServiceForPublicChatTest(t)
+	svc.SetPublicChatAppEmitter(newPublicChatEmitCapture().emit)
+	started := make(chan context.Context, 3)
+	svc.SetPublicChatTurnExecutor(stubPublicChatTurnExecutor{
+		stream: func(ctx context.Context, _ *PublicChatTurnExecutionRequest, emit func(*runtimev1.StreamScenarioEvent) error) error {
+			if err := emit(&runtimev1.StreamScenarioEvent{
+				EventType: runtimev1.StreamEventType_STREAM_EVENT_STARTED,
+				TraceId:   "trace-handoff",
+				Payload: &runtimev1.StreamScenarioEvent_Started{Started: &runtimev1.ScenarioStreamStarted{
+					ModelResolved: "local/default", RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
+				}},
+			}); err != nil {
+				return err
+			}
+			started <- ctx
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	})
+	app := func(seed byte, subject string, op accountservice.LocalAppOperation) (context.Context, string) {
+		decision := localAppConversationDecision(op, seed, "user-1")
+		decision.AppID = "community." + subject
+		decision.RegisteredAppSubject = subject
+		return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision), mintLocalAppAgentHandle(decision, testRuntimeAgentLocalRef("agent-alpha"))
+	}
+	ctx, handle := app(1, "writer", accountservice.LocalAppOperationOpenConversation)
+	open, err := svc.OpenLocalAppConversation(ctx, &runtimev1.OpenLocalAppConversationRequest{AgentHandle: handle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchor := open.ConversationAnchorId
+	send := func(seed byte, subject, id string) string {
+		t.Helper()
+		ctx, h := app(seed, subject, accountservice.LocalAppOperationSendConversationTurn)
+		res, err := svc.SendLocalAppConversationTurn(ctx, &runtimev1.SendLocalAppConversationTurnRequest{AgentHandle: h, ConversationAnchorId: anchor, RequestId: id,
+			Parts: []*runtimev1.LocalAppConversationInputPart{{Part: &runtimev1.LocalAppConversationInputPart_Text{Text: &runtimev1.LocalAppConversationTextPart{Text: "same input"}}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.TurnId
+	}
+	wait := func() context.Context {
+		t.Helper()
+		select {
+		case ctx := <-started:
+			return ctx
+		case <-time.After(3 * time.Second):
+			t.Fatal("model call missing")
+			return nil
+		}
+	}
+	interrupt := func(id string) error {
+		ctx, h := app(2, "reader", accountservice.LocalAppOperationInterruptConversation)
+		_, err := svc.InterruptLocalAppConversationTurn(ctx, &runtimev1.InterruptLocalAppConversationTurnRequest{AgentHandle: h, ConversationAnchorId: anchor, ExpectedTurnId: &id})
+		return err
+	}
+	send(1, "writer", "sender-private")
+	firstRun := wait()
+	readCtx, otherHandle := app(2, "reader", accountservice.LocalAppOperationConversationSnapshot)
+	if handle == otherHandle {
+		t.Fatal("App sessions shared a handle")
+	}
+	view, err := svc.GetLocalAppConversationSnapshot(readCtx, &runtimev1.GetLocalAppConversationSnapshotRequest{AgentHandle: otherHandle, ConversationAnchorId: anchor})
+	if err != nil || len(view.GetSnapshot().GetTurns()) != 1 || strings.Contains(view.String(), "sender-private") {
+		t.Fatalf("observer received an invalid snapshot: %v", err)
+	}
+	first := view.Snapshot.Turns[0].TurnId
+	if first == "" || send(3, "writer", "sender-private") != first || len(started) != 0 {
+		t.Fatal("reconciliation submitted another turn")
+	}
+	if err := interrupt(first); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-firstRun.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("first turn not stopped")
+	}
+	waitForPublicChatAsyncDrain(t, svc)
+	next := send(2, "reader", "reader-intent")
+	secondRun := wait()
+	if next == first || status.Code(interrupt(first)) != codes.FailedPrecondition || secondRun.Err() != nil {
+		t.Fatal("stale cancellation affected the next turn")
+	}
+	if err := interrupt(next); err != nil {
+		t.Fatal(err)
+	}
+	waitForPublicChatAsyncDrain(t, svc)
+	if secondRun.Err() == nil || len(started) != 0 {
+		t.Fatal("unexpected model execution or failed exact interruption")
+	}
+}

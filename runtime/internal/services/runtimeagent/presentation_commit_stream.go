@@ -147,7 +147,7 @@ func presentationStreamAssets(descriptors []*runtimev1.AgentPresentationAssetDes
 		return nil, presentationValidationError(
 			runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID,
 			"structure", "", "", "",
-			"Presentation commit accepts at most two imported assets.",
+			"Presentation commit accepts at most three imported assets.",
 			"select_presentation_asset_again",
 		)
 	}

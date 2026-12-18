@@ -97,7 +97,7 @@ func TestContactWaitsForAccountWithoutConsumingOpportunity(t *testing.T) {
 		}},
 	}}
 	svc.aiBridge.lifeFrameAI = ai
-	svc.SetRuntimeAccountProjectionProvider(bundledAvatarTestProjectionProvider{})
+	svc.SetRuntimeAccountProjectionProvider(testAccountProjectionProvider{})
 	now := time.Now().UTC()
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
@@ -114,7 +114,7 @@ func TestContactWaitsForAccountWithoutConsumingOpportunity(t *testing.T) {
 	if len(ai.requests) != 0 || entry.Agent.Autonomy.UsedTokensInWindow != 0 || !entry.Life.ContactNextAt.Equal(now) {
 		t.Fatal("account preparation consumed or delayed the contact opportunity")
 	}
-	svc.SetRuntimeAccountProjectionProvider(bundledAvatarTestProjectionProvider{accountID: "user-1"})
+	svc.SetRuntimeAccountProjectionProvider(testAccountProjectionProvider{accountID: "user-1"})
 	if err := svc.runLifeFrameSweep(context.Background(), now); err != nil {
 		t.Fatal(err)
 	}

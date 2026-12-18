@@ -260,7 +260,7 @@ func (s *Service) commitGeneratedContact(ctx context.Context, identity localAgen
 		return err
 	}
 	runtime.setIdleIfTextUnclaimed(session, turn.TurnID)
-	runtime.projectCommittedConversationVoice(turnCtx, session, turn, structured)
+	runtime.projectCommittedConversationVoice(turnCtx, session, turn, structured, nil)
 	s.finalizePublicChatTurnProjection(turn.TurnID, true, func(p *publicChatTurnProjectionState) {
 		applyCompletedPublicChatTurnProjection(p, "", "", 0, structured, nil, finish, outcome)
 	})

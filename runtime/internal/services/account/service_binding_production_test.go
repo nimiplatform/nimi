@@ -20,7 +20,7 @@ func TestProductionSubstrateIsInertForDesktopAndAvatarHosts(t *testing.T) {
 	svc := New(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for name, caller := range map[string]*runtimev1.AccountCaller{
 		"desktop": firstPartyCaller(),
-		"avatar":  {AppId: "avatar", AppInstanceId: "avatar-1", Mode: runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST},
+		"avatar":  {AppId: "avatar", AppInstanceId: "avatar-1", Mode: runtimev1.AccountCallerMode(3)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			statusResp, err := svc.GetAccountSessionStatus(context.Background(), &runtimev1.GetAccountSessionStatusRequest{Caller: caller})

@@ -64,6 +64,8 @@ func (s *Service) commitAgentPresentation(
 		}
 	}
 
+	s.displays.mu.Lock()
+	defer s.displays.mu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.agents[identity.LocalAgentRef]
@@ -112,6 +114,19 @@ func (s *Service) commitAgentPresentation(
 	if err := s.stateRepo.saveStateLockedWithTxHook(s, presentationAssetCommitHook(identity.LocalAgentRef, imported, retainedRefs)); err != nil {
 		s.agents[identity.LocalAgentRef] = previousEntry
 		return nil, nil, nil, 0, err
+	}
+	for _, r := range s.displays.requests {
+		if r.agent != identity.LocalAgentRef || r.state != "active" {
+			continue
+		}
+		if !s.displayWorkCurrentLocked(r) {
+			r.release()
+			continue
+		}
+		r.autoplay = candidate.GetAvatarAutoplay()
+		if !r.autoplay || prepared.currentProfile.GetDefaultVoiceReference() != candidate.GetDefaultVoiceReference() {
+			r.speech = nil
+		}
 	}
 	return clonePresentationProfile(candidate), clonePresentationProfile(retainedPrevious), cloneResourcePackSelection(selectedResourcePack), committedRevision, nil
 }

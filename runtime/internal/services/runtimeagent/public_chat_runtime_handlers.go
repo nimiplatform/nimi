@@ -209,6 +209,7 @@ func (r publicChatRuntime) handleTurnInterruptWithID(
 		"detail":                 map[string]any{"interrupted_turn_id": turn.TurnID},
 	}
 	r.svc.chatSurfaceMu.Unlock()
+	r.svc.stopDisplaySpeech(session.ConversationAnchorID, turn.TurnID)
 	// Once the owner accepts Stop, cancellation must not depend on saving or
 	// publishing its acknowledgement. No service lock is held by the callback.
 	if cancel != nil {

@@ -130,7 +130,7 @@ func setPublicChatTestPresentationProfile(t *testing.T, svc *Service, agentID st
 	ctx := testLocalAgentContext(subjectUserID, agentID)
 	ctx.AppId = callerAppID
 	_, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "runtime-presentation-avatar:test-vrm",
 		ExpressionProfileRef:  "expression:test/calm",
 		IdlePreset:            "idle-soft",

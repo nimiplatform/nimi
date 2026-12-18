@@ -69,8 +69,8 @@ const (
 	protectedCharacterSourceListMethod            = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources"
 	protectedCharacterSourceConnectMethod         = "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource"
 	protectedDesktopAgentReferenceResolveMethod   = "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference"
-	protectedAvatarHostTargetResolveMethod        = "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget"
-	protectedAvatarHostTargetRevalidateMethod     = "/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget"
+	protectedDisplayRequestMethod                 = "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay"
+	protectedDisplayReceiveMethod                 = "/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay"
 	protectedOpenConversationMethod               = "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation"
 	protectedSendConversationTurnMethod           = "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn"
 	protectedUploadConversationAttachmentMethod   = "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment"
@@ -233,8 +233,8 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedAgentReferenceListMethod:             localAppSessionMethodPolicy(),
 	protectedCharacterSourceListMethod:            localAppSessionMethodPolicy(),
 	protectedCharacterSourceConnectMethod:         localAppSessionMethodPolicy(),
-	protectedAvatarHostTargetResolveMethod:        localAppSessionMethodPolicy(),
-	protectedAvatarHostTargetRevalidateMethod:     localAppSessionMethodPolicy(),
+	protectedDisplayRequestMethod:                 localAppSessionMethodPolicy(),
+	protectedDisplayReceiveMethod:                 localAppSessionMethodPolicy(),
 	protectedOpenConversationMethod:               localAppSessionMethodPolicy(),
 	protectedSendConversationTurnMethod:           localAppSessionMethodPolicy(),
 	protectedUploadConversationAttachmentMethod:   localAppSessionMethodPolicy(),
@@ -778,10 +778,10 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressCharacterSourceConnect
 	case protectedAgentReferenceListMethod, protectedDesktopAgentReferenceResolveMethod:
 		return localappop.IngressAgentReferenceList
-	case protectedAvatarHostTargetResolveMethod:
-		return localappop.IngressAgentReferenceList
-	case protectedAvatarHostTargetRevalidateMethod:
-		return localappop.IngressAgentReferenceList
+	case protectedDisplayRequestMethod:
+		return localappop.IngressAgentDisplayRequest
+	case protectedDisplayReceiveMethod:
+		return localappop.IngressAgentDisplayReceive
 	case protectedInvokeRealmUnaryMethod:
 		realmRequest, ok := request.(*runtimev1.InvokeRealmUnaryRequest)
 		if !ok || realmRequest == nil {
@@ -945,9 +945,9 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedGetRemoteAppTunnelStatusMethod, protectedRequestRemoteAppWakeMethod,
 		protectedExecuteLocalAppScenarioMethod, protectedSubmitScenarioJobMethod, protectedGetScenarioJobMethod, protectedCancelScenarioJobMethod,
 		protectedReadLocalAppArtifactMethod, protectedUploadLocalAppArtifactMethod, protectedListLocalAppVoiceAssetsMethod, protectedDeleteLocalAppVoiceAssetMethod,
-		protectedAgentIntroductionGetMethod, protectedAgentReferenceListMethod, protectedAvatarHostTargetResolveMethod,
+		protectedAgentIntroductionGetMethod, protectedAgentReferenceListMethod, protectedDisplayRequestMethod,
 		protectedCharacterSourceListMethod, protectedCharacterSourceConnectMethod,
-		protectedAvatarHostTargetRevalidateMethod,
+		protectedDisplayReceiveMethod,
 		protectedOpenConversationMethod, protectedSendConversationTurnMethod,
 		protectedUploadConversationAttachmentMethod, protectedReadConversationArtifactMethod, protectedTranscribeConversationVoiceMethod, protectedRenderConversationVoiceMethod,
 		protectedInterruptConversationTurnMethod, protectedConversationSnapshotMethod, protectedConversationMessageReadMethod,

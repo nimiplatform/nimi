@@ -70,6 +70,8 @@ const (
 	AppOperationIDAgentRealtimeStatusGet         = "runtime.agent.realtime.status.get"
 	AppOperationIDAgentRealtimeOutputInterrupt   = "runtime.agent.realtime.output.interrupt"
 	AppOperationIDAgentRealtimeClose             = "runtime.agent.realtime.close"
+	AppOperationIDAgentDisplayRequest            = "runtime.agent.embodiment.request"
+	AppOperationIDAgentDisplayReceive            = "runtime.agent.embodiment.receive"
 	AppOperationIDAgentEmbodimentSnapshotGet     = "runtime.agent.embodiment.snapshot.get"
 	AppOperationIDAgentEmbodimentEventsSubscribe = "runtime.agent.embodiment.events.subscribe"
 )
@@ -229,6 +231,8 @@ const (
 	IngressVideoSessionFrameSubmit
 	IngressVideoSessionResultRead
 	IngressVideoSessionClose
+	IngressAgentDisplayRequest
+	IngressAgentDisplayReceive
 	IngressAgentEmbodimentSnapshotGet
 	IngressAgentEmbodimentEventsSubscribe
 	IngressAppActivityPut
@@ -402,6 +406,8 @@ const (
 	OperationVideoSessionFrameSubmit
 	OperationVideoSessionResultRead
 	OperationVideoSessionClose
+	OperationAgentDisplayRequest
+	OperationAgentDisplayReceive
 	OperationAgentEmbodimentSnapshotGet
 	OperationAgentEmbodimentEventsSubscribe
 	OperationAppActivityPut
@@ -638,6 +644,8 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressConversationArtifactRead, OperationConversationArtifactRead, AppOperationIDConversationArtifactRead, AuthorityClassAppAccess, "agent.local"},
 	{IngressConversationVoiceTranscribe, OperationConversationVoiceTranscribe, AppOperationIDConversationVoiceTranscribe, AuthorityClassAppAccess, "agent.local"},
 	{IngressConversationVoiceRender, OperationConversationVoiceRender, AppOperationIDConversationVoiceRender, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentDisplayRequest, OperationAgentDisplayRequest, AppOperationIDAgentDisplayRequest, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentDisplayReceive, OperationAgentDisplayReceive, AppOperationIDAgentDisplayReceive, AuthorityClassAppAccess, "agent.embodiment"},
 	{IngressAgentEmbodimentSnapshotGet, OperationAgentEmbodimentSnapshotGet, AppOperationIDAgentEmbodimentSnapshotGet, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentEmbodimentEventsSubscribe, OperationAgentEmbodimentEventsSubscribe, AppOperationIDAgentEmbodimentEventsSubscribe, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentManagerSnapshotGet, OperationAgentManagerSnapshotGet, "runtime.agent.manager.snapshot.get", AuthorityClassAppAccess, "agent.configure"},

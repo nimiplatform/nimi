@@ -59,7 +59,7 @@ func (s *Service) OpenConversationAnchor(ctx context.Context, req *runtimev1.Ope
 		return nil, err
 	}
 	if !localAppAuthorized {
-		if err := s.authorizeBundledAvatarIdentity(ctx, req.GetContext(), identity, "runtime.agent.write"); err != nil {
+		if err := s.authorizeDesktopAgentIdentity(ctx, req.GetContext(), identity, "runtime.agent.write"); err != nil {
 			return nil, err
 		}
 	}
@@ -266,7 +266,7 @@ func (s *Service) GetConversationAnchorSnapshot(ctx context.Context, req *runtim
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorizeBundledAvatarIdentity(ctx, req.GetContext(), identity, "runtime.agent.read"); err != nil {
+	if err := s.authorizeDesktopAgentIdentity(ctx, req.GetContext(), identity, "runtime.agent.read"); err != nil {
 		return nil, err
 	}
 	localAgentRef := identity.LocalAgentRef
@@ -319,7 +319,7 @@ func (s *Service) ListAgentConversationSummaries(ctx context.Context, req *runti
 	if err != nil {
 		return nil, err
 	}
-	if err := s.authorizeBundledAvatarIdentity(ctx, req.GetContext(), identity, "runtime.agent.read"); err != nil {
+	if err := s.authorizeDesktopAgentIdentity(ctx, req.GetContext(), identity, "runtime.agent.read"); err != nil {
 		return nil, err
 	}
 	localAgentRef := identity.LocalAgentRef
