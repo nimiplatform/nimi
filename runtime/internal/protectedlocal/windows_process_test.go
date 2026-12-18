@@ -191,6 +191,9 @@ func TestWindowsRetainedProcessHandleRevokesOnExit(t *testing.T) {
 	}
 	select {
 	case <-liveness.Revoked():
+		if !liveness.ProcessExited() {
+			t.Fatal("retained Windows process exit was confused with ordinary revocation")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("retained Windows process handle did not revoke after exit")
 	}

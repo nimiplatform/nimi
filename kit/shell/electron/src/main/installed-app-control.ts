@@ -24,7 +24,7 @@ export class NimiElectronInstalledAppError extends Error {
 // renderer or App bridge, and Runtime still derives all installed authority.
 export interface NimiElectronInstalledAppControl {
   drain?(): Promise<void>;
-  list?(): Promise<readonly { readonly launchSelector: string; readonly launchId: string; readonly appId: string }[]>;
+  list?(): Promise<readonly { readonly launchSelector: string; readonly launchId: string; readonly appId: string; readonly version: string }[]>;
   launch(selector: Uint8Array, signal?: AbortSignal): Promise<{ readonly launchId: string; readonly processId: number; readonly appId: string; readonly version: string }>;
   status(launchId: string): Promise<{ readonly running: boolean; readonly exitCode: number | null }>;
   focus(launchId: string): Promise<void>;
@@ -76,7 +76,7 @@ export function createNimiElectronInstalledAppControl(): NimiElectronInstalledAp
     if (!isRecord(result.value) || !Array.isArray(result.value.runs)) return invalid();
     return result.value.runs.map((row: unknown) => {
       if (!isRecord(row) || typeof row.launchSelector !== 'string' || !row.launchSelector || Buffer.byteLength(row.launchSelector) > 160) return invalid();
-      return { launchSelector: row.launchSelector, launchId: identifier(row.launchId), appId: requiredText(row.appId) };
+      return { launchSelector: row.launchSelector, launchId: identifier(row.launchId), appId: requiredText(row.appId), version: requiredText(row.version) };
     });
   } };
 }

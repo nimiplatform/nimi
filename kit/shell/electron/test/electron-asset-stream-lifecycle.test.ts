@@ -46,8 +46,120 @@ function setup(open?: () => Promise<{ streamId: string }>, activityOpen?: () => 
   const call = (event: ReturnType<typeof createInvokeEvent>['event'], name: keyof typeof NIMI_STANDARD_SHELL_COMMANDS, payload: unknown) => (
     invokeBridge(ipcMain, event, { command: NIMI_STANDARD_SHELL_COMMANDS[name], payload: { payload } })
   );
-  return { bridge, aborted, readsClosed, activitiesClosed, conversationsClosed, conversations, call };
+  return { bridge, host, aborted, readsClosed, activitiesClosed, conversationsClosed, conversations, call };
 }
+
+describe('renderer-owned integration providers', () => {
+  const descriptor = {
+    integrationId: 'review.v1',
+    displayName: 'Review',
+    skill: '',
+    operations: [
+      {
+        name: 'inspect',
+        description: 'Inspect a draft',
+        inputSchemaJson: '{}',
+        outputSchemaJson: '{}',
+        effect: 'read',
+        supportsCancel: false,
+        retryPolicy: 'none',
+      },
+    ],
+  };
+  const targetRef = 'shared-target';
+  function service() {
+    const state = setup();
+    const log: string[] = [];
+    const sender = createInvokeEvent().event;
+    Object.assign(state.host, {
+      async integrationRegisterProvider() {
+        log.push('registered');
+        return { target: { targetRef } };
+      },
+      async integrationUnregisterProvider({ targetRef: id }: { targetRef: string }) {
+        log.push('removed ' + id);
+        return { removed: true };
+      },
+    });
+    const start = (event = sender) => state.call(event, 'local-app.integrationRegisterProvider', descriptor);
+    const stop = (event = sender) => state.call(event, 'local-app.integrationUnregisterProvider', { targetRef });
+    return { ...state, sender, log, start, stop };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  it('removes only the active document registration on crash, close and explicit stop', async () => {
+    const s = service();
+    try {
+      await s.start();
+      s.sender.sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+      await settle();
+      expect(s.log).toEqual(['registered']);
+      s.sender.sender.emit('render-process-gone', {}, { reason: 'crashed' });
+      await s.start();
+      await s.stop();
+      await s.start();
+      s.sender.sender.emit('destroyed');
+      await settle();
+      expect(s.log).toEqual(Array(3).fill(['registered', 'removed shared-target']).flat());
+    } finally {
+      s.bridge.unregister();
+    }
+  });
+  it('never lets a superseded window unregister the replacement', async () => {
+    const s = service();
+    const other = createInvokeEvent().event;
+    try {
+      await s.start();
+      await s.start(other);
+      await expect(s.stop()).rejects.toMatchObject({ reasonCode: 'renderer-context-replaced' });
+      s.sender.sender.emit('destroyed');
+      await settle();
+      expect(s.log).toEqual(['registered', 'registered']);
+      await s.stop(other);
+      expect(s.log.at(-1)).toBe('removed shared-target');
+    } finally {
+      s.bridge.unregister();
+    }
+  });
+  it('drains an old poll before accepting deliveries into a reloaded document', async () => {
+    const s = service();
+    const pending = Promise.withResolvers<unknown>();
+    try {
+      Object.assign(s.host, { integrationPollProvider: () => pending.promise });
+      await s.start();
+      const first = s.call(s.sender, 'local-app.integrationPollProvider', { waitMs: 1000 });
+      await settle();
+      s.sender.sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+      const next = s.start();
+      await settle();
+      expect(s.log).toEqual(['registered', 'removed shared-target']);
+      pending.resolve({ calls: [], canceledCallIds: [] });
+      await expect(first).rejects.toMatchObject({ reasonCode: 'renderer-context-replaced' });
+      await next;
+      expect(s.log).toEqual(['registered', 'removed shared-target', 'registered']);
+    } finally {
+      s.bridge.unregister();
+    }
+  });
+  it('withdraws a late registration before a replacement can take its target', async () => {
+    const s = service();
+    const pending = Promise.withResolvers<unknown>();
+    try {
+      const register = s.host.integrationRegisterProvider;
+      Object.assign(s.host, { integrationRegisterProvider: () => pending.promise });
+      const first = s.start();
+      await settle();
+      s.sender.sender.emit('render-process-gone', {}, { reason: 'crashed' });
+      Object.assign(s.host, { integrationRegisterProvider: register });
+      const next = s.start();
+      pending.resolve({ target: { targetRef } });
+      await expect(first).rejects.toMatchObject({ reasonCode: 'renderer-context-replaced' });
+      await next;
+      expect(s.log).toEqual(['removed shared-target', 'registered']);
+    } finally {
+      s.bridge.unregister();
+    }
+  });
+});
 
 describe('renderer asset stream lifetime', () => {
   it('aborts an unfinished write when its document reloads and leaves another window alone', async () => {

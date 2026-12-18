@@ -47,14 +47,8 @@ func (s *Service) StartAppPackageUpdate(ctx context.Context, req *runtimev1.Star
 }
 
 func (s *Service) requireInstalledAppStoppedForUpdate(handle string) error {
-	// launchMu serializes this check with prepare/bind. Do not take lease.mu:
-	// bind already takes that lock before entering the Coordinator.
-	s.installedLaunchMu.Lock()
-	defer s.installedLaunchMu.Unlock()
-	for _, lease := range s.installedLaunches {
-		if lease.policy.RegistrationHandle == handle {
-			return nimiappinstall.ErrUpdateHostRunning
-		}
+	if s.hasInstalledLaunch(handle) {
+		return nimiappinstall.ErrUpdateHostRunning
 	}
 	return nil
 }

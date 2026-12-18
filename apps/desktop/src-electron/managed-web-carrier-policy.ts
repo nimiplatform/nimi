@@ -277,6 +277,7 @@ export type ManagedWebLifecycleController<Win extends object> = {
   markWindowCreated(): void;
   markWindowClose(win: Win): void;
   markWindowClosed(win: Win): void;
+  handleRendererGone(win: Win): void;
   markBeforeQuit(): void;
   markWillQuit(): void;
   handleSigterm(): void;
@@ -383,6 +384,15 @@ export function createManagedWebLifecycleController<Win extends object>(
       closingWindows.delete(win);
       bypassUnloadWindows.delete(win);
       abortDialogFor(win);
+    },
+
+    handleRendererGone(win: Win): void {
+      if (quitting || forceQuitting || resettingRenderer || deps.isWindowDestroyed(win)) return;
+      // Cooperative focus on macOS can succeed without reopening a dead
+      // renderer. Release an empty crashed carrier so Home can launch it again.
+      const last = deps.getWindows().every(other => other === win || deps.isWindowDestroyed(other));
+      deps.destroyWindow(win);
+      if (deps.platform === 'darwin' && last && !quitting && !forceQuitting) deps.quitApp();
     },
 
     markBeforeQuit(): void {

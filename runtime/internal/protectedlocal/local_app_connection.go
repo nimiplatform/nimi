@@ -125,6 +125,9 @@ func EstablishLocalAppConnection(ctx context.Context, verifier LocalAppLaunchPee
 		connection.installedRegistrationHandle = peer.InstalledRegistrationHandle
 		connection.installedSourceGeneration = peer.SourceGeneration
 		connection.installedDeclarationGeneration = peer.DeclarationGeneration
+		// The installed run owns the retained process handle through End.
+		// A lost pipe revokes access but must not discard its exit observation.
+		connection.liveness = nil
 	}
 	connection.live.Store(true)
 	go func() {

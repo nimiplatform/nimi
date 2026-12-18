@@ -186,6 +186,9 @@ export function startManagedWebCarrier(input: {
         mainWindow = undefined;
       }
     });
+    win.webContents.on('render-process-gone', (_event, details) => {
+      if (details.reason !== 'clean-exit') lifecycle.handleRendererGone(win);
+    });
     win.webContents.on('will-prevent-unload', (event) => {
       lifecycle.handleWillPreventUnload(win, () => {
         event.preventDefault();

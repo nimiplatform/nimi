@@ -36,6 +36,8 @@ type installedAppLaunch struct {
 	bound             bool
 	closed            bool
 	liveness          protectedlocal.DesktopProcessLiveness
+	process           protectedlocal.ProcessTuple
+	stopped           chan struct{}
 }
 
 func requireInstalledAppControl(ctx context.Context) error {
@@ -203,6 +205,19 @@ func (s *Service) installedLaunch(raw []byte) *installedAppLaunch {
 	return s.installedLaunches[id]
 }
 
+// Callers either hold the Coordinator's launch fence or have already reserved
+// uninstall. Do not take lease.mu: bind takes it before entering the Coordinator.
+func (s *Service) hasInstalledLaunch(handle string) bool {
+	s.installedLaunchMu.Lock()
+	defer s.installedLaunchMu.Unlock()
+	for _, lease := range s.installedLaunches {
+		if lease.policy.RegistrationHandle == handle {
+			return true
+		}
+	}
+	return false
+}
+
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040e
 func installedPackageTrustClass(source localappkernel.SourceClass) (protectedlocal.LocalAppTrustClass, bool) {
 	switch source {
@@ -289,6 +304,8 @@ func (s *Service) bindInstalledAppProcess(ctx context.Context, req *runtimev1.Bi
 			}
 		}
 		lease.liveness = liveness
+		lease.process = process
+		lease.stopped = make(chan struct{})
 		lease.bound = true
 		accepted = true
 		return nil
@@ -319,17 +336,35 @@ func (s *Service) EndInstalledAppRun(ctx context.Context, req *runtimev1.EndInst
 	}
 	lease.mu.Lock()
 	liveness := lease.liveness
+	bound := lease.bound && !lease.closed
+	stopped := lease.stopped
 	lease.mu.Unlock()
 	if liveness != nil {
+		// An exec can invalidate the image while the same child continues to
+		// run. Wait for the original monitor to finish, then check its evidence.
+		done := liveness.Revoked()
+		if monitor, ok := liveness.(interface{ ProcessObservationDone() <-chan struct{} }); ok {
+			done = monitor.ProcessObservationDone()
+		}
 		select {
-		case <-liveness.Revoked():
+		case <-done:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(5 * time.Second):
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_PROCESS_MISMATCH)
 		}
 	}
-	s.revokeInstalledLaunch(lease.id)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Revocation also covers lost trust, exec and monitor failures. Only
+	// this run's live, authenticated owner can pair End with a proven exit.
+	witness, observed := liveness.(interface{ ProcessExited() bool })
+	confirmed := bound && stopped != nil && observed && witness.ProcessExited() && owner.HasBoundRevocationHook(lease.id)
+	if s.revokeInstalledLaunch(lease.id) == lease && confirmed && ctx.Err() == nil &&
+		(owner.InstalledSupervisorTransport() || owner.VerifiedDesktopTransport()) {
+		close(stopped)
+	}
 	return &runtimev1.EndInstalledAppRunResponse{ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
 }
 
@@ -358,13 +393,13 @@ func (s *Service) GetInstalledAppRunAccess(ctx context.Context, req *runtimev1.G
 	return &runtimev1.GetInstalledAppRunAccessResponse{Available: available, ExecutionScopeRef: scopeRef, ReasonCode: reason}, nil
 }
 
-func (s *Service) revokeInstalledLaunch(id protectedlocal.Identifier) {
+func (s *Service) revokeInstalledLaunch(id protectedlocal.Identifier) *installedAppLaunch {
 	s.installedLaunchMu.Lock()
 	lease := s.installedLaunches[id]
 	delete(s.installedLaunches, id)
 	s.installedLaunchMu.Unlock()
 	if lease == nil {
-		return
+		return nil
 	}
 	lease.owner.UnbindRevocationHook(id)
 	lease.mu.Lock()
@@ -381,6 +416,7 @@ func (s *Service) revokeInstalledLaunch(id protectedlocal.Identifier) {
 		_ = liveness.Close()
 	}
 	s.invalidateInstalledLaunchAccess(id)
+	return lease
 }
 
 func (s *Service) invalidateInstalledLaunchAccess(id protectedlocal.Identifier) {

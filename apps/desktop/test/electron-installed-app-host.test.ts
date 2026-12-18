@@ -15,7 +15,7 @@ test('a new Home reattaches and stops the same installed run after the previous 
   const ended: string[] = [];
   const focused: string[] = [];
   const control = {
-    async list() { return running ? [{ launchId: id, appId: 'ai.nimi.harness', launchSelector: selector }] : []; },
+    async list() { return running ? [{ launchId: id, appId: 'ai.nimi.harness', launchSelector: selector, version: '1.2.0' }] : []; },
     async launch(): Promise<never> { throw new Error('reattaching must preserve the existing process'); },
     async status(handle: string) { assert.equal(handle, id); return { running, exitCode: null }; },
     async access(handle: string) { assert.equal(handle, id); return { available: true, reasonCode: 'ACTION_EXECUTED', executionScopeRef: '' }; },
@@ -29,9 +29,10 @@ test('a new Home reattaches and stops the same installed run after the previous 
   assert.deepEqual(stopped, []);
   const reopened = createDesktopInstalledAppHost(control);
   try {
-    const [view] = await reopened.commandHandlers.installed_app_runs_list!({ payload: {} }) as { state: string; accessAvailable: boolean }[];
+    const [view] = await reopened.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];
     assert.ok(view);
     assert.equal(view.state, 'running');
+    assert.equal(view.launchVersion, '1.2.0');
     assert.equal(view.accessAvailable, true);
     const allowFocus = async () => () => {};
     await reopened.focusRunningSelector(Buffer.from(selector), allowFocus);
@@ -51,7 +52,7 @@ test('reconciles reaped runs when the Mac supervisor exits before Home polls aga
   let statusAvailable = true;
   let launches = 0;
   const host = createDesktopInstalledAppHost({
-    async list() { return listed ? [{ launchId: id, appId: 'example', launchSelector: selector }] : []; },
+    async list() { return listed ? [{ launchId: id, appId: 'example', launchSelector: selector, version: '1' }] : []; },
     async status() {
       if (!statusAvailable) throw new NimiElectronInstalledAppError('runtime-service-unavailable');
       return { running: true, exitCode: null };
@@ -445,6 +446,7 @@ test('installed host preserves an abnormal exit across later polls and resets it
   await host.commandHandlers.installed_app_launch!({ payload });
   running = false;
   const first = await host.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];
+  assert.equal(first[0]?.launchVersion, '1.0.0');
   assert.equal(first[0]?.state, 'crashed');
   const readsAtExit = statuses;
   const next = await host.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];

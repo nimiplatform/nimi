@@ -339,7 +339,9 @@ export async function projectAppsPanel(
           ),
         },
         committedRelease,
-        run: installedRuns.find((run) => run.launchSelector.length === committedRelease.launchSelector.length
+        // An update preserves the registration. A previous process failure belongs to the version that ran.
+        run: installedRuns.find((run) => (run.state !== 'crashed' || !run.launchVersion || run.launchVersion === committedRelease.version)
+          && run.launchSelector.length === committedRelease.launchSelector.length
           && run.launchSelector.every((byte, index) => byte === committedRelease.launchSelector[index])) ?? null,
       });
     }

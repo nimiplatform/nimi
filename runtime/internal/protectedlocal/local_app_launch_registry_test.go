@@ -138,7 +138,9 @@ func TestInstalledPipeConnectionPreservesCommittedSourceTrust(t *testing.T) {
 			if err := registry.BindInstalled(launch, wrongTrust, process, newManualDesktopLiveness(), func() {}); err == nil {
 				t.Fatal("development trust admitted as installed")
 			}
-			if err := registry.BindInstalled(launch, policy, process, newManualDesktopLiveness(), func() {}); err != nil {
+			witness := newManualDesktopLiveness()
+			defer func() { _ = witness.Close() }()
+			if err := registry.BindInstalled(launch, policy, process, witness, func() {}); err != nil {
 				t.Fatal(err)
 			}
 			peer, err := registry.Promote(process, newManualDesktopLiveness())
@@ -153,6 +155,12 @@ func TestInstalledPipeConnectionPreservesCommittedSourceTrust(t *testing.T) {
 			handle, installed := connection.InstalledRegistrationHandle()
 			if !installed || handle != policy.RegistrationHandle || connection.TrustClass() != trustClass {
 				t.Fatal("installed connection lost its committed source")
+			}
+			connection.Revoke()
+			select {
+			case <-witness.Revoked():
+				t.Fatal("lost pipe closed the installed run's process witness")
+			default:
 			}
 		})
 	}

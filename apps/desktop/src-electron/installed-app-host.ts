@@ -53,7 +53,7 @@ export function createDesktopInstalledAppHost(
         const key = selector.toString('base64');
         const known = runs.get(key);
         if (!known || (!known.pending && known.launchId !== item.launchId)) runs.set(key, { selector, launchId: item.launchId, displayName: item.appId, pending: false,
-          view: { launchSelector: [...selector], state: 'running', accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '' } });
+          view: { launchSelector: [...selector], launchVersion: item.version, state: 'running', accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '' } });
       }
       // The Mac supervisor removes a run after it reaps the process and releases its lease.
       // Its terminal exit code is available only while that supervisor still exists.
@@ -229,6 +229,7 @@ export function createDesktopInstalledAppHost(
         if (launched) {
           run.launchId = launched.launchId;
           run.displayName = launched.appId;
+          run.view = { ...run.view, launchVersion: launched.version };
         }
         if (run.stopRequested) {
           // Stop arrived while Runtime was still preparing: end the child the

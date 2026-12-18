@@ -70,19 +70,29 @@ func verifyInstalledAppProcess(ctx context.Context, pid uint32, policy Installed
 	if err := process.validate(); err != nil {
 		return ProcessTuple{}, nil, err
 	}
-	queue, err := unix.Kqueue()
+	live, err := watchInstalledMacOSProcess(pid)
 	if err != nil {
 		return ProcessTuple{}, nil, err
+	}
+	return process, live, nil
+}
+
+func watchInstalledMacOSProcess(pid uint32) (*macOSInstalledProcessLiveness, error) {
+	queue, err := unix.Kqueue()
+	if err != nil {
+		return nil, err
 	}
 	unix.CloseOnExec(queue)
 	change := unix.Kevent_t{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_CLEAR, Fflags: unix.NOTE_EXIT | unix.NOTE_EXEC}
 	if _, err := unix.Kevent(queue, []unix.Kevent_t{change}, nil, nil); err != nil {
 		_ = unix.Close(queue)
-		return ProcessTuple{}, nil, fmt.Errorf("watch exact installed macOS process: %w", err)
+		return nil, fmt.Errorf("watch exact installed macOS process: %w", err)
 	}
-	live := &macOSInstalledProcessLiveness{queue: queue, revoked: make(chan struct{}), stop: make(chan struct{})}
-	go live.watch()
-	return process, live, nil
+	live := &macOSInstalledProcessLiveness{
+		queue: queue, revoked: make(chan struct{}), stop: make(chan struct{}), done: make(chan struct{}),
+	}
+	go live.watch(pid)
+	return live, nil
 }
 
 func verifyMacOSInstalledCode(ctx context.Context, snapshot macOSProcessSnapshot, audit *macOSAuditIdentity, expectedPath string, digest Identifier) (macOSCodeIdentity, error) {
@@ -150,44 +160,73 @@ func verifyConnectedMacOSInstalledApp(audit macOSAuditIdentity, launch DirectLoc
 }
 
 type macOSInstalledProcessLiveness struct {
-	queue      int
-	queueMu    sync.Mutex
-	revoked    chan struct{}
-	stop       chan struct{}
-	closeOnce  sync.Once
-	revokeOnce sync.Once
+	queue     int
+	revoked   chan struct{}
+	stop      chan struct{}
+	done      chan struct{}
+	exited    bool // Published by watch before done closes.
+	closeOnce sync.Once
 }
 
-func (live *macOSInstalledProcessLiveness) Revoked() <-chan struct{} { return live.revoked }
+func (live *macOSInstalledProcessLiveness) Revoked() <-chan struct{}                { return live.revoked }
+func (live *macOSInstalledProcessLiveness) ProcessObservationDone() <-chan struct{} { return live.done }
+func (live *macOSInstalledProcessLiveness) ProcessExited() bool {
+	select {
+	case <-live.done:
+		return live.exited
+	default:
+		return false
+	}
+}
 func (live *macOSInstalledProcessLiveness) Close() error {
-	live.closeOnce.Do(func() {
-		close(live.stop)
-		live.queueMu.Lock()
-		_ = unix.Close(live.queue)
-		live.queueMu.Unlock()
-	})
-	live.revokeOnce.Do(func() { close(live.revoked) })
+	live.closeOnce.Do(func() { close(live.stop) })
+	<-live.done
 	return nil
 }
-func (live *macOSInstalledProcessLiveness) watch() {
+func (live *macOSInstalledProcessLiveness) watch(pid uint32) {
+	// This goroutine owns the original kernel registration through exit. An
+	// exec invalidates the image immediately but the same process can still
+	// be alive. Never reopen a queue by PID or renew authority here.
+	revoked := live.revoked
+	defer func() {
+		_ = unix.Close(live.queue)
+		if revoked != nil {
+			close(revoked)
+		}
+		close(live.done)
+	}()
 	for {
-		live.queueMu.Lock()
 		select {
 		case <-live.stop:
-			live.queueMu.Unlock()
 			return
 		default:
 		}
-		events := make([]unix.Kevent_t, 1)
+		var events [1]unix.Kevent_t
 		timeout := unix.NsecToTimespec(int64(250 * time.Millisecond))
-		count, err := unix.Kevent(live.queue, nil, events, &timeout)
-		live.queueMu.Unlock()
-		if err == unix.EINTR {
+		count, err := unix.Kevent(live.queue, nil, events[:], &timeout)
+		if err == unix.EINTR || err == nil && count == 0 {
 			continue
 		}
-		if err != nil || count > 0 {
-			live.revokeOnce.Do(func() { close(live.revoked) })
+		select {
+		case <-live.stop:
 			return
+		default:
+		}
+		event := events[0]
+		if err != nil || count != 1 || event.Filter != unix.EVFILT_PROC || event.Ident != uint64(pid) || event.Flags&unix.EV_ERROR != 0 {
+			return
+		}
+		// macOS can coalesce NOTE_EXEC and NOTE_EXIT in one terminal event.
+		if event.Fflags&unix.NOTE_EXIT != 0 || event.Flags&unix.EV_EOF != 0 {
+			live.exited = event.Fflags&unix.NOTE_EXIT != 0 && event.Flags&unix.EV_EOF != 0
+			return
+		}
+		if event.Fflags&unix.NOTE_EXEC == 0 {
+			return
+		}
+		if revoked != nil {
+			close(revoked)
+			revoked = nil
 		}
 	}
 }

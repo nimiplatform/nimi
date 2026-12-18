@@ -75,6 +75,27 @@ const emptyLocal = {
 };
 
 describe('Desktop Apps source-qualified projection', () => {
+  it('keeps a crash on the version that exited when an update retains its launch selector', async () => {
+    const imported = AppPackageSourceClass.USER_IMPORTED;
+    const original = release(imported, '1.0.0');
+    for (const version of ['1.0.0', '1.0.1']) {
+      const projection = await projectAppsPanel({
+        ...emptyLocal, listPackageJobs: async () => [],
+        listCommittedReleases: async () => [release(imported, version)],
+        listInstalledRuns: async () => [{
+          launchSelector: [...original.launchSelector], launchVersion: original.version, state: 'crashed',
+          accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '',
+        }],
+      });
+      assert.equal(projection.status, 'loaded');
+      if (projection.status !== 'loaded') return;
+      const entry = projection.entries[0]!;
+      assert.equal(entry.committedRelease?.version, version);
+      if (version === original.version) assert.equal(entry.run?.state, 'crashed');
+      else assert.equal(entry.run, null);
+    }
+  });
+
   it('keeps local-development and verified rows distinct for one appId', async () => {
     const projection = await projectAppsPanel({
       listRegistrations: async () => [registration()], listRuns: async () => [run()],

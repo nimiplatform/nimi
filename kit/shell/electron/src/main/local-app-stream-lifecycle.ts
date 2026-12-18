@@ -4,7 +4,7 @@ import type { NimiElectronIpcMainInvokeEvent } from './types.js';
 import { dispatchElectronLocalAppCommand } from './local-app-commands.js';
 
 type Sender = NonNullable<NimiElectronIpcMainInvokeEvent['sender']>;
-type Entry = { readonly host: NimiElectronLocalAppHost; readonly id: string; readonly close: () => Promise<unknown> };
+type Entry = { readonly host: NimiElectronLocalAppHost; readonly id: string; readonly close: () => Promise<unknown>; readonly provider?: true };
 type Scope = {
   readonly sender: Sender;
   readonly entries: Set<Entry>;
@@ -13,6 +13,10 @@ type Scope = {
   closed: boolean;
 };
 type Opening = { readonly scope: Scope; readonly generation: number };
+const register = NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationRegisterProvider'];
+const unregister = NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationUnregisterProvider'];
+const poll = NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationPollProvider'];
+const providerCommands = new Set<string>([register, unregister, poll, NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationCompleteProvider']]);
 const terminalCommands = new Set<string>([
   NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteCommit'],
   NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteAbort'],
@@ -24,15 +28,34 @@ const subscriptionCommands = new Set<string>([
   NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationSubscribe'],
 ]);
 
-/** Own only renderer-initiated transport streams; Node business services keep their own lifetime. */
+/** Own only renderer-initiated resources. Node business services keep their own lifetime. */
 export function createElectronLocalAppStreamLifecycle() {
   const scopes = new Map<Sender, Scope>();
+  // Runtime reuses a targetRef for repeated registrations in one Host session.
+  // Order registration and withdrawal at that boundary, including late opens
+  // and cleanup after a crash. A slow poll must never delay withdrawal.
+  const tails = new WeakMap<NimiElectronLocalAppHost, Promise<unknown>>();
+  const providers = new WeakMap<NimiElectronLocalAppHost, Map<string, Entry>>();
+  const polls = new Map<Promise<unknown>, Opening & { host: NimiElectronLocalAppHost }>();
+  function ordered(host: NimiElectronLocalAppHost, action: () => Promise<unknown>) {
+    const next = (tails.get(host) ?? Promise.resolve()).then(action, action);
+    tails.set(host, next);
+    return next.finally(() => {
+      if (tails.get(host) === next) tails.delete(host);
+    });
+  }
   let disposed = false;
+  const replaced = ({ scope, generation }: Opening) => disposed || scope.closed || scope.generation !== generation;
+  const check = (opening: Opening) => {
+    if (replaced(opening)) throw new NimiElectronLocalAppHostError('renderer-context-replaced', false);
+  };
   const invalidate = (scope: Scope) => {
     scope.generation += 1;
     const entries = [...scope.entries];
     scope.entries.clear();
-    return Promise.allSettled(entries.map((entry) => Promise.resolve().then(entry.close)));
+    return Promise.allSettled(
+      entries.map((entry) => (entry.provider ? entry.close() : Promise.resolve().then(entry.close))),
+    );
   };
   const close = (scope: Scope) => {
     scope.closed = true;
@@ -73,6 +96,7 @@ export function createElectronLocalAppStreamLifecycle() {
       const action = payload && typeof payload === 'object' && 'action' in payload ? payload.action : undefined;
       if (command !== NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteOpen']
         && command !== NIMI_STANDARD_SHELL_COMMANDS['storage.assetReadOpen']
+        && !providerCommands.has(command)
         && !(subscriptionCommands.has(command) && action !== 'cancel' && action !== 'next')) return undefined;
       const scope = scopeFor(sender);
       return { scope, generation: scope.generation };
@@ -84,6 +108,63 @@ export function createElectronLocalAppStreamLifecycle() {
       payload: Readonly<Record<string, unknown>>,
       operation: () => Promise<unknown>,
     ): Promise<unknown> {
+      if (providerCommands.has(command)) {
+        if (!opening) throw new NimiElectronLocalAppHostError('electron-local-app-renderer-lifecycle-required', false);
+        const { scope } = opening;
+        check(opening);
+        if (command === poll) {
+          const pending = operation();
+          polls.set(pending, { ...opening, host });
+          try {
+            const page = await pending;
+            check(opening);
+            return page;
+          } finally {
+            polls.delete(pending);
+          }
+        }
+        // Malformed calls still go to the command validator.
+        if (command === unregister && typeof payload.targetRef === 'string')
+          return ordered(host, async () => {
+            check(opening);
+            const entry = [...scope.entries].find((e) => e.provider && e.host === host && e.id === payload.targetRef);
+            if (!entry) throw new NimiElectronLocalAppHostError('renderer-context-replaced', false);
+            const result = await operation();
+            providers.get(host)?.delete(entry.id);
+            scope.entries.delete(entry);
+            return result;
+          });
+        if (command !== register) return operation();
+        return ordered(host, async () => {
+          // Poll is scoped to the Host session. Let the old bounded request
+          // finish before the new document becomes available for deliveries.
+          const stale = [...polls].filter(([, p]) => p.host === host && replaced(p));
+          if (stale.length) await Promise.allSettled(stale.map(([pull]) => pull));
+          check(opening);
+          const result = await operation();
+          const target = result && typeof result === 'object' && 'target' in result ? result.target : undefined;
+          const id = target && typeof target === 'object' && 'targetRef' in target ? target.targetRef : undefined;
+          if (typeof id !== 'string' || !id)
+            throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
+          const registrations = providers.get(host) ?? new Map<string, Entry>();
+          providers.set(host, registrations);
+          const previous = registrations.get(id);
+          if (previous) for (const owner of scopes.values()) owner.entries.delete(previous);
+          const withdraw = async () => {
+            if (registrations.get(id) !== entry) return;
+            registrations.delete(id);
+            await host.integrationUnregisterProvider({ targetRef: id });
+          };
+          const entry: Entry = { provider: true, host, id, close: () => ordered(host, withdraw) };
+          registrations.set(id, entry);
+          if (replaced(opening)) {
+            await withdraw().catch(() => undefined);
+            check(opening);
+          }
+          scope.entries.add(entry);
+          return result;
+        });
+      }
       const write = command === NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteOpen'];
       const read = command === NIMI_STANDARD_SHELL_COMMANDS['storage.assetReadOpen'];
       const subscription = subscriptionCommands.has(command);
@@ -115,7 +196,7 @@ export function createElectronLocalAppStreamLifecycle() {
         const subscriptionEnded = subscription && (payload.action === 'cancel'
           || (result !== null && typeof result === 'object' && 'completed' in result && result.completed === true));
         if (terminalCommands.has(command) || subscriptionEnded) for (const scope of scopes.values()) for (const entry of scope.entries) {
-          if (entry.host === host && entry.id === (subscription ? payload.subscriptionId : payload.streamId)) scope.entries.delete(entry);
+          if (!entry.provider && entry.host === host && entry.id === (subscription ? payload.subscriptionId : payload.streamId)) scope.entries.delete(entry);
         }
       }
     },

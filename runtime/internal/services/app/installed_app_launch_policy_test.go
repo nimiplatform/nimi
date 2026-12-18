@@ -30,10 +30,12 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiappinstall"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	_ "modernc.org/sqlite"
@@ -158,8 +160,8 @@ func servicePolicyTestAppInfoJSON(t *testing.T, appID, version string) []byte {
 		DisplayName: "Policy App", Summary: "Installed app launch policy test App.",
 		Icon:           nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(iconBuf.Bytes())},
 		ReadmeMarkdown: "Launch policy test.", ReleaseNotesMarkdown: "Release " + version,
-		License:   nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
-		Carriers:  []string{"managed-web"}, SurfaceTone: "auto", AccessMode: "auth-required", AISlots: []nimiapppackage.DeclaredAISlot{},
+		License:  nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
+		Carriers: []string{"managed-web"}, SurfaceTone: "auto", AccessMode: "auth-required", AISlots: []nimiapppackage.DeclaredAISlot{},
 		AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{},
 		StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"},
 	})
@@ -288,6 +290,129 @@ func buildServicePolicyRegistryDocs(t *testing.T, appID, version string, pkgByte
 	}
 }
 
+type installedTestProcess struct {
+	*localAppSessionTestLiveness
+	exited bool
+}
+
+func (p *installedTestProcess) ProcessExited() bool { return p.exited }
+
+type reexecutedTestProcess struct {
+	*installedTestProcess
+	done chan struct{}
+}
+
+func (p *reexecutedTestProcess) ProcessObservationDone() <-chan struct{} { return p.done }
+
+func TestInstalledRunExecWaitsForExitBeforeEndAndUninstall(t *testing.T) {
+	ctx, owner := runAccessDesktop(t, 0x71)
+	id := localAppSessionTestIdentifier(0x72)
+	process := &reexecutedTestProcess{
+		installedTestProcess: &installedTestProcess{localAppSessionTestLiveness: &localAppSessionTestLiveness{revoked: make(chan struct{})}},
+		done:                 make(chan struct{}),
+	}
+	lease := &installedAppLaunch{id: id, owner: owner, bound: true, liveness: process, stopped: make(chan struct{})}
+	lease.policy.RegistrationHandle = "selected"
+	svc := &Service{appInstallCoordinator: &nimiappinstall.Coordinator{}, installedLaunches: map[protectedlocal.Identifier]*installedAppLaunch{id: lease}}
+	if err := owner.BindRevocationHook(id, func() { svc.revokeInstalledLaunch(id) }); err != nil {
+		t.Fatal(err)
+	}
+	checkUninstall := func(handle string, want runtimev1.ReasonCode) {
+		t.Helper()
+		// No actual removal is reserved. Reaching the coordinator returns uninstall failed.
+		_, err := svc.CompleteAppPackageUninstall(ctx, &runtimev1.CompleteAppPackageUninstallRequest{
+			LaunchSelector: []byte(handle), JobId: []byte("absent"),
+		})
+		if got, _ := grpcerr.ExtractReasonCode(err); got != want {
+			t.Errorf("uninstall: got %v, want %v", got, want)
+		}
+	}
+	checkUninstall("other", runtimev1.ReasonCode_APP_PACKAGE_UNINSTALL_FAILED)
+	// The original image is invalidated, but the physical child is still alive.
+	_ = process.Close()
+	checkUninstall("selected", runtimev1.ReasonCode_APP_PACKAGE_HOST_RUNNING)
+	end := &runtimev1.EndInstalledAppRunRequest{LaunchId: id[:]}
+	short, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
+	defer cancel()
+	if _, err := svc.EndInstalledAppRun(short, end); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("exec ended the lease before exit: %v", err)
+	}
+	process.exited = true
+	close(process.done)
+	checkUninstall("selected", runtimev1.ReasonCode_APP_PACKAGE_HOST_RUNNING)
+	select {
+	case <-lease.stopped:
+		t.Fatal("physical exit without owner End granted playback")
+	default:
+	}
+	if _, err := svc.EndInstalledAppRun(ctx, end); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-lease.stopped:
+	default:
+		t.Fatal("owner End missed the original child's exit")
+	}
+	checkUninstall("selected", runtimev1.ReasonCode_APP_PACKAGE_UNINSTALL_FAILED)
+}
+
+func TestInstalledRunStopRequiresExactOwnerEndAndExitEvidence(t *testing.T) {
+	for _, scenario := range []string{"revocation", "foreign-owner", "missing-lease", "unbound", "owner-loss", "timeout", "duplicate-end"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, owner := runAccessDesktop(t, 0x71)
+			id := localAppSessionTestIdentifier(0x72)
+			process := &installedTestProcess{
+				localAppSessionTestLiveness: &localAppSessionTestLiveness{revoked: make(chan struct{})},
+				exited:                      scenario != "revocation",
+			}
+			lease := &installedAppLaunch{
+				id: id, owner: owner, bound: scenario != "unbound", liveness: process, stopped: make(chan struct{}),
+			}
+			service := &Service{installedLaunches: map[protectedlocal.Identifier]*installedAppLaunch{id: lease}}
+			if err := owner.BindRevocationHook(id, func() { service.revokeInstalledLaunch(id) }); err != nil {
+				t.Fatal(err)
+			}
+			req := &runtimev1.EndInstalledAppRunRequest{LaunchId: id[:]}
+			switch scenario {
+			case "foreign-owner":
+				ctx, _ = runAccessDesktop(t, 0x73)
+			case "missing-lease":
+				other := localAppSessionTestIdentifier(0x74)
+				req.LaunchId = other[:]
+			case "owner-loss":
+				owner.Revoke()
+				ctx, _ = runAccessDesktop(t, 0x73)
+			case "timeout":
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithDeadline(ctx, time.Unix(1, 0))
+				defer cancel()
+			}
+			if scenario != "timeout" {
+				_ = process.Close()
+			}
+			_, err := service.EndInstalledAppRun(ctx, req)
+			if (err != nil) != (scenario == "foreign-owner" || scenario == "timeout") {
+				t.Fatalf("unexpected End outcome: %v", err)
+			}
+			if scenario == "duplicate-end" {
+				if _, err := service.EndInstalledAppRun(ctx, req); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case <-lease.stopped:
+				if scenario != "duplicate-end" {
+					t.Fatal("unproven stop was acknowledged")
+				}
+			default:
+				if scenario == "duplicate-end" {
+					t.Fatal("confirmed stop missing")
+				}
+			}
+		})
+	}
+}
+
 func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(t *testing.T) {
 	_, expectedOS, expectedArch, platformErr := publicappregistry.CurrentPlatformTarget()
 	if platformErr != nil {
@@ -413,9 +538,9 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 		WithLocalDevelopmentAuthority(nil, launchRegistry, nil, nil),
 	)
 	t.Cleanup(service.Close)
-	var childLiveness *localAppSessionTestLiveness
+	var childLiveness *installedTestProcess
 	service.installedProcessVerifier = func(_ context.Context, pid uint32, policy protectedlocal.InstalledAppProcessPolicy) (protectedlocal.ProcessTuple, protectedlocal.DesktopProcessLiveness, error) {
-		childLiveness = &localAppSessionTestLiveness{revoked: make(chan struct{})}
+		childLiveness = &installedTestProcess{localAppSessionTestLiveness: &localAppSessionTestLiveness{revoked: make(chan struct{})}}
 		return protectedlocal.ProcessTuple{
 			OS: protectedlocal.OSWindows, PID: pid, CreationMarker: fmt.Sprintf("child-%d", pid),
 			OSLoginSession: "interactive-login", SecurityPrincipal: "S-1-5-21-100-200-300-1001",
@@ -439,9 +564,49 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	if err != nil || bound.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED {
 		t.Fatalf("offline bind after 30 days failed: resp=%+v err=%v", bound, err)
 	}
+	// Keep the admitted decision across pipe loss, as an active display does.
+	lease := service.installedLaunch(prepared.GetLaunchId())
+	peer, err := launchRegistry.Promote(lease.process, &localAppSessionTestLiveness{revoked: make(chan struct{})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := protectedlocal.EstablishLocalAppConnection(ctx, localAppSessionTestVerifier{peer: peer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(connection.Revoke)
+	appCtx := protectedlocal.ContextWithLocalAppConnection(ctx, connection)
+	if _, err := service.OpenLocalAppSessionProjection(appCtx); err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := service.AuthorizeLocalAppIngress(appCtx, localappop.IngressStorageJSONRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(admitted)
+	if !ok || decision.InstalledRunStopped == nil || decision.InstalledRunStopped != lease.stopped {
+		t.Fatal("missing run-scoped stop witness")
+	}
+	connection.Revoke()
+	select {
+	case <-childLiveness.Revoked():
+		t.Fatal("pipe loss closed process monitor")
+	default:
+	}
+	childLiveness.exited = true
 	_ = childLiveness.Close()
+	select {
+	case <-decision.InstalledRunStopped:
+		t.Fatal("process exit alone acknowledged device release")
+	default:
+	}
 	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
 		t.Fatalf("end installed run: %v", err)
+	}
+	select {
+	case <-decision.InstalledRunStopped:
+	default:
+		t.Fatal("owner End of exited child did not confirm the original run")
 	}
 
 	// 2. A stored approval does not authorize a signed-out account.

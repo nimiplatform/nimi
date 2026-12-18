@@ -27,6 +27,7 @@ var (
 
 type localAppRuntimeSession struct {
 	desktopOwner          *protectedlocal.Connection
+	installedRunStopped   <-chan struct{}
 	supervisorRunID       protectedlocal.Identifier
 	handle                protectedlocal.LocalAppSessionHandle
 	launchCorrelation     protectedlocal.Identifier
@@ -340,6 +341,7 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 	if registration.State != localappkernel.RegistrationStateActive {
 		return localAppRuntimeSession{}, localappkernel.ErrRegistrationTombstoned
 	}
+	var installedRunStopped <-chan struct{}
 	if installedHandle, installed := connection.InstalledRegistrationHandle(); installed {
 		expectedSource, sourceOK := installedSourceClass(connection.TrustClass())
 		platformSource := s.formalAppSourceDevelopment && connection.TrustClass() == protectedlocal.LocalAppTrustBuiltIn &&
@@ -348,8 +350,16 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 			(!platformSource && (!registration.ImmutablePackageFactsComplete() || strings.TrimSpace(registration.PayloadRootDigest) == "")) {
 			return localAppRuntimeSession{}, errLocalDevelopmentSessionRevoked
 		}
+		lease := s.installedLaunch(launchCorrelation[:])
+		if lease != nil && lease.owner == launch.desktopOwner && lease.policy.RegistrationHandle == installedHandle &&
+			lease.policy.TrustClass == connection.TrustClass() && connection.LaunchID() == launchCorrelation {
+			lease.mu.Lock()
+			if lease.bound && !lease.closed && lease.process == connection.Process() {
+				installedRunStopped = lease.stopped
+			}
+			lease.mu.Unlock()
+		}
 		if registration.ExecutionProfileRef == protectedlocal.ManagedWebExecutionProfileRef {
-			lease := s.installedLaunch(launchCorrelation[:])
 			if lease == nil || lease.policy.RegistrationHandle != registration.RegistrationHandle ||
 				lease.policy.ExecutionProfileRef != protectedlocal.ManagedWebExecutionProfileRef {
 				return localAppRuntimeSession{}, errLocalDevelopmentSessionRevoked
@@ -395,7 +405,7 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 		return localAppRuntimeSession{}, errLocalDevelopmentSessionRevoked
 	}
 	return localAppRuntimeSession{
-		desktopOwner: launch.desktopOwner, supervisorRunID: launch.supervisorRunID,
+		desktopOwner: launch.desktopOwner, supervisorRunID: launch.supervisorRunID, installedRunStopped: installedRunStopped,
 		handle: handle, launchCorrelation: launchCorrelation,
 		registrationHandle: registration.RegistrationHandle, registeredAppSubject: registration.RegisteredAppSubject,
 		appID: registration.AppID, sourceGeneration: registration.SourceGeneration,
@@ -528,6 +538,7 @@ func (s *Service) authorizedLocalAppContext(ctx context.Context, admission local
 		SourceGeneration: session.sourceGeneration, DeclarationGeneration: session.declarationGeneration,
 		RegisteredAppSubject: session.registeredAppSubject,
 		SessionInvalidated:   sessionInvalidated,
+		InstalledRunStopped:  session.installedRunStopped,
 	}
 	return accountservice.ContextWithAuthorizedLocalAppDecision(bindLocalAppSessionInvalidation(ctx, sessionInvalidated), decision), nil
 }

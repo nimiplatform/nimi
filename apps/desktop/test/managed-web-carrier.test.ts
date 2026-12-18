@@ -876,6 +876,29 @@ test('external handoff requires consent to the exact URL from the live window', 
   assert.deepEqual(opened, [request.url]);
 });
 
+test('on macOS only a last renderer crash releases the host for an explicit relaunch', () => {
+  const first = { dead: false }, second = { dead: false };
+  let quits = 0;
+  const control = createManagedWebLifecycleController<typeof first>({
+    platform: 'darwin',
+    getWindows: () => [first, second].filter(w => !w.dead),
+    isWindowDestroyed: w => w.dead,
+    destroyWindow: w => { w.dead = true; },
+    closeWindow: () => assert.fail(),
+    createWindow: async () => assert.fail('Do not reopen automatically'),
+    confirmUnload: async () => false,
+    quitApp: () => { quits++; },
+    unregisterBridge: () => {}, disposeChromeHost: () => {},
+  });
+  assert.equal(control.shouldQuitOnWindowAllClosed(), false);
+  control.handleRendererGone(first);
+  assert.equal(quits, 0);
+  assert.equal(second.dead, false);
+  control.handleRendererGone(second);
+  control.handleRendererGone(second);
+  assert.equal(quits, 1);
+});
+
 test('SEC-7: managed-web lifecycle handles unload confirmation, reload DoS blocking, cooldown consumption, Cmd+Q upgrade, immediate account revocation, and SIGTERM', async () => {
   type FakeWin = { id: number; destroyed: boolean };
   let clock = 1_000;

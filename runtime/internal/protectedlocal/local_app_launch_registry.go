@@ -215,8 +215,8 @@ func (registry *LocalAppLaunchRegistry) watch(binding *localAppLaunchBinding) {
 }
 
 // Promote requires the independently verified named-pipe peer to equal the
-// pre-bound suspended process exactly. It transfers the retained pre-bind
-// liveness witness to the local-app connection.
+// pre-bound suspended process exactly. The connection watches the pre-bind
+// witness. For installed packages its lifetime belongs to the launch lease.
 func (registry *LocalAppLaunchRegistry) Promote(peer ProcessTuple, pipeLiveness DesktopProcessLiveness) (VerifiedLocalAppLaunchPeer, error) {
 	if registry == nil || pipeLiveness == nil || pipeLiveness.Revoked() == nil || peer.validate() != nil {
 		if pipeLiveness != nil {

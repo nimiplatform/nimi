@@ -76,25 +76,10 @@ func (s *Service) CompleteAppPackageUninstall(ctx context.Context, req *runtimev
 		return nil, installedLaunchMismatch()
 	}
 	handle := string(req.GetLaunchSelector())
-	s.installedLaunchMu.Lock()
-	var current []*installedAppLaunch
-	for _, lease := range s.installedLaunches {
-		if lease.policy.RegistrationHandle == handle {
-			current = append(current, lease)
-		}
-	}
-	s.installedLaunchMu.Unlock()
-	for _, lease := range current {
-		lease.mu.Lock()
-		liveness := lease.liveness
-		lease.mu.Unlock()
-		if liveness != nil {
-			select {
-			case <-liveness.Revoked():
-			default:
-				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_HOST_RUNNING)
-			}
-		}
+	// The process owner ends the exact lease after Stop. Image revocation
+	// alone (for example an exec) cannot authorize removing the program.
+	if s.hasInstalledLaunch(handle) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_HOST_RUNNING)
 	}
 	job, err := s.appInstallCoordinator.CompleteUninstall(ctx, string(req.GetJobId()), handle)
 	if err != nil {

@@ -27,6 +27,7 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiappnative"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 )
 
@@ -103,7 +104,7 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 	}
 	install := func(version string, previous *localappkernel.CommittedRelease) localappkernel.CommittedRelease {
 		t.Helper()
-		selected := realLocalDarwinPackage(t, version)
+		selected := realLocalDarwinPackage(t, version, false)
 		preview, err := owner.PrepareLocalPackage(ctx, selected)
 		if err != nil {
 			t.Fatal(err)
@@ -159,7 +160,7 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 			t.Fatalf("offline info: %+v %v", info, err)
 		}
 		called := false
-		if err := owner.WithInstalledLaunch(ctx, release.RegistrationHandle, func(launch InstalledLaunch) error {
+		if err := owner.PrepareInstalledLaunch(ctx, release.RegistrationHandle, func(launch InstalledLaunch) error {
 			called = true
 			if launch.Release.Version != version || launch.Registration.SourceClass != localappkernel.SourceClassUserImported {
 				t.Fatalf("wrong launch source: %+v", launch)
@@ -171,6 +172,37 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 		return release
 	}
 	first := install("1.0.0", nil)
+	before, err := kernel.Registrations().GetByHandle(ctx, first.RegistrationHandle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("reject-update-with-broken-resource-seal", func(t *testing.T) {
+		broken := realLocalDarwinPackage(t, "1.1.0", true)
+		metadata, err := nimiapppackage.InspectLocal(ctx, broken, "macos", "arm64")
+		if err != nil || metadata.Expected.AppID != first.AppID || metadata.Expected.Version != "1.1.0" {
+			t.Fatalf("expected an intact archive for the newer release: %v", err)
+		}
+		preview, err := owner.PrepareLocalPackage(ctx, broken)
+		if preview.Selector != "" || !errors.Is(err, nimiappnative.ErrNativeVerification) ||
+			errors.Is(err, nimiapppackage.ErrPackageIntegrity) || !strings.Contains(err.Error(), "macOS native codesign:") {
+			t.Fatalf("expected codesign rejection before offering an update: %v", err)
+		}
+		if jobs, err := owner.lifecycle.ListJobs(ctx); err != nil || len(jobs) != 1 || jobs[0].Kind != localappkernel.PackageJobInstall {
+			t.Fatalf("untrusted update created a job: %v, %v", jobs, err)
+		}
+		prepared := false
+		if err := owner.PrepareInstalledLaunch(ctx, first.RegistrationHandle, func(launch InstalledLaunch) error {
+			prepared = true
+			if launch.Release.ReleaseRef != first.ReleaseRef || launch.Release.Version != first.Version ||
+				launch.Registration.RegisteredAppSubject != before.RegisteredAppSubject || launch.Registration.SourceGeneration != before.SourceGeneration {
+				t.Fatal("failed update replaced the previous installation")
+			}
+			return nil
+		}); err != nil || !prepared {
+			t.Fatalf("previous signed release no longer eligible for launch: %v", err)
+		}
+		t.Logf("%s passed archive inspection but failed codesign. %s still passed launch verification.", metadata.Expected.Version, first.Version)
+	})
 	second := install("1.1.0", &first)
 	if _, err := owner.lifecycle.ReadAppInfo(ctx, first.RegistrationHandle, first.ReleaseRef); !errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
 		t.Fatalf("old information selector remained valid: %v", err)
@@ -179,6 +211,11 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
+	if second.RegistrationHandle != first.RegistrationHandle || registration.RegisteredAppSubject != before.RegisteredAppSubject ||
+		registration.SourceGeneration != before.SourceGeneration+1 {
+		t.Fatal("the valid update must retain the original subject and advance the source exactly once")
+	}
+	t.Logf("valid %s update retained the subject and advanced the source once", second.Version)
 	if err := os.WriteFile(filepath.Join(registration.ProjectRoot, "payload/Example.app/Contents/Resources/text.txt"), []byte("tampered"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +226,7 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 
 // The fixture contains a real arm64 executable and ad-hoc signature. Native
 // inspection runs normally; this does not launch an App or create a Registry.
-func realLocalDarwinPackage(t *testing.T, version string) string {
+func realLocalDarwinPackage(t *testing.T, version string, breakResourceSeal bool) string {
 	t.Helper()
 	root := t.TempDir()
 	bundle := filepath.Join(root, "Example.app")
@@ -213,6 +250,14 @@ func realLocalDarwinPackage(t *testing.T, version string) string {
 		if output, err := exec.Command(command[0], command[1:]...).CombinedOutput(); err != nil {
 			t.Fatalf("native fixture: %v: %s", err, output)
 		}
+	}
+	if breakResourceSeal {
+		// Change only a sealed resource after signing, before computing ZIP
+		// checksums. The executable and its embedded signature stay intact.
+		if output, err := exec.Command("/usr/bin/codesign", "--verify", "--deep", "--strict", bundle).CombinedOutput(); err != nil {
+			t.Fatalf("native signature invalid before tampering: %v: %s", err, output)
+		}
+		write(filepath.Join(contents, "Resources/text.txt"), []byte("changed after signing"))
 	}
 	art := image.NewNRGBA(image.Rect(0, 0, 128, 128))
 	draw.Draw(art, art.Bounds(), image.NewUniform(color.NRGBA{R: 30, G: 170, B: 150, A: 255}), image.Point{}, draw.Src)

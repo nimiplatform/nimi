@@ -162,6 +162,30 @@ type DesktopProcessLiveness interface {
 	Close() error
 }
 
+// A closed observation is always revocation, but only a kernel exit event
+// can confirm process termination. The first cause wins, including Close.
+type processRevocation struct {
+	revoked    chan struct{}
+	revokeOnce sync.Once
+	exited     bool
+}
+
+func (r *processRevocation) recordRevocation(exited bool) {
+	r.revokeOnce.Do(func() {
+		r.exited = exited
+		close(r.revoked)
+	})
+}
+
+func (r *processRevocation) ProcessExited() bool {
+	select {
+	case <-r.revoked:
+		return r.exited
+	default:
+		return false
+	}
+}
+
 type OriginContext struct {
 	TransportClass TransportClass
 	roles          map[OriginRole]struct{}

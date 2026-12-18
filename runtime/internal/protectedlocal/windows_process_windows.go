@@ -22,17 +22,16 @@ const windowsRuntimeProcessVerificationAccess = windows.SYNCHRONIZE |
 	windows.READ_CONTROL
 
 type windowsProcessLiveness struct {
+	processRevocation
 	handle         windows.Handle
 	activeSession  WindowsDesktopIdentity
 	connectedLogon windowsConnectedLogonIdentity
 
-	revoked chan struct{}
-	stop    chan struct{}
-	done    chan struct{}
+	stop chan struct{}
+	done chan struct{}
 
-	revokeOnce sync.Once
-	closeOnce  sync.Once
-	closeErr   error
+	closeOnce sync.Once
+	closeErr  error
 }
 
 type windowsLockedExecutable struct {
@@ -495,12 +494,12 @@ func newWindowsProcessLiveness(handle windows.Handle, activeSession WindowsDeskt
 		return nil, fmt.Errorf("process already exited")
 	}
 	liveness := &windowsProcessLiveness{
-		handle:         handle,
-		activeSession:  activeSession,
-		connectedLogon: connectedLogon,
-		revoked:        make(chan struct{}),
-		stop:           make(chan struct{}),
-		done:           make(chan struct{}),
+		handle:            handle,
+		activeSession:     activeSession,
+		connectedLogon:    connectedLogon,
+		processRevocation: processRevocation{revoked: make(chan struct{})},
+		stop:              make(chan struct{}),
+		done:              make(chan struct{}),
 	}
 	go liveness.watch()
 	return liveness, nil
@@ -516,7 +515,7 @@ func (liveness *windowsProcessLiveness) watch() {
 			return
 		}
 		if result == windows.WAIT_OBJECT_0 {
-			liveness.revoke()
+			liveness.recordRevocation(true)
 			return
 		}
 		if result != uint32(windows.WAIT_TIMEOUT) {
@@ -566,9 +565,7 @@ func (liveness *windowsProcessLiveness) revoke() {
 	if liveness == nil {
 		return
 	}
-	liveness.revokeOnce.Do(func() {
-		close(liveness.revoked)
-	})
+	liveness.recordRevocation(false)
 }
 
 func (liveness *windowsProcessLiveness) Close() error {
