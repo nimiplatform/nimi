@@ -120,6 +120,7 @@ export type VerifiedManagedWebSnapshot = {
   readonly displayName: string;
   readonly iconPngBytes?: Buffer;
   readonly windowConfig: ManagedWebWindowConfig;
+  readonly crossOriginIsolation: boolean;
   readonly shellVersion: string;
   readonly shellBootstrap: ManagedWebShellBootstrap;
   readonly rewrittenHtmlPaths: ReadonlySet<string>;
@@ -134,6 +135,7 @@ export type DevManagedWebMetadata = {
   readonly displayName: string;
   readonly iconPngBytes?: Buffer;
   readonly windowConfig: ManagedWebWindowConfig;
+  readonly crossOriginIsolation: boolean;
 };
 
 export type OriginalFsLike = Pick<
@@ -348,6 +350,18 @@ export function injectManagedWebShellIntoHtml(html: string, injectedHtml: string
   }
   const insertAt = findHtmlPreambleInsertionIndex(html);
   return html.slice(0, insertAt) + injectedHtml + html.slice(insertAt);
+}
+
+function parseCrossOriginIsolation(
+  declaration: Record<string, unknown>,
+  errorCode: string,
+): boolean {
+  const value = declaration.cross_origin_isolation;
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') {
+    throw new Error(errorCode);
+  }
+  return value;
 }
 
 function assertV2ManagedWebDeclaration(
@@ -680,6 +694,10 @@ export function loadVerifiedManagedWebSnapshot(
     throw new Error('managed-web-declaration-contract-invalid');
   }
   const windowConfig = parseDesktopWindowConfig(declaration);
+  const crossOriginIsolation = parseCrossOriginIsolation(
+    declaration,
+    'managed-web-declaration-contract-invalid',
+  );
 
   const rawPlatformShell = options?.platformShell;
   if (
@@ -739,6 +757,7 @@ export function loadVerifiedManagedWebSnapshot(
     displayName,
     ...(iconPngBytes ? { iconPngBytes } : {}),
     windowConfig,
+    crossOriginIsolation,
     shellVersion,
     shellBootstrap,
     rewrittenHtmlPaths,
@@ -794,6 +813,10 @@ export function loadDevManagedWebProjectMetadata(
     // Keep dev fallback version if package.json is absent.
   }
   const windowConfig = parseDesktopWindowConfig(declaration);
+  const crossOriginIsolation = parseCrossOriginIsolation(
+    declaration,
+    'managed-web-dev-manifest-invalid',
+  );
   let iconPngBytes: Buffer | undefined;
   const metadata = declaration.metadata;
   if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
@@ -820,6 +843,7 @@ export function loadDevManagedWebProjectMetadata(
     displayName,
     ...(iconPngBytes ? { iconPngBytes } : {}),
     windowConfig,
+    crossOriginIsolation,
   });
 }
 
@@ -910,10 +934,17 @@ export function createManagedWebProtocolHandler(
   snapshot: Pick<
     VerifiedManagedWebSnapshot,
     'appId' | 'payloadFiles' | 'shellVersion' | 'rewrittenHtmlPaths' | 'platformShellJs' | 'agentCenterJs'
-  >,
+  > & { readonly crossOriginIsolation?: boolean },
 ): (request: Request) => Response {
   const expectedHost = snapshot.appId.toLowerCase();
   const shellVersion = snapshot.shellVersion;
+  const crossOriginIsolationHeaders: Readonly<Record<string, string>> = snapshot.crossOriginIsolation === true
+    ? {
+        'cross-origin-opener-policy': 'same-origin',
+        'cross-origin-embedder-policy': 'require-corp',
+        'cross-origin-resource-policy': 'same-origin',
+      }
+    : {};
   const assets = new Map<string, Buffer>();
   if (isValidManagedWebShellVersion(shellVersion)) {
     assets.set(`__nimi/shell/${shellVersion}/shell.js`, snapshot.platformShellJs);
@@ -979,6 +1010,8 @@ export function createManagedWebProtocolHandler(
             'content-length': String(shellBytes.byteLength),
             'cache-control': 'no-store',
             'x-content-type-options': 'nosniff',
+            'cross-origin-resource-policy': 'same-origin',
+            ...crossOriginIsolationHeaders,
             'x-nimi-shell-version': shellVersion,
           },
         });
@@ -1011,6 +1044,7 @@ export function createManagedWebProtocolHandler(
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           'content-security-policy': MANAGED_WEB_CONTENT_SECURITY_POLICY,
+          ...crossOriginIsolationHeaders,
         },
       });
     }
@@ -1033,6 +1067,7 @@ export function createManagedWebProtocolHandler(
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       ...(contentType.startsWith('text/html') ? { 'content-security-policy': MANAGED_WEB_CONTENT_SECURITY_POLICY } : {}),
+      ...crossOriginIsolationHeaders,
     };
     if (parsedRange) {
       const slice = payload.subarray(parsedRange.offset, parsedRange.offset + parsedRange.length);

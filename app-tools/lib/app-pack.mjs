@@ -1673,6 +1673,15 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
       if ((archivedDeclaration.accepts_pc_work_handoff === true) !== (info.accepts_pc_work_handoff === true)) {
         throw new Error(`Target archive PC work handoff declaration differs from App info: ${target.asset_name}`);
       }
+      if (
+        archivedDeclaration.cross_origin_isolation !== undefined
+        && typeof archivedDeclaration.cross_origin_isolation !== 'boolean'
+      ) {
+        throw new Error(`Target archive cross_origin_isolation must be a boolean: ${target.asset_name}`);
+      }
+      if ((archivedDeclaration.cross_origin_isolation === true) !== (repoManifest.cross_origin_isolation === true)) {
+        throw new Error(`Target archive cross_origin_isolation differs from manifest: ${target.asset_name}`);
+      }
       validateManifestDesktop(archivedDeclaration?.desktop, `${target.asset_name} nimi.app.yaml desktop`, declarationYamlText);
     }
     const manifest = readPackageManifestFromArchive(entries, metadataLabel);

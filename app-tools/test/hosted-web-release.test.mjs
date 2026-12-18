@@ -379,3 +379,58 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
     );
   }
 });
+
+test('hosted Web release carries cross_origin_isolation into nimi-web-bundle.json and validates boolean in packHostedWeb', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-coi-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'daw-web', version: '1.0.0', private: true }));
+  await writeFile(path.join(root, 'pnpm-lock.yaml'), PUBLISHED_LOCK);
+  const writeManifest = (extra = '') =>
+    writeFile(
+      path.join(root, 'nimi.app.yaml'),
+      [
+        'schema_version: 2',
+        'app_id: daw.studio',
+        'profile: standalone',
+        'manifest_role: submitted-input',
+        'carriers: [web]',
+        'locales:',
+        '  en:',
+        '    display_name: DAW Studio',
+        '    summary: Audio workstation',
+        'public_slug: dawstudio',
+        'app_access: [runtime.consume]',
+        'storage_policy:',
+        '  kind: nimi-mediated-default',
+        extra,
+      ].join('\n'),
+    );
+  const emitInfo = (vite) => {
+    let info;
+    vite.plugins[0].generateBundle.call({ emitFile(file) { info = JSON.parse(file.source); } });
+    return info;
+  };
+
+  await writeManifest('cross_origin_isolation: true\n');
+  const isolatedInfo = emitInfo(releaseConfig({ root, serve: false, release: true, env: {} }));
+  assert.equal(isolatedInfo.cross_origin_isolation, true);
+
+  await writeManifest('cross_origin_isolation: false\n');
+  const nonIsolatedInfo = emitInfo(releaseConfig({ root, serve: false, release: true, env: {} }));
+  assert.equal(nonIsolatedInfo.cross_origin_isolation, undefined);
+
+  const okDir = path.join(root, 'dist-ok');
+  await mkdir(okDir);
+  await writeFile(path.join(okDir, 'index.html'), '<main>DAW</main>');
+  await writeFile(path.join(okDir, 'nimi-web-bundle.json'), JSON.stringify(isolatedInfo));
+  await packHostedWeb(okDir, path.join(root, 'ok.zip'), { root });
+
+  const badDir = path.join(root, 'dist-bad-coi');
+  await mkdir(badDir);
+  await writeFile(path.join(badDir, 'index.html'), '<main>DAW</main>');
+  await writeFile(path.join(badDir, 'nimi-web-bundle.json'), JSON.stringify({ ...isolatedInfo, cross_origin_isolation: 'true' }));
+  await assert.rejects(
+    packHostedWeb(badDir, path.join(root, 'bad-coi.zip'), { root }),
+    /Invalid hosted Web cross_origin_isolation/u,
+  );
+});

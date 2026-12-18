@@ -110,6 +110,9 @@ function assertSchemaVersion2Document(document: Readonly<Record<string, unknown>
       fail('local-development-project-changed');
     }
   }
+  if (document.cross_origin_isolation !== undefined && typeof document.cross_origin_isolation !== 'boolean') {
+    fail('local-development-project-changed');
+  }
 }
 
 export function resolveLocalDevelopmentCarrier(

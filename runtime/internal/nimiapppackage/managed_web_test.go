@@ -279,4 +279,31 @@ func TestManagedWebRejectsInvalidEntriesWindowStorageAndPermissions(t *testing.T
 			}
 		}
 	})
+
+	t.Run("cross-origin-isolation-validation", func(t *testing.T) {
+		okEntries := managedWebArchiveEntries(t)
+		okEntries[2].bytes = append(okEntries[2].bytes, []byte("cross_origin_isolation: true\n")...)
+		okArchive, _ := writeArchiveFixture(t, okEntries)
+		if _, err := Inspect(context.Background(), okArchive, managedWebExpected(okArchive)); err != nil {
+			t.Fatalf("valid cross_origin_isolation: true rejected: %v", err)
+		}
+
+		badEntries := managedWebArchiveEntries(t)
+		badEntries[2].bytes = append(badEntries[2].bytes, []byte("cross_origin_isolation: \"true\"\n")...)
+		badArchive, _ := writeArchiveFixture(t, badEntries)
+		if _, err := Inspect(context.Background(), badArchive, managedWebExpected(badArchive)); !errors.Is(err, ErrInvalidPackage) {
+			t.Fatalf("string cross_origin_isolation accepted: %v", err)
+		}
+
+		nativeDecl := []byte(
+			"schema_version: 2\n" +
+				"app_id: publisher.example-app\n" +
+				"carriers: [native]\n" +
+				"cross_origin_isolation: true\n" +
+				"app_access: [runtime.consume]\n",
+		)
+		if _, _, err := ParseDeclarationDocument(nativeDecl); !errors.Is(err, ErrInvalidPackage) {
+			t.Fatalf("native-only cross_origin_isolation: true accepted: %v", err)
+		}
+	})
 }

@@ -121,6 +121,7 @@ type DeclaredLocaleText struct {
 type ParsedDeclaration struct {
 	EmbodimentFormats    []string                      `yaml:"embodiment_formats"`
 	AcceptsPCWorkHandoff bool                          `yaml:"accepts_pc_work_handoff"`
+	CrossOriginIsolation bool                          `yaml:"cross_origin_isolation"`
 	SchemaVersion        int                           `yaml:"schema_version"`
 	AppID                string                        `yaml:"app_id"`
 	Version              string                        `yaml:"version"`
@@ -153,6 +154,13 @@ func validateEmbodimentFormats(formats, access, carriers []string) error {
 func validatePCWorkHandoffDeclaration(accepts bool, access, carriers []string) error {
 	if accepts && (!slices.Contains(access, "agent.body.pc") || (!slices.Contains(carriers, "native") && !slices.Contains(carriers, "managed-web"))) {
 		return fmt.Errorf("PC work handoff requires agent.body.pc and an installed Desktop carrier: %w", ErrInvalidPackage)
+	}
+	return nil
+}
+
+func validateCrossOriginIsolation(enabled bool, carriers []string) error {
+	if enabled && !slices.Contains(carriers, "managed-web") && !slices.Contains(carriers, "web") {
+		return fmt.Errorf("cross_origin_isolation requires a managed-web or web carrier: %w", ErrInvalidPackage)
 	}
 	return nil
 }
@@ -223,6 +231,11 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 			if flag.Kind != yaml.ScalarNode || flag.Tag != "!!bool" {
 				return ParsedDeclaration{}, nil, fmt.Errorf("accepts_pc_work_handoff must be boolean: %w", ErrInvalidPackage)
 			}
+		case "cross_origin_isolation":
+			flag := root.Content[index+1]
+			if flag.Kind != yaml.ScalarNode || flag.Tag != "!!bool" {
+				return ParsedDeclaration{}, nil, fmt.Errorf("cross_origin_isolation must be boolean: %w", ErrInvalidPackage)
+			}
 		case "ai_slots":
 			if err := validateAISlotsYAMLNode(root.Content[index+1]); err != nil {
 				return ParsedDeclaration{}, nil, err
@@ -261,6 +274,9 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 		return ParsedDeclaration{}, nil, err
 	}
 	if err := validatePCWorkHandoffDeclaration(parsed.AcceptsPCWorkHandoff, resolvedAppAccess, parsed.Carriers); err != nil {
+		return ParsedDeclaration{}, nil, err
+	}
+	if err := validateCrossOriginIsolation(parsed.CrossOriginIsolation, parsed.Carriers); err != nil {
 		return ParsedDeclaration{}, nil, err
 	}
 	if err := validateDeclaredCarriers(parsed.Carriers); err != nil {

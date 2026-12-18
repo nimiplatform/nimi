@@ -12,6 +12,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { isSensitiveDevPath } from './web-development.mjs';
 import { readLocalWebDevelopment } from './web-server.mjs';
+import { CROSS_ORIGIN_ISOLATION_HEADERS } from './web-shell-assets.mjs';
 
 const DESCRIPTOR_RELATIVE_PATH = ['.nimi', 'run', 'desktop', 'local-development', 'presence.v1.json'];
 const MAX_HEARTBEAT_AGE_MS = 10_000;
@@ -904,6 +905,7 @@ export function createLocalWebDevMiddleware({
   failClosedApi = false,
 }) {
   const { site, official, config } = localWeb;
+  const crossOriginIsolation = manifest?.cross_origin_isolation === true;
   const runId = typeof env.NIMI_WEB_LOCAL_DEV_RUN_ID === 'string' ? env.NIMI_WEB_LOCAL_DEV_RUN_ID.trim() : '';
   const initialMeta = parseInitialAppMeta(env, manifest);
   let currentApp = initialMeta.app;
@@ -1588,6 +1590,12 @@ export function createLocalWebDevMiddleware({
         res.writeHead(421, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
         res.end(`Use ${site.origin}/`);
         return;
+      }
+
+      if (crossOriginIsolation && typeof res.setHeader === 'function') {
+        for (const [header, value] of Object.entries(CROSS_ORIGIN_ISOLATION_HEADERS)) {
+          res.setHeader(header, value);
+        }
       }
 
       let url;

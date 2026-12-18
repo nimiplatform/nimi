@@ -405,7 +405,7 @@ export async function serveHostedWeb(request, env, context) {
   const version = versioned ? file.split('/')[1] : row.active_version;
   if (!version) return error(404, 'not_found', request.method);
   const release = await env.DB.prepare(
-    'SELECT digest, routing_mode, shell_bootstrap_json FROM releases WHERE app_id=? AND version=? AND source_revision=?',
+    'SELECT digest, routing_mode, cross_origin_isolation, shell_bootstrap_json FROM releases WHERE app_id=? AND version=? AND source_revision=?',
   )
     .bind(row.app_id, version, row.source_revision)
     .first();
@@ -430,9 +430,7 @@ export async function serveHostedWeb(request, env, context) {
     file = 'index.html';
   }
   const isHtml = /\.html$/iu.test(file);
-  const isolated = Boolean(
-    env.NIMI_ISOLATED_WEB_APPS?.split(',').map((id) => id.trim()).includes(row.app_id),
-  );
+  const isolated = Boolean(release.cross_origin_isolation);
   const ifNoneMatch = request.headers.get('If-None-Match');
   const clientCacheControl = versioned && !isHtml ? 'public, max-age=31536000, immutable' : 'no-cache';
 

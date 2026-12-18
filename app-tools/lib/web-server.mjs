@@ -117,7 +117,9 @@ export async function createNimiLocalWebDevServer({ root, publicDir }) {
   if (!status.active || !status.developerMode || !status.account || status.app?.appId !== manifest.app_id) {
     throw new Error('A signed-in Nimi Home must supervise this Web project with Developer Mode enabled.');
   }
-  const serveAssets = createDevShellAssetMiddleware(projectRoot);
+  const serveAssets = createDevShellAssetMiddleware(projectRoot, undefined, {
+    crossOriginIsolation: manifest?.cross_origin_isolation === true,
+  });
   const handle = createLocalWebDevMiddleware({ root: projectRoot, publicDir, localWeb, manifest, env, bridge });
   const host = '127.0.0.1';
   return Object.freeze({

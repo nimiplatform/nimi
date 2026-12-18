@@ -107,6 +107,7 @@ function createManagedWebPackFixture(options = {}) {
       },
     },
     surface_tone: 'auto',
+    ...(options.crossOriginIsolation !== undefined ? { cross_origin_isolation: options.crossOriginIsolation } : {}),
     app_access: ['runtime.consume'],
     ai_slots: [
       { slot_id: 'main', capability_contract: 'text.generate', label: 'Main Model', required: true },
@@ -412,4 +413,61 @@ test('dev-shell detects managed-web projects from nimi.app.yaml v2 carriers with
     rmSync(managedRoot, { recursive: true, force: true });
     rmSync(nativeRoot, { recursive: true, force: true });
   }
+});
+
+test('cross_origin_isolation validates boolean/carrier rules, survives sync/check, and propagates into .nimiapp packaged declaration', async (t) => {
+  const { parseAppManifestV2 } = await import('../lib/app-manifest-v2.mjs');
+  const baseManifest = {
+    schema_version: 2,
+    app_id: 'example.audio-studio',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['managed-web'],
+    locales: { en: { display_name: 'Audio Studio', summary: 'DAW' } },
+    app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
+  };
+  assert.equal(parseAppManifestV2(baseManifest).cross_origin_isolation, false);
+  assert.equal(parseAppManifestV2({ ...baseManifest, cross_origin_isolation: false }).cross_origin_isolation, false);
+  assert.equal(parseAppManifestV2({ ...baseManifest, cross_origin_isolation: true }).cross_origin_isolation, true);
+  assert.equal(parseAppManifestV2({ ...baseManifest, carriers: ['web'], cross_origin_isolation: true }).cross_origin_isolation, true);
+  assert.equal(parseAppManifestV2({ ...baseManifest, carriers: ['native'], cross_origin_isolation: false }).cross_origin_isolation, false);
+
+  for (const invalid of ['true', 'false', 1, 0, null, {}, []]) {
+    assert.throws(
+      () => parseAppManifestV2({ ...baseManifest, cross_origin_isolation: invalid }),
+      /cross_origin_isolation must be a boolean/u,
+    );
+  }
+  assert.throws(
+    () => parseAppManifestV2({ ...baseManifest, carriers: ['native'], cross_origin_isolation: true }),
+    /requires a managed-web or web carrier/u,
+  );
+  assert.throws(
+    () => parseAppManifestV2({ ...baseManifest, carriers: ['mobile'], cross_origin_isolation: true }),
+    /requires a managed-web or web carrier/u,
+  );
+
+  // Pack with cross_origin_isolation: true carries it into archived nimi.app.yaml and passes aggregate.
+  const isolatedRoot = createManagedWebPackFixture({ crossOriginIsolation: true });
+  t.after(() => rmSync(isolatedRoot, { recursive: true, force: true }));
+  const packed = await packAppTarget(isolatedRoot, { target: 'desktop-universal', production: true });
+  const entries = readNimiAppArchive(readFileSync(packed.artifactPath));
+  const archivedDecl = parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8'));
+  assert.equal(archivedDecl.cross_origin_isolation, true);
+  assert.equal((await aggregateAppTargetCandidates(isolatedRoot)).targets.length, 1);
+
+  // Pack without cross_origin_isolation omits it from archived nimi.app.yaml.
+  const defaultRoot = createManagedWebPackFixture();
+  t.after(() => rmSync(defaultRoot, { recursive: true, force: true }));
+  const defaultPacked = await packAppTarget(defaultRoot, { target: 'desktop-universal', production: true });
+  const defaultEntries = readNimiAppArchive(readFileSync(defaultPacked.artifactPath));
+  const defaultDecl = parseYaml(defaultEntries.get('nimi.app.yaml').bytes.toString('utf8'));
+  assert.equal(defaultDecl.cross_origin_isolation, undefined);
+
+  // Tampering cross_origin_isolation mismatch between repo nimi.app.yaml and archive fails aggregate closed.
+  const editedYaml = parseYaml(readFileSync(path.join(isolatedRoot, 'nimi.app.yaml'), 'utf8'));
+  editedYaml.cross_origin_isolation = false;
+  writeFileSync(path.join(isolatedRoot, 'nimi.app.yaml'), stringifyYaml(editedYaml));
+  await assert.rejects(() => aggregateAppTargetCandidates(isolatedRoot), /cross_origin_isolation differs/u);
 });

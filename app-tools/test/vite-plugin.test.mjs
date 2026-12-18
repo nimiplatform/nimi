@@ -706,8 +706,183 @@ test('local web dev serves isolated preview sandbox at /__nimi/sandbox/frame and
     const directProjected = projectShellBootstrapFromManifest(parsedManifest);
     assert.equal(directProjected.appId, 'acme.viewer');
     assert.equal(directProjected.description, 'Test viewer');
+    assert.equal(directProjected.tagline, undefined);
+    assert.equal(directProjected.highlights, undefined);
   } finally {
     rmSync(webRoot, { recursive: true, force: true });
     rmSync(nativeRoot, { recursive: true, force: true });
   }
+});
+
+test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safely project and validate optional storefront tagline and highlights', () => {
+  const xssTagline = 'Write </script><img src=x> & dream';
+  const manifest = parseAppManifestV2({
+    schema_version: 2,
+    app_id: 'acme.landing',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['web'],
+    public_slug: 'landing',
+    locales: {
+      en: { display_name: 'Landing Studio', summary: 'Studio summary' },
+    },
+    access_mode: 'auth-required',
+    app_access: ['runtime.consume'],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    metadata: {
+      storefront: {
+        schema_version: 2,
+        default_locale: 'en',
+        locales: {
+          en: {
+            tagline: xssTagline,
+            highlights: [
+              { id: 'h1', title: 'Local First', description: 'Data stays on your PC' },
+              { id: 'h2', title: 'XSS </script> Safe' },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  const projected = projectShellBootstrapFromManifest(manifest, {
+    slug: 'landing',
+    clientId: 'acme.landing.web',
+    sourceRevision: 1,
+    officialWebBaseUrl: 'https://nimi.ai',
+    realmEnvironmentId: 'production',
+  });
+  assert.equal(projected.tagline, xssTagline);
+  assert.deepEqual(projected.highlights, [
+    { title: 'Local First', description: 'Data stays on your PC' },
+    { title: 'XSS </script> Safe' },
+  ]);
+
+  const normalized = JSON.parse(
+    normalizeReleaseShellBootstrap(
+      { version: '1.0.0', shell_bootstrap: projected },
+      {
+        product: { app_id: 'acme.landing', slug: 'landing' },
+        web: { client_id: 'acme.landing.web', source_revision: 1 },
+        officialRealm: { webOrigin: 'https://nimi.ai', environmentId: 'production' },
+      },
+    ),
+  );
+  assert.equal(normalized.tagline, xssTagline);
+  assert.deepEqual(normalized.highlights, projected.highlights);
+  const safeJson = serializeSafeJsonForScript(normalized);
+  assert.equal(safeJson.includes('</script>'), false);
+  assert.equal(safeJson.includes('<img'), false);
+
+  // Invalid tagline or highlights fail closed
+  const baseArgs = {
+    product: { app_id: 'acme.landing', slug: 'landing' },
+    web: { client_id: 'acme.landing.web', source_revision: 1 },
+    officialRealm: { webOrigin: 'https://nimi.ai', environmentId: 'production' },
+  };
+  for (const [label, patch] of [
+    ['empty-tagline', { tagline: '   ' }],
+    ['multiline-tagline', { tagline: 'line1\nline2' }],
+    ['empty-highlights', { highlights: [] }],
+    ['too-many-highlights', { highlights: Array.from({ length: 5 }, (_, i) => ({ title: `H${i}` })) }],
+    ['extra-highlight-key', { highlights: [{ title: 'Ok', id: 'forbidden' }] }],
+  ]) {
+    assert.throws(
+      () => normalizeReleaseShellBootstrap({ version: '1.0.0', shell_bootstrap: { ...projected, ...patch } }, baseArgs),
+      /Invalid hosted Web shell_bootstrap\.(?:tagline|highlights)/u,
+      `expected failure for ${label}`,
+    );
+  }
+});
+
+test('nimiAppVitePlugin emits COOP/COEP/CORP headers on dev server and /__nimi/shell/dev/* only when cross_origin_isolation: true', async (t) => {
+  const isolatedRoot = writeV2Project({ cross_origin_isolation: true });
+  const defaultRoot = writeV2Project();
+  const shellDir = createFakeShellDist();
+  t.after(() => {
+    rmSync(isolatedRoot, { recursive: true, force: true });
+    rmSync(defaultRoot, { recursive: true, force: true });
+    rmSync(shellDir, { recursive: true, force: true });
+  });
+
+  const runWithSetHeader = async (plugin) => {
+    const pre = [];
+    const post = [];
+    const fakeServer = {
+      config: { publicDir: path.join(isolatedRoot, 'public') },
+      middlewares: { use(fn) { pre.push(fn); } },
+    };
+    const registerPost = await plugin.configureServer(fakeServer);
+    fakeServer.middlewares = { use(fn) { post.push(fn); } };
+    registerPost();
+    const chain = [
+      ...pre,
+      (_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<html>ok</html>');
+      },
+      ...post,
+    ];
+    return async (urlPath) => {
+      const accumulated = {};
+      let status = 200;
+      let body = '';
+      let ended = false;
+      const res = {
+        setHeader(k, v) { accumulated[k.toLowerCase()] = v; },
+        writeHead(code, headers = {}) {
+          status = code;
+          for (const [k, v] of Object.entries(headers)) accumulated[k.toLowerCase()] = v;
+          return res;
+        },
+        end(chunk) {
+          if (chunk !== undefined) body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+          ended = true;
+        },
+      };
+      const req = { method: 'GET', url: urlPath, headers: {} };
+      let i = 0;
+      const next = () => { if (!ended && i < chain.length) chain[i++](req, res, next); };
+      next();
+      return { status, headers: accumulated, body };
+    };
+  };
+
+  const isolatedPlugin = nimiAppVitePlugin({ root: isolatedRoot, shellDistDir: shellDir });
+  const isolatedCfg = await isolatedPlugin.config({}, { command: 'serve', mode: 'development' });
+  assert.deepEqual(isolatedCfg.server.headers, {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  });
+  const callIsolated = await runWithSetHeader(isolatedPlugin);
+  const isolatedShell = await callIsolated(DEV_SHELL_JS_PATH);
+  assert.equal(isolatedShell.status, 200);
+  assert.equal(isolatedShell.headers['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(isolatedShell.headers['cross-origin-embedder-policy'], 'require-corp');
+  assert.equal(isolatedShell.headers['cross-origin-resource-policy'], 'same-origin');
+
+  const isolatedPage = await callIsolated('/index.html');
+  assert.equal(isolatedPage.status, 200);
+  assert.equal(isolatedPage.headers['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(isolatedPage.headers['cross-origin-embedder-policy'], 'require-corp');
+  assert.equal(isolatedPage.headers['cross-origin-resource-policy'], 'same-origin');
+
+  const sandbox = await callIsolated(DEV_PREVIEW_SANDBOX_PATH);
+  assert.equal(sandbox.status, 200);
+  assert.equal(sandbox.headers['cross-origin-resource-policy'], 'cross-origin');
+  assert.equal(sandbox.headers['cross-origin-opener-policy'], undefined);
+
+  const defaultPlugin = nimiAppVitePlugin({ root: defaultRoot, shellDistDir: shellDir });
+  const defaultCfg = await defaultPlugin.config({}, { command: 'serve', mode: 'development' });
+  assert.equal(defaultCfg.server.headers, undefined);
+  const callDefault = await runWithSetHeader(defaultPlugin);
+  const defaultShell = await callDefault(DEV_SHELL_JS_PATH);
+  assert.equal(defaultShell.headers['cross-origin-resource-policy'], 'same-origin');
+  assert.equal(defaultShell.headers['cross-origin-opener-policy'], undefined);
+  assert.equal(defaultShell.headers['cross-origin-embedder-policy'], undefined);
+  const defaultPage = await callDefault('/index.html');
+  assert.equal(defaultPage.headers['cross-origin-opener-policy'], undefined);
+  assert.equal(defaultPage.headers['cross-origin-embedder-policy'], undefined);
 });

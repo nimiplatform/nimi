@@ -11,6 +11,11 @@ export const DEV_SHELL_PREFIX = '/__nimi/shell/dev/';
 export const DEV_SHELL_JS_PATH = DEV_SHELL_PREFIX + 'shell.js';
 export const DEV_SHELL_PRELOAD_PATH = DEV_SHELL_PREFIX + 'shell-preload.js';
 export const DEV_AGENT_CENTER_PATH = DEV_SHELL_PREFIX + 'agent-center.js';
+export const CROSS_ORIGIN_ISOLATION_HEADERS = Object.freeze({
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+});
 
 export function resolveAppShellBrowserDirFrom(baseFile) {
   let entry;
@@ -32,8 +37,9 @@ export function resolveAppShellBrowserDir(root, explicitDir) {
     || resolveAppShellBrowserDirFrom(import.meta.url);
 }
 
-export function createDevShellAssetMiddleware(root, explicitDir) {
+export function createDevShellAssetMiddleware(root, explicitDir, options = {}) {
   const shellDir = resolveAppShellBrowserDir(root, explicitDir);
+  const crossOriginIsolation = options?.crossOriginIsolation === true;
   return (req, res, next) => {
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
@@ -107,6 +113,7 @@ export function createDevShellAssetMiddleware(root, explicitDir) {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'same-origin',
+      ...(crossOriginIsolation ? CROSS_ORIGIN_ISOLATION_HEADERS : {}),
       'X-Nimi-Shell-Version': 'dev',
     });
     if (req.method === 'HEAD') {

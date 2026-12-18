@@ -9,7 +9,7 @@ This Cloudflare Worker serves reviewed static Apps at `https://<slug>.nimi.xyz`.
 3. Cloudflare `HTMLRewriter` adds the JSON bootstrap `#nimi-shell-bootstrap`, the blocking `/__nimi/shell/<version>/shell-preload.js` for tunnels, and `/__nimi/shell/<version>/shell.js` to HTML responses. Opening partner management loads `agent-center.js` from that same version. The archive stays unchanged and cannot contain `__nimi/**` or `_releases/**/*.html`.
 4. To use Nimi AI, the browser establishes a separate authorized connection to the user's PC. Check that connection separately from delivery of the page and scripts.
 
-Apps using shared WebAssembly memory can opt into isolation through `NIMI_ISOLATED_WEB_APPS`, a comma-separated list of exact App IDs. Responses then include `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
+Apps using shared WebAssembly memory (`SharedArrayBuffer`, `AudioWorklet`, or multi-threaded WASM) declare `cross_origin_isolation: true` in `nimi.app.yaml`. Published releases record that flag in `nimi-web-bundle.json` and D1 `releases.cross_origin_isolation`, and responses then include `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, and `Cross-Origin-Resource-Policy: same-origin`.
 
 ## Key Files
 

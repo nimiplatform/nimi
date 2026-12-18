@@ -147,6 +147,7 @@ export function hostedWebViteConfig(manifestInput, env = {}, credentialMode, opt
     realm_environment_id: config.realmEnvironmentId,
     entry: 'index.html',
     ...(routingMode ? { routing_mode: routingMode } : {}),
+    ...(manifest.cross_origin_isolation === true ? { cross_origin_isolation: true } : {}),
     carriers: [...manifest.carriers],
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
@@ -287,6 +288,9 @@ export async function packHostedWeb(directory, outputFile, options = {}) {
     throw new Error('Invalid hosted Web release manifest.');
   }
   const bundleRoutingMode = validateHostedWebRoutingMode(bundleInfo?.routing_mode);
+  if (bundleInfo?.cross_origin_isolation !== undefined && typeof bundleInfo.cross_origin_isolation !== 'boolean') {
+    throw new Error('Invalid hosted Web cross_origin_isolation; expected a boolean.');
+  }
   if (bundleRoutingMode === 'spa' && hasExportedHtmlPages(entries.map((e) => e.name))) {
     throw new Error('Hosted Web bundle declares spa routing_mode but contains exported HTML pages.');
   }

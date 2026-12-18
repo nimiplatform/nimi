@@ -15,6 +15,7 @@ import {
 } from './hosted-web-release.mjs';
 import { DEV_PREVIEW_SANDBOX_PATH } from './hosted-web-sandbox.mjs';
 import {
+  CROSS_ORIGIN_ISOLATION_HEADERS,
   DEV_SHELL_PREFIX, DEV_SHELL_JS_PATH, DEV_SHELL_PRELOAD_PATH, DEV_AGENT_CENTER_PATH,
   resolveAppShellBrowserDir, resolveAppShellBrowserDirFrom, createDevShellAssetMiddleware,
 } from './web-shell-assets.mjs';
@@ -343,6 +344,7 @@ export function nimiAppVitePlugin(options = {}) {
             port: Number(site.port || 443),
             strictPort: true,
             ...(userConfig?.server?.middlewareMode ? {} : { https: { key: readFileSync(tlsFiles[0]), cert: readFileSync(tlsFiles[1]) } }),
+            ...(parsedManifest.cross_origin_isolation === true ? { headers: { ...CROSS_ORIGIN_ISOLATION_HEADERS } } : {}),
             fs: { strict: true },
             watch: { ignored: [...PRIVATE_WATCH_PATTERNS] },
           },
@@ -379,6 +381,9 @@ export function nimiAppVitePlugin(options = {}) {
           emptyOutDir: true,
         },
         server: {
+          ...(envInfo.command === 'serve' && parsedManifest.cross_origin_isolation === true
+            ? { headers: { ...CROSS_ORIGIN_ISOLATION_HEADERS } }
+            : {}),
           watch: { ignored: [...PRIVATE_WATCH_PATTERNS] },
         },
       };
@@ -395,9 +400,24 @@ export function nimiAppVitePlugin(options = {}) {
         parsedManifest = readManifestForRoot(resolvedRoot);
       }
 
+      const crossOriginIsolation = parsedManifest.cross_origin_isolation === true;
+
       // Serve precompiled @nimiplatform/app-shell browser scripts on /__nimi/shell/dev/*.
       // Never serve /__nimi/tunnel-sw.js (single-track preload only).
-      server.middlewares.use(createDevShellAssetMiddleware(resolvedRoot, options.shellDistDir));
+      server.middlewares.use(
+        createDevShellAssetMiddleware(resolvedRoot, options.shellDistDir, { crossOriginIsolation }),
+      );
+
+      if (crossOriginIsolation && !localWebState) {
+        server.middlewares.use((_req, res, next) => {
+          if (typeof res.setHeader === 'function') {
+            for (const [header, value] of Object.entries(CROSS_ORIGIN_ISOLATION_HEADERS)) {
+              res.setHeader(header, value);
+            }
+          }
+          next();
+        });
+      }
 
       if (localWebState) {
         const { createLocalWebDevMiddleware } = await import('./web-local-dev.mjs');

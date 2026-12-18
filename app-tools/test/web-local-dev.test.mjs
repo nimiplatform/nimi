@@ -1745,3 +1745,117 @@ test('nimi-app CLI parses --port for dev and rejects --port on non-dev commands'
   assert.notEqual(badCheck.status, 0);
   assert.match(badCheck.stderr, /--port is available only for dev/);
 });
+
+test('local Web dev emits COOP/COEP/CORP on App origin and /__nimi/shell/dev/* when cross_origin_isolation: true without affecting /account/connect', async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-local-web-coi-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'local-coi-app',
+    version: '0.1.0',
+    private: true,
+    scripts: { 'dev:web': 'vite' },
+  }));
+  mkdirSync(path.join(root, 'node_modules', '@nimiplatform', 'app-shell', 'dist', 'browser'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'node_modules', '@nimiplatform', 'app-shell', 'package.json'),
+    JSON.stringify({ name: '@nimiplatform/app-shell', version: '0.26.0', main: './dist/index.js' }),
+  );
+  writeFileSync(path.join(root, 'node_modules', '@nimiplatform', 'app-shell', 'dist', 'index.js'), 'export {};\n');
+  writeFileSync(path.join(root, 'node_modules', '@nimiplatform', 'app-shell', 'dist', 'browser', 'shell.js'), 'export const devShell = 1;\n');
+  writeFileSync(path.join(root, 'nimi.app.yaml'), [
+    'schema_version: 2',
+    'app_id: local.coi-app',
+    'profile: standalone',
+    'manifest_role: submitted-input',
+    'carriers: [web]',
+    'locales:',
+    '  en:',
+    '    display_name: Local COI App',
+    '    summary: Local COI test',
+    'public_slug: local-coi',
+    'cross_origin_isolation: true',
+    'app_access: [runtime.consume]',
+    'storage_policy: { kind: nimi-mediated-default }',
+    'local_development:',
+    '  web:',
+    '    command: pnpm run dev:web',
+    '',
+  ].join('\n'));
+  writeFileSync(path.join(root, 'index.html'), '<!doctype html><html><head></head><body>ok</body></html>');
+
+  const desktop = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        status: 'ok',
+        active: true,
+        developerMode: true,
+        account: { accountId: 'acct-coi', displayName: 'COI User', accountGeneration: '1' },
+        app: { appId: 'local.coi-app', displayName: 'Local COI App', appAccess: ['runtime.consume'], capabilityContractRefs: [] },
+        sourceRevision: 1,
+      }));
+    });
+  });
+  await new Promise((resolve) => desktop.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => desktop.close(resolve)));
+  const { descriptorPath } = writePresenceFile(root, `http://127.0.0.1:${desktop.address().port}`);
+
+  let vite;
+  const httpServer = http.createServer((req, res) => vite.middlewares(req, res));
+  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => httpServer.close(resolve)));
+  const port = httpServer.address().port;
+
+  const cfg = await webPluginConfig({
+    root,
+    serve: true,
+    release: false,
+    credentialMode: 'same-origin-cookie',
+    env: {
+      NIMI_WEB_LOCAL_DEV: '1',
+      NIMI_WEB_LOCAL_DEV_PORT: String(port),
+      NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-coi',
+      NIMI_WEB_LOCAL_DEV_PRESENCE_PATH: descriptorPath,
+    },
+  });
+  vite = await createViteServer({
+    ...cfg,
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    server: { ...cfg.server, middlewareMode: true, hmr: false },
+  });
+  t.after(() => vite.close());
+
+  const config = JSON.parse(cfg.define.__NIMI_APP_WEB_CONFIG__);
+  const appHost = new URL(config.realmBaseUrl).host;
+  const appPage = await httpRequest({ port, path: '/', headers: { Host: appHost } });
+  assert.equal(appPage.status, 200);
+  assert.equal(appPage.headers['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(appPage.headers['cross-origin-embedder-policy'], 'require-corp');
+  assert.equal(appPage.headers['cross-origin-resource-policy'], 'same-origin');
+
+  const devShell = await httpRequest({ port, path: '/__nimi/shell/dev/shell.js', headers: { Host: appHost } });
+  assert.equal(devShell.status, 200);
+  assert.equal(devShell.headers['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(devShell.headers['cross-origin-embedder-policy'], 'require-corp');
+  assert.equal(devShell.headers['cross-origin-resource-policy'], 'same-origin');
+
+  const pkce = makePkce();
+  const connectPage = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: config.clientId,
+      redirect_uri: config.redirectUri,
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: pkce.state,
+    }).toString(),
+    headers: { Host: `127.0.0.1:${port}` },
+  });
+  assert.equal(connectPage.status, 200);
+  assert.equal(connectPage.headers['cross-origin-opener-policy'], undefined);
+  assert.equal(connectPage.headers['cross-origin-embedder-policy'], undefined);
+});

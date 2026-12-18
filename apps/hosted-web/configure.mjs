@@ -2,12 +2,9 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isAppId } from '../../app-tools/lib/app-identifiers.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const [output] = process.argv.slice(2);
-const isolatedApps = (process.env.NIMI_ISOLATED_WEB_APPS || '').split(',').map(id => id.trim()).filter(Boolean);
-if (!isolatedApps.every(isAppId)) throw new Error('NIMI_ISOLATED_WEB_APPS must list exact App IDs separated by commas.');
 const db = process.env.CLOUDFLARE_HOSTED_WEB_DATABASE_ID,
   account = process.env.CLOUDFLARE_ACCOUNT_ID,
   bucket = process.env.CLOUDFLARE_HOSTED_WEB_BUCKET;
@@ -34,7 +31,6 @@ writeFileSync(
       ],
       vars: {
         NIMI_REALM_URL: 'https://realm.nimi.ai',
-        NIMI_ISOLATED_WEB_APPS: isolatedApps.join(','),
       },
       d1_databases: [{ binding: 'DB', database_name: 'nimi-hosted-web', database_id: db }],
       r2_buckets: [{ binding: 'ASSETS_BUCKET', bucket_name: bucket }],

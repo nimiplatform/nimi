@@ -58,7 +58,7 @@ async function createShellBundleDir(root, version, { shellSource, preloadSource,
   return { dir, shellCode, preloadCode, agentCode, shellDigest: sha256(shellCode), preloadDigest: sha256(preloadCode) };
 }
 
-async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {} } = {}) {
+async function setupMiniflareHostedWeb(t, { extraBindings = {} } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-shell-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const script = await createWorkerBundle();
@@ -74,7 +74,6 @@ async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {
           r2Buckets: ['ASSETS_BUCKET'],
           bindings: {
             NIMI_REALM_URL: 'https://realm.example',
-            ...(isolatedApps ? { NIMI_ISOLATED_WEB_APPS: isolatedApps } : {}),
             ...extraBindings,
           },
           outboundService() {
@@ -126,6 +125,7 @@ async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {
       shellBootstrap = undefined,
       omitShellBootstrap = false,
       routingMode = 'spa',
+      crossOriginIsolation = undefined,
     } = {},
   ) {
     const appId = 'test.' + slug;
@@ -149,6 +149,7 @@ async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {
       client_id: appId + '.web',
       version,
       routing_mode: routingMode,
+      ...(crossOriginIsolation !== undefined ? { cross_origin_isolation: crossOriginIsolation } : {}),
       ...(effectiveBootstrap !== undefined ? { shell_bootstrap: effectiveBootstrap } : {}),
     };
     const archiveFiles = files ?? [
@@ -317,7 +318,7 @@ test('bundle checks precede any immutable writes, including conflicts in the las
 });
 
 test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe, COEP CORP, and direct immutable /__nimi/shell/* serving', async (t) => {
-  const env = await setupMiniflareHostedWeb(t, { isolatedApps: 'test.alpha' });
+  const env = await setupMiniflareHostedWeb(t);
   const v1 = await createShellBundleDir(env.root, '1.0.0');
   const v2 = await createShellBundleDir(env.root, '2.0.0');
 
@@ -334,6 +335,7 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   await env.stageProduct('alpha', '1.0.0', {
     displayName: 'Alpha Studio',
     routingMode: 'static-pages',
+    crossOriginIsolation: true,
     files: [
       {
         name: 'index.html',
@@ -454,6 +456,7 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   // 3. Direct immutable /__nimi/shell/<version>/shell.js serving & forbidden paths fail closed.
   const agentAsset = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/agent-center.js');
   assert.equal(agentAsset.status, 200);
+  assert.equal(agentAsset.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
   assert.equal(agentAsset.headers.get('ETag'), '"' + sha256(v1.agentCode) + '"');
   assert.equal(await agentAsset.text(), v1.agentCode);
   const shellAssetRes = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js');
@@ -716,7 +719,7 @@ test('suspended or disabled product returns 403 on /__nimi/shell/* BEFORE caches
             return {
               async first() {
                 if (sql.includes('FROM platform_shell_state')) return shellRow;
-                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa', shell_bootstrap_json: null };
+                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa', cross_origin_isolation: 0, shell_bootstrap_json: null };
                 return currentRow;
               },
             };
@@ -940,7 +943,7 @@ test('Worker ignores env NIMI_SHELL_VERSION when D1 platform_shell_state is empt
   const asset = await env.get('https://devapp.nimi.xyz/__nimi/shell/dev-1.0.0/shell.js');
   assert.equal(asset.status, 404);
 
-  // configure.mjs does not emit NIMI_SHELL_VERSION.
+  // configure.mjs does not emit NIMI_SHELL_VERSION or retired NIMI_ISOLATED_WEB_APPS.
   const outFile = path.join(env.root, 'wrangler.json');
   const baseEnv = {
     ...process.env,
@@ -953,6 +956,7 @@ test('Worker ignores env NIMI_SHELL_VERSION when D1 platform_shell_state is empt
   execFileSync(process.execPath, [path.join(here, 'configure.mjs'), outFile], { env: baseEnv, windowsHide: true });
   const generated = JSON.parse(await readFile(outFile, 'utf8'));
   assert.equal(Object.hasOwn(generated.vars, 'NIMI_SHELL_VERSION'), false);
+  assert.equal(Object.hasOwn(generated.vars, 'NIMI_ISOLATED_WEB_APPS'), false);
 });
 
 test('missing shellVersion fails closed with HTTP 503 Service Unavailable (Cache-Control: no-store) on HTML while serving non-HTML assets', async (t) => {
@@ -1358,4 +1362,63 @@ test('normalizeReleaseShellBootstrap accepts mid-segment colons like /api/items:
       `expected rejection for ${invalidPath}`,
     );
   }
+});
+
+test('optional tagline and highlights flow safely through hosted-web publish and XSS-escaped HTML bootstrap injection', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  const xssTagline = 'Local studio </script><script>alert(1)</script>&\u2028\u2029';
+  const highlights = [
+    { title: 'Zero lock-in', description: 'Run on your own PC & cloud models' },
+    { title: '</script>Safe', description: 'Escaped <b>text</b>' },
+  ];
+  await env.stageProduct('landing', '1.0.0', {
+    displayName: 'Landing App',
+    shellBootstrap: {
+      appId: 'test.landing',
+      slug: 'landing',
+      clientId: 'test.landing.web',
+      displayName: 'Landing App',
+      tagline: xssTagline,
+      description: 'Connect to your PC workspace.',
+      highlights,
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [],
+      remoteAccess: {
+        mode: 'pc-app-tunnel',
+        routes: [{ path: '/api/health', methods: ['GET'] }],
+      },
+    },
+  });
+  await env.commitAndReconcile('stage landing app');
+  await env.publishSlug('landing');
+
+  const res = await env.get('https://landing.nimi.xyz/');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(html.includes('</script><script>alert(1)</script>'), false);
+
+  const rawJson = extractBootstrapScriptContent(html);
+  assert.equal(/[<>&\u2028\u2029]/u.test(rawJson), false);
+  const parsed = JSON.parse(rawJson);
+  assert.equal(parsed.tagline, xssTagline);
+  assert.deepEqual(parsed.highlights, highlights);
+  assert.equal(parsed.accessMode, 'auth-required');
+  assert.equal(parsed.remoteAccess.mode, 'pc-app-tunnel');
+});
+
+test('publishProduct rejects non-boolean cross_origin_isolation in nimi-web-bundle.json fail closed', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  await env.stageProduct('badcoi', '1.0.0', {
+    displayName: 'Bad COI',
+    crossOriginIsolation: 'true',
+  });
+  await env.commitAndReconcile('stage badcoi');
+  await assert.rejects(env.publishSlug('badcoi'), /Invalid hosted Web cross_origin_isolation/u);
 });

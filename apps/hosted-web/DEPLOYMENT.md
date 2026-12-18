@@ -21,7 +21,7 @@ node apps/hosted-web/configure.mjs .nimi/local/hosted-web.wrangler.json
 pnpm dlx wrangler@4.127.1 d1 execute nimi-hosted-web --remote --file apps/hosted-web/schema.sql --config .nimi/local/hosted-web.wrangler.json
 ```
 
-   For Apps requiring shared WebAssembly memory, set `NIMI_ISOLATED_WEB_APPS` to a comma-separated list of exact App IDs before running `configure.mjs` (cross-origin subresources must support CORS/CORP and popups must tolerate opener isolation).
+   Apps requiring shared WebAssembly memory (`SharedArrayBuffer` / multi-threaded WASM) opt in declaratively with `cross_origin_isolation: true` in `nimi.app.yaml` (captured in `nimi-web-bundle.json` and D1 `releases.cross_origin_isolation`; cross-origin subresources must support CORS/CORP and popups must tolerate opener isolation).
 
 3. Create proxied wildcard record `AAAA * -> 100::` in `nimi.xyz`. Confirm the wildcard Route for hosted Apps and the `media.nimi.ai` Workers Custom Domain, then deploy:
 

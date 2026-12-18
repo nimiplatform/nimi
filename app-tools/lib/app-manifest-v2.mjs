@@ -57,6 +57,7 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'access_mode',
   'public_slug',
   'routing_mode',
+  'cross_origin_isolation',
   'app_access',
   'accepts_pc_work_handoff',
   'embodiment_formats',
@@ -443,6 +444,17 @@ export function validatePcWorkHandoffReceiver(value, appAccess, carriers) {
   }
 }
 
+export function validateCrossOriginIsolation(value, carriers) {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') {
+    throw new Error('nimi.app.yaml cross_origin_isolation must be a boolean');
+  }
+  if (value && !carriers.some((carrier) => carrier === 'managed-web' || carrier === 'web')) {
+    throw new Error('nimi.app.yaml cross_origin_isolation: true requires a managed-web or web carrier');
+  }
+  return value;
+}
+
 export function validateBuildSection(raw, carriers) {
   const hasNative = carriers.includes('native');
   const hasManagedWeb = carriers.includes('managed-web');
@@ -611,6 +623,7 @@ export function parseAppManifestV2(source, options = {}) {
   if (routingMode !== undefined && !SUPPORTED_ROUTING_MODES.includes(routingMode)) {
     throw new Error(`nimi.app.yaml routing_mode must be spa or static-pages (found ${String(routingMode)})`);
   }
+  const crossOriginIsolation = validateCrossOriginIsolation(document.cross_origin_isolation, carriers);
   const hosted = Object.hasOwn(document, 'public_slug') ? hostedWebIdentity(appId, document.public_slug) : null;
 
   if (!Object.hasOwn(document, 'app_access')) {
@@ -659,6 +672,7 @@ export function parseAppManifestV2(source, options = {}) {
     access_mode: accessMode,
     public_slug: hosted?.slug,
     routing_mode: routingMode,
+    cross_origin_isolation: crossOriginIsolation,
     app_access: appAccess,
     ...(document.embodiment_formats ? { embodiment_formats: Object.freeze([...document.embodiment_formats]) } : {}),
     ...(document.accepts_pc_work_handoff === true ? { accepts_pc_work_handoff: true } : {}),
@@ -775,14 +789,42 @@ export function projectShellBootstrapRemoteAccess(remoteAccess) {
   return { mode: 'direct' };
 }
 
+function extractOptionalBootstrapText(value, maxChars) {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed !== value || trimmed.includes('\0') || /[\r\n]/u.test(trimmed) || [...trimmed].length > maxChars) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+function extractOptionalBootstrapHighlights(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out = [];
+  for (const item of raw) {
+    if (out.length >= 4) break;
+    if (!isPlainObject(item)) continue;
+    const title = extractOptionalBootstrapText(item.title, 80);
+    if (!title) continue;
+    const description = extractOptionalBootstrapText(item.description, 200);
+    out.push(description ? { title, description } : { title });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export function projectShellBootstrapFromManifest(manifest, extras = {}) {
+  const storefrontEn = manifest.metadata?.storefront?.locales?.en;
+  const tagline = extractOptionalBootstrapText(extras.tagline ?? storefrontEn?.tagline, 120);
   const description = extras.description
     ?? (typeof manifest.summary === 'string' && manifest.summary.trim() ? manifest.summary : undefined);
+  const highlights = extractOptionalBootstrapHighlights(extras.highlights ?? storefrontEn?.highlights);
   return {
     appId: manifest.app_id,
     ...(extras.slug ?? manifest.public_slug ? { slug: extras.slug ?? manifest.public_slug } : {}),
     displayName: manifest.display_name,
+    ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
+    ...(highlights ? { highlights } : {}),
     ...(extras.iconUrl ? { iconUrl: extras.iconUrl } : {}),
     ...(extras.introductionUrl ? { introductionUrl: extras.introductionUrl } : {}),
     ...(extras.clientId ? { clientId: extras.clientId } : {}),
@@ -818,6 +860,7 @@ export function projectPackagedRuntimeDeclaration(manifest, version) {
     display_name: manifest.display_name,
     surface_tone: manifest.surface_tone,
     access_mode: manifest.access_mode,
+    ...(manifest.cross_origin_isolation === true ? { cross_origin_isolation: true } : {}),
     app_access: [...manifest.app_access],
     ...(manifest.embodiment_formats ? { embodiment_formats: [...manifest.embodiment_formats] } : {}),
     ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),

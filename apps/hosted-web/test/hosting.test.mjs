@@ -103,7 +103,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
           compatibilityDate: '2026-08-01',
           d1Databases: ['DB'],
           r2Buckets: ['ASSETS_BUCKET'],
-          bindings: { NIMI_REALM_URL: 'https://realm.example', NIMI_ISOLATED_WEB_APPS: ' test.alpha , test.other ' },
+          bindings: { NIMI_REALM_URL: 'https://realm.example' },
           outboundService(request) {
             assert.equal(request.headers.get('cookie'), null);
             const origin = 'https://alpha.nimi.xyz';
@@ -163,13 +163,14 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await writeFile(file, JSON.stringify(data));
   };
   const bodies = new Map();
-  async function product(slug, version, paused = false, blocked = false, { spaOnly = false } = {}) {
+  async function product(slug, version, paused = false, blocked = false, { spaOnly = false, crossOriginIsolation = undefined } = {}) {
     const id = 'test.' + slug,
       stem = 'products/' + id;
     const info = {
       app_id: id,
       client_id: id + '.web',
       version,
+      ...(crossOriginIsolation !== undefined ? { cross_origin_isolation: crossOriginIsolation } : {}),
       shell_bootstrap: {
         appId: id,
         slug,
@@ -224,7 +225,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
   await write('index.json', { apps: {} });
-  await product('alpha', '1.0.0');
+  await product('alpha', '1.0.0', false, false, { crossOriginIsolation: true });
   await product('beta', '1.0.0');
   let head;
   const apply = async () => {
@@ -263,6 +264,8 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   await seedV2Catalog(db, ['alpha', 'beta'], 'a'.repeat(64), head);
 
   assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
+  assert.equal((await row('alpha')).active_cross_origin_isolation, 1);
+  assert.equal((await row('beta')).active_cross_origin_isolation, 0);
   const portal = await mf.getWorker('portal');
   const directory = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/alpha');
   assert.equal(directory.status, 200);
@@ -350,8 +353,8 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.notEqual((await row('alpha')).policy_commit, alphaPolicy);
   assert.equal((await row('beta')).policy_commit, betaPolicy);
 
-  // Switch alpha 1.0.1 to a SPA-only bundle -> routing_mode becomes 'spa'.
-  await product('alpha', '1.0.1', false, false, { spaOnly: true });
+  // Switch alpha 1.0.1 to a non-isolated SPA-only bundle -> routing_mode becomes 'spa' and COOP/COEP turn off.
+  await product('alpha', '1.0.1', false, false, { spaOnly: true, crossOriginIsolation: false });
   await apply();
   await assert.rejects(
     publishProduct(root, head, store, await row('alpha'), {
@@ -363,6 +366,10 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await row('alpha')).active_version, '1.0.0');
   await publishProduct(root, head, store, await row('alpha'), io);
   assert.equal((await row('alpha')).active_routing_mode, 'spa');
+  assert.equal((await row('alpha')).active_cross_origin_isolation, 0);
+  const nonIsolatedV2 = await get('https://alpha.nimi.xyz/', { headers: { Accept: 'text/html' } });
+  assert.equal(nonIsolatedV2.headers.get('Cross-Origin-Opener-Policy'), null);
+  assert.equal(nonIsolatedV2.headers.get('Cross-Origin-Embedder-Policy'), null);
   const alpha = 'https://alpha.nimi.xyz';
   const exchange = {
     method: 'POST',
@@ -388,8 +395,8 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
   assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.1');
 
-  // Rollback from 1.0.1 (spa) back to 1.0.0 (static-pages) preserves retained routing_mode without re-downloading.
-  await product('alpha', '1.0.0');
+  // Rollback from 1.0.1 (spa, non-isolated) back to 1.0.0 (static-pages, isolated) preserves retained routing_mode and cross_origin_isolation without re-downloading.
+  await product('alpha', '1.0.0', false, false, { crossOriginIsolation: true });
   await apply();
   await publishProduct(root, head, store, await row('alpha'), {
     ...io,
@@ -398,7 +405,12 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     },
   });
   assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
-  assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.0');
+  assert.equal((await row('alpha')).active_cross_origin_isolation, 1);
+  const rolledBackRoot = await get('https://alpha.nimi.xyz/');
+  assert.equal(rolledBackRoot.headers.get('X-Nimi-Web-Version'), '1.0.0');
+  assert.equal(rolledBackRoot.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+  assert.equal(rolledBackRoot.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+  assert.equal(rolledBackRoot.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
   assert.ok((await (await get('https://alpha.nimi.xyz/reader', { headers: { Accept: 'text/html' } })).text()).includes('reader-alpha-1.0.0'));
 
   await product('alpha', '1.0.2');
@@ -989,7 +1001,7 @@ test('serveHostedWeb never consults caches.default when product is suspended or 
           bind() {
             return {
               async first() {
-                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa' };
+                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa', cross_origin_isolation: 0 };
                 return currentRow;
               },
             };

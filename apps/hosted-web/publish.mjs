@@ -238,7 +238,7 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       update +
       // Preserve a concurrent asset publication at the same policy revision.
       ', pending=CASE WHEN products.policy_commit=excluded.policy_commit THEN products.pending ELSE excluded.pending END' +
-      ', ready=CASE WHEN ? THEN 0 ELSE products.ready END, active_version=CASE WHEN ? THEN NULL ELSE products.active_version END, active_digest=CASE WHEN ? THEN NULL ELSE products.active_digest END, active_routing_mode=CASE WHEN ? THEN \'static-pages\' ELSE products.active_routing_mode END, active_shell_bootstrap_json=CASE WHEN ? THEN NULL ELSE products.active_shell_bootstrap_json END WHERE products.policy_commit=?';
+      ', ready=CASE WHEN ? THEN 0 ELSE products.ready END, active_version=CASE WHEN ? THEN NULL ELSE products.active_version END, active_digest=CASE WHEN ? THEN NULL ELSE products.active_digest END, active_routing_mode=CASE WHEN ? THEN \'static-pages\' ELSE products.active_routing_mode END, active_cross_origin_isolation=CASE WHEN ? THEN 0 ELSE products.active_cross_origin_isolation END, active_shell_bootstrap_json=CASE WHEN ? THEN NULL ELSE products.active_shell_bootstrap_json END WHERE products.policy_commit=?';
     const pending = Number(
       Boolean(
         web?.stable_version &&
@@ -254,6 +254,7 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       stmt,
       ...values,
       pending,
+      Number(Boolean(newSource)),
       Number(Boolean(newSource)),
       Number(Boolean(newSource)),
       Number(Boolean(newSource)),
@@ -318,12 +319,17 @@ export async function publishProduct(
   if (history && (history.digest !== release.sha256 || history.source_revision !== release.source_revision))
     throw new Error('Retained release differs from approved descriptor');
   let routingMode;
+  let crossOriginIsolation;
   let shellBootstrapJson;
   if (history) {
     routingMode = history.routing_mode;
     if (routingMode !== 'spa' && routingMode !== 'static-pages') {
       throw new Error('Retained release has invalid routing_mode');
     }
+    if (history.cross_origin_isolation !== 0 && history.cross_origin_isolation !== 1) {
+      throw new Error('Retained release has invalid cross_origin_isolation');
+    }
+    crossOriginIsolation = history.cross_origin_isolation;
     if (typeof history.shell_bootstrap_json !== 'string' || !history.shell_bootstrap_json.trim()) {
       throw new Error('Retained release missing shell_bootstrap_json');
     }
@@ -365,6 +371,10 @@ export async function publishProduct(
     if (info.routing_mode !== undefined && info.routing_mode !== 'spa' && info.routing_mode !== 'static-pages') {
       throw new Error('Invalid hosted Web routing_mode');
     }
+    if (info.cross_origin_isolation !== undefined && typeof info.cross_origin_isolation !== 'boolean') {
+      throw new Error('Invalid hosted Web cross_origin_isolation');
+    }
+    crossOriginIsolation = info.cross_origin_isolation === true ? 1 : 0;
     let hasExportedPages = false;
     for (const name of entries.keys()) {
       if (name !== 'index.html' && name.endsWith('.html') && !name.startsWith('_releases/')) {
@@ -389,10 +399,11 @@ export async function publishProduct(
   }
   if ((await io.head()) !== sha) throw new Error('Superseded Web publication');
   const change = await store.query(
-    'UPDATE products SET active_version=?,active_digest=?,active_routing_mode=?,active_shell_bootstrap_json=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
+    'UPDATE products SET active_version=?,active_digest=?,active_routing_mode=?,active_cross_origin_isolation=?,active_shell_bootstrap_json=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
     v,
     release.sha256,
     routingMode,
+    crossOriginIsolation,
     shellBootstrapJson,
     row.app_id,
     row.policy_commit,

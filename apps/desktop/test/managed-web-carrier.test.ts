@@ -1118,3 +1118,131 @@ test('SEC-7: managed-web lifecycle handles unload confirmation, reload DoS block
   assert.equal(unregistered, 0);
   assert.equal(chromeDisposed, 0);
 });
+
+test('managed-web snapshot & protocol handler emit COOP/COEP/CORP on HTML, workers, shell assets, and payloads ONLY when cross_origin_isolation: true', async () => {
+  // 1. Default (omitted): crossOriginIsolation is false, no COOP/COEP emitted on HTML, payloads, or shell assets (shell still keeps CORP: same-origin).
+  const defaultRelease = createValidManagedWebReleaseDir();
+  try {
+    const defaultSnap = loadVerifiedManagedWebSnapshot(defaultRelease.dir, defaultRelease.digest, undefined, {
+      platformShell: TEST_PLATFORM_SHELL,
+    });
+    assert.equal(defaultSnap.crossOriginIsolation, false);
+    const defaultHandler = createManagedWebProtocolHandler(defaultSnap);
+    for (const url of [
+      'nimi-app://nimi.shijing/',
+      'nimi-app://nimi.shijing/index.html',
+      'nimi-app://nimi.shijing/assets/app.mjs',
+      `nimi-app://nimi.shijing/__nimi/shell/${TEST_PLATFORM_SHELL.version}/shell.js`,
+      `nimi-app://nimi.shijing/__nimi/shell/${TEST_PLATFORM_SHELL.version}/agent-center.js`,
+    ]) {
+      const resp = defaultHandler(new Request(url));
+      assert.equal(resp.status, 200, url);
+      assert.equal(resp.headers.get('cross-origin-opener-policy'), null, url);
+      assert.equal(resp.headers.get('cross-origin-embedder-policy'), null, url);
+    }
+    const defaultShell = defaultHandler(new Request(`nimi-app://nimi.shijing/__nimi/shell/${TEST_PLATFORM_SHELL.version}/shell.js`));
+    assert.equal(defaultShell.headers.get('cross-origin-resource-policy'), 'same-origin');
+    const defaultHtml = defaultHandler(new Request('nimi-app://nimi.shijing/index.html'));
+    assert.equal(defaultHtml.headers.get('cross-origin-resource-policy'), null);
+  } finally {
+    rmSync(defaultRelease.dir, { recursive: true, force: true });
+  }
+
+  // 2. Opt-in cross_origin_isolation: true emits COOP, COEP, and CORP on HTML, JS/workers/worklets, 206 Range slices, and /__nimi/shell/*.
+  const isolatedDeclaration = [
+    'schema_version: 2',
+    'app_id: nimi.shijing',
+    'version: 0.1.12',
+    'carriers: [managed-web]',
+    'locales:',
+    '  en: { display_name: ShiJing, summary: Test }',
+    'display_name: 时镜',
+    'surface_tone: auto',
+    'access_mode: auth-required',
+    'cross_origin_isolation: true',
+    'app_access: [runtime.consume]',
+    'ai_slots:',
+    '  - slot_id: main',
+    '    capability_contract: text.generate',
+    'capability_contract_refs: [text.generate]',
+    '',
+  ].join('\n');
+  const isolatedRelease = createValidManagedWebReleaseDir(isolatedDeclaration);
+  try {
+    const isolatedSnap = loadVerifiedManagedWebSnapshot(isolatedRelease.dir, isolatedRelease.digest, undefined, {
+      platformShell: TEST_PLATFORM_SHELL,
+    });
+    assert.equal(isolatedSnap.crossOriginIsolation, true);
+    const isolatedHandler = createManagedWebProtocolHandler(isolatedSnap);
+
+    for (const url of [
+      'nimi-app://nimi.shijing/',
+      'nimi-app://nimi.shijing/index.html',
+      'nimi-app://nimi.shijing/assets/app.mjs',
+      `nimi-app://nimi.shijing/__nimi/shell/${TEST_PLATFORM_SHELL.version}/shell.js`,
+      `nimi-app://nimi.shijing/__nimi/shell/${TEST_PLATFORM_SHELL.version}/agent-center.js`,
+    ]) {
+      const resp = isolatedHandler(new Request(url));
+      assert.equal(resp.status, 200, url);
+      assert.equal(resp.headers.get('cross-origin-opener-policy'), 'same-origin', url);
+      assert.equal(resp.headers.get('cross-origin-embedder-policy'), 'require-corp', url);
+      assert.equal(resp.headers.get('cross-origin-resource-policy'), 'same-origin', url);
+    }
+
+    const rangeResp = isolatedHandler(new Request('nimi-app://nimi.shijing/assets/media.mp4', {
+      headers: { range: 'bytes=0-3' },
+    }));
+    assert.equal(rangeResp.status, 206);
+    assert.equal(rangeResp.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(rangeResp.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    assert.equal(rangeResp.headers.get('cross-origin-resource-policy'), 'same-origin');
+  } finally {
+    rmSync(isolatedRelease.dir, { recursive: true, force: true });
+  }
+
+  // 3. Invalid non-boolean cross_origin_isolation fails closed in both installed snapshot and dev project metadata.
+  const invalidRelease = createValidManagedWebReleaseDir([
+    'schema_version: 2',
+    'app_id: nimi.shijing',
+    'version: 0.1.12',
+    'carriers: [managed-web]',
+    'display_name: 时镜',
+    'cross_origin_isolation: "true"',
+    'capability_contract_refs: [text.generate]',
+  ].join('\n'));
+  try {
+    assert.throws(
+      () => loadVerifiedManagedWebSnapshot(invalidRelease.dir, invalidRelease.digest, undefined, {
+        platformShell: TEST_PLATFORM_SHELL,
+      }),
+      /managed-web-declaration-contract-invalid/u,
+    );
+  } finally {
+    rmSync(invalidRelease.dir, { recursive: true, force: true });
+  }
+
+  const devDir = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-dev-coi-'));
+  try {
+    writeFileSync(path.join(devDir, 'nimi.app.yaml'), [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'carriers: [managed-web]',
+      'cross_origin_isolation: true',
+      'locales:',
+      '  en: { display_name: ShiJing Dev, summary: Dev }',
+    ].join('\n'), 'utf8');
+    assert.equal(loadDevManagedWebProjectMetadata(devDir).crossOriginIsolation, true);
+
+    writeFileSync(path.join(devDir, 'nimi.app.yaml'), [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'carriers: [managed-web]',
+      'cross_origin_isolation: "yes"',
+      'locales:',
+      '  en: { display_name: ShiJing Dev, summary: Dev }',
+    ].join('\n'), 'utf8');
+    assert.throws(() => loadDevManagedWebProjectMetadata(devDir), /managed-web-dev-manifest-invalid/u);
+  } finally {
+    rmSync(devDir, { recursive: true, force: true });
+  }
+});
