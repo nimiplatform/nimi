@@ -40,7 +40,6 @@ import {
   createUnavailableDesktopRendererVoiceCapturePort,
   createUnavailableDesktopRendererSupportLogsPort,
   createMemoryDesktopRendererLocalModelProgressPort,
-  createUnavailableDesktopRendererAvatarHandoffPort,
   createDeterministicDesktopVirtualizationPort,
 } from './helpers/desktop-renderer-ports.js';
 import type { AppearancePreferences } from '../src/shell/renderer/features/settings/settings-device-preferences.js';
@@ -296,7 +295,6 @@ function createCanonicalBindings(input: {
         voiceCapture: createUnavailableDesktopRendererVoiceCapturePort('TEST_VOICE_CAPTURE_UNAVAILABLE'),
         localModelProgress: createMemoryDesktopRendererLocalModelProgressPort(),
         virtualization: createDeterministicDesktopVirtualizationPort(),
-        avatarHandoff: createUnavailableDesktopRendererAvatarHandoffPort('TEST_AVATAR_HANDOFF_UNAVAILABLE'),
         connectorAuth: Object.freeze({
           async acquireManagedConnectorCredential() {
             throw new Error('TEST_CONNECTOR_AUTH_UNADMITTED');

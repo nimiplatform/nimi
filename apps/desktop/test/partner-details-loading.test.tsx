@@ -226,11 +226,19 @@ function makeBindings({
     },
     app: {
       commands: {
-        avatarHandoff: { available: () => false },
         runtimeConfigNavigation: { openSetupTask: () => {}, openPage: () => {} },
       },
     },
   } as unknown as DesktopCanonicalRendererBindings;
+}
+
+async function waitForDetail(document: Document, selector: string) {
+  // Each dependent query can schedule its own notification after React commits the previous one.
+  const deadline = performance.now() + 3000;
+  while (!document.querySelector(selector) && performance.now() < deadline) {
+    await act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
+  }
+  assert.ok(document.querySelector(selector), `expected partner detail ${selector}`);
 }
 
 test('PartnerDetails uses partner skeleton while agent loads and isomorphic loading view while public profile loads', async () => {
@@ -255,9 +263,8 @@ test('PartnerDetails uses partner skeleton while agent loads and isomorphic load
     // 2. Once agent resolves, profile is still pending: render isomorphic PartnerProfileLoading, NOT fallback white card.
     await act(async () => {
       agentRead.resolve({ agent: partnerAgentRecord(true) });
-      await new Promise(resolve => setTimeout(resolve, 20));
     });
-    assert.ok(document.querySelector('[data-testid="partner-character-profile-loading"]'));
+    await waitForDetail(document, '[data-testid="partner-character-profile-loading"]');
     assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
     assert.ok(document.querySelector('[data-testid="world-character-hero-banner"]'));
     assert.ok(document.querySelector('[data-testid="world-character-world-pill"]')?.textContent?.includes('鲤灯夜游：星河渡水上夜市'));
@@ -271,39 +278,39 @@ test('PartnerDetails uses partner skeleton while agent loads and isomorphic load
         ['source-display-detail', `worldCharacter:${worldSourceRef.worldId}:${worldSourceRef.id}:${worldSourceRef.worldEntityRef.entityId}:${worldSourceRef.sourceHash}`, 'account-a', 'realm:1'],
         profileData,
       );
-      await new Promise(resolve => setTimeout(resolve, 10));
     });
-    assert.ok(document.querySelector('[data-testid="character-source-detail-page"]'));
+    await waitForDetail(document, '[data-testid="character-source-detail-page"]');
     assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
     assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
   });
 });
 
-test('PartnerDetails falls back cleanly without duplicating creation time when profile fails or partner has no sourceRef', async () => {
+test('PartnerDetails shows one creation time and a warning when a profile fails', async () => {
   await withDomHarness(async ({ document, mount }) => {
-    // Case A: partner with sourceRef whose profile fetch fails -> degraded fallback card + warning + single "创建于".
     const failedClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     failedClient.setQueryData(['partner-current-source', 'account-a', 'realm:1', 'local-agent:gan', worldSourceRef], cachedPartnerSource);
     await mount(failedClient, makeBindings({
       getAgent: async () => ({ agent: partnerAgentRecord(true) }),
     }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-
-    assert.ok(document.querySelector('[data-testid="partner-fallback-header"]'));
+    await waitForDetail(document, '[data-testid="partner-fallback-header"]');
     assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
-    assert.ok(document.body.textContent?.includes('来源资料暂不可用'));
+    const warning = [...document.querySelectorAll('[role="status"]')].find(item => item.textContent?.includes('来源资料暂不可用'));
+    assert.ok(warning?.querySelector('button')?.textContent?.includes('重试'));
     const createdMatches = document.body.textContent?.match(/创建于/g) ?? [];
     assert.equal(createdMatches.length, 1, 'fallback view must not duplicate the partner creation timestamp');
+  });
+});
 
-    // Case B: partner without sourceRef -> fallback card without error alert or loading skeleton.
+test('PartnerDetails shows one creation time without a fetch warning for a partner with no source', async () => {
+  await withDomHarness(async ({ document, mount }) => {
     const noSourceClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await mount(noSourceClient, makeBindings({
       getAgent: async () => ({ agent: partnerAgentRecord(false) }),
     }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
-
-    assert.ok(document.querySelector('[data-testid="partner-fallback-header"]'));
+    await waitForDetail(document, '[data-testid="partner-fallback-header"]');
     assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
+    assert.ok(document.querySelector('[data-testid="partner-fallback-header"]')?.textContent?.includes('来源资料暂不可用'));
+    assert.equal([...document.querySelectorAll('button')].some(item => item.textContent?.includes('重试')), false);
     assert.equal((document.body.textContent?.match(/创建于/g) ?? []).length, 1);
   });
 });
@@ -326,10 +333,9 @@ test('PartnerDetails places manage partner and desktop avatar actions inside the
       await fullWorldCharacterProfile(),
     );
     const bindings = makeBindings({ getAgent: async () => ({ agent: partnerAgentRecord(true) }) });
-    (bindings.app.commands.avatarHandoff as { available: () => boolean }).available = () => true;
 
     await mount(client, bindings);
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+    await waitForDetail(document, 'button[aria-label="更多伙伴操作"]');
 
     // Top bar shows only the primary conversation button and the overflow trigger, not standalone manage/avatar buttons.
     const visibleButtons = [...document.querySelectorAll('button')].map(button => button.textContent?.trim() ?? '');

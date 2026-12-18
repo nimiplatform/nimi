@@ -14,7 +14,7 @@ import type { NimiLocalAppAgentConfigureClient } from '@nimiplatform/sdk/app';
 import type { AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
 import { testManagerActionAvailability } from '../../../kit/features/agent-center/test/session-fixture.js';
 
-test('Home keeps its real Manager Session across continuous Account refresh without retrying failed preview', async () => {
+test('Home keeps its real Manager Session across continuous Account refresh without starting a display App', async () => {
   const { JSDOM } = createRequire(import.meta.url)('jsdom');
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, React,
@@ -59,7 +59,7 @@ test('Home keeps its real Manager Session across continuous Account refresh with
       async snapshot() {
         return { presentationRevision: '8', previousProfile: null, resourcePackSelection: null,
           defaultVoiceReference: '', avatarAutoplay: false,
-          profile: { revision: '8', backendKind: 'live2d', avatarAssetRef: 'avatar:committed', expressionProfileRef: '',
+          profile: { workRevision: '8', motionAssetRef: '', revision: '8', contentFormat: 'live2d', avatarAssetRef: 'avatar:committed', expressionProfileRef: '',
             idlePreset: '', interactionPolicyRef: '', defaultVoiceReference: '', avatarAutoplay: false, backgroundAssetRef: '' } };
       },
       readAsset: unused, commit: unused,
@@ -74,7 +74,6 @@ test('Home keeps its real Manager Session across continuous Account refresh with
     conversationContext: { update: unused },
   };
   let creations = 0;
-  let previewCalls = 0;
   const product = {
     agentConfigure: configure,
     agents: { getIntroduction: async () => ({ voiceSampleUrl: null }) },
@@ -82,12 +81,7 @@ test('Home keeps its real Manager Session across continuous Account refresh with
   };
   const bindings = {
     sdk: { appProduct() { creations++; return product; } },
-    app: { commands: { avatarHandoff: { async preview(input: { avatarAssetRef: string; backendKind: 'live2d' | 'vrm' }) {
-      previewCalls++;
-      return { state: 'unavailable', tier: 'avatar_preview_service', avatarAssetRef: input.avatarAssetRef,
-        backendKind: input.backendKind, previewMaterialRef: null, previewImageRef: null,
-        reason: 'Preview timed out.', warnings: [] };
-    } } } },
+    app: { commands: {} },
   } as unknown as DesktopCanonicalRendererBindings;
   const target: AgentLocalTargetSnapshot = {
     agentHandle: `agent_ref_${'a'.repeat(43)}`, conversationAnchorId: 'anchor-current', displayName: 'Partner',
@@ -126,18 +120,15 @@ test('Home keeps its real Manager Session across continuous Account refresh with
     await act(async () => projectAuth(auth()));
     await settle();
     const first = current()!;
-    assert.equal(first.getSnapshot().state.appearance.renderState, 'unavailable');
+    assert.equal(first.getSnapshot().state.appearance.avatarAssetRef, 'avatar:committed');
     assert.equal(creations, 1);
-    assert.equal(previewCalls, 1);
     for (const status of ['refresh-pending', 'authenticated', 'authenticated'] as const) {
       await act(async () => projectAuth(auth({ status, user: { id: 'account-A', realmEnvironmentId: 'realm-A', displayName: 'Updated name' } })));
       assert.equal(current(), first);
       assert.equal(first.getSnapshot().phase, 'ready');
       assert.equal(creations, 1);
-      assert.equal(previewCalls, 1, 'a continuous refresh must not automatically retry the failed tuple');
     }
     await act(async () => { await first.refresh(); });
-    assert.equal(previewCalls, 2, 'an explicit fresh read remains available; there is no failure cache');
 
     await act(async () => projectAuth(auth({ status: 'refresh-pending', authorizationRevision: 'revision-B' })));
     assert.equal(current(), null);
@@ -171,7 +162,6 @@ test('Home keeps its real Manager Session across continuous Account refresh with
     assert.equal(current(), null);
     await assert.rejects(beforeSignOut.refresh(), /invalidated/u);
     assert.equal(creations, 5);
-    assert.equal(previewCalls, 6);
   } finally {
     await act(async () => root.unmount());
     store.navigation.dispose();

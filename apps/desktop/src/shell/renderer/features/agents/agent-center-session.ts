@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
-import { createAppAgentCenterSession, type AgentCenterResourcePackPlacementAdapter, type AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
+import { createAgentCenterShellHostMechanics, createAppAgentCenterSession, type AgentCenterResourcePackPlacementAdapter, type AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
 import { createAgentCenterShellBridge, hasElectronInvoke } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useAppStoreApi, type AppStoreState } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
-import { createDesktopAgentCenterHostMechanics } from '../chat/chat-agent-center-host-mechanics.js';
 
 // @nimi-authority: rule.nimi.desktop.agent-projection.r205
 export function useDesktopAgentCenterSession(
@@ -54,11 +53,7 @@ export function useDesktopAgentCenterSession(
           ? { conversationAnchorId }
           : {}),
         hostMechanics: shellBridge
-          ? createDesktopAgentCenterHostMechanics({
-            conversationAnchorId,
-            shell: shellBridge,
-            avatarHandoff: bindings.app.commands.avatarHandoff,
-          })
+          ? createAgentCenterShellHostMechanics({ pickAvatarAssetMaterial: shellBridge.pickAvatarAssetMaterial, pickBackgroundAssetMaterial: shellBridge.pickBackgroundAssetMaterial })
           : null,
         resourcePackPlacement,
       });

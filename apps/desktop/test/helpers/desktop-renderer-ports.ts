@@ -5,7 +5,6 @@ import type { DesktopRendererSupportRepairPort } from '../../src/shell/renderer/
 import type { DesktopRendererSupportLogsPort } from '../../src/shell/renderer/renderer/support-logs-port.js';
 import type { DesktopRendererSystemResourcesPort } from '../../src/shell/renderer/renderer/system-resources-port.js';
 import type { DesktopRendererVoiceCapturePort } from '../../src/shell/renderer/renderer/voice-capture-port.js';
-import type { DesktopRendererAvatarHandoffPort } from '../../src/shell/renderer/renderer/avatar-handoff-port.js';
 import type { DesktopRendererLocalModelProgressPort } from '../../src/shell/renderer/renderer/local-model-progress-port.js';
 import type { DesktopRendererVirtualizationPort, DesktopVirtualizerOptions, DesktopVirtualizerProjection } from '../../src/shell/renderer/renderer/virtualization-port.js';
 import type { DesktopRendererAuthPort } from '../../src/shell/renderer/renderer/auth-port.js';
@@ -182,18 +181,6 @@ export function createUnavailableDesktopRendererVoiceCapturePort(
     async start() {
       throw new Error(reason);
     },
-  });
-}
-
-export function createUnavailableDesktopRendererAvatarHandoffPort(
-  reason = 'DESKTOP_RENDERER_AVATAR_HANDOFF_UNAVAILABLE',
-): DesktopRendererAvatarHandoffPort {
-  const unavailable = async (): Promise<never> => {
-    throw new Error(reason);
-  };
-  return Object.freeze({
-    available: () => false,
-    launch: unavailable,
   });
 }
 

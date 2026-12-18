@@ -164,7 +164,7 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
   };
   const bindings = {
     sdk,
-    app: { commands: { avatarHandoff: { available: () => false } } },
+    app: { commands: {} },
   };
 
   const socialResource = {
@@ -622,7 +622,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     withRuntimeProtectedScopes: async (_scopes: string[], fn: (options: Record<string, never>) => Promise<unknown>) => fn({}),
     resolveDesktopAgentReference: async () => ({ reference: null }),
   };
-  const bindings = { sdk, app: { commands: { avatarHandoff: { available: () => false } } } };
+  const bindings = { sdk, app: { commands: {} } };
   const socialResource = {
     contacts: () => ({ friends: [{ id: 'eric', displayName: 'Eric', handle: 'eric', avatarUrl: null }] }),
     loadUserProfile: async (id: string) => ({
@@ -906,7 +906,7 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
         return { reference: localAgentRef === partnerRefA ? { agentHandle: 'handle-a', avatarUrl: null } : null };
       },
     };
-    const bindings = { sdk, app: { commands: { avatarHandoff: { available: () => false } } } };
+    const bindings = { sdk, app: { commands: {} } };
     const socialResource = { contacts: () => ({ friends: [] }) };
     const chatResource = {
       loadChatList: async () => ({ items: [], nextCursor: null }),

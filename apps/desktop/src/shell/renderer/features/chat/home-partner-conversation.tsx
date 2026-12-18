@@ -32,6 +32,7 @@ import { useChatReadPosition } from './use-chat-read-position.js';
 import { launchAgentConversationFromDisplay } from './agent-conversation-launcher.js';
 import { AgentFollowUpControl } from './chat-agent-follow-up-control.js';
 import { AgentSubmissionRecovery } from './chat-agent-submission-recovery.js';
+import { DisplayShortcut } from '../agents/partner-display.js';
 import { isPrimaryReply, materializeCanonicalConversationBundle } from './chat-agent-canonical-conversation-projection.js';
 
 type Target = NonNullable<HomeDestination['partnerChat']>;
@@ -449,6 +450,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         trailingSlot={<div className="flex items-center gap-1">
           {regenerate ? <Button size="sm" tone="ghost" disabled={working || Boolean(pending || projection?.state.textTurnId)}
             onClick={() => void run(() => send('', regenerate.turnId))}>{t('Chat.contactsRegenerate')}</Button> : null}
+          <DisplayShortcut key={JSON.stringify([reference.agentHandle, anchor])} handle={reference.agentHandle} name={reference.displayName} anchor={anchor} />
           <Tooltip content={t('Chat.contactsManage')} placement="top">
             <IconButton size="sm" tone="ghost" icon={<Settings2 size={17} />} aria-label={t('Chat.contactsManage')}
               onClick={() => openProfile('overview')} />

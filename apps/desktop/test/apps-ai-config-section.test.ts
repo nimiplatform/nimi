@@ -106,13 +106,15 @@ test('Apps detail mounts the Nimi-owned first-party surface with the exact app i
   ]);
 
   assert.match(detailSource, /appsAIConfigCapabilityContracts\(registration\.appAccess\)/u);
-  assert.match(detailSource, /aiModelsAvailable \? \[\{ value: 'ai-models'/u);
+  assert.match(detailSource, /aiModelsAvailable \? item\('ai-models',/u);
   assert.match(detailSource, /requestedSection === 'ai-models' && aiModelsAvailable/u);
-  assert.match(detailSource, /activeTab === 'ai-models'[\s\S]*AppsAIConfigSection/u);
-  const accessPanelStart = detailSource.indexOf("activeTab === 'access'");
-  const aiModelsPanelStart = detailSource.indexOf("activeTab === 'ai-models'");
-  assert.ok(accessPanelStart >= 0 && aiModelsPanelStart > accessPanelStart);
-  assert.doesNotMatch(detailSource.slice(accessPanelStart, aiModelsPanelStart), /AppsAIConfigSection/u);
+  assert.match(detailSource, /if \(!tab\) return null/u);
+  const accessPanels = [...detailSource.matchAll(/<AppsDetailPanel tab=\{tabs\.access\}[^>]*>([\s\S]*?)<\/AppsDetailPanel>/gu)];
+  const modelPanels = [...detailSource.matchAll(/<AppsDetailPanel tab=\{tabs\.models\}[^>]*>([\s\S]*?)<\/AppsDetailPanel>/gu)];
+  assert.equal(accessPanels.length, 2);
+  assert.equal(modelPanels.length, 2);
+  for (const panel of accessPanels) assert.doesNotMatch(panel[1]!, /AppsAIConfigSection/u);
+  for (const panel of modelPanels) assert.match(panel[1]!, /AppsAIConfigSection/u);
   assert.match(detailSource, /appId=\{identity\.appId\}/u);
   assert.match(detailSource, /allowedRoutes=\{registration\.aiConfigAllowedRoutes\}/u);
   assert.match(detailSource, /allowedRoutes=\{\['local', 'cloud', 'external'\]\}/u);

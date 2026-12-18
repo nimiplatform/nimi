@@ -532,6 +532,10 @@
       "label": "AI 运行时",
       "description": "声明通过 Nimi Runtime 使用受支持的 AI 能力；可在 AI 模型标签页配置模型路由。"
     },
+    "agentEmbodiment": {
+      "label": "桌面形象",
+      "description": "显示你指定的伙伴，接收当前作品、动作和获准播放的语音。聊天与设置需要另外声明权限。"
+    },
     "agentLocal": {
       "label": "本地 Agent",
       "description": "声明与 Nimi 提供的本地 Agent 能力交互。"

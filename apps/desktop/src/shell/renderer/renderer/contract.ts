@@ -32,7 +32,6 @@ import type { DesktopRendererSystemResourcesPort } from './system-resources-port
 import type { DesktopRendererVoiceCapturePort } from './voice-capture-port.js';
 import type { DesktopRendererSupportLogsPort } from './support-logs-port.js';
 import type { DesktopRendererLocalModelProgressPort } from './local-model-progress-port.js';
-import type { DesktopRendererAvatarHandoffPort } from './avatar-handoff-port.js';
 import type { DesktopRendererVirtualizationPort } from './virtualization-port.js';
 import type { DesktopOpenIntentStore } from '../infra/desktop-open/desktop-open-intent-navigation.js';
 import type { DesktopProductUpdatePort } from './product-update-port.js';
@@ -70,7 +69,6 @@ export interface DesktopRendererCommandPort {
   readonly systemResources: DesktopRendererSystemResourcesPort;
   readonly voiceCapture: DesktopRendererVoiceCapturePort;
   readonly localModelProgress: DesktopRendererLocalModelProgressPort;
-  readonly avatarHandoff: DesktopRendererAvatarHandoffPort;
   readonly virtualization: DesktopRendererVirtualizationPort;
   readonly connectorAuth: NimiManagedConnectorCredentialAcquisitionHost;
   readonly runtimeDaemon: {

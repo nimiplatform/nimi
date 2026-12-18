@@ -57,7 +57,7 @@ function makeEntry(sourceClass: 'verified' | 'user_imported', withCatalog = true
       targetId: 'windows-x86_64',
       displayName: 'ShiJing',
       summary: 'Personal rhythm companion.',
-      acceptsPcWorkHandoff: false, iconPngBase64: '',
+      acceptsPcWorkHandoff: false, embodimentFormats: [], iconPngBase64: '',
       readmeMarkdown: '# ShiJing\n\nEnglish intro.',
       releaseNotesMarkdown: 'Release 0.2.0',
       licenseIdentifier: 'MIT',

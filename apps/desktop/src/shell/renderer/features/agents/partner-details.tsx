@@ -18,7 +18,7 @@ import { projectPartnerRecord } from './partner-directory-model.js';
 import { usePartnerChat } from './use-partner-chat.js';
 import { PartnerStatus } from './partner-status.js';
 import { PartnerActivity } from './partner-activity.js';
-import { usePartnerAvatarAction } from './partner-avatar-action.js';
+import { PartnerDisplay } from './partner-display.js';
 import { PartnerProfileLoading } from './partner-profile-loading.js';
 import { PartnerUtopiaPresence } from './partner-utopia-presence.js';
 
@@ -55,12 +55,6 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   const [actionError, setActionError] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const chat = usePartnerChat(accountId);
-  const avatarAction = usePartnerAvatarAction({
-    session: active ? session : null,
-    accountId,
-    localAgentRef,
-    onConfigure: () => { void navigation.push({ ...destination, partner: { localAgentRef, settingsSection: 'appearance' } }); },
-  });
   const copy = useMemo<AgentCenterI18n>(() => ({ language: i18n.resolvedLanguage || i18n.language,
     exists: key => key === 'AgentCenter.chrome.title' || i18n.exists(key),
     t: (key, values) => key === 'AgentCenter.chrome.title' ? t(`${P}.settings`) : t(key, values) as string,
@@ -89,10 +83,9 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
     },
     ...(session && active ? [{
       id: 'avatar',
-      label: avatarAction.label,
+      label: t(`${P}.avatar.configure`),
       icon: <UserRound size={15} />,
-      disabled: avatarAction.disabled,
-      onSelect: () => { void avatarAction.trigger(); },
+      onSelect: () => { void navigation.push({ ...destination, partner: { localAgentRef, settingsSection: 'appearance' } }); },
     }] : []),
     {
       id: 'activity',
@@ -239,6 +232,9 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         : <PartnerActivity key={reference.data!.reference!.agentHandle} agentHandle={reference.data!.reference!.agentHandle} /> : null}
     {settings && session ? <>{settings === 'ai-config' ? <p className="text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.sharedAI`)}</p> : null}
       <AgentCenter session={session} activeSection={settings} chrome="embedded" identity={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl }} i18n={copy}
+        desktopDisplay={reference.data?.reference?.agentHandle && !reference.isError
+          ? <PartnerDisplay key={reference.data.reference.agentHandle} session={session}
+              handle={reference.data.reference.agentHandle} name={partner.displayName} /> : null}
         onSectionChange={settingsSection => { void navigation.replace({ ...destination, partner: { localAgentRef, settingsSection } }); }}
         placementActions={{ close: () => { void navigation.replace({ ...destination, partner: { localAgentRef } }); },
           openRuntimeSettings: () => bindings.app.commands.runtimeConfigNavigation.openPage('aiSettings'),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
 import { ArrowLeft, UsersRound } from 'lucide-react';
@@ -8,9 +8,10 @@ import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import { resolveDesktopOpenAgentCenterTarget } from '../../infra/desktop-open/desktop-open-intent-navigation.js';
 import { resolvePartnerForHandle } from './partner-directory-model.js';
-import { PartnerDetails } from './partner-details.js';
+import { SourceDetailSkeleton } from '../source-detail/source-detail-skeleton.js';
 
 const P = 'runtimeConfig.partners';
+const PartnerDetails = lazy(() => import('./partner-details.js').then(module => ({ default: module.PartnerDetails })));
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.partners
 export function PartnersPanel({ onBackToContacts }: { onBackToContacts?: () => void }) {
@@ -73,7 +74,10 @@ export function PartnersPanel({ onBackToContacts }: { onBackToContacts?: () => v
             </Button>
           </div>
         ) : null}
-        <PartnerDetails key={`${accountId}:${scopeKey}:${selectedRef}`} scopeKey={scopeKey} localAgentRef={selectedRef} accountId={accountId} />
+        <Suspense fallback={destination.partner?.settingsSection || destination.partner?.activity
+          ? <LoadingSkeleton lines={4} /> : <SourceDetailSkeleton variant="partner" />}>
+          <PartnerDetails key={`${accountId}:${scopeKey}:${selectedRef}`} scopeKey={scopeKey} localAgentRef={selectedRef} accountId={accountId} />
+        </Suspense>
       </div>
     </DesktopStageContent>
   );

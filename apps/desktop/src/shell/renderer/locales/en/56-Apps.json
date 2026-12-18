@@ -532,6 +532,10 @@
       "label": "AI runtime",
       "description": "Declares use of supported AI capabilities through Nimi Runtime. Model routing can be configured on the AI models tab."
     },
+    "agentEmbodiment": {
+      "label": "Desktop display",
+      "description": "Shows the partner you select. Receives their current appearance, motion and permitted speech. Chat and settings require separate access."
+    },
     "agentLocal": {
       "label": "Local agents",
       "description": "Declares interaction with local agent capabilities exposed by Nimi."

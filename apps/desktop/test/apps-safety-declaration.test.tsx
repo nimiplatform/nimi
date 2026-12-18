@@ -143,6 +143,7 @@ const CANONICAL_APP_ACCESS_DOMAINS = [
   'realm.data',
   'runtime.consume',
   'agent.local',
+  'agent.embodiment',
   'agent.session.manage',
   'agent.companion',
   'agent.acquire',
@@ -159,7 +160,7 @@ const CANONICAL_APP_ACCESS_DOMAINS = [
   'remote.tunnel',
 ] as const;
 
-test('all 18 canonical AppAccess domains resolve to localized labels and icons with zero unrecognized fallback', async () => {
+test('all canonical AppAccess domains resolve to localized labels and icons with zero unrecognized fallback', async () => {
   assert.deepEqual(Object.keys(APP_ACCESS_COPY_KEYS).sort(), [...CANONICAL_APP_ACCESS_DOMAINS].sort());
   assert.deepEqual(Object.keys(APP_ACCESS_FEATURE_ICON).sort(), [...CANONICAL_APP_ACCESS_DOMAINS].sort());
 
