@@ -369,10 +369,11 @@ function effectiveSelections(intents: readonly AIConfigIntent[], content: HeroDe
 
 function seedProfile(partner: HeroDemoZhiyuPartner, revision: string): PresentationProfile | null {
   const appearance = partner.appearance;
-  if (!appearance.backendKind || !appearance.avatarAssetRef) return null;
+  if (!appearance.contentFormat || !appearance.avatarAssetRef) return null;
   return {
-    backendKind: appearance.backendKind,
+    contentFormat: appearance.contentFormat,
     avatarAssetRef: appearance.avatarAssetRef,
+    motionAssetRef: '', workRevision: revision,
     expressionProfileRef: '',
     idlePreset: '',
     interactionPolicyRef: '',
@@ -713,8 +714,8 @@ export function createDemoZhiyuAgentClient(
         return {
           assetRef: input.assetRef,
           role: 'avatar',
-          backendKind: profile?.backendKind ?? 'live2d',
-          fileName: content.demo.avatarFileNames[profile?.backendKind === 'vrm' ? 'vrm' : 'live2d'],
+          contentFormat: profile?.contentFormat ?? 'live2d',
+          fileName: content.demo.avatarFileNames[profile?.contentFormat === 'vrm' ? 'vrm' : 'live2d'],
           mediaType: 'application/octet-stream',
           content: new TextEncoder().encode(input.assetRef),
           sha256: demoSha256(input.assetRef),
@@ -756,11 +757,15 @@ export function createDemoZhiyuAgentClient(
           return presentationSnapshot();
         }
         const intent = input.intent;
-        const appearanceChange = intent.backendKind !== undefined || intent.avatarAssetRef !== undefined;
+        const newMotion = input.importedAssets.find(asset => asset.role === 'motion');
+        const appearanceChange = intent.contentFormat !== undefined || intent.avatarAssetRef !== undefined || intent.motionAssetRef !== undefined;
         if (appearanceChange) previousProfile = profile;
         presentationRevision = nextRevision(presentationRevision);
         profile = {
-          backendKind: intent.backendKind ?? profile?.backendKind ?? null,
+          motionAssetRef: newMotion ? 'demo-motion-' + newMotion.sha256.slice(0, 12)
+            : intent.motionAssetRef ?? (intent.avatarAssetRef === undefined ? profile?.motionAssetRef ?? '' : ''),
+          workRevision: appearanceChange ? presentationRevision : profile?.workRevision ?? '0',
+          contentFormat: intent.contentFormat ?? profile?.contentFormat ?? null,
           avatarAssetRef: intent.avatarAssetRef ?? profile?.avatarAssetRef ?? '',
           expressionProfileRef: intent.expressionProfileRef ?? profile?.expressionProfileRef ?? '',
           idlePreset: intent.idlePreset ?? profile?.idlePreset ?? '',
@@ -878,17 +883,21 @@ export function createDemoZhiyuAgentClient(
     async selectAvatar(kind) {
       await delay(pickerDelayMs);
       assetSequence += 1;
-      const fileName = content.demo.avatarFileNames[kind];
+      const body = kind === 'vrma' || kind === 'vrm-work' ? 'vrm' : kind;
+      const fileName = body === 'glb' ? 'Listening.glb' : content.demo.avatarFileNames[body];
       const avatarAssetReference = `demo-avatar-${partner.id}-${kind}-${assetSequence}`;
       return {
-        intent: { backendKind: kind, avatarAssetReference },
+        intent: { contentFormat: body, ...(kind === 'vrma' ? {} : { avatarAssetReference }) },
         importedAssets: [{
-          role: 'avatar',
-          fileName,
-          mediaType: kind === 'vrm' ? 'model/gltf-binary' : 'application/json',
+          role: kind === 'vrma' ? 'motion' : 'avatar',
+          fileName: kind === 'vrma' ? 'Listening.vrma' : fileName,
+          mediaType: body !== 'live2d' ? 'model/gltf-binary' : 'application/zip',
           content: new TextEncoder().encode(avatarAssetReference),
           sha256: demoSha256(avatarAssetReference),
-        }],
+        }, ...(kind === 'vrm-work' ? [{
+          role: 'motion' as const, fileName: 'Listening.vrma', mediaType: 'model/gltf-binary',
+          content: new TextEncoder().encode('Listening'), sha256: demoSha256('Listening'),
+        }] : [])],
       };
     },
     async selectBackground() {
@@ -916,20 +925,6 @@ export function createDemoZhiyuAgentClient(
         mediaType: 'application/vnd.nimi.resource-pack+zip',
         content: new TextEncoder().encode(seed),
         sha256: demoSha256(seed),
-      };
-    },
-    async resolveCommittedPreview(input) {
-      // The preview has no Avatar renderer behind it: report the committed
-      // appearance as unavailable instead of faking pixels.
-      return {
-        state: 'unavailable',
-        tier: 'avatar_preview_service',
-        backendKind: input.backendKind,
-        avatarAssetRef: input.avatarAssetRef,
-        previewMaterialRef: null,
-        previewImageRef: null,
-        reason: content.demo.embeddedPreviewUnavailable,
-        warnings: [],
       };
     },
   };

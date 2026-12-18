@@ -85,7 +85,7 @@
 
 ### 今天已经落地的起点
 
-- **基础运行形态**：以个人电脑（Apple Silicon Mac 与 Windows x64）为主锚点的开源、本地优先个人 AI 系统与 App 工具链；包含可替换入口 **Nimi Home**（桌面端与登录网页端）、本地执行与路由层 **Runtime**、独立记忆模块 **Cognition**、承担账号/社交/主电脑安全绑定的外部私有服务 **Realm**、伙伴对话应用 **[织羽](apps/zhiyu/)**、桌面具身载体 **[Avatar](apps/avatar/)**，以及获准 Web 与 Android 客户端直连主电脑的能力（首次使用需登录 Nimi 账号；当前直连不经中继）。
+- **基础运行形态**：以个人电脑（Apple Silicon Mac 与 Windows x64）为主锚点的开源、本地优先个人 AI 系统与 App 工具链；包含可替换入口 **Nimi Home**（桌面端与登录网页端）、本地执行与路由层 **Runtime**、独立记忆模块 **Cognition**、承担账号/社交/主电脑安全绑定的外部私有服务 **Realm**、伙伴对话应用 **[织羽](apps/zhiyu/)**、按需接入的独立桌面形象应用，以及获准 Web 与 Android 客户端直连主电脑的能力（首次使用需登录 Nimi 账号；当前直连不经中继）。
 - **已在源码中落地的早期切片**：多技术栈开源项目的适配实践（如桌面与网页书库协作的 [Readest](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts)、将文档翻译封装为调用方隔离操作的 [PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts)、独立维护双端发行的 [语核酱 Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio)）；支持工具发现与任务会话开放的 [Nimi Harness](apps/harness/)；织羽向工作区交接编辑确认简报的链路；以及 Realm 侧 `WorldCore`、`WorldCharacter`、`WorldEntity`、`PersonaCharacter` 与 OASIS 核心元数据读取。
 
 ### 近期推进与长期方向

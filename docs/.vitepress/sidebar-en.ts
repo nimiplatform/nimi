@@ -115,11 +115,11 @@ const homeSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: 'Avatar',
+    text: 'Desktop display apps',
     items: [
-      { text: 'Use Avatar', link: '/avatar/' },
+      { text: 'Display a partner', link: '/avatar/' },
       { text: 'Live2D Integration', link: '/avatar/live2d-integration' },
-      { text: 'VRM Capabilities & Motion', link: '/avatar/vrm-motion-authoring' },
+      { text: 'VRM and VRMA works', link: '/avatar/vrm-motion-authoring' },
     ],
   },
 ]

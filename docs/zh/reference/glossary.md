@@ -16,7 +16,7 @@
 | **Runtime** | 运行在用户 PC 上的 Go 守护进程与 CLI（`runtime/`），负责本地/云端/外部 AI 执行、Connector、Loadout、槽位化 `AIConfig`、`LocalAgent` 执行、App 私有存储、受保护会话、远程直连 WebRTC 与本地审计。 |
 | **Cognition** | 通过进程内桥接嵌入 Runtime 的独立 Go 模块（`nimi-cognition/`），负责 `LocalAgent` 长期 **Memory** 与快照绑定的类型化 **Agent Source** 索引。 |
 | **主 Runtime（Primary Runtime）** | 绑定到用户账号的单一 PC Runtime，同时服务本机桌面 App 以及已准入的远程网页端和 Android 客户端。 |
-| **Avatar（`nimi.avatar`）** | 随桌面安装包提供的具身展示应用，通过受保护会话以 Live2D 或 VRM 形象呈现 `LocalAgent` 并完成本地口型同步。 |
+| **桌面形象应用** | 经独立授权的桌面应用。只展示伙伴时，应用只能接收指定作品和获准的展示信息。 |
 | **织羽（Zhiyu）** | 多载体伙伴参考应用（`apps/zhiyu`），在桌面端、网页端和 Android Capacitor 上复用同一套 React 界面。 |
 | **Harness** | 参考 PC 工作区执行体应用（`apps/harness`，声明 `agent.body.pc`），负责受监督的本地工作区步骤执行，并同时消费与提供应用集成能力。 |
 

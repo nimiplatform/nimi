@@ -90,7 +90,6 @@ export const zhiyuMessagesZh = {
   'zhiyu.demo.autonomyRevisionConflict': '主动陪伴设置已在别处更新，请刷新后再试。',
   'zhiyu.demo.presentationRevisionConflict': '形象设置已在别处更新，请刷新后再试。',
   'zhiyu.demo.resourcePackMaterialRequired': '需要 Resource Pack 文件。',
-  'zhiyu.demo.embeddedPreviewUnavailable': '演示环境未运行内嵌形象预览。',
   'zhiyu.workspace.you': '你',
   'zhiyu.partnerInitial.local': '本',
   'zhiyu.zhiyuAgentRail.nimi': 'Nimi',

@@ -28,7 +28,7 @@ export function createChatAgentClient(agent: HeroDemoAgent, demo: HeroDemo) {
     hostMoodLabel: null,
     hostActivityLabel: null,
     appearance: {
-      backendKind: null,
+      contentFormat: null,
       avatarAssetRef: null,
       backgroundAssetRef: null,
       defaultVoiceReference: null,

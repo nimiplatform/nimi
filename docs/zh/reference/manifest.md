@@ -75,6 +75,7 @@ local_development:
 | `public_slug` | 否 | Hosted Web 短链标识 | 发布到 Hosted Web（`https://<slug>.nimi.xyz`）时必填。 |
 | `routing_mode` | 否 | `'spa' \| 'static-pages'` | 控制 Hosted Web 的静态路由模式。 |
 | `app_access` | 是 | 去重字符串数组（每项上限 128 字节） | 声明所需权限域（仅使用基础 App 私有存储时可填 `[]`）。详见 [App 权限参考](/zh/reference/app-access)。 |
+| `embodiment_formats` | 否 | `string[]` | 声明实际支持的形象格式。需要桌面载体和 `agent.embodiment`。可填 `self`（应用自绘）、`vrm`、`vrma`（须同时支持 `vrm`）、`glb`（自包含动态作品）、`live2d` 或 `image`。 |
 | `accepts_pc_work_handoff` | 否 | `boolean` | 为 `true` 时，必须同时在 `carriers` 中包含 `native` 或 `managed-web`，并在 `app_access` 中声明 `agent.body.pc`。 |
 | `ai_slots` | 否 | 数组（最多 32 项） | 声明呈现在 Nimi Center 中的语义化 AI 槽位。 |
 | `remote_access` | 否 | 对象（`mode`、`routes?`） | 配置 `direct` 或 `pc-app-tunnel` 远程接入模式。 |

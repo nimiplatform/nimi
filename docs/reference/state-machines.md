@@ -51,7 +51,7 @@ SUBMITTED ──> QUEUED ──> RUNNING ──> COMPLETED (terminal)
 
 ## Related Lifecycles
 
-- **Avatar Readiness (`CompositionState`)**: See [Nimi Avatar Overview](/avatar/#instance-launch-and-compositionstate-lifecycle).
+- [Prepare, activate and confirm a desktop display](/avatar/)
 - **Realm World Authoring (`WorldCore` + `baseContentHash`)**: See [Realm & Worlds](/platform/worlds-and-realm#world-and-character-authoring-lifecycle).
 
 ## Source Basis

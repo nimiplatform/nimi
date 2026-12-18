@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-appacc-002"],"sources":["runtime/internal/localappop/contract.go","sdks/typescript/core/app/local-app-runtime-platform-conversation.ts","kit/features/avatar/src/host-handoff-port.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-appacc-002"],"sources":["runtime/internal/localappop/contract.go","sdks/typescript/core/app/local-app-runtime-platform-conversation.ts","sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"]} -->
 
 # 在应用里与同一位伙伴合作
 
@@ -26,7 +26,7 @@
 
 每个 `LocalAgent` 在 Runtime 中维护一条持久化的主 **Conversation**，以 `conversationAnchorId` 标识：
 
-- **定位作用**：把不同界面连接到同一条持续对话上。无论在 Nimi Home、织羽（Zhiyu）、Avatar 还是其他已授权 App 中互动，已提交的对话轮次始终连续。
+- **定位作用**：把不同界面连接到同一条持续对话上。无论在 Nimi Home、织羽（Zhiyu）还是其他已授权的对话 App 中互动，已提交的对话轮次始终连续。
 - **不是访问凭据**：仅凭 `conversationAnchorId` 无法获得调用权限；Runtime 会在每次调用时重新校验调用方的受保护 App 会话、账号身份以及声明的 `app_access` 权限域。
 - **只保存已提交历史**：未发送的草稿、被中断的半截流式输出和窗口滚动位置都只留在当前界面本地，不会改写 Runtime 中已提交的对话记录。
 
@@ -37,7 +37,7 @@
 当某个 App 通过 `client.agents` 列出可用伙伴时，Runtime 会为**当前 App 会话及当前会话代次**签发一个不透明的 **`agentHandle`**（格式为 `agent_ref_...`）：
 
 - **严格绑定当前会话**：签发给某个 App（如桌面端 Home）的 `agentHandle` **不能直接作为另一个 App 会话中的操作凭据**。
-- **跨 App 交接规则**：当一个界面将伙伴交接给另一个界面（例如从 Home 拉起 **Avatar**，或在 **织羽（Zhiyu）** 中继续对话）时，传入的 `agentHandle` 仅作为非可信的目标提示，连同 `conversationAnchorId` 一起递交。接收方 App（如织羽或 Avatar）必须先校验自身的无凭据受保护会话，并在**自己的会话内**重新向 Runtime 解析出当前会话专属的 `agentHandle`，再发起后续调用。
+- **跨应用展示**。发起方用自己的伙伴句柄发起请求。Runtime 将目标绑定到选定的接收方会话。接收应用通过自己的会话获取[展示内容](/zh/avatar/)，聊天权限另行授予。
 - **断线重连**：发生会话轮换或网络断开后，App 必须重新向 Runtime 申请有效句柄，不能复用过期句柄或直接传递原始 `agentId`。
 - **界面局部状态**：窗口尺寸、渲染上下文、本地音频播放器状态和输入框草稿始终归属各自界面，不进入 Runtime 权威状态。
 
@@ -57,6 +57,7 @@ App 在 `nimi.app.yaml` 中按最小权限原则声明 `app_access` 域，Runtim
 | --- | --- | --- |
 | `agent.acquire` | 列出可用角色来源，并将角色来源连接并实例化为 `LocalAgent`（`character-source.list`、`character-source.connect`）。 | 仅覆盖获取流程，不隐含对话或配置权限。 |
 | `agent.local` | 列出已授权的 Agent、读取介绍、打开并发送/中断对话轮次、上传或读取对话附件与语音、使用 Agent Realtime、订阅具身状态事件以及操作 Agent 会话。 | 不暴露 Cognition 私有记忆管理、共享 `AIConfig` 修改、系统提示词或服务商凭据。 |
+| `agent.embodiment` | 在本机接收选定伙伴的作品、展示信号和获准语音。 | 不授予对话、配置或无关资产访问。 |
 | `agent.configure` | 查看与修改 `LocalAgent` 共享 `AIConfig`、自主性配置、对话上下文、呈现提交以及 Cognition 长期记忆管理（`inspect`、`correct`、`forget`、`setEnabled`、`deleteAll`）。 | 不覆盖本机全局 Loadout 管理（由 Home 与 Runtime 独立管控）。 |
 | `agent.work` | 发起、查询、取消、订阅受限的 `LocalAgent` 工作流任务，并回传工具执行结果（`client.agentWork`）。 | 业务流程归 App 自身负责，工具调用与普通对话历史隔离。 |
 | `agent.body.pc` | 注册并运行可替换的 PC 工作区执行体（注册、心跳、Outbox 订阅与确认、副作用授权、步骤流与状态回报），例如 **Harness** 所使用的权限。 | 若清单声明 `accepts_pc_work_handoff: true`，必须同时具备可安装的桌面载体（`native` 或 `managed-web`）。 |
@@ -71,4 +72,4 @@ App 在 `nimi.app.yaml` 中按最小权限原则声明 `app_access` 域，Runtim
 - [`.nimi/spec/runtime/memory-world.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/memory-world.authority.yaml)
 - [`runtime/internal/localappop/contract.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/localappop/contract.go)
 - [`sdks/typescript/core/app/local-app-runtime-platform-conversation.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-conversation.ts)
-- [`kit/features/avatar/src/host-handoff-port.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/host-handoff-port.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)

@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/zhiyu/README.md","apps/harness/README.md","apps/utopia/README.md","apps/avatar/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/zhiyu/README.md","apps/harness/README.md","apps/utopia/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
 # Find an example by task
 
@@ -33,7 +33,7 @@ Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/o
 
 ### Choose a specialized reference
 
-- [Avatar](https://github.com/nimiplatform/nimi/tree/main/apps/avatar) renders the active companion in a floating Live2D or VRM window. It ships with Nimi. [Understand the rendering options](/avatar/).
+- [Desktop display apps](/avatar/) use their own sessions to show a selected partner.
 - [NimiUtopia](https://github.com/nimiplatform/nimi/tree/main/apps/utopia) is a separate Chinese-language app for companion habitats. It uses a dedicated text slot to preview scenery changes.
 - [Nimi Lab](/start/use-nimi-lab) is a monorepo-only workbench. Compare image, audio, video and multiple model slots against the same Runtime build.
 - [Hosted Web](https://github.com/nimiplatform/nimi/tree/main/apps/hosted-web) serves approved releases, injects App Shell and isolates previews. For your own site, start with [Web deployment](/ship/web-and-mobile).
@@ -46,7 +46,6 @@ Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/o
 - [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`apps/harness/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/harness/README.md)
 - [`apps/utopia/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/utopia/README.md)
-- [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md)
 - [`apps/hosted-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/hosted-web/README.md)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)

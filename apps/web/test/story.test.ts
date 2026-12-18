@@ -40,7 +40,7 @@ test('gallery selection wraps in either direction and drag direction follows the
 
 test('all demo cards have independent covers and every selected storefront image ships with Web', async () => {
   const localOnly = DEMO_PREVIEW_APP_IDS.filter(id => !previewArtwork[id]);
-  assert.deepEqual(localOnly.sort(), ['langcore-live2d-studio', 'nimi.avatar', 'nimi.harness', 'nimi.lab', 'nimi.utopia']);
+  assert.deepEqual(localOnly.sort(), ['ai.nimi.desktop-avatar', 'langcore-live2d-studio', 'nimi.harness', 'nimi.lab', 'nimi.utopia']);
   const paths = new Set<string>();
   for (const locale of ['en', 'zh'] as const) {
     const screens = await readdir(new URL(`../public/story/app-previews/${locale}/`, import.meta.url));

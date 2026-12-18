@@ -6,7 +6,7 @@ Suppose a user asks a writing App to prepare a brief. Their Agent can recall an 
 | --- | --- | --- |
 | Continue talking with a companion | `client.conversation` | The same committed Conversation in Apps with chat access |
 | Complete a task inside your App | [`client.agentWork`](#agent-work) | The selected Agent’s identity, model policy and permitted memory |
-| Show the companion on the desktop | `client.embodiment` | Presentation events and references to voice assets |
+| Show the companion on the desktop | `client.embodiment` | Selected work, display signals and authorized audio |
 | Show progress in another App | [`client.activity`](/runtime/integrations#activity) | The fields you choose to publish |
 
 Runtime runs each LocalAgent and builds the context for each turn. Cognition manages long-term memory and the Agent Source index inside the Runtime process.
@@ -57,12 +57,19 @@ Only the initiating App session can read the execution or supply its tool result
 
 For PC workspace tasks, an eligible receiver such as Harness declares `agent.body.pc` and uses `AgentSessionService` for handoff, session routing and approval of actions. The user can select a different receiver for future tasks. For a call to another App’s operation, see [Integrations](/runtime/integrations).
 
-## Presentation stream and embodiment contract
+## Show a selected partner on the desktop
 
-Runtime stores a narrow persistent `AgentPresentationProfile` (`proto/runtime/v1/agent_presentation.proto`) covering `backendKind` (`'vrm' | 'live2d' | 'sprite2d' | 'canvas2d' | 'video'`), `avatarAssetRef`, `backgroundAssetRef`, `expressionProfileRef`, `idlePreset`, `interactionPolicyRef`, `defaultVoiceReference`, `avatarAutoplay`, and an independent optimistic `revision`.
+These interfaces require matching development builds of Home, Runtime, SDK and Kit. Choose the role your app needs.
 
-- **Metadata-Only Presentation Stream:** `GetLocalAppEmbodimentSnapshot` and `SubscribeLocalAppEmbodimentEvents` (`client.embodiment`) stream typed presentation state, emotion, and `voice-timing` metadata without carrying raw audio buffers on the event stream.
-- **Artifact Reads for Audio & Assets:** Renderers (such as Nimi Avatar) fetch finalized speech audio through `client.conversation.readArtifact` and presentation binaries through `client.agentConfigure.presentation.readAsset`, keeping local animation smoothing and playback entirely inside the renderer.
+- **Request a display.** A local app with `agent.local` can list eligible receivers through `client.embodiment.request`. Zhiyu calls Kit’s `requestDesktopDisplay` for a one-time choice. Show the recipient, partner, materials and replacement effects before consent. Only a visible acknowledgement confirms that the partner appeared.
+- **Receive a display.** Declare `agent.embodiment` and `embodiment_formats`. Poll `client.embodiment.receive`, read the assigned `body` and `motion` in chunks, then activate and acknowledge visibility. Stop reading and playing when the assignment expires or is replaced or revoked. A display-only app needs no chat or configuration access. See the [receiver example](/avatar/).
+- **Change a work.** Configuration requires `agent.configure`. Runtime records body and motion references separately in `AgentPresentationProfile`. Use `workRevision` to reload the whole work when only the motion changes. Restoring a previous work preserves the voice, background and automatic playback settings.
+
+### Who plays speech
+
+Runtime binds automatic speech to the eligible display when an ordinary reply commits. Choosing a voice alone does not request synthesis. A receiver checks the current assignment, visibility and `canPlay` before reading this turn’s audio with the granted `voiceId`. A snapshot or timing event alone never starts playback.
+
+Quiet follows the account and partner on this computer. Hiding, local mute and device pause affect one instance. Discard late audio after a switch or interruption. Manual read-aloud belongs to the initiating view, and live media stays with the call.
 
 ## Nimi Cognition V1 (`nimi-cognition/`)
 
@@ -196,3 +203,6 @@ export async function clearAgentMemory(
 - [`sdks/typescript/core/app/local-app-runtime-platform-agent-work.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-agent-work.ts)
 - [`runtime/internal/services/runtimeagent/local_app_work.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work.go)
 - [`runtime/internal/services/runtimeagent/local_app_work_memory_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work_memory_test.go)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)
+- [`kit/features/avatar/src/desktop-display.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/desktop-display.ts)
+- [`apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts)

@@ -184,7 +184,7 @@ export function toLocalAgentDemoPartner(agent: HeroDemoAgent, locale: 'zh' | 'en
       sourceExplanation: getStoryCopy(locale)['experience.memorySeedSource'],
     }] : [],
     autonomy: { enabled: false, mode: 'off', dailyTokenBudget: 8000, maxBackgroundOutputTokens: 800, usedTokensInWindow: 0 },
-    appearance: { backendKind: null, avatarAssetRef: null, backgroundAssetRef: null, defaultVoiceReference: null, avatarAutoplay: false },
+    appearance: { contentFormat: null, avatarAssetRef: null, backgroundAssetRef: null, defaultVoiceReference: null, avatarAutoplay: false },
     aiConfig: [{ capability: 'text.generate', route: 'local' }, { capability: 'text.embed', route: 'local' }],
     manager: {
       lifecycleStatus: 'active',

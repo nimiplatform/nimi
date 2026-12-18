@@ -75,6 +75,7 @@ Only the fields below are allowed at the root of `nimi.app.yaml`; unrecognized t
 | `public_slug` | No | Hosted Web slug | Required for Hosted Web publishing (`https://<slug>.nimi.xyz`). |
 | `routing_mode` | No | `'spa' \| 'static-pages'` | Controls Hosted Web static routing behavior. |
 | `app_access` | Yes | Array of unique strings (max 128 bytes each) | Declares requested permission domains (may be `[]` if only base App-private storage is needed). See [App Access Reference](/reference/app-access). |
+| `embodiment_formats` | No | `string[]` | List of supported display formats. Declare `agent.embodiment` and a desktop carrier. Use `self` for an App-provided appearance, `vrm`, `vrma` (requires `vrm`), `glb` for self-contained animated works, `live2d` or `image` only for formats the App actually handles. |
 | `accepts_pc_work_handoff` | No | `boolean` | When `true`, requires `native` or `managed-web` in `carriers` AND `agent.body.pc` in `app_access`. |
 | `ai_slots` | No | Array (max 32 entries) | Declares semantic AI slots exposed in Nimi Center. |
 | `remote_access` | No | Object (`mode`, `routes?`) | Configures `direct` or `pc-app-tunnel` remote access. |

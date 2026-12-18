@@ -59,10 +59,10 @@ export const previewApps = [
     capabilities: ['text.generate'],
   },
   {
-    id: 'nimi.avatar', icon: 'avatar', genre: 'companions-chat', version: '0.1.0', preview: 'workspace',
-    zh: ['Nimi Avatar', '以 Live2D 或 VRM 桌面形象与伙伴相伴，观看伙伴的动作并听到回应。'],
-    en: ['Nimi Avatar', 'Companion Live2D and VRM desktop embodiment for your Nimi partners with synchronized motion and voice.'],
-    formats: ['pc'], access: ['realm.data', 'runtime.consume', 'agent.local', 'agent.configure'],
+    id: 'ai.nimi.desktop-avatar', icon: 'avatar', genre: 'companions-chat', version: '0.1.0', preview: 'workspace',
+    zh: ['Nimi Avatar', '独立桌面形象应用预览。试试调整角色大小、文字对话和声音示例。'],
+    en: ['Nimi Avatar', 'Preview a separate desktop companion app. Resize the character, type a note and play a voice sample.'],
+    formats: ['pc'], access: ['runtime.consume', 'agent.local', 'agent.embodiment'],
     capabilities: [],
   },
   {

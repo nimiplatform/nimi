@@ -5,7 +5,7 @@ Looking for an installer? Check the [download page](https://nimi.ai/download) an
 | What you are shipping | Use this path |
 | --- | --- |
 | An independent app in its own repository | [App publishing guide](https://docs.nimi.ai/ship/) and [Registry submissions](https://github.com/nimiplatform/nimi-app-registry) |
-| The desktop product, including the bundled apps | [Product release handoff](scripts/release/PRODUCT-RELEASE.md) |
+| The desktop product, including Zhiyu | [Product release handoff](scripts/release/PRODUCT-RELEASE.md) |
 | A shared npm package or Rust crate | Check the release matrix and [publish dependencies in order](#3-publication-dependency-order) |
 | The website or a delivery service | [Web and edge workflows](#product-web--edge-deployment-workflows) |
 
@@ -13,7 +13,7 @@ Looking for an installer? Check the [download page](https://nimi.ai/download) an
 
 Use the tag or workflow for the artifact you intend to publish. A bare `v<SemVer>` does not release this monorepo.
 
-1. **Installable Product (`nimi/v<version>`)**: Coordinated macOS (`arm64`) and Windows (`x86_64`) installers packaging Desktop Home, Runtime, Avatar, Zhiyu, and required system helpers. Standalone component tags (`desktop/v*`, `runtime/v*`) remain separate from full-product releases.
+1. **Installable Product (`nimi/v<version>`)**: Coordinated macOS (`arm64`) and Windows (`x86_64`) installers packaging Desktop Home, Runtime, Zhiyu, and required system helpers. Standalone component tags (`desktop/v*`, `runtime/v*`) remain separate from full-product releases.
 2. **First-Party Public Packages & Tooling**: Independent npm packages and Rust crates triggered from protected component tags.
 3. **Web & Edge Services**: Controlled Cloudflare Pages and Worker deployments (`apps/web`, `apps/install-gateway`, `apps/hosted-web`) plus first-party storefront releases (`storefront-*-v<rev>`).
 4. **Third-Party Ecosystem Apps**: Open-source App repositories publishing immutable GitHub Releases (`.nimiapp` bundles, Hosted Web bundles, and Storefront v2 assets) admitted through the public [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry).

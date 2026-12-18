@@ -1,70 +1,41 @@
-<!-- nimi-docs: {"authority":["definition.nimi.avatar.embodiment.product-boundary","rule.nimi.avatar.embodiment.r002"],"sources":["kit/features/avatar/src/host-handoff-port.ts","apps/avatar/src/shell/renderer/app-shell/composition-state.ts","apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.product-lifecycle.p-pkgrel-009","rule.nimi.runtime.agent-participation.r195","rule.nimi.runtime.agent-participation.r196"],"sources":["app-tools/lib/app-manifest-v2.mjs","sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"]} -->
 
-# Show a companion on your desktop
+# Display a partner on the desktop
 
-Open **Avatar** for the active companion in Nimi Home. Its floating window shows the companion as a Live2D or VRM character. When you play a supported voice reply, Avatar uses the audio and timing from that reply to move the character’s mouth.
+Home and Zhiyu can continue a conversation without a floating character. To build a desktop display app, use a Home, Runtime and SDK from the same development source. The public 0.3.0 installers contain an earlier bundled Avatar and do not provide this independent receiver contract.
 
-Avatar (`nimi.avatar`) comes with the desktop installer. It draws and animates the character on your computer. Runtime keeps the conversation and sends updates through a protected app session. Changing the appearance leaves the conversation intact.
+## Choose a receiver
 
-**Making a model?** Start with [Live2D assets and parameters](/avatar/live2d-integration) or [VRM bones and motion](/avatar/vrm-motion-authoring).
+A default app applies to future requests. A partner-specific choice overrides the default. Choosing an app just for this request leaves both preferences intact. Check the receiver and its source before sharing a model. Stopping the display prevents further reads but cannot retrieve files already delivered.
 
-## Host-Agnostic Embodiment Pipeline
+A receiver can draw its own character or support a specific type of work. See [VRM with a listening animation](/avatar/vrm-motion-authoring) and [Live2D dependencies](/avatar/live2d-integration).
 
-```text
-Runtime (LocalAgent Brain & Conversation)
-  ├─ Semantic embodiment cues (activity, emotion, posture, voice-timing)
-  └─ Final voice artifact (read via conversation.readArtifact)
-                    │
-                    v  [Protected App Session]
-Avatar Neutral Layer (apps/avatar)
-  ├─ Session & launch validation (CompositionState)
-  ├─ Semantic activity / expression mapping & local smoothing
-  └─ Audio playback & lipsync analysis (local weights only)
-                    │
-         +----------+----------+
-         v                     v
-   Live2D Branch          VRM 3D Branch
-  (Cubism WebGL)       (Three.js / three-vrm)
+## Integrate a display-only app
+
+Declare your actual supported formats in `nimi.app.yaml`. For an app that reads a VRM body and its associated animation, include these fields.
+
+```yaml
+app_access:
+  - agent.embodiment
+embodiment_formats: [vrm, vrma]
 ```
 
-Avatar keeps all Runtime inputs in an engine-neutral layer before dispatching to the active graphics branch (see [Agents, Memory & Tasks](/platform/agents) for how LocalAgent brains, conversations, and embodiment stay decoupled):
+Use the current protected desktop session’s `client.embodiment.receive` method. Treat the display ID as specific to this assignment.
 
-- **Two supported backends**: `live2d` (Cubism WebGL) and `vrm` (Three.js / `three-vrm`). A single Avatar-owned factory validates the model manifest and instantiates the matching branch. Model packages cannot inject custom renderers or creator JavaScript handlers.
-- **Shared branch contract**: Every branch exposes `kind` (`'live2d' | 'vrm'`), `nominalBounds` (logical viewport and normalized body center), semantic update handlers (activities, emotions, resets), the rendering `surface`, `metadata()`, and `shutdown()`.
-- **Local final-voice playback**: Avatar reads the canonical Conversation's final voice `artifactId` through its own protected session and drives local playback and mouth-opening analysis. High-frequency mouth weights and WebGL draw details stay strictly inside Avatar's local renderer.
+1. Poll for a request. During preparation, read only the assigned materials, check dependencies and prepare the renderer silently. Reject unsupported work.
+2. Request activation. Runtime checks the receiver, session, assignment and work again. A process launch or decoded file alone cannot establish an active display.
+3. Acknowledge visibility after the requested partner appears. Honor the returned playback eligibility. Keep the display silent if the previous receiver has not confirmed release.
+4. Report a hidden or muted instance, stop affected media immediately and release the assignment on exit. Discard old session handles on revocation.
 
-## Instance Launch and `CompositionState` Lifecycle
+The display permission does not authorize sending messages, listing unrelated companions or changing settings. Request additional permissions only for features the app provides.
 
-### Launch Handoff
+## Keep playback predictable
 
-When Desktop Home or another surface launches or focuses Avatar, it passes target hints (such as `conversationAnchorId` and `avatarInstanceId`) through the Avatar Host handoff port. Every handoff field is revalidated before use: Avatar verifies its own credential-free protected App session and resolves its own session-scoped `agentHandle` from Runtime against `conversationAnchorId`. Switching an active Avatar instance to a different companion requires explicit user confirmation.
-
-### Readiness Diagnostics (`CompositionState`)
-
-Avatar selects its visible view from session, driver, model, and launch prerequisites:
-
-| `CompositionState` | Meaning | Product Interaction |
-| --- | --- | --- |
-| `loading` | Shell or Runtime preparation is incomplete | Unavailable |
-| `ready` | Session, driver, and model prerequisites pass (interaction also requires a ready backend presentation) | Available when backend ready |
-| `degraded_reauth_required` | Protected App session needs authentication or renewal | Unavailable |
-| `degraded_cloud_offline` | Required Realm transport is unavailable | Unavailable |
-| `degraded_runtime_unavailable` | Runtime binding, driver, or model prerequisite is unavailable | Unavailable |
-| `degraded_launch_context_invalid` | Renderer launch context failed schema validation | Unavailable |
-| `error_bootstrap_fatal` | Unclassified bootstrap failure | Unavailable |
-
-If Runtime drops while Avatar is running, Avatar unmounts the model stage and Companion surface and shows a diagnostic view until a fresh session and binding succeed. For internal event-bus diagnostics and contributor smoke tests, see [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md).
-
-## Model Authoring Guides
-
-- [Live2D Integration & Adapter Manifest](/avatar/live2d-integration) — Cubism package ingestion, compatibility tiers, adapter manifest v1, and all 11 diagnostic codes.
-- [VRM Model Capabilities & Motion Authoring](/avatar/vrm-motion-authoring) — VRM capability profiles, deterministic generated-motion routes, mapping sidecars, and `.vrma` interchange.
+Quiet follows the selected partner on this account and computer. Hiding a window, muting it or pausing a device affects that instance. A configured voice alone does not request synthesis. Automatic speech belongs to the eligible receiver when the reply commits. Discard late audio after a switch. Manual read-aloud stays with the initiating view, and live audio belongs to the active call.
 
 ## Source Basis
 
-- [`.nimi/spec/avatar/embodiment-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/avatar/embodiment-surface.authority.yaml)
-- [`kit/features/avatar/src/host-handoff-port.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/host-handoff-port.ts)
-- [`kit/features/avatar/src/avatar-model-manifest.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/avatar-model-manifest.ts)
-- [`apps/avatar/src/shell/renderer/app-shell/composition-state.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/app-shell/composition-state.ts)
-- [`apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts)
-- [`apps/avatar/src/shell/renderer/sdk/SdkDriver.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/sdk/SdkDriver.ts)
+- [`.nimi/spec/runtime/agent-participation.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-participation.authority.yaml)
+- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
+- [`app-tools/lib/app-manifest-v2.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-manifest-v2.mjs)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)

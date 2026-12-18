@@ -15,9 +15,9 @@ Home 显示应用所需的权限。Runtime 每次调用都核对当前生效的�
 - **App 私有 JSON 存储（3 项）**：`runtime.app-storage.json.{read,write,remove}`
 - **App 私有二进制资产存储（7 项）**：`runtime.app-storage.asset.{stat,list,write,read,remove,move,reveal}`（其中 `reveal` 仅限桌面端，不包含在远程便携客户端子集中）
 
-## 全部 17 个受支持的 `app_access` 权限域
+## 全部 18 个受支持的 `app_access` 权限域
 
-Runtime 共支持 **15 个操作归属域** 以及 **2 个补充扩展域**（`agent.session.manage`、`agent.companion`，用于在 `agent.local` 之上扩展会话或伙伴路由可见性，不附带内置特权）：
+Runtime 共支持 **16 个操作归属域** 以及 **2 个补充扩展域**（`agent.session.manage`、`agent.companion`，用于在 `agent.local` 之上扩展会话或伙伴路由可见性，不附带内置特权）：
 
 | 权限域 | 远程准入级别 | Runtime 操作数 | 覆盖范围 |
 | --- | :---: | :---: | --- |
@@ -26,7 +26,8 @@ Runtime 共支持 **15 个操作归属域** 以及 **2 个补充扩展域**（`a
 | `app.activity` | **Tier-1** | 7 | Home 活动/待办卡片（`put`、`list`、`subscribe`、`mark-read`、`open`）与打开请求交接（`open-request.subscribe`、`open-request.complete`）。 |
 | `remote.tunnel` | **Tier-2** | 3 | PC App 隧道操作（`tunnel.serve`、`tunnel.status.get`、`tunnel.wake.request`）；启用 `remote_access.mode: pc-app-tunnel` 时必填。 |
 | `agent.acquire` | **Tier-2** | 2 | 角色来源发现与获取（`character-source.list`、`character-source.connect`）。 |
-| `agent.local` | **Tier-2** | 30 | LocalAgent 引用列表与介绍、主对话生命周期（`open`、`turn.send`、`turn.interrupt`、`events.subscribe`、`snapshot.get`、`message.read`、`follow-up.cancel`、`attachment.upload`、`artifact.read`、`voice.transcribe`、`voice.render`）、Agent Realtime（`open`、`input.append`、`events.subscribe`、`status.get`、`output.interrupt`、`close`）、具身状态（`snapshot.get`、`events.subscribe`），以及 Agent 会话操作（`route-submit`、`split-redirect`、`get`、`list`、`update`、`delete`、`overview.watch`、`brain-events.subscribe`、`brain-turn.stop`）。 |
+| `agent.local` | **Tier-2** | 31 | LocalAgent 引用列表与介绍、主对话生命周期（`open`、`turn.send`、`turn.interrupt`、`events.subscribe`、`snapshot.get`、`message.read`、`follow-up.cancel`、`attachment.upload`、`artifact.read`、`voice.transcribe`、`voice.render`）、Agent Realtime（`open`、`input.append`、`events.subscribe`、`status.get`、`output.interrupt`、`close`）、具身状态（`snapshot.get`、`events.subscribe`）和本机桌面展示请求，以及 Agent 会话操作（`route-submit`、`split-redirect`、`get`、`list`、`update`、`delete`、`overview.watch`、`brain-events.subscribe`、`brain-turn.stop`）。 |
+| `agent.embodiment` | 仅本机桌面 | 1 | 通过 `client.embodiment.receive` 接收[指定伙伴的展示关系](/zh/avatar/)、作品与获准语音。需声明 `embodiment_formats`。 |
 | `agent.session.manage` | **Tier-2** | *(补充域)* | 扩展 `agent.local` 下非特权 `AgentSessionService` 的可见性，不携带内置特权。 |
 | `agent.companion` | **Tier-2** | *(补充域)* | 扩展 `agent.local` 下的伙伴路由可见性，不携带内置特权。 |
 | `agent.configure` | **Tier-2** | 14 | Agent 管理快照、共享 LocalAgent `ai-config.*`、自主性快照与更新、对话上下文更新、呈现提交，以及 Cognition 长期记忆管理（`inspect`、`correct`、`forget`、`switch`、`delete`）。 |

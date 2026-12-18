@@ -7,7 +7,7 @@ Zhiyu (`nimi.zhiyu`) uses one React renderer to let people discover characters, 
 ## Follow a conversation across Apps
 
 - **Discover a character.** With `agent.acquire`, call `agents.listCharacters` to find one and `agents.connectCharacter` to create or reopen the companion. A link from Home uses `#sourceRef=...` to open a profile. The user still decides whether to connect and send a first message.
-- **Return to a conversation.** Use `agent.local` for the current companion. Desktop can launch Avatar and import native resource packs. The [activity panel](src/shell/agent-chat/ZhiyuAgentActivityReferences.tsx) can show App messages related to the companion and open the source object when supported.
+- **Return to a conversation.** Use `agent.local` for the current companion. On a compatible desktop, users can choose an installed display app and import native resource packs. The [activity panel](src/shell/agent-chat/ZhiyuAgentActivityReferences.tsx) can show App messages related to the companion and open the source object when supported.
 - **Hand off a task.** On a desktop with a work App selected in Home, [build an editable brief](src/shell/agent-chat/zhiyu-work-handoff.ts). Confirm the recipient and the selected text before handing over the task. Keep the original conversation in Zhiyu.
 
 Desktop uses `createDesktopNimiAppSession` from `@nimiplatform/app-shell/runtime`, Web uses `@nimiplatform/app-shell`, and Android uses `createMobileNimiAppSession` from `@nimiplatform/app-shell/mobile`. All three bind views to the current `NimiAppScope` and remove stale state on disconnect or revocation. Nimi manages credentials and companion identity.

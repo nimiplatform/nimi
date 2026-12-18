@@ -115,11 +115,11 @@ const homeSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: 'Avatar',
+    text: '桌面形象应用',
     items: [
-      { text: '使用 Avatar', link: '/zh/avatar/' },
+      { text: '展示伙伴', link: '/zh/avatar/' },
       { text: 'Live2D 适配与集成', link: '/zh/avatar/live2d-integration' },
-      { text: 'VRM 能力与动作编写', link: '/zh/avatar/vrm-motion-authoring' },
+      { text: 'VRM 与 VRMA 作品', link: '/zh/avatar/vrm-motion-authoring' },
     ],
   },
 ]

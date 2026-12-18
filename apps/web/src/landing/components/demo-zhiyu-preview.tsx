@@ -491,7 +491,7 @@ export function DemoZhiyuPreview({
   const avatarReady = committedAppearance
     ? Boolean(
         committedAppearance.avatarAssetRef &&
-          (committedAppearance.backendKind === 'live2d' || committedAppearance.backendKind === 'vrm'),
+          (committedAppearance.contentFormat === 'live2d' || committedAppearance.contentFormat === 'vrm'),
       )
     : Boolean(activePartner?.appearance.avatarAssetRef);
 

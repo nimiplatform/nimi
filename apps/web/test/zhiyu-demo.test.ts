@@ -177,7 +177,7 @@ test('the kit Agent Center session loads a ready snapshot from the mock client',
   assert.equal(snapshot.state.autonomy.enabled, false);
   assert.equal(snapshot.state.cognition.memoryState, 'empty');
   assert.equal(snapshot.state.cognition.memory?.items.length, 0);
-  assert.equal(snapshot.state.appearance.backendKind, null);
+  assert.equal(snapshot.state.appearance.contentFormat, null);
   assert.equal(snapshot.state.appearance.status, 'not_configured');
   assert.equal(snapshot.state.sourceContext.status, 'ready');
   // The Appearance section can select a
@@ -293,9 +293,15 @@ test('appearance replacement and the Resource Pack flow run through the mock hos
   await current.appearance.replaceAvatar?.('live2d');
   const appearance = current.getSnapshot().state.appearance;
   assert.equal(appearance.status, 'ready');
-  assert.equal(appearance.backendKind, 'live2d');
-  // No renderer behind the preview: the committed view is reported unavailable, never faked.
-  assert.equal(appearance.renderState, 'unavailable');
+  assert.equal(appearance.contentFormat, 'live2d');
+  await current.appearance.replaceAvatar?.('vrm-work');
+  const work = current.getSnapshot().state.appearance;
+  assert.ok(work.motionAssetRef);
+  await current.appearance.replaceAvatar?.('vrma');
+  const edited = current.getSnapshot().state.appearance;
+  assert.equal(edited.avatarAssetRef, work.avatarAssetRef);
+  assert.notEqual(edited.motionAssetRef, work.motionAssetRef);
+  assert.notEqual(edited.workRevision, work.workRevision);
 
   await current.appearance.selectResourcePack?.();
   assert.equal(resourcePackController.getSnapshot().phase, 'preview');

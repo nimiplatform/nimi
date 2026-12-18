@@ -11,7 +11,7 @@ import { previewApps } from '../apps/web/src/landing/content/preview-apps.ts';
 const sharp = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('sharp');
 const web = path.resolve(import.meta.dirname, '../apps/web');
 const apps = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '../../nimi-apps'));
-const demoOnly = new Set(['nimi.utopia', 'nimi.harness', 'nimi.avatar', 'nimi.lab', 'langcore-live2d-studio']);
+const demoOnly = new Set(['nimi.utopia', 'nimi.harness', 'ai.nimi.desktop-avatar', 'nimi.lab', 'langcore-live2d-studio']);
 const roots = new Map([['nimi.zhiyu', path.resolve(web, '../zhiyu')]]);
 const patterns = ['nimiapp-*/nimi.app.yaml', 'third-party/*/nimi.app.yaml', 'third-party/*/nimi-app/nimi.app.yaml'];
 for await (const file of glob(patterns, { cwd: apps })) {

@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/zhiyu/README.md","apps/harness/README.md","apps/utopia/README.md","apps/avatar/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/zhiyu/README.md","apps/harness/README.md","apps/utopia/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
 # 按需求找示例
 
@@ -33,7 +33,7 @@
 
 ### 参考专项功能
 
-- [Avatar](https://github.com/nimiplatform/nimi/tree/main/apps/avatar) 随 Nimi 安装包提供，在桌面浮窗中用 Live2D 或 VRM 呈现当前伙伴。[了解渲染方式](/zh/avatar/)。
+- [桌面形象应用](/zh/avatar/)使用独立会话展示用户指定的伙伴。
 - [NimiUtopia](https://github.com/nimiplatform/nimi/tree/main/apps/utopia) 是展现伙伴日常生活的独立中文应用，可以参考如何为风物预览单独配置文本模型。
 - [Nimi Lab](/zh/start/use-nimi-lab) 只在主仓开发环境中使用，适合在同一套 Runtime 上对比图片、音频、视频和多个模型槽位的表现。
 - [Hosted Web](https://github.com/nimiplatform/nimi/tree/main/apps/hosted-web) 负责提供已审核的发布包、注入 App Shell 并隔离预览。要部署自己的站点，请先看[网页端发布指南](/zh/ship/web-and-mobile)。
@@ -46,7 +46,6 @@
 - [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`apps/harness/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/harness/README.md)
 - [`apps/utopia/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/utopia/README.md)
-- [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md)
 - [`apps/hosted-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/hosted-web/README.md)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)

@@ -11,7 +11,7 @@ export const discoveryTasks: Record<AppId, Labels> = {
   'nimi.harness': ['让伙伴处理任务，逐项确认改动', 'Delegate tasks and review each change'],
   'nimi.stage': ['为角色设计肖像、表演和配音', 'Create a portrait, performance and voice'],
   'nimi.storybook': ['在分支故事中选择自己的结局', 'Choose your own ending in a branching story'],
-  'nimi.avatar': ['让伙伴以动态形象陪在桌面', 'Bring an animated companion to your desktop'],
+  'ai.nimi.desktop-avatar': ['让伙伴以动态形象陪在桌面', 'Bring an animated companion to your desktop'],
   'nimi.lab': ['试一试模型能做什么', 'Try out a model and inspect the results'],
   'nimi.inscape': ['从日记里读懂自己 · 18+', '18+ · Reflect on your journal entries'],
   'nimi.odd-bureau': ['让照片里的物件成为案件证人', 'Question the objects in a photo to solve a case'],

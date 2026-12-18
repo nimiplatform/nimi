@@ -27,6 +27,9 @@ Check the active host and package together before investigating individual RPC c
 - Source-contract message reads with a bounded navigation window, independent read watermark, and exact canonical quotation selectors and projections; these require matching Runtime, SDK, Kit and rebuilt native packages.
 - App-owned Artifact upload and reads
 - Bounded `agent.local` embodiment snapshot and ordered stream lifecycle
+- `localAppDisplayRequest` for `agent.local` display selection and confirmation
+- `localAppDisplayReceive` for target-scoped `agent.embodiment` polling,
+  material reads, activation, visibility, mute and release
 - App activity put, list, change subscription, mark-read, source open, and the
   source App's open-request subscription and completion, with streams pulled
   through `localAppRealtimeStreamNext` / `Close` (the source-open stream's
@@ -42,15 +45,17 @@ previous profile needed for restore. Image model inputs use HTTP(S) URLs or
 owned Artifact references, not inline data URLs or local paths. Runtime checks
 the current protected App owner before reading an Artifact. These are exact
 purpose-specific methods, never a generic Runtime or messaging proxy.
-Embodiment results carry only Runtime-owned activity, emotion, semantic
-posture, provenance, and bounded voice-timing correlation; renderer motion,
-lipsync, audio clock, replay, and backend diagnostics are not native exports.
+Display reads return the work revision as a decimal string and at most 1 MiB
+of data as standard base64. Electron decodes the data into a byte array before
+returning it to the App. The optional `signals` field contains the current
+embodiment snapshot. It does not convey the authority to read a conversation.
+Receiver code owns rendering, playback position and lip sync.
 
 ## Additional operations for Nimi Desktop
 
 - `desktopMachineProductUnary` and `desktopMachineProductStreamOpen`
 - `desktopAccountProductUnary` and `desktopAccountProductStreamOpen`
-- Request-keyed `desktopFirstPartyProductUnaryCancel` for active machine, account, and bundled Avatar unary work
+- Request-keyed `desktopFirstPartyProductUnaryCancel` for active machine, account, and bundled Zhiyu unary work
 - Internal `desktopFirstPartyProductUnaryRelease` cleanup after the Node promise has observed completion
 - Shared opaque `desktopFirstPartyProductStreamNext` / `Close` lifecycle calls
 

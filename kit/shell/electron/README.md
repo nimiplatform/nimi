@@ -60,10 +60,41 @@ The admitted Agent configuration carrier is the canonical `agent.configure`
 family: bounded Manager snapshot, shared AIConfig, autonomy, presentation, and
 Memory operations. It is identical for every equally covered protected App;
 the Electron Host adds no first-party product path or raw identity sideband.
-The same formal client carries the `agent.local` embodiment snapshot and
-ordered event subscription: activity, emotion, semantic posture, and bounded
-voice-timing correlation only. Renderer motion, lipsync, audio-clock, replay,
-and backend diagnostics remain outside the standard shell.
+For a VRM work, the selected body and optional VRMA motion have distinct
+asset references. Compare `workRevision` when deciding whether the receiver
+must reload. Changing just the motion can leave the body reference unchanged.
+
+An animated `.glb` is one complete work. Declare `glb` if the receiver
+can display a self-contained glTF 2.0 scene with embedded PNG or JPEG
+textures and a `Listening` morph animation on the visible mesh. Read it
+through the `body` material. Its animation is embedded in the same bytes.
+A static GLB, a rig that only animates bones, or a separate VRMA cannot
+supply this clip.
+
+## Desktop display receivers
+
+Declare `agent.embodiment` and the supported `embodiment_formats` in your App
+manifest. Use `client.embodiment.receive` in the authorized App session.
+An App that only displays a companion needs no chat or configuration access.
+
+1. Poll for a display assignment and retain its `displayId`. Read only its
+   selected body and motion in chunks. Reject the assignment if a required
+   resource is missing, damaged or unsupported.
+2. Activate the prepared assignment, then report the actual visibility and
+   mute state. The receiver decides which window to show. Home leaves an
+   already running receiver's window focus alone.
+3. For automatic speech, check `canPlay` and use the current `voiceId`.
+   Stop on loss of eligibility and discard any late audio. Release the
+   display after stopping media. The renderer owns the audio clock.
+
+A sender with `agent.local` uses `client.embodiment.request` to prepare and
+confirm the user's choice. Explain which App will receive the materials
+before confirmation. Copies already delivered cannot be recalled.
+Electron asks Home to launch the exact Runtime-selected registration only
+when a confirmed pending request needs a cold launch. Check the request
+status to distinguish a pending launch from a visible display. The existing
+embodiment snapshot and ordered subscription expose semantic state and
+bounded voice-timing correlation.
 
 ## Session Lifecycle and Invalidation
 

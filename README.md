@@ -32,7 +32,7 @@ Developers keep their own repositories, UI stacks, and business data while gaini
 | **Multimodal AI** | 29 canonical capabilities spanning text, image, document, vision, video, speech, music, and realtime audio |
 | **Compute Routing** | Flexible Local managed engines, External executors, and 49 built-in Cloud service configurations |
 | **Open Integrations** | External tools & messaging (e.g. MCP, WeChat, QQ Bot, Telegram, Feishu, OneBot) plus peer Nimi app-to-app calls |
-| **Ecosystem Practice** | 55 core & open-source adapted apps (including 15 apps declaring bidirectional provide & consume integrations) |
+| **Ecosystem Practice** | 54 core & open-source adapted apps (including 15 apps declaring bidirectional provide & consume integrations) |
 
 > Looking for the core principles and long-term direction? Read [The Philosophy of Nimi](docs/philosophy.md) and [Nimi's Vision](VISION.md).
 
@@ -76,8 +76,8 @@ Apps built on Nimi stay standalone products while collaborating directly or comp
 </p>
 
 - **Deterministic app-to-app calls without an agent**: An app can both provide (`integration.provide`) and consume (`integration.consume`) operations directly without routing through an LLM—for example, [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) exposes your desktop book library directly to its [authorized web client](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts), [**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) exposes bilingual scientific PDF translation to peer apps, and [**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) both discovers authorized tools and [exposes protected task sessions and progress](apps/harness/src-electron/session-provider.ts).
-- **Persistent companion & isolated long-term memory**: Runtime drives local companions while **Cognition** independently owns per-companion long-term memory. Identity and conversations carry across **Nimi Home**, **Zhiyu** (chat), and desktop **Avatar**; Zhiyu can hand off a user-confirmed brief to a workbench without exposing private chat history to ordinary business apps.
-- **End-to-end multi-app workflow under integration**: Evolving a companion's live look across independent open-source apps—start a task in **Nimi Harness** → call **Persona Studio** to author character design and reference artwork → call **Live2D Studio** to rig a live model (with direct human fine-tuning inside the same live project) → surface the updated companion in desktop **Avatar**.
+- **Persistent companions and isolated memory**. Runtime keeps the conversation available in Home and Zhiyu. Cognition stores each companion’s long-term memory separately. Desktop display apps install independently and require a compatible Home.
+- **Character creation and display**. Nimi 2D Studio and Nimi Avatar are being developed independently for authoring and desktop presentation. See [desktop display requirements](docs/avatar/index.md) for compatibility and permissions.
 
 ---
 
@@ -134,7 +134,7 @@ Adopting a full repository involves manifest design, carrier selection, and perm
 
 ## Install & Requirements
 
-- **Install Nimi Home**: Public Beta **[`v0.3.0`](https://github.com/nimiplatform/nimi/releases)** is available at [nimi.ai/download](https://nimi.ai/download), bundling **Nimi Home**, **Runtime**, **Zhiyu**, and **Avatar** for Apple Silicon Mac (macOS `26.0+`) and Windows x64 (`10.0.19041+`). It already satisfies local v2 desktop app development (`Home 0.3.0-rc.1+`) without compiling Desktop from source.
+- **Install Nimi Home**: Public Beta **[`v0.3.0`](https://github.com/nimiplatform/nimi/releases)** is available at [nimi.ai/download](https://nimi.ai/download), for Apple Silicon Mac (macOS `26.0+`) and Windows x64 (`10.0.19041+`). It already satisfies local v2 desktop app development (`Home 0.3.0-rc.1+`) without compiling Desktop from source. That release still includes the original Avatar. Current source builds bundle Zhiyu and leave desktop display apps optional.
 - **First-run prerequisites**: Sign in to your Nimi account in the browser, then prepare a local model, register an external executor, or add a cloud connector in Home → **AI Capabilities**. Cloud routes send only the context needed for that call and may incur provider charges.
 - **Contribute to this monorepo**: Requires Node.js `>=24.24.0 <25.0.0` and pnpm `10.34.9`; see [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md).
 
@@ -150,7 +150,7 @@ Adopting a full repository involves manifest design, carrier selection, and perm
 | [`packages/`](packages/) | [`@nimiplatform/app-shell`](packages/app-shell/README.md) (Nimi Center & model controls) and shared packages |
 | [`kit/`](kit/) | Shared React 19 UI primitives, feature modules, and Electron bridges (`@nimiplatform/kit`) |
 | [`app-tools/`](app-tools/) | CLI, Vite plugin, packaging, and GitHub release toolchain (`@nimiplatform/app-tools`) |
-| [`apps/`](apps/) | First-party apps (Home `desktop`, `zhiyu`, `avatar`, `harness`, `utopia`, `lab`, `web`, and edge services) |
+| [`apps/`](apps/) | First-party apps (Home `desktop`, `zhiyu`, `harness`, `utopia`, `lab`, `web`, and edge services) |
 | [`examples/`](examples/) | Runnable v2 app templates, SDK samples, and self-hosted web/mobile references |
 | [`proto/`](proto/) · [`.nimi/spec/`](.nimi/spec/) | Wire protocol contracts (`proto/runtime/v1`) and canonical product authority root |
 | [`docs/`](docs/) | Source for [docs.nimi.ai](https://docs.nimi.ai/), including [The Philosophy of Nimi](docs/philosophy.md) |
@@ -160,13 +160,13 @@ Adopting a full repository involves manifest design, carrier selection, and perm
 
 ---
 
-## Ecosystem App Catalog (55 Core & Open-Source Adapted Apps)
+## Ecosystem App Catalog (54 Core & Open-Source Adapted Apps)
 
-The Nimi ecosystem spans **6 core monorepo apps**, **9 Nimi native ecosystem apps**, and **40 adapted open-source third-party apps** (**55 apps total**) across media creation, companions, research, coding agents, design, and daily productivity—including **15 apps declaring bidirectional provide and consume integrations**. Browse and install apps at **[nimi.ai/apps](https://nimi.ai/apps)**, or inspect any repository below as an engineering reference:
+The Nimi ecosystem spans **5 core monorepo apps**, **9 Nimi native ecosystem apps**, and **40 adapted open-source third-party apps** (**54 apps total**) across media creation, companions, research, coding agents, design, and daily productivity—including **15 apps declaring bidirectional provide and consume integrations**. Browse and install apps at **[nimi.ai/apps](https://nimi.ai/apps)**, or inspect any repository below as an engineering reference:
 
 | Domain | Count | Apps (links to public source repositories) |
 | --- | ---: | --- |
-| **Core Apps (Monorepo)** | 6 | [Nimi Home](apps/desktop/) · [Zhiyu](apps/zhiyu/) · [Avatar](apps/avatar/) · [Nimi Harness](apps/harness/) · [Utopia](apps/utopia/) · [Nimi Lab](apps/lab/) |
+| **Core Apps (Monorepo)** | 5 | [Nimi Home](apps/desktop/) · [Zhiyu](apps/zhiyu/) · [Nimi Harness](apps/harness/) · [Utopia](apps/utopia/) · [Nimi Lab](apps/lab/) |
 | **Nimi Native Ecosystem** | 9 | [Persona Studio](https://github.com/nimiplatform/nimiapp-realm-persona-studio) · [World Studio](https://github.com/nimiplatform/nimiapp-realm-world-studio) · [Overtone](https://github.com/nimiplatform/nimiapp-overtone) · [Storybook](https://github.com/nimiplatform/nimiapp-storybook) · [Odd Bureau](https://github.com/nimiplatform/nimiapp-odd-bureau) · [Inscape](https://github.com/nimiplatform/nimiapp-inscape) · [ParentOS](https://github.com/nimiplatform/nimiapp-parentos) · [PolyAgent](https://github.com/nimiplatform/nimiapp-polyagent) · [Shijing](https://github.com/nimiplatform/nimiapp-shijing) |
 | **Video, Audio & Character Creation** | 8 | [OpenCut](https://github.com/nimiplatform/OpenCut) · [OpenMontage](https://github.com/nimiplatform/OpenMontage) · [MoneyPrinterTurbo](https://github.com/nimiplatform/MoneyPrinterTurbo) · [VideoLingo](https://github.com/nimiplatform/VideoLingo) · [Toonflow](https://github.com/nimiplatform/Toonflow-app) · [VoiceStudio](https://github.com/nimiplatform/VoiceStudio) · [LangCore Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio) · [Pose & Character Atlas](https://github.com/nimiplatform/ai-pose-gallery-zh) |
 | **Companions & Chat Clients** | 5 | [airi](https://github.com/nimiplatform/airi) · [SillyTavern](https://github.com/nimiplatform/SillyTavern) · [Chatbox](https://github.com/nimiplatform/chatbox) · [NextChat](https://github.com/nimiplatform/NextChat) · [Prompt Optimizer](https://github.com/nimiplatform/prompt-optimizer) |
@@ -176,14 +176,13 @@ The Nimi ecosystem spans **6 core monorepo apps**, **9 Nimi native ecosystem app
 | **Data, Meetings, Career & Life** | 6 | [Data Formulator](https://github.com/nimiplatform/data-formulator) · [Meetily](https://github.com/nimiplatform/meetily) · [OpenWhispr](https://github.com/nimiplatform/openwhispr) · [Reactive Resume](https://github.com/nimiplatform/reactive-resume) · [Resume Matcher](https://github.com/nimiplatform/Resume-Matcher) · [Mealie](https://github.com/nimiplatform/mealie) |
 
 <details>
-<summary><strong>Expand full descriptions & integration roles for all 55 apps</strong></summary>
+<summary><strong>Expand full descriptions & integration roles for all 54 apps</strong></summary>
 
-#### Core Apps (6)
+#### Core Apps (5)
 | App | Integration / Role | Summary |
 | --- | --- | --- |
 | [Nimi Home](apps/desktop/) | Host Entry | Desktop console for 29 AI capabilities, model library, engines, channel grants, and apps |
 | [Zhiyu](apps/zhiyu/) | Companion Chat | Bundled companion chat app with confirmed brief handoff to workbenches |
-| [Avatar](apps/avatar/) | Desktop Embodiment | Bundled floating desktop companion continuing the same identity and conversation |
 | [Nimi Harness](apps/harness/) | Bidirectional · Workbench | Standalone workbench discovering authorized tools and exposing protected task sessions |
 | [Utopia](apps/utopia/) | Agent Habitat | Autonomous agent habitat experience |
 | [Nimi Lab](apps/lab/) | Capability Lab | Interactive multimodal AI capability testing and verification workbench |

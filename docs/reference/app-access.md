@@ -15,9 +15,9 @@ Ten App-private storage operations belong to the **base** authority class and ar
 - **App-private JSON storage (3 ops)**: `runtime.app-storage.json.{read,write,remove}`
 - **App-private binary asset storage (7 ops)**: `runtime.app-storage.asset.{stat,list,write,read,remove,move,reveal}` *(note: `reveal` is desktop-only and excluded from the portable remote client subset)*
 
-## Supported `app_access` domains (17 domains)
+## Supported `app_access` domains (18 domains)
 
-Runtime supports **15 operation-owning domains** plus **2 supplemental scope-widening domains** (`agent.session.manage` and `agent.companion`) that widen `agent.local` session or companion visibility without granting built-in privilege:
+Runtime supports **16 operation-owning domains** plus **2 supplemental scope-widening domains** (`agent.session.manage` and `agent.companion`) that widen `agent.local` session or companion visibility without granting built-in privilege:
 
 | Domain | Remote Admission Tier | Ops in Runtime | Covered Capabilities |
 | --- | :---: | :---: | --- |
@@ -26,7 +26,8 @@ Runtime supports **15 operation-owning domains** plus **2 supplemental scope-wid
 | `app.activity` | **Tier-1** | 7 | Home activity/todo cards (`put`, `list`, `subscribe`, `mark-read`, `open`) and open-request handoff (`open-request.subscribe`, `open-request.complete`). |
 | `remote.tunnel` | **Tier-2** | 3 | PC App Tunnel operations (`tunnel.serve`, `tunnel.status.get`, `tunnel.wake.request`). Required whenever `remote_access.mode: pc-app-tunnel`. |
 | `agent.acquire` | **Tier-2** | 2 | Character source discovery and acquisition (`character-source.list`, `character-source.connect`). |
-| `agent.local` | **Tier-2** | 30 | LocalAgent references and introductions, Conversation lifecycle (`open`, `turn.send`, `turn.interrupt`, `events.subscribe`, `snapshot.get`, `message.read`, `follow-up.cancel`, `attachment.upload`, `artifact.read`, `voice.transcribe`, `voice.render`), Agent Realtime (`open`, `input.append`, `events.subscribe`, `status.get`, `output.interrupt`, `close`), Embodiment (`snapshot.get`, `events.subscribe`), and Agent session operations (`route-submit`, `split-redirect`, `get`, `list`, `update`, `delete`, `overview.watch`, `brain-events.subscribe`, `brain-turn.stop`). |
+| `agent.local` | **Tier-2** | 31 | LocalAgent references and introductions, Conversation lifecycle (`open`, `turn.send`, `turn.interrupt`, `events.subscribe`, `snapshot.get`, `message.read`, `follow-up.cancel`, `attachment.upload`, `artifact.read`, `voice.transcribe`, `voice.render`), Agent Realtime (`open`, `input.append`, `events.subscribe`, `status.get`, `output.interrupt`, `close`), Embodiment (`snapshot.get`, `events.subscribe`) and local desktop display requests, and Agent session operations (`route-submit`, `split-redirect`, `get`, `list`, `update`, `delete`, `overview.watch`, `brain-events.subscribe`, `brain-turn.stop`). |
+| `agent.embodiment` | Desktop only | 1 | Receive an [assigned display](/avatar/), selected work and authorized audio via `client.embodiment.receive`. Requires `embodiment_formats`. |
 | `agent.session.manage` | **Tier-2** | *(modifier)* | Supplemental scope widening non-privileged `AgentSessionService` visibility on operations admitted under `agent.local`. |
 | `agent.companion` | **Tier-2** | *(modifier)* | Supplemental scope widening companion routing behavior on operations admitted under `agent.local`. |
 | `agent.configure` | **Tier-2** | 14 | Agent manager snapshot, shared LocalAgent `ai-config.*`, autonomy snapshot/update, conversation-context update, presentation snapshot/commit, and Cognition long-term memory management (`inspect`, `correct`, `forget`, `switch`, `delete`). |

@@ -98,7 +98,6 @@ export const createZhiyuPreviewContent = (t: PreviewTranslate, locale: 'zh' | 'e
       autonomyRevisionConflict: t('zhiyu.demo.autonomyRevisionConflict'),
       presentationRevisionConflict: t('zhiyu.demo.presentationRevisionConflict'),
       resourcePackMaterialRequired: t('zhiyu.demo.resourcePackMaterialRequired'),
-      embeddedPreviewUnavailable: t('zhiyu.demo.embeddedPreviewUnavailable'),
     },
     partners: createLocalAgentDemoPartners(locale),
   };

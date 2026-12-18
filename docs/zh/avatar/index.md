@@ -1,70 +1,41 @@
-<!-- nimi-docs: {"authority":["definition.nimi.avatar.embodiment.product-boundary","rule.nimi.avatar.embodiment.r002"],"sources":["kit/features/avatar/src/host-handoff-port.ts","apps/avatar/src/shell/renderer/app-shell/composition-state.ts","apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.product-lifecycle.p-pkgrel-009","rule.nimi.runtime.agent-participation.r195","rule.nimi.runtime.agent-participation.r196"],"sources":["app-tools/lib/app-manifest-v2.mjs","sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"]} -->
 
-# 让伙伴出现在桌面上
+# 在桌面展示伙伴
 
-在 Nimi Home 为当前伙伴打开 **Avatar**，就能在桌面浮窗里看到 Live2D 或 VRM 形象。播放支持朗读的回复时，Avatar 根据这一条回复的音频和时间信息同步口型。
+不安装桌面形象应用，也可以在 Home 和织羽中继续对话。开发独立接收应用时，请配套使用同一开发版本的 Home、Runtime 和 SDK。公开的 0.3.0 安装包包含早期内置 Avatar，不提供这里介绍的独立接收接口。
 
-Avatar（`nimi.avatar`）随桌面安装包提供。它在本机绘制形象、播放动作。对话由 Runtime 保存，通过受保护会话向 Avatar 提供更新。更换外观时，原来的对话仍然保留。
+## 选择接收应用
 
-**想制作模型？** 先看 [Live2D 素材与参数](/zh/avatar/live2d-integration)或 [VRM 骨骼与动作](/zh/avatar/vrm-motion-authoring)。
+默认应用用于今后的展示请求。为特定伙伴选择应用时，优先使用该伙伴的设置。仅本次选择不会改动这两项偏好。分享前请核对接收应用、来源和材料范围。停止展示可阻止后续读取，已经交付的文件无法收回。
 
-## 宿主无关的具身管线
+接收应用可自行绘制角色，也可加载支持的作品。参阅 [VRM 身体与倾听动作](/zh/avatar/vrm-motion-authoring)和 [Live2D 依赖检查](/zh/avatar/live2d-integration)。
 
-```text
-Runtime（LocalAgent 大脑与主对话）
-  ├─ 语义具身信号（activity、emotion、posture、voice-timing）
-  └─ 最终语音资产（通过 conversation.readArtifact 读取）
-                    │
-                    v  [受保护 App 会话]
-Avatar 中立层（apps/avatar）
-  ├─ 会话与启动上下文校验（CompositionState）
-  ├─ 语义动作 / 表情映射与本地平滑
-  └─ 本地音频播放与口型权重计算
-                    │
-         +----------+----------+
-         v                     v
-   Live2D 分支            VRM 3D 分支
-  (Cubism WebGL)       (Three.js / three-vrm)
+## 接入只展示的应用
+
+在 `nimi.app.yaml` 中声明实际支持的格式。如果应用需要读取 VRM 身体和配套动作，在清单中加入以下字段。
+
+```yaml
+app_access:
+  - agent.embodiment
+embodiment_formats: [vrm, vrma]
 ```
 
-Avatar 在调度到底层图形引擎前，所有输入均保持在引擎中立层处理（关于 LocalAgent 大脑、对话与外观如何解耦，见[伙伴、记忆与任务](/zh/platform/agents)）：
+在桌面端受保护会话中使用 `client.embodiment.receive`。展示 ID 只适用于本次展示关系。
 
-- **两种渲染后端**：仅支持 `live2d`（Cubism WebGL）与 `vrm`（Three.js / `three-vrm`）。单一工厂负责校验模型清单并初始化对应分支；模型包不能注入自定义渲染器或创作者 JavaScript 脚本。
-- **统一分支契约**：每个图形分支都实现统一接口，包括 `kind`（`'live2d' | 'vrm'`）、`nominalBounds`（逻辑视口尺寸与归一化身体中心）、语义动作/表情/复位适配接口、渲染 `surface`、`metadata()` 与 `shutdown()`。
-- **本地最终语音播放**：Avatar 通过自身受保护会话读取主对话的最终语音 `artifactId`，在本地完成音频播放与口型分析。高频嘴部权重与 WebGL 绘制状态完全留在本地渲染链路中，不会回传给 Runtime 公共协议。
+1. 查询待接收请求。准备时只读取指定材料，核对依赖，静默加载角色。无法执行的作品应明确拒绝。
+2. 请求激活。Runtime 再次核对接收应用、会话、目标与作品。启动窗口和解码文件都不能证明展示已经生效。
+3. 指定伙伴实际出现后才确认可见。根据返回的播放资格决定是否播报。上一实例尚未确认停声时，保持静默。
+4. 隐藏窗口或本地静音时，立即停止对应媒体并上报状态。退出时释放本次展示。撤权后丢弃旧会话句柄。
 
-## 实例启动与 `CompositionState` 生命周期
+只展示的权限不允许发送消息、枚举无关伙伴或更改配置。需要交互时，应按实际功能单独申请权限。
 
-### 启动交接
+## 控制播放
 
-当桌面端 Home 或其他界面拉起、聚焦 Avatar 时，会通过 Avatar 宿主交接端口传入目标定位提示（如 `conversationAnchorId` 与 `avatarInstanceId`）。所有交接字段都会先经过复验：Avatar 校验自身的无凭据受保护 App 会话，再根据 `conversationAnchorId` 在当前会话内向 Runtime 解析专属 `agentHandle`。若要将已运行的 Avatar 切换为另一位伙伴，必须经用户明确确认。
-
-### 就绪诊断状态（`CompositionState`）
-
-Avatar 根据会话、驱动、模型和启动上下文的检查结果决定呈现视图：
-
-| `CompositionState` | 含义 | 产品交互是否可用 |
-| --- | --- | --- |
-| `loading` | 壳层或 Runtime 初始化尚未完成 | 不可用 |
-| `ready` | 会话、驱动与模型前置条件全部通过（交互还需图形后端就绪） | 后端就绪后可用 |
-| `degraded_reauth_required` | 受保护 App 会话需要重新认证或续期 | 不可用 |
-| `degraded_cloud_offline` | 必需的 Realm 传输链路不可用 | 不可用 |
-| `degraded_runtime_unavailable` | Runtime 绑定、驱动或模型前置条件不可用 | 不可用 |
-| `degraded_launch_context_invalid` | 渲染器启动上下文未通过格式校验 | 不可用 |
-| `error_bootstrap_fatal` | 未归类的启动致命错误 | 不可用 |
-
-运行期间如果 Runtime 断开连接，Avatar 会卸载模型舞台与伙伴交互界面并展示诊断视图，直到重新建立有效会话与绑定后再恢复。内部事件总线与贡献者调试测试指南见 [`apps/avatar/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/README.md)。
-
-## 模型制作指南
-
-- [Live2D 集成与适配清单](/zh/avatar/live2d-integration) — Cubism 模型加载流程、兼容等级、适配清单 v1 写法以及全部 11 个诊断错误码。
-- [VRM 模型能力与动作编写](/zh/avatar/vrm-motion-authoring) — VRM 能力描述文件、确定性生成动作路由、映射 Sidecar 与 `.vrma` 交换格式。
+安静偏好跟随本机当前账号下的指定伙伴。隐藏、窗口静音和设备暂停仅影响当前实例。单独设置声音不会自动请求合成。自动播报归属回复提交时符合条件的接收方，切换应用后丢弃迟到音频。手动朗读归发起界面，实时通话音频归对应会话。
 
 ## Source Basis
 
-- [`.nimi/spec/avatar/embodiment-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/avatar/embodiment-surface.authority.yaml)
-- [`kit/features/avatar/src/host-handoff-port.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/host-handoff-port.ts)
-- [`kit/features/avatar/src/avatar-model-manifest.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/avatar-model-manifest.ts)
-- [`apps/avatar/src/shell/renderer/app-shell/composition-state.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/app-shell/composition-state.ts)
-- [`apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/semantic-projection/event-dispatch.ts)
-- [`apps/avatar/src/shell/renderer/sdk/SdkDriver.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/avatar/src/shell/renderer/sdk/SdkDriver.ts)
+- [`.nimi/spec/runtime/agent-participation.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/agent-participation.authority.yaml)
+- [`.nimi/spec/platform/product-lifecycle.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/product-lifecycle.authority.yaml)
+- [`app-tools/lib/app-manifest-v2.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/app-manifest-v2.mjs)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)

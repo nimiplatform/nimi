@@ -7,7 +7,7 @@ Use **Home** for a quick question. Open a **companion** in Home or **Zhiyu** to 
 ## Continue with the same companion
 
 1. Open a conversation with a companion in Home. Send a message and wait for the reply to finish.
-2. Open the same companion in Zhiyu to pick up the conversation. You can also open [Avatar](/avatar/) for a floating desktop character. Each app uses its own access to the same conversation on your PC.
+2. Open the same companion in Zhiyu to resume the conversation. On a compatible Home, choose an optional [desktop display app](/avatar/).
 3. To discuss a document in the built-in companion chat composer (Home or Zhiyu), paste the relevant text. If the model supports images, you can attach one image per turn; this chat composer does not accept PDF, Markdown or source files as attachments (dedicated document or workspace Apps handle file uploads through their own UI).
 
 **If you use a cloud model**, the provider receives the context needed for that request. This can include relevant memory excerpts. Each companion’s long-term memory stays in its own store on your PC. [Review the model settings](/desktop/local-ai).
@@ -28,7 +28,7 @@ The receiving app gets the confirmed brief. Private chat history stays in the co
 
 Select the microphone, grant permission if prompted and speak. Select it again to stop. Pausing does not send a message. Transcription finishes after recording stops and appends to your draft if it hasn’t changed. Check the text before selecting **Send**.
 
-Use **Play** on a supported reply to hear that message. Avatar uses the final audio and its timing for lip sync. A playback failure leaves the text intact. Continuous two-way voice is a separate feature in apps that support realtime sessions.
+Use **Play** on a supported reply to hear that message. Manual playback stays in the app where you pressed Play. A playback failure leaves the text intact. Continuous two-way voice is a separate feature in apps that support realtime sessions.
 
 Building a chat app? See [conversation handles and permissions](/platform/agents) and [Runtime streaming](/runtime/streaming).
 

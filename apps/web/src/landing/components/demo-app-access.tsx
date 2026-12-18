@@ -28,6 +28,11 @@ const accessInfo: Record<AccessDomain, AccessInfo> = {
     zh: ['本地 Agent', '使用 Nimi 提供的本地伙伴能力。'],
     en: ['Local agents', 'Use local agent capabilities provided by Nimi.'],
   },
+  'agent.embodiment': {
+    icon: Monitor,
+    zh: ['展示指定伙伴', '读取你选定的伙伴作品、展示信号和获准的播报音频。'],
+    en: ['Display a selected partner', 'Read the chosen work, presentation signals and authorized speech for the selected partner.'],
+  },
   'agent.companion': {
     icon: Heart,
     zh: ['伙伴陪伴会话', '与本地伙伴对话，接续已有的陪伴会话。'],

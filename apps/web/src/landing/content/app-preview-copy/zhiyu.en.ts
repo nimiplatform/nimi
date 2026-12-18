@@ -96,8 +96,6 @@ export const zhiyuMessagesEn = {
   'zhiyu.demo.presentationRevisionConflict':
     'Appearance settings changed elsewhere. Refresh and try again.',
   'zhiyu.demo.resourcePackMaterialRequired': 'A Resource Pack file is required.',
-  'zhiyu.demo.embeddedPreviewUnavailable':
-    'Embedded appearance preview is not running in this web preview.',
   'zhiyu.workspace.you': 'You',
   'zhiyu.partnerInitial.local': 'Local',
   'zhiyu.zhiyuAgentRail.nimi': 'Nimi',

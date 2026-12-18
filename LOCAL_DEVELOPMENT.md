@@ -37,7 +37,6 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | :--- | :--- | :--- | :--- |
 | **Desktop Home** | `apps/desktop/` | Electron (macOS arm64, Windows x64) | Installed PC Nimi Home host, shared `managed-web` App carrier host, and local native App supervisor. |
 | **Zhiyu (织羽)** | `apps/zhiyu/` | `native`, `web`, `mobile` | Bundled first-party character discovery and persistent companion conversation App. |
-| **Avatar** | `apps/avatar/` | `native` (Electron) | Bundled floating desktop Live2D/VRM embodiment for the active `LocalAgent`. |
 | **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Standalone replaceable PC workspace execution and approval console (`agent.body.pc`; never bundled inside Desktop). |
 | **NimiUtopia** | `apps/utopia/` | `native` (Electron) | Standalone living-scroll habitat for autonomous companions. |
 | **Nimi Lab** | `apps/lab/` | `native`, `web` (dev-only) | Local-development-only capability and multimodal workbench (never publicly packaged or bundled). |
@@ -125,7 +124,6 @@ Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime
 | `pnpm dev:zhiyu` | Launch Zhiyu supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
 | `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
 | `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
-| `pnpm dev:avatar` | Launch standalone Avatar floating embodiment | Mutually exclusive with standard `pnpm dev:desktop`. |
 | `pnpm --filter @nimiplatform/utopia dev` | Launch NimiUtopia supervised by active Desktop Home | Renderer listens on port `1455`; requires a running, signed-in Desktop Home. |
 | `pnpm dev:web` | Launch `apps/web` (public portal & Nimi Home Web) | Serves at `http://127.0.0.1:3000`. |
 | `pnpm docs:dev` | Launch VitePress documentation server (`docs/`) | Live preview of `docs.nimi.ai`. |
@@ -153,7 +151,6 @@ Root `pnpm dev:*` launchers enable Chrome DevTools Protocol (CDP) bound strictly
 | **Desktop Home** (`pnpm dev:desktop`) | `9333` |
 | **Zhiyu** (`pnpm dev:zhiyu`) | `9334` |
 | **Nimi Lab** (`pnpm dev:lab`) | `9335` |
-| **Avatar** (`pnpm dev:avatar`) | `9336` |
 | **Harness** (`pnpm dev:harness`) | `9337` |
 
 - Override port: `pnpm dev:lab --cdp-port 19468`

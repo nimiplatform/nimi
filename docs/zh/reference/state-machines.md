@@ -51,7 +51,7 @@ SUBMITTED ──> QUEUED ──> RUNNING ──> COMPLETED（终态）
 
 ## 其他相关生命周期
 
-- **Avatar 就绪诊断（`CompositionState`）**：参见 [Nimi Avatar 总览](/zh/avatar/#实例启动与-compositionstate-生命周期)。
+- [桌面形象应用的准备、激活与显示](/zh/avatar/)
 - **Realm 世界创作与并发控制（`WorldCore` + `baseContentHash`）**：参见 [Realm 与世界](/zh/platform/worlds-and-realm#世界与角色创作生命周期)。
 
 ## Source Basis

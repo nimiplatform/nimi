@@ -9,7 +9,7 @@ Use Home to get a model ready, open an app and decide what can connect to your c
 1. [Download the desktop beta](https://nimi.ai/download) for an Apple Silicon Mac with macOS 26+ or a Windows x64 PC from build 10.0.19041.
 2. Open **Nimi Home** and select **Sign In**. Complete sign-in and any two-factor verification in the system browser. Return to Home. Your password stays in the browser and the local Runtime keeps credentials in protected storage.
 3. Open **AI Capabilities**. [Prepare a local text model or connect a cloud service](/desktop/local-ai). Cloud requests can send relevant context to the provider and incur charges.
-4. Ask a short question on the Home screen. To keep talking to a particular companion, open [a companion conversation](/desktop/conversations) instead. Zhiyu and Avatar come with the desktop installer.
+4. Ask a short question on the Home screen. To keep talking to a particular companion, open [a companion conversation](/desktop/conversations) instead. Zhiyu comes with the desktop installer. You can chat without a desktop character.
 
 ## What can I do on my computer?
 

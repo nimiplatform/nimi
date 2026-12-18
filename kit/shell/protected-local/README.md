@@ -33,7 +33,7 @@ This does not redirect production Desktop control or bypass Runtime's independen
 installed-source, session, or App Access admission.
 
 Windows production unsigned Beta uses the compiled Platform product public key
-to authenticate the complete installed Desktop/Runtime/Avatar inventory in the
+to authenticate the installed Home and Runtime inventory in the
 fixed administrative non-reparse Program Files product tree. The native carrier
 retains the exact live SCM Runtime process and locked executable, verifies all
 inventory bytes and ACLs, then opens the protected channel. Runtime independently
@@ -71,11 +71,27 @@ and operation data while Runtime retains identity, resource permission, and
 credential custody. The native boundary exposes no dynamic Runtime method
 selector; Home management is revalidated by its protected Runtime owner.
 
-The `agent.local` carrier also exposes the exact embodiment snapshot and
-ordered subscription operations. Their projection is limited to Runtime-owned
-activity, emotion, semantic posture, provenance, and bounded voice-timing
-correlation. It carries no renderer mapping, motion, lipsync parameter, audio
-clock, raw replay, backend probe, or diagnostic store.
+### Displaying a selected companion
+
+The `agent.local` operation `RequestLocalAppDisplay` lets a sender prepare a
+receiver selection. The user confirms the exact receiver before Runtime
+permits it to obtain materials. A cold receiver can require a Desktop launch.
+Only Runtime can resolve that pending request to an installed or development
+registration. An open process does not establish visibility.
+
+A receiver uses its own protected session with `agent.embodiment` and
+`ReceiveLocalAppDisplay`. It polls for an assignment, reads the selected body
+and optional motion, then activates or rejects that assignment. Every read
+checks the display identifier and current work. Runtime limits each response
+to 1 MiB. Automatic speech also requires current playback eligibility and
+the matching voice identifier. A receiver must stop its media when hidden,
+muted or released. Revocation prevents future reads. A recipient can retain
+bytes already disclosed.
+
+The display permission grants no Agent listing, message, attachment, memory
+or configuration operations. Apps needing those use their separately admitted
+operations. The `agent.local` snapshot and ordered subscription remain available
+for activity, emotion, semantic posture and voice timing.
 
 ### Activity and opening the source App
 

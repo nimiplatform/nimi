@@ -23,7 +23,7 @@ export type EcosystemAppEntry = {
 };
 
 const NIMI_OFFICIAL_APP_IDS = new Set<string>([
-  'nimi.avatar',
+  'ai.nimi.desktop-avatar',
   'nimi.harness',
   'nimi.lab',
   'nimi.stage',

@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-appacc-002"],"sources":["runtime/internal/localappop/contract.go","sdks/typescript/core/app/local-app-runtime-platform-conversation.ts","kit/features/avatar/src/host-handoff-port.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-appacc-002"],"sources":["runtime/internal/localappop/contract.go","sdks/typescript/core/app/local-app-runtime-platform-conversation.ts","sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"]} -->
 
 # Bring a companion into your app
 
@@ -26,7 +26,7 @@ A companion can pick up a conversation in a different app or help prepare a docu
 
 Every `LocalAgent` maintains a single durable **Conversation** owned by Runtime, referenced by a `conversationAnchorId`.
 
-- **Purpose**: Links an App surface to the companion's ongoing dialogue so committed turns stay continuous whether you talk in Nimi Home, Zhiyu, Avatar, or another authorized App.
+- **Purpose**: Links an App surface to the companion's ongoing dialogue so committed turns stay continuous whether you talk in Nimi Home, Zhiyu, or another authorized chat App.
 - **Not a credential**: Knowing a `conversationAnchorId` grants no access on its own. Runtime validates the caller's active protected App session, account identity, and declared `app_access` scopes on every call.
 - **Committed truth only**: Unsent drafts, partial streamed tokens after an interruption, and UI scroll positions stay local to the calling window and never alter committed Conversation history.
 
@@ -37,7 +37,7 @@ Continuity across surfaces comes from Runtime owning the Conversation state—no
 When an App enumerates authorized companions via `client.agents`, Runtime mints an opaque, **session-scoped `agentHandle`** (`agent_ref_...`) bound to that specific App session and session generation:
 
 - **Session-scoped strictly**: An `agentHandle` issued to one App (for example, Desktop Home or Zhiyu) is **never valid as operational authority inside another App's session**.
-- **Cross-App handoff**: When one surface hands off a companion to another—such as launching **Avatar** from Home or opening a companion in **Zhiyu**—the handed-off `agentHandle` acts only as an untrusted targeting hint alongside `conversationAnchorId`. The receiving App verifies its own credential-free protected session and resolves its own session-scoped `agentHandle` from Runtime before invoking any operation.
+- **Cross-app display**. The sender requests a display using its own handle. Runtime binds the target to the selected receiver. The receiver reads [display material](/avatar/) through its own session. Conversation access requires a separate grant.
 - **Reconnect behavior**: After a session rotation or network drop, an App must request fresh handles from Runtime rather than replaying cached handles or raw `agentId` values.
 - **Surface-local state**: Window layout, rendering contexts, local media playback controls, and composer drafts remain private to each surface.
 
@@ -57,6 +57,7 @@ Apps declare only the narrow `app_access` domains they need in `nimi.app.yaml`. 
 | --- | --- | --- |
 | `agent.acquire` | List available Character sources and connect/acquire a source into a `LocalAgent` (`character-source.list`, `character-source.connect`). | Does not grant conversation or configuration access by itself. |
 | `agent.local` | List authorized Agents, read introductions, open and send/interrupt Conversation turns, upload/read conversation attachments and voice, use Agent Realtime, subscribe to Embodiment events, and interact with Agent sessions. | Withholds private Cognition memory management, shared `AIConfig` mutation, system prompts, and provider credentials. |
+| `agent.embodiment` | Receive the selected work, display signals and eligible audio on desktop. | No conversation, configuration or unrelated asset access. |
 | `agent.configure` | Inspect and update shared `LocalAgent` `AIConfig`, autonomy settings, conversation context, presentation commits, and Cognition long-term memory (`inspect`, `correct`, `forget`, `setEnabled`, `deleteAll`). | Separate from machine-wide Loadouts, which remain governed by Home and Runtime. |
 | `agent.work` | Start, inspect, cancel, subscribe to, and submit tool results for scoped `LocalAgent` work runs (`client.agentWork`). | App owns its business workflow; work tool calls stay isolated from ordinary chat history. |
 | `agent.body.pc` | Register and operate as a replaceable PC workspace execution body (register, heartbeat, outbox subscribe/ack, side-effect authorization, step stream, status reporting)—used by Apps such as **Harness**. | Requires an installable desktop carrier (`native` or `managed-web`) if `accepts_pc_work_handoff: true` is declared. |
@@ -71,4 +72,4 @@ Additional specialized scopes—`agent.body.app` (App-scoped body), `agent.utopi
 - [`.nimi/spec/runtime/memory-world.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/memory-world.authority.yaml)
 - [`runtime/internal/localappop/contract.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/localappop/contract.go)
 - [`sdks/typescript/core/app/local-app-runtime-platform-conversation.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-conversation.ts)
-- [`kit/features/avatar/src/host-handoff-port.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/host-handoff-port.ts)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)

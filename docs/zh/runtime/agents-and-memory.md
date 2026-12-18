@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 在另一款应用继续聊天 | `client.conversation` | 获得对话权限的应用可以打开同一条已提交的对话 |
 | 请伙伴在当前应用完成任务 | [`client.agentWork`](#agent-work) | 所选伙伴的身份、模型策略与已授权的记忆 |
-| 让伙伴出现在桌面上 | `client.embodiment` | 形象表现事件和语音资产引用 |
+| 让伙伴出现在桌面上 | `client.embodiment` | 指定作品、展示信号与获准音频 |
 | 在其他应用看到进度 | [`client.activity`](/zh/runtime/integrations#activity) | 你的应用主动发布的字段 |
 
 Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 Runtime 进程内管理伙伴的长期记忆和 Agent Source 索引。
@@ -57,12 +57,19 @@ Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 R
 
 对于 PC 工作区任务，Harness 等符合条件的应用声明 `agent.body.pc`，通过 `AgentSessionService` 接收任务、管理会话路由和请求操作授权。用户可为后续任务更换接收应用。如果只需调用其他应用的一项功能，请看[集成](/zh/runtime/integrations)。
 
-## 读取伙伴形象与语音时间信息
+## 在桌面应用中展示指定伙伴
 
-Runtime 在 `proto/runtime/v1/agent_presentation.proto` 中持久化精简的 `AgentPresentationProfile`，包含 `backendKind`（`'vrm' | 'live2d' | 'sprite2d' | 'canvas2d' | 'video'`）、`avatarAssetRef`、`backgroundAssetRef`、`expressionProfileRef`、`idlePreset`、`interactionPolicyRef`、`defaultVoiceReference`、`avatarAutoplay` 以及独立乐观锁 `revision`。
+以下接口需要配套开发版本的 Home、Runtime、SDK 与 Kit。接入前先确定需要发起展示、接收展示，还是配置正式作品。
 
-- **仅传输元数据的表现流：** `GetLocalAppEmbodimentSnapshot` 与 `SubscribeLocalAppEmbodimentEvents`（`client.embodiment`）推送动作、情绪与 `voice-timing` 同步元数据，不在事件流中夹带原始音频字节。
-- **按产物句柄读取音频与模型资产：** 表现层 App（如 Nimi Avatar）通过 `client.conversation.readArtifact` 读取定稿语音文件、通过 `client.agentConfigure.presentation.readAsset` 读取形象资产，动画平滑与本地播放完全由渲染端自理。
+- **发起展示**。具有 `agent.local` 的本机应用使用 `client.embodiment.request` 查询合格应用。织羽使用 Kit 的 `requestDesktopDisplay` 发起一次展示，确认前说明伙伴、接收应用、材料范围和可能替换的窗口。只有接收方确认可见后才显示成功。
+- **接收展示**。应用声明 `agent.embodiment` 与 `embodiment_formats`，使用 `client.embodiment.receive` 查询分配、分段读取指定的 `body` 和 `motion`，准备成功后才激活并报告可见。撤权、替换或过期后立即停止读取和播放。只展示的应用不需要聊天和配置权限。详见[接入示例](/zh/avatar/)。
+- **更换作品**。配置入口使用 `agent.configure`。Runtime 在 `AgentPresentationProfile` 中分别记录身体和关联动作的引用，并用 `workRevision` 标识整件作品的修订。更改动作时即使身体相同，也应按新的作品修订重载。恢复作品时保留声音、背景与播报偏好。
+
+### 谁负责播放
+
+普通回复提交时，Runtime 将自动播报关联到当时有效的展示实例。只有配置声音没有自动播报需求时，不会自动请求合成。展示应用须检查本次展示是否仍有效、是否可见及 `canPlay`，并用获准的 `voiceId` 读取本轮音频。快照和时序信息本身不会触发播放。
+
+安静偏好按本机账号和伙伴保存。隐藏、本地静音和设备暂停只影响当前实例。切换应用或中断播放后，丢弃迟到的声音。用户手动朗读由发起界面负责，实时媒体由对应会话管理。
 
 ## Nimi Cognition V1（`nimi-cognition/`）
 
@@ -196,3 +203,6 @@ export async function clearAgentMemory(
 - [`sdks/typescript/core/app/local-app-runtime-platform-agent-work.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-agent-work.ts)
 - [`runtime/internal/services/runtimeagent/local_app_work.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work.go)
 - [`runtime/internal/services/runtimeagent/local_app_work_memory_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work_memory_test.go)
+- [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)
+- [`kit/features/avatar/src/desktop-display.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/desktop-display.ts)
+- [`apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts)

@@ -107,7 +107,7 @@ export type HeroDemoZhiyuPartner = {
     usedTokensInWindow: number;
   };
   appearance: {
-    backendKind: 'live2d' | 'vrm' | null;
+    contentFormat: 'live2d' | 'vrm' | null;
     avatarAssetRef: string | null;
     backgroundAssetRef: string | null;
     defaultVoiceReference: string | null;
@@ -189,7 +189,6 @@ export type HeroDemoZhiyuPreview = {
     autonomyRevisionConflict: string;
     presentationRevisionConflict: string;
     resourcePackMaterialRequired: string;
-    embeddedPreviewUnavailable: string;
   };
   partners: ReadonlyArray<HeroDemoZhiyuPartner>;
 };
