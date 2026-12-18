@@ -785,6 +785,565 @@ func (x *SubscribeLocalAppEmbodimentEventsRequest) GetAfterSequence() uint64 {
 	return 0
 }
 
+// Public selection keys are account-bound opaque references, never launch credentials.
+type LocalAppDisplayReceiver struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReceiverRef   string                 `protobuf:"bytes,1,opt,name=receiver_ref,json=receiverRef,proto3" json:"receiver_ref,omitempty"`
+	AppId         string                 `protobuf:"bytes,2,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	Formats       []string               `protobuf:"bytes,5,rep,name=formats,proto3" json:"formats,omitempty"`
+	Interactive   bool                   `protobuf:"varint,6,opt,name=interactive,proto3" json:"interactive,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LocalAppDisplayReceiver) Reset() {
+	*x = LocalAppDisplayReceiver{}
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppDisplayReceiver) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppDisplayReceiver) ProtoMessage() {}
+
+func (x *LocalAppDisplayReceiver) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppDisplayReceiver.ProtoReflect.Descriptor instead.
+func (*LocalAppDisplayReceiver) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_embodiment_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LocalAppDisplayReceiver) GetReceiverRef() string {
+	if x != nil {
+		return x.ReceiverRef
+	}
+	return ""
+}
+
+func (x *LocalAppDisplayReceiver) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *LocalAppDisplayReceiver) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *LocalAppDisplayReceiver) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *LocalAppDisplayReceiver) GetFormats() []string {
+	if x != nil {
+		return x.Formats
+	}
+	return nil
+}
+
+func (x *LocalAppDisplayReceiver) GetInteractive() bool {
+	if x != nil {
+		return x.Interactive
+	}
+	return false
+}
+
+type RequestLocalAppDisplayRequest struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Action               string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	AgentHandle          string                 `protobuf:"bytes,2,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
+	ConversationAnchorId string                 `protobuf:"bytes,3,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
+	ReceiverRef          string                 `protobuf:"bytes,4,opt,name=receiver_ref,json=receiverRef,proto3" json:"receiver_ref,omitempty"`
+	RequestId            string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Quiet                *bool                  `protobuf:"varint,6,opt,name=quiet,proto3,oneof" json:"quiet,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *RequestLocalAppDisplayRequest) Reset() {
+	*x = RequestLocalAppDisplayRequest{}
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestLocalAppDisplayRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestLocalAppDisplayRequest) ProtoMessage() {}
+
+func (x *RequestLocalAppDisplayRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestLocalAppDisplayRequest.ProtoReflect.Descriptor instead.
+func (*RequestLocalAppDisplayRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_embodiment_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RequestLocalAppDisplayRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayRequest) GetAgentHandle() string {
+	if x != nil {
+		return x.AgentHandle
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayRequest) GetConversationAnchorId() string {
+	if x != nil {
+		return x.ConversationAnchorId
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayRequest) GetReceiverRef() string {
+	if x != nil {
+		return x.ReceiverRef
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayRequest) GetQuiet() bool {
+	if x != nil && x.Quiet != nil {
+		return *x.Quiet
+	}
+	return false
+}
+
+type RequestLocalAppDisplayResponse struct {
+	state           protoimpl.MessageState     `protogen:"open.v1"`
+	Receivers       []*LocalAppDisplayReceiver `protobuf:"bytes,1,rep,name=receivers,proto3" json:"receivers,omitempty"`
+	DefaultReceiver string                     `protobuf:"bytes,2,opt,name=default_receiver,json=defaultReceiver,proto3" json:"default_receiver,omitempty"`
+	AgentReceiver   string                     `protobuf:"bytes,3,opt,name=agent_receiver,json=agentReceiver,proto3" json:"agent_receiver,omitempty"`
+	CurrentReceiver string                     `protobuf:"bytes,4,opt,name=current_receiver,json=currentReceiver,proto3" json:"current_receiver,omitempty"`
+	ReceiverRef     string                     `protobuf:"bytes,5,opt,name=receiver_ref,json=receiverRef,proto3" json:"receiver_ref,omitempty"`
+	RequestId       string                     `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	State           string                     `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
+	Format          string                     `protobuf:"bytes,8,opt,name=format,proto3" json:"format,omitempty"`
+	HasMotion       bool                       `protobuf:"varint,9,opt,name=has_motion,json=hasMotion,proto3" json:"has_motion,omitempty"`
+	ReplacesOther   bool                       `protobuf:"varint,10,opt,name=replaces_other,json=replacesOther,proto3" json:"replaces_other,omitempty"`
+	Quiet           bool                       `protobuf:"varint,11,opt,name=quiet,proto3" json:"quiet,omitempty"`
+	CanPlay         bool                       `protobuf:"varint,12,opt,name=can_play,json=canPlay,proto3" json:"can_play,omitempty"`
+	NeedsLaunch     bool                       `protobuf:"varint,13,opt,name=needs_launch,json=needsLaunch,proto3" json:"needs_launch,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RequestLocalAppDisplayResponse) Reset() {
+	*x = RequestLocalAppDisplayResponse{}
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestLocalAppDisplayResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestLocalAppDisplayResponse) ProtoMessage() {}
+
+func (x *RequestLocalAppDisplayResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestLocalAppDisplayResponse.ProtoReflect.Descriptor instead.
+func (*RequestLocalAppDisplayResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_embodiment_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RequestLocalAppDisplayResponse) GetReceivers() []*LocalAppDisplayReceiver {
+	if x != nil {
+		return x.Receivers
+	}
+	return nil
+}
+
+func (x *RequestLocalAppDisplayResponse) GetDefaultReceiver() string {
+	if x != nil {
+		return x.DefaultReceiver
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetAgentReceiver() string {
+	if x != nil {
+		return x.AgentReceiver
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetCurrentReceiver() string {
+	if x != nil {
+		return x.CurrentReceiver
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetReceiverRef() string {
+	if x != nil {
+		return x.ReceiverRef
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+func (x *RequestLocalAppDisplayResponse) GetHasMotion() bool {
+	if x != nil {
+		return x.HasMotion
+	}
+	return false
+}
+
+func (x *RequestLocalAppDisplayResponse) GetReplacesOther() bool {
+	if x != nil {
+		return x.ReplacesOther
+	}
+	return false
+}
+
+func (x *RequestLocalAppDisplayResponse) GetQuiet() bool {
+	if x != nil {
+		return x.Quiet
+	}
+	return false
+}
+
+func (x *RequestLocalAppDisplayResponse) GetCanPlay() bool {
+	if x != nil {
+		return x.CanPlay
+	}
+	return false
+}
+
+func (x *RequestLocalAppDisplayResponse) GetNeedsLaunch() bool {
+	if x != nil {
+		return x.NeedsLaunch
+	}
+	return false
+}
+
+// A receiver can address only the material selected for this exact display.
+// Data is returned in bounded chunks and authorization is checked per chunk.
+type ReceiveLocalAppDisplayRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	DisplayId     string                 `protobuf:"bytes,2,opt,name=display_id,json=displayId,proto3" json:"display_id,omitempty"`
+	Material      string                 `protobuf:"bytes,3,opt,name=material,proto3" json:"material,omitempty"`
+	Offset        uint32                 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	VoiceId       string                 `protobuf:"bytes,5,opt,name=voice_id,json=voiceId,proto3" json:"voice_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReceiveLocalAppDisplayRequest) Reset() {
+	*x = ReceiveLocalAppDisplayRequest{}
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReceiveLocalAppDisplayRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReceiveLocalAppDisplayRequest) ProtoMessage() {}
+
+func (x *ReceiveLocalAppDisplayRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReceiveLocalAppDisplayRequest.ProtoReflect.Descriptor instead.
+func (*ReceiveLocalAppDisplayRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_embodiment_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ReceiveLocalAppDisplayRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayRequest) GetDisplayId() string {
+	if x != nil {
+		return x.DisplayId
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayRequest) GetMaterial() string {
+	if x != nil {
+		return x.Material
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayRequest) GetOffset() uint32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReceiveLocalAppDisplayRequest) GetVoiceId() string {
+	if x != nil {
+		return x.VoiceId
+	}
+	return ""
+}
+
+type ReceiveLocalAppDisplayResponse struct {
+	state                protoimpl.MessageState      `protogen:"open.v1"`
+	State                string                      `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	DisplayId            string                      `protobuf:"bytes,2,opt,name=display_id,json=displayId,proto3" json:"display_id,omitempty"`
+	AgentHandle          string                      `protobuf:"bytes,3,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
+	ConversationAnchorId string                      `protobuf:"bytes,4,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
+	DisplayName          string                      `protobuf:"bytes,5,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Format               string                      `protobuf:"bytes,6,opt,name=format,proto3" json:"format,omitempty"`
+	HasMotion            bool                        `protobuf:"varint,7,opt,name=has_motion,json=hasMotion,proto3" json:"has_motion,omitempty"`
+	Revision             uint64                      `protobuf:"varint,8,opt,name=revision,proto3" json:"revision,omitempty"`
+	Quiet                bool                        `protobuf:"varint,9,opt,name=quiet,proto3" json:"quiet,omitempty"`
+	Autoplay             bool                        `protobuf:"varint,10,opt,name=autoplay,proto3" json:"autoplay,omitempty"`
+	CanPlay              bool                        `protobuf:"varint,11,opt,name=can_play,json=canPlay,proto3" json:"can_play,omitempty"`
+	VoiceId              string                      `protobuf:"bytes,12,opt,name=voice_id,json=voiceId,proto3" json:"voice_id,omitempty"`
+	VoiceMediaType       string                      `protobuf:"bytes,13,opt,name=voice_media_type,json=voiceMediaType,proto3" json:"voice_media_type,omitempty"`
+	VoiceTurnRef         string                      `protobuf:"bytes,14,opt,name=voice_turn_ref,json=voiceTurnRef,proto3" json:"voice_turn_ref,omitempty"`
+	Data                 []byte                      `protobuf:"bytes,15,opt,name=data,proto3" json:"data,omitempty"`
+	Total                uint32                      `protobuf:"varint,16,opt,name=total,proto3" json:"total,omitempty"`
+	Snapshot             *LocalAppEmbodimentSnapshot `protobuf:"bytes,17,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *ReceiveLocalAppDisplayResponse) Reset() {
+	*x = ReceiveLocalAppDisplayResponse{}
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReceiveLocalAppDisplayResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReceiveLocalAppDisplayResponse) ProtoMessage() {}
+
+func (x *ReceiveLocalAppDisplayResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_embodiment_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReceiveLocalAppDisplayResponse.ProtoReflect.Descriptor instead.
+func (*ReceiveLocalAppDisplayResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_embodiment_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetDisplayId() string {
+	if x != nil {
+		return x.DisplayId
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetAgentHandle() string {
+	if x != nil {
+		return x.AgentHandle
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetConversationAnchorId() string {
+	if x != nil {
+		return x.ConversationAnchorId
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetHasMotion() bool {
+	if x != nil {
+		return x.HasMotion
+	}
+	return false
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetQuiet() bool {
+	if x != nil {
+		return x.Quiet
+	}
+	return false
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetAutoplay() bool {
+	if x != nil {
+		return x.Autoplay
+	}
+	return false
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetCanPlay() bool {
+	if x != nil {
+		return x.CanPlay
+	}
+	return false
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetVoiceId() string {
+	if x != nil {
+		return x.VoiceId
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetVoiceMediaType() string {
+	if x != nil {
+		return x.VoiceMediaType
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetVoiceTurnRef() string {
+	if x != nil {
+		return x.VoiceTurnRef
+	}
+	return ""
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ReceiveLocalAppDisplayResponse) GetSnapshot() *LocalAppEmbodimentSnapshot {
+	if x != nil {
+		return x.Snapshot
+	}
+	return nil
+}
+
 var File_runtime_v1_agent_embodiment_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_embodiment_proto_rawDesc = "" +
@@ -842,7 +1401,68 @@ const file_runtime_v1_agent_embodiment_proto_rawDesc = "" +
 	"(SubscribeLocalAppEmbodimentEventsRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x124\n" +
 	"\x16conversation_anchor_id\x18\x02 \x01(\tR\x14conversationAnchorId\x12%\n" +
-	"\x0eafter_sequence\x18\x03 \x01(\x04R\rafterSequence*\x88\x02\n" +
+	"\x0eafter_sequence\x18\x03 \x01(\x04R\rafterSequence\"\xca\x01\n" +
+	"\x17LocalAppDisplayReceiver\x12!\n" +
+	"\freceiver_ref\x18\x01 \x01(\tR\vreceiverRef\x12\x15\n" +
+	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12\x18\n" +
+	"\aformats\x18\x05 \x03(\tR\aformats\x12 \n" +
+	"\vinteractive\x18\x06 \x01(\bR\vinteractive\"\xf7\x01\n" +
+	"\x1dRequestLocalAppDisplayRequest\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12!\n" +
+	"\fagent_handle\x18\x02 \x01(\tR\vagentHandle\x124\n" +
+	"\x16conversation_anchor_id\x18\x03 \x01(\tR\x14conversationAnchorId\x12!\n" +
+	"\freceiver_ref\x18\x04 \x01(\tR\vreceiverRef\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12\x19\n" +
+	"\x05quiet\x18\x06 \x01(\bH\x00R\x05quiet\x88\x01\x01B\b\n" +
+	"\x06_quiet\"\xef\x03\n" +
+	"\x1eRequestLocalAppDisplayResponse\x12F\n" +
+	"\treceivers\x18\x01 \x03(\v2(.nimi.runtime.v1.LocalAppDisplayReceiverR\treceivers\x12)\n" +
+	"\x10default_receiver\x18\x02 \x01(\tR\x0fdefaultReceiver\x12%\n" +
+	"\x0eagent_receiver\x18\x03 \x01(\tR\ragentReceiver\x12)\n" +
+	"\x10current_receiver\x18\x04 \x01(\tR\x0fcurrentReceiver\x12!\n" +
+	"\freceiver_ref\x18\x05 \x01(\tR\vreceiverRef\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05state\x18\a \x01(\tR\x05state\x12\x16\n" +
+	"\x06format\x18\b \x01(\tR\x06format\x12\x1d\n" +
+	"\n" +
+	"has_motion\x18\t \x01(\bR\thasMotion\x12%\n" +
+	"\x0ereplaces_other\x18\n" +
+	" \x01(\bR\rreplacesOther\x12\x14\n" +
+	"\x05quiet\x18\v \x01(\bR\x05quiet\x12\x19\n" +
+	"\bcan_play\x18\f \x01(\bR\acanPlay\x12!\n" +
+	"\fneeds_launch\x18\r \x01(\bR\vneedsLaunch\"\xa5\x01\n" +
+	"\x1dReceiveLocalAppDisplayRequest\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1d\n" +
+	"\n" +
+	"display_id\x18\x02 \x01(\tR\tdisplayId\x12\x1a\n" +
+	"\bmaterial\x18\x03 \x01(\tR\bmaterial\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\rR\x06offset\x12\x19\n" +
+	"\bvoice_id\x18\x05 \x01(\tR\avoiceId\"\xcf\x04\n" +
+	"\x1eReceiveLocalAppDisplayResponse\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1d\n" +
+	"\n" +
+	"display_id\x18\x02 \x01(\tR\tdisplayId\x12!\n" +
+	"\fagent_handle\x18\x03 \x01(\tR\vagentHandle\x124\n" +
+	"\x16conversation_anchor_id\x18\x04 \x01(\tR\x14conversationAnchorId\x12!\n" +
+	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\x12\x16\n" +
+	"\x06format\x18\x06 \x01(\tR\x06format\x12\x1d\n" +
+	"\n" +
+	"has_motion\x18\a \x01(\bR\thasMotion\x12\x1a\n" +
+	"\brevision\x18\b \x01(\x04R\brevision\x12\x14\n" +
+	"\x05quiet\x18\t \x01(\bR\x05quiet\x12\x1a\n" +
+	"\bautoplay\x18\n" +
+	" \x01(\bR\bautoplay\x12\x19\n" +
+	"\bcan_play\x18\v \x01(\bR\acanPlay\x12\x19\n" +
+	"\bvoice_id\x18\f \x01(\tR\avoiceId\x12(\n" +
+	"\x10voice_media_type\x18\r \x01(\tR\x0evoiceMediaType\x12$\n" +
+	"\x0evoice_turn_ref\x18\x0e \x01(\tR\fvoiceTurnRef\x12\x12\n" +
+	"\x04data\x18\x0f \x01(\fR\x04data\x12\x14\n" +
+	"\x05total\x18\x10 \x01(\rR\x05total\x12G\n" +
+	"\bsnapshot\x18\x11 \x01(\v2+.nimi.runtime.v1.LocalAppEmbodimentSnapshotR\bsnapshot*\x88\x02\n" +
 	"\x1bLocalAppEmbodimentEventKind\x12/\n" +
 	"+LOCAL_APP_EMBODIMENT_EVENT_KIND_UNSPECIFIED\x10\x00\x12,\n" +
 	"(LOCAL_APP_EMBODIMENT_EVENT_KIND_ACTIVITY\x10\x01\x12+\n" +
@@ -870,7 +1490,7 @@ func file_runtime_v1_agent_embodiment_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_agent_embodiment_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_agent_embodiment_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_runtime_v1_agent_embodiment_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_runtime_v1_agent_embodiment_proto_goTypes = []any{
 	(LocalAppEmbodimentEventKind)(0),                 // 0: nimi.runtime.v1.LocalAppEmbodimentEventKind
 	(LocalAppEmbodimentVoicePhase)(0),                // 1: nimi.runtime.v1.LocalAppEmbodimentVoicePhase
@@ -883,27 +1503,34 @@ var file_runtime_v1_agent_embodiment_proto_goTypes = []any{
 	(*GetLocalAppEmbodimentSnapshotRequest)(nil),     // 8: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotRequest
 	(*GetLocalAppEmbodimentSnapshotResponse)(nil),    // 9: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse
 	(*SubscribeLocalAppEmbodimentEventsRequest)(nil), // 10: nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
-	(*timestamppb.Timestamp)(nil),                    // 11: google.protobuf.Timestamp
+	(*LocalAppDisplayReceiver)(nil),                  // 11: nimi.runtime.v1.LocalAppDisplayReceiver
+	(*RequestLocalAppDisplayRequest)(nil),            // 12: nimi.runtime.v1.RequestLocalAppDisplayRequest
+	(*RequestLocalAppDisplayResponse)(nil),           // 13: nimi.runtime.v1.RequestLocalAppDisplayResponse
+	(*ReceiveLocalAppDisplayRequest)(nil),            // 14: nimi.runtime.v1.ReceiveLocalAppDisplayRequest
+	(*ReceiveLocalAppDisplayResponse)(nil),           // 15: nimi.runtime.v1.ReceiveLocalAppDisplayResponse
+	(*timestamppb.Timestamp)(nil),                    // 16: google.protobuf.Timestamp
 }
 var file_runtime_v1_agent_embodiment_proto_depIdxs = []int32{
 	1,  // 0: nimi.runtime.v1.LocalAppEmbodimentVoiceTiming.phase:type_name -> nimi.runtime.v1.LocalAppEmbodimentVoicePhase
-	11, // 1: nimi.runtime.v1.LocalAppEmbodimentSnapshot.observed_at:type_name -> google.protobuf.Timestamp
+	16, // 1: nimi.runtime.v1.LocalAppEmbodimentSnapshot.observed_at:type_name -> google.protobuf.Timestamp
 	2,  // 2: nimi.runtime.v1.LocalAppEmbodimentSnapshot.activity:type_name -> nimi.runtime.v1.LocalAppEmbodimentActivity
 	3,  // 3: nimi.runtime.v1.LocalAppEmbodimentSnapshot.emotion:type_name -> nimi.runtime.v1.LocalAppEmbodimentEmotion
 	4,  // 4: nimi.runtime.v1.LocalAppEmbodimentSnapshot.posture:type_name -> nimi.runtime.v1.LocalAppEmbodimentPosture
 	5,  // 5: nimi.runtime.v1.LocalAppEmbodimentSnapshot.voice_timing:type_name -> nimi.runtime.v1.LocalAppEmbodimentVoiceTiming
-	11, // 6: nimi.runtime.v1.LocalAppEmbodimentEvent.observed_at:type_name -> google.protobuf.Timestamp
+	16, // 6: nimi.runtime.v1.LocalAppEmbodimentEvent.observed_at:type_name -> google.protobuf.Timestamp
 	0,  // 7: nimi.runtime.v1.LocalAppEmbodimentEvent.kind:type_name -> nimi.runtime.v1.LocalAppEmbodimentEventKind
 	2,  // 8: nimi.runtime.v1.LocalAppEmbodimentEvent.activity:type_name -> nimi.runtime.v1.LocalAppEmbodimentActivity
 	3,  // 9: nimi.runtime.v1.LocalAppEmbodimentEvent.emotion:type_name -> nimi.runtime.v1.LocalAppEmbodimentEmotion
 	4,  // 10: nimi.runtime.v1.LocalAppEmbodimentEvent.posture:type_name -> nimi.runtime.v1.LocalAppEmbodimentPosture
 	5,  // 11: nimi.runtime.v1.LocalAppEmbodimentEvent.voice_timing:type_name -> nimi.runtime.v1.LocalAppEmbodimentVoiceTiming
 	6,  // 12: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppEmbodimentSnapshot
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	11, // 13: nimi.runtime.v1.RequestLocalAppDisplayResponse.receivers:type_name -> nimi.runtime.v1.LocalAppDisplayReceiver
+	6,  // 14: nimi.runtime.v1.ReceiveLocalAppDisplayResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppEmbodimentSnapshot
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_embodiment_proto_init() }
@@ -917,13 +1544,14 @@ func file_runtime_v1_agent_embodiment_proto_init() {
 		(*LocalAppEmbodimentEvent_Posture)(nil),
 		(*LocalAppEmbodimentEvent_VoiceTiming)(nil),
 	}
+	file_runtime_v1_agent_embodiment_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_embodiment_proto_rawDesc), len(file_runtime_v1_agent_embodiment_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

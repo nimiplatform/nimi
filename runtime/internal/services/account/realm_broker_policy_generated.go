@@ -252,9 +252,8 @@ var realmBrokerOperations = map[string]realmUnaryOperation{
 		method: "GET",
 		path:   "/api/realm/core/persona-characters",
 		allowedCallerModes: map[runtimev1.AccountCallerMode]struct{}{
-			runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL:      {},
-			runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST: {},
-			runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_LOCAL_APP:          {},
+			runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL: {},
+			runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_LOCAL_APP:     {},
 		},
 		authorizationProfile:   "protected_local_app_persona_character_owner",
 		pathParameterKinds:     map[string]realmUnaryParameterKind{},

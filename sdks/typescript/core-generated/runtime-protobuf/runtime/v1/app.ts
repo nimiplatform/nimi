@@ -1719,6 +1719,10 @@ export interface AppPackageInfo {
      * @generated from protobuf field: bool accepts_pc_work_handoff = 22
      */
     acceptsPcWorkHandoff: boolean;
+    /**
+     * @generated from protobuf field: repeated string embodiment_formats = 23
+     */
+    embodimentFormats: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetAppPackageInfoRequest
@@ -7314,7 +7318,8 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
             { no: 18, name: "support_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "safety_declaration", kind: "message", T: () => AppSafetyDeclaration },
             { no: 21, name: "localization", kind: "message", T: () => AppPackageLocalization },
-            { no: 22, name: "accepts_pc_work_handoff", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 22, name: "accepts_pc_work_handoff", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 23, name: "embodiment_formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<AppPackageInfo>): AppPackageInfo {
@@ -7337,6 +7342,7 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
         message.homepageUrl = "";
         message.supportUrl = "";
         message.acceptsPcWorkHandoff = false;
+        message.embodimentFormats = [];
         if (value !== undefined)
             reflectionMergePartial<AppPackageInfo>(this, message, value);
         return message;
@@ -7405,6 +7411,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
                     break;
                 case /* bool accepts_pc_work_handoff */ 22:
                     message.acceptsPcWorkHandoff = reader.bool();
+                    break;
+                case /* repeated string embodiment_formats */ 23:
+                    message.embodimentFormats.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -7478,6 +7487,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
         /* bool accepts_pc_work_handoff = 22; */
         if (message.acceptsPcWorkHandoff !== false)
             writer.tag(22, WireType.Varint).bool(message.acceptsPcWorkHandoff);
+        /* repeated string embodiment_formats = 23; */
+        for (let i = 0; i < message.embodimentFormats.length; i++)
+            writer.tag(23, WireType.LengthDelimited).string(message.embodimentFormats[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

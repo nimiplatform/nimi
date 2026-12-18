@@ -62,9 +62,9 @@ export interface AgentPresentationAssetMetadata {
      */
     role: AgentPresentationAssetRole;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 3
+     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationFormat content_format = 8
      */
-    backendKind: AgentPresentationBackendKind;
+    contentFormat: AgentPresentationFormat;
     /**
      * @generated from protobuf field: string file_name = 4
      */
@@ -112,9 +112,17 @@ export interface AgentResourcePackSelection {
  */
 export interface AgentPresentationProfile {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 1
+     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationFormat content_format = 11
      */
-    backendKind: AgentPresentationBackendKind;
+    contentFormat: AgentPresentationFormat;
+    /**
+     * @generated from protobuf field: string motion_asset_ref = 12
+     */
+    motionAssetRef: string;
+    /**
+     * @generated from protobuf field: uint64 work_revision = 13
+     */
+    workRevision: string;
     /**
      * @generated from protobuf field: string avatar_asset_ref = 2
      */
@@ -153,9 +161,13 @@ export interface AgentPresentationProfile {
  */
 export interface AgentPresentationProfilePatch {
     /**
-     * @generated from protobuf field: optional nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 1
+     * @generated from protobuf field: optional nimi.runtime.v1.AgentPresentationFormat content_format = 9
      */
-    backendKind?: AgentPresentationBackendKind;
+    contentFormat?: AgentPresentationFormat;
+    /**
+     * @generated from protobuf field: optional string motion_asset_ref = 10
+     */
+    motionAssetRef?: string;
     /**
      * @generated from protobuf field: optional string avatar_asset_ref = 2
      */
@@ -207,36 +219,40 @@ export enum AgentPresentationAssetRole {
     /**
      * @generated from protobuf enum value: AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK = 3;
      */
-    RESOURCE_PACK = 3
+    RESOURCE_PACK = 3,
+    /**
+     * @generated from protobuf enum value: AGENT_PRESENTATION_ASSET_ROLE_MOTION = 4;
+     */
+    MOTION = 4
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.AgentPresentationBackendKind
+ * @generated from protobuf enum nimi.runtime.v1.AgentPresentationFormat
  */
-export enum AgentPresentationBackendKind {
+export enum AgentPresentationFormat {
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED = 0;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_UNSPECIFIED = 0;
      */
     UNSPECIFIED = 0,
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_VRM = 1;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_VRM = 1;
      */
     VRM = 1,
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_LIVE2D = 2;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_LIVE2D = 2;
      */
     LIVE2D = 2,
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D = 3;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_IMAGE = 3;
      */
-    SPRITE2D = 3,
+    IMAGE = 3,
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D = 4;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_VRMA = 4;
      */
-    CANVAS2D = 4,
+    VRMA = 4,
     /**
-     * @generated from protobuf enum value: AGENT_PRESENTATION_BACKEND_KIND_VIDEO = 5;
+     * @generated from protobuf enum value: AGENT_PRESENTATION_FORMAT_GLB = 5;
      */
-    VIDEO = 5
+    GLB = 5
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class AgentPresentationAssetDescriptor$Type extends MessageType<AgentPresentationAssetDescriptor> {
@@ -378,7 +394,7 @@ class AgentPresentationAssetMetadata$Type extends MessageType<AgentPresentationA
         super("nimi.runtime.v1.AgentPresentationAssetMetadata", [
             { no: 1, name: "asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationAssetRole", AgentPresentationAssetRole, "AGENT_PRESENTATION_ASSET_ROLE_"] },
-            { no: 3, name: "backend_kind", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationBackendKind", AgentPresentationBackendKind, "AGENT_PRESENTATION_BACKEND_KIND_"] },
+            { no: 8, name: "content_format", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationFormat", AgentPresentationFormat, "AGENT_PRESENTATION_FORMAT_"] },
             { no: 4, name: "file_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
@@ -389,7 +405,7 @@ class AgentPresentationAssetMetadata$Type extends MessageType<AgentPresentationA
         const message = globalThis.Object.create((this.messagePrototype!));
         message.assetRef = "";
         message.role = 0;
-        message.backendKind = 0;
+        message.contentFormat = 0;
         message.fileName = "";
         message.mediaType = "";
         message.sha256 = "";
@@ -409,8 +425,8 @@ class AgentPresentationAssetMetadata$Type extends MessageType<AgentPresentationA
                 case /* nimi.runtime.v1.AgentPresentationAssetRole role */ 2:
                     message.role = reader.int32();
                     break;
-                case /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind */ 3:
-                    message.backendKind = reader.int32();
+                case /* nimi.runtime.v1.AgentPresentationFormat content_format */ 8:
+                    message.contentFormat = reader.int32();
                     break;
                 case /* string file_name */ 4:
                     message.fileName = reader.string();
@@ -442,9 +458,6 @@ class AgentPresentationAssetMetadata$Type extends MessageType<AgentPresentationA
         /* nimi.runtime.v1.AgentPresentationAssetRole role = 2; */
         if (message.role !== 0)
             writer.tag(2, WireType.Varint).int32(message.role);
-        /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 3; */
-        if (message.backendKind !== 0)
-            writer.tag(3, WireType.Varint).int32(message.backendKind);
         /* string file_name = 4; */
         if (message.fileName !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.fileName);
@@ -457,6 +470,9 @@ class AgentPresentationAssetMetadata$Type extends MessageType<AgentPresentationA
         /* uint64 byte_length = 7; */
         if (message.byteLength !== "0")
             writer.tag(7, WireType.Varint).uint64(message.byteLength);
+        /* nimi.runtime.v1.AgentPresentationFormat content_format = 8; */
+        if (message.contentFormat !== 0)
+            writer.tag(8, WireType.Varint).int32(message.contentFormat);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -534,7 +550,9 @@ export const AgentResourcePackSelection = new AgentResourcePackSelection$Type();
 class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile> {
     constructor() {
         super("nimi.runtime.v1.AgentPresentationProfile", [
-            { no: 1, name: "backend_kind", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationBackendKind", AgentPresentationBackendKind, "AGENT_PRESENTATION_BACKEND_KIND_"] },
+            { no: 11, name: "content_format", kind: "enum", T: () => ["nimi.runtime.v1.AgentPresentationFormat", AgentPresentationFormat, "AGENT_PRESENTATION_FORMAT_"] },
+            { no: 12, name: "motion_asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "work_revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
             { no: 2, name: "avatar_asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "expression_profile_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "idle_preset", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
@@ -547,7 +565,9 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
     }
     create(value?: PartialMessage<AgentPresentationProfile>): AgentPresentationProfile {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.backendKind = 0;
+        message.contentFormat = 0;
+        message.motionAssetRef = "";
+        message.workRevision = "0";
         message.avatarAssetRef = "";
         message.expressionProfileRef = "";
         message.idlePreset = "";
@@ -565,8 +585,14 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind */ 1:
-                    message.backendKind = reader.int32();
+                case /* nimi.runtime.v1.AgentPresentationFormat content_format */ 11:
+                    message.contentFormat = reader.int32();
+                    break;
+                case /* string motion_asset_ref */ 12:
+                    message.motionAssetRef = reader.string();
+                    break;
+                case /* uint64 work_revision */ 13:
+                    message.workRevision = reader.uint64().toString();
                     break;
                 case /* string avatar_asset_ref */ 2:
                     message.avatarAssetRef = reader.string();
@@ -604,9 +630,6 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
         return message;
     }
     internalBinaryWrite(message: AgentPresentationProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 1; */
-        if (message.backendKind !== 0)
-            writer.tag(1, WireType.Varint).int32(message.backendKind);
         /* string avatar_asset_ref = 2; */
         if (message.avatarAssetRef !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.avatarAssetRef);
@@ -631,6 +654,15 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
         /* uint64 revision = 10; */
         if (message.revision !== "0")
             writer.tag(10, WireType.Varint).uint64(message.revision);
+        /* nimi.runtime.v1.AgentPresentationFormat content_format = 11; */
+        if (message.contentFormat !== 0)
+            writer.tag(11, WireType.Varint).int32(message.contentFormat);
+        /* string motion_asset_ref = 12; */
+        if (message.motionAssetRef !== "")
+            writer.tag(12, WireType.LengthDelimited).string(message.motionAssetRef);
+        /* uint64 work_revision = 13; */
+        if (message.workRevision !== "0")
+            writer.tag(13, WireType.Varint).uint64(message.workRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -645,7 +677,8 @@ export const AgentPresentationProfile = new AgentPresentationProfile$Type();
 class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationProfilePatch> {
     constructor() {
         super("nimi.runtime.v1.AgentPresentationProfilePatch", [
-            { no: 1, name: "backend_kind", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.AgentPresentationBackendKind", AgentPresentationBackendKind, "AGENT_PRESENTATION_BACKEND_KIND_"] },
+            { no: 9, name: "content_format", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.AgentPresentationFormat", AgentPresentationFormat, "AGENT_PRESENTATION_FORMAT_"] },
+            { no: 10, name: "motion_asset_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "avatar_asset_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "expression_profile_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "idle_preset", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
@@ -666,8 +699,11 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* optional nimi.runtime.v1.AgentPresentationBackendKind backend_kind */ 1:
-                    message.backendKind = reader.int32();
+                case /* optional nimi.runtime.v1.AgentPresentationFormat content_format */ 9:
+                    message.contentFormat = reader.int32();
+                    break;
+                case /* optional string motion_asset_ref */ 10:
+                    message.motionAssetRef = reader.string();
                     break;
                 case /* optional string avatar_asset_ref */ 2:
                     message.avatarAssetRef = reader.string();
@@ -702,9 +738,6 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
         return message;
     }
     internalBinaryWrite(message: AgentPresentationProfilePatch, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* optional nimi.runtime.v1.AgentPresentationBackendKind backend_kind = 1; */
-        if (message.backendKind !== undefined)
-            writer.tag(1, WireType.Varint).int32(message.backendKind);
         /* optional string avatar_asset_ref = 2; */
         if (message.avatarAssetRef !== undefined)
             writer.tag(2, WireType.LengthDelimited).string(message.avatarAssetRef);
@@ -726,6 +759,12 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
         /* optional string background_asset_ref = 8; */
         if (message.backgroundAssetRef !== undefined)
             writer.tag(8, WireType.LengthDelimited).string(message.backgroundAssetRef);
+        /* optional nimi.runtime.v1.AgentPresentationFormat content_format = 9; */
+        if (message.contentFormat !== undefined)
+            writer.tag(9, WireType.Varint).int32(message.contentFormat);
+        /* optional string motion_asset_ref = 10; */
+        if (message.motionAssetRef !== undefined)
+            writer.tag(10, WireType.LengthDelimited).string(message.motionAssetRef);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

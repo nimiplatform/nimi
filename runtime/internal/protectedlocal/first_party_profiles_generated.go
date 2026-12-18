@@ -433,9 +433,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget":
+		case "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":
 			return FirstPartyMethodUnary, true
@@ -536,185 +534,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn":
 			return FirstPartyMethodUnary, true
 		}
-	case "bundled_avatar_v1":
-		switch methodID {
-		case "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":
-			return FirstPartyMethodClientStream, true
-		case "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/SubscribeLocalAppScenarioJobEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream":
-			return FirstPartyMethodClientStream, true
-		case "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppSharedLocalAgentAIConfig":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppSharedLocalAgentAIConfigOptions":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentAutonomySnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":
-			return FirstPartyMethodClientStream, true
-		case "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ReadLocalAppConversationArtifact":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/TranscribeLocalAppConversationVoice":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppConversationTurn":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppConversationSnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ReadLocalAppConversationMessage":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppEmbodimentSnapshot":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppAgentRealtime":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/AppendLocalAppAgentRealtimeInput":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentRealtimeStatus":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/ListRealmChats":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/OpenRealmRealtimeChannel":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents":
-			return FirstPartyMethodServerStream, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/AckRealmRealtimeEvents":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeSubscription":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel":
-			return FirstPartyMethodUnary, true
-		}
 	case "bundled_zhiyu_v1":
 		switch methodID {
 		case "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset":
@@ -781,7 +600,7 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget":
+		case "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":
 			return FirstPartyMethodUnary, true
@@ -1054,8 +873,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment", Kind: FirstPartyMethodUnary},
@@ -1106,97 +924,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn", Kind: FirstPartyMethodUnary},
 		}
-	case "bundled_avatar_v1":
-		return []FirstPartyProfileMethodEntry{
-			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset", Kind: FirstPartyMethodClientStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SubscribeLocalAppScenarioJobEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ReadLocalAppArtifact", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifactStream", Kind: FirstPartyMethodClientStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListLocalAppVoiceAssets", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppSharedLocalAgentAIConfig", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppSharedLocalAgentAIConfigOptions", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentAutonomySnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation", Kind: FirstPartyMethodClientStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ReadLocalAppConversationArtifact", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/TranscribeLocalAppConversationVoice", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppConversationTurn", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppConversationSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ReadLocalAppConversationMessage", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppEmbodimentSnapshot", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/OpenVisualSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/AppendVisualSessionInput", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/InterruptVisualSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/CloseVisualSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVisualSessionService/ReadVisualSessionEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/ReadVideoSessionResult", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppAgentRealtime", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/AppendLocalAppAgentRealtimeInput", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentRealtimeStatus", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/ListRealmChats", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/OpenRealmRealtimeChannel", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents", Kind: FirstPartyMethodServerStream},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/AckRealmRealtimeEvents", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeSubscription", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel", Kind: FirstPartyMethodUnary},
-		}
 	case "bundled_zhiyu_v1":
 		return []FirstPartyProfileMethodEntry{
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset", Kind: FirstPartyMethodServerStream},
@@ -1231,7 +958,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment", Kind: FirstPartyMethodUnary},
@@ -1271,9 +998,6 @@ func IsFirstPartyProtectedProfileMethod(methodID string) bool {
 		return true
 	}
 	if _, ok := FirstPartyProfileMethod("desktop_account_product_v1", methodID); ok {
-		return true
-	}
-	if _, ok := FirstPartyProfileMethod("bundled_avatar_v1", methodID); ok {
 		return true
 	}
 	_, ok := FirstPartyProfileMethod("bundled_zhiyu_v1", methodID)

@@ -671,6 +671,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ReadLocalAppConversationMessageResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay",
+    "service": "RuntimeAgentService",
+    "method": "ReceiveLocalAppDisplay",
+    "kind": "unary",
+    "requestType": "ReceiveLocalAppDisplayRequest",
+    "responseType": "ReceiveLocalAppDisplayResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice",
     "service": "RuntimeAgentService",
     "method": "RenderLocalAppConversationVoice",
@@ -679,28 +687,20 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "RenderLocalAppConversationVoiceResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay",
+    "service": "RuntimeAgentService",
+    "method": "RequestLocalAppDisplay",
+    "kind": "unary",
+    "requestType": "RequestLocalAppDisplayRequest",
+    "responseType": "RequestLocalAppDisplayResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference",
     "service": "RuntimeAgentService",
     "method": "ResolveDesktopAgentReference",
     "kind": "unary",
     "requestType": "ResolveDesktopAgentReferenceRequest",
     "responseType": "ResolveDesktopAgentReferenceResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget",
-    "service": "RuntimeAgentService",
-    "method": "ResolveLocalAppAvatarHostTarget",
-    "kind": "unary",
-    "requestType": "ResolveLocalAppAvatarHostTargetRequest",
-    "responseType": "ResolveLocalAppAvatarHostTargetResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget",
-    "service": "RuntimeAgentService",
-    "method": "RevalidateLocalAppAvatarHostTarget",
-    "kind": "unary",
-    "requestType": "RevalidateLocalAppAvatarHostTargetRequest",
-    "responseType": "RevalidateLocalAppAvatarHostTargetResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn",

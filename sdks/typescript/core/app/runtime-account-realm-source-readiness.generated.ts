@@ -106,5 +106,3 @@ export function isNimiDesktopProductRealmOperationID(
 ): value is NimiDesktopProductRealmOperationID {
   return NIMI_DESKTOP_PRODUCT_REALM_OPERATION_ID_SET.has(value.trim());
 }
-
-export const NIMI_BUNDLED_AVATAR_REALM_OPERATION_ID = "WorldCoreController_listPersonaCharacters" as const;

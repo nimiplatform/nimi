@@ -212,6 +212,224 @@ export interface SubscribeLocalAppEmbodimentEventsRequest {
     afterSequence: string;
 }
 /**
+ * Public selection keys are account-bound opaque references, never launch credentials.
+ *
+ * @generated from protobuf message nimi.runtime.v1.LocalAppDisplayReceiver
+ */
+export interface LocalAppDisplayReceiver {
+    /**
+     * @generated from protobuf field: string receiver_ref = 1
+     */
+    receiverRef: string;
+    /**
+     * @generated from protobuf field: string app_id = 2
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: string display_name = 3
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string source = 4
+     */
+    source: string;
+    /**
+     * @generated from protobuf field: repeated string formats = 5
+     */
+    formats: string[];
+    /**
+     * @generated from protobuf field: bool interactive = 6
+     */
+    interactive: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RequestLocalAppDisplayRequest
+ */
+export interface RequestLocalAppDisplayRequest {
+    /**
+     * @generated from protobuf field: string action = 1
+     */
+    action: string;
+    /**
+     * @generated from protobuf field: string agent_handle = 2
+     */
+    agentHandle: string;
+    /**
+     * @generated from protobuf field: string conversation_anchor_id = 3
+     */
+    conversationAnchorId: string;
+    /**
+     * @generated from protobuf field: string receiver_ref = 4
+     */
+    receiverRef: string;
+    /**
+     * @generated from protobuf field: string request_id = 5
+     */
+    requestId: string;
+    /**
+     * @generated from protobuf field: optional bool quiet = 6
+     */
+    quiet?: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RequestLocalAppDisplayResponse
+ */
+export interface RequestLocalAppDisplayResponse {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppDisplayReceiver receivers = 1
+     */
+    receivers: LocalAppDisplayReceiver[];
+    /**
+     * @generated from protobuf field: string default_receiver = 2
+     */
+    defaultReceiver: string;
+    /**
+     * @generated from protobuf field: string agent_receiver = 3
+     */
+    agentReceiver: string;
+    /**
+     * @generated from protobuf field: string current_receiver = 4
+     */
+    currentReceiver: string;
+    /**
+     * @generated from protobuf field: string receiver_ref = 5
+     */
+    receiverRef: string;
+    /**
+     * @generated from protobuf field: string request_id = 6
+     */
+    requestId: string;
+    /**
+     * @generated from protobuf field: string state = 7
+     */
+    state: string;
+    /**
+     * @generated from protobuf field: string format = 8
+     */
+    format: string;
+    /**
+     * @generated from protobuf field: bool has_motion = 9
+     */
+    hasMotion: boolean;
+    /**
+     * @generated from protobuf field: bool replaces_other = 10
+     */
+    replacesOther: boolean;
+    /**
+     * @generated from protobuf field: bool quiet = 11
+     */
+    quiet: boolean;
+    /**
+     * @generated from protobuf field: bool can_play = 12
+     */
+    canPlay: boolean;
+    /**
+     * @generated from protobuf field: bool needs_launch = 13
+     */
+    needsLaunch: boolean;
+}
+/**
+ * A receiver can address only the material selected for this exact display.
+ * Data is returned in bounded chunks and authorization is checked per chunk.
+ *
+ * @generated from protobuf message nimi.runtime.v1.ReceiveLocalAppDisplayRequest
+ */
+export interface ReceiveLocalAppDisplayRequest {
+    /**
+     * @generated from protobuf field: string action = 1
+     */
+    action: string;
+    /**
+     * @generated from protobuf field: string display_id = 2
+     */
+    displayId: string;
+    /**
+     * @generated from protobuf field: string material = 3
+     */
+    material: string;
+    /**
+     * @generated from protobuf field: uint32 offset = 4
+     */
+    offset: number;
+    /**
+     * @generated from protobuf field: string voice_id = 5
+     */
+    voiceId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReceiveLocalAppDisplayResponse
+ */
+export interface ReceiveLocalAppDisplayResponse {
+    /**
+     * @generated from protobuf field: string state = 1
+     */
+    state: string;
+    /**
+     * @generated from protobuf field: string display_id = 2
+     */
+    displayId: string;
+    /**
+     * @generated from protobuf field: string agent_handle = 3
+     */
+    agentHandle: string;
+    /**
+     * @generated from protobuf field: string conversation_anchor_id = 4
+     */
+    conversationAnchorId: string;
+    /**
+     * @generated from protobuf field: string display_name = 5
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string format = 6
+     */
+    format: string;
+    /**
+     * @generated from protobuf field: bool has_motion = 7
+     */
+    hasMotion: boolean;
+    /**
+     * @generated from protobuf field: uint64 revision = 8
+     */
+    revision: string;
+    /**
+     * @generated from protobuf field: bool quiet = 9
+     */
+    quiet: boolean;
+    /**
+     * @generated from protobuf field: bool autoplay = 10
+     */
+    autoplay: boolean;
+    /**
+     * @generated from protobuf field: bool can_play = 11
+     */
+    canPlay: boolean;
+    /**
+     * @generated from protobuf field: string voice_id = 12
+     */
+    voiceId: string;
+    /**
+     * @generated from protobuf field: string voice_media_type = 13
+     */
+    voiceMediaType: string;
+    /**
+     * @generated from protobuf field: string voice_turn_ref = 14
+     */
+    voiceTurnRef: string;
+    /**
+     * @generated from protobuf field: bytes data = 15
+     */
+    data: Uint8Array;
+    /**
+     * @generated from protobuf field: uint32 total = 16
+     */
+    total: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppEmbodimentSnapshot snapshot = 17
+     */
+    snapshot?: LocalAppEmbodimentSnapshot;
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.LocalAppEmbodimentEventKind
  */
 export enum LocalAppEmbodimentEventKind {
@@ -898,3 +1116,572 @@ class SubscribeLocalAppEmbodimentEventsRequest$Type extends MessageType<Subscrib
  * @generated MessageType for protobuf message nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
  */
 export const SubscribeLocalAppEmbodimentEventsRequest = new SubscribeLocalAppEmbodimentEventsRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppDisplayReceiver$Type extends MessageType<LocalAppDisplayReceiver> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppDisplayReceiver", [
+            { no: 1, name: "receiver_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "source", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "interactive", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppDisplayReceiver>): LocalAppDisplayReceiver {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.receiverRef = "";
+        message.appId = "";
+        message.displayName = "";
+        message.source = "";
+        message.formats = [];
+        message.interactive = false;
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppDisplayReceiver>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppDisplayReceiver): LocalAppDisplayReceiver {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string receiver_ref */ 1:
+                    message.receiverRef = reader.string();
+                    break;
+                case /* string app_id */ 2:
+                    message.appId = reader.string();
+                    break;
+                case /* string display_name */ 3:
+                    message.displayName = reader.string();
+                    break;
+                case /* string source */ 4:
+                    message.source = reader.string();
+                    break;
+                case /* repeated string formats */ 5:
+                    message.formats.push(reader.string());
+                    break;
+                case /* bool interactive */ 6:
+                    message.interactive = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppDisplayReceiver, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string receiver_ref = 1; */
+        if (message.receiverRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.receiverRef);
+        /* string app_id = 2; */
+        if (message.appId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.appId);
+        /* string display_name = 3; */
+        if (message.displayName !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.displayName);
+        /* string source = 4; */
+        if (message.source !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.source);
+        /* repeated string formats = 5; */
+        for (let i = 0; i < message.formats.length; i++)
+            writer.tag(5, WireType.LengthDelimited).string(message.formats[i]);
+        /* bool interactive = 6; */
+        if (message.interactive !== false)
+            writer.tag(6, WireType.Varint).bool(message.interactive);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppDisplayReceiver
+ */
+export const LocalAppDisplayReceiver = new LocalAppDisplayReceiver$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RequestLocalAppDisplayRequest$Type extends MessageType<RequestLocalAppDisplayRequest> {
+    constructor() {
+        super("nimi.runtime.v1.RequestLocalAppDisplayRequest", [
+            { no: 1, name: "action", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "receiver_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "quiet", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RequestLocalAppDisplayRequest>): RequestLocalAppDisplayRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.action = "";
+        message.agentHandle = "";
+        message.conversationAnchorId = "";
+        message.receiverRef = "";
+        message.requestId = "";
+        if (value !== undefined)
+            reflectionMergePartial<RequestLocalAppDisplayRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RequestLocalAppDisplayRequest): RequestLocalAppDisplayRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string action */ 1:
+                    message.action = reader.string();
+                    break;
+                case /* string agent_handle */ 2:
+                    message.agentHandle = reader.string();
+                    break;
+                case /* string conversation_anchor_id */ 3:
+                    message.conversationAnchorId = reader.string();
+                    break;
+                case /* string receiver_ref */ 4:
+                    message.receiverRef = reader.string();
+                    break;
+                case /* string request_id */ 5:
+                    message.requestId = reader.string();
+                    break;
+                case /* optional bool quiet */ 6:
+                    message.quiet = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RequestLocalAppDisplayRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string action = 1; */
+        if (message.action !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.action);
+        /* string agent_handle = 2; */
+        if (message.agentHandle !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.agentHandle);
+        /* string conversation_anchor_id = 3; */
+        if (message.conversationAnchorId !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.conversationAnchorId);
+        /* string receiver_ref = 4; */
+        if (message.receiverRef !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.receiverRef);
+        /* string request_id = 5; */
+        if (message.requestId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.requestId);
+        /* optional bool quiet = 6; */
+        if (message.quiet !== undefined)
+            writer.tag(6, WireType.Varint).bool(message.quiet);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RequestLocalAppDisplayRequest
+ */
+export const RequestLocalAppDisplayRequest = new RequestLocalAppDisplayRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RequestLocalAppDisplayResponse$Type extends MessageType<RequestLocalAppDisplayResponse> {
+    constructor() {
+        super("nimi.runtime.v1.RequestLocalAppDisplayResponse", [
+            { no: 1, name: "receivers", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppDisplayReceiver },
+            { no: 2, name: "default_receiver", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "agent_receiver", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "current_receiver", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "receiver_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "state", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "has_motion", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 10, name: "replaces_other", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "quiet", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 12, name: "can_play", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 13, name: "needs_launch", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RequestLocalAppDisplayResponse>): RequestLocalAppDisplayResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.receivers = [];
+        message.defaultReceiver = "";
+        message.agentReceiver = "";
+        message.currentReceiver = "";
+        message.receiverRef = "";
+        message.requestId = "";
+        message.state = "";
+        message.format = "";
+        message.hasMotion = false;
+        message.replacesOther = false;
+        message.quiet = false;
+        message.canPlay = false;
+        message.needsLaunch = false;
+        if (value !== undefined)
+            reflectionMergePartial<RequestLocalAppDisplayResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RequestLocalAppDisplayResponse): RequestLocalAppDisplayResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.LocalAppDisplayReceiver receivers */ 1:
+                    message.receivers.push(LocalAppDisplayReceiver.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string default_receiver */ 2:
+                    message.defaultReceiver = reader.string();
+                    break;
+                case /* string agent_receiver */ 3:
+                    message.agentReceiver = reader.string();
+                    break;
+                case /* string current_receiver */ 4:
+                    message.currentReceiver = reader.string();
+                    break;
+                case /* string receiver_ref */ 5:
+                    message.receiverRef = reader.string();
+                    break;
+                case /* string request_id */ 6:
+                    message.requestId = reader.string();
+                    break;
+                case /* string state */ 7:
+                    message.state = reader.string();
+                    break;
+                case /* string format */ 8:
+                    message.format = reader.string();
+                    break;
+                case /* bool has_motion */ 9:
+                    message.hasMotion = reader.bool();
+                    break;
+                case /* bool replaces_other */ 10:
+                    message.replacesOther = reader.bool();
+                    break;
+                case /* bool quiet */ 11:
+                    message.quiet = reader.bool();
+                    break;
+                case /* bool can_play */ 12:
+                    message.canPlay = reader.bool();
+                    break;
+                case /* bool needs_launch */ 13:
+                    message.needsLaunch = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RequestLocalAppDisplayResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.LocalAppDisplayReceiver receivers = 1; */
+        for (let i = 0; i < message.receivers.length; i++)
+            LocalAppDisplayReceiver.internalBinaryWrite(message.receivers[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* string default_receiver = 2; */
+        if (message.defaultReceiver !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.defaultReceiver);
+        /* string agent_receiver = 3; */
+        if (message.agentReceiver !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.agentReceiver);
+        /* string current_receiver = 4; */
+        if (message.currentReceiver !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.currentReceiver);
+        /* string receiver_ref = 5; */
+        if (message.receiverRef !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.receiverRef);
+        /* string request_id = 6; */
+        if (message.requestId !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.requestId);
+        /* string state = 7; */
+        if (message.state !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.state);
+        /* string format = 8; */
+        if (message.format !== "")
+            writer.tag(8, WireType.LengthDelimited).string(message.format);
+        /* bool has_motion = 9; */
+        if (message.hasMotion !== false)
+            writer.tag(9, WireType.Varint).bool(message.hasMotion);
+        /* bool replaces_other = 10; */
+        if (message.replacesOther !== false)
+            writer.tag(10, WireType.Varint).bool(message.replacesOther);
+        /* bool quiet = 11; */
+        if (message.quiet !== false)
+            writer.tag(11, WireType.Varint).bool(message.quiet);
+        /* bool can_play = 12; */
+        if (message.canPlay !== false)
+            writer.tag(12, WireType.Varint).bool(message.canPlay);
+        /* bool needs_launch = 13; */
+        if (message.needsLaunch !== false)
+            writer.tag(13, WireType.Varint).bool(message.needsLaunch);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RequestLocalAppDisplayResponse
+ */
+export const RequestLocalAppDisplayResponse = new RequestLocalAppDisplayResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReceiveLocalAppDisplayRequest$Type extends MessageType<ReceiveLocalAppDisplayRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ReceiveLocalAppDisplayRequest", [
+            { no: 1, name: "action", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "material", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "offset", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 5, name: "voice_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReceiveLocalAppDisplayRequest>): ReceiveLocalAppDisplayRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.action = "";
+        message.displayId = "";
+        message.material = "";
+        message.offset = 0;
+        message.voiceId = "";
+        if (value !== undefined)
+            reflectionMergePartial<ReceiveLocalAppDisplayRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReceiveLocalAppDisplayRequest): ReceiveLocalAppDisplayRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string action */ 1:
+                    message.action = reader.string();
+                    break;
+                case /* string display_id */ 2:
+                    message.displayId = reader.string();
+                    break;
+                case /* string material */ 3:
+                    message.material = reader.string();
+                    break;
+                case /* uint32 offset */ 4:
+                    message.offset = reader.uint32();
+                    break;
+                case /* string voice_id */ 5:
+                    message.voiceId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReceiveLocalAppDisplayRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string action = 1; */
+        if (message.action !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.action);
+        /* string display_id = 2; */
+        if (message.displayId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayId);
+        /* string material = 3; */
+        if (message.material !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.material);
+        /* uint32 offset = 4; */
+        if (message.offset !== 0)
+            writer.tag(4, WireType.Varint).uint32(message.offset);
+        /* string voice_id = 5; */
+        if (message.voiceId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.voiceId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReceiveLocalAppDisplayRequest
+ */
+export const ReceiveLocalAppDisplayRequest = new ReceiveLocalAppDisplayRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReceiveLocalAppDisplayResponse$Type extends MessageType<ReceiveLocalAppDisplayResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ReceiveLocalAppDisplayResponse", [
+            { no: 1, name: "state", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "has_motion", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 8, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 9, name: "quiet", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 10, name: "autoplay", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "can_play", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 12, name: "voice_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "voice_media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "voice_turn_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 15, name: "data", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 16, name: "total", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 17, name: "snapshot", kind: "message", T: () => LocalAppEmbodimentSnapshot }
+        ]);
+    }
+    create(value?: PartialMessage<ReceiveLocalAppDisplayResponse>): ReceiveLocalAppDisplayResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.state = "";
+        message.displayId = "";
+        message.agentHandle = "";
+        message.conversationAnchorId = "";
+        message.displayName = "";
+        message.format = "";
+        message.hasMotion = false;
+        message.revision = "0";
+        message.quiet = false;
+        message.autoplay = false;
+        message.canPlay = false;
+        message.voiceId = "";
+        message.voiceMediaType = "";
+        message.voiceTurnRef = "";
+        message.data = new Uint8Array(0);
+        message.total = 0;
+        if (value !== undefined)
+            reflectionMergePartial<ReceiveLocalAppDisplayResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReceiveLocalAppDisplayResponse): ReceiveLocalAppDisplayResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string state */ 1:
+                    message.state = reader.string();
+                    break;
+                case /* string display_id */ 2:
+                    message.displayId = reader.string();
+                    break;
+                case /* string agent_handle */ 3:
+                    message.agentHandle = reader.string();
+                    break;
+                case /* string conversation_anchor_id */ 4:
+                    message.conversationAnchorId = reader.string();
+                    break;
+                case /* string display_name */ 5:
+                    message.displayName = reader.string();
+                    break;
+                case /* string format */ 6:
+                    message.format = reader.string();
+                    break;
+                case /* bool has_motion */ 7:
+                    message.hasMotion = reader.bool();
+                    break;
+                case /* uint64 revision */ 8:
+                    message.revision = reader.uint64().toString();
+                    break;
+                case /* bool quiet */ 9:
+                    message.quiet = reader.bool();
+                    break;
+                case /* bool autoplay */ 10:
+                    message.autoplay = reader.bool();
+                    break;
+                case /* bool can_play */ 11:
+                    message.canPlay = reader.bool();
+                    break;
+                case /* string voice_id */ 12:
+                    message.voiceId = reader.string();
+                    break;
+                case /* string voice_media_type */ 13:
+                    message.voiceMediaType = reader.string();
+                    break;
+                case /* string voice_turn_ref */ 14:
+                    message.voiceTurnRef = reader.string();
+                    break;
+                case /* bytes data */ 15:
+                    message.data = reader.bytes();
+                    break;
+                case /* uint32 total */ 16:
+                    message.total = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.LocalAppEmbodimentSnapshot snapshot */ 17:
+                    message.snapshot = LocalAppEmbodimentSnapshot.internalBinaryRead(reader, reader.uint32(), options, message.snapshot);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReceiveLocalAppDisplayResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string state = 1; */
+        if (message.state !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.state);
+        /* string display_id = 2; */
+        if (message.displayId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayId);
+        /* string agent_handle = 3; */
+        if (message.agentHandle !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.agentHandle);
+        /* string conversation_anchor_id = 4; */
+        if (message.conversationAnchorId !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.conversationAnchorId);
+        /* string display_name = 5; */
+        if (message.displayName !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.displayName);
+        /* string format = 6; */
+        if (message.format !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.format);
+        /* bool has_motion = 7; */
+        if (message.hasMotion !== false)
+            writer.tag(7, WireType.Varint).bool(message.hasMotion);
+        /* uint64 revision = 8; */
+        if (message.revision !== "0")
+            writer.tag(8, WireType.Varint).uint64(message.revision);
+        /* bool quiet = 9; */
+        if (message.quiet !== false)
+            writer.tag(9, WireType.Varint).bool(message.quiet);
+        /* bool autoplay = 10; */
+        if (message.autoplay !== false)
+            writer.tag(10, WireType.Varint).bool(message.autoplay);
+        /* bool can_play = 11; */
+        if (message.canPlay !== false)
+            writer.tag(11, WireType.Varint).bool(message.canPlay);
+        /* string voice_id = 12; */
+        if (message.voiceId !== "")
+            writer.tag(12, WireType.LengthDelimited).string(message.voiceId);
+        /* string voice_media_type = 13; */
+        if (message.voiceMediaType !== "")
+            writer.tag(13, WireType.LengthDelimited).string(message.voiceMediaType);
+        /* string voice_turn_ref = 14; */
+        if (message.voiceTurnRef !== "")
+            writer.tag(14, WireType.LengthDelimited).string(message.voiceTurnRef);
+        /* bytes data = 15; */
+        if (message.data.length)
+            writer.tag(15, WireType.LengthDelimited).bytes(message.data);
+        /* uint32 total = 16; */
+        if (message.total !== 0)
+            writer.tag(16, WireType.Varint).uint32(message.total);
+        /* nimi.runtime.v1.LocalAppEmbodimentSnapshot snapshot = 17; */
+        if (message.snapshot)
+            LocalAppEmbodimentSnapshot.internalBinaryWrite(message.snapshot, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReceiveLocalAppDisplayResponse
+ */
+export const ReceiveLocalAppDisplayResponse = new ReceiveLocalAppDisplayResponse$Type();

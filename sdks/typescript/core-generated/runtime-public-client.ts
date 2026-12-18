@@ -670,12 +670,28 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ReadLocalAppConversationMessageResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay",
+    "service": "RuntimeAgentService",
+    "method": "ReceiveLocalAppDisplay",
+    "kind": "unary",
+    "requestType": "ReceiveLocalAppDisplayRequest",
+    "responseType": "ReceiveLocalAppDisplayResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice",
     "service": "RuntimeAgentService",
     "method": "RenderLocalAppConversationVoice",
     "kind": "unary",
     "requestType": "RenderLocalAppConversationVoiceRequest",
     "responseType": "RenderLocalAppConversationVoiceResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay",
+    "service": "RuntimeAgentService",
+    "method": "RequestLocalAppDisplay",
+    "kind": "unary",
+    "requestType": "RequestLocalAppDisplayRequest",
+    "responseType": "RequestLocalAppDisplayResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference",

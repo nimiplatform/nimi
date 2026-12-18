@@ -30,6 +30,7 @@ const (
 	AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR        AgentPresentationAssetRole = 1
 	AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND    AgentPresentationAssetRole = 2
 	AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK AgentPresentationAssetRole = 3
+	AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_MOTION        AgentPresentationAssetRole = 4
 )
 
 // Enum value maps for AgentPresentationAssetRole.
@@ -39,12 +40,14 @@ var (
 		1: "AGENT_PRESENTATION_ASSET_ROLE_AVATAR",
 		2: "AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND",
 		3: "AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK",
+		4: "AGENT_PRESENTATION_ASSET_ROLE_MOTION",
 	}
 	AgentPresentationAssetRole_value = map[string]int32{
 		"AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED":   0,
 		"AGENT_PRESENTATION_ASSET_ROLE_AVATAR":        1,
 		"AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND":    2,
 		"AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK": 3,
+		"AGENT_PRESENTATION_ASSET_ROLE_MOTION":        4,
 	}
 )
 
@@ -75,61 +78,61 @@ func (AgentPresentationAssetRole) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{0}
 }
 
-type AgentPresentationBackendKind int32
+type AgentPresentationFormat int32
 
 const (
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED AgentPresentationBackendKind = 0
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM         AgentPresentationBackendKind = 1
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D      AgentPresentationBackendKind = 2
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D    AgentPresentationBackendKind = 3
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D    AgentPresentationBackendKind = 4
-	AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VIDEO       AgentPresentationBackendKind = 5
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED AgentPresentationFormat = 0
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM         AgentPresentationFormat = 1
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D      AgentPresentationFormat = 2
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE       AgentPresentationFormat = 3
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRMA        AgentPresentationFormat = 4
+	AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_GLB         AgentPresentationFormat = 5
 )
 
-// Enum value maps for AgentPresentationBackendKind.
+// Enum value maps for AgentPresentationFormat.
 var (
-	AgentPresentationBackendKind_name = map[int32]string{
-		0: "AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED",
-		1: "AGENT_PRESENTATION_BACKEND_KIND_VRM",
-		2: "AGENT_PRESENTATION_BACKEND_KIND_LIVE2D",
-		3: "AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D",
-		4: "AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D",
-		5: "AGENT_PRESENTATION_BACKEND_KIND_VIDEO",
+	AgentPresentationFormat_name = map[int32]string{
+		0: "AGENT_PRESENTATION_FORMAT_UNSPECIFIED",
+		1: "AGENT_PRESENTATION_FORMAT_VRM",
+		2: "AGENT_PRESENTATION_FORMAT_LIVE2D",
+		3: "AGENT_PRESENTATION_FORMAT_IMAGE",
+		4: "AGENT_PRESENTATION_FORMAT_VRMA",
+		5: "AGENT_PRESENTATION_FORMAT_GLB",
 	}
-	AgentPresentationBackendKind_value = map[string]int32{
-		"AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED": 0,
-		"AGENT_PRESENTATION_BACKEND_KIND_VRM":         1,
-		"AGENT_PRESENTATION_BACKEND_KIND_LIVE2D":      2,
-		"AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D":    3,
-		"AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D":    4,
-		"AGENT_PRESENTATION_BACKEND_KIND_VIDEO":       5,
+	AgentPresentationFormat_value = map[string]int32{
+		"AGENT_PRESENTATION_FORMAT_UNSPECIFIED": 0,
+		"AGENT_PRESENTATION_FORMAT_VRM":         1,
+		"AGENT_PRESENTATION_FORMAT_LIVE2D":      2,
+		"AGENT_PRESENTATION_FORMAT_IMAGE":       3,
+		"AGENT_PRESENTATION_FORMAT_VRMA":        4,
+		"AGENT_PRESENTATION_FORMAT_GLB":         5,
 	}
 )
 
-func (x AgentPresentationBackendKind) Enum() *AgentPresentationBackendKind {
-	p := new(AgentPresentationBackendKind)
+func (x AgentPresentationFormat) Enum() *AgentPresentationFormat {
+	p := new(AgentPresentationFormat)
 	*p = x
 	return p
 }
 
-func (x AgentPresentationBackendKind) String() string {
+func (x AgentPresentationFormat) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (AgentPresentationBackendKind) Descriptor() protoreflect.EnumDescriptor {
+func (AgentPresentationFormat) Descriptor() protoreflect.EnumDescriptor {
 	return file_runtime_v1_agent_presentation_proto_enumTypes[1].Descriptor()
 }
 
-func (AgentPresentationBackendKind) Type() protoreflect.EnumType {
+func (AgentPresentationFormat) Type() protoreflect.EnumType {
 	return &file_runtime_v1_agent_presentation_proto_enumTypes[1]
 }
 
-func (x AgentPresentationBackendKind) Number() protoreflect.EnumNumber {
+func (x AgentPresentationFormat) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use AgentPresentationBackendKind.Descriptor instead.
-func (AgentPresentationBackendKind) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use AgentPresentationFormat.Descriptor instead.
+func (AgentPresentationFormat) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
 }
 
@@ -262,14 +265,14 @@ func (x *AgentPresentationAssetChunk) GetData() []byte {
 }
 
 type AgentPresentationAssetMetadata struct {
-	state         protoimpl.MessageState       `protogen:"open.v1"`
-	AssetRef      string                       `protobuf:"bytes,1,opt,name=asset_ref,json=assetRef,proto3" json:"asset_ref,omitempty"`
-	Role          AgentPresentationAssetRole   `protobuf:"varint,2,opt,name=role,proto3,enum=nimi.runtime.v1.AgentPresentationAssetRole" json:"role,omitempty"`
-	BackendKind   AgentPresentationBackendKind `protobuf:"varint,3,opt,name=backend_kind,json=backendKind,proto3,enum=nimi.runtime.v1.AgentPresentationBackendKind" json:"backend_kind,omitempty"`
-	FileName      string                       `protobuf:"bytes,4,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
-	MediaType     string                       `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
-	Sha256        string                       `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	ByteLength    uint64                       `protobuf:"varint,7,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	AssetRef      string                     `protobuf:"bytes,1,opt,name=asset_ref,json=assetRef,proto3" json:"asset_ref,omitempty"`
+	Role          AgentPresentationAssetRole `protobuf:"varint,2,opt,name=role,proto3,enum=nimi.runtime.v1.AgentPresentationAssetRole" json:"role,omitempty"`
+	ContentFormat AgentPresentationFormat    `protobuf:"varint,8,opt,name=content_format,json=contentFormat,proto3,enum=nimi.runtime.v1.AgentPresentationFormat" json:"content_format,omitempty"`
+	FileName      string                     `protobuf:"bytes,4,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	MediaType     string                     `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	Sha256        string                     `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ByteLength    uint64                     `protobuf:"varint,7,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -318,11 +321,11 @@ func (x *AgentPresentationAssetMetadata) GetRole() AgentPresentationAssetRole {
 	return AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED
 }
 
-func (x *AgentPresentationAssetMetadata) GetBackendKind() AgentPresentationBackendKind {
+func (x *AgentPresentationAssetMetadata) GetContentFormat() AgentPresentationFormat {
 	if x != nil {
-		return x.BackendKind
+		return x.ContentFormat
 	}
-	return AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED
+	return AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED
 }
 
 func (x *AgentPresentationAssetMetadata) GetFileName() string {
@@ -420,16 +423,18 @@ func (x *AgentResourcePackSelection) GetTargetVersion() uint32 {
 // intentionally narrow and stable; renderer-local execution state must remain
 // on transient app/runtime seams rather than being smuggled here.
 type AgentPresentationProfile struct {
-	state                 protoimpl.MessageState       `protogen:"open.v1"`
-	BackendKind           AgentPresentationBackendKind `protobuf:"varint,1,opt,name=backend_kind,json=backendKind,proto3,enum=nimi.runtime.v1.AgentPresentationBackendKind" json:"backend_kind,omitempty"`
-	AvatarAssetRef        string                       `protobuf:"bytes,2,opt,name=avatar_asset_ref,json=avatarAssetRef,proto3" json:"avatar_asset_ref,omitempty"`
-	ExpressionProfileRef  string                       `protobuf:"bytes,3,opt,name=expression_profile_ref,json=expressionProfileRef,proto3" json:"expression_profile_ref,omitempty"`
-	IdlePreset            string                       `protobuf:"bytes,4,opt,name=idle_preset,json=idlePreset,proto3" json:"idle_preset,omitempty"`
-	InteractionPolicyRef  string                       `protobuf:"bytes,5,opt,name=interaction_policy_ref,json=interactionPolicyRef,proto3" json:"interaction_policy_ref,omitempty"`
-	DefaultVoiceReference string                       `protobuf:"bytes,6,opt,name=default_voice_reference,json=defaultVoiceReference,proto3" json:"default_voice_reference,omitempty"`
-	AvatarAutoplay        bool                         `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3" json:"avatar_autoplay,omitempty"`
-	BackgroundAssetRef    string                       `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3" json:"background_asset_ref,omitempty"`
-	Revision              uint64                       `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	state                 protoimpl.MessageState  `protogen:"open.v1"`
+	ContentFormat         AgentPresentationFormat `protobuf:"varint,11,opt,name=content_format,json=contentFormat,proto3,enum=nimi.runtime.v1.AgentPresentationFormat" json:"content_format,omitempty"`
+	MotionAssetRef        string                  `protobuf:"bytes,12,opt,name=motion_asset_ref,json=motionAssetRef,proto3" json:"motion_asset_ref,omitempty"`
+	WorkRevision          uint64                  `protobuf:"varint,13,opt,name=work_revision,json=workRevision,proto3" json:"work_revision,omitempty"`
+	AvatarAssetRef        string                  `protobuf:"bytes,2,opt,name=avatar_asset_ref,json=avatarAssetRef,proto3" json:"avatar_asset_ref,omitempty"`
+	ExpressionProfileRef  string                  `protobuf:"bytes,3,opt,name=expression_profile_ref,json=expressionProfileRef,proto3" json:"expression_profile_ref,omitempty"`
+	IdlePreset            string                  `protobuf:"bytes,4,opt,name=idle_preset,json=idlePreset,proto3" json:"idle_preset,omitempty"`
+	InteractionPolicyRef  string                  `protobuf:"bytes,5,opt,name=interaction_policy_ref,json=interactionPolicyRef,proto3" json:"interaction_policy_ref,omitempty"`
+	DefaultVoiceReference string                  `protobuf:"bytes,6,opt,name=default_voice_reference,json=defaultVoiceReference,proto3" json:"default_voice_reference,omitempty"`
+	AvatarAutoplay        bool                    `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3" json:"avatar_autoplay,omitempty"`
+	BackgroundAssetRef    string                  `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3" json:"background_asset_ref,omitempty"`
+	Revision              uint64                  `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -464,11 +469,25 @@ func (*AgentPresentationProfile) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *AgentPresentationProfile) GetBackendKind() AgentPresentationBackendKind {
+func (x *AgentPresentationProfile) GetContentFormat() AgentPresentationFormat {
 	if x != nil {
-		return x.BackendKind
+		return x.ContentFormat
 	}
-	return AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED
+	return AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED
+}
+
+func (x *AgentPresentationProfile) GetMotionAssetRef() string {
+	if x != nil {
+		return x.MotionAssetRef
+	}
+	return ""
+}
+
+func (x *AgentPresentationProfile) GetWorkRevision() uint64 {
+	if x != nil {
+		return x.WorkRevision
+	}
+	return 0
 }
 
 func (x *AgentPresentationProfile) GetAvatarAssetRef() string {
@@ -528,15 +547,16 @@ func (x *AgentPresentationProfile) GetRevision() uint64 {
 }
 
 type AgentPresentationProfilePatch struct {
-	state                 protoimpl.MessageState        `protogen:"open.v1"`
-	BackendKind           *AgentPresentationBackendKind `protobuf:"varint,1,opt,name=backend_kind,json=backendKind,proto3,enum=nimi.runtime.v1.AgentPresentationBackendKind,oneof" json:"backend_kind,omitempty"`
-	AvatarAssetRef        *string                       `protobuf:"bytes,2,opt,name=avatar_asset_ref,json=avatarAssetRef,proto3,oneof" json:"avatar_asset_ref,omitempty"`
-	ExpressionProfileRef  *string                       `protobuf:"bytes,3,opt,name=expression_profile_ref,json=expressionProfileRef,proto3,oneof" json:"expression_profile_ref,omitempty"`
-	IdlePreset            *string                       `protobuf:"bytes,4,opt,name=idle_preset,json=idlePreset,proto3,oneof" json:"idle_preset,omitempty"`
-	InteractionPolicyRef  *string                       `protobuf:"bytes,5,opt,name=interaction_policy_ref,json=interactionPolicyRef,proto3,oneof" json:"interaction_policy_ref,omitempty"`
-	DefaultVoiceReference *string                       `protobuf:"bytes,6,opt,name=default_voice_reference,json=defaultVoiceReference,proto3,oneof" json:"default_voice_reference,omitempty"`
-	AvatarAutoplay        *bool                         `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3,oneof" json:"avatar_autoplay,omitempty"`
-	BackgroundAssetRef    *string                       `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3,oneof" json:"background_asset_ref,omitempty"`
+	state                 protoimpl.MessageState   `protogen:"open.v1"`
+	ContentFormat         *AgentPresentationFormat `protobuf:"varint,9,opt,name=content_format,json=contentFormat,proto3,enum=nimi.runtime.v1.AgentPresentationFormat,oneof" json:"content_format,omitempty"`
+	MotionAssetRef        *string                  `protobuf:"bytes,10,opt,name=motion_asset_ref,json=motionAssetRef,proto3,oneof" json:"motion_asset_ref,omitempty"`
+	AvatarAssetRef        *string                  `protobuf:"bytes,2,opt,name=avatar_asset_ref,json=avatarAssetRef,proto3,oneof" json:"avatar_asset_ref,omitempty"`
+	ExpressionProfileRef  *string                  `protobuf:"bytes,3,opt,name=expression_profile_ref,json=expressionProfileRef,proto3,oneof" json:"expression_profile_ref,omitempty"`
+	IdlePreset            *string                  `protobuf:"bytes,4,opt,name=idle_preset,json=idlePreset,proto3,oneof" json:"idle_preset,omitempty"`
+	InteractionPolicyRef  *string                  `protobuf:"bytes,5,opt,name=interaction_policy_ref,json=interactionPolicyRef,proto3,oneof" json:"interaction_policy_ref,omitempty"`
+	DefaultVoiceReference *string                  `protobuf:"bytes,6,opt,name=default_voice_reference,json=defaultVoiceReference,proto3,oneof" json:"default_voice_reference,omitempty"`
+	AvatarAutoplay        *bool                    `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3,oneof" json:"avatar_autoplay,omitempty"`
+	BackgroundAssetRef    *string                  `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3,oneof" json:"background_asset_ref,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -571,11 +591,18 @@ func (*AgentPresentationProfilePatch) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *AgentPresentationProfilePatch) GetBackendKind() AgentPresentationBackendKind {
-	if x != nil && x.BackendKind != nil {
-		return *x.BackendKind
+func (x *AgentPresentationProfilePatch) GetContentFormat() AgentPresentationFormat {
+	if x != nil && x.ContentFormat != nil {
+		return *x.ContentFormat
 	}
-	return AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED
+	return AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED
+}
+
+func (x *AgentPresentationProfilePatch) GetMotionAssetRef() string {
+	if x != nil && x.MotionAssetRef != nil {
+		return *x.MotionAssetRef
+	}
+	return ""
 }
 
 func (x *AgentPresentationProfilePatch) GetAvatarAssetRef() string {
@@ -643,23 +670,25 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x1bAgentPresentationAssetChunk\x12\x1f\n" +
 	"\vasset_index\x18\x01 \x01(\rR\n" +
 	"assetIndex\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"\xc5\x02\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\xca\x02\n" +
 	"\x1eAgentPresentationAssetMetadata\x12\x1b\n" +
 	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12?\n" +
-	"\x04role\x18\x02 \x01(\x0e2+.nimi.runtime.v1.AgentPresentationAssetRoleR\x04role\x12P\n" +
-	"\fbackend_kind\x18\x03 \x01(\x0e2-.nimi.runtime.v1.AgentPresentationBackendKindR\vbackendKind\x12\x1b\n" +
+	"\x04role\x18\x02 \x01(\x0e2+.nimi.runtime.v1.AgentPresentationAssetRoleR\x04role\x12O\n" +
+	"\x0econtent_format\x18\b \x01(\x0e2(.nimi.runtime.v1.AgentPresentationFormatR\rcontentFormat\x12\x1b\n" +
 	"\tfile_name\x18\x04 \x01(\tR\bfileName\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x05 \x01(\tR\tmediaType\x12\x16\n" +
 	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12\x1f\n" +
 	"\vbyte_length\x18\a \x01(\x04R\n" +
-	"byteLength\"}\n" +
+	"byteLengthJ\x04\b\x03\x10\x04\"}\n" +
 	"\x1aAgentResourcePackSelection\x12\x1b\n" +
 	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12%\n" +
-	"\x0etarget_version\x18\x03 \x01(\rR\rtargetVersion\"\xd8\x03\n" +
-	"\x18AgentPresentationProfile\x12P\n" +
-	"\fbackend_kind\x18\x01 \x01(\x0e2-.nimi.runtime.v1.AgentPresentationBackendKindR\vbackendKind\x12(\n" +
+	"\x0etarget_version\x18\x03 \x01(\rR\rtargetVersion\"\xac\x04\n" +
+	"\x18AgentPresentationProfile\x12O\n" +
+	"\x0econtent_format\x18\v \x01(\x0e2(.nimi.runtime.v1.AgentPresentationFormatR\rcontentFormat\x12(\n" +
+	"\x10motion_asset_ref\x18\f \x01(\tR\x0emotionAssetRef\x12#\n" +
+	"\rwork_revision\x18\r \x01(\x04R\fworkRevision\x12(\n" +
 	"\x10avatar_asset_ref\x18\x02 \x01(\tR\x0eavatarAssetRef\x124\n" +
 	"\x16expression_profile_ref\x18\x03 \x01(\tR\x14expressionProfileRef\x12\x1f\n" +
 	"\vidle_preset\x18\x04 \x01(\tR\n" +
@@ -669,38 +698,42 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x0favatar_autoplay\x18\a \x01(\bR\x0eavatarAutoplay\x120\n" +
 	"\x14background_asset_ref\x18\b \x01(\tR\x12backgroundAssetRef\x12\x1a\n" +
 	"\brevision\x18\n" +
-	" \x01(\x04R\brevisionJ\x04\b\t\x10\n" +
-	"\"\x98\x05\n" +
-	"\x1dAgentPresentationProfilePatch\x12U\n" +
-	"\fbackend_kind\x18\x01 \x01(\x0e2-.nimi.runtime.v1.AgentPresentationBackendKindH\x00R\vbackendKind\x88\x01\x01\x12-\n" +
-	"\x10avatar_asset_ref\x18\x02 \x01(\tH\x01R\x0eavatarAssetRef\x88\x01\x01\x129\n" +
-	"\x16expression_profile_ref\x18\x03 \x01(\tH\x02R\x14expressionProfileRef\x88\x01\x01\x12$\n" +
-	"\vidle_preset\x18\x04 \x01(\tH\x03R\n" +
+	" \x01(\x04R\brevisionJ\x04\b\x01\x10\x02J\x04\b\t\x10\n" +
+	"\"\xe3\x05\n" +
+	"\x1dAgentPresentationProfilePatch\x12T\n" +
+	"\x0econtent_format\x18\t \x01(\x0e2(.nimi.runtime.v1.AgentPresentationFormatH\x00R\rcontentFormat\x88\x01\x01\x12-\n" +
+	"\x10motion_asset_ref\x18\n" +
+	" \x01(\tH\x01R\x0emotionAssetRef\x88\x01\x01\x12-\n" +
+	"\x10avatar_asset_ref\x18\x02 \x01(\tH\x02R\x0eavatarAssetRef\x88\x01\x01\x129\n" +
+	"\x16expression_profile_ref\x18\x03 \x01(\tH\x03R\x14expressionProfileRef\x88\x01\x01\x12$\n" +
+	"\vidle_preset\x18\x04 \x01(\tH\x04R\n" +
 	"idlePreset\x88\x01\x01\x129\n" +
-	"\x16interaction_policy_ref\x18\x05 \x01(\tH\x04R\x14interactionPolicyRef\x88\x01\x01\x12;\n" +
-	"\x17default_voice_reference\x18\x06 \x01(\tH\x05R\x15defaultVoiceReference\x88\x01\x01\x12,\n" +
-	"\x0favatar_autoplay\x18\a \x01(\bH\x06R\x0eavatarAutoplay\x88\x01\x01\x125\n" +
-	"\x14background_asset_ref\x18\b \x01(\tH\aR\x12backgroundAssetRef\x88\x01\x01B\x0f\n" +
-	"\r_backend_kindB\x13\n" +
+	"\x16interaction_policy_ref\x18\x05 \x01(\tH\x05R\x14interactionPolicyRef\x88\x01\x01\x12;\n" +
+	"\x17default_voice_reference\x18\x06 \x01(\tH\x06R\x15defaultVoiceReference\x88\x01\x01\x12,\n" +
+	"\x0favatar_autoplay\x18\a \x01(\bH\aR\x0eavatarAutoplay\x88\x01\x01\x125\n" +
+	"\x14background_asset_ref\x18\b \x01(\tH\bR\x12backgroundAssetRef\x88\x01\x01B\x11\n" +
+	"\x0f_content_formatB\x13\n" +
+	"\x11_motion_asset_refB\x13\n" +
 	"\x11_avatar_asset_refB\x19\n" +
 	"\x17_expression_profile_refB\x0e\n" +
 	"\f_idle_presetB\x19\n" +
 	"\x17_interaction_policy_refB\x1a\n" +
 	"\x18_default_voice_referenceB\x12\n" +
 	"\x10_avatar_autoplayB\x17\n" +
-	"\x15_background_asset_ref*\xd4\x01\n" +
+	"\x15_background_asset_refJ\x04\b\x01\x10\x02*\xfe\x01\n" +
 	"\x1aAgentPresentationAssetRole\x12-\n" +
 	")AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$AGENT_PRESENTATION_ASSET_ROLE_AVATAR\x10\x01\x12,\n" +
 	"(AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND\x10\x02\x12/\n" +
-	"+AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK\x10\x03*\xab\x02\n" +
-	"\x1cAgentPresentationBackendKind\x12/\n" +
-	"+AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED\x10\x00\x12'\n" +
-	"#AGENT_PRESENTATION_BACKEND_KIND_VRM\x10\x01\x12*\n" +
-	"&AGENT_PRESENTATION_BACKEND_KIND_LIVE2D\x10\x02\x12,\n" +
-	"(AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D\x10\x03\x12,\n" +
-	"(AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D\x10\x04\x12)\n" +
-	"%AGENT_PRESENTATION_BACKEND_KIND_VIDEO\x10\x05B?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"+AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK\x10\x03\x12(\n" +
+	"$AGENT_PRESENTATION_ASSET_ROLE_MOTION\x10\x04*\xf9\x01\n" +
+	"\x17AgentPresentationFormat\x12)\n" +
+	"%AGENT_PRESENTATION_FORMAT_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dAGENT_PRESENTATION_FORMAT_VRM\x10\x01\x12$\n" +
+	" AGENT_PRESENTATION_FORMAT_LIVE2D\x10\x02\x12#\n" +
+	"\x1fAGENT_PRESENTATION_FORMAT_IMAGE\x10\x03\x12\"\n" +
+	"\x1eAGENT_PRESENTATION_FORMAT_VRMA\x10\x04\x12!\n" +
+	"\x1dAGENT_PRESENTATION_FORMAT_GLB\x10\x05B?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_agent_presentation_proto_rawDescOnce sync.Once
@@ -718,7 +751,7 @@ var file_runtime_v1_agent_presentation_proto_enumTypes = make([]protoimpl.EnumIn
 var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_runtime_v1_agent_presentation_proto_goTypes = []any{
 	(AgentPresentationAssetRole)(0),          // 0: nimi.runtime.v1.AgentPresentationAssetRole
-	(AgentPresentationBackendKind)(0),        // 1: nimi.runtime.v1.AgentPresentationBackendKind
+	(AgentPresentationFormat)(0),             // 1: nimi.runtime.v1.AgentPresentationFormat
 	(*AgentPresentationAssetDescriptor)(nil), // 2: nimi.runtime.v1.AgentPresentationAssetDescriptor
 	(*AgentPresentationAssetChunk)(nil),      // 3: nimi.runtime.v1.AgentPresentationAssetChunk
 	(*AgentPresentationAssetMetadata)(nil),   // 4: nimi.runtime.v1.AgentPresentationAssetMetadata
@@ -729,9 +762,9 @@ var file_runtime_v1_agent_presentation_proto_goTypes = []any{
 var file_runtime_v1_agent_presentation_proto_depIdxs = []int32{
 	0, // 0: nimi.runtime.v1.AgentPresentationAssetDescriptor.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
 	0, // 1: nimi.runtime.v1.AgentPresentationAssetMetadata.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
-	1, // 2: nimi.runtime.v1.AgentPresentationAssetMetadata.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	1, // 3: nimi.runtime.v1.AgentPresentationProfile.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	1, // 4: nimi.runtime.v1.AgentPresentationProfilePatch.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	1, // 2: nimi.runtime.v1.AgentPresentationAssetMetadata.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
+	1, // 3: nimi.runtime.v1.AgentPresentationProfile.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
+	1, // 4: nimi.runtime.v1.AgentPresentationProfilePatch.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
 	5, // [5:5] is the sub-list for method output_type
 	5, // [5:5] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name

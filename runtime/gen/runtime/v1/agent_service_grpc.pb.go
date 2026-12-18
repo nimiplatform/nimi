@@ -30,8 +30,6 @@ const (
 	RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot"
 	RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings"
 	RuntimeAgentService_ResolveDesktopAgentReference_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference"
-	RuntimeAgentService_ResolveLocalAppAvatarHostTarget_FullMethodName             = "/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget"
-	RuntimeAgentService_RevalidateLocalAppAvatarHostTarget_FullMethodName          = "/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget"
 	RuntimeAgentService_OpenLocalAppConversation_FullMethodName                    = "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation"
 	RuntimeAgentService_SendLocalAppConversationTurn_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn"
 	RuntimeAgentService_ListLocalAppAgentWorkReferences_FullMethodName             = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkReferences"
@@ -57,6 +55,8 @@ const (
 	RuntimeAgentService_GetLocalAppAgentRealtimeStatus_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentRealtimeStatus"
 	RuntimeAgentService_InterruptLocalAppAgentRealtimeOutput_FullMethodName        = "/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput"
 	RuntimeAgentService_CloseLocalAppAgentRealtime_FullMethodName                  = "/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime"
+	RuntimeAgentService_RequestLocalAppDisplay_FullMethodName                      = "/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay"
+	RuntimeAgentService_ReceiveLocalAppDisplay_FullMethodName                      = "/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay"
 	RuntimeAgentService_GetLocalAppEmbodimentSnapshot_FullMethodName               = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppEmbodimentSnapshot"
 	RuntimeAgentService_SubscribeLocalAppEmbodimentEvents_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents"
 	RuntimeAgentService_OpenConversationAnchor_FullMethodName                      = "/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor"
@@ -113,8 +113,6 @@ type RuntimeAgentServiceClient interface {
 	GetLocalAppAgentUtopiaSnapshot(ctx context.Context, in *GetLocalAppAgentUtopiaSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentUtopiaSnapshotResponse, error)
 	UpdateLocalAppAgentUtopiaSettings(ctx context.Context, in *UpdateLocalAppAgentUtopiaSettingsRequest, opts ...grpc.CallOption) (*UpdateLocalAppAgentUtopiaSettingsResponse, error)
 	ResolveDesktopAgentReference(ctx context.Context, in *ResolveDesktopAgentReferenceRequest, opts ...grpc.CallOption) (*ResolveDesktopAgentReferenceResponse, error)
-	ResolveLocalAppAvatarHostTarget(ctx context.Context, in *ResolveLocalAppAvatarHostTargetRequest, opts ...grpc.CallOption) (*ResolveLocalAppAvatarHostTargetResponse, error)
-	RevalidateLocalAppAvatarHostTarget(ctx context.Context, in *RevalidateLocalAppAvatarHostTargetRequest, opts ...grpc.CallOption) (*RevalidateLocalAppAvatarHostTargetResponse, error)
 	OpenLocalAppConversation(ctx context.Context, in *OpenLocalAppConversationRequest, opts ...grpc.CallOption) (*OpenLocalAppConversationResponse, error)
 	SendLocalAppConversationTurn(ctx context.Context, in *SendLocalAppConversationTurnRequest, opts ...grpc.CallOption) (*SendLocalAppConversationTurnResponse, error)
 	ListLocalAppAgentWorkReferences(ctx context.Context, in *ListLocalAppAgentWorkReferencesRequest, opts ...grpc.CallOption) (*ListLocalAppAgentWorkReferencesResponse, error)
@@ -140,6 +138,8 @@ type RuntimeAgentServiceClient interface {
 	GetLocalAppAgentRealtimeStatus(ctx context.Context, in *GetLocalAppAgentRealtimeStatusRequest, opts ...grpc.CallOption) (*GetLocalAppAgentRealtimeStatusResponse, error)
 	InterruptLocalAppAgentRealtimeOutput(ctx context.Context, in *InterruptLocalAppAgentRealtimeOutputRequest, opts ...grpc.CallOption) (*InterruptLocalAppAgentRealtimeOutputResponse, error)
 	CloseLocalAppAgentRealtime(ctx context.Context, in *CloseLocalAppAgentRealtimeRequest, opts ...grpc.CallOption) (*CloseLocalAppAgentRealtimeResponse, error)
+	RequestLocalAppDisplay(ctx context.Context, in *RequestLocalAppDisplayRequest, opts ...grpc.CallOption) (*RequestLocalAppDisplayResponse, error)
+	ReceiveLocalAppDisplay(ctx context.Context, in *ReceiveLocalAppDisplayRequest, opts ...grpc.CallOption) (*ReceiveLocalAppDisplayResponse, error)
 	GetLocalAppEmbodimentSnapshot(ctx context.Context, in *GetLocalAppEmbodimentSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppEmbodimentSnapshotResponse, error)
 	SubscribeLocalAppEmbodimentEvents(ctx context.Context, in *SubscribeLocalAppEmbodimentEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LocalAppEmbodimentEvent], error)
 	OpenConversationAnchor(ctx context.Context, in *OpenConversationAnchorRequest, opts ...grpc.CallOption) (*OpenConversationAnchorResponse, error)
@@ -294,26 +294,6 @@ func (c *runtimeAgentServiceClient) ResolveDesktopAgentReference(ctx context.Con
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ResolveDesktopAgentReferenceResponse)
 	err := c.cc.Invoke(ctx, RuntimeAgentService_ResolveDesktopAgentReference_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) ResolveLocalAppAvatarHostTarget(ctx context.Context, in *ResolveLocalAppAvatarHostTargetRequest, opts ...grpc.CallOption) (*ResolveLocalAppAvatarHostTargetResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ResolveLocalAppAvatarHostTargetResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_ResolveLocalAppAvatarHostTarget_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAgentServiceClient) RevalidateLocalAppAvatarHostTarget(ctx context.Context, in *RevalidateLocalAppAvatarHostTargetRequest, opts ...grpc.CallOption) (*RevalidateLocalAppAvatarHostTargetResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RevalidateLocalAppAvatarHostTargetResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_RevalidateLocalAppAvatarHostTarget_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +571,26 @@ func (c *runtimeAgentServiceClient) CloseLocalAppAgentRealtime(ctx context.Conte
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CloseLocalAppAgentRealtimeResponse)
 	err := c.cc.Invoke(ctx, RuntimeAgentService_CloseLocalAppAgentRealtime_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAgentServiceClient) RequestLocalAppDisplay(ctx context.Context, in *RequestLocalAppDisplayRequest, opts ...grpc.CallOption) (*RequestLocalAppDisplayResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RequestLocalAppDisplayResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_RequestLocalAppDisplay_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAgentServiceClient) ReceiveLocalAppDisplay(ctx context.Context, in *ReceiveLocalAppDisplayRequest, opts ...grpc.CallOption) (*ReceiveLocalAppDisplayResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReceiveLocalAppDisplayResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_ReceiveLocalAppDisplay_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -996,8 +996,6 @@ type RuntimeAgentServiceServer interface {
 	GetLocalAppAgentUtopiaSnapshot(context.Context, *GetLocalAppAgentUtopiaSnapshotRequest) (*GetLocalAppAgentUtopiaSnapshotResponse, error)
 	UpdateLocalAppAgentUtopiaSettings(context.Context, *UpdateLocalAppAgentUtopiaSettingsRequest) (*UpdateLocalAppAgentUtopiaSettingsResponse, error)
 	ResolveDesktopAgentReference(context.Context, *ResolveDesktopAgentReferenceRequest) (*ResolveDesktopAgentReferenceResponse, error)
-	ResolveLocalAppAvatarHostTarget(context.Context, *ResolveLocalAppAvatarHostTargetRequest) (*ResolveLocalAppAvatarHostTargetResponse, error)
-	RevalidateLocalAppAvatarHostTarget(context.Context, *RevalidateLocalAppAvatarHostTargetRequest) (*RevalidateLocalAppAvatarHostTargetResponse, error)
 	OpenLocalAppConversation(context.Context, *OpenLocalAppConversationRequest) (*OpenLocalAppConversationResponse, error)
 	SendLocalAppConversationTurn(context.Context, *SendLocalAppConversationTurnRequest) (*SendLocalAppConversationTurnResponse, error)
 	ListLocalAppAgentWorkReferences(context.Context, *ListLocalAppAgentWorkReferencesRequest) (*ListLocalAppAgentWorkReferencesResponse, error)
@@ -1023,6 +1021,8 @@ type RuntimeAgentServiceServer interface {
 	GetLocalAppAgentRealtimeStatus(context.Context, *GetLocalAppAgentRealtimeStatusRequest) (*GetLocalAppAgentRealtimeStatusResponse, error)
 	InterruptLocalAppAgentRealtimeOutput(context.Context, *InterruptLocalAppAgentRealtimeOutputRequest) (*InterruptLocalAppAgentRealtimeOutputResponse, error)
 	CloseLocalAppAgentRealtime(context.Context, *CloseLocalAppAgentRealtimeRequest) (*CloseLocalAppAgentRealtimeResponse, error)
+	RequestLocalAppDisplay(context.Context, *RequestLocalAppDisplayRequest) (*RequestLocalAppDisplayResponse, error)
+	ReceiveLocalAppDisplay(context.Context, *ReceiveLocalAppDisplayRequest) (*ReceiveLocalAppDisplayResponse, error)
 	GetLocalAppEmbodimentSnapshot(context.Context, *GetLocalAppEmbodimentSnapshotRequest) (*GetLocalAppEmbodimentSnapshotResponse, error)
 	SubscribeLocalAppEmbodimentEvents(*SubscribeLocalAppEmbodimentEventsRequest, grpc.ServerStreamingServer[LocalAppEmbodimentEvent]) error
 	OpenConversationAnchor(context.Context, *OpenConversationAnchorRequest) (*OpenConversationAnchorResponse, error)
@@ -1105,12 +1105,6 @@ func (UnimplementedRuntimeAgentServiceServer) UpdateLocalAppAgentUtopiaSettings(
 func (UnimplementedRuntimeAgentServiceServer) ResolveDesktopAgentReference(context.Context, *ResolveDesktopAgentReferenceRequest) (*ResolveDesktopAgentReferenceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveDesktopAgentReference not implemented")
 }
-func (UnimplementedRuntimeAgentServiceServer) ResolveLocalAppAvatarHostTarget(context.Context, *ResolveLocalAppAvatarHostTargetRequest) (*ResolveLocalAppAvatarHostTargetResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ResolveLocalAppAvatarHostTarget not implemented")
-}
-func (UnimplementedRuntimeAgentServiceServer) RevalidateLocalAppAvatarHostTarget(context.Context, *RevalidateLocalAppAvatarHostTargetRequest) (*RevalidateLocalAppAvatarHostTargetResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method RevalidateLocalAppAvatarHostTarget not implemented")
-}
 func (UnimplementedRuntimeAgentServiceServer) OpenLocalAppConversation(context.Context, *OpenLocalAppConversationRequest) (*OpenLocalAppConversationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method OpenLocalAppConversation not implemented")
 }
@@ -1185,6 +1179,12 @@ func (UnimplementedRuntimeAgentServiceServer) InterruptLocalAppAgentRealtimeOutp
 }
 func (UnimplementedRuntimeAgentServiceServer) CloseLocalAppAgentRealtime(context.Context, *CloseLocalAppAgentRealtimeRequest) (*CloseLocalAppAgentRealtimeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CloseLocalAppAgentRealtime not implemented")
+}
+func (UnimplementedRuntimeAgentServiceServer) RequestLocalAppDisplay(context.Context, *RequestLocalAppDisplayRequest) (*RequestLocalAppDisplayResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RequestLocalAppDisplay not implemented")
+}
+func (UnimplementedRuntimeAgentServiceServer) ReceiveLocalAppDisplay(context.Context, *ReceiveLocalAppDisplayRequest) (*ReceiveLocalAppDisplayResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReceiveLocalAppDisplay not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) GetLocalAppEmbodimentSnapshot(context.Context, *GetLocalAppEmbodimentSnapshotRequest) (*GetLocalAppEmbodimentSnapshotResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLocalAppEmbodimentSnapshot not implemented")
@@ -1508,42 +1508,6 @@ func _RuntimeAgentService_ResolveDesktopAgentReference_Handler(srv interface{}, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeAgentServiceServer).ResolveDesktopAgentReference(ctx, req.(*ResolveDesktopAgentReferenceRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_ResolveLocalAppAvatarHostTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ResolveLocalAppAvatarHostTargetRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).ResolveLocalAppAvatarHostTarget(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_ResolveLocalAppAvatarHostTarget_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).ResolveLocalAppAvatarHostTarget(ctx, req.(*ResolveLocalAppAvatarHostTargetRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAgentService_RevalidateLocalAppAvatarHostTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevalidateLocalAppAvatarHostTargetRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).RevalidateLocalAppAvatarHostTarget(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAgentService_RevalidateLocalAppAvatarHostTarget_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).RevalidateLocalAppAvatarHostTarget(ctx, req.(*RevalidateLocalAppAvatarHostTargetRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1973,6 +1937,42 @@ func _RuntimeAgentService_CloseLocalAppAgentRealtime_Handler(srv interface{}, ct
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeAgentServiceServer).CloseLocalAppAgentRealtime(ctx, req.(*CloseLocalAppAgentRealtimeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAgentService_RequestLocalAppDisplay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestLocalAppDisplayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAgentServiceServer).RequestLocalAppDisplay(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAgentService_RequestLocalAppDisplay_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAgentServiceServer).RequestLocalAppDisplay(ctx, req.(*RequestLocalAppDisplayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAgentService_ReceiveLocalAppDisplay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReceiveLocalAppDisplayRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAgentServiceServer).ReceiveLocalAppDisplay(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAgentService_ReceiveLocalAppDisplay_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAgentServiceServer).ReceiveLocalAppDisplay(ctx, req.(*ReceiveLocalAppDisplayRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2652,14 +2652,6 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAgentService_ResolveDesktopAgentReference_Handler,
 		},
 		{
-			MethodName: "ResolveLocalAppAvatarHostTarget",
-			Handler:    _RuntimeAgentService_ResolveLocalAppAvatarHostTarget_Handler,
-		},
-		{
-			MethodName: "RevalidateLocalAppAvatarHostTarget",
-			Handler:    _RuntimeAgentService_RevalidateLocalAppAvatarHostTarget_Handler,
-		},
-		{
 			MethodName: "OpenLocalAppConversation",
 			Handler:    _RuntimeAgentService_OpenLocalAppConversation_Handler,
 		},
@@ -2746,6 +2738,14 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CloseLocalAppAgentRealtime",
 			Handler:    _RuntimeAgentService_CloseLocalAppAgentRealtime_Handler,
+		},
+		{
+			MethodName: "RequestLocalAppDisplay",
+			Handler:    _RuntimeAgentService_RequestLocalAppDisplay_Handler,
+		},
+		{
+			MethodName: "ReceiveLocalAppDisplay",
+			Handler:    _RuntimeAgentService_ReceiveLocalAppDisplay_Handler,
 		},
 		{
 			MethodName: "GetLocalAppEmbodimentSnapshot",

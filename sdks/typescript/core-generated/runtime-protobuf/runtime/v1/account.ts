@@ -1004,10 +1004,6 @@ export enum AccountCallerMode {
      */
     DESKTOP_SHELL = 2,
     /**
-     * @generated from protobuf enum value: ACCOUNT_CALLER_MODE_AVATAR_NATIVE_HOST = 3;
-     */
-    AVATAR_NATIVE_HOST = 3,
-    /**
      * @generated from protobuf enum value: ACCOUNT_CALLER_MODE_WEB_CLOUD = 5;
      */
     WEB_CLOUD = 5,

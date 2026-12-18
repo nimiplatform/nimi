@@ -7974,6 +7974,106 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.27 managed inputs and results"
       }
+    },
+    {
+      "rule": "ENUM_VALUE_NO_DELETE",
+      "path": "runtime/v1/account.proto",
+      "message": "Previously present enum value \"3\" on enum \"AccountCallerMode\" was deleted.",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/agent_presentation.proto",
+      "message": "Previously present enum \"AgentPresentationBackendKind\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/agent_presentation.proto",
+      "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfile\" was deleted.",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/agent_presentation.proto",
+      "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfilePatch\" was deleted.",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"ResolveLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"ResolveLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"ResolveLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/agent_service.proto",
+      "message": "Previously present RPC \"RevalidateLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
+      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 targeted desktop display"
+      }
     }
   ]
 }
