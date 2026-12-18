@@ -1064,6 +1064,57 @@ func TestCloudAudioSTTAllSixDialects(t *testing.T) {
 		}
 	})
 
+	t.Run("gemini.transcribe_untimed_segments", func(t *testing.T) {
+		// The Interactions REST response can contain word_info even when
+		// the caller requested only plain verbatim transcription.
+		for _, tc := range []struct {
+			name        string
+			annotations string
+			timed       bool
+			wantInvalid bool
+			language    string
+		}{
+			{"plain Chinese", `[{"type":"word_info","text":"你好，今天好吗？","language_code":"zh-CN"}]`, false, false, "zh-CN"},
+			{"conflicting languages", `[{"type":"word_info","text":"你好，","language_code":"zh-CN"},{"type":"word_info","text":"今天好吗？","language_code":"yue"}]`, false, false, ""},
+			{"invalid language", `[{"type":"word_info","text":"你好","language_code":"zh\ninvalid"}]`, false, true, ""},
+			{"disordered words", `[{"type":"word_info","text":"你","start_offset":"0.3s","end_offset":"0.4s"},{"type":"word_info","text":"好","start_offset":"0.1s","end_offset":"0.2s"}]`, true, true, ""},
+			{"no annotations", `[]`, false, false, ""},
+			{"timestamp request without words", `[]`, true, true, ""},
+			{"timestamp request with segment only", `[{"type":"word_info","text":"你好","language_code":"zh"}]`, true, true, ""},
+			{"partial offset", `[{"type":"word_info","text":"你好","start_offset":"0.1s"}]`, false, true, ""},
+			{"null offsets", `[{"type":"word_info","text":"你好","start_offset":null,"end_offset":null}]`, false, true, ""},
+			{"backwards offset", `[{"type":"word_info","text":"你好","start_offset":"0.2s","end_offset":"0.1s"}]`, true, true, ""},
+			{"negative offset", `[{"type":"word_info","text":"你好","start_offset":"-0.1s","end_offset":"0.1s"}]`, true, true, ""},
+			{"no segment text", `[{"type":"word_info","language_code":"zh"}]`, false, true, ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var sent map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&sent); err != nil || (sent["generation_config"] != nil) != tc.timed || sent["store"] != false {
+						t.Error("unexpected transcription request")
+					}
+					_, _ = io.WriteString(w, `{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"你好，今天好吗？","annotations":`+tc.annotations+`}]}]}`)
+				}))
+				defer srv.Close()
+				req := &TranscribeRequest{}
+				if tc.timed {
+					req.TimestampGranularities = []string{"word"}
+				}
+				response, err := NewGeminiTranscribeDialect().Transcribe(ctx, DialectTarget{ModelID: "gemini-transcribe-1", Endpoint: srv.URL, APIKey: "fixture", AllowLoopback: true}, req, audioMedia)
+				if tc.wantInvalid {
+					diag, ok := aidiagnostic.FromError(err)
+					if !ok || diag.Diagnostic.Layer != aidiagnostic.WireDecode || diag.ReasonCode != runtimev1.ReasonCode_AI_OUTPUT_INVALID || response != nil {
+						t.Fatalf("malformed receipt accepted or wrong rejection: %v", err)
+					}
+					return
+				}
+				if err != nil || response.Text != "你好，今天好吗？" || len(response.Segments) != 0 || response.Language != tc.language {
+					t.Fatalf("untimed result: %+v, err=%v", response, err)
+				}
+			})
+		}
+	})
+
 	t.Run("dashscope.asr", func(t *testing.T) {
 		var gotPath string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

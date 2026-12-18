@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -14,10 +15,34 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-type WebSocketHandshakeError struct{ StatusCode int }
+type WebSocketHandshakeError struct {
+	StatusCode int
+	ViaProxy   bool
+}
 
 func (e *WebSocketHandshakeError) Error() string {
 	return fmt.Sprintf("provider WebSocket handshake returned HTTP %d", e.StatusCode)
+}
+
+// Only disclose the stage of a failed connection, never its URL or peer text.
+type webSocketDialError struct {
+	phase string
+	cause error
+}
+
+func (e *webSocketDialError) Error() string { return "provider WebSocket failed during " + e.phase }
+func (e *webSocketDialError) Unwrap() error { return e.cause }
+
+func WebSocketFailurePhase(err error) string {
+	var rejected *proxyConnectStatusError
+	var failed *webSocketDialError
+	switch {
+	case errors.As(err, &rejected):
+		return fmt.Sprintf("proxy-connect-http-%d", rejected.status)
+	case errors.As(err, &failed):
+		return failed.phase
+	}
+	return ""
 }
 
 // @nimi-authority: rule.nimi.runtime.security-core.r034
@@ -76,10 +101,12 @@ func dialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers 
 	var dialFn dialContextFunc
 	var tlsCfg *tls.Config
 	if proxyURL != nil {
-		baseDial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+		if dial == nil {
+			dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+		}
 		tunnelDial, tunnelErr := NewProxyTunnelDialContext(proxyURL, ProxyTunnelOptions{
 			Resolver:       resolver,
-			DialFn:         baseDial,
+			DialFn:         dial,
 			ProxyTLSConfig: security,
 			DialTimeout:    10 * time.Second,
 		})
@@ -117,6 +144,29 @@ func dialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers 
 	var raw net.Conn
 	var stop func() bool
 	interrupted := make(chan struct{})
+	// The transport callback completes the CONNECT/SOCKS tunnel before the
+	// WebSocket dialer starts TLS to the target. TLS completion separates a
+	// failed handshake from an upgrade request with no HTTP response.
+	tlsReady := parsed.Scheme == "ws"
+	traced := httptrace.WithClientTrace(bounded, &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { tlsReady = err == nil },
+	})
+	classify := func(cause error) error {
+		if raw == nil {
+			if proxyURL == nil {
+				return cause
+			}
+			return &webSocketDialError{phase: "proxy-tunnel", cause: cause}
+		}
+		phase := "tls"
+		if tlsReady {
+			phase = "websocket-upgrade"
+		}
+		if proxyURL != nil {
+			phase = "proxied-" + phase
+		}
+		return &webSocketDialError{phase: phase, cause: cause}
+	}
 	wsDialer := websocket.Dialer{
 		NetDialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			socket, dialErr := dialFn(ctx, network, address)
@@ -129,7 +179,7 @@ func dialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers 
 		TLSClientConfig:  tlsCfg,
 		HandshakeTimeout: 10 * time.Second,
 	}
-	conn, response, err := wsDialer.DialContext(bounded, endpoint, headers)
+	conn, response, err := wsDialer.DialContext(traced, endpoint, headers)
 	if stop != nil && !stop() {
 		<-interrupted
 	}
@@ -140,19 +190,19 @@ func dialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers 
 		if response != nil && response.Body != nil {
 			_ = response.Body.Close()
 		}
-		return nil, nil, bounded.Err()
+		return nil, nil, classify(bounded.Err())
 	}
 	if err != nil {
 		if response != nil {
 			if response.Body != nil {
 				_ = response.Body.Close()
 			}
-			return nil, nil, &WebSocketHandshakeError{StatusCode: response.StatusCode}
+			return nil, nil, &WebSocketHandshakeError{StatusCode: response.StatusCode, ViaProxy: proxyURL != nil}
 		}
 		if bounded.Err() != nil {
-			return nil, nil, bounded.Err()
+			return nil, nil, classify(bounded.Err())
 		}
-		return nil, nil, err
+		return nil, nil, classify(err)
 	}
 	conn.SetReadLimit(32 << 20)
 	return conn, raw, nil

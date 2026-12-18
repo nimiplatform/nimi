@@ -342,6 +342,12 @@ func (c *bufferedPrefixConn) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
+type proxyConnectStatusError struct{ status int }
+
+func (e *proxyConnectStatusError) Error() string {
+	return fmt.Sprintf("endpointsec: proxy CONNECT failed with HTTP %d", e.status)
+}
+
 // NewProxyTunnelDialContext builds a DialContext function that establishes a
 // raw TCP tunnel to the requested target address through proxyURL (supporting
 // http/https CONNECT and socks5/socks5h) without performing local DNS lookups
@@ -519,7 +525,7 @@ func NewProxyTunnelDialContext(
 				if canceled || ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
-				return nil, fmt.Errorf("endpointsec: proxy CONNECT failed with HTTP %d", resp.StatusCode)
+				return nil, &proxyConnectStatusError{status: resp.StatusCode}
 			}
 			if cleanupCancel() {
 				_ = resp.Body.Close()

@@ -16,6 +16,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/oklog/ulid/v2"
@@ -79,9 +80,11 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 		SystemInstructions: req.GetInitialInstruction(),
 		SelfIntention:      agentintent.FromContext(ctx) != nil,
 	}
+	openStarted := time.Now()
 	openedProvider, err := s.remoteRealtimeHost.OpenAccountRealtimeSession(capturedCtx, s.speechCatalog,
 		caller.accountNamespace, intent.ConnectorRef, intent.CloudModelTarget, sessionReq)
 	if err != nil {
+		s.logRealtimeOpenFailure(capturedCtx, openStarted, "connect", err)
 		return nil, realtimeDriverError(err)
 	}
 	providerSession, codec := openedProvider.Session, openedProvider.Codec
@@ -110,12 +113,15 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	}
 	for _, frame := range openFrames {
 		if err := providerSession.Send(capturedCtx, frame); err != nil {
+			err = realtimeOpenWriteFailure(capturedCtx, providerSession, codec, err)
+			s.logRealtimeOpenFailure(capturedCtx, openStarted, "write_open", err)
 			_ = providerSession.Close()
 			codec.Close()
 			return nil, err
 		}
 	}
 	if err := waitRealtimeProviderReady(capturedCtx, providerSession, codec); err != nil {
+		s.logRealtimeOpenFailure(capturedCtx, openStarted, "wait_ready", err)
 		codec.Close()
 		return nil, err
 	}
@@ -217,6 +223,86 @@ func validateRealtimeOpen(req *runtimev1.OpenRealtimeSessionRequest) (*runtimev1
 	return cloneRealtimeAudioFormat(input), output, turnDetection, nil
 }
 
+func (s *Service) logRealtimeOpenFailure(ctx context.Context, started time.Time, stage string, err error) {
+	if s.logger == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	reason, _ := grpcerr.ExtractReasonCode(err)
+	// The transport already records HTTP handshake rejections.
+	if metadata, ok := grpcerr.ExtractReasonMetadata(err); ok && metadata["provider_http_status"] != "" {
+		return
+	}
+	var class string
+	if diag, ok := aidiagnostic.Extract(err); ok && diag.Layer == aidiagnostic.UpstreamOrEngine {
+		class = "provider-rejection"
+	} else {
+		switch reason {
+		case runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT, runtimev1.ReasonCode_AI_REALTIME_SESSION_CLOSED:
+			class = remoteexecution.RealtimeTransportFailureClass(err)
+		default:
+			return
+		}
+	}
+	s.logger.Warn("AI Realtime provider open failed", "stage", stage, "elapsed_ms", time.Since(started).Milliseconds(),
+		"reason_code", reason.String(), "failure_class", class)
+}
+
+// A peer may send a rejection and close immediately after the upgrade,
+// racing the opening write. Only inspect frames already queued by this
+// connection. A failed write can never establish readiness.
+func realtimeOpenWriteFailure(ctx context.Context, session remoteexecution.RealtimeSession, driver nimillm.RealtimeCodec, writeErr error) error {
+	if ctx.Err() != nil || errors.Is(writeErr, context.Canceled) {
+		return writeErr
+	}
+	// The reader publishes any preceding frames before the close status.
+	// Read that status first, then check for a more specific rejection.
+	select {
+	case cause := <-session.Errors():
+		if cause != nil {
+			writeErr = grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, cause, grpcerr.ReasonOptions{})
+		}
+	default:
+	}
+	frames := session.Events()
+	// The readiness loop has not started, so this is the sole reader.
+	for range len(frames) {
+		events, err := driver.DecodeFrame(<-frames)
+		if err != nil {
+			continue
+		}
+		for _, event := range events {
+			if event.Kind == nimillm.RealtimeEventError {
+				return realtimeOpenRejection(event)
+			}
+		}
+	}
+	return writeErr
+}
+
+func realtimeOpenRejection(event nimillm.RealtimeCodecEvent) error {
+	reason := event.FailureReason
+	if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		reason = runtimev1.ReasonCode_AI_CONFIG_INVALID
+	}
+	diag := aidiagnostic.ExecutionDiagnostic{
+		Layer:           aidiagnostic.UpstreamOrEngine,
+		UpstreamMessage: "realtime provider reported failure",
+	}
+	if event.Diagnostic != nil {
+		diag = event.Diagnostic.Normalize()
+		if diag.Layer == aidiagnostic.RejectionLayerUnspecified {
+			diag.Layer = aidiagnostic.UpstreamOrEngine
+		}
+	}
+	return aidiagnostic.ToGRPCError(&aidiagnostic.Error{
+		Diagnostic: diag,
+		Code:       codes.FailedPrecondition,
+		ReasonCode: reason,
+		ActionHint: event.FailureActionHint,
+		Message:    diag.UpstreamMessage,
+	})
+}
+
 func waitRealtimeProviderReady(ctx context.Context, session interface {
 	Events() <-chan []byte
 	Errors() <-chan error
@@ -229,54 +315,64 @@ func waitRealtimeProviderReady(ctx context.Context, session interface {
 	}()
 	timer := time.NewTimer(aiRealtimeOpenTimeout)
 	defer timer.Stop()
+	unavailable := func(cause error) error {
+		return grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, cause, grpcerr.ReasonOptions{})
+	}
+	var disconnected error
 	for {
-		select {
-		case <-ctx.Done():
-			return rpcctx.ContextDoneError(ctx)
-		case <-timer.C:
-			return grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
-		case err, ok := <-session.Errors():
-			if !ok || err == nil {
-				return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+		var raw []byte
+		var ok bool
+		if disconnected == nil {
+			select {
+			case <-ctx.Done():
+				return rpcctx.ContextDoneError(ctx)
+			case <-timer.C:
+				return grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
+			case cause := <-session.Errors():
+				disconnected = unavailable(cause)
+				continue
+			case raw, ok = <-session.Events():
+				if !ok {
+					var cause error
+					select {
+					case cause = <-session.Errors():
+					default:
+					}
+					return unavailable(cause)
+				}
 			}
-			return grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, err, grpcerr.ReasonOptions{})
-		case raw, ok := <-session.Events():
+		} else {
+			// The reader queues wire frames before its terminal error. Process
+			// buffered rejections even if select observed disconnection first.
+			select {
+			case raw, ok = <-session.Events():
+			default:
+			}
 			if !ok {
-				return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+				return disconnected
 			}
-			events, err := driver.DecodeFrame(raw)
-			if err != nil {
-				return realtimeDriverError(err)
+		}
+		events, err := driver.DecodeFrame(raw)
+		if err != nil {
+			return realtimeDriverError(err)
+		}
+		for _, event := range events {
+			if event.Kind == nimillm.RealtimeEventSessionOpened {
+				if disconnected == nil {
+					select {
+					case cause := <-session.Errors():
+						disconnected = unavailable(cause)
+					default:
+						return nil
+					}
+				}
+				continue
 			}
-			for _, event := range events {
-				if event.Kind == nimillm.RealtimeEventSessionOpened {
-					return nil
-				}
-				if event.Kind == nimillm.RealtimeEventError {
-					reason := event.FailureReason
-					if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-						reason = runtimev1.ReasonCode_AI_CONFIG_INVALID
-					}
-					diag := aidiagnostic.ExecutionDiagnostic{
-						Layer:           aidiagnostic.UpstreamOrEngine,
-						UpstreamMessage: "realtime provider reported failure",
-					}
-					if event.Diagnostic != nil {
-						diag = event.Diagnostic.Normalize()
-						if diag.Layer == aidiagnostic.RejectionLayerUnspecified {
-							diag.Layer = aidiagnostic.UpstreamOrEngine
-						}
-					}
-					return aidiagnostic.ToGRPCError(&aidiagnostic.Error{
-						Diagnostic: diag,
-						Code:       codes.FailedPrecondition,
-						ReasonCode: reason,
-						Message:    diag.UpstreamMessage,
-					})
-				}
-				if event.Kind == nimillm.RealtimeEventSessionClosed {
-					return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-				}
+			if event.Kind == nimillm.RealtimeEventError {
+				return realtimeOpenRejection(event)
+			}
+			if event.Kind == nimillm.RealtimeEventSessionClosed {
+				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 			}
 		}
 	}
@@ -577,7 +673,13 @@ func (s *Service) InterruptRealtimeOutput(ctx context.Context, req *runtimev1.In
 	defer record.operationMu.Unlock()
 	record.mu.Lock()
 	track := record.tracksByRuntime[req.GetOutputTrackId()]
-	if record.selfWaiting && track != nil {
+	if record.selfWaiting {
+		// A preceding tool track can end before its continuation starts.
+		// Only a track from that pending request may cancel this wait.
+		if track == nil || track.requestID == "" || track.requestID != record.pendingRequestID {
+			record.mu.Unlock()
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_REALTIME_SESSION_NOT_FOUND)
+		}
 		cancel := record.selfCancel
 		record.mu.Unlock()
 		if cancel != nil {
@@ -700,7 +802,7 @@ func (s *Service) runRealtimeProvider(record *realtimeSessionRecord) {
 				return
 			}
 			if s.logger != nil {
-				s.logger.Warn("AI Realtime provider transport failed", "error", err)
+				s.logger.Warn("AI Realtime provider transport failed", "failure_class", remoteexecution.RealtimeTransportFailureClass(err))
 			}
 			s.terminalizeRealtimeSession(record, reasonCodeOr(err, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE), realtimecore.TerminalOwnerFailed)
 			return
@@ -1030,12 +1132,9 @@ func realtimeInputCommitAdmission(record *realtimeSessionRecord, capture bool) e
 	if record.inputTrackID == "" || record.utteranceID == "" {
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
+	// A pending transcript still owns the previous commit. Admitting it
+	// again would send a second commit for the now-empty provider buffer.
 	if record.inputCommitted {
-		for _, pending := range record.pendingInputs {
-			if pending.inputTrackID == record.inputTrackID && pending.utteranceID == record.utteranceID {
-				return nil
-			}
-		}
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	if len(record.pendingInputs) >= aiRealtimeMaxPendingInputs {

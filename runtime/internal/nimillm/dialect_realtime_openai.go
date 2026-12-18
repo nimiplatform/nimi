@@ -256,8 +256,8 @@ type realtimeServerEvent struct {
 	Stash      string `json:"stash"`
 	Transcript string `json:"transcript"`
 	Response   struct {
-		ID     string               `json:"id"`
-		Status        string               `json:"status"`
+		ID            string `json:"id"`
+		Status        string `json:"status"`
 		StatusDetails *struct {
 			Type   string                 `json:"type"`
 			Reason string                 `json:"reason"`
@@ -299,12 +299,16 @@ func openAIRealtimeFailure(dialectID string, native *realtimeProviderError) Real
 	}
 	for _, category := range []string{rawCode, rawType} {
 		var reason runtimev1.ReasonCode
+		var actionHint string
 		switch category {
 		case "invalid_api_key", "expired_secret_key", "authentication_error", "permission_denied", "insufficient_permissions":
 			reason = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED
 		case "model_not_found":
 			reason = runtimev1.ReasonCode_AI_MODEL_NOT_FOUND
-		case "rate_limit_exceeded", "rate_limit_error", "insufficient_quota":
+		case "credit_balance_exhausted", "insufficient_quota":
+			reason = runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED
+			actionHint = "replenish_provider_balance_or_adjust_quota"
+		case "rate_limit_exceeded", "rate_limit_error":
 			reason = runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED
 		case "invalid_request_error", "invalid_value":
 			reason = runtimev1.ReasonCode_AI_INPUT_INVALID
@@ -324,13 +328,15 @@ func openAIRealtimeFailure(dialectID string, native *realtimeProviderError) Real
 		}
 		slog.Warn("OpenAI realtime session rejected", "dialect", dialectID, "category", category, "code", safeCode, "field", field)
 		return RealtimeCodecEvent{
-			Kind:          RealtimeEventError,
-			FailureReason: reason,
+			Kind:              RealtimeEventError,
+			FailureReason:     reason,
+			FailureActionHint: actionHint,
 			Diagnostic: &aidiagnostic.ExecutionDiagnostic{
 				Layer:           aidiagnostic.UpstreamOrEngine,
 				Dialect:         dialectID,
 				UpstreamCode:    aidiagnostic.SanitizeUpstreamText(category, 64),
 				UpstreamMessage: sanitizedMsg,
+				Retryable:       false,
 			},
 			RawType: "error",
 		}

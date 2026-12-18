@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -35,7 +36,7 @@ func TestRealtimeHandshakeKeepsProviderStatus(t *testing.T) {
 	}
 }
 
-func stalledRealtimeTransport(t *testing.T) *providerRealtimeSession {
+func realtimeTransportPipe(t *testing.T) (*providerRealtimeSession, net.Conn) {
 	t.Helper()
 	client, peer := net.Pipe()
 	t.Cleanup(func() { _ = client.Close(); _ = peer.Close() })
@@ -58,7 +59,87 @@ func stalledRealtimeTransport(t *testing.T) *providerRealtimeSession {
 	if err := <-ready; err != nil {
 		t.Fatal(err)
 	}
-	return &providerRealtimeSession{conn: conn, transport: client, events: make(chan []byte, 1), errors: make(chan error, 1), done: make(chan struct{})}
+	return &providerRealtimeSession{conn: conn, transport: client, events: make(chan []byte, 1), errors: make(chan error, 1), done: make(chan struct{})}, peer
+}
+
+func TestRealtimePeerCloseAvailableBeforeOpeningWriteReturns(t *testing.T) {
+	session, peer := realtimeTransportPipe(t)
+	if err := peer.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// Pause after the native close acknowledgement. The writer has already
+	// seen ErrCloseSent but ReadMessage has not returned to the loop yet.
+	ack := session.conn.CloseHandler()
+	acknowledged, release := make(chan struct{}), make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	session.conn.SetCloseHandler(func(code int, text string) error {
+		err := ack(code, text)
+		close(acknowledged)
+		<-release
+		return err
+	})
+	go session.readLoop()
+	rejected := []byte(`{"type":"error","error":{"code":"insufficient_quota"}}`)
+	closing := websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "private-close-text")
+	for _, frame := range []struct {
+		kind byte
+		data []byte
+	}{{websocket.TextMessage, rejected}, {websocket.CloseMessage, closing}} {
+		if _, err := peer.Write(append([]byte{0x80 | frame.kind, byte(len(frame.data))}, frame.data...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var reply [128]byte
+	if _, err := peer.Read(reply[:]); err != nil || reply[0]&0x0f != websocket.CloseMessage {
+		t.Fatalf("missing close acknowledgement: %v", err)
+	}
+	<-acknowledged
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := session.Send(ctx, []byte(`{"type":"session.update"}`))
+	if !errors.Is(err, websocket.ErrCloseSent) {
+		t.Fatalf("unexpected opening write: %v", err)
+	}
+	select {
+	case raw := <-session.Events():
+		if string(raw) != string(rejected) {
+			t.Fatal("lost earlier rejection")
+		}
+	default:
+		t.Fatal("missing buffered rejection")
+	}
+	select {
+	case cause := <-session.Errors():
+		var closed *websocket.CloseError
+		if !errors.As(cause, &closed) || closed.Code != websocket.ClosePolicyViolation || closed.Text != "" {
+			t.Fatal("missing or unsafe peer close")
+		}
+	default:
+		t.Fatal("close code unavailable when opening write failed")
+	}
+	close(release)
+	select {
+	case _, ok := <-session.Errors():
+		if ok {
+			t.Fatal("duplicate close error")
+		}
+	case <-ctx.Done():
+		t.Fatal("reader did not terminate")
+	}
+}
+
+func TestRealtimeOpeningWriteFailureClasses(t *testing.T) {
+	for cause, want := range map[error]string{websocket.ErrCloseSent: "websocket-close-sent", net.ErrClosed: "network-closed", io.ErrClosedPipe: "closed-pipe"} {
+		if class := RealtimeTransportFailureClass(fmt.Errorf("private-value: %w", cause)); class != want {
+			t.Errorf("class=%q, want %q", class, want)
+		}
+	}
 }
 
 func TestRealtimeUsesCapturedConnectionOriginAndProxyPrefix(t *testing.T) {
@@ -113,7 +194,7 @@ func TestGeminiLiveUsesBothCurrentAPIBaseFormsWithoutChangingOrigin(t *testing.T
 func TestRealtimeStalledWriterIsReleasedByCancelOrClose(t *testing.T) {
 	for _, action := range []string{"cancel", "close"} {
 		t.Run(action, func(t *testing.T) {
-			session := stalledRealtimeTransport(t)
+			session, _ := realtimeTransportPipe(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			sent := make(chan error, 1)

@@ -1,20 +1,101 @@
 package endpointsec
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+func TestServerWebSocketProxyFailurePhases(t *testing.T) {
+	const target = "upstream.example"
+	roots, certificate := generateTestTLSLeaf(t, target)
+	proxy := NewProxyResolverWithOptions(ProxyResolverOptions{
+		LookupEnv:      mapEnvLookup(map[string]string{"NIMI_RUNTIME_HTTPS_PROXY": "http://127.0.0.1:8989"}),
+		DisableOSProxy: true,
+	})
+	for _, tc := range []struct{ name, phase string }{
+		{"rejected", "proxy-connect-http-407"},
+		{"tunnel-eof", "proxy-tunnel"},
+		{"tls-eof", "proxied-tls"},
+		{"upgrade-eof", "proxied-websocket-upgrade"},
+		{"upgrade-rejected", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			client, peer := net.Pipe()
+			defer client.Close()
+			defer peer.Close()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				defer peer.Close()
+				req, err := http.ReadRequest(bufio.NewReader(peer))
+				if err != nil || req.Method != http.MethodConnect || req.Host != target+":443" {
+					t.Error("expected CONNECT to upstream")
+					return
+				}
+				switch tc.name {
+				case "tunnel-eof":
+					return
+				case "rejected":
+					_, _ = io.WriteString(peer, "HTTP/1.1 407 private-reason\r\nContent-Length: 0\r\n\r\n")
+					return
+				}
+				_, _ = io.WriteString(peer, "HTTP/1.1 200 Connection Established\r\n\r\n")
+				if tc.name == "tls-eof" {
+					return
+				}
+				server := tls.Server(peer, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})
+				req, err = http.ReadRequest(bufio.NewReader(server))
+				if err != nil || req.Header.Get("Upgrade") != "websocket" || req.URL.Path != "/v1/realtime" {
+					t.Error("expected TLS WebSocket upgrade")
+					return
+				}
+				if tc.name == "upgrade-rejected" {
+					_, _ = io.WriteString(server, "HTTP/1.1 403 private-reason\r\nContent-Length: 0\r\n\r\n")
+				}
+			}()
+			dial := func(_ context.Context, _ string, address string) (net.Conn, error) {
+				if address != "127.0.0.1:8989" {
+					t.Fatal("did not use explicit proxy")
+				}
+				return client, nil
+			}
+			resolver := testResolver{lookup: func(context.Context, string) ([]string, error) { return nil, errors.New("unexpected DNS") }}
+			_, _, err := dialServerWebSocketWithProxy(ctx, "wss://"+target+"/v1/realtime", nil, false, resolver, dial, &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, proxy)
+			_ = client.Close()
+			<-done
+			if err == nil || strings.Contains(err.Error(), "private-") || strings.Contains(err.Error(), target) || strings.Contains(err.Error(), "127.0.0.1") {
+				t.Fatal("missing failure or exposed private connection details")
+			}
+			if got := WebSocketFailurePhase(err); got != tc.phase {
+				t.Fatalf("phase = %q, want %q", got, tc.phase)
+			}
+			var handshake *WebSocketHandshakeError
+			if tc.name == "upgrade-rejected" {
+				if !errors.As(err, &handshake) || handshake.StatusCode != 403 || !handshake.ViaProxy {
+					t.Fatal("missing upstream HTTP status")
+				}
+			} else if errors.As(err, &handshake) {
+				t.Fatal("proxy failure mapped to upstream HTTP status")
+			}
+		})
+	}
+}
 
 func TestServerWebSocketOmitsOriginAndPinsOriginalTLSHost(t *testing.T) {
 	type seen struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -228,7 +229,7 @@ func (h *ProviderRealtimeHost) openDialect(
 		codec.Close()
 		var handshake *endpointsec.WebSocketHandshakeError
 		if errors.As(err, &handshake) {
-			slog.Warn("provider realtime handshake rejected", "provider", target.Provider, "dialect", dialect.ID(), "status", handshake.StatusCode)
+			slog.Warn("provider realtime handshake rejected", "provider", target.Provider, "dialect", dialect.ID(), "status", handshake.StatusCode, "via_proxy", handshake.ViaProxy)
 		}
 		return nil, nil, normalizeRealtimeDialError(err)
 	}
@@ -302,6 +303,35 @@ func normalizeRealtimeDialError(err error) error {
 	return grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, err, grpcerr.ReasonOptions{})
 }
 
+// RealtimeTransportFailureClass omits URLs, connection addresses and the
+// peer-controlled free text carried by WebSocket close frames.
+func RealtimeTransportFailureClass(err error) string {
+	if phase := endpointsec.WebSocketFailurePhase(err); phase != "" {
+		class := nimillm.ProviderRequestFailureClass(err)
+		if class == "other" || class == "tls" && strings.HasSuffix(phase, "tls") {
+			return phase
+		}
+		return phase + "-" + class
+	}
+	var closed *websocket.CloseError
+	switch {
+	case errors.As(err, &closed):
+		return fmt.Sprintf("websocket-close-%d", closed.Code)
+	case errors.Is(err, websocket.ErrBadHandshake):
+		return "websocket-handshake"
+	case errors.Is(err, websocket.ErrCloseSent):
+		return "websocket-close-sent"
+	case errors.Is(err, net.ErrClosed):
+		return "network-closed"
+	case errors.Is(err, io.ErrClosedPipe):
+		return "closed-pipe"
+	case errors.Is(err, endpointsec.ErrDNSResolution):
+		return "dns"
+	default:
+		return nimillm.ProviderRequestFailureClass(err)
+	}
+}
+
 type providerRealtimeSession struct {
 	conn      *websocket.Conn
 	transport net.Conn
@@ -367,18 +397,34 @@ func (s *providerRealtimeSession) Close() error {
 func (s *providerRealtimeSession) readLoop() {
 	defer close(s.events)
 	defer close(s.errors)
+	reported := false
+	report := func(cause error) {
+		if reported {
+			return
+		}
+		select {
+		case <-s.done:
+			return
+		default:
+		}
+		select {
+		case s.errors <- cause:
+			reported = true
+		default:
+		}
+	}
+	// The native close acknowledgement can make a concurrent opening write
+	// fail before ReadMessage returns. Queue the code after any prior frames
+	// and before acknowledging, without retaining the peer's free text.
+	acknowledge := s.conn.CloseHandler()
+	s.conn.SetCloseHandler(func(code int, text string) error {
+		report(&websocket.CloseError{Code: code})
+		return acknowledge(code, text)
+	})
 	for {
 		_, payload, err := s.conn.ReadMessage()
 		if err != nil {
-			select {
-			case <-s.done:
-				return
-			default:
-			}
-			select {
-			case s.errors <- err:
-			default:
-			}
+			report(err)
 			_ = s.Close()
 			return
 		}
@@ -388,10 +434,7 @@ func (s *providerRealtimeSession) readLoop() {
 		case <-s.done:
 			return
 		default:
-			select {
-			case s.errors <- fmt.Errorf("Realtime provider event buffer is full"):
-			default:
-			}
+			report(fmt.Errorf("Realtime provider event buffer is full"))
 			_ = s.Close()
 			return
 		}

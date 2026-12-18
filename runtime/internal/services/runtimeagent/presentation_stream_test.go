@@ -29,16 +29,18 @@ type authorizedFixtureStream struct {
 
 func (s authorizedFixtureStream) Context() context.Context { return s.ctx }
 
-// Supply the authenticated fixture decision at the transport boundary. Both
-// endpoints below use generated gRPC streams and the service's real store.
-func presentationStreamClient(t *testing.T, svc *Service, ctx context.Context) runtimev1.RuntimeAgentServiceClient {
+// Supply the fixture's admission decision at the transport boundary and
+// exercise the generated gRPC client and the service's real store.
+func authorizedAgentFixtureClient(t *testing.T, svc *Service, ctx context.Context) runtimev1.RuntimeAgentServiceClient {
 	t.Helper()
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
 	if !ok {
 		t.Fatal("missing fixture decision")
 	}
 	listener := bufconn.Listen(1 << 20)
-	server := grpc.NewServer(grpc.StreamInterceptor(func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		return handler(accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision), req)
+	}), grpc.StreamInterceptor(func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		return handler(srv, authorizedFixtureStream{stream, accountservice.ContextWithAuthorizedLocalAppDecision(stream.Context(), decision)})
 	}))
 	runtimev1.RegisterRuntimeAgentServiceServer(server, svc)
@@ -83,7 +85,7 @@ func presentationChunk(i int, data []byte) *runtimev1.CommitLocalAppAgentPresent
 
 func commitStreamFixture(t *testing.T, svc *Service, ctx context.Context, f *presentationCommitFixture) (*runtimev1.LocalAppAgentCommitPresentationResponse, error) {
 	t.Helper()
-	stream, err := presentationStreamClient(t, svc, ctx).CommitLocalAppAgentPresentation(ctx)
+	stream, err := authorizedAgentFixtureClient(t, svc, ctx).CommitLocalAppAgentPresentation(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +109,7 @@ type readAssetFixture struct {
 
 func readStreamFixture(t *testing.T, svc *Service, ctx context.Context, req *runtimev1.GetAgentPresentationAssetRequest) (*readAssetFixture, error) {
 	t.Helper()
-	stream, err := presentationStreamClient(t, svc, ctx).GetAgentPresentationAsset(ctx, req)
+	stream, err := authorizedAgentFixtureClient(t, svc, ctx).GetAgentPresentationAsset(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +191,7 @@ func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 	input.ImportedAssets = []*presentationTestMaterial{testPresentationVRMMaterial()}
 	for _, mode := range []string{"oversize", "truncated", "digest"} {
 		t.Run(mode, func(t *testing.T) {
-			client := presentationStreamClient(t, svc, ctx)
+			client := authorizedAgentFixtureClient(t, svc, ctx)
 			timeout, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
 			stream, err := client.CommitLocalAppAgentPresentation(timeout)

@@ -49,6 +49,23 @@ func TestRealtimeSelfIntentionDuplicateAndLateEventsCannotReplay(t *testing.T) {
 	}
 }
 
+func TestRealtimeSelfIntentionCurrentOutputCanStillCancelTheWait(t *testing.T) {
+	s, r := intentionTestRecord(t)
+	r.subjectUserID, r.appID = "account", runtimeAgentRealtimePrivateAppID
+	track := r.tracksByProvider["response"]
+	track.terminal, track.requestTerminal = true, true
+	r.selfWaiting = true
+	canceled := false
+	r.selfCancel = func() { canceled = true }
+
+	result, err := s.InterruptRuntimeAgentRealtimeOutput(t.Context(), r.subjectUserID, &runtimev1.InterruptRealtimeOutputRequest{
+		RealtimeSessionId: r.sessionID, Generation: r.generation, OutputTrackId: track.outputTrackID,
+	}, "")
+	if err != nil || !result.GetAck().GetOk() || !canceled {
+		t.Fatalf("current pending request not canceled: %v", err)
+	}
+}
+
 func TestRealtimeSpeechAroundOptionalSuggestionKeepsStreaming(t *testing.T) {
 	s, r := intentionTestRecord(t)
 	for _, event := range []nimillm.RealtimeCodecEvent{

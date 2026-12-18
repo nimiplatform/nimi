@@ -132,6 +132,7 @@ type unavailableVoiceLipsyncSynthesizer struct{}
 
 type voiceLipsyncScenarioExecutor interface {
 	SubmitScenarioJob(context.Context, *runtimev1.SubmitScenarioJobRequest) (*runtimev1.SubmitScenarioJobResponse, error)
+	CancelScenarioJob(context.Context, *runtimev1.CancelScenarioJobRequest) (*runtimev1.CancelScenarioJobResponse, error)
 	GetScenarioJob(context.Context, *runtimev1.GetScenarioJobRequest) (*runtimev1.GetScenarioJobResponse, error)
 	GetScenarioArtifacts(context.Context, *runtimev1.GetScenarioArtifactsRequest) (*runtimev1.GetScenarioArtifactsResponse, error)
 }
@@ -237,6 +238,11 @@ func (s *aiBackedVoiceLipsyncSynthesizer) synthesize(input voiceLipsyncSynthesis
 		RequiredFeatures:    append([]string(nil), input.SpeechRequiredFeatures...),
 		LocalAIConfigIntent: input.SpeechLocalIntent,
 	}, runtimeAgentAIConfigCapabilityAudioSynthesize)
+	// Cancellation reaches the detached execution identity via AfterFunc.
+	// Check the original scope before admitting any billable work.
+	if input.Context != nil && input.Context.Err() != nil {
+		return voiceLipsyncSynthesisOutput{}, input.Context.Err()
+	}
 	submitResp, err := s.ai.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
 		// @nimi-authority: rule.nimi.runtime.service-operations.r066
 		// The context bounds this observer. An asynchronous Job has no caller
@@ -266,6 +272,16 @@ func (s *aiBackedVoiceLipsyncSynthesizer) synthesize(input voiceLipsyncSynthesis
 	}
 	job, err := s.waitVoiceSynthesisJob(ctx, jobID)
 	if err != nil {
+		var terminal *voiceSynthesisJobTerminalError
+		if ctx.Err() != nil && !errors.As(err, &terminal) {
+			// The Job outlives its observer. Only ending the media scope
+			// requests cancellation. A display handoff leaves it running.
+			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer stop()
+			_, _ = s.ai.CancelScenarioJob(cleanup, &runtimev1.CancelScenarioJobRequest{
+				JobId: jobID, Reason: "runtime_agent_voice_synthesis_canceled",
+			})
+		}
 		return voiceLipsyncSynthesisOutput{}, err
 	}
 	artifactsResp, err := s.ai.GetScenarioArtifacts(ctx, &runtimev1.GetScenarioArtifactsRequest{JobId: jobID})

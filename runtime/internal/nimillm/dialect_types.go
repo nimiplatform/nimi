@@ -1326,6 +1326,7 @@ type RealtimeCodecEvent struct {
 	OutputTypes             []string
 	NoOutput                bool
 	FailureReason           runtimev1.ReasonCode
+	FailureActionHint       string
 	Diagnostic              *aidiagnostic.ExecutionDiagnostic
 	RawType                 string
 }

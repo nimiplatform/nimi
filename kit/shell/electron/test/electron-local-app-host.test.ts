@@ -269,6 +269,36 @@ describe('Electron protected local-app host', () => {
     },
   );
 
+  it('keeps provider quota guidance distinct from temporary throttling during realtime open', async () => {
+    const hint = 'replenish_provider_balance_or_adjust_quota';
+    const open = (reasonCode: string, action?: string) => {
+      const host = createNimiElectronLocalAppHostForBinding({
+        ...binding([]),
+        localAppAgentRealtimeOpen: async () => ({
+          status: 'error' as const, reasonCode, retryable: !action,
+          ...(action ? { reasonMetadata: { action_hint: action } } : {}),
+        }),
+      });
+      return dispatchElectronLocalAppCommand({
+        host,
+        command: 'nimi.shell.localApp.agentRealtimeOpen',
+        payload: {
+          agentHandle: `agent_ref_${'A'.repeat(43)}`,
+          inputAudio: { codec: 'pcm-s16le', sampleRateHz: 16000, channelCount: 1, frameDurationMs: 20, maximumFrameBytes: 640 },
+          turnDetection: 'manual',
+        },
+      });
+    };
+    await expect(open('ai-provider-rate-limited', hint)).rejects.toMatchObject({
+      code: 'resource-exhausted', reasonCode: 'ai-provider-rate-limited', actionHint: hint, details: { retryable: false },
+    });
+    await expect(open('ai-provider-rate-limited')).rejects.toMatchObject({
+      reasonCode: 'ai-provider-rate-limited', actionHint: 'retry_later', details: { retryable: true },
+    });
+    await expect(open('ai-provider-rate-limited', 'private')).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    await expect(open('ai-provider-auth-failed', hint)).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+  });
+
   it('admits only deployment setup guidance for invalid cloud bindings', async () => {
     const create = (hint: string) => createNimiElectronLocalAppHostForBinding({
       ...binding([]),

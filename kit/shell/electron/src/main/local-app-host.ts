@@ -2859,7 +2859,9 @@ function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Re
         || reasonCode === 'ai-provider-timeout'
         || reasonCode === 'ai-provider-unavailable'
       ) && entry === 'confirm_outcome_and_charges_before_new_request';
-      if (!configHint && !uncertainTurn) {
+      const providerQuota = reasonCode === 'ai-provider-rate-limited'
+        && entry === 'replenish_provider_balance_or_adjust_quota';
+      if (!configHint && !uncertainTurn && !providerQuota) {
         throw untrustedRuntimeError();
       }
       metadata[key] = entry;

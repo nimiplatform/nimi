@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -179,16 +180,41 @@ func (d *GeminiTranscribeDialect) Transcribe(
 		}
 		var words []TranscribeWord
 		var startMs, endMs int64
-		for _, ann := range anns {
-			if ValueAsString(MapField(ann, "type")) != "word_info" {
+		var mixedLanguages bool
+		var previousStart float64
+		for _, item := range anns {
+			ann, ok := item.(map[string]any)
+			if !ok || ann["type"] != "word_info" {
 				continue
 			}
-			wordText, _ := MapField(ann, "text").(string)
-			startSec, startErr := geminiTranscriptOffset(MapField(ann, "start_offset"))
-			endSec, endErr := geminiTranscriptOffset(MapField(ann, "end_offset"))
-			if startErr != nil || endErr != nil || endSec < startSec {
+			wordText, _ := ann["text"].(string)
+			if strings.TrimSpace(wordText) == "" {
+				return nil, dialectWireDecodeError(d.ID(), "annotations", "gemini.transcribe word_info text is missing", nil)
+			}
+			if value, reported := ann["language_code"]; reported {
+				language, ok := value.(string)
+				if !ok || len(language) > 64 || strings.TrimSpace(language) != language || strings.IndexFunc(language, unicode.IsControl) >= 0 {
+					return nil, dialectWireDecodeError(d.ID(), "annotations", "gemini.transcribe invalid language code", nil)
+				}
+				if language != "" {
+					mixedLanguages = mixedLanguages || out.Language != "" && out.Language != language
+					out.Language = language
+				}
+			}
+			// https://aistudio.google.com/docs/transcribe#word-timestamps
+			// Plain verbatim word_info describes an untimed segment. Keep
+			// the complete transcript and never manufacture word timings.
+			start, hasStart := ann["start_offset"]
+			end, hasEnd := ann["end_offset"]
+			if !hasStart && !hasEnd && len(req.TimestampGranularities) == 0 {
+				continue
+			}
+			startSec, startErr := geminiTranscriptOffset(start)
+			endSec, endErr := geminiTranscriptOffset(end)
+			if startErr != nil || endErr != nil || startSec < previousStart || endSec < startSec {
 				return nil, dialectWireDecodeError(d.ID(), "annotations", "gemini.transcribe word_info timing is invalid", nil)
 			}
+			previousStart = startSec
 			ws, we := secondsToMilliseconds(startSec), secondsToMilliseconds(endSec)
 			if len(words) == 0 {
 				startMs = ws
@@ -202,6 +228,9 @@ func (d *GeminiTranscribeDialect) Transcribe(
 				EndMs:   we,
 			})
 		}
+		if mixedLanguages {
+			out.Language = ""
+		}
 		if len(words) > 0 {
 			out.Segments = []TranscribeSegment{{
 				ID:      0,
@@ -211,6 +240,9 @@ func (d *GeminiTranscribeDialect) Transcribe(
 				Words:   words,
 			}}
 		}
+	}
+	if len(req.TimestampGranularities) > 0 && len(out.Segments) == 0 {
+		return nil, dialectWireDecodeError(d.ID(), "annotations", "gemini.transcribe requested word timings are missing", nil)
 	}
 	if u, uErr := geminiInteractionUsage(respBody["usage"]); uErr == nil && u != nil {
 		out.Usage = u

@@ -718,6 +718,7 @@ fn public_reason_metadata(info: Option<&GoogleRpcErrorInfo>) -> BTreeMap<String,
             if info.domain == ERROR_INFO_DOMAIN && matches!(
                 (info.reason.as_str(), hint.as_str()),
                 ("AI_CONFIG_INVALID", "configure_azure_model_deployment" | "configure_bedrock_model_invocation")
+                    | ("AI_PROVIDER_RATE_LIMITED", "replenish_provider_balance_or_adjust_quota")
                     | (
                         "AI_STREAM_BROKEN" | "AI_PROVIDER_TIMEOUT" | "AI_PROVIDER_UNAVAILABLE",
                         "confirm_outcome_and_charges_before_new_request",
@@ -885,6 +886,58 @@ mod tests {
                 .map(|s| BTreeMap::from([("retry_after_seconds".into(), s.into())]))
                 .unwrap_or_default();
             assert_eq!(metadata, expected_metadata);
+        }
+    }
+
+    #[test]
+    fn provider_quota_guidance_reaches_the_app_only_with_its_runtime_reason() {
+        let hint = "replenish_provider_balance_or_adjust_quota";
+        for (domain, reason, action, admitted) in [
+            (ERROR_INFO_DOMAIN, "AI_PROVIDER_RATE_LIMITED", hint, true),
+            (ERROR_INFO_DOMAIN, "AI_PROVIDER_RATE_LIMITED", "private", false),
+            (ERROR_INFO_DOMAIN, "AI_PROVIDER_AUTH_FAILED", hint, false),
+            ("foreign", "AI_PROVIDER_RATE_LIMITED", hint, false),
+        ] {
+            let info = GoogleRpcErrorInfo {
+                reason: reason.into(),
+                domain: domain.into(),
+                metadata: HashMap::from([
+                    ("action_hint".into(), action.into()),
+                    ("retryable".into(), "false".into()),
+                    ("provider_message".into(), "private".into()),
+                ]),
+            };
+            let details = GoogleRpcStatus {
+                code: Code::FailedPrecondition as i32,
+                message: "private".into(),
+                details: vec![prost_types::Any {
+                    type_url: ERROR_INFO_TYPE_URL.into(),
+                    value: info.encode_to_vec(),
+                }],
+            };
+            let status = Status::with_details(
+                Code::FailedPrecondition,
+                "private",
+                details.encode_to_vec().into(),
+            );
+            let error = local_app_error_from_status(status);
+            if admitted {
+                assert_eq!(error.reason_code(), LocalAppReasonCode::AiProviderRateLimited);
+                assert_eq!(
+                    error.reason_metadata(),
+                    &BTreeMap::from([("action_hint".into(), hint.into())])
+                );
+            } else if domain != ERROR_INFO_DOMAIN {
+                assert_eq!(error.reason_code(), LocalAppReasonCode::RuntimeServiceErrorUnclassified);
+                assert_eq!(
+                    error.reason_metadata(),
+                    &BTreeMap::from([("grpc_status_code".into(), (Code::FailedPrecondition as i32).to_string())])
+                );
+            } else {
+                assert!(error.reason_metadata().is_empty());
+            }
+            assert!(!error.retryable());
+            assert!(!error.to_string().contains("private"));
         }
     }
 

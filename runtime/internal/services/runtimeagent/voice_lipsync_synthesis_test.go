@@ -2,6 +2,7 @@ package runtimeagent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +138,68 @@ func TestAIBackedConversationVoiceSynthesizerSkipsWithoutModel(t *testing.T) {
 	}
 }
 
+func TestVoiceJobStopsWithOriginatingMediaScope(t *testing.T) {
+	for _, when := range []string{"before-submit", "during-submit", "polling", "completed", "failed"} {
+		t.Run(when, func(t *testing.T) {
+			decision := accountservice.LocalAppCallerDecision{
+				AppID: "partner-app", AccountID: "account", RegisteredAppSubject: "partner-registration",
+				LocalAgentID: "agent", Operation: accountservice.LocalAppOperationSendConversationTurn, SessionInvalidated: make(chan struct{}),
+			}
+			parent, cancel := context.WithCancel(accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), decision))
+			defer cancel()
+			ai := &fakeVoiceLipsyncScenarioExecutor{
+				jobID: "admitted-voice", artifact: &runtimev1.ScenarioArtifact{ArtifactId: "voice-artifact", MimeType: "audio/wav"},
+			}
+			switch when {
+			case "before-submit":
+				cancel()
+			case "during-submit":
+				ai.duringSubmit = cancel
+				ai.jobStatus = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING
+			case "polling":
+				ai.duringPoll = cancel
+				ai.jobStatus = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING
+			case "failed":
+				ai.jobStatus = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
+			}
+			ai.onCancel = func(ctx context.Context, req *runtimev1.CancelScenarioJobRequest) {
+				if ctx.Err() != nil || req.GetJobId() != ai.jobID || req.GetReason() == "" {
+					t.Fatalf("cancel used wrong job, reason or cancelled context: %v, %v", req, ctx.Err())
+				}
+				if _, bounded := ctx.Deadline(); !bounded {
+					t.Fatal("unbounded cleanup after cancellation")
+				}
+				if current, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); !ok || current != decision {
+					t.Fatal("cancel lost the original Local App decision")
+				}
+				if app, ok := accountservice.AgentVoiceJobExecutionApp(ctx); !ok || app != runtimeAgentVoiceSynthesisAppID {
+					t.Fatal("cancel lost the voice-only execution owner")
+				}
+			}
+			synth := newAIBackedVoiceLipsyncSynthesizer(ai, "speech/test", runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL)
+			out, err := synth.synthesize(voiceLipsyncSynthesisInput{
+				Context: parent, TurnID: "turn-a", MessageID: "message-a", Text: "Short reply",
+				DefaultVoiceReference: "preset_voice_id:chosen", OwnerUserID: "account", AgentID: "agent",
+				SpeechTargetRef: publicChatTestLocalRuntimeTargetRef("local-runtime:speech/test"),
+			})
+			switch when {
+			case "before-submit":
+				if !errors.Is(err, context.Canceled) || ai.submitReq != nil || ai.cancels != 0 {
+					t.Fatalf("cancelled request reached submission: %v, %v", ai.submitReq, err)
+				}
+			case "during-submit", "polling":
+				if !errors.Is(err, context.Canceled) || ai.cancels != 1 || out.AudioArtifactID != "" {
+					t.Fatalf("cancel requests=%d, output=%v, err=%v", ai.cancels, out, err)
+				}
+			case "completed", "failed":
+				if ai.cancels != 0 || (when == "completed") != (err == nil && out.AudioArtifactID == "voice-artifact") {
+					t.Fatalf("terminal job changed: %d cancellations, output=%v, err=%v", ai.cancels, out, err)
+				}
+			}
+		})
+	}
+}
+
 func TestVoiceSynthesisJobFailurePreservesTypedTerminalReason(t *testing.T) {
 	ai := &fakeVoiceLipsyncScenarioExecutor{
 		jobID:         "job-voice-load-failed",
@@ -155,6 +218,10 @@ func TestVoiceSynthesisJobFailurePreservesTypedTerminalReason(t *testing.T) {
 }
 
 type fakeVoiceLipsyncScenarioExecutor struct {
+	duringSubmit  func()
+	duringPoll    func()
+	onCancel      func(context.Context, *runtimev1.CancelScenarioJobRequest)
+	cancels       int
 	submitReq     *runtimev1.SubmitScenarioJobRequest
 	streamReq     *runtimev1.StreamScenarioRequest
 	streamEvents  []*runtimev1.StreamScenarioEvent
@@ -172,6 +239,9 @@ type fakeVoiceLipsyncScenarioExecutor struct {
 func (f *fakeVoiceLipsyncScenarioExecutor) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest) (*runtimev1.SubmitScenarioJobResponse, error) {
 	f.submitReq = req
 	f.submitCtx = ctx
+	if f.duringSubmit != nil {
+		f.duringSubmit()
+	}
 	return &runtimev1.SubmitScenarioJobResponse{Job: &runtimev1.ScenarioJob{
 		JobId: f.jobID, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED,
 		ModelResolved: f.modelResolved,
@@ -179,6 +249,9 @@ func (f *fakeVoiceLipsyncScenarioExecutor) SubmitScenarioJob(ctx context.Context
 }
 
 func (f *fakeVoiceLipsyncScenarioExecutor) GetScenarioJob(context.Context, *runtimev1.GetScenarioJobRequest) (*runtimev1.GetScenarioJobResponse, error) {
+	if f.duringPoll != nil {
+		f.duringPoll()
+	}
 	state := f.jobStatus
 	if state == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_UNSPECIFIED {
 		state = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED
@@ -187,6 +260,14 @@ func (f *fakeVoiceLipsyncScenarioExecutor) GetScenarioJob(context.Context, *runt
 		JobId: f.jobID, Status: state, ReasonCode: f.jobReasonCode,
 		ReasonDetail: f.jobReason, ModelResolved: f.modelResolved,
 	}}, nil
+}
+
+func (f *fakeVoiceLipsyncScenarioExecutor) CancelScenarioJob(ctx context.Context, req *runtimev1.CancelScenarioJobRequest) (*runtimev1.CancelScenarioJobResponse, error) {
+	f.cancels++
+	if f.onCancel != nil {
+		f.onCancel(ctx, req)
+	}
+	return &runtimev1.CancelScenarioJobResponse{Job: &runtimev1.ScenarioJob{JobId: req.GetJobId(), Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED}}, nil
 }
 
 func (f *fakeVoiceLipsyncScenarioExecutor) GetScenarioArtifacts(context.Context, *runtimev1.GetScenarioArtifactsRequest) (*runtimev1.GetScenarioArtifactsResponse, error) {
