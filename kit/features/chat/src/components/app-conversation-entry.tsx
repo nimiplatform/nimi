@@ -38,9 +38,13 @@ type AppConversationEntryCopy = Readonly<{
   attachImage: string;
   recordVoice: string;
   stopRecording: string;
+  startingRecording: string;
+  transcribing: string;
   removeAttachment: string;
   pendingAttachment: (name: string) => string;
   stopTurn: string;
+  stoppedReply: string;
+  incompleteReply: string;
   transcriptLoading: string;
   transcriptEmptyEyebrow: string;
   transcriptEmptyTitle: string;
@@ -72,9 +76,13 @@ export const APP_CONVERSATION_ENTRY_COPY = Object.freeze({
     attachImage: 'Attach image',
     recordVoice: 'Record voice',
     stopRecording: 'Stop and transcribe',
+    startingRecording: 'Starting microphone…',
+    transcribing: 'Transcribing…',
     removeAttachment: 'Remove attachment',
     pendingAttachment: (name) => `Attached: ${name}`,
     stopTurn: 'Stop current turn',
+    stoppedReply: 'Generation stopped.',
+    incompleteReply: 'Reply incomplete.',
     transcriptLoading: 'Loading committed messages…',
     transcriptEmptyEyebrow: 'Conversation',
     transcriptEmptyTitle: 'Start a conversation',
@@ -104,9 +112,13 @@ export const APP_CONVERSATION_ENTRY_COPY = Object.freeze({
     attachImage: '添加图片',
     recordVoice: '录制语音',
     stopRecording: '停止并转写',
+    startingRecording: '正在开启麦克风…',
+    transcribing: '正在转写…',
     removeAttachment: '移除附件',
     pendingAttachment: (name) => `已添加：${name}`,
     stopTurn: '停止当前回合',
+    stoppedReply: '已停止生成。',
+    incompleteReply: '回复未完成。',
     transcriptLoading: '正在加载已提交消息…',
     transcriptEmptyEyebrow: '对话',
     transcriptEmptyTitle: '开始对话',
@@ -199,6 +211,7 @@ export function AppConversationEntry(props: AppConversationEntryProps) {
   const sessionRef = useRef<AppConversationEntrySession | null>(null);
   const [state, setState] = useState<AppConversationEntryState | null>(null);
   const [composerText, setComposerText] = useState('');
+  const [voicePending, setVoicePending] = useState<'start' | 'finish' | null>(null);
   const [submittedInput, setSubmittedInput] = useState<{ turnId: string; text: string } | null>(null);
   const [settingsOpenFailed, setSettingsOpenFailed] = useState(false);
   const settingsRequest = useRef<object | null>(null);
@@ -221,6 +234,7 @@ export function AppConversationEntry(props: AppConversationEntryProps) {
 
   useEffect(() => {
     setComposerText('');
+    setVoicePending(null);
     setSubmittedInput(null);
     setSettingsOpenFailed(false);
     settingsRequest.current = null;
@@ -327,14 +341,26 @@ export function AppConversationEntry(props: AppConversationEntryProps) {
   };
   const recordVoice = () => {
     const session = sessionRef.current;
-    if (!session) return;
+    if (!session || voicePending) return;
+    const action = state.recording ? 'finish' : 'start';
+    const anchor = state.conversationAnchorId;
+    const current = () => sessionRef.current === session && session.getState().conversationAnchorId === anchor;
+    const requestId = createRequestId('voice', copy);
+    setVoicePending(action);
     void session.recordAndTranscribe({
-      requestId: createRequestId('voice', copy),
+      action,
+      requestId,
     }).then((result) => {
-      if (result.status === 'transcribed') setComposerText(result.text);
-    }).catch(() => {});
+      if (current() && result.status === 'transcribed' && result.text) {
+        setComposerText(text => text === composerText ? [text, result.text].filter(Boolean).join('\n') : text);
+      }
+    }).catch(() => {}).finally(() => {
+      if (current()) setVoicePending(null);
+    });
   };
-  const voiceMessage = [...state.messages].reverse().find((message) => message.role === 'assistant') ?? null;
+  const last = state.messages.at(-1);
+  const voiceMessage = !state.activeTurnId && last?.role === 'assistant' && last.kind === 'text'
+    && last.status === 'complete' ? last : null;
   const openSettings = () => {
     const session = sessionRef.current;
     const anchor = state.conversationAnchorId;
@@ -392,6 +418,14 @@ export function AppConversationEntry(props: AppConversationEntryProps) {
           emptyTitle={copy.transcriptEmptyTitle}
           emptyDescription={copy.transcriptEmptyDescription}
           pendingStopLabel={copy.stopTurn}
+          renderMessageContent={message => message.metadata?.canonicalPartial && !message.text.trim()
+            && (message.status === 'canceled' || message.status === 'error') ? null : undefined}
+          renderMessageAccessory={message => {
+            if (!message.metadata?.canonicalPartial || (message.status !== 'canceled' && message.status !== 'error')) return null;
+            return <span role="status" className="text-xs text-[var(--nimi-text-secondary)]">
+              {message.status === 'canceled' ? copy.stoppedReply : copy.incompleteReply}
+            </span>;
+          }}
           onStopGenerating={interrupt}
           widthClassName="w-full max-w-[52rem]"
           contentPaddingBottomClassName="pb-4"
@@ -410,8 +444,9 @@ export function AppConversationEntry(props: AppConversationEntryProps) {
                 <Button size="sm" tone="ghost" onClick={pickAttachment}>
                   {copy.attachImage}
                 </Button>
-                <Button size="sm" tone="ghost" onClick={recordVoice}>
-                  {state.recording ? copy.stopRecording : copy.recordVoice}
+                <Button size="sm" tone="ghost" disabled={Boolean(voicePending)} onClick={recordVoice}>
+                  {voicePending === 'start' ? copy.startingRecording : voicePending === 'finish' ? copy.transcribing
+                    : state.recording ? copy.stopRecording : copy.recordVoice}
                 </Button>
                 {state.pendingAttachment ? (
                   <span className="inline-flex items-center gap-1 text-xs text-[var(--nimi-text-secondary)]">

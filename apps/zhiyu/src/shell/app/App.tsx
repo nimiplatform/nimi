@@ -7,11 +7,10 @@ import type { AgentCenterNavigation } from '@nimiplatform/kit/features/agent-cen
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
 import { ConfirmDialog } from '@nimiplatform/kit/ui';
 import { useZhiyuNavigationOwner, type ZhiyuDestination } from './navigation.js';
-import { isZhiyuAgentBusyReason } from './direct-local-app-submit-gate';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocalAppConversationQuote } from '@nimiplatform/kit/features/chat/runtime';
 import { createInitialZhiyuEvidence, type ZhiyuEvidence } from './evidence';
-import { useAgentComposerPersistence, reconcileAgentSubmission, AgentSubmissionSaveError, isLocalAppConversationAccessDenied, type AgentPendingSubmission } from '@nimiplatform/kit/features/chat/headless';
+import { useAgentComposerPersistence, agentSubmissionRejection, reconcileAgentSubmission, AgentSubmissionSaveError, isLocalAppConversationAccessDenied, type AgentPendingSubmission } from '@nimiplatform/kit/features/chat/headless';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { turnStatusFromChat } from './app-evidence-transitions';
 import { zhiyuRuntimeChatApplyIdentity, type ZhiyuRuntimeChatApplyIdentity } from './chat-turn-apply-guard';
@@ -533,7 +532,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const submitEnabled = transportConnected && connectionStatus === 'ready' && !submitting && !persistence.submission && isZhiyuDirectLocalAppSubmitEnabled({ evidence: renderEvidence, draft });
   const composerState = evidence.chat.textTurnId || submitting ? 'submitting' : submitEnabled ? 'ready' : 'blocked';
 
-  async function submitPending(submission: AgentPendingSubmission) {
+  async function submitPending(submission: AgentPendingSubmission, clearedRevision: number | undefined) {
     if (!transportConnected || submissionBusy.current === currentScope.current) return;
     const scope = currentScope.current;
     const agentHandle = evidence.conversation.agentHandle;
@@ -548,17 +547,16 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     } catch (error) {
       if (!isCurrentScope(scope)) return;
       markAccessDenied(error);
-      const reasonCode = extractNimiErrorFields(error).reasonCode;
-      if (isZhiyuAgentBusyReason(reasonCode)) {
-        // Runtime explicitly rejected admission. The original input remains a draft.
-        if (!submission.retryOfTurnId) {
+      if (agentSubmissionRejection(error) === 'AGENT_BUSY') {
+        // An attachment can finish decoding after the user starts a new draft.
+        if (clearedRevision === composerDraft.revision) {
           setDraft(submission.text);
           composerDraft.current = submission.text;
         }
-        await persistence.acknowledge(submission.requestId);
+        await persistence.acknowledge(submission.requestId, { keepQuote: true });
         throw new Error('伙伴正在处理另一条消息，输入已保留，请稍后再发送。', { cause: error });
       } else {
-        const configurationError = agentConfigurationErrorMessage(reasonCode);
+        const configurationError = agentConfigurationErrorMessage(extractNimiErrorFields(error).reasonCode);
         setSubmissionError(configurationError
           ? `${configurationError}原消息已保留，完成设置后可继续发送。`
           : '暂未确认消息是否已受理。原内容已保留，可按原请求继续查回或发送。');
@@ -610,9 +608,14 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       await persistence.prepare(submission, { quoteRevision, textRevision });
       if (!isCurrentScope(scope)) return;
       prepared = true;
-      if (!retryOfTurnId && composerDraft.revision === revision) { composerDraft.current = ''; setDraft(''); }
+      let clearedRevision: number | undefined;
+      if (!retryOfTurnId && composerDraft.revision === revision) {
+        composerDraft.current = '';
+        clearedRevision = composerDraft.revision;
+        setDraft('');
+      }
       if (submissionBusy.current === scope) submissionBusy.current = null;
-      await submitPending(submission);
+      await submitPending(submission, clearedRevision);
     } catch (error) {
       if (!isCurrentScope(scope)) return;
       // A definite admission rejection must reach Composer unchanged so its

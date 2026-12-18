@@ -3,11 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Settings2 } from 'lucide-react';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import type { NimiLocalAppAgentReference } from '@nimiplatform/sdk/app';
 import { Button, IconButton, InlineAlert, LoadingSkeleton, Tooltip } from '@nimiplatform/kit/ui';
-import { createConversationRowProjector, createBrowserAppConversationHostPort, createCanonicalConversationMediaReader, reconcileAgentSubmission,
-  observeLocalAppConversation, useAgentComposerPersistence, type AgentPendingSubmission, type CanonicalConversationProjection,
+import { agentSubmissionRejection, createConversationRowProjector, createBrowserAppConversationHostPort, createCanonicalConversationMediaReader, reconcileAgentSubmission,
+  observeLocalAppConversation, useAgentComposerPersistence, type AgentPendingSubmission, type AppConversationHostUnavailable, type CanonicalConversationProjection,
   type LocalAppConversationObservation } from '@nimiplatform/kit/features/chat/headless';
 import { useAgentIntroduction, useLocalAppConversationHistory, useLocalAppConversationPlayback, useLocalAppConversationQuote, type ConversationReadPosition } from '@nimiplatform/kit/features/chat/runtime';
 import { AgentIntroduction, CanonicalComposer, CanonicalConversationPane, CanonicalTranscriptView, getMessageInteractionCopy,
@@ -87,7 +86,7 @@ export function HomePartnerConversation({ target, railReserved = false }: { targ
     <p className="text-sm text-[var(--nimi-text-primary)]">{partner?.displayName} · {t(`runtimeConfig.partners.lifecycle.${partner?.lifecycle ?? 0}`, { defaultValue: t('runtimeConfig.partners.unavailable') })}</p>
     {partner ? <Button onClick={() => { void navigation.push({ id: 'contacts', contactView: 'partners', partner: { localAgentRef: target.localAgentRef } }); }}>{t('Chat.contactsProfile')}</Button> : null}
   </div>;
-  return <PartnerTranscript key={reference.agentHandle + ':' + conversationAnchorId}
+  return <PartnerTranscript key={scope + ':' + reference.agentHandle + ':' + conversationAnchorId}
     target={target} reference={reference} anchor={conversationAnchorId} scope={scope}
     accountId={accountId} railReserved={railReserved} refreshReference={() => { void selected.refetch(); }} />;
 }
@@ -128,10 +127,19 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const [draft] = useState(createDraft);
   const [text, setText] = useState('');
   const [attachment, setAttachment] = useState<{ artifactId: string; name: string } | null>(null);
-  const [recording, setRecording] = useState(false);
+  const voiceAction = useRef<AbortController | null>(null);
+  const [voice, setVoice] = useState<{ status: 'recording' | 'transcribing'; action: AbortController } | null>(null);
   const [working, setWorking] = useState(false);
   const locked = useRef(false);
   const port = useMemo(() => createBrowserAppConversationHostPort(), []);
+  const cancelVoice = useCallback(() => {
+    const action = voiceAction.current;
+    if (!action) return;
+    voiceAction.current = null;
+    action.abort();
+    if (current.current) setVoice(null);
+    void port.voiceInput.cancel();
+  }, [port]);
   const report = (reason: unknown) => {
     if (!current.current) return;
     const described = toChatUserFacingRuntimeError(reason, t('Chat.contactsActionFailed'), t, { localAgent: true });
@@ -154,15 +162,15 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     const access = store.getState().auth;
     const unsubscribe = store.subscribe(state => { if (state.auth.user?.id !== access.user?.id ||
       state.auth.authorizationRevision !== access.authorizationRevision || state.auth.user?.realmEnvironmentId !== access.user?.realmEnvironmentId) {
+      cancelVoice();
       current.current = false;
       observer.current?.close();
       media.current?.close();
-      void port.voiceInput.cancel();
     } });
     const call = conversation();
     observer.current = observeLocalAppConversation({ conversation: call, scope: identity, onProjection: setProjection,
       onStatus: (status, reason) => {
-        if (status === 'error') { setUnavailable(true); setProjection(null); report(reason); }
+        if (status === 'error') { cancelVoice(); setUnavailable(true); setProjection(null); report(reason); }
         if (status === 'ready') setUnavailable(false);
       } });
     media.current = createCanonicalConversationMediaReader({ conversation: call, scope: identity, onChange: () => setMediaRevision(n => n + 1),
@@ -172,9 +180,9 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       unsubscribe();
       observer.current?.close();
       media.current?.close();
-      void port.voiceInput.cancel();
+      cancelVoice();
     };
-  }, [identity, conversation, port, store]);
+  }, [identity, conversation, cancelVoice, store]);
 
   const scopeKey = scope + ':' + reference.agentHandle + ':' + anchor;
   const accessDenied = unavailable;
@@ -229,7 +237,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   }, [target.messageId, target.turnId, projection, history.locate]);
 
   const recordRow = useMemo(() => createConversationRowProjector<ReturnType<typeof materializeCanonicalConversationBundle>['messages'][number]>(), [identity]);
-  const displayRow = useMemo(() => createConversationRowProjector<ConversationCanonicalMessage>(), [identity, t]);
+  const displayRow = useMemo(() => createConversationRowProjector<ConversationCanonicalMessage>(), [identity]);
   const visible = history.projection;
   const messages = useMemo(() => {
     if (!visible) return [];
@@ -239,21 +247,23 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         targetSnapshot: { ...identity, displayName: reference.displayName, avatarUrl: reference.avatarUrl,
           handle: '', worldId: null, worldName: null, bio: null, ownershipType: null, greeting: null, builtinDocsContext: null } },
     });
-    return records.map(message => displayRow(message, [], () => {
-      const emptyReply = message.role === 'assistant' && message.kind === 'text' && message.status === 'error' && !message.contentText.trim();
-      return {
-        id: message.id, sessionId: anchor, targetId: reference.agentHandle, source: 'agent',
-        role: message.role, kind: message.kind === 'image' && message.status === 'pending' ? 'image-pending' : message.kind,
-        createdAt: '', text: emptyReply
-          ? t(message.metadataJson?.canonicalTerminalReason === 'user_cancel' ? 'Chat.agentReplyStopped' : 'Chat.agentReplyIncomplete')
-          : message.contentText,
-        error: message.error?.message,
-        status: message.status === 'pending' && message.kind === 'text' ? 'streaming' : message.status,
-        metadata: { ...message.metadataJson, artifactId: message.artifactId, mediaUrl: message.mediaUrl,
-          mediaMimeType: message.mediaMimeType, ...(message.kind === 'image' ? { caption: message.contentText } : {}) },
-      };
-    }));
-  }, [visible, anchor, reference, identity, mediaRevision, t, recordRow, displayRow]);
+    return records.map(message => displayRow(message, [], () => ({
+      id: message.id, sessionId: anchor, targetId: reference.agentHandle, source: 'agent',
+      role: message.role, kind: message.kind === 'image' && message.status === 'pending' ? 'image-pending' : message.kind,
+      createdAt: '', text: message.contentText,
+      error: message.error?.message,
+      status: message.status === 'pending' && message.kind === 'text' ? 'streaming' : message.status,
+      metadata: { ...message.metadataJson, artifactId: message.artifactId, mediaUrl: message.mediaUrl,
+        mediaMimeType: message.mediaMimeType, ...(message.kind === 'image' ? { caption: message.contentText } : {}) },
+    })));
+  }, [visible, anchor, reference, identity, mediaRevision, recordRow, displayRow]);
+  const renderReplyStatus = (row: ConversationCanonicalMessage) => {
+    if (row.role !== 'assistant' || row.kind !== 'text' || !row.metadata?.canonicalPartial) return undefined;
+    if (row.status !== 'canceled' && row.status !== 'error') return undefined;
+    return <p role="status" data-chat-copy-ignore className="mt-1 px-1 text-xs text-[var(--nimi-text-secondary)]">
+      {row.status === 'canceled' ? t('Chat.agentReplyStopped') : t('Chat.agentReplyIncomplete')}
+    </p>;
+  };
   const replies = new Map(activity.recent.records.filter(record => record.source.kind === 'runtime-agent' &&
     record.agent?.agentRef === reference.activityAgentRef && record.userView.unread).map(record => [record.key, record]));
 
@@ -263,6 +273,13 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     setWorking(true); setError(null); setLastFailedSend(null);
     try { await action(); } catch (reason) { report(reason); if (rethrow) throw reason; }
     finally { locked.current = false; if (current.current) setWorking(false); }
+  };
+  const onAdmitted = (submission: AgentPendingSubmission) => {
+    // The first snapshot can already contain the reply, with no separate user row update.
+    history.returnToLatest();
+    if (submission.artifactIds.length) {
+      setAttachment(slot => slot && submission.artifactIds.includes(slot.artifactId) ? null : slot);
+    }
   };
   const send = async (
     value: string,
@@ -297,29 +314,23 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       });
       if (!admitted) return;
     } catch (reason) {
-      const code = extractNimiErrorFields(reason).reasonCode?.toUpperCase();
-      if (current.current && (code === 'AGENT_BUSY' || code === 'AI_CONFIG_NOT_FOUND')) {
-        const retained = quote.revision === quoteRevision ? quote.draftRef.current : null;
-        const clearing = persistence.acknowledge(requestId);
-        if (retained && !quote.draftRef.current) quote.draftRef.current = retained;
-        await clearing;
+      if (!current.current) throw reason;
+      if (!agentSubmissionRejection(reason)) {
+        // The saved request owns this text until the user resolves it.
+        if (!retryOfTurnId && draft.revision === draftRevision) updateDraft('');
+        throw reason;
       }
-      if (current.current) {
-        setLastFailedSend({
-          value,
-          ...(retryOfTurnId ? { retryOfTurnId } : {}),
-          artifactIds,
-          quotation,
-          quoteRevision: quote.revision,
-        });
+      await persistence.acknowledge(requestId, { keepQuote: true });
+      if (current.current && draft.revision === draftRevision && quote.draftRef.revision === quoteRevision) {
+        setLastFailedSend({ value, ...(retryOfTurnId ? { retryOfTurnId } : {}), artifactIds, quotation, quoteRevision });
       }
       throw reason;
     }
     if (!current.current) return;
     setLastFailedSend(null);
     if (!retryOfTurnId && draft.revision === draftRevision) updateDraft('');
-    if (!retryOfTurnId && quote.revision === quoteRevision) quote.cancel();
-    if (artifactIds.length) setAttachment(slot => slot && artifactIds.includes(slot.artifactId) ? null : slot);
+    if (!retryOfTurnId && quote.draftRef.revision === quoteRevision) quote.cancel();
+    onAdmitted(submission);
     await persistence.acknowledge(requestId);
   };
   const openProfile = (settings?: 'overview') => {
@@ -355,17 +366,56 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     const uploaded = await conversation().uploadAttachment({ ...identity, mimeType: picked.mimeType, bytes: picked.bytes, ...(picked.displayName ? { displayName: picked.displayName } : {}) });
     return current.current ? [{ artifactId: uploaded.artifactId, name: picked.displayName ?? '' }] : [];
   };
-  const toggleRecording = () => { void run(async () => {
+  const toggleRecording = async () => {
+    // Bind each click to the action shown. A late finish click cannot open a new microphone.
+    if (!current.current || !projection || voice?.status === 'transcribing'
+      || voiceAction.current !== (voice?.action ?? null) || (!voice && locked.current)) return;
+    const action = new AbortController();
+    voiceAction.current = action;
+    const ownsAction = () => current.current && voiceAction.current === action;
+    setLastFailedSend(null);
+    setError(null);
     const revision = draft.revision;
-    const result = await port.voiceInput.record();
-    if (!current.current) return;
-    setRecording(result.status === 'recording');
-    if (result.status === 'unavailable') throw new Error(result.message || t('Chat.contactsActionFailed'));
-    if (result.status === 'recorded') {
-      const { text: spoken } = await conversation().transcribeVoice({ ...identity, requestId: crypto.randomUUID(), mimeType: result.mimeType, audioBytes: result.bytes });
-      if (current.current && draft.revision === revision && spoken) updateDraft(draft.current ? draft.current + '\n' + spoken : spoken);
+    const unavailableVoice = (reason: AppConversationHostUnavailable, interrupted: boolean) => {
+      if (!ownsAction()) return;
+      voiceAction.current = null;
+      setVoice(null);
+      if (reason.reasonCode === 'RECORDING_CANCELLED') return;
+      const message = reason.reasonCode === 'MICROPHONE_PERMISSION_DENIED'
+        ? t('Chat.contactsMicPermission')
+        : reason.reasonCode === 'RECORDED_AUDIO_UNAVAILABLE'
+          ? t('Chat.contactsRecordingUnreadable')
+          : interrupted ? t('Chat.contactsRecordingInterrupted') : t('Chat.contactsMicUnavailable');
+      setError({ message, configuration: false, canManualRetry: false, isOutcomeUncertain: false });
+    };
+    try {
+      if (!voice) {
+        const started = await port.voiceInput.start(reason => unavailableVoice(reason, true));
+        if (!ownsAction()) return;
+        if (started.status === 'unavailable') return unavailableVoice(started, false);
+        setVoice({ status: 'recording', action });
+        return;
+      }
+      setVoice({ status: 'transcribing', action });
+      const result = await port.voiceInput.finish();
+      if (!ownsAction()) return;
+      if (result.status === 'unavailable') return unavailableVoice(result, true);
+      const { text: spoken } = await conversation().transcribeVoice({
+        ...identity, requestId: crypto.randomUUID(), mimeType: result.mimeType, audioBytes: result.bytes,
+      }, { signal: action.signal });
+      if (ownsAction() && draft.revision === revision && spoken) updateDraft(draft.current ? draft.current + '\n' + spoken : spoken);
+    } catch (reason) {
+      if (ownsAction()) {
+        cancelVoice();
+        report(reason);
+      }
+    } finally {
+      if (voice && ownsAction()) {
+        voiceAction.current = null;
+        setVoice(null);
+      }
     }
-  }); };
+  };
   return <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="home-partner-conversation">
     <ChatAgentSceneBackground />
     <CanonicalConversationPane selectedTarget={selectedTarget} chrome="transparent" viewMode="chat"
@@ -408,13 +458,16 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         }} />}
       pendingFirstBeat={Boolean(projection?.state.textTurnId) && history.status !== 'history'}
       onStopGenerating={() => { const expectedTurnId = projection?.state.textTurnId; if (expectedTurnId) void run(async () => { await conversation().interruptTurn({ ...identity, expectedTurnId }); }); }}
-      positionRequest={readPosition.positionRequest} onPositionChange={readPosition.onPositionChange} onUserNavigate={readPosition.onUserNavigate}
+      positionRequest={readPosition.positionRequest} onPositionChange={readPosition.onPositionChange}
+      onNearBottomChange={readPosition.onNearBottomChange} onUserNavigate={readPosition.onUserNavigate}
       messageActions={{ scopeKey, playback, onLocateMessage: history.locate,
         onQuote: (messageId) => { setLastFailedSend(null); quote.prepare(messageId); },
         canQuote: row => Boolean(row.metadata?.canonicalMessageCommitted && !row.metadata?.canonicalPartial && row.kind === 'text' && (row.role === 'user' || row.role === 'assistant')),
         onOpenVoiceSettings: () => openProfile('overview') }}
+      renderMessageContent={row => row.text.trim() ? undefined : renderReplyStatus(row)}
       renderMessageAccessory={row => {
-        if (row.role !== 'assistant' || row.kind !== 'text' || row.status !== 'complete') return null;
+        if (row.status !== 'complete') return row.text.trim() ? renderReplyStatus(row) : null;
+        if (row.role !== 'assistant' || row.kind !== 'text') return null;
         const turnId = row.metadata?.canonicalTurnId;
         const reply = replies.get('turn:' + turnId);
         return <>{reply ? <ChatCompanionReadReceipt reply={reply} /> : null}
@@ -432,21 +485,23 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       {persistence.status === 'unsaved' && !prefill ? <InlineAlert tone="warning" action={<Button size="sm" onClick={persistence.retry}>{t('Common.retry')}</Button>}>{t('Chat.contactsDraftUnsaved')}</InlineAlert> : null}
       {pending && pending.conversationAnchorId === anchor && !unavailable ? <AgentSubmissionRecovery
         submission={pending} agentHandle={identity.agentHandle} conversation={conversation} acknowledge={persistence.acknowledge}
-        onResolved={refresh} onRestore={value => { if (!draft.current) updateDraft(value); }}
-        onAdmitted={submission => { setAttachment(slot => slot && submission.artifactIds.includes(slot.artifactId) ? null : slot); }} /> : null}
+        onResolved={refresh} onRestore={value => {
+          if (value && draft.current !== value) updateDraft(draft.current ? draft.current + '\n\n' + value : value);
+        }}
+        onAdmitted={onAdmitted} /> : null}
       <CanonicalComposer adapter={{ submit: ({ text: value }) => run(() => send(value), true) }} text={text} onTextChange={updateDraft}
         attachments={attachment ? [attachment] : []} onAttachmentsChange={next => { setLastFailedSend(null); setAttachment(next[0] ?? null); }}
         attachmentAdapter={{ openPicker: pickImage, mergeAttachments: (_previous, incoming) => incoming,
           getKey: value => value.artifactId, getKind: () => 'image', getLabel: value => value.name }}
         attachLabel={t('Chat.contactsAttach')} onSubmitError={report}
-        copy={copy} widthClassName={CHAT_CONTENT_WIDTH_CLASS} widthPositionClassName={CHAT_CONTENT_POSITION_CLASS}
+        copy={{ ...copy, composerSendRecordingLabel: t('Chat.contactsTranscribeRecording') }}
+        widthClassName={CHAT_CONTENT_WIDTH_CLASS} widthPositionClassName={CHAT_CONTENT_POSITION_CLASS}
         placeholder={t('Chat.agentComposerPlaceholder')} sendLabel={t('Chat.contactsSend')} layout="stacked"
-        submitDisabled={!projection || working || Boolean(pending || projection.state.textTurnId) || persistence.status === 'loading' || persistence.status === 'unsaved' || quote.state.status === 'preparing' || quote.state.status === 'error'}
+        submitDisabled={!projection || working || Boolean(voice || pending || projection.state.textTurnId) || persistence.status === 'loading' || persistence.status === 'unsaved' || quote.state.status === 'preparing' || quote.state.status === 'error'}
         quoteSlot={<LocalAppConversationQuotePreview quote={quote} copy={copy} />}
         leadingSlot={<ChatComposerLeadingAvatar kind="agent" agentHandle={reference.agentHandle}
           name={reference.displayName} imageUrl={reference.avatarUrl} />}
-        voiceState={projection ? { status: recording ? 'recording' : 'idle', onToggle: toggleRecording,
-          onCancel: () => { setLastFailedSend(null); setRecording(false); void port.voiceInput.cancel(); } } : undefined}
+        voiceState={projection ? { status: voice?.status ?? 'idle', onToggle: toggleRecording, onCancel: cancelVoice } : undefined}
         trailingSlot={<div className="flex items-center gap-1">
           {regenerate ? <Button size="sm" tone="ghost" disabled={working || Boolean(pending || projection?.state.textTurnId)}
             onClick={() => void run(() => send('', regenerate.turnId))}>{t('Chat.contactsRegenerate')}</Button> : null}

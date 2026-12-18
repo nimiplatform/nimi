@@ -35,14 +35,122 @@ function microphoneUnavailable(error: unknown): AppConversationHostUnavailable {
 }
 
 type ActiveBrowserRecording = {
-  readonly recorder: MediaRecorder;
-  readonly stream: MediaStream;
-  readonly chunks: Blob[];
-  readonly completion: Promise<AppConversationHostRecordingResult>;
-  readonly resolve: (result: AppConversationHostRecordingResult) => void;
-  cancelled: boolean;
-  completed: boolean;
+  readonly finish: () => Promise<AppConversationHostRecordingResult>;
+  readonly cancel: () => void;
 };
+
+function recordingCancelled() {
+  return unavailable('RECORDING_CANCELLED', 'Voice recording was cancelled.');
+}
+
+async function readRecording(recorder: MediaRecorder, chunks: Blob[]): Promise<AppConversationHostRecordingResult> {
+  const mimeType = recorder.mimeType || chunks.find((chunk) => chunk.type)?.type || '';
+  if (!mimeType.startsWith('audio/') || chunks.length === 0) {
+    return unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio is unavailable.');
+  }
+  try {
+    const bytes = new Uint8Array(await new Blob(chunks, { type: mimeType }).arrayBuffer());
+    if (bytes.byteLength === 0) {
+      return unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio is empty.');
+    }
+    return Object.freeze({ status: 'recorded', mimeType, bytes });
+  } catch {
+    return unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio could not be read.');
+  }
+}
+
+function startRecording(
+  stream: MediaStream,
+  Recorder: typeof MediaRecorder,
+  onInterrupted: (reason: AppConversationHostUnavailable) => void,
+): ActiveBrowserRecording | AppConversationHostUnavailable {
+  const tracks = stream.getAudioTracks();
+  const live = () => stream.active && tracks.length > 0 && tracks.every(track => track.readyState === 'live');
+  if (!live()) {
+    for (const track of stream.getTracks()) track.stop();
+    return unavailable('MICROPHONE_DEVICE_UNAVAILABLE', 'No live microphone is available.');
+  }
+
+  let recorder: MediaRecorder;
+  try {
+    recorder = new Recorder(stream);
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    return microphoneUnavailable(error);
+  }
+
+  const chunks: Blob[] = [];
+  let resolve!: (result: AppConversationHostRecordingResult) => void;
+  const completion = new Promise<AppConversationHostRecordingResult>(accept => { resolve = accept; });
+  let phase: 'starting' | 'recording' | 'finishing' = 'starting';
+  let released = false;
+  let settled = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    stream.removeEventListener('inactive', interrupted);
+    for (const track of tracks) track.removeEventListener('ended', interrupted);
+    for (const track of stream.getTracks()) track.stop();
+  };
+  const settle = (result: AppConversationHostRecordingResult) => {
+    if (settled) return;
+    settled = true;
+    recorder.ondataavailable = null;
+    recorder.onerror = null;
+    recorder.onstop = null;
+    chunks.length = 0;
+    if (recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch { /* Always release the device below. */ }
+    }
+    release();
+    resolve(result);
+  };
+  const interrupted = () => {
+    if (settled) return;
+    const failure = unavailable('MICROPHONE_UNAVAILABLE', 'Voice recording was interrupted. The incomplete recording was discarded.');
+    settle(failure);
+    if (phase === 'recording') onInterrupted(failure);
+  };
+  for (const track of tracks) track.addEventListener('ended', interrupted);
+  stream.addEventListener('inactive', interrupted);
+  recorder.ondataavailable = event => {
+    if (event.data.size > 0) chunks.push(event.data);
+  };
+  recorder.onerror = interrupted;
+  recorder.onstop = () => {
+    if (phase !== 'finishing') return interrupted();
+    void readRecording(recorder, chunks).then(settle);
+  };
+  try {
+    recorder.start();
+  } catch (error) {
+    const failure = microphoneUnavailable(error);
+    settle(failure);
+    return failure;
+  }
+
+  if (settled || recorder.state !== 'recording' || !live()) {
+    const failure = unavailable('MICROPHONE_DEVICE_UNAVAILABLE', 'The microphone stopped before recording started.');
+    settle(failure);
+    return failure;
+  }
+  phase = 'recording';
+  return {
+    cancel: () => settle(recordingCancelled()),
+    finish: () => {
+      if (!settled && phase === 'recording') {
+        phase = 'finishing';
+        if (!live() || recorder.state === 'inactive') {
+          interrupted();
+        } else {
+          try { recorder.stop(); } catch { interrupted(); }
+          release();
+        }
+      }
+      return completion;
+    },
+  };
+}
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-kit-061
 export function createBrowserAppConversationHostPort(): AppConversationHostPort {
@@ -76,51 +184,24 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
     if (url) releaseObjectUrl(url);
   };
 
-  const finishRecording = (
-    recording: ActiveBrowserRecording,
-    result: AppConversationHostRecordingResult,
-  ) => {
-    if (recording.completed) return;
-    recording.completed = true;
-    for (const track of recording.stream.getTracks()) track.stop();
-    if (activeRecording === recording) activeRecording = null;
-    recording.resolve(result);
-  };
-
   const cancelRecording = async () => {
     recordingGeneration += 1;
-    const recording = activeRecording;
-    if (!recording) return;
-    recording.cancelled = true;
-    if (recording.recorder.state !== 'inactive') {
-      try {
-        recording.recorder.stop();
-      } catch {
-        finishRecording(recording, unavailable('RECORDING_CANCELLED', 'Voice recording was cancelled.'));
-      }
-    } else {
-      finishRecording(recording, unavailable('RECORDING_CANCELLED', 'Voice recording was cancelled.'));
-    }
-    await recording.completion;
+    activeRecording?.cancel();
+    activeRecording = null;
   };
 
-  const record = async (): Promise<AppConversationHostRecordingResult> => {
-    if (activeRecording) {
-      const recording = activeRecording;
-      if (recording.recorder.state !== 'inactive') {
-        try {
-          recording.recorder.stop();
-        } catch {
-          finishRecording(
-            recording,
-            unavailable('MICROPHONE_UNAVAILABLE', 'Voice recording could not be stopped.'),
-          );
-        }
-      }
-      return recording.completion;
-    }
-    if (recordingStarting) {
-      return unavailable('MICROPHONE_BUSY', 'Microphone recording is already starting.');
+  const finish = async (): Promise<AppConversationHostRecordingResult> => {
+    const recording = activeRecording;
+    if (!recording) return unavailable('RECORDED_AUDIO_UNAVAILABLE', 'There is no active recording.');
+    const result = await recording.finish();
+    if (activeRecording !== recording) return recordingCancelled();
+    activeRecording = null;
+    return result;
+  };
+
+  const start: AppConversationHostPort['voiceInput']['start'] = async (onInterrupted) => {
+    if (recordingStarting || activeRecording) {
+      return unavailable('MICROPHONE_BUSY', 'Microphone recording is already starting or active.');
     }
     const mediaDevices = globalThis.navigator?.mediaDevices;
     const MediaRecorderConstructor = globalThis.MediaRecorder;
@@ -135,71 +216,21 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
       stream = await mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
       recordingStarting = false;
-      return microphoneUnavailable(error);
+      return generation === recordingGeneration ? microphoneUnavailable(error) : recordingCancelled();
     }
     recordingStarting = false;
     if (generation !== recordingGeneration) {
       for (const track of stream.getTracks()) track.stop();
-      return unavailable('RECORDING_CANCELLED', 'Voice recording was cancelled.');
+      return recordingCancelled();
     }
 
-    let recorder: MediaRecorder;
-    try {
-      recorder = new MediaRecorderConstructor(stream);
-    } catch (error) {
-      for (const track of stream.getTracks()) track.stop();
-      return microphoneUnavailable(error);
-    }
-    let resolveCompletion!: (result: AppConversationHostRecordingResult) => void;
-    const completion = new Promise<AppConversationHostRecordingResult>((resolve) => {
-      resolveCompletion = resolve;
+    const recording = startRecording(stream, MediaRecorderConstructor, reason => {
+      if (generation !== recordingGeneration) return;
+      activeRecording = null;
+      onInterrupted(reason);
     });
-    const recording: ActiveBrowserRecording = {
-      recorder,
-      stream,
-      chunks: [],
-      completion,
-      resolve: resolveCompletion,
-      cancelled: false,
-      completed: false,
-    };
+    if ('status' in recording) return recording;
     activeRecording = recording;
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) recording.chunks.push(event.data);
-    };
-    recorder.onerror = () => {
-      finishRecording(recording, unavailable('MICROPHONE_UNAVAILABLE', 'Voice recording failed.'));
-    };
-    recorder.onstop = () => {
-      void (async () => {
-        if (recording.cancelled) {
-          finishRecording(recording, unavailable('RECORDING_CANCELLED', 'Voice recording was cancelled.'));
-          return;
-        }
-        const mimeType = recorder.mimeType || recording.chunks.find((chunk) => chunk.type)?.type || '';
-        if (!mimeType.startsWith('audio/') || recording.chunks.length === 0) {
-          finishRecording(recording, unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio is unavailable.'));
-          return;
-        }
-        try {
-          const blob = new Blob(recording.chunks, { type: mimeType });
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          if (bytes.byteLength === 0) {
-            finishRecording(recording, unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio is empty.'));
-            return;
-          }
-          finishRecording(recording, Object.freeze({ status: 'recorded', mimeType, bytes }));
-        } catch {
-          finishRecording(recording, unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio could not be read.'));
-        }
-      })();
-    };
-    try {
-      recorder.start();
-    } catch (error) {
-      finishRecording(recording, microphoneUnavailable(error));
-      return completion;
-    }
     return Object.freeze({ status: 'recording' as const });
   };
 
@@ -327,6 +358,6 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
         });
       },
     }),
-    voiceInput: Object.freeze({ record, cancel: cancelRecording }),
+    voiceInput: Object.freeze({ start, finish, cancel: cancelRecording }),
   });
 }

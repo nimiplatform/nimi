@@ -138,6 +138,23 @@ it('returns a short historical window to the actual virtualized live tail and pr
     await settle(false);
     expect(viewport.querySelector('[data-canonical-message-id="m2"]')).toBeTruthy();
     expect(viewport.scrollTop).toBeLessThan(viewport.scrollHeight - viewport.clientHeight - 400);
+
+    // Reopen at a partially visible row well outside the mounted range. Late
+    // measurements must preserve the saved offset, including when focus stays in Home.
+    await render(messages, { messageId: 'm130', offset: 37, requestKey: 4, focus: false });
+    await settle(true);
+    const restored = viewport.querySelector<HTMLElement>('[data-canonical-message-id="m130"]');
+    expect(restored).toBeTruthy();
+    expect(restored!.getBoundingClientRect().top).toBeCloseTo(-37, 0);
+    lateHeight = 48;
+    await settle(false);
+    expect(restored!.getBoundingClientRect().top).toBeCloseTo(-37, 0);
+
+    await render(messages, { messageId: 'm20', offset: 15, requestKey: 5 });
+    await render(messages, { messageId: null, offset: 0, requestKey: 6 });
+    await settle(true);
+    expect(viewport.scrollTop).toBeGreaterThanOrEqual(viewport.scrollHeight - viewport.clientHeight - 1);
+    expect(document.activeElement?.getAttribute('data-canonical-message-id')).not.toBe('m20');
   } finally {
     await act(async () => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals();
   }

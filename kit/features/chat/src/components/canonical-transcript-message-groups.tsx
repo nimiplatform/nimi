@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import type { ChatCopy } from '../copy.js';
 import type {
@@ -202,18 +202,26 @@ function VirtualizedTranscript(props: TranscriptMessageGroupsProps) {
     ref.current = mechanics;
     return () => { if (ref.current === mechanics) ref.current = null; };
   }, [props.scrollMechanicsRef, virtualizer]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const request = props.messageFocusRequest;
     if (!request) return;
     const index = flatItems.findIndex(item => item.type === 'message' && item.item.message.id === request.messageId);
     if (index < 0) return;
-    virtualizer.scrollToIndex(index, { align: 'auto' });
-    const frame = requestAnimationFrame(() => {
-      const target = Array.from(scrollRefElements(scrollRef)).find(item => item.dataset.canonicalMessageId === request.messageId);
-      if (request.focus !== false) target?.focus({ preventScroll: true });
-      if (target && scrollRef.current) { scrollRef.current.scrollTop += target.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top + (request.offset || 0); props.onFocusComplete?.(request.requestKey); }
+    // Apply the saved offset once the virtualizer has measured and landed on
+    // the row. An earlier write competes with its own index reconciliation.
+    let current = true;
+    virtualizer.scrollToIndex(index, {
+      align: 'start',
+      onSettled(reached) {
+        if (!current || !reached || !scrollRef.current) return;
+        const target = Array.from(scrollRefElements(scrollRef)).find(item => item.dataset.canonicalMessageId === request.messageId);
+        if (!target) return;
+        if (request.focus !== false) target.focus({ preventScroll: true });
+        scrollRef.current.scrollTop += target.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top + (request.offset || 0);
+        props.onFocusComplete?.(request.requestKey);
+      },
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { current = false; };
   }, [props.messageFocusRequest, flatItems, scrollRef, virtualizer]);
 
   return (
@@ -270,7 +278,10 @@ export const TranscriptMessageGroups = memo(function TranscriptMessageGroups(pro
     if (target) { setActiveMessageId(target.id); setFocusRequest({ messageId: target.id, requestKey: ++focusCounter.current, origin: 'keyboard' }); }
   };
   const rowProps = actions ? { ...props, activeMessageId, onMessageFocus: setActiveMessageId, onNavigate, messageFocusRequest: focusRequest,
-    onFocusComplete: (requestKey: number) => setFocusRequest(current => current?.requestKey === requestKey ? undefined : current) } : props;
+    onFocusComplete: (requestKey: number) => {
+      props.onFocusComplete?.(requestKey);
+      setFocusRequest(current => current?.requestKey === requestKey ? undefined : current);
+    } } : props;
   const shouldVirtualize = props.messages.length >= VIRTUALIZATION_THRESHOLD;
   const content = shouldVirtualize ? <VirtualizedTranscript {...rowProps} /> : <NonVirtualizedTranscript {...rowProps} />;
   return actions ? <section role="feed" aria-label={actions.copy.messageNavigationLabel} aria-describedby={keyboardHelpDescriptionId} data-message-feed>

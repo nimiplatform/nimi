@@ -7,6 +7,7 @@ import type {
   NimiLocalAppConversationEvent,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { AppConversationEntry } from '../src/components/app-conversation-entry.js';
+import type { AppConversationHostPort } from '../src/headless/app-conversation-entry-session.js';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,7 +120,7 @@ function entryHarness() {
       }),
     },
   } as unknown as NimiLocalAppClient;
-  const hostPort = {
+  const hostPort: AppConversationHostPort = {
     playback: {
       play: vi.fn(async (input) => {
         calls.push({ method: 'play', input });
@@ -139,7 +140,8 @@ function entryHarness() {
       })),
     },
     voiceInput: {
-      record: vi.fn(async () => ({
+      finish: vi.fn(async () => ({ status: 'unavailable' as const, reasonCode: 'NO_RECORDING', message: null })),
+      start: vi.fn(async () => ({
         status: 'unavailable' as const,
         reasonCode: 'RECORDER_UNAVAILABLE',
         message: '录音不可用',
@@ -175,6 +177,41 @@ describe('AppConversationEntry', () => {
     expect(settings()).toBeTruthy();
     expect(container.textContent).not.toContain('Could not open Nimi.');
   });
+  it('keeps the author’s changes while an explicitly finished recording is transcribed', async () => {
+    const harness = entryHarness();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root!.render(<AppConversationEntry client={harness.client} hostPort={harness.hostPort} language="en" />));
+    await flush();
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-nimi-app-conversation-agent-handle]')!.click());
+    await flush();
+    const voice = harness.hostPort.voiceInput;
+    vi.mocked(voice.start).mockResolvedValue({ status: 'recording' });
+    vi.mocked(voice.finish).mockResolvedValue({ status: 'recorded', mimeType: 'audio/webm', bytes: Uint8Array.of(1, 2, 3) });
+    let complete!: () => void;
+    vi.mocked(harness.client.conversation.transcribeVoice).mockImplementationOnce(() => new Promise(resolve => {
+      complete = () => resolve({ text: 'Older speech' });
+    }));
+    const button = [...container.querySelectorAll('button')].find(b => b.textContent === 'Record voice')!;
+    await act(async () => button.click());
+    expect(button.textContent).toBe('Stop and transcribe');
+    await act(async () => button.click());
+    expect(button.disabled).toBe(true);
+    const textarea = container.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Keep this');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => complete());
+    expect(textarea.value).toBe('Keep this');
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    await act(async () => button.click());
+    expect(textarea.value).toBe('Keep this\n转写文本');
+    expect(harness.client.conversation.send).not.toHaveBeenCalled();
+  });
+
   it('offers explicit failed-input recovery without replacing a newer draft', async () => {
     const harness = entryHarness(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
     await act(async () => root!.render(<AppConversationEntry client={harness.client} hostPort={harness.hostPort} language="en" />));
@@ -242,13 +279,59 @@ describe('AppConversationEntry', () => {
 
     const record = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('录制语音')) as HTMLButtonElement;
     await act(async () => { record.click(); await Promise.resolve(); });
-    await vi.waitFor(() => expect(harness.hostPort.voiceInput.record).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(harness.hostPort.voiceInput.start).toHaveBeenCalledTimes(1));
     expect(container.textContent).toContain('录音不可用');
     expect(container.textContent).toContain('录制语音');
+
+    const voice = harness.hostPort.voiceInput;
+    vi.mocked(voice.start).mockResolvedValueOnce({ status: 'recording' });
+    await act(async () => { record.click(); });
+    expect(record.textContent).toContain('停止并转写');
+    expect(container.textContent).not.toContain('录音不可用');
+    await act(async () => {
+      vi.mocked(voice.start).mock.calls[1]![0]({
+        status: 'unavailable', reasonCode: 'MICROPHONE_UNAVAILABLE', message: '录音设备已断开',
+      });
+    });
+    expect(container.textContent).toContain('录音设备已断开');
+    expect(record.textContent).toContain('录制语音');
+    expect(voice.finish).not.toHaveBeenCalled();
+    expect(harness.client.conversation.transcribeVoice).not.toHaveBeenCalled();
 
     const back = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '全部伙伴')!;
     await act(async () => { back.click(); });
     expect(container.querySelector('[data-nimi-app-conversation-selector="true"]')).toBeTruthy();
+  });
+
+  it.each([
+    ['interrupted', 'user_cancel', 'Generation stopped.'],
+    ['failed', null, 'Reply incomplete.'],
+  ] as const)('labels the %s text without offering the earlier voice', async (status, terminalReason, label) => {
+    const harness = entryHarness();
+    const read = vi.mocked(harness.client.conversation.snapshot);
+    const original = read.getMockImplementation()!;
+    read.mockImplementation(async input => {
+      const snapshot = await original(input);
+      return {
+        ...snapshot,
+        turns: [...snapshot.turns, { ...snapshot.turns[0]!, turnId: 'turn-2', status, terminalReason }],
+        messages: [...snapshot.messages, {
+          ...snapshot.messages[0]!, messageId: 'message-2', turnId: 'turn-2', partial: true,
+          parts: [{ kind: 'text', text: 'Only the beginning' }],
+        }],
+      };
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root!.render(<AppConversationEntry client={harness.client} hostPort={harness.hostPort} language="en" />));
+    await flush();
+    await act(async () => (container!.querySelector(`[data-nimi-app-conversation-agent-handle="${HANDLE_A}"]`) as HTMLButtonElement).click());
+    await flush();
+    expect(container.textContent).toContain('Only the beginning');
+    expect(container.textContent).toContain(label);
+    expect(container.querySelector('[data-nimi-app-conversation-play-voice]')).toBeNull();
+    expect(harness.calls.some(call => call.method === 'renderVoice')).toBe(false);
   });
 
   it('keeps voice mechanics behind render/read and the supplied Host playback port', async () => {

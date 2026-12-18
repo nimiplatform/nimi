@@ -101,12 +101,15 @@ export function createAgentComposerPersistence(input: {
     if (current()) input.onState(status);
   };
 
+  const dirty = () => input.draft.current !== savedText || (input.quoteDraft?.current || null) !== savedQuote || submission !== savedSubmission;
   const flush = (): Promise<boolean> => {
     if (!current() || !loaded) return Promise.resolve(false);
-    if (writing) return writing;
+    // The preceding write may have finished its loop before its promise
+    // settles. A caller joining it still needs its own edit or receipt saved.
+    if (writing) return writing.then(saved => saved && current() && (!dirty() || flush()));
     const write = async (): Promise<boolean> => {
       try {
-        while (current() && (input.draft.current !== savedText || (input.quoteDraft?.current || null) !== savedQuote || submission !== savedSubmission)) {
+        while (current() && dirty()) {
           const text = input.draft.current;
           const quoteDraft = input.quoteDraft?.current || null;
           notify('saving');
@@ -240,9 +243,9 @@ export function createAgentComposerPersistence(input: {
         throw new AgentSubmissionSaveError(storageError);
       }
     },
-    async acknowledge(requestId: string) {
+    async acknowledge(requestId: string, options?: { keepQuote: boolean }) {
       if (!current() || submission?.requestId !== requestId) return;
-      if (!submission.retryOfTurnId && input.quoteDraft && input.quoteDraft.revision === preparedQuoteRevision
+      if (!options?.keepQuote && !submission.retryOfTurnId && input.quoteDraft && input.quoteDraft.revision === preparedQuoteRevision
         && sameQuote(input.quoteDraft.current?.input, submission.quote)) input.quoteDraft.current = null;
       submission = null;
       submissionRevision++;
@@ -338,9 +341,9 @@ export function useAgentComposerPersistence(input: {
         throw new AgentSubmissionSaveError(startupError.current);
       await controller.current.prepare(next, localOptions);
     },
-    acknowledge: async (requestId: string) => {
+    acknowledge: async (requestId: string, options?: { keepQuote: boolean }) => {
       if (latest.current.scopeKey === input.scopeKey && input.isCurrent())
-        await controller.current?.acknowledge(requestId);
+        await controller.current?.acknowledge(requestId, options);
     },
     status: state.key === input.scopeKey ? state.status : ('loading' as AgentDraftSaveStatus),
     retry: () => {

@@ -151,6 +151,23 @@ describe('quotation submission persistence', () => {
     expect((stored.quoteDraft as { input: { sourceMessageId: string } }).input.sourceMessageId).toBe(replacement);
     persistence.close(); quote.dispose();
   });
+  it('keeps the original quote and text together on a definite refusal', async () => {
+    const quote = createLocalAppConversationQuote(options({ readMessage: async input => result(input.messageId) }));
+    await quote.prepare(canonical('a'));
+    const draft = { current: 'original input', revision: 0 };
+    const writes: unknown[] = [];
+    const persistence = createAgentComposerPersistence({ agentBinding: `agent_binding_${'a'.repeat(43)}`, draft, quoteDraft: quote.draftRef, subscribeQuote: quote.subscribe,
+      isCurrent: () => true, subscribe: () => () => {}, onState: () => {}, onRestored: () => {},
+      storage: { readJson: async () => ({ value: { version: 1, draft: '' }, sizeBytes: 1 }), writeJson: async (_path, value) => { writes.push(value); return { value, sizeBytes: 1 }; } } });
+    await persistence.ready;
+    const selected = quote.getSnapshot().input!;
+    await persistence.prepare({ requestId: 'busy', conversationAnchorId: 'anchor', text: draft.current, artifactIds: [], quote: selected },
+      { quoteRevision: quote.draftRef.revision, textRevision: draft.revision });
+    await persistence.acknowledge('busy', { keepQuote: true });
+    expect(quote.getSnapshot().input).toEqual(selected);
+    expect(writes.at(-1)).toMatchObject({ draft: draft.current, submission: null, quoteDraft: { input: selected } });
+    persistence.close(); quote.dispose();
+  });
   it('freezes the quote envelope, preserves newer draft quotations, and sends the same reference on reconciliation', async () => {
     const quote = createLocalAppConversationQuote(options({ readMessage: async input => result(input.messageId) }));
     await quote.prepare(canonical('a'));

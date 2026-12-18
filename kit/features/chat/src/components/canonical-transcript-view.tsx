@@ -189,6 +189,21 @@ export function CanonicalTranscriptView({
     }
   }, []);
 
+  const rememberPosition = useCallback(() => {
+    const root = scrollRootRef.current;
+    if (!root) return;
+    const viewport = root.getBoundingClientRect();
+    const row = Array.from(root.querySelectorAll<HTMLElement>('[data-canonical-message-id]')).find(item => {
+      const bounds = item.getBoundingClientRect();
+      return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+    });
+    if (row?.dataset.canonicalMessageId) {
+      const position = { messageId: row.dataset.canonicalMessageId, offset: viewport.top - row.getBoundingClientRect().top };
+      readingPositionRef.current = position;
+      onPositionChange?.(position);
+    }
+  }, [onPositionChange]);
+
   const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const root = event.currentTarget;
     const contentResized = root.scrollHeight !== lastScrollHeightRef.current;
@@ -199,13 +214,8 @@ export function CanonicalTranscriptView({
       || (contentResized ? nearBottomRef.current : isNearBottom(root));
     nearBottomRef.current = nextNearBottom;
     onNearBottomChange?.(nextNearBottom);
-    const viewport = root.getBoundingClientRect();
-    const row = Array.from(root.querySelectorAll<HTMLElement>('[data-canonical-message-id]')).find(item => { const bounds = item.getBoundingClientRect(); return bounds.bottom > viewport.top && bounds.top < viewport.bottom; });
-    if (row?.dataset.canonicalMessageId) {
-      const position = { messageId: row.dataset.canonicalMessageId, offset: viewport.top - row.getBoundingClientRect().top };
-      readingPositionRef.current = position; onPositionChange?.(position);
-    }
-  }, [onNearBottomChange, onPositionChange]);
+    rememberPosition();
+  }, [onNearBottomChange, rememberPosition]);
 
   const handleWheelCapture = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     onUserNavigate?.();
@@ -514,6 +524,7 @@ export function CanonicalTranscriptView({
             messages={messages}
             scrollRef={scrollRootRef}
             scrollMechanicsRef={scrollMechanicsRef}
+            onFocusComplete={rememberPosition}
             copy={copy}
             messageFocusRequest={positionRequest ?? undefined}
             renderMessageContent={renderMessageContent}

@@ -6,6 +6,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function microphone(stop = vi.fn()) {
+  const track = Object.assign(new EventTarget(), { readyState: 'live', stop });
+  const stream = Object.assign(new EventTarget(), {
+    active: true,
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+  });
+  return { stream, track };
+}
+
 describe('browser App Conversation Host port', () => {
   it('does not invoke picker or microphone APIs until their explicit user actions', async () => {
     const getUserMedia = vi.fn();
@@ -97,9 +107,9 @@ describe('browser App Conversation Host port', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio-url');
   });
 
-  it('starts MediaRecorder only on the record action and stops on the next action', async () => {
+  it('asks for microphone permission only on explicit start, then finishes once', async () => {
     const stopTrack = vi.fn();
-    const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+    const { stream } = microphone(stopTrack);
     const getUserMedia = vi.fn(async () => stream);
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
 
@@ -123,19 +133,159 @@ describe('browser App Conversation Host port', () => {
 
     const port = createBrowserAppConversationHostPort();
     expect(getUserMedia).not.toHaveBeenCalled();
-    await expect(port.voiceInput.record()).resolves.toEqual({ status: 'recording' });
+    const interrupted = vi.fn();
+    await expect(port.voiceInput.finish()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    await expect(port.voiceInput.start(interrupted)).resolves.toEqual({ status: 'recording' });
     expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
-    const recorded = await port.voiceInput.record();
+    await expect(port.voiceInput.start(interrupted)).resolves.toMatchObject({ reasonCode: 'MICROPHONE_BUSY' });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    const recorded = await port.voiceInput.finish();
+    expect(interrupted).not.toHaveBeenCalled();
     expect(recorded).toMatchObject({ status: 'recorded', mimeType: 'audio/webm' });
     expect(recorded.status === 'recorded' ? Array.from(recorded.bytes) : []).toEqual([8, 9]);
     expect(stopTrack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['error', 'stop', 'ended', 'inactive'] as const)('does not reopen the microphone or return partial audio after an unexpected %s', async (event) => {
+    const stopTrack = vi.fn();
+    const { stream, track } = microphone(stopTrack);
+    const getUserMedia = vi.fn(async () => stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    let interrupt!: () => void;
+    class InterruptedRecorder {
+      state: RecordingState = 'inactive';
+      mimeType = 'audio/webm';
+      onerror: (() => void) | null = null;
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+        interrupt = () => {
+          if (event === 'ended') return track.dispatchEvent(new Event(event));
+          if (event === 'inactive') return stream.dispatchEvent(new Event(event));
+          this.state = 'inactive';
+          if (event === 'error') this.onerror?.();
+          this.ondataavailable?.({ data: new Blob(['incomplete']) });
+          this.onstop?.();
+        };
+      }
+      stop() { this.state = 'inactive'; this.onstop?.(); }
+    }
+    vi.stubGlobal('MediaRecorder', InterruptedRecorder);
+    const voice = createBrowserAppConversationHostPort().voiceInput;
+    const onInterrupted = vi.fn();
+    await expect(voice.start(onInterrupted)).resolves.toEqual({ status: 'recording' });
+    interrupt();
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    expect(onInterrupted).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reasonCode: 'MICROPHONE_UNAVAILABLE' }));
+    await expect(voice.finish()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await expect(voice.start(vi.fn())).resolves.toEqual({ status: 'recording' });
+    interrupt();
+    await voice.cancel();
+    await expect(voice.start(vi.fn())).resolves.toEqual({ status: 'recording' });
+    await voice.cancel();
+    expect(getUserMedia).toHaveBeenCalledTimes(3);
+    expect(stopTrack).toHaveBeenCalledTimes(3);
+  });
+
+  it('releases the device on cancellation even if the browser never sends the final stop event', async () => {
+    const stopTrack = vi.fn();
+    const getUserMedia = vi.fn(async () => microphone(stopTrack).stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    vi.stubGlobal('MediaRecorder', class {
+      state: RecordingState = 'inactive';
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; }
+    });
+    const voice = createBrowserAppConversationHostPort().voiceInput;
+    await voice.start(vi.fn());
+    const cancelled = voice.cancel();
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    await cancelled;
+    await expect(voice.start(vi.fn())).resolves.toEqual({ status: 'recording' });
+    const finishing = voice.finish();
+    await voice.cancel();
+    await expect(voice.start(vi.fn())).resolves.toEqual({ status: 'recording' });
+    await expect(finishing).resolves.toMatchObject({ status: 'unavailable', reasonCode: 'RECORDING_CANCELLED' });
+    expect(stopTrack).toHaveBeenCalledTimes(2);
+    await voice.cancel();
+    expect(stopTrack).toHaveBeenCalledTimes(3);
+  });
+
+  it('allows just one finish to consume a recording and discards audio cancelled during conversion', async () => {
+    const getUserMedia = vi.fn(async () => microphone().stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    vi.stubGlobal('MediaRecorder', class {
+      state: RecordingState = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable?: (event: { data: Blob }) => void;
+      onstop?: () => void;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['complete']) });
+        this.onstop?.();
+      }
+    });
+    const voice = createBrowserAppConversationHostPort().voiceInput;
+    await voice.start(vi.fn());
+    const results = await Promise.all([voice.finish(), voice.finish()]);
+    expect(results.map(result => result.status)).toEqual(['recorded', 'unavailable']);
+    await voice.start(vi.fn());
+    const finishing = voice.finish();
+    await voice.cancel();
+    await expect(finishing).resolves.toMatchObject({ status: 'unavailable', reasonCode: 'RECORDING_CANCELLED' });
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('never publishes a recording if the device fails while the recorder is starting', async () => {
+    const { stream, track } = microphone();
+    const getUserMedia = vi.fn(async () => stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    vi.stubGlobal('MediaRecorder', class {
+      state: RecordingState = 'inactive';
+      start() {
+        this.state = 'recording';
+        track.readyState = 'ended';
+        track.dispatchEvent(new Event('ended'));
+      }
+      stop() { this.state = 'inactive'; }
+    });
+    const voice = createBrowserAppConversationHostPort().voiceInput;
+    const interrupted = vi.fn();
+    await expect(voice.start(interrupted)).resolves.toMatchObject({ status: 'unavailable' });
+    expect(interrupted).not.toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalledOnce();
+    await expect(voice.finish()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a track that has already ended and discards a late grant after cancellation', async () => {
+    const { track, stream } = microphone();
+    track.readyState = 'ended';
+    const getUserMedia = vi.fn(async () => stream);
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+    const construct = vi.fn();
+    vi.stubGlobal('MediaRecorder', class { constructor() { construct(); } });
+    const voice = createBrowserAppConversationHostPort().voiceInput;
+    await expect(voice.start(vi.fn())).resolves.toMatchObject({ status: 'unavailable', reasonCode: 'MICROPHONE_DEVICE_UNAVAILABLE' });
+    const next = microphone();
+    getUserMedia.mockResolvedValueOnce(next.stream);
+    const pending = voice.start(vi.fn());
+    await voice.cancel();
+    await expect(pending).resolves.toMatchObject({ status: 'unavailable', reasonCode: 'RECORDING_CANCELLED' });
+    expect(construct).not.toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(next.track.stop).toHaveBeenCalledOnce();
   });
 
   it('returns typed unavailability for missing APIs and denied microphone permission', async () => {
     vi.stubGlobal('MediaRecorder', undefined);
     vi.stubGlobal('navigator', { mediaDevices: undefined });
     const missing = createBrowserAppConversationHostPort();
-    await expect(missing.voiceInput.record()).resolves.toMatchObject({
+    await expect(missing.voiceInput.start(vi.fn())).resolves.toMatchObject({
       status: 'unavailable',
       reasonCode: 'MEDIA_RECORDER_UNAVAILABLE',
     });
@@ -147,7 +297,7 @@ describe('browser App Conversation Host port', () => {
       mediaDevices: { getUserMedia: vi.fn(async () => { throw denied; }) },
     });
     const permission = createBrowserAppConversationHostPort();
-    await expect(permission.voiceInput.record()).resolves.toEqual({
+    await expect(permission.voiceInput.start(vi.fn())).resolves.toEqual({
       status: 'unavailable',
       reasonCode: 'MICROPHONE_PERMISSION_DENIED',
       message: 'Microphone permission was not granted.',

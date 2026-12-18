@@ -13,7 +13,7 @@ function baseMessage(input: {
   role: AgentLocalMessageRecord['role'];
   kind: 'text' | 'image' | 'voice';
   contentText: string;
-  status: 'pending' | 'complete' | 'error';
+  status: AgentLocalMessageRecord['status'];
   nowMs: number;
   metadata: JsonObject;
 }): AgentLocalMessageRecord {
@@ -77,7 +77,7 @@ export function materializeCanonicalConversationBundle(input: {
         role: message.role === 'app' ? 'system' : message.role,
         kind: artifact ? 'image' : 'text',
         contentText: text?.text || '',
-        status: message.partial ? presentation.textPending ? 'pending' : 'error' : 'complete',
+        status: !presentation.partial ? 'complete' : presentation.textPending ? 'pending' : presentation.stopped ? 'canceled' : 'error',
         nowMs: input.nowMs,
         metadata: {
           canonicalMessageCommitted: true,
@@ -99,7 +99,7 @@ export function materializeCanonicalConversationBundle(input: {
       mediaUrl: resolved.mediaUrl,
       mediaMimeType: artifact?.mimeType || resolved.mimeType,
       artifactId: artifact?.artifactId || null,
-      error: message.partial && turn?.status !== 'active' && turn?.terminalReason !== 'user_cancel'
+      error: presentation.partial && turn?.status !== 'active' && !presentation.stopped
         ? { code: turn?.reasonCode || 'AI_STREAM_BROKEN', message: turn?.message || 'The reply is incomplete.' }
         : null,
     }));
@@ -155,6 +155,7 @@ export function materializeCanonicalConversationBundle(input: {
     if (answered.has(turn.turnId)) continue;
     if (!transient && !turn.inputTurnId && input.projection.state.textTurnId !== turn.turnId && turn.origin !== 'app') continue;
     if (turn.status === 'completed') continue;
+    const stopped = turn.status === 'interrupted' && turn.terminalReason === 'user_cancel';
     const placeholder = row(turn, [input.thread.id, input.nowMs, transient], () => ({
       ...baseMessage({
         id: `canonical-turn:${turn.turnId}`,
@@ -163,10 +164,11 @@ export function materializeCanonicalConversationBundle(input: {
         role: 'assistant',
         kind: 'text',
         contentText: transient?.text || '',
-        status: turn.status === 'active' ? 'pending' : 'error',
+        status: turn.status === 'active' ? 'pending' : stopped ? 'canceled' : 'error',
         nowMs: input.nowMs,
         metadata: {
           canonicalTurnId: turn.turnId,
+          canonicalTurnStatus: turn.status,
           canonicalTurnPhase: turn.phase,
           canonicalTerminalReason: turn.terminalReason,
           canonicalFailureReasonCode: turn.reasonCode,
@@ -176,7 +178,7 @@ export function materializeCanonicalConversationBundle(input: {
           canonicalReasoningState: transient?.reasoningState || null,
         },
       }),
-      error: turn.status !== 'active' && turn.terminalReason !== 'user_cancel' ? { code: turn.reasonCode || 'AI_STREAM_BROKEN', message: turn.message || 'The reply is incomplete.' } : null,
+      error: turn.status !== 'active' && !stopped ? { code: turn.reasonCode || 'AI_STREAM_BROKEN', message: turn.message || 'The reply is incomplete.' } : null,
     }));
     // Empty failed attempts have no canonical text message. Keep their status
     // at the Runtime's turn position, before any later successful retry.

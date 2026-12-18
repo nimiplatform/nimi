@@ -6,6 +6,8 @@
 
 The Avatar audio pipeline rejects non-audio material on both playback paths. The synthetic lipsync MIME constant was removed. Supply playable audio for playback and keep timing information separate. A text-only reply needs no playback request.
 
+The browser conversation host now separates starting and finishing a recording. Replace the recording toggle with `voiceInput.start(onInterrupted)` and `voiceInput.finish()`. Clear the recording UI on interruption and keep the draft. Use `cancel()` to discard input. The entry session requires an explicit `start` or `finish` action in `recordAndTranscribe`. Rebuild direct consumers with this Kit to prevent an old finish action from requesting microphone access.
+
 Manual Agent Realtime submission now drains captured PCM through the final short frame. Hosts with a microphone queue pass buffered frames to the optional receiver on `NimiAgentRealtimeCaptureHandle.stop`. A stop without that receiver discards queued samples. Hangup stops local playback while Runtime confirms closure.
 
 Rebuild native Apps with the matching SDK, Kit and App Shell. Register each desktop receiver independently with `agent.embodiment` and its `embodiment_formats`. Use `client.embodiment.request` for user selection and `receive` for the receiving session. The bundled account mode, private target RPCs, launch port and privileged preview are removed. Replace `backendKind` with `contentFormat` and include `motionAssetRef` and `workRevision` in work projections. Reimport retained originals explicitly in a clean installation. A voice selection alone no longer requests synthesis.

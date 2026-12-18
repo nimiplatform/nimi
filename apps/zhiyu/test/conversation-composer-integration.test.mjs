@@ -567,6 +567,28 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       } finally { await view.close(); }
     });
 
+    for (const [label, reason] of [
+      ['a diagnostic prefix', new Error('AGENT_BUSY: send result unavailable')],
+      ['an uncertain interruption', Object.assign(new Error('Restarted'), { reasonCode: 'agent-busy',
+        interruption: { cause: 'runtime-restart', resubmitDisposition: 'outcome-uncertain' } })],
+    ]) await t.test(`Zhiyu keeps the same request for ${label}`, async () => {
+      let first = true;
+      const view = await mount({ send: async () => {
+        if (first) { first = false; throw reason; }
+        return { turnId: 'original-turn' };
+      } });
+      try {
+        await act(async () => view.node.querySelector('[data-chat-composer-send]').click());
+        await settle(() => view.calls.send.length === 1 && !view.node.querySelector('[data-zhiyu-composer-state="submitting"]'));
+        assert.match(view.node.textContent, /上条消息尚未确认送达/u);
+        assert.equal(view.records.get(draftPath(agents[0])).submission?.requestId, view.calls.send[0].requestId);
+        await clickText(view.node, '继续这条消息');
+        await settle(() => view.records.get(draftPath(agents[0])).submission === null);
+        assert.equal(view.calls.send.length, 2);
+        assert.deepEqual(view.calls.send[1], view.calls.send[0]);
+      } finally { await view.close(); }
+    });
+
     await t.test('taking back a pending message retains a separate newer draft', async () => {
       const view = await mount({ draft: '新的草稿', pending: { requestId: 'old-request', conversationAnchorId: 'anchor-A', text: '尚未确认的问题', artifactIds: [] } });
       try {
@@ -619,7 +641,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       } finally { await view.close(); }
     });
 
-    await t.test('attachment decoding freezes the original quote and revisions before newer text and a reselected quote', async () => {
+    for (const busy of [false, true]) await t.test(`attachment decoding protects newer text and quote on ${busy ? 'busy rejection' : 'admission'}`, async () => {
       const decoding = deferred();
       const admission = deferred();
       const originalFetch = globalThis.fetch;
@@ -663,7 +685,10 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
         assert.equal(view.calls.send[0].parts.find(part => part.kind === 'text').text, '原来的问题');
         assert.equal(view.calls.send[0].quote.sourceMessageId, 'source-A');
         assert.equal(view.node.querySelector('textarea').value, '后写的新正文');
-        await act(async () => admission.resolve({ turnId: 'accepted-turn' }));
+        await act(async () => {
+          if (busy) admission.reject(Object.assign(new Error('Busy'), { reasonCode: 'agent-busy' }));
+          else admission.resolve({ turnId: 'accepted-turn' });
+        });
         await settle(() => !view.node.querySelector('textarea').disabled);
         assert.equal(view.node.querySelector('textarea').value, '后写的新正文');
         assert.equal(view.node.querySelector('[data-canonical-quote-draft] summary')?.textContent, '引用 A');

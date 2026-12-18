@@ -64,8 +64,6 @@ export type AppConversationHostImagePickResult = AppConversationHostUnavailable 
 }>;
 
 export type AppConversationHostRecordingResult = AppConversationHostUnavailable | Readonly<{
-  status: 'recording';
-}> | Readonly<{
   status: 'recorded';
   mimeType: string;
   bytes: Uint8Array;
@@ -101,7 +99,10 @@ export type AppConversationHostPort = Readonly<{
     pickImage: () => Promise<AppConversationHostImagePickResult>;
   }>;
   voiceInput: Readonly<{
-    record: () => Promise<AppConversationHostRecordingResult>;
+    start: (
+      onInterrupted: (reason: AppConversationHostUnavailable) => void,
+    ) => Promise<Readonly<{ status: 'recording' }> | AppConversationHostUnavailable>;
+    finish: () => Promise<AppConversationHostRecordingResult>;
     cancel: () => Promise<void>;
   }>;
 }>;
@@ -136,6 +137,7 @@ export type AppConversationEntrySession = Readonly<{
   pickAttachment: () => Promise<AppConversationPendingAttachment | AppConversationHostUnavailable>;
   clearAttachment: () => void;
   recordAndTranscribe: (input: Readonly<{
+    action: 'start' | 'finish';
     requestId: string;
   }>) => Promise<AppConversationTranscriptionResult>;
   playVoice: (input: Readonly<{
@@ -147,6 +149,7 @@ export type AppConversationEntrySession = Readonly<{
 
 type ActiveEntrySession = {
   readonly epoch: number;
+  voiceAction?: object;
   readonly reference: NimiLocalAppAgentReference;
   readonly conversationAnchorId: string;
   observation: LocalAppConversationObservation | null;
@@ -353,24 +356,49 @@ export function createAppConversationEntrySession(input: Readonly<{
 
   const projectSession = (session: ActiveEntrySession, projection: CanonicalConversationProjection) => {
     if (active !== session || disposed || session.epoch !== epoch) return;
-    const messages = projection.messages.map(message => {
+    const answered = new Set<string>();
+    const inputPositions = new Map<string, number>();
+    const committed = projection.messages.map((message, index) => {
+      if (message.role === 'assistant' && message.parts.some(part => part.kind === 'text')) answered.add(message.turnId);
+      if (message.role === 'user' || message.role === 'app') inputPositions.set(message.turnId, index);
       const presentation = localAppConversationMessageState(projection, message);
       const mediaUrl = session.previews.get(message.messageId)?.mediaUrl;
       return committedRow(message, [session.reference, session.conversationAnchorId, mediaUrl, presentation.textPending, presentation.stopped, presentation.mediaRunning], () => {
-      const mapped = projectCommittedMessage({ reference: session.reference, conversationAnchorId: session.conversationAnchorId,
-        message, mediaUrl });
-      return { ...mapped, status: message.partial ? presentation.textPending ? 'streaming' as const : presentation.stopped ? 'canceled' as const : 'error' as const : 'complete' as const,
-        metadata: { ...mapped.metadata, canonicalPartial: message.partial, canonicalMediaRunning: presentation.mediaRunning, } };
+        const mapped = projectCommittedMessage({
+          reference: session.reference, conversationAnchorId: session.conversationAnchorId, message, mediaUrl,
+        });
+        return {
+          ...mapped,
+          status: !message.partial ? 'complete' : presentation.textPending ? 'streaming' : presentation.stopped ? 'canceled' : 'error',
+          metadata: { ...mapped.metadata, canonicalPartial: message.partial, canonicalMediaRunning: presentation.mediaRunning },
+        };
       });
     });
+    // A stopped turn can have an input but no reply. Keep its outcome beside
+    // that input, even when later messages have already arrived.
+    const afterInput = new Map<number, ConversationCanonicalMessage>();
+    const live: ConversationCanonicalMessage[] = [];
     for (const turn of projection.turns) {
       const transient = projection.transientByTurn[turn.turnId];
       if (turn.origin !== 'user' && turn.origin !== 'app' && !transient?.text.trim()) continue;
-      if (!transient || projection.messages.some(message => message.turnId === turn.turnId && message.role === 'assistant' && message.parts.some(part => part.kind === 'text'))) continue;
-      messages.push({ id: `canonical-turn:${turn.turnId}`, sessionId: session.conversationAnchorId, targetId: session.reference.agentHandle,
-        source: 'agent', role: 'assistant', text: transient.text, createdAt: '', kind: 'text',
-        status: turn.status === 'active' ? 'streaming' : 'error', metadata: { canonicalPartial: true, canonicalMediaRunning: false, } });
+      if (answered.has(turn.turnId)) continue;
+      const stopped = turn.status === 'interrupted' && turn.terminalReason === 'user_cancel';
+      const position = inputPositions.get(turn.turnId);
+      if (!transient && !(stopped && position !== undefined)) continue;
+      const row: ConversationCanonicalMessage = {
+        id: `canonical-turn:${turn.turnId}`, sessionId: session.conversationAnchorId, targetId: session.reference.agentHandle,
+        source: 'agent', role: 'assistant', text: transient?.text ?? '', createdAt: '', kind: 'text',
+        status: turn.status === 'active' ? 'streaming' : stopped ? 'canceled' : 'error',
+        metadata: { turnId: turn.turnId, canonicalPartial: true, canonicalMediaRunning: false },
+      };
+      if (position === undefined) live.push(row);
+      else afterInput.set(position, row);
     }
+    const messages = afterInput.size ? committed.flatMap((message, index) => {
+      const extra = afterInput.get(index);
+      return extra ? [message, extra] : [message];
+    }) : committed;
+    messages.push(...live);
     const latest = [...projection.turns].reverse().find(turn => turn.origin === 'user' || turn.origin === 'app'
       || projection.transientByTurn[turn.turnId]?.text.trim()
       || projection.messages.some(message => message.turnId === turn.turnId && message.role === 'assistant'));
@@ -611,17 +639,35 @@ export function createAppConversationEntrySession(input: Readonly<{
   };
 
   const recordAndTranscribe = async (recordInput: Readonly<{
+    action: 'start' | 'finish';
     requestId: string;
   }>): Promise<AppConversationTranscriptionResult> => {
     let session: ActiveEntrySession | null = null;
     try {
       session = requireReadySession();
-      publish({ ...state, actionError: null });
-      const recorded = await input.hostPort.voiceInput.record();
+      const start = recordInput.action === 'start';
+      const allowed = (start && !session.voiceAction) || (recordInput.action === 'finish' && state.recording);
+      if (!allowed) {
+        return { status: 'unavailable', reasonCode: 'RECORDING_ACTION_UNAVAILABLE', message: null };
+      }
+      const action = {};
+      session.voiceAction = action;
+      publish({ ...state, recording: false, actionError: null });
+      let interrupted: AppConversationHostUnavailable | undefined;
+      const recorded = start
+        ? await input.hostPort.voiceInput.start(reason => {
+          if (disposed || !session || active !== session || session.epoch !== epoch || session.voiceAction !== action) return;
+          interrupted = reason;
+          session.voiceAction = undefined;
+          publish({ ...state, recording: false, actionError: reason.message || reason.reasonCode });
+        })
+        : await input.hostPort.voiceInput.finish();
       if (active !== session || session.epoch !== epoch) {
         throw new Error('Conversation session changed before voice recording completed.');
       }
+      if (interrupted) return interrupted;
       if (recorded.status === 'unavailable') {
+        session.voiceAction = undefined;
         publish({ ...state, recording: false, actionError: recorded.message || recorded.reasonCode });
         return recorded;
       }
@@ -629,7 +675,6 @@ export function createAppConversationEntrySession(input: Readonly<{
         publish({ ...state, recording: true, actionError: null });
         return recorded;
       }
-      publish({ ...state, recording: false, actionError: null });
       const transcribed = await input.client.conversation.transcribeVoice({
         agentHandle: session.reference.agentHandle,
         conversationAnchorId: session.conversationAnchorId,
@@ -640,9 +685,11 @@ export function createAppConversationEntrySession(input: Readonly<{
       if (active !== session || session.epoch !== epoch) {
         throw new Error('Conversation session changed before voice transcription completed.');
       }
+      session.voiceAction = undefined;
       return Object.freeze({ status: 'transcribed' as const, text: transcribed.text });
     } catch (error) {
       if (!session || (active === session && session.epoch === epoch)) {
+        if (session) session.voiceAction = undefined;
         publish({
           ...state,
           recording: false,
@@ -660,7 +707,8 @@ export function createAppConversationEntrySession(input: Readonly<{
     let session: ActiveEntrySession | null = null;
     try {
       session = requireReadySession();
-      if (!state.messages.some((message) => message.id === voiceInput.messageId)) {
+      if (!state.messages.some((message) => message.id === voiceInput.messageId
+        && message.role === 'assistant' && message.status === 'complete' && message.kind === 'text')) {
         throw new Error('Voice playback requires a current committed message.');
       }
       publish({ ...state, actionError: null });

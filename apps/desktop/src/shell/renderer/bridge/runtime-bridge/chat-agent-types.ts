@@ -10,7 +10,7 @@ import type {
 } from '@nimiplatform/sdk/app';
 
 export type AgentLocalMessageRole = 'system' | 'user' | 'assistant';
-export type AgentLocalMessageStatus = 'pending' | 'complete' | 'error';
+export type AgentLocalMessageStatus = 'pending' | 'complete' | 'canceled' | 'error';
 export type AgentLocalMessageKind = 'text' | 'image' | 'voice';
 
 export type AgentOwnerSettingsProjectionSummary = {

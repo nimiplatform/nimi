@@ -95,6 +95,43 @@ test('empty failed attempts precede the successful regeneration of their origina
   assert.equal(bundle.messages.at(-1)?.status, 'complete');
 });
 
+test('a user stop preserves the same reply prefix in live events and the restored transcript', () => {
+  const base = snapshot();
+  const turnId = 'turn-1';
+  const scope = { conversationAnchorId: base.conversationAnchorId, turnId };
+  const active = seedCanonicalConversationProjection({
+    ...base, state: { ...base.state, textTurnId: turnId }, actions: [], voices: [],
+  });
+  const streaming = reduceCanonicalConversationEvent(active, {
+    ...scope, type: 'text-delta', sequence: '5', delta: 'Along the',
+  }).projection;
+  const stopped = reduceCanonicalConversationEvent(streaming, {
+    ...scope, type: 'turn-interrupted', sequence: '6', reason: 'user_cancel',
+  }).projection;
+  const restored = seedCanonicalConversationProjection({
+    ...base, actions: [], voices: [], turns: stopped.turns, throughSequence: '6',
+    messages: [...base.messages, { messageId: 'prefix', turnId, role: 'assistant', partial: true, quote: null,
+      parts: [{ kind: 'text', text: 'Along the' }] }],
+  });
+  const reply = (projection: typeof active) => materializeCanonicalConversationBundle({
+    thread: thread(), projection, nowMs: 1,
+  }).messages.at(-1)!;
+  assert.equal(reply(streaming).status, 'pending');
+  for (const projection of [stopped, restored]) {
+    const message = reply(projection);
+    assert.equal(message.contentText, 'Along the');
+    assert.equal(message.status, 'canceled');
+    assert.equal(message.error, null);
+    assert.equal(message.metadataJson?.canonicalPartial, true);
+    assert.equal(message.metadataJson?.canonicalTurnStatus, 'interrupted');
+  }
+  const failed = reduceCanonicalConversationEvent(streaming, {
+    ...scope, type: 'turn-failed', sequence: '6', reasonCode: 'AI_STREAM_BROKEN', message: null,
+  }).projection;
+  assert.equal(reply(failed).status, 'error');
+  assert.equal(reply(failed).error?.code, 'AI_STREAM_BROKEN');
+});
+
 test('late committed images stay with the original reply both live and after reload', () => {
   const base = snapshot();
   const value: NimiLocalAppConversationSnapshot = { ...base, voices: [], messages: [...base.messages,

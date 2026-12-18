@@ -125,7 +125,8 @@ function harness(input: {
       })),
     },
     voiceInput: {
-      record: vi.fn(async () => ({
+      finish: vi.fn(async () => ({ status: 'unavailable' as const, reasonCode: 'NO_RECORDING', message: null })),
+      start: vi.fn(async () => ({
         status: 'unavailable' as const,
         reasonCode: 'RECORDER_UNAVAILABLE',
         message: null,
@@ -227,6 +228,57 @@ async function readySession(testHarness: ReturnType<typeof harness>): Promise<vo
 }
 
 describe('App Conversation entry session', () => {
+  it('places a stopped reply with no text after its input even when a later turn has finished', async () => {
+    const source = snapshot();
+    const testHarness = harness({ snapshot: async () => ({
+      ...source,
+      turns: [
+        { ...source.turns[0]!, turnId: 'stopped', status: 'interrupted', terminalReason: 'user_cancel' },
+        ...source.turns,
+      ],
+      messages: [
+        { ...source.messages[0]!, turnId: 'stopped', messageId: 'input', role: 'user', parts: [{ kind: 'text', text: 'Hello' }] },
+        ...source.messages,
+      ],
+    }) });
+    await readySession(testHarness);
+    expect(testHarness.session.getState().messages.map(row => [row.text, row.status])).toEqual([
+      ['Hello', 'complete'], ['', 'canceled'], ['Committed snapshot text', 'complete'],
+    ]);
+    await testHarness.session.dispose();
+  });
+
+  it('keeps the interrupted prefix through refresh and never requests a voice for an unfinished row', async () => {
+    const source = snapshot();
+    const refreshed = deferred<NimiLocalAppConversationSnapshot>();
+    let first = true;
+    const testHarness = harness({ snapshot: async () => {
+      if (!first) return refreshed.promise;
+      first = false;
+      return source;
+    } });
+    await readySession(testHarness);
+    const event = { conversationAnchorId: 'anchor-a', turnId: 'stopped' };
+    testHarness.queue.push({ ...event, type: 'turn-accepted', requestId: null, origin: 'user', sequence: '3' });
+    testHarness.queue.push({ ...event, type: 'text-delta', sequence: '4', delta: 'Part of a reply' });
+    testHarness.queue.push({ ...event, type: 'turn-interrupted', sequence: '5', reason: 'user_cancel' });
+    const last = () => testHarness.session.getState().messages.at(-1)!;
+    await vi.waitFor(() => expect(last()).toMatchObject({ text: 'Part of a reply', status: 'canceled' }));
+    await expect(testHarness.session.playVoice({ messageId: last().id, requestId: 'request-live' })).rejects.toThrow();
+    refreshed.resolve({
+      ...source, throughSequence: '6',
+      turns: [...source.turns, { ...source.turns[0]!, turnId: 'stopped', status: 'interrupted', terminalReason: 'user_cancel' }],
+      messages: [...source.messages, {
+        ...source.messages[0]!, messageId: 'saved', turnId: 'stopped', partial: true, parts: [{ kind: 'text', text: 'Part of a reply' }],
+      }],
+    });
+    await vi.waitFor(() => expect(last()).toMatchObject({ id: 'saved', text: 'Part of a reply', status: 'canceled' }));
+    expect(testHarness.session.getState().messages).toHaveLength(2);
+    await expect(testHarness.session.playVoice({ messageId: 'saved', requestId: 'request-saved' })).rejects.toThrow();
+    expect(testHarness.calls.some(call => call.method === 'renderVoice')).toBe(false);
+    await testHarness.session.dispose();
+  });
+
   it.each(['contact', 'life', 'follow_up', 'app'] as const)('keeps empty %s failures out of unsolicited chat, but retains App results', async (origin) => {
     const testHarness = harness();
     await readySession(testHarness);
@@ -588,10 +640,40 @@ describe('App Conversation entry session', () => {
     });
   });
 
+  it('handles an interrupted start and never treats a stale finish as a microphone request', async () => {
+    const h = harness();
+    await readySession(h);
+    const voice = h.hostPort.voiceInput;
+    const reason = { status: 'unavailable' as const, reasonCode: 'MICROPHONE_UNAVAILABLE', message: 'Lost microphone' };
+    const start = () => h.session.recordAndTranscribe({ action: 'start', requestId: 'req-start' });
+    const finish = () => h.session.recordAndTranscribe({ action: 'finish', requestId: 'req-finish' });
+    vi.mocked(voice.start).mockImplementationOnce(async interrupted => {
+      interrupted(reason);
+      return { status: 'recording' };
+    });
+    await expect(start()).resolves.toEqual(reason);
+    expect(h.session.getState()).toMatchObject({ recording: false, actionError: reason.message });
+    await expect(finish()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(voice.start).toHaveBeenCalledOnce();
+    expect(voice.finish).not.toHaveBeenCalled();
+    expect(h.client.conversation.transcribeVoice).not.toHaveBeenCalled();
+    vi.mocked(voice.start).mockResolvedValue({ status: 'recording' });
+    await start();
+    vi.mocked(voice.start).mock.calls[0]![0](reason);
+    expect(h.session.getState()).toMatchObject({ recording: true, actionError: null });
+    await expect(start()).resolves.toMatchObject({ status: 'unavailable' });
+    expect(voice.start).toHaveBeenCalledTimes(2);
+    vi.mocked(voice.start).mock.calls[1]![0](reason);
+    expect(h.session.getState()).toMatchObject({ recording: false, actionError: reason.message });
+    await h.session.clearSelection();
+    vi.mocked(voice.start).mock.calls[1]![0](reason);
+    expect(h.session.getState()).toMatchObject({ recording: false, actionError: null });
+  });
+
   it('transcribes Host-recorded audio and fences a late transcription after session invalidation', async () => {
     const transcriptionGate = deferred<{ text: string }>();
     const testHarness = harness();
-    vi.mocked(testHarness.hostPort.voiceInput.record).mockResolvedValueOnce({
+    vi.mocked(testHarness.hostPort.voiceInput.finish).mockResolvedValueOnce({
       status: 'recorded',
       mimeType: 'audio/webm',
       bytes: Uint8Array.from([3, 2, 1]),
@@ -601,7 +683,9 @@ describe('App Conversation entry session', () => {
       return transcriptionGate.promise;
     });
     await readySession(testHarness);
-    const transcribing = testHarness.session.recordAndTranscribe({ requestId: 'request-transcribe-late' });
+    vi.mocked(testHarness.hostPort.voiceInput.start).mockResolvedValueOnce({ status: 'recording' });
+    await testHarness.session.recordAndTranscribe({ action: 'start', requestId: 'request-start' });
+    const transcribing = testHarness.session.recordAndTranscribe({ action: 'finish', requestId: 'request-transcribe-late' });
     await vi.waitFor(() => expect(testHarness.calls.some((call) => call.method === 'transcribeVoice')).toBe(true));
     await testHarness.session.clearSelection();
     transcriptionGate.resolve({ text: 'Late transcript' });
