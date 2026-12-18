@@ -106,7 +106,6 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppCharacterSourceList',
   'localAppCharacterSourceConnect',
   'localAppAgentReferenceList',
-  'localAppAvatarHostTargetResolve',
   'localAppStorageReadJson',
   'localAppStorageWriteJson',
   'localAppStorageRemoveJson',
@@ -162,6 +161,8 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppConversationStreamClose',
   'localAppConversationSnapshot',
   'localAppConversationMessageRead',
+  'localAppDisplayRequest',
+  'localAppDisplayReceive',
   'localAppEmbodimentSnapshot',
   'localAppEmbodimentSubscribe',
   'localAppActivityPut',
@@ -530,7 +531,6 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppCharacterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentReferenceList: () => Promise<NativeLocalAppOutcome>;
-  readonly localAppAvatarHostTargetResolve: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppStorageReadJson: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppStorageWriteJson: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppStorageRemoveJson: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -586,6 +586,8 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppConversationStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppConversationSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppConversationMessageRead: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppDisplayRequest: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppDisplayReceive: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppEmbodimentSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppEmbodimentSubscribe: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppActivityPut: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -709,8 +711,6 @@ export type NimiElectronLocalAppHost = {
   readonly characterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentReferenceList: () => Promise<readonly NimiElectronLocalAppRecord[]>;
-  /** Host-only Avatar correlation; never dispatched through local-app commands. */
-  readonly avatarHostTargetResolve: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly storageReadJson: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly storageWriteJson: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly storageRemoveJson: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -765,6 +765,8 @@ export type NimiElectronLocalAppHost = {
   readonly conversationStreamClose: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly conversationSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly conversationMessageRead: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly displayRequest: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly displayReceive: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly embodimentSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly embodimentSubscribe: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly activityPut: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -1082,6 +1084,23 @@ export type NimiElectronAppActivityLaunch = (openRequestId: string) => Promise<N
 const defaultAppActivityLaunch: NimiElectronAppActivityLaunch = (openRequestId) => (
   requestElectronAppActivitySourceLaunch({ openRequestId })
 );
+
+// Only a confirmed, pending display request can start another App. A launch
+// receipt says nothing about display readiness, which remains Runtime-owned.
+export async function launchConfirmedDisplay(
+  request: NimiElectronLocalAppRecord,
+  result: NimiElectronLocalAppRecord,
+  launch: NimiElectronAppActivityLaunch | undefined,
+): Promise<NimiElectronLocalAppRecord> {
+  if (result.needsLaunch === true) {
+    const id = result.requestId;
+    if (request.action !== 'confirm' || result.state !== 'pending' || id !== request.requestId
+      || typeof id !== 'string' || !/^dpr_[A-Za-z0-9_-]{32}$/u.test(id)) throw untrustedRuntimeError();
+    const outcome = await launch?.(id);
+    if (outcome?.status !== 'requested') throw new NimiElectronLocalAppHostError('runtime-service-unavailable', false);
+  }
+  return result;
+}
 
 // Converts an ISO-8601 instant from the renderer carrier into the native
 // Timestamp input pair.
@@ -1420,16 +1439,6 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     return invokeAgentReferenceList(() => this.binding.localAppAgentReferenceList());
   }
 
-  avatarHostTargetResolve(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    if (!hasExactKeys(input, ['agentHandle', 'conversationAnchorId'])) throw untrustedRuntimeError();
-    const agentHandle = exactText(input.agentHandle);
-    const conversationAnchorId = optionalExactText(input.conversationAnchorId);
-    return invokeAvatarHostTargetResolve(() => this.binding.localAppAvatarHostTargetResolve({
-      agentHandle,
-      conversationAnchorId,
-    }));
-  }
-
   storageReadJson(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
     return invokeStorageDocument(() => this.binding.localAppStorageReadJson(input));
   }
@@ -1603,6 +1612,16 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     } catch {
       throw untrustedRuntimeError();
     }
+  }
+
+  async displayRequest(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    const result = await invokeRecord(() => this.binding.localAppDisplayRequest(input));
+    return launchConfirmedDisplay(input, result, this.activityLaunch);
+  }
+
+  async displayReceive(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    const result = await invokeRecord(() => this.binding.localAppDisplayReceive(input));
+    return Object.freeze({ ...result, data: decodeNativeBytes(result.data, 1024 * 1024) });
   }
 
   embodimentSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -2436,7 +2455,7 @@ async function invokePresentationAssetRead(
   const value = await invoke(call);
   const record = validateProjection(value);
   const role = record.role;
-  if (role !== 'resource-pack' && role !== 'avatar' && role !== 'background') throw untrustedRuntimeError();
+  if (role !== 'resource-pack' && role !== 'avatar' && role !== 'motion' && role !== 'background') throw untrustedRuntimeError();
   const content = decodeNativeBytes(record.content, NIMI_PRESENTATION_ASSET_MAX_BYTES[role]);
   if (content.byteLength === 0) throw untrustedRuntimeError();
   return Object.freeze({ ...record, content });
@@ -2508,18 +2527,6 @@ async function invokeAgentReferenceList(
       avatarUrl: entry.avatarUrl as string | null,
     }) as NimiElectronLocalAppRecord;
   }));
-}
-
-async function invokeAvatarHostTargetResolve(
-  call: () => Promise<NativeLocalAppOutcome>,
-): Promise<NimiElectronLocalAppRecord> {
-  const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['avatarHostTargetRef']) ||
-    typeof value.avatarHostTargetRef !== 'string' ||
-    !/^avatar_target_[A-Za-z0-9_-]{43}$/u.test(value.avatarHostTargetRef)) {
-    throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
-  }
-  return Object.freeze({ avatarHostTargetRef: value.avatarHostTargetRef });
 }
 
 async function invokeWorldCore(
@@ -2749,8 +2756,26 @@ async function invokeRealtimeStreamNext(call: () => Promise<NativeLocalAppOutcom
     'realtimeSessionId', 'channelId', 'subscriptionId', 'generation', 'sequence',
     'correlationId', 'occurredAt', 'event',
   ]);
-  if (!isRuntimeEnvelope && !isRealmEnvelope && !isAgentWorkEvent(value.event)) throw untrustedRuntimeError();
+  if (!isRuntimeEnvelope && !isRealmEnvelope && !isAgentWorkEvent(value.event) && !isEmbodimentEvent(value.event)) {
+    throw untrustedRuntimeError();
+  }
   return Object.freeze({ completed: false, event: validateProjection(value.event) });
+}
+
+// Native embodiment subscriptions share the pull stream but carry a bounded
+// signal directly, without the control envelope used for realtime sessions.
+function isEmbodimentEvent(event: Record<string, unknown>): boolean {
+  if (!hasExactKeys(event, ['sequence', 'observedAt', 'provenance', 'kind', 'payload'])
+    || event.provenance !== 'runtime_agent_owner'
+    || !isPlainRecord(event.observedAt) || !hasExactKeys(event.observedAt, ['seconds', 'nanos'])
+    || !isPlainRecord(event.payload)) return false;
+  switch (event.kind) {
+    case 'activity': return hasExactKeys(event.payload, ['name', 'category', 'intensity', 'source', 'turnRef']);
+    case 'emotion': return hasExactKeys(event.payload, ['name', 'source']);
+    case 'posture': return hasExactKeys(event.payload, ['actionFamily', 'interruptMode']);
+    case 'voice-timing': return hasExactKeys(event.payload, ['phase', 'durationMillis', 'deadlineOffsetMillis', 'turnRef', 'correlationRef']);
+    default: return false;
+  }
 }
 
 // @nimi-authority: rule.nimi.runtime.agent-participation.app-work

@@ -2067,7 +2067,7 @@ function localAppHost(calls: unknown[]) {
     agentPresentationReadAsset: async (input: unknown) => {
       calls.push(['agentPresentationReadAsset', input]);
       return {
-        assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm',
+        assetRef: 'vrm_0123456789ab', role: 'avatar', contentFormat: 'vrm',
         fileName: 'avatar.vrm', mediaType: 'model/gltf-binary', content: new Uint8Array([1]), sha256: 'a'.repeat(64),
       };
     },
@@ -2134,6 +2134,8 @@ function localAppHost(calls: unknown[]) {
     conversationSubscribe: unavailable('conversationSubscribe', calls),
     conversationSnapshot: unavailable('conversationSnapshot', calls),
     conversationMessageRead: unavailable('conversationMessageRead', calls),
+    displayRequest: unavailable('displayRequest', calls),
+    displayReceive: unavailable('displayReceive', calls),
     embodimentSnapshot: unavailable('embodimentSnapshot', calls),
     embodimentSubscribe: unavailable('embodimentSubscribe', calls),
     conversationStreamNext: async () => ({ completed: true }),

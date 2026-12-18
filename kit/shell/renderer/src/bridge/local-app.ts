@@ -546,6 +546,8 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       readMessage: readNimiLocalAppConversationMessage,
     },
     embodiment: {
+      request: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.displayRequest'], input),
+      receive: input => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.displayReceive'], input),
       snapshot: getNimiLocalAppEmbodimentSnapshot,
       subscribe: subscribeNimiLocalAppEmbodiment,
     },

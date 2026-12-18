@@ -5,7 +5,6 @@ import path from 'node:path';
 import test from 'node:test';
 
 import type { NimiDesktopOpenIntentEnvelope } from '@nimiplatform/kit/core/desktop-open';
-import type { AvatarHostHandoffRequest } from '@nimiplatform/kit/features/avatar/headless';
 import {
   NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
   NIMI_STANDARD_SHELL_COMMANDS,
@@ -19,12 +18,10 @@ import { createDesktopAppActivitySourceLaunch } from '../src-electron/app-activi
 import {
   createDesktopElectronOpenIntentHost,
   DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH,
-  DESKTOP_AVATAR_HOST_HANDOFF_PATH,
   DESKTOP_OPEN_INTENT_EVENT,
   DESKTOP_RESOURCE_PACK_REDEEM_PATH,
 } from '../src-electron/desktop-open-intent-host';
 import { writeOwnerPrivateAtomicJson } from '../src-electron/owner-private-atomic-json';
-import type { DesktopAvatarHostHandoffDispatch } from '../src-electron/bundled-avatar-host';
 
 const envelope: NimiDesktopOpenIntentEnvelope = {
   schemaVersion: 2,
@@ -50,7 +47,6 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
   let focusCount = 0;
   const emitted: NimiDesktopOpenIntentEnvelope[] = [];
   const diagnostics: string[] = [];
-  const avatarRequests: DesktopAvatarHostHandoffDispatch[] = [];
   const placementRequests: unknown[] = [];
   let descriptor: {
     schemaVersion: number;
@@ -68,17 +64,6 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     writeStderr: (line) => { diagnostics.push(line); },
     focusMainWindow: async () => { focusCount += 1; },
     emitIntent: (value) => emitted.push(value),
-    avatarHostHandoff: async (dispatch) => {
-      avatarRequests.push(dispatch);
-      return {
-        command: dispatch.request.command,
-        state: 'present',
-        avatarInstanceRef: dispatch.request.target.avatarInstanceId,
-        switchIntentRef: null,
-        committedPresentationRef: dispatch.request.target.committedPresentationRef,
-        temporaryCustodyRef: dispatch.request.target.temporaryCustodyRef,
-      };
-    },
     zhiyuResourcePackPlacement: async (request) => {
       placementRequests.push(request);
       assert.ok(descriptor);
@@ -172,45 +157,6 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     assert.equal(focusCount, 0);
     assert.deepEqual(emitted, []);
 
-    const avatarRequest: AvatarHostHandoffRequest = {
-      command: 'presence',
-      target: {
-        agentHandle: `agent_ref_${'a'.repeat(43)}`,
-        conversationAnchorId: 'anchor-1',
-        avatarInstanceId: 'avatar-instance-1',
-        launchSource: 'zhiyu',
-        switchIntentRef: null,
-        committedPresentationRef: null,
-        temporaryCustodyRef: null,
-      },
-    };
-    const avatarPresence = await post(
-      descriptor.endpoint,
-      descriptor.token,
-      {
-        schemaVersion: 1,
-        sourceApp: 'nimi.zhiyu',
-        avatarHostTargetRef: `avatar_target_${'b'.repeat(43)}`,
-        request: avatarRequest,
-      },
-      DESKTOP_AVATAR_HOST_HANDOFF_PATH,
-    );
-    assert.equal(avatarPresence.status, 200);
-    assert.deepEqual(await avatarPresence.json(), {
-      bridgeId: descriptor.bridgeId,
-      command: 'presence',
-      state: 'present',
-      avatarInstanceRef: 'avatar-instance-1',
-      switchIntentRef: null,
-      committedPresentationRef: null,
-      temporaryCustodyRef: null,
-    });
-    assert.deepEqual(avatarRequests, [{
-      schemaVersion: 1,
-      sourceApp: 'nimi.zhiyu',
-      avatarHostTargetRef: `avatar_target_${'b'.repeat(43)}`,
-      request: avatarRequest,
-    }]);
     assert.equal(focusCount, 0);
 
     assert.throws(() => host.commandHandlers.desktop_open_intent_set_ready({
@@ -398,7 +344,12 @@ test('App activity source launch accepts only a Runtime-issued request id over t
       await requestElectronAppActivitySourceLaunch({ host: { desktopOpen: { descriptorPath } }, openRequestId }),
       { status: 'requested' },
     );
-    assert.deepEqual(launched, [openRequestId]);
+    const displayId = 'dpr_' + 'D'.repeat(32);
+    assert.deepEqual(
+      await requestElectronAppActivitySourceLaunch({ host: { desktopOpen: { descriptorPath } }, openRequestId: displayId }),
+      { status: 'requested' },
+    );
+    assert.deepEqual(launched, [openRequestId, displayId]);
     for (const body of [
       { schemaVersion: 1, openRequestId, appId: 'com.example.studio' },
       { schemaVersion: 1, openRequestId: 'aor_short' },
@@ -411,7 +362,7 @@ test('App activity source launch accepts only a Runtime-issued request id over t
     }
     const unauthorized = await post(descriptor.endpoint, 'wrong-token', { schemaVersion: 1, openRequestId }, DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH);
     assert.equal(unauthorized.status, 401);
-    assert.deepEqual(launched, [openRequestId], 'rejected requests never reach the launch owner');
+    assert.deepEqual(launched, [openRequestId, displayId], 'rejected requests never reach the launch owner');
   } finally {
     await host.shutdown();
     await rm(home, { recursive: true, force: true });
@@ -422,6 +373,7 @@ test('Desktop launches only the Runtime-resolved exact source and reports launch
   const installedSelector = new Uint8Array([1, 2, 3]);
   const localSelector = new Uint8Array(32).fill(0xab);
   const installedCalls: Uint8Array[] = [];
+  const focuses: boolean[] = [];
   const localCalls: string[] = [];
   let target: { sourceClass: 'installed' | 'local-development'; launchSelector: Uint8Array; appId: string } | Error = {
     sourceClass: 'installed', launchSelector: installedSelector, appId: 'com.example.studio',
@@ -432,22 +384,27 @@ test('Desktop launches only the Runtime-resolved exact source and reports launch
       if (target instanceof Error) throw target;
       return target;
     },
-    launchInstalled: () => async (selector) => {
+    launchInstalled: () => async (selector, focus) => {
+      focuses.push(focus);
       installedCalls.push(selector);
       return { state: runState };
     },
-    startLocalDevelopment: () => async (registrationHandle) => {
+    startLocalDevelopment: () => async (registrationHandle, focus) => {
+      focuses.push(focus);
       localCalls.push(registrationHandle);
       return registrationHandle === 'ab'.repeat(32);
     },
   });
   assert.deepEqual(await launch('aor_request'), { status: 'requested' });
   assert.equal(installedCalls[0], installedSelector);
+  assert.deepEqual(await launch('dpr_' + 'A'.repeat(32)), { status: 'requested' });
   runState = 'crashed';
   assert.deepEqual(await launch('aor_request'), { status: 'failed', reason: 'launch-failed' });
   target = { sourceClass: 'local-development', launchSelector: localSelector, appId: 'com.example.studio' };
   assert.deepEqual(await launch('aor_request'), { status: 'requested' });
-  assert.deepEqual(localCalls, ['ab'.repeat(32)]);
+  assert.deepEqual(await launch('dpr_' + 'B'.repeat(32)), { status: 'requested' });
+  assert.deepEqual(localCalls, ['ab'.repeat(32), 'ab'.repeat(32)]);
+  assert.deepEqual(focuses, [true, false, true, true, false]);
   target = new Error('open request unavailable');
   assert.deepEqual(await launch('aor_request'), { status: 'failed', reason: 'launch-failed' });
   const noRuntime = createDesktopAppActivitySourceLaunch({

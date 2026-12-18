@@ -14,7 +14,6 @@ export const NIMI_STANDARD_SHELL_CAPABILITY_IDS = [
   'local-assets',
   'local-app',
   'ai-profile',
-  'avatar',
   'agent-center',
   'platform-projection',
   'file-dialog',
@@ -64,7 +63,6 @@ export interface NimiStandardShellCapability {
 }
 
 export const NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID = 'local-app-standard-shell-v1';
-export const NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID = 'bundled-avatar-standard-shell-v1';
 
 export interface NimiStandardShellCapabilitySet {
   readonly setId: string;
@@ -265,6 +263,8 @@ export const NIMI_STANDARD_SHELL_CAPABILITIES = [
       { id: 'conversationSubscribe', command: 'nimi.shell.localApp.conversationSubscribe', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'resource-exhausted', 'not-found', 'host-internal-error'] },
       { id: 'conversationSnapshot', command: 'nimi.shell.localApp.conversationSnapshot', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'not-found', 'host-internal-error'] },
       { id: 'conversationMessageRead', command: 'nimi.shell.localApp.conversationMessageRead', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'resource-exhausted', 'not-found', 'host-internal-error'] },
+      { id: 'displayRequest', command: 'nimi.shell.localApp.displayRequest', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'not-found', 'host-internal-error'] },
+      { id: 'displayReceive', command: 'nimi.shell.localApp.displayReceive', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'not-found', 'host-internal-error'] },
       { id: 'embodimentSnapshot', command: 'nimi.shell.localApp.embodimentSnapshot', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'not-found', 'host-internal-error'] },
       { id: 'embodimentSubscribe', command: 'nimi.shell.localApp.embodimentSubscribe', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'resource-exhausted', 'not-found', 'host-internal-error'] },
       { id: 'aiRealtimeOpen', command: 'nimi.shell.localApp.aiRealtimeOpen', negativeStates: ['protected-carrier-required', 'runtime-service-unavailable', 'runtime-service-untrusted', 'runtime-service-error-unclassified', 'runtime-unauthenticated', 'runtime-permission-denied', 'process-replaced', 'account-changed', 'runtime-restarted', 'invalid-payload', 'resource-exhausted', 'host-internal-error'] },
@@ -319,13 +319,6 @@ export const NIMI_STANDARD_SHELL_CAPABILITIES = [
     id: 'ai-profile',
     operations: [
       { id: 'get', command: 'nimi.shell.aiProfile.get', negativeStates: ['capability-unavailable', 'not-found'] },
-    ],
-  },
-  {
-    id: 'avatar',
-    operations: [
-      { id: 'hostHandoff', command: 'nimi.shell.avatar.hostHandoff', negativeStates: ['capability-unavailable', 'forbidden-renderer-access', 'invalid-payload', 'host-internal-error'] },
-      { id: 'assetResolve', command: 'nimi.shell.avatar.assetResolve', negativeStates: ['capability-unavailable', 'invalid-path', 'not-found'] },
     ],
   },
   {
@@ -451,6 +444,8 @@ const LOCAL_APP_ALLOWED_OPERATIONS = [
   'local-app.conversationSubscribe',
   'local-app.conversationSnapshot',
   'local-app.conversationMessageRead',
+  'local-app.displayRequest',
+  'local-app.displayReceive',
   'local-app.embodimentSnapshot',
   'local-app.embodimentSubscribe',
   'local-app.aiRealtimeOpen',
@@ -547,7 +542,6 @@ const LOCAL_APP_ALLOWED_OPERATIONS = [
   'agent-center.resourcePackImport',
   'agent-center.resourcePackOpenConversation',
   'desktop-open.openIntent',
-  'avatar.hostHandoff',
   'shell-ui.chromeBind',
   'shell-ui.chromeStateSet',
   'shell-ui.chromeCommand',
@@ -570,7 +564,6 @@ const LOCAL_APP_FORBIDDEN_OPERATIONS = [
   'oauth.listenForCode',
   'diagnostics.rendererEntryProbe',
   'ai-profile.get',
-  'avatar.assetResolve',
   'platform-projection.get',
   'file-dialog.open',
   'file-reveal.reveal',
@@ -589,56 +582,7 @@ const LOCAL_APP_FORBIDDEN_OPERATIONS = [
   'node.raw-fs',
 ] as const;
 
-const BUNDLED_AVATAR_HOST_MECHANICS_OPERATIONS = [
-  'diagnostics.rendererEntryProbe',
-  'local-assets.resolveUrl',
-  'avatar.assetResolve',
-  'floating-window.setBounds',
-  'floating-window.setIgnoreCursorEvents',
-  'floating-window.setAlwaysOnTop',
-  'floating-window.hide',
-  'floating-window.close',
-  'floating-window.beginManualDrag',
-  'floating-window.moveManualDrag',
-  'floating-window.constrainToVisibleArea',
-] as const;
-
-const BUNDLED_AVATAR_ALLOWED_OPERATIONS = [
-  ...LOCAL_APP_ALLOWED_OPERATIONS,
-  ...BUNDLED_AVATAR_HOST_MECHANICS_OPERATIONS,
-] as const;
-
-const BUNDLED_AVATAR_FORBIDDEN_OPERATIONS = LOCAL_APP_FORBIDDEN_OPERATIONS.filter(
-  (operation) => !(BUNDLED_AVATAR_HOST_MECHANICS_OPERATIONS as readonly string[]).includes(operation),
-);
-
 export const NIMI_STANDARD_SHELL_CAPABILITY_SETS = [
-  {
-    setId: NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID,
-    hostClass: 'verified-desktop-bundled-avatar-host',
-    appPackageKind: 'bundled-nimi-app',
-    launchResolution: 'verified_desktop_process_exact_renderer_url',
-    authBinding: 'formal_app_session_plus_verified_avatar_host_mechanics',
-    authorityStatus: 'formal_app_product_plane_with_avatar_host_mechanics',
-    allowedOperations: BUNDLED_AVATAR_ALLOWED_OPERATIONS,
-    plannedOperations: [],
-    plannedOperationsDisposition: 'deny_until_separate_operation_admission',
-    forbiddenOperations: BUNDLED_AVATAR_FORBIDDEN_OPERATIONS,
-    allowedCommands: BUNDLED_AVATAR_ALLOWED_OPERATIONS.map(resolveStandardShellOperationCommand),
-    forbiddenCommands: BUNDLED_AVATAR_FORBIDDEN_OPERATIONS
-      .map(resolveOptionalStandardShellOperationCommand)
-      .filter((command): command is string => Boolean(command)),
-    negativeTests: [
-      'bundled-avatar-denies-renderer-selected-profile',
-      'bundled-avatar-denies-runtime-start-restart',
-      'bundled-avatar-denies-auth-and-oauth-custody',
-      'bundled-avatar-agent-center-uses-formal-app-session',
-      'bundled-avatar-denies-desktop-private-commands',
-      'bundled-avatar-storage-root-stays-host-private',
-      'bundled-avatar-window-commands-bind-invoking-window',
-    ],
-    sourceRule: 'P-KIT-047',
-  },
   {
     setId: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
     hostClass: 'protected-local-app-host',

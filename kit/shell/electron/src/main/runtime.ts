@@ -91,41 +91,12 @@ export async function invokeElectronRuntimeUnary(input: {
   readonly trustedRuntimeMetadataProvider?: ElectronRuntimeBridgeTrustedMetadataProvider;
   readonly desktopControlHost?: NimiElectronDesktopControlHost;
   readonly desktopSenderAuthorized?: boolean;
-  readonly bundledAvatarProfile?: boolean;
   readonly requestId?: string;
   readonly signal?: AbortSignal;
 }): Promise<ElectronRuntimeBridgeUnaryResponse> {
   const request = parseElectronRuntimeUnaryRequest(input.payload);
-  if (input.desktopControlHost && isElectronFormalAppOnlyRuntimeMethod(request, input.bundledAvatarProfile === true)) {
+  if (input.desktopControlHost && isElectronFormalAppOnlyRuntimeMethod(request)) {
     throw electronDesktopRuntimeMethodNotAdmitted(input.command, request.methodId);
-  }
-  if (input.bundledAvatarProfile) {
-    if (!input.desktopControlHost) {
-      throw electronDesktopControlError(
-        new NimiElectronDesktopControlHostError('protected-carrier-required', false),
-        input.command,
-        request.methodId,
-      );
-    }
-    try {
-      const responseBytes = await input.desktopControlHost.bundledAppUnary({
-        appId: 'nimi.avatar',
-        methodId: request.methodId,
-        requestBytes: fromBase64(request.requestBytesBase64),
-        timeoutMs: request.timeoutMs,
-        requestId: input.requestId ?? request.requestId,
-        signal: input.signal,
-      });
-      return { responseBytesBase64: toBase64(responseBytes) };
-    } catch (error) {
-      throw electronDesktopControlError(
-        error instanceof NimiElectronDesktopControlHostError
-          ? error
-          : new NimiElectronDesktopControlHostError('runtime-service-untrusted', false),
-        input.command,
-        request.methodId,
-      );
-    }
   }
   const machineProduct = isElectronDesktopMachineProductMethod(request.methodId, 'unary');
   const accountProduct = isElectronDesktopAccountProductMethod(request.methodId, 'unary');
@@ -343,10 +314,9 @@ export async function openElectronRuntimeStream(input: {
   readonly desktopProtectedOnly?: boolean;
   readonly desktopControlHost?: NimiElectronDesktopControlHost;
   readonly desktopSenderAuthorized?: boolean;
-  readonly bundledAvatarProfile?: boolean;
 }): Promise<ElectronRuntimeBridgeStreamOpenResponse> {
   const request = parseElectronRuntimeStreamOpenRequest(input.payload);
-  if (input.desktopControlHost && isElectronFormalAppOnlyRuntimeMethod(request, input.bundledAvatarProfile === true)) {
+  if (input.desktopControlHost && isElectronFormalAppOnlyRuntimeMethod(request)) {
     throw electronDesktopRuntimeStreamNotAdmitted(input.command, request.methodId);
   }
   const metadataInput = {
@@ -365,22 +335,7 @@ export async function openElectronRuntimeStream(input: {
   const requestBytes = fromBase64(request.requestBytesBase64);
   const machineProduct = isElectronDesktopMachineProductMethod(request.methodId, 'server_stream');
   const accountProduct = isElectronDesktopAccountProductMethod(request.methodId, 'server_stream');
-  if (input.bundledAvatarProfile) {
-    if (!input.desktopControlHost) {
-      throw electronDesktopControlError(
-        new NimiElectronDesktopControlHostError('protected-carrier-required', false),
-        input.command,
-        request.methodId,
-      );
-    }
-    initialResolution = { trusted: undefined, invalidationConsumed: true };
-    createStream = () => input.desktopControlHost!.bundledAppServerStream({
-      appId: 'nimi.avatar',
-      methodId: request.methodId,
-      requestBytes,
-      timeoutMs: request.timeoutMs,
-    });
-  } else if (machineProduct || accountProduct) {
+  if (machineProduct || accountProduct) {
     if (!input.desktopControlHost || input.appId !== 'nimi.desktop' || !input.desktopSenderAuthorized) {
       throw electronDesktopRuntimeStreamNotAdmitted(input.command, request.methodId);
     }
@@ -565,7 +520,7 @@ const FORMAL_APP_REALM_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 // @nimi-authority: rule.nimi.runtime.protected-session.r017
-function isElectronFormalAppOnlyRuntimeMethod(request: ElectronRuntimeBridgeUnaryRequest, avatar: boolean): boolean {
+function isElectronFormalAppOnlyRuntimeMethod(request: ElectronRuntimeBridgeUnaryRequest): boolean {
   const methodId = request.methodId;
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040e
   // Package management belongs to the exact Desktop machine-product profile;
@@ -603,12 +558,12 @@ function isElectronFormalAppOnlyRuntimeMethod(request: ElectronRuntimeBridgeUnar
         return false;
     }
     // Match Runtime's desktopManagedAppAIConfigAssertion: Desktop manages
-    // account-default models and explicit non-self App owners. Avatar has no such branch.
+    // account-default models and explicit non-self App owners.
     if (owner?.owner.oneofKind === 'accountDefault') {
-      return avatar;
+      return false;
     }
     const appId = owner?.owner.oneofKind === 'app' ? owner.owner.app.appId : '';
-    return avatar || !appId || appId.trim() !== appId || appId === 'nimi.desktop';
+    return !appId || appId.trim() !== appId || appId === 'nimi.desktop';
   } catch {
     // Malformed protobuf cannot establish a distinct manager/broker route.
     return true;

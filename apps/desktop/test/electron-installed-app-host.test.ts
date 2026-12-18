@@ -363,6 +363,8 @@ test('installed host keeps exact process, focus, stop and Access independent', a
   assert.equal('processId' in run, false);
   assert.equal('executablePath' in run, false);
   assert.equal('executionScopeRef' in run, false);
+  await host.launchSelector(Uint8Array.from(selector), false);
+  assert.equal(focuses, 0, 'display receivers decide whether to reveal their own windows');
   await call('installed_app_launch');
   assert.equal(launches, 1);
   assert.equal(focuses, 1);

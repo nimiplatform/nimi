@@ -56,6 +56,8 @@ export type NimiLocalAppConversationArtifactReadResult = Readonly<{
 }>;
 
 export type NimiLocalAppEmbodimentShellSurface = {
+  readonly request: (input: { action: string; agentHandle: string; conversationAnchorId: string; receiverRef: string; requestId: string; quiet?: boolean }) => Promise<JsonObject>;
+  readonly receive: (input: { action: string; displayId: string; material: string; offset: number; voiceId: string }) => Promise<JsonObject>;
   readonly snapshot: (input: NimiLocalAppConversationScopeInput) => Promise<JsonObject>;
   readonly subscribe: (input: NimiLocalAppConversationScopeInput & {
     readonly afterSequence: string;

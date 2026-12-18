@@ -5,7 +5,6 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 import {
-  createDesktopBootstrapError,
   desktopBootstrapFailureCode,
   desktopBootstrapFailureMessage,
   resolveDesktopBootstrapFailurePresentation,
@@ -34,8 +33,6 @@ function transpileMainFunctions(...names: string[]): string {
 
 function loadBootstrapHostCatchFixture(options: {
   readonly sourcePerUserRuntimeD2: boolean;
-  readonly avatarOnlyDevelopmentMode: boolean;
-  readonly agentReferences?: ReadonlyArray<{ readonly agentHandle: string }>;
   readonly bootstrapError?: unknown;
 }) {
   const stderr: string[] = [];
@@ -48,12 +45,10 @@ function loadBootstrapHostCatchFixture(options: {
   const state: Record<string, unknown> = {
     DesktopSourceRuntimeUnavailableError,
     sourceRuntimeBootstrapFailureMessage,
-    createDesktopBootstrapError,
     desktopBootstrapFailureCode,
     desktopBootstrapFailureMessage,
     resolveDesktopBootstrapFailurePresentation,
     SOURCE_PER_USER_RUNTIME_D2: options.sourcePerUserRuntimeD2,
-    AVATAR_ONLY_DEVELOPMENT_MODE: options.avatarOnlyDevelopmentMode,
     app: {
       whenReady: async () => {
         if (options.bootstrapError !== undefined) {
@@ -112,7 +107,6 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   );
   const sourceReport = resolveDesktopBootstrapFailurePresentation(sourceError, {
     sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: false,
   });
   assert.equal(sourceReport.isSourceRuntimeUnavailable, true);
   assert.equal(sourceReport.failureCode, 'source-local-development-runtime-unavailable');
@@ -124,7 +118,6 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   const nonRuntimeError = new Error('Local companion catalog failed to initialize.');
   const nonRuntimeReport = resolveDesktopBootstrapFailurePresentation(nonRuntimeError, {
     sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: false,
   });
   assert.equal(nonRuntimeReport.isSourceRuntimeUnavailable, false);
   assert.equal(nonRuntimeReport.failureCode, 'desktop-bootstrap-failed');
@@ -137,51 +130,7 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   );
 });
 
-test('AVATAR_ONLY_DEVELOPMENT_MODE skips blocking dialog.showErrorBox and emits structured stderr diagnostics', () => {
-  const missingPartnerError = createDesktopBootstrapError(
-    'avatar-only-no-partner-available',
-    'Avatar-only Electron dev requires at least one local partner, but 0 formal App Agent references are present. Add a local partner in Nimi Home first.',
-  );
-
-  const report = resolveDesktopBootstrapFailurePresentation(missingPartnerError, {
-    sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: true,
-  });
-  assert.equal(report.dialog, null, 'avatar-only mode must not block on dialog.showErrorBox');
-  assert.equal(report.isSourceRuntimeUnavailable, false);
-  assert.equal(report.failureCode, 'avatar-only-no-partner-available');
-  assert.match(report.failureMessage, /0 formal App Agent references/u);
-  assert.doesNotMatch(report.stderrLines.join('\n'), /Source Runtime connection failed/u);
-
-  const jsonLine = report.stderrLines.find((line) => line.startsWith('[desktop-bootstrap] {'));
-  assert.ok(jsonLine, 'avatar-only failure must emit structured JSON stderr diagnostic');
-  const parsed = JSON.parse(jsonLine.slice('[desktop-bootstrap] '.length)) as Record<string, unknown>;
-  assert.deepEqual(parsed, {
-    status: 'failed',
-    mode: 'avatar-only',
-    failureCode: 'avatar-only-no-partner-available',
-    message: missingPartnerError.message,
-  });
-});
-
-test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in avatar-only mode and keeps dialog for dev:desktop', async () => {
-  const missingPartner = Object.assign(
-    new Error('Avatar-only Electron dev requires at least one local partner, but 0 formal App Agent references are present.'),
-    { reasonCode: 'avatar-only-no-partner-available' },
-  );
-  const avatarOnlyFixture = loadBootstrapHostCatchFixture({
-    sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: true,
-    bootstrapError: missingPartner,
-  });
-  await avatarOnlyFixture.run();
-  assert.equal(avatarOnlyFixture.shutdownCalled(), 1);
-  assert.deepEqual(avatarOnlyFixture.dialogs, []);
-  assert.deepEqual(avatarOnlyFixture.exits, [1]);
-  assert.match(avatarOnlyFixture.stderr.join(''), /avatar-only-no-partner-available/u);
-  assert.match(avatarOnlyFixture.stderr.join(''), /0 formal App Agent references/u);
-  assert.doesNotMatch(avatarOnlyFixture.stderr.join(''), /Source Runtime connection failed/u);
-
+test('bootstrapDesktopElectronHost catch path keeps the correct failure dialog for dev:desktop', async () => {
   const runtimeUnavailable = new DesktopSourceRuntimeUnavailableError(
     Object.assign(new Error('runtime-service-unavailable'), {
       reasonCode: 'runtime-service-unavailable',
@@ -189,7 +138,6 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   );
   const desktopRuntimeFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: false,
     bootstrapError: runtimeUnavailable,
   });
   await desktopRuntimeFailureFixture.run();
@@ -199,7 +147,6 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
 
   const otherDesktopFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: false,
     bootstrapError: new Error('Unexpected local host startup error.'),
   });
   await otherDesktopFailureFixture.run();
@@ -214,7 +161,6 @@ test('packaged production error dialog remains intact', () => {
 
   const packagedReport = resolveDesktopBootstrapFailurePresentation(error, {
     sourcePerUserRuntimeD2: false,
-    avatarOnlyDevelopmentMode: false,
   });
   assert.ok(packagedReport.dialog);
   assert.equal(
@@ -226,8 +172,7 @@ test('packaged production error dialog remains intact', () => {
   );
 });
 
-test('main.ts avatar-only 0-partner path throws structured missing-partner error and host locale store is wired', () => {
-  assert.match(mainSource, /avatar-only-no-partner-available/u);
+test('main.ts wires the host locale store', () => {
   assert.match(mainSource, /desktopHostLocaleStore = createDesktopHostLocaleStore\(/u);
   assert.match(mainSource, /systemEntryLocale = await desktopHostLocaleStore\.initialize\(app\.getLocale\(\)\)/u);
   assert.match(mainSource, /await desktopHostLocaleStore\?\.sync\(nextLocale\)/u);

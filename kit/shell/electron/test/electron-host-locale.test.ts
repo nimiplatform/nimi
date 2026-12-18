@@ -6,7 +6,6 @@ import {
   registerNimiElectronRuntimeBridge,
 } from '../src/main/index.js';
 import {
-  NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID,
   NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
   NIMI_STANDARD_SHELL_COMMANDS,
 } from '@nimiplatform/kit/shell/capabilities';
@@ -54,40 +53,6 @@ describe('Electron shell-ui.hostLocaleGet host handler', () => {
         command: HOST_LOCALE_COMMAND,
         payload: { payload: {} },
       })).resolves.toEqual({ locale: 'zh' });
-    });
-  });
-
-  it('admits shell-ui.hostLocaleGet for the bundled Avatar capability set', async () => {
-    await withTempDir('host-locale-bundled-avatar', async (dir) => {
-      const filePath = path.join(dir, 'host-locale.v1.json');
-      await writeFile(filePath, JSON.stringify({ schemaVersion: 1, locale: 'en' }), 'utf8');
-
-      const ipcMain = new FakeIpcMain();
-      const avatarEvent = {
-        senderFrame: { origin: 'nimi-app://avatar', url: 'nimi-app://avatar/index.html' },
-        sender: { send: () => undefined },
-      };
-      registerNimiElectronRuntimeBridge({
-        appId: 'nimi.desktop',
-        runtimeEndpoint: 'protected-desktop-control',
-        allowedOrigins: ['nimi-app://desktop'],
-        allowedRendererUrls: ['nimi-app://desktop/index.html'],
-        ipcMain,
-        bundledAvatarHost: {
-          rendererUrl: 'nimi-app://avatar/index.html',
-          authorizeSender: (event) => event === avatarEvent,
-          subscribeSenderInvalidation: () => () => undefined,
-          standardShellHost: {
-            capabilitySetRef: NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID,
-            hostLocale: { filePath },
-          },
-        },
-      });
-
-      await expect(invokeBridge(ipcMain, avatarEvent, {
-        command: HOST_LOCALE_COMMAND,
-        payload: {},
-      })).resolves.toEqual({ locale: 'en' });
     });
   });
 

@@ -766,7 +766,7 @@ describe('Electron protected local-app host', () => {
     const host = createNimiElectronLocalAppHostForBinding(binding([])) as unknown as Record<string, unknown>;
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(host));
     expect(methods).not.toContain('permission');
-    expect(methods.some((key) => /request|grant|revoke/iu.test(key))).toBe(false);
+    expect(methods.some((key) => key !== 'displayRequest' && /request|grant|revoke/iu.test(key))).toBe(false);
     expect(methods).toContain('artifactRead');
     expect(methods).toContain('artifactUpload');
     expect(methods).toEqual(expect.arrayContaining([
@@ -787,6 +787,56 @@ describe('Electron protected local-app host', () => {
     ]));
   });
 
+  it('can request this running display without a browser-selected registration', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls),
+      localAppDisplayRequest: async input => {
+        calls.push({ method: 'localAppDisplayRequest', input });
+        return { status: 'ok' as const, value: { state: 'confirmation', needsLaunch: false } };
+      },
+    });
+    const command = 'nimi.shell.localApp.displayRequest';
+    const payload = { action: 'prepare-here', agentHandle: 'agent_ref_' + 'A'.repeat(43),
+      receiverRef: '', conversationAnchorId: '', requestId: '' };
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload })).resolves.toMatchObject({ state: 'confirmation' });
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload: { ...payload, receiverRef: 'other' } })).rejects.toBeDefined();
+    expect(calls).toEqual([{ method: 'localAppDisplayRequest', input: payload }]);
+  });
+
+  it('uses only the confirmed display request to launch, and decodes exact motion chunks', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const launches: string[] = [];
+    const host = createNimiElectronLocalAppHostForBinding(binding(calls), () => undefined, async id => {
+      launches.push(id);
+      return { status: 'requested' };
+    });
+    const requestId = 'dpr_' + 'D'.repeat(32);
+    const payload = { action: 'confirm', requestId, agentHandle: 'agent_ref_' + 'A'.repeat(43), receiverRef: '', conversationAnchorId: '' };
+    const command = 'nimi.shell.localApp.displayRequest';
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload })).resolves.toMatchObject({ state: 'pending' });
+    expect(launches).toEqual([requestId]);
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload: { ...payload, requestId: 'another' } })).rejects.toBeDefined();
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload: { ...payload, registrationHandle: 'private' } })).rejects.toBeDefined();
+    expect(launches).toEqual([requestId]);
+    const read = { host, command: 'nimi.shell.localApp.displayReceive', payload: {
+      action: 'read', displayId: 'display', material: 'motion', offset: 1, voiceId: '',
+    } };
+    await expect(dispatchElectronLocalAppCommand(read)).resolves.toMatchObject({ data: Uint8Array.of(251, 255), signals: null });
+    for (const offset of [-1, 0.5, 64 * 1024 * 1024 + 1]) {
+      await expect(dispatchElectronLocalAppCommand({ ...read, payload: { ...read.payload, offset } })).rejects.toBeDefined();
+    }
+    expect(calls.filter(c => c.method === 'localAppDisplayReceive')).toEqual([{ method: 'localAppDisplayReceive', input: read.payload }]);
+  });
+
+  it('never treats a failed display launch as a confirmation or retries a business request', async () => {
+    const calls: Array<{ method:string; input?:unknown }> = [];
+    const host = createNimiElectronLocalAppHostForBinding(binding(calls), () => undefined, async () => ({ status: 'failed', reason: 'launch-failed' }));
+    await expect(host.displayRequest({ action: 'confirm', requestId: 'dpr_' + 'D'.repeat(32) }))
+      .rejects.toMatchObject({ reasonCode: 'runtime-service-unavailable', retryable: false });
+    expect(calls.map(call => call.method)).toEqual(['localAppDisplayRequest']);
+  });
+
   it('forwards exact WorldCore, app-private storage, and typed conversation operations', async () => {
     const calls: Array<{ method: string; input?: unknown }> = [];
     const host = createNimiElectronLocalAppHostForBinding(binding(calls));
@@ -801,12 +851,6 @@ describe('Electron protected local-app host', () => {
       activityAgentRef: 'agr_test', agentBinding: 'agent_binding_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', displayName: 'Agent One',
       avatarUrl: null,
     }]);
-    await expect(host.avatarHostTargetResolve({
-      agentHandle: 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      conversationAnchorId: 'anchor-1',
-    })).resolves.toEqual({
-      avatarHostTargetRef: 'avatar_target_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
-    });
     await expect(host.conversationOpen({ agentHandle: 'lash_one' }))
       .resolves.toEqual({ conversationAnchorId: 'anchor-1', activeTurnId: null });
     await expect(host.conversationAttachmentUpload({
@@ -834,7 +878,6 @@ describe('Electron protected local-app host', () => {
       'localAppRealmWorldCoreList',
       'localAppStorageReadJson',
       'localAppAgentReferenceList',
-      'localAppAvatarHostTargetResolve',
       'localAppConversationOpen',
       'localAppConversationAttachmentUpload',
       'localAppConversationVoiceTranscribe',
@@ -890,7 +933,7 @@ describe('Electron protected local-app host', () => {
       agentHandle: handle,
       expectedPresentationRevision: '0',
       intent: {
-        backendKind: 'vrm', avatarAssetRef: '', expressionProfileRef: '', idlePreset: '',
+        contentFormat: 'vrm', avatarAssetRef: '', expressionProfileRef: '', idlePreset: '',
         interactionPolicyRef: '', defaultVoiceReference: '', avatarAutoplay: false,
         backgroundAssetRef: '',
       },
@@ -917,10 +960,10 @@ describe('Electron protected local-app host', () => {
     await expect(host.agentPresentationSnapshot({ agentHandle: handle }))
       .resolves.toMatchObject({ presentationRevision: '1' });
     await expect(host.agentPresentationReadAsset({ agentHandle: handle, assetRef: 'vrm_0123456789ab' }))
-      .resolves.toMatchObject({ assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm', content: new Uint8Array([1, 2, 3]) });
+      .resolves.toMatchObject({ assetRef: 'vrm_0123456789ab', role: 'avatar', contentFormat: 'vrm', content: new Uint8Array([1, 2, 3]) });
     await expect(host.agentCommitPresentation(presentationCommit)).resolves.toMatchObject({
       presentationRevision: '2',
-      previousProfile: { backendKind: 'sprite2d', revision: '1' },
+      previousProfile: { contentFormat: 'image', workRevision: '1', motionAssetRef: '', revision: '1' },
     });
 
     expect(calls).toEqual([
@@ -1309,6 +1352,37 @@ describe('Electron protected local-app host', () => {
     await expect(hostFor({ completed: false, event: { event: event.event } })
       .realtimeStreamNext({ streamId: 'realm-realtime-1' }))
       .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+  });
+
+  it('delivers bounded embodiment signals from the native stream without accepting unrelated fields', async () => {
+    const pull = (event: unknown) => createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppRealtimeStreamNext: async () => ({ status: 'ok' as const, value: { completed: false, event } }),
+    }).realtimeStreamNext({ streamId: 'embodiment-1' });
+    const base = { sequence: '9', observedAt: { seconds: '1', nanos: 0 }, provenance: 'runtime_agent_owner' };
+    const activity = { ...base, kind: 'activity', payload: {
+      name: 'listening', category: 'interaction', intensity: '', source: 'runtime', turnRef: 'turn-1',
+    } };
+    for (const event of [
+      activity,
+      { ...base, kind: 'emotion', payload: { name: 'happy', source: 'runtime' } },
+      { ...base, kind: 'posture', payload: { actionFamily: 'engage', interruptMode: 'welcome' } },
+      { ...base, kind: 'voice-timing', payload: {
+        phase: 'active', durationMillis: 1200, deadlineOffsetMillis: 0, turnRef: 'turn-1', correlationRef: 'voice-1',
+      } },
+    ]) {
+      await expect(pull(event)).resolves.toEqual({ completed: false, event });
+    }
+    for (const event of [
+      { ...activity, kind: 'emotion' },
+      { ...activity, kind: 'unknown' },
+      { ...activity, provenance: 'app' },
+      { ...activity, extra: true },
+      { ...activity, payload: { ...activity.payload, conversation: 'private' } },
+      { ...activity, observedAt: { ...activity.observedAt, extra: true } },
+    ]) {
+      await expect(pull(event)).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+    }
   });
 
   it('carries exact Agent work events through the shared native pull stream', async () => {
@@ -1897,9 +1971,6 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
       activityAgentRef: 'agr_test', agentBinding: 'agent_binding_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', displayName: 'Agent One',
       avatarUrl: null,
     }]),
-    localAppAvatarHostTargetResolve: record('localAppAvatarHostTargetResolve', {
-      avatarHostTargetRef: 'avatar_target_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
-    }),
     localAppSharedAgentAIConfigGet: record('localAppSharedAgentAIConfigGet', {
       config: { owner: { owner: { oneofKind: 'runtimeLocalAgentSubsystem', runtimeLocalAgentSubsystem: {} } }, capabilities: [] },
       revision: '0', effectiveSelections: [],
@@ -1935,13 +2006,13 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
       profile: null, previousProfile: null, defaultVoiceReference: '', avatarAutoplay: false, presentationRevision: '1',
     }),
     localAppAgentPresentationReadAsset: record('localAppAgentPresentationReadAsset', {
-      assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm',
+      assetRef: 'vrm_0123456789ab', role: 'avatar', contentFormat: 'vrm',
       fileName: 'avatar.vrm', mediaType: 'model/gltf-binary', content: 'AQID', sha256: 'a'.repeat(64),
     }),
     localAppAgentCommitPresentation: record('localAppAgentCommitPresentation', {
       profile: null,
       previousProfile: {
-        backendKind: 'sprite2d', avatarAssetRef: 'asset://previous', expressionProfileRef: '',
+        contentFormat: 'image', motionAssetRef: '', workRevision: '1', avatarAssetRef: 'asset://previous', expressionProfileRef: '',
         idlePreset: '', interactionPolicyRef: '', defaultVoiceReference: '',
         avatarAutoplay: false, backgroundAssetRef: '', revision: '1',
       },
@@ -2042,6 +2113,8 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppConversationSnapshot: record('localAppConversationSnapshot', {
       conversationAnchorId: 'anchor-1', activeTurnId: null, messages: [], truncatedBefore: false,
     }),
+    localAppDisplayRequest: record('localAppDisplayRequest', { state: 'pending', requestId: 'dpr_' + 'D'.repeat(32), needsLaunch: true }),
+    localAppDisplayReceive: record('localAppDisplayReceive', { state: 'active', data: '+/8=', signals: null }),
     localAppEmbodimentSnapshot: record('localAppEmbodimentSnapshot', {
       sequence: '1', observedAt: { seconds: '1', nanos: 0 }, provenance: 'runtime_agent_owner',
       activity: null, emotion: null, posture: null, voiceTiming: null,

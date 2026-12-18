@@ -21,7 +21,7 @@ it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presen
   const agentHandle = process.env.NIMI_TEST_PRESENTATION_HANDLE!;
   let revision = 0;
   try {
-    for (const [profile, mib] of [['desktop', 12], ['avatar', 40]] as const) {
+    for (const [profile, mib] of [['desktop', 12], ['zhiyu', 40]] as const) {
       const selectedPath = path.join(process.env.NIMI_TEST_PRESENTATION_DIR!, String(mib) + '.vrm');
       const content = await readFile(selectedPath);
       const sha256 = createHash('sha256').update(content).digest('hex');
@@ -53,7 +53,7 @@ it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presen
       const control = profile === 'desktop'
         ? { accountProductClientStream: clientStream, accountProductServerStream: serverStream }
         : { bundledAppClientStream: clientStream, bundledAppServerStream: serverStream };
-      const host = createNimiElectronFormalAppLocalHost({ profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.avatar',
+      const host = createNimiElectronFormalAppLocalHost({ profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.zhiyu',
         control: control as NimiElectronDesktopControlHost });
       // Replace only the native file dialog and IPC delivery. Both commands run their real handlers.
       vi.stubGlobal('__NIMI_ELECTRON_TEST__', { invoke(command: string, args: { payload: Record<string, unknown> }) {

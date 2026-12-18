@@ -274,33 +274,6 @@ describe('standard storage and local asset bridge', () => {
     });
   });
 
-  it('implements avatar asset resolution through the standard local asset roots', async () => {
-    await withTempDir('avatar-asset', async (root) => {
-      const assetRoot = path.join(root, 'avatar');
-      await mkdir(assetRoot, { recursive: true });
-      const assetPath = path.join(assetRoot, 'avatar.vrm');
-      await writeFile(assetPath, 'avatar bytes', 'utf8');
-      const canonicalAssetPath = await realpath(assetPath);
-      const protocolHost = createElectronShellFileProtocolHost({
-        protocol: new FakeElectronProtocol(),
-        roots: [assetRoot],
-      });
-      const ipcMain = registerFileSurfaceBridge({
-        localAssetRoots: [assetRoot],
-        localAssetProtocolHost: protocolHost,
-      });
-
-      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
-        command: NIMI_STANDARD_SHELL_COMMANDS['avatar.assetResolve'],
-        payload: { path: assetPath },
-      })).resolves.toEqual({
-        path: canonicalAssetPath,
-        url: protocolHost.resolveLocalAssetUrl(canonicalAssetPath),
-      });
-      expect(await protocolHost.hasReadableFile(canonicalAssetPath)).toBe(true);
-    });
-  });
-
   it('implements standard data, storage, and local asset capabilities inside admitted host roots', async () => {
     await withTempDir('standard-roots', async (root) => {
       const dataRoot = path.join(root, 'data');

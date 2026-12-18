@@ -225,7 +225,7 @@ export type DesktopElectronLocalDevelopmentHost = {
   readonly shutdown: () => Promise<void>;
   readonly startExactZhiyu: () => Promise<boolean>;
   /** Starts the exact Runtime-resolved registration; an active run is reused. */
-  readonly startRegistrationHandle: (registrationHandle: string) => Promise<boolean>;
+  readonly startRegistrationHandle: (registrationHandle: string, focusRunning?: boolean) => Promise<boolean>;
   readonly focusRunningRegistration: (selector: string, authorize: () => Promise<() => void>) => Promise<unknown>;
   /** Stops every development run for a data-root handoff; runs are not restarted. */
   readonly quiesceDataRoot: () => Promise<void>;
@@ -277,7 +277,7 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
     quitImpact: () => host.quitImpact(),
     resumeAfterFailedShutdown: () => host.resumeAfterFailedShutdown(),
     startExactZhiyu: () => host.startExactZhiyu(),
-    startRegistrationHandle: (registrationHandle) => host.startRegistrationHandle(registrationHandle),
+    startRegistrationHandle: (registrationHandle, focusRunning) => host.startRegistrationHandle(registrationHandle, focusRunning),
     focusRunningRegistration: (selector, authorize) => host.focusRunningRegistration(selector, authorize),
     quiesceDataRoot: () => host.quiesceDataRoot(),
     hasActiveRuns: () => host.hasActiveRuns(),
@@ -385,7 +385,7 @@ export class ElectronLocalDevelopmentHost {
   }
 
   // @nimi-authority: rule.nimi.desktop.bridge-ipc.r022
-  async startRegistrationHandle(registrationHandle: string): Promise<boolean> {
+  async startRegistrationHandle(registrationHandle: string, focusRunning = true): Promise<boolean> {
     if (this.closing) throw new Error('local-development-owner-closing');
     if (!/^[0-9a-f]{64}$/u.test(registrationHandle)) return false;
     // Reuse and focus only the exact supervised source; pending launches keep
@@ -396,7 +396,7 @@ export class ElectronLocalDevelopmentHost {
       && (run.status.retryable || !RESTARTABLE_RUN_STATES.has(run.status.state))
     ));
     if (running) {
-      if (running.status.state === 'running') await this.control.focusHost(running.supervisorRunId);
+      if (focusRunning && running.status.state === 'running') await this.control.focusHost(running.supervisorRunId);
       return true;
     }
     const registration = (await this.control.listRegistrations())

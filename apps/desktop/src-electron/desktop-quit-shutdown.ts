@@ -40,8 +40,6 @@ export type DesktopShutdownHosts = {
   clearInstalledAppHost(expected: unknown): void;
   getDesktopOpenIntentHost(): { shutdown(): Promise<void> } | undefined;
   clearDesktopOpenIntentHost(expected: unknown): void;
-  getBundledAvatarHost(): { shutdown(): Promise<void>; hasUnclosedProcesses(): boolean } | undefined;
-  clearBundledAvatarHost(expected: unknown): void;
   getBundledZhiyuHost(): { shutdown(mode?: 'process-exit'): Promise<void>; resumeAfterFailedShutdown?(): void } | undefined;
   getSystemEntryHost(): { setQuitPhase(phase: 'idle' | 'confirming' | 'stopping' | 'system-ending'): void; dispose(): void | Promise<void> } | undefined;
   clearSystemEntryHost(expected: unknown): void;
@@ -62,7 +60,6 @@ export function createDesktopShutdownController(deps: {
   readonly platform: string;
   readonly argv: readonly string[];
   readonly sourcePerUserRuntimeD2: boolean;
-  readonly avatarOnlyDevelopmentMode: boolean;
   readonly homeProfileRelaunchArgument: string;
   readonly homeProfileRelaunchExitCode: number;
   readonly formalResourceShutdownTimeoutMs: number;
@@ -99,35 +96,10 @@ export function createDesktopShutdownController(deps: {
     const localHost = deps.hosts.getLocalDevelopmentHost();
     const installedHost = deps.hosts.getInstalledAppHost();
     const openIntentHost = deps.hosts.getDesktopOpenIntentHost();
-    const avatarHost = deps.hosts.getBundledAvatarHost();
     const currentSystemEntryHost = deps.hosts.getSystemEntryHost();
     currentSystemEntryHost?.setQuitPhase('stopping');
     const connectorAuthHost = deps.hosts.getConnectorAuthAcquisitionHost();
     const runtimeBridge = deps.hosts.getRegisteredRuntimeBridge();
-    const ordinaryDiagnostics: Array<{ operation: string; reason: string }> = [];
-    const stopAvatar = async (): Promise<void> => {
-      if (!avatarHost) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        if (forUpdate) {
-          await avatarHost.shutdown();
-        } else {
-          await Promise.race([
-            avatarHost.shutdown(),
-            new Promise<never>((_resolve, reject) => {
-              timer = setTimeout(() => reject(new Error('avatar-resource-cleanup-timeout')), 25_000);
-            }),
-          ]);
-        }
-      } catch (error) {
-        if (forUpdate || avatarHost.hasUnclosedProcesses()) throw error;
-        // Native processes are already confirmed closed. Ordinary exit may
-        // retain a resource-release diagnostic; update installation may not.
-        ordinaryDiagnostics.push({ operation: 'avatar-resources', reason: desktopBootstrapFailureCode(error) });
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    };
     const steps = [
       { operation: 'product-update-download', critical: true, abortRemainingOnFailure: false, timeoutMs: 30_000, run: () => deps.hosts.getProductUpdateHost()?.stop() },
       { operation: 'local-app-host', critical: true, timeoutMs: 30_000, run: () => localHost?.shutdown() },
@@ -145,20 +117,18 @@ export function createDesktopShutdownController(deps: {
       },
       { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => deps.hosts.getBundledZhiyuHost()?.shutdown(formalShutdownMode) },
       { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: deps.formalResourceShutdownTimeoutMs, run: () => runtimeBridge?.disposeFormalAppResources?.(formalShutdownMode) },
-      { operation: 'avatar-host', critical: true, timeoutMs: 30_000, run: stopAvatar },
       { operation: 'system-entry-observation', critical: false, timeoutMs: 5_000, run: () => deps.hosts.cleanupSystemEntryObservation() },
       { operation: 'open-intent', critical: false, timeoutMs: 5_000, run: () => openIntentHost?.shutdown() },
       { operation: 'connector-auth', critical: false, timeoutMs: 5_000, run: () => connectorAuthHost?.shutdown() },
       { operation: 'system-entry', critical: false, timeoutMs: 5_000, run: () => currentSystemEntryHost?.dispose() },
     ];
-    const result = await runDesktopProductShutdown({
+    const report = await runDesktopProductShutdown({
       steps,
       forUpdate,
       stopRuntime: exitHomeOnly || deps.getHomeRelaunchRequested() || deps.getMaintenanceRelaunchRequested()
         ? undefined
         : deps.hosts.getStopProductRuntime(),
     });
-    const report: DesktopShutdownReport = { ...result, diagnostics: [...result.diagnostics, ...ordinaryDiagnostics] };
     for (const failure of [...report.criticalFailures, ...report.diagnostics]) {
       deps.writeDesktopStderr(`[desktop-shutdown] ${failure.operation}:${failure.reason}\n`);
     }
@@ -172,7 +142,6 @@ export function createDesktopShutdownController(deps: {
     deps.hosts.clearLocalDevelopmentHost(localHost);
     deps.hosts.clearInstalledAppHost(installedHost);
     deps.hosts.clearDesktopOpenIntentHost(openIntentHost);
-    deps.hosts.clearBundledAvatarHost(avatarHost);
     deps.hosts.clearSystemEntryHost(currentSystemEntryHost);
     deps.hosts.clearConnectorAuthAcquisitionHost(connectorAuthHost);
     return report;
@@ -273,7 +242,6 @@ export function createDesktopShutdownController(deps: {
           'formal-app-resources': 'App 的运行连接',
           'local-app-host': '开发中的 App',
           'installed-app-host': '已安装的 App',
-          'avatar-host': 'Avatar',
           'product-update-download': '更新下载',
           'runtime-service': '本地 AI 服务',
         }
@@ -281,7 +249,6 @@ export function createDesktopShutdownController(deps: {
           'formal-app-resources': 'App connections',
           'local-app-host': 'development Apps',
           'installed-app-host': 'installed Apps',
-          'avatar-host': 'Avatar',
           'product-update-download': 'the update download',
           'runtime-service': 'the local AI service',
         };
@@ -355,7 +322,7 @@ export function createDesktopShutdownController(deps: {
     if (quitCleanupComplete) return;
     event.preventDefault();
     if (exitHomeOnly || ownerQuitRequested || deps.getHomeRelaunchRequested() || deps.getMaintenanceRelaunchRequested()
-      || !deps.isDesktopStartupSettled() || deps.avatarOnlyDevelopmentMode) {
+      || !deps.isDesktopStartupSettled()) {
       void prepareDesktopQuit().then(async () => {
         quitCleanupComplete = true;
         await finishDesktopHomeProfileBeforeExit();

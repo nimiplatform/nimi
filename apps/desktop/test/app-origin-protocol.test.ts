@@ -15,11 +15,9 @@ async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-app-origin-'));
   roots.push(root);
   const desktop = path.join(root, 'desktop');
-  const avatar = path.join(root, 'avatar');
-  await Promise.all([mkdir(desktop), mkdir(avatar)]);
+  await mkdir(desktop);
   await writeFile(path.join(desktop, 'index.html'), '<main>desktop</main>');
-  await writeFile(path.join(avatar, 'index.html'), '<main>avatar</main>');
-  return { desktop, avatar };
+  return { desktop };
 }
 
 function protocolCapture() {
@@ -41,34 +39,19 @@ test('packaged Desktop protocol projects the custom renderer origin used by Elec
   assert.equal(desktopRendererOrigin('file:///tmp/index.html'), 'file://');
 });
 
-test('packaged Desktop protocol serves only controlled Desktop and Avatar app origins', async () => {
+test('packaged Desktop protocol rejects former bundled renderer origins', async () => {
   const roots = await fixture();
   const capture = protocolCapture();
   const origin = createDesktopAppOriginProtocol({ protocol: capture.protocol as never, roots });
   origin.register();
   const handle = capture.handler();
   assert.equal(await (await handle(new Request('nimi-app://desktop/'))).text(), '<main>desktop</main>');
-  assert.equal(await (await handle(new Request('nimi-app://avatar/'))).text(), '<main>avatar</main>');
+  assert.equal((await handle(new Request('nimi-app://avatar/'))).status, 404);
   assert.equal((await handle(new Request('nimi-app://other/'))).status, 404);
   assert.equal((await handle(new Request('nimi-app://desktop/%2e%2e%2fsecret'))).status, 404);
 });
 
-test('packaged Desktop protocol publishes captured Avatar pixels at a controlled URL', async () => {
-  const roots = await fixture();
-  const capture = protocolCapture();
-  const origin = createDesktopAppOriginProtocol({ protocol: capture.protocol as never, roots });
-  origin.register();
-  const pathname = origin.publishAvatarPreview(Uint8Array.from([137, 80, 78, 71]));
-  const handle = capture.handler();
-  const response = await handle(new Request(`nimi-app://desktop${pathname}`));
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'image/png');
-  assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from([137, 80, 78, 71]));
-  origin.clear();
-  assert.equal((await handle(new Request(`nimi-app://desktop${pathname}`))).status, 404);
-});
-
-test('installed Home and Avatar pages carry their own content policy; other assets do not', async () => {
+test('installed Home pages carry their content policy; other assets do not', async () => {
   const roots = await fixture();
   await writeFile(path.join(roots.desktop, 'app.js'), 'export {}');
   const capture = protocolCapture();
@@ -76,13 +59,9 @@ test('installed Home and Avatar pages carry their own content policy; other asse
   origin.register();
   const handle = capture.handler();
   const desktop = (await handle(new Request('nimi-app://desktop/'))).headers.get('content-security-policy') ?? '';
-  const avatar = (await handle(new Request('nimi-app://avatar/'))).headers.get('content-security-policy') ?? '';
   const script = await handle(new Request('nimi-app://desktop/app.js'));
   assert.match(desktop, /connect-src 'self' https: data: nimi-shell-file:(;|$)/);
   assert.doesNotMatch(desktop, /127\.0\.0\.1|localhost|ws:/, 'an installed Home page reaches no loopback port');
-  assert.match(avatar, /default-src 'self'/);
-  assert.doesNotMatch(avatar, /https:|http:|ws:/, 'Avatar renders local packages only');
-  assert.match(avatar, /frame-ancestors 'none'/);
   assert.equal(script.headers.get('content-security-policy'), null);
   assert.equal(script.headers.get('x-content-type-options'), 'nosniff');
 });

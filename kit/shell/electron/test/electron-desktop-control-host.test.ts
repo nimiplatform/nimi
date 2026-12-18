@@ -25,8 +25,8 @@ const ACCOUNT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSou
 const SCENARIO_JOB_METHOD = '/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob';
 const SCENARIO_STREAM_METHOD = '/nimi.runtime.v1.RuntimeAiService/StreamScenario';
 const FORMAL_AGENT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory';
-const AVATAR_TARGET_RESOLVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget';
-const AVATAR_TARGET_REVALIDATE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget';
+const DISPLAY_REQUEST_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay';
+const DISPLAY_RECEIVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay';
 
 it('returns the native upload rejection when the second chunk finds the receiver closed', async () => {
   const push = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('stream-closed'));
@@ -244,7 +244,7 @@ describe('Electron verified Desktop control host', () => {
       .rejects.toMatchObject({ reasonCode, reasonMetadata: {} });
   });
 
-  it.each(['account', 'avatar'] as const)('waits for pending native %s Open and acknowledged Close before resolving the private stream barrier', async (profile) => {
+  it.each(['account', 'zhiyu'] as const)('waits for pending native %s Open and acknowledged Close before resolving the private stream barrier', async (profile) => {
     let open!: (value: { status: 'ok'; value: { streamId: string } }) => void;
     let close!: (value: { status: 'ok'; value: { closed: boolean } }) => void;
     const nativeOpen = vi.fn(() => new Promise<{ status: 'ok'; value: { streamId: string } }>(resolve => { open = resolve; }));
@@ -256,7 +256,7 @@ describe('Electron verified Desktop control host', () => {
       desktopFirstPartyProductStreamNext: nativeNext, desktopBundledAppStreamNext: nativeNext,
     }));
     const request = { methodId: '/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn', requestBytes: new Uint8Array() };
-    const stream = profile === 'account' ? host.accountProductServerStream(request) : host.bundledAppServerStream({ ...request, appId: 'nimi.avatar' });
+    const stream = profile === 'account' ? host.accountProductServerStream(request) : host.bundledAppServerStream({ ...request, methodId: '/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents', appId: 'nimi.zhiyu' });
     const handlers = { onData: vi.fn(), onError: vi.fn(), onEnd: vi.fn() };
     let settled = false; void stream.closed.then(() => { settled = true; });
     stream.start(handlers); stream.cancel();
@@ -440,28 +440,7 @@ describe('Electron verified Desktop control host', () => {
     expect(nativeCalls).toBe(0);
   });
 
-  it('keeps current Avatar target revalidation on the private Desktop account binding', async () => {
-    let nativeCalls = 0;
-    const desktopControlHost = createNimiElectronDesktopControlHostForBinding(binding({
-      desktopAccountProductUnary: async () => {
-        nativeCalls += 1;
-        return { status: 'ok', value: new Uint8Array() };
-      },
-    }));
-    expect(isElectronDesktopAccountProductMethod(AVATAR_TARGET_REVALIDATE_METHOD, 'unary')).toBe(true);
-    await expect(invokeElectronRuntimeUnary({
-      payload: { methodId: AVATAR_TARGET_REVALIDATE_METHOD, requestBytesBase64: '' },
-      appId: 'nimi.desktop',
-      event: {},
-      runtimeEndpoint: 'protected-desktop-control',
-      command: 'runtime_bridge_unary',
-      desktopControlHost,
-      desktopSenderAuthorized: true,
-    })).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
-    expect(nativeCalls).toBe(0);
-  });
-
-  it('admits Avatar target resolution through the bundled Avatar native profile', async () => {
+  it('admits display requests on Zhiyu without granting receiver access', async () => {
     const calls: string[] = [];
     const host = createNimiElectronDesktopControlHostForBinding(binding({
       desktopBundledAppUnary: async (input) => {
@@ -470,13 +449,13 @@ describe('Electron verified Desktop control host', () => {
       },
     }));
 
-    await expect(host.bundledAppUnary({ appId: 'nimi.avatar',
-      methodId: AVATAR_TARGET_RESOLVE_METHOD,
+    await expect(host.bundledAppUnary({ appId: 'nimi.zhiyu',
+      methodId: DISPLAY_REQUEST_METHOD,
       requestBytes: Uint8Array.from([1]),
     })).resolves.toEqual(Uint8Array.from([7, 8, 9]));
-    expect(calls).toEqual([AVATAR_TARGET_RESOLVE_METHOD]);
-    await expect(host.bundledAppUnary({ appId: 'nimi.avatar',
-      methodId: AVATAR_TARGET_REVALIDATE_METHOD,
+    expect(calls).toEqual([DISPLAY_REQUEST_METHOD]);
+    await expect(host.bundledAppUnary({ appId: 'nimi.zhiyu',
+      methodId: DISPLAY_RECEIVE_METHOD,
       requestBytes: new Uint8Array(),
     })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
   });
@@ -545,7 +524,7 @@ describe('Electron verified Desktop control host', () => {
     }
   });
 
-  it('carries request-keyed invalidation through the bundled Avatar unary owner', async () => {
+  it('carries request-keyed invalidation through the bundled Zhiyu unary owner', async () => {
     const controller = new AbortController();
     let finishNative: ((outcome: unknown) => void) | undefined;
     let markNativeStarted: (() => void) | undefined;
@@ -574,15 +553,15 @@ describe('Electron verified Desktop control host', () => {
     }));
     // Formal App methods retain this exact private carrier; the renderer raw
     // bridge no longer provides a second route around the formal scope owner.
-    const operation = host.bundledAppUnary({ appId: 'nimi.avatar',
-      methodId: AVATAR_TARGET_RESOLVE_METHOD,
+    const operation = host.bundledAppUnary({ appId: 'nimi.zhiyu',
+      methodId: DISPLAY_REQUEST_METHOD,
       requestBytes: new Uint8Array(),
-      requestId: 'runtime-client-avatar-unary-1',
+      requestId: 'runtime-client-zhiyu-unary-1',
       signal: controller.signal,
     });
     try {
       await nativeStarted;
-      controller.abort(new DOMException('Avatar sender invalidated', 'AbortError'));
+      controller.abort(new DOMException('Zhiyu sender invalidated', 'AbortError'));
       await Promise.resolve();
       await Promise.resolve();
 

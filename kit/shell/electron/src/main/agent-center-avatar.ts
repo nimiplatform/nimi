@@ -10,17 +10,17 @@ import {
   invalidPath,
   invalidPayload,
   operationTimedOut,
-  parseBackendKind,
-  type AvatarBackendKind,
+  parseContentFormat,
+  type AvatarContentFormat,
 } from './agent-center-contract.js';
 import { sha256 } from './agent-center-paths.js';
 import type { NimiElectronStandardShellHost } from './types.js';
 
 const AVATAR_MATERIAL_READ_TIMEOUT_MS = 30_000;
 
-function avatarTooLarge(command: string) {
-  const limitMiB = NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar / (1024 * 1024);
-  return assetTooLarge(command, `Choose an avatar file of ${limitMiB} MiB or smaller.`);
+function materialTooLarge(command: string, limit: number) {
+  const limitMiB = limit / (1024 * 1024);
+  return assetTooLarge(command, `Choose a file of ${limitMiB} MiB or smaller.`);
 }
 
 export async function importAvatarAsset(
@@ -28,18 +28,18 @@ export async function importAvatarAsset(
   payload: Readonly<Record<string, unknown>>,
   command: string,
 ) {
-  const kind = parseBackendKind(payload.backendKind, command);
+  const kind = parseContentFormat(payload.contentFormat, command);
   const source = await selectAvatarMaterial(host, kind, command);
   if (!source) return null;
   const metadata = await stat(source);
   const extension = path.extname(source).toLowerCase();
-  if (!metadata.isFile() || (kind === 'vrm' ? extension !== '.vrm' : extension !== '.zip')) {
-    throw invalidPayload(command, kind === 'vrm'
-      ? 'VRM material must be a selected .vrm file.'
-      : 'Live2D material must be a selected .zip package.');
+  const expected = kind === 'live2d' ? '.zip' : '.' + kind;
+  if (!metadata.isFile() || extension !== expected) {
+    throw invalidPayload(command, `Expected a selected ${expected} file.`);
   }
-  const limit = NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar;
-  if (metadata.size > limit) throw avatarTooLarge(command);
+  const role = kind === 'vrma' ? 'motion' : 'avatar';
+  const limit = NIMI_PRESENTATION_ASSET_MAX_BYTES[role];
+  if (metadata.size > limit) throw materialTooLarge(command, limit);
   const controller = new AbortController();
   const timeout = setTimeout(() => {
     controller.abort(new DOMException('Avatar material read timed out', 'TimeoutError'));
@@ -59,32 +59,32 @@ export async function importAvatarAsset(
   } finally {
     clearTimeout(timeout);
   }
-  if (content.byteLength > limit) throw avatarTooLarge(command);
+  if (content.byteLength > limit) throw materialTooLarge(command, limit);
   if (content.byteLength === 0) throw invalidPayload(command, 'The selected avatar file is empty.');
   const digest = sha256(content);
   return {
-    role: 'avatar',
+    role,
     fileName: path.basename(source),
-    mediaType: kind === 'vrm' ? 'model/gltf-binary' : 'application/zip',
+    mediaType: kind === 'live2d' ? 'application/zip' : 'model/gltf-binary',
     content: Uint8Array.from(content),
     sha256: digest,
     custodyRef: `agent-center-import-custody:${digest.slice(0, 24)}`,
-    backendKind: kind,
+    contentFormat: kind,
   };
 }
 
 async function selectAvatarMaterial(
   host: NimiElectronStandardShellHost | undefined,
-  kind: AvatarBackendKind,
+  kind: AvatarContentFormat,
   command: string,
 ): Promise<string | null> {
   const openFileDialog = host?.openFileDialog;
   if (!openFileDialog) throw createElectronCapabilityUnavailableError(command);
   const result = await openFileDialog({
     kind: 'file',
-    title: kind === 'vrm' ? 'Select VRM file' : 'Select Live2D package',
-    filters: kind === 'vrm'
-      ? [{ name: 'VRM', extensions: ['vrm'] }]
+    title: kind === 'live2d' ? 'Select Live2D package' : 'Select ' + kind.toUpperCase() + ' file',
+    filters: kind !== 'live2d'
+      ? [{ name: kind.toUpperCase(), extensions: [kind] }]
       : [{ name: 'Live2D package', extensions: ['zip'] }],
     multiple: false,
   });

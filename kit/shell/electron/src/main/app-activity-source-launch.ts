@@ -7,7 +7,7 @@ import type { NimiElectronStandardShellHost } from './types.js';
 
 export const DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH = '/v1/app-activity-source-launch';
 const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
-const OPEN_REQUEST_ID_PATTERN = /^aor_[A-Za-z0-9_-]{32}$/u;
+const OPEN_REQUEST_ID_PATTERN = /^(?:aor|dpr)_[A-Za-z0-9_-]{32}$/u;
 
 export type NimiElectronAppActivitySourceLaunchResult =
   | { readonly status: 'requested' }

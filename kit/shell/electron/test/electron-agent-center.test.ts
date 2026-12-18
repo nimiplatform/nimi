@@ -100,11 +100,11 @@ describe('Electron standard Agent Center host', () => {
 
       const imported = await invokeBridge(ipcMain, event, {
         command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
-        payload: { backendKind: 'live2d' },
+        payload: { contentFormat: 'live2d' },
       });
 
       expect(imported).toMatchObject({
-        role: 'avatar', backendKind: 'live2d', fileName: 'ren-live2d.zip', mediaType: 'application/zip',
+        role: 'avatar', contentFormat: 'live2d', fileName: 'ren-live2d.zip', mediaType: 'application/zip',
       });
       expect((imported as { content?: Uint8Array }).content).toEqual(Uint8Array.from(Buffer.from('runtime-validates-this-package')));
       expect((imported as { sha256?: string }).sha256).toMatch(/^[a-f0-9]{64}$/u);
@@ -112,6 +112,48 @@ describe('Electron standard Agent Center host', () => {
         kind: 'file', title: 'Select Live2D package',
         filters: [{ name: 'Live2D package', extensions: ['zip'] }], multiple: false,
       }]);
+    });
+  });
+
+  it('imports a complete animated GLB as a body without synthesizing a separate motion', async () => {
+    await withTempDir('agent-center-glb', async root => {
+      const file = path.join(root, 'scene.glb');
+      await writeFile(file, Buffer.from([1, 2, 3]));
+      const ipcMain = registerAgentCenterBridge({
+        openFileDialog: input => {
+          expect(input.filters).toEqual([{ name: 'GLB', extensions: ['glb'] }]);
+          return { canceled: false, paths: [file] };
+        },
+      });
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
+        payload: { contentFormat: 'glb' },
+      })).resolves.toMatchObject({
+        role: 'avatar', contentFormat: 'glb', fileName: 'scene.glb', mediaType: 'model/gltf-binary',
+        content: Uint8Array.of(1, 2, 3),
+      });
+    });
+  });
+
+  it('imports motion independently and enforces the smaller motion limit', async () => {
+    await withTempDir('agent-center-motion', async root => {
+      const file = path.join(root, 'listen.vrma');
+      await writeFile(file, Buffer.from([8, 7, 6]));
+      const ipcMain = registerAgentCenterBridge({
+        openFileDialog: input => {
+          expect(input.filters).toEqual([{ name:'VRMA', extensions:['vrma'] }]);
+          return { canceled:false, paths:[file] };
+        },
+      });
+      const pick = () => invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
+        payload: { contentFormat: 'vrma' },
+      });
+      await expect(pick()).resolves.toMatchObject({
+        role: 'motion', contentFormat: 'vrma', fileName: 'listen.vrma', mediaType: 'model/gltf-binary', content: Uint8Array.of(8, 7, 6),
+      });
+      await truncate(file, 16 * 1024 * 1024 + 1);
+      await expect(pick()).rejects.toMatchObject({ code: 'resource-exhausted' });
     });
   });
 
@@ -125,7 +167,7 @@ describe('Electron standard Agent Center host', () => {
       });
       await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
         command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
-        payload: { backendKind: 'vrm' },
+        payload: { contentFormat: 'vrm' },
       })).rejects.toMatchObject({
         code: 'resource-exhausted',
         reasonCode: 'agent-presentation-asset-too-large',
@@ -292,7 +334,7 @@ describe('Electron standard Agent Center host', () => {
     const { event } = createInvokeEvent();
     await expect(invokeBridge(ipcMain, event, {
       command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
-      payload: { backendKind: 'vrm' },
+      payload: { contentFormat: 'vrm' },
     })).resolves.toBeNull();
     await expect(invokeBridge(ipcMain, event, {
       command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport'],

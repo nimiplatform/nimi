@@ -2,14 +2,12 @@ import path from 'node:path';
 import { readFile, realpath } from 'node:fs/promises';
 import type { Protocol } from 'electron';
 import {
-  AVATAR_APP_CONTENT_SECURITY_POLICY,
   DESKTOP_APP_CONTENT_SECURITY_POLICY,
   ZHIYU_APP_CONTENT_SECURITY_POLICY,
 } from './app-origin-csp.js';
 
 const CONTENT_SECURITY_POLICY: Readonly<Record<AppHost, string>> = {
   desktop: DESKTOP_APP_CONTENT_SECURITY_POLICY,
-  avatar: AVATAR_APP_CONTENT_SECURITY_POLICY,
   zhiyu: ZHIYU_APP_CONTENT_SECURITY_POLICY,
 };
 
@@ -30,29 +28,21 @@ export function desktopRendererOrigin(rendererUrl: string): string {
     : parsed.origin;
 }
 
-type AppHost = 'desktop' | 'avatar' | 'zhiyu';
+type AppHost = 'desktop' | 'zhiyu';
 
 export function createDesktopAppOriginProtocol(input: {
   readonly protocol: Pick<Protocol, 'handle'>;
   readonly roots: Readonly<Partial<Record<AppHost, string>>>;
 }) {
   const roots = Object.fromEntries(Object.entries(input.roots).map(([host, root]) => [host, path.resolve(root)])) as Record<AppHost, string>;
-  const previews = new Map<string, Uint8Array>();
-  let previewSequence = 0;
 
   const register = () => {
     input.protocol.handle(NIMI_DESKTOP_APP_PROTOCOL_SCHEME, async (request) => {
       try {
         const url = new URL(request.url);
         const host = url.hostname as AppHost;
-        if (!Object.hasOwn(roots, host)) return new Response('unknown app host', { status: 404 });
+        if (!Object.hasOwn(CONTENT_SECURITY_POLICY, host) || !Object.hasOwn(roots, host)) return new Response('unknown app host', { status: 404 });
         const pathname = decodeURIComponent(url.pathname);
-        if (host === 'desktop' && pathname.startsWith('/__nimi/avatar-preview/')) {
-          const bytes = previews.get(pathname);
-          return bytes
-            ? new Response(Uint8Array.from(bytes), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } })
-            : new Response('preview not found', { status: 404 });
-        }
         const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
         const root = await realpath(roots[host]);
         const candidate = path.resolve(root, relative);
@@ -79,14 +69,6 @@ export function createDesktopAppOriginProtocol(input: {
     rendererUrl(host: AppHost): string {
       return `${NIMI_DESKTOP_APP_PROTOCOL_SCHEME}://${host}/index.html`;
     },
-    publishAvatarPreview(bytes: Uint8Array): string {
-      previewSequence += 1;
-      const pathname = `/__nimi/avatar-preview/${previewSequence}.png`;
-      previews.clear();
-      previews.set(pathname, Uint8Array.from(bytes));
-      return pathname;
-    },
-    clear() { previews.clear(); },
   };
 }
 

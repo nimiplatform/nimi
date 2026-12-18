@@ -421,6 +421,8 @@ describe('Desktop Electron local-development registration host', () => {
     const internal = host as unknown as { runs: Map<string, ReturnType<typeof activeRun>> };
     const run = activeRun();
     internal.runs.set(run.status.runId, run);
+    assert.equal(await host.startRegistrationHandle(HANDLE, false), true);
+    assert.deepEqual(focused, []);
     assert.equal(await host.startRegistrationHandle(HANDLE), true);
     assert.deepEqual(focused, [SUPERVISOR]);
     assert.equal(await host.startRegistrationHandle('invalid'), false);

@@ -39,7 +39,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
         return {
           role: 'avatar', fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
           content: Uint8Array.from([1, 2, 3]), sha256: 'a'.repeat(64),
-          custodyRef: 'agent-center-import-custody:vrm', backendKind: 'vrm',
+          custodyRef: 'agent-center-import-custody:vrm', contentFormat: 'vrm',
         };
       }
       if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport']) {
@@ -69,7 +69,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
         'pickResourcePackMaterial',
       ]);
       await expect(bridge.pickAvatarAssetMaterial('vrm')).resolves.toMatchObject({
-        role: 'avatar', backendKind: 'vrm', mediaType: 'model/gltf-binary',
+        role: 'avatar', contentFormat: 'vrm', mediaType: 'model/gltf-binary',
       });
       await expect(bridge.pickBackgroundAssetMaterial()).resolves.toMatchObject({
         role: 'background', mediaType: 'image/png',
@@ -91,7 +91,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
     expect(calls).toEqual([
       {
         command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
-        payload: { payload: { backendKind: 'vrm' } },
+        payload: { payload: { contentFormat: 'vrm' } },
       },
       {
         command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport'],
@@ -139,7 +139,7 @@ describe('renderer Agent Center Host mechanics bridge', () => {
       return {
         role: 'avatar', fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
         content: Uint8Array.from([1]), sha256: 'a'.repeat(64),
-        custodyRef: 'custody:avatar', backendKind: 'vrm', localAgentRef: 'forbidden',
+        custodyRef: 'custody:avatar', contentFormat: 'vrm', localAgentRef: 'forbidden',
       };
     }, async () => {
       await expect(createAgentCenterShellBridge().pickAvatarAssetMaterial('vrm')).rejects.toMatchObject({

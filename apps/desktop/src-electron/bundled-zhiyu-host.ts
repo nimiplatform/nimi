@@ -4,6 +4,7 @@ import {
   createZhiyuElectronResourcePackPlacementHost, redeemDesktopZhiyuResourcePackPlacement,
   registerZhiyuWorkHandoffIpc, resolveZhiyuResourcePackPlacementAgentHandle, type ZhiyuConversationOpenTarget,
 } from '@nimiplatform/zhiyu/home';
+import type { DesktopAppActivitySourceLaunch } from './app-activity-source-launch-host.js';
 import { createZhiyuConversationDelivery } from './zhiyu-conversation-delivery.js';
 import path from 'node:path';
 import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, webContents } from 'electron';
@@ -29,6 +30,7 @@ const eventChannelPrefix = 'nimi:zhiyu:runtime:event:';
 // renderer bridge and Runtime App identity. It never uses Home's App client.
 export function createDesktopBundledZhiyuHost(input: {
   rendererIndexPath: string;
+  activityLaunch: DesktopAppActivitySourceLaunch;
   preloadPath: string;
   version: string;
   canOpen: () => boolean;
@@ -130,7 +132,7 @@ export function createDesktopBundledZhiyuHost(input: {
     if (opening) return opening;
     if (current) return focus();
     opening = (async () => {
-      const owner = createNimiElectronBundledAppLocalHostOwner({ appId: 'nimi.zhiyu', revealInOs: target => shell.showItemInFolder(target) });
+      const owner = createNimiElectronBundledAppLocalHostOwner({ appId: 'nimi.zhiyu', activityLaunch: input.activityLaunch, revealInOs: target => shell.showItemInFolder(target) });
       const agentSession = createNimiLocalAppAgentSessionClient(owner.host);
       const chrome = createNimiElectronAppChromeHost({
         metadata: { name: '织羽', version: input.version }, allowedRendererUrls: [rendererUrl],

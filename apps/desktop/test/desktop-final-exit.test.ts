@@ -48,7 +48,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
   let localDevelopmentHost: { shutdown(): Promise<void>; resumeAfterFailedShutdown?(): Promise<void> } | undefined = { shutdown: stopLocal };
   let installedAppHost: { detach(): Promise<void>; shutdown(mode?: 'required' | 'quit-after-process-exit'): Promise<void>; resume(): void } | undefined;
   let desktopOpenIntentHost: { shutdown(): Promise<void> } | undefined;
-  let bundledAvatarHost: { shutdown(): Promise<void>; hasUnclosedProcesses(): boolean } | undefined;
   let bundledZhiyuHost: { shutdown(mode?: 'process-exit'): Promise<void>; resumeAfterFailedShutdown?(): void } | undefined;
   let systemEntryHost: { setQuitPhase(phase: 'idle' | 'confirming' | 'stopping' | 'system-ending'): void; dispose(): void | Promise<void> } | undefined;
   let connectorAuthAcquisitionHost: { shutdown(): Promise<void> } | undefined;
@@ -96,7 +95,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
     platform: 'darwin',
     argv: ['electron'],
     sourcePerUserRuntimeD2: true,
-    avatarOnlyDevelopmentMode: false,
     homeProfileRelaunchArgument: '--nimi-home-profile-relaunch',
     homeProfileRelaunchExitCode: 75,
     formalResourceShutdownTimeoutMs: 100,
@@ -110,8 +108,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
       clearInstalledAppHost: (expected) => { if (installedAppHost === expected) installedAppHost = undefined; },
       getDesktopOpenIntentHost: () => desktopOpenIntentHost,
       clearDesktopOpenIntentHost: (expected) => { if (desktopOpenIntentHost === expected) desktopOpenIntentHost = undefined; },
-      getBundledAvatarHost: () => bundledAvatarHost,
-      clearBundledAvatarHost: (expected) => { if (bundledAvatarHost === expected) bundledAvatarHost = undefined; },
       getBundledZhiyuHost: () => bundledZhiyuHost,
       getSystemEntryHost: () => systemEntryHost,
       clearSystemEntryHost: (expected) => { if (systemEntryHost === expected) systemEntryHost = undefined; },

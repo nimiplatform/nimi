@@ -399,18 +399,6 @@ export type NimiElectronDesktopHost = {
   readonly subscribeSenderInvalidation: (listener: () => void | Promise<void>) => () => void;
 };
 
-export type NimiElectronBundledAvatarHost = {
-  /** Secondary navigation-integrity URL for the Desktop-created Avatar window. */
-  readonly rendererUrl: string;
-  /** Non-portable exact sender/main-frame authorization owned by Desktop main. */
-  readonly authorizeSender: (event: NimiElectronIpcMainInvokeEvent) => boolean;
-  /** Desktop-owned destruction/navigation invalidation for exact sender objects. */
-  readonly subscribeSenderInvalidation: (listener: (sender: object) => void | Promise<void>) => () => void;
-  readonly standardShellHost?: NimiElectronStandardShellHost;
-  readonly commandPolicy?: NimiElectronHostCommandPolicy;
-  readonly commandHandlers?: Readonly<Record<string, NimiElectronCommandHandler>>;
-};
-
 export type RegisterNimiElectronRuntimeBridgeInput = {
   readonly appId: string;
   readonly runtimeEndpoint: string;
@@ -433,8 +421,6 @@ export type RegisterNimiElectronRuntimeBridgeInput = {
   readonly commandHandlers?: Readonly<Record<string, NimiElectronCommandHandler>>;
   /** Fixed Desktop main sender binding; required for first-party product profiles. */
   readonly desktopHost?: NimiElectronDesktopHost;
-  /** Fixed Desktop-supervised Avatar profile; valid only for `nimi.desktop`. */
-  readonly bundledAvatarHost?: NimiElectronBundledAvatarHost;
 };
 
 /** Runtime-resolved exact source of one pending App activity open request. */
@@ -451,10 +437,6 @@ export type RegisteredNimiElectronRuntimeBridge = {
   readonly readDesktopAccountSessionStatus?: () => Promise<import('#nimi-shell-account-projection').DesktopAccountSessionStatus>;
   /** Main-only observation; null invalidates a stale projection without inventing Account state. */
   readonly subscribeDesktopAccountSessionProjection?: (listener: (projection: import('#nimi-shell-account-projection').DesktopAccountSessionStatus | null) => void) => () => void;
-  /** Main-process-only canonical formal host used for Avatar dev bootstrap. */
-  readonly bundledAvatarLocalAppHost?: import('./local-app-host.js').NimiElectronLocalAppHost;
-  /** Desktop-main-only private current Avatar target revalidation. */
-  readonly revalidateAvatarHostTarget?: (avatarHostTargetRef: string) => Promise<string>;
   /** Desktop-main-only exact owner lookup through the formal scope barrier. */
   readonly resolveDesktopAgentReference?: (input: Readonly<{ localAgentRef: string }>) => Promise<import('@nimiplatform/sdk/runtime/host').ResolveDesktopAgentReferenceResponse>;
   /** Desktop-main-only exact source resolution for a pending App activity open request. */

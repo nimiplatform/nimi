@@ -265,7 +265,7 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
     readonly timeoutMs?: number;
   }): NimiElectronDesktopControlStream {
     if (!isNimiElectronBundledAppMethod(input.appId, input.methodId, 'server_stream')) throw untrusted();
-    return new ElectronBundledAvatarStream(this.binding, input);
+    return new ElectronBundledAppStream(this.binding, input);
   }
 
   async bundledAppClientStream(
@@ -488,7 +488,7 @@ class ElectronFirstPartyProductStream extends ElectronProtectedProductStream {
   }
 }
 
-class ElectronBundledAvatarStream extends ElectronProtectedProductStream {
+class ElectronBundledAppStream extends ElectronProtectedProductStream {
   constructor(binding: NimiElectronDesktopControlBinding, input: { readonly appId: NimiElectronBundledAppId; readonly methodId: string; readonly requestBytes: Uint8Array; readonly timeoutMs?: number }) {
     super(
       () => binding.desktopBundledAppStreamOpen(input),

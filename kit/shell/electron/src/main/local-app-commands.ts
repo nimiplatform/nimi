@@ -64,7 +64,6 @@ const FORBIDDEN_RENDERER_FIELDS = new Set([
 type RendererLocalAppHostMethod = Exclude<
   keyof NimiElectronLocalAppHost,
   | 'renewTechnicalSession'
-  | 'avatarHostTargetResolve'
   | 'conversationStreamNext' | 'conversationStreamClose'
   | 'realtimeStreamNext' | 'realtimeStreamClose'
   | 'activityStreamNext' | 'activityStreamClose'
@@ -180,6 +179,8 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationSubscribe'], 'conversationSubscribe'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationSnapshot'], 'conversationSnapshot'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationMessageRead'], 'conversationMessageRead'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.displayRequest'], 'displayRequest'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.displayReceive'], 'displayReceive'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.embodimentSnapshot'], 'embodimentSnapshot'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.embodimentSubscribe'], 'embodimentSubscribe'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.activityPut'], 'activityPut'],
@@ -890,6 +891,38 @@ function validatePayload(
       return identifiers(payload, ['agentHandle', 'conversationAnchorId'], command);
     case 'conversationMessageRead':
       return identifiers(payload, ['agentHandle', 'conversationAnchorId', 'messageId'], command);
+    case 'displayRequest': {
+      const fields = ['action', 'agentHandle', 'conversationAnchorId', 'receiverRef', 'requestId'];
+      const action = requiredText(payload.action, 'action', command, 32);
+      assertExactKeys(payload, action === 'quiet' ? [...fields, 'quiet'] : fields, command);
+      if (!['list', 'default', 'override', 'prepare', 'prepare-here', 'confirm', 'status', 'cancel', 'quiet', 'recall'].includes(action)
+        || (action === 'prepare-here' && payload.receiverRef)
+        || (action === 'recall' && !payload.receiverRef)
+        || (action === 'quiet' && typeof payload.quiet !== 'boolean')) throw invalidPayload(command, 'Invalid display request');
+      return {
+        action,
+        agentHandle: requiredText(payload.agentHandle, 'agentHandle', command, MAX_IDENTIFIER_LENGTH),
+        conversationAnchorId: optionalExactText(payload.conversationAnchorId, 'conversationAnchorId', command, MAX_IDENTIFIER_LENGTH),
+        receiverRef: optionalExactText(payload.receiverRef, 'receiverRef', command, MAX_IDENTIFIER_LENGTH),
+        requestId: optionalExactText(payload.requestId, 'requestId', command, MAX_IDENTIFIER_LENGTH),
+        ...(action === 'quiet' ? { quiet: payload.quiet as boolean } : {}),
+      };
+    }
+    case 'displayReceive': {
+      assertExactKeys(payload, ['action', 'displayId', 'material', 'offset', 'voiceId'], command);
+      const action = requiredText(payload.action, 'action', command, 32);
+      const displayId = optionalExactText(payload.displayId, 'displayId', command, MAX_IDENTIFIER_LENGTH);
+      const material = optionalExactText(payload.material, 'material', command, 32);
+      const voiceId = optionalExactText(payload.voiceId, 'voiceId', command, MAX_IDENTIFIER_LENGTH);
+      const { offset } = payload;
+      if (!['poll', 'read', 'activate', 'visible', 'hidden', 'muted', 'release', 'reject'].includes(action)
+        || (!displayId && action !== 'poll') || typeof offset !== 'number' || !Number.isSafeInteger(offset)
+        || offset < 0 || offset > NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar
+        || (action === 'read' ? !['body', 'motion', 'voice'].includes(material) : Boolean(material || offset || voiceId))) {
+        throw invalidPayload(command, 'Invalid display delivery request');
+      }
+      return { action, displayId, material, offset, voiceId };
+    }
     case 'embodimentSnapshot':
       return identifiers(payload, ['agentHandle', 'conversationAnchorId'], command);
     case 'activityPut':
@@ -1315,24 +1348,24 @@ function presentationIntentPayload(
     return { clearResourcePackSelection: true };
   }
   const allowed = [
-    'backendKind', 'avatarAssetRef', 'expressionProfileRef', 'idlePreset',
+    'contentFormat', 'avatarAssetRef', 'motionAssetRef', 'expressionProfileRef', 'idlePreset',
     'interactionPolicyRef', 'defaultVoiceReference', 'avatarAutoplay', 'backgroundAssetRef',
   ];
   assertAllowedKeys(value, allowed, [], command);
   if (Object.keys(value).length === 0 && !allowEmptyForImportedAsset) {
     throw invalidPayload(command, 'intent requires a patch field');
   }
-  if (value.backendKind !== undefined
-    && !['vrm', 'live2d', 'sprite2d', 'canvas2d', 'video'].includes(String(value.backendKind))) {
-    throw invalidPayload(command, 'intent.backendKind is invalid');
+  if (value.contentFormat !== undefined
+    && !['vrm', 'live2d', 'image', 'glb'].includes(String(value.contentFormat))) {
+    throw invalidPayload(command, 'intent.contentFormat is invalid');
   }
   if (value.avatarAutoplay !== undefined && typeof value.avatarAutoplay !== 'boolean') {
     throw invalidPayload(command, 'intent.avatarAutoplay is invalid');
   }
   const projected: Record<string, string | boolean> = {};
-  if (value.backendKind !== undefined) projected.backendKind = value.backendKind as string;
+  if (value.contentFormat !== undefined) projected.contentFormat = value.contentFormat as string;
   for (const key of [
-    'avatarAssetRef', 'expressionProfileRef', 'idlePreset', 'interactionPolicyRef',
+    'avatarAssetRef', 'motionAssetRef', 'expressionProfileRef', 'idlePreset', 'interactionPolicyRef',
     'defaultVoiceReference', 'backgroundAssetRef',
   ]) {
     if (value[key] !== undefined) {
@@ -1805,7 +1838,7 @@ function presentationAssetsPayload(
   value: unknown,
   command: string,
 ): NimiElectronLocalAppRecord[string] {
-  if (!Array.isArray(value) || value.length > 2) {
+  if (!Array.isArray(value) || value.length > 3) {
     throw invalidPayload(command, 'importedAssets is invalid');
   }
   return value.map((entry, index) => {
@@ -1813,7 +1846,7 @@ function presentationAssetsPayload(
       throw invalidPayload(command, `importedAssets[${index}] is invalid`);
     }
     assertExactKeys(entry, ['role', 'fileName', 'mediaType', 'content', 'sha256'], command);
-    if (entry.role !== 'avatar' && entry.role !== 'background' && entry.role !== 'resource-pack') {
+    if (entry.role !== 'avatar' && entry.role !== 'motion' && entry.role !== 'background' && entry.role !== 'resource-pack') {
       throw invalidPayload(command, `importedAssets[${index}].role is invalid`);
     }
     const contentLimit = NIMI_PRESENTATION_ASSET_MAX_BYTES[entry.role];

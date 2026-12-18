@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {
-  NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID,
   NIMI_PLATFORM_AI_PROFILE_FACTORY_ROWS,
   NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
   NIMI_STANDARD_SHELL_CAPABILITIES,
@@ -246,6 +245,8 @@ describe('standard shell capabilities', () => {
       'local-app.conversationSubscribe',
       'local-app.conversationSnapshot',
       'local-app.conversationMessageRead',
+      'local-app.displayRequest',
+      'local-app.displayReceive',
       'local-app.embodimentSnapshot',
       'local-app.embodimentSubscribe',
       'local-app.aiRealtimeOpen',
@@ -342,7 +343,6 @@ describe('standard shell capabilities', () => {
       'agent-center.resourcePackImport',
       'agent-center.resourcePackOpenConversation',
       'desktop-open.openIntent',
-      'avatar.hostHandoff',
       'shell-ui.chromeBind',
       'shell-ui.chromeStateSet',
       'shell-ui.chromeCommand',
@@ -370,7 +370,7 @@ describe('standard shell capabilities', () => {
     ]));
   });
 
-  it('admits read-only shell-ui.hostLocaleGet in both local-app and bundled-avatar capability sets', () => {
+  it('admits read-only shell-ui.hostLocaleGet in the local App capability set', () => {
     const catalog = readFileSync(catalogPath, 'utf8');
     const command = getNimiStandardShellCommand('shell-ui', 'hostLocaleGet');
     const packageOperation = NIMI_STANDARD_SHELL_CAPABILITIES
@@ -389,19 +389,11 @@ describe('standard shell capabilities', () => {
     const localAppSet = NIMI_STANDARD_SHELL_CAPABILITY_SETS.find(
       (set) => set.setId === NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
     );
-    const bundledAvatarSet = NIMI_STANDARD_SHELL_CAPABILITY_SETS.find(
-      (set) => set.setId === NIMI_BUNDLED_AVATAR_STANDARD_SHELL_CAPABILITY_SET_ID,
-    );
-
     expect(localAppSet?.allowedOperations).toContain('shell-ui.hostLocaleGet');
     expect(localAppSet?.allowedCommands).toContain(command);
     expect(readCapabilitySetListFor('local-app-standard-shell-v1', 'allowed_operations', catalog))
       .toContain('shell-ui.hostLocaleGet');
 
-    expect(bundledAvatarSet?.allowedOperations).toContain('shell-ui.hostLocaleGet');
-    expect(bundledAvatarSet?.allowedCommands).toContain(command);
-    expect(readCapabilitySetListFor('bundled-avatar-standard-shell-v1', 'allowed_operations', catalog))
-      .toContain('shell-ui.hostLocaleGet');
   });
 
   it('publishes text streaming and slot config mutations as closed governed operation families', () => {

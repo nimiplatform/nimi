@@ -44,7 +44,6 @@ import {
   type NimiElectronShellFileProtocolHost,
   type RegisteredNimiElectronRuntimeBridge,
 } from '@nimiplatform/kit/shell/electron/main';
-import { buildAvatarHostHandoffRequest } from '@nimiplatform/kit/features/avatar/headless';
 import {
   readOrCreateDesktopConnectorAuthHostId,
   startDesktopConnectorAuthCallback,
@@ -77,12 +76,6 @@ import {
   assertMacOSElectronSecurity,
   resolveElectronRuntimeDeploymentProfile,
 } from './macos-electron-security.js';
-import {
-  createDesktopElectronBundledAvatarHost,
-  resolveDesktopAvatarFormalLaunchBinding,
-  resolveDesktopAvatarFormalPresentation,
-  type DesktopElectronBundledAvatarHost,
-} from './bundled-avatar-host.js';
 import { createDesktopElectronSystemResourcesHost } from './system-resources-host.js';
 import { createDesktopElectronSupportLogsHost } from './support-logs-host.js';
 import { createDesktopElectronDataCleanupHost } from './data-cleanup-host.js';
@@ -113,12 +106,10 @@ import { createSystemEntryActionRelay } from './system-entry-action-relay.js';
 import { createDesktopQuitCoordinator } from './system-entry-quit-coordinator.js';
 import {
   createDesktopAppOriginProtocol,
-  desktopRendererOrigin,
   NIMI_DESKTOP_APP_PROTOCOL_PRIVILEGES,
   NIMI_DESKTOP_APP_PROTOCOL_SCHEME,
 } from './app-origin-protocol.js';
 import {
-  createDesktopBootstrapError,
   desktopBootstrapFailureCode,
   desktopBootstrapFailureMessage,
   resolveDesktopBootstrapFailurePresentation,
@@ -146,22 +137,15 @@ const appRoot = path.resolve(currentDir, '..');
 const preloadPath = path.join(currentDir, 'preload.cjs');
 const systemEntryPreloadPath = path.join(currentDir, 'system-entry-preload.cjs');
 const rendererDistIndex = path.join(appRoot, 'dist', 'index.html');
-const rendererDistAvatarIndex = path.join(appRoot, 'avatar', 'dist', 'index.html');
 const appOriginProtocol = createDesktopAppOriginProtocol({
   protocol,
   roots: {
     desktop: path.dirname(rendererDistIndex),
-    avatar: path.dirname(rendererDistAvatarIndex),
   },
 });
 const rendererUrl = ELECTRON_DEVELOPMENT_BUILD
   ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_RENDERER_URL)
   : '';
-const bundledAvatarRendererUrl = ELECTRON_DEVELOPMENT_BUILD
-  ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_RENDERER_URL) || 'http://127.0.0.1:1427'
-  : appOriginProtocol.rendererUrl('avatar');
-const AVATAR_ONLY_DEVELOPMENT_MODE = ELECTRON_DEVELOPMENT_BUILD
-  && normalizeText(process.env.NIMI_DESKTOP_ELECTRON_AVATAR_ONLY) === '1';
 // Nimi Desktop has no public Runtime TCP endpoint. Kit uses this non-endpoint
 // label only in lifecycle/error projections; every admitted unary is carried
 // by the native protected Desktop control session.
@@ -189,7 +173,6 @@ const systemNotices = new Set<Notification>();
 let localDevelopmentHost: DesktopElectronLocalDevelopmentHost | undefined;
 let installedAppHost: DesktopInstalledAppHost | undefined;
 let desktopOpenIntentHost: DesktopElectronOpenIntentHost | undefined;
-let bundledAvatarHost: DesktopElectronBundledAvatarHost | undefined;
 let bundledZhiyuHost: ReturnType<typeof createDesktopBundledZhiyuHost> | undefined;
 let systemEntryHost: DesktopSystemEntryHost | undefined;
 let systemEntryAdmission: ReturnType<typeof createSystemEntryAdmission> | undefined;
@@ -269,7 +252,6 @@ const desktopShutdown = createDesktopShutdownController({
   platform: process.platform,
   argv: process.argv,
   sourcePerUserRuntimeD2: SOURCE_PER_USER_RUNTIME_D2,
-  avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
   homeProfileRelaunchArgument: HOME_PROFILE_RELAUNCH_ARGUMENT,
   homeProfileRelaunchExitCode: HOME_PROFILE_RELAUNCH_EXIT_CODE,
   formalResourceShutdownTimeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS,
@@ -283,8 +265,6 @@ const desktopShutdown = createDesktopShutdownController({
     clearInstalledAppHost: (expected) => { if (installedAppHost === expected) installedAppHost = undefined; },
     getDesktopOpenIntentHost: () => desktopOpenIntentHost,
     clearDesktopOpenIntentHost: (expected) => { if (desktopOpenIntentHost === expected) desktopOpenIntentHost = undefined; },
-    getBundledAvatarHost: () => bundledAvatarHost,
-    clearBundledAvatarHost: (expected) => { if (bundledAvatarHost === expected) bundledAvatarHost = undefined; },
     getBundledZhiyuHost: () => bundledZhiyuHost,
     getSystemEntryHost: () => systemEntryHost,
     clearSystemEntryHost: (expected) => { if (systemEntryHost === expected) systemEntryHost = undefined; },
@@ -324,7 +304,6 @@ const desktopQuitCoordinator = createDesktopQuitCoordinator({
     return {
       installed: installedAppHost?.quitImpact() ?? [],
       development: localDevelopmentHost?.quitImpact() ?? [],
-      avatar: bundledAvatarHost?.quitImpact() ?? { active: 0, pending: false },
       observedWorkCount: work?.total ?? null,
       workComplete: work?.status === 'available' && work.total !== null,
     };
@@ -350,7 +329,6 @@ const mainWindowController = createDesktopMainWindowController({
   desktopOriginUrl: () => appOriginProtocol.rendererUrl('desktop'),
   runtimeEventChannelPrefix: ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX,
   electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
-  avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
   isDesktopStartupSettled: () => desktopStartupSettled,
   isQuitCleanupComplete: () => desktopShutdown.isQuitCleanupComplete(),
   isSystemSessionEnding: () => desktopShutdown.isSystemSessionEnding(),
@@ -509,19 +487,10 @@ async function configureDesktopHomeHostProfile(): Promise<boolean> {
     const failureCode = desktopBootstrapFailureCode(error);
     const failureMessage = desktopBootstrapFailureMessage(error);
     writeDesktopStderr(`[desktop-home-profile] ${failureCode}: ${failureMessage}\n`);
-    if (AVATAR_ONLY_DEVELOPMENT_MODE) {
-      writeDesktopStderr(`[desktop-home-profile] ${JSON.stringify({
-        status: 'failed',
-        mode: 'avatar-only',
-        failureCode,
-        message: failureMessage,
-      })}\n`);
-    } else {
-      dialog.showErrorBox(
-        'Nimi could not prepare its startup profile',
-        `Nimi could not prepare its temporary setup profile (${failureCode}). Close other Nimi windows or free the temporary folder, then open Nimi again.`,
-      );
-    }
+    dialog.showErrorBox(
+      'Nimi could not prepare its startup profile',
+      `Nimi could not prepare its temporary setup profile (${failureCode}). Close other Nimi windows or free the temporary folder, then open Nimi again.`,
+    );
     return false;
   }
 }
@@ -619,7 +588,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     appOriginProtocol.register();
     installDesktopPermissionPolicy(session.defaultSession, new Set([
       ...mainWindowController.allowedRendererOrigins(),
-      desktopRendererOrigin(bundledAvatarRendererUrl),
     ]), systemEntryDeniedWebContents);
     const dataRootOperationGate = createDesktopDataRootOperationGate();
     homeDataRootOperationGate = dataRootOperationGate;
@@ -746,14 +714,12 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         await localDevelopmentHost?.quiesceDataRoot();
         await installedAppHost?.shutdown();
         await bundledZhiyuHost?.close();
-        await bundledAvatarHost?.quiesceDataRoot();
         await registeredRuntimeBridge?.quiesceFormalAppResources?.();
         await localAssetProtocolHost.quiesceDataRootReadableGrants();
       },
       abortHostDataRoot: () => {
         installedAppHost?.resume();
         localAssetProtocolHost.resumeDataRootReadableGrants();
-        bundledAvatarHost?.resumeDataRoot();
       },
       commitHostDataRoot: () => localAssetProtocolHost.retireDataRootReadableGrants(),
       activateHostDataRoot: async () => {
@@ -765,7 +731,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         homeProfileWorkBlocked = false;
         installedAppHost?.resume();
         localAssetProtocolHost.activateDataRootReadableGrants();
-        bundledAvatarHost?.resumeDataRoot();
         return true;
       },
       runtimeMaintenance: () => runtimeMaintenance,
@@ -884,79 +849,14 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         writeDesktopStderr(`[desktop-system-entry] ${normalizeText(operation) || 'operation'}:${desktopBootstrapFailureCode(error)}\n`);
       },
     });
-    bundledAvatarHost = await createDesktopElectronBundledAvatarHost({
-      rendererUrl: bundledAvatarRendererUrl,
-      packagedRendererIndexPath: ELECTRON_DEVELOPMENT_BUILD ? undefined : rendererDistAvatarIndex,
-      ...(!rendererUrl ? {
-        publishPreviewImage: (bytes: Uint8Array) => appOriginProtocol.publishAvatarPreview(bytes),
-      } : {}),
-      preloadPath,
-      resolveFormalLaunchBinding: (request) => {
-        const host = registeredRuntimeBridge?.bundledAvatarLocalAppHost;
-        if (!host) throw new Error('Avatar formal App host is unavailable.');
-        return resolveDesktopAvatarFormalLaunchBinding(host, request);
-      },
-      resolveFormalPresentation: (request) => {
-        const host = registeredRuntimeBridge?.bundledAvatarLocalAppHost;
-        if (!host) throw new Error('Avatar formal App host is unavailable.');
-        return resolveDesktopAvatarFormalPresentation(host, request);
-      },
-      resolveAppPrivateDataRoot: async () => path.join(
-        await productControlHost.resolveHostProfileScope(),
-        'desktop',
-        'bundled-avatar',
-      ),
-      localAssetProtocolHost,
-      revalidateFormalPresentationForMaterialization: async ({
-        avatarHostTargetRef,
-        agentHandle,
-        conversationAnchorId,
-        avatarAssetRef,
-        backendKind,
-        presentationRevision,
-      }) => {
-        const localAppHost = registeredRuntimeBridge?.bundledAvatarLocalAppHost;
-        if (!localAppHost) throw new Error('Avatar formal App host is unavailable.');
-        const presentation = await resolveDesktopAvatarFormalPresentation(localAppHost, {
-          avatarHostTargetRef,
-          agentHandle,
-          conversationAnchorId,
-        });
-        if (presentation.presentationRevision !== presentationRevision
-          || presentation.avatarAssetRef !== avatarAssetRef
-          || presentation.backendKind !== backendKind) {
-          throw new Error('Avatar materialization request no longer matches the formal presentation.');
-        }
-      },
-      resolveFormalAvatarHostTarget: async ({ agentHandle, conversationAnchorId }) => {
-        const localAppHost = registeredRuntimeBridge?.bundledAvatarLocalAppHost;
-        if (!localAppHost) throw new Error('Avatar formal App host is unavailable.');
-        const resolved = await localAppHost.avatarHostTargetResolve({
-          agentHandle,
-          conversationAnchorId,
-        });
-        const avatarHostTargetRef = normalizeText(resolved.avatarHostTargetRef);
-        if (!/^avatar_target_[A-Za-z0-9_-]{43}$/u.test(avatarHostTargetRef)) {
-          throw new Error('Avatar formal App target is invalid.');
-        }
-        return avatarHostTargetRef;
-      },
-      runDataRootOperation: (operation) => appLaunchGate.runShared(operation),
-      resolveFormalPresentationAsset: async ({ agentHandle, assetRef }) => {
-        const localAppHost = registeredRuntimeBridge?.bundledAvatarLocalAppHost;
-        if (!localAppHost) throw new Error('Avatar formal App host is unavailable.');
-        return localAppHost.agentPresentationReadAsset({ agentHandle, assetRef }) as never;
-      },
-      revalidateCurrentAvatarHostTarget: async (avatarHostTargetRef) => {
-        const revalidate = registeredRuntimeBridge?.revalidateAvatarHostTarget;
-        if (!revalidate) throw new Error('Avatar current Host target revalidation is unavailable.');
-        return revalidate(avatarHostTargetRef);
-      },
-      devRendererRoot: ELECTRON_DEVELOPMENT_BUILD
-        ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_DEV_ROOT)
-        : undefined,
+    const appActivitySourceLaunch = createDesktopAppActivitySourceLaunch({
+      isAvailable: normalHomeWorkAllowed,
+      resolve: () => registeredRuntimeBridge?.resolveAppActivityOpenLaunch,
+      launchInstalled: () => installedAppHost?.launchSelector,
+      startLocalDevelopment: () => localDevelopmentHost?.startRegistrationHandle,
     });
     bundledZhiyuHost = createDesktopBundledZhiyuHost({
+      activityLaunch: appActivitySourceLaunch,
       rendererIndexPath: ELECTRON_DEVELOPMENT_BUILD
         ? path.resolve(appRoot, '../zhiyu/dist/index.html')
         : path.join(appRoot, 'zhiyu/dist/index.html'),
@@ -966,18 +866,11 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       onFocus: systemEntryBridge.clearPartnerChatNotices,
       reportError: (error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`),
     });
-    const appActivitySourceLaunch = createDesktopAppActivitySourceLaunch({
-      isAvailable: normalHomeWorkAllowed,
-      resolve: () => registeredRuntimeBridge?.resolveAppActivityOpenLaunch,
-      launchInstalled: () => installedAppHost?.launchSelector,
-      startLocalDevelopment: () => localDevelopmentHost?.startRegistrationHandle,
-    });
     desktopOpenIntentHost = await createDesktopElectronOpenIntentHost({
       homeDirectory: app.getPath('home'),
       focusMainWindow: mainWindowController.focusDesktopMainWindow,
       emitIntent: mainWindowController.emitDesktopOpenIntent,
       canReceiveIntent: mainWindowController.canReceiveIntent,
-      avatarHostHandoff: bundledAvatarHost.hostHandoff,
       appActivitySourceLaunch,
       openPartnerConversation: async (target) => {
         if (!bundledZhiyuHost) throw new Error('bundled-zhiyu-host-unavailable');
@@ -1125,7 +1018,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         ...dataCleanupHost.commandHandlers,
         ...connectorAuthAcquisitionHost.commandHandlers,
         ...rendererLogHost.commandHandlers,
-        ...bundledAvatarHost.desktopCommandHandlers,
       },
       standardShellHost: {
         chromeHost: homeChromeHost,
@@ -1153,7 +1045,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           })
         ),
       },
-      bundledAvatarHost: bundledAvatarHost.runtimeBridgeHost,
     });
     systemEntryAccountUnsubscribe = registeredRuntimeBridge.subscribeDesktopAccountSessionProjection?.((projection) => {
       systemEntryAdmission?.observeAccount(projection);
@@ -1167,94 +1058,19 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       return;
     }
 
-    if (AVATAR_ONLY_DEVELOPMENT_MODE) {
-      const localAppHost = registeredRuntimeBridge.bundledAvatarLocalAppHost;
-      if (!localAppHost) {
-        throw createDesktopBootstrapError(
-          'avatar-only-host-unavailable',
-          'Avatar formal App host is unavailable.',
-        );
-      }
-      await localAppHost.sessionStatus();
-      const references = await localAppHost.agentReferenceList();
-      const requestedHandle = normalizeText(process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE);
-      const selected = requestedHandle
-        ? references.find((reference) => reference.agentHandle === requestedHandle)
-        : references.length === 1 ? references[0] : undefined;
-      if (!selected) {
-        throw requestedHandle
-          ? createDesktopBootstrapError(
-              'avatar-only-agent-handle-not-found',
-              `Avatar requested Agent handle "${requestedHandle}" is not present in the formal App reference catalog (found ${references.length}).`,
-            )
-          : references.length === 0
-            ? createDesktopBootstrapError(
-                'avatar-only-no-partner-available',
-                'Avatar-only Electron dev requires at least one local partner, but 0 formal App Agent references are present. Add a local partner in Nimi Home first.',
-              )
-            : createDesktopBootstrapError(
-                'avatar-only-multiple-partners-require-handle',
-                `Avatar-only Electron dev requires exactly one current formal App Agent reference (found ${references.length}). Set NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_AGENT_HANDLE to choose one.`,
-              );
-      }
-      const selectedAgentHandle = normalizeText(selected.agentHandle);
-      if (!selectedAgentHandle) {
-        throw createDesktopBootstrapError(
-          'avatar-only-agent-handle-invalid',
-          'Avatar formal Agent handle is invalid.',
-        );
-      }
-      const conversation = await localAppHost.conversationOpen({ agentHandle: selectedAgentHandle });
-      const conversationAnchorId = normalizeText(conversation.conversationAnchorId);
-      if (!conversationAnchorId) {
-        throw createDesktopBootstrapError(
-          'avatar-only-conversation-anchor-unavailable',
-          'Avatar formal Conversation anchor is unavailable.',
-        );
-      }
-      const hostTarget = await localAppHost.avatarHostTargetResolve({
-        agentHandle: selectedAgentHandle,
-        conversationAnchorId,
-      });
-      const launchResult = await bundledAvatarHost.hostHandoff({
-        sourceApp: 'nimi.desktop',
-        avatarHostTargetRef: normalizeText(hostTarget.avatarHostTargetRef),
-        request: buildAvatarHostHandoffRequest({
-          command: 'launch',
-          target: {
-            agentHandle: selectedAgentHandle,
-            conversationAnchorId,
-            avatarInstanceId: normalizeText(process.env.NIMI_DESKTOP_ELECTRON_BUNDLED_AVATAR_INSTANCE_ID) || null,
-            launchSource: 'official-avatar-electron-dev-launcher',
-            switchIntentRef: null,
-            committedPresentationRef: null,
-            temporaryCustodyRef: null,
-          },
-        }),
-      });
-      if (launchResult.state !== 'present' && launchResult.state !== 'focused') {
-        throw createDesktopBootstrapError(
-          'avatar-only-launch-failed',
-          `Avatar-only Electron dev launch did not create or focus an Avatar instance (state: ${String(launchResult.state)}).`,
-        );
-      }
-    } else {
-      if (systemEntryHost.enabled) {
-        try { await systemEntryHost.initialize(); }
-        catch (error) { writeDesktopStderr(`[desktop-system-entry] initialize:${desktopBootstrapFailureCode(error)}\n`); }
-      }
-      await mainWindowController.createMainWindow();
+    if (systemEntryHost.enabled) {
+      try { await systemEntryHost.initialize(); }
+      catch (error) { writeDesktopStderr(`[desktop-system-entry] initialize:${desktopBootstrapFailureCode(error)}\n`); }
     }
+    await mainWindowController.createMainWindow();
 
     app.on('activate', () => {
-      if (AVATAR_ONLY_DEVELOPMENT_MODE) return;
       void mainWindowController.focusDesktopMainWindow();
     });
   } catch (error: unknown) {
     await desktopShutdown.shutdownBeforeQuit().catch(() => undefined);
     const failure = resolveDesktopBootstrapFailurePresentation(error, {
       sourcePerUserRuntimeD2: SOURCE_PER_USER_RUNTIME_D2,
-      avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
     });
     for (const line of failure.stderrLines) {
       writeDesktopStderr(line);
@@ -1276,7 +1092,7 @@ function configureDesktopElectronChromiumRuntime(): void {
 
 app.on('window-all-closed', () => {
   if (desktopShutdown.isQuitCleanupComplete() || desktopShutdown.isSystemSessionEnding()
-    || !desktopStartupSettled || AVATAR_ONLY_DEVELOPMENT_MODE) {
+    || !desktopStartupSettled) {
     desktopShutdown.setOwnerQuitRequested(true);
     app.quit();
     return;

@@ -1,11 +1,17 @@
 import { createHash } from 'node:crypto';
+import { createNimiElectronBundledAppLocalHostOwner } from '../src/main/formal-app-local-host.js';
 import { describe, expect, it, vi } from 'vitest';
+import { createNimiLocalAppEmbodimentClient } from '@nimiplatform/sdk/app';
 import {
   LocalAppSessionState,
   ReasonCode,
   ScenarioJobStatus,
   ScenarioType,
 } from '@nimiplatform/sdk/runtime/generated';
+import {
+  RequestLocalAppDisplayRequest, RequestLocalAppDisplayResponse,
+  ReceiveLocalAppDisplayRequest, ReceiveLocalAppDisplayResponse,
+} from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/agent_embodiment.js';
 import { OpenLocalAppSessionResponse } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/auth.js';
 import {
   GetAgentPresentationAssetRequest,
@@ -18,8 +24,6 @@ import {
   LocalAppConversationVoiceState,
   ResolveDesktopAgentReferenceRequest,
   ResolveDesktopAgentReferenceResponse,
-  ResolveLocalAppAvatarHostTargetRequest,
-  ResolveLocalAppAvatarHostTargetResponse,
   TranscribeLocalAppConversationVoiceRequest,
   TranscribeLocalAppConversationVoiceResponse,
   UploadLocalAppConversationAttachmentRequest,
@@ -62,7 +66,7 @@ import {
   createNimiElectronFormalAppLocalHostOwner,
 } from '../src/main/formal-app-local-host.js';
 
-function control(profile: 'desktop' | 'avatar') {
+function control(profile: 'desktop' | 'zhiyu') {
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const unary = vi.fn(async (input: { methodId: string; requestBytes: Uint8Array }) => {
@@ -88,7 +92,7 @@ function control(profile: 'desktop' | 'avatar') {
   const host = {
     openAssetWriter: async () => ({ push: async () => {}, commit: async () => new Uint8Array(), abort: async () => {} }),
     accountProductUnary: profile === 'desktop' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
-    bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
+    bundledAppUnary: profile === 'zhiyu' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
   } as unknown as NimiElectronDesktopControlHost;
   return { bodies, calls, host };
 }
@@ -118,7 +122,76 @@ function openedRealmChannel(channelId: string): Uint8Array {
 }
 
 describe('Electron formal App local host', () => {
-  it.each(['desktop', 'avatar', 'zhiyu'] as const)('bootstraps a fresh verified %s carrier after failed old recovery without replaying business', async (profile) => {
+  it('denies an unregistered bundled identity before opening a Zhiyu session', () => {
+    expect(() => createNimiElectronBundledAppLocalHostOwner({ appId: 'nimi.avatar' as never }))
+      .toThrow('local-app-access-denied');
+  });
+
+  it('delivers a recall through the main process and the renderer SDK on the same display', async () => {
+    const input = { action: 'poll', displayId: 'visible-one' } as const;
+    const unary = async ({ methodId, requestBytes }: { methodId: string; requestBytes: Uint8Array }) => {
+      expect(methodId).toBe('/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay');
+      expect(ReceiveLocalAppDisplayRequest.fromBinary(requestBytes)).toMatchObject(input);
+      return ReceiveLocalAppDisplayResponse.toBinary(ReceiveLocalAppDisplayResponse.create({
+        state: 'recall', displayId: input.displayId, agentHandle: 'agent_ref_' + 'a'.repeat(43),
+        conversationAnchorId: 'anchor', displayName: 'Test', format: 'self', revision: '1',
+      }));
+    };
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      profile: 'desktop', appId: 'nimi.desktop',
+      control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost,
+    });
+    try {
+      const renderer = createNimiLocalAppEmbodimentClient({
+        receive: request => owner.host.displayReceive({ ...request }),
+        request: async () => { throw new Error('unexpected launch'); },
+        snapshot: async () => { throw new Error('unexpected snapshot'); },
+        subscribe: async () => { throw new Error('unexpected subscription'); },
+      });
+      await expect(renderer.receive(input)).resolves.toMatchObject({
+        state: 'active', recall: true, displayId: input.displayId, canPlay: false,
+      });
+    } finally { await owner.dispose(); }
+  });
+
+  it.each(['desktop', 'zhiyu'] as const)('sends confirmed %s display commands through the formal carrier and launches only cold receivers', async profile => {
+    const requestId = 'dpr_' + 'a'.repeat(32);
+    let cold = true;
+    let failLaunch = false;
+    const launches: string[] = [];
+    const unary = vi.fn(async ({methodId, requestBytes}: { methodId: string; requestBytes: Uint8Array }) => {
+      expect(methodId).toBe('/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay');
+      expect(RequestLocalAppDisplayRequest.fromBinary(requestBytes)).toMatchObject({ action: 'confirm', requestId });
+      return RequestLocalAppDisplayResponse.toBinary(RequestLocalAppDisplayResponse.create({
+        requestId, state: 'pending', needsLaunch: cold,
+        receivers: [{ appId: 'test.receiver', displayName: 'Receiver', source: 'installed', receiverRef: 'receiver', formats: ['vrm', 'vrma'], interactive: false }],
+      }));
+    });
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.zhiyu', profile,
+      control: { [profile === 'desktop' ? 'accountProductUnary' : 'bundledAppUnary']: unary } as unknown as NimiElectronDesktopControlHost,
+      activityLaunch: async id => {
+        launches.push(id);
+        return failLaunch ? { status:'failed', reason:'launch-failed' } : { status:'requested' };
+      },
+    });
+    try {
+      const input = { action: 'confirm', requestId, agentHandle: 'agent_ref_' + 'A'.repeat(43), receiverRef: '', conversationAnchorId: '' };
+      await expect(owner.host.displayRequest(input)).resolves.toMatchObject({ state: 'pending', needsLaunch: true });
+      cold = false;
+      await expect(owner.host.displayRequest(input)).resolves.toMatchObject({ state: 'pending', needsLaunch: false });
+      expect(launches).toEqual([requestId]);
+      cold = true;
+      failLaunch = true;
+      await expect(owner.host.displayRequest(input)).rejects.toMatchObject({
+        reasonCode: 'runtime-service-unavailable', retryable: false,
+      });
+      expect(launches).toEqual([requestId, requestId]);
+      expect(unary).toHaveBeenCalledTimes(3);
+    } finally { await owner.dispose(); }
+  });
+
+  it.each(['desktop', 'zhiyu'] as const)('bootstraps a fresh verified %s carrier after failed old recovery without replaying business', async (profile) => {
     const calls: string[] = [];
     let carrierAvailable = true;
     let bound = false;
@@ -209,7 +282,7 @@ describe('Electron formal App local host', () => {
     } finally { await owner.dispose(); warn.mockRestore(); }
   });
 
-  it.each(['desktop', 'avatar', 'zhiyu'] as const)('does not Open a replacement %s scope until the old native unary settles', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('does not Open a replacement %s scope until the old native unary settles', async (profile) => {
     let finishOld!: (value: Uint8Array) => void;
     let businessCalls = 0, renewCalls = 0, rebindCalls = 0, openCalls = 0;
     const ready = () => OpenLocalAppSessionResponse.toBinary(OpenLocalAppSessionResponse.create({
@@ -313,7 +386,7 @@ describe('Electron formal App local host', () => {
       expect(unary).toHaveBeenCalledOnce();
     } finally { await owner.dispose(); }
   });
-  it.each(['desktop', 'avatar', 'zhiyu'] as const)('recovers account change on %s without replaying the old business read', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('recovers account change on %s without replaying the old business read', async (profile) => {
     const calls: string[] = [];
     let businessCalls = 0;
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -492,20 +565,20 @@ describe('Electron formal App local host', () => {
 
   it('rejects non-Desktop and malformed named resolver requests before native dispatch', async () => {
     const unary = vi.fn(async () => new Uint8Array());
-    const avatar = createNimiElectronFormalAppLocalHostOwner({ profile: 'avatar', appId: 'nimi.avatar', control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost });
+    const zhiyu = createNimiElectronFormalAppLocalHostOwner({ profile: 'zhiyu', appId: 'nimi.zhiyu', control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost });
     const desktop = createNimiElectronFormalAppLocalHostOwner({ profile: 'desktop', appId: 'nimi.desktop', control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost });
     try {
-      await expect(avatar.resolveDesktopAgentReference({ localAgentRef: 'selected' })).rejects.toMatchObject({ reasonCode: 'local-app-access-denied' });
+      await expect(zhiyu.resolveDesktopAgentReference({ localAgentRef: 'selected' })).rejects.toMatchObject({ reasonCode: 'local-app-access-denied' });
       await expect(desktop.resolveDesktopAgentReference({ localAgentRef: ' selected ' })).rejects.toMatchObject({ reasonCode: 'invalid-input' });
       await expect(desktop.resolveDesktopAgentReference({ localAgentRef: 'selected', appId: 'nimi.desktop' } as never)).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
       expect(unary).not.toHaveBeenCalled();
     } finally {
-      await avatar.dispose();
+      await zhiyu.dispose();
       await desktop.dispose();
     }
   });
 
-  it.each(['desktop', 'avatar'] as const)('preserves Runtime video generation errors on %s owned resources', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('preserves Runtime video generation errors on %s owned resources', async (profile) => {
     const runtime = control(profile);
     const invoke = profile === 'desktop' ? runtime.host.accountProductUnary : runtime.host.bundledAppUnary;
     const unary = async (input: { methodId: string; requestBytes: Uint8Array }) => {
@@ -609,7 +682,7 @@ describe('Electron formal App local host', () => {
     } finally { await owner.dispose(); }
   });
 
-  it.each(['desktop', 'avatar'] as const)('carries %s Conversation binary payloads as byte views to the SDK', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('carries %s Conversation binary payloads as byte views to the SDK', async (profile) => {
     const handle = `agent_ref_${'A'.repeat(43)}`;
     const unary = vi.fn(async (input: { methodId: string; requestBytes: Uint8Array }) => {
       if (input.methodId.endsWith('/TranscribeLocalAppConversationVoice')) {
@@ -624,7 +697,7 @@ describe('Electron formal App local host', () => {
       return UploadLocalAppConversationAttachmentResponse.toBinary({ artifactId: 'image-1', expiresAt: '2026-09-10T00:00:00Z' });
     });
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.avatar',
+      profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.zhiyu',
       control: { accountProductUnary: unary, bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost,
     });
     try {
@@ -647,7 +720,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('binds %s standard commands to its protected formal profile', async (profile, appId) => {
     const runtime = control(profile);
     const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: runtime.host });
@@ -675,7 +748,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('reads committed presentation assets through the same %s formal operation', async (profile, appId) => {
     const methodId = '/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset';
     const handle = `agent_ref_${'A'.repeat(43)}`;
@@ -690,7 +763,7 @@ describe('Electron formal App local host', () => {
           const bytes = Uint8Array.of(1, 2, 3);
           const frames = [
             GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'metadata', metadata: {
-              assetRef: 'vrm_0123456789ab', role: 1, backendKind: 1, fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
+              assetRef: 'vrm_0123456789ab', role: 1, contentFormat: 1, fileName: 'avatar.vrm', mediaType: 'model/gltf-binary',
               byteLength: String(bytes.byteLength), sha256: createHash('sha256').update(bytes).digest('hex'),
             } } }),
             GetAgentPresentationAssetChunk.create({ payload: { oneofKind: 'chunk', chunk: bytes } }),
@@ -709,50 +782,15 @@ describe('Electron formal App local host', () => {
       agentHandle: handle,
       assetRef: 'vrm_0123456789ab',
     })).resolves.toMatchObject({
-      assetRef: 'vrm_0123456789ab', role: 'avatar', backendKind: 'vrm',
+      assetRef: 'vrm_0123456789ab', role: 'avatar', contentFormat: 'vrm',
     });
     expect(serverStream).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ['desktop', 'nimi.desktop', 'accountProductUnary'],
-    ['avatar', 'nimi.avatar', 'bundledAppUnary'],
-  ] as const)('resolves Avatar correlation through the %s formal Host profile', async (
-    profile,
-    appId,
-    unaryMethod,
-  ) => {
-    const methodId = '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget';
-    const handle = `agent_ref_${'A'.repeat(43)}`;
-    const unary = vi.fn(async (input: { methodId: string; requestBytes: Uint8Array }) => {
-      expect(input.methodId).toBe(methodId);
-      expect(ResolveLocalAppAvatarHostTargetRequest.fromBinary(input.requestBytes)).toEqual({
-        agentHandle: handle,
-        conversationAnchorId: 'anchor-1',
-      });
-      return ResolveLocalAppAvatarHostTargetResponse.toBinary(
-        ResolveLocalAppAvatarHostTargetResponse.create({
-          avatarHostTargetRef: `avatar_target_${'B'.repeat(43)}`,
-        }),
-      );
-    });
-    const host = createNimiElectronFormalAppLocalHost({
-      profile,
-      appId,
-      control: { [unaryMethod]: unary } as unknown as NimiElectronDesktopControlHost,
-    });
-
-    await expect(host.avatarHostTargetResolve({
-      agentHandle: handle,
-      conversationAnchorId: 'anchor-1',
-    })).resolves.toEqual({
-      avatarHostTargetRef: `avatar_target_${'B'.repeat(43)}`,
-    });
-  });
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('preserves music action identity and read-only lookup through the %s formal codec', async (profile, appId) => {
     const methods: string[] = [];
     const job = { jobId: 'music-job', scenarioType: ScenarioType.MUSIC_GENERATE, status: ScenarioJobStatus.SUBMITTED, traceId: 'trace-music' };
@@ -782,7 +820,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('carries one text decision with caller controls through the %s formal codec', async (profile, appId) => {
     const spec = {
       type: 'text-decide',
@@ -895,7 +933,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('preserves a typed image artifact seed through the %s formal codec', async (profile, appId) => {
     const methodId = '/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob';
     const jobId = 'job-seeded-image';
@@ -921,7 +959,7 @@ describe('Electron formal App local host', () => {
     });
     const controlHost = {
       accountProductUnary: profile === 'desktop' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
-      bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
+      bundledAppUnary: profile === 'zhiyu' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
     } as unknown as NimiElectronDesktopControlHost;
     const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: controlHost });
 
@@ -932,7 +970,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('revalidates %s session status instead of caching stale account state', async (profile, appId) => {
     let openCalls = 0;
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -953,7 +991,7 @@ describe('Electron formal App local host', () => {
     });
     const controlHost = {
       accountProductUnary: profile === 'desktop' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
-      bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
+      bundledAppUnary: profile === 'zhiyu' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
     } as unknown as NimiElectronDesktopControlHost;
     const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: controlHost });
 
@@ -968,7 +1006,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('renews %s technical session directly after bootstrap', async (profile, appId) => {
     const runtime = control(profile);
     const host = createNimiElectronFormalAppLocalHost({ profile, appId, control: runtime.host });
@@ -984,7 +1022,7 @@ describe('Electron formal App local host', () => {
 
   it.each([
     ['desktop', 'nimi.desktop'],
-    ['avatar', 'nimi.avatar'],
+    ['zhiyu', 'nimi.zhiyu'],
   ] as const)('maintains an active %s session without closing valid resources', async (profile, appId) => {
     vi.useFakeTimers();
     const runtime = control(profile);
@@ -1016,7 +1054,7 @@ describe('Electron formal App local host', () => {
     }
   });
 
-  it('fences the bundled Avatar formal session without replaying a business read', async () => {
+  it('fences the bundled Zhiyu formal session without replaying a business read', async () => {
     let referenceCalls = 0;
     const calls: string[] = [];
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -1039,7 +1077,7 @@ describe('Electron formal App local host', () => {
       throw new Error(`unexpected formal App method: ${input.methodId}`);
     });
     const host = createNimiElectronFormalAppLocalHost({
-      profile: 'avatar', appId: 'nimi.avatar',
+      profile: 'zhiyu', appId: 'nimi.zhiyu',
       control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost,
     });
 
@@ -1054,7 +1092,7 @@ describe('Electron formal App local host', () => {
   });
 
   it.each([
-    ['desktop', 'read'], ['desktop', 'mutation'], ['avatar', 'read'], ['avatar', 'mutation'],
+    ['desktop', 'read'], ['desktop', 'mutation'], ['zhiyu', 'read'], ['zhiyu', 'mutation'],
   ] as const)('drains the old %s %s before rebind can change its admission scope', async (profile, kind) => {
     let finish!: () => void;
     let scope = 'A';
@@ -1112,7 +1150,7 @@ describe('Electron formal App local host', () => {
     }
   });
 
-  it.each(['desktop', 'avatar'] as const)('waits for the %s native unary after its SDK caller has already canceled', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('waits for the %s native unary after its SDK caller has already canceled', async (profile) => {
     let finish!: () => void;
     let scope = 'A';
     const admissionScopes: string[] = [];
@@ -1163,7 +1201,7 @@ describe('Electron formal App local host', () => {
     }
   });
 
-  it.each(['desktop', 'avatar'] as const)('does not drain an active %s business call for normal renewal', async (profile) => {
+  it.each(['desktop', 'zhiyu'] as const)('does not drain an active %s business call for normal renewal', async (profile) => {
     let finish!: (bytes: Uint8Array) => void;
     const pending = new Promise<Uint8Array>(resolve => { finish = resolve; });
     const unary = vi.fn(async (input: { methodId: string }) => {
@@ -1207,7 +1245,7 @@ describe('Electron formal App local host', () => {
       }));
     });
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar',
+      profile: 'zhiyu', appId: 'nimi.zhiyu',
       control: {
         bundledAppUnary: unary,
         bundledAppServerStream: () => ({ start: startStream, cancel: cancelStream, closed: Promise.resolve() }),
@@ -1229,7 +1267,7 @@ describe('Electron formal App local host', () => {
   });
 
   it.each([
-    ['desktop', true], ['desktop', false], ['avatar', true], ['avatar', false],
+    ['desktop', true], ['desktop', false], ['zhiyu', true], ['zhiyu', false],
   ] as const)('keeps %s stream Open before rebind until native Close confirms (%s)', async (profile, confirmed) => {
     let releaseOpen!: () => void;
     let confirmClose!: () => void;
@@ -1336,7 +1374,7 @@ describe('Electron formal App local host', () => {
       }
       throw new Error(`Unexpected method ${input.methodId}`);
     });
-    const host = createNimiElectronFormalAppLocalHost({ profile: 'avatar', appId: 'nimi.avatar', control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost });
+    const host = createNimiElectronFormalAppLocalHost({ profile: 'zhiyu', appId: 'nimi.zhiyu', control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost });
     const pending = host.agentReferenceList();
     const rejected = expect(pending).rejects.toMatchObject({ reasonCode: 'revoked' });
     await started;
@@ -1348,7 +1386,7 @@ describe('Electron formal App local host', () => {
     expect(calls).toBe(2);
   });
 
-  it.each(['desktop', 'avatar'] as const)('reports %s formal invalidation and renews without replaying a mutation', async profile => {
+  it.each(['desktop', 'zhiyu'] as const)('reports %s formal invalidation and renews without replaying a mutation', async profile => {
     const calls: string[] = [];
     const unary = vi.fn(async (input: { methodId: string }) => {
       calls.push(input.methodId);
@@ -1367,7 +1405,7 @@ describe('Electron formal App local host', () => {
     });
     const lost = vi.fn(() => calls.push('owner-invalidated'));
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.avatar',
+      profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.zhiyu',
       control: { [profile === 'desktop' ? 'accountProductUnary' : 'bundledAppUnary']: unary } as unknown as NimiElectronDesktopControlHost,
       onSessionInvalidated: profile === 'desktop' ? lost : undefined,
     });
@@ -1420,9 +1458,9 @@ describe('Electron formal App local host', () => {
   });
 
   it('invalidates local resources idempotently before Host reuse or shutdown', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar', control: runtime.host,
+      profile: 'zhiyu', appId: 'nimi.zhiyu', control: runtime.host,
     });
     const opened = await owner.host.assetWriteOpen({
       relativePath: 'pending/avatar.bin', mediaType: 'application/octet-stream', overwrite: false,
@@ -1440,9 +1478,9 @@ describe('Electron formal App local host', () => {
   });
 
   it('candidate scope failure disposes only candidate resources and preserves current sender resources', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar', control: runtime.host,
+      profile: 'zhiyu', appId: 'nimi.zhiyu', control: runtime.host,
     });
     const current = owner.createResourceScope();
     const candidate = owner.createResourceScope();
@@ -1487,8 +1525,8 @@ describe('Electron formal App local host', () => {
       throw new Error(`unexpected formal App method: ${input.methodId}`);
     });
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar',
-      appId: 'nimi.avatar',
+      profile: 'zhiyu',
+      appId: 'nimi.zhiyu',
       control: { bundledAppUnary: unary } as unknown as NimiElectronDesktopControlHost,
     });
     const candidate = owner.createResourceScope();
@@ -1576,11 +1614,11 @@ describe('Electron formal App local host', () => {
   );
 
   it('sender disposal fences late pull and write opens before they can enter the disposed scope', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const cancelStream = vi.fn();
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar',
-      appId: 'nimi.avatar',
+      profile: 'zhiyu',
+      appId: 'nimi.zhiyu',
       control: {
         ...runtime.host,
         bundledAppServerStream: vi.fn(() => ({
@@ -1610,9 +1648,9 @@ describe('Electron formal App local host', () => {
   });
 
   it('scope invalidation generation rejects a late write while allowing a fresh post-invalidation open', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar', control: runtime.host,
+      profile: 'zhiyu', appId: 'nimi.zhiyu', control: runtime.host,
     });
     const candidate = owner.createResourceScope();
 
@@ -1633,9 +1671,9 @@ describe('Electron formal App local host', () => {
   });
 
   it('promotion old-sender close preserves candidate resources and enforces scope ownership', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar', control: runtime.host,
+      profile: 'zhiyu', appId: 'nimi.zhiyu', control: runtime.host,
     });
     const current = owner.createResourceScope();
     const candidate = owner.createResourceScope();
@@ -1665,9 +1703,9 @@ describe('Electron formal App local host', () => {
   });
 
   it('owner invalidation clears every sender scope while keeping scopes reusable for a fresh session', async () => {
-    const runtime = control('avatar');
+    const runtime = control('zhiyu');
     const owner = createNimiElectronFormalAppLocalHostOwner({
-      profile: 'avatar', appId: 'nimi.avatar', control: runtime.host,
+      profile: 'zhiyu', appId: 'nimi.zhiyu', control: runtime.host,
     });
     const current = owner.createResourceScope();
     const candidate = owner.createResourceScope();
@@ -1717,7 +1755,7 @@ describe('Electron formal App local host', () => {
     await pending;
   });
 
-  it.each([['desktop', 'nimi.desktop'], ['avatar', 'nimi.avatar']] as const)(
+  it.each([['desktop', 'nimi.desktop'], ['zhiyu', 'nimi.zhiyu']] as const)(
     'streams 81 MiB through the %s formal asset host with per-frame acknowledgement', async (profile, appId) => {
     const chunk = new Uint8Array(1024 * 1024).fill(89);
     const expected = createHash('sha256');

@@ -11,13 +11,6 @@ export type DesktopBootstrapFailurePresentation = Readonly<{
   readonly dialog: Readonly<{ readonly title: string; readonly message: string }> | null;
 }>;
 
-export function createDesktopBootstrapError(
-  reasonCode: string,
-  message: string,
-): Error & { readonly reasonCode: string } {
-  return Object.assign(new Error(message), { reasonCode });
-}
-
 export function desktopBootstrapFailureCode(error: unknown): string {
   if (!error || typeof error !== 'object') return 'desktop-bootstrap-failed';
   for (const key of ['reasonCode', 'code', 'message'] as const) {
@@ -56,7 +49,6 @@ export function resolveDesktopBootstrapFailurePresentation(
   error: unknown,
   options: Readonly<{
     readonly sourcePerUserRuntimeD2: boolean;
-    readonly avatarOnlyDevelopmentMode: boolean;
   }>,
 ): DesktopBootstrapFailurePresentation {
   const failureCode = desktopBootstrapFailureCode(error);
@@ -64,7 +56,7 @@ export function resolveDesktopBootstrapFailurePresentation(
   const isSourceRuntimeUnavailable = error instanceof DesktopSourceRuntimeUnavailableError;
   const diagnostic: Record<string, unknown> = {
     status: 'failed',
-    mode: options.avatarOnlyDevelopmentMode ? 'avatar-only' : 'desktop',
+    mode: 'desktop',
     failureCode,
     message: failureMessage,
   };
@@ -75,15 +67,6 @@ export function resolveDesktopBootstrapFailurePresentation(
     `[desktop-bootstrap] ${failureCode}: ${failureMessage}\n`,
     `[desktop-bootstrap] ${JSON.stringify(diagnostic)}\n`,
   ];
-  if (options.avatarOnlyDevelopmentMode) {
-    return {
-      failureCode,
-      failureMessage,
-      isSourceRuntimeUnavailable,
-      stderrLines,
-      dialog: null,
-    };
-  }
   const dialogMessage = isSourceRuntimeUnavailable
     ? sourceRuntimeBootstrapFailureMessage(error.runtimeReasonCode || failureCode)
     : options.sourcePerUserRuntimeD2

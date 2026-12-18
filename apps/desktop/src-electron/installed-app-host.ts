@@ -148,7 +148,7 @@ export function createDesktopInstalledAppHost(
     run.view = { ...run.view, reasonCode: undefined, message: '' };
     return project(run);
   };
-  const invoke = async (command: typeof COMMANDS[number], payload: Readonly<Record<string, unknown>>): Promise<unknown> => {
+  const invoke = async (command: typeof COMMANDS[number], payload: Readonly<Record<string, unknown>>, focusRunning = true): Promise<unknown> => {
     await attach();
     if (command === 'installed_app_runs_list') return Promise.all([...runs.values()].map(refresh));
     const selector = parseSelector(payload, command);
@@ -186,7 +186,7 @@ export function createDesktopInstalledAppHost(
           const status = run.exitState ? null : await control.status(id);
           if (status?.running) {
             run.view = { ...run.view, state: 'running' };
-            try { if (!run.stopRequested && !closing) {
+            try { if (focusRunning && !run.stopRequested && !closing) {
               await control.focus(id);
               run.view = { ...run.view, reasonCode: undefined, message: '' };
             } }
@@ -310,9 +310,9 @@ export function createDesktopInstalledAppHost(
         .map(run => run.displayName || 'Installed App');
     },
     /** Launches or focuses the exact installed registration selected by Runtime. */
-    launchSelector: (selector: Uint8Array): Promise<unknown> => invoke('installed_app_launch', {
+    launchSelector: (selector: Uint8Array, focusRunning = true): Promise<unknown> => invoke('installed_app_launch', {
       payload: { launchSelector: [...selector] },
-    }),
+    }, focusRunning),
     /** Whether any installed App is starting, running, or awaiting release. */
     async hasActiveRuns(): Promise<boolean> {
       await attach();

@@ -1,13 +1,7 @@
 import { createDefaultRuntimeGrpcBridgeClient } from './grpc-client.js';
 import { createElectronLocalAppStreamLifecycle } from './local-app-stream-lifecycle.js';
 import {
-  rendererUrlsEqualExact,
-  resolveBundledAvatarRendererUrl,
-} from './bundled-avatar-sender.js';
-import {
   createNimiElectronDesktopControlHost,
-  NimiElectronDesktopControlHostError,
-  type NimiElectronDesktopControlHost,
 } from './desktop-control-host.js';
 import { createNimiElectronDesktopAccountHost, isElectronDesktopAccountCommand } from './desktop-account-host.js';
 import {
@@ -26,7 +20,7 @@ import {
   resolveElectronStandardDataPath,
   writeElectronStandardStorageJson,
 } from './data-storage.js';
-import { rendererOriginFromUrl, resolveElectronDiagnosticsRendererEntryProbe, resolveElectronRendererOrigin } from './diagnostics.js';
+import { resolveElectronDiagnosticsRendererEntryProbe, resolveElectronRendererOrigin } from './diagnostics.js';
 import {
   createNimiElectronDeveloperModeHost,
   isElectronDeveloperModeCommand,
@@ -61,8 +55,6 @@ import { bindElectronStandardDataRootRuntimeResolver } from './data-root-binding
 import { openElectronDesktopIntent } from './desktop-open.js';
 import {
   createNimiElectronFormalAppLocalHostOwner,
-  type NimiElectronFormalAppLocalHostOwner,
-  type NimiElectronFormalAppLocalHostResourceScope,
 } from './formal-app-local-host.js';
 import { saveElectronShellExportFile } from './export.js';
 import { openElectronShellFileDialog } from './file-dialog.js';
@@ -73,7 +65,6 @@ import { createElectronOauthCallbackHost, openElectronExternalUrl } from './oaut
 import { resolveElectronPlatformProjection } from './platform-projection.js';
 import { readElectronHostLocale } from './host-locale.js';
 import { confirmElectronShellDialog, focusElectronMainWindow, startElectronWindowDrag } from './shell-ui.js';
-import { handoffElectronAvatarHost } from './avatar-host-handoff.js';
 import { asRecord, normalizeRequiredToken, normalizeText, standardNestedPayload } from './paths.js';
 import {
   createElectronRuntimeBridgeCommandNames,
@@ -137,7 +128,6 @@ type ResolvedElectronStandardShellCapabilitySet = {
 
 type ResolvedElectronRendererProfile = {
   readonly appId: string;
-  readonly bundledAvatarProfile: boolean;
   readonly desktopSenderAuthorized: boolean;
   readonly capabilitySet: ResolvedElectronStandardShellCapabilitySet | undefined;
   readonly standardShellHost: RegisterNimiElectronRuntimeBridgeInput['standardShellHost'];
@@ -182,9 +172,9 @@ export function registerNimiElectronRuntimeBridge(
 ): RegisteredNimiElectronRuntimeBridge {
   const appId = normalizeElectronShellAppId(input.appId);
   const runtimeEndpoint = normalizeRequiredToken(input.runtimeEndpoint, 'runtimeEndpoint');
-  const baseAllowedOrigins = input.allowedOrigins.map((origin) => normalizeText(origin)).filter(Boolean);
+  const allowedOrigins = input.allowedOrigins.map((origin) => normalizeText(origin)).filter(Boolean);
   const allowedRendererUrls = input.allowedRendererUrls?.map((url) => normalizeText(url)).filter(Boolean) ?? [];
-  if (baseAllowedOrigins.length === 0) {
+  if (allowedOrigins.length === 0) {
     throw new NimiElectronShellHostError({
       code: 'host-internal-error',
       message: 'Electron shell host requires at least one allowed renderer origin',
@@ -215,62 +205,14 @@ export function registerNimiElectronRuntimeBridge(
         get localAppHost() { return desktopFormalHostOwner!.host; },
       }
     : input.standardShellHost;
-  const createAvatarFormalOwner = () => desktopControlHost && input.bundledAvatarHost
-    ? createNimiElectronFormalAppLocalHostOwner({
-        appId: 'nimi.avatar', profile: 'avatar', control: desktopControlHost,
-        revealInOs: input.bundledAvatarHost.standardShellHost?.revealInOs,
-      })
-    : undefined;
-  let bundledAvatarFormalHostOwner = createAvatarFormalOwner();
-  const bundledAvatarStandardShellHost = bundledAvatarFormalHostOwner && input.bundledAvatarHost
-    ? {
-        ...input.bundledAvatarHost.standardShellHost,
-        get localAppHost() { return bundledAvatarFormalHostOwner!.host; },
-      }
-    : input.bundledAvatarHost?.standardShellHost;
-  const bundledAvatarFormalScopesBySender = new Map<
-    object,
-    NimiElectronFormalAppLocalHostResourceScope
-  >();
-  const invalidatedBundledAvatarSenders = new WeakSet<object>();
   const oauthCallbacks = createElectronOauthCallbackHost();
   let formalOwnersStopped = false;
   let unregistered = false;
   const disposeFormalAppResources = async (mode?: 'process-exit'): Promise<void> => {
     formalOwnersStopped = true;
-    await Promise.all([
-      desktopFormalHostOwner?.shutdown(mode),
-      bundledAvatarFormalHostOwner?.shutdown(mode),
-    ]);
-  };
-  const assertBundledAvatarSenderActive = (sender: object): void => {
-    if (invalidatedBundledAvatarSenders.has(sender)) {
-      throw new NimiElectronShellHostError({
-        code: 'protected-carrier-required',
-        message: 'Bundled Avatar sender was invalidated',
-        reasonCode: 'electron-bundled-avatar-sender-invalidated',
-        actionHint: 'close_and_reopen_supervised_avatar_window',
-      });
-    }
-  };
-  const bundledAvatarFormalScopeFor = (sender: object): NimiElectronFormalAppLocalHostResourceScope | undefined => {
-    assertBundledAvatarSenderActive(sender);
-    if (!bundledAvatarFormalHostOwner) return undefined;
-    let scope = bundledAvatarFormalScopesBySender.get(sender);
-    if (!scope) {
-      scope = bundledAvatarFormalHostOwner.createResourceScope();
-      bundledAvatarFormalScopesBySender.set(sender, scope);
-    }
-    return scope;
+    await desktopFormalHostOwner?.shutdown(mode);
   };
   const capabilitySet = resolveElectronStandardShellCapabilitySet(standardShellHost);
-  const bundledAvatarRendererUrl = resolveBundledAvatarRendererUrl(input, appId, allowedRendererUrls);
-  const bundledAvatarCapabilitySet = resolveElectronStandardShellCapabilitySet(
-    bundledAvatarStandardShellHost,
-  );
-  const allowedOrigins = bundledAvatarRendererUrl
-    ? [...new Set([...baseAllowedOrigins, rendererOriginFromUrl(bundledAvatarRendererUrl)])]
-    : baseAllowedOrigins;
   const createGrpcClient = input.createGrpcClient ?? createDefaultRuntimeGrpcBridgeClient;
   const desktopAccountHost = appId === 'nimi.desktop'
     ? createNimiElectronDesktopAccountHost()
@@ -297,35 +239,9 @@ export function registerNimiElectronRuntimeBridge(
       trustedRuntimeMetadataProvider: input.trustedRuntimeMetadataProvider,
     });
   }
-  if (input.bundledAvatarHost?.standardShellHost?.standardDataRootBinding?.source === 'runtime-get-app-storage') {
-    throw new NimiElectronShellHostError({
-      code: 'host-internal-error',
-      message: 'Bundled Avatar app-private storage cannot use the generic Runtime app-storage resolver',
-      reasonCode: 'electron-bundled-avatar-runtime-storage-binding-forbidden',
-      actionHint: 'use_desktop_owned_avatar_app_private_storage_root',
-    });
-  }
   const desktopStreams = new Map<string, RuntimeGrpcBridgeStream>();
   const rendererStreams = createElectronLocalAppStreamLifecycle();
   const desktopUnaries = new Map<string, ActiveRuntimeUnary>();
-  const bundledAvatarStreamsBySender = new Map<object, Map<string, RuntimeGrpcBridgeStream>>();
-  const bundledAvatarUnariesBySender = new Map<object, Map<string, ActiveRuntimeUnary>>();
-  const bundledAvatarStreamsFor = (sender: object): Map<string, RuntimeGrpcBridgeStream> => {
-    let streams = bundledAvatarStreamsBySender.get(sender);
-    if (!streams) {
-      streams = new Map();
-      bundledAvatarStreamsBySender.set(sender, streams);
-    }
-    return streams;
-  };
-  const bundledAvatarUnariesFor = (sender: object): Map<string, ActiveRuntimeUnary> => {
-    let unaries = bundledAvatarUnariesBySender.get(sender);
-    if (!unaries) {
-      unaries = new Map();
-      bundledAvatarUnariesBySender.set(sender, unaries);
-    }
-    return unaries;
-  };
   const cancelRuntimeUnaries = (unaries: Map<string, ActiveRuntimeUnary>, message: string) => {
     for (const record of unaries.values()) {
       if (!record.controller.signal.aborted) {
@@ -343,59 +259,11 @@ export function registerNimiElectronRuntimeBridge(
     desktopAccountHost?.closeRendererStreams();
     await desktopFormalHostOwner?.invalidateResources();
   });
-  const unsubscribeBundledAvatarInvalidation = input.bundledAvatarHost?.subscribeSenderInvalidation(async (sender) => {
-    // The callback is invoked synchronously by the Desktop Host up to this
-    // first await. Keep the tombstone for the sender object's entire lifetime.
-    invalidatedBundledAvatarSenders.add(sender);
-    const streams = bundledAvatarStreamsBySender.get(sender);
-    for (const stream of streams?.values() ?? []) stream.cancel();
-    streams?.clear();
-    bundledAvatarStreamsBySender.delete(sender);
-    const unaries = bundledAvatarUnariesBySender.get(sender);
-    cancelRuntimeUnaries(unaries ?? new Map(), 'Bundled Avatar renderer was invalidated during Runtime unary');
-    bundledAvatarUnariesBySender.delete(sender);
-    const formalScope = bundledAvatarFormalScopesBySender.get(sender);
-    bundledAvatarFormalScopesBySender.delete(sender);
-    await formalScope?.dispose();
-  });
-
   const resolveRendererProfile = (event: NimiElectronIpcMainInvokeEvent): ResolvedElectronRendererProfile => {
     const rendererUrl = normalizeText(event.senderFrame?.url);
-    if (invalidatedBundledAvatarSenders.has(event.sender as object)) {
-      assertBundledAvatarSenderActive(event.sender as object);
-    }
-    const bundledSenderAuthorized = input.bundledAvatarHost?.authorizeSender(event) === true;
-    if (bundledSenderAuthorized) {
-      if (!bundledAvatarRendererUrl || !rendererUrlsEqualExact(rendererUrl, bundledAvatarRendererUrl)) {
-        throw new NimiElectronShellHostError({
-          code: 'protected-carrier-required',
-          message: 'Bundled Avatar sender navigation integrity check failed',
-          reasonCode: 'electron-bundled-avatar-navigation-integrity-failed',
-          actionHint: 'close_and_reopen_supervised_avatar_window',
-        });
-      }
-      return {
-        appId: 'nimi.avatar',
-        bundledAvatarProfile: true,
-        desktopSenderAuthorized: false,
-        capabilitySet: bundledAvatarCapabilitySet,
-        standardShellHost: bundledAvatarStandardShellHost
-          ? {
-              ...bundledAvatarStandardShellHost,
-              localAppHost: bundledAvatarFormalScopeFor(event.sender as object)?.host
-                ?? bundledAvatarStandardShellHost.localAppHost,
-            }
-          : undefined,
-        commandPolicy: input.bundledAvatarHost?.commandPolicy,
-        commandHandlers: input.bundledAvatarHost?.commandHandlers,
-        streams: bundledAvatarStreamsFor(event.sender as object),
-        unaries: bundledAvatarUnariesFor(event.sender as object),
-      };
-    }
     assertAllowedElectronRendererUrl({ url: rendererUrl, allowedUrls: allowedRendererUrls });
     return {
       appId,
-      bundledAvatarProfile: false,
       desktopSenderAuthorized: input.desktopHost?.authorizeSender(event) === true,
       capabilitySet,
       standardShellHost,
@@ -446,9 +314,6 @@ export function registerNimiElectronRuntimeBridge(
         ...(realmMethodId ? { realmMethodId } : {}),
         ...(runtimeCancellation ? { runtimeCancellation } : {}),
       });
-      if (rendererProfile.bundledAvatarProfile) {
-        assertBundledAvatarSenderActive(event.sender as object);
-      }
       assertElectronStandardShellCommandAllowed(command, commandKind, rendererProfile.capabilitySet, effectiveAppId, Boolean(effectiveStandardShellHost));
     };
     if (command === NIMI_STANDARD_SHELL_COMMANDS['oauth.listenForCode']) {
@@ -482,7 +347,6 @@ export function registerNimiElectronRuntimeBridge(
         trustedRuntimeMetadataProvider: input.trustedRuntimeMetadataProvider,
         desktopControlHost,
         desktopSenderAuthorized: rendererProfile.desktopSenderAuthorized,
-        bundledAvatarProfile: rendererProfile.bundledAvatarProfile,
         requestId,
         signal: controller.signal,
       }))();
@@ -511,7 +375,6 @@ export function registerNimiElectronRuntimeBridge(
         desktopProtectedOnly: Boolean(desktopControlHost),
         desktopControlHost,
         desktopSenderAuthorized: rendererProfile.desktopSenderAuthorized,
-        bundledAvatarProfile: rendererProfile.bundledAvatarProfile,
       });
     }
     if (command === commandNames.stream_close) {
@@ -576,6 +439,7 @@ export function registerNimiElectronRuntimeBridge(
       const gate = isElectronLocalAppPullWait(command, standardPayload)
         || isElectronLocalAppCancel(command, standardPayload) || scenarioExecute
         || command === NIMI_STANDARD_SHELL_COMMANDS['local-app.activityOpen']
+        || (command === NIMI_STANDARD_SHELL_COMMANDS['local-app.displayRequest'] && standardPayload.action === 'confirm')
         ? <T>(operation: () => Promise<T>) => operation()
         : runDataRootOperation;
       return gate(() => inDocumentOrder(async () => {
@@ -588,16 +452,7 @@ export function registerNimiElectronRuntimeBridge(
             : undefined,
           ...(event.sender ? { sender: event.sender as object } : {}),
           ...(scenarioExecute ? { operationGate: runDataRootOperation } : {}),
-        })).finally(() => {
-          // Host disposal can wake an in-flight embodiment pull as completed.
-          // Its sender tombstone is terminal even before the closing event is
-          // handled. Keep this fence off mutations and their committed results.
-          if (rendererProfile.bundledAvatarProfile
-            && command === NIMI_STANDARD_SHELL_COMMANDS['local-app.embodimentSubscribe']
-            && standardPayload.action === 'next') {
-            assertBundledAvatarSenderActive(event.sender as object);
-          }
-        });
+        }));
         const mediaHost = effectiveStandardShellHost.localAppAssetMediaHost;
         if (mediaHost) {
           if (command === NIMI_STANDARD_SHELL_COMMANDS['storage.assetRemove']) mediaHost.invalidatePath(String(standardPayload.relativePath));
@@ -619,7 +474,6 @@ export function registerNimiElectronRuntimeBridge(
     if (command === NIMI_STANDARD_SHELL_COMMANDS['storage.removeJson']) return runDataRootOperation(() => inDocumentOrder(() => removeElectronStandardStorageJson(effectiveStandardShellHost, standardPayload, command)));
     if (command === NIMI_STANDARD_SHELL_COMMANDS['oauth.openExternalUrl']) return openElectronExternalUrl(effectiveStandardShellHost, standardPayload, command);
     if (command === NIMI_STANDARD_SHELL_COMMANDS['desktop-open.openIntent']) return openElectronDesktopIntent({ host: effectiveStandardShellHost, payload: standardPayload, command, appId: effectiveAppId });
-    if (command === NIMI_STANDARD_SHELL_COMMANDS['avatar.hostHandoff']) return handoffElectronAvatarHost({ host: effectiveStandardShellHost, payload: standardPayload, command, appId: effectiveAppId });
     if (command === NIMI_STANDARD_SHELL_COMMANDS['shell-ui.confirmDialog']) {
       return confirmElectronShellDialog({ host: effectiveStandardShellHost, payload: standardPayload, command, event, appId: effectiveAppId, runtimeEndpoint });
     }
@@ -669,16 +523,15 @@ export function registerNimiElectronRuntimeBridge(
     if (isElectronFloatingWindowCommand(command)) {
       return dispatchElectronFloatingWindowCommand({ host: effectiveStandardShellHost, payload: standardPayload, command, event, appId: effectiveAppId, runtimeEndpoint });
     }
-    if (command === NIMI_STANDARD_SHELL_COMMANDS['avatar.assetResolve']) return runDataRootOperation(() => resolveElectronStandardLocalAssetUrl(effectiveStandardShellHost, standardPayload, command));
     if (command === NIMI_STANDARD_SHELL_COMMANDS['ai-profile.get']) return resolveElectronAiProfile(standardPayload, command);
     if (command === NIMI_STANDARD_SHELL_COMMANDS['platform-projection.get']) return resolveElectronPlatformProjection(standardPayload, command);
-    if (!rendererProfile.bundledAvatarProfile && desktopAccountHost && isElectronDesktopAccountCommand(command)) {
+    if (desktopAccountHost && isElectronDesktopAccountCommand(command)) {
       return desktopAccountHost.invoke(command, payload, {
         eventChannelPrefix,
         sender: event.sender,
       });
     }
-    if (!rendererProfile.bundledAvatarProfile && developerModeHost && isElectronDeveloperModeCommand(command)) {
+    if (developerModeHost && isElectronDeveloperModeCommand(command)) {
       return developerModeHost.invoke(command, payload);
     }
     if (commandHandler) {
@@ -731,7 +584,6 @@ export function registerNimiElectronRuntimeBridge(
         desktopAccountHost.subscribeSessionProjection(listener)
       ),
     } : {}),
-    get bundledAvatarLocalAppHost() { return bundledAvatarStandardShellHost?.localAppHost; },
     ...(desktopControlHost && desktopFormalHostOwner
       ? {
           captureDesktopFormalScope: () => desktopFormalHostOwner!.captureScope(),
@@ -741,21 +593,11 @@ export function registerNimiElectronRuntimeBridge(
           resolveAppActivityOpenLaunch: (openRequestId: string) => (
             desktopFormalHostOwner!.resolveAppActivityOpenLaunch(openRequestId)
           ),
-          revalidateAvatarHostTarget: (avatarHostTargetRef: string) => (
-            revalidateDesktopAvatarHostTarget(
-              desktopControlHost,
-              desktopFormalHostOwner!,
-              avatarHostTargetRef,
-            )
-          ),
           // Data-root transitions retire streams under their original Runtime
           // authority before it becomes unavailable. An aborted transition can
           // still use these owners to open fresh resources.
           quiesceFormalAppResources: async () => {
-            await Promise.all([
-              desktopFormalHostOwner?.invalidateResources(),
-              bundledAvatarFormalHostOwner?.invalidateResources(),
-            ]);
+            await desktopFormalHostOwner?.invalidateResources();
           },
           disposeFormalAppResources,
           // @nimi-authority: rule.nimi.desktop.shell-ui.r066
@@ -767,12 +609,7 @@ export function registerNimiElectronRuntimeBridge(
             // them; never revive old scopes or abandon pending native closes.
             await disposeFormalAppResources();
             if (unregistered) throw new Error('runtime-bridge-unregistered');
-            for (const sender of bundledAvatarFormalScopesBySender.keys()) {
-              invalidatedBundledAvatarSenders.add(sender);
-            }
-            bundledAvatarFormalScopesBySender.clear();
             desktopFormalHostOwner = createDesktopFormalOwner();
-            bundledAvatarFormalHostOwner = createAvatarFormalOwner();
             formalOwnersStopped = false;
             return true;
           },
@@ -786,88 +623,14 @@ export function registerNimiElectronRuntimeBridge(
       input.ipcMain.removeHandler?.(invokeChannel);
       for (const stream of desktopStreams.values()) stream.cancel();
       cancelRuntimeUnaries(desktopUnaries, 'Electron Runtime bridge was unregistered during unary');
-      for (const streams of bundledAvatarStreamsBySender.values()) {
-        for (const stream of streams.values()) stream.cancel();
-        streams.clear();
-      }
-      for (const unaries of bundledAvatarUnariesBySender.values()) {
-        cancelRuntimeUnaries(unaries, 'Electron Runtime bridge was unregistered during unary');
-      }
       desktopStreams.clear();
       desktopUnaries.clear();
-      bundledAvatarStreamsBySender.clear();
-      bundledAvatarUnariesBySender.clear();
-      bundledAvatarFormalScopesBySender.clear();
       unsubscribeDesktopInvalidation?.();
-      unsubscribeBundledAvatarInvalidation?.();
       desktopAccountHost?.close();
       void desktopFormalHostOwner?.dispose();
-      void bundledAvatarFormalHostOwner?.dispose();
       void clientPromise?.then((client) => client.close()).catch(() => undefined);
     },
   };
-}
-
-const REVALIDATE_AVATAR_HOST_TARGET_METHOD =
-  '/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget';
-
-async function revalidateDesktopAvatarHostTarget(
-  control: NimiElectronDesktopControlHost,
-  owner: NimiElectronFormalAppLocalHostOwner,
-  value: string,
-): Promise<string> {
-  const avatarHostTargetRef = exactAvatarHostTargetRef(value);
-  const invoke = async (): Promise<string> => {
-    const response = await control.accountProductUnary({
-      methodId: REVALIDATE_AVATAR_HOST_TARGET_METHOD,
-      requestBytes: encodeExactPrivateStringField(avatarHostTargetRef),
-      timeoutMs: 2_000,
-    });
-    const projected = decodeExactPrivateStringField(response);
-    if (projected !== avatarHostTargetRef) throw new Error('desktop-avatar-current-target-revalidation-mismatch');
-    return projected;
-  };
-  await owner.host.sessionStatus();
-  try {
-    return await invoke();
-  } catch (error) {
-    if (!(error instanceof NimiElectronDesktopControlHostError)
-      || !['LOCAL_APP_SESSION_REVOKED', 'LOCAL_APP_PRESENCE_EXPIRED'].includes(error.reasonCode)) {
-      throw error;
-    }
-    await owner.host.renewTechnicalSession();
-    return invoke();
-  }
-}
-
-function exactAvatarHostTargetRef(value: unknown): string {
-  if (typeof value !== 'string' || !/^avatar_target_[A-Za-z0-9_-]{43}$/u.test(value)) {
-    throw new Error('desktop-avatar-current-target-ref-invalid');
-  }
-  return value;
-}
-
-function encodeExactPrivateStringField(value: string): Uint8Array {
-  const body = new TextEncoder().encode(value);
-  if (body.byteLength >= 128) throw new Error('desktop-avatar-current-target-ref-invalid');
-  return Uint8Array.from([0x0a, body.byteLength, ...body]);
-}
-
-function decodeExactPrivateStringField(bytes: Uint8Array): string {
-  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 3 || bytes[0] !== 0x0a) {
-    throw new Error('desktop-avatar-current-target-response-invalid');
-  }
-  const length = bytes[1];
-  if (length === undefined || length >= 128 || bytes.byteLength !== length + 2) {
-    throw new Error('desktop-avatar-current-target-response-invalid');
-  }
-  let value: string;
-  try {
-    value = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(2));
-  } catch {
-    throw new Error('desktop-avatar-current-target-response-invalid');
-  }
-  return exactAvatarHostTargetRef(value);
 }
 
 let electronHostUnaryRequestCounter = 0;

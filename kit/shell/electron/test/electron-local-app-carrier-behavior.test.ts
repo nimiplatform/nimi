@@ -76,6 +76,8 @@ const FINAL_LOCAL_APP_COMMANDS = [
   'nimi.shell.localApp.conversationSubscribe',
   'nimi.shell.localApp.conversationSnapshot',
   'nimi.shell.localApp.conversationMessageRead',
+  'nimi.shell.localApp.displayRequest',
+  'nimi.shell.localApp.displayReceive',
   'nimi.shell.localApp.embodimentSnapshot',
   'nimi.shell.localApp.embodimentSubscribe',
   'nimi.shell.localApp.agentManagerSnapshot',
@@ -186,7 +188,7 @@ describe('Electron local-app carrier behavior', () => {
     };
     await expect(invokeBridge(ipcMain, exactEvent, {
       command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'],
-      payload: { backendKind: 'vrm' },
+      payload: { contentFormat: 'vrm' },
     })).resolves.toBeNull();
     await expect(invokeBridge(ipcMain, exactEvent, {
       command: NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport'],

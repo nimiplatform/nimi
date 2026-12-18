@@ -62,7 +62,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 function host(canOpen = () => true) {
-  return createDesktopBundledZhiyuHost({ rendererIndexPath: 'C:/Nimi/zhiyu/dist/index.html',
+  return createDesktopBundledZhiyuHost({ activityLaunch: async () => ({ status: 'requested' }), rendererIndexPath: 'C:/Nimi/zhiyu/dist/index.html',
     preloadPath: 'C:/Nimi/zhiyu-preload.cjs', version: '0.1.0', canOpen,
     reportError: error => { throw error; } });
 }

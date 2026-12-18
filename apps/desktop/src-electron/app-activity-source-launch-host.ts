@@ -17,13 +17,16 @@ export type DesktopAppActivitySourceLaunch = (openRequestId: string) => Promise<
 export function createDesktopAppActivitySourceLaunch(input: {
   readonly isAvailable?: () => boolean;
   readonly resolve: () => ((openRequestId: string) => Promise<ResolvedLaunchTarget>) | undefined;
-  readonly launchInstalled: () => ((launchSelector: Uint8Array) => Promise<unknown>) | undefined;
-  readonly startLocalDevelopment: () => ((registrationHandle: string) => Promise<boolean>) | undefined;
+  readonly launchInstalled: () => ((launchSelector: Uint8Array, focusRunning: boolean) => Promise<unknown>) | undefined;
+  readonly startLocalDevelopment: () => ((registrationHandle: string, focusRunning: boolean) => Promise<boolean>) | undefined;
 }): DesktopAppActivitySourceLaunch {
   return async (openRequestId) => {
     if (input.isAvailable && !input.isAvailable()) return { status: 'unavailable', reason: 'host-unavailable' };
     const resolve = input.resolve();
     if (!resolve) return { status: 'unavailable', reason: 'host-unavailable' };
+    // Display receivers decide which of their windows to reveal after
+    // activation. Generic activity requests still focus a running source.
+    const focusRunning = !openRequestId.startsWith('dpr_');
     let target: ResolvedLaunchTarget;
     try {
       target = await resolve(openRequestId);
@@ -34,14 +37,14 @@ export function createDesktopAppActivitySourceLaunch(input: {
       if (target.sourceClass === 'installed') {
         const launchInstalled = input.launchInstalled();
         if (!launchInstalled) return { status: 'unavailable', reason: 'host-unavailable' };
-        const run = await launchInstalled(target.launchSelector) as { readonly state?: unknown } | undefined;
+        const run = await launchInstalled(target.launchSelector, focusRunning) as { readonly state?: unknown } | undefined;
         return run?.state === 'running' || run?.state === 'launching'
           ? { status: 'requested' }
           : { status: 'failed', reason: 'launch-failed' };
       }
       const startLocalDevelopment = input.startLocalDevelopment();
       if (!startLocalDevelopment) return { status: 'unavailable', reason: 'host-unavailable' };
-      const started = await startLocalDevelopment(Buffer.from(target.launchSelector).toString('hex'));
+      const started = await startLocalDevelopment(Buffer.from(target.launchSelector).toString('hex'), focusRunning);
       return started ? { status: 'requested' } : { status: 'unavailable', reason: 'source-unavailable' };
     } catch {
       return { status: 'failed', reason: 'launch-failed' };

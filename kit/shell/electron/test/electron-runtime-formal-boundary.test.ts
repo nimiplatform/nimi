@@ -11,7 +11,7 @@ import {
 } from '../src/main/desktop-control-host.js';
 import { invokeElectronRuntimeUnary, openElectronRuntimeStream } from '../src/main/runtime.js';
 
-function fixture(avatar = false) {
+function fixture(unverified = false) {
   const nativeUnary = vi.fn(async () => ({ status: 'ok' as const, value: new Uint8Array() }));
   const nativeOpen = vi.fn(async () => ({ status: 'ok' as const, value: { streamId: 'native-stream' } }));
   const nativeNext = vi.fn(async () => ({ status: 'ok' as const, completed: true as const }));
@@ -28,8 +28,8 @@ function fixture(avatar = false) {
   } as NimiElectronDesktopControlBinding;
   const desktopControlHost = createNimiElectronDesktopControlHostForBinding(binding);
   const common = {
-    appId: avatar ? 'nimi.avatar' : 'nimi.desktop', event: {}, runtimeEndpoint: 'protected-desktop-control',
-    desktopControlHost, desktopSenderAuthorized: !avatar, bundledAvatarProfile: avatar,
+    appId: 'nimi.desktop', event: {}, runtimeEndpoint: 'protected-desktop-control',
+    desktopControlHost, desktopSenderAuthorized: !unverified,
   };
   return {
     nativeUnary, nativeOpen, nativeNext, nativeClose, release,
@@ -48,6 +48,8 @@ function fixture(avatar = false) {
 }
 
 const formalUnaryMethods = [
+  '/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay',
+  '/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay',
   ...['ListIntegrationCatalog', 'ListIntegrationConnections', 'InvokeIntegrationCall', 'GetIntegrationCall',
     'ListIntegrationCalls', 'CancelIntegrationCall', 'RegisterIntegrationProvider', 'UnregisterIntegrationProvider',
     'PollIntegrationProvider', 'CompleteIntegrationProvider', 'GetIntegrationManagement', 'PutIntegrationConnection',
@@ -75,16 +77,16 @@ function configRequest(method: typeof configMethods[number], appId?: string): Ui
 
 describe('raw Runtime bridge formal App boundary', () => {
   it.each(formalUnaryMethods)('blocks %s before any native call', async method => {
-    for (const avatar of [false, true]) {
-      const f = fixture(avatar);
+    for (const unverified of [false, true]) {
+      const f = fixture(unverified);
       await expect(f.unary(method)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
       f.assertNoNative();
     }
   });
 
   it.each(['/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset', ...['OpenAppActivity', 'SubscribeAppActivityChanges', 'SubscribeAppActivityOpenRequests'].map(name => '/nimi.runtime.v1.RuntimeAppActivityService/' + name)])('blocks %s before native stream Open', async method => {
-    for (const avatar of [false, true]) {
-      const f = fixture(avatar);
+    for (const unverified of [false, true]) {
+      const f = fixture(unverified);
       await expect(f.stream(method)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-stream-not-admitted' });
       f.assertNoNative();
     }
@@ -100,34 +102,34 @@ describe('raw Runtime bridge formal App boundary', () => {
     const manager = fixture();
     await expect(manager.unary(methodId, configRequest(method, 'nimi.other'))).resolves.toEqual({ responseBytesBase64: '' });
     expect(manager.nativeUnary).toHaveBeenCalledOnce();
-    // Runtime does not give Avatar the Desktop manager branch.
-    const avatar = fixture(true);
-    await expect(avatar.unary(methodId, configRequest(method, 'nimi.other'))).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
-    avatar.assertNoNative();
+    // An unverified sender has no manager authority.
+    const unverified = fixture(true);
+    await expect(unverified.unary(methodId, configRequest(method, 'nimi.other'))).rejects.toMatchObject({ reasonCode: 'protected-carrier-required' });
+    unverified.assertNoNative();
   });
 
   it.each(formalRealmMethods)('blocks exact formal Realm method %s inside its protobuf envelope', async methodId => {
-    const f = fixture(true);
+    const f = fixture();
     const bytes = InvokeRealmUnaryRequest.toBinary(InvokeRealmUnaryRequest.create({ methodId, requestJson: '{}' }));
     await expect(f.unary('/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary', bytes)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
     f.assertNoNative();
   });
 
   it.each([...configMethods.map(method => `/nimi.runtime.v1.RuntimeAiService/${method}`), '/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary'])('refuses malformed dynamic request %s without native dispatch', async method => {
-    for (const avatar of [false, true]) {
-      const f = fixture(avatar);
+    for (const unverified of [false, true]) {
+      const f = fixture(unverified);
       await expect(f.unary(method, Uint8Array.of(0x0a, 0x7f))).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
       f.assertNoNative();
     }
   });
 
-  it('keeps the nonformal broker operation even when its JSON mentions a formal method', async () => {
-    const f = fixture(true);
+  it('cannot reach an unadmitted Realm broker even with nonformal method names', async () => {
+    const f = fixture();
     const bytes = InvokeRealmUnaryRequest.toBinary(InvokeRealmUnaryRequest.create({
       methodId: 'WorldPublicController_listPersonaCharacterCatalog', requestJson: '{"query":{"text":"WorldCoreController_createWorldCore"}}',
     }));
-    await expect(f.unary('/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary', bytes)).resolves.toEqual({ responseBytesBase64: '' });
-    expect(f.nativeUnary).toHaveBeenCalledOnce();
+    await expect(f.unary('/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary', bytes)).rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
+    f.assertNoNative();
   });
 
   it('preserves independent Desktop Scenario unary and stream principals', async () => {

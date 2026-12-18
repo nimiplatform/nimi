@@ -64,7 +64,7 @@ export type NimiLocalAppPresentationMaterialInput = Readonly<{
   content: Uint8Array;
   sha256: string;
 }> & (
-  | Readonly<{ role: 'avatar' | 'background'; mediaType: string }>
+  | Readonly<{ role: 'avatar' | 'motion' | 'background'; mediaType: string }>
   | Readonly<{ role: 'resource-pack'; mediaType: 'application/vnd.nimi.resource-pack+zip' }>
 );
 
@@ -221,13 +221,13 @@ export async function commitNimiLocalAppAgentPresentation(input: {
 }): Promise<JsonObject> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.agentCommitPresentation'];
   assertExactInput(input, ['agentHandle', 'expectedPresentationRevision', 'intent', 'importedAssets'], command);
-  if (!Array.isArray(input.importedAssets) || input.importedAssets.length > 2) {
+  if (!Array.isArray(input.importedAssets) || input.importedAssets.length > 3) {
     throw invalidInput(command, 'importedAssets is invalid');
   }
   const seenRoles = new Set<string>();
   const importedAssets = input.importedAssets.map((asset: NimiLocalAppPresentationMaterialInput, index) => {
     assertExactInput(asset, ['role', 'fileName', 'mediaType', 'content', 'sha256'], command);
-    if (asset.role !== 'avatar' && asset.role !== 'background' && asset.role !== 'resource-pack') {
+    if (asset.role !== 'avatar' && asset.role !== 'motion' && asset.role !== 'background' && asset.role !== 'resource-pack') {
       throw invalidInput(command, `importedAssets[${index}].role is invalid`);
     }
     if (seenRoles.has(asset.role)) throw invalidInput(command, `importedAssets[${index}].role is duplicated`);
@@ -514,24 +514,24 @@ function agentPresentationIntentPayload(
     return { clearResourcePackSelection: true };
   }
   const allowed = [
-    'backendKind', 'avatarAssetRef', 'expressionProfileRef', 'idlePreset',
+    'contentFormat', 'avatarAssetRef', 'motionAssetRef', 'expressionProfileRef', 'idlePreset',
     'interactionPolicyRef', 'defaultVoiceReference', 'avatarAutoplay', 'backgroundAssetRef',
   ];
   assertAllowedInputKeys(intent, allowed, [], command);
   if (Object.keys(intent).length === 0 && !allowEmptyForImportedAsset) {
     throw invalidInput(command, 'intent requires a patch field');
   }
-  if (intent.backendKind !== undefined
-    && !['vrm', 'live2d', 'sprite2d', 'canvas2d', 'video'].includes(String(intent.backendKind))) {
-    throw invalidInput(command, 'intent.backendKind is invalid');
+  if (intent.contentFormat !== undefined
+    && !['vrm', 'live2d', 'image', 'glb'].includes(String(intent.contentFormat))) {
+    throw invalidInput(command, 'intent.contentFormat is invalid');
   }
   if (intent.avatarAutoplay !== undefined && typeof intent.avatarAutoplay !== 'boolean') {
     throw invalidInput(command, 'intent.avatarAutoplay is invalid');
   }
   const projected: JsonObject = {};
-  if (intent.backendKind !== undefined) projected.backendKind = intent.backendKind as string;
+  if (intent.contentFormat !== undefined) projected.contentFormat = intent.contentFormat as string;
   for (const key of [
-    'avatarAssetRef', 'expressionProfileRef', 'idlePreset', 'interactionPolicyRef',
+    'avatarAssetRef', 'motionAssetRef', 'expressionProfileRef', 'idlePreset', 'interactionPolicyRef',
     'defaultVoiceReference', 'backgroundAssetRef',
   ]) {
     if (intent[key] !== undefined) {

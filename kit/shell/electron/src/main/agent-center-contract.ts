@@ -2,11 +2,8 @@ import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-co
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import { NimiElectronShellHostError } from './types.js';
 
-export type AvatarBackendKind = 'live2d' | 'vrm';
+export type AvatarContentFormat = 'live2d' | 'vrm' | 'vrma' | 'glb';
 
-export const MAX_AVATAR_ASSET_BYTES = 524_288_000;
-export const MAX_AVATAR_ASSET_FILE_BYTES = 104_857_600;
-export const MAX_AVATAR_ASSET_FILE_COUNT = 2_048;
 export const MAX_BACKGROUND_BYTES = NIMI_PRESENTATION_ASSET_MAX_BYTES.background;
 export const MAX_BACKGROUND_PIXELS = 8_192;
 export const MAX_RESOURCE_PACK_BYTES = NIMI_PRESENTATION_ASSET_MAX_BYTES['resource-pack'];
@@ -28,7 +25,7 @@ export function parseElectronAgentCenterPayload(
   }
   if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport']) {
     return exactPayload(payload, {
-      backendKind: parseBackendKind(payload.backendKind, command),
+      contentFormat: parseContentFormat(payload.contentFormat, command),
     }, command);
   }
   if (command === NIMI_STANDARD_SHELL_COMMANDS['agent-center.backgroundImport']) {
@@ -62,20 +59,12 @@ function exactPayload(
   return canonical;
 }
 
-export function parseBackendKind(value: unknown, command: string): AvatarBackendKind {
-  const kind = parseRequiredPayloadText(value, 'backendKind', command);
-  if (kind !== 'live2d' && kind !== 'vrm') {
-    throw invalidPayload(command, 'backendKind must be live2d or vrm');
+export function parseContentFormat(value: unknown, command: string): AvatarContentFormat {
+  const kind = parseRequiredPayloadText(value, 'contentFormat', command);
+  if (kind !== 'live2d' && kind !== 'vrm' && kind !== 'vrma' && kind !== 'glb') {
+    throw invalidPayload(command, 'contentFormat must be live2d, vrm, vrma or glb');
   }
   return kind;
-}
-
-export function parseAvatarAssetRef(value: unknown, command: string): string {
-  const ref = parseRequiredPayloadText(value, 'avatarAssetRef', command);
-  if (!/^(live2d|vrm)_[a-f0-9]{12}$/u.test(ref)) {
-    throw invalidPayload(command, 'avatarAssetRef is invalid');
-  }
-  return ref;
 }
 
 function parseRequiredPayloadText(value: unknown, field: string, command: string): string {
@@ -83,10 +72,6 @@ function parseRequiredPayloadText(value: unknown, field: string, command: string
     throw invalidPayload(command, `${field} is required`);
   }
   return value.trim();
-}
-
-export function backendCapabilityProfileRefFor(kind: AvatarBackendKind, avatarAssetRef: string): string {
-  return `avatar.backend_profile:${kind}:${avatarAssetRef}:import_validated`;
 }
 
 export function invalidPayload(command: string, message: string): NimiElectronShellHostError {

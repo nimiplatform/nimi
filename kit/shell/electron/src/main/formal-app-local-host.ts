@@ -53,6 +53,7 @@ import {
 } from './desktop-control-host.js';
 import {
   NimiElectronLocalAppHostError,
+  launchConfirmedDisplay,
   type NimiElectronAppActivityLaunch,
   type NimiElectronLocalAppHost,
   type NimiElectronLocalAppRecord,
@@ -60,18 +61,20 @@ import {
 import type { NimiElectronAppActivityOpenLaunchTarget, RuntimeGrpcBridgeStream } from './types.js';
 import { takeElectronLocalAppCommandClosers } from './local-app-commands.js';
 
-type FormalAppProfile = 'desktop' | 'avatar' | 'zhiyu';
+type FormalAppProfile = 'desktop' | 'zhiyu';
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
 /** Installed Home main only; the native carrier verifies the actual Home process.
  * App declarations and sessions remain Runtime-owned. */
 export function createNimiElectronBundledAppLocalHostOwner(input: {
-  readonly appId: 'nimi.avatar' | 'nimi.zhiyu';
+  readonly appId: 'nimi.zhiyu';
+  readonly activityLaunch?: NimiElectronAppActivityLaunch;
   readonly revealInOs?: (path: string) => Promise<void> | void;
 }): Pick<NimiElectronFormalAppLocalHostOwner, 'host' | 'shutdown'> {
+  if (input.appId !== 'nimi.zhiyu') throw new NimiElectronLocalAppHostError('local-app-access-denied', false);
   const owner = createNimiElectronFormalAppLocalHostOwner({
     ...input,
-    profile: input.appId === 'nimi.avatar' ? 'avatar' : 'zhiyu',
+    profile: 'zhiyu',
     control: createNimiElectronDesktopControlHost(),
   });
   return { host: owner.host, shutdown: owner.shutdown };
@@ -124,7 +127,7 @@ export type NimiElectronFormalAppLocalHostResourceScope = Readonly<{
 // commands as every ordinary App. The profile transport never becomes a
 // renderer Runtime proxy or a second product client.
 export function createNimiElectronFormalAppLocalHost(input: {
-  readonly appId: 'nimi.desktop' | 'nimi.avatar' | 'nimi.zhiyu';
+  readonly appId: 'nimi.desktop' | 'nimi.zhiyu';
   readonly profile: FormalAppProfile;
   readonly control: NimiElectronDesktopControlHost;
   readonly revealInOs?: (path: string) => Promise<void> | void;
@@ -133,7 +136,7 @@ export function createNimiElectronFormalAppLocalHost(input: {
 }
 
 export function createNimiElectronFormalAppLocalHostOwner(input: {
-  readonly appId: 'nimi.desktop' | 'nimi.avatar' | 'nimi.zhiyu';
+  readonly appId: 'nimi.desktop' | 'nimi.zhiyu';
   readonly profile: FormalAppProfile;
   readonly control: NimiElectronDesktopControlHost;
   readonly revealInOs?: (path: string) => Promise<void> | void;
@@ -689,23 +692,6 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     characterSourceConnect: record => discovery.connectCharacter(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     agentIntroductionGet: (record) => introduction.getIntroduction(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     agentReferenceList: () => agents.listReferences() as Promise<readonly NimiElectronLocalAppRecord[]>,
-    avatarHostTargetResolve: async (record) => {
-      if (!formalExactKeys(record, ['agentHandle', 'conversationAnchorId'])) {
-        throw new NimiElectronLocalAppHostError('invalid-input', false);
-      }
-      const agentHandle = exactFormalText(record.agentHandle);
-      const conversationAnchorId = record.conversationAnchorId === null
-        ? undefined
-        : exactFormalText(record.conversationAnchorId);
-      const response = await runtime.resolveLocalAppAvatarHostTarget({
-        agentHandle,
-        conversationAnchorId,
-      });
-      if (!/^avatar_target_[A-Za-z0-9_-]{43}$/u.test(response.avatarHostTargetRef)) {
-        throw new NimiElectronLocalAppHostError('contract-invalid', false);
-      }
-      return Object.freeze({ avatarHostTargetRef: response.avatarHostTargetRef });
-    },
     agentWorkReferenceList: async () => ({ references: await agentWork.listReferences() }) as unknown as NimiElectronLocalAppRecord,
     agentWorkStart: record => agentWork.start(record as never) as Promise<NimiElectronLocalAppRecord>,
     agentWorkGet: async record => ({ execution: await agentWork.get(record as never) }) as unknown as NimiElectronLocalAppRecord,
@@ -783,6 +769,14 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     conversationFollowUpCancel: (record) => conversation.cancelFollowUp(record as never) as Promise<NimiElectronLocalAppRecord>,
     conversationSnapshot: (record) => conversation.snapshot(record as never) as Promise<NimiElectronLocalAppRecord>,
     conversationMessageRead: (record) => conversation.readMessage(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
+    displayRequest: async record => launchConfirmedDisplay(
+      record, await embodiment.request(record as never) as NimiElectronLocalAppRecord, input.activityLaunch,
+    ),
+    displayReceive: async record => {
+      // IPC carries the shell state. Only the consuming SDK splits it into active + recall.
+      const { recall, ...delivery } = await embodiment.receive(record as never);
+      return recall ? { ...delivery, state: 'recall' } : delivery;
+    },
     embodimentSnapshot: (record) => embodiment.snapshot(record as never) as Promise<NimiElectronLocalAppRecord>,
     embodimentSubscribe: async (record) => openPullStream(await embodiment.subscribe(record as never)),
     activityPut: (record) => activity.put(record as never) as Promise<NimiElectronLocalAppRecord>,
@@ -1282,7 +1276,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       const profile = input.profile;
       const invoke = profile !== 'desktop'
         ? () => input.control.bundledAppUnary({
-            appId: bundledAppIdForProfile(profile),
+            appId: 'nimi.zhiyu',
             methodId: req.methodId,
             requestBytes: req.requestBytes,
             timeoutMs: req.timeoutMs,
@@ -1300,7 +1294,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       }
       const raw = input.profile !== 'desktop'
         ? input.control.bundledAppServerStream({
-            appId: bundledAppIdForProfile(input.profile),
+            appId: 'nimi.zhiyu',
             methodId: req.methodId,
             requestBytes: req.requestBytes,
             timeoutMs: req.timeoutMs,
@@ -1431,7 +1425,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
   ).then(() => undefined);
   // @nimi-authority: rule.nimi.desktop.bridge-ipc.r022
   const resolveAppActivityOpenLaunch = async (openRequestId: string): Promise<NimiElectronAppActivityOpenLaunchTarget> => {
-    if (!/^aor_[A-Za-z0-9_-]{32}$/u.test(openRequestId)) throw new NimiElectronLocalAppHostError('invalid-payload', false);
+    if (!/^(?:aor|dpr)_[A-Za-z0-9_-]{32}$/u.test(openRequestId)) throw new NimiElectronLocalAppHostError('invalid-payload', false);
     const resolved = await runBoundedFormalHostOperation(async (signal) => runtime.resolveAppActivityOpenLaunch(
       { openRequestId }, { signal },
     ));
@@ -2102,13 +2096,6 @@ function isFormalSessionInvalid(error: unknown): error is NimiElectronLocalAppHo
   ].includes(error.reasonCode);
 }
 
-function bundledAppIdForProfile(
-  profile: Exclude<FormalAppProfile, 'desktop'>,
-): 'nimi.avatar' | 'nimi.zhiyu' {
-  if (profile === 'avatar') return 'nimi.avatar';
-  return 'nimi.zhiyu';
-}
-
 function profileTransport(
   control: NimiElectronDesktopControlHost,
   profile: FormalAppProfile,
@@ -2117,10 +2104,10 @@ function profileTransport(
   trackStream: FormalStreamTracker,
 ): Parameters<typeof createNimiHostRuntimeTypedClient>[0] {
   const unary = profile !== 'desktop'
-    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductUnary']>[0]) => control.bundledAppUnary({ ...request, appId: bundledAppIdForProfile(profile) })
+    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductUnary']>[0]) => control.bundledAppUnary({ ...request, appId: 'nimi.zhiyu' })
     : (request: Parameters<NimiElectronDesktopControlHost['accountProductUnary']>[0]) => control.accountProductUnary(request);
   const serverStream = profile !== 'desktop'
-    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductServerStream']>[0]) => control.bundledAppServerStream({ ...request, appId: bundledAppIdForProfile(profile) })
+    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductServerStream']>[0]) => control.bundledAppServerStream({ ...request, appId: 'nimi.zhiyu' })
     : (request: Parameters<NimiElectronDesktopControlHost['accountProductServerStream']>[0]) => control.accountProductServerStream(request);
   return {
     async unary(request) {
@@ -2143,7 +2130,7 @@ function profileTransport(
         request.signal?.throwIfAborted();
         const input = { methodId: request.methodId, requestFrames, timeoutMs: request.timeoutMs ?? 120_000 };
         return profile === 'desktop' ? control.accountProductClientStream(input)
-          : control.bundledAppClientStream({ ...input, appId: bundledAppIdForProfile(profile) });
+          : control.bundledAppClientStream({ ...input, appId: 'nimi.zhiyu' });
       });
       onSessionActive();
       return codec.decodeResponse(response) as never;

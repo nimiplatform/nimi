@@ -37,7 +37,6 @@ export function createDesktopMainWindowController(deps: {
   readonly desktopOriginUrl: () => string;
   readonly runtimeEventChannelPrefix: string;
   readonly electronDevelopmentBuild: boolean;
-  readonly avatarOnlyDevelopmentMode: boolean;
   readonly isDesktopStartupSettled: () => boolean;
   readonly isQuitCleanupComplete: () => boolean;
   readonly isSystemSessionEnding: () => boolean;
@@ -258,7 +257,7 @@ export function createDesktopMainWindowController(deps: {
 
   // @nimi-authority: rule.nimi.desktop.bridge-ipc.r014
   const focusDesktopMainWindow = async (): Promise<void> => {
-    if (!deps.isDesktopStartupSettled() || deps.avatarOnlyDevelopmentMode
+    if (!deps.isDesktopStartupSettled()
       || deps.isQuitCleanupComplete() || deps.isSystemSessionEnding()) {
       return;
     }

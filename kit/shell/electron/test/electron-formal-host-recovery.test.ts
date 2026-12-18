@@ -24,39 +24,37 @@ describe('Home formal owners after an interrupted quit', () => {
       allowedOrigins: ['http://localhost:1430'], ipcMain,
       standardShellHost: { allowAllStandardShellCommands: true },
       desktopHost: { authorizeSender: candidate => candidate === event, subscribeSenderInvalidation: () => () => {} },
-      bundledAvatarHost: {
-        rendererUrl: 'http://localhost:1427/', authorizeSender: () => false,
-        subscribeSenderInvalidation: () => () => {},
-        standardShellHost: { allowAllStandardShellCommands: true },
-      },
     });
     const resolve = () => bridge.resolveDesktopAgentReference!({ localAgentRef: 'partner' });
     const openConversation = () => invokeBridge(ipcMain, event, {
       command: NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationOpen'], payload: { payload: { agentHandle: reference.agentHandle } },
     });
-    const oldAvatar = bridge.bundledAvatarLocalAppHost!;
+    const write = (relativePath: string) => invokeBridge(ipcMain, event, {
+      command: NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteOpen'],
+      payload: { payload: { relativePath, mediaType: '', overwrite: false } },
+    }) as Promise<{ streamId: string }>;
+    const abort = (streamId: string) => invokeBridge(ipcMain, event, {
+      command: NIMI_STANDARD_SHELL_COMMANDS['storage.assetWriteAbort'], payload: { payload: { streamId } },
+    });
     try {
       expect(await bridge.restoreFormalAppResources!()).toBe(false);
       await expect(resolve()).resolves.toEqual({ reference });
-      const oldWrite = await oldAvatar.assetWriteOpen({ relativePath: 'stays-in-previous-root.txt' });
+      const oldWrite = await write('stays-in-previous-root.txt');
       await bridge.quiesceFormalAppResources!();
-      await expect(oldAvatar.assetWriteAbort({ streamId: oldWrite.streamId })).rejects.toBeDefined();
+      await expect(abort(oldWrite.streamId)).rejects.toBeDefined();
       expect(await bridge.restoreFormalAppResources!()).toBe(false);
       await expect(resolve()).resolves.toEqual({ reference });
       // A refused data-root transition still permits fresh resources.
-      const retryWrite = await oldAvatar.assetWriteOpen({ relativePath: 'fresh-in-same-root.txt' });
-      await oldAvatar.assetWriteAbort({ streamId: retryWrite.streamId });
+      const retryWrite = await write('fresh-in-same-root.txt');
+      await abort(retryWrite.streamId);
       await bridge.disposeFormalAppResources!();
       // Reproduce the reported symptom: Runtime is healthy but the surviving
       // Home bridge still points at an owner permanently closed during quit.
       await expect(resolve()).rejects.toMatchObject({ reasonCode: 'runtime-service-unavailable' });
       expect(await bridge.restoreFormalAppResources!()).toBe(true);
       await expect(resolve()).resolves.toEqual({ reference });
+      await abort((await write('fresh.txt')).streamId);
       await expect(openConversation()).resolves.toMatchObject({ conversationAnchorId: 'anchor-1' });
-      expect(bridge.bundledAvatarLocalAppHost).not.toBe(oldAvatar);
-      await expect(oldAvatar.assetWriteOpen({ relativePath: 'old.txt' })).rejects.toMatchObject({ reasonCode: 'runtime-service-unavailable' });
-      const fresh = await bridge.bundledAvatarLocalAppHost!.assetWriteOpen({ relativePath: 'fresh.txt' });
-      await bridge.bundledAvatarLocalAppHost!.assetWriteAbort({ streamId: fresh.streamId });
       expect(await bridge.restoreFormalAppResources!()).toBe(false);
       await bridge.disposeFormalAppResources!();
       bridge.unregister();

@@ -2,20 +2,20 @@ import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabiliti
 import { BridgeError, invokeChecked } from './invoke.js';
 import { assertRecord, parseRequiredString } from './types.js';
 
-export type AgentCenterShellAvatarBackendKind = 'live2d' | 'vrm';
+export type AgentCenterShellAvatarContentFormat = 'live2d' | 'vrm' | 'vrma' | 'glb';
 
 export interface AgentCenterAvatarAssetImportPayload {
-  readonly backendKind: AgentCenterShellAvatarBackendKind;
+  readonly contentFormat: AgentCenterShellAvatarContentFormat;
 }
 
 export interface AgentCenterAvatarAssetImportResult {
-  readonly role: 'avatar';
+  readonly role: 'avatar' | 'motion';
   readonly fileName: string;
   readonly mediaType: string;
   readonly content: Uint8Array;
   readonly sha256: string;
   readonly custodyRef: string;
-  readonly backendKind: AgentCenterShellAvatarBackendKind;
+  readonly contentFormat: AgentCenterShellAvatarContentFormat;
 }
 
 export type AgentCenterBackgroundImportPayload = Readonly<Record<never, never>>;
@@ -61,7 +61,7 @@ export interface AgentCenterResourcePackImportResult {
 /** Host Control Plane bridge: selection plus temporary material custody only. */
 export interface AgentCenterShellBridge {
   readonly pickAvatarAssetMaterial: (
-    backendKind: AgentCenterShellAvatarBackendKind,
+    contentFormat: AgentCenterShellAvatarContentFormat,
   ) => Promise<AgentCenterAvatarAssetImportResult | null>;
   readonly pickBackgroundAssetMaterial: () => Promise<AgentCenterBackgroundImportResult | null>;
   readonly pickResourcePackMaterial: () => Promise<AgentCenterResourcePackImportResult | null>;
@@ -75,7 +75,7 @@ export async function importAgentCenterAvatarAsset(
 ): Promise<AgentCenterAvatarAssetImportResult | null> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['agent-center.avatarAssetImport'];
   const canonical = exactPayload(payload, {
-    backendKind: requireAvatarBackendKind(payload.backendKind, command),
+    contentFormat: requireAvatarContentFormat(payload.contentFormat, command),
   }, command);
   return invokeChecked(command, { payload: canonical }, (value) => (
     value === null ? null : parseAvatarAssetImportResult(value, command)
@@ -116,8 +116,8 @@ export async function openAgentCenterResourcePackInConversation(
 
 export function createAgentCenterShellBridge(): AgentCenterShellBridge {
   return {
-    async pickAvatarAssetMaterial(backendKind) {
-      return importAgentCenterAvatarAsset({ backendKind });
+    async pickAvatarAssetMaterial(contentFormat) {
+      return importAgentCenterAvatarAsset({ contentFormat });
     },
     async pickBackgroundAssetMaterial() {
       return importAgentCenterBackground();
@@ -180,31 +180,32 @@ function exactPayload<T extends object>(raw: unknown, canonical: T, command: str
   return { ...canonical } as Record<string, unknown>;
 }
 
-function requireAvatarBackendKind(value: unknown, command: string): AgentCenterShellAvatarBackendKind {
-  if (value !== 'live2d' && value !== 'vrm') {
-    throw invalidRendererPayload(command, 'backendKind must be live2d or vrm');
+function requireAvatarContentFormat(value: unknown, command: string): AgentCenterShellAvatarContentFormat {
+  if (value !== 'live2d' && value !== 'vrm' && value !== 'vrma' && value !== 'glb') {
+    throw invalidRendererPayload(command, 'contentFormat must be live2d, vrm, glb or vrma');
   }
   return value;
 }
 
 function parseAvatarAssetImportResult(value: unknown, command: string): AgentCenterAvatarAssetImportResult {
   const record = assertRecord(value, `${command} returned invalid payload`);
-  assertExactResultKeys(record, ['role', 'fileName', 'mediaType', 'content', 'sha256', 'custodyRef', 'backendKind'], command);
-  if (record.role !== 'avatar') throw new Error(`${command}: role must be avatar`);
-  const backendKind = requireAvatarBackendKind(record.backendKind, command);
+  assertExactResultKeys(record, ['role', 'fileName', 'mediaType', 'content', 'sha256', 'custodyRef', 'contentFormat'], command);
+  const role = record.contentFormat === 'vrma' ? 'motion' : 'avatar';
+  if (record.role !== role) throw new Error(`${command}: material role mismatch`);
+  const contentFormat = requireAvatarContentFormat(record.contentFormat, command);
   const mediaType = parseRequiredString(record.mediaType, 'mediaType', command);
-  if ((backendKind === 'live2d' && mediaType !== 'application/zip')
-    || (backendKind === 'vrm' && mediaType !== 'model/gltf-binary')) {
-    throw new Error(`${command}: mediaType does not match backendKind`);
+  if ((contentFormat === 'live2d' && mediaType !== 'application/zip')
+    || (contentFormat !== 'live2d' && mediaType !== 'model/gltf-binary')) {
+    throw new Error(`${command}: mediaType does not match contentFormat`);
   }
   return {
-    role: 'avatar',
+    role,
     fileName: parseRequiredString(record.fileName, 'fileName', command),
     mediaType,
     content: parseMaterialBytes(record.content, command),
     sha256: parseSha256(record.sha256, command),
     custodyRef: parseOpaqueRef(record.custodyRef, 'custodyRef', command),
-    backendKind,
+    contentFormat,
   };
 }
 

@@ -2,7 +2,7 @@ import type { Session } from 'electron';
 
 type PermissionSession = Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>;
 
-// Home and Avatar ask Chromium for two things only: the microphone for voice
+// Home asks Chromium for two things only: the microphone for voice
 // input and writing to the clipboard. Any other permission, and any request
 // from a page that is not Nimi's own, is refused; Electron would otherwise
 // grant every request.

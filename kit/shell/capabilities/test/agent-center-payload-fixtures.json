@@ -2,12 +2,12 @@
   {
     "operationId": "avatarAssetImport",
     "command": "nimi.shell.agentCenter.avatarAssetImport",
-    "valid": { "backendKind": "live2d" },
+    "valid": { "contentFormat": "live2d" },
     "invalid": [
-      { "backendKind": "live2d", "sourcePath": "/fixture/avatar-live2d.zip" },
+      { "contentFormat": "live2d", "sourcePath": "/fixture/avatar-live2d.zip" },
       {},
-      { "backendKind": "raw" },
-      { "backendKind": "vrm", "agentHandle": "agent_ref_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+      { "contentFormat": "raw" },
+      { "contentFormat": "vrm", "agentHandle": "agent_ref_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     ]
   },
   {
@@ -16,7 +16,7 @@
     "valid": {},
     "invalid": [
       { "sourcePath": "/fixture/background.png" },
-      { "backendKind": "vrm" },
+      { "contentFormat": "vrm" },
       { "selected": true }
     ]
   },
