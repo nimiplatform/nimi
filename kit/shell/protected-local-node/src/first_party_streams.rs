@@ -17,7 +17,7 @@ use tokio::sync::{watch, Mutex};
 
 use super::{
     clear_desktop_control_on_transport_reason, current_or_open_desktop_control,
-    NativeBundledAvatarStreamNextOutcome, NativeFirstPartyProductInput,
+    NativeBundledAppStreamNextOutcome, NativeFirstPartyProductInput,
     NativeFirstPartyProductStreamInput, NativeJsonOutcome,
 };
 
@@ -318,7 +318,7 @@ where
 #[napi(js_name = "desktopFirstPartyProductStreamNext")]
 pub async fn desktop_first_party_product_stream_next(
     input: NativeFirstPartyProductStreamInput,
-) -> NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
     let stream_id = input.stream_id;
     let stream = streams()
         .get(stream_id.as_str())
@@ -333,7 +333,7 @@ pub async fn desktop_first_party_product_stream_next(
         return next_error("runtime-service-untrusted", false);
     };
     match next {
-        Some(Ok(bytes)) => NativeBundledAvatarStreamNextOutcome {
+        Some(Ok(bytes)) => NativeBundledAppStreamNextOutcome {
             status: "ok".to_string(),
             value: Some(Buffer::from(bytes)),
             completed: Some(false),
@@ -380,8 +380,8 @@ pub async fn desktop_first_party_product_stream_close(
     NativeJsonOutcome::success(json!({ "closed": closed }))
 }
 
-fn next_completed() -> NativeBundledAvatarStreamNextOutcome {
-    NativeBundledAvatarStreamNextOutcome {
+fn next_completed() -> NativeBundledAppStreamNextOutcome {
+    NativeBundledAppStreamNextOutcome {
         status: "ok".to_string(),
         value: None,
         completed: Some(true),
@@ -395,7 +395,7 @@ fn next_completed() -> NativeBundledAvatarStreamNextOutcome {
 fn next_error(
     reason_code: impl Into<String>,
     retryable: bool,
-) -> NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
     next_error_with_details(reason_code, retryable, &Default::default(), None)
 }
 
@@ -404,8 +404,8 @@ fn next_error_with_details(
     retryable: bool,
     reason_metadata: &std::collections::BTreeMap<String, String>,
     diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
-) -> NativeBundledAvatarStreamNextOutcome {
-    NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
+    NativeBundledAppStreamNextOutcome {
         status: "error".to_string(),
         value: None,
         completed: None,

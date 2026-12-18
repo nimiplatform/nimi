@@ -1564,22 +1564,6 @@ pub async fn local_app_agent_reference_list() -> NativeJsonOutcome {
     .await
 }
 
-#[napi(js_name = "localAppAvatarHostTargetResolve")]
-pub async fn local_app_avatar_host_target_resolve(
-    input: NativeAvatarHostTargetResolveInput,
-) -> NativeJsonOutcome {
-    invoke_agent(|session| async move {
-        session
-            .avatar_host_target_resolve(LocalAppAvatarHostTargetResolveRequest {
-                agent_handle: input.agent_handle,
-                conversation_anchor_id: input.conversation_anchor_id,
-            })
-            .await
-            .map(|resolved| json!({ "avatarHostTargetRef": resolved.avatar_host_target_ref }))
-    })
-    .await
-}
-
 fn project_agent_reference(reference: LocalAppAgentReference) -> JsonValue {
     json!({
         "agentHandle": reference.agent_handle,
@@ -2317,6 +2301,42 @@ pub async fn local_app_conversation_message_read(input: JsonValue) -> NativeJson
                     "window": result.window,
                 })
             })
+    })
+    .await
+}
+
+#[napi(js_name = "localAppDisplayRequest")]
+pub async fn local_app_display_request(input: NativeDisplayRequestInput) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session
+            .display_request(LocalAppDisplayRequest {
+                action: input.action,
+                agent_handle: input.agent_handle,
+                conversation_anchor_id: input.conversation_anchor_id,
+                receiver_ref: input.receiver_ref,
+                request_id: input.request_id,
+                quiet: input.quiet,
+            })
+            .await
+    })
+    .await
+}
+
+#[napi(js_name = "localAppDisplayReceive")]
+pub async fn local_app_display_receive(input: NativeDisplayReceiveInput) -> NativeJsonOutcome {
+    if input.offset.fract() != 0.0 || !(0.0..=67_108_864.0).contains(&input.offset) {
+        return NativeJsonOutcome::error(native_invalid_payload());
+    }
+    invoke_agent(|session| async move {
+        session
+            .display_receive(LocalAppDisplayReceive {
+                action: input.action,
+                display_id: input.display_id,
+                material: input.material,
+                offset: input.offset as u32,
+                voice_id: input.voice_id,
+            })
+            .await
     })
     .await
 }
@@ -4416,14 +4436,14 @@ pub async fn local_app_agent_session_stream_open(
 #[napi(js_name = "localAppAgentSessionStreamNext")]
 pub async fn local_app_agent_session_stream_next(
     input: NativeLocalAppAgentSessionStreamInput,
-) -> NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
     let stream_id = input.stream_id;
     let stream = match agent_session_streams().get(stream_id.as_str()) {
         Some(AgentSessionStreamEntry::Active(stream)) => Some(stream.clone()),
         _ => None,
     };
     let Some(stream) = stream else {
-        return NativeBundledAvatarStreamNextOutcome {
+        return NativeBundledAppStreamNextOutcome {
             status: "error".to_string(),
             value: None,
             completed: None,
@@ -4436,7 +4456,7 @@ pub async fn local_app_agent_session_stream_next(
     let mut close_rx = stream.close_tx.subscribe();
     if *close_rx.borrow() {
         agent_session_streams().remove(stream_id.as_str());
-        return NativeBundledAvatarStreamNextOutcome {
+        return NativeBundledAppStreamNextOutcome {
             status: "ok".to_string(),
             value: None,
             completed: Some(true),
@@ -4447,7 +4467,7 @@ pub async fn local_app_agent_session_stream_next(
         };
     }
     let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeBundledAvatarStreamNextOutcome {
+        return NativeBundledAppStreamNextOutcome {
             status: "error".to_string(),
             value: None,
             completed: None,
@@ -4459,7 +4479,7 @@ pub async fn local_app_agent_session_stream_next(
     };
     let Some(receiver) = receiver_slot.as_mut() else {
         agent_session_streams().remove(stream_id.as_str());
-        return NativeBundledAvatarStreamNextOutcome {
+        return NativeBundledAppStreamNextOutcome {
             status: "ok".to_string(),
             value: None,
             completed: Some(true),
@@ -4476,7 +4496,7 @@ pub async fn local_app_agent_session_stream_next(
     };
     drop(receiver_slot);
     match next {
-        Some(Ok(bytes)) => NativeBundledAvatarStreamNextOutcome {
+        Some(Ok(bytes)) => NativeBundledAppStreamNextOutcome {
             status: "ok".to_string(),
             value: Some(napi::bindgen_prelude::Buffer::from(bytes)),
             completed: Some(false),
@@ -4488,7 +4508,7 @@ pub async fn local_app_agent_session_stream_next(
         Some(Err(error)) => {
             agent_session_streams().remove(stream_id.as_str());
             clear_session_on_transport_failure(&stream.session, &error).await;
-            NativeBundledAvatarStreamNextOutcome {
+            NativeBundledAppStreamNextOutcome {
                 status: "error".to_string(),
                 value: None,
                 completed: None,
@@ -4501,7 +4521,7 @@ pub async fn local_app_agent_session_stream_next(
         }
         None => {
             agent_session_streams().remove(stream_id.as_str());
-            NativeBundledAvatarStreamNextOutcome {
+            NativeBundledAppStreamNextOutcome {
                 status: "ok".to_string(),
                 value: None,
                 completed: Some(true),

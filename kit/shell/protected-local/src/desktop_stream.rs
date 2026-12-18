@@ -75,7 +75,7 @@ pub(crate) async fn open_first_party(
         tonic::metadata::MetadataValue::from_static("nimi.desktop"),
     );
     if let Some(timeout) = timeout.or_else(|| {
-        crate::bundled_avatar::is_body_step_stream(method_id)
+        crate::bundled_app::is_body_step_stream(method_id)
             .then_some(std::time::Duration::from_secs(600))
     }) {
         request.set_timeout(timeout);
@@ -204,7 +204,7 @@ pub(crate) async fn open_bundled_app(
         tonic::metadata::MetadataValue::from_static(app.app_id()),
     );
     if let Some(timeout) = timeout.or_else(|| {
-        crate::bundled_avatar::is_body_step_stream(method_id)
+        crate::bundled_app::is_body_step_stream(method_id)
             .then_some(std::time::Duration::from_secs(600))
     }) {
         request.set_timeout(timeout);
@@ -272,9 +272,9 @@ mod tests {
         assert_eq!(first_party.reason_code(), "runtime-request-canceled");
         assert!(first_party.reason_metadata().is_empty());
 
-        let avatar = map_status(tonic::Status::cancelled("context canceled"));
-        assert_eq!(avatar.reason_code(), "runtime-request-canceled");
-        assert!(avatar.reason_metadata().is_empty());
+        let bundled = map_status(tonic::Status::cancelled("context canceled"));
+        assert_eq!(bundled.reason_code(), "runtime-request-canceled");
+        assert!(bundled.reason_metadata().is_empty());
     }
 
     #[test]
@@ -352,7 +352,7 @@ mod cancellation_tests {
         }
     }
 
-    async fn assert_idle_stream_canceled(avatar: bool) {
+    async fn assert_idle_stream_canceled(bundled: bool) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let closed = Arc::new(Notify::new());
@@ -369,9 +369,9 @@ mod cancellation_tests {
             .await
             .unwrap();
         let method = "/nimi.carrier.test.StreamProbe/Idle";
-        if avatar {
+        if bundled {
             drop(
-                open_bundled_app(channel, crate::BundledApp::Avatar, method, Vec::new(), None)
+                open_bundled_app(channel, crate::BundledApp::Zhiyu, method, Vec::new(), None)
                     .await
                     .unwrap(),
             );
@@ -402,7 +402,7 @@ mod cancellation_tests {
     }
 
     #[tokio::test]
-    async fn dropping_avatar_receiver_cancels_idle_runtime_stream() {
+    async fn dropping_bundled_receiver_cancels_idle_runtime_stream() {
         assert_idle_stream_canceled(true).await;
     }
 }

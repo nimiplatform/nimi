@@ -33,7 +33,7 @@ use nimi_shell_protected_local::{
     LocalAppAiRealtimeSessionRequest, LocalAppAssetAdoptRequest, LocalAppAssetListRequest,
     LocalAppAssetMoveRequest, LocalAppAssetReadReceiver, LocalAppAssetReadRequest,
     LocalAppAssetRecord, LocalAppAssetRemoveRequest, LocalAppAssetRevealRequest,
-    LocalAppAssetStatRequest, LocalAppAssetWriteRequest, LocalAppAvatarHostTargetResolveRequest,
+    LocalAppAssetStatRequest, LocalAppAssetWriteRequest,
     LocalAppConversationArtifactReadRequest, LocalAppConversationAttachmentUploadRequest,
     LocalAppConversationEvent, LocalAppConversationEventKind, LocalAppConversationInputPart,
     LocalAppConversationInterruptRequest, LocalAppConversationMessageReadRequest,
@@ -41,7 +41,7 @@ use nimi_shell_protected_local::{
     LocalAppConversationSendRequest, LocalAppConversationSnapshotRequest,
     LocalAppConversationSubscribeRequest, LocalAppConversationSubscriptionReceiver,
     LocalAppConversationVoiceRenderRequest, LocalAppConversationVoiceTranscriptionRequest,
-    LocalAppEmbodimentSnapshotRequest, LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
+    LocalAppDisplayRequest, LocalAppDisplayReceive, LocalAppEmbodimentSnapshotRequest, LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
     LocalAppPersonaCharacterCreateRequest, LocalAppPersonaCharacterDeleteRequest,
     LocalAppPersonaCharacterGetOwnedRequest, LocalAppPersonaCharacterListOwnedRequest,
     LocalAppPersonaCharacterReplaceRequest, LocalAppRealmChatListRequest,
@@ -142,7 +142,7 @@ type PlatformLocalAppCarrier = MacOsLocalAppCarrier;
 type PlatformLocalAppCarrier = WindowsLocalAppCarrier;
 
 mod account_events;
-mod bundled_avatar_streams;
+mod bundled_app_streams;
 mod first_party_client_stream;
 mod first_party_streams;
 // Only the protected handshake is bounded. An admitted stream keeps its RPC lifetime.
@@ -162,7 +162,7 @@ mod local_app;
 mod native_types;
 mod projection;
 pub use account_events::*;
-pub use bundled_avatar_streams::*;
+pub use bundled_app_streams::*;
 pub use first_party_client_stream::*;
 pub use first_party_streams::*;
 pub use harness_security::*;
@@ -1079,7 +1079,7 @@ pub async fn fixed_runtime_service_stop() -> NativeJsonOutcome {
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
         account_events::close_all_account_event_streams().await;
-        bundled_avatar_streams::close_all_bundled_avatar_streams().await;
+        bundled_app_streams::close_all_bundled_app_streams().await;
         first_party_streams::close_all_first_party_product_streams().await;
         control.invalidate_cached_transport().await;
         NativeJsonOutcome::success(project_runtime_service_action(result.unwrap()))
@@ -1134,7 +1134,7 @@ pub async fn fixed_runtime_service_restart() -> NativeJsonOutcome {
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
         account_events::close_all_account_event_streams().await;
-        bundled_avatar_streams::close_all_bundled_avatar_streams().await;
+        bundled_app_streams::close_all_bundled_app_streams().await;
         first_party_streams::close_all_first_party_product_streams().await;
         control.invalidate_cached_transport().await;
         match result {
@@ -1892,7 +1892,7 @@ async fn clear_desktop_control(control: &Arc<dyn NimiDesktopControl>) {
             control.invalidate_cached_transport().await;
             cancel_active_and_clear_completed_first_party_unaries().await;
             account_events::close_account_event_streams_for_control(&control).await;
-            bundled_avatar_streams::close_bundled_avatar_streams_for_control(&control).await;
+            bundled_app_streams::close_bundled_app_streams_for_control(&control).await;
             first_party_streams::close_first_party_product_streams_for_control(&control).await;
         },
     )

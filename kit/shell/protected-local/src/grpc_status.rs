@@ -171,7 +171,7 @@ pub(crate) fn desktop_runtime_reason_metadata(status: &Status) -> BTreeMap<Strin
         .collect()
 }
 
-pub(crate) fn bundled_avatar_runtime_reason(status: &Status) -> Option<String> {
+pub(crate) fn bundled_app_runtime_reason(status: &Status) -> Option<String> {
     runtime_reason(status).or_else(|| match status.code() {
         Code::NotFound => Some("RUNTIME_GRPC_NOT_FOUND".to_string()),
         _ => None,

@@ -9,7 +9,7 @@ use crate::generated::{
     AgentConversationSummaryStatus, AgentExecutionState, AgentLifecycleStatus,
     AgentLocalSourceContextState, AgentLocalSourceCoverageSection, AgentLocalSourceCoverageState,
     AgentPresentationAssetChunk, AgentPresentationAssetDescriptor, AgentPresentationAssetMetadata,
-    AgentPresentationAssetRole, AgentPresentationBackendKind, AgentPresentationProfile,
+    AgentPresentationAssetRole, AgentPresentationFormat, AgentPresentationProfile,
     AgentPresentationProfilePatch, AgentResourcePackSelection, AgentSourceCognitionStatus,
     AgentTurnContextLaneId, AgentTurnContextLaneState, AgentTurnContextState,
     AgentTurnContextTruncationReason, CognitionMemoryEpistemicStatus, CognitionMemoryLifecycle,
@@ -576,6 +576,7 @@ pub(super) async fn presentation_read_asset(
     if !matches!(
         role,
         AgentPresentationAssetRole::Avatar
+            | AgentPresentationAssetRole::Motion
             | AgentPresentationAssetRole::Background
             | AgentPresentationAssetRole::ResourcePack
     ) || metadata.asset_ref != request.asset_ref
@@ -614,7 +615,9 @@ const CHUNK_BYTES: usize = 1024 * 1024;
 fn asset_limit(role: AgentPresentationAssetRole) -> usize {
     match role {
         AgentPresentationAssetRole::Avatar => 64 * CHUNK_BYTES,
-        AgentPresentationAssetRole::Background => 16 * CHUNK_BYTES,
+        AgentPresentationAssetRole::Background | AgentPresentationAssetRole::Motion => {
+            16 * CHUNK_BYTES
+        }
         AgentPresentationAssetRole::ResourcePack => 2 * CHUNK_BYTES,
         _ => 0,
     }
@@ -628,6 +631,21 @@ fn project_presentation_asset(
     if response.file_name.is_empty() || response.media_type.is_empty() {
         return Err(untrusted());
     }
+    if role == AgentPresentationAssetRole::Motion {
+        if response.content_format != AgentPresentationFormat::Vrma as i32
+            || response.media_type != "model/gltf-binary"
+        {
+            return Err(untrusted());
+        }
+        return Ok(json!({
+            "assetRef": response.asset_ref,
+            "role": "motion",
+            "fileName": response.file_name,
+            "mediaType": response.media_type,
+            "content": base64_bytes_output(content),
+            "sha256": response.sha256,
+        }));
+    }
     if role == AgentPresentationAssetRole::Background {
         if !matches!(response.media_type.as_str(), "image/png" | "image/jpeg") {
             return Err(untrusted());
@@ -638,7 +656,7 @@ fn project_presentation_asset(
         );
     }
     if role == AgentPresentationAssetRole::ResourcePack {
-        if response.backend_kind != AgentPresentationBackendKind::Unspecified as i32
+        if response.content_format != AgentPresentationFormat::Unspecified as i32
             || response.media_type != RESOURCE_PACK_MEDIA_TYPE
             || !response
                 .file_name
@@ -659,7 +677,7 @@ fn project_presentation_asset(
     Ok(json!({
         "assetRef": response.asset_ref,
         "role": "avatar",
-        "backendKind": project_backend_kind(response.backend_kind)?,
+        "contentFormat": project_content_format(response.content_format)?,
         "fileName": response.file_name,
         "mediaType": response.media_type,
         "content": base64_bytes_output(content),
@@ -989,22 +1007,24 @@ fn project_optional_presentation_profile(
 fn project_presentation_profile(
     profile: AgentPresentationProfile,
 ) -> Result<JsonValue, LocalAppOperationError> {
-    let backend = AgentPresentationBackendKind::try_from(profile.backend_kind)
-        .map_err(|_| untrusted_projection("presentation_backend_enum_invalid"))?;
-    let backend_kind = if backend == AgentPresentationBackendKind::Unspecified {
+    let format = AgentPresentationFormat::try_from(profile.content_format)
+        .map_err(|_| untrusted_projection("presentation_format_enum_invalid"))?;
+    let content_format = if format == AgentPresentationFormat::Unspecified {
         if !profile.avatar_asset_ref.is_empty() {
             return Err(untrusted_projection(
-                "presentation_unspecified_backend_with_avatar_asset",
+                "presentation_unspecified_format_with_avatar_asset",
             ));
         }
         JsonValue::Null
     } else {
-        json!(project_backend_kind(profile.backend_kind)
-            .map_err(|_| { untrusted_projection("presentation_backend_projection_invalid") })?)
+        json!(project_content_format(profile.content_format)
+            .map_err(|_| { untrusted_projection("presentation_format_projection_invalid") })?)
     };
     Ok(json!({
-        "backendKind": backend_kind,
+        "contentFormat": content_format,
         "avatarAssetRef": profile.avatar_asset_ref,
+        "motionAssetRef": profile.motion_asset_ref,
+        "workRevision": profile.work_revision.to_string(),
         "expressionProfileRef": profile.expression_profile_ref,
         "idlePreset": profile.idle_preset,
         "interactionPolicyRef": profile.interaction_policy_ref,
@@ -1023,15 +1043,16 @@ fn untrusted_projection(stage: &'static str) -> LocalAppOperationError {
         )]))
 }
 
-fn project_backend_kind(value: i32) -> Result<&'static str, LocalAppOperationError> {
+fn project_content_format(value: i32) -> Result<&'static str, LocalAppOperationError> {
     Ok(
-        match AgentPresentationBackendKind::try_from(value).map_err(|_| untrusted())? {
-            AgentPresentationBackendKind::Vrm => "vrm",
-            AgentPresentationBackendKind::Live2d => "live2d",
-            AgentPresentationBackendKind::Sprite2d => "sprite2d",
-            AgentPresentationBackendKind::Canvas2d => "canvas2d",
-            AgentPresentationBackendKind::Video => "video",
-            AgentPresentationBackendKind::Unspecified => return Err(untrusted()),
+        match AgentPresentationFormat::try_from(value).map_err(|_| untrusted())? {
+            AgentPresentationFormat::Glb => "glb",
+            AgentPresentationFormat::Vrm => "vrm",
+            AgentPresentationFormat::Live2d => "live2d",
+            AgentPresentationFormat::Image => "image",
+            AgentPresentationFormat::Vrma | AgentPresentationFormat::Unspecified => {
+                return Err(untrusted())
+            }
         },
     )
 }
@@ -1095,18 +1116,40 @@ fn parse_autonomy_config(
         min_planning_interval: optional_duration(object.get("minPlanningInterval"))?,
         suspend_until: optional_timestamp(object.get("suspendUntil"))?,
         mode: mode as i32,
-        free_contact_enabled:object.get("freeContactEnabled").and_then(JsonValue::as_bool).ok_or_else(invalid_payload)?,
-        max_free_contacts_per_day:integer(object,"maxFreeContactsPerDay")?.try_into().map_err(|_|invalid_payload())?,
-        quiet_hours:parse_quiet_hours(object.get("quietHours"))?,
+        free_contact_enabled: object
+            .get("freeContactEnabled")
+            .and_then(JsonValue::as_bool)
+            .ok_or_else(invalid_payload)?,
+        max_free_contacts_per_day: integer(object, "maxFreeContactsPerDay")?
+            .try_into()
+            .map_err(|_| invalid_payload())?,
+        quiet_hours: parse_quiet_hours(object.get("quietHours"))?,
     })
 }
 
-fn parse_quiet_hours(value:Option<&JsonValue>)->Result<Option<crate::generated::AgentContactQuietHours>,LocalAppOperationError>{
-    let Some(value)=value.filter(|v|!v.is_null()) else{return Ok(None)};
-    let row=allowed_object(value,&["timezone","startMinute","endMinute"])?;
-    let timezone=text(row,"timezone")?.to_owned();let start=integer(row,"startMinute")?;let end=integer(row,"endMinute")?;
-    if timezone.is_empty()||timezone.len()>128||!(0..1440).contains(&start)||!(0..1440).contains(&end)||start==end{return Err(invalid_payload());}
-    Ok(Some(crate::generated::AgentContactQuietHours{timezone,start_minute:start as u32,end_minute:end as u32}))
+fn parse_quiet_hours(
+    value: Option<&JsonValue>,
+) -> Result<Option<crate::generated::AgentContactQuietHours>, LocalAppOperationError> {
+    let Some(value) = value.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let row = allowed_object(value, &["timezone", "startMinute", "endMinute"])?;
+    let timezone = text(row, "timezone")?.to_owned();
+    let start = integer(row, "startMinute")?;
+    let end = integer(row, "endMinute")?;
+    if timezone.is_empty()
+        || timezone.len() > 128
+        || !(0..1440).contains(&start)
+        || !(0..1440).contains(&end)
+        || start == end
+    {
+        return Err(invalid_payload());
+    }
+    Ok(Some(crate::generated::AgentContactQuietHours {
+        timezone,
+        start_minute: start as u32,
+        end_minute: end as u32,
+    }))
 }
 
 fn parse_presentation_intent(
@@ -1148,8 +1191,9 @@ fn parse_presentation_intent(
         });
     }
     let allowed = [
-        "backendKind",
+        "contentFormat",
         "avatarAssetRef",
+        "motionAssetRef",
         "expressionProfileRef",
         "idlePreset",
         "interactionPolicyRef",
@@ -1165,14 +1209,13 @@ fn parse_presentation_intent(
     {
         return Err(invalid_payload());
     }
-    let backend_kind = match object.get("backendKind") {
+    let content_format = match object.get("contentFormat") {
         None => None,
         Some(value) => Some(match value.as_str().ok_or_else(invalid_payload)? {
-            "vrm" => AgentPresentationBackendKind::Vrm as i32,
-            "live2d" => AgentPresentationBackendKind::Live2d as i32,
-            "sprite2d" => AgentPresentationBackendKind::Sprite2d as i32,
-            "canvas2d" => AgentPresentationBackendKind::Canvas2d as i32,
-            "video" => AgentPresentationBackendKind::Video as i32,
+            "glb" => AgentPresentationFormat::Glb as i32,
+            "vrm" => AgentPresentationFormat::Vrm as i32,
+            "live2d" => AgentPresentationFormat::Live2d as i32,
+            "image" => AgentPresentationFormat::Image as i32,
             _ => return Err(invalid_payload()),
         }),
     };
@@ -1182,8 +1225,9 @@ fn parse_presentation_intent(
     };
     Ok(LocalAppAgentPresentationIntent {
         patch: Some(AgentPresentationProfilePatch {
-            backend_kind,
+            content_format,
             avatar_asset_ref: optional_patch_text(object, "avatarAssetRef")?,
+            motion_asset_ref: optional_patch_text(object, "motionAssetRef")?,
             expression_profile_ref: optional_patch_text(object, "expressionProfileRef")?,
             idle_preset: optional_patch_text(object, "idlePreset")?,
             interaction_policy_ref: optional_patch_text(object, "interactionPolicyRef")?,
@@ -1220,20 +1264,23 @@ struct PresentationImport {
 fn parse_presentation_assets(
     values: Vec<LocalAppAgentPresentationAssetInput>,
 ) -> Result<Vec<PresentationImport>, LocalAppOperationError> {
-    if values.len() > 2 {
+    if values.len() > 3 {
         return Err(invalid_payload());
     }
+    let mut seen = std::collections::HashSet::new();
     values
         .into_iter()
         .map(|asset| {
             let role = match asset.role.as_str() {
                 "avatar" => AgentPresentationAssetRole::Avatar,
+                "motion" => AgentPresentationAssetRole::Motion,
                 "background" => AgentPresentationAssetRole::Background,
                 "resource-pack" => AgentPresentationAssetRole::ResourcePack,
                 _ => return Err(invalid_payload()),
             };
             let content_limit = asset_limit(role);
-            if asset.content.is_empty() || asset.content.len() > content_limit {
+            if !seen.insert(role) || asset.content.is_empty() || asset.content.len() > content_limit
+            {
                 return Err(invalid_payload());
             }
             Ok(PresentationImport {
@@ -1428,7 +1475,7 @@ mod tests {
                 LocalAppAgentCommitPresentationRequest {
                     agent_handle: handle.clone(),
                     expected_presentation_revision: revision,
-                    intent: json!({"backendKind":"vrm"}),
+                    intent: json!({"contentFormat":"vrm"}),
                     imported_assets: vec![LocalAppAgentPresentationAssetInput {
                         role: "avatar".into(),
                         file_name: "avatar.vrm".into(),
@@ -1752,7 +1799,7 @@ mod tests {
             AgentPresentationAssetMetadata {
                 asset_ref: "pack_0123456789ab".to_string(),
                 role: AgentPresentationAssetRole::ResourcePack as i32,
-                backend_kind: AgentPresentationBackendKind::Unspecified as i32,
+                content_format: AgentPresentationFormat::Unspecified as i32,
                 file_name: "technical-a.nimipack".to_string(),
                 media_type: RESOURCE_PACK_MEDIA_TYPE.to_string(),
                 byte_length: 4,
@@ -1763,16 +1810,122 @@ mod tests {
         )
         .expect("Resource Pack asset projection");
         assert_eq!(asset["role"], "resource-pack");
-        assert!(asset.get("backendKind").is_none());
+        assert!(asset.get("contentFormat").is_none());
         assert_eq!(asset["content"], json!("UEsDBA=="));
     }
 
     #[test]
-    fn voice_only_profile_projects_nullable_backend_and_patch_presence() {
+    fn embedded_glb_animation_is_a_complete_body_and_never_a_vrma() {
+        let parsed = parse_presentation_intent(json!({"contentFormat":"glb"}), &[])
+            .unwrap()
+            .patch
+            .unwrap();
+        assert_eq!(
+            parsed.content_format,
+            Some(AgentPresentationFormat::Glb as i32)
+        );
+        assert_eq!(parsed.motion_asset_ref, None);
+        let work = AgentPresentationProfile {
+            content_format: AgentPresentationFormat::Glb as i32,
+            avatar_asset_ref: "glb_a1".into(),
+            work_revision: 15,
+            ..Default::default()
+        };
+        let profile = project_presentation_profile(work).unwrap();
+        assert_eq!(profile["contentFormat"], "glb");
+        assert_eq!(profile["workRevision"], "15");
+        assert_eq!(profile["motionAssetRef"], "");
+        let material = AgentPresentationAssetMetadata {
+            role: AgentPresentationAssetRole::Avatar as i32,
+            content_format: AgentPresentationFormat::Glb as i32,
+            file_name: "work.glb".into(),
+            media_type: "model/gltf-binary".into(),
+            ..Default::default()
+        };
+        let body = project_presentation_asset(
+            material.clone(),
+            AgentPresentationAssetRole::Avatar,
+            b"data",
+        )
+        .unwrap();
+        assert_eq!(body["role"], "avatar");
+        assert_eq!(body["contentFormat"], "glb");
+        assert!(
+            project_presentation_asset(material, AgentPresentationAssetRole::Motion, b"data")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn work_projection_and_motion_preserve_identity_and_format() {
+        let p = project_presentation_profile(AgentPresentationProfile {
+            content_format: AgentPresentationFormat::Vrm as i32,
+            avatar_asset_ref: "body".into(),
+            motion_asset_ref: "listening".into(),
+            work_revision: u64::MAX,
+            revision: 53,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(p["workRevision"], u64::MAX.to_string());
+        assert_eq!(p["revision"], "53");
+        assert_eq!(p["motionAssetRef"], "listening");
+        let patch = parse_presentation_intent(json!({"motionAssetRef": ""}), &[])
+            .unwrap()
+            .patch
+            .unwrap();
+        assert_eq!(patch.motion_asset_ref.as_deref(), Some(""));
+        assert!(patch.avatar_asset_ref.is_none());
+        assert!(patch.default_voice_reference.is_none());
+        assert!(parse_presentation_intent(json!({"contentFormat":"vrma"}), &[]).is_err());
+
+        let mut motion = AgentPresentationAssetMetadata {
+            role: AgentPresentationAssetRole::Motion as i32,
+            content_format: AgentPresentationFormat::Vrma as i32,
+            file_name: "listening.vrma".into(),
+            media_type: "model/gltf-binary".into(),
+            ..Default::default()
+        };
+        let role = AgentPresentationAssetRole::Motion;
+        let asset = project_presentation_asset(motion.clone(), role, b"xyz").unwrap();
+        assert_eq!(asset["role"], "motion");
+        assert_eq!(asset["content"], "eHl6");
+        assert!(asset.get("contentFormat").is_none());
+        motion.content_format = AgentPresentationFormat::Vrm as i32;
+        assert!(project_presentation_asset(motion, role, b"xyz").is_err());
+    }
+
+    #[test]
+    fn presentation_import_accepts_a_complete_work_but_rejects_two_motions() {
+        let asset = |role: &str| LocalAppAgentPresentationAssetInput {
+            role: role.into(),
+            file_name: "file".into(),
+            media_type: "model/gltf-binary".into(),
+            content: vec![7],
+            sha256: "digest".into(),
+        };
+        let materials =
+            parse_presentation_assets(vec![asset("avatar"), asset("background"), asset("motion")])
+                .unwrap();
+        assert_eq!(
+            materials[2].descriptor.role,
+            AgentPresentationAssetRole::Motion as i32
+        );
+        assert!(parse_presentation_assets(vec![asset("motion"), asset("motion")]).is_err());
+        assert_eq!(
+            asset_limit(AgentPresentationAssetRole::Motion),
+            16 * 1024 * 1024
+        );
+    }
+
+    #[test]
+    fn voice_only_profile_projects_nullable_format_and_patch_presence() {
         let projected = project_presentation(LocalAppAgentPresentationProjection {
             profile: Some(AgentPresentationProfile {
-                backend_kind: AgentPresentationBackendKind::Unspecified as i32,
+                content_format: AgentPresentationFormat::Unspecified as i32,
                 avatar_asset_ref: String::new(),
+                motion_asset_ref: String::new(),
+                work_revision: 0,
                 expression_profile_ref: String::new(),
                 idle_preset: String::new(),
                 interaction_policy_ref: String::new(),
@@ -1788,7 +1941,7 @@ mod tests {
             resource_pack_selection: None,
         })
         .expect("voice-only presentation projection");
-        assert!(projected["profile"]["backendKind"].is_null());
+        assert!(projected["profile"]["contentFormat"].is_null());
         assert_eq!(
             projected["profile"]["defaultVoiceReference"],
             "preset_voice_id:serena"
@@ -1804,7 +1957,7 @@ mod tests {
         )
         .expect("voice-only presentation patch");
         let patch = intent.patch.expect("canonical presentation patch");
-        assert!(patch.backend_kind.is_none());
+        assert!(patch.content_format.is_none());
         assert_eq!(
             patch.default_voice_reference.as_deref(),
             Some("preset_voice_id:serena")

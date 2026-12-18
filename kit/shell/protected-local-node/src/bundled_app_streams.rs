@@ -15,23 +15,23 @@ use tokio::sync::{watch, Mutex};
 
 use super::{
     clear_desktop_control_on_transport_reason, current_or_open_desktop_control,
-    NativeBundledAppRuntimeInput, NativeBundledAvatarStreamInput,
-    NativeBundledAvatarStreamNextOutcome, NativeJsonOutcome,
+    NativeBundledAppRuntimeInput, NativeBundledAppStreamInput,
+    NativeBundledAppStreamNextOutcome, NativeJsonOutcome,
 };
 
-struct BundledAvatarStream {
+struct BundledAppStream {
     receiver: Mutex<Option<BundledAppRuntimeStreamReceiver>>,
     close_tx: watch::Sender<bool>,
     control: Weak<dyn NimiDesktopControl>,
 }
 
-type SharedStream = Arc<BundledAvatarStream>;
+type SharedStream = Arc<BundledAppStream>;
 enum StreamSlot {
     Opening(Weak<dyn NimiDesktopControl>, bool),
     Open(SharedStream, bool),
 }
 type Registry = HashMap<String, StreamSlot>;
-const MAX_BUNDLED_AVATAR_STREAMS: usize = 24;
+const MAX_BUNDLED_APP_STREAMS: usize = 24;
 const MAX_AGENT_SESSION_BUNDLED_STREAMS: usize = 16;
 static STREAMS: OnceLock<std::sync::Mutex<Registry>> = OnceLock::new();
 static COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -100,7 +100,7 @@ async fn next_stream_item<T>(
     feature = "macos-source-local-development",
     feature = "windows-source-local-development"
 )))]
-pub(super) async fn close_all_bundled_avatar_streams() -> usize {
+pub(super) async fn close_all_bundled_app_streams() -> usize {
     let (registered, active) = {
         let mut registry = streams();
         let registered = registry.len();
@@ -116,7 +116,7 @@ pub(super) async fn close_all_bundled_avatar_streams() -> usize {
     registered
 }
 
-pub(super) async fn close_bundled_avatar_streams_for_control(
+pub(super) async fn close_bundled_app_streams_for_control(
     control: &Arc<dyn NimiDesktopControl>,
 ) -> usize {
     let (registered, active) = {
@@ -158,7 +158,7 @@ pub async fn desktop_bundled_app_stream_open(
         Ok(control) => control,
         Err(error) => return NativeJsonOutcome::host_error(error),
     };
-    let stream_id = format!("bundled-avatar-{}", COUNTER.fetch_add(1, Ordering::Relaxed));
+    let stream_id = format!("bundled-app-{}", COUNTER.fetch_add(1, Ordering::Relaxed));
     let is_agent_session = input
         .method_id
         .trim()
@@ -179,7 +179,7 @@ pub async fn desktop_bundled_app_stream_open(
         let class_limit = if is_agent_session {
             MAX_AGENT_SESSION_BUNDLED_STREAMS
         } else {
-            MAX_BUNDLED_AVATAR_STREAMS
+            MAX_BUNDLED_APP_STREAMS
         };
         if class_count >= class_limit {
             return NativeJsonOutcome::host_reason("resource-exhausted", false);
@@ -241,7 +241,7 @@ pub async fn desktop_bundled_app_stream_open(
         }
     };
     let (close_tx, _) = watch::channel(false);
-    let stream = Arc::new(BundledAvatarStream {
+    let stream = Arc::new(BundledAppStream {
         receiver: Mutex::new(Some(receiver)),
         close_tx,
         control: Arc::downgrade(&control),
@@ -258,8 +258,8 @@ pub async fn desktop_bundled_app_stream_open(
 
 #[napi(js_name = "desktopBundledAppStreamNext")]
 pub async fn desktop_bundled_app_stream_next(
-    input: NativeBundledAvatarStreamInput,
-) -> NativeBundledAvatarStreamNextOutcome {
+    input: NativeBundledAppStreamInput,
+) -> NativeBundledAppStreamNextOutcome {
     let stream_id = input.stream_id;
     let stream = streams()
         .get(stream_id.as_str())
@@ -274,7 +274,7 @@ pub async fn desktop_bundled_app_stream_next(
         return next_error("runtime-service-untrusted", false);
     };
     match next {
-        Some(Ok(bytes)) => NativeBundledAvatarStreamNextOutcome {
+        Some(Ok(bytes)) => NativeBundledAppStreamNextOutcome {
             status: "ok".to_string(),
             value: Some(Buffer::from(bytes)),
             completed: Some(false),
@@ -309,7 +309,7 @@ pub async fn desktop_bundled_app_stream_next(
 
 #[napi(js_name = "desktopBundledAppStreamClose")]
 pub async fn desktop_bundled_app_stream_close(
-    input: NativeBundledAvatarStreamInput,
+    input: NativeBundledAppStreamInput,
 ) -> NativeJsonOutcome {
     let stream = streams()
         .remove(input.stream_id.as_str())
@@ -321,8 +321,8 @@ pub async fn desktop_bundled_app_stream_close(
     NativeJsonOutcome::success(json!({ "closed": closed }))
 }
 
-fn next_completed() -> NativeBundledAvatarStreamNextOutcome {
-    NativeBundledAvatarStreamNextOutcome {
+fn next_completed() -> NativeBundledAppStreamNextOutcome {
+    NativeBundledAppStreamNextOutcome {
         status: "ok".to_string(),
         value: None,
         completed: Some(true),
@@ -336,7 +336,7 @@ fn next_completed() -> NativeBundledAvatarStreamNextOutcome {
 fn next_error(
     reason_code: impl Into<String>,
     retryable: bool,
-) -> NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
     next_error_with_details(reason_code, retryable, &Default::default(), None)
 }
 
@@ -345,8 +345,8 @@ fn next_error_with_details(
     retryable: bool,
     reason_metadata: &std::collections::BTreeMap<String, String>,
     diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
-) -> NativeBundledAvatarStreamNextOutcome {
-    NativeBundledAvatarStreamNextOutcome {
+) -> NativeBundledAppStreamNextOutcome {
+    NativeBundledAppStreamNextOutcome {
         status: "error".to_string(),
         value: None,
         completed: None,

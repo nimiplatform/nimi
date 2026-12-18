@@ -136,7 +136,7 @@ impl MacOSDesktopControl {
         })
     }
 
-    fn bundled_avatar_channel(&self) -> Result<Channel, BundledAppRuntimeError> {
+    fn bundled_app_channel(&self) -> Result<Channel, BundledAppRuntimeError> {
         self.host_channel().map_err(|error| {
             BundledAppRuntimeError::new(error.reason_code().as_str(), error.retryable())
         })
@@ -201,7 +201,7 @@ impl NimiDesktopControl for MacOSDesktopControl {
         request: BundledAppRuntimeRequest,
     ) -> ControlFuture<'_, BundledAppRuntimeResponse, BundledAppRuntimeError> {
         Box::pin(async move {
-            crate::bundled_avatar::invoke(self.bundled_avatar_channel()?, request).await
+            crate::bundled_app::invoke(self.bundled_app_channel()?, request).await
         })
     }
 
@@ -210,7 +210,7 @@ impl NimiDesktopControl for MacOSDesktopControl {
         request: BundledAppRuntimeRequest,
     ) -> ControlFuture<'_, BundledAppRuntimeStreamReceiver, BundledAppRuntimeError> {
         Box::pin(async move {
-            crate::bundled_avatar::open_stream(self.bundled_avatar_channel()?, request).await
+            crate::bundled_app::open_stream(self.bundled_app_channel()?, request).await
         })
     }
 
@@ -219,7 +219,7 @@ impl NimiDesktopControl for MacOSDesktopControl {
         request: BundledAppRuntimeClientStreamRequest,
     ) -> ControlFuture<'_, BundledAppRuntimeResponse, BundledAppRuntimeError> {
         Box::pin(async move {
-            crate::bundled_avatar::invoke_client_stream(self.bundled_avatar_channel()?, request)
+            crate::bundled_app::invoke_client_stream(self.bundled_app_channel()?, request)
                 .await
         })
     }

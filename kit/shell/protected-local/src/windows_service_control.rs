@@ -288,7 +288,7 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 + '_,
         >,
     > {
-        Box::pin(crate::bundled_avatar::invoke(self.channel(), request))
+        Box::pin(crate::bundled_app::invoke(self.channel(), request))
     }
 
     fn open_bundled_app_stream(
@@ -301,7 +301,7 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 + '_,
         >,
     > {
-        Box::pin(crate::bundled_avatar::open_stream(self.channel(), request))
+        Box::pin(crate::bundled_app::open_stream(self.channel(), request))
     }
 
     fn invoke_bundled_app_client_stream(
@@ -314,7 +314,7 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 + '_,
         >,
     > {
-        Box::pin(crate::bundled_avatar::invoke_client_stream(
+        Box::pin(crate::bundled_app::invoke_client_stream(
             self.channel(),
             request,
         ))

@@ -80,12 +80,12 @@ pub struct NativeBundledAppClientStreamInput {
 }
 
 #[napi(object)]
-pub struct NativeBundledAvatarStreamInput {
+pub struct NativeBundledAppStreamInput {
     pub stream_id: String,
 }
 
 #[napi(object)]
-pub struct NativeBundledAvatarStreamNextOutcome {
+pub struct NativeBundledAppStreamNextOutcome {
     pub status: String,
     pub value: Option<Buffer>,
     pub completed: Option<bool>,
@@ -508,6 +508,25 @@ pub struct NativeConversationScopeInput {
 }
 
 #[napi(object)]
+pub struct NativeDisplayRequestInput {
+    pub action: String,
+    pub agent_handle: String,
+    pub conversation_anchor_id: String,
+    pub receiver_ref: String,
+    pub request_id: String,
+    pub quiet: Option<bool>,
+}
+
+#[napi(object)]
+pub struct NativeDisplayReceiveInput {
+    pub action: String,
+    pub display_id: String,
+    pub material: String,
+    pub offset: f64,
+    pub voice_id: String,
+}
+
+#[napi(object)]
 pub struct NativeEmbodimentSubscribeInput {
     pub agent_handle: String,
     pub conversation_anchor_id: String,
@@ -744,12 +763,6 @@ pub struct NativeRealmRealtimeChannelInput {
 #[napi(object)]
 pub struct NativeAgentHandleInput {
     pub agent_handle: String,
-}
-
-#[napi(object)]
-pub struct NativeAvatarHostTargetResolveInput {
-    pub agent_handle: String,
-    pub conversation_anchor_id: Option<String>,
 }
 
 #[napi(object)]

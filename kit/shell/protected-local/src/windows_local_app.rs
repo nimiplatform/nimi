@@ -8,7 +8,6 @@ mod agent_session;
 mod agent_work;
 mod app_activity;
 mod app_ai_config;
-mod avatar_host_target;
 mod conversation;
 mod embodiment;
 mod integration;
@@ -76,8 +75,8 @@ use crate::{
     LocalAppAssetMoveRequest, LocalAppAssetReadRequest, LocalAppAssetReadResult,
     LocalAppAssetRecord, LocalAppAssetRemoveRequest, LocalAppAssetRemoveResult,
     LocalAppAssetRevealRequest, LocalAppAssetRevealTarget, LocalAppAssetStatRequest,
-    LocalAppAssetWriteReceiver, LocalAppAssetWriteRequest, LocalAppAvatarHostTargetResolveRequest,
-    LocalAppAvatarHostTargetResolveResult, LocalAppConversationArtifactReadRequest,
+    LocalAppAssetWriteReceiver, LocalAppAssetWriteRequest,
+    LocalAppConversationArtifactReadRequest,
     LocalAppConversationArtifactReadResult, LocalAppConversationAttachmentUploadRequest,
     LocalAppConversationAttachmentUploadResult, LocalAppConversationInterruptRequest,
     LocalAppConversationInterruptResult, LocalAppConversationOpenRequest,
@@ -88,7 +87,7 @@ use crate::{
     LocalAppConversationSubscriptionReceiver, LocalAppConversationVoiceRenderRequest,
     LocalAppConversationVoiceRenderResult, LocalAppConversationVoiceTranscriptionRequest,
     LocalAppConversationVoiceTranscriptionResult, LocalAppCurrentUserDisplay,
-    LocalAppCurrentUserStatus, LocalAppEmbodimentSnapshotRequest,
+    LocalAppCurrentUserStatus, LocalAppDisplayRequest, LocalAppDisplayReceive, LocalAppEmbodimentSnapshotRequest,
     LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
     LocalAppPersonaCharacterCreateRequest, LocalAppPersonaCharacterDeleteRequest,
     LocalAppPersonaCharacterGetOwnedRequest, LocalAppPersonaCharacterListOwnedRequest,
@@ -966,23 +965,6 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         })
     }
 
-    fn avatar_host_target_resolve(
-        &self,
-        request: LocalAppAvatarHostTargetResolveRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<
-                    Output = Result<LocalAppAvatarHostTargetResolveResult, LocalAppOperationError>,
-                > + Send
-                + '_,
-        >,
-    > {
-        Box::pin(async move {
-            let _operation = self.operation_gate.read().await;
-            avatar_host_target::resolve(self.checked_channel()?, request).await
-        })
-    }
-
     fn agent_utopia_snapshot(
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
@@ -1435,6 +1417,28 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         Box::pin(async move {
             let _operation = self.operation_gate.read().await;
             conversation::read_message(self.checked_channel()?, request).await
+        })
+    }
+
+    fn display_request(
+        &self,
+        request: LocalAppDisplayRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            embodiment::display_request(self.checked_channel()?, request).await
+        })
+    }
+
+    fn display_receive(
+        &self,
+        request: LocalAppDisplayReceive,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            embodiment::display_receive(self.checked_channel()?, request).await
         })
     }
 

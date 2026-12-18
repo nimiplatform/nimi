@@ -17,7 +17,7 @@ pub use local_app_tunnel::{
 };
 mod asset_reveal;
 mod bundled_app_profiles_generated;
-mod bundled_avatar;
+mod bundled_app;
 pub use bundled_app_profiles_generated::BundledApp;
 mod carrier;
 mod desktop_account;
@@ -154,7 +154,7 @@ pub use adapters::{
     LinuxLocalAppCarrier, LinuxUnixSocketCarrier, WindowsLocalAppCarrier, WindowsNamedPipeCarrier,
 };
 pub use asset_reveal::reveal_local_app_asset_target;
-pub use bundled_avatar::{
+pub use bundled_app::{
     BundledAppRuntimeClientStreamRequest, BundledAppRuntimeError, BundledAppRuntimeRequest,
     BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver,
 };
@@ -182,8 +182,8 @@ pub use carrier::{
     LocalAppAssetReadReceiver, LocalAppAssetReadRequest, LocalAppAssetReadResult,
     LocalAppAssetRecord, LocalAppAssetRemoveRequest, LocalAppAssetRemoveResult,
     LocalAppAssetRevealRequest, LocalAppAssetRevealTarget, LocalAppAssetStatRequest,
-    LocalAppAssetWriteReceiver, LocalAppAssetWriteRequest, LocalAppAvatarHostTargetResolveRequest,
-    LocalAppAvatarHostTargetResolveResult, LocalAppCanonicalAudioPreparation,
+    LocalAppAssetWriteReceiver, LocalAppAssetWriteRequest,
+    LocalAppCanonicalAudioPreparation,
     LocalAppConversationArtifactReadRequest, LocalAppConversationArtifactReadResult,
     LocalAppConversationAttachmentUploadRequest, LocalAppConversationAttachmentUploadResult,
     LocalAppConversationEvent, LocalAppConversationEventKind,
@@ -198,7 +198,7 @@ pub use carrier::{
     LocalAppConversationSubscriptionReceiver, LocalAppConversationVoiceRenderRequest,
     LocalAppConversationVoiceRenderResult, LocalAppConversationVoiceTranscriptionRequest,
     LocalAppConversationVoiceTranscriptionResult, LocalAppCurrentUserDisplay,
-    LocalAppCurrentUserStatus, LocalAppEmbodimentSnapshotRequest, LocalAppFeatureAvailability,
+    LocalAppCurrentUserStatus, LocalAppDisplayRequest, LocalAppDisplayReceive, LocalAppEmbodimentSnapshotRequest, LocalAppFeatureAvailability,
     LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
     LocalAppPersonaCharacterCreateRequest, LocalAppPersonaCharacterDeleteRequest,
     LocalAppPersonaCharacterGetOwnedRequest, LocalAppPersonaCharacterListOwnedRequest,

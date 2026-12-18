@@ -208,10 +208,10 @@ async fn invoke_inner(
 // @nimi-authority: rule.nimi.desktop.shell-runtime.r011
 pub(crate) fn runtime_status_error(
     status: tonic::Status,
-    bundled_avatar: bool,
+    bundled_app: bool,
 ) -> DesktopUnaryError {
-    let reason = if bundled_avatar {
-        crate::grpc_status::bundled_avatar_runtime_reason(&status)
+    let reason = if bundled_app {
+        crate::grpc_status::bundled_app_runtime_reason(&status)
     } else {
         crate::grpc_status::runtime_reason(&status)
     };
@@ -239,10 +239,10 @@ mod tests {
 
     #[test]
     fn bare_unary_cancellation_is_request_scoped() {
-        for bundled_avatar in [false, true] {
+        for bundled_app in [false, true] {
             let error = runtime_status_error(
                 tonic::Status::cancelled("private canceled request"),
-                bundled_avatar,
+                bundled_app,
             );
             assert_eq!(error.reason_code(), "runtime-request-canceled");
             assert!(error.retryable());
@@ -285,14 +285,14 @@ mod tests {
                 }],
             }
             .encode_to_vec();
-            for bundled_avatar in [false, true] {
+            for bundled_app in [false, true] {
                 let error = runtime_status_error(
                     tonic::Status::with_details(
                         tonic::Code::Cancelled,
                         "private owner failure",
                         details.clone().into(),
                     ),
-                    bundled_avatar,
+                    bundled_app,
                 );
                 assert_eq!(error.reason_code(), reason);
                 assert!(error.reason_metadata().is_empty());
@@ -323,10 +323,10 @@ mod tests {
 
     #[test]
     fn bare_resource_exhausted_is_request_scoped_and_non_retryable() {
-        for bundled_avatar in [false, true] {
+        for bundled_app in [false, true] {
             let error = runtime_status_error(
                 tonic::Status::resource_exhausted("received message larger than max"),
-                bundled_avatar,
+                bundled_app,
             );
             assert_eq!(error.reason_code(), "resource-exhausted");
             assert!(!error.retryable());

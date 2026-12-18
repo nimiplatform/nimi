@@ -94,7 +94,7 @@ pub(crate) async fn invoke_bundled_app(
         app.app_id(),
     )
     .await
-    .map_err(map_bundled_avatar_status)
+    .map_err(map_bundled_app_status)
 }
 
 async fn invoke(
@@ -151,9 +151,9 @@ pub(crate) fn map_first_party_status(status: Status) -> DesktopFirstPartyProduct
     }
 }
 
-fn map_bundled_avatar_status(status: Status) -> BundledAppRuntimeError {
+fn map_bundled_app_status(status: Status) -> BundledAppRuntimeError {
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
-    match crate::grpc_status::bundled_avatar_runtime_reason(&status) {
+    match crate::grpc_status::bundled_app_runtime_reason(&status) {
         Some(reason) => BundledAppRuntimeError::new(
             reason,
             crate::grpc_status::runtime_status_retryable(&status),
@@ -181,7 +181,7 @@ mod tests {
         assert!(!first_party.retryable());
         assert!(first_party.reason_metadata().is_empty());
 
-        let bundled = map_bundled_avatar_status(Status::resource_exhausted("oversized frame"));
+        let bundled = map_bundled_app_status(Status::resource_exhausted("oversized frame"));
         assert_eq!(bundled.reason_code(), "resource-exhausted");
         assert!(!bundled.retryable());
         assert!(bundled.reason_metadata().is_empty());
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(first_party.reason_code(), "runtime-request-canceled");
         assert!(first_party.retryable());
 
-        let bundled = map_bundled_avatar_status(Status::cancelled("caller aborted"));
+        let bundled = map_bundled_app_status(Status::cancelled("caller aborted"));
         assert_eq!(bundled.reason_code(), "runtime-request-canceled");
         assert!(bundled.retryable());
     }

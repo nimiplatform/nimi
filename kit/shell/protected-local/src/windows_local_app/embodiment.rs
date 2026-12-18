@@ -6,11 +6,14 @@ use crate::generated::local_app_embodiment_event::Payload;
 use crate::generated::{
     GetLocalAppEmbodimentSnapshotRequest, LocalAppEmbodimentActivity, LocalAppEmbodimentEmotion,
     LocalAppEmbodimentEvent, LocalAppEmbodimentPosture, LocalAppEmbodimentSnapshot,
-    LocalAppEmbodimentVoiceTiming, SubscribeLocalAppEmbodimentEventsRequest,
+    LocalAppEmbodimentVoiceTiming, ReceiveLocalAppDisplayRequest, ReceiveLocalAppDisplayResponse,
+    RequestLocalAppDisplayRequest, RequestLocalAppDisplayResponse,
+    SubscribeLocalAppEmbodimentEventsRequest,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{
-    LocalAppEmbodimentSnapshotRequest, LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
+    LocalAppDisplayReceive, LocalAppDisplayRequest, LocalAppEmbodimentSnapshotRequest,
+    LocalAppEmbodimentSubscribeRequest, LocalAppOperationError,
     LocalAppRealtimeSubscriptionReceiver,
 };
 
@@ -21,6 +24,106 @@ use super::{invalid_payload, untrusted};
 const MAX_SELECTOR_BYTES: usize = 256;
 const MAX_TEXT_BYTES: usize = 256;
 const MAX_TIMING_MILLIS: i64 = 24 * 60 * 60 * 1000;
+
+pub(super) async fn display_request(
+    channel: Channel,
+    request: LocalAppDisplayRequest,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let response = crate::grpc_limits::runtime_agent_client(channel)
+        .request_local_app_display(RequestLocalAppDisplayRequest {
+            action: request.action,
+            agent_handle: request.agent_handle,
+            conversation_anchor_id: request.conversation_anchor_id,
+            receiver_ref: request.receiver_ref,
+            request_id: request.request_id,
+            quiet: request.quiet,
+        })
+        .await
+        .map_err(local_app_error_from_status)?
+        .into_inner();
+    Ok(project_selection(response))
+}
+
+fn project_selection(r: RequestLocalAppDisplayResponse) -> JsonValue {
+    let receivers: Vec<_> = r
+        .receivers
+        .into_iter()
+        .map(|item| {
+            json!({
+                "receiverRef": item.receiver_ref,
+                "appId": item.app_id,
+                "displayName": item.display_name,
+                "source": item.source,
+                "formats": item.formats,
+                "interactive": item.interactive,
+            })
+        })
+        .collect();
+    json!({
+        "receivers": receivers,
+        "defaultReceiver": r.default_receiver,
+        "agentReceiver": r.agent_receiver,
+        "currentReceiver": r.current_receiver,
+        "receiverRef": r.receiver_ref,
+        "requestId": r.request_id,
+        "state": r.state,
+        "format": r.format,
+        "hasMotion": r.has_motion,
+        "replacesOther": r.replaces_other,
+        "quiet": r.quiet,
+        "canPlay": r.can_play,
+        "needsLaunch": r.needs_launch,
+    })
+}
+
+pub(super) async fn display_receive(
+    channel: Channel,
+    request: LocalAppDisplayReceive,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let response = crate::grpc_limits::runtime_agent_client(channel)
+        .receive_local_app_display(ReceiveLocalAppDisplayRequest {
+            action: request.action,
+            display_id: request.display_id,
+            material: request.material,
+            offset: request.offset,
+            voice_id: request.voice_id,
+        })
+        .await
+        .map_err(local_app_error_from_status)?
+        .into_inner();
+    project_delivery(response, request.offset)
+}
+
+fn project_delivery(
+    r: ReceiveLocalAppDisplayResponse,
+    offset: u32,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if r.total > 64 * 1024 * 1024
+        || r.data.len() > 1024 * 1024
+        || offset as usize + r.data.len() > r.total as usize
+    {
+        return Err(untrusted());
+    }
+    Ok(json!({
+        "state": r.state,
+        "displayId": r.display_id,
+        "agentHandle": r.agent_handle,
+        "conversationAnchorId": r.conversation_anchor_id,
+        "displayName": r.display_name,
+        "format": r.format,
+        "hasMotion": r.has_motion,
+        "revision": r.revision.to_string(),
+        "quiet": r.quiet,
+        "autoplay": r.autoplay,
+        "canPlay": r.can_play,
+        "voiceId": r.voice_id,
+        "voiceMediaType": r.voice_media_type,
+        "voiceTurnRef": r.voice_turn_ref,
+        "data": super::base64_bytes_output(&r.data),
+        "total": r.total,
+        "signals": r.snapshot.map(project_snapshot).transpose()?,
+    }))
+}
 
 pub(super) async fn snapshot(
     channel: Channel,
@@ -216,6 +319,48 @@ fn require_text(value: &str, allow_empty: bool) -> Result<(), LocalAppOperationE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_delivery_preserves_exact_revision_and_bounded_material() {
+        let mut response = ReceiveLocalAppDisplayResponse {
+            state: "active".into(),
+            revision: u64::MAX,
+            voice_id: "readable".into(),
+            voice_turn_ref: "turn".into(),
+            data: vec![0xfb, 0xff],
+            total: 4,
+            ..Default::default()
+        };
+        let delivered = project_delivery(response.clone(), 2).unwrap();
+        assert_eq!(delivered["revision"], "18446744073709551615");
+        assert_eq!(delivered["voiceTurnRef"], "turn");
+        assert_eq!(delivered["data"], "+/8=");
+        assert!(delivered.get("signals").unwrap().is_null());
+        assert!(project_delivery(response.clone(), 3).is_err());
+        response.snapshot = Some(LocalAppEmbodimentSnapshot::default());
+        assert!(project_delivery(response, 0).is_err());
+    }
+
+    #[test]
+    fn display_selection_distinguishes_pending_and_current_receivers() {
+        let response = RequestLocalAppDisplayResponse {
+            current_receiver: "old".into(),
+            receiver_ref: "pending".into(),
+            needs_launch: true,
+            receivers: vec![crate::generated::LocalAppDisplayReceiver {
+                receiver_ref: "pending".into(),
+                formats: vec!["vrm".into(), "vrma".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let view = project_selection(response);
+        assert_eq!(view["currentReceiver"], "old");
+        assert_eq!(view["receivers"][0]["receiverRef"], "pending");
+        assert_eq!(view["receivers"][0]["formats"][1], "vrma");
+        assert_eq!(view["needsLaunch"], true);
+        assert_eq!(view["canPlay"], false);
+    }
 
     #[test]
     fn projection_keeps_only_common_semantic_timing() {

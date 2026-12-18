@@ -813,17 +813,6 @@ pub struct LocalAppAgentReference {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalAppAvatarHostTargetResolveRequest {
-    pub agent_handle: String,
-    pub conversation_anchor_id: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalAppAvatarHostTargetResolveResult {
-    pub avatar_host_target_ref: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalAppConversationOpenRequest {
     pub agent_handle: String,
 }
@@ -982,6 +971,25 @@ pub struct LocalAppConversationSubscribeRequest {
 pub struct LocalAppConversationSnapshotRequest {
     pub agent_handle: String,
     pub conversation_anchor_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalAppDisplayRequest {
+    pub action: String,
+    pub agent_handle: String,
+    pub conversation_anchor_id: String,
+    pub receiver_ref: String,
+    pub request_id: String,
+    pub quiet: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalAppDisplayReceive {
+    pub action: String,
+    pub display_id: String,
+    pub material: String,
+    pub offset: u32,
+    pub voice_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2240,20 +2248,6 @@ pub trait NimiLocalAppSession: Send + Sync {
         >,
     >;
 
-    /// Resolves one formal-App Agent selector to Host-private Avatar
-    /// correlation. This method is never projected through renderer commands.
-    fn avatar_host_target_resolve(
-        &self,
-        request: LocalAppAvatarHostTargetResolveRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<
-                    Output = Result<LocalAppAvatarHostTargetResolveResult, LocalAppOperationError>,
-                > + Send
-                + '_,
-        >,
-    >;
-
     fn agent_utopia_snapshot(
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
@@ -2496,6 +2490,16 @@ pub trait NimiLocalAppSession: Send + Sync {
                 + '_,
         >,
     >;
+
+    fn display_request(
+        &self,
+        request: LocalAppDisplayRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
+    fn display_receive(
+        &self,
+        request: LocalAppDisplayReceive,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
 
     fn embodiment_snapshot(
         &self,

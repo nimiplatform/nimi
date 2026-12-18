@@ -1,5 +1,5 @@
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-use crate::{desktop_unary, first_party_profiles_generated::BundledAvatarMethodKind};
+use crate::{desktop_unary, first_party_profiles_generated::BundledAppMethodKind};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::sync::mpsc;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -89,7 +89,7 @@ pub(crate) async fn invoke(
             false,
         ));
     };
-    if profile.kind != BundledAvatarMethodKind::Unary
+    if profile.kind != BundledAppMethodKind::Unary
         || !timeout_allowed(profile.method_id, request.timeout)
     {
         return Err(BundledAppRuntimeError::new(
@@ -124,7 +124,7 @@ pub(crate) async fn open_stream(
             false,
         ));
     };
-    if profile.kind != BundledAvatarMethodKind::ServerStream
+    if profile.kind != BundledAppMethodKind::ServerStream
         || !timeout_allowed(profile.method_id, request.timeout)
     {
         return Err(BundledAppRuntimeError::new(
@@ -153,7 +153,7 @@ pub(crate) async fn invoke_client_stream(
             false,
         ));
     };
-    if profile.kind != BundledAvatarMethodKind::ClientStream
+    if profile.kind != BundledAppMethodKind::ClientStream
         || !timeout_allowed(profile.method_id, request.timeout)
     {
         return Err(BundledAppRuntimeError::new(
