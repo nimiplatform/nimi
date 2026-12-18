@@ -74,7 +74,7 @@ pnpm dev
 
 ### Unified `@nimiplatform/app-shell` & `nimiAppVitePlugin()`
 
-The starter mounts `<nimi-shell>` and accesses Runtime through `waitForNimiShell()` from `@nimiplatform/app-shell`. The default edge handle shows connection status and opens Nimi Center for account and model controls. Keep the App header free of duplicate connection badges. For an inline model shortcut, use `<nimi-model-pill slot-id="main">` with a declared slot ID.
+The starter mounts `<nimi-shell></nimi-shell>` as an empty sibling of the App root and accesses Runtime on demand through `waitForNimiShell()` and `requireNimiRuntime()` from `@nimiplatform/app-shell`. The default edge handle shows connection status and opens Nimi Center for account, PC connection and model controls. Keep persistent Nimi status bars, connection badges and optional-slot nags out of App headers, sidebars and onboarding; unauthenticated UX and draft handling remain strictly App-owned. For an inline model shortcut in Settings or an existing model picker, use `<nimi-model-pill slot-id="main">` with a declared slot ID.
 
 ```ts
 // vite.config.ts
@@ -119,7 +119,7 @@ locales:
     display_name: Example Editor
     summary: Write and refine documents with Nimi AI.
 surface_tone: auto # light | dark | auto
-access_mode: auth-required # auth-required | guest-preview
+access_mode: auth-required # auth-required (default; required for pc-app-tunnel) | guest-preview (recommended for direct frontends usable before sign-in)
 app_access:
   - runtime.consume
 ai_slots:

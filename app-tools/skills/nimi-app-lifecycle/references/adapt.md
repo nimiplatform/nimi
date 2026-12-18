@@ -16,8 +16,27 @@ For a complete App adaptation, preserve the original product entry, business set
 
 Keep the App’s registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell` and `@nimiplatform/nimi-coding`. Include `@nimiplatform/kit` for native Electron hosts or optional Kit UI and loopback support. Use the scaffold defaults for first-time dependencies. For unpublished packages, follow the [local archive rules](upgrade-platform.md#local-tarball-iteration-vs-public-release). Run `pnpm install` after dependency changes.
 
-- Mount `<nimi-shell>`. Its default edge handle shows connection status and opens Nimi Center for account, PC, model and partner controls. Avoid duplicating connection status in the App header. Keep menu shortcuts and actionable disconnect messages. For an inline model shortcut, use `<nimi-model-pill slot-id="main">` with a declared slot ID.
-- Consume Runtime via `waitForNimiShell()` from `@nimiplatform/app-shell`. Use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite` for Vite dev shell injection (`#nimi-shell-bootstrap`, `/__nimi/shell/dev/shell.js`, and single-track blocking `shell-preload.js` in `pc-app-tunnel` mode, with no Service Worker) and fail-closed `404` on unmatched `/api/*` and other `/__nimi/*` paths.
+- **Non-intrusive mounting & UI ownership**:
+  - Mount `<nimi-shell></nimi-shell>` as an **empty sibling** of your App root (e.g., sibling of `#root` / `#app`). `<nimi-shell>` renders inside Shadow DOM with no `<slot>` — never wrap the App root inside `<nimi-shell>`.
+  - `<nimi-shell>` owns sign-in, PC connection status, the draggable edge handle, transient disconnect recovery (`.recovery-bar`), and Nimi Center model/partner controls. **Do not add persistent Nimi status bars, connection badges, welcome-screen Nimi cards, or optional-slot nags to App chrome.**
+  - For inline model shortcuts, mount `<nimi-model-pill slot-id="<id>">` only in Settings or existing upstream model-picker locations (never invent extra model bars on clean home/shelf headers). Clicking an unconfigured or disconnected pill opens Nimi Center with contextual guidance.
+- **Choosing `access_mode` & on-demand Runtime guard (`requireNimiRuntime`)**:
+  - For `direct` static-frontend Apps (`remote_access.mode: direct` or omitted) whose UI is useful before connecting a Nimi PC, prefer `access_mode: guest-preview` so Hosted Web cold visits open immediately without a full-screen login wall.
+  - Keep passive startup/hydration checks silent (`getNimiShell()?.scope` or `requireNimiRuntime({ silent: true })`); NEVER auto-open Nimi Center on page load.
+  - On user-initiated Nimi-powered actions (AI generation, optional Runtime storage sync, model selection, local partners), call `await requireNimiRuntime({ feature, action, slotId })` (or synchronous `shell.requireRuntime(...)`) from `@nimiplatform/app-shell`. When disconnected or when `slotId` is unconfigured/blocked, `<nimi-shell>` slides out a non-locked contextual Nimi Center drawer and returns `{ ok: false, reason, reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE, prompted: true }` (check via `isNimiConnectionRequiredResult`) so the App cancels cleanly without mutating button labels or showing redundant error toasts. Check slot readiness via `isNimiSlotReady(shell.getSlotState(slotId))` / `slot.ready`.
+  - Keep `access_mode: auth-required` for `pc-app-tunnel` Apps and mandatory-gate Apps whose primary UI requires a live PC connection; `<nimi-shell>` renders a branded landing Gate Card (enriched with `locales.en.summary` and optional storefront `tagline` and `highlights`).
+- **App-owned unauthenticated UX, drafts & session lifecycle**:
+  - Unauthenticated behavior (read-only preview, ephemeral edits, browser-local drafts, or the App's own backend account) and any draft-sync/import UX belong strictly to the App — Nimi prescribes no single draft strategy and requires no App-side sync banner.
+  - Use `<nimi-shell>`'s `nimi:scope-change` event (`detail: { scope, viewKey, retained, reason }`) to wire whichever App policy you choose:
+    - `reason: 'connected'` — live `scope` ready; bind live operations to `scope.signal`.
+    - `reason: 'transient-disconnect'` (`retained: true`, `scope: null`) — keep mounted workspace and unsent edits intact; `<nimi-shell>` shows its own `.recovery-bar`. Do **not** wipe private working views or drafts.
+    - `reason: 'manual-disconnect'` (`retained: false`, `scope: null`) — stay disconnected until user action.
+    - `reason: 'signed-out' | 'revoked'` (`retained: false`, `scope: null`) — clear in-memory/working private caches bound to the signed-out Nimi account.
+    - Cross-account switch — `<nimi-shell>` clears private caches and reloads the document cleanly.
+- **Storage primitives (optional — AI-only Apps without Nimi Storage are first-class)**:
+  - When an App stores durable account-private data in Runtime, `scope.client.storage.json` provides bounded JSON documents (`readJson`/`writeJson`/`removeJson`, 256 KiB/doc, 16 MiB partition, no `list`/CAS), while `scope.client.storage.assets` provides binary/structured assets (`stat`/`list`/`write` with atomic `expectedSha256` CAS/`read`/`remove`/`move`/`adoptArtifact`).
+  - Use carrier-neutral predicates from `@nimiplatform/sdk/app` (`isNimiStorageNotFoundError`, `isNimiStorageAlreadyExistsError`, `isNimiStorageConflictError`) rather than matching raw transport error strings.
+- Consume Runtime via `waitForNimiShell()` / `requireNimiRuntime()` from `@nimiplatform/app-shell`. Use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite` for Vite dev shell injection (`#nimi-shell-bootstrap`, `/__nimi/shell/dev/shell.js`, and single-track blocking `shell-preload.js` in `pc-app-tunnel` mode, with no Service Worker) and fail-closed `404` on unmatched `/api/*` and other `/__nimi/*` paths.
 - **Carrier import boundaries (enforced by AST `nimi-app check`)**:
   - `web` and `managed-web` carriers must NEVER import `@nimiplatform/app-shell/runtime` or `@nimiplatform/app-shell/mobile`.
   - `native` Electron renderers import `@nimiplatform/app-shell/runtime` to register custom elements locally.
@@ -41,7 +60,7 @@ Local server/Electron apps (e.g., Node/Python backends expecting OpenAI-compatib
 Use single-user mode for adapted personal local Apps. Disable upstream Multi-User Mode to avoid a second login wall or header-sanitization exceptions.
 
 - For Tier-1 remote Apps, keep `app_access` within `runtime.consume`, `realm.data` and `app.activity`. Preserve the atomic `paused = 0` veto.
-- For Tier-2 access to a local backend, declare `remote_access.mode: pc-app-tunnel`, add `remote.tunnel` to `app_access` and obtain explicit PC Home approval for the exact `target_registration_handle`. Allow only explicit business routes and methods in `remote_access.routes`. Exclude wildcards and system, admin, MCP and internal endpoints.
+- For Tier-2 access to a local backend, declare `access_mode: auth-required` and `remote_access.mode: pc-app-tunnel`, add `remote.tunnel` to `app_access` and obtain explicit PC Home approval for the exact `target_registration_handle`. Allow only explicit business routes and methods in `remote_access.routes`. Exclude wildcards and system, admin, MCP and internal endpoints.
 - Keep relative `/api/*` calls unchanged through blocking `shell-preload.js` over DC2. Use no Service Worker. PC Home owns per-installation wake policy. `remote_access.wake_on_demand` is retired. Verify the [browser journey](acceptance-web.md).
 
 ## Adoption flow (`init --adopt`)

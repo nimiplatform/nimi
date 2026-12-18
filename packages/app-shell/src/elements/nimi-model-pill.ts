@@ -120,7 +120,20 @@ export class NimiModelPillCustomElement extends HTMLElement implements NimiModel
     }
 
     trigger.setAttribute('aria-haspopup', 'dialog');
-    trigger.addEventListener('click', () => this._shell?.openCenter({ section: 'models', slotId: this.slotId }));
+    trigger.addEventListener('click', () => {
+      if (!this._shell) return;
+      const connected = Boolean(this._shell.scope && !this._shell.scope.signal.aborted);
+      if (!connected) {
+        const prompt = { action: 'models' as const, slotId: this.slotId, feature: slotLabel };
+        if (state) {
+          this._shell.openCenter({ section: 'models', slotId: this.slotId, prompt });
+        } else {
+          this._shell.openCenter({ section: 'account', prompt });
+        }
+        return;
+      }
+      this._shell.openCenter({ section: 'models', slotId: this.slotId });
+    });
 
     this.container.appendChild(trigger);
   }

@@ -6,11 +6,22 @@ import type {
   NimiAppSessionIssue,
   NimiAppSessionSnapshot,
   NimiAppWebView,
+  NimiCenterPrompt,
+  NimiCenterTarget,
+  NimiConnectionRequiredReasonCode,
   NimiDeclaredAiSlot,
   NimiModelPillElement,
   NimiRemoteAppConfig,
+  NimiRequireRuntimeAction,
+  NimiRequireRuntimeBlockedResult,
+  NimiRequireRuntimeOptions,
+  NimiRequireRuntimeReadyResult,
+  NimiRequireRuntimeReason,
+  NimiRequireRuntimeResult,
+  NimiScopeChangeReason,
   NimiShellAccessMode,
   NimiShellBootstrap,
+  NimiShellBootstrapHighlight,
   NimiShellCarrier,
   NimiShellConnectStage,
   NimiShellElement,
@@ -18,6 +29,7 @@ import type {
   NimiShellEvents,
   NimiShellLocale,
   NimiShellRemoteAccessConfig,
+  NimiShellRequireRuntimeOptions,
   NimiShellResolvedTone,
   NimiShellSlotSource,
   NimiShellSlotState,
@@ -27,7 +39,6 @@ import type {
   NimiShellTunnelTransport,
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
-  NimiCenterTarget,
   NimiTunnelRouteRule,
 } from './core/types.js';
 
@@ -39,11 +50,22 @@ export type {
   NimiAppSessionIssue,
   NimiAppSessionSnapshot,
   NimiAppWebView,
+  NimiCenterPrompt,
+  NimiCenterTarget,
+  NimiConnectionRequiredReasonCode,
   NimiDeclaredAiSlot,
   NimiModelPillElement,
   NimiRemoteAppConfig,
+  NimiRequireRuntimeAction,
+  NimiRequireRuntimeBlockedResult,
+  NimiRequireRuntimeOptions,
+  NimiRequireRuntimeReadyResult,
+  NimiRequireRuntimeReason,
+  NimiRequireRuntimeResult,
+  NimiScopeChangeReason,
   NimiShellAccessMode,
   NimiShellBootstrap,
+  NimiShellBootstrapHighlight,
   NimiShellCarrier,
   NimiShellConnectStage,
   NimiShellElement,
@@ -51,6 +73,7 @@ export type {
   NimiShellEvents,
   NimiShellLocale,
   NimiShellRemoteAccessConfig,
+  NimiShellRequireRuntimeOptions,
   NimiShellResolvedTone,
   NimiShellSlotSource,
   NimiShellSlotState,
@@ -60,9 +83,25 @@ export type {
   NimiShellTunnelTransport,
   NimiShellTunnelWebSocketChannel,
   NimiShellTunnelWebSocketConnectOptions,
-  NimiCenterTarget,
   NimiTunnelRouteRule,
 };
+
+export const NIMI_CONNECTION_REQUIRED_REASON_CODE = 'NIMI_CONNECTION_REQUIRED' as const;
+
+export function isNimiConnectionRequiredResult(
+  value: unknown,
+): value is NimiRequireRuntimeBlockedResult {
+  return Boolean(
+    value
+      && typeof value === 'object'
+      && (value as { ok?: unknown }).ok === false
+      && (value as { reasonCode?: unknown }).reasonCode === NIMI_CONNECTION_REQUIRED_REASON_CODE,
+  );
+}
+
+export function isNimiSlotReady(slot: NimiShellSlotState | null | undefined): boolean {
+  return Boolean(slot && (slot.ready ?? /^(?:local|cloud|external)-configured$/u.test(slot.posture)));
+}
 
 export interface WaitForNimiShellOptions {
   readonly root?: ParentNode;
@@ -114,6 +153,41 @@ export function waitForNimiShell(options: WaitForNimiShellOptions = {}): Promise
     }
     check();
   });
+}
+
+export async function requireNimiRuntime(
+  options: NimiRequireRuntimeOptions = {},
+): Promise<NimiRequireRuntimeResult> {
+  if (options.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
+  const slotId = options.slotId?.trim() || undefined;
+  const unavailable = (): NimiRequireRuntimeBlockedResult => ({
+    ok: false,
+    reason: 'shell-unavailable',
+    reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+    prompted: false,
+    ...(slotId ? { slotId } : {}),
+  });
+  let shell = getNimiShell(options.root);
+  if (!shell?.ready) {
+    try {
+      shell = await waitForNimiShell({
+        root: options.root,
+        timeoutMs: options.timeoutMs,
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      return unavailable();
+    }
+  }
+  if (slotId && shell.scope?.features.modelSettings && !isNimiSlotReady(shell.getSlotState(slotId)) && typeof shell.refreshSlot === 'function') {
+    await shell.refreshSlot(slotId, options.signal);
+  }
+  return typeof shell.requireRuntime === 'function'
+    ? shell.requireRuntime(options)
+    : unavailable();
 }
 
 export interface NimiShellIntrinsicProps {

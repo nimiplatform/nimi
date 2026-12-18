@@ -11,7 +11,14 @@ import { installNimiShellPreload } from './browser/preload-bridge.js';
 import { createNimiAppSession } from './core/app-session.js';
 import type { NimiAppSession, NimiRemoteAppConfig } from './core/types.js';
 import { ensureNimiShellMounted, registerNimiShellElements } from './elements/register.js';
-import { getNimiShell, waitForNimiShell } from './index.js';
+import {
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
+  getNimiShell,
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
+  requireNimiRuntime,
+  waitForNimiShell,
+} from './index.js';
 
 // Side-effect registration for `@nimiplatform/app-shell/mobile` consumers
 // (Android / `['web', 'mobile']` apps without a `native` carrier).
@@ -224,10 +231,14 @@ export function createMobileNimiAppSession(
 }
 
 export {
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
   ensureNimiShellMounted,
   getNimiShell,
   installNimiShellPreload,
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
   registerNimiShellElements,
+  requireNimiRuntime,
   waitForNimiShell,
 };
 export type * from './index.js';

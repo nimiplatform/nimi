@@ -85,7 +85,7 @@ export async function mountHelloNimiApp(
     );
 
     summarizeButton.disabled = streaming || (scope !== null && !scope.features.modelSettings && !slotConfigured);
-    summarizeButton.textContent = !scope || !slotConfigured ? 'Choose Model' : 'Summarize';
+    summarizeButton.textContent = 'Summarize';
     cancelButton.disabled = !streaming;
     saveButton.disabled = streaming || mutatingStorage || !draftMatchesScope;
     for (const button of deleteButtons) {
@@ -195,21 +195,31 @@ export async function mountHelloNimiApp(
 
   shell.addEventListener('nimi:scope-change', (event) => {
     const nextViewKey = event.detail?.viewKey ?? shell.scope?.viewKey ?? null;
-    const signedOut = shell.snapshot?.identity.status === 'signed-out';
+    const retained = Boolean(event.detail?.retained);
+    const reason = event.detail?.reason;
+    const signedOut = reason === 'signed-out' || shell.snapshot?.identity.status === 'signed-out';
+    const revoked = reason === 'revoked';
     const accountChanged = Boolean(lastViewKey && nextViewKey && nextViewKey !== lastViewKey);
 
     streamRequestToken += 1;
-    notesRequestToken += 1;
-    storageState = { tail: Promise.resolve(), pending: 0 };
     activeAbortController?.abort(new Error('Account or session scope changed.'));
     activeAbortController = null;
+
+    if (retained && !signedOut && !revoked && !accountChanged && !shell.scope) {
+      // Transient disconnect: keep mounted workspace, input, and saved list intact.
+      updateControls();
+      return;
+    }
+
+    notesRequestToken += 1;
+    storageState = { tail: Promise.resolve(), pending: 0 };
     confirmedDraft = null;
     savedNotes = [];
     summaryOutputEl.textContent = '';
-    if (signedOut || accountChanged) {
+    if (signedOut || revoked || accountChanged) {
       inputEl.value = '';
     }
-    if (signedOut) {
+    if (signedOut || revoked) {
       lastViewKey = null;
     } else if (nextViewKey) {
       lastViewKey = nextViewKey;
@@ -280,16 +290,31 @@ export async function mountHelloNimiApp(
 
   formEl.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const scope = shell.scope;
-    const slot = shell.getSlotState('main');
-    if (!scope || !isSlotConfigured(slot)) {
-      shell.openCenter({ section: 'models', slotId: 'main' });
-      return;
-    }
-
     const note = inputEl.value.trim();
     if (!note) {
       showStatus('Enter a short note before summarizing.', 'error');
+      return;
+    }
+
+    let scope = shell.scope;
+    const slot = shell.getSlotState('main');
+    if (typeof shell.requireRuntime === 'function') {
+      if (scope?.features.modelSettings && !isSlotConfigured(slot) && typeof shell.refreshSlot === 'function') {
+        await shell.refreshSlot('main');
+      }
+      const gate = shell.requireRuntime({
+        feature: 'Summarize note',
+        action: 'ai',
+        slotId: 'main',
+      });
+      if (!gate.ok) return;
+      scope = gate.scope;
+    } else if (!scope || !isSlotConfigured(slot)) {
+      shell.openCenter({ section: 'models', slotId: 'main' });
+      return;
+    }
+    if (!scope || !isSlotConfigured(shell.getSlotState('main'))) {
+      shell.openCenter({ section: 'models', slotId: 'main' });
       return;
     }
 

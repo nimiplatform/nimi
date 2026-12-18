@@ -229,6 +229,16 @@ function verifyBuildInvariants() {
 fs.rmSync(distDir, { recursive: true, force: true });
 runTsc();
 await esbuild.build({
+  entryPoints: [path.join(pkgRoot, 'src/index.ts')],
+  outfile: path.join(distDir, 'index.js'),
+  bundle: false,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'none',
+});
+await esbuild.build({
   entryPoints: [path.join(pkgRoot, 'src/core/renderer-bridge.ts')],
   outfile: path.join(distDir, 'core/renderer-bridge.js'),
   bundle: true,

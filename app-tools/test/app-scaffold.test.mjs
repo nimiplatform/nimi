@@ -674,15 +674,19 @@ test('generated tsconfig.json compiles starter TypeScript options with DOM and s
       '  signal: AbortSignal;',
       '  client: { ai: { text: { streamTurn(input: { messages: Array<{ role: string; text: string }> }): Promise<AsyncIterable<{ type: "delta"; text: string } | { type: "failed"; reasonCode: string; actionHint: string }>> } } };',
       '}>;',
+      'export type NimiScopeChangeReason = "connected" | "transient-disconnect" | "manual-disconnect" | "signed-out" | "revoked" | "session-changed";',
       'export interface NimiShellElement extends HTMLElement {',
       '  readonly scope: NimiAppScope | null;',
       '  openCenter(target: { section: "models"; slotId: string }): void;',
       '  addEventListener(type: "nimi:revoked", listener: () => void): void;',
-      '  getSlotState(slotId: string): { source: "local" | "cloud" | "local-service" | "unset"; modelName: string } | null;',
-      '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null }>) => void): void;',
+      '  getSlotState(slotId: string): { source: "local" | "cloud" | "local-service" | "unset"; modelName: string; posture: string; ready: boolean } | null;',
+      '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null; viewKey: string | null; retained: boolean; reason: NimiScopeChangeReason }>) => void): void;',
       '  addEventListener(type: "nimi:slot-change", listener: (ev: CustomEvent<{ slotId: string; slot: { modelName: string } }>) => void): void;',
       '}',
+      'export type NimiRequireRuntimeResult = { readonly ok: true; readonly scope: NimiAppScope } | { readonly ok: false; readonly reason: string; readonly reasonCode: "NIMI_CONNECTION_REQUIRED"; readonly prompted: boolean; readonly slotId?: string };',
       'export function waitForNimiShell(): Promise<NimiShellElement>;',
+      'export function requireNimiRuntime(options?: { feature?: string; action?: string; slotId?: string; silent?: boolean }): Promise<NimiRequireRuntimeResult>;',
+      'export function isNimiConnectionRequiredResult(value: unknown): boolean;',
     ].join('\n'));
 
     const configPath = path.join(targetDir, 'tsconfig.json');
@@ -758,7 +762,7 @@ test('freshly scaffolded native,web app builds web target to dist-web/index.html
     );
     writeFileSync(
       path.join(targetDir, 'node_modules/@nimiplatform/app-shell/index.js'),
-      'export async function waitForNimiShell() { return null; }\n',
+      'export async function waitForNimiShell() { return null; }\nexport async function requireNimiRuntime() { return { ok: false, reason: "shell-unavailable", reasonCode: "NIMI_CONNECTION_REQUIRED", prompted: false }; }\nexport function isNimiConnectionRequiredResult(v) { return Boolean(v && v.ok === false); }\n',
       'utf8',
     );
 

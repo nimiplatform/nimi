@@ -7,10 +7,61 @@ export type NimiShellSurfaceTone = 'light' | 'dark' | 'auto';
 export type NimiShellResolvedTone = 'light' | 'dark';
 export type NimiShellLocale = 'en' | 'zh';
 export type NimiShellCarrier = 'hosted-web' | 'managed-web' | 'native' | 'mobile' | 'unknown';
+export const NIMI_CONNECTION_REQUIRED_REASON_CODE = 'NIMI_CONNECTION_REQUIRED' as const;
+export type NimiConnectionRequiredReasonCode = typeof NIMI_CONNECTION_REQUIRED_REASON_CODE;
+
+export type NimiRequireRuntimeAction = 'ai' | 'storage' | 'models' | 'partners';
+
+export interface NimiCenterPrompt {
+  readonly feature?: string;
+  readonly action?: NimiRequireRuntimeAction;
+  readonly slotId?: string;
+}
+
 export type NimiCenterTarget =
-  | { readonly section?: 'overview' | 'account' }
-  | { readonly section: 'models'; readonly slotId?: string }
-  | { readonly section: 'agents'; readonly agentHandle?: NimiLocalAppAgentHandle };
+  | { readonly section?: 'overview' | 'account'; readonly prompt?: NimiCenterPrompt }
+  | { readonly section: 'models'; readonly slotId?: string; readonly prompt?: NimiCenterPrompt }
+  | { readonly section: 'agents'; readonly agentHandle?: NimiLocalAppAgentHandle; readonly prompt?: NimiCenterPrompt };
+
+export type NimiRequireRuntimeReason =
+  | 'signed-out'
+  | 'disconnected'
+  | 'connecting'
+  | 'revoked'
+  | 'unavailable'
+  | 'shell-unavailable'
+  | 'slot-unconfigured'
+  | 'slot-blocked';
+
+export interface NimiShellRequireRuntimeOptions {
+  readonly feature?: string;
+  readonly action?: NimiRequireRuntimeAction;
+  readonly slotId?: string;
+  readonly silent?: boolean;
+}
+
+export interface NimiRequireRuntimeOptions extends NimiShellRequireRuntimeOptions {
+  readonly root?: ParentNode;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export type NimiRequireRuntimeReadyResult<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> = Readonly<{
+  ok: true;
+  scope: NimiAppScope<TClient>;
+}>;
+
+export type NimiRequireRuntimeBlockedResult = Readonly<{
+  ok: false;
+  reason: NimiRequireRuntimeReason;
+  reasonCode: NimiConnectionRequiredReasonCode;
+  prompted: boolean;
+  slotId?: string;
+}>;
+
+export type NimiRequireRuntimeResult<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> =
+  | NimiRequireRuntimeReadyResult<TClient>
+  | NimiRequireRuntimeBlockedResult;
 
 export type NimiShellConnectStage =
   | 'gathering'
@@ -47,11 +98,18 @@ export interface NimiShellRemoteAccessConfig {
   readonly routes?: readonly NimiTunnelRouteRule[];
 }
 
+export interface NimiShellBootstrapHighlight {
+  readonly title: string;
+  readonly description?: string;
+}
+
 export interface NimiShellBootstrap {
   readonly appId?: string;
   readonly slug?: string;
   readonly displayName?: string;
+  readonly tagline?: string;
   readonly description?: string;
+  readonly highlights?: readonly NimiShellBootstrapHighlight[];
   readonly iconUrl?: string;
   readonly introductionUrl?: string;
   readonly clientId?: string;
@@ -161,6 +219,7 @@ export interface NimiShellSlotState {
   readonly source: NimiShellSlotSource;
   readonly verificationState?: 'verified' | 'unverified';
   readonly posture: string;
+  readonly ready: boolean;
   readonly localOnly?: boolean;
   readonly voiceId?: string;
   readonly voiceName?: string;
@@ -208,11 +267,24 @@ export interface NimiShellTunnelTransport {
   requestWake?(): Promise<NimiShellTunnelStatus>;
 }
 
+export type NimiScopeChangeReason =
+  | 'connected'
+  | 'transient-disconnect'
+  | 'manual-disconnect'
+  | 'signed-out'
+  | 'revoked'
+  | 'session-changed';
+
 export interface NimiShellEvents {
   /** A host with an in-place Kit partner panel may take this navigation. */
   'nimi:open-agent-center': CustomEvent<{ readonly agentHandle?: NimiLocalAppAgentHandle }>;
   'nimi:ready': CustomEvent<{ readonly shell: NimiShellElement; readonly snapshot: NimiAppSessionSnapshot }>;
-  'nimi:scope-change': CustomEvent<{ readonly scope: NimiAppScope | null; readonly viewKey: string | null }>;
+  'nimi:scope-change': CustomEvent<{
+    readonly scope: NimiAppScope | null;
+    readonly viewKey: string | null;
+    readonly retained: boolean;
+    readonly reason: NimiScopeChangeReason;
+  }>;
   'nimi:state-change': CustomEvent<{ readonly snapshot: NimiAppSessionSnapshot }>;
   'nimi:slot-change': CustomEvent<{ readonly slotId: string; readonly slot: NimiShellSlotState }>;
   'nimi:disconnected': CustomEvent<{ readonly manual: boolean; readonly retained: boolean }>;
@@ -235,10 +307,12 @@ export interface NimiShellElement extends HTMLElement {
   setDeclaredSlots(slots: readonly NimiDeclaredAiSlot[]): void;
   openCenter(target?: NimiCenterTarget): void;
   closeCenter(): void;
+  requireRuntime(options?: NimiShellRequireRuntimeOptions): NimiRequireRuntimeResult;
   attachSession(session: NimiAppSession, options?: { readonly autoStart?: boolean }): void;
   attachTunnelTransport(transport: NimiShellTunnelTransport | null): void;
   getTunnelTransport(): NimiShellTunnelTransport | null;
   setTunnelStatus(status: NimiShellTunnelStatus | null): void;
+  refreshSlot(slotId: string, signal?: AbortSignal): Promise<void>;
   refreshSlots(): Promise<void>;
   seedSlotsFromAccountDefault(): Promise<void>;
   selectSlotCandidate(slotId: string, candidateId: string): Promise<void>;

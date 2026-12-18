@@ -1,5 +1,5 @@
 import type { ModelConfigReasoningLevel } from '@nimiplatform/sdk/ai';
-import type { NimiShellLocale, NimiShellSlotSource } from './types.js';
+import type { NimiRequireRuntimeAction, NimiShellLocale, NimiShellSlotSource } from './types.js';
 
 export interface NimiShellCopy {
   readonly brandLabel: string;
@@ -93,6 +93,24 @@ export interface NimiShellCopy {
   readonly onboardingStep1: string;
   readonly onboardingStep2: string;
   readonly onboardingStep3: (appName: string) => string;
+  readonly gateTunnelBadge: string;
+  readonly gateHighlightsHeading: string;
+  readonly gateDirectValueProp: string;
+  readonly gateTunnelValueProp: string;
+  readonly promptSignInFeature: (feature: string) => string;
+  readonly promptSignInModelFeature: (feature: string) => string;
+  readonly promptSignInAction: Readonly<Record<NimiRequireRuntimeAction | 'default', string>>;
+  readonly promptConnectFeature: (feature: string) => string;
+  readonly promptConnectModelFeature: (feature: string) => string;
+  readonly promptConnectAction: Readonly<Record<NimiRequireRuntimeAction | 'default', string>>;
+  readonly promptConnectingFeature: (feature: string) => string;
+  readonly promptConnectingDefault: string;
+  readonly promptRevokedFeature: (feature: string) => string;
+  readonly promptRevokedDefault: string;
+  readonly promptSlotUnsetFeature: (feature: string) => string;
+  readonly promptSlotUnsetSlot: (slotLabel: string) => string;
+  readonly promptSlotBlockedFeature: (feature: string) => string;
+  readonly promptSlotBlockedSlot: (slotLabel: string) => string;
   readonly destinationNotice: string;
   readonly localDestinationNotice: string;
   readonly aboutApp: string;
@@ -291,6 +309,36 @@ const EN_COPY: NimiShellCopy = {
   onboardingStep1: '1. Sign in with Nimi',
   onboardingStep2: '2. Connect your Nimi PC',
   onboardingStep3: (appName) => `3. Use ${appName}`,
+  gateTunnelBadge: 'Runs on your Nimi PC',
+  gateHighlightsHeading: 'What you can do',
+  gateDirectValueProp: "Uses your own local or cloud AI models. This App cannot read your API keys or other Apps' data.",
+  gateTunnelValueProp: 'Connects directly to your PC over an encrypted channel. Your data and API keys stay with you.',
+  promptSignInFeature: (feature) => `Sign in and connect your Nimi PC to use "${feature}".`,
+  promptSignInModelFeature: (feature) => `Sign in and connect your Nimi PC to choose a model for "${feature}".`,
+  promptSignInAction: {
+    ai: 'Sign in and connect your Nimi PC to run AI features.',
+    storage: 'Sign in and connect your Nimi PC to save and sync with your PC storage.',
+    models: 'Sign in and connect your Nimi PC to choose AI models.',
+    partners: 'Sign in and connect your Nimi PC to use local partners.',
+    default: 'Sign in and connect your Nimi PC to continue.',
+  },
+  promptConnectFeature: (feature) => `Connect your Nimi PC to use "${feature}".`,
+  promptConnectModelFeature: (feature) => `Connect your Nimi PC to choose a model for "${feature}".`,
+  promptConnectAction: {
+    ai: 'Connect your Nimi PC to run AI features.',
+    storage: 'Connect your Nimi PC to save and sync with your PC storage.',
+    models: 'Connect your Nimi PC to choose AI models.',
+    partners: 'Connect your Nimi PC to use local partners.',
+    default: 'Connect your Nimi PC to continue.',
+  },
+  promptConnectingFeature: (feature) => `Connecting your Nimi PC to use "${feature}"…`,
+  promptConnectingDefault: 'Connecting your Nimi PC to continue…',
+  promptRevokedFeature: (feature) => `Restore access for this App to use "${feature}".`,
+  promptRevokedDefault: 'Restore access for this App to continue.',
+  promptSlotUnsetFeature: (feature) => `Choose a model below before using "${feature}".`,
+  promptSlotUnsetSlot: (slotLabel) => `Choose a model for ${slotLabel} below to continue.`,
+  promptSlotBlockedFeature: (feature) => `The model for "${feature}" is currently unavailable. Choose another model to continue.`,
+  promptSlotBlockedSlot: (slotLabel) => `The model for ${slotLabel} is currently unavailable. Choose another model to continue.`,
   destinationNotice: 'You will confirm your identity on the official Nimi website.',
   localDestinationNotice: 'Confirm the account signed in to Nimi Home on this computer.',
   aboutApp: 'About this App',
@@ -502,6 +550,36 @@ const ZH_COPY: NimiShellCopy = {
   onboardingStep1: '1. 登录 Nimi 账号',
   onboardingStep2: '2. 连接你的 Nimi 电脑',
   onboardingStep3: (appName) => `3. 使用 ${appName}`,
+  gateTunnelBadge: '运行在你的 Nimi 电脑',
+  gateHighlightsHeading: '核心能力',
+  gateDirectValueProp: '使用你自己的本地或云端 AI 模型，此应用无法读取你的 API 密钥或其他应用数据。',
+  gateTunnelValueProp: '通过加密通道直连你的电脑，你的数据与 API 密钥完全留在本地。',
+  promptSignInFeature: (feature) => `使用「${feature}」需要先登录并连接你的 Nimi 电脑。`,
+  promptSignInModelFeature: (feature) => `为「${feature}」选择模型需要先登录并连接你的 Nimi 电脑。`,
+  promptSignInAction: {
+    ai: '使用 AI 功能需要先登录并连接你的 Nimi 电脑。',
+    storage: '保存到你的 Nimi 电脑需要先登录并连接你的 Nimi 电脑。',
+    models: '选择 AI 模型需要先登录并连接你的 Nimi 电脑。',
+    partners: '使用本地伙伴需要先登录并连接你的 Nimi 电脑。',
+    default: '请先登录并连接你的 Nimi 电脑以继续。',
+  },
+  promptConnectFeature: (feature) => `使用「${feature}」需要先连接你的 Nimi 电脑。`,
+  promptConnectModelFeature: (feature) => `为「${feature}」选择模型需要先连接你的 Nimi 电脑。`,
+  promptConnectAction: {
+    ai: '使用 AI 功能需要先连接你的 Nimi 电脑。',
+    storage: '保存到你的 Nimi 电脑需要先连接你的 Nimi 电脑。',
+    models: '选择 AI 模型需要先连接你的 Nimi 电脑。',
+    partners: '使用本地伙伴需要先连接你的 Nimi 电脑。',
+    default: '请先连接你的 Nimi 电脑以继续。',
+  },
+  promptConnectingFeature: (feature) => `正在连接你的 Nimi 电脑以使用「${feature}」…`,
+  promptConnectingDefault: '正在连接你的 Nimi 电脑以继续…',
+  promptRevokedFeature: (feature) => `恢复此应用的连接权限后即可使用「${feature}」。`,
+  promptRevokedDefault: '恢复此应用的连接权限后即可继续。',
+  promptSlotUnsetFeature: (feature) => `使用「${feature}」前，请先在下方选择一个模型。`,
+  promptSlotUnsetSlot: (slotLabel) => `请先在下方为「${slotLabel}」选择一个模型。`,
+  promptSlotBlockedFeature: (feature) => `「${feature}」当前所选模型暂不可用，请更换其他模型后继续。`,
+  promptSlotBlockedSlot: (slotLabel) => `「${slotLabel}」当前所选模型暂不可用，请更换其他模型后继续。`,
   destinationNotice: '将前往 Nimi 官方网站确认身份。',
   localDestinationNotice: '下一步将确认这台电脑上登录 Nimi Home 的账号。',
   aboutApp: '查看应用介绍',

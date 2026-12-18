@@ -12,4 +12,6 @@ When registrations exist, plain dev requires explicit selection. Non-interactive
 
 Use only the loopback CDP target reported for that App in development. A renderer URL, an independently started Electron process or Home's own renderer cannot establish the App's protected access. Use supported native controls for system interactions. Keep CDP out of production.
 
+Check that `<nimi-shell>` is mounted as an empty sibling and that in normal connected operation the App's own headers, sidebars and onboarding contain zero persistent Nimi status bars, connection badges or optional-slot nags; account, connection state and model settings remain inside Nimi Center (and any in-place `<nimi-model-pill>` shortcuts).
+
 For native Windows projects missing `node_modules/electron/dist/electron.exe`, run `pnpm exec install-electron --no` in the matching package, verify the binary and retry the original launch. Keep the explicit installer in the App's dependency setup. The npm wrapper and a successful `pnpm rebuild electron` alone do not prove that the binary is present.

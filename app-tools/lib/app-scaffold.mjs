@@ -43,6 +43,7 @@ export const APP_AUTHOR_DECLARATION_FIELDS = Object.freeze([
   'surface_tone',
   'access_mode',
   'routing_mode',
+  'cross_origin_isolation',
   'public_slug',
   'app_access',
   'storage_policy',

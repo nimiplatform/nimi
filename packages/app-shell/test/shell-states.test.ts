@@ -12,7 +12,14 @@ import {
   type NimiShellTunnelStatus,
   type NimiShellTunnelTransport,
 } from '../src/runtime.js';
-import { getNimiShell, waitForNimiShell } from '../src/index.js';
+import {
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
+  getNimiShell,
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
+  requireNimiRuntime,
+  waitForNimiShell,
+} from '../src/index.js';
 
 interface MockSessionController {
   readonly session: NimiAppSession;
@@ -1569,5 +1576,736 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     expect(mount.mock.calls[1]![2].hostDisplaysSolePartner).toBe(false);
     expect(mount.mock.calls[1]![2].onSolePartnerChange).toBeUndefined();
     expect(multi.shadow.querySelector('.center-tabs')).not.toBeNull();
+  });
+
+  it('requireNimiRuntime / shell.requireRuntime guards connection, slot readiness, silent checks, and one-shot contextual prompts in EN & ZH', async () => {
+    // 1. Missing <nimi-shell> -> shell-unavailable without throwing; aborted signal rejects cleanly
+    const missingRes = await requireNimiRuntime({ timeoutMs: 20, feature: 'AI Draft', action: 'ai', slotId: 'writing' });
+    expect(missingRes).toEqual({
+      ok: false,
+      reason: 'shell-unavailable',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: false,
+      slotId: 'writing',
+    });
+    expect(isNimiConnectionRequiredResult(missingRes)).toBe(true);
+    expect(isNimiConnectionRequiredResult({ ok: true, scope: {} })).toBe(false);
+
+    const abortedCtrl = new AbortController();
+    abortedCtrl.abort(new DOMException('Cancelled', 'AbortError'));
+    await expect(requireNimiRuntime({ signal: abortedCtrl.signal })).rejects.toMatchObject({ name: 'AbortError' });
+
+    // 2. guest-preview signed-out: silent check NEVER opens Center; interactive check opens non-locked contextual drawer
+    mountBootstrap({
+      appId: 'app.demo.fiction',
+      displayName: 'Fiction Studio',
+      accessMode: 'guest-preview',
+      aiSlots: [
+        { slotId: 'writing', capabilityContract: 'text.generate', label: 'Writing Model', required: true },
+        { slotId: 'review', capabilityContract: 'text.generate', label: 'Review Model', required: false },
+      ],
+    });
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+    const shadow = shell.shadowRoot!;
+
+    // Passive silent check must NEVER open Nimi Center
+    const silentOut = await requireNimiRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing', silent: true });
+    expect(silentOut).toEqual({
+      ok: false,
+      reason: 'signed-out',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: false,
+      slotId: 'writing',
+    });
+    expect(shadow.querySelector('dialog')).toBeNull();
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    // Interactive check opens non-locked dismissible drawer with EN contextual banner
+    const promptedOut = await requireNimiRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing' });
+    expect(promptedOut).toEqual({
+      ok: false,
+      reason: 'signed-out',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: true,
+      slotId: 'writing',
+    });
+    const dialog = shadow.querySelector<HTMLDialogElement>('dialog.center')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.dataset.locked).toBe('false');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('Sign in and connect your Nimi PC to use "AI Draft".');
+    assertNoForbiddenJargon(shadow, 'requireRuntime signed-out EN');
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Updating prompt while Center is already open refreshes the prompt cleanly in ZH too
+    document.documentElement.setAttribute('lang', 'zh-CN');
+    await Promise.resolve();
+    const zhPrompted = shell.requireRuntime({ feature: 'AI 续写', action: 'ai', slotId: 'writing' });
+    expect(zhPrompted.ok).toBe(false);
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('使用「AI 续写」需要先登录并连接你的 Nimi 电脑。');
+    assertNoForbiddenJargon(shadow, 'requireRuntime signed-out ZH');
+
+    // Closing Center clears one-shot prompt so manual dock open has no stale prompt
+    shell.closeCenter();
+    expect(shadow.querySelector('dialog')).toBeNull();
+    shell.openCenter({ section: 'account' });
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')).toBeNull();
+    shell.closeCenter();
+    document.documentElement.setAttribute('lang', 'en');
+    await Promise.resolve();
+
+    // Intermediate states map accurately (`checking` -> `connecting`, signed-in `connecting`/`recovering` -> `connecting`, `disconnected` -> `disconnected`, `unavailable` -> `unavailable`)
+    const idSig = new AbortController().signal;
+    mock.setSnapshot({ ...mock.session.getSnapshot(), identity: { status: 'checking' } });
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'connecting', prompted: false });
+
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    const discPrompted = shell.requireRuntime({ feature: 'PC Sync', action: 'storage' });
+    expect(discPrompted).toMatchObject({ ok: false, reason: 'disconnected', prompted: true });
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('Connect your Nimi PC to use "PC Sync".');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    mock.setSnapshot({
+      ...mock.session.getSnapshot(),
+      runtime: { status: 'recovering', displayName: 'Studio PC' },
+    });
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'connecting', prompted: false });
+
+    mock.setSnapshot({
+      ...mock.session.getSnapshot(),
+      runtime: { status: 'unavailable', displayName: 'Studio PC' },
+    });
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'unavailable', prompted: false });
+
+    // 3. Connect with real aiConfig mock: auth prompt clears automatically on connect!
+    let writingMode: 'unset' | 'blocked' | 'ready' = 'unset';
+    const aiClient = {
+      aiConfig: {
+        get: vi.fn(async ({ slotId }: { slotId?: string } = {}) => {
+          if (slotId === 'writing' && writingMode === 'ready') {
+            return {
+              revision: '2',
+              config: {
+                owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.fiction' } } },
+                capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+              },
+              effectiveSelections: [{
+                capabilityContract: 'text.generate',
+                state: 'ready',
+                reasons: [],
+                resource: {
+                  oneofKind: 'local',
+                  local: {
+                    loadoutRef: 'qwen-local',
+                    label: 'Qwen Local',
+                    capabilityContract: 'text.generate',
+                    implementation: { implementationId: 'llama', driverId: 'llama', driverDialect: 'openai' },
+                    implementationSupportedFeatures: [],
+                    configuredFeatures: [],
+                    state: 'ready',
+                    reasons: [],
+                  },
+                },
+              }],
+            };
+          }
+          if (slotId === 'writing' && writingMode === 'blocked') {
+            return {
+              revision: '1',
+              config: {
+                owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.fiction' } } },
+                capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+              },
+              effectiveSelections: [{
+                capabilityContract: 'text.generate',
+                state: 'unavailable',
+                reasons: ['LOCAL_MODEL_MISSING'],
+              }],
+            };
+          }
+          return { revision: '0', config: null, effectiveSelections: [] };
+        }),
+        listOptions: vi.fn(async ({ kind }: { kind: string }) => ({ kind, options: [], truncated: false })),
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const scopeCtrl = new AbortController();
+    const scope = { client: aiClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    await shell.refreshSlots();
+    // Auth prompt cleared automatically when connected!
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')).toBeNull();
+    shell.closeCenter();
+
+    // Without slotId -> returns ok: true, scope
+    expect(await requireNimiRuntime({ feature: 'PC Sync', action: 'storage' })).toEqual({ ok: true, scope });
+
+    // With undeclared slotId -> does not throw and returns ok: true
+    expect(shell.requireRuntime({ slotId: 'undeclared' })).toEqual({ ok: true, scope });
+
+    // With declared slot in unset posture: silent -> no drawer; interactive -> opens models/writing with warning prompt
+    const silentUnset = shell.requireRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing', silent: true });
+    expect(silentUnset).toEqual({
+      ok: false,
+      reason: 'slot-unconfigured',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: false,
+      slotId: 'writing',
+    });
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    const promptedUnset = shell.requireRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing' });
+    expect(promptedUnset).toEqual({
+      ok: false,
+      reason: 'slot-unconfigured',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: true,
+      slotId: 'writing',
+    });
+    expect(shadow.querySelector('dialog')?.dataset.section).toBe('models');
+    const unsetBanner = shadow.querySelector<HTMLElement>('[data-shell-part="center-prompt"]')!;
+    expect(unsetBanner.dataset.tone).toBe('warning');
+    expect(unsetBanner.textContent).toContain('Choose a model below before using "AI Draft".');
+    assertNoForbiddenJargon(shadow, 'slot-unconfigured EN');
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Blocked slot posture -> slot-blocked with danger prompt
+    writingMode = 'blocked';
+    await shell.refreshSlot('writing');
+    const promptedBlocked = shell.requireRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing' });
+    expect(promptedBlocked).toEqual({
+      ok: false,
+      reason: 'slot-blocked',
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: true,
+      slotId: 'writing',
+    });
+    expect(shadow.querySelector<HTMLElement>('[data-shell-part="center-prompt"]')?.dataset.tone).toBe('danger');
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('currently unavailable');
+
+    // Once slot becomes ready -> prompt clears automatically and requireRuntime returns { ok: true, scope }!
+    writingMode = 'ready';
+    await shell.refreshSlot('writing');
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')).toBeNull();
+    expect(await requireNimiRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing' })).toEqual({ ok: true, scope });
+
+    // Aborted scope fails closed as disconnected
+    scopeCtrl.abort();
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'disconnected', prompted: false });
+  });
+
+  it('<nimi-model-pill> passes contextual slot prompt when clicked while disconnected and clears it on connect', () => {
+    mountBootstrap({
+      appId: 'app.demo.pill-guest',
+      displayName: 'Pill Guest App',
+      accessMode: 'guest-preview',
+      aiSlots: [{ slotId: 'writing', capabilityContract: 'text.generate', label: 'Writing Model' }],
+    });
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const pill = document.createElement('nimi-model-pill');
+    pill.setAttribute('slot-id', 'writing');
+    document.body.appendChild(pill);
+
+    const pillBtn = pill.shadowRoot!.querySelector<HTMLButtonElement>('button.pill-trigger')!;
+    pillBtn.click();
+
+    const shadow = shell.shadowRoot!;
+    const dialog = shadow.querySelector<HTMLDialogElement>('dialog.center')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.dataset.locked).toBe('false');
+    expect(dialog.dataset.section).toBe('account');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('choose a model for "Writing Model"');
+    assertNoForbiddenJargon(shadow, 'model-pill disconnected EN');
+
+    // Connect -> transitions cleanly to models/writing and clears the auth prompt
+    const scope = {
+      client: {
+        aiConfig: {
+          get: vi.fn(async () => ({ revision: '0', config: null, effectiveSelections: [] })),
+          listOptions: vi.fn(async ({ kind }: { kind: string }) => ({ kind, options: [], truncated: false })),
+        },
+      } as unknown as NimiAppRuntimeClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'conn-pill-1',
+    };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    expect(dialog.dataset.section).toBe('models');
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')).toBeNull();
+  });
+
+  it('enforces guest-preview security boundaries across manual sign-out, unexpected session loss, and account switch', async () => {
+    mountBootstrap({
+      appId: 'app.demo.guest-sec',
+      displayName: 'Guest Sec App',
+      accessMode: 'guest-preview',
+      aiSlots: [{ slotId: 'main', capabilityContract: 'text.generate', label: 'Main' }],
+    });
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const reloadSpy = vi.fn();
+    shell.onAccountSwitchReload = reloadSpy;
+    const idSig = new AbortController().signal;
+    const aiClient = {
+      aiConfig: {
+        get: vi.fn(async () => ({
+          revision: '5',
+          config: {
+            owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.guest-sec' } } },
+            capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+          },
+          effectiveSelections: [{
+            capabilityContract: 'text.generate',
+            state: 'ready',
+            reasons: [],
+            resource: {
+              oneofKind: 'local',
+              local: {
+                loadoutRef: 'local-1',
+                label: 'Secret Private Model',
+                capabilityContract: 'text.generate',
+                implementation: { implementationId: 'llama', driverId: 'llama', driverDialect: 'openai' },
+                implementationSupportedFeatures: [],
+                configuredFeatures: [],
+                state: 'ready',
+                reasons: [],
+              },
+            },
+          }],
+        })),
+        listOptions: vi.fn(async ({ kind }: { kind: string }) => ({ kind, options: [], truncated: false })),
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const scope1 = { client: aiClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scope1, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: scope1 },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    await shell.refreshSlots();
+    expect(shell.getSlotState('main')?.modelName).toBe('Secret Private Model');
+
+    const scopeChanges: Array<unknown> = [];
+    const revokedSpy = vi.fn();
+    shell.addEventListener('nimi:scope-change', (ev) => scopeChanges.push(ev.detail.scope));
+    shell.addEventListener('nimi:revoked', revokedSpy);
+
+    // 1. Manual sign-out in guest-preview clears private caches, emits null scope, keeps guest mode interactive
+    shell.triggerSignOut();
+    expect(shell.getSlotState('main')?.modelName).toBe('');
+    expect(shell.getSlotState('main')?.source).toBe('unset');
+    expect(scopeChanges.at(-1)).toBeNull();
+    expect(revokedSpy).not.toHaveBeenCalled();
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    // 2. Re-connect as same Account A, then lose session unexpectedly WITHOUT an issue reasonCode -> locks Light DOM & emits nimi:revoked!
+    const scope2 = { client: aiClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-2' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope: scope2 },
+    });
+    await shell.refreshSlots();
+    expect(shell.getSlotState('main')?.modelName).toBe('Secret Private Model');
+    expect(reloadSpy).not.toHaveBeenCalled();
+
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(revokedSpy).toHaveBeenCalledTimes(1);
+    expect(shell.getSlotState('main')?.modelName).toBe('');
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+    expect(getPrimaryVisibleText(shell.shadowRoot!)).toContain('Session ended');
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'revoked', prompted: false });
+
+    // 3. Subsequent sign-in as Account B triggers full document reload even after guest-preview sign-out/revocation
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Bob', accountId: 'acc-B' }, viewKey: 'id-3', signal: idSig },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Bob PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-3', scope: scope2 },
+    });
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders enhanced auth-required landing Gate Card with tagline, highlights, tunnel badge, value prop, and XSS-safe escaping in EN & ZH', async () => {
+    const xssTitle = '</script><img src=x onerror=alert(1)>';
+    mountBootstrap({
+      appId: 'app.demo.tunnel-landing',
+      displayName: 'Local Studio',
+      tagline: 'Private AI workspace on your own machine',
+      description: 'Connect to your running desktop studio from anywhere.',
+      highlights: [
+        { title: 'Zero cloud lock-in', description: 'Run local and cloud models through your own PC.' },
+        { title: xssTitle, description: '<script>window.__xss=1</script>Safe text' },
+      ],
+      iconUrl: '/_releases/1.0.0/app-icon.png',
+      introductionUrl: 'https://nimi.ai/apps/local-studio',
+      officialWebBaseUrl: 'https://nimi.ai',
+      accessMode: 'auth-required',
+      remoteAccess: {
+        mode: 'pc-app-tunnel',
+        routes: [{ path: '/api/health', methods: ['GET'], kind: 'http' }],
+      },
+    });
+
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const shadow = shell.shadowRoot!;
+    assertNoInlineStylesOrStyleTags(shadow);
+    assertNoForbiddenJargon(shadow, 'landing gate EN');
+
+    const card = shadow.querySelector<HTMLElement>('[data-shell-part="gate-card"]')!;
+    expect(card.dataset.layout).toBe('landing');
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(shadow.querySelector('img.app-icon')?.getAttribute('src')).toBe('/_releases/1.0.0/app-icon.png');
+    expect(shadow.querySelector('.gate-carrier-badge')?.textContent).toBe('Runs on your Nimi PC');
+    expect(shadow.querySelector('[data-shell-part="gate-tagline"]')?.textContent).toBe('Private AI workspace on your own machine');
+    expect(shadow.querySelector('[data-shell-part="gate-highlights"]')?.textContent).toContain('Zero cloud lock-in');
+    expect(shadow.querySelector('[data-shell-part="gate-value-prop"]')?.textContent).toContain('encrypted channel');
+    expect(shadow.querySelector('a[href="https://nimi.ai/apps/local-studio"]')).not.toBeNull();
+    expect(shadow.querySelector('a[href="https://nimi.ai/"]')).not.toBeNull();
+
+    // XSS payload must be rendered purely as text (no injected <img> or <script> inside highlights!)
+    const highlightsEl = shadow.querySelector('[data-shell-part="gate-highlights"]')!;
+    expect(highlightsEl.querySelectorAll('img, script').length).toBe(0);
+    expect(highlightsEl.textContent).toContain(xssTitle);
+
+    // Live ZH locale switch keeps landing copy localized & jargon-free
+    document.documentElement.setAttribute('lang', 'zh-CN');
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shadow.querySelector('.gate-carrier-badge')?.textContent).toBe('运行在你的 Nimi 电脑');
+    expect(shadow.querySelector('[data-shell-part="gate-highlights"]')?.textContent).toContain('核心能力');
+    expect(shadow.querySelector('[data-shell-part="gate-value-prop"]')?.textContent).toContain('加密通道直连你的电脑');
+    assertNoForbiddenJargon(shadow, 'landing gate ZH');
+  });
+
+  it('handles verifier regression cases: pendingRevocation/tunnelUnready prompts with live scope, unawaited initial slot refresh, and unexpected sign-out after manual disconnect', async () => {
+    // 1. Prompt banner renders for tunnelUnready (waking) and pendingRevocation even while scope is still alive
+    mountBootstrap({
+      appId: 'app.demo.regressions',
+      displayName: 'Regression App',
+      accessMode: 'guest-preview',
+      aiSlots: [{ slotId: 'writing', capabilityContract: 'text.generate', label: 'Writing Model' }],
+    });
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    let resolveGet!: (val: { revision: string; config: null; effectiveSelections: [] }) => void;
+    const pendingGet = vi.fn(
+      () => new Promise<{ revision: string; config: null; effectiveSelections: [] }>((resolve) => { resolveGet = resolve; }),
+    );
+    const aiClient = {
+      aiConfig: {
+        get: pendingGet,
+        listOptions: vi.fn(async ({ kind }: { kind: string }) => ({ kind, options: [], truncated: false })),
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const idSig = new AbortController().signal;
+    const liveScope = {
+      client: aiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'conn-reg-1',
+    };
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: liveScope },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+    const shadow = shell.shadowRoot!;
+
+    // 2. Before initial refreshSlots() resolves (slot snapshot not yet observed), requireRuntime must NOT falsely block as slot-unconfigured
+    expect(pendingGet).toHaveBeenCalledTimes(1);
+    expect(shell.requireRuntime({ feature: 'AI Draft', slotId: 'writing' })).toEqual({ ok: true, scope: liveScope });
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    // Once initial refresh resolves with an observed empty snapshot, requireRuntime DOES gate as slot-unconfigured
+    resolveGet({ revision: '0', config: null, effectiveSelections: [] });
+    await vi.waitFor(() => {
+      expect(shell.requireRuntime({ feature: 'AI Draft', slotId: 'writing', silent: true })).toMatchObject({
+        ok: false,
+        reason: 'slot-unconfigured',
+        slotId: 'writing',
+      });
+    });
+
+    // 1a. tunnelUnready ('waking') while scope is still alive renders contextual auth prompt banner and clears when tunnel becomes ready
+    shell.setTunnelStatus({ state: 'waking', pcDisplayName: 'Studio PC' });
+    const wakingRes = shell.requireRuntime({ feature: 'PC Search', action: 'ai' });
+    expect(wakingRes).toMatchObject({ ok: false, reason: 'connecting', prompted: true });
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')?.textContent).toContain('Connecting your Nimi PC to use "PC Search"');
+    shell.setTunnelStatus({ state: 'ready', pcDisplayName: 'Studio PC' });
+    expect(shadow.querySelector('[data-shell-part="center-prompt"]')).toBeNull();
+    shell.closeCenter();
+
+    // 1b. pendingRevocation while scope is still alive renders danger contextual auth prompt banner
+    mock.setSnapshot({ ...mock.session.getSnapshot(), pendingRevocation: true });
+    const pendingRevRes = shell.requireRuntime({ feature: 'Cloud Save', action: 'storage' });
+    expect(pendingRevRes).toMatchObject({ ok: false, reason: 'revoked', prompted: true });
+    const revPrompt = shadow.querySelector<HTMLElement>('[data-shell-part="center-prompt"]')!;
+    expect(revPrompt).not.toBeNull();
+    expect(revPrompt.dataset.tone).toBe('danger');
+    expect(revPrompt.textContent).toContain('Restore access for this App to use "Cloud Save".');
+
+    // Restore clean connected state for regression #3
+    mock.setSnapshot({ ...mock.session.getSnapshot(), pendingRevocation: false });
+    shell.closeCenter();
+
+    // 3. triggerDisconnect() in guest-preview MUST NOT mask a subsequent unexpected identity loss
+    const revokedSpy = vi.fn();
+    shell.addEventListener('nimi:revoked', revokedSpy);
+    shell.triggerDisconnect();
+    expect(revokedSpy).not.toHaveBeenCalled();
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    // Now identity unexpectedly drops to signed-out (issue: null) -> MUST emit nimi:revoked and lock sibling Light DOM!
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(revokedSpy).toHaveBeenCalledTimes(1);
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+    expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'revoked', prompted: false });
+  });
+
+  it('emits explicit retained/reason on nimi:scope-change, exposes slot.ready + isNimiSlotReady, and awaits initial slot refresh in requireNimiRuntime', async () => {
+    mountBootstrap({
+      appId: 'app.demo.scope-reasons',
+      displayName: 'Scope Reasons App',
+      accessMode: 'guest-preview',
+      aiSlots: [{ slotId: 'writing', capabilityContract: 'text.generate', label: 'Writing Model' }],
+    });
+
+    let resolveGet!: (val: { revision: string; config: null; effectiveSelections: [] }) => void;
+    const pendingGet = vi.fn(
+      () => new Promise<{ revision: string; config: null; effectiveSelections: [] }>((resolve) => { resolveGet = resolve; }),
+    );
+    const aiClient = {
+      aiConfig: {
+        get: pendingGet,
+        listOptions: vi.fn(async ({ kind }: { kind: string }) => ({ kind, options: [], truncated: false })),
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const idSig = new AbortController().signal;
+    const scope1 = {
+      client: aiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'view-1',
+    };
+    const scope2 = {
+      client: aiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'view-1',
+    };
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const scopeEvents: Array<{ scope: unknown; viewKey: string | null; retained: boolean; reason: string }> = [];
+    shell.addEventListener('nimi:scope-change', (ev) => {
+      scopeEvents.push({
+        scope: ev.detail.scope,
+        viewKey: ev.detail.viewKey,
+        retained: ev.detail.retained,
+        reason: ev.detail.reason,
+      });
+    });
+
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    // 1. Connect -> reason: 'connected', retained: false
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scope1, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'view-1', scope: scope1 },
+    });
+    expect(scopeEvents.at(-1)).toEqual({ scope: scope1, viewKey: 'view-1', retained: false, reason: 'connected' });
+
+    // Async requireNimiRuntime({ slotId }) awaits initial refreshSlot() instead of racing past unconfigured slot!
+    const guardedPromise = requireNimiRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing' });
+    resolveGet({ revision: '0', config: null, effectiveSelections: [] });
+    const guarded = await guardedPromise;
+    expect(guarded).toMatchObject({ ok: false, reason: 'slot-unconfigured', prompted: true, slotId: 'writing' });
+    expect(shell.getSlotState('writing')?.ready).toBe(false);
+    expect(isNimiSlotReady(shell.getSlotState('writing'))).toBe(false);
+    expect(isNimiSlotReady({
+      slotId: 'writing',
+      capabilityContract: 'text.generate',
+      label: 'Writing',
+      modelName: 'deepseek',
+      source: 'cloud',
+      posture: 'cloud-configured',
+      ready: true,
+    })).toBe(true);
+    expect(isNimiSlotReady(null)).toBe(false);
+    shell.closeCenter();
+
+    // 2. Transient disconnect (retained webView) -> reason: 'transient-disconnect', retained: true
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'recovering', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'view-1', scope: null },
+    });
+    expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: 'view-1', retained: true, reason: 'transient-disconnect' });
+
+    // 3. Reconnect same webView -> reason: 'connected', retained: true
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'view-1', scope: scope2 },
+    });
+    expect(scopeEvents.at(-1)).toEqual({ scope: scope2, viewKey: 'view-1', retained: true, reason: 'connected' });
+
+    // 4. Manual disconnect -> reason: 'manual-disconnect', retained: false
+    shell.triggerDisconnect();
+    expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: null, retained: false, reason: 'manual-disconnect' });
+
+    // 5. Reconnect then manual sign-out -> reason: 'signed-out', retained: false
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'view-1', scope: scope2 },
+    });
+    shell.triggerSignOut();
+    await vi.waitFor(() => {
+      expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: null, retained: false, reason: 'signed-out' });
+    });
+
+    // 6. Reconnect then revocation -> reason: 'revoked', retained: false
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'view-1', scope: scope2 },
+    });
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Access paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: null, retained: false, reason: 'revoked' });
   });
 });

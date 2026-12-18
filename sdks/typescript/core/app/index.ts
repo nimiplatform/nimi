@@ -50,6 +50,11 @@ export {
 } from './local-app-runtime-platform-conversation.js';
 export { createNimiAppRuntimeStorageClient } from './local-app-runtime-platform-protected-operations.js';
 export { createNimiLocalAppAssetsClient } from './local-app-runtime-platform-assets.js';
+export {
+  isNimiStorageAlreadyExistsError,
+  isNimiStorageConflictError,
+  isNimiStorageNotFoundError,
+} from './local-app-storage-error.js';
 import type { NimiAppScopeRef } from './app-scope.js';
 
 export {

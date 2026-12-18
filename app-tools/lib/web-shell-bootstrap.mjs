@@ -221,6 +221,31 @@ function normalizeAiSlots(raw) {
   });
 }
 
+function normalizeBootstrapHighlights(raw) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 4) {
+    throw new Error('Invalid hosted Web shell_bootstrap.highlights');
+  }
+  const allowedKeys = new Set(['title', 'description']);
+  return raw.map((item, index) => {
+    const prefix = `shell_bootstrap.highlights[${index}]`;
+    if (!isPlainObject(item)) {
+      throw new Error('Invalid hosted Web ' + prefix);
+    }
+    for (const key of Object.keys(item)) {
+      if (!allowedKeys.has(key)) {
+        throw new Error(`Invalid hosted Web ${prefix}: unsupported field ${key}`);
+      }
+    }
+    const title = normalizeSingleLineText(item.title, `${prefix}.title`, 80);
+    return {
+      title,
+      ...(item.description === undefined
+        ? {}
+        : { description: normalizeSingleLineText(item.description, `${prefix}.description`, 200) }),
+    };
+  });
+}
+
 export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, officialRealm }) {
   const source = bundleInfo?.shell_bootstrap;
   if (!isPlainObject(source)) {
@@ -283,7 +308,9 @@ export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, offic
     appId: product.app_id,
     slug: product.slug,
     displayName,
+    ...(source.tagline === undefined ? {} : { tagline: normalizeSingleLineText(source.tagline, 'shell_bootstrap.tagline', 120) }),
     ...(source.description === undefined ? {} : { description: normalizeSingleLineText(source.description, 'shell_bootstrap.description', 280) }),
+    ...(source.highlights === undefined ? {} : { highlights: normalizeBootstrapHighlights(source.highlights) }),
     ...(iconUrl ? { iconUrl } : {}),
     ...(source.introductionUrl ? { introductionUrl } : {}),
     clientId: web.client_id,

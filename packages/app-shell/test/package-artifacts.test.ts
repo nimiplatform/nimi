@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import * as rootEntry from '../src/index.js';
+import * as runtimeEntry from '../src/runtime.js';
 import * as mobile from '../src/mobile.js';
 
 const pkgRoot = path.resolve(import.meta.dirname, '..');
@@ -115,6 +117,18 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
   });
 
   it('@nimiplatform/app-shell/mobile registers only the shell and model picker without importing ./runtime', async () => {
+    expect(typeof rootEntry.requireNimiRuntime).toBe('function');
+    expect(typeof rootEntry.isNimiConnectionRequiredResult).toBe('function');
+    expect(typeof rootEntry.isNimiSlotReady).toBe('function');
+    expect(rootEntry.NIMI_CONNECTION_REQUIRED_REASON_CODE).toBe('NIMI_CONNECTION_REQUIRED');
+    expect(runtimeEntry.requireNimiRuntime).toBe(rootEntry.requireNimiRuntime);
+    expect(runtimeEntry.isNimiConnectionRequiredResult).toBe(rootEntry.isNimiConnectionRequiredResult);
+    expect(runtimeEntry.isNimiSlotReady).toBe(rootEntry.isNimiSlotReady);
+    expect(runtimeEntry.NIMI_CONNECTION_REQUIRED_REASON_CODE).toBe('NIMI_CONNECTION_REQUIRED');
+    expect(typeof mobile.requireNimiRuntime).toBe('function');
+    expect(typeof mobile.isNimiConnectionRequiredResult).toBe('function');
+    expect(typeof mobile.isNimiSlotReady).toBe('function');
+    expect(mobile.NIMI_CONNECTION_REQUIRED_REASON_CODE).toBe('NIMI_CONNECTION_REQUIRED');
     expect(typeof mobile.installNimiShellPreload).toBe('function');
     expect(typeof mobile.ensureNimiShellMounted).toBe('function');
     expect(typeof mobile.waitForNimiShell).toBe('function');

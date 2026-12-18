@@ -4,7 +4,14 @@ import { ensureNimiShellMounted, registerNimiShellElements } from './elements/re
 // (Electron `carrier: native` renderer entries and test environments).
 registerNimiShellElements();
 
-export { getNimiShell, waitForNimiShell } from './index.js';
+export {
+  NIMI_CONNECTION_REQUIRED_REASON_CODE,
+  getNimiShell,
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
+  requireNimiRuntime,
+  waitForNimiShell,
+} from './index.js';
 export type * from './index.js';
 
 export { createNimiAppSession } from './core/app-session.js';

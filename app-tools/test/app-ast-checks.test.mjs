@@ -1088,3 +1088,85 @@ test('provider setting validation distinguishes documentation from literal assig
   assert.equal(hasStaticProviderModelSetting('// model: "example-model"\nconst note = `model: "example-model"`;', 'ui.ts', model), false);
   assert.equal(hasStaticProviderModelSetting('const config = { model: "example-model" };', 'ui.ts', model), true);
 });
+
+test('doctor scanner permits generic third-party gRPC API clients and Nuxt 4 .nuxt dirs while blocking Nimi Runtime gRPC bypasses', () => {
+  const rawManifest = {
+    schema_version: 2,
+    app_id: 'acme.grpc-studio',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['native'],
+    locales: { en: { display_name: 'gRPC Studio', summary: 'Generic API client' } },
+    surface_tone: 'auto',
+    access_mode: 'guest-preview',
+    app_access: ['runtime.consume'],
+    ai_slots: [{ slot_id: 'main', capability_contract: 'text.generate', label: 'Main', required: true }],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    local_development: {
+      electron: { renderer_origin: 'http://127.0.0.1:4424' },
+    },
+  };
+  const pkg = {
+    name: 'grpc-studio',
+    version: '0.1.0',
+    scripts: {
+      dev: 'nimi-app dev --shell electron',
+      'dev:shell': 'nimi-app dev',
+      'dev:renderer': 'vite --host 127.0.0.1 --port 4424 --strictPort',
+      'build:electron': 'tsc -p tsconfig.electron.json',
+    },
+  };
+
+  // Legitimate third-party gRPC API testing client + Nuxt 4 generated .nuxt directory (nuxt.d.ts + types/, no nuxt.json)
+  const genericGrpcDir = makeProject({
+    'NIMI_APP.md': '# gRPC Studio\n\nInspect arbitrary user gRPC endpoints.\n',
+    'packages/requests/package.json': JSON.stringify({ name: 'requests', dependencies: { '@grpc/grpc-js': '1.14.6' } }),
+    'packages/requests/rollup.config.js': "export default { plugins: [{ dedupe: ['@grpc/grpc-js'] }] };\n",
+    'packages/requests/src/grpc-client.js': [
+      "import { makeGenericClientConstructor, credentials } from '@grpc/grpc-js';",
+      'export function dialUserEndpoint(target) {',
+      '  const Service = makeGenericClientConstructor({}, "UserEchoService");',
+      '  return new Service(target, credentials.createInsecure());',
+      '}',
+    ].join('\n'),
+    'frontend/.nuxt/nuxt.d.ts': 'export {};\n',
+    'frontend/.nuxt/types/nitro-imports.d.ts': "export * from 'nitropack/dist/runtime/internal/app';\n",
+  });
+  try {
+    const result = validateAppProjectInputs(genericGrpcDir, rawManifest, pkg, false);
+    assert.equal(result.manifest.app_id, 'acme.grpc-studio');
+  } finally {
+    rmSync(genericGrpcDir, { recursive: true, force: true });
+  }
+
+  // Genuine protected Nimi Runtime gRPC bypasses MUST still fail closed
+  const bypassCases = [
+    [
+      'default loopback Runtime gRPC port',
+      "import * as grpc from '@grpc/grpc-js';\nexport const client = new grpc.Client('127.0.0.1:46371', grpc.credentials.createInsecure());\n",
+    ],
+    [
+      'Nimi Runtime protobuf namespace',
+      "import { credentials } from '@grpc/grpc-js';\nconst svc = 'nimi.runtime.v1.RuntimeAiService';\nexport { svc, credentials };\n",
+    ],
+    [
+      'Nimi Runtime gRPC metadata header',
+      "import { Metadata } from '@grpc/grpc-js';\nconst meta = new Metadata();\nmeta.set('x-nimi-app-id', 'acme.grpc-studio');\n",
+    ],
+  ];
+  for (const [label, source] of bypassCases) {
+    const bypassDir = makeProject({
+      'NIMI_APP.md': '# gRPC Studio\n\nBypass fixture.\n',
+      'src/bypass.ts': source,
+    });
+    try {
+      assert.throws(
+        () => validateAppProjectInputs(bypassDir, rawManifest, pkg, false),
+        /app-owned protected Runtime gRPC client/u,
+        `expected ${label} bypass to be rejected`,
+      );
+    } finally {
+      rmSync(bypassDir, { recursive: true, force: true });
+    }
+  }
+});

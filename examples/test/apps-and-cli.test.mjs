@@ -346,7 +346,7 @@ test('hello-nimi-app main.ts: rejects bogus ready posture, supports Cancel, and 
 
     const harness = createHelloAppHarness(scope, { slotId: 'main', source: 'local', posture: 'ready' });
     await mountHelloNimiApp(harness.doc, harness.shell);
-    assert.equal(harness.summarizeButton.textContent, 'Choose Model');
+    assert.equal(harness.summarizeButton.textContent, 'Summarize');
     harness.input.value = 'My note';
     harness.form.submit();
     await flushMicrotasks();

@@ -49,6 +49,10 @@ const SCAN_EXCLUDED_ROOT_DIRS = new Set([
 const SCAN_EXCLUDED_FILES = new Set(['Cargo.lock', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']);
 const TEXT_EXTENSIONS = new Set(['.cjs', '.js', '.json', '.jsx', '.mjs', '.rs', '.toml', '.ts', '.tsx', '.vue', '.yaml', '.yml']);
 const PROVIDER_MODEL_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue)$/iu;
+const PROTECTED_RUNTIME_GRPC_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue|rs)$/iu;
+const PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN = /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/u;
+const PROTECTED_RUNTIME_GRPC_TARGET_PATTERN = /\bnimi\.runtime\.v\d+\b|runtime\/v\d+\/|runtime-protobuf|@nimiplatform\/runtime|\bRuntime(?:Ai|Auth|App|Agent|Grant|Model|Workflow|Knowledge|Memory|Local|Connector|Audit|System|Health)Service\b|\b(?:NIMI_RUNTIME|nimiRuntime|nimi[_-]runtime|runtimeEndpoint|protectedRuntime|runtime[_-]?grpc)\b|\b(?:127\.0\.0\.1|localhost|\[::1\]):46371\b|['"`]x-nimi-/iu;
+const PROTECTED_RUNTIME_GRPC_USAGE_CALL_PATTERN = /\b(?:createInsecure|makeGenericClientConstructor|loadPackageDefinition|ChannelCredentials|Metadata|Client)\b/u;
 const PROVIDER_MODEL_HARDCODING_PROVIDERS = Object.freeze([
   'openai',
   'anthropic',
@@ -232,8 +236,11 @@ function isNestedFrameworkBuildDir(name, fullPath) {
     ));
   }
   if (name === '.nuxt') {
-    return statSync(path.join(fullPath, 'nuxt.json'), { throwIfNoEntry: false })?.isFile()
-      && statSync(path.join(fullPath, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
+    const hasNuxtDts = statSync(path.join(fullPath, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
+    const hasNuxtJson = statSync(path.join(fullPath, 'nuxt.json'), { throwIfNoEntry: false })?.isFile();
+    const hasNuxtTypesOrTsconfig = statSync(path.join(fullPath, 'types'), { throwIfNoEntry: false })?.isDirectory()
+      || statSync(path.join(fullPath, 'tsconfig.json'), { throwIfNoEntry: false })?.isFile();
+    return Boolean(hasNuxtDts && (hasNuxtJson || hasNuxtTypesOrTsconfig));
   }
   return false;
 }
@@ -305,7 +312,7 @@ function buildForbiddenPatterns() {
     ['direct Realm permission grant module access', /\.permissionGrants\./],
     ['direct Realm permission grant method', /\b(?:listMyAppPermissionGrants|getMyAppPermissionGrant(?:Status|Projection)?|requestMyAppPermissionGrant|revokeMyAppPermissionGrant)\s*\(/],
     ['app-owned refresh token provider', /refreshTokenProvider/],
-    ['app-owned protected Runtime gRPC client', /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/],
+    ['app-owned protected Runtime gRPC client', PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN],
     ['app-owned Runtime endpoint custody', /\b(?:NIMI_RUNTIME_ENDPOINT|runtimeEndpoint)\b/],
     ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^)]{0,160}(?:nimi[_-]?(?:access|refresh)?[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^);]{0,80}(?:token|credential)|(?:token|credential)[^);]{0,80}(?:nimi|runtime))/iu],
     ['environment custody of protected material', /\bNIMI_[A-Z0-9_]*(?:TOKEN|TICKET|SESSION|CREDENTIAL)(?:_ID|_SECRET)?\b/],
@@ -318,6 +325,16 @@ function buildForbiddenPatterns() {
     ['generated private Runtime client', /\bfrom\s+['"`][^'"`]*(?:@nimiplatform\/runtime\/generated\/private-client|runtime\/generated\/private|generated\/private-client)/],
     ['forbidden installed-app shell capability', /\b(?:auth\.session(?:Load|Save|Clear)|local-agent\.runtimeTrustedCaller|platform-projection\.get|tauri-only\.commands)\b/],
   ];
+}
+
+function hasProtectedRuntimeGrpcClientUsage(text, relativePath) {
+  if (!PROTECTED_RUNTIME_GRPC_SOURCE_PATTERN.test(relativePath)) return false;
+  if (PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN.test(text) && PROTECTED_RUNTIME_GRPC_TARGET_PATTERN.test(text)) {
+    return true;
+  }
+  return PROTECTED_RUNTIME_GRPC_TARGET_PATTERN.test(text)
+    && PROTECTED_RUNTIME_GRPC_USAGE_CALL_PATTERN.test(text)
+    && /\bgrpc\b|ChannelCredentials|makeGenericClientConstructor|loadPackageDefinition/iu.test(text);
 }
 
 function importsOnlyAppDesktopSources(root, importer, source, pattern, projectFiles) {
@@ -371,7 +388,12 @@ function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources)
       if (label === 'provider/model hardcoding' && (isTestFile || !PROVIDER_MODEL_SOURCE_PATTERN.test(relativePath))) continue;
       if (isTestFile && testFileAllowedLabels.has(label)) continue;
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) continue;
-      if (label === 'provider/model hardcoding' ? hasStaticProviderModelSetting(text, relativePath, pattern) : pattern.test(text)) {
+      const matched = label === 'provider/model hardcoding'
+        ? hasStaticProviderModelSetting(text, relativePath, pattern)
+        : label === 'app-owned protected Runtime gRPC client'
+          ? hasProtectedRuntimeGrpcClientUsage(text, relativePath)
+          : pattern.test(text);
+      if (matched) {
         if (label === 'Desktop private import'
           && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
         findings.push(`${relativePath}: ${label}`);

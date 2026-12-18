@@ -16,14 +16,62 @@ When targeting Android via `@nimiplatform/app-shell/mobile`, install the optiona
 
 A `managed-web` or `web` app built with App Tools imports the root package. The host or Vite plugin supplies the browser runtime. Register the custom elements yourself only in a native Electron renderer or an independent self-hosted site outside that toolchain.
 
-- `@nimiplatform/app-shell` — Runtime-free (<2 KB) accessor (`getNimiShell()`, `waitForNimiShell()`) and TypeScript/DOM/JSX contracts only. Never bundles Shadow DOM runtime or calls `customElements.define`.
+- `@nimiplatform/app-shell` — Runtime-free (<2 KB) accessors (`getNimiShell()`, `waitForNimiShell()`, `requireNimiRuntime()`, `isNimiConnectionRequiredResult()`, `isNimiSlotReady()`, `NIMI_CONNECTION_REQUIRED_REASON_CODE`) and TypeScript/DOM/JSX contracts only. Never bundles Shadow DOM runtime or calls `customElements.define`.
 - `@nimiplatform/app-shell/runtime` — Full Shadow DOM Custom Elements (`<nimi-shell>`, `<nimi-model-pill slot-id="...">`), headless session, Electron renderer bridge, and version-matched browser assets (`dist/browser/{shell.js,shell-preload.js,agent-center.js,manifest.json}`). The self-contained Kit and React partner manager loads lazily only when the user enters full partner management.
 - `@nimiplatform/app-shell/mobile` — Android 12+ Capacitor session adapter (`createMobileNimiAppSession`) and native `NimiAppAccess` Android plugin (`android/`).
 
 ## Custom Elements
 
-- `<nimi-shell>` — Mount once in the document body to host Nimi Center, connection status, account identity and access details.
-- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Clicking opens the slot in Nimi Center. Cloud choices show whether a model was discovered on refresh or entered manually. Always uses `slot-id` (never HTML `slot`).
+- `<nimi-shell>` — Mount once as an **empty sibling** of your App root (it uses Shadow DOM with no `<slot>`, so never wrap the App root inside `<nimi-shell>`). Hosts Nimi Center, connection status, built-in transient disconnect `.recovery-bar`, account identity, and access gating (`access_mode: auth-required | guest-preview`).
+- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Clicking opens the slot in Nimi Center (or contextual sign-in/connect guidance when disconnected). Cloud choices show whether a model was discovered on refresh or entered manually. Always uses `slot-id` (never HTML `slot`). Place only in Settings or existing model-picker positions.
+
+## On-Demand Gating (`requireNimiRuntime`) & Non-Intrusive Ownership
+
+Nimi Center owns sign-in, PC connection status, transient reconnect notices, and model selection. Keep persistent Nimi status bars, connection badges, and optional-slot nags out of your App's own headers, sidebars, and onboarding. Your App owns its product UI, unauthenticated behavior, draft lifecycle, and storage strategy.
+
+For `direct` Apps that are useful before sign-in (`access_mode: guest-preview`), gate user-initiated Nimi actions on demand instead of blocking cold visits or rewriting button labels:
+
+```ts
+import {
+  isNimiConnectionRequiredResult,
+  isNimiSlotReady,
+  requireNimiRuntime,
+  waitForNimiShell,
+} from '@nimiplatform/app-shell';
+
+// Passive checks stay silent (never auto-open Nimi Center on page load):
+const shell = await waitForNimiShell();
+const slotReady = isNimiSlotReady(shell.getSlotState('main'));
+
+// User-initiated Nimi action: checks auth + PC connection + declared slot readiness,
+// and opens a contextual Nimi Center drawer if anything is missing:
+const gate = await requireNimiRuntime({
+  feature: 'Summarize note',
+  action: 'ai',
+  slotId: 'main',
+});
+if (!gate.ok) {
+  if (isNimiConnectionRequiredResult(gate)) return; // Nimi Center is already open
+  return;
+}
+const { scope } = gate;
+// Bind live work to scope.signal so disconnect cancels cleanly without replay.
+```
+
+## Session Lifecycle Events (`NimiShellEvents`)
+
+`<nimi-shell>` emits typed DOM events so your App can apply its own draft and cache policy cleanly:
+
+- `nimi:scope-change` (`detail: { scope, viewKey, retained, reason }`):
+  - `reason: 'connected'` — Live authorized `scope` ready.
+  - `reason: 'transient-disconnect'` (`retained: true`, `scope: null`) — Temporary disconnect on the same verified view; keep workspace and unsent edits intact (`<nimi-shell>` displays `.recovery-bar`).
+  - `reason: 'manual-disconnect'` (`retained: false`, `scope: null`) — User disconnected manually; stays disconnected until user reconnects.
+  - `reason: 'signed-out' | 'revoked'` (`retained: false`, `scope: null`) — Clear in-memory/working private account caches.
+  - Cross-account switch reloads the document automatically.
+- `nimi:disconnected` (`detail: { manual, retained }`) — Runtime connection ended.
+- `nimi:revoked` (`detail: { reasonCode }`) — Access paused, revoked, or unexpectedly lost; sibling Light DOM is marked `inert` until resolved.
+- `nimi:slot-change` (`detail: { slotId, slot }`) — Declared slot state updated (`slot.ready` reflects configured readiness).
+- `nimi:state-change` (`detail: { snapshot }`) — Full `NimiAppSessionSnapshot` update.
 
 ## Opening Nimi Center
 

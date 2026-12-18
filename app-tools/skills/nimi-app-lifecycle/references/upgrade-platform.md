@@ -43,5 +43,5 @@ If an existing release workflow has no App Tools ownership header, review it bef
 
 ## App-owned files preserved by sync
 
-- `LICENSE`, `README.md`, `SECURITY.md`, `NIMI_APP.md`, `NIMI_APP.<lang>.md`, and all author declaration fields in `nimi.app.yaml` (`locales`, `ai_slots`, `remote_access`, `surface_tone`, `access_mode`, `routing_mode`, `public_slug`, `app_access`, `storage_policy`, `safety_profile`, `desktop`, `metadata`, `build`) remain App-owned; `sync` never overwrites them.
+- `LICENSE`, `README.md`, `SECURITY.md`, `NIMI_APP.md`, `NIMI_APP.<lang>.md`, and all author declaration fields in `nimi.app.yaml` (`locales`, `ai_slots`, `remote_access`, `surface_tone`, `access_mode`, `routing_mode`, `cross_origin_isolation`, `public_slug`, `app_access`, `storage_policy`, `safety_profile`, `desktop`, `metadata`, `build`) remain App-owned; `sync` never overwrites them.
 - Keep `licenses/nimi-app-template.txt` for template-derived portions on fresh scaffolds.
