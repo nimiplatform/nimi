@@ -7934,6 +7934,46 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Unreleased — 0.25 Cloud model sources"
       }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/integration.proto",
+      "message": "Previously present field \"9\" with name \"asset_transfer\" on message \"IntegrationOperation\" was deleted.",
+      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 managed inputs and results"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/integration.proto",
+      "message": "Previously present field \"4\" with name \"asset\" on message \"InvokeIntegrationCallRequest\" was deleted.",
+      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 managed inputs and results"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/integration.proto",
+      "message": "Previously present field \"7\" with name \"offered_asset\" on message \"IntegrationProviderCall\" was deleted.",
+      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 managed inputs and results"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/integration.proto",
+      "message": "Previously present field \"4\" with name \"asset\" on message \"CompleteIntegrationProviderRequest\" was deleted.",
+      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased — 0.27 managed inputs and results"
+      }
     }
   ]
 }

@@ -87,8 +87,8 @@ type IntegrationOperation struct {
 	// Optional, nonempty trimmed text, at most 512 UTF-8 bytes, without NUL.
 	DisplayName *string `protobuf:"bytes,8,opt,name=display_name,json=displayName,proto3,oneof" json:"display_name,omitempty"`
 	// App providers only. Absent for ordinary JSON calls.
-	SnapshotRead  *bool   `protobuf:"varint,10,opt,name=snapshot_read,json=snapshotRead,proto3,oneof" json:"snapshot_read,omitempty"`  // App provider read dedicated to bounded snapshot subscriptions.
-	AssetTransfer *string `protobuf:"bytes,9,opt,name=asset_transfer,json=assetTransfer,proto3,oneof" json:"asset_transfer,omitempty"` // "to-provider" or "to-consumer"
+	SnapshotRead  *bool                    `protobuf:"varint,10,opt,name=snapshot_read,json=snapshotRead,proto3,oneof" json:"snapshot_read,omitempty"` // App provider read dedicated to bounded snapshot subscriptions.
+	Files         *IntegrationFileContract `protobuf:"bytes,11,opt,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -186,9 +186,79 @@ func (x *IntegrationOperation) GetSnapshotRead() bool {
 	return false
 }
 
-func (x *IntegrationOperation) GetAssetTransfer() string {
-	if x != nil && x.AssetTransfer != nil {
-		return *x.AssetTransfer
+func (x *IntegrationOperation) GetFiles() *IntegrationFileContract {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+// A non-empty media type declares that direction. */* permits any managed type.
+// Inputs are ordered, at most 8 files and 64 MiB total, each file at most 32 MiB.
+type IntegrationFileContract struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	MinInputs       uint32                 `protobuf:"varint,1,opt,name=min_inputs,json=minInputs,proto3" json:"min_inputs,omitempty"`
+	MaxInputs       uint32                 `protobuf:"varint,2,opt,name=max_inputs,json=maxInputs,proto3" json:"max_inputs,omitempty"`
+	InputMediaType  string                 `protobuf:"bytes,3,opt,name=input_media_type,json=inputMediaType,proto3" json:"input_media_type,omitempty"`
+	OutputMediaType string                 `protobuf:"bytes,4,opt,name=output_media_type,json=outputMediaType,proto3" json:"output_media_type,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *IntegrationFileContract) Reset() {
+	*x = IntegrationFileContract{}
+	mi := &file_runtime_v1_integration_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrationFileContract) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrationFileContract) ProtoMessage() {}
+
+func (x *IntegrationFileContract) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_integration_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrationFileContract.ProtoReflect.Descriptor instead.
+func (*IntegrationFileContract) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *IntegrationFileContract) GetMinInputs() uint32 {
+	if x != nil {
+		return x.MinInputs
+	}
+	return 0
+}
+
+func (x *IntegrationFileContract) GetMaxInputs() uint32 {
+	if x != nil {
+		return x.MaxInputs
+	}
+	return 0
+}
+
+func (x *IntegrationFileContract) GetInputMediaType() string {
+	if x != nil {
+		return x.InputMediaType
+	}
+	return ""
+}
+
+func (x *IntegrationFileContract) GetOutputMediaType() string {
+	if x != nil {
+		return x.OutputMediaType
 	}
 	return ""
 }
@@ -211,7 +281,7 @@ type IntegrationTarget struct {
 
 func (x *IntegrationTarget) Reset() {
 	*x = IntegrationTarget{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[1]
+	mi := &file_runtime_v1_integration_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -223,7 +293,7 @@ func (x *IntegrationTarget) String() string {
 func (*IntegrationTarget) ProtoMessage() {}
 
 func (x *IntegrationTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[1]
+	mi := &file_runtime_v1_integration_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -236,7 +306,7 @@ func (x *IntegrationTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationTarget.ProtoReflect.Descriptor instead.
 func (*IntegrationTarget) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *IntegrationTarget) GetTargetRef() string {
@@ -316,7 +386,7 @@ type IntegrationPermission struct {
 
 func (x *IntegrationPermission) Reset() {
 	*x = IntegrationPermission{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[2]
+	mi := &file_runtime_v1_integration_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -328,7 +398,7 @@ func (x *IntegrationPermission) String() string {
 func (*IntegrationPermission) ProtoMessage() {}
 
 func (x *IntegrationPermission) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[2]
+	mi := &file_runtime_v1_integration_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -341,7 +411,7 @@ func (x *IntegrationPermission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationPermission.ProtoReflect.Descriptor instead.
 func (*IntegrationPermission) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *IntegrationPermission) GetConsumerRef() string {
@@ -385,7 +455,7 @@ type IntegrationConsumer struct {
 
 func (x *IntegrationConsumer) Reset() {
 	*x = IntegrationConsumer{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[3]
+	mi := &file_runtime_v1_integration_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -397,7 +467,7 @@ func (x *IntegrationConsumer) String() string {
 func (*IntegrationConsumer) ProtoMessage() {}
 
 func (x *IntegrationConsumer) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[3]
+	mi := &file_runtime_v1_integration_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -410,7 +480,7 @@ func (x *IntegrationConsumer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationConsumer.ProtoReflect.Descriptor instead.
 func (*IntegrationConsumer) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *IntegrationConsumer) GetConsumerRef() string {
@@ -457,13 +527,15 @@ type IntegrationCall struct {
 	// Display facts captured at admission, retained if the target is removed.
 	TargetDisplayName string `protobuf:"bytes,10,opt,name=target_display_name,json=targetDisplayName,proto3" json:"target_display_name,omitempty"`
 	AccountLabel      string `protobuf:"bytes,11,opt,name=account_label,json=accountLabel,proto3" json:"account_label,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Confirmed prefix of the ordered inputs. Absent if unavailable or not applicable.
+	ReceivedInputs *uint32 `protobuf:"varint,12,opt,name=received_inputs,json=receivedInputs,proto3,oneof" json:"received_inputs,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *IntegrationCall) Reset() {
 	*x = IntegrationCall{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[4]
+	mi := &file_runtime_v1_integration_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +547,7 @@ func (x *IntegrationCall) String() string {
 func (*IntegrationCall) ProtoMessage() {}
 
 func (x *IntegrationCall) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[4]
+	mi := &file_runtime_v1_integration_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +560,7 @@ func (x *IntegrationCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationCall.ProtoReflect.Descriptor instead.
 func (*IntegrationCall) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *IntegrationCall) GetCallId() string {
@@ -568,6 +640,13 @@ func (x *IntegrationCall) GetAccountLabel() string {
 	return ""
 }
 
+func (x *IntegrationCall) GetReceivedInputs() uint32 {
+	if x != nil && x.ReceivedInputs != nil {
+		return *x.ReceivedInputs
+	}
+	return 0
+}
+
 type ListIntegrationCatalogRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -576,7 +655,7 @@ type ListIntegrationCatalogRequest struct {
 
 func (x *ListIntegrationCatalogRequest) Reset() {
 	*x = ListIntegrationCatalogRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[5]
+	mi := &file_runtime_v1_integration_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +667,7 @@ func (x *ListIntegrationCatalogRequest) String() string {
 func (*ListIntegrationCatalogRequest) ProtoMessage() {}
 
 func (x *ListIntegrationCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[5]
+	mi := &file_runtime_v1_integration_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +680,7 @@ func (x *ListIntegrationCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationCatalogRequest.ProtoReflect.Descriptor instead.
 func (*ListIntegrationCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{6}
 }
 
 type ListIntegrationCatalogResponse struct {
@@ -613,7 +692,7 @@ type ListIntegrationCatalogResponse struct {
 
 func (x *ListIntegrationCatalogResponse) Reset() {
 	*x = ListIntegrationCatalogResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[6]
+	mi := &file_runtime_v1_integration_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +704,7 @@ func (x *ListIntegrationCatalogResponse) String() string {
 func (*ListIntegrationCatalogResponse) ProtoMessage() {}
 
 func (x *ListIntegrationCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[6]
+	mi := &file_runtime_v1_integration_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +717,7 @@ func (x *ListIntegrationCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationCatalogResponse.ProtoReflect.Descriptor instead.
 func (*ListIntegrationCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListIntegrationCatalogResponse) GetTargets() []*IntegrationTarget {
@@ -656,7 +735,7 @@ type ListIntegrationConnectionsRequest struct {
 
 func (x *ListIntegrationConnectionsRequest) Reset() {
 	*x = ListIntegrationConnectionsRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[7]
+	mi := &file_runtime_v1_integration_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -668,7 +747,7 @@ func (x *ListIntegrationConnectionsRequest) String() string {
 func (*ListIntegrationConnectionsRequest) ProtoMessage() {}
 
 func (x *ListIntegrationConnectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[7]
+	mi := &file_runtime_v1_integration_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -681,7 +760,7 @@ func (x *ListIntegrationConnectionsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListIntegrationConnectionsRequest.ProtoReflect.Descriptor instead.
 func (*ListIntegrationConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{8}
 }
 
 type ListIntegrationConnectionsResponse struct {
@@ -693,7 +772,7 @@ type ListIntegrationConnectionsResponse struct {
 
 func (x *ListIntegrationConnectionsResponse) Reset() {
 	*x = ListIntegrationConnectionsResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[8]
+	mi := &file_runtime_v1_integration_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -705,7 +784,7 @@ func (x *ListIntegrationConnectionsResponse) String() string {
 func (*ListIntegrationConnectionsResponse) ProtoMessage() {}
 
 func (x *ListIntegrationConnectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[8]
+	mi := &file_runtime_v1_integration_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -718,7 +797,7 @@ func (x *ListIntegrationConnectionsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListIntegrationConnectionsResponse.ProtoReflect.Descriptor instead.
 func (*ListIntegrationConnectionsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListIntegrationConnectionsResponse) GetConnections() []*IntegrationTarget {
@@ -740,7 +819,7 @@ type IntegrationAssetInfo struct {
 
 func (x *IntegrationAssetInfo) Reset() {
 	*x = IntegrationAssetInfo{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[9]
+	mi := &file_runtime_v1_integration_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -752,7 +831,7 @@ func (x *IntegrationAssetInfo) String() string {
 func (*IntegrationAssetInfo) ProtoMessage() {}
 
 func (x *IntegrationAssetInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[9]
+	mi := &file_runtime_v1_integration_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -765,7 +844,7 @@ func (x *IntegrationAssetInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationAssetInfo.ProtoReflect.Descriptor instead.
 func (*IntegrationAssetInfo) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IntegrationAssetInfo) GetSha256() string {
@@ -801,7 +880,7 @@ type IntegrationAssetEndpoint struct {
 
 func (x *IntegrationAssetEndpoint) Reset() {
 	*x = IntegrationAssetEndpoint{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[10]
+	mi := &file_runtime_v1_integration_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -813,7 +892,7 @@ func (x *IntegrationAssetEndpoint) String() string {
 func (*IntegrationAssetEndpoint) ProtoMessage() {}
 
 func (x *IntegrationAssetEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[10]
+	mi := &file_runtime_v1_integration_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -826,7 +905,7 @@ func (x *IntegrationAssetEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationAssetEndpoint.ProtoReflect.Descriptor instead.
 func (*IntegrationAssetEndpoint) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *IntegrationAssetEndpoint) GetRelativePath() string {
@@ -843,19 +922,116 @@ func (x *IntegrationAssetEndpoint) GetSource() *IntegrationAssetInfo {
 	return nil
 }
 
+type IntegrationCallFiles struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Inputs        []*IntegrationAssetEndpoint `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	OutputPath    string                      `protobuf:"bytes,2,opt,name=output_path,json=outputPath,proto3" json:"output_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrationCallFiles) Reset() {
+	*x = IntegrationCallFiles{}
+	mi := &file_runtime_v1_integration_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrationCallFiles) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrationCallFiles) ProtoMessage() {}
+
+func (x *IntegrationCallFiles) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_integration_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrationCallFiles.ProtoReflect.Descriptor instead.
+func (*IntegrationCallFiles) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *IntegrationCallFiles) GetInputs() []*IntegrationAssetEndpoint {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
+func (x *IntegrationCallFiles) GetOutputPath() string {
+	if x != nil {
+		return x.OutputPath
+	}
+	return ""
+}
+
+type IntegrationInputReceipt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One fresh destination in the provider partition per offered input.
+	Destinations  []string `protobuf:"bytes,1,rep,name=destinations,proto3" json:"destinations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrationInputReceipt) Reset() {
+	*x = IntegrationInputReceipt{}
+	mi := &file_runtime_v1_integration_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrationInputReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrationInputReceipt) ProtoMessage() {}
+
+func (x *IntegrationInputReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_integration_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrationInputReceipt.ProtoReflect.Descriptor instead.
+func (*IntegrationInputReceipt) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *IntegrationInputReceipt) GetDestinations() []string {
+	if x != nil {
+		return x.Destinations
+	}
+	return nil
+}
+
 type InvokeIntegrationCallRequest struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	TargetRef     string                    `protobuf:"bytes,1,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
-	Operation     string                    `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
-	InputJson     string                    `protobuf:"bytes,3,opt,name=input_json,json=inputJson,proto3" json:"input_json,omitempty"`
-	Asset         *IntegrationAssetEndpoint `protobuf:"bytes,4,opt,name=asset,proto3" json:"asset,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TargetRef     string                 `protobuf:"bytes,1,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
+	Operation     string                 `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
+	InputJson     string                 `protobuf:"bytes,3,opt,name=input_json,json=inputJson,proto3" json:"input_json,omitempty"`
+	Files         *IntegrationCallFiles  `protobuf:"bytes,5,opt,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InvokeIntegrationCallRequest) Reset() {
 	*x = InvokeIntegrationCallRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[11]
+	mi := &file_runtime_v1_integration_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +1043,7 @@ func (x *InvokeIntegrationCallRequest) String() string {
 func (*InvokeIntegrationCallRequest) ProtoMessage() {}
 
 func (x *InvokeIntegrationCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[11]
+	mi := &file_runtime_v1_integration_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +1056,7 @@ func (x *InvokeIntegrationCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvokeIntegrationCallRequest.ProtoReflect.Descriptor instead.
 func (*InvokeIntegrationCallRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *InvokeIntegrationCallRequest) GetTargetRef() string {
@@ -904,9 +1080,9 @@ func (x *InvokeIntegrationCallRequest) GetInputJson() string {
 	return ""
 }
 
-func (x *InvokeIntegrationCallRequest) GetAsset() *IntegrationAssetEndpoint {
+func (x *InvokeIntegrationCallRequest) GetFiles() *IntegrationCallFiles {
 	if x != nil {
-		return x.Asset
+		return x.Files
 	}
 	return nil
 }
@@ -920,7 +1096,7 @@ type InvokeIntegrationCallResponse struct {
 
 func (x *InvokeIntegrationCallResponse) Reset() {
 	*x = InvokeIntegrationCallResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[12]
+	mi := &file_runtime_v1_integration_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1108,7 @@ func (x *InvokeIntegrationCallResponse) String() string {
 func (*InvokeIntegrationCallResponse) ProtoMessage() {}
 
 func (x *InvokeIntegrationCallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[12]
+	mi := &file_runtime_v1_integration_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1121,7 @@ func (x *InvokeIntegrationCallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvokeIntegrationCallResponse.ProtoReflect.Descriptor instead.
 func (*InvokeIntegrationCallResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InvokeIntegrationCallResponse) GetCall() *IntegrationCall {
@@ -964,7 +1140,7 @@ type GetIntegrationCallRequest struct {
 
 func (x *GetIntegrationCallRequest) Reset() {
 	*x = GetIntegrationCallRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[13]
+	mi := &file_runtime_v1_integration_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1152,7 @@ func (x *GetIntegrationCallRequest) String() string {
 func (*GetIntegrationCallRequest) ProtoMessage() {}
 
 func (x *GetIntegrationCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[13]
+	mi := &file_runtime_v1_integration_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1165,7 @@ func (x *GetIntegrationCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntegrationCallRequest.ProtoReflect.Descriptor instead.
 func (*GetIntegrationCallRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetIntegrationCallRequest) GetCallId() string {
@@ -1008,7 +1184,7 @@ type GetIntegrationCallResponse struct {
 
 func (x *GetIntegrationCallResponse) Reset() {
 	*x = GetIntegrationCallResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[14]
+	mi := &file_runtime_v1_integration_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +1196,7 @@ func (x *GetIntegrationCallResponse) String() string {
 func (*GetIntegrationCallResponse) ProtoMessage() {}
 
 func (x *GetIntegrationCallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[14]
+	mi := &file_runtime_v1_integration_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,7 +1209,7 @@ func (x *GetIntegrationCallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntegrationCallResponse.ProtoReflect.Descriptor instead.
 func (*GetIntegrationCallResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetIntegrationCallResponse) GetCall() *IntegrationCall {
@@ -1052,7 +1228,7 @@ type ListIntegrationCallsRequest struct {
 
 func (x *ListIntegrationCallsRequest) Reset() {
 	*x = ListIntegrationCallsRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[15]
+	mi := &file_runtime_v1_integration_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1064,7 +1240,7 @@ func (x *ListIntegrationCallsRequest) String() string {
 func (*ListIntegrationCallsRequest) ProtoMessage() {}
 
 func (x *ListIntegrationCallsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[15]
+	mi := &file_runtime_v1_integration_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1077,7 +1253,7 @@ func (x *ListIntegrationCallsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationCallsRequest.ProtoReflect.Descriptor instead.
 func (*ListIntegrationCallsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListIntegrationCallsRequest) GetLimit() uint32 {
@@ -1096,7 +1272,7 @@ type ListIntegrationCallsResponse struct {
 
 func (x *ListIntegrationCallsResponse) Reset() {
 	*x = ListIntegrationCallsResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[16]
+	mi := &file_runtime_v1_integration_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1108,7 +1284,7 @@ func (x *ListIntegrationCallsResponse) String() string {
 func (*ListIntegrationCallsResponse) ProtoMessage() {}
 
 func (x *ListIntegrationCallsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[16]
+	mi := &file_runtime_v1_integration_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1121,7 +1297,7 @@ func (x *ListIntegrationCallsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationCallsResponse.ProtoReflect.Descriptor instead.
 func (*ListIntegrationCallsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListIntegrationCallsResponse) GetCalls() []*IntegrationCall {
@@ -1140,7 +1316,7 @@ type CancelIntegrationCallRequest struct {
 
 func (x *CancelIntegrationCallRequest) Reset() {
 	*x = CancelIntegrationCallRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[17]
+	mi := &file_runtime_v1_integration_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1152,7 +1328,7 @@ func (x *CancelIntegrationCallRequest) String() string {
 func (*CancelIntegrationCallRequest) ProtoMessage() {}
 
 func (x *CancelIntegrationCallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[17]
+	mi := &file_runtime_v1_integration_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1165,7 +1341,7 @@ func (x *CancelIntegrationCallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelIntegrationCallRequest.ProtoReflect.Descriptor instead.
 func (*CancelIntegrationCallRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CancelIntegrationCallRequest) GetCallId() string {
@@ -1184,7 +1360,7 @@ type CancelIntegrationCallResponse struct {
 
 func (x *CancelIntegrationCallResponse) Reset() {
 	*x = CancelIntegrationCallResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[18]
+	mi := &file_runtime_v1_integration_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1196,7 +1372,7 @@ func (x *CancelIntegrationCallResponse) String() string {
 func (*CancelIntegrationCallResponse) ProtoMessage() {}
 
 func (x *CancelIntegrationCallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[18]
+	mi := &file_runtime_v1_integration_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1209,7 +1385,7 @@ func (x *CancelIntegrationCallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelIntegrationCallResponse.ProtoReflect.Descriptor instead.
 func (*CancelIntegrationCallResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CancelIntegrationCallResponse) GetCall() *IntegrationCall {
@@ -1231,7 +1407,7 @@ type RegisterIntegrationProviderRequest struct {
 
 func (x *RegisterIntegrationProviderRequest) Reset() {
 	*x = RegisterIntegrationProviderRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[19]
+	mi := &file_runtime_v1_integration_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1243,7 +1419,7 @@ func (x *RegisterIntegrationProviderRequest) String() string {
 func (*RegisterIntegrationProviderRequest) ProtoMessage() {}
 
 func (x *RegisterIntegrationProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[19]
+	mi := &file_runtime_v1_integration_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1256,7 +1432,7 @@ func (x *RegisterIntegrationProviderRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RegisterIntegrationProviderRequest.ProtoReflect.Descriptor instead.
 func (*RegisterIntegrationProviderRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RegisterIntegrationProviderRequest) GetIntegrationId() string {
@@ -1296,7 +1472,7 @@ type RegisterIntegrationProviderResponse struct {
 
 func (x *RegisterIntegrationProviderResponse) Reset() {
 	*x = RegisterIntegrationProviderResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[20]
+	mi := &file_runtime_v1_integration_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1308,7 +1484,7 @@ func (x *RegisterIntegrationProviderResponse) String() string {
 func (*RegisterIntegrationProviderResponse) ProtoMessage() {}
 
 func (x *RegisterIntegrationProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[20]
+	mi := &file_runtime_v1_integration_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1321,7 +1497,7 @@ func (x *RegisterIntegrationProviderResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RegisterIntegrationProviderResponse.ProtoReflect.Descriptor instead.
 func (*RegisterIntegrationProviderResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RegisterIntegrationProviderResponse) GetTarget() *IntegrationTarget {
@@ -1340,7 +1516,7 @@ type UnregisterIntegrationProviderRequest struct {
 
 func (x *UnregisterIntegrationProviderRequest) Reset() {
 	*x = UnregisterIntegrationProviderRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[21]
+	mi := &file_runtime_v1_integration_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1528,7 @@ func (x *UnregisterIntegrationProviderRequest) String() string {
 func (*UnregisterIntegrationProviderRequest) ProtoMessage() {}
 
 func (x *UnregisterIntegrationProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[21]
+	mi := &file_runtime_v1_integration_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1541,7 @@ func (x *UnregisterIntegrationProviderRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use UnregisterIntegrationProviderRequest.ProtoReflect.Descriptor instead.
 func (*UnregisterIntegrationProviderRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UnregisterIntegrationProviderRequest) GetTargetRef() string {
@@ -1384,7 +1560,7 @@ type UnregisterIntegrationProviderResponse struct {
 
 func (x *UnregisterIntegrationProviderResponse) Reset() {
 	*x = UnregisterIntegrationProviderResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[22]
+	mi := &file_runtime_v1_integration_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1396,7 +1572,7 @@ func (x *UnregisterIntegrationProviderResponse) String() string {
 func (*UnregisterIntegrationProviderResponse) ProtoMessage() {}
 
 func (x *UnregisterIntegrationProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[22]
+	mi := &file_runtime_v1_integration_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1409,7 +1585,7 @@ func (x *UnregisterIntegrationProviderResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use UnregisterIntegrationProviderResponse.ProtoReflect.Descriptor instead.
 func (*UnregisterIntegrationProviderResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UnregisterIntegrationProviderResponse) GetRemoved() bool {
@@ -1428,7 +1604,7 @@ type PollIntegrationProviderRequest struct {
 
 func (x *PollIntegrationProviderRequest) Reset() {
 	*x = PollIntegrationProviderRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[23]
+	mi := &file_runtime_v1_integration_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1440,7 +1616,7 @@ func (x *PollIntegrationProviderRequest) String() string {
 func (*PollIntegrationProviderRequest) ProtoMessage() {}
 
 func (x *PollIntegrationProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[23]
+	mi := &file_runtime_v1_integration_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1453,7 +1629,7 @@ func (x *PollIntegrationProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollIntegrationProviderRequest.ProtoReflect.Descriptor instead.
 func (*PollIntegrationProviderRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PollIntegrationProviderRequest) GetWaitMs() uint32 {
@@ -1472,16 +1648,16 @@ type IntegrationProviderCall struct {
 	ConsumerDisplayName string                 `protobuf:"bytes,5,opt,name=consumer_display_name,json=consumerDisplayName,proto3" json:"consumer_display_name,omitempty"`
 	// Runtime-derived account and Registered App Subject reference, never caller input.
 	// Providers use this to scope their own multi-call business object references.
-	ConsumerRef   string                `protobuf:"bytes,6,opt,name=consumer_ref,json=consumerRef,proto3" json:"consumer_ref,omitempty"`
-	OfferedAsset  *IntegrationAssetInfo `protobuf:"bytes,7,opt,name=offered_asset,json=offeredAsset,proto3" json:"offered_asset,omitempty"`
-	AfterSnapshot *string               `protobuf:"bytes,8,opt,name=after_snapshot,json=afterSnapshot,proto3,oneof" json:"after_snapshot,omitempty"` // Empty for the first snapshot, otherwise the digest of the prior JSON.
+	ConsumerRef   string                  `protobuf:"bytes,6,opt,name=consumer_ref,json=consumerRef,proto3" json:"consumer_ref,omitempty"`
+	InputAssets   []*IntegrationAssetInfo `protobuf:"bytes,9,rep,name=input_assets,json=inputAssets,proto3" json:"input_assets,omitempty"`
+	AfterSnapshot *string                 `protobuf:"bytes,8,opt,name=after_snapshot,json=afterSnapshot,proto3,oneof" json:"after_snapshot,omitempty"` // Empty for the first snapshot, otherwise the digest of the prior JSON.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IntegrationProviderCall) Reset() {
 	*x = IntegrationProviderCall{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[24]
+	mi := &file_runtime_v1_integration_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +1669,7 @@ func (x *IntegrationProviderCall) String() string {
 func (*IntegrationProviderCall) ProtoMessage() {}
 
 func (x *IntegrationProviderCall) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[24]
+	mi := &file_runtime_v1_integration_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +1682,7 @@ func (x *IntegrationProviderCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationProviderCall.ProtoReflect.Descriptor instead.
 func (*IntegrationProviderCall) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *IntegrationProviderCall) GetCallId() string {
@@ -1551,9 +1727,9 @@ func (x *IntegrationProviderCall) GetConsumerRef() string {
 	return ""
 }
 
-func (x *IntegrationProviderCall) GetOfferedAsset() *IntegrationAssetInfo {
+func (x *IntegrationProviderCall) GetInputAssets() []*IntegrationAssetInfo {
 	if x != nil {
-		return x.OfferedAsset
+		return x.InputAssets
 	}
 	return nil
 }
@@ -1575,7 +1751,7 @@ type PollIntegrationProviderResponse struct {
 
 func (x *PollIntegrationProviderResponse) Reset() {
 	*x = PollIntegrationProviderResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[25]
+	mi := &file_runtime_v1_integration_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1587,7 +1763,7 @@ func (x *PollIntegrationProviderResponse) String() string {
 func (*PollIntegrationProviderResponse) ProtoMessage() {}
 
 func (x *PollIntegrationProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[25]
+	mi := &file_runtime_v1_integration_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1600,7 +1776,7 @@ func (x *PollIntegrationProviderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PollIntegrationProviderResponse.ProtoReflect.Descriptor instead.
 func (*PollIntegrationProviderResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PollIntegrationProviderResponse) GetCalls() []*IntegrationProviderCall {
@@ -1618,18 +1794,20 @@ func (x *PollIntegrationProviderResponse) GetCanceledCallIds() []string {
 }
 
 type CompleteIntegrationProviderRequest struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	CallId        string                    `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	ResultJson    string                    `protobuf:"bytes,2,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`
-	ErrorCode     string                    `protobuf:"bytes,3,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	Asset         *IntegrationAssetEndpoint `protobuf:"bytes,4,opt,name=asset,proto3" json:"asset,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	CallId     string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	ResultJson string                 `protobuf:"bytes,2,opt,name=result_json,json=resultJson,proto3" json:"result_json,omitempty"`
+	ErrorCode  string                 `protobuf:"bytes,3,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	// Receive only. Mutually exclusive with a terminal completion or error.
+	ReceiveInputs *IntegrationInputReceipt  `protobuf:"bytes,5,opt,name=receive_inputs,json=receiveInputs,proto3" json:"receive_inputs,omitempty"`
+	Output        *IntegrationAssetEndpoint `protobuf:"bytes,6,opt,name=output,proto3" json:"output,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CompleteIntegrationProviderRequest) Reset() {
 	*x = CompleteIntegrationProviderRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[26]
+	mi := &file_runtime_v1_integration_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1641,7 +1819,7 @@ func (x *CompleteIntegrationProviderRequest) String() string {
 func (*CompleteIntegrationProviderRequest) ProtoMessage() {}
 
 func (x *CompleteIntegrationProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[26]
+	mi := &file_runtime_v1_integration_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1654,7 +1832,7 @@ func (x *CompleteIntegrationProviderRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CompleteIntegrationProviderRequest.ProtoReflect.Descriptor instead.
 func (*CompleteIntegrationProviderRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CompleteIntegrationProviderRequest) GetCallId() string {
@@ -1678,9 +1856,16 @@ func (x *CompleteIntegrationProviderRequest) GetErrorCode() string {
 	return ""
 }
 
-func (x *CompleteIntegrationProviderRequest) GetAsset() *IntegrationAssetEndpoint {
+func (x *CompleteIntegrationProviderRequest) GetReceiveInputs() *IntegrationInputReceipt {
 	if x != nil {
-		return x.Asset
+		return x.ReceiveInputs
+	}
+	return nil
+}
+
+func (x *CompleteIntegrationProviderRequest) GetOutput() *IntegrationAssetEndpoint {
+	if x != nil {
+		return x.Output
 	}
 	return nil
 }
@@ -1694,7 +1879,7 @@ type CompleteIntegrationProviderResponse struct {
 
 func (x *CompleteIntegrationProviderResponse) Reset() {
 	*x = CompleteIntegrationProviderResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[27]
+	mi := &file_runtime_v1_integration_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1706,7 +1891,7 @@ func (x *CompleteIntegrationProviderResponse) String() string {
 func (*CompleteIntegrationProviderResponse) ProtoMessage() {}
 
 func (x *CompleteIntegrationProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[27]
+	mi := &file_runtime_v1_integration_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1719,7 +1904,7 @@ func (x *CompleteIntegrationProviderResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CompleteIntegrationProviderResponse.ProtoReflect.Descriptor instead.
 func (*CompleteIntegrationProviderResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CompleteIntegrationProviderResponse) GetAccepted() bool {
@@ -1739,7 +1924,7 @@ type GetIntegrationManagementRequest struct {
 
 func (x *GetIntegrationManagementRequest) Reset() {
 	*x = GetIntegrationManagementRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[28]
+	mi := &file_runtime_v1_integration_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1751,7 +1936,7 @@ func (x *GetIntegrationManagementRequest) String() string {
 func (*GetIntegrationManagementRequest) ProtoMessage() {}
 
 func (x *GetIntegrationManagementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[28]
+	mi := &file_runtime_v1_integration_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1764,7 +1949,68 @@ func (x *GetIntegrationManagementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntegrationManagementRequest.ProtoReflect.Descriptor instead.
 func (*GetIntegrationManagementRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{31}
+}
+
+// Display facts from the registration owner, never an authorization selector.
+type IntegrationAppRegistration struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	SourceKind    string                 `protobuf:"bytes,2,opt,name=source_kind,json=sourceKind,proto3" json:"source_kind,omitempty"`
+	RegisteredAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrationAppRegistration) Reset() {
+	*x = IntegrationAppRegistration{}
+	mi := &file_runtime_v1_integration_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrationAppRegistration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrationAppRegistration) ProtoMessage() {}
+
+func (x *IntegrationAppRegistration) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_integration_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrationAppRegistration.ProtoReflect.Descriptor instead.
+func (*IntegrationAppRegistration) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *IntegrationAppRegistration) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *IntegrationAppRegistration) GetSourceKind() string {
+	if x != nil {
+		return x.SourceKind
+	}
+	return ""
+}
+
+func (x *IntegrationAppRegistration) GetRegisteredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RegisteredAt
+	}
+	return nil
 }
 
 type GetIntegrationManagementResponse struct {
@@ -1776,13 +2022,16 @@ type GetIntegrationManagementResponse struct {
 	// Display only, keyed by the exact consumer_ref. Present only for known
 	// development registrations with a recognized shell ("web" or "electron").
 	DevelopmentConsumerShells map[string]string `protobuf:"bytes,5,rep,name=development_consumer_shells,json=developmentConsumerShells,proto3" json:"development_consumer_shells,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// Home only. Keyed by an exact consumer_ref or App provider target_ref.
+	// Missing descriptions do not confer eligibility or hide existing grants.
+	AppRegistrations map[string]*IntegrationAppRegistration `protobuf:"bytes,6,rep,name=app_registrations,json=appRegistrations,proto3" json:"app_registrations,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetIntegrationManagementResponse) Reset() {
 	*x = GetIntegrationManagementResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[29]
+	mi := &file_runtime_v1_integration_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1794,7 +2043,7 @@ func (x *GetIntegrationManagementResponse) String() string {
 func (*GetIntegrationManagementResponse) ProtoMessage() {}
 
 func (x *GetIntegrationManagementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[29]
+	mi := &file_runtime_v1_integration_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1807,7 +2056,7 @@ func (x *GetIntegrationManagementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntegrationManagementResponse.ProtoReflect.Descriptor instead.
 func (*GetIntegrationManagementResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetIntegrationManagementResponse) GetTargets() []*IntegrationTarget {
@@ -1845,6 +2094,13 @@ func (x *GetIntegrationManagementResponse) GetDevelopmentConsumerShells() map[st
 	return nil
 }
 
+func (x *GetIntegrationManagementResponse) GetAppRegistrations() map[string]*IntegrationAppRegistration {
+	if x != nil {
+		return x.AppRegistrations
+	}
+	return nil
+}
+
 type PutIntegrationConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty creates a new connection. Updates retain only an identical target.
@@ -1861,7 +2117,7 @@ type PutIntegrationConnectionRequest struct {
 
 func (x *PutIntegrationConnectionRequest) Reset() {
 	*x = PutIntegrationConnectionRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[30]
+	mi := &file_runtime_v1_integration_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1873,7 +2129,7 @@ func (x *PutIntegrationConnectionRequest) String() string {
 func (*PutIntegrationConnectionRequest) ProtoMessage() {}
 
 func (x *PutIntegrationConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[30]
+	mi := &file_runtime_v1_integration_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1886,7 +2142,7 @@ func (x *PutIntegrationConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutIntegrationConnectionRequest.ProtoReflect.Descriptor instead.
 func (*PutIntegrationConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *PutIntegrationConnectionRequest) GetTargetRef() string {
@@ -1940,7 +2196,7 @@ type PutIntegrationConnectionResponse struct {
 
 func (x *PutIntegrationConnectionResponse) Reset() {
 	*x = PutIntegrationConnectionResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[31]
+	mi := &file_runtime_v1_integration_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1952,7 +2208,7 @@ func (x *PutIntegrationConnectionResponse) String() string {
 func (*PutIntegrationConnectionResponse) ProtoMessage() {}
 
 func (x *PutIntegrationConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[31]
+	mi := &file_runtime_v1_integration_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1965,7 +2221,7 @@ func (x *PutIntegrationConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutIntegrationConnectionResponse.ProtoReflect.Descriptor instead.
 func (*PutIntegrationConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PutIntegrationConnectionResponse) GetConnection() *IntegrationTarget {
@@ -1991,7 +2247,7 @@ type IntegrationConnectionConfig struct {
 
 func (x *IntegrationConnectionConfig) Reset() {
 	*x = IntegrationConnectionConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[32]
+	mi := &file_runtime_v1_integration_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2003,7 +2259,7 @@ func (x *IntegrationConnectionConfig) String() string {
 func (*IntegrationConnectionConfig) ProtoMessage() {}
 
 func (x *IntegrationConnectionConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[32]
+	mi := &file_runtime_v1_integration_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2016,7 +2272,7 @@ func (x *IntegrationConnectionConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationConnectionConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationConnectionConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *IntegrationConnectionConfig) GetMcp() *IntegrationMcpConfig {
@@ -2070,7 +2326,7 @@ type IntegrationMcpConfig struct {
 
 func (x *IntegrationMcpConfig) Reset() {
 	*x = IntegrationMcpConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[33]
+	mi := &file_runtime_v1_integration_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2338,7 @@ func (x *IntegrationMcpConfig) String() string {
 func (*IntegrationMcpConfig) ProtoMessage() {}
 
 func (x *IntegrationMcpConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[33]
+	mi := &file_runtime_v1_integration_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2351,7 @@ func (x *IntegrationMcpConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationMcpConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationMcpConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *IntegrationMcpConfig) GetEndpoint() string {
@@ -2113,7 +2369,7 @@ type IntegrationTelegramConfig struct {
 
 func (x *IntegrationTelegramConfig) Reset() {
 	*x = IntegrationTelegramConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[34]
+	mi := &file_runtime_v1_integration_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2125,7 +2381,7 @@ func (x *IntegrationTelegramConfig) String() string {
 func (*IntegrationTelegramConfig) ProtoMessage() {}
 
 func (x *IntegrationTelegramConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[34]
+	mi := &file_runtime_v1_integration_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2138,7 +2394,7 @@ func (x *IntegrationTelegramConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationTelegramConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationTelegramConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{38}
 }
 
 type IntegrationWeixinConfig struct {
@@ -2149,7 +2405,7 @@ type IntegrationWeixinConfig struct {
 
 func (x *IntegrationWeixinConfig) Reset() {
 	*x = IntegrationWeixinConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[35]
+	mi := &file_runtime_v1_integration_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2161,7 +2417,7 @@ func (x *IntegrationWeixinConfig) String() string {
 func (*IntegrationWeixinConfig) ProtoMessage() {}
 
 func (x *IntegrationWeixinConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[35]
+	mi := &file_runtime_v1_integration_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2174,7 +2430,7 @@ func (x *IntegrationWeixinConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationWeixinConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationWeixinConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{39}
 }
 
 type IntegrationFeishuConfig struct {
@@ -2189,7 +2445,7 @@ type IntegrationFeishuConfig struct {
 
 func (x *IntegrationFeishuConfig) Reset() {
 	*x = IntegrationFeishuConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[36]
+	mi := &file_runtime_v1_integration_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2201,7 +2457,7 @@ func (x *IntegrationFeishuConfig) String() string {
 func (*IntegrationFeishuConfig) ProtoMessage() {}
 
 func (x *IntegrationFeishuConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[36]
+	mi := &file_runtime_v1_integration_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2214,7 +2470,7 @@ func (x *IntegrationFeishuConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationFeishuConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationFeishuConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *IntegrationFeishuConfig) GetAppId() string {
@@ -2240,7 +2496,7 @@ type IntegrationQQOfficialConfig struct {
 
 func (x *IntegrationQQOfficialConfig) Reset() {
 	*x = IntegrationQQOfficialConfig{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[37]
+	mi := &file_runtime_v1_integration_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2252,7 +2508,7 @@ func (x *IntegrationQQOfficialConfig) String() string {
 func (*IntegrationQQOfficialConfig) ProtoMessage() {}
 
 func (x *IntegrationQQOfficialConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[37]
+	mi := &file_runtime_v1_integration_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2265,7 +2521,7 @@ func (x *IntegrationQQOfficialConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationQQOfficialConfig.ProtoReflect.Descriptor instead.
 func (*IntegrationQQOfficialConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *IntegrationQQOfficialConfig) GetAppId() string {
@@ -2285,7 +2541,7 @@ type IntegrationOneBotV11Config struct {
 
 func (x *IntegrationOneBotV11Config) Reset() {
 	*x = IntegrationOneBotV11Config{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[38]
+	mi := &file_runtime_v1_integration_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2297,7 +2553,7 @@ func (x *IntegrationOneBotV11Config) String() string {
 func (*IntegrationOneBotV11Config) ProtoMessage() {}
 
 func (x *IntegrationOneBotV11Config) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[38]
+	mi := &file_runtime_v1_integration_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2310,7 +2566,7 @@ func (x *IntegrationOneBotV11Config) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationOneBotV11Config.ProtoReflect.Descriptor instead.
 func (*IntegrationOneBotV11Config) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *IntegrationOneBotV11Config) GetListener() string {
@@ -2348,7 +2604,7 @@ type IntegrationConnectionSetup struct {
 
 func (x *IntegrationConnectionSetup) Reset() {
 	*x = IntegrationConnectionSetup{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[39]
+	mi := &file_runtime_v1_integration_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2360,7 +2616,7 @@ func (x *IntegrationConnectionSetup) String() string {
 func (*IntegrationConnectionSetup) ProtoMessage() {}
 
 func (x *IntegrationConnectionSetup) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[39]
+	mi := &file_runtime_v1_integration_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2373,7 +2629,7 @@ func (x *IntegrationConnectionSetup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationConnectionSetup.ProtoReflect.Descriptor instead.
 func (*IntegrationConnectionSetup) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *IntegrationConnectionSetup) GetSetupId() string {
@@ -2452,7 +2708,7 @@ type StartIntegrationConnectionSetupRequest struct {
 
 func (x *StartIntegrationConnectionSetupRequest) Reset() {
 	*x = StartIntegrationConnectionSetupRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[40]
+	mi := &file_runtime_v1_integration_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2464,7 +2720,7 @@ func (x *StartIntegrationConnectionSetupRequest) String() string {
 func (*StartIntegrationConnectionSetupRequest) ProtoMessage() {}
 
 func (x *StartIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[40]
+	mi := &file_runtime_v1_integration_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2477,7 +2733,7 @@ func (x *StartIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use StartIntegrationConnectionSetupRequest.ProtoReflect.Descriptor instead.
 func (*StartIntegrationConnectionSetupRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *StartIntegrationConnectionSetupRequest) GetTargetRef() string {
@@ -2524,7 +2780,7 @@ type StartIntegrationConnectionSetupResponse struct {
 
 func (x *StartIntegrationConnectionSetupResponse) Reset() {
 	*x = StartIntegrationConnectionSetupResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[41]
+	mi := &file_runtime_v1_integration_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2536,7 +2792,7 @@ func (x *StartIntegrationConnectionSetupResponse) String() string {
 func (*StartIntegrationConnectionSetupResponse) ProtoMessage() {}
 
 func (x *StartIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[41]
+	mi := &file_runtime_v1_integration_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2549,7 +2805,7 @@ func (x *StartIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use StartIntegrationConnectionSetupResponse.ProtoReflect.Descriptor instead.
 func (*StartIntegrationConnectionSetupResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *StartIntegrationConnectionSetupResponse) GetSetup() *IntegrationConnectionSetup {
@@ -2568,7 +2824,7 @@ type GetIntegrationConnectionSetupRequest struct {
 
 func (x *GetIntegrationConnectionSetupRequest) Reset() {
 	*x = GetIntegrationConnectionSetupRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[42]
+	mi := &file_runtime_v1_integration_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2580,7 +2836,7 @@ func (x *GetIntegrationConnectionSetupRequest) String() string {
 func (*GetIntegrationConnectionSetupRequest) ProtoMessage() {}
 
 func (x *GetIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[42]
+	mi := &file_runtime_v1_integration_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2593,7 +2849,7 @@ func (x *GetIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetIntegrationConnectionSetupRequest.ProtoReflect.Descriptor instead.
 func (*GetIntegrationConnectionSetupRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetIntegrationConnectionSetupRequest) GetSetupId() string {
@@ -2612,7 +2868,7 @@ type GetIntegrationConnectionSetupResponse struct {
 
 func (x *GetIntegrationConnectionSetupResponse) Reset() {
 	*x = GetIntegrationConnectionSetupResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[43]
+	mi := &file_runtime_v1_integration_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2624,7 +2880,7 @@ func (x *GetIntegrationConnectionSetupResponse) String() string {
 func (*GetIntegrationConnectionSetupResponse) ProtoMessage() {}
 
 func (x *GetIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[43]
+	mi := &file_runtime_v1_integration_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2637,7 +2893,7 @@ func (x *GetIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetIntegrationConnectionSetupResponse.ProtoReflect.Descriptor instead.
 func (*GetIntegrationConnectionSetupResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *GetIntegrationConnectionSetupResponse) GetSetup() *IntegrationConnectionSetup {
@@ -2660,7 +2916,7 @@ type SubmitIntegrationConnectionSetupRequest struct {
 
 func (x *SubmitIntegrationConnectionSetupRequest) Reset() {
 	*x = SubmitIntegrationConnectionSetupRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[44]
+	mi := &file_runtime_v1_integration_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2672,7 +2928,7 @@ func (x *SubmitIntegrationConnectionSetupRequest) String() string {
 func (*SubmitIntegrationConnectionSetupRequest) ProtoMessage() {}
 
 func (x *SubmitIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[44]
+	mi := &file_runtime_v1_integration_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2685,7 +2941,7 @@ func (x *SubmitIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use SubmitIntegrationConnectionSetupRequest.ProtoReflect.Descriptor instead.
 func (*SubmitIntegrationConnectionSetupRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SubmitIntegrationConnectionSetupRequest) GetSetupId() string {
@@ -2725,7 +2981,7 @@ type SubmitIntegrationConnectionSetupResponse struct {
 
 func (x *SubmitIntegrationConnectionSetupResponse) Reset() {
 	*x = SubmitIntegrationConnectionSetupResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[45]
+	mi := &file_runtime_v1_integration_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2737,7 +2993,7 @@ func (x *SubmitIntegrationConnectionSetupResponse) String() string {
 func (*SubmitIntegrationConnectionSetupResponse) ProtoMessage() {}
 
 func (x *SubmitIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[45]
+	mi := &file_runtime_v1_integration_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2750,7 +3006,7 @@ func (x *SubmitIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use SubmitIntegrationConnectionSetupResponse.ProtoReflect.Descriptor instead.
 func (*SubmitIntegrationConnectionSetupResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SubmitIntegrationConnectionSetupResponse) GetSetup() *IntegrationConnectionSetup {
@@ -2769,7 +3025,7 @@ type CancelIntegrationConnectionSetupRequest struct {
 
 func (x *CancelIntegrationConnectionSetupRequest) Reset() {
 	*x = CancelIntegrationConnectionSetupRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[46]
+	mi := &file_runtime_v1_integration_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2781,7 +3037,7 @@ func (x *CancelIntegrationConnectionSetupRequest) String() string {
 func (*CancelIntegrationConnectionSetupRequest) ProtoMessage() {}
 
 func (x *CancelIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[46]
+	mi := &file_runtime_v1_integration_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2794,7 +3050,7 @@ func (x *CancelIntegrationConnectionSetupRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use CancelIntegrationConnectionSetupRequest.ProtoReflect.Descriptor instead.
 func (*CancelIntegrationConnectionSetupRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CancelIntegrationConnectionSetupRequest) GetSetupId() string {
@@ -2813,7 +3069,7 @@ type CancelIntegrationConnectionSetupResponse struct {
 
 func (x *CancelIntegrationConnectionSetupResponse) Reset() {
 	*x = CancelIntegrationConnectionSetupResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[47]
+	mi := &file_runtime_v1_integration_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2825,7 +3081,7 @@ func (x *CancelIntegrationConnectionSetupResponse) String() string {
 func (*CancelIntegrationConnectionSetupResponse) ProtoMessage() {}
 
 func (x *CancelIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[47]
+	mi := &file_runtime_v1_integration_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2838,7 +3094,7 @@ func (x *CancelIntegrationConnectionSetupResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use CancelIntegrationConnectionSetupResponse.ProtoReflect.Descriptor instead.
 func (*CancelIntegrationConnectionSetupResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{47}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *CancelIntegrationConnectionSetupResponse) GetSetup() *IntegrationConnectionSetup {
@@ -2857,7 +3113,7 @@ type RemoveIntegrationConnectionRequest struct {
 
 func (x *RemoveIntegrationConnectionRequest) Reset() {
 	*x = RemoveIntegrationConnectionRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[48]
+	mi := &file_runtime_v1_integration_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2869,7 +3125,7 @@ func (x *RemoveIntegrationConnectionRequest) String() string {
 func (*RemoveIntegrationConnectionRequest) ProtoMessage() {}
 
 func (x *RemoveIntegrationConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[48]
+	mi := &file_runtime_v1_integration_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2882,7 +3138,7 @@ func (x *RemoveIntegrationConnectionRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RemoveIntegrationConnectionRequest.ProtoReflect.Descriptor instead.
 func (*RemoveIntegrationConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *RemoveIntegrationConnectionRequest) GetTargetRef() string {
@@ -2901,7 +3157,7 @@ type RemoveIntegrationConnectionResponse struct {
 
 func (x *RemoveIntegrationConnectionResponse) Reset() {
 	*x = RemoveIntegrationConnectionResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[49]
+	mi := &file_runtime_v1_integration_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2913,7 +3169,7 @@ func (x *RemoveIntegrationConnectionResponse) String() string {
 func (*RemoveIntegrationConnectionResponse) ProtoMessage() {}
 
 func (x *RemoveIntegrationConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[49]
+	mi := &file_runtime_v1_integration_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2926,7 +3182,7 @@ func (x *RemoveIntegrationConnectionResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RemoveIntegrationConnectionResponse.ProtoReflect.Descriptor instead.
 func (*RemoveIntegrationConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *RemoveIntegrationConnectionResponse) GetRemoved() bool {
@@ -2948,7 +3204,7 @@ type SetIntegrationPermissionRequest struct {
 
 func (x *SetIntegrationPermissionRequest) Reset() {
 	*x = SetIntegrationPermissionRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[50]
+	mi := &file_runtime_v1_integration_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2960,7 +3216,7 @@ func (x *SetIntegrationPermissionRequest) String() string {
 func (*SetIntegrationPermissionRequest) ProtoMessage() {}
 
 func (x *SetIntegrationPermissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[50]
+	mi := &file_runtime_v1_integration_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2973,7 +3229,7 @@ func (x *SetIntegrationPermissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIntegrationPermissionRequest.ProtoReflect.Descriptor instead.
 func (*SetIntegrationPermissionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{50}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SetIntegrationPermissionRequest) GetConsumerRef() string {
@@ -3006,7 +3262,7 @@ type SetIntegrationPermissionResponse struct {
 
 func (x *SetIntegrationPermissionResponse) Reset() {
 	*x = SetIntegrationPermissionResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[51]
+	mi := &file_runtime_v1_integration_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3018,7 +3274,7 @@ func (x *SetIntegrationPermissionResponse) String() string {
 func (*SetIntegrationPermissionResponse) ProtoMessage() {}
 
 func (x *SetIntegrationPermissionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[51]
+	mi := &file_runtime_v1_integration_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3031,7 +3287,7 @@ func (x *SetIntegrationPermissionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIntegrationPermissionResponse.ProtoReflect.Descriptor instead.
 func (*SetIntegrationPermissionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{51}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SetIntegrationPermissionResponse) GetPermission() *IntegrationPermission {
@@ -3052,7 +3308,7 @@ type SubscribeIntegrationSnapshotsRequest struct {
 
 func (x *SubscribeIntegrationSnapshotsRequest) Reset() {
 	*x = SubscribeIntegrationSnapshotsRequest{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[52]
+	mi := &file_runtime_v1_integration_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3064,7 +3320,7 @@ func (x *SubscribeIntegrationSnapshotsRequest) String() string {
 func (*SubscribeIntegrationSnapshotsRequest) ProtoMessage() {}
 
 func (x *SubscribeIntegrationSnapshotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[52]
+	mi := &file_runtime_v1_integration_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3077,7 +3333,7 @@ func (x *SubscribeIntegrationSnapshotsRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SubscribeIntegrationSnapshotsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeIntegrationSnapshotsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{52}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *SubscribeIntegrationSnapshotsRequest) GetTargetRef() string {
@@ -3111,7 +3367,7 @@ type SubscribeIntegrationSnapshotsResponse struct {
 
 func (x *SubscribeIntegrationSnapshotsResponse) Reset() {
 	*x = SubscribeIntegrationSnapshotsResponse{}
-	mi := &file_runtime_v1_integration_proto_msgTypes[53]
+	mi := &file_runtime_v1_integration_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3123,7 +3379,7 @@ func (x *SubscribeIntegrationSnapshotsResponse) String() string {
 func (*SubscribeIntegrationSnapshotsResponse) ProtoMessage() {}
 
 func (x *SubscribeIntegrationSnapshotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_integration_proto_msgTypes[53]
+	mi := &file_runtime_v1_integration_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3136,7 +3392,7 @@ func (x *SubscribeIntegrationSnapshotsResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use SubscribeIntegrationSnapshotsResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeIntegrationSnapshotsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{53}
+	return file_runtime_v1_integration_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SubscribeIntegrationSnapshotsResponse) GetCursor() string {
@@ -3157,7 +3413,7 @@ var File_runtime_v1_integration_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_integration_proto_rawDesc = "" +
 	"\n" +
-	"\x1cruntime/v1/integration.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbe\x03\n" +
+	"\x1cruntime/v1/integration.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd5\x03\n" +
 	"\x14IntegrationOperation\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
@@ -3168,11 +3424,18 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"\fretry_policy\x18\a \x01(\tR\vretryPolicy\x12&\n" +
 	"\fdisplay_name\x18\b \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12(\n" +
 	"\rsnapshot_read\x18\n" +
-	" \x01(\bH\x01R\fsnapshotRead\x88\x01\x01\x12*\n" +
-	"\x0easset_transfer\x18\t \x01(\tH\x02R\rassetTransfer\x88\x01\x01B\x0f\n" +
+	" \x01(\bH\x01R\fsnapshotRead\x88\x01\x01\x12>\n" +
+	"\x05files\x18\v \x01(\v2(.nimi.runtime.v1.IntegrationFileContractR\x05filesB\x0f\n" +
 	"\r_display_nameB\x10\n" +
-	"\x0e_snapshot_readB\x11\n" +
-	"\x0f_asset_transfer\"\xe3\x02\n" +
+	"\x0e_snapshot_readJ\x04\b\t\x10\n" +
+	"R\x0easset_transfer\"\xad\x01\n" +
+	"\x17IntegrationFileContract\x12\x1d\n" +
+	"\n" +
+	"min_inputs\x18\x01 \x01(\rR\tminInputs\x12\x1d\n" +
+	"\n" +
+	"max_inputs\x18\x02 \x01(\rR\tmaxInputs\x12(\n" +
+	"\x10input_media_type\x18\x03 \x01(\tR\x0einputMediaType\x12*\n" +
+	"\x11output_media_type\x18\x04 \x01(\tR\x0foutputMediaType\"\xe3\x02\n" +
 	"\x11IntegrationTarget\x12\x1d\n" +
 	"\n" +
 	"target_ref\x18\x01 \x01(\tR\ttargetRef\x12%\n" +
@@ -3199,7 +3462,7 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1f\n" +
 	"\vsource_kind\x18\x04 \x01(\tR\n" +
-	"sourceKind\"\xbe\x03\n" +
+	"sourceKind\"\x80\x04\n" +
 	"\x0fIntegrationCall\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1d\n" +
 	"\n" +
@@ -3217,7 +3480,9 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12.\n" +
 	"\x13target_display_name\x18\n" +
 	" \x01(\tR\x11targetDisplayName\x12#\n" +
-	"\raccount_label\x18\v \x01(\tR\faccountLabel\"\x1f\n" +
+	"\raccount_label\x18\v \x01(\tR\faccountLabel\x12,\n" +
+	"\x0freceived_inputs\x18\f \x01(\rH\x00R\x0ereceivedInputs\x88\x01\x01B\x12\n" +
+	"\x10_received_inputs\"\x1f\n" +
 	"\x1dListIntegrationCatalogRequest\"^\n" +
 	"\x1eListIntegrationCatalogResponse\x12<\n" +
 	"\atargets\x18\x01 \x03(\v2\".nimi.runtime.v1.IntegrationTargetR\atargets\"#\n" +
@@ -3232,14 +3497,20 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"size_bytes\x18\x03 \x01(\rR\tsizeBytes\"~\n" +
 	"\x18IntegrationAssetEndpoint\x12#\n" +
 	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\x12=\n" +
-	"\x06source\x18\x02 \x01(\v2%.nimi.runtime.v1.IntegrationAssetInfoR\x06source\"\xbb\x01\n" +
+	"\x06source\x18\x02 \x01(\v2%.nimi.runtime.v1.IntegrationAssetInfoR\x06source\"z\n" +
+	"\x14IntegrationCallFiles\x12A\n" +
+	"\x06inputs\x18\x01 \x03(\v2).nimi.runtime.v1.IntegrationAssetEndpointR\x06inputs\x12\x1f\n" +
+	"\voutput_path\x18\x02 \x01(\tR\n" +
+	"outputPath\"=\n" +
+	"\x17IntegrationInputReceipt\x12\"\n" +
+	"\fdestinations\x18\x01 \x03(\tR\fdestinations\"\xc4\x01\n" +
 	"\x1cInvokeIntegrationCallRequest\x12\x1d\n" +
 	"\n" +
 	"target_ref\x18\x01 \x01(\tR\ttargetRef\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x1d\n" +
 	"\n" +
-	"input_json\x18\x03 \x01(\tR\tinputJson\x12?\n" +
-	"\x05asset\x18\x04 \x01(\v2).nimi.runtime.v1.IntegrationAssetEndpointR\x05asset\"U\n" +
+	"input_json\x18\x03 \x01(\tR\tinputJson\x12;\n" +
+	"\x05files\x18\x05 \x01(\v2%.nimi.runtime.v1.IntegrationCallFilesR\x05filesJ\x04\b\x04\x10\x05R\x05asset\"U\n" +
 	"\x1dInvokeIntegrationCallResponse\x124\n" +
 	"\x04call\x18\x01 \x01(\v2 .nimi.runtime.v1.IntegrationCallR\x04call\"4\n" +
 	"\x19GetIntegrationCallRequest\x12\x17\n" +
@@ -3269,7 +3540,7 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"%UnregisterIntegrationProviderResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x01(\bR\aremoved\"9\n" +
 	"\x1ePollIntegrationProviderRequest\x12\x17\n" +
-	"\await_ms\x18\x01 \x01(\rR\x06waitMs\"\xf0\x02\n" +
+	"\await_ms\x18\x01 \x01(\rR\x06waitMs\"\x83\x03\n" +
 	"\x17IntegrationProviderCall\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1d\n" +
 	"\n" +
@@ -3278,32 +3549,42 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"\n" +
 	"input_json\x18\x04 \x01(\tR\tinputJson\x122\n" +
 	"\x15consumer_display_name\x18\x05 \x01(\tR\x13consumerDisplayName\x12!\n" +
-	"\fconsumer_ref\x18\x06 \x01(\tR\vconsumerRef\x12J\n" +
-	"\roffered_asset\x18\a \x01(\v2%.nimi.runtime.v1.IntegrationAssetInfoR\fofferedAsset\x12*\n" +
+	"\fconsumer_ref\x18\x06 \x01(\tR\vconsumerRef\x12H\n" +
+	"\finput_assets\x18\t \x03(\v2%.nimi.runtime.v1.IntegrationAssetInfoR\vinputAssets\x12*\n" +
 	"\x0eafter_snapshot\x18\b \x01(\tH\x00R\rafterSnapshot\x88\x01\x01B\x11\n" +
-	"\x0f_after_snapshot\"\x8d\x01\n" +
+	"\x0f_after_snapshotJ\x04\b\a\x10\bR\roffered_asset\"\x8d\x01\n" +
 	"\x1fPollIntegrationProviderResponse\x12>\n" +
 	"\x05calls\x18\x01 \x03(\v2(.nimi.runtime.v1.IntegrationProviderCallR\x05calls\x12*\n" +
-	"\x11canceled_call_ids\x18\x02 \x03(\tR\x0fcanceledCallIds\"\xbe\x01\n" +
+	"\x11canceled_call_ids\x18\x02 \x03(\tR\x0fcanceledCallIds\"\x9e\x02\n" +
 	"\"CompleteIntegrationProviderRequest\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1f\n" +
 	"\vresult_json\x18\x02 \x01(\tR\n" +
 	"resultJson\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x03 \x01(\tR\terrorCode\x12?\n" +
-	"\x05asset\x18\x04 \x01(\v2).nimi.runtime.v1.IntegrationAssetEndpointR\x05asset\"A\n" +
+	"error_code\x18\x03 \x01(\tR\terrorCode\x12O\n" +
+	"\x0ereceive_inputs\x18\x05 \x01(\v2(.nimi.runtime.v1.IntegrationInputReceiptR\rreceiveInputs\x12A\n" +
+	"\x06output\x18\x06 \x01(\v2).nimi.runtime.v1.IntegrationAssetEndpointR\x06outputJ\x04\b\x04\x10\x05R\x05asset\"A\n" +
 	"#CompleteIntegrationProviderResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\"!\n" +
-	"\x1fGetIntegrationManagementRequest\"\x87\x04\n" +
+	"\x1fGetIntegrationManagementRequest\"\x95\x01\n" +
+	"\x1aIntegrationAppRegistration\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12\x1f\n" +
+	"\vsource_kind\x18\x02 \x01(\tR\n" +
+	"sourceKind\x12?\n" +
+	"\rregistered_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\fregisteredAt\"\xef\x05\n" +
 	" GetIntegrationManagementResponse\x12<\n" +
 	"\atargets\x18\x01 \x03(\v2\".nimi.runtime.v1.IntegrationTargetR\atargets\x12H\n" +
 	"\vpermissions\x18\x02 \x03(\v2&.nimi.runtime.v1.IntegrationPermissionR\vpermissions\x12B\n" +
 	"\tconsumers\x18\x03 \x03(\v2$.nimi.runtime.v1.IntegrationConsumerR\tconsumers\x126\n" +
 	"\x05calls\x18\x04 \x03(\v2 .nimi.runtime.v1.IntegrationCallR\x05calls\x12\x90\x01\n" +
-	"\x1bdevelopment_consumer_shells\x18\x05 \x03(\v2P.nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntryR\x19developmentConsumerShells\x1aL\n" +
+	"\x1bdevelopment_consumer_shells\x18\x05 \x03(\v2P.nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntryR\x19developmentConsumerShells\x12t\n" +
+	"\x11app_registrations\x18\x06 \x03(\v2G.nimi.runtime.v1.GetIntegrationManagementResponse.AppRegistrationsEntryR\x10appRegistrations\x1aL\n" +
 	"\x1eDevelopmentConsumerShellsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x90\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1ap\n" +
+	"\x15AppRegistrationsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12A\n" +
+	"\x05value\x18\x02 \x01(\v2+.nimi.runtime.v1.IntegrationAppRegistrationR\x05value:\x028\x01\"\x90\x02\n" +
 	"\x1fPutIntegrationConnectionRequest\x12\x1d\n" +
 	"\n" +
 	"target_ref\x18\x01 \x01(\tR\ttargetRef\x12\x18\n" +
@@ -3438,148 +3719,159 @@ func file_runtime_v1_integration_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_integration_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_runtime_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_runtime_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_runtime_v1_integration_proto_goTypes = []any{
 	(IntegrationConnectionSetupAction)(0),            // 0: nimi.runtime.v1.IntegrationConnectionSetupAction
 	(*IntegrationOperation)(nil),                     // 1: nimi.runtime.v1.IntegrationOperation
-	(*IntegrationTarget)(nil),                        // 2: nimi.runtime.v1.IntegrationTarget
-	(*IntegrationPermission)(nil),                    // 3: nimi.runtime.v1.IntegrationPermission
-	(*IntegrationConsumer)(nil),                      // 4: nimi.runtime.v1.IntegrationConsumer
-	(*IntegrationCall)(nil),                          // 5: nimi.runtime.v1.IntegrationCall
-	(*ListIntegrationCatalogRequest)(nil),            // 6: nimi.runtime.v1.ListIntegrationCatalogRequest
-	(*ListIntegrationCatalogResponse)(nil),           // 7: nimi.runtime.v1.ListIntegrationCatalogResponse
-	(*ListIntegrationConnectionsRequest)(nil),        // 8: nimi.runtime.v1.ListIntegrationConnectionsRequest
-	(*ListIntegrationConnectionsResponse)(nil),       // 9: nimi.runtime.v1.ListIntegrationConnectionsResponse
-	(*IntegrationAssetInfo)(nil),                     // 10: nimi.runtime.v1.IntegrationAssetInfo
-	(*IntegrationAssetEndpoint)(nil),                 // 11: nimi.runtime.v1.IntegrationAssetEndpoint
-	(*InvokeIntegrationCallRequest)(nil),             // 12: nimi.runtime.v1.InvokeIntegrationCallRequest
-	(*InvokeIntegrationCallResponse)(nil),            // 13: nimi.runtime.v1.InvokeIntegrationCallResponse
-	(*GetIntegrationCallRequest)(nil),                // 14: nimi.runtime.v1.GetIntegrationCallRequest
-	(*GetIntegrationCallResponse)(nil),               // 15: nimi.runtime.v1.GetIntegrationCallResponse
-	(*ListIntegrationCallsRequest)(nil),              // 16: nimi.runtime.v1.ListIntegrationCallsRequest
-	(*ListIntegrationCallsResponse)(nil),             // 17: nimi.runtime.v1.ListIntegrationCallsResponse
-	(*CancelIntegrationCallRequest)(nil),             // 18: nimi.runtime.v1.CancelIntegrationCallRequest
-	(*CancelIntegrationCallResponse)(nil),            // 19: nimi.runtime.v1.CancelIntegrationCallResponse
-	(*RegisterIntegrationProviderRequest)(nil),       // 20: nimi.runtime.v1.RegisterIntegrationProviderRequest
-	(*RegisterIntegrationProviderResponse)(nil),      // 21: nimi.runtime.v1.RegisterIntegrationProviderResponse
-	(*UnregisterIntegrationProviderRequest)(nil),     // 22: nimi.runtime.v1.UnregisterIntegrationProviderRequest
-	(*UnregisterIntegrationProviderResponse)(nil),    // 23: nimi.runtime.v1.UnregisterIntegrationProviderResponse
-	(*PollIntegrationProviderRequest)(nil),           // 24: nimi.runtime.v1.PollIntegrationProviderRequest
-	(*IntegrationProviderCall)(nil),                  // 25: nimi.runtime.v1.IntegrationProviderCall
-	(*PollIntegrationProviderResponse)(nil),          // 26: nimi.runtime.v1.PollIntegrationProviderResponse
-	(*CompleteIntegrationProviderRequest)(nil),       // 27: nimi.runtime.v1.CompleteIntegrationProviderRequest
-	(*CompleteIntegrationProviderResponse)(nil),      // 28: nimi.runtime.v1.CompleteIntegrationProviderResponse
-	(*GetIntegrationManagementRequest)(nil),          // 29: nimi.runtime.v1.GetIntegrationManagementRequest
-	(*GetIntegrationManagementResponse)(nil),         // 30: nimi.runtime.v1.GetIntegrationManagementResponse
-	(*PutIntegrationConnectionRequest)(nil),          // 31: nimi.runtime.v1.PutIntegrationConnectionRequest
-	(*PutIntegrationConnectionResponse)(nil),         // 32: nimi.runtime.v1.PutIntegrationConnectionResponse
-	(*IntegrationConnectionConfig)(nil),              // 33: nimi.runtime.v1.IntegrationConnectionConfig
-	(*IntegrationMcpConfig)(nil),                     // 34: nimi.runtime.v1.IntegrationMcpConfig
-	(*IntegrationTelegramConfig)(nil),                // 35: nimi.runtime.v1.IntegrationTelegramConfig
-	(*IntegrationWeixinConfig)(nil),                  // 36: nimi.runtime.v1.IntegrationWeixinConfig
-	(*IntegrationFeishuConfig)(nil),                  // 37: nimi.runtime.v1.IntegrationFeishuConfig
-	(*IntegrationQQOfficialConfig)(nil),              // 38: nimi.runtime.v1.IntegrationQQOfficialConfig
-	(*IntegrationOneBotV11Config)(nil),               // 39: nimi.runtime.v1.IntegrationOneBotV11Config
-	(*IntegrationConnectionSetup)(nil),               // 40: nimi.runtime.v1.IntegrationConnectionSetup
-	(*StartIntegrationConnectionSetupRequest)(nil),   // 41: nimi.runtime.v1.StartIntegrationConnectionSetupRequest
-	(*StartIntegrationConnectionSetupResponse)(nil),  // 42: nimi.runtime.v1.StartIntegrationConnectionSetupResponse
-	(*GetIntegrationConnectionSetupRequest)(nil),     // 43: nimi.runtime.v1.GetIntegrationConnectionSetupRequest
-	(*GetIntegrationConnectionSetupResponse)(nil),    // 44: nimi.runtime.v1.GetIntegrationConnectionSetupResponse
-	(*SubmitIntegrationConnectionSetupRequest)(nil),  // 45: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
-	(*SubmitIntegrationConnectionSetupResponse)(nil), // 46: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
-	(*CancelIntegrationConnectionSetupRequest)(nil),  // 47: nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
-	(*CancelIntegrationConnectionSetupResponse)(nil), // 48: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
-	(*RemoveIntegrationConnectionRequest)(nil),       // 49: nimi.runtime.v1.RemoveIntegrationConnectionRequest
-	(*RemoveIntegrationConnectionResponse)(nil),      // 50: nimi.runtime.v1.RemoveIntegrationConnectionResponse
-	(*SetIntegrationPermissionRequest)(nil),          // 51: nimi.runtime.v1.SetIntegrationPermissionRequest
-	(*SetIntegrationPermissionResponse)(nil),         // 52: nimi.runtime.v1.SetIntegrationPermissionResponse
-	(*SubscribeIntegrationSnapshotsRequest)(nil),     // 53: nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
-	(*SubscribeIntegrationSnapshotsResponse)(nil),    // 54: nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
-	nil,                           // 55: nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
-	(*timestamppb.Timestamp)(nil), // 56: google.protobuf.Timestamp
+	(*IntegrationFileContract)(nil),                  // 2: nimi.runtime.v1.IntegrationFileContract
+	(*IntegrationTarget)(nil),                        // 3: nimi.runtime.v1.IntegrationTarget
+	(*IntegrationPermission)(nil),                    // 4: nimi.runtime.v1.IntegrationPermission
+	(*IntegrationConsumer)(nil),                      // 5: nimi.runtime.v1.IntegrationConsumer
+	(*IntegrationCall)(nil),                          // 6: nimi.runtime.v1.IntegrationCall
+	(*ListIntegrationCatalogRequest)(nil),            // 7: nimi.runtime.v1.ListIntegrationCatalogRequest
+	(*ListIntegrationCatalogResponse)(nil),           // 8: nimi.runtime.v1.ListIntegrationCatalogResponse
+	(*ListIntegrationConnectionsRequest)(nil),        // 9: nimi.runtime.v1.ListIntegrationConnectionsRequest
+	(*ListIntegrationConnectionsResponse)(nil),       // 10: nimi.runtime.v1.ListIntegrationConnectionsResponse
+	(*IntegrationAssetInfo)(nil),                     // 11: nimi.runtime.v1.IntegrationAssetInfo
+	(*IntegrationAssetEndpoint)(nil),                 // 12: nimi.runtime.v1.IntegrationAssetEndpoint
+	(*IntegrationCallFiles)(nil),                     // 13: nimi.runtime.v1.IntegrationCallFiles
+	(*IntegrationInputReceipt)(nil),                  // 14: nimi.runtime.v1.IntegrationInputReceipt
+	(*InvokeIntegrationCallRequest)(nil),             // 15: nimi.runtime.v1.InvokeIntegrationCallRequest
+	(*InvokeIntegrationCallResponse)(nil),            // 16: nimi.runtime.v1.InvokeIntegrationCallResponse
+	(*GetIntegrationCallRequest)(nil),                // 17: nimi.runtime.v1.GetIntegrationCallRequest
+	(*GetIntegrationCallResponse)(nil),               // 18: nimi.runtime.v1.GetIntegrationCallResponse
+	(*ListIntegrationCallsRequest)(nil),              // 19: nimi.runtime.v1.ListIntegrationCallsRequest
+	(*ListIntegrationCallsResponse)(nil),             // 20: nimi.runtime.v1.ListIntegrationCallsResponse
+	(*CancelIntegrationCallRequest)(nil),             // 21: nimi.runtime.v1.CancelIntegrationCallRequest
+	(*CancelIntegrationCallResponse)(nil),            // 22: nimi.runtime.v1.CancelIntegrationCallResponse
+	(*RegisterIntegrationProviderRequest)(nil),       // 23: nimi.runtime.v1.RegisterIntegrationProviderRequest
+	(*RegisterIntegrationProviderResponse)(nil),      // 24: nimi.runtime.v1.RegisterIntegrationProviderResponse
+	(*UnregisterIntegrationProviderRequest)(nil),     // 25: nimi.runtime.v1.UnregisterIntegrationProviderRequest
+	(*UnregisterIntegrationProviderResponse)(nil),    // 26: nimi.runtime.v1.UnregisterIntegrationProviderResponse
+	(*PollIntegrationProviderRequest)(nil),           // 27: nimi.runtime.v1.PollIntegrationProviderRequest
+	(*IntegrationProviderCall)(nil),                  // 28: nimi.runtime.v1.IntegrationProviderCall
+	(*PollIntegrationProviderResponse)(nil),          // 29: nimi.runtime.v1.PollIntegrationProviderResponse
+	(*CompleteIntegrationProviderRequest)(nil),       // 30: nimi.runtime.v1.CompleteIntegrationProviderRequest
+	(*CompleteIntegrationProviderResponse)(nil),      // 31: nimi.runtime.v1.CompleteIntegrationProviderResponse
+	(*GetIntegrationManagementRequest)(nil),          // 32: nimi.runtime.v1.GetIntegrationManagementRequest
+	(*IntegrationAppRegistration)(nil),               // 33: nimi.runtime.v1.IntegrationAppRegistration
+	(*GetIntegrationManagementResponse)(nil),         // 34: nimi.runtime.v1.GetIntegrationManagementResponse
+	(*PutIntegrationConnectionRequest)(nil),          // 35: nimi.runtime.v1.PutIntegrationConnectionRequest
+	(*PutIntegrationConnectionResponse)(nil),         // 36: nimi.runtime.v1.PutIntegrationConnectionResponse
+	(*IntegrationConnectionConfig)(nil),              // 37: nimi.runtime.v1.IntegrationConnectionConfig
+	(*IntegrationMcpConfig)(nil),                     // 38: nimi.runtime.v1.IntegrationMcpConfig
+	(*IntegrationTelegramConfig)(nil),                // 39: nimi.runtime.v1.IntegrationTelegramConfig
+	(*IntegrationWeixinConfig)(nil),                  // 40: nimi.runtime.v1.IntegrationWeixinConfig
+	(*IntegrationFeishuConfig)(nil),                  // 41: nimi.runtime.v1.IntegrationFeishuConfig
+	(*IntegrationQQOfficialConfig)(nil),              // 42: nimi.runtime.v1.IntegrationQQOfficialConfig
+	(*IntegrationOneBotV11Config)(nil),               // 43: nimi.runtime.v1.IntegrationOneBotV11Config
+	(*IntegrationConnectionSetup)(nil),               // 44: nimi.runtime.v1.IntegrationConnectionSetup
+	(*StartIntegrationConnectionSetupRequest)(nil),   // 45: nimi.runtime.v1.StartIntegrationConnectionSetupRequest
+	(*StartIntegrationConnectionSetupResponse)(nil),  // 46: nimi.runtime.v1.StartIntegrationConnectionSetupResponse
+	(*GetIntegrationConnectionSetupRequest)(nil),     // 47: nimi.runtime.v1.GetIntegrationConnectionSetupRequest
+	(*GetIntegrationConnectionSetupResponse)(nil),    // 48: nimi.runtime.v1.GetIntegrationConnectionSetupResponse
+	(*SubmitIntegrationConnectionSetupRequest)(nil),  // 49: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
+	(*SubmitIntegrationConnectionSetupResponse)(nil), // 50: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
+	(*CancelIntegrationConnectionSetupRequest)(nil),  // 51: nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
+	(*CancelIntegrationConnectionSetupResponse)(nil), // 52: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
+	(*RemoveIntegrationConnectionRequest)(nil),       // 53: nimi.runtime.v1.RemoveIntegrationConnectionRequest
+	(*RemoveIntegrationConnectionResponse)(nil),      // 54: nimi.runtime.v1.RemoveIntegrationConnectionResponse
+	(*SetIntegrationPermissionRequest)(nil),          // 55: nimi.runtime.v1.SetIntegrationPermissionRequest
+	(*SetIntegrationPermissionResponse)(nil),         // 56: nimi.runtime.v1.SetIntegrationPermissionResponse
+	(*SubscribeIntegrationSnapshotsRequest)(nil),     // 57: nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
+	(*SubscribeIntegrationSnapshotsResponse)(nil),    // 58: nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
+	nil,                           // 59: nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
+	nil,                           // 60: nimi.runtime.v1.GetIntegrationManagementResponse.AppRegistrationsEntry
+	(*timestamppb.Timestamp)(nil), // 61: google.protobuf.Timestamp
 }
 var file_runtime_v1_integration_proto_depIdxs = []int32{
-	1,  // 0: nimi.runtime.v1.IntegrationTarget.operations:type_name -> nimi.runtime.v1.IntegrationOperation
-	4,  // 1: nimi.runtime.v1.IntegrationPermission.consumer:type_name -> nimi.runtime.v1.IntegrationConsumer
-	56, // 2: nimi.runtime.v1.IntegrationCall.created_at:type_name -> google.protobuf.Timestamp
-	56, // 3: nimi.runtime.v1.IntegrationCall.updated_at:type_name -> google.protobuf.Timestamp
-	2,  // 4: nimi.runtime.v1.ListIntegrationCatalogResponse.targets:type_name -> nimi.runtime.v1.IntegrationTarget
-	2,  // 5: nimi.runtime.v1.ListIntegrationConnectionsResponse.connections:type_name -> nimi.runtime.v1.IntegrationTarget
-	10, // 6: nimi.runtime.v1.IntegrationAssetEndpoint.source:type_name -> nimi.runtime.v1.IntegrationAssetInfo
-	11, // 7: nimi.runtime.v1.InvokeIntegrationCallRequest.asset:type_name -> nimi.runtime.v1.IntegrationAssetEndpoint
-	5,  // 8: nimi.runtime.v1.InvokeIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
-	5,  // 9: nimi.runtime.v1.GetIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
-	5,  // 10: nimi.runtime.v1.ListIntegrationCallsResponse.calls:type_name -> nimi.runtime.v1.IntegrationCall
-	5,  // 11: nimi.runtime.v1.CancelIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
-	1,  // 12: nimi.runtime.v1.RegisterIntegrationProviderRequest.operations:type_name -> nimi.runtime.v1.IntegrationOperation
-	2,  // 13: nimi.runtime.v1.RegisterIntegrationProviderResponse.target:type_name -> nimi.runtime.v1.IntegrationTarget
-	10, // 14: nimi.runtime.v1.IntegrationProviderCall.offered_asset:type_name -> nimi.runtime.v1.IntegrationAssetInfo
-	25, // 15: nimi.runtime.v1.PollIntegrationProviderResponse.calls:type_name -> nimi.runtime.v1.IntegrationProviderCall
-	11, // 16: nimi.runtime.v1.CompleteIntegrationProviderRequest.asset:type_name -> nimi.runtime.v1.IntegrationAssetEndpoint
-	2,  // 17: nimi.runtime.v1.GetIntegrationManagementResponse.targets:type_name -> nimi.runtime.v1.IntegrationTarget
-	3,  // 18: nimi.runtime.v1.GetIntegrationManagementResponse.permissions:type_name -> nimi.runtime.v1.IntegrationPermission
-	4,  // 19: nimi.runtime.v1.GetIntegrationManagementResponse.consumers:type_name -> nimi.runtime.v1.IntegrationConsumer
-	5,  // 20: nimi.runtime.v1.GetIntegrationManagementResponse.calls:type_name -> nimi.runtime.v1.IntegrationCall
-	55, // 21: nimi.runtime.v1.GetIntegrationManagementResponse.development_consumer_shells:type_name -> nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
-	33, // 22: nimi.runtime.v1.PutIntegrationConnectionRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
-	2,  // 23: nimi.runtime.v1.PutIntegrationConnectionResponse.connection:type_name -> nimi.runtime.v1.IntegrationTarget
-	34, // 24: nimi.runtime.v1.IntegrationConnectionConfig.mcp:type_name -> nimi.runtime.v1.IntegrationMcpConfig
-	35, // 25: nimi.runtime.v1.IntegrationConnectionConfig.telegram:type_name -> nimi.runtime.v1.IntegrationTelegramConfig
-	36, // 26: nimi.runtime.v1.IntegrationConnectionConfig.weixin:type_name -> nimi.runtime.v1.IntegrationWeixinConfig
-	37, // 27: nimi.runtime.v1.IntegrationConnectionConfig.feishu:type_name -> nimi.runtime.v1.IntegrationFeishuConfig
-	38, // 28: nimi.runtime.v1.IntegrationConnectionConfig.qq_official:type_name -> nimi.runtime.v1.IntegrationQQOfficialConfig
-	39, // 29: nimi.runtime.v1.IntegrationConnectionConfig.onebot_v11:type_name -> nimi.runtime.v1.IntegrationOneBotV11Config
-	56, // 30: nimi.runtime.v1.IntegrationConnectionSetup.expires_at:type_name -> google.protobuf.Timestamp
-	33, // 31: nimi.runtime.v1.StartIntegrationConnectionSetupRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
-	40, // 32: nimi.runtime.v1.StartIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	40, // 33: nimi.runtime.v1.GetIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	0,  // 34: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest.action:type_name -> nimi.runtime.v1.IntegrationConnectionSetupAction
-	40, // 35: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	40, // 36: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	3,  // 37: nimi.runtime.v1.SetIntegrationPermissionResponse.permission:type_name -> nimi.runtime.v1.IntegrationPermission
-	53, // 38: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:input_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
-	6,  // 39: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:input_type -> nimi.runtime.v1.ListIntegrationCatalogRequest
-	8,  // 40: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:input_type -> nimi.runtime.v1.ListIntegrationConnectionsRequest
-	12, // 41: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:input_type -> nimi.runtime.v1.InvokeIntegrationCallRequest
-	14, // 42: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:input_type -> nimi.runtime.v1.GetIntegrationCallRequest
-	16, // 43: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:input_type -> nimi.runtime.v1.ListIntegrationCallsRequest
-	18, // 44: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:input_type -> nimi.runtime.v1.CancelIntegrationCallRequest
-	20, // 45: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:input_type -> nimi.runtime.v1.RegisterIntegrationProviderRequest
-	22, // 46: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:input_type -> nimi.runtime.v1.UnregisterIntegrationProviderRequest
-	24, // 47: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:input_type -> nimi.runtime.v1.PollIntegrationProviderRequest
-	27, // 48: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:input_type -> nimi.runtime.v1.CompleteIntegrationProviderRequest
-	29, // 49: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:input_type -> nimi.runtime.v1.GetIntegrationManagementRequest
-	31, // 50: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:input_type -> nimi.runtime.v1.PutIntegrationConnectionRequest
-	49, // 51: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:input_type -> nimi.runtime.v1.RemoveIntegrationConnectionRequest
-	51, // 52: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:input_type -> nimi.runtime.v1.SetIntegrationPermissionRequest
-	41, // 53: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:input_type -> nimi.runtime.v1.StartIntegrationConnectionSetupRequest
-	43, // 54: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:input_type -> nimi.runtime.v1.GetIntegrationConnectionSetupRequest
-	45, // 55: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:input_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
-	47, // 56: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:input_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
-	54, // 57: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:output_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
-	7,  // 58: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:output_type -> nimi.runtime.v1.ListIntegrationCatalogResponse
-	9,  // 59: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:output_type -> nimi.runtime.v1.ListIntegrationConnectionsResponse
-	13, // 60: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:output_type -> nimi.runtime.v1.InvokeIntegrationCallResponse
-	15, // 61: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:output_type -> nimi.runtime.v1.GetIntegrationCallResponse
-	17, // 62: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:output_type -> nimi.runtime.v1.ListIntegrationCallsResponse
-	19, // 63: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:output_type -> nimi.runtime.v1.CancelIntegrationCallResponse
-	21, // 64: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:output_type -> nimi.runtime.v1.RegisterIntegrationProviderResponse
-	23, // 65: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:output_type -> nimi.runtime.v1.UnregisterIntegrationProviderResponse
-	26, // 66: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:output_type -> nimi.runtime.v1.PollIntegrationProviderResponse
-	28, // 67: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:output_type -> nimi.runtime.v1.CompleteIntegrationProviderResponse
-	30, // 68: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:output_type -> nimi.runtime.v1.GetIntegrationManagementResponse
-	32, // 69: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:output_type -> nimi.runtime.v1.PutIntegrationConnectionResponse
-	50, // 70: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:output_type -> nimi.runtime.v1.RemoveIntegrationConnectionResponse
-	52, // 71: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:output_type -> nimi.runtime.v1.SetIntegrationPermissionResponse
-	42, // 72: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:output_type -> nimi.runtime.v1.StartIntegrationConnectionSetupResponse
-	44, // 73: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:output_type -> nimi.runtime.v1.GetIntegrationConnectionSetupResponse
-	46, // 74: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:output_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
-	48, // 75: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:output_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
-	57, // [57:76] is the sub-list for method output_type
-	38, // [38:57] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	2,  // 0: nimi.runtime.v1.IntegrationOperation.files:type_name -> nimi.runtime.v1.IntegrationFileContract
+	1,  // 1: nimi.runtime.v1.IntegrationTarget.operations:type_name -> nimi.runtime.v1.IntegrationOperation
+	5,  // 2: nimi.runtime.v1.IntegrationPermission.consumer:type_name -> nimi.runtime.v1.IntegrationConsumer
+	61, // 3: nimi.runtime.v1.IntegrationCall.created_at:type_name -> google.protobuf.Timestamp
+	61, // 4: nimi.runtime.v1.IntegrationCall.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 5: nimi.runtime.v1.ListIntegrationCatalogResponse.targets:type_name -> nimi.runtime.v1.IntegrationTarget
+	3,  // 6: nimi.runtime.v1.ListIntegrationConnectionsResponse.connections:type_name -> nimi.runtime.v1.IntegrationTarget
+	11, // 7: nimi.runtime.v1.IntegrationAssetEndpoint.source:type_name -> nimi.runtime.v1.IntegrationAssetInfo
+	12, // 8: nimi.runtime.v1.IntegrationCallFiles.inputs:type_name -> nimi.runtime.v1.IntegrationAssetEndpoint
+	13, // 9: nimi.runtime.v1.InvokeIntegrationCallRequest.files:type_name -> nimi.runtime.v1.IntegrationCallFiles
+	6,  // 10: nimi.runtime.v1.InvokeIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
+	6,  // 11: nimi.runtime.v1.GetIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
+	6,  // 12: nimi.runtime.v1.ListIntegrationCallsResponse.calls:type_name -> nimi.runtime.v1.IntegrationCall
+	6,  // 13: nimi.runtime.v1.CancelIntegrationCallResponse.call:type_name -> nimi.runtime.v1.IntegrationCall
+	1,  // 14: nimi.runtime.v1.RegisterIntegrationProviderRequest.operations:type_name -> nimi.runtime.v1.IntegrationOperation
+	3,  // 15: nimi.runtime.v1.RegisterIntegrationProviderResponse.target:type_name -> nimi.runtime.v1.IntegrationTarget
+	11, // 16: nimi.runtime.v1.IntegrationProviderCall.input_assets:type_name -> nimi.runtime.v1.IntegrationAssetInfo
+	28, // 17: nimi.runtime.v1.PollIntegrationProviderResponse.calls:type_name -> nimi.runtime.v1.IntegrationProviderCall
+	14, // 18: nimi.runtime.v1.CompleteIntegrationProviderRequest.receive_inputs:type_name -> nimi.runtime.v1.IntegrationInputReceipt
+	12, // 19: nimi.runtime.v1.CompleteIntegrationProviderRequest.output:type_name -> nimi.runtime.v1.IntegrationAssetEndpoint
+	61, // 20: nimi.runtime.v1.IntegrationAppRegistration.registered_at:type_name -> google.protobuf.Timestamp
+	3,  // 21: nimi.runtime.v1.GetIntegrationManagementResponse.targets:type_name -> nimi.runtime.v1.IntegrationTarget
+	4,  // 22: nimi.runtime.v1.GetIntegrationManagementResponse.permissions:type_name -> nimi.runtime.v1.IntegrationPermission
+	5,  // 23: nimi.runtime.v1.GetIntegrationManagementResponse.consumers:type_name -> nimi.runtime.v1.IntegrationConsumer
+	6,  // 24: nimi.runtime.v1.GetIntegrationManagementResponse.calls:type_name -> nimi.runtime.v1.IntegrationCall
+	59, // 25: nimi.runtime.v1.GetIntegrationManagementResponse.development_consumer_shells:type_name -> nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
+	60, // 26: nimi.runtime.v1.GetIntegrationManagementResponse.app_registrations:type_name -> nimi.runtime.v1.GetIntegrationManagementResponse.AppRegistrationsEntry
+	37, // 27: nimi.runtime.v1.PutIntegrationConnectionRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
+	3,  // 28: nimi.runtime.v1.PutIntegrationConnectionResponse.connection:type_name -> nimi.runtime.v1.IntegrationTarget
+	38, // 29: nimi.runtime.v1.IntegrationConnectionConfig.mcp:type_name -> nimi.runtime.v1.IntegrationMcpConfig
+	39, // 30: nimi.runtime.v1.IntegrationConnectionConfig.telegram:type_name -> nimi.runtime.v1.IntegrationTelegramConfig
+	40, // 31: nimi.runtime.v1.IntegrationConnectionConfig.weixin:type_name -> nimi.runtime.v1.IntegrationWeixinConfig
+	41, // 32: nimi.runtime.v1.IntegrationConnectionConfig.feishu:type_name -> nimi.runtime.v1.IntegrationFeishuConfig
+	42, // 33: nimi.runtime.v1.IntegrationConnectionConfig.qq_official:type_name -> nimi.runtime.v1.IntegrationQQOfficialConfig
+	43, // 34: nimi.runtime.v1.IntegrationConnectionConfig.onebot_v11:type_name -> nimi.runtime.v1.IntegrationOneBotV11Config
+	61, // 35: nimi.runtime.v1.IntegrationConnectionSetup.expires_at:type_name -> google.protobuf.Timestamp
+	37, // 36: nimi.runtime.v1.StartIntegrationConnectionSetupRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
+	44, // 37: nimi.runtime.v1.StartIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	44, // 38: nimi.runtime.v1.GetIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	0,  // 39: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest.action:type_name -> nimi.runtime.v1.IntegrationConnectionSetupAction
+	44, // 40: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	44, // 41: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	4,  // 42: nimi.runtime.v1.SetIntegrationPermissionResponse.permission:type_name -> nimi.runtime.v1.IntegrationPermission
+	33, // 43: nimi.runtime.v1.GetIntegrationManagementResponse.AppRegistrationsEntry.value:type_name -> nimi.runtime.v1.IntegrationAppRegistration
+	57, // 44: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:input_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
+	7,  // 45: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:input_type -> nimi.runtime.v1.ListIntegrationCatalogRequest
+	9,  // 46: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:input_type -> nimi.runtime.v1.ListIntegrationConnectionsRequest
+	15, // 47: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:input_type -> nimi.runtime.v1.InvokeIntegrationCallRequest
+	17, // 48: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:input_type -> nimi.runtime.v1.GetIntegrationCallRequest
+	19, // 49: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:input_type -> nimi.runtime.v1.ListIntegrationCallsRequest
+	21, // 50: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:input_type -> nimi.runtime.v1.CancelIntegrationCallRequest
+	23, // 51: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:input_type -> nimi.runtime.v1.RegisterIntegrationProviderRequest
+	25, // 52: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:input_type -> nimi.runtime.v1.UnregisterIntegrationProviderRequest
+	27, // 53: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:input_type -> nimi.runtime.v1.PollIntegrationProviderRequest
+	30, // 54: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:input_type -> nimi.runtime.v1.CompleteIntegrationProviderRequest
+	32, // 55: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:input_type -> nimi.runtime.v1.GetIntegrationManagementRequest
+	35, // 56: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:input_type -> nimi.runtime.v1.PutIntegrationConnectionRequest
+	53, // 57: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:input_type -> nimi.runtime.v1.RemoveIntegrationConnectionRequest
+	55, // 58: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:input_type -> nimi.runtime.v1.SetIntegrationPermissionRequest
+	45, // 59: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:input_type -> nimi.runtime.v1.StartIntegrationConnectionSetupRequest
+	47, // 60: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:input_type -> nimi.runtime.v1.GetIntegrationConnectionSetupRequest
+	49, // 61: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:input_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
+	51, // 62: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:input_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
+	58, // 63: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:output_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
+	8,  // 64: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:output_type -> nimi.runtime.v1.ListIntegrationCatalogResponse
+	10, // 65: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:output_type -> nimi.runtime.v1.ListIntegrationConnectionsResponse
+	16, // 66: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:output_type -> nimi.runtime.v1.InvokeIntegrationCallResponse
+	18, // 67: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:output_type -> nimi.runtime.v1.GetIntegrationCallResponse
+	20, // 68: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:output_type -> nimi.runtime.v1.ListIntegrationCallsResponse
+	22, // 69: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:output_type -> nimi.runtime.v1.CancelIntegrationCallResponse
+	24, // 70: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:output_type -> nimi.runtime.v1.RegisterIntegrationProviderResponse
+	26, // 71: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:output_type -> nimi.runtime.v1.UnregisterIntegrationProviderResponse
+	29, // 72: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:output_type -> nimi.runtime.v1.PollIntegrationProviderResponse
+	31, // 73: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:output_type -> nimi.runtime.v1.CompleteIntegrationProviderResponse
+	34, // 74: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:output_type -> nimi.runtime.v1.GetIntegrationManagementResponse
+	36, // 75: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:output_type -> nimi.runtime.v1.PutIntegrationConnectionResponse
+	54, // 76: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:output_type -> nimi.runtime.v1.RemoveIntegrationConnectionResponse
+	56, // 77: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:output_type -> nimi.runtime.v1.SetIntegrationPermissionResponse
+	46, // 78: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:output_type -> nimi.runtime.v1.StartIntegrationConnectionSetupResponse
+	48, // 79: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:output_type -> nimi.runtime.v1.GetIntegrationConnectionSetupResponse
+	50, // 80: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:output_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
+	52, // 81: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:output_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
+	63, // [63:82] is the sub-list for method output_type
+	44, // [44:63] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_integration_proto_init() }
@@ -3588,14 +3880,15 @@ func file_runtime_v1_integration_proto_init() {
 		return
 	}
 	file_runtime_v1_integration_proto_msgTypes[0].OneofWrappers = []any{}
-	file_runtime_v1_integration_proto_msgTypes[24].OneofWrappers = []any{}
+	file_runtime_v1_integration_proto_msgTypes[5].OneofWrappers = []any{}
+	file_runtime_v1_integration_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_integration_proto_rawDesc), len(file_runtime_v1_integration_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   55,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

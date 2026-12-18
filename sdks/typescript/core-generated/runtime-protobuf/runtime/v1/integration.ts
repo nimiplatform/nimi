@@ -65,9 +65,33 @@ export interface IntegrationOperation {
      */
     snapshotRead?: boolean; // App provider read dedicated to bounded snapshot subscriptions.
     /**
-     * @generated from protobuf field: optional string asset_transfer = 9
+     * @generated from protobuf field: nimi.runtime.v1.IntegrationFileContract files = 11
      */
-    assetTransfer?: string; // "to-provider" or "to-consumer"
+    files?: IntegrationFileContract;
+}
+/**
+ * A non-empty media type declares that direction. *\/* permits any managed type.
+ * Inputs are ordered, at most 8 files and 64 MiB total, each file at most 32 MiB.
+ *
+ * @generated from protobuf message nimi.runtime.v1.IntegrationFileContract
+ */
+export interface IntegrationFileContract {
+    /**
+     * @generated from protobuf field: uint32 min_inputs = 1
+     */
+    minInputs: number;
+    /**
+     * @generated from protobuf field: uint32 max_inputs = 2
+     */
+    maxInputs: number;
+    /**
+     * @generated from protobuf field: string input_media_type = 3
+     */
+    inputMediaType: string;
+    /**
+     * @generated from protobuf field: string output_media_type = 4
+     */
+    outputMediaType: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.IntegrationTarget
@@ -213,6 +237,12 @@ export interface IntegrationCall {
      * @generated from protobuf field: string account_label = 11
      */
     accountLabel: string;
+    /**
+     * Confirmed prefix of the ordered inputs. Absent if unavailable or not applicable.
+     *
+     * @generated from protobuf field: optional uint32 received_inputs = 12
+     */
+    receivedInputs?: number;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListIntegrationCatalogRequest
@@ -278,6 +308,30 @@ export interface IntegrationAssetEndpoint {
     source?: IntegrationAssetInfo;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.IntegrationCallFiles
+ */
+export interface IntegrationCallFiles {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.IntegrationAssetEndpoint inputs = 1
+     */
+    inputs: IntegrationAssetEndpoint[];
+    /**
+     * @generated from protobuf field: string output_path = 2
+     */
+    outputPath: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.IntegrationInputReceipt
+ */
+export interface IntegrationInputReceipt {
+    /**
+     * One fresh destination in the provider partition per offered input.
+     *
+     * @generated from protobuf field: repeated string destinations = 1
+     */
+    destinations: string[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.InvokeIntegrationCallRequest
  */
 export interface InvokeIntegrationCallRequest {
@@ -294,9 +348,9 @@ export interface InvokeIntegrationCallRequest {
      */
     inputJson: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.IntegrationAssetEndpoint asset = 4
+     * @generated from protobuf field: nimi.runtime.v1.IntegrationCallFiles files = 5
      */
-    asset?: IntegrationAssetEndpoint;
+    files?: IntegrationCallFiles;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.InvokeIntegrationCallResponse
@@ -450,9 +504,9 @@ export interface IntegrationProviderCall {
      */
     consumerRef: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.IntegrationAssetInfo offered_asset = 7
+     * @generated from protobuf field: repeated nimi.runtime.v1.IntegrationAssetInfo input_assets = 9
      */
-    offeredAsset?: IntegrationAssetInfo;
+    inputAssets: IntegrationAssetInfo[];
     /**
      * @generated from protobuf field: optional string after_snapshot = 8
      */
@@ -488,9 +542,15 @@ export interface CompleteIntegrationProviderRequest {
      */
     errorCode: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.IntegrationAssetEndpoint asset = 4
+     * Receive only. Mutually exclusive with a terminal completion or error.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.IntegrationInputReceipt receive_inputs = 5
      */
-    asset?: IntegrationAssetEndpoint;
+    receiveInputs?: IntegrationInputReceipt;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.IntegrationAssetEndpoint output = 6
+     */
+    output?: IntegrationAssetEndpoint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CompleteIntegrationProviderResponse
@@ -508,6 +568,25 @@ export interface CompleteIntegrationProviderResponse {
  * @generated from protobuf message nimi.runtime.v1.GetIntegrationManagementRequest
  */
 export interface GetIntegrationManagementRequest {
+}
+/**
+ * Display facts from the registration owner, never an authorization selector.
+ *
+ * @generated from protobuf message nimi.runtime.v1.IntegrationAppRegistration
+ */
+export interface IntegrationAppRegistration {
+    /**
+     * @generated from protobuf field: string app_id = 1
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: string source_kind = 2
+     */
+    sourceKind: string;
+    /**
+     * @generated from protobuf field: google.protobuf.Timestamp registered_at = 3
+     */
+    registeredAt?: Timestamp;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetIntegrationManagementResponse
@@ -537,6 +616,15 @@ export interface GetIntegrationManagementResponse {
      */
     developmentConsumerShells: {
         [key: string]: string;
+    };
+    /**
+     * Home only. Keyed by an exact consumer_ref or App provider target_ref.
+     * Missing descriptions do not confer eligibility or hide existing grants.
+     *
+     * @generated from protobuf field: map<string, nimi.runtime.v1.IntegrationAppRegistration> app_registrations = 6
+     */
+    appRegistrations: {
+        [key: string]: IntegrationAppRegistration;
     };
 }
 /**
@@ -923,7 +1011,7 @@ class IntegrationOperation$Type extends MessageType<IntegrationOperation> {
             { no: 7, name: "retry_policy", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "display_name", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 10, name: "snapshot_read", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 9, name: "asset_transfer", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 11, name: "files", kind: "message", T: () => IntegrationFileContract }
         ]);
     }
     create(value?: PartialMessage<IntegrationOperation>): IntegrationOperation {
@@ -971,8 +1059,8 @@ class IntegrationOperation$Type extends MessageType<IntegrationOperation> {
                 case /* optional bool snapshot_read */ 10:
                     message.snapshotRead = reader.bool();
                     break;
-                case /* optional string asset_transfer */ 9:
-                    message.assetTransfer = reader.string();
+                case /* nimi.runtime.v1.IntegrationFileContract files */ 11:
+                    message.files = IntegrationFileContract.internalBinaryRead(reader, reader.uint32(), options, message.files);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1010,12 +1098,12 @@ class IntegrationOperation$Type extends MessageType<IntegrationOperation> {
         /* optional string display_name = 8; */
         if (message.displayName !== undefined)
             writer.tag(8, WireType.LengthDelimited).string(message.displayName);
-        /* optional string asset_transfer = 9; */
-        if (message.assetTransfer !== undefined)
-            writer.tag(9, WireType.LengthDelimited).string(message.assetTransfer);
         /* optional bool snapshot_read = 10; */
         if (message.snapshotRead !== undefined)
             writer.tag(10, WireType.Varint).bool(message.snapshotRead);
+        /* nimi.runtime.v1.IntegrationFileContract files = 11; */
+        if (message.files)
+            IntegrationFileContract.internalBinaryWrite(message.files, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1026,6 +1114,77 @@ class IntegrationOperation$Type extends MessageType<IntegrationOperation> {
  * @generated MessageType for protobuf message nimi.runtime.v1.IntegrationOperation
  */
 export const IntegrationOperation = new IntegrationOperation$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IntegrationFileContract$Type extends MessageType<IntegrationFileContract> {
+    constructor() {
+        super("nimi.runtime.v1.IntegrationFileContract", [
+            { no: 1, name: "min_inputs", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "max_inputs", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "input_media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "output_media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<IntegrationFileContract>): IntegrationFileContract {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.minInputs = 0;
+        message.maxInputs = 0;
+        message.inputMediaType = "";
+        message.outputMediaType = "";
+        if (value !== undefined)
+            reflectionMergePartial<IntegrationFileContract>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IntegrationFileContract): IntegrationFileContract {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint32 min_inputs */ 1:
+                    message.minInputs = reader.uint32();
+                    break;
+                case /* uint32 max_inputs */ 2:
+                    message.maxInputs = reader.uint32();
+                    break;
+                case /* string input_media_type */ 3:
+                    message.inputMediaType = reader.string();
+                    break;
+                case /* string output_media_type */ 4:
+                    message.outputMediaType = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IntegrationFileContract, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint32 min_inputs = 1; */
+        if (message.minInputs !== 0)
+            writer.tag(1, WireType.Varint).uint32(message.minInputs);
+        /* uint32 max_inputs = 2; */
+        if (message.maxInputs !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.maxInputs);
+        /* string input_media_type = 3; */
+        if (message.inputMediaType !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.inputMediaType);
+        /* string output_media_type = 4; */
+        if (message.outputMediaType !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.outputMediaType);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.IntegrationFileContract
+ */
+export const IntegrationFileContract = new IntegrationFileContract$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class IntegrationTarget$Type extends MessageType<IntegrationTarget> {
     constructor() {
@@ -1292,7 +1451,8 @@ class IntegrationCall$Type extends MessageType<IntegrationCall> {
             { no: 8, name: "created_at", kind: "message", T: () => Timestamp },
             { no: 9, name: "updated_at", kind: "message", T: () => Timestamp },
             { no: 10, name: "target_display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "account_label", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 11, name: "account_label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "received_inputs", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
         ]);
     }
     create(value?: PartialMessage<IntegrationCall>): IntegrationCall {
@@ -1348,6 +1508,9 @@ class IntegrationCall$Type extends MessageType<IntegrationCall> {
                 case /* string account_label */ 11:
                     message.accountLabel = reader.string();
                     break;
+                case /* optional uint32 received_inputs */ 12:
+                    message.receivedInputs = reader.uint32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1393,6 +1556,9 @@ class IntegrationCall$Type extends MessageType<IntegrationCall> {
         /* string account_label = 11; */
         if (message.accountLabel !== "")
             writer.tag(11, WireType.LengthDelimited).string(message.accountLabel);
+        /* optional uint32 received_inputs = 12; */
+        if (message.receivedInputs !== undefined)
+            writer.tag(12, WireType.Varint).uint32(message.receivedInputs);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1691,13 +1857,115 @@ class IntegrationAssetEndpoint$Type extends MessageType<IntegrationAssetEndpoint
  */
 export const IntegrationAssetEndpoint = new IntegrationAssetEndpoint$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class IntegrationCallFiles$Type extends MessageType<IntegrationCallFiles> {
+    constructor() {
+        super("nimi.runtime.v1.IntegrationCallFiles", [
+            { no: 1, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationAssetEndpoint },
+            { no: 2, name: "output_path", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<IntegrationCallFiles>): IntegrationCallFiles {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.inputs = [];
+        message.outputPath = "";
+        if (value !== undefined)
+            reflectionMergePartial<IntegrationCallFiles>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IntegrationCallFiles): IntegrationCallFiles {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.IntegrationAssetEndpoint inputs */ 1:
+                    message.inputs.push(IntegrationAssetEndpoint.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string output_path */ 2:
+                    message.outputPath = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IntegrationCallFiles, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.IntegrationAssetEndpoint inputs = 1; */
+        for (let i = 0; i < message.inputs.length; i++)
+            IntegrationAssetEndpoint.internalBinaryWrite(message.inputs[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* string output_path = 2; */
+        if (message.outputPath !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.outputPath);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.IntegrationCallFiles
+ */
+export const IntegrationCallFiles = new IntegrationCallFiles$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IntegrationInputReceipt$Type extends MessageType<IntegrationInputReceipt> {
+    constructor() {
+        super("nimi.runtime.v1.IntegrationInputReceipt", [
+            { no: 1, name: "destinations", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<IntegrationInputReceipt>): IntegrationInputReceipt {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.destinations = [];
+        if (value !== undefined)
+            reflectionMergePartial<IntegrationInputReceipt>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IntegrationInputReceipt): IntegrationInputReceipt {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string destinations */ 1:
+                    message.destinations.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IntegrationInputReceipt, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string destinations = 1; */
+        for (let i = 0; i < message.destinations.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.destinations[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.IntegrationInputReceipt
+ */
+export const IntegrationInputReceipt = new IntegrationInputReceipt$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class InvokeIntegrationCallRequest$Type extends MessageType<InvokeIntegrationCallRequest> {
     constructor() {
         super("nimi.runtime.v1.InvokeIntegrationCallRequest", [
             { no: 1, name: "target_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "operation", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "input_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "asset", kind: "message", T: () => IntegrationAssetEndpoint }
+            { no: 5, name: "files", kind: "message", T: () => IntegrationCallFiles }
         ]);
     }
     create(value?: PartialMessage<InvokeIntegrationCallRequest>): InvokeIntegrationCallRequest {
@@ -1723,8 +1991,8 @@ class InvokeIntegrationCallRequest$Type extends MessageType<InvokeIntegrationCal
                 case /* string input_json */ 3:
                     message.inputJson = reader.string();
                     break;
-                case /* nimi.runtime.v1.IntegrationAssetEndpoint asset */ 4:
-                    message.asset = IntegrationAssetEndpoint.internalBinaryRead(reader, reader.uint32(), options, message.asset);
+                case /* nimi.runtime.v1.IntegrationCallFiles files */ 5:
+                    message.files = IntegrationCallFiles.internalBinaryRead(reader, reader.uint32(), options, message.files);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1747,9 +2015,9 @@ class InvokeIntegrationCallRequest$Type extends MessageType<InvokeIntegrationCal
         /* string input_json = 3; */
         if (message.inputJson !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.inputJson);
-        /* nimi.runtime.v1.IntegrationAssetEndpoint asset = 4; */
-        if (message.asset)
-            IntegrationAssetEndpoint.internalBinaryWrite(message.asset, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.IntegrationCallFiles files = 5; */
+        if (message.files)
+            IntegrationCallFiles.internalBinaryWrite(message.files, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2354,7 +2622,7 @@ class IntegrationProviderCall$Type extends MessageType<IntegrationProviderCall> 
             { no: 4, name: "input_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "consumer_display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "consumer_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "offered_asset", kind: "message", T: () => IntegrationAssetInfo },
+            { no: 9, name: "input_assets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationAssetInfo },
             { no: 8, name: "after_snapshot", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
@@ -2366,6 +2634,7 @@ class IntegrationProviderCall$Type extends MessageType<IntegrationProviderCall> 
         message.inputJson = "";
         message.consumerDisplayName = "";
         message.consumerRef = "";
+        message.inputAssets = [];
         if (value !== undefined)
             reflectionMergePartial<IntegrationProviderCall>(this, message, value);
         return message;
@@ -2393,8 +2662,8 @@ class IntegrationProviderCall$Type extends MessageType<IntegrationProviderCall> 
                 case /* string consumer_ref */ 6:
                     message.consumerRef = reader.string();
                     break;
-                case /* nimi.runtime.v1.IntegrationAssetInfo offered_asset */ 7:
-                    message.offeredAsset = IntegrationAssetInfo.internalBinaryRead(reader, reader.uint32(), options, message.offeredAsset);
+                case /* repeated nimi.runtime.v1.IntegrationAssetInfo input_assets */ 9:
+                    message.inputAssets.push(IntegrationAssetInfo.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 case /* optional string after_snapshot */ 8:
                     message.afterSnapshot = reader.string();
@@ -2429,12 +2698,12 @@ class IntegrationProviderCall$Type extends MessageType<IntegrationProviderCall> 
         /* string consumer_ref = 6; */
         if (message.consumerRef !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.consumerRef);
-        /* nimi.runtime.v1.IntegrationAssetInfo offered_asset = 7; */
-        if (message.offeredAsset)
-            IntegrationAssetInfo.internalBinaryWrite(message.offeredAsset, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         /* optional string after_snapshot = 8; */
         if (message.afterSnapshot !== undefined)
             writer.tag(8, WireType.LengthDelimited).string(message.afterSnapshot);
+        /* repeated nimi.runtime.v1.IntegrationAssetInfo input_assets = 9; */
+        for (let i = 0; i < message.inputAssets.length; i++)
+            IntegrationAssetInfo.internalBinaryWrite(message.inputAssets[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2507,7 +2776,8 @@ class CompleteIntegrationProviderRequest$Type extends MessageType<CompleteIntegr
             { no: 1, name: "call_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "result_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "error_code", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "asset", kind: "message", T: () => IntegrationAssetEndpoint }
+            { no: 5, name: "receive_inputs", kind: "message", T: () => IntegrationInputReceipt },
+            { no: 6, name: "output", kind: "message", T: () => IntegrationAssetEndpoint }
         ]);
     }
     create(value?: PartialMessage<CompleteIntegrationProviderRequest>): CompleteIntegrationProviderRequest {
@@ -2533,8 +2803,11 @@ class CompleteIntegrationProviderRequest$Type extends MessageType<CompleteIntegr
                 case /* string error_code */ 3:
                     message.errorCode = reader.string();
                     break;
-                case /* nimi.runtime.v1.IntegrationAssetEndpoint asset */ 4:
-                    message.asset = IntegrationAssetEndpoint.internalBinaryRead(reader, reader.uint32(), options, message.asset);
+                case /* nimi.runtime.v1.IntegrationInputReceipt receive_inputs */ 5:
+                    message.receiveInputs = IntegrationInputReceipt.internalBinaryRead(reader, reader.uint32(), options, message.receiveInputs);
+                    break;
+                case /* nimi.runtime.v1.IntegrationAssetEndpoint output */ 6:
+                    message.output = IntegrationAssetEndpoint.internalBinaryRead(reader, reader.uint32(), options, message.output);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2557,9 +2830,12 @@ class CompleteIntegrationProviderRequest$Type extends MessageType<CompleteIntegr
         /* string error_code = 3; */
         if (message.errorCode !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.errorCode);
-        /* nimi.runtime.v1.IntegrationAssetEndpoint asset = 4; */
-        if (message.asset)
-            IntegrationAssetEndpoint.internalBinaryWrite(message.asset, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.IntegrationInputReceipt receive_inputs = 5; */
+        if (message.receiveInputs)
+            IntegrationInputReceipt.internalBinaryWrite(message.receiveInputs, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.IntegrationAssetEndpoint output = 6; */
+        if (message.output)
+            IntegrationAssetEndpoint.internalBinaryWrite(message.output, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2656,6 +2932,68 @@ class GetIntegrationManagementRequest$Type extends MessageType<GetIntegrationMan
  */
 export const GetIntegrationManagementRequest = new GetIntegrationManagementRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class IntegrationAppRegistration$Type extends MessageType<IntegrationAppRegistration> {
+    constructor() {
+        super("nimi.runtime.v1.IntegrationAppRegistration", [
+            { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "source_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "registered_at", kind: "message", T: () => Timestamp }
+        ]);
+    }
+    create(value?: PartialMessage<IntegrationAppRegistration>): IntegrationAppRegistration {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.appId = "";
+        message.sourceKind = "";
+        if (value !== undefined)
+            reflectionMergePartial<IntegrationAppRegistration>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IntegrationAppRegistration): IntegrationAppRegistration {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string app_id */ 1:
+                    message.appId = reader.string();
+                    break;
+                case /* string source_kind */ 2:
+                    message.sourceKind = reader.string();
+                    break;
+                case /* google.protobuf.Timestamp registered_at */ 3:
+                    message.registeredAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.registeredAt);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IntegrationAppRegistration, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string app_id = 1; */
+        if (message.appId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.appId);
+        /* string source_kind = 2; */
+        if (message.sourceKind !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.sourceKind);
+        /* google.protobuf.Timestamp registered_at = 3; */
+        if (message.registeredAt)
+            Timestamp.internalBinaryWrite(message.registeredAt, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.IntegrationAppRegistration
+ */
+export const IntegrationAppRegistration = new IntegrationAppRegistration$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationManagementResponse> {
     constructor() {
         super("nimi.runtime.v1.GetIntegrationManagementResponse", [
@@ -2663,7 +3001,8 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
             { no: 2, name: "permissions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationPermission },
             { no: 3, name: "consumers", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationConsumer },
             { no: 4, name: "calls", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationCall },
-            { no: 5, name: "development_consumer_shells", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
+            { no: 5, name: "development_consumer_shells", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
+            { no: 6, name: "app_registrations", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "message", T: () => IntegrationAppRegistration } }
         ]);
     }
     create(value?: PartialMessage<GetIntegrationManagementResponse>): GetIntegrationManagementResponse {
@@ -2673,6 +3012,7 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
         message.consumers = [];
         message.calls = [];
         message.developmentConsumerShells = {};
+        message.appRegistrations = {};
         if (value !== undefined)
             reflectionMergePartial<GetIntegrationManagementResponse>(this, message, value);
         return message;
@@ -2696,6 +3036,9 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
                     break;
                 case /* map<string, string> development_consumer_shells */ 5:
                     this.binaryReadMap5(message.developmentConsumerShells, reader, options);
+                    break;
+                case /* map<string, nimi.runtime.v1.IntegrationAppRegistration> app_registrations */ 6:
+                    this.binaryReadMap6(message.appRegistrations, reader, options);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2724,6 +3067,22 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
         }
         map[key ?? ""] = val ?? "";
     }
+    private binaryReadMap6(map: GetIntegrationManagementResponse["appRegistrations"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof GetIntegrationManagementResponse["appRegistrations"] | undefined, val: GetIntegrationManagementResponse["appRegistrations"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = IntegrationAppRegistration.internalBinaryRead(reader, reader.uint32(), options);
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.GetIntegrationManagementResponse.app_registrations");
+            }
+        }
+        map[key ?? ""] = val ?? IntegrationAppRegistration.create();
+    }
     internalBinaryWrite(message: GetIntegrationManagementResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* repeated nimi.runtime.v1.IntegrationTarget targets = 1; */
         for (let i = 0; i < message.targets.length; i++)
@@ -2740,6 +3099,13 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
         /* map<string, string> development_consumer_shells = 5; */
         for (let k of globalThis.Object.keys(message.developmentConsumerShells))
             writer.tag(5, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.developmentConsumerShells[k]).join();
+        /* map<string, nimi.runtime.v1.IntegrationAppRegistration> app_registrations = 6; */
+        for (let k of globalThis.Object.keys(message.appRegistrations)) {
+            writer.tag(6, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k);
+            writer.tag(2, WireType.LengthDelimited).fork();
+            IntegrationAppRegistration.internalBinaryWrite(message.appRegistrations[k], writer, options);
+            writer.join().join();
+        }
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
