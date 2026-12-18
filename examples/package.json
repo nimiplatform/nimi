@@ -10,7 +10,7 @@
   "dependencies": {
     "@nimiplatform/sdk-adapter-vercel-ai": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
-    "ai": "7.1.4"
+    "ai": "7.1.5"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
