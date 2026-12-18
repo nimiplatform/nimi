@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import {
   createSourceRuntimeOwner,
+  desktopHttpDependencies,
   launchDevService,
   prepareDesktopDevDependencies,
   prepareSourceRuntimeDependency,
@@ -308,7 +310,87 @@ test('local startup configuration is read without overwriting explicit shell set
   assert.equal(readDesktopDevEnvironment(root, { NIMI_DEV_REALM_DIR: '/explicit' }).NIMI_DEV_REALM_DIR, '/explicit');
 });
 
-test('owned development process trees are stopped while an independent service survives', { timeout: 20_000 }, async (t) => {
+test('Web attachment rechecks workspace identity while its Realm proxy recovers', async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'desktop-web-identity-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'apps', 'web'), { recursive: true });
+  const webRoot = realpathSync(path.join(root, 'apps', 'web'));
+  const workspace = createHash('sha256').update(process.platform === 'win32' ? webRoot.toLowerCase() : webRoot).digest('hex');
+  const identity = { application: 'nimi-web', workspace, mode: 'development' };
+  const keys = { keys: [{ kty: 'RSA', kid: 'id', n: 'n', e: 'e' }] };
+  const gateway = () => new Response(null, { status: 502 });
+  const web = desktopHttpDependencies(root, localRealm).find(service => service.name === 'Web');
+  const paths = [];
+  const responses = [Response.json(identity), gateway(), Response.json(identity), Response.json(keys)];
+  t.mock.method(globalThis, 'fetch', async url => {
+    paths.push(new URL(url).pathname);
+    return responses.shift() ?? new Response(null, { status: 500 });
+  });
+  const marker = '/__nimi_web_dev__', jwks = '/api/auth/jwks';
+  assert.equal((await web.probe({ afterRealmStartup: true })).state, 'ready');
+  assert.deepEqual(paths.splice(0), [marker, jwks, marker, jwks]);
+  responses.push(Response.json(identity), gateway(), Response.json({ ...identity, workspace: 'other' }));
+  assert.equal((await web.probe({ afterRealmStartup: true })).state, 'conflict');
+  assert.deepEqual(paths.splice(0), [marker, jwks, marker]);
+  responses.push(gateway());
+  assert.equal((await web.probe({ afterRealmStartup: true })).state, 'unavailable');
+  assert.deepEqual(paths.splice(0), [marker]);
+  responses.push(Response.json(identity), gateway());
+  assert.equal((await web.probe()).state, 'unavailable');
+  assert.deepEqual(paths.splice(0), [marker, jwks]);
+  responses.push(Response.json(identity), gateway());
+  await assert.rejects(web.probe({ afterRealmStartup: true, signal: AbortSignal.timeout(20) }), { name: 'AbortError' });
+  assert.deepEqual(paths, [marker, jwks]);
+});
+
+test('owned service cleanup waits for descendants after the launcher exits', { skip: process.platform === 'win32', timeout: 10_000 }, async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'desktop-owned-group-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'pnpm'), '#!/bin/sh\nexec node leader.cjs\n', { mode: 0o755 });
+  writeFileSync(path.join(root, 'leader.cjs'), `
+    require('node:fs').writeFileSync('leader', String(process.pid));
+    require('node:child_process').spawn(process.execPath, ['leaf.cjs'], { stdio: 'ignore' });
+  `);
+  writeFileSync(path.join(root, 'leaf.cjs'), `
+    const fs = require('node:fs');
+    process.once('SIGTERM', () => setTimeout(() => {
+      fs.writeFileSync('released', 'yes');
+      process.exit(0);
+    }, 150));
+    fs.writeFileSync('ready', 'yes');
+    setTimeout(() => process.exit(1), 5000);
+  `);
+  const child = launchDevService(root, { name: 'owned test', script: 'dev' }, { PATH: root + path.delimiter + process.env.PATH }, root);
+  t.after(() => child.stop());
+  const deadline = Date.now() + 3000;
+  while (!existsSync(path.join(root, 'ready')) && Date.now() < deadline) {
+    if (child.failure()) throw child.failure();
+    await delay(20);
+  }
+  assert.ok(existsSync(path.join(root, 'ready')));
+  const group = -Number(readFileSync(path.join(root, 'leader'), 'utf8'));
+  const send = process.kill.bind(process);
+  let denied = true;
+  let firstProbe = true;
+  const kill = t.mock.method(process, 'kill', (pid, signal) => {
+    assert.equal(pid, group);
+    assert.notEqual(signal, 'SIGKILL');
+    if (denied || (signal === 0 && firstProbe)) {
+      if (!denied) firstProbe = false;
+      throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    }
+    return send(pid, signal);
+  });
+  try {
+    await assert.rejects(child.stop(), { code: 'EPERM' });
+    denied = false;
+    await child.stop();
+  } finally { kill.mock.restore(); }
+  assert.equal(firstProbe, false);
+  assert.ok(existsSync(path.join(root, 'released')), 'cleanup returned before the owned descendant released its resources');
+});
+
+test('owner cancellation stops its process tree before delayed cleanup while another service survives', { timeout: 20_000 }, async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'desktop-owned-service-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'node service.cjs' } }));
@@ -316,7 +398,8 @@ test('owned development process trees are stopped while an independent service s
   const independent = createServer((_request, response) => response.end('alive'));
   await new Promise((resolve) => independent.listen(0, '127.0.0.1', resolve));
   t.after(() => { independent.closeAllConnections(); independent.close(); });
-  const child = launchDevService(root, { name: 'test service', script: 'dev' }, process.env, root);
+  const owner = new AbortController();
+  const child = launchDevService(root, { name: 'test service', script: 'dev' }, process.env, root, owner.signal);
   t.after(() => child.stop());
   const deadline = Date.now() + 10_000;
   while (!existsSync(path.join(root, 'port')) && Date.now() < deadline) {
@@ -326,6 +409,9 @@ test('owned development process trees are stopped while an independent service s
   const url = `http://127.0.0.1:${readFileSync(path.join(root, 'port'), 'utf8')}`;
   const accepts = (value) => value.application === 'owned-test-service';
   assert.equal((await probeDevHttp(url, accepts)).state, 'ready');
+  owner.abort();
+  await Promise.race([child.done, delay(3000, undefined, { ref: false })]);
+  assert.equal((await probeDevHttp(url, accepts)).state, 'missing');
   await child.stop();
   await child.done;
   assert.equal((await probeDevHttp(url, accepts)).state, 'missing');

@@ -72,10 +72,19 @@ export function desktopHttpDependencies(root, realm = readDevelopmentRealm(root)
         return typeof packet.sid === 'string' && Array.isArray(packet.upgrades) && packet.pingInterval > 0;
       }, { text: true }) },
     { name: 'Web', script: 'dev:web',
-      probe: async () => {
-        const identity = await probeDevHttp(`${webOrigin}/__nimi_web_dev__`, (value) => value?.application === 'nimi-web'
-          && value.workspace === workspace && value.mode === 'development');
-        return identity.state === 'ready' ? probeDevHttp(`${webOrigin}/api/auth/jwks`, acceptsRealmKeys) : identity;
+      probe: async ({ afterRealmStartup = false, signal } = {}) => {
+        // A matching Web proxy may briefly return 502 when Realm restarts.
+        // Recheck ownership on each attempt, including when the old Web exits.
+        const deadline = Date.now() + (afterRealmStartup ? 3000 : 0);
+        for (;;) {
+          signal?.throwIfAborted();
+          const identity = await probeDevHttp(`${webOrigin}/__nimi_web_dev__`, (value) => value?.application === 'nimi-web'
+            && value.workspace === workspace && value.mode === 'development');
+          if (identity.state !== 'ready') return identity;
+          const keys = await probeDevHttp(`${webOrigin}/api/auth/jwks`, acceptsRealmKeys);
+          if (keys.detail !== 'HTTP 502' || Date.now() >= deadline) return keys;
+          await delay(250, undefined, { signal });
+        }
       } },
   ];
 }
@@ -267,7 +276,35 @@ export async function prepareSourceRuntimeDependency(runtime, owner, { signal, l
   } }, { signal, timeoutMs, failure: owner.failure });
 }
 
-export function launchDevService(root, service, env, logRoot) {
+// pnpm can exit before its descendants release their listeners. On Darwin
+// a group with only exiting members can briefly report EPERM before ESRCH.
+async function stopOwnedProcessGroup(pid) {
+  for (const [signal, graceMs] of [['SIGTERM', 3000], ['SIGKILL', 1000]]) {
+    let denied;
+    try { process.kill(-pid, signal); }
+    catch (cause) {
+      if (cause.code === 'ESRCH') return;
+      if (cause.code !== 'EPERM') throw cause;
+      denied = cause;
+    }
+    const deadline = Date.now() + (denied ? 250 : graceMs);
+    for (;;) {
+      await delay(25);
+      try { process.kill(-pid, 0); }
+      catch (cause) {
+        if (cause.code === 'ESRCH') return;
+        if (cause.code !== 'EPERM' || Date.now() >= deadline) throw cause;
+        continue;
+      }
+      if (Date.now() >= deadline) break;
+    }
+    if (denied) throw denied;
+  }
+  throw new Error(`Owned development process group ${pid} did not exit after SIGKILL.`);
+}
+
+export function launchDevService(root, service, env, logRoot, ownerSignal) {
+  ownerSignal?.throwIfAborted();
   const plan = composePnpmSpawn(['run', service.script], { env });
   const child = spawnCommand(plan.command, plan.args, {
     cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
@@ -289,24 +326,31 @@ export function launchDevService(root, service, env, logRoot) {
       resolve();
     });
   });
-  return {
-    logPath, failure: () => error, done,
-    async stop() {
-      stopping = true;
-      if (!exited && child.pid) {
-        if (process.platform === 'win32') {
-          await execute('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).catch((cause) => {
-            if (!exited) throw cause;
-          });
-        } else {
-          try { process.kill(-child.pid, 'SIGTERM'); } catch (cause) { if (cause.code !== 'ESRCH') throw cause; }
-          await Promise.race([done, delay(3000)]);
-          try { process.kill(-child.pid, 'SIGKILL'); } catch (cause) { if (cause.code !== 'ESRCH') throw cause; }
-        }
+  // Terminal interruption can end the pnpm launcher before Electron finishes
+  // quitting. Signal our detached services immediately and join the same
+  // cleanup task when the Desktop owner reaches close().
+  let stopTask;
+  const stop = () => stopTask ??= stopService().catch((cause) => {
+    stopTask = undefined;
+    throw cause;
+  });
+  const onAbort = () => { void stop().catch((cause) => { error = cause; }); };
+  ownerSignal?.addEventListener('abort', onAbort, { once: true });
+  async function stopService() {
+    stopping = true;
+    ownerSignal?.removeEventListener('abort', onAbort);
+    if (!exited && child.pid) {
+      if (process.platform === 'win32') {
+        await execute('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).catch((cause) => {
+          if (!exited) throw cause;
+        });
+      } else {
+        await stopOwnedProcessGroup(child.pid);
       }
-      await writes;
-    },
-  };
+    }
+    await writes;
+  }
+  return { logPath, failure: () => error, done, stop };
 }
 
 export async function prepareDesktopDevDependencies(root, { signal, realm = readDevelopmentRealm(root), externalEnvironment = process.env, probeRuntime = probeSourceRuntime } = {}) {
@@ -371,14 +415,14 @@ export async function prepareDesktopDevDependencies(root, { signal, realm = read
     for (const service of services) {
       phase = service.name;
       signal?.throwIfAborted();
-      const state = await service.probe();
+      const state = await service.probe({ afterRealmStartup: !service.external, signal });
       if (state.state === 'ready') { log(`Reusing ${service.name}.`); continue; }
       if (state.state !== 'missing') throw new Error(`${service.name} is listening but not ready (${state.detail || state.state}). Stop or repair the occupying service; it will not be replaced.`);
       log(`Starting ${service.name}…`);
       // The probe can use a numeric loopback address. Browser authentication
       // must keep the configured Realm origin so its session cookies stay same-site.
       const serviceEnv = service.external ? externalEnvironment : { ...env, ...developmentRealmEnvironment(realm), NIMI_REALM_URL: desktopWebRealmOrigin(realm) };
-      const child = launchDevService(service.external ? realmRoot : root, service, serviceEnv, logRoot);
+      const child = launchDevService(service.external ? realmRoot : root, service, serviceEnv, logRoot, signal);
       owned.push(child);
       log(`${service.name} log: ${child.logPath}`);
       await waitForDevDependency(service, { signal, failure: child.failure });
