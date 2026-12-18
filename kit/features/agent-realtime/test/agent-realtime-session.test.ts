@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createBrowserAgentRealtimeHostMediaPortWithEnvironment } from '../src/browser-host';
 import { createNimiAgentRealtimeSession } from '../src/session';
 import type {
   NimiAgentRealtimeClient,
@@ -22,6 +23,311 @@ const AUDIO_FORMAT = Object.freeze({
 });
 
 describe('canonical Agent Realtime session', () => {
+  function bufferedMicrophone() {
+    const node = { connect: vi.fn(), disconnect: vi.fn() };
+    const processor = { ...node, onaudioprocess: null as ((event: AudioProcessingEvent) => void) | null };
+    const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
+    const stream = Object.assign(new EventTarget(), {
+      active: true, getTracks: () => [track], getAudioTracks: () => [track],
+    });
+    const context = {
+      state: 'running', destination: {},
+      resume: vi.fn(async () => { context.state = 'running'; }),
+      close: vi.fn(async () => { context.state = 'closed'; }),
+      createMediaStreamSource: () => node,
+      createScriptProcessor: () => processor,
+      createGain: () => ({ ...node, gain: { value: 1 } }),
+    };
+    const host = createBrowserAgentRealtimeHostMediaPortWithEnvironment({
+      createAudioContext: () => context as unknown as AudioContext,
+      createOpaqueId: () => 'bounded',
+      mediaDevices: {
+        getUserMedia: async () => stream as unknown as MediaStream,
+      },
+    });
+    const client = createClient({ stream: createEventStream() });
+    const session = createNimiAgentRealtimeSession({
+      agentRealtime: client, agentHandle: HANDLE, inputAudio: AUDIO_FORMAT, turnDetection: 'manual', host,
+    });
+    const capture = (value: number) => processor.onaudioprocess?.({
+      inputBuffer: { numberOfChannels: 1, length: 512, getChannelData: () => new Float32Array(512).fill(value) },
+    } as unknown as AudioProcessingEvent);
+    return { track, stream, context, capture, client, session };
+  }
+
+  it.each(['ended', 'inactive'] as const)('refuses an already %s microphone without activating capture', async reason => {
+    const { track, stream, context, capture, client, session } = bufferedMicrophone();
+    if (reason === 'ended') track.readyState = 'ended';
+    else stream.active = false;
+    await session.open();
+    await expect(session.requestCapture()).resolves.toMatchObject({ status: 'device-unavailable' });
+    expect(session.getState().capture).toBe('device-unavailable');
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(context.close).not.toHaveBeenCalled();
+    capture(0.5);
+    expect(client.appendInput).not.toHaveBeenCalled();
+    await session.close();
+  });
+
+  it.each(['ended', 'inactive', 'silent-stop'] as const)('rejects %s while resuming microphone audio', async reason => {
+    const { track, stream, context, capture, session, client } = bufferedMicrophone();
+    const resuming = createDeferred<void>();
+    context.state = 'suspended';
+    context.resume.mockImplementationOnce(() => resuming.promise);
+    await session.open();
+    const request = session.requestCapture();
+    await vi.waitFor(() => expect(context.resume).toHaveBeenCalledOnce());
+    capture(0.25);
+    if (reason === 'inactive') {
+      stream.active = false;
+      stream.dispatchEvent(new Event('inactive'));
+    } else {
+      track.readyState = 'ended';
+      if (reason === 'ended') track.dispatchEvent(new Event('ended'));
+      else {
+        context.state = 'running';
+        resuming.resolve();
+      }
+    }
+    // An ended stream must settle the request even when resume remains pending.
+    await vi.waitFor(() => expect(session.getState().capture).toBe('device-unavailable'));
+    await expect(request).resolves.toMatchObject({ status: 'device-unavailable' });
+    resuming.resolve();
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(client.appendInput).not.toHaveBeenCalled();
+    await session.close();
+    expect(client.close).toHaveBeenCalledOnce();
+  });
+
+  it('losing the active microphone closes a manual session without submitting the buffered audio', async () => {
+    const { track, stream, context, capture, session, client } = bufferedMicrophone();
+    const closing = createDeferred<void>();
+    context.close.mockImplementationOnce(() => closing.promise);
+    context.state = 'suspended';
+    await session.open();
+    await expect(session.requestCapture()).resolves.toMatchObject({ status: 'started' });
+    capture(0.25);
+    track.readyState = 'ended';
+    track.dispatchEvent(new Event('ended'));
+    stream.active = false;
+    stream.dispatchEvent(new Event('inactive'));
+    // Browser audio teardown can lag behind device loss. The session must
+    // no longer offer a manual submit while the context is closing.
+    await Promise.resolve();
+    expect(session.getState().lifecycle).toBe('closing');
+    closing.resolve();
+    await vi.waitFor(() => expect(session.getState().lifecycle).toBe('failed'));
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(client.close).toHaveBeenCalledOnce();
+    expect(client.appendInput).toHaveBeenCalledOnce();
+  });
+
+  it('submits queued microphone packets and the short final PCM frame after the in-flight packet', async () => {
+    const { session, client, capture, track } = bufferedMicrophone();
+    const first = createDeferred<NimiRealtimeOperationResult>();
+    const append = vi.mocked(client.appendInput).mockReturnValueOnce(first.promise);
+    await session.open();
+    await session.requestCapture();
+    capture(0.25);
+    capture(-0.5);
+    const sending = session.stopCapture();
+    expect(track.stop).toHaveBeenCalledOnce();
+    capture(1);
+    expect(append).toHaveBeenCalledOnce();
+    first.resolve(operation(control()));
+    await sending;
+    const inputs = append.mock.calls.map(([entry]) => entry.input);
+    expect(inputs.map(input => input.type)).toEqual(['audio-frame', 'audio-frame', 'audio-frame', 'audio-frame', 'capture-stopped']);
+    const audio = inputs.filter(input => input.type === 'audio-frame');
+    expect(audio.map(input => [input.frameSequence, input.frame.byteLength])).toEqual([
+      ['1', 640], ['2', 640], ['3', 640], ['4', 128],
+    ]);
+    const pcm = audio.flatMap(input => Array.from(new Int16Array(input.frame.buffer, input.frame.byteOffset, input.frame.byteLength / 2)));
+    expect(pcm).toEqual([...Array(512).fill(8192), ...Array(512).fill(-16384)]);
+    await session.close();
+  });
+
+  it('discards unsent audio immediately on hangup even when the first upload is still pending', async () => {
+    const { session, client, capture, track } = bufferedMicrophone();
+    const first = createDeferred<NimiRealtimeOperationResult>();
+    const append = vi.mocked(client.appendInput).mockReturnValueOnce(first.promise);
+    await session.open();
+    await session.requestCapture();
+    capture(0.25);
+    capture(-0.5);
+    await session.close();
+    first.resolve(operation(control()));
+    await Promise.resolve();
+    expect(append).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(['rejected', 'blocked', 'hangup'] as const)(
+    'does not commit a truncated utterance when its buffered audio is %s',
+    async outcome => {
+      const { session, client, capture } = bufferedMicrophone();
+      const tail = createDeferred<NimiRealtimeOperationResult>();
+      const append = vi.mocked(client.appendInput)
+        .mockResolvedValueOnce(operation(control()))
+        .mockReturnValueOnce(tail.promise);
+      await session.open();
+      await session.requestCapture();
+      capture(0.25);
+      const submit = session.stopCapture();
+      await vi.waitFor(() => expect(append).toHaveBeenCalledTimes(2));
+      if (outcome === 'hangup') await session.close();
+      const normal = operation(control());
+      tail.resolve(outcome === 'blocked' ? operation(control('blocked')) : outcome === 'rejected'
+        ? { ...normal, ack: { ok: false, reasonCode: 'AI_INPUT_INVALID', actionHint: 'check_input' } } : normal);
+      await expect(submit).rejects.toThrow();
+      expect(append.mock.calls.map(([entry]) => entry.input.type)).toEqual(['audio-frame', 'audio-frame']);
+      expect(client.close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('never starts a second microphone until the submit receipt arrives', async () => {
+    const { session, client, host } = manualCall();
+    const ack = createDeferred<NimiRealtimeOperationResult>();
+    const append = vi.mocked(client.appendInput).mockReturnValueOnce(ack.promise);
+    await session.open();
+    await session.requestCapture();
+    const submit = session.stopCapture();
+    await vi.waitFor(() => expect(append).toHaveBeenCalledOnce());
+    await expect(session.requestCapture()).rejects.toThrow();
+    expect(host.microphone.beginCapture).toHaveBeenCalledOnce();
+    ack.resolve(operation(control()));
+    await submit;
+    await session.requestCapture();
+    expect(host.microphone.beginCapture).toHaveBeenCalledTimes(2);
+    await session.close();
+  });
+
+  it('ends a manual session without committing when release of the input device fails', async () => {
+    const { session, client, stop } = manualCall();
+    stop.mockRejectedValueOnce(new Error('device stop failed'));
+    await session.open();
+    await session.requestCapture();
+    await expect(session.stopCapture()).rejects.toThrow();
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(session.getState().capture).toBe('stopped');
+    expect(session.getState().lifecycle).toBe('failed');
+    expect(client.appendInput).not.toHaveBeenCalled();
+    expect(client.close).toHaveBeenCalledOnce();
+  });
+
+  it('stops the physical playback queue before awaiting a remote Close reply', async () => {
+    const host = createHost();
+    const client = createClient({ stream: createEventStream() });
+    const closing = createDeferred<NimiRealtimeOperationResult>();
+    vi.mocked(client.close).mockReturnValueOnce(closing.promise);
+    const session = createSession(client, host);
+    await session.open();
+    const pending = session.close();
+    await vi.waitFor(() => expect(client.close).toHaveBeenCalledOnce());
+    expect(host.playback.close).toHaveBeenCalledOnce();
+    closing.resolve(operation(control('normal', 'closed')));
+    await pending;
+    expect(host.playback.close).toHaveBeenCalledOnce();
+  });
+
+  function manualCall() {
+    const negotiated = { ...AUDIO_FORMAT, sampleRateHz: 24_000, maximumFrameBytes: 960 };
+    const client = createClient({
+      stream: createEventStream(),
+      open: async () => ({ ...openResult(), negotiatedInputAudio: negotiated, negotiatedOutputAudio: negotiated }),
+    });
+    const stop = vi.fn(async () => {});
+    const host = createHost({ beginCapture: async () => ({
+      status: 'ready', capture: { inputTrackId: 'mic', utteranceId: 'speech', stop },
+    }) });
+    const session = createNimiAgentRealtimeSession({
+      agentRealtime: client, agentHandle: HANDLE, inputAudio: AUDIO_FORMAT, turnDetection: 'manual', host,
+    });
+    return { client, host, session, stop, negotiated };
+  }
+
+  it.each(['device-lost', 'capture-overrun', 'blocked', 'rejected'] as const)(
+    'manual %s closes the exact session without committing partial microphone audio',
+    async reason => {
+      const { session, host, client, stop } = manualCall();
+      await session.open();
+      await session.requestCapture();
+      const port = vi.mocked(host.microphone.beginCapture).mock.calls[0]![0];
+      if (reason === 'blocked') vi.mocked(client.appendInput).mockResolvedValueOnce(operation(control('blocked')));
+      if (reason === 'rejected') vi.mocked(client.appendInput).mockResolvedValueOnce({
+        ...operation(control()), ack: { ok: false, reasonCode: 'AI_INPUT_INVALID', actionHint: 'check_input' },
+      });
+      await port.onFrame({ frameSequence: '1', frame: new Uint8Array(960) });
+      if (reason === 'capture-overrun' || reason === 'device-lost') await port.onCaptureEnded(reason);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(client.appendInput).toHaveBeenCalledTimes(1);
+      expect(client.close).toHaveBeenCalledWith({ agentHandle: HANDLE, realtimeSessionId: 'realtime-session-1', generation: '1' });
+      expect(session.getState()).toMatchObject({ lifecycle: 'failed', closeUnconfirmed: false });
+      expect(session.getState().error).not.toBeNull();
+    },
+  );
+
+  it('negotiates 24 kHz and submits exactly once after an explicit manual stop', async () => {
+    const { session, host, client, negotiated } = manualCall();
+    await session.open();
+    await session.requestCapture();
+    const port = vi.mocked(host.microphone.beginCapture).mock.calls[0]![0];
+    expect(port.format).toEqual(negotiated);
+    await port.onFrame({ frameSequence: '1', frame: new Uint8Array(960) });
+    await session.stopCapture();
+    await session.close();
+    expect(vi.mocked(client.appendInput).mock.calls.map(([x]) => x.input.type)).toEqual(['audio-frame', 'capture-stopped']);
+  });
+
+  it('close wins when the device is still releasing the microphone', async () => {
+    const { session, host, client, stop } = manualCall();
+    const release = createDeferred<void>();
+    stop.mockImplementationOnce(() => release.promise);
+    await session.open();
+    await session.requestCapture();
+    await vi.mocked(host.microphone.beginCapture).mock.calls[0]![0].onFrame({ frameSequence: '1', frame: new Uint8Array(960) });
+    const commit = session.stopCapture().catch(error => error);
+    await session.close();
+    release.resolve();
+    await commit;
+    expect(client.appendInput).toHaveBeenCalledOnce();
+    expect(session.getState().lifecycle).toBe('closed');
+  });
+
+  it('discards a manual utterance when its last pending frame is rejected during submission', async () => {
+    const { session, host, client } = manualCall();
+    const last = createDeferred<NimiRealtimeOperationResult>();
+    vi.mocked(client.appendInput).mockReturnValueOnce(last.promise);
+    await session.open();
+    await session.requestCapture();
+    const frame = vi.mocked(host.microphone.beginCapture).mock.calls[0]![0].onFrame({ frameSequence: '1', frame: new Uint8Array(960) });
+    const commit = session.stopCapture().catch(error => error);
+    await Promise.resolve();
+    last.resolve({ ...operation(control()), ack: { ok: false, reasonCode: 'AI_INPUT_INVALID', actionHint: 'check_input' } });
+    await frame;
+    expect(await commit).toMatchObject({ reasonCode: 'AI_INPUT_INVALID' });
+    expect(client.appendInput).toHaveBeenCalledOnce();
+    expect(client.close).toHaveBeenCalledOnce();
+  });
+
+  it('ignores late frames and device loss from an earlier microphone in the same session', async () => {
+    const { session, host, client } = manualCall();
+    await session.open();
+    await session.requestCapture();
+    const old = vi.mocked(host.microphone.beginCapture).mock.calls[0]![0];
+    await old.onFrame({ frameSequence: '1', frame: new Uint8Array(960) });
+    await session.stopCapture();
+    await session.requestCapture();
+    await old.onFrame({ frameSequence: '2', frame: new Uint8Array(960) });
+    await old.onCaptureEnded('device-lost');
+    expect(client.appendInput).toHaveBeenCalledTimes(2);
+    expect(client.close).not.toHaveBeenCalled();
+    expect(session.getState().capture).toBe('active');
+    await session.close();
+  });
+
   it.each(['eof', 'stream-error', 'subscribe-error'] as const)('retains the remote scope when %s cleanup Close fails', async (failure) => {
     const stream = createEventStream<NimiRealtimeEventEnvelope<NimiAgentRealtimeEvent>>();
     const client = createClient({ stream });

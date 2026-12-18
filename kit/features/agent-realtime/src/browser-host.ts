@@ -72,7 +72,8 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
         }
 
         const tracks = stream.getAudioTracks();
-        if (tracks.length === 0) {
+        const live = () => stream.active && tracks.length > 0 && tracks.every(track => track.readyState === 'live');
+        if (!live()) {
           stopMediaStream(stream);
           return Object.freeze({ status: 'device-unavailable' as const });
         }
@@ -100,15 +101,15 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
             input.format.channelCount,
           );
           mute = context.createGain();
+          mute.gain.value = 0;
+          source.connect(processor);
+          processor.connect(mute);
+          mute.connect(context.destination);
         } catch {
           stopMediaStream(stream);
           if (context.state !== 'closed') await context.close();
           return Object.freeze({ status: 'device-unavailable' as const });
         }
-        mute.gain.value = 0;
-        source.connect(processor);
-        processor.connect(mute);
-        mute.connect(context.destination);
 
         const inputTrackId = `capture_${environment.createOpaqueId()}`;
         const utteranceId = `utterance_${environment.createOpaqueId()}`;
@@ -118,16 +119,23 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
         let sampleQueue: number[] = [];
         const frameQueue: Uint8Array[] = [];
 
-        const stop = async (): Promise<void> => {
+        const stop: NimiAgentRealtimeCaptureHandle['stop'] = async (takePending) => {
           if (stopped) return;
           stopped = true;
           processor.onaudioprocess = null;
+          stream.removeEventListener('inactive', handleTrackEnded);
           for (const track of tracks) track.removeEventListener('ended', handleTrackEnded);
           source.disconnect();
           processor.disconnect();
           mute.disconnect();
           stopMediaStream(stream);
           if (context.state !== 'closed') await context.close();
+          if (takePending) {
+            if (sampleQueue.length) frameQueue.push(pcm16Bytes(sampleQueue));
+            for (const frame of frameQueue) {
+              takePending({ frameSequence: (++frameSequence).toString(), frame });
+            }
+          }
           sampleQueue = [];
           frameQueue.length = 0;
         };
@@ -136,8 +144,9 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
           reason: 'device-lost' | 'capture-overrun',
         ): Promise<void> => {
           if (stopped) return;
-          await stop();
-          await input.onCaptureEnded(reason);
+          // stop() detaches input synchronously. Retire the session's capture
+          // now, so a slow AudioContext.close() cannot leave submit enabled.
+          await Promise.all([stop(), input.onCaptureEnded(reason)]);
         };
 
         const drainFrames = async (): Promise<void> => {
@@ -170,11 +179,32 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
           void drainFrames();
         };
 
+        let interruptResume: (() => void) | undefined;
         function handleTrackEnded(): void {
-          void endCapture('device-lost');
+          if (interruptResume) interruptResume();
+          else void endCapture('device-lost');
         }
 
+        stream.addEventListener('inactive', handleTrackEnded, { once: true });
         for (const track of tracks) track.addEventListener('ended', handleTrackEnded, { once: true });
+        // The session does not own a capture handle yet. Settle startup even
+        // if a suspended audio context never resumes after device loss.
+        let resumed = true;
+        if (context.state === 'suspended' && live()) {
+          const interrupted = new Promise<boolean>((resolve) => { interruptResume = () => resolve(false); });
+          try {
+            resumed = await Promise.race([context.resume().then(() => true), interrupted]);
+          } catch {
+            resumed = false;
+          } finally {
+            interruptResume = undefined;
+          }
+        }
+        if (!resumed || context.state !== 'running' || !live()) {
+          await stop();
+          return Object.freeze({ status: 'device-unavailable' as const });
+        }
+
         processor.onaudioprocess = (event) => {
           if (stopped) return;
           appendInterleavedSamples(
@@ -192,15 +222,6 @@ export function createBrowserAgentRealtimeHostMediaPortWithEnvironment(
             void endCapture('capture-overrun');
           }
         };
-
-        if (context.state === 'suspended') {
-          try {
-            await context.resume();
-          } catch {
-            await stop();
-            return Object.freeze({ status: 'device-unavailable' as const });
-          }
-        }
 
         const capture: NimiAgentRealtimeCaptureHandle = Object.freeze({
           inputTrackId,

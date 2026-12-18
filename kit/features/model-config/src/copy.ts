@@ -342,6 +342,12 @@ export function resolveModelConfigOwnerConfigurationLabel(language?: string | nu
     : 'Open Home AI settings';
 }
 
+export function partnerCallModeNotice(language?: string | null): string {
+  return language?.trim().toLowerCase().startsWith('zh')
+    ? '此模型只支持连续对话。伙伴通话需要由 Nimi 控制回复轮次，请选择支持轮次控制的实时语音模型。'
+    : 'This model supports continuous mode only. For partner calls, choose a realtime voice model that lets Nimi control when the partner replies.';
+}
+
 export function resolveModelConfigCopy(
   copy: ModelConfigCopy | undefined,
   language?: string | null,

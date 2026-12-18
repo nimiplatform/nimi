@@ -13,6 +13,7 @@ import {
 } from './reducer.js';
 import type {
   CreateNimiAgentRealtimeSessionInput,
+  NimiAgentRealtimeCapturedFrame,
   NimiAgentRealtimeCaptureHandle,
   NimiAgentRealtimeCaptureRequestResult,
   NimiAgentRealtimeHostMediaPort,
@@ -48,8 +49,9 @@ export function createNimiAgentRealtimeSession(
   let closingResult: NimiRealtimeOperationResult | null = null;
   let closeTask: Promise<NimiRealtimeOperationResult | null> | null = null;
   let activeCapture: ActiveCapture | null = null;
+  let submitting: ActiveSessionScope | null = null;
   let activeSubscription: NimiRealtimeSubscription<NimiAgentRealtimeEvent> | null = null;
-  let frameInFlight: ActiveCapture | null = null;
+  let frameInFlight: { capture: ActiveCapture; result: Promise<NimiRealtimeOperationResult> } | null = null;
   const playbackInterruptedTracks = new Set<string>();
   const runtimeCompletedTracks = new Map<string, boolean>();
 
@@ -177,7 +179,7 @@ export function createNimiAgentRealtimeSession(
         ), false);
       }
       requireWritablePressure(scope.epoch);
-      if (activeCapture) {
+      if (submitting === scope || activeCapture || state.capture === 'active' || controller.getState().capture === 'requesting') {
         throw recordIssue(sessionError(
           'KIT_AGENT_REALTIME_CAPTURE_ACTIVE',
           'Microphone capture is already active.',
@@ -197,11 +199,16 @@ export function createNimiAgentRealtimeSession(
 
       dispatch({ type: 'capture-requested', epoch: scope.epoch });
       let started;
+      let owned: ActiveCapture | undefined;
       try {
         started = await input.host.microphone.beginCapture({
           format,
-          onFrame: (frame) => appendCapturedFrame(scope, frame),
-          onCaptureEnded: (reason) => handleCaptureEnded(scope, reason),
+          onFrame: async (frame) => {
+            if (activeCapture === owned) await appendCapturedFrame(scope, frame);
+          },
+          onCaptureEnded: async (reason) => {
+            if (activeCapture === owned) await handleCaptureEnded(scope, reason);
+          },
         });
       } catch (cause) {
         const error = hostError(
@@ -261,7 +268,8 @@ export function createNimiAgentRealtimeSession(
         await started.capture.stop();
         throw staleEpochError();
       }
-      activeCapture = Object.freeze({ epoch: scope.epoch, handle: started.capture });
+      owned = Object.freeze({ epoch: scope.epoch, handle: started.capture });
+      activeCapture = owned;
       dispatch({ type: 'capture-started', epoch: scope.epoch });
       return Object.freeze({ status: 'started' });
     },
@@ -275,7 +283,12 @@ export function createNimiAgentRealtimeSession(
           false,
         ), false);
       }
-      return stopCapture(scope, 'stopped');
+      submitting = scope;
+      try {
+        return await stopCapture(scope, 'stopped');
+      } finally {
+        if (submitting === scope) submitting = null;
+      }
     },
     async interruptOutput(interruptInput) {
       const scope = requireActiveSession('interrupt Agent Realtime output');
@@ -332,6 +345,9 @@ export function createNimiAgentRealtimeSession(
     runtimeCompletedTracks.clear();
     let firstError: NimiError | null = null;
     let result: NimiRealtimeOperationResult | null = closingResult;
+    // Local sound must stop even when cancellation or the remote Close stalls.
+    const playbackClosed = Promise.resolve().then(() => input.host.playback.close())
+      .catch((cause: unknown) => playbackError(cause));
 
     if (closingSession && activeCapture?.epoch === closingSession.epoch) {
       try {
@@ -390,11 +406,8 @@ export function createNimiAgentRealtimeSession(
         );
       }
     }
-    try {
-      await input.host.playback.close();
-    } catch (cause) {
-      firstError ??= playbackError(cause);
-    }
+    const playbackIssue = await playbackClosed;
+    if (playbackIssue) firstError ??= playbackIssue;
 
     if (firstError) {
       dispatch({
@@ -489,44 +502,58 @@ export function createNimiAgentRealtimeSession(
     }
   }
 
+  function sendFrame(
+    scope: ActiveSessionScope,
+    capture: ActiveCapture,
+    frame: NimiAgentRealtimeCapturedFrame,
+  ) {
+    return input.agentRealtime.appendInput({
+      ...scopeInput(scope),
+      input: {
+        type: 'audio-frame',
+        inputTrackId: capture.handle.inputTrackId,
+        utteranceId: capture.handle.utteranceId,
+        frameSequence: frame.frameSequence,
+        frame: frame.frame,
+      },
+    });
+  }
+
   async function appendCapturedFrame(
     scope: ActiveSessionScope,
-    frame: { readonly frameSequence: string; readonly frame: Uint8Array },
+    frame: NimiAgentRealtimeCapturedFrame,
   ): Promise<void> {
     if (!isCurrent(scope) || activeCapture?.epoch !== scope.epoch
       || state.capture !== 'active') return;
-    if (frameInFlight === activeCapture) {
+    if (frameInFlight?.capture === activeCapture) {
       const error = sessionError(
         'KIT_AGENT_REALTIME_CAPTURE_OVERRUN',
         'The Host delivered another microphone frame before the previous frame settled.',
         'restart_microphone_capture',
         true,
       );
-      recordIssue(error, false);
-      await stopCapture(scope, 'stopped');
+      if (input.turnDetection === 'manual') await closeAfterFailure(scope, error);
+      else {
+        recordIssue(error, false);
+        await stopCapture(scope, 'stopped');
+      }
       throw error;
     }
     if (state.pressure === 'blocked') {
-      await stopCapture(scope, 'stopped');
+      await enforceBlockedPressure(scope);
       return;
     }
     const capture = activeCapture;
-    frameInFlight = capture;
     try {
-      const result = await input.agentRealtime.appendInput({
-        ...scopeInput(scope),
-        input: {
-          type: 'audio-frame',
-          inputTrackId: capture.handle.inputTrackId,
-          utteranceId: capture.handle.utteranceId,
-          frameSequence: frame.frameSequence,
-          frame: frame.frame,
-        },
-      });
+      const pending = sendFrame(scope, capture, frame);
+      frameInFlight = { capture, result: pending };
+      const result = await pending;
       if (!isCurrent(scope) || activeCapture !== capture) return;
-      applyOperationResult(scope.epoch, result);
-      if (!result.ack.ok) await stopCapture(scope, 'stopped');
-      else await enforceBlockedPressure(scope);
+      const rejection = applyOperationResult(scope.epoch, result);
+      if (rejection) {
+        if (input.turnDetection === 'manual') await closeAfterFailure(scope, rejection);
+        else await stopCapture(scope, 'stopped');
+      } else await enforceBlockedPressure(scope);
     } catch (cause) {
       const error = runtimeError(
         cause,
@@ -534,12 +561,15 @@ export function createNimiAgentRealtimeSession(
         'reopen_agent_realtime_session',
       );
       if (isCurrent(scope) && activeCapture === capture) {
-        recordIssue(error, false);
-        await releaseCaptureWithoutObservation(scope, 'stopped');
+        if (input.turnDetection === 'manual') await closeAfterFailure(scope, error);
+        else {
+          recordIssue(error, false);
+          await releaseCaptureWithoutObservation(scope, 'stopped');
+        }
       }
       throw error;
     } finally {
-      if (frameInFlight === capture) frameInFlight = null;
+      if (frameInFlight?.capture === capture) frameInFlight = null;
     }
   }
 
@@ -548,13 +578,7 @@ export function createNimiAgentRealtimeSession(
     reason: 'device-lost' | 'capture-overrun',
   ): Promise<void> {
     if (!isCurrent(scope) || activeCapture?.epoch !== scope.epoch) return;
-    try {
-      await stopCapture(scope, reason === 'device-lost' ? 'device-lost' : 'stopped');
-    } catch {
-      // stopCapture already records the exact Runtime or Host failure.
-    }
-    if (!isCurrent(scope)) return;
-    recordIssue(reason === 'device-lost'
+    const error = reason === 'device-lost'
       ? sessionError(
         'KIT_AGENT_REALTIME_MICROPHONE_DEVICE_LOST',
         'The active microphone device was lost.',
@@ -566,7 +590,16 @@ export function createNimiAgentRealtimeSession(
         'The Host microphone frame queue exceeded its bounded capacity.',
         'restart_microphone_capture',
         true,
-      ), false);
+      );
+    // Runtime commits the utterance on capture-stopped. Device loss and
+    // pressure are never a manual user's submit gesture.
+    if (input.turnDetection === 'manual') return closeAfterFailure(scope, error);
+    try {
+      await stopCapture(scope, reason === 'device-lost' ? 'device-lost' : 'stopped');
+    } catch {
+      // stopCapture already records the exact Runtime or Host failure.
+    }
+    if (isCurrent(scope)) recordIssue(error, false);
   }
 
   async function stopCapture(
@@ -582,9 +615,15 @@ export function createNimiAgentRealtimeSession(
         false,
       );
     }
+    // Release the microphone immediately. If its final frame has already
+    // left the Host, observe that acknowledgement before committing speech.
+    const lastFrame = input.turnDetection === 'manual' && frameInFlight?.capture === capture
+      ? frameInFlight.result : null;
+    const pendingFrames: NimiAgentRealtimeCapturedFrame[] = [];
     activeCapture = null;
     try {
-      await capture.handle.stop();
+      if (input.turnDetection === 'manual') await capture.handle.stop(frame => pendingFrames.push(frame));
+      else await capture.handle.stop();
     } catch (cause) {
       const error = hostError(
         cause,
@@ -593,8 +632,34 @@ export function createNimiAgentRealtimeSession(
         'check_microphone_device_and_retry',
         true,
       );
-      if (isCurrent(scope)) recordIssue(error, false);
+      // The old handle still owns the device. Give Close the same idempotent
+      // handle to release, without letting this interaction submit audio.
+      if (isCurrent(scope)) {
+        activeCapture = capture;
+        await closeAfterFailure(scope, error);
+      }
       throw error;
+    }
+    if (!isCurrent(scope) || closeTask) throw staleEpochError();
+    if (input.turnDetection === 'manual') {
+      const accept = (result: NimiRealtimeOperationResult) => {
+        if (!isCurrent(scope) || closeTask) throw staleEpochError();
+        const rejection = applyOperationResult(scope.epoch, result);
+        if (rejection) throw rejection;
+        requireWritablePressure(scope.epoch);
+      };
+      try {
+        if (lastFrame) accept(await lastFrame);
+        requireWritablePressure(scope.epoch);
+        for (const frame of pendingFrames) {
+          if (!isCurrent(scope) || closeTask) throw staleEpochError();
+          accept(await sendFrame(scope, capture, frame));
+        }
+      } catch (cause) {
+        const error = runtimeError(cause, 'append Agent Realtime audio', 'reopen_agent_realtime_session');
+        await closeAfterFailure(scope, error);
+        throw error;
+      }
     }
     dispatch({ type: 'capture-stopped', epoch: scope.epoch, state: captureState });
     try {
@@ -622,6 +687,7 @@ export function createNimiAgentRealtimeSession(
   async function enforceBlockedPressure(scope: ActiveSessionScope): Promise<void> {
     if (isCurrent(scope) && state.pressure === 'blocked'
       && activeCapture?.epoch === scope.epoch) {
+      if (input.turnDetection === 'manual') return closeAfterFailure(scope, blockedInputError());
       await stopCapture(scope, 'stopped');
     }
   }
@@ -777,18 +843,22 @@ export function createNimiAgentRealtimeSession(
 
   function requireWritablePressure(epoch: number): void {
     if (state.pressure !== 'blocked') return;
-    throw recordIssue(sessionError(
+    throw recordIssue(blockedInputError(), false, epoch);
+  }
+
+  function blockedInputError(): NimiError {
+    return sessionError(
       'KIT_AGENT_REALTIME_INPUT_BLOCKED',
       'The Agent Realtime session cannot accept more input.',
       'wait_for_agent_realtime_pressure_recovery',
       true,
-    ), false, epoch);
+    );
   }
 
-  function applyOperationResult(epoch: number, result: NimiRealtimeOperationResult): void {
+  function applyOperationResult(epoch: number, result: NimiRealtimeOperationResult): NimiError | null {
     dispatch({ type: 'control-observed', epoch, control: result.control });
-    if (result.ack.ok) return;
-    recordIssue(createNimiError({
+    if (result.ack.ok) return null;
+    return recordIssue(createNimiError({
       message: result.ack.reasonCode || 'Agent Realtime operation was rejected.',
       code: result.ack.reasonCode || 'KIT_AGENT_REALTIME_OPERATION_REJECTED',
       reasonCode: result.ack.reasonCode || 'KIT_AGENT_REALTIME_OPERATION_REJECTED',

@@ -13,6 +13,7 @@ import { CAPABILITY_DEFAULT_FIELDS } from '../src/capability-defaults.js';
 import { ModelConfigAIConfigSurface } from '../src/components/model-config-ai-config-surface.js';
 import type {
   ModelConfigCapabilitySection,
+  ModelConfigAIConfigOwnerContext,
   ModelConfigListOptions,
   ModelConfigOverwrite,
 } from '../src/types.js';
@@ -52,6 +53,7 @@ async function renderSurface(
   onOverwrite: ModelConfigOverwrite,
   onOpenMachineLoadout = vi.fn(),
   options: {
+    readonly context?: ModelConfigAIConfigOwnerContext;
     readonly listOptions?: ModelConfigListOptions;
     readonly language?: string | null;
     readonly initialCapabilityContract?: string;
@@ -73,7 +75,7 @@ async function renderSurface(
   await act(async () => {
     root?.render(
       <ModelConfigAIConfigSurface
-        context={{ owner: 'app-ai-config', appId: 'test.app' }}
+        context={options.context ?? { owner: 'app-ai-config', appId: 'test.app' }}
         capabilityContracts={options.capabilityContracts || ['text.generate']}
         capabilitySections={options.capabilitySections}
         allowedRoutes={options.allowedRoutes}
@@ -365,6 +367,58 @@ describe('public Model Config contract', () => {
     await flush();
     const saved = onOverwrite.mock.calls[0]?.[0].capabilities[0];
     expect(runtimeAIConfigStructToJson(saved?.defaults)).toEqual({ temperature: 0.65, topP: 0.75, maxTokens: 128 });
+  });
+
+  it.each([
+    { agent: true, modes: ['continuous'], blocked: true },
+    { agent: true, modes: ['owner_controlled', 'continuous'], blocked: false },
+    { agent: true, modes: [], blocked: false },
+    { agent: false, modes: ['continuous'], blocked: false },
+  ])('checks turn control for shared partner calls only ($agent, $modes)', async ({ agent, modes, blocked }) => {
+    const onOverwrite = committedOverwrite();
+    const contract = 'realtime.interact';
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      context: agent ? { owner: 'shared-local-agent-ai-config' } : { owner: 'app-ai-config', appId: 'test.app' },
+      capabilityContracts: [contract], initialCapabilityContract: contract, capabilities: [], effectiveSelections: [],
+      allowedRoutes: ['cloud'],
+      listOptions: async (query) => {
+        if (query.kind === 'cloud-connectors') return {
+          kind: query.kind, truncated: false, options: [{
+            connectorRef: 'voice', label: 'Work account', provider: 'test', state: 'ready', reasons: [],
+          }],
+        };
+        if (query.kind !== 'cloud-targets') throw new Error('Unexpected query');
+        return {
+          kind: query.kind, truncated: false, options: [{
+            connectorRef: query.connectorRef, capabilityContract: contract, label: 'Test voice',
+            target: { provider: 'test', modelId: 'voice-model', wireDialect: 'test.voice', targetSource: 'catalog' },
+            supportedFeatures: [], state: 'ready', reasons: [],
+            capabilityProfile: {
+              wireDialect: 'test.voice', inputRoles: [], silentIgnoreFields: [],
+              detail: { oneofKind: 'realtime', realtime: {
+                supportedInteractionModes: modes, supportedInputCodecs: [], supportedOutputCodecs: [],
+                supportedTurnDetections: [], supportsAudioOutput: true, supportsTextInput: true,
+                supportsOwnerContextInput: true,
+              } },
+            },
+          }],
+        };
+      },
+    });
+    act(() => node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:realtime.interact"]')!.click());
+    await flush();
+    await selectField(document.body, 'Cloud Connector', 'Work account');
+    act(() => document.body.querySelector<HTMLButtonElement>('[data-nimi-model-picker-source="cloud"]')!.click());
+    await flush();
+    const confirm = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Use selection');
+    act(() => confirm!.click());
+    await flush();
+    const save = node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:realtime.interact"]')!;
+    expect(save.disabled).toBe(blocked);
+    expect(node.textContent?.includes('continuous mode only')).toBe(blocked);
+    act(() => save.click());
+    await flush();
+    expect(onOverwrite).toHaveBeenCalledTimes(blocked ? 0 : 1);
   });
 
   it('updates the active cloud profile after live refresh without saving or replacing the draft', async () => {

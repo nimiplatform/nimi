@@ -141,8 +141,12 @@ export type NimiAgentRealtimeCapturedFrame = {
 export type NimiAgentRealtimeCaptureHandle = {
   readonly inputTrackId: string;
   readonly utteranceId: string;
-  /** Releases the exact native device. It must be idempotent. */
-  readonly stop: () => Promise<void>;
+  /**
+   * Release the device immediately and only once. On explicit manual submit,
+   * hand off any buffered, unsent PCM in sequence before resolving. Without
+   * a receiver (cancel, close or device loss), discard that audio.
+   */
+  readonly stop: (takePending?: (frame: NimiAgentRealtimeCapturedFrame) => void) => Promise<void>;
 };
 
 export type NimiAgentRealtimeCaptureStartResult =

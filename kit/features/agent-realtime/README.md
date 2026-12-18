@@ -33,6 +33,8 @@ Use `createBrowserAgentRealtimeHostMediaPort()` in a browser or Electron rendere
 
 Use matching Runtime, SDK, Kit and native builds to verify session closure.
 
+In manual mode, call `stopCapture()` only when the user submits the utterance. Kit releases the microphone, checks the outstanding frame acknowledgement and sends buffered audio in order before committing. If a custom Host queues PCM, its capture handle's `stop(takePending)` must pass each unsent frame to the supplied callback before resolving. With no callback, discard buffered input. Closing during release discards the utterance. Device loss, overflow, rejected frames and blocked input close the affected manual session. Start another capture only after the user chooses to reconnect.
+
 Runtime can finish generating an output track before local audio finishes playing. The Host media adapter's `finishOutputTrack` promise settles only after queued audio drains (or when interruption or session close releases it). Until then, Kit keeps the output track interruptible without blocking incoming Runtime events.
 
 The shared entry streams the latest Runtime-projected reply text as it arrives, including when audio is unavailable or suppressed by the Runtime presentation owner. Final text replaces streaming deltas for that track, while any result continuation stays beside the earlier reply. Kit never parses private tool syntax or infers whether an intention was accepted.

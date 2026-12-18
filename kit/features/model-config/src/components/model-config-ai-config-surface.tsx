@@ -38,6 +38,7 @@ import {
   type ModelPickerCandidateAdapter,
 } from '@nimiplatform/kit/features/model-picker';
 import {
+  partnerCallModeNotice,
   resolveModelConfigCopy,
   resolveModelConfigOwnerConfigurationLabel,
 } from '../copy.js';
@@ -78,6 +79,17 @@ type PostureBadge = {
   readonly label: string;
   readonly tone: 'neutral' | 'success' | 'warning';
 };
+
+// A continuous-only Cloud target cannot accept the Agent owner's response
+// controls. A missing declaration says nothing about runtime admission.
+function continuousOnlyPartnerTarget(
+  context: ModelConfigAIConfigOwnerContext, contract: string, profile?: NimiCapabilityProfile,
+): boolean {
+  if (context.owner !== 'shared-local-agent-ai-config' || contract !== 'realtime.interact'
+    || profile?.detail?.oneofKind !== 'realtime') return false;
+  const modes = profile.detail.realtime.supportedInteractionModes;
+  return modes.length > 0 && modes.every(mode => mode === 'continuous');
+}
 
 type ModelConfigRouteChoice =
   | {
@@ -731,7 +743,10 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
     const selection = props.effectiveSelections === undefined
       ? undefined
       : props.effectiveSelections.find((entry) => entry.capabilityContract === contract) ?? null;
-    const badge = statusBadge(modelConfigCapabilityPosture(intent, selection), copy, modelConfigMissingRequiredFeatures(intent, selection));
+    const modeMismatch = selection?.resource?.oneofKind === 'cloud'
+      && continuousOnlyPartnerTarget(props.context, contract, selection.resource.cloud.target.capabilityProfile ?? selection.capabilityProfile);
+    const badge = statusBadge(modeMismatch ? 'cloud-configuration-blocked' : modelConfigCapabilityPosture(intent, selection),
+      copy, modelConfigMissingRequiredFeatures(intent, selection));
     return { contract, descriptor, intent, selection, badge };
   });
   const configuredCount = entries.filter((entry) => entry.badge.tone === 'success').length;
@@ -1312,6 +1327,8 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       ? localDraftSelection.resource.local.capabilityProfile : undefined)
     : draftChoice?.target?.capabilityProfile
       ?? (draftChoice?.id === currentChoice?.id ? props.selection?.capabilityProfile : undefined);
+  const incompatibleCall = draftChoice?.route === 'cloud'
+    && continuousOnlyPartnerTarget(props.context, props.capabilityContract, draftProfile);
   const localDraftIntent = draftChoice?.route === 'local'
     ? props.currentIntent?.route.oneofKind === 'local' ? props.currentIntent : createNimiLocalAIConfigCapabilityIntent({
       capabilityContract: props.capabilityContract,
@@ -1325,7 +1342,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     : [];
 
   const commit = async () => {
-    if (saving || !props.descriptor || !draftChoice || !props.allowedRoutes.includes(draftChoice.route) || !props.onOverwrite) return;
+    if (saving || incompatibleCall || !props.descriptor || !draftChoice || !props.allowedRoutes.includes(draftChoice.route) || !props.onOverwrite) return;
     setSaveFailure(null);
     try {
       const requiredFeatures = [...(props.currentIntent?.requiredFeatures || [])];
@@ -1449,7 +1466,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           ? modelConfigCapabilityPosture(props.currentIntent, props.selection)
           : exactExternalSelection ? 'external-configured' : 'not-configured'
         : 'not-configured';
-  const draftBadge = statusBadge(draftPosture, props.copy, missingFeatures);
+  const draftBadge = statusBadge(incompatibleCall ? 'cloud-configuration-blocked' : draftPosture, props.copy, missingFeatures);
   const routeDisabled = Boolean(props.disabled) || saving || !props.descriptor;
   const draftRouteAllowed = draftChoice ? props.allowedRoutes.includes(draftChoice.route) : true;
   const modelDetail = draftChoice?.route === 'local'
@@ -1869,7 +1886,9 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
               );
             })()}
           </InlineAlert>
-          {committedCloudBlockedMessage ? (
+          {incompatibleCall ? (
+            <InlineAlert tone="warning">{partnerCallModeNotice(props.language)}</InlineAlert>
+          ) : committedCloudBlockedMessage ? (
             <div className="space-y-2" data-nimi-model-config-cloud-blocked="true">
               <InlineAlert tone="warning">{committedCloudBlockedMessage}</InlineAlert>
               {committedCloudReasons.length > 0 ? (
@@ -2016,7 +2035,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         ) : null}
         <Button
           tone="primary"
-          disabled={routeDisabled || draftMatchesCommitted || !draftRouteAllowed || !draftChoice || !props.revision
+          disabled={routeDisabled || incompatibleCall || draftMatchesCommitted || !draftRouteAllowed || !draftChoice || !props.revision
             || (draftChoice.route === 'cloud' && (!selectedConnector || !exactCloudSelection))
             || (draftChoice.route === 'external' && !exactExternalSelection)}
           onClick={() => { void commit(); }}
