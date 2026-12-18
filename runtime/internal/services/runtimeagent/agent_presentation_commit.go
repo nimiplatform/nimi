@@ -55,10 +55,10 @@ func (s *Service) commitAgentPresentation(
 	if err != nil {
 		return nil, nil, nil, 0, err
 	}
-	if err := s.validatePresentationCandidateAssets(ctx, identity.LocalAgentRef, prepared.currentProfile, prepared.previousProfile, prepared.nextProfile, imported); err != nil {
+	if err := s.validatePresentationCandidateAssets(ctx, identity.LocalAgentRef, prepared.currentProfile, prepared.nextProfile, imported); err != nil {
 		return nil, nil, nil, 0, err
 	}
-	if prepared.appearanceMutation {
+	if prepared.appearanceMutation && prepared.currentProfile.GetDefaultVoiceReference() != prepared.nextProfile.GetDefaultVoiceReference() {
 		if err := validateAgentPresentationVoiceAssetBinding(ctx, s.currentVoiceAssetResolver(), identity, callerAppID, prepared.currentProfile, prepared.nextProfile); err != nil {
 			return nil, nil, nil, 0, err
 		}
@@ -86,10 +86,20 @@ func (s *Service) commitAgentPresentation(
 	candidate := clonePresentationProfile(prepared.nextProfile)
 	if candidate != nil {
 		candidate.Revision = committedRevision
+		if sameWork(prepared.currentProfile, candidate) && !(current.presentation.damageCurrent && (imported[bodyRole] != nil || imported[motionRole] != nil)) {
+			candidate.WorkRevision = prepared.currentProfile.GetWorkRevision()
+		} else if candidate.GetAvatarAssetRef() != "" {
+			candidate.WorkRevision = committedRevision
+		} else {
+			candidate.WorkRevision = 0
+		}
 	}
 	retainedPrevious := clonePresentationProfile(prepared.nextPreviousProfile)
 	selectedResourcePack := cloneResourcePackSelection(prepared.nextResourcePack)
 	next := cloneAgentEntry(current)
+	if err := next.presentation.afterCommit(mutation, prepared.currentProfile, candidate); err != nil {
+		return nil, nil, nil, 0, err
+	}
 	next.Agent.PresentationProfile = candidate
 	next.Agent.PreviousPresentationProfile = retainedPrevious
 	next.Agent.ResourcePackSelection = selectedResourcePack
@@ -100,18 +110,18 @@ func (s *Service) commitAgentPresentation(
 	}
 
 	for _, asset := range imported {
-		if asset.role != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK {
-			asset.backendKind = candidate.GetBackendKind()
+		switch asset.role {
+		case bodyRole:
+			asset.contentFormat = candidate.GetContentFormat()
+		case motionRole:
+			asset.contentFormat = vrmaFormat
+		case backgroundRole:
+			asset.contentFormat = runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE
 		}
-	}
-	retainedRefs := presentationProfileAssetRefs(candidate)
-	retainedRefs = append(retainedRefs, presentationProfileAssetRefs(retainedPrevious)...)
-	if selectedResourcePack != nil {
-		retainedRefs = append(retainedRefs, selectedResourcePack.GetAssetRef())
 	}
 	previousEntry := current
 	s.agents[identity.LocalAgentRef] = next
-	if err := s.stateRepo.saveStateLockedWithTxHook(s, presentationAssetCommitHook(identity.LocalAgentRef, imported, retainedRefs)); err != nil {
+	if err := s.stateRepo.saveStateLockedWithTxHook(s, presentationAssetCommitHook(identity.LocalAgentRef, imported, next)); err != nil {
 		s.agents[identity.LocalAgentRef] = previousEntry
 		return nil, nil, nil, 0, err
 	}
@@ -187,7 +197,9 @@ func (s *Service) prepareAgentPresentationCandidate(identity localAgentIdentity,
 		return nil, err
 	}
 	prepared.nextProfile = candidate
-	prepared.nextPreviousProfile = clonePresentationProfile(currentProfile)
+	if !current.presentation.damageCurrent && !sameWork(currentProfile, candidate) && currentProfile.GetAvatarAssetRef() != "" {
+		prepared.nextPreviousProfile = selectedWork(currentProfile)
+	}
 	return prepared, nil
 }
 
@@ -218,6 +230,12 @@ func resolveAgentPresentationMutation(current *runtimev1.AgentPresentationProfil
 		return normalizeAgentPresentationProfile(raw)
 	}
 	patch := proto.Clone(mutation.patch).(*runtimev1.AgentPresentationProfilePatch)
+	if asset := imported[motionRole]; asset != nil {
+		if patch.GetMotionAssetRef() != "" {
+			return nil, invalidAgentPresentationProfile()
+		}
+		patch.MotionAssetRef = proto.String(asset.ref)
+	}
 	if asset := imported[runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR]; asset != nil {
 		if patch.AvatarAssetRef != nil && strings.TrimSpace(patch.GetAvatarAssetRef()) != "" {
 			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_NOT_VALIDATED, "validation", "avatar", asset.mediaType, "", "Imported avatar material cannot be paired with a caller-selected asset ref.", "remove_unvalidated_asset_ref")
@@ -237,7 +255,13 @@ func applyImportedPresentationRefs(profile *runtimev1.AgentPresentationProfile, 
 	if profile == nil {
 		return invalidAgentPresentationProfile()
 	}
-	if asset := imported[runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR]; asset != nil {
+	if asset := imported[motionRole]; asset != nil {
+		if profile.GetMotionAssetRef() != "" {
+			return invalidAgentPresentationProfile()
+		}
+		profile.MotionAssetRef = asset.ref
+	}
+	if asset := imported[bodyRole]; asset != nil {
 		if strings.TrimSpace(profile.GetAvatarAssetRef()) != "" {
 			return presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_NOT_VALIDATED, "validation", "avatar", asset.mediaType, "", "Imported avatar material cannot be paired with a caller-selected asset ref.", "remove_unvalidated_asset_ref")
 		}
@@ -252,69 +276,82 @@ func applyImportedPresentationRefs(profile *runtimev1.AgentPresentationProfile, 
 	return nil
 }
 
-func (s *Service) validatePresentationCandidateAssets(ctx context.Context, localAgentRef string, current, previous, candidate *runtimev1.AgentPresentationProfile, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset) error {
-	if candidate == nil {
+// Only work fields participate in restoration. Never copy a previous voice,
+// background, or playback preference into the next revision.
+func selectedWork(profile *runtimev1.AgentPresentationProfile) *runtimev1.AgentPresentationProfile {
+	if profile.GetAvatarAssetRef() == "" {
 		return nil
 	}
-	backendLabel, backendKnown := agentPresentationBackendKindLabel(candidate.GetBackendKind())
-	if candidate.GetAvatarAssetRef() != "" && !backendKnown {
-		return invalidAgentPresentationProfile()
-	}
-	if avatar := imported[runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR]; avatar != nil {
-		if !presentationAssetBackendCompatible(avatar, candidate.GetBackendKind()) {
-			return presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_BACKEND_INCOMPATIBLE, "backend-compat", "avatar", avatar.mediaType, backendLabel, "Avatar material is incompatible with the selected backend.", "select_matching_avatar_backend")
-		}
-	}
-	if background := imported[runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND]; background != nil && !presentationAssetBackendCompatible(background, candidate.GetBackendKind()) {
-		return presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_BACKEND_INCOMPATIBLE, "backend-compat", "background", background.mediaType, backendLabel, "Background material is incompatible with Runtime image intake.", "select_supported_image_asset")
-	}
-	if candidate.GetAvatarAssetRef() != "" {
-		if err := s.requireValidatedPresentationRef(ctx, localAgentRef, runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR, candidate.GetAvatarAssetRef(), candidate.GetBackendKind(), current, previous, imported); err != nil {
-			return err
-		}
-	}
-	if candidate.GetBackgroundAssetRef() != "" {
-		if err := s.requireValidatedPresentationRef(ctx, localAgentRef, runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND, candidate.GetBackgroundAssetRef(), candidate.GetBackendKind(), current, previous, imported); err != nil {
-			return err
-		}
-	}
-	return nil
+	return &runtimev1.AgentPresentationProfile{ContentFormat: profile.ContentFormat, AvatarAssetRef: profile.AvatarAssetRef, MotionAssetRef: profile.MotionAssetRef, ExpressionProfileRef: profile.ExpressionProfileRef, IdlePreset: profile.IdlePreset, InteractionPolicyRef: profile.InteractionPolicyRef, WorkRevision: profile.WorkRevision, Revision: profile.Revision}
 }
 
-func (s *Service) requireValidatedPresentationRef(ctx context.Context, localAgentRef string, role runtimev1.AgentPresentationAssetRole, ref string, backend runtimev1.AgentPresentationBackendKind, current, previous *runtimev1.AgentPresentationProfile, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset) error {
-	roleLabel := presentationAssetRoleLabel(role)
-	if asset := imported[role]; asset != nil && asset.ref == ref {
-		return nil
+func sameWork(a, b *runtimev1.AgentPresentationProfile) bool {
+	return a.GetAvatarAssetRef() == b.GetAvatarAssetRef() && a.GetContentFormat() == b.GetContentFormat() && a.GetMotionAssetRef() == b.GetMotionAssetRef() && a.GetExpressionProfileRef() == b.GetExpressionProfileRef() && a.GetIdlePreset() == b.GetIdlePreset() && a.GetInteractionPolicyRef() == b.GetInteractionPolicyRef()
+}
+
+func (s *Service) validatePresentationCandidateAssets(ctx context.Context, localAgentRef string, current, candidate *runtimev1.AgentPresentationProfile, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset) error {
+	if !sameWork(current, candidate) || imported[bodyRole] != nil || imported[motionRole] != nil {
+		if _, _, err := s.validatedWork(ctx, localAgentRef, candidate, imported); err != nil {
+			return err
+		}
 	}
-	if presentationProfileRoleRef(current, role) == ref || presentationProfileRoleRef(previous, role) == ref {
-		return nil
-	}
-	record, exists, err := s.presentationAssetByRef(ctx, localAgentRef, ref)
-	if err != nil {
+	if ref := candidate.GetBackgroundAssetRef(); ref != "" && (ref != current.GetBackgroundAssetRef() || imported[backgroundRole] != nil) {
+		_, err := s.verifiedMaterial(ctx, localAgentRef, ref, backgroundRole, runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE, imported)
 		return err
 	}
-	if !exists || record.Role != role || (role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR && record.BackendKind != backend) {
-		backendLabel, _ := agentPresentationBackendKindLabel(backend)
-		return presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_NOT_VALIDATED, "validation", roleLabel, "", backendLabel, "Presentation profile references an asset that Runtime has not validated and stored.", "import_asset_through_protected_shell")
-	}
 	return nil
 }
 
-func presentationProfileRoleRef(profile *runtimev1.AgentPresentationProfile, role runtimev1.AgentPresentationAssetRole) string {
-	if profile == nil {
-		return ""
+func (s *Service) validatedWork(ctx context.Context, agent string, profile *runtimev1.AgentPresentationProfile, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset) (body, motion *validatedPresentationAsset, err error) {
+	if profile.GetAvatarAssetRef() == "" {
+		if profile.GetMotionAssetRef() != "" || imported[motionRole] != nil {
+			return nil, nil, invalidAgentPresentationProfile()
+		}
+		return nil, nil, nil
 	}
-	if role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND {
-		return profile.GetBackgroundAssetRef()
+	body, err = s.verifiedMaterial(ctx, agent, profile.AvatarAssetRef, bodyRole, profile.ContentFormat, imported)
+	if err != nil {
+		return nil, nil, err
 	}
-	return profile.GetAvatarAssetRef()
+	if profile.MotionAssetRef != "" {
+		motion, err = s.verifiedMaterial(ctx, agent, profile.MotionAssetRef, motionRole, vrmaFormat, imported)
+		if err != nil {
+			return nil, nil, err
+		}
+		if body.kind != "vrm" || validateWorkGLB(motion.content, true, body.sha256) != nil {
+			return nil, nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_DEPENDENCY_MISSING, "dependency", "motion", motion.mediaType, "vrma", "Animation dependency does not match the selected body.", "select_matching_body")
+		}
+	}
+	return body, motion, nil
+}
+
+func (s *Service) verifiedMaterial(ctx context.Context, agent, ref string, role runtimev1.AgentPresentationAssetRole, format runtimev1.AgentPresentationFormat, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset) (*validatedPresentationAsset, error) {
+	asset := imported[role]
+	if asset == nil {
+		record, exists, err := s.presentationAssetByRef(ctx, agent, ref)
+		if err != nil {
+			return nil, err
+		}
+		if !exists || record.ContentFormat != format || !validCommittedAppearanceAsset(record, agent, ref, role) {
+			return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_NOT_VALIDATED, "validation", presentationAssetRoleLabel(role), "", "", "The selected material is missing, corrupt or of the wrong type.", "import_asset_through_protected_shell")
+		}
+		asset, err = validateCompletedPresentationAsset(agent, role, record.FileName, record.MediaType, record.SHA256, record.Content)
+		if err != nil {
+			return nil, err
+		}
+		asset.ref = record.Ref
+	}
+	if asset.ref != ref || asset.role != role || !presentationAssetFormatCompatible(asset, format) {
+		return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_BACKEND_INCOMPATIBLE, "format", presentationAssetRoleLabel(role), asset.mediaType, "", "Selected content format does not match the material.", "select_matching_format")
+	}
+	return asset, nil
 }
 
 func presentationProfileAssetRefs(profile *runtimev1.AgentPresentationProfile) []string {
 	if profile == nil {
 		return nil
 	}
-	return []string{profile.GetAvatarAssetRef(), profile.GetBackgroundAssetRef()}
+	return []string{profile.GetAvatarAssetRef(), profile.GetMotionAssetRef(), profile.GetBackgroundAssetRef()}
 }
 
 func clonePresentationProfile(profile *runtimev1.AgentPresentationProfile) *runtimev1.AgentPresentationProfile {

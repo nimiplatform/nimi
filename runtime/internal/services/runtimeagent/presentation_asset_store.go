@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -14,6 +13,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"io/fs"
 	"path"
 	"strings"
 	"time"
@@ -21,6 +21,8 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -29,13 +31,15 @@ const (
 	maxPresentationLive2DExpandedBytes  = 128 << 20
 	maxPresentationLive2DEntries        = 512
 	presentationAssetStreamChunkBytes   = 1 << 20
-	maxPresentationImportedAssets       = 2
+	maxPresentationImportedAssets       = 3
 )
 
 func presentationAssetSizeLimit(role runtimev1.AgentPresentationAssetRole) (int, bool) {
 	switch role {
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR:
 		return maxPresentationAvatarAssetBytes, true
+	case motionRole:
+		return 16 << 20, true
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND:
 		return maxPresentationBackgroundAssetBytes, true
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK:
@@ -48,7 +52,7 @@ func presentationAssetSizeLimit(role runtimev1.AgentPresentationAssetRole) (int,
 type validatedPresentationAsset struct {
 	ref           string
 	role          runtimev1.AgentPresentationAssetRole
-	backendKind   runtimev1.AgentPresentationBackendKind
+	contentFormat runtimev1.AgentPresentationFormat
 	targetID      string
 	targetVersion uint32
 	fileName      string
@@ -62,7 +66,7 @@ type presentationAssetRecord struct {
 	Ref           string
 	LocalAgentRef string
 	Role          runtimev1.AgentPresentationAssetRole
-	BackendKind   runtimev1.AgentPresentationBackendKind
+	ContentFormat runtimev1.AgentPresentationFormat
 	FileName      string
 	MediaType     string
 	SHA256        string
@@ -70,7 +74,7 @@ type presentationAssetRecord struct {
 	Content       []byte
 }
 
-func presentationValidationError(reason runtimev1.ReasonCode, category, role, mediaType, backendKind, message, actionHint string) error {
+func presentationValidationError(reason runtimev1.ReasonCode, category, role, mediaType, contentFormat, message, actionHint string) error {
 	metadata := map[string]string{"validation_category": category}
 	if role != "" {
 		metadata["asset_role"] = role
@@ -78,8 +82,8 @@ func presentationValidationError(reason runtimev1.ReasonCode, category, role, me
 	if mediaType != "" {
 		metadata["media_type"] = mediaType
 	}
-	if backendKind != "" {
-		metadata["backend_kind"] = backendKind
+	if contentFormat != "" {
+		metadata["content_format"] = contentFormat
 	}
 	return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, reason, grpcerr.ReasonOptions{
 		ActionHint: actionHint,
@@ -129,10 +133,28 @@ func validatePresentationAssetStructure(role runtimev1.AgentPresentationAssetRol
 		}
 		return "image", nil, nil
 	}
-	if (strings.HasSuffix(lowerName, ".vrm") || mediaType == "model/gltf-binary") && validatePresentationVRM(content) == nil {
+	if role == motionRole {
+		if strings.HasSuffix(lowerName, ".vrma") && mediaType == "model/gltf-binary" && validateWorkGLB(content, true, "") == nil {
+			return "vrma", nil, nil
+		}
+		return "", nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", roleLabel, mediaType, "vrma", "Invalid VRM animation.", "select_valid_vrma")
+	}
+	if role != bodyRole {
+		return "", nil, invalidAgentPresentationProfile()
+	}
+	if strings.HasSuffix(lowerName, ".glb") {
+		if mediaType != "model/gltf-binary" {
+			return "", nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_TYPE_INVALID, "type", roleLabel, mediaType, "glb", "GLB requires a binary glTF media type.", "select_animated_glb")
+		}
+		if err := validateAnimatedGLB(content); err != nil {
+			return "", nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID, "structure", roleLabel, mediaType, "glb", err.Error(), "select_animated_glb")
+		}
+		return "glb", nil, nil
+	}
+	if strings.HasSuffix(lowerName, ".vrm") && mediaType == "model/gltf-binary" && validateWorkGLB(content, false, "") == nil {
 		return "vrm", nil, nil
 	}
-	if strings.HasSuffix(lowerName, ".zip") || mediaType == "application/zip" {
+	if strings.HasSuffix(lowerName, ".zip") && mediaType == "application/zip" {
 		if err := validatePresentationLive2DArchive(content); err != nil {
 			if err == errPresentationLive2DDependencyMissing {
 				return "", nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_DEPENDENCY_MISSING, "dependency", roleLabel, mediaType, "live2d", "Live2D package is missing a required model dependency.", "repair_live2d_package_dependencies")
@@ -147,20 +169,6 @@ func validatePresentationAssetStructure(role runtimev1.AgentPresentationAssetRol
 	return "", nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_ASSET_TYPE_INVALID, "type", roleLabel, mediaType, "", "Avatar material type is not supported by Runtime.", "select_supported_presentation_asset")
 }
 
-func validatePresentationVRM(content []byte) error {
-	if len(content) < 20 || string(content[:4]) != "glTF" || binary.LittleEndian.Uint32(content[4:8]) != 2 || int(binary.LittleEndian.Uint32(content[8:12])) != len(content) {
-		return fmt.Errorf("invalid VRM glTF header")
-	}
-	if binary.LittleEndian.Uint32(content[16:20]) != 0x4e4f534a {
-		return fmt.Errorf("VRM JSON chunk is missing")
-	}
-	jsonLength := int(binary.LittleEndian.Uint32(content[12:16]))
-	if jsonLength <= 0 || 20+jsonLength > len(content) || !json.Valid(bytes.TrimRight(content[20:20+jsonLength], " \x00")) {
-		return fmt.Errorf("VRM JSON chunk is invalid")
-	}
-	return nil
-}
-
 var errPresentationLive2DDependencyMissing = fmt.Errorf("live2d dependency missing")
 
 func validatePresentationLive2DArchive(content []byte) error {
@@ -173,16 +181,19 @@ func validatePresentationLive2DArchive(content []byte) error {
 	expanded := uint64(0)
 	for _, file := range reader.File {
 		name := path.Clean(strings.ReplaceAll(file.Name, `\\`, "/"))
-		if name == "." || strings.HasPrefix(name, "/") || name == ".." || strings.HasPrefix(name, "../") || file.FileInfo().IsDir() {
+		if name == "." || strings.HasPrefix(name, "/") || name == ".." || strings.HasPrefix(name, "../") || strings.ContainsAny(file.Name, "\\:\x00") || file.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("unsafe live2d archive path")
+		}
+		if file.FileInfo().IsDir() {
 			continue
 		}
 		if name != file.Name || files[name] != nil {
 			return fmt.Errorf("unsafe live2d archive path")
 		}
-		expanded += file.UncompressedSize64
-		if expanded > maxPresentationLive2DExpandedBytes {
+		if file.UncompressedSize64 > maxPresentationLive2DExpandedBytes-expanded {
 			return fmt.Errorf("live2d expanded size exceeds limit")
 		}
+		expanded += file.UncompressedSize64
 		files[name] = file
 		if strings.HasSuffix(strings.ToLower(name), ".model3.json") {
 			if modelPath != "" {
@@ -221,7 +232,7 @@ func validatePresentationLive2DArchive(content []byte) error {
 	base := path.Dir(modelPath)
 	for _, dependency := range dependencies {
 		resolved := path.Clean(path.Join(base, strings.ReplaceAll(dependency, `\\`, "/")))
-		if resolved == ".." || strings.HasPrefix(resolved, "../") || files[resolved] == nil {
+		if path.IsAbs(dependency) || strings.ContainsAny(dependency, "\\:\x00") || resolved == ".." || strings.HasPrefix(resolved, "../") || files[resolved] == nil {
 			return errPresentationLive2DDependencyMissing
 		}
 	}
@@ -278,6 +289,8 @@ func presentationAssetRoleLabel(role runtimev1.AgentPresentationAssetRole) strin
 	switch role {
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_AVATAR:
 		return "avatar"
+	case motionRole:
+		return "motion"
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND:
 		return "background"
 	case runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK:
@@ -297,7 +310,7 @@ func presentationOfficialAssetRef(role runtimev1.AgentPresentationAssetRole, kin
 	return kind + "_" + suffix
 }
 
-func presentationAssetBackendCompatible(asset *validatedPresentationAsset, backend runtimev1.AgentPresentationBackendKind) bool {
+func presentationAssetFormatCompatible(asset *validatedPresentationAsset, backend runtimev1.AgentPresentationFormat) bool {
 	if asset != nil && asset.role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK {
 		return asset.kind == "resource-pack" && asset.targetID == resourcePackTargetID && asset.targetVersion == resourcePackTargetVersion
 	}
@@ -305,12 +318,15 @@ func presentationAssetBackendCompatible(asset *validatedPresentationAsset, backe
 		return asset != nil && asset.kind == "image"
 	}
 	switch backend {
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM:
+	case glbFormat:
+		return asset.kind == "glb"
+	case vrmaFormat:
+		return asset.kind == "vrma"
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM:
 		return asset.kind == "vrm"
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D:
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D:
 		return asset.kind == "live2d"
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D,
-		runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D:
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE:
 		return asset.kind == "image"
 	default:
 		return false
@@ -321,120 +337,170 @@ func (s *Service) presentationAssetByRef(ctx context.Context, localAgentRef, ass
 	if s == nil || s.backend == nil {
 		return nil, false, fmt.Errorf("presentation asset store unavailable")
 	}
-	row := s.backend.DB().QueryRowContext(ctx, `SELECT asset_ref, local_agent_ref, asset_role, backend_kind, file_name, media_type, sha256, byte_length, content FROM runtime_agent_presentation_asset WHERE asset_ref = ? AND local_agent_ref = ?`, assetRef, localAgentRef)
+	return readPresentationMaterial(s.backend.DB().QueryRowContext(ctx, materialQuery, assetRef, localAgentRef))
+}
+
+const materialQuery = `SELECT asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content FROM runtime_agent_presentation_material WHERE asset_ref = ? AND local_agent_ref = ?`
+
+func readPresentationMaterial(row *sql.Row) (*presentationAssetRecord, bool, error) {
 	record := &presentationAssetRecord{}
-	var role, backend int32
-	if err := row.Scan(&record.Ref, &record.LocalAgentRef, &role, &backend, &record.FileName, &record.MediaType, &record.SHA256, &record.ByteLength, &record.Content); err != nil {
+	var role, format, size any
+	if err := row.Scan(&record.Ref, &record.LocalAgentRef, &role, &format, &record.FileName, &record.MediaType, &record.SHA256, &size, &record.Content); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, false, nil
 		}
 		return nil, false, fmt.Errorf("query presentation asset: %w", err)
 	}
-	record.Role = runtimev1.AgentPresentationAssetRole(role)
-	record.BackendKind = runtimev1.AgentPresentationBackendKind(backend)
+	// SQLite can retain a non-integer value even in an INTEGER column.
+	// Treat bad material metadata as an invalid record, not a database outage.
+	r, rok := role.(int64)
+	f, fok := format.(int64)
+	n, nok := size.(int64)
+	if rok && fok && nok && r == int64(int32(r)) && f == int64(int32(f)) && n == int64(len(record.Content)) {
+		record.Role = runtimev1.AgentPresentationAssetRole(r)
+		record.ContentFormat = runtimev1.AgentPresentationFormat(f)
+		record.ByteLength = len(record.Content)
+	}
 	return record, true, nil
 }
 
+// Startup has exclusive access to the newly constructed Service. Validate the
+// referenced works themselves, including missing rows and animation pairing.
 func (s *Service) recoverPresentationAssetStore(ctx context.Context) error {
 	if s == nil || s.backend == nil {
 		return fmt.Errorf("presentation asset store unavailable")
 	}
-	retained := make(map[string]struct{})
-	s.mu.RLock()
-	for localAgentRef, entry := range s.agents {
-		for _, profile := range []*runtimev1.AgentPresentationProfile{entry.Agent.GetPresentationProfile(), entry.Agent.GetPreviousPresentationProfile()} {
-			for _, ref := range presentationProfileAssetRefs(profile) {
-				if ref != "" {
-					retained[localAgentRef+"\x00"+ref] = struct{}{}
+	for owner, entry := range s.agents {
+		profile := entry.Agent.GetPresentationProfile()
+		previous := entry.Agent.GetPreviousPresentationProfile()
+		for i, p := range []*runtimev1.AgentPresentationProfile{profile, previous} {
+			if p == nil {
+				continue
+			}
+			_, _, err := s.validatedWork(ctx, owner, p, nil)
+			if err == nil {
+				continue
+			}
+			if status.Code(err) != codes.InvalidArgument {
+				return fmt.Errorf("validate stored work: %w", err)
+			}
+			if i == 0 {
+				entry.presentation.damageCurrent = true
+			} else {
+				raw, err := protojson.Marshal(p)
+				if err != nil {
+					return err
 				}
+				entry.presentation.previousRaw = string(raw)
+				entry.Agent.PreviousPresentationProfile = nil
 			}
 		}
-		if selection := entry.Agent.GetResourcePackSelection(); selection != nil && selection.GetAssetRef() != "" {
-			retained[localAgentRef+"\x00"+selection.GetAssetRef()] = struct{}{}
-		}
 	}
-	s.mu.RUnlock()
-	rows, err := s.backend.DB().QueryContext(ctx, `SELECT asset_ref, local_agent_ref, sha256, byte_length, content FROM runtime_agent_presentation_asset`)
-	if err != nil {
-		return fmt.Errorf("recover presentation assets: %w", err)
-	}
-	type scopedAssetRef struct {
-		localAgentRef string
-		assetRef      string
-	}
-	var orphaned []scopedAssetRef
-	for rows.Next() {
-		var ref, localAgentRef, digest string
-		var byteLength int
-		var content []byte
-		if err := rows.Scan(&ref, &localAgentRef, &digest, &byteLength, &content); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		sum := sha256.Sum256(content)
-		if byteLength != len(content) || digest != hex.EncodeToString(sum[:]) {
-			_ = rows.Close()
-			return fmt.Errorf("presentation asset %s integrity mismatch", ref)
-		}
-		if _, ok := retained[localAgentRef+"\x00"+ref]; !ok {
-			orphaned = append(orphaned, scopedAssetRef{localAgentRef: localAgentRef, assetRef: ref})
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if len(orphaned) == 0 {
-		return nil
-	}
+	// Visit only known owners. Unattributed materials are never GC candidates.
 	return s.backend.WriteTx(ctx, func(tx *sql.Tx) error {
-		for _, scoped := range orphaned {
-			if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_asset WHERE local_agent_ref = ? AND asset_ref = ?`, scoped.localAgentRef, scoped.assetRef); err != nil {
-				return fmt.Errorf("cleanup orphaned presentation asset: %w", err)
+		for owner, entry := range s.agents {
+			if err := cleanupPresentationMaterials(tx, owner, entry); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 }
 
-func presentationAssetCommitHook(localAgentRef string, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset, retainedRefs []string) runtimeAgentStateTxHook {
-	retain := make(map[string]struct{}, len(retainedRefs))
-	for _, ref := range retainedRefs {
-		if strings.TrimSpace(ref) != "" {
-			retain[ref] = struct{}{}
+// Only validated materials are eligible for ordinary garbage collection.
+// Replaced or corrupt records must not turn into another owner's resources.
+func removableMaterial(record *presentationAssetRecord) bool {
+	if !validCommittedAppearanceAsset(record, record.LocalAgentRef, record.Ref, record.Role) {
+		return false
+	}
+	asset, err := validateCompletedPresentationAsset(record.LocalAgentRef, record.Role, record.FileName, record.MediaType, record.SHA256, record.Content)
+	if err != nil || asset.ref != record.Ref {
+		return false
+	}
+	if record.Role == backgroundRole {
+		return record.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE
+	}
+	if record.Role == runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK {
+		return record.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED
+	}
+	return presentationAssetFormatCompatible(asset, record.ContentFormat)
+}
+
+func cleanupPresentationMaterials(tx *sql.Tx, owner string, entry *agentEntry) error {
+	retained := make(map[string]bool)
+	for _, p := range []*runtimev1.AgentPresentationProfile{entry.Agent.PresentationProfile, entry.Agent.PreviousPresentationProfile} {
+		for _, ref := range presentationProfileAssetRefs(p) {
+			retained[ref] = true
 		}
 	}
+	retained[entry.Agent.GetResourcePackSelection().GetAssetRef()] = true
+	rows, err := tx.Query(`SELECT asset_ref FROM runtime_agent_presentation_material WHERE local_agent_ref=?`, owner)
+	if err != nil {
+		return fmt.Errorf("list presentation assets for cleanup: %w", err)
+	}
+	var candidates []string
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if !retained[ref] && validateAgentPresentationOpaqueRef(ref) == nil {
+			candidates = append(candidates, ref)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, ref := range candidates {
+		record, ok, err := readPresentationMaterial(tx.QueryRow(materialQuery, ref, owner))
+		if err != nil {
+			return err
+		}
+		// An unreadable profile can still refer to a body, motion or background.
+		// The independent Resource Pack selection has its own explicit reference.
+		if !ok || (record.Role != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK &&
+			(entry.presentation.currentRaw != "" || entry.presentation.previousRaw != "")) || !removableMaterial(record) {
+			continue
+		}
+		if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_material WHERE local_agent_ref=? AND asset_ref=?`, owner, ref); err != nil {
+			return fmt.Errorf("cleanup replaced presentation asset: %w", err)
+		}
+	}
+	return nil
+}
+
+func presentationAssetCommitHook(owner string, imported map[runtimev1.AgentPresentationAssetRole]*validatedPresentationAsset, entry *agentEntry) runtimeAgentStateTxHook {
 	return func(tx *sql.Tx) error {
 		for _, asset := range imported {
 			if asset == nil {
 				continue
 			}
-			if _, err := tx.Exec(`INSERT INTO runtime_agent_presentation_asset(asset_ref, local_agent_ref, asset_role, backend_kind, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(local_agent_ref, asset_ref) DO UPDATE SET asset_role=excluded.asset_role, backend_kind=excluded.backend_kind, file_name=excluded.file_name, media_type=excluded.media_type, sha256=excluded.sha256, byte_length=excluded.byte_length, content=excluded.content`, asset.ref, localAgentRef, int32(asset.role), int32(asset.backendKind), asset.fileName, asset.mediaType, asset.sha256, len(asset.content), asset.content, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			existing, ok, err := readPresentationMaterial(tx.QueryRow(materialQuery, asset.ref, owner))
+			if err != nil {
+				return err
+			}
+			if ok {
+				if removableMaterial(existing) {
+					if existing.SHA256 != asset.sha256 {
+						return fmt.Errorf("presentation material reference collision")
+					}
+					continue
+				}
+				// An explicit reimport can repair the exact content-addressed reference.
+				// Preserve its damaged bytes under a non-addressable key in this same
+				// Agent partition. Rollback also restores the original key.
+				if _, err := tx.Exec(`UPDATE runtime_agent_presentation_material SET asset_ref='#damaged/'||hex(randomblob(16))||'/'||asset_ref WHERE local_agent_ref=? AND asset_ref=?`, owner, asset.ref); err != nil {
+					return fmt.Errorf("preserve damaged presentation material: %w", err)
+				}
+			}
+			if _, err := tx.Exec(`INSERT INTO runtime_agent_presentation_material(asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, asset.ref, owner, int32(asset.role), int32(asset.contentFormat), asset.fileName, asset.mediaType, asset.sha256, len(asset.content), asset.content, time.Now().UTC().Format(time.RFC3339)); err != nil {
 				return fmt.Errorf("store official presentation asset: %w", err)
 			}
 		}
-		rows, err := tx.Query(`SELECT asset_ref FROM runtime_agent_presentation_asset WHERE local_agent_ref = ?`, localAgentRef)
-		if err != nil {
-			return fmt.Errorf("list presentation assets for cleanup: %w", err)
-		}
-		var orphaned []string
-		for rows.Next() {
-			var ref string
-			if err := rows.Scan(&ref); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			if _, ok := retain[ref]; !ok {
-				orphaned = append(orphaned, ref)
-			}
-		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		for _, ref := range orphaned {
-			if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_asset WHERE local_agent_ref = ? AND asset_ref = ?`, localAgentRef, ref); err != nil {
-				return fmt.Errorf("cleanup replaced presentation asset: %w", err)
-			}
-		}
-		return nil
+		return cleanupPresentationMaterials(tx, owner, entry)
 	}
 }

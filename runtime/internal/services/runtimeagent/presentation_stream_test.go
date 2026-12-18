@@ -139,6 +139,18 @@ func readStreamFixture(t *testing.T, svc *Service, ctx context.Context, req *run
 	return out, nil
 }
 
+func testPresentationBackground(t *testing.T) *presentationTestMaterial {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return &presentationTestMaterial{
+		Role: backgroundRole, FileName: "background.png", MediaType: "image/png",
+		Content: buf.Bytes(), Sha256: sha256HexBytes(buf.Bytes()),
+	}
+}
+
 func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 	svc, account, agent := newLocalAppConfigureTestService(t)
 	decision, ctx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x6d, account)
@@ -149,15 +161,8 @@ func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 	for _, mib := range []int{12, 40} {
 		asset := largePresentationVRMFixture(mib)
 		data := asset.Content
-		input.ImportedAssets = []*presentationTestMaterial{asset}
-		var background bytes.Buffer
-		if err := png.Encode(&background, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
-			t.Fatal(err)
-		}
-		input.ImportedAssets = append(input.ImportedAssets, &presentationTestMaterial{
-			Role:     runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND,
-			FileName: "background.png", MediaType: "image/png", Content: background.Bytes(), Sha256: fmt.Sprintf("%x", sha256.Sum256(background.Bytes())),
-		})
+		background := testPresentationBackground(t)
+		input.ImportedAssets = []*presentationTestMaterial{asset, background}
 		result, err := commitStreamFixture(t, svc, ctx, input)
 		if err != nil {
 			t.Fatalf("%d MiB commit: %v", mib, err)
@@ -168,7 +173,7 @@ func TestPresentationLargeVRMStreamAndAtomicRejection(t *testing.T) {
 			t.Fatalf("%d MiB read: %v", mib, err)
 		}
 		bg, err := readStreamFixture(t, svc, readCtx, &runtimev1.GetAgentPresentationAssetRequest{AgentHandle: handle, AssetRef: result.Projection.Profile.BackgroundAssetRef})
-		if err != nil || bg.GetRole() != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND || !bytes.Equal(bg.content, background.Bytes()) {
+		if err != nil || bg.GetRole() != backgroundRole || !bytes.Equal(bg.content, background.Content) {
 			t.Fatalf("background read: %v", err)
 		}
 		input.ExpectedPresentationRevision++

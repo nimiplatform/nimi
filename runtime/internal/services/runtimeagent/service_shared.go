@@ -290,9 +290,10 @@ func cloneAgentEntry(input *agentEntry) *agentEntry {
 		return nil
 	}
 	cloned := &agentEntry{
-		Agent: cloneLocalAgentRecord(input.Agent),
-		State: cloneAgentState(input.State),
-		Life:  cloneAgentLifeState(input.Life),
+		presentation: input.presentation,
+		Agent:        cloneLocalAgentRecord(input.Agent),
+		State:        cloneAgentState(input.State),
+		Life:         cloneAgentLifeState(input.Life),
 	}
 
 	return cloned

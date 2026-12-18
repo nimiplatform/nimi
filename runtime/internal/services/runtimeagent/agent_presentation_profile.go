@@ -150,6 +150,7 @@ func validateAgentPresentationProfileRefs(profile *runtimev1.AgentPresentationPr
 	}
 	for _, value := range []string{
 		profile.GetAvatarAssetRef(),
+		profile.GetMotionAssetRef(),
 		profile.GetExpressionProfileRef(),
 		profile.GetIdlePreset(),
 		profile.GetInteractionPolicyRef(),
@@ -168,8 +169,8 @@ func normalizeAgentPresentationProfile(input *runtimev1.AgentPresentationProfile
 	if input == nil {
 		return nil, invalidAgentPresentationProfile()
 	}
-	backendKind := input.GetBackendKind()
-	if _, ok := agentPresentationBackendKindLabel(backendKind); !ok {
+	contentFormat := input.GetContentFormat()
+	if _, ok := agentPresentationFormatLabel(contentFormat); !ok {
 		return nil, invalidAgentPresentationProfile()
 	}
 	avatarAssetRef := input.GetAvatarAssetRef()
@@ -184,8 +185,8 @@ func normalizeAgentPresentationProfile(input *runtimev1.AgentPresentationProfile
 		return nil, err
 	}
 	return &runtimev1.AgentPresentationProfile{
-		BackendKind:           backendKind,
-		AvatarAssetRef:        avatarAssetRef,
+		ContentFormat:  contentFormat,
+		AvatarAssetRef: avatarAssetRef, MotionAssetRef: input.GetMotionAssetRef(), WorkRevision: input.GetWorkRevision(),
 		ExpressionProfileRef:  input.GetExpressionProfileRef(),
 		IdlePreset:            input.GetIdlePreset(),
 		InteractionPolicyRef:  input.GetInteractionPolicyRef(),
@@ -204,16 +205,23 @@ func normalizeAgentPresentationProfilePatch(existing *runtimev1.AgentPresentatio
 		next = proto.Clone(existing).(*runtimev1.AgentPresentationProfile)
 	}
 	changed := false
-	if patch.BackendKind != nil {
-		backendKind := patch.GetBackendKind()
-		if _, ok := agentPresentationBackendKindLabel(backendKind); !ok {
+	if patch.ContentFormat != nil {
+		contentFormat := patch.GetContentFormat()
+		if _, ok := agentPresentationFormatLabel(contentFormat); !ok {
 			return nil, invalidAgentPresentationProfile()
 		}
-		next.BackendKind = backendKind
+		next.ContentFormat = contentFormat
 		changed = true
 	}
 	if patch.AvatarAssetRef != nil {
+		if patch.GetAvatarAssetRef() != next.GetAvatarAssetRef() {
+			next.MotionAssetRef = ""
+		}
 		next.AvatarAssetRef = patch.GetAvatarAssetRef()
+		changed = true
+	}
+	if patch.MotionAssetRef != nil {
+		next.MotionAssetRef = patch.GetMotionAssetRef()
 		changed = true
 	}
 	if patch.ExpressionProfileRef != nil {
@@ -258,10 +266,10 @@ func normalizeMergedAgentPresentationProfile(input *runtimev1.AgentPresentationP
 		return nil, err
 	}
 	avatarAssetRef := input.GetAvatarAssetRef()
-	backendKind := input.GetBackendKind()
+	contentFormat := input.GetContentFormat()
 	if avatarAssetRef == "" {
-		backendKind = runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED
-	} else if _, ok := agentPresentationBackendKindLabel(backendKind); !ok {
+		contentFormat = runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED
+	} else if _, ok := agentPresentationFormatLabel(contentFormat); !ok {
 		return nil, invalidAgentPresentationProfile()
 	}
 	defaultVoiceReference, err := normalizeDefaultVoiceReference(input.GetDefaultVoiceReference())
@@ -269,14 +277,17 @@ func normalizeMergedAgentPresentationProfile(input *runtimev1.AgentPresentationP
 		return nil, err
 	}
 	normalized := &runtimev1.AgentPresentationProfile{
-		BackendKind:           backendKind,
-		AvatarAssetRef:        avatarAssetRef,
+		ContentFormat:  contentFormat,
+		AvatarAssetRef: avatarAssetRef, MotionAssetRef: input.GetMotionAssetRef(), WorkRevision: input.GetWorkRevision(),
 		ExpressionProfileRef:  input.GetExpressionProfileRef(),
 		IdlePreset:            input.GetIdlePreset(),
 		InteractionPolicyRef:  input.GetInteractionPolicyRef(),
 		DefaultVoiceReference: defaultVoiceReference,
 		AvatarAutoplay:        input.GetAvatarAutoplay(),
 		BackgroundAssetRef:    input.GetBackgroundAssetRef(),
+	}
+	if normalized.MotionAssetRef != "" && normalized.ContentFormat != runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM {
+		return nil, invalidAgentPresentationProfile()
 	}
 	if normalized.AvatarAssetRef == "" {
 		normalized.ExpressionProfileRef = ""
@@ -287,6 +298,10 @@ func normalizeMergedAgentPresentationProfile(input *runtimev1.AgentPresentationP
 		return nil, nil
 	}
 	return normalized, nil
+}
+
+func validPresentationWorkRevision(p *runtimev1.AgentPresentationProfile) bool {
+	return (p.GetAvatarAssetRef() != "") == (p.GetWorkRevision() != 0) && p.GetWorkRevision() <= p.GetRevision()
 }
 
 func validatePersistedAgentPresentationProfile(agent *runtimev1.LocalAgentRecord) error {
@@ -301,7 +316,7 @@ func validatePersistedAgentPresentationProfile(agent *runtimev1.LocalAgentRecord
 		}
 	}
 	if previous := agent.GetPreviousPresentationProfile(); previous != nil {
-		if previous.GetRevision() == 0 {
+		if previous.GetRevision() == 0 || previous.GetRevision() >= agent.GetPresentationProfileRevision() || !validPresentationWorkRevision(previous) || !proto.Equal(previous, selectedWork(previous)) {
 			return invalidAgentPresentationProfile()
 		}
 		normalized, err := normalizeMergedAgentPresentationProfile(previous)
@@ -322,7 +337,7 @@ func validatePersistedAgentPresentationProfile(agent *runtimev1.LocalAgentRecord
 		return nil
 	}
 	profile := agent.GetPresentationProfile()
-	if profile.GetRevision() == 0 || profile.GetRevision() != agent.GetPresentationProfileRevision() {
+	if profile.GetRevision() == 0 || profile.GetRevision() != agent.GetPresentationProfileRevision() || !validPresentationWorkRevision(profile) {
 		return invalidAgentPresentationProfile()
 	}
 	normalized, err := normalizeMergedAgentPresentationProfile(profile)
@@ -353,18 +368,16 @@ func normalizeDefaultVoiceReference(input string) (string, error) {
 	}
 }
 
-func agentPresentationBackendKindLabel(kind runtimev1.AgentPresentationBackendKind) (string, bool) {
+func agentPresentationFormatLabel(kind runtimev1.AgentPresentationFormat) (string, bool) {
 	switch kind {
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM:
+	case glbFormat:
+		return "glb", true
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM:
 		return "vrm", true
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_LIVE2D:
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_LIVE2D:
 		return "live2d", true
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_SPRITE2D:
-		return "sprite2d", true
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_CANVAS2D:
-		return "canvas2d", true
-	case runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VIDEO:
-		return "video", true
+	case runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE:
+		return "image", true
 	default:
 		return "", false
 	}

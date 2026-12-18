@@ -13,7 +13,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/services/appactivity"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // AppActivityNotifier wakes App activity subscribers after a committed change
@@ -104,10 +103,11 @@ func appActivityAgentTx(ctx context.Context, tx *sql.Tx, accountID, localAgentRe
 	if err != nil {
 		return nil, fmt.Errorf("read committed LocalAgent for App activity: %w", err)
 	}
-	agent := &runtimev1.LocalAgentRecord{}
-	if err := protojson.Unmarshal([]byte(agentJSON), agent); err != nil {
+	entry, err := decodeStoredAgent([]byte(agentJSON))
+	if err != nil {
 		return nil, nil
 	}
+	agent := entry.Agent
 	if agent.GetLocalAgentRef() != localAgentRef || agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE ||
 		strings.TrimSpace(agent.GetOwnerUserId()) != accountID {
 		return nil, nil

@@ -31,7 +31,7 @@ func persistAgentDeltasTx(tx *sql.Tx, entries []*agentEntry, events []*agentEven
 			if err != nil {
 				return err
 			}
-			agentRaw, err := protojson.Marshal(entry.Agent)
+			agentRaw, err := marshalStoredAgent(entry)
 			if err != nil {
 				return err
 			}

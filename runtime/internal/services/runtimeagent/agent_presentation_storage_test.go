@@ -25,7 +25,7 @@ func TestAgentPresentationProfileRevisionIsMonotonicAcrossSetPatchAndClear(t *te
 	}
 
 	setResp, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef: "avatar-one",
 	}})
 	if err != nil {
@@ -93,7 +93,7 @@ func TestAgentPresentationProfileConcurrentPatchesUseSingleCASBoundary(t *testin
 		t.Fatalf("RealmSourceMaterialization: %v", err)
 	}
 	if _, err := commitTestPresentation(svc, context.Background(), testRuntimeAgentIdentityContext(agentID), 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef: "avatar-committed",
 	}}); err != nil {
 		t.Fatalf("initial set: %v", err)
@@ -214,7 +214,7 @@ func TestAgentPresentationOpaqueRefGrammarRejectsInvalidRefsAtEveryRuntimeBounda
 					t.Fatalf("RealmSourceMaterialization: %v", err)
 				}
 				_, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-					BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+					ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 					AvatarAssetRef: invalidRef,
 				}})
 				assertInvalid(t, err, "full profile")
@@ -239,7 +239,7 @@ func TestAgentPresentationOpaqueRefGrammarRejectsInvalidRefsAtEveryRuntimeBounda
 				svc.mu.Lock()
 				entry := svc.agents[ctx.GetLocalAgentRef()]
 				entry.Agent.PresentationProfile = &runtimev1.AgentPresentationProfile{
-					BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+					ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 					AvatarAssetRef: invalidRef,
 					Revision:       1,
 				}
@@ -281,7 +281,7 @@ func TestAgentPresentationOpaqueRefGrammarAcceptsKitAndProfileMediaRefs(t *testi
 				t.Fatalf("RealmSourceMaterialization: %v", err)
 			}
 			resp, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-				BackendKind:        runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+				ContentFormat:      runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 				AvatarAssetRef:     validRef,
 				BackgroundAssetRef: "profile_media_url:https://cdn.example.com/background.webp",
 			}})
@@ -309,7 +309,7 @@ func TestClearedAgentPresentationProfileDoesNotFallbackToAnchorMetadataPolicy(t 
 	}
 	anchorID := openPublicChatTestAnchorWithMetadata(t, svc, agentID, "desktop.app", "user-1", publicChatVoicePolicyMetadata(t, true))
 	if _, err := commitTestPresentation(svc, context.Background(), ctx, 0, agentPresentationMutation{profile: &runtimev1.AgentPresentationProfile{
-		BackendKind:           runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:         runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef:        "agent-center-avatar",
 		DefaultVoiceReference: "preset_voice_id:nimi-default",
 		AvatarAutoplay:        true,
@@ -401,7 +401,7 @@ func TestPersistedAgentPresentationReadAndLoadRejectReservedMetadataStorage(t *t
 	}
 }
 
-func TestPersistedAgentPresentationLoadRejectsInvalidTypedRef(t *testing.T) {
+func TestPersistedAgentPresentationLoadIsolatesInvalidTypedRef(t *testing.T) {
 	t.Parallel()
 
 	svc := newRuntimeAgentTestService(t)
@@ -412,7 +412,7 @@ func TestPersistedAgentPresentationLoadRejectsInvalidTypedRef(t *testing.T) {
 	svc.mu.Lock()
 	entry := svc.agents[requestContext.GetLocalAgentRef()]
 	entry.Agent.PresentationProfile = &runtimev1.AgentPresentationProfile{
-		BackendKind:    runtimev1.AgentPresentationBackendKind_AGENT_PRESENTATION_BACKEND_KIND_VRM,
+		ContentFormat:  runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM,
 		AvatarAssetRef: "file:///tmp/persisted-invalid.vrm",
 		Revision:       1,
 	}
@@ -422,7 +422,14 @@ func TestPersistedAgentPresentationLoadRejectsInvalidTypedRef(t *testing.T) {
 	if err != nil {
 		t.Fatalf("save invalid typed fixture: %v", err)
 	}
-	if err := svc.loadState(); err == nil {
-		t.Fatal("loadState accepted persisted invalid typed avatar ref")
+	if err := svc.loadState(); err != nil {
+		t.Fatalf("display corruption blocked the Agent: %v", err)
+	}
+	recovered, err := svc.agentByID(requestContext.GetLocalAgentRef())
+	if err != nil || recovered.Agent.GetPresentationProfile() != nil || !svc.isDisplayWorkDamaged(requestContext.GetLocalAgentRef()) {
+		t.Fatalf("damaged selection escaped isolation: %v", err)
+	}
+	if !strings.Contains(recovered.presentation.currentRaw, "persisted-invalid.vrm") {
+		t.Fatal("damaged profile lost its original ref")
 	}
 }

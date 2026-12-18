@@ -33,9 +33,10 @@ const (
 )
 
 type agentEntry struct {
-	Agent *runtimev1.LocalAgentRecord
-	State *runtimev1.AgentStateProjection
-	Life  *agentLifeState
+	presentation presentationRecovery
+	Agent        *runtimev1.LocalAgentRecord
+	State        *runtimev1.AgentStateProjection
+	Life         *agentLifeState
 }
 
 type subscriber struct {
@@ -54,6 +55,7 @@ type runtimeAccountProjectionProvider interface {
 // @nimi-authority: definition.nimi.runtime.agent-service.agent-service-plane
 type Service struct {
 	runtimev1.UnimplementedRuntimeAgentServiceServer
+	displays displayRegistry
 
 	logger                                   *slog.Logger
 	backend                                  *runtimepersistence.Backend

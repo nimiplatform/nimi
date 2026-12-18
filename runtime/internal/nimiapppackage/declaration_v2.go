@@ -119,6 +119,7 @@ type DeclaredLocaleText struct {
 }
 
 type ParsedDeclaration struct {
+	EmbodimentFormats    []string                      `yaml:"embodiment_formats"`
 	AcceptsPCWorkHandoff bool                          `yaml:"accepts_pc_work_handoff"`
 	SchemaVersion        int                           `yaml:"schema_version"`
 	AppID                string                        `yaml:"app_id"`
@@ -132,6 +133,21 @@ type ParsedDeclaration struct {
 	AISlots              []DeclaredAISlot              `yaml:"ai_slots"`
 	RemoteAccess         *DeclaredRemoteAccess         `yaml:"remote_access"`
 	StoragePolicy        *AppInfoStoragePolicy         `yaml:"storage_policy"`
+}
+
+func validateEmbodimentFormats(formats, access, carriers []string) error {
+	if formats == nil && !slices.Contains(access, "agent.embodiment") {
+		return nil
+	}
+	if len(formats) == 0 || !slices.Contains(access, "agent.embodiment") || (!slices.Contains(carriers, "native") && !slices.Contains(carriers, "managed-web")) {
+		return fmt.Errorf("embodiment_formats requires a Desktop receiver with agent.embodiment: %w", ErrInvalidPackage)
+	}
+	for i, f := range formats {
+		if slices.Contains(formats[:i], f) || !slices.Contains([]string{"vrm", "live2d", "vrma", "image", "glb", "self"}, f) || (f == "vrma" && !slices.Contains(formats, "vrm")) {
+			return fmt.Errorf("invalid embodiment format: %w", ErrInvalidPackage)
+		}
+	}
+	return nil
 }
 
 func validatePCWorkHandoffDeclaration(accepts bool, access, carriers []string) error {
@@ -198,6 +214,10 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 			if mappingContainsKey(root.Content[index+1], "runtime_scoped_binding_requests") {
 				return ParsedDeclaration{}, nil, fmt.Errorf("decode legacy nimiapp Runtime bindings: %w", ErrInvalidPackage)
 			}
+		case "embodiment_formats":
+			if root.Content[index+1].Kind != yaml.SequenceNode {
+				return ParsedDeclaration{}, nil, fmt.Errorf("invalid embodiment_formats: %w", ErrInvalidPackage)
+			}
 		case "accepts_pc_work_handoff":
 			flag := root.Content[index+1]
 			if flag.Kind != yaml.ScalarNode || flag.Tag != "!!bool" {
@@ -236,6 +256,9 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 	resolvedAppAccess, _, err := appaccess.ResolveDeclaration(*parsed.AppAccess)
 	if err != nil {
 		return ParsedDeclaration{}, nil, fmt.Errorf("validate nimiapp declaration app_access: %w", ErrInvalidPackage)
+	}
+	if err := validateEmbodimentFormats(parsed.EmbodimentFormats, resolvedAppAccess, parsed.Carriers); err != nil {
+		return ParsedDeclaration{}, nil, err
 	}
 	if err := validatePCWorkHandoffDeclaration(parsed.AcceptsPCWorkHandoff, resolvedAppAccess, parsed.Carriers); err != nil {
 		return ParsedDeclaration{}, nil, err

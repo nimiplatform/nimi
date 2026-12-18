@@ -151,7 +151,7 @@ func (r *runtimeAgentStateRepository) snapshotStateLocked(s *Service) (persisted
 		Events:        make([]persistedAgentEvent, 0, len(s.events)),
 	}
 	for _, entry := range s.agents {
-		agentRaw, err := protojson.Marshal(entry.Agent)
+		agentRaw, err := marshalStoredAgent(entry)
 		if err != nil {
 			return persistedRuntimeAgentState{}, fmt.Errorf("marshal agent: %w", err)
 		}
@@ -194,23 +194,19 @@ func (r *runtimeAgentStateRepository) loadStateFromDB(s *Service) error {
 		if err := rows.Scan(&localAgentRef, &agentRaw); err != nil {
 			return err
 		}
-		agent := &runtimev1.LocalAgentRecord{}
-		if err := protojson.Unmarshal([]byte(agentRaw), agent); err != nil {
+		entry, err := decodeStoredAgent([]byte(agentRaw))
+		if err != nil {
 			return fmt.Errorf("parse persisted agent %s: %w", localAgentRef, err)
 		}
+		agent := entry.Agent
 		if strings.TrimSpace(agent.GetLocalAgentRef()) != localAgentRef || strings.TrimSpace(agent.GetOwnerUserId()) == "" || strings.TrimSpace(agent.GetRuntimeSourceRef()) == "" {
 			return fmt.Errorf("persisted runtime agent %s local identity invalid", localAgentRef)
-		}
-		if err := validatePersistedAgentPresentationProfile(agent); err != nil {
-			return fmt.Errorf("persisted runtime agent %s presentation profile invalid: %w", localAgentRef, err)
 		}
 		if agent.GetAutonomy() == nil || agent.GetAutonomy().GetConfig() == nil || agent.GetAutonomy().GetRevision() == 0 {
 			return fmt.Errorf("persisted Agent %s requires the explicit pre-release life-frame data cut", localAgentRef)
 		}
-		s.agents[localAgentRef] = &agentEntry{
-			Agent: agent,
-			State: &runtimev1.AgentStateProjection{},
-		}
+		entry.State = &runtimev1.AgentStateProjection{}
+		s.agents[localAgentRef] = entry
 	}
 	if err := rows.Err(); err != nil {
 		return err
