@@ -1,226 +1,134 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectZhiyuAvatarLaunchAction } from '../src/shell/avatar/avatar-launch.ts';
-import {
-  buildZhiyuAvatarLaunchHandoff,
-  launchZhiyuAvatar,
-} from '../src/shell/avatar/avatar-launch-handoff.ts';
+import { displayChoice, displayMaterial, projectZhiyuAvatarLaunchAction, receiverAccess, receiverName, supportsWork } from '../src/shell/avatar/avatar-launch.ts';
+import { launchZhiyuAvatar } from '../src/shell/avatar/avatar-launch-handoff.ts';
 
-const AGENT_HANDLE = `agent_ref_${'a'.repeat(43)}`;
+const agentHandle = 'agent_ref_' + 'A'.repeat(43);
+const evidence = {
+  localAgent: { ready: true, agentHandle },
+  conversation: { ready: true, agentHandle, conversationAnchorId: 'anchor-a' },
+  runtime: { transport: 'electron-ipc' },
+};
+const receivers = ['preferred','chosen'].map(receiverRef => ({ receiverRef, displayName: 'Receiver', formats: ['vrm','vrma'], source: receiverRef }));
+const selected = { receivers, format: 'vrm', hasMotion: true, receiverRef: 'chosen', requestId: 'request', state: 'confirmation' };
 
-function readyEvidence(overrides = {}) {
-  return {
-    localAgent: { ready: true },
-    conversation: {
-      ready: true,
-      agentHandle: AGENT_HANDLE,
-      conversationAnchorId: 'conversation-anchor:must-stay-in-runtime',
-    },
-    avatar: {
-      launchAvailable: true,
-      hostHandoff: null,
-    },
-    ...overrides,
-  };
-}
-
-test('Zhiyu projects a ready Avatar action with a Conversation-independent instance id', () => {
-  const action = projectZhiyuAvatarLaunchAction(readyEvidence());
-
-  assert.equal(action.state, 'ready');
-  assert.equal(action.command, 'launch');
-  assert.equal(action.avatarInstanceId, `zhiyu-avatar-agent-ref-${'a'.repeat(43)}`);
-  assert.doesNotMatch(action.avatarInstanceId, /conversation-anchor|must-stay-in-runtime/u);
+test('only a desktop session with matching partner and anchor can request a display', () => {
+  assert.equal(projectZhiyuAvatarLaunchAction(evidence).state, 'ready');
+  for (const patch of [
+    { runtime: { transport: 'webrtc' } },
+    { conversation: { ...evidence.conversation, conversationAnchorId: null } },
+    { localAgent: { ready: true, agentHandle: 'other' } },
+  ]) assert.notEqual(projectZhiyuAvatarLaunchAction({ ...evidence, ...patch }).state, 'ready');
 });
 
-test('Zhiyu builds the exact common Host handoff without identity or product authority', () => {
-  const evidence = readyEvidence();
-  const action = projectZhiyuAvatarLaunchAction(evidence);
-  const handoff = buildZhiyuAvatarLaunchHandoff({ evidence, action });
-
-  assert.deepEqual(handoff.request, {
-    command: 'launch',
-    target: {
-      agentHandle: AGENT_HANDLE,
-      conversationAnchorId: 'conversation-anchor:must-stay-in-runtime',
-      avatarInstanceId: `zhiyu-avatar-agent-ref-${'a'.repeat(43)}`,
-      launchSource: 'zhiyu',
-      switchIntentRef: null,
-      committedPresentationRef: null,
-      temporaryCustodyRef: null,
-    },
-  });
-  assert.doesNotMatch(
-    JSON.stringify(handoff.request),
-    /accessToken|subjectUserId|runtimeAppId|ownerUserId|runtimeSourceRef|localAgentRef|configurationRef|coverage|availability/u,
-  );
+test('one-time selection uses the exact receiver and awaits visible acknowledgement', async () => {
+  const calls = [], prompts = [];
+  const result = await launchZhiyuAvatar({ async request(input) {
+    calls.push(input);
+    const state = { list: 'idle', prepare: 'confirmation', confirm: 'active', status: 'visible' }[input.action];
+    return { ...selected, state, canPlay: false };
+  } }, { evidence, isCurrent: () => true, async prompt({ step }) { prompts.push(step); return 'chosen'; } });
+  assert.deepEqual(prompts,['choose', 'confirm']);
+  assert.deepEqual(calls, [
+    { agentHandle, conversationAnchorId:'anchor-a', action:'list' },
+    { agentHandle, conversationAnchorId:'anchor-a', receiverRef:'chosen', action:'prepare' },
+    { agentHandle, requestId:'request', action:'confirm' },
+    { agentHandle, requestId:'request', action:'status' },
+  ]);
+  assert.equal(result.state,'opened');
+  assert.match(result.message,/静默/u);
 });
 
-test('Zhiyu invokes the common Host port and preserves opaque custody refs', async () => {
-  const evidence = readyEvidence({
-    avatar: {
-      launchAvailable: true,
-      hostHandoff: {
-        command: 'presence',
-        state: 'absent',
-        avatarInstanceRef: null,
-        switchIntentRef: null,
-        committedPresentationRef: null,
-        temporaryCustodyRef: null,
-      },
-    },
-  });
-  const action = projectZhiyuAvatarLaunchAction(evidence);
+test('visibility with an outstanding device release explains silence without promising replay', async () => {
+  const result = await launchZhiyuAvatar({ async request({ action }) {
+    const state = { list: 'idle', prepare: 'confirmation', confirm: 'active', status: 'visible-awaiting-release' }[action];
+    return { ...selected, state, canPlay: false };
+  } }, { evidence, isCurrent: () => true, prompt: async () => 'chosen' });
+  assert.equal(result.state, 'opened');
+  assert.match(result.message, /尚未确认停止播放.*不会补播/u);
+});
+
+test('recall targets the current window even when the partner prefers a different app', async () => {
   const calls = [];
-  const result = await launchZhiyuAvatar({
-    evidence,
-    action,
-    hostPort: {
-      async invoke(request) {
-        calls.push(request);
-        return {
-          command: request.command,
-          state: 'present',
-          avatarInstanceRef: request.target.avatarInstanceId,
-          switchIntentRef: null,
-          committedPresentationRef: 'presentation:opaque',
-          temporaryCustodyRef: 'custody:opaque',
-        };
-      },
-    },
-  });
-
-  assert.equal(result.state, 'opened');
-  assert.equal(result.handoff.state, 'present');
-  assert.equal(calls.length, 1);
-  assert.doesNotMatch(JSON.stringify(calls), /ownerUserId|runtimeSourceRef|localAgentRef|configurationRef/u);
-});
-
-test('an already present Avatar uses idempotent launch to focus through the same port', () => {
-  const action = projectZhiyuAvatarLaunchAction(readyEvidence({
-    avatar: {
-      launchAvailable: true,
-      hostHandoff: {
-        command: 'presence',
-        state: 'present',
-        avatarInstanceRef: 'avatar:opaque',
-        switchIntentRef: null,
-        committedPresentationRef: null,
-        temporaryCustodyRef: null,
-      },
-    },
-  }));
-  assert.equal(action.state, 'ready');
-  assert.equal(action.command, 'launch');
-});
-
-test('stale present evidence still sends launch so one click can recreate a stopped Avatar', async () => {
-  const evidence = readyEvidence({
-    avatar: {
-      launchAvailable: true,
-      hostHandoff: {
-        command: 'presence',
-        state: 'present',
-        avatarInstanceRef: 'avatar:opaque',
-        switchIntentRef: null,
-        committedPresentationRef: null,
-        temporaryCustodyRef: null,
-      },
-    },
-  });
-  const action = projectZhiyuAvatarLaunchAction(evidence);
-  const result = await launchZhiyuAvatar({
-    evidence,
-    action,
-    hostPort: {
-      async invoke(request) {
-        return {
-          command: request.command,
-          state: 'present',
-          avatarInstanceRef: request.target.avatarInstanceId,
-          switchIntentRef: null,
-          committedPresentationRef: null,
-          temporaryCustodyRef: null,
-        };
-      },
-    },
-  });
-
-  assert.equal(action.command, 'launch');
-  assert.equal(result.state, 'opened');
-  assert.equal(result.handoff.state, 'present');
-});
-
-test('Zhiyu explicitly confirms and resubmits a one-time switch intent', async () => {
-  const evidence = readyEvidence();
-  const action = projectZhiyuAvatarLaunchAction(evidence);
-  const calls = [];
-  const result = await launchZhiyuAvatar({
-    evidence,
-    action,
-    confirmSwitch: async () => true,
-    hostPort: {
-      async invoke(request) {
-        calls.push(request);
-        if (calls.length === 1) {
-          return {
-            command: 'launch', state: 'confirmation-required', avatarInstanceRef: null,
-            switchIntentRef: 'avatar_switch_once', committedPresentationRef: null, temporaryCustodyRef: null,
-          };
-        }
-        return {
-          command: 'launch', state: 'present', avatarInstanceRef: 'avatar:switched',
-          switchIntentRef: null, committedPresentationRef: null, temporaryCustodyRef: null,
-        };
-      },
-    },
-  });
-
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].target.switchIntentRef, null);
-  assert.equal(calls[1].target.switchIntentRef, 'avatar_switch_once');
-  assert.equal(result.state, 'opened');
-});
-
-test('Zhiyu switch cancellation keeps the current companion without resubmission', async () => {
-  const evidence = readyEvidence();
-  const action = projectZhiyuAvatarLaunchAction(evidence);
-  let calls = 0;
-  const result = await launchZhiyuAvatar({
-    evidence,
-    action,
-    confirmSwitch: async () => false,
-    hostPort: {
-      async invoke() {
-        calls += 1;
-        return {
-          command: 'launch', state: 'confirmation-required', avatarInstanceRef: null,
-          switchIntentRef: 'avatar_switch_once', committedPresentationRef: null, temporaryCustodyRef: null,
-        };
-      },
-    },
-  });
-
-  assert.equal(calls, 1);
-  assert.deepEqual(result, {
-    state: 'blocked',
-    reasonCode: 'zhiyu-avatar-switch-cancelled',
-    actionHint: 'keep_current_companion',
-    message: 'Cancelled the requested desktop companion switch.',
-  });
-});
-
-test('Zhiyu fails closed without a source confirmation callback and never resubmits', async () => {
-  const evidence = readyEvidence();
-  let calls = 0;
-  const result = await launchZhiyuAvatar({ evidence, action: projectZhiyuAvatarLaunchAction(evidence), hostPort: {
-    async invoke() {
-      calls++;
-      return { command: 'launch', state: 'confirmation-required', avatarInstanceRef: null,
-        switchIntentRef: 'avatar_switch_once', committedPresentationRef: null, temporaryCustodyRef: null };
-    },
+  const result = await launchZhiyuAvatar({ async request(input) {
+    calls.push(input);
+    return { ...selected, currentReceiver: 'chosen', agentReceiver: 'preferred', receiverRef: 'preferred',
+      state: input.action === 'recall' ? 'recalling' : calls.length === 1 ? 'idle' : 'visible' };
+  } }, { evidence, isCurrent: () => true, async prompt({ step }) {
+    assert.equal(step, 'choose');
+    return 'chosen';
   } });
-  assert.equal(calls, 1);
-  assert.equal(result.state, 'blocked');
-  assert.equal(result.reasonCode, 'zhiyu-avatar-switch-confirmation-unavailable');
+  assert.deepEqual(calls, [
+    { action: 'list', agentHandle, conversationAnchorId: 'anchor-a' },
+    { action: 'recall', agentHandle, conversationAnchorId: 'anchor-a', receiverRef: 'chosen' },
+    { action: 'list', agentHandle, conversationAnchorId: 'anchor-a' },
+  ]);
+  assert.equal(result.state, 'opened');
+});
+
+test('a single current window cannot transfer to another app on a lost recall', async () => {
+  for (const change of ['unavailable', 'changed', 'stale']) {
+    const calls = [];
+    let current = true;
+    const result = await launchZhiyuAvatar({ async request({ action }) {
+      calls.push(action);
+      if (action === 'recall' && change === 'stale') current = false;
+      return { ...selected, receivers: [receivers[1]], currentReceiver: calls.length > 2 ? 'preferred' : 'chosen',
+        state: calls.length === 1 ? 'visible' : action === 'recall' && change === 'changed' ? 'recalling'
+          : change === 'unavailable' ? 'unavailable' : 'visible' };
+    } }, { evidence, isCurrent: () => current, prompt: assert.fail });
+    assert.deepEqual(calls, change === 'changed' ? ['list', 'recall', 'list'] : ['list', 'recall']);
+    assert.equal(result.state, 'blocked');
+  }
+});
+
+test('no display without a recipient and exact consent, including a change of scope', async () => {
+  for (const cause of ['empty','stale','denied','different','unsupported','invalid-work','released']) {
+    let current = true;
+    const actions = [];
+    const result = await launchZhiyuAvatar({ async request({action}) {
+      actions.push(action);
+      if (action === 'list') return { ...selected, receivers: cause === 'empty' ? [] : receivers };
+      if (action === 'cancel') return { ...selected, state:'cancelled' };
+      if (cause === 'different') return { ...selected, receiverRef:'preferred' };
+      if (['unsupported','invalid-work','released'].includes(cause)) return { ...selected, state:cause };
+      return selected;
+    } }, {evidence, isCurrent: () => current, async prompt({step}){
+      if(step==='confirm'){
+        if(cause==='stale')current=false;
+        if(cause==='denied')return null;
+      }
+      return 'chosen';
+    }});
+    assert.equal(result.state,'blocked');
+    assert.ok(!actions.includes('confirm'));
+    if (cause === 'empty') assert.deepEqual(actions,['list']);
+    if (['stale','denied','different'].includes(cause)) assert.deepEqual(actions,['list','prepare','cancel']);
+  }
+});
+
+test('embedded GLB motion has no separate VRMA dependency and stale defaults do not choose another app', () => {
+  const first = { displayName: 'Studio viewer', receiverRef: 'old-12345678', source: 'local_development', formats: ['vrm'] };
+  const second = { ...first, receiverRef: 'new-98765432', formats: ['glb'] };
+  const request = { currentReceiver: first.receiverRef, agentReceiver: second.receiverRef,
+    receivers: [first, second], format: 'glb', hasMotion: false };
+  assert.match(displayMaterial(request), /GLB.*内含动画/u);
+  assert.equal(supportsWork(request, first), false);
+  assert.equal(supportsWork(request, second), true);
+  assert.equal(displayChoice(request), '');
+  assert.equal(displayChoice({ ...request, currentReceiver:'' }), second.receiverRef);
+  assert.equal(receiverName(request, second), 'Studio viewer · 98765432');
+  assert.equal(receiverAccess(second), '开发版 · 仅展示');
+  assert.equal(receiverName({ ...request, receivers: [second] }, second), 'Studio viewer');
+});
+
+test('a receiver that lacks GLB support receives no materials and cannot report success', async () => {
+  const actions = [];
+  const outcome = await launchZhiyuAvatar({ async request(input) {
+    actions.push(input.action);
+    return { ...selected, state: 'idle', format: 'glb', hasMotion: false };
+  } }, { evidence, isCurrent: () => true, prompt: assert.fail });
+  assert.deepEqual(actions, ['list']);
+  assert.equal(outcome.state, 'blocked');
+  assert.match(outcome.message, /不支持/u);
 });

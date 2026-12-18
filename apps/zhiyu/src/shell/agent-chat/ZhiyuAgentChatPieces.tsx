@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Briefcase,
   Lightbulb,
+  Monitor,
   SlidersHorizontal,
   UserRound,
   X,
@@ -10,7 +11,7 @@ import { ZhiyuPartnerAvatarCard } from './ZhiyuPartnerAvatarCard';
 import type { NimiLocalAppAgentHandle, NimiLocalAppAgentIntroductionClient } from '@nimiplatform/sdk/app';
 import type { ZhiyuEvidence } from '../app/evidence';
 import type { ZhiyuAvatarLaunchAction } from '../avatar/avatar-launch';
-import { avatarLaunchRecovery, type ZhiyuAvatarLaunchFeedback } from '../avatar/avatar-launch-feedback';
+import type { ZhiyuAvatarLaunchFeedback } from '../avatar/avatar-launch-feedback';
 import { partnerInitial } from './ZhiyuAgentChatLabels';
 import { agentConfigurationErrorMessage } from './agent-configuration-error';
 
@@ -127,7 +128,7 @@ export function ComposerModeTools({
     : avatarLaunchPending
       ? '正在打开形象'
       : avatarReady
-        ? '启动形象'
+        ? '显示在桌面'
         : '配置形象';
   const proactiveLabel = !hasCurrentPartner ? `${noPartnerPrefix}设置主动模式` : '主动模式';
   return (
@@ -152,7 +153,7 @@ export function ComposerModeTools({
           onOpenAppearance();
         }}
       >
-        <UserRound size={16} aria-hidden="true" />
+        <Monitor size={16} aria-hidden="true" />
       </button>
       <span
         aria-hidden="true"
@@ -198,17 +199,17 @@ export function AvatarLaunchNotice({ feedback, onRetry, onOpenAppearance, onOpen
   readonly onDismiss?: () => void;
 }) {
   const result = feedback.state === 'settled' ? feedback.result : null;
-  const cancelled = result?.reasonCode === 'zhiyu-avatar-switch-cancelled';
+  const cancelled = result?.reasonCode === 'zhiyu-display-cancelled';
   const failed = result?.state === 'blocked' && !cancelled;
-  const checkNimi = failed && avatarLaunchRecovery(result.reasonCode) === 'nimi';
-  const title = !result ? '正在打开伙伴形象…' : cancelled ? '已取消这次切换' : failed ? '未能打开伙伴形象' : '伙伴形象已打开';
+  const checkNimi = failed && result.actionHint !== 'review_work';
+  const title = !result ? '正在打开伙伴形象…' : cancelled ? '已取消这次切换' : failed ? '未能打开伙伴形象' : result.message;
   return <section className="zhiyu-avatar-launch-notice" data-zhiyu-avatar-feedback={!result ? 'pending' : failed ? 'failed' : cancelled ? 'cancelled' : 'opened'}>
     <div className="zhiyu-avatar-launch-notice__heading">
       <strong role={failed ? 'alert' : 'status'}>{title}</strong>
       {result && onDismiss ? <button type="button" aria-label="关闭形象提示" title="关闭形象提示" onClick={onDismiss}><X size={16} aria-hidden="true" /></button> : null}
     </div>
     {failed ? <>
-      <p>{checkNimi ? '请检查 Nimi 中的连接和登录状态，再重试。' : '请检查伙伴的形象设置或下方技术详情，再重试。'}</p>
+      <p>{result.reasonCode.startsWith('zhiyu-display-') ? result.message : '请检查 Nimi 中的连接和登录状态，再重试。'}</p>
       <div className="zhiyu-avatar-launch-notice__actions">
         {onRetry ? <button type="button" onClick={onRetry}>重试打开</button> : null}
         {checkNimi ? (

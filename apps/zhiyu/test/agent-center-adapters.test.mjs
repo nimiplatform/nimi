@@ -108,7 +108,11 @@ test('production Agent Center routes the complete configuration family through t
     });
     assert.equal(session.getSnapshot().state.appearance.presentationRevision, '3');
     assert.equal(session.getSnapshot().state.appearance.avatarAutoplay, true);
-    assert.equal(session.getSnapshot().state.appearance.previousSelection?.avatarAutoplay, false);
+    const previous = session.getSnapshot().state.appearance.previousSelection;
+    assert.equal(previous?.avatarAssetReference, 'asset://avatar/previous');
+    for (const independent of ['avatarAutoplay', 'defaultVoiceReference', 'backgroundAssetReference']) {
+      assert.equal(Object.hasOwn(previous, independent), false);
+    }
     assert.equal(session.getSnapshot().state.appearance.avatarImportDisabled, false);
     assert.deepEqual(
       session.getSnapshot().state.appearance.voiceCatalog.options.filter((option) => option.kind === 'voice_asset_id'),
@@ -168,6 +172,7 @@ test('production Agent Center routes the complete configuration family through t
     await session.appearance.setAvatarAutoplay(false);
     assert.equal(session.getSnapshot().state.appearance.presentationRevision, '4');
     assert.equal(session.getSnapshot().state.appearance.avatarAutoplay, false);
+    assert.equal(session.getSnapshot().state.appearance.previousSelection?.avatarAssetReference, 'asset://avatar/previous');
 
     const memoryId = session.getSnapshot().state.cognition.memory?.items[0]?.memoryId;
     assert.equal(memoryId, 'memory-1');
@@ -297,7 +302,7 @@ function createAgentConfigureHost() {
   };
   let presentationRevision = '3';
   let profile = presentationProfile({ revision: '3', avatarAutoplay: true });
-  let previousProfile = presentationProfile({ revision: '2', avatarAutoplay: false });
+  const previousProfile = presentationProfile({ revision: '2', avatarAssetRef: 'asset://avatar/previous', defaultVoiceReference: '', avatarAutoplay: false });
   let memoryEnabled = true;
   let forgottenMemoryCount = 0;
   let memories = [{
@@ -435,7 +440,6 @@ function createAgentConfigureHost() {
           return presentationProjection();
         case COMMANDS.presentationCommit:
           assert.equal(input.expectedPresentationRevision, presentationRevision);
-          previousProfile = profile;
           presentationRevision = String(BigInt(presentationRevision) + 1n);
           profile = { ...profile, ...input.intent, revision: presentationRevision };
           return presentationProjection();
@@ -470,7 +474,9 @@ function createAgentConfigureHost() {
 
 function presentationProfile(overrides) {
   return {
-    backendKind: 'vrm',
+    contentFormat: 'vrm',
+    motionAssetRef: '',
+    workRevision: overrides?.revision ?? '0',
     avatarAssetRef: 'asset://avatar/current',
     expressionProfileRef: '',
     idlePreset: 'idle-breathe',

@@ -10,7 +10,6 @@ import type {
   NimiLocalAppAgentHandle,
   NimiLocalAppConversationClient,
 } from '@nimiplatform/sdk/app';
-import type { AvatarHostHandoffPort } from '@nimiplatform/kit/features/avatar/headless';
 
 import type { ZhiyuCanonicalRendererBindings, ZhiyuHomeProjection } from '../renderer/contract.js';
 import {
@@ -23,8 +22,6 @@ import { resolveZhiyuRuntimeLocalAgentSelection } from '../shell/agent/local-age
 import type { ZhiyuLocalAgentStatus } from '../shell/agent/local-agent-status.js';
 import { projectZhiyuRuntimeSourceProjection } from '../shell/agent/source-projection.js';
 import { probeZhiyuAgentTurnReadiness } from '../shell/agent-chat/agent-turn-readiness.js';
-import { probeZhiyuAvatarPresence } from '../shell/avatar/avatar-presence.js';
-import { createZhiyuAvatarHostHandoffPort } from '../shell/avatar/avatar-host-handoff-port.js';
 import { launchZhiyuAvatar } from '../shell/avatar/avatar-launch-handoff.js';
 import { normalizeAccountStatusError, probeZhiyuRuntimeAccountStatus } from '../shell/auth/runtime-account-status.js';
 import { getZhiyuLocalAppClient, isNativeLocalAppClient } from '../shell/auth/runtime-platform.js';
@@ -153,7 +150,6 @@ async function probeRuntimeAndAuth(
 
 async function loadHome(
   input: Parameters<ZhiyuCanonicalRendererBindings['app']['projection']['loadHome']>[0],
-  avatarHostPort: AvatarHostHandoffPort,
   client: NimiAppRuntimeClient,
 ): Promise<ZhiyuHomeProjection> {
   const transport = clientTransport(client);
@@ -184,12 +180,9 @@ async function loadHome(
     }
   }
   const conversation = await probeZhiyuRuntimeConversationHome(localAgent, client);
-  const [companion, avatar] = await Promise.all([
-    probeZhiyuRuntimeCompanionState(conversation, {
-      readEmbodiment: (target) => client.embodiment.snapshot(target),
-    }),
-    probeZhiyuAvatarPresence(conversation, { hostPort: avatarHostPort }),
-  ]);
+  const companion = await probeZhiyuRuntimeCompanionState(conversation, {
+    readEmbodiment: (target) => client.embodiment.snapshot(target),
+  });
   return {
     runtime,
     auth,
@@ -198,17 +191,15 @@ async function loadHome(
     localAgent: { ...localAgent, transport },
     conversation,
     companion: { ...companion, transport },
-    avatar,
   };
 }
 
 export function createZhiyuProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
-  options: { readonly avatarHostPort?: AvatarHostHandoffPort; readonly client?: NimiAppRuntimeClient } = {},
+  options: { readonly client?: NimiAppRuntimeClient } = {},
 ): ZhiyuCanonicalRendererBindings {
   const client = options.client ?? getZhiyuLocalAppClient();
   const transport = clientTransport(client);
-  const avatarHostPort = options.avatarHostPort ?? createZhiyuAvatarHostHandoffPort();
   return createNimiCanonicalRendererHostBindings({
     scope: kit.scope,
     capabilities: kit.capabilities,
@@ -221,7 +212,7 @@ export function createZhiyuProductionBindings(
         agentCenterBinding: (handle: Parameters<typeof resolveZhiyuProductionAgentCenterBinding>[0]) => resolveZhiyuProductionAgentCenterBinding(handle, client),
         loadHome: (
           input: Parameters<ZhiyuCanonicalRendererBindings['app']['projection']['loadHome']>[0],
-        ) => loadHome(input, avatarHostPort, client),
+        ) => loadHome(input, client),
         loadAgentInventory: () => probeZhiyuRuntimeAgentInventory(client),
         projectTurnReadiness: probeZhiyuAgentTurnReadiness,
         ...(isNativeLocalAppClient(client) ? {
@@ -254,7 +245,10 @@ export function createZhiyuProductionBindings(
           const result = await openDesktopIntent({ intent: { kind: 'open-agent-center', conversationAnchorId } });
           if (result.status !== 'accepted') throw new Error('暂时无法在 Nimi Home 打开这位伙伴。');
         } } : {}),
-        launchAvatar: ({ evidence, action, confirmSwitch }: Parameters<ZhiyuCanonicalRendererBindings['app']['commands']['launchAvatar']>[0]) => launchZhiyuAvatar({ evidence, action, confirmSwitch, hostPort: avatarHostPort }),
+        ...(isNativeLocalAppClient(client) ? {
+          launchAvatar: (input: import('../shell/avatar/avatar-launch-handoff.js').DisplayRequest) =>
+            launchZhiyuAvatar(client.embodiment, input),
+        } : {}),
         acknowledgeResourcePackPlacement: acknowledgeZhiyuResourcePackPlacement,
       }),
       events: Object.freeze({

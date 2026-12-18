@@ -3,7 +3,6 @@ import type {
 } from '@nimiplatform/kit/features/chat/headless';
 import type {
   AvatarEmotionCue,
-  AvatarHostHandoffResult,
   RuntimeAgentEmotionId,
   RuntimeAgentEmotionIntensity,
 } from '@nimiplatform/kit/features/avatar/headless';
@@ -141,19 +140,6 @@ export type ZhiyuEvidence = {
     readonly projectedFields: readonly string[];
     readonly unsupportedExplainabilityFields: readonly string[];
   };
-  readonly avatar: {
-    readonly transport: 'electron-ipc' | 'webrtc';
-    readonly ready: boolean;
-    readonly state: 'blocked' | 'projected';
-    readonly reasonCode: string;
-    readonly actionHint: string;
-    readonly source: string;
-    readonly message: string;
-    readonly agentHandle: NimiLocalAppAgentHandle | null;
-    readonly conversationAnchorId: string | null;
-    readonly launchAvailable: boolean;
-    readonly hostHandoff: AvatarHostHandoffResult | null;
-  };
   readonly chat: ZhiyuRuntimeAgentChatStatus;
   readonly turn: {
     readonly transport: 'electron-ipc' | 'webrtc';
@@ -274,19 +260,6 @@ export function createInitialZhiyuEvidence(): ZhiyuEvidence {
         'relationshipContext',
         'stateChangeHistory',
       ],
-    },
-    avatar: {
-      transport: 'electron-ipc',
-      ready: false,
-      state: 'blocked',
-      reasonCode: 'not-probed',
-      actionHint: 'probe_avatar_facade_projection',
-      source: 'renderer',
-      message: 'Avatar Host handoff target has not been projected.',
-      agentHandle: null,
-      conversationAnchorId: null,
-      launchAvailable: false,
-      hostHandoff: null,
     },
     chat: {
       transport: 'electron-ipc',

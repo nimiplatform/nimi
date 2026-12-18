@@ -87,14 +87,6 @@ function evidence(overrides = {}) {
         'stateChangeHistory',
       ],
     },
-    avatar: {
-      ...status('zhiyu-avatar-facade-projection-unavailable'),
-      state: 'blocked',
-      agentHandle: null,
-      conversationAnchorId: null,
-      launchAvailable: false,
-      hostHandoff: null,
-    },
     turn: {
       ...status('zhiyu-conversation-anchor-required'),
       agentHandle: null,

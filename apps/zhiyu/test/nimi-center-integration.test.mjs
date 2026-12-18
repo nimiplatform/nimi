@@ -78,6 +78,7 @@ test('Nimi Center in-place handoff, async shell mount, discover preservation, un
     CSSStyleSheet: dom.window.CSSStyleSheet,
     HTMLElement: dom.window.HTMLElement,
     HTMLButtonElement: dom.window.HTMLButtonElement,
+    HTMLFormElement: dom.window.HTMLFormElement,
     HTMLInputElement: dom.window.HTMLInputElement,
     HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
     Element: dom.window.Element,

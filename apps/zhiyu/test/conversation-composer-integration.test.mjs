@@ -50,7 +50,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
   const { projectZhiyuConversation } = await import('../src/shell/agent-chat/agent-conversation-state.ts');
   const { createZhiyuProductionBindings } = await import('../src/production/renderer-bindings.ts');
   const { createNimiRendererHostBinding, createNimiRendererThemeController } = await import('@nimiplatform/kit/shell/renderer/host');
-  const productionLaunch = hostPort => {
+  const productionLaunch = request => {
     const overlay = document.createElement('div');
     const rendererHost = createNimiRendererHostBinding({
       opaqueScopePrefix: 'zhiyu-confirmation-regression', declaredMethods: [], capabilities: [],
@@ -61,7 +61,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       overlays: { target: overlay, acquire: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
       surfaceLifecycle: { reportReadyCandidate() {} },
     });
-    return createZhiyuProductionBindings(rendererHost.facade, { avatarHostPort: hostPort }).app.commands.launchAvatar;
+    return createZhiyuProductionBindings(rendererHost.facade, { client: { auth: { status() {} }, embodiment: { request } } }).app.commands.launchAvatar;
   };
   const agents = ['A', 'B'].map(value => ({ agentHandle: `agent_ref_${value.repeat(43)}`, agentBinding: `agent_binding_${value.repeat(43)}`, displayName: `伙伴 ${value}`, avatarUrl: null }));
   const anchor = handle => handle === agents[1].agentHandle ? 'anchor-B' : 'anchor-A';
@@ -118,10 +118,9 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
           ? { agentHandle, client: configurationClient, hostMechanics: null } : null,
         async loadHome({ selectedAgentHandle }) {
           const agentHandle = selectedAgentHandle ?? agents[0].agentHandle;
-          return { ...initial, runtime: { ...initial.runtime, ready: true }, auth: { ...initial.auth, ready: true },
+          return { ...initial, runtime: { ...initial.runtime, ready: true, transport: options.avatarReady ? 'electron-ipc' : 'webrtc' }, auth: { ...initial.auth, ready: true },
             source: { ...initial.source, ready: true }, inventory, localAgent: { ...initial.localAgent, ready: true, agentHandle },
-            conversation: { ...initial.conversation, ready: true, agentHandle, conversationAnchorId: currentAnchor(agentHandle), threadId: currentAnchor(agentHandle) },
-            avatar: options.avatarReady ? { ...initial.avatar, ready: true, state: 'projected', launchAvailable: true, agentHandle, conversationAnchorId: currentAnchor(agentHandle) } : initial.avatar };
+            conversation: { ...initial.conversation, ready: true, agentHandle, conversationAnchorId: currentAnchor(agentHandle), threadId: currentAnchor(agentHandle) } };
         },
         async loadAgentInventory() { calls.inventoryReads++; return inventory; },
         projectTurnReadiness(conversation) { return { ...initial.turn, ...conversation, ready: true }; },
@@ -172,15 +171,23 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       async close() { await act(async () => root.unmount()); node.remove(); } };
   };
   try {
-    const avatarFailure = (reasonCode = 'avatar-host-mechanic-failed') => ({ state: 'blocked', reasonCode,
-      actionHint: 'retry_avatar_host_handoff', message: 'Avatar candidate did not complete.' });
-    const avatarOpened = { state: 'opened', reasonCode: 'zhiyu-avatar-launch-requested', actionHint: 'inspect_avatar_window',
-      message: 'Avatar Host launch completed with present state.', handoff: { command: 'launch', state: 'present' } };
+    const avatarFailure = (reasonCode = 'zhiyu-display-invalid-work') => ({ state: 'blocked', reasonCode,
+      actionHint: 'review_work', message: 'Avatar candidate did not complete.' });
+    const avatarOpened = { state: 'opened', reasonCode: 'zhiyu-display-visible', actionHint: '', message: '' };
     const clickAvatar = async view => act(async () => view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').click());
-    const switchRequired = { command: 'launch', state: 'confirmation-required', avatarInstanceRef: null,
-      switchIntentRef: 'avatar_switch_once', committedPresentationRef: null, temporaryCustodyRef: null };
-    const switched = { command: 'launch', state: 'present', avatarInstanceRef: 'avatar:switched',
-      switchIntentRef: null, committedPresentationRef: null, temporaryCustodyRef: null };
+    const productionDisplay = (requests, many = false) => productionLaunch(async request => {
+      requests.push(request);
+      const receivers = [{ receiverRef: 'local', displayName: '桌面接收者', appId: 'app.sample', source: 'user_imported', formats:['vrm','vrma'] }];
+      if (many) receivers.push(
+        { receiverRef: 'dev', displayName: '桌面接收者', appId: 'app.sample', source: 'local_development', interactive: true, formats:['vrm','vrma'] },
+        { receiverRef: 'other', displayName: '图片应用', appId: 'app.poster', source: 'verified', formats:['image'] },
+      );
+      return { receivers, requestId: 'display-request', currentReceiver: many ? 'local' : '', agentReceiver: many ? 'dev' : '',
+        receiverRef: request.receiverRef || requests.findLast(item => item.action === 'prepare')?.receiverRef || 'dev',
+        replacesOther: true, format: 'vrm', hasMotion: true, canPlay: false,
+        state: { list: requests.some(item => item.action === 'recall') ? 'visible' : 'idle',
+          prepare:'confirmation', confirm:'visible', cancel:'cancelled', recall:'recalling' }[request.action] };
+    });
     const activeSwitchDialog = () => document.querySelector('[role="dialog"][data-state="open"]');
 
     await t.test('inventory refreshes on focus and stays idle while the window is resting', async () => {
@@ -228,42 +235,24 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       } finally { await view.close(); }
     });
 
-    await t.test('an unconfigured partner opens setup from the header without attempting a Host launch', async () => {
+    await t.test('an app drawing its own character can display a partner without a selected body', async () => {
       const view = await mount({ avatarReady: true, presentation: async () => ({
-        presentationRevision: '1', profile: null, previousProfile: null, resourcePackSelection: null,
+        presentationRevision: '0', profile: null, previousProfile: null, resourcePackSelection: null,
         defaultVoiceReference: null, avatarAutoplay: false,
-      }) });
+      }), launchAvatar: () => avatarOpened });
       try {
-        await act(async () => view.navigation.push({ ...view.navigation.getSnapshot().current.destination, panel: 'overview' }));
-        await settle(() => view.node.textContent.includes('请设置伙伴形象。'));
-        const launchFromHeader = () => act(async () => view.node.querySelector('[aria-label="启动伙伴形象"]').click());
-        await launchFromHeader();
-        await settle(() => activeSwitchDialog());
-        assert.match(activeSwitchDialog().textContent, /请先设置伙伴形象/u);
-        assert.equal(view.calls.avatar.length, 0);
-        assert.equal(view.node.querySelector('[data-zhiyu-avatar-feedback]'), null);
-        await clickText(activeSwitchDialog(), '取消');
-        assert.equal(activeSwitchDialog(), null);
-        assert.equal(view.navigation.getSnapshot().current.destination.panel, 'overview');
+        await clickAvatar(view);
+        await settle(() => view.node.querySelector('[data-zhiyu-avatar-feedback="opened"]'));
+        assert.equal(view.calls.avatar.length, 1);
         assert.equal(view.node.querySelector('textarea').value, '原来的问题');
-        await launchFromHeader();
-        await clickText(activeSwitchDialog(), '去设置');
-        await settle(() => view.navigation.getSnapshot().current.destination.panel === 'appearance');
-        assert.equal(activeSwitchDialog(), null);
-        assert.equal(view.navigation.getSnapshot().current.destination.agentHandle, agents[0].agentHandle);
-        assert.match(view.node.textContent, /导入 Live2D/u);
-        assert.match(view.node.textContent, /导入 VRM/u);
-        assert.equal(view.calls.avatar.length, 0);
-        assert.equal(view.node.querySelector('textarea').value, '原来的问题');
-        assert.equal(view.node.querySelector('textarea').disabled, false);
       } finally { await view.close(); }
     });
 
     for (const configured of [true, false]) {
-      await t.test(`${configured ? 'a configured appearance' : 'a failed presentation read'} retains the Host launch result instead of claiming missing setup`, async () => {
+      await t.test(`${configured ? 'a configured appearance' : 'a failed presentation read'} retains the display result instead of claiming missing setup`, async () => {
         const view = await mount({ avatarReady: true, presentation: async () => {
           if (!configured) throw new Error('Presentation read unavailable');
-          return { presentationRevision: '1', profile: { backendKind: 'vrm', avatarAssetRef: 'asset:configured' },
+          return { presentationRevision: '1', profile: { contentFormat: 'vrm', avatarAssetRef: 'asset:configured' },
             previousProfile: null, resourcePackSelection: null, avatarAutoplay: false };
         }, launchAvatar: () => configured ? avatarOpened : avatarFailure() });
         try {
@@ -276,44 +265,74 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       });
     }
 
-    await t.test('the real production command awaits the source ConfirmDialog before submitting the one-time switch', async () => {
+    await t.test('choosing the hidden window recalls it without another grant, even on a double click', async () => {
       const requests = [];
-      const view = await mount({ avatarReady: true, launchAvatar: productionLaunch({ async invoke(request) {
-        requests.push(request); return requests.length === 1 ? switchRequired : switched;
-      } }) });
+      const view = await mount({ avatarReady: true, launchAvatar: productionDisplay(requests, true) });
       try {
         await clickAvatar(view);
         await settle(() => activeSwitchDialog());
-        assert.match(activeSwitchDialog().textContent, /切换桌面伙伴？/u);
-        assert.equal(requests.length, 1);
+        const button = [...activeSwitchDialog().querySelectorAll('button')].find(item => item.textContent.includes('唤回窗口'));
+        assert.match(button.textContent, /桌面接收者.*窗口已隐藏.*本地安装.*仅展示/u);
+        await act(async () => { button.click(); button.click(); });
+        await settle(() => view.node.querySelector('[data-zhiyu-avatar-feedback="opened"]'));
+        assert.deepEqual(requests.map(item => item.action), ['list', 'recall', 'list']);
+        assert.equal(requests[1].receiverRef, 'local');
+        assert.equal(requests[1].agentHandle, agents[0].agentHandle);
+        assert.equal(requests[1].conversationAnchorId, requests[0].conversationAnchorId);
+        assert.equal(view.node.querySelector('textarea').value, '原来的问题');
+        assert.equal(activeSwitchDialog(), null);
+      } finally { await view.close(); }
+    });
+
+    await t.test('display selection and disclosure are separate, explicit steps for the current partner', async () => {
+      const requests = [];
+      const view = await mount({ avatarReady: true, launchAvatar: productionDisplay(requests, true) });
+      try {
+        await clickAvatar(view);
+        await settle(() => activeSwitchDialog());
+        const picker = activeSwitchDialog();
+        assert.match(picker.textContent, /仅本次选择/u);
+        assert.doesNotMatch(picker.textContent, /app\.sample|app\.poster/u);
+        const options = [...picker.querySelectorAll('button')];
+        const dev = options.find(item => item.textContent.includes('开发版'));
+        const unsupported = options.find(item => item.textContent.includes('图片应用'));
+        assert.match(dev.textContent, /为这位伙伴固定.*可聊天/u);
+        assert.equal(unsupported.disabled, true);
+        await act(async () => unsupported.click());
+        assert.deepEqual(requests.map(item => item.action), ['list']);
+        await act(async () => dev.click());
+        await settle(() => activeSwitchDialog()?.textContent.includes('确认展示'));
+        const content = activeSwitchDialog().textContent;
+        for (const term of ['桌面接收者','开发版','伙伴 A','VRM','配套动作','无法收回','停止显示','另一位伙伴']) assert.ok(content.includes(term),term);
+        const identity = activeSwitchDialog().querySelector('details');
+        assert.equal(identity.open, false);
+        assert.match(identity.textContent, /app\.sample/u);
+        assert.deepEqual(requests.map(r=>r.action), ['list','prepare']);
+        assert.equal(requests[1].receiverRef,'dev');
         assert.equal(view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').disabled, true);
         await clickAvatar(view);
         assert.equal(view.calls.avatar.length, 1);
-        await clickText(activeSwitchDialog(), '切换伙伴');
+        await clickText(activeSwitchDialog(), '确认展示');
         await settle(() => view.node.querySelector('[data-zhiyu-avatar-feedback="opened"]'));
-        assert.equal(requests.length, 2);
-        assert.equal(requests[0].target.switchIntentRef, null);
-        assert.equal(requests[1].target.switchIntentRef, 'avatar_switch_once');
+        assert.equal(requests[2].requestId,'display-request');
+        assert.equal(requests[2].action,'confirm');
         assert.equal(view.node.querySelector('textarea').value, '原来的问题');
       } finally { await view.close(); }
     });
 
-    await t.test('cancelling the source switch dialog performs no second Host request and permits retry', async () => {
+    await t.test('declining disclosure cancels just this request and permits retry', async () => {
       const requests = [];
-      const view = await mount({ avatarReady: true, launchAvatar: productionLaunch({ async invoke(request) {
-        requests.push(request); return switchRequired;
-      } }) });
+      const view = await mount({ avatarReady: true, launchAvatar: productionDisplay(requests) });
       try {
         await clickAvatar(view);
         await settle(() => activeSwitchDialog());
         await clickText(activeSwitchDialog(), '取消');
         await settle(() => view.node.querySelector('[data-zhiyu-avatar-feedback="cancelled"]'));
-        assert.equal(requests.length, 1);
+        assert.deepEqual(requests.map(r=>r.action),['list','prepare','cancel']);
         assert.equal(view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').disabled, false);
         await clickAvatar(view);
         await settle(() => activeSwitchDialog());
-        assert.equal(requests.length, 2);
-        assert.ok(requests.every(request => request.target.switchIntentRef === null));
+        assert.deepEqual(requests.map(r=>r.action),['list','prepare','cancel','list','prepare']);
       } finally { await view.close(); }
     });
 
@@ -321,7 +340,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       await t.test(`a pending source confirmation is cancelled on ${change} change without switching`, async () => {
         const requests = [];
         let anchorId = 'anchor-A', viewKey = 'opaque-view-A', settled = false;
-        const launch = productionLaunch({ async invoke(request) { requests.push(request); return switchRequired; } });
+        const launch = productionDisplay(requests);
         const view = await mount({ avatarReady: true, anchor: () => anchorId, viewKey: () => viewKey,
           launchAvatar: async input => { const result = await launch(input); settled = true; return result; } });
         let closed = false;
@@ -338,7 +357,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
               conversationAnchorId: anchorId, panel: 'appearance' }));
           }
           await settle(() => settled);
-          assert.equal(requests.length, 1);
+          assert.deepEqual(requests.map(r=>r.action),['list','prepare','cancel']);
           assert.equal(view.node.querySelector('[data-zhiyu-avatar-feedback="cancelled"]'), null, 'old cancellation must not enter the new scope');
           if (!closed) assert.equal(view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').disabled, false);
         } finally { if (!closed) await view.close(); }
@@ -361,7 +380,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
         assert.equal(view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').disabled, false);
         assert.equal(view.node.querySelector('[role="alert"]').textContent, '未能打开伙伴形象');
         assert.doesNotMatch(view.node.textContent, /Runtime 未启动|旧形象已保留|检查 Nimi/u);
-        assert.match(view.node.querySelector('details').textContent, /avatar-host-mechanic-failed/u);
+        assert.match(view.node.querySelector('details').textContent, /zhiyu-display-invalid-work/u);
         assert.equal(view.node.querySelector('textarea').value, '等待形象时写下的草稿');
         assert.equal(view.navigation.getSnapshot().current.destination.agentHandle, agents[0].agentHandle);
         await clickText(view.node, '形象设置');
@@ -377,7 +396,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
 
     await t.test('Avatar connection failure offers the existing Nimi settings action and catches a rejected command', async () => {
       const view = await mount({ avatarReady: true, launchAvatar: () => { throw Object.assign(new Error('Caller bridge authorization failed'),
-        { reasonCode: 'avatar-host-bridge-auth-failed', actionHint: 'restart_desktop_supervised_app' }); } });
+        { reasonCode: 'session-unavailable', actionHint: 'restart_desktop_supervised_app' }); } });
       try {
         await clickAvatar(view);
         await settle(() => view.node.querySelector('[data-zhiyu-avatar-feedback="failed"]'));
@@ -453,7 +472,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     }
 
     await t.test('declining an Avatar switch is a completed cancellation, not an error or a claim of existing presentation', async () => {
-      const view = await mount({ avatarReady: true, launchAvatar: () => ({ state: 'blocked', reasonCode: 'zhiyu-avatar-switch-cancelled',
+      const view = await mount({ avatarReady: true, launchAvatar: () => ({ state: 'blocked', reasonCode: 'zhiyu-display-cancelled',
         actionHint: 'keep_current_companion', message: 'Kept the current desktop companion.' }) });
       try {
         await clickAvatar(view);

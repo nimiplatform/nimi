@@ -183,12 +183,12 @@ export function agentCenterHeaderStateLabel(value: string | null | undefined): s
 
 export function avatarStatusMessage(action: ZhiyuAvatarLaunchAction): string {
   if (action.state === 'ready') {
-    return '可以从输入区启动形象。';
+    return '在输入框旁选择「显示在桌面」。';
   }
   if (action.state === 'blocked') {
-    return '请先在伙伴中心完成形象设置。';
+    return '桌面形象展示需要在电脑版织羽中打开。';
   }
-  return '伙伴形象尚未设置完成。';
+  return '请先选择伙伴。';
 }
 
 export function partnerInitial(value: string | null | undefined): string {

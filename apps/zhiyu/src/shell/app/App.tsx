@@ -20,8 +20,9 @@ import { agentConfigurationErrorMessage } from '../agent-chat/agent-configuratio
 import type { ZhiyuRuntimeAgentChatAttachment, ZhiyuConversationSubmitIntent } from '../agent-chat/agent-conversation-state';
 import { projectZhiyuHomeProductState } from './home-product-state';
 import { projectZhiyuAvatarLaunchAction } from '../avatar/avatar-launch';
+import { ZhiyuDisplayDialog } from '../avatar/ZhiyuDisplayDialog';
 import type { ZhiyuAvatarLaunchFeedback } from '../avatar/avatar-launch-feedback';
-import type { ZhiyuAvatarLaunchResult } from '../avatar/avatar-launch-handoff';
+import type { DisplayPrompt, ZhiyuAvatarLaunchResult } from '../avatar/avatar-launch-handoff';
 import type { ZhiyuCanonicalRendererBindings } from '../../renderer/contract';
 import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
 import { sameZhiyuRuntimeAgentInventory } from '../agent/agent-inventory-projection';
@@ -44,7 +45,8 @@ type AvatarSwitchConfirmation = Readonly<{
   scope: string;
   bindings: ZhiyuCanonicalRendererBindings;
   isCurrent: () => boolean;
-  resolve: (confirmed: boolean) => void;
+  prompt: DisplayPrompt;
+  resolve: (receiverRef: string | null) => void;
 }>;
 
 const subscribeNoop = () => () => undefined;
@@ -101,26 +103,29 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const [avatarFeedback, setAvatarFeedback] = useState<{
     scope: string; bindings: ZhiyuCanonicalRendererBindings; value: ZhiyuAvatarLaunchFeedback;
   } | null>(null);
-  const [avatarSetupPrompt, setAvatarSetupPrompt] = useState<{
-    scope: string; bindings: ZhiyuCanonicalRendererBindings;
-  } | null>(null);
   useLayoutEffect(() => {
     setAvatarFeedback(null);
-    setAvatarSetupPrompt(null);
     setAvatarSwitchConfirmation(null);
     return () => {
       avatarAttempt.current = null;
       const confirmation = avatarSwitchConfirmationRef.current;
       avatarSwitchConfirmationRef.current = null;
-      confirmation?.resolve(false);
+      confirmation?.resolve(null);
     };
   }, [avatarScope, bindings]);
   const visibleAvatarFeedback = avatarFeedback?.scope === avatarScope && avatarFeedback.bindings === bindings
     ? avatarFeedback.value : null;
+  // A successful handoff confirms a point in time. The receiving App owns subsequent visibility.
+  useEffect(() => {
+    if (visibleAvatarFeedback?.state !== 'settled') return;
+    const { result } = visibleAvatarFeedback;
+    if (result.state !== 'opened' && result.reasonCode !== 'zhiyu-display-cancelled') return;
+    const dismiss = window.setTimeout(() => setAvatarFeedback(null), 5000);
+    return () => window.clearTimeout(dismiss);
+  }, [visibleAvatarFeedback]);
   const visibleAvatarSwitchConfirmation = avatarSwitchConfirmation?.scope === avatarScope
     && avatarSwitchConfirmation.bindings === bindings;
-  const visibleAvatarSetupPrompt = avatarSetupPrompt?.scope === avatarScope
-    && avatarSetupPrompt.bindings === bindings;
+  const targetName = evidence.inventory.localAgents.find(a => a.agentHandle === evidence.conversation.agentHandle)?.displayName;
   const composerDraft = useMemo(() => {
     let text = draftByPartner.current.get(draftKey) ?? '';
     let revision = 0;
@@ -660,12 +665,12 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     setSelectedLocalAgentRefreshKey((current) => current + 1);
   }
 
-  function settleAvatarSwitchConfirmation(confirmed: boolean) {
-    const confirmation = avatarSwitchConfirmationRef.current;
-    if (!confirmation) return;
+  function settleAvatarSwitchConfirmation(receiverRef: string | null) {
+    const confirmation = avatarSwitchConfirmation;
+    if (!confirmation || confirmation !== avatarSwitchConfirmationRef.current) return;
     avatarSwitchConfirmationRef.current = null;
     setAvatarSwitchConfirmation(null);
-    confirmation.resolve(confirmed && confirmation.isCurrent());
+    confirmation.resolve(confirmation.isCurrent() ? receiverRef : null);
   }
 
   // @nimi-authority: rule.nimi.zhiyu.local-partner-surface.r012
@@ -678,45 +683,34 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         && current.conversationAnchorId === destination.conversationAnchorId;
     };
     if (!isScopeCurrent()) return;
-    const settings = agentCenterSession?.getSnapshot();
-    if (settings?.reads.presentation === 'loaded' && settings.state.appearance.status === 'not_configured') {
-      setAvatarFeedback(null);
-      setAvatarSetupPrompt({ scope: avatarScope, bindings });
-      return;
-    }
-    if (avatarLaunchAction.state !== 'ready') return;
+    const launch = bindings.app.commands.launchAvatar;
+    if (!launch || avatarLaunchAction.state !== 'ready') return;
     const attempt = {};
     avatarAttempt.current = attempt;
     setAvatarFeedback({ scope: avatarScope, bindings, value: { state: 'pending' } });
     let result: ZhiyuAvatarLaunchResult;
     try {
-      result = await bindings.app.commands.launchAvatar({ evidence: renderEvidence, action: avatarLaunchAction,
-        confirmSwitch: () => {
-          const isCurrent = () => avatarAttempt.current === attempt && isScopeCurrent();
-          if (!isCurrent() || avatarSwitchConfirmationRef.current) return Promise.resolve(false);
-          return new Promise<boolean>(resolve => {
-            const confirmation = { scope: avatarScope, bindings, isCurrent, resolve };
+      const isCurrent = () => avatarAttempt.current === attempt && isScopeCurrent();
+      result = await launch({
+        evidence: renderEvidence, isCurrent,
+        prompt: prompt => {
+          if (!isCurrent() || avatarSwitchConfirmationRef.current) return Promise.resolve(null);
+          return new Promise<string | null>(resolve => {
+            const confirmation = { scope: avatarScope, bindings, isCurrent, resolve, prompt };
             avatarSwitchConfirmationRef.current = confirmation;
             setAvatarSwitchConfirmation(confirmation);
-          }).then(confirmed => confirmed && isCurrent());
+          });
         },
       });
     } catch (error) {
       const fields = extractNimiErrorFields(error);
-      result = { state: 'blocked', reasonCode: fields.reasonCode || 'zhiyu-avatar-launch-failed',
-        actionHint: fields.actionHint || 'check_avatar_host_handoff',
-        message: error instanceof Error ? error.message : 'Avatar Host handoff failed.' };
+      result = { state: 'blocked', reasonCode: fields.reasonCode || 'zhiyu-display-failed',
+        actionHint: fields.actionHint || 'check_display_app',
+        message: error instanceof Error ? error.message : '未能确认伙伴形象。' };
     }
     if (avatarAttempt.current !== attempt || !isScopeCurrent()) return;
     avatarAttempt.current = null;
     setAvatarFeedback({ scope: avatarScope, bindings, value: { state: 'settled', result } });
-    if (result.state === 'opened') {
-      const opened = result;
-      setEvidence(current => isScopeCurrent() ? {
-        ...current, avatar: { ...current.avatar, reasonCode: opened.reasonCode,
-          actionHint: opened.actionHint, message: opened.message, hostHandoff: opened.handoff },
-      } : current);
-    }
   }
 
   return (
@@ -833,32 +827,12 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         setPendingResourcePackPlacement(null);
       }}
       onDesktopOpenSelectPartner={bindings.app.commands.openDesktopSelectPartner}
-      onAvatarLaunch={() => {
-        void handleAvatarLaunch();
-      }}
+      onAvatarLaunch={bindings.app.commands.launchAvatar ? () => void handleAvatarLaunch() : undefined}
     />
-    <ConfirmDialog
-      open={visibleAvatarSetupPrompt}
-      title="请先设置伙伴形象"
-      message="这位伙伴还没有设置形象。请先在外观设置中导入 Live2D 或 VRM 形象。"
-      confirmLabel="去设置"
-      cancelLabel="取消"
-      confirmTone="primary"
-      onConfirm={() => {
-        setAvatarSetupPrompt(null);
-        void navigation.push({ ...destination, panel: 'appearance' });
-      }}
-      onClose={() => setAvatarSetupPrompt(null)}
-    />
-    <ConfirmDialog
-      open={visibleAvatarSwitchConfirmation}
-      title="切换桌面伙伴？"
-      message="桌面上已有另一位伙伴。要切换为当前选中的伙伴吗？"
-      confirmLabel="切换伙伴"
-      cancelLabel="取消"
-      confirmTone="primary"
-      onConfirm={() => settleAvatarSwitchConfirmation(true)}
-      onClose={() => settleAvatarSwitchConfirmation(false)}
+    <ZhiyuDisplayDialog
+      prompt={visibleAvatarSwitchConfirmation ? avatarSwitchConfirmation.prompt : null}
+      partner={targetName || '当前伙伴'}
+      onResolve={settleAvatarSwitchConfirmation}
     />
     </>
   );

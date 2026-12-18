@@ -12,8 +12,7 @@ import type {
 
 import type { NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import type { LocalAppConversationObservation } from '@nimiplatform/kit/features/chat/headless';
-import type { ZhiyuAvatarLaunchAction } from '../shell/avatar/avatar-launch.js';
-import type { ZhiyuAvatarLaunchResult } from '../shell/avatar/avatar-launch-handoff.js';
+import type { DisplayRequest, ZhiyuAvatarLaunchResult } from '../shell/avatar/avatar-launch-handoff.js';
 import type { ZhiyuDesktopOpenActionResult } from '../shell/desktop-open/desktop-open-action.js';
 import type {
   ZhiyuResourcePackPlacementAck,
@@ -31,7 +30,6 @@ export type ZhiyuHomeProjection = Pick<
   | 'localAgent'
   | 'conversation'
   | 'companion'
-  | 'avatar'
 >;
 
 export type ZhiyuAgentCenterBinding = Readonly<{
@@ -78,11 +76,7 @@ export interface ZhiyuRendererCommandPort {
   openDesktopRuntimeSettings?(): Promise<void>;
   openDesktopPartner?(conversationAnchorId: string): Promise<void>;
   openDesktopSelectPartner(): Promise<ZhiyuDesktopOpenActionResult>;
-  launchAvatar(input: {
-    readonly evidence: ZhiyuEvidence;
-    readonly action: ZhiyuAvatarLaunchAction;
-    readonly confirmSwitch: () => Promise<boolean>;
-  }): Promise<ZhiyuAvatarLaunchResult>;
+  launchAvatar?(input: DisplayRequest): Promise<ZhiyuAvatarLaunchResult>;
   acknowledgeResourcePackPlacement?(ack: ZhiyuResourcePackPlacementAck): void;
 }
 
