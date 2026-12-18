@@ -265,11 +265,8 @@
   "loadEarlierMessages": "Load earlier messages",
   "retryReadReceipt": "Retry marking as read",
   "rail": {
-    "search": "Search",
     "people": "Friends",
     "companions": "AI partners",
-    "switchToPeople": "Switch to friends",
-    "switchToCompanions": "Switch to AI partners",
     "noSearchResults": "No matching friends or chats in this list.",
     "unreadChats": "Unread conversations",
     "companionUnread": "Unread companion conversations",

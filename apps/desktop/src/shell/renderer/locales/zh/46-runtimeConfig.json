@@ -757,6 +757,7 @@
   "overview": {
     "workReceiver": "新电脑任务交给",
     "workReceiverNone": "选择应用",
+    "workReceiverClear": "清除选择",
     "workReceiverNotInstalled": "没有已安装的接收应用",
     "workReceiverRequired": "请先在 Home 选择接收任务的应用。",
     "workReceiverUnavailable": "这个任务原来指定的应用当前不可用。",
@@ -3177,6 +3178,9 @@
     "historyNotObserved": "可读取的记录中未发现匹配的调用。",
     "unknownSource": "来源未知",
     "onlyConnection": "只看此连接",
+    "partnerConversation": "伙伴对话",
+    "conversationSummary": "后台对话摘要",
+    "partnerTask": "应用委托的伙伴任务",
     "attributionMissing": "未记录所属连接",
     "outcome": {
       "succeeded": "成功",

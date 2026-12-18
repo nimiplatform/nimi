@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ImageOff, LayoutGrid, Rows3 } from 'lucide-react';
-import { Button, IconButton, SegmentedControl } from '@nimiplatform/kit/ui';
+import { Button, IconButton, SegmentedControl, SelectField, type SelectFieldProps } from '@nimiplatform/kit/ui';
 import { storefrontImage, storefrontText, type StorefrontSlot } from './core.js';
 import { isChinese, StoreImage } from './presentation.js';
 import { useCardPreview, usePreviewRequest, type CardPreview } from './card-preview.js';
+
+// SelectField reserves the empty string. This value cannot collide with a genre slug.
+const ALL_GENRES = '__all_genres__';
 
 /** Only presentation data crosses this boundary. Launch, detail and availability belong to each host. */
 export interface DiscoveryApp extends CardPreview {
@@ -46,7 +49,7 @@ export interface AppDiscoveryProps {
   features: readonly DiscoveryFeature[];
   shelves: readonly DiscoveryShelf[];
   platform: DiscoveryFilter;
-  genre?: DiscoveryFilter;
+  genre?: DiscoveryFilter & Pick<SelectFieldProps, 'contentLayer'>;
   search?: ReactNode;
   filtered: boolean;
   onClear: () => void;
@@ -309,10 +312,12 @@ export function AppDiscovery({ language, apps, features, shelves, genre, platfor
               {heading && <h2>{heading}</h2>}
               {search && <div className="sf-discovery-search">{search}</div>}
               {genre && (
-                <select aria-label={zh ? '应用分类' : 'App category'} value={genre.value}
-                  onChange={event => genre.onChange(event.currentTarget.value)}>
-                  {genre.options.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-                </select>
+                <div className="sf-discovery-genre">
+                  <SelectField aria-label={zh ? '应用分类' : 'App category'} contentLayer={genre.contentLayer} className="min-h-8"
+                    value={genre.value || ALL_GENRES}
+                    options={genre.options.map(item => item.value ? item : { ...item, value: ALL_GENRES })}
+                    onValueChange={value => genre.onChange(value === ALL_GENRES ? '' : value)} />
+                </div>
               )}
             </div>
             <div className="sf-discovery-tools">

@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
+import { Button, InlineAlert, SelectField } from '@nimiplatform/kit/ui';
 import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import { useTranslation } from 'react-i18next';
 import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../../../shared/local-development-events.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { resolvePcWorkReceiverEntry } from './use-home-session-overview.js';
+
+// SelectField reserves the empty string for its placeholder.
+const NO_RECEIVER = '__no_receiver__';
 
 export function receiverInventoryKey(entries: readonly DesktopAppsEntry[]): string {
   return JSON.stringify(entries.filter(entry => entry.localDevelopment || entry.committedRelease).map(entry =>
@@ -26,6 +30,7 @@ export function receiverLabels(receivers: readonly PcWorkHandoffReceiver[], entr
 }
 
 export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: string; entries: readonly DesktopAppsEntry[] }) {
+  const fieldId = useId();
   const inventoryKey = receiverInventoryKey(entries);
   const { t } = useTranslation();
   const sdk = useDesktopRendererSdk();
@@ -49,29 +54,45 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
     });
     return () => { void subscription.then(stop => stop()); };
   }, [client]);
-  const options = query.data?.candidates ?? [];
-  const labels = receiverLabels(options, entries, t('Apps.sourceBadge.verified'), t('Apps.sourceBadge.userImported'));
+  if (query.isError) {
+    return (
+      <InlineAlert tone="danger" action={
+        <Button size="sm" tone="ghost" disabled={query.isFetching} onClick={() => void query.refetch()}>
+          {t('Common.retry')}
+        </Button>
+      }>
+        {t('runtimeConfig.overview.workReceiverError')}
+      </InlineAlert>
+    );
+  }
+  const candidates = query.data?.candidates ?? [];
+  const labels = receiverLabels(candidates, entries, t('Apps.sourceBadge.verified'), t('Apps.sourceBadge.userImported'));
+  const emptyLabel = query.isPending ? t('Common.loading')
+    : !candidates.length ? t('runtimeConfig.overview.workReceiverNotInstalled')
+    : query.data.selected ? t('runtimeConfig.overview.workReceiverClear')
+    : t('runtimeConfig.overview.workReceiverNone');
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <label className="inline-flex items-center gap-2">
-        {t('runtimeConfig.overview.workReceiver')}
-        <select
-          className="rounded-md border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2 py-1"
-          disabled={!options.length || choose.isPending}
-          value={query.data?.selected?.activitySourceRef ?? ''}
-          onChange={(e) => {
-            const sourceRef = e.currentTarget.value;
-            const receiver = options.find((item) => item.activitySourceRef === sourceRef);
-            if (!sourceRef || receiver) choose.mutate(receiver?.launchSelector ?? new Uint8Array());
-          }}
-        >
-          <option value="">{t(query.isError ? 'runtimeConfig.overview.workReceiverError' : query.isPending ? 'Common.loading' : options.length ? 'runtimeConfig.overview.workReceiverNone' : 'runtimeConfig.overview.workReceiverNotInstalled')}</option>
-          {options.map((item, index) => (
-            <option key={item.activitySourceRef} value={item.activitySourceRef}>{labels[index]}</option>
-          ))}
-        </select>
-      </label>
-      {query.isError && <button type="button" onClick={() => void query.refetch()}>{t('Common.retry')}</button>}
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
+      <label htmlFor={fieldId}>{t('runtimeConfig.overview.workReceiver')}</label>
+      <SelectField
+        id={fieldId}
+        className="w-auto min-w-0 max-w-60"
+        contentClassName="max-w-[min(28rem,90vw)] [overflow-wrap:anywhere]"
+        disabled={!candidates.length || choose.isPending}
+        value={query.data?.selected?.activitySourceRef ?? NO_RECEIVER}
+        options={[
+          { value: NO_RECEIVER, label: emptyLabel },
+          ...candidates.map((item, index) => ({ value: item.activitySourceRef, label: labels[index] })),
+        ]}
+        onValueChange={(sourceRef) => {
+          if (sourceRef === NO_RECEIVER) {
+            choose.mutate(new Uint8Array());
+            return;
+          }
+          const receiver = candidates.find((item) => item.activitySourceRef === sourceRef);
+          if (receiver) choose.mutate(receiver.launchSelector);
+        }}
+      />
       {choose.isError && <span role="alert">{t('runtimeConfig.overview.workReceiverError')}</span>}
     </div>
   );

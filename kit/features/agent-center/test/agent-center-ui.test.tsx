@@ -156,6 +156,10 @@ describe('AgentCenter UI session contract', () => {
     expect(node.textContent).not.toContain('Current: Off');
     expect(node.textContent).not.toContain('Current: On');
 
+    await selectField(node, 'Life planning frequency', 'Frequent');
+    expect(update).not.toHaveBeenCalled();
+    expect(session.getSnapshot().state.autonomy.mode).toBe('low');
+
     act(() => { contact.click(); });
     expect(contact.getAttribute('aria-checked')).toBe('true');
     expect(node.textContent).not.toContain('Current: Off');
@@ -166,10 +170,11 @@ describe('AgentCenter UI session contract', () => {
 
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       enabled: true,
+      mode: 'high',
       freeContactEnabled: true,
       maxFreeContactsPerDay: 4,
     }));
-    expect(session.getSnapshot().state.autonomy).toMatchObject({ enabled: true, freeContactEnabled: true, maxFreeContactsPerDay: 4 });
+    expect(session.getSnapshot().state.autonomy).toMatchObject({ enabled: true, mode: 'high', freeContactEnabled: true, maxFreeContactsPerDay: 4 });
     expect(node.textContent).toContain('Changes applied.');
     expect(node.textContent).not.toContain('Save to allow proactive contact');
     act(() => { session.dispose(); });

@@ -155,6 +155,19 @@ export function CloudHistoryDialog({ connectorId, initialDays, onClose }: { conn
   });
   const pages = query.data?.pages ?? [];
   const attempts = pages.flatMap(page => page.attempts);
+  const attemptPurpose = (attempt: (typeof attempts)[number]) => {
+    const { sourceKind, parentWorkKind, capability } = attempt;
+    if (sourceKind === 'agent-background' && parentWorkKind === 'agent-conversation-summary' && capability === 'text.generate') {
+      return t('runtimeConfig.cloudWorkspace.conversationSummary');
+    }
+    if (sourceKind === 'local-agent' && parentWorkKind === 'agent-work') {
+      return t('runtimeConfig.cloudWorkspace.partnerTask');
+    }
+    if (parentWorkKind === 'agent-turn' && (sourceKind === 'local-agent' || sourceKind === 'agent-background')) {
+      return t('runtimeConfig.cloudWorkspace.partnerConversation');
+    }
+    return null;
+  };
   const outcomeLabel = (value: DesktopAICloudAttemptOutcome) => t(`runtimeConfig.cloudWorkspace.outcome.${value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED ? 'succeeded' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_FAILED ? 'failed' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_CANCELLED ? 'cancelled' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_RUNNING ? 'running' : 'unknown'}`);
   return <OverlayShell
     open
@@ -184,7 +197,10 @@ export function CloudHistoryDialog({ connectorId, initialDays, onClose }: { conn
             const failed = attempt.outcome === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_FAILED;
             const failureKey = reason === 'AI_PROVIDER_RATE_LIMITED' ? 'callRateLimited' : reason === 'AI_PROVIDER_AUTH_FAILED' || reason === 'AI_CONNECTOR_CREDENTIAL_MISSING' ? 'callCredentialRejected' : reason === 'AI_MODEL_NOT_FOUND' ? 'callModelUnavailable' : 'callFailed';
             return <li key={attempt.attemptId} className="py-3">
-            <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-medium">{attempt.sourceLabel || attempt.sourceId || t('runtimeConfig.cloudWorkspace.unknownSource')}</span><span>{outcomeLabel(attempt.outcome)}</span></div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              <span className="font-medium">{[attempt.sourceLabel || attempt.sourceId || t('runtimeConfig.cloudWorkspace.unknownSource'), attemptPurpose(attempt)].filter(Boolean).join(' · ')}</span>
+              <span>{outcomeLabel(attempt.outcome)}</span>
+            </div>
             <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{displayRuntimeConfigCapabilityLabel(attempt.capability, t)} · {attempt.models.map(model => model.displayName || model.modelId).join(' · ')}</p>
             <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">{timestampLabel(attempt.startedAt)}</p>
             {attempt.connectorRef ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><span>{t('runtimeConfig.cloudWorkspace.connectionIdentity', { id: attempt.connectorRef })}</span>{!filter ? <Button size="sm" tone="ghost" onClick={() => setFilter(attempt.connectorRef)}>{t('runtimeConfig.cloudWorkspace.onlyConnection')}</Button> : null}</div> : <p className="mt-2 text-xs">{t('runtimeConfig.cloudWorkspace.attributionMissing')}</p>}

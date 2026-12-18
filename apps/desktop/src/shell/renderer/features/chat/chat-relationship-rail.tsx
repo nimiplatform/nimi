@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { motion, nimiReducedFade, nimiSpring } from '@nimiplatform/kit/ui/motion';
 import {
   Button,
   IconButton,
+  NimiTabs,
   ScrollArea,
   Tooltip,
 } from '@nimiplatform/kit/ui';
 import type { ConversationTargetSummary } from '@nimiplatform/kit/features/chat/headless';
-import { Rotate3d, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopModuleSidebar, DesktopSidebarSearch, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
@@ -191,6 +192,7 @@ export function ContactsSidebar({
 }: ContactsSidebarProps) {
   const { t } = useTranslation();
   const reducedMotion = useDesktopReducedMotion();
+  const tabsId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const [humanQuery, setHumanQuery] = useState('');
   const [partnerQuery, setPartnerQuery] = useState('');
@@ -227,9 +229,12 @@ export function ContactsSidebar({
     );
   }, [human, inventoryPartners, normalizedSearch]);
 
-  const otherUnread = human ? hasUnreadPartners : pendingRequests > 0
+  const humanUnread = pendingRequests > 0
     || targets.some(target => target.source === 'human' && Boolean(target.unreadCount));
-  const flipLabel = t(human ? 'Chat.rail.switchToCompanions' : 'Chat.rail.switchToPeople');
+  const sides = [
+    { value: 'human', label: t('Chat.rail.people'), unread: !human && humanUnread && t('Chat.rail.otherUnread') },
+    { value: 'companion', label: t('Chat.rail.companions'), unread: human && hasUnreadPartners && t('Chat.rail.companionUnread') },
+  ];
   const manageLabel = manageOpen
     ? t('Common.close')
     : pendingRequests > 0
@@ -246,54 +251,41 @@ export function ContactsSidebar({
     }
   }, [selectedId, selectedPartnerRef, side, manageOpen]);
 
-  const sideSwitch = (
-    <div className="relative shrink-0">
-      <Tooltip content={flipLabel} placement="bottom">
-        <Button
-          size="sm"
-          tone="ghost"
-          aria-label={flipLabel}
-          data-testid="chat-side-flip"
-          onClick={() => onSwitch(human ? 'companion' : 'human')}
-          className="chat-side-toggle h-8 rounded-[var(--nimi-radius-sm)] px-1"
-        >
-          <span className="flex items-center gap-1">
-            {t(human ? 'Chat.rail.people' : 'Chat.rail.companions')}
-            <span className="chat-side-flip" data-side={side} aria-hidden="true">
-              <Rotate3d size={17} strokeWidth={1.75} />
-            </span>
-          </span>
-        </Button>
-      </Tooltip>
-      {otherUnread && (
-        <span
-          className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
-          role="status"
-          aria-label={t(human ? 'Chat.rail.companionUnread' : 'Chat.rail.otherUnread')}
-        />
-      )}
-    </div>
-  );
-
   return (
     <DesktopModuleSidebar
       ref={sidebarRef}
       label={t('Relationship.contacts.title')}
       selectionKey={selectionKey}
       data-testid="contacts-sidebar"
-    >
-      <div
-        data-testid="contacts-conversations-panel"
-        data-chat-side={side}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        <DesktopSidebarSearch
-          value={searchQuery}
-          onValueChange={updateSearch}
-          clearLabel={t('Common.clear')}
-          label={searchPlaceholder}
-          placeholder={t('Chat.rail.search')}
-        >
+      header={
+        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--nimi-border-subtle)] px-2 pt-1">
+          <NimiTabs
+            ariaLabel={t('Relationship.contacts.title')}
+            value={side}
+            onValueChange={next => {
+              if ((next === 'human' || next === 'companion') && next !== side) {
+                onSwitch(next);
+              }
+            }}
+            className="chat-rail-tabs -mb-px min-w-0 flex-1 gap-1 border-b-0"
+            items={sides.map(({ value, label, unread }) => ({
+              value,
+              id: `${tabsId}-${value}`,
+              ariaControls: `${tabsId}-panel`,
+              dataTestId: `chat-side-${value}`,
+              ariaLabel: unread ? `${label} · ${unread}` : undefined,
+              label: unread ? (
+                <>
+                  <span className="truncate">{label}</span>
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-danger)]"
+                    role="status"
+                    aria-label={unread}
+                  />
+                </>
+              ) : label,
+            }))}
+          />
           {human ? (
             <div className="relative shrink-0">
               <Tooltip content={manageLabel} placement="bottom">
@@ -320,8 +312,23 @@ export function ContactsSidebar({
               ) : null}
             </div>
           ) : null}
-          {sideSwitch}
-        </DesktopSidebarSearch>
+        </div>
+      }
+    >
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-${side}`}
+        data-testid="contacts-conversations-panel"
+        data-chat-side={side}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <DesktopSidebarSearch
+          value={searchQuery}
+          onValueChange={updateSearch}
+          clearLabel={t('Common.clear')}
+          label={searchPlaceholder}
+        />
 
         <ScrollArea
           viewportRef={listRef}

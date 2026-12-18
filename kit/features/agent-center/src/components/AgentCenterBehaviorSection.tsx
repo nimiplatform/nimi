@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { Button, InlineAlert, Toggle } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, SelectField, Toggle } from '@nimiplatform/kit/ui';
 import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { translateAgentCenter } from '../i18n.js';
 import { getAgentCenterMessage } from '../locales/index.js';
@@ -32,6 +32,7 @@ function draftOf(value: AgentCenterAutonomyState) {
 
 export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementActions, onNavigationStateChange }: AgentCenterBehaviorSectionProps) {
   const autonomy = snapshot.state.autonomy;
+  const frequencyId = useId();
   const [draft, setDraft] = useState(() => draftOf(autonomy));
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<'saved' | 'failed' | null>(null);
@@ -164,11 +165,17 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
             pendingLabel: text(draft.enabled ? 'lifePendingOn' : 'lifePendingOff'),
           })}
           {draft.enabled ? <div className="border-t border-[var(--nimi-border-subtle)] pt-3">
-            <label className={labelClass}>{text('frequency')}
-              <select aria-label={text('frequency')} className={cnAgentCenter(agentCenterInputClassName, 'w-full')} value={draft.mode} onChange={event => change('mode', event.currentTarget.value as typeof draft.mode)}>
-                <option value="low">{text('low')}</option><option value="medium">{text('medium')}</option><option value="high">{text('high')}</option>
-              </select>
-            </label>
+            <div className={labelClass}>
+              <label htmlFor={frequencyId}>{text('frequency')}</label>
+              <SelectField
+                id={frequencyId}
+                aria-label={text('frequency')}
+                disabled={!available || saving}
+                value={draft.mode}
+                options={['low', 'medium', 'high'].map(value => ({ value, label: text(value) }))}
+                onValueChange={value => change('mode', value as typeof draft.mode)}
+              />
+            </div>
             <p className={`${helpClass} mt-1.5`}>{text('frequencyHelp')}</p>
           </div> : null}
         </Card>

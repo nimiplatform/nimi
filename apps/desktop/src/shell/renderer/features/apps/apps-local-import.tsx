@@ -179,8 +179,9 @@ export function AppsLocalImportFeedback({ state, entries }: {
         {preview ? <div className="space-y-3 text-[length:var(--nimi-type-body-size)] text-[var(--nimi-text-secondary)]">
           {state.error ? <InlineAlert tone="danger" role="alert">{state.error}</InlineAlert> : null}
           <div className="flex items-center gap-3"><AppArtworkIcon appId={preview.appId} displayName={preview.displayName} iconUrl={iconUrls.get(preview.appId) ?? (preview.info ? `data:image/png;base64,${preview.info.iconPngBase64}` : null)} /><p className="font-semibold">{preview.displayName} · {preview.version}</p></div>
-          <AppsDistributionInfo info={preview.info} />
           <p>{t('Apps.localImport.sourceDisclosure')}</p>
+          {action === 'install' ? <p>{t('Apps.localImport.reopenSaves')}</p> : null}
+          <AppsDistributionInfo info={preview.info} />
           {action === 'update' && state.intent?.installed ? <p>{t('Apps.update.confirmMessage', { from: state.intent.installed.version, to: preview.version })}</p> : null}
           {action === 'repair' ? <p>{t('Apps.localImport.restoreMessage', { version: preview.version })}</p> : null}
           {preview.os === 'any' && preview.arch === 'any' && preview.info?.targetId === 'desktop-universal' ? <p>{t('Apps.catalog.managedWebPosture')}</p> : null}

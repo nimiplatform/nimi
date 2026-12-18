@@ -61,15 +61,11 @@
     min-width: 0;
   }
 
-  .sf-discovery .sf-discovery-filters select {
-    border: 1px solid var(--sf-stroke);
-    background-color: var(--sf-paper);
-    color: var(--sf-muted);
-    font-size: 13px;
-    padding: 4px 9px;
-    border-radius: var(--nimi-radius-sm);
-    min-height: 32px;
+  .sf-discovery-genre {
+    width: 10rem;
     max-width: 100%;
+    min-width: 0;
+    font-size: 13px;
   }
 
   .sf-discovery .sf-discovery-filters [role='radiogroup'] {
@@ -357,7 +353,7 @@
     .sf-discovery-thumbs { display: none; }
     .sf-discovery-filters > .sf-discovery-tools { width: 100%; justify-content: space-between; }
     .sf-discovery-search { flex: 1; min-width: min(100%, 152px); }
-    .sf-discovery .sf-discovery-filters select { max-width: 50%; }
+    .sf-discovery-genre { max-width: 50%; }
     .sf-discovery-results .sf-discovery-row { flex-wrap: wrap; }
   }
 
@@ -437,6 +433,7 @@
   @media (pointer: coarse) {
     .sf-discovery .sf-discovery-arrows button,
     .sf-discovery .sf-discovery-tools > button,
+    .sf-discovery .sf-discovery-genre > button,
     .sf-discovery .sf-discovery-action,
     .sf-discovery .sf-discovery-filters [role='radio'] {
       min-height: 40px;

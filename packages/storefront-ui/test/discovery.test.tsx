@@ -17,7 +17,7 @@ beforeEach(() => {
     observe() {}
     unobserve() {}
   });
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   document.body.append(host);
   root = createRoot(host);
 });
@@ -55,6 +55,32 @@ function press(label: string) {
   expect(button, label).toBeDefined();
   act(() => button!.click());
 }
+
+it('returns the original category value and an empty string for all categories', async ({ onTestFinished }) => {
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  onTestFinished(() => { HTMLElement.prototype.scrollIntoView = scroll; });
+  const onChange = vi.fn();
+  const options = [{ value: '', label: 'All categories' }, { value: 'creative-studio', label: 'Creative studio' }];
+  const render = (value: string) => mount({ genre: { value, options, onChange }, filtered: Boolean(value) });
+  render('');
+  const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="App category"]')!;
+  async function choose(label: string) {
+    await act(async () => { trigger.click(); });
+    const list = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+    const option = [...list.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find(item => item.textContent === label);
+    expect(option, label).toBeDefined();
+    await act(async () => { option!.click(); });
+  }
+  expect(trigger.textContent).toBe('All categories');
+  await choose('Creative studio');
+  expect(onChange).toHaveBeenCalledWith('creative-studio');
+  render('creative-studio');
+  expect(trigger.textContent).toBe('Creative studio');
+  await choose('All categories');
+  expect(onChange).toHaveBeenLastCalledWith('');
+});
 
 it('keeps media selection separate from opening an app and only reports the visible feature', () => {
   const a = app('A'), b = app('B');

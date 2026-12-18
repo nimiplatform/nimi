@@ -75,6 +75,7 @@ test('local import releases invalid previews and keeps confirmation failures ins
     assert.ok(scroll?.classList.contains('overflow-y-auto'));
     assert.ok(scroll.classList.contains('overscroll-contain'));
     assert.match(scroll.textContent ?? '', /Example/);
+    assert.match(scroll.textContent ?? '', /same name and version.*separate saves/i);
     const install = [...dialog.querySelectorAll('button')].find((button) => button.textContent === 'Install');
     const cancel = [...dialog.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
     assert.ok(install && cancel);
@@ -116,6 +117,7 @@ test('local import releases invalid previews and keeps confirmation failures ins
     assert.ok(restore);
     assert.ok([...restore.querySelectorAll('button')].some(button => button.textContent === 'Restore program files'));
     assert.doesNotMatch(restore.textContent ?? '', /update from a local package/i);
+    assert.doesNotMatch(restore.textContent ?? '', /separate saves/i);
   } finally {
     await act(async () => { root.unmount(); });
     // Radix restores focus on the next task after unmount.

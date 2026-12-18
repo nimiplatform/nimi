@@ -1221,7 +1221,9 @@ function InstalledAppsDetailView({
       <ConfirmDialog
         open={confirmUninstall}
         title={t('Apps.confirm.uninstall.title')}
-        message={t('Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
+        message={t(appSourceForEntry(entry) === 'user_imported'
+          ? 'Apps.confirm.uninstall.localMessage'
+          : 'Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
         confirmLabel={t('Apps.action.uninstall')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"

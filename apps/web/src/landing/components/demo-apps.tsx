@@ -210,6 +210,7 @@ function DemoDiscovery({ apps, preview, onLaunch }: AppsProps) {
           filtered={filtered} onClear={clear}
           resultTitle={shelf?.title ?? (needle ? (zh ? '搜索结果' : 'Search results') : undefined)}
           genre={{
+            contentLayer: 'dialog',
             value: genre, onChange: setGenre, options: [
               { value: '', label: zh ? '全部分类' : 'All categories' },
               ...Object.entries(previewGenres).map(([value, labels]) => ({ value, label: labels[index] })),

@@ -126,6 +126,36 @@ test('usage distinguishes incomplete records, a confirmed empty period, recorded
   });
 });
 
+test('call history distinguishes partner text generation from a background summary without inferring from the model or exposing a work ID', async () => {
+  const attempts = [
+    ['local-agent', 'agent-turn', 'text.generate'],
+    ['agent-background', 'agent-conversation-summary', 'text.generate'],
+    ['local-agent', 'agent-work', 'text.generate'],
+    ['local-agent', 'agent-turn', 'audio.synthesize'],
+    ['app', 'agent-conversation-summary', 'text.generate'],
+    ['agent-background', '', 'text.generate'],
+  ].map(([sourceKind, parentWorkKind, capability], index) => ({
+    sourceKind, parentWorkKind, capability, sourceLabel: 'LocalAgent', sourceId: 'private-agent',
+    parentWorkId: 'private-conversation', attemptId: 'attempt-' + index, models: [{ displayName: 'Shared model' }],
+    startedAt: { seconds: '1000', nanos: 0 }, outcome: 0, usageMeasured: true,
+  }));
+  const sdk = { accountProduct: () => ({ audit: {
+    listDesktopAICloudHistory: async () => ({ attempts, recordsComplete: true, attributionComplete: true }),
+  } }) };
+  await withCloudRenderer(sdk, async ui => {
+    await ui.render(<ui.components.CloudHistoryDialog onClose={() => {}} />);
+    await ui.settle();
+    const rows = Array.from(ui.document.querySelectorAll('li'), item => item.textContent || '');
+    assert.equal(rows.length, attempts.length);
+    assert.match(rows[0]!, /partnerConversation/);
+    assert.match(rows[1]!, /conversationSummary/);
+    assert.match(rows[2]!, /partnerTask/);
+    assert.match(rows[3]!, /partnerConversation/);
+    assert.doesNotMatch(rows.slice(4).join(' '), /conversationSummary|partnerConversation|partnerTask/);
+    assert.doesNotMatch(ui.document.body.textContent!, /private-conversation|private-agent/);
+  });
+});
+
 test('connection history refreshes within the same second and requires both coverage facts for an empty claim', async context => {
   context.mock.method(Date, 'now', () => 1_800_000_000_000);
   let attributionComplete = false;

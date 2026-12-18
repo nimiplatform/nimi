@@ -265,11 +265,8 @@
   "loadEarlierMessages": "加载更早消息",
   "retryReadReceipt": "重试标为已读",
   "rail": {
-    "search": "搜索",
     "people": "好友",
     "companions": "AI 伙伴",
-    "switchToPeople": "切换到好友",
-    "switchToCompanions": "切换到 AI 伙伴",
     "noSearchResults": "当前列表里没有匹配的好友或会话。",
     "unreadChats": "有未读对话",
     "companionUnread": "AI 伙伴有未读对话",

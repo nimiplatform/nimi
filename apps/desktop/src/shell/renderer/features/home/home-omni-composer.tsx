@@ -116,7 +116,7 @@ export type HomeOmniComposerProps = Readonly<{
 function isOtherEditableElement(target: EventTarget | null, composerInput: HTMLTextAreaElement | null): boolean {
   if (!target || !(target instanceof HTMLElement)) return false;
   if (target === composerInput) return false;
-  if (target.isContentEditable) return true;
+  if (target.isContentEditable || target.closest('[role="combobox"], [role="listbox"]')) return true;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }

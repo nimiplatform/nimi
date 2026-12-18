@@ -757,10 +757,11 @@
   "overview": {
     "workReceiver": "Receive new PC tasks in",
     "workReceiverNone": "Choose an app",
+    "workReceiverClear": "Clear selection",
     "workReceiverNotInstalled": "No installed receiver",
     "workReceiverRequired": "Choose a task app in Home before sending a brief.",
     "workReceiverUnavailable": "The app assigned to this task is unavailable.",
-    "workReceiverError": "Could not update the task receiver.",
+    "workReceiverError": "Could not load or update the task receiver.",
     "vaultEntries": "Vault Entries",
     "credentialsStored": "credentials stored",
     "withAiProfiles": "with AI profiles",
@@ -3177,6 +3178,9 @@
     "historyNotObserved": "No matching attempts were recorded in the available coverage.",
     "unknownSource": "Unknown source",
     "onlyConnection": "Only this connection",
+    "partnerConversation": "Partner conversation",
+    "conversationSummary": "Background conversation summary",
+    "partnerTask": "Partner task from an app",
     "attributionMissing": "Connection attribution was not recorded",
     "outcome": {
       "succeeded": "Succeeded",

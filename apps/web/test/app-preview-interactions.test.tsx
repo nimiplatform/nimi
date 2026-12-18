@@ -147,7 +147,7 @@ it('opens a demo from the entire card and keeps the localized detail gallery sep
   }
 });
 
-it('keeps the info menu inside Home, loads highlights and returns to a filterable catalog', async () => {
+it('keeps the info menu inside Home, loads highlights and returns to a filterable catalog', async ({ onTestFinished }) => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -167,7 +167,16 @@ it('keeps the info menu inside Home, loads highlights and returns to a filterabl
   await act(() => vi.dynamicImportSettled());
   expect(about.textContent).toContain('带走设计文件');
   click('返回探索应用');
-  choose('select[aria-label="应用分类"]', 'creative-studio');
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  onTestFinished(() => { HTMLElement.prototype.scrollIntoView = scroll; });
+  click('应用分类');
+  const categories = document.querySelector('[role="listbox"]')!;
+  expect(categories.getAttribute('data-nimi-select-layer')).toBe('dialog');
+  const creative = [...categories.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find(option => option.textContent === '创作与设计');
+  expect(creative).toBeDefined();
+  await act(async () => { creative!.click(); });
   expect(host.querySelector('[data-app-id="io.github.nimiplatform.open-design"]')).toBeTruthy();
   expect(host.querySelector('[data-app-id="nimi.parentos"]')).toBeNull();
   expect(host.querySelector('[data-app-id="langcore-live2d-studio"]')?.textContent).toContain('独立项目演示');

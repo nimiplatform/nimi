@@ -17,7 +17,7 @@ registerHooks({
   },
 });
 
-test('ContactsPage uses header Rotate3d flip between searchable Friends and AI partners sides without redundant tabs or filter pills', async () => {
+test('ContactsPage uses header Friends and AI partners tabs above full-width search without redundant shortcuts or filter pills', async () => {
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   class Observer { observe() {} unobserve() {} disconnect() {} }
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -256,27 +256,38 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     });
     await settle();
 
-    // 1. The side switch names the current list next to search without a separate row of tabs.
+    // 1. Top header row shows Friends / AI partners tabs with friend management on the right, above a dedicated full-width search bar.
     assert.equal(
       dom.window.document.querySelector('[data-testid="contacts-page"]')?.getAttribute('data-stage-layout'),
       'sidebar-content',
     );
     const sidebar = dom.window.document.querySelector('[data-testid="contacts-sidebar"]');
     assert.ok(sidebar, 'joined left 248px sidebar is shown');
-    const flipButton = sidebar.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
-    assert.ok(flipButton);
-    assert.equal(flipButton.textContent?.trim(), 'Friends');
-    assert.equal(flipButton.getAttribute('aria-label'), 'Switch to AI partners');
+    const humanTab = sidebar.querySelector<HTMLButtonElement>('[data-testid="chat-side-human"]');
+    const companionTab = sidebar.querySelector<HTMLButtonElement>('[data-testid="chat-side-companion"]');
+    assert.ok(humanTab);
+    assert.ok(companionTab);
+    assert.equal(humanTab.textContent?.trim(), 'Friends');
+    assert.equal(companionTab.textContent?.trim(), 'AI partners');
+    assert.equal(humanTab.getAttribute('aria-selected'), 'true');
+    assert.equal(companionTab.getAttribute('aria-selected'), 'false');
+    const panel = sidebar.querySelector('[role="tabpanel"]');
+    assert.ok(panel);
+    assert.equal(humanTab.getAttribute('aria-controls'), panel.id);
+    assert.equal(companionTab.getAttribute('aria-controls'), panel.id);
+    assert.equal(panel.getAttribute('aria-labelledby'), humanTab.id);
     assert.equal(sidebar.querySelector('input[type="search"]')?.getAttribute('aria-label'), 'Search friends and chats');
-    assert.equal(flipButton.querySelector('.chat-side-flip')?.getAttribute('data-side'), 'human');
+    assert.equal(sidebar.querySelector('input[type="search"]')?.getAttribute('placeholder'), 'Search friends and chats');
     assert.equal(sidebar.querySelector('[data-testid="contacts-tab-conversations"]'), null, 'no top Chats tab');
-    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-friends"]'), null, 'no top Friends tab');
-    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-partners"]'), null, 'no top Partners tab');
+    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-friends"]'), null, 'no legacy Friends tab');
+    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-partners"]'), null, 'no legacy Partners tab');
     assert.equal(sidebar.querySelector('[role="radiogroup"]'), null, 'no duplicate inline filter chips');
 
-    // Pure search + compact friend-management icon trigger on User side.
+    // Compact friend-management icon trigger lives in the top header row on User side, leaving search full-width.
     const manageTrigger = sidebar.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]');
-    assert.ok(manageTrigger, 'User side exposes compact management icon next to search');
+    assert.ok(manageTrigger, 'User side exposes compact management icon in the header row');
+    const searchRow = sidebar.querySelector('input[type="search"]')?.parentElement?.parentElement;
+    assert.equal(searchRow?.contains(manageTrigger), false, 'search row stays free of action buttons');
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'), 'zero-conversations');
     const discoverCta = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-empty-discover-cta"]');
     assert.ok(discoverCta, 'zero-conversations renders primary discover partners CTA');
@@ -315,7 +326,7 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     assert.equal(sidebar.contains(management), false);
     assert.ok(sidebar.querySelector('input[type="search"]'), 'the list stays searchable');
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]'), null);
-    assert.ok(sidebar.querySelector('[data-testid="chat-side-flip"]'), 'side switch stays available while managing friends');
+    assert.ok(sidebar.querySelector('[data-testid="chat-side-companion"]'), 'side switch stays available while managing friends');
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-add"]'));
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-requests"]'));
     assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-blocked"]'));
@@ -409,25 +420,25 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     const matchingFriends = dom.window.document.querySelectorAll('[data-testid="contacts-sidebar"] .contacts-conversation-row');
     assert.equal(matchingFriends.length, 1);
     assert.match(matchingFriends[0]!.textContent ?? '', /Eric/);
-    const flipToPartner = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
-    assert.ok(flipToPartner);
-    await act(async () => { flipToPartner.click(); });
+    await act(async () => {
+      humanTab.focus();
+      humanTab.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
     await settle();
-    assert.equal(
-      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
-      'AI partners',
-      'the switch names the active list',
-    );
+    assert.equal(dom.window.document.activeElement, companionTab);
+    assert.equal(panel.getAttribute('aria-labelledby'), companionTab.id);
+    assert.equal(companionTab.getAttribute('aria-selected'), 'true');
+    assert.equal(humanTab.getAttribute('aria-selected'), 'false');
     assert.equal(dom.window.document.querySelector<HTMLInputElement>('[data-testid="contacts-sidebar"] input[type="search"]')?.value, '');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="chat-side-flip"] .chat-side-flip')?.getAttribute('data-side'),
+      dom.window.document.querySelector('[data-testid="contacts-conversations-panel"]')?.getAttribute('data-chat-side'),
       'companion',
     );
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-friends-trigger"]'), null, 'User manage button is hidden on AI partners side');
     assert.equal(
       store.navigation.getSnapshot().current.destination.chat?.threadId,
       'thread-eric',
-      'flipping the sidebar preserves the active ongoing conversation in the main pane',
+      'switching tabs preserves the active conversation in the main pane',
     );
 
     const activeRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-target:handle-laurent"]');
@@ -448,24 +459,24 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     assert.equal(store.navigation.getSnapshot().current.destination.partnerChat, undefined);
     assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'inactive partner opens Partner Details in main pane');
 
-    // 5. Clicking flip back switches ONLY the sidebar to Friends while preserving Partner Details in the main pane (never restoring a previous thread).
+    // 5. Switching back to Friends updates ONLY the sidebar while preserving Partner Details in the main pane (never restoring a previous thread).
     await act(async () => {
-      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]')?.click();
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-human"]')?.click();
     });
     await settle();
     assert.equal(
-      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
-      'Friends',
+      dom.window.document.querySelector('[data-testid="chat-side-human"]')?.getAttribute('aria-selected'),
+      'true',
     );
     assert.equal(dom.window.document.querySelector<HTMLInputElement>('[data-testid="contacts-sidebar"] input[type="search"]')?.value, 'eric');
-    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, undefined, 'flip never restores a previous thread');
-    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'flip preserves the active main pane without dismissing it');
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, undefined, 'switching tabs never restores a previous thread');
+    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'switching tabs preserves the active main pane');
 
     // An active owner inventory row keeps its own profile card when the reference list is empty.
     listActiveReferences = false;
     await act(async () => {
       await client.invalidateQueries({ queryKey: ['home-rail-agent-references'] });
-      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]')?.click();
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-companion"]')?.click();
     });
     await settle();
     const inventoryRow = dom.window.document.querySelector<HTMLButtonElement>(`[data-view-key="${activePartnerRef}"]`);
@@ -706,8 +717,8 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
 
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'clicking Friend back button opens compact Contacts drawer');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
-      'Friends',
+      dom.window.document.querySelector('[data-testid="chat-side-human"]')?.getAttribute('aria-selected'),
+      'true',
     );
 
     // The compact drawer closes when management opens. Returning restores the same profile.
@@ -723,15 +734,15 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     await act(async () => friendBackButton.click());
     await settle();
 
-    // 2. Flipping inside the compact drawer keeps it open and switches to AI partners; selecting a Partner closes the drawer.
-    const flipButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
-    assert.ok(flipButton);
-    await act(async () => { flipButton.click(); });
+    // 2. Switching tabs inside the compact drawer keeps it open and switches to AI partners; selecting a Partner closes the drawer.
+    const companionTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-companion"]');
+    assert.ok(companionTab);
+    await act(async () => { companionTab.click(); });
     await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'flipping side keeps compact Contacts drawer open');
+    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'switching side keeps compact Contacts drawer open');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="chat-side-flip"]')?.textContent?.trim(),
-      'AI partners',
+      dom.window.document.querySelector('[data-testid="chat-side-companion"]')?.getAttribute('aria-selected'),
+      'true',
     );
 
     const partnerRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="partner-row"]');
@@ -988,10 +999,10 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
       assert.equal(friendsSide.counts.listReferences, 0);
       assert.equal(friendsSide.counts.resolveReference, 0);
 
-      // Flipping to Companion side lazily triggers partnerInventory, references, and unmatched resolveDesktopAgentReference.
-      const flip = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
-      assert.ok(flip);
-      await act(async () => { flip.click(); });
+      // Switching to Companion side lazily triggers partnerInventory, references, and unmatched resolveDesktopAgentReference.
+      const companionTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-companion"]');
+      assert.ok(companionTab);
+      await act(async () => { companionTab.click(); });
       await friendsSide.settle();
       await friendsSide.settle();
       assert.equal(friendsSide.counts.listAgents, 1);
@@ -1001,7 +1012,7 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
       await friendsSide.cleanup();
     }
 
-    // 2. Friends side WITH unread companion activity: fetches references for accurate flip unread dot, still 0 listAgents & 0 resolveReference.
+    // 2. Unread companion activity loads references for the tab indicator without fetching the full inventory.
     const unreadDot = await makeHarness({
       initialDestination: { id: 'contacts' },
       recentRecords: [{
@@ -1021,23 +1032,23 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
       assert.equal(unreadDot.counts.listAgents, 0);
       assert.equal(unreadDot.counts.resolveReference, 0);
       assert.ok(
-        dom.window.document.querySelector('[data-testid="contacts-sidebar"] [role="status"]'),
-        'flip button shows unread dot for active companion reply',
+        dom.window.document.querySelector('[data-testid="chat-side-companion"] [role="status"]'),
+        'AI partners tab shows unread dot for active companion reply',
       );
     } finally {
       await unreadDot.cleanup();
     }
 
-    // 3. Direct Companion side entry: 0 listMyFriendsWithDetails calls until flipping to Friends side.
+    // 3. Direct Companion side entry: 0 listMyFriendsWithDetails calls until switching to Friends.
     const companionSide = await makeHarness({ initialDestination: { id: 'contacts', conversationFilter: 'partner' } });
     try {
       assert.equal(companionSide.counts.listFriends, 0);
       assert.equal(companionSide.counts.listAgents, 1);
       assert.equal(companionSide.counts.listReferences, 1);
 
-      const flip = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
-      assert.ok(flip);
-      await act(async () => { flip.click(); });
+      const humanTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-human"]');
+      assert.ok(humanTab);
+      await act(async () => { humanTab.click(); });
       await companionSide.settle();
       assert.equal(companionSide.counts.listFriends, 1);
     } finally {
