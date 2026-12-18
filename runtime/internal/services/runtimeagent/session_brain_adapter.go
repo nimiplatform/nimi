@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -26,6 +27,7 @@ import (
 type BodyStepRuntimeInput struct {
 	AccountID           string
 	CallerAppID         string
+	CallerSubject       string
 	AgentBinding        string
 	WorkSessionRef      string
 	Purpose             runtimev1.BodyStepPurpose
@@ -295,6 +297,13 @@ func (s *Service) ExecuteAgentBodyStep(
 	if callerAppID == "" {
 		callerAppID = "nimi.agent-body"
 	}
+	key := bodyReplayKey{accountID, agentRef, workRef, callerAppID, in.CallerSubject}
+	round, err := s.resumeBodyTools(key, textBinding, chatMessages)
+	if err != nil {
+		return BodyStepRuntimeResult{}, err
+	}
+	var pending []*runtimev1.ReasoningContinuityCarrier
+	var leading int
 	req := &PublicChatTurnExecutionRequest{
 		AppID:                callerAppID,
 		SubjectUserID:        accountID,
@@ -362,6 +371,16 @@ func (s *Service) ExecuteAgentBodyStep(
 					return err
 				}
 			}
+		case *runtimev1.TextOutputItemDelta_ReasoningContinuity:
+			// Native continuity is opaque. It belongs to the model turn, never
+			// to the text, tool arguments, or the Body's approval transcript.
+			if !delta.GetItemCompleted() || !textbehavior.ValidContinuity(value.ReasoningContinuity) {
+				return invalidBodyContinuity()
+			}
+			pending = append(pending, proto.Clone(value.ReasoningContinuity).(*runtimev1.ReasoningContinuityCarrier))
+			if assistantText.Len() == 0 && len(issuedToolCalls) == 0 {
+				leading++
+			}
 		case *runtimev1.TextOutputItemDelta_ToolCall:
 			if tc := value.ToolCall; tc != nil {
 				bodyCall := &runtimev1.BodyToolCall{
@@ -369,7 +388,16 @@ func (s *Service) ExecuteAgentBodyStep(
 					Name:          strings.TrimSpace(tc.GetName()),
 					ArgumentsJson: tc.GetArgumentsJson(),
 				}
+				// A reused tool id must never replace a different pending carrier.
+				if _, repeated := round.calls[bodyCall.CallId]; repeated {
+					return invalidBodyContinuity()
+				}
 				issuedToolCalls = append(issuedToolCalls, bodyCall)
+				if len(pending) > 0 {
+					round.calls[bodyCall.CallId] = bodyCallState{name: bodyCall.Name, carriers: pending, leading: leading}
+					pending = nil
+					leading = 0
+				}
 				if emit.SendToolCall != nil {
 					if err := emit.SendToolCall(bodyCall); err != nil {
 						return err
@@ -384,6 +412,11 @@ func (s *Service) ExecuteAgentBodyStep(
 	}
 	if streamErr != nil {
 		return BodyStepRuntimeResult{}, streamErr
+	}
+	// A summary cannot issue tools. Its success does not complete the
+	// original inference turn or discard the verified tail's tool state.
+	if in.Purpose != runtimev1.BodyStepPurpose_BODY_STEP_PURPOSE_COMPACTION {
+		s.finishBodyTools(key, round, len(issuedToolCalls) > 0)
 	}
 	if finishReason == "" {
 		if len(issuedToolCalls) > 0 {

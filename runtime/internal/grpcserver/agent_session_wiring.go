@@ -134,6 +134,7 @@ func openProductionAgentSessionService(
 			res, err := agentRef.ExecuteAgentBodyStep(ctx, runtimeagentservice.BodyStepRuntimeInput{
 				AccountID:           in.AccountID,
 				CallerAppID:         in.CallerAppID,
+				CallerSubject:       in.CallerSubject,
 				AgentBinding:        in.AgentBinding,
 				WorkSessionRef:      in.WorkSessionRef,
 				Purpose:             in.Purpose,

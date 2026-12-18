@@ -36,6 +36,7 @@ const (
 type BodyStepExecutionInput struct {
 	AccountID           string
 	CallerAppID         string
+	CallerSubject       string
 	AgentBinding        string
 	WorkSessionRef      string
 	Purpose             runtimev1.BodyStepPurpose
@@ -312,6 +313,7 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 	execInput := BodyStepExecutionInput{
 		AccountID:           decision.AccountID,
 		CallerAppID:         decision.AppID,
+		CallerSubject:       decision.RegisteredAppSubject,
 		AgentBinding:        sess.Record.GetAgentBinding(),
 		WorkSessionRef:      ref,
 		Purpose:             req.GetPurpose(),

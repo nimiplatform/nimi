@@ -85,6 +85,7 @@ type Service struct {
 	localAppWorkExecutions                   map[string]*localAppWorkExecution
 	localAppWorkActiveByAgent                map[string]string
 	sessionActiveByKey                       map[string]string
+	bodyReplay                               map[bodyReplayKey]*bodyToolRound
 	backgroundByAgent                        map[string]*agentBackgroundExecution
 	foregroundWaitingByAgent                 map[string]int
 	lifeFrameWG                              sync.WaitGroup
@@ -301,6 +302,9 @@ func (s *Service) Close() {
 		s.StopLifeFrameLoop()
 		s.shutdownAgentRealtime()
 		s.shutdownPublicChatSurface()
+		s.mu.Lock()
+		s.bodyReplay = nil
+		s.mu.Unlock()
 	})
 }
 
