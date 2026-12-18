@@ -1,19 +1,6 @@
-// Contract tests for .nimi/spec/avatar/embodiment-surface.authority.yaml.
-//
-// AudioPipelineController test (renamed from AudioPlaybackController).
-// Verifies hard-cut surface:
-//   - Bytes are read via `runtime.artifacts.readArtifactBytes`; the
-//     caller-injected byte fetcher no longer exists.
-//   - `registerLipsyncSink(consumer)` connects a BackendAudioConsumer; the
-//     pipeline calls `attachAudioSource` after `source.start()` and `silent`
-//     on synthetic / fail / stop / reset.
-//   - Synthetic mime path lands on `completed` and emits `silent()`.
-//   - SDK errors with `reasonCode` propagate unchanged as failed.reason.
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AudioPipelineController,
-  SYNTHETIC_AUDIO_MIME_TYPE,
   type AudioPlaybackSnapshot,
   type AvatarAudioPipelineSink,
 } from '../src/audio-pipeline.js';
@@ -89,35 +76,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('AudioPipelineController — synthetic mime fail-close', () => {
-  it('does not construct an AudioContext for synthetic mime, lands on completed, calls sink.silent()', async () => {
+describe('AudioPipelineController non-audio inputs', () => {
+  it.each(['artifact', 'bytes'])('rejects a lipsync placeholder passed as %s without reporting playback', async source => {
     const audioContextFactory = vi.fn(() => null);
-    const warn = vi.fn();
+    const controller = new AudioPipelineController({ audioContextFactory, logger: { warn: vi.fn(), error: vi.fn() } });
     const sink = createSinkMock();
-    const controller = new AudioPipelineController({
-      audioContextFactory,
-      logger: { warn, error: vi.fn() },
-    });
     controller.registerLipsyncSink(sink);
     const { snapshots } = recordSnapshots(controller);
-
-    await controller.play({
-      audioArtifactId: 'synthetic://lipsync/turn-1',
-      audioMimeType: SYNTHETIC_AUDIO_MIME_TYPE,
-    });
-
+    const audioMimeType = 'application/x-nimi-synthetic-lipsync';
+    if (source === 'artifact') {
+      await controller.play({ audioArtifactId: 'timing-only', audioMimeType });
+    } else {
+      await controller.playBytes({ audioSourceId: 'timing-only', audioMimeType, bytes: Uint8Array.of(1) });
+    }
     expect(audioContextFactory).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
-      'synthetic_audio_no_playback_no_lipsync',
-      expect.objectContaining({
-        audio_artifact_id: 'synthetic://lipsync/turn-1',
-        audio_mime_type: SYNTHETIC_AUDIO_MIME_TYPE,
-      }),
-    );
-    expect(sink.silent).toHaveBeenCalledTimes(1);
+    expect(sink.silent).toHaveBeenCalledOnce();
     expect(sink.attachAudioSource).not.toHaveBeenCalled();
-    expect(snapshots.map((s) => s.state)).toEqual(['idle', 'requested', 'completed']);
-    expect(snapshots[snapshots.length - 1]?.reason).toBe('synthetic_audio_no_playback');
+    expect(snapshots.map(s => s.state)).toEqual(['idle', 'requested', 'failed']);
+    expect(snapshots.at(-1)?.reason).toBe('unsupported_mime');
   });
 });
 
@@ -347,7 +323,7 @@ describe('AudioPipelineController — runtime.artifacts.readArtifactBytes path',
     expect(sink.silent).toHaveBeenCalled();
   });
 
-  it('rejects non-audio mime when not synthetic (fail-close)', async () => {
+  it('rejects non-audio MIME types', async () => {
     const sink = createSinkMock();
     const controller = new AudioPipelineController({
       audioContextFactory: () => null,

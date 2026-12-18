@@ -2,6 +2,12 @@
 
 # Changelog
 
+## Unreleased — 0.27 targeted desktop display
+
+The Avatar audio pipeline rejects non-audio material on both playback paths. The synthetic lipsync MIME constant was removed. Supply playable audio for playback and keep timing information separate. A text-only reply needs no playback request.
+
+Rebuild native Apps with the matching SDK, Kit and App Shell. Register each desktop receiver independently with `agent.embodiment` and its `embodiment_formats`. Use `client.embodiment.request` for user selection and `receive` for the receiving session. The bundled account mode, private target RPCs, launch port and privileged preview are removed. Replace `backendKind` with `contentFormat` and include `motionAssetRef` and `workRevision` in work projections. Reimport retained originals explicitly in a clean installation. A voice selection alone no longer requests synthesis.
+
 ## 0.26.0
 
 Promote Kit and its exact-pinned native carrier packages (`win32-x64` / `darwin-arm64`) from `0.26.0-rc.1` to `0.26.0` on npm `latest`, paired with SDK `0.26.0`, App Shell `0.26.0`, App Tools `0.17.0`, and `nimi-shell-protected-local` `0.14.0`.

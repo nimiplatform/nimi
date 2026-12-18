@@ -520,15 +520,88 @@ describe('AgentCenter UI session contract', () => {
 
     expect(backgroundSelections).toBe(1);
     expect(session.getSnapshot().state.appearance.backgroundRef).toBe('asset://background/selected');
+
+    const clear = () => Array.from(node.querySelectorAll('button')).find(button => button.textContent === 'Use default background');
+    const action = vi.spyOn(session, 'replaceAppearance');
+    const expectedRevision = session.getSnapshot().state.appearance.presentationRevision;
+    expect(clear()).toBeDefined();
+    act(() => clear()!.click());
+    const dialogButton = (label: string) => Array.from(document.querySelectorAll('[role="dialog"] button'))
+      .find(button => button.textContent === label) as HTMLButtonElement;
+    act(() => dialogButton('Cancel').click());
+    await flush();
+    expect(action).not.toHaveBeenCalled();
+    expect(session.getSnapshot().state.appearance.backgroundRef).toBe('asset://background/selected');
+    act(() => clear()!.click());
+    await act(async () => { dialogButton('Use default').click(); await Promise.resolve(); });
+    await flush();
+    expect(action).toHaveBeenCalledExactlyOnceWith({
+      expectedRevision,
+      intent: { backgroundAssetReference: null },
+      importedAssets: [],
+    });
+    expect(session.getSnapshot().state.appearance.backgroundRef).toBeNull();
+    expect(node.textContent).toContain('Using default background');
+    expect(clear()).toBeUndefined();
+    expect(backgroundSelections).toBe(1);
   });
 
-  it.each([true, false])('restores a successful appearance save with preview running=%s and fences concurrent writes', async (previewRunning) => {
+  it.each([
+    ['agent-presentation-asset-structure-invalid', 'incomplete or damaged'],
+    ['agent-presentation-asset-dependency-missing', 'required files'],
+    ['agent-presentation-backend-incompatible', 'matching body'],
+    ['agent-presentation-asset-integrity-mismatch', 'incomplete or damaged'],
+    ['agent-presentation-asset-type-invalid', 'expected format'],
+  ])('lets the user choose another work after %s', async (reasonCode, hint) => {
+    const selectAvatar = vi.fn<NonNullable<AgentCenterHostMechanics['selectAvatar']>>()
+      .mockRejectedValueOnce(Object.assign(new Error(reasonCode), { reasonCode }))
+      .mockRejectedValueOnce(Object.assign(new Error('selection canceled'), { reasonCode: 'selection-canceled' }));
+    const session = await sessionFor({
+      appearance: { status: 'ready', presentationRevision: '7', contentFormat: 'glb', avatarAssetRef: 'glb_original', avatarAssetValid: true },
+    }, { selectAvatar });
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+    const pick = async () => {
+      const button = Array.from(node.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Import animated GLB')!;
+      expect(button.disabled).toBe(false);
+      act(() => button.click());
+      const confirm = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Choose file and replace')!;
+      act(() => confirm.click());
+      await flush();
+    };
+    await pick();
+    expect(session.getSnapshot().availability.replaceAppearance.state).toBe('available');
+    expect(node.textContent).toContain(hint);
+    expect(node.textContent).not.toContain(reasonCode);
+    expect(node.querySelector('[data-agent-center-load-error]')).toBeNull();
+    expect(session.getSnapshot().state.appearance).toMatchObject({ presentationRevision: '7', avatarAssetRef: 'glb_original' });
+    await pick();
+    expect(selectAvatar).toHaveBeenCalledTimes(2);
+    expect(node.querySelector('[data-agent-center-validation-reason]')).toBeNull();
+  });
+
+  it('does not claim the work stayed unchanged after losing a commit receipt', async () => {
+    const selectAvatar = vi.fn<NonNullable<AgentCenterHostMechanics['selectAvatar']>>()
+      .mockRejectedValueOnce(Object.assign(new Error('Offline'), { reasonCode: 'runtime-service-unavailable' }));
+    const session = await sessionFor({}, { selectAvatar });
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+    act(() => Array.from(node.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Import VRM')!.click());
+    act(() => Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Choose file')!.click());
+    await flush();
+    expect(node.textContent).toContain('could not confirm');
+    expect(node.textContent).not.toContain('was not changed');
+    expect(session.getSnapshot().availability.replaceAppearance.state).toBe('unavailable');
+    expect(selectAvatar).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a saved appearance and fences concurrent writes', async () => {
     let releaseSelection: (() => void) | undefined;
     const selectionGate = new Promise<void>((resolve) => { releaseSelection = resolve; });
     const selectAvatar = vi.fn<NonNullable<AgentCenterHostMechanics['selectAvatar']>>(async (kind) => {
       await selectionGate;
       return {
-        intent: { backendKind: kind, avatarAssetReference: 'avatar:replacement' },
+        intent: { contentFormat: kind === 'live2d' ? 'live2d' : 'vrm', avatarAssetReference: 'avatar:replacement' },
         importedAssets: [{
           role: 'avatar', fileName: 'replacement.zip', mediaType: 'application/zip',
           content: Uint8Array.from([1, 2, 3]), sha256: 'a'.repeat(64),
@@ -545,21 +618,13 @@ describe('AgentCenter UI session contract', () => {
     const hostMechanics: AgentCenterHostMechanics = {
       selectAvatar,
       selectBackground,
-      ...(previewRunning ? {
-        resolveCommittedPreview: async (input) => ({
-          state: 'ready', tier: 'avatar_preview_service',
-          backendKind: input.backendKind, avatarAssetRef: input.avatarAssetRef,
-          previewMaterialRef: `material:${input.avatarAssetRef}`,
-          previewImageRef: '/__nimi/avatar-preview/current.png', warnings: [],
-        }),
-      } satisfies Pick<AgentCenterHostMechanics, 'resolveCommittedPreview'> : {}),
     };
     const session = await sessionFor({
       appearance: {
-        status: 'ready', presentationRevision: '3', backendKind: 'vrm',
+        status: 'ready', presentationRevision: '3', contentFormat: 'vrm',
         avatarAssetRef: 'avatar:original', avatarAssetValid: true,
         defaultVoiceReference: 'preset_voice_id:original',
-        previousSelection: { backendKind: 'live2d', avatarAssetReference: 'avatar:older' },
+        previousSelection: { contentFormat: 'live2d', avatarAssetReference: 'avatar:older' },
       },
     }, hostMechanics);
     const restoreCalls = vi.spyOn(session, 'restorePreviousAppearance');
@@ -596,11 +661,11 @@ describe('AgentCenter UI session contract', () => {
       await act(async () => { releaseSelection?.(); });
       await flush();
       expect(session.getSnapshot().state.appearance).toMatchObject({
-        avatarAssetRef: 'avatar:replacement', backendKind: 'live2d', presentationRevision: '4',
-        previousSelection: { avatarAssetReference: 'avatar:original', backendKind: 'vrm' },
+        avatarAssetRef: 'avatar:replacement', contentFormat: 'live2d', presentationRevision: '4',
+        previousSelection: { avatarAssetReference: 'avatar:original', contentFormat: 'vrm' },
       });
       expect(node.querySelector('[data-agent-center-appearance-operation="saved"]')).toBeTruthy();
-      if (!previewRunning) expect(node.textContent).toContain('No embedded preview is running.');
+      expect(node.textContent).toContain('View this work in a compatible desktop app.');
       const restore = button('Restore previous appearance');
       expect(restore.disabled).toBe(false);
       act(() => { restore.click(); restore.click(); });
@@ -616,7 +681,7 @@ describe('AgentCenter UI session contract', () => {
       expect(selectBackground).not.toHaveBeenCalled();
       await flush();
       expect(session.getSnapshot().state.appearance).toMatchObject({
-        avatarAssetRef: 'avatar:original', backendKind: 'vrm', presentationRevision: '5',
+        avatarAssetRef: 'avatar:original', contentFormat: 'vrm', presentationRevision: '5',
         defaultVoiceReference: 'preset_voice_id:original', avatarAutoplay: false,
       });
       expect(node.querySelector('[data-agent-center-appearance-operation="restored"]')).toBeTruthy();
@@ -627,28 +692,57 @@ describe('AgentCenter UI session contract', () => {
     }
   });
 
-  it('allows explicit restore with preview-not-running display metadata and a real Session', async () => {
+  it('identifies a body and its current motion, with a direct motion-only choice', async () => {
+    const selectAvatar = vi.fn().mockRejectedValue({ reasonCode: 'selection-canceled' });
+    const session = await sessionFor({
+      appearance: { status: 'ready', presentationRevision: '4', contentFormat: 'vrm',
+        avatarAssetRef: 'vrm_current', motionAssetRef: 'motion_current' },
+    }, { selectAvatar });
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+    expect(node.textContent).toContain('figure.vrm');
+    expect(node.textContent).toContain('listening.vrma');
+    const motion = Array.from(node.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Change VRMA motion')!;
+    expect(motion.closest('[hidden]')).toBeNull();
+    act(() => motion.click());
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('only the listening motion changes');
+    act(() => Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === 'Choose file and replace')!.click());
+    await flush();
+    expect(selectAvatar).toHaveBeenCalledWith('vrma');
+    expect(session.getSnapshot().state.appearance.motionAssetRef).toBe('motion_current');
+  });
+
+  it('presents desktop choice inside Appearance and discloses the supported imports on demand', async () => {
+    const session = await sessionFor({
+      appearance: { status: 'ready', presentationRevision: '4', contentFormat: 'vrm', avatarAssetRef: 'vrm_current', avatarAssetValid: true },
+    }, { selectAvatar: vi.fn() });
+    const node = render(<AgentCenter activeSection="appearance" session={session} desktopDisplay={<section aria-label="Desktop companion" />} />);
+    await flush();
+    const choice = node.querySelector('[aria-label="Desktop companion"]');
+    expect(choice?.closest('[role="tabpanel"]')?.id).toBe('agent-center-panel-appearance');
+    const formats = node.querySelector<HTMLElement>('#appearance-file-options')!;
+    expect(formats.hidden).toBe(true);
+    const reveal = node.querySelector<HTMLButtonElement>('[aria-controls="appearance-file-options"]')!;
+    act(() => reveal.click());
+    expect(formats.hidden).toBe(false);
+    expect(formats.textContent).toContain('Import VRM');
+    expect(reveal.getAttribute('aria-expanded')).toBe('true');
+    act(() => reveal.click());
+    expect(formats.hidden).toBe(true);
+  });
+
+  it('allows explicit restore from a saved work with no running display', async () => {
     const session = await sessionFor({
       appearance: {
-        status: 'ready', presentationRevision: '4', backendKind: 'live2d',
+        status: 'ready', presentationRevision: '4', contentFormat: 'live2d',
         avatarAssetRef: 'avatar:replacement', avatarAssetValid: true,
-        previousSelection: { backendKind: 'vrm', avatarAssetReference: 'avatar:original' },
+        previousSelection: { contentFormat: 'vrm', avatarAssetReference: 'avatar:original' },
       },
     });
     const snapshot = session.getSnapshot();
-    // Exercise the section's typed display boundary. Availability and the
-    // restore mutation still come from the actual nominal Session.
-    const node = render(<AgentCenterAppearanceSection session={session} snapshot={{
-      ...snapshot,
-      state: {
-        ...snapshot.state,
-        appearance: {
-          ...snapshot.state.appearance,
-          renderState: 'unavailable', renderUnavailableReasonCode: 'preview-not-running',
-        },
-      },
-    }} />);
-    expect(node.textContent).toContain('No embedded preview is running.');
+    const node = render(<AgentCenterAppearanceSection session={session} snapshot={snapshot} />);
+    expect(node.textContent).toContain('View this work in a compatible desktop app.');
     const restore = Array.from(node.querySelectorAll('button'))
       .find((entry) => entry.textContent?.trim() === 'Restore previous appearance')!;
     expect(restore).toBeTruthy();
@@ -656,7 +750,7 @@ describe('AgentCenter UI session contract', () => {
     await act(async () => { restore.click(); });
     await flush();
     expect(session.getSnapshot().state.appearance).toMatchObject({
-      backendKind: 'vrm', avatarAssetRef: 'avatar:original', presentationRevision: '5',
+      contentFormat: 'vrm', avatarAssetRef: 'avatar:original', presentationRevision: '5',
     });
     expect(node.querySelector('[data-agent-center-appearance-operation="restored"]')).toBeTruthy();
   });
@@ -672,7 +766,8 @@ describe('AgentCenter UI session contract', () => {
     for (const label of ['Import VRM', 'Choose image']) {
       const trigger = Array.from(node.querySelectorAll('button')).find(button => button.textContent?.trim() === label)!;
       act(() => trigger.click());
-      const confirm = Array.from(document.body.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Choose file and replace')!;
+      const confirm = Array.from(document.body.querySelectorAll('button')).find(button => button.textContent?.trim()
+        === (label === 'Import VRM' ? 'Choose file' : 'Choose file and replace'))!;
       await act(async () => { confirm.click(); await Promise.resolve(); });
       await flush();
       expect(node.querySelector('[data-agent-center-appearance-operation]')).toBeNull();
@@ -689,7 +784,9 @@ describe('AgentCenter UI session contract', () => {
     const setup = Array.from(node.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Configure speech')!;
     act(() => setup.click());
     expect(openSetup).toHaveBeenCalledWith('synthesis');
-    expect(node.textContent).toContain('Choose a default voice below first');
+    expect(node.textContent).toContain('Choose a voice to turn on automatic reading.');
+    expect(node.querySelector('[data-agent-center-avatar-autoplay] [role="switch"]')?.getAttribute('aria-label'))
+      .toBe('Read new replies aloud on the desktop');
   });
 
   it.each([undefined, false])('hides the entire Resource Pack card when showResourcePack=%s without clearing its selection', async (showResourcePack) => {

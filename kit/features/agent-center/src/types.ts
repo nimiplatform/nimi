@@ -9,7 +9,7 @@ import type {
   NimiLocalAppAgentConversationContextProjection,
   NimiLocalAppConversationContextUpdateInput,
   NimiLocalAppAgentHandle,
-  NimiLocalAppAgentPresentationBackendKind,
+  NimiLocalAppAgentPresentationFormat,
   NimiLocalAppAgentPresentationProjection,
   NimiRuntimeAgentAutonomySnapshot,
   NimiCapabilityAIConfig,
@@ -236,8 +236,9 @@ export interface AgentCenterAIConfigMutation {
 export type AgentCenterAutonomyMutation = AgentCenterAutonomyMutationInput;
 
 export interface AgentCenterPresentationIntent {
-  readonly backendKind?: NimiLocalAppAgentPresentationBackendKind | null;
+  readonly contentFormat?: NimiLocalAppAgentPresentationFormat | null;
   readonly avatarAssetReference?: string | null;
+  readonly motionAssetReference?: string | null;
   readonly defaultVoiceReference?: string | null;
   readonly avatarAutoplay?: boolean;
   readonly backgroundAssetReference?: string | null;
@@ -251,7 +252,7 @@ type AgentCenterPresentationMaterialBase = Readonly<{
 
 export type AgentCenterPresentationAssetMaterial =
   | (AgentCenterPresentationMaterialBase & {
-    readonly role: 'avatar' | 'background';
+    readonly role: 'avatar' | 'motion' | 'background';
     readonly mediaType: string;
   })
   | (AgentCenterPresentationMaterialBase & {
@@ -478,8 +479,10 @@ export interface AgentCenterResourcePackTargetController {
 export interface AgentCenterAppearanceProjection {
   readonly status: 'ready' | 'not_configured' | 'invalid' | 'loading';
   readonly presentationRevision?: string | null;
-  readonly backendKind?: string | null;
+  readonly contentFormat?: string | null;
   readonly avatarAssetRef?: string | null;
+  readonly motionAssetRef?: string | null;
+  readonly workRevision?: string;
   readonly expressionProfileRef?: string | null;
   readonly idlePreset?: string | null;
   readonly interactionPolicyRef?: string | null;
@@ -488,23 +491,12 @@ export interface AgentCenterAppearanceProjection {
   readonly validationStatus?: string | null;
   readonly validationMessage?: string | null;
   readonly validationIssueRows?: readonly string[];
-  readonly backendCapabilityProfileRef?: string | null;
-  readonly live2dAdapterManifestSource?: 'none' | 'embedded_creator_manifest' | 'external_sidecar_manifest' | string | null;
-  readonly live2dAdapterManifestRef?: string | null;
-  readonly live2dCalibrationRef?: string | null;
   readonly backgroundRef?: string | null;
   readonly backgroundValid?: boolean;
   readonly backgroundChecking?: boolean;
   readonly backgroundValidationStatus?: string | null;
   readonly backgroundValidationMessage?: string | null;
   readonly backgroundImportError?: string | null;
-  readonly renderMaterialRef?: string | null;
-  readonly renderState?: 'ready' | 'failed' | 'loading' | 'unavailable' | null;
-  readonly renderTier?: 'avatar_preview_service' | string | null;
-  readonly renderImageRef?: string | null;
-  readonly renderFailureReason?: string | null;
-  readonly renderUnavailableReasonCode?: 'preview-not-running' | 'renderer-unavailable' | null;
-  readonly renderWarnings?: readonly string[];
   readonly resourcePackSelection?: AgentCenterResourcePackSelectionProjection | null;
   readonly resourcePackTarget?: AgentCenterResourcePackTargetSnapshot | null;
   readonly resourcePackMutationPending?: 'apply' | 'clear' | null;
@@ -572,10 +564,17 @@ export type AgentCenterVoiceCatalogProjection =
 
 export interface AgentCenterAppearanceAdapter {
   readonly load: () => Promise<AgentCenterAppearanceProjection>;
+  readonly readWorkSummary?: () => Promise<{
+    assetRef: string;
+    fileName: string;
+    motionRef?: string;
+    motionName?: string;
+    image: Blob | null;
+  } | null>;
   readonly replaceAppearance?: (
     input: AgentCenterPresentationCommitInput,
   ) => Promise<AgentCenterAppearanceProjection>;
-  readonly replaceAvatar?: (kind: 'live2d' | 'vrm') => Promise<AgentCenterAppearanceProjection>;
+  readonly replaceAvatar?: (kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work') => Promise<AgentCenterAppearanceProjection>;
   readonly importBackground?: () => Promise<AgentCenterAppearanceProjection>;
   readonly setDefaultVoice?: (reference: string) => Promise<AgentCenterAppearanceProjection>;
   readonly setAvatarAutoplay?: (enabled: boolean) => Promise<AgentCenterAppearanceProjection>;
@@ -583,9 +582,8 @@ export interface AgentCenterAppearanceAdapter {
 }
 
 /**
- * Host-native mechanics are limited to selection/custody and committed-view
- * preview evidence. They receive no Agent handle or raw owner identity and do
- * not commit Runtime product state.
+ * The Host selects files and retains temporary custody of their bytes.
+ * The Agent Center session supplies the Agent handle and commits changes.
  */
 export interface AgentCenterHostAppearanceSelection {
   readonly intent: AgentCenterPresentationIntent;
@@ -597,40 +595,10 @@ export type AgentCenterHostResourcePackSelection = AgentCenterPresentationMateri
   readonly mediaType: 'application/vnd.nimi.resource-pack+zip';
 };
 
-export interface AgentCenterHostCommittedPreviewInput {
-  readonly backendKind: 'live2d' | 'vrm';
-  readonly avatarAssetRef: string;
-  readonly presentationRevision: string;
-}
-
-export type AgentCenterHostCommittedPreviewEvidence =
-  | {
-      readonly state: 'ready';
-      readonly tier: 'avatar_preview_service';
-      readonly backendKind: 'live2d' | 'vrm';
-      readonly avatarAssetRef: string;
-      readonly previewMaterialRef: string;
-      readonly previewImageRef: string;
-      readonly warnings: readonly string[];
-    }
-  | {
-      readonly state: 'failed' | 'unavailable';
-      readonly tier: 'avatar_preview_service';
-      readonly backendKind: 'live2d' | 'vrm';
-      readonly avatarAssetRef: string;
-      readonly previewMaterialRef: string | null;
-      readonly previewImageRef: null;
-      readonly reason: string;
-      readonly warnings: readonly string[];
-    };
-
 export interface AgentCenterHostMechanics {
-  readonly selectAvatar?: (kind: 'live2d' | 'vrm') => Promise<AgentCenterHostAppearanceSelection>;
+  readonly selectAvatar?: (kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work') => Promise<AgentCenterHostAppearanceSelection>;
   readonly selectBackground?: () => Promise<AgentCenterHostAppearanceSelection>;
   readonly selectResourcePack?: () => Promise<AgentCenterHostResourcePackSelection | null>;
-  readonly resolveCommittedPreview?: (
-    input: AgentCenterHostCommittedPreviewInput,
-  ) => Promise<AgentCenterHostCommittedPreviewEvidence>;
 }
 
 export type AgentCenterBehaviorCopy = Partial<{
@@ -667,7 +635,7 @@ export type AgentCenterBehaviorCopy = Partial<{
 }>;
 
 export interface AgentCenterAppearanceAssetAdmissionInput {
-  readonly kind: 'avatar' | 'background' | 'calibration-reference';
+  readonly kind: 'avatar' | 'motion' | 'background' | 'calibration-reference';
   readonly localAssetRef: string;
 }
 
@@ -849,7 +817,8 @@ export interface AgentCenterSession {
   replaceAppearance(input: AgentCenterPresentationCommitInput): Promise<void>;
   restorePreviousAppearance(): Promise<void>;
   readonly appearance: Readonly<{
-    replaceAvatar?: (kind: 'live2d' | 'vrm') => Promise<void>;
+    readWorkSummary?: AgentCenterAppearanceAdapter['readWorkSummary'];
+    replaceAvatar?: (kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work') => Promise<void>;
     importBackground?: () => Promise<void>;
     setDefaultVoice?: (reference: string) => Promise<void>;
     useReferenceVoice?: () => Promise<void>;
@@ -872,6 +841,8 @@ export interface AgentCenterNavigation {
 export interface AgentCenterProps {
   readonly navigationRef?: { current: AgentCenterNavigation | null };
   readonly session: AgentCenterSession;
+  /** Host-owned display choice belongs beside the saved appearance, inside its tab. */
+  readonly desktopDisplay?: import('react').ReactNode;
   /** Host presentation choice; defaults to false and does not grant operation access. */
   readonly showResourcePack?: boolean;
   readonly activeSection?: AgentCenterSectionId;

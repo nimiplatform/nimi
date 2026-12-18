@@ -3,7 +3,7 @@ import { createAgentCenterShellHostMechanics } from '../src/shell-appearance-ada
 
 const avatarMaterial = {
   role: 'avatar' as const,
-  backendKind: 'vrm' as const,
+  contentFormat: 'vrm' as const,
   fileName: 'avatar.vrm',
   mediaType: 'model/gltf-binary',
   content: Uint8Array.from([1, 2, 3]),
@@ -43,7 +43,7 @@ describe('Agent Center identity-free Host appearance mechanics', () => {
     });
 
     await expect(mechanics.selectAvatar?.('vrm')).resolves.toEqual({
-      intent: { backendKind: 'vrm' },
+      intent: { contentFormat: 'vrm' },
       importedAssets: [{
         role: 'avatar',
         fileName: 'avatar.vrm',
@@ -77,7 +77,7 @@ describe('Agent Center identity-free Host appearance mechanics', () => {
     expect(Object.keys(await mechanics.selectAvatar!('vrm'))).toEqual(['intent', 'importedAssets']);
   });
 
-  it('fails closed when selection is canceled or the Host returns the wrong backend', async () => {
+  it('fails closed when selection is canceled or the Host returns the different format', async () => {
     const canceled = createAgentCenterShellHostMechanics({
       async pickAvatarAssetMaterial() { return null; },
     });
@@ -85,10 +85,10 @@ describe('Agent Center identity-free Host appearance mechanics', () => {
 
     const mismatched = createAgentCenterShellHostMechanics({
       async pickAvatarAssetMaterial() {
-        return { ...avatarMaterial, backendKind: 'live2d' as const };
+        return { ...avatarMaterial, contentFormat: 'live2d' as const };
       },
     });
-    await expect(mismatched.selectAvatar?.('vrm')).rejects.toThrow(/wrong backend/u);
+    await expect(mismatched.selectAvatar?.('vrm')).rejects.toThrow(/different format/u);
   });
 
   it('treats a canceled Resource Pack picker as a no-op', async () => {

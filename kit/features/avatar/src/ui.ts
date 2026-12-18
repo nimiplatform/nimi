@@ -5,5 +5,3 @@ export {
   resolveAvatarPhaseLabel,
 } from './phase-label.js';
 export type { AvatarPhaseLabels } from './phase-label.js';
-export { AgentCenterAvatarPreview } from './agent-center-preview.js';
-export type { AgentCenterAvatarPreviewProps } from './agent-center-preview.js';

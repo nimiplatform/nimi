@@ -1,5 +1,6 @@
 import { AgentCenterReferenceVoiceSection } from './AgentCenterReferenceVoiceSection.js';
-import { ArrowUpRight, Box, FolderOpen, Image as ImageIcon, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, Box, Boxes, Clapperboard, FolderOpen, Image as ImageIcon, Move3d, RotateCcw } from 'lucide-react';
+import { AppearanceCover, useWorkCover } from './AppearanceCover.js';
 import { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/kit/core/sdk-contract';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -11,8 +12,8 @@ import {
   Toggle,
   type FeedbackTone,
 } from '@nimiplatform/kit/ui';
-import { isAgentCenterCommittedAppearanceReady } from '../appearance-render-readiness.js';
 import { translateAgentCenter } from '../i18n.js';
+import { appearanceFileIssue } from '../appearance-file-issue.js';
 import { agentCenterEnCatalog, getAgentCenterCatalogRecord } from '../locales/index.js';
 import type {
   AgentCenterI18n,
@@ -26,22 +27,22 @@ import { AgentCenterProductActionNotice } from './AgentCenterProductActionNotice
 export interface AgentCenterAppearanceSectionProps {
   readonly session: AgentCenterSession;
   readonly snapshot: AgentCenterSnapshot;
+  readonly desktopDisplay?: import('react').ReactNode;
   readonly showResourcePack?: boolean;
   readonly i18n?: AgentCenterI18n;
   readonly placementActions?: AgentCenterPlacementActions;
 }
 
-type PendingKind = 'live2d' | 'vrm' | 'background' | null;
+type PendingKind = 'live2d' | 'glb' | 'vrm' | 'vrm-work' | 'vrma' | 'background' | { resetBackgroundAt: string } | null;
 type OperationState =
   | { readonly state: 'idle'; readonly message: '' }
-  | { readonly state: 'saving' | 'saved' | 'render-failed' | 'restoring' | 'restored'; readonly message: string }
+  | { readonly state: 'saving' | 'saved' | 'restoring' | 'restored'; readonly message: string }
   | { readonly state: 'validation-failed'; readonly message: string; readonly reasonCode: string };
 
 const OPERATION_NOTICE_TONE: Record<OperationState['state'], FeedbackTone> = {
   idle: 'neutral',
   saving: 'info',
   saved: 'success',
-  'render-failed': 'warning',
   restoring: 'info',
   restored: 'success',
   'validation-failed': 'danger',
@@ -311,10 +312,13 @@ function AgentCenterResourcePackCard({
 }
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-agent-center-008
-export function AgentCenterAppearanceSection({ session, snapshot, i18n, placementActions, showResourcePack = false }: AgentCenterAppearanceSectionProps) {
+export function AgentCenterAppearanceSection({ session, snapshot, i18n, placementActions, showResourcePack = false, desktopDisplay }: AgentCenterAppearanceSectionProps) {
   const appearance = snapshot.state.appearance;
+  const invalid = appearance.avatarAssetValid === false || appearance.status === 'invalid';
+  const cover = useWorkCover(session, invalid ? null : appearance.avatarAssetRef, appearance.motionAssetRef);
   const t = (key: keyof typeof agentCenterEnCatalog) => translateAgentCenter(i18n, key, agentCenterEnCatalog[key]);
   const availability = snapshot.availability.replaceAppearance;
+  const [showFormats, setShowFormats] = useState(false);
   const [pendingKind, setPendingKind] = useState<PendingKind>(null);
   const [resourcePackCardBusy, setResourcePackCardBusy] = useState(false);
   const [operation, setOperation] = useState<OperationState>({ state: 'idle', message: '' });
@@ -325,6 +329,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   activeSessionRef.current = session;
   useEffect(() => {
     appearanceOperationRef.current = null;
+    setShowFormats(false);
     setPendingKind(null);
     setResourcePackCardBusy(false);
     setOperation({ state: 'idle', message: '' });
@@ -380,6 +385,10 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   const appearanceWritesBlocked = appearanceOperationBusy || resourcePackMutationBusy;
   const canReplace = actionAvailable && !appearanceWritesBlocked && Boolean(session.appearance.replaceAvatar);
   const canImportBackground = actionAvailable && !appearanceWritesBlocked && Boolean(session.appearance.importBackground);
+  const backgroundRevision = appearance.backgroundRef && appearance.presentationRevision;
+  const resetPending = pendingKind !== null && typeof pendingKind === 'object';
+  const addingFile = typeof pendingKind === 'string' && pendingKind !== 'background'
+    && (pendingKind === 'vrma' ? !appearance.motionAssetRef : !appearance.avatarAssetRef);
   const canRestore = snapshot.availability.restorePreviousAppearance.state === 'available'
     && Boolean(appearance.previousSelection);
   const hasDefaultVoice = Boolean(appearance.defaultVoiceReference?.trim());
@@ -403,32 +412,33 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     appearanceOperationRef.current = token;
     return token;
   };
-  const choose = (kind: 'live2d' | 'vrm') => {
+  const choose = (kind: 'live2d' | 'glb' | 'vrm' | 'vrm-work' | 'vrma') => {
     if (canReplace && !appearanceOperationRef.current) setPendingKind(kind);
   };
   const replace = async () => {
     const operationSession = session;
     const kind = pendingKind;
     setPendingKind(null);
-    if (!kind
-      || (kind === 'background' && !canImportBackground)
-      || (kind !== 'background' && !canReplace)) return;
+    if (!kind || !actionAvailable) return;
+    if (typeof kind === 'string' && !(kind === 'background' ? canImportBackground : canReplace)) return;
     const token = beginAppearanceOperation();
     if (!token) return;
-    setOperation({ state: 'saving', message: copy.saving });
+    setOperation({ state: 'saving', message: typeof kind === 'string' ? copy.importing : copy.saving });
     try {
-      if (kind === 'background') {
+      if (typeof kind === 'object') {
+        await session.replaceAppearance({
+          expectedRevision: kind.resetBackgroundAt,
+          intent: { backgroundAssetReference: null },
+          importedAssets: [],
+        });
+      } else if (kind === 'background') {
         await session.appearance.importBackground!();
       } else {
         await session.appearance.replaceAvatar!(kind);
+        if (activeSessionRef.current === operationSession) setShowFormats(false);
       }
       if (activeSessionRef.current !== operationSession) return;
-      const committed = session.getSnapshot().state.appearance;
-      setOperation(committed.renderState === 'failed'
-        || (committed.renderState === 'unavailable'
-          && committed.renderUnavailableReasonCode !== 'preview-not-running')
-        ? { state: 'render-failed', message: copy.savedRenderFailed }
-        : { state: 'saved', message: copy.saved });
+      setOperation({ state: 'saved', message: copy.saved });
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
       const failure = message(error, copy.resourceLimit);
@@ -436,14 +446,16 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
         setOperation({ state: 'idle', message: '' });
         return;
       }
-      const detail = kind !== 'background' && failure.reasonCode === 'agent-presentation-asset-too-large'
+      const issue = appearanceFileIssue(failure.reasonCode);
+      const detail = typeof kind === 'string' && kind !== 'background' && issue === 'resourceLimit'
         ? translateAgentCenter(i18n, 'AgentCenter.appearance.avatarSizeLimit', agentCenterEnCatalog['AgentCenter.appearance.avatarSizeLimit'],
-          { limitMiB: NIMI_PRESENTATION_ASSET_MAX_BYTES.avatar / (1024 * 1024) })
-        : failure.message;
+          { limitMiB: NIMI_PRESENTATION_ASSET_MAX_BYTES[kind === 'vrma' ? 'motion' : 'avatar'] / (1024 * 1024) })
+        : issue ? copy[issue] : failure.message;
       setOperation({
         state: 'validation-failed',
         reasonCode: failure.reasonCode,
-        message: `${copy.validationFailed} ${detail}`,
+        message: issue ? `${copy.validationFailed} ${detail}`
+          : failure.reasonCode === 'resource-exhausted' ? copy.resourceLimit : copy.saveUnconfirmed,
       });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
@@ -533,12 +545,6 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
       setCustomPresetVoiceInput('');
     }
   };
-  const previewNotRunning = appearance.renderState === 'unavailable'
-    && appearance.renderUnavailableReasonCode === 'preview-not-running';
-  const renderFailed = appearance.renderState === 'failed'
-    || (appearance.renderState === 'unavailable' && !previewNotRunning);
-  const committedPreviewReady = isAgentCenterCommittedAppearanceReady(appearance);
-
   return (
     <SectionShell labelledBy="agent-center-appearance-title">
       <h2 id="agent-center-appearance-title" className="sr-only">{copy.title}</h2>
@@ -551,67 +557,86 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
           session={session}
         />
       ) : null}
-      <div className="min-w-0" data-agent-center-appearance-surface="committed-effect">
-        <section aria-labelledby="agent-center-avatar-title" className="grid gap-4 pb-4">
-          <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4">
-            <div
-              className="grid h-28 place-items-center overflow-hidden rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)]"
-              data-agent-center-appearance-live-view={appearance.renderState || 'empty'}
-            >
-              {committedPreviewReady && appearance.renderImageRef ? (
-                <img alt={copy.liveView} className="h-full w-full object-contain" src={appearance.renderImageRef} />
-              ) : <ImageIcon aria-hidden="true" className="h-7 w-7 text-[var(--nimi-text-muted)]" />}
-            </div>
-            <div className="grid min-w-0 gap-2">
-              <h3 id="agent-center-avatar-title" className="m-0 text-[length:var(--nimi-type-label-size)] font-semibold text-[var(--nimi-text-primary)]">{copy.current}</h3>
-              <p className="m-0 text-[length:var(--nimi-type-caption-size)] leading-5 text-[var(--nimi-text-secondary)]">
-                {appearance.avatarAssetRef
-                  ? <>{appearance.backendKind?.toUpperCase()} · {committedPreviewReady ? t('AgentCenter.appearance.previewReady') : renderFailed ? copy.rendererUnavailable : copy.noRenderer}</>
-                  : copy.empty}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={!canReplace} leadingIcon={<FolderOpen aria-hidden="true" className="h-4 w-4" />} onClick={() => choose('live2d')} size="sm" tone="secondary">
-                  {copy.replaceLive2d}
-                </Button>
-                <Button disabled={!canReplace} leadingIcon={<Box aria-hidden="true" className="h-4 w-4" />} onClick={() => choose('vrm')} size="sm" tone="secondary">
-                  {copy.replaceVrm}
-                </Button>
+      <div className="min-w-0" data-agent-center-appearance-surface="saved-work">
+        <div className="flex flex-wrap items-stretch gap-x-6 gap-y-3 pb-4">
+          {cover?.url && <AppearanceCover key={cover.url} url={cover.url} label={t('AgentCenter.appearance.cover')} hint={copy.viewWork} close={copy.cancel} />}
+          <div className="min-w-0 flex-[3_1_28rem]">
+            <section aria-labelledby="agent-center-avatar-title" className="grid gap-2 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="grid min-w-0 gap-1">
+                  <h3 id="agent-center-avatar-title" className="m-0 break-words text-[length:var(--nimi-type-label-size)] font-semibold text-[var(--nimi-text-primary)]">
+                    {cover?.name || copy.current}
+                  </h3>
+                  <p className="m-0 text-[length:var(--nimi-type-caption-size)] leading-5 text-[var(--nimi-text-secondary)]">
+                    {appearance.avatarAssetRef
+                      ? <>{appearance.contentFormat?.toUpperCase()}{appearance.motionAssetRef ? ' + VRMA' : ''} · {invalid ? copy.invalidWork : cover?.url ? t('AgentCenter.appearance.cover') : copy.viewWork}</>
+                      : copy.empty}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {canRestore ? (
+                    <Button disabled={appearanceWritesBlocked} leadingIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />} onClick={() => void restore()} size="sm" tone="ghost">
+                      {copy.restore}
+                    </Button>
+                  ) : null}
+                  <Button size="sm" tone="secondary" aria-expanded={showFormats} aria-controls="appearance-file-options"
+                    disabled={!canReplace} leadingIcon={<FolderOpen aria-hidden="true" className="h-4 w-4" />} onClick={() => setShowFormats(!showFormats)}>
+                    {appearance.avatarAssetRef ? copy.changeFile : copy.addFile}
+                  </Button>
+                </div>
+              </div>
+              {appearance.contentFormat === 'vrm' && appearance.avatarAssetRef && (
+                <div className="flex flex-wrap items-center gap-2 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
+                  {cover?.motionName && <span className="break-all">{cover.motionName}</span>}
+                  <Button disabled={!canReplace} leadingIcon={<Move3d aria-hidden="true" size={15} />} onClick={() => choose('vrma')} size="sm" tone="ghost">
+                    {appearance.motionAssetRef ? copy.replaceMotion : copy.addMotion}
+                  </Button>
+                </div>
+              )}
+              <div id="appearance-file-options" hidden={!showFormats}>
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={!canReplace} leadingIcon={<Boxes aria-hidden="true" size={15} />} onClick={() => choose('vrm-work')} size="sm" tone="secondary">
+                    {copy.importWork}
+                  </Button>
+                  <Button disabled={!canReplace} leadingIcon={<Box aria-hidden="true" size={15} />} onClick={() => choose('vrm')} size="sm" tone="secondary">
+                    {copy.replaceVrm}
+                  </Button>
+                  <Button disabled={!canReplace} leadingIcon={<Clapperboard aria-hidden="true" size={15} />} onClick={() => choose('glb')} size="sm" tone="secondary">
+                    {copy.importGlb}
+                  </Button>
+                  <Button disabled={!canReplace} leadingIcon={<FolderOpen aria-hidden="true" size={15} />} onClick={() => choose('live2d')} size="sm" tone="secondary">
+                    {copy.replaceLive2d}
+                  </Button>
+                </div>
               </div>
               {appearance.avatarAssetRef ? (
                 <details className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
                   <summary className="cursor-pointer">{t('AgentCenter.appearance.fileDetails')}</summary>
                   <p className="my-2 break-all font-mono">{appearance.avatarAssetRef}</p>
-                  <span>{voiceCopy.revisionLabel(appearance.presentationRevision || '—')}</span>
+                  {appearance.motionAssetRef ? <p className="my-2 break-all font-mono">{appearance.motionAssetRef}</p> : null}
+                  <span>{voiceCopy.revisionLabel(appearance.workRevision || '—')}</span>
                 </details>
               ) : null}
-            </div>
+            </section>
+            {desktopDisplay}
           </div>
-          {canRestore ? (
-            <Button disabled={appearanceWritesBlocked} leadingIcon={<RotateCcw aria-hidden="true" className="h-4 w-4" />} onClick={() => void restore()} size="sm" tone="secondary">
-              {copy.restore}
-            </Button>
-          ) : null}
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <span className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-primary)]">{voiceCopy.avatarAutoplayLabel}</span>
-              <p id="agent-center-autoplay-help" className="m-0 mt-1 text-[length:var(--nimi-type-caption-size)] leading-5 text-[var(--nimi-text-secondary)]">
-                {!hasDefaultVoice && !appearance.avatarAutoplay ? t('AgentCenter.appearance.autoplayNeedsVoice') : voiceCopy.avatarAutoplayDescription}
-              </p>
-            </div>
-            <span className="inline-flex shrink-0" data-agent-center-avatar-autoplay={appearance.avatarAutoplay ? 'enabled' : 'disabled'}>
-              <Toggle ariaLabel={voiceCopy.avatarAutoplayLabel} checked={appearance.avatarAutoplay === true} disabled={!canToggleAutoplay} onValueChange={(next) => void toggleAutoplay(next)} />
-            </span>
-          </div>
-        </section>
+        </div>
 
         <section aria-labelledby="agent-center-background-title" className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--nimi-border-subtle)] py-4">
           <div>
             <h3 id="agent-center-background-title" className="m-0 text-[length:var(--nimi-type-label-size)] font-semibold text-[var(--nimi-text-primary)]">{t('AgentCenter.appearance.backgroundTitle')}</h3>
             <p className="m-0 mt-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">{appearance.backgroundRef ? t('AgentCenter.appearance.backgroundCustom') : t('AgentCenter.appearance.backgroundDefault')}</p>
           </div>
-          <Button data-agent-center-background-import="true" disabled={!canImportBackground} leadingIcon={<ImageIcon aria-hidden="true" className="h-4 w-4" />} onClick={() => setPendingKind('background')} size="sm" tone="secondary">
-            {t('AgentCenter.appearance.backgroundImportLabel')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {backgroundRevision ? (
+              <Button disabled={!actionAvailable || appearanceWritesBlocked} onClick={() => setPendingKind({ resetBackgroundAt: backgroundRevision })} size="sm" tone="ghost">
+                {t('AgentCenter.appearance.backgroundResetLabel')}
+              </Button>
+            ) : null}
+            <Button data-agent-center-background-import="true" disabled={!canImportBackground} leadingIcon={<ImageIcon aria-hidden="true" className="h-4 w-4" />} onClick={() => setPendingKind('background')} size="sm" tone="secondary">
+              {t('AgentCenter.appearance.backgroundImportLabel')}
+            </Button>
+          </div>
         </section>
 
         <section aria-labelledby="agent-center-voice-title" className="grid min-w-0 gap-3 border-t border-[var(--nimi-border-subtle)] py-4">
@@ -647,14 +672,9 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
               </div>
             ) : null}
             {session.appearance.setDefaultVoice ? (
-              <div className="grid min-w-0 gap-1.5" data-agent-center-custom-preset-voice="true">
-                <label
-                  htmlFor="agent-center-custom-preset-voice-input"
-                  className="text-[length:var(--nimi-type-caption-size)] font-medium text-[var(--nimi-text-secondary)]"
-                >
-                  {voiceCopy.customPresetVoiceLabel}
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
+              <details className="min-w-0 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]" data-agent-center-custom-preset-voice="true">
+                <summary className="cursor-pointer">{voiceCopy.customPresetVoiceLabel}</summary>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <TextField
                       id="agent-center-custom-preset-voice-input"
@@ -692,8 +712,19 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
                     {voiceCopy.customPresetVoiceHint}
                   </p>
                 )}
-              </div>
+              </details>
             ) : null}
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <span className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-primary)]">{voiceCopy.avatarAutoplayLabel}</span>
+              <p id="agent-center-autoplay-help" className="m-0 mt-1 text-[length:var(--nimi-type-caption-size)] leading-5 text-[var(--nimi-text-secondary)]">
+                {!hasDefaultVoice && !appearance.avatarAutoplay ? t('AgentCenter.appearance.autoplayNeedsVoice') : voiceCopy.avatarAutoplayDescription}
+              </p>
+            </div>
+            <span className="inline-flex shrink-0" data-agent-center-avatar-autoplay={appearance.avatarAutoplay ? 'enabled' : 'disabled'}>
+              <Toggle ariaLabel={voiceCopy.avatarAutoplayLabel} checked={appearance.avatarAutoplay === true} disabled={!canToggleAutoplay} onValueChange={(next) => void toggleAutoplay(next)} />
+            </span>
           </div>
           <AgentCenterReferenceVoiceSection session={session} snapshot={snapshot} i18n={i18n} placementActions={placementActions} blocked={appearanceWritesBlocked} />
         </section>
@@ -713,26 +744,19 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
 
       <ConfirmDialog
         cancelLabel={copy.cancel}
-        confirmLabel={copy.confirm}
+        confirmLabel={resetPending ? t('AgentCenter.appearance.backgroundResetConfirm') : addingFile ? copy.selectFile : copy.confirm}
         confirmTone="primary"
         loading={appearanceOperationBusy}
-        message={pendingKind === 'background'
-          ? translateAgentCenter(
-            i18n,
-            'AgentCenter.appearance.backgroundImportWarning',
-            agentCenterEnCatalog['AgentCenter.appearance.backgroundImportWarning'],
-          )
-          : copy.warning}
+        message={resetPending ? t('AgentCenter.appearance.backgroundResetWarning')
+          : pendingKind === 'background' ? t('AgentCenter.appearance.backgroundImportWarning')
+          : pendingKind === 'glb' ? copy.glbWarning : pendingKind === 'vrm-work' ? copy.workWarning : pendingKind === 'vrma' ? copy.motionWarning : copy.warning}
         onClose={() => setPendingKind(null)}
         onConfirm={() => { void replace(); }}
         open={pendingKind !== null}
-        title={pendingKind === 'background'
-          ? translateAgentCenter(
-            i18n,
-            'AgentCenter.appearance.backgroundImportTitle',
-            agentCenterEnCatalog['AgentCenter.appearance.backgroundImportTitle'],
-          )
-          : copy.warningTitle}
+        title={resetPending ? t('AgentCenter.appearance.backgroundResetTitle')
+          : pendingKind === 'background' ? t('AgentCenter.appearance.backgroundImportTitle')
+          : pendingKind === 'vrma' ? (appearance.motionAssetRef ? copy.replaceMotion : copy.addMotion)
+          : appearance.avatarAssetRef ? copy.warningTitle : copy.addFile}
       />
     </SectionShell>
   );

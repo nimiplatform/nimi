@@ -7,8 +7,8 @@ import type {
 } from './types.js';
 
 export type AgentCenterShellPickedAvatarMaterial = AgentCenterPresentationAssetMaterial & {
-  readonly role: 'avatar';
-  readonly backendKind: 'live2d' | 'vrm';
+  readonly role: 'avatar' | 'motion';
+  readonly contentFormat: 'live2d' | 'glb' | 'vrm' | 'vrma';
   readonly custodyRef: string;
 };
 
@@ -29,7 +29,7 @@ export type AgentCenterShellPickedResourcePackMaterial = AgentCenterPresentation
  */
 export interface AgentCenterShellAppearanceBridge {
   readonly pickAvatarAssetMaterial: (
-    backendKind: 'live2d' | 'vrm',
+    contentFormat: 'live2d' | 'glb' | 'vrm' | 'vrma',
   ) => Promise<AgentCenterShellPickedAvatarMaterial | null>;
   readonly pickBackgroundAssetMaterial?: () => Promise<AgentCenterShellPickedBackgroundMaterial | null>;
   readonly pickResourcePackMaterial?: () => Promise<AgentCenterShellPickedResourcePackMaterial | null>;
@@ -45,17 +45,19 @@ export function createAgentCenterShellHostMechanics(
 ): AgentCenterHostMechanics {
   return Object.freeze({
     async selectAvatar(
-      kind: 'live2d' | 'vrm',
+      kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work',
     ): Promise<AgentCenterHostAppearanceSelection> {
-      const material = await shell.pickAvatarAssetMaterial(kind);
-      if (!material) throw Object.assign(new Error('Agent Center avatar selection was canceled.'), { reasonCode: 'selection-canceled' });
-      if (material.backendKind !== kind) {
-        throw new Error('Shell returned appearance material for the wrong backend.');
+      const formats = kind === 'vrm-work' ? ['vrm', 'vrma'] as const : [kind] as const;
+      const importedAssets: AgentCenterPresentationAssetMaterial[] = [];
+      for (const format of formats) {
+        const material = await shell.pickAvatarAssetMaterial(format);
+        if (!material) throw Object.assign(new Error('File selection canceled.'), { reasonCode: 'selection-canceled' });
+        if (material.contentFormat !== format || material.role !== (format === 'vrma' ? 'motion' : 'avatar')) {
+          throw new Error('The selected material has a different format.');
+        }
+        importedAssets.push(presentationAssetMaterial(material));
       }
-      return appearanceSelection(
-        { backendKind: kind },
-        presentationAssetMaterial(material),
-      );
+      return { intent: { contentFormat: kind === 'vrma' || kind === 'vrm-work' ? 'vrm' : kind }, importedAssets };
     },
     ...(shell.pickBackgroundAssetMaterial ? {
       async selectBackground(): Promise<AgentCenterHostAppearanceSelection> {

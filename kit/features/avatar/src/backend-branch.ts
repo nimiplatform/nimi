@@ -1,5 +1,4 @@
-// Shared structural carriers used by Avatar helpers. Avatar owns concrete
-// backend composition and presentation behavior.
+// Each consuming App owns its renderers and presentation behavior.
 
 export type BackendKind = 'live2d' | 'vrm';
 
@@ -42,7 +41,7 @@ export interface BackendAudioConsumer {
    *  source ↔ wLipSyncNode wiring. Does NOT zero the mouth (caller invokes
    *  silent() if behavior needs to follow). */
   detachAudioSource(): void;
-  /** Force mouth weights to zero. Called for synthetic / fail / interrupt.
+  /** Force mouth weights to zero on failure or interruption.
    *  Mutually exclusive in semantics with detachAudioSource (detach is
    *  connection management; silent is render-state). */
   silent(): void;

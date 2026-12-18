@@ -20,31 +20,31 @@ describe('AgentCenter committed appearance surface', () => {
     expect(session.getSnapshot().state.appearance.defaultVoiceReference).toBe('preset_voice_id:Vivian');
   });
 
-  it('renders the current committed effect from the session', async () => {
+  it('shows the saved body and motion without inventing a running display', async () => {
     const session = await sessionFor({
       appearance: {
-        status: 'ready', presentationRevision: 'p2', backendKind: 'live2d',
+        status: 'ready', presentationRevision: '12', workRevision: '5', contentFormat: 'vrm',
         avatarAssetRef: 'avatar:committed', avatarAssetValid: true,
-        renderState: 'ready', renderTier: 'avatar_preview_service',
-        renderImageRef: '/__nimi/avatar-preview/committed.png',
+        motionAssetRef: 'vrma_listening',
       },
     });
     const markup = renderToStaticMarkup(<AgentCenter activeSection="appearance" session={session} />);
-    expect(markup).toContain('data-agent-center-appearance-surface="committed-effect"');
-    expect(markup).toContain('data-agent-center-appearance-live-view="ready"');
+    expect(markup).toContain('data-agent-center-appearance-surface="saved-work"');
+    expect(markup).toContain('VRM + VRMA');
+    expect(markup).toContain('vrma_listening');
     expect(markup).toContain('avatar:committed');
   });
 
   it('does not fabricate a preview for a canonical backend without an embedded renderer', async () => {
     const session = await sessionFor({
       appearance: {
-        status: 'ready', presentationRevision: 'p3', backendKind: 'video',
+        status: 'ready', presentationRevision: 'p3', contentFormat: 'image',
         avatarAssetRef: 'avatar:opaque', avatarAssetValid: true,
       },
     });
     const markup = renderToStaticMarkup(<AgentCenter activeSection="appearance" session={session} />);
-    expect(markup).toContain('data-agent-center-appearance-live-view="empty"');
-    expect(markup).toContain('No embedded preview is running.');
+    expect(markup).toContain('View this work in a compatible desktop app.');
+    expect(markup).not.toContain('<img');
     expect(markup).toMatch(/disabled=""/u);
   });
 
@@ -52,13 +52,11 @@ describe('AgentCenter committed appearance surface', () => {
     const appearance = {
       status: 'invalid' as const,
       presentationRevision: 'p4',
-      backendKind: 'live2d' as const,
+      contentFormat: 'live2d' as const,
       avatarAssetRef: 'avatar:current',
       avatarAssetValid: true,
-      renderState: 'unavailable' as const,
-      renderFailureReason: 'committed material unavailable',
       previousSelection: {
-        backendKind: 'vrm' as const,
+        contentFormat: 'vrm' as const,
         avatarAssetReference: 'avatar:previous',
       },
     };

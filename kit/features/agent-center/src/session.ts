@@ -20,8 +20,9 @@ import {
 import type {
   ModelConfigEffectiveSelectionProjection,
 } from '@nimiplatform/kit/features/model-config/headless';
-import { isAvatarControlledPreviewSurfaceRef } from '@nimiplatform/kit/features/avatar/headless';
 import { buildAgentCenterState, replaceAgentCenterMemoryProjection, replaceAgentCenterSharedAIConfig } from './state.js';
+import { appearanceFileIssue } from './appearance-file-issue.js';
+import { workCover } from './work-cover.js';
 import type {
   AgentCenterActionAvailability,
   AgentCenterActionAvailabilityProjection,
@@ -31,7 +32,6 @@ import type {
   AgentCenterAppearanceAdapter,
   AgentCenterAppearanceProjection,
   AgentCenterHostAppearanceSelection,
-  AgentCenterHostCommittedPreviewEvidence,
   AgentCenterHostMechanics,
   AgentCenterResourcePackPlacementAdapter,
   AgentCenterResourcePackPlacementAvailability,
@@ -401,8 +401,16 @@ class ManagerSession {
     };
     const appearance = transport.appearanceAdapter;
     this.appearance = Object.freeze({
+      ...(appearance?.readWorkSummary ? { readWorkSummary: async () => {
+        this.#assertActive();
+        const result = await appearance.readWorkSummary!();
+        this.#assertActive();
+        const current = this.#snapshot.state.appearance;
+        return result && result.assetRef === current.avatarAssetRef
+          && result.motionRef === (current.motionAssetRef || undefined) ? result : null;
+      } } : {}),
       ...(transport.referenceVoice && transport.useReferenceVoice ? { useReferenceVoice: () => commitAppearance(transport.useReferenceVoice!), cancelReferenceVoice: () => transport.referenceVoice!.cancel() } : {}),
-      ...(appearance?.replaceAvatar ? { replaceAvatar: (kind: 'live2d' | 'vrm') => commitAppearance(() => appearance.replaceAvatar!(kind)) } : {}),
+      ...(appearance?.replaceAvatar ? { replaceAvatar: (kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work') => commitAppearance(() => appearance.replaceAvatar!(kind)) } : {}),
       ...(appearance?.importBackground ? { importBackground: () => commitAppearance(() => appearance.importBackground!()) } : {}),
       ...(appearance?.setDefaultVoice ? {
         setDefaultVoice: async (reference: string) => {
@@ -943,8 +951,8 @@ class ManagerSession {
       };
     } catch (error) {
       const selectionRejected = action === 'replaceAppearance'
-        && error instanceof Error && 'reasonCode' in error
-        && (error.reasonCode === 'selection-canceled' || error.reasonCode === 'agent-presentation-asset-too-large');
+        && error !== null && typeof error === 'object' && 'reasonCode' in error
+        && (error.reasonCode === 'selection-canceled' || appearanceFileIssue(error.reasonCode) !== undefined);
       if (degradeOnError && !selectionRejected && this.#isLifecycleCurrent(lifecycleEpoch) && this.#mutationTokens[domain] === mutationToken) {
         this.#degradeAction(action, error);
       }
@@ -1214,8 +1222,9 @@ export function createAppAgentCenterSession(
     projection: NimiLocalAppAgentPresentationProjection,
     catalog = manager?.getSnapshot().state.appearance.voiceCatalog ?? initialVoiceCatalog,
   ): Promise<AgentCenterAppearanceProjection> => ({
-    ...await projectAppAppearanceWithHostPreview(
-      projection, catalog, input.hostMechanics, targetSnapshot(),
+    ...projectAppAppearance(
+      projection, catalog, Boolean(input.hostMechanics?.selectAvatar), Boolean(input.hostMechanics?.selectBackground),
+      targetSnapshot(),
       input.resourcePackPlacement?.availability ?? RESOURCE_PACK_PLACEMENT_UNAVAILABLE,
     ),
     ...(referenceVoice ? { referenceVoice: referenceVoice.getSnapshot() } : {}),
@@ -1430,6 +1439,19 @@ export function createAppAgentCenterSession(
   };
 
   const appearanceAdapter: AgentCenterAppearanceAdapter = {
+    async readWorkSummary() {
+      const work = manager?.getSnapshot().state.appearance;
+      if (!work?.avatarAssetRef || !work.contentFormat || work.contentFormat === 'live2d') return null;
+      const read = (assetRef: string) => input.client.presentation.readAsset({ agentHandle: handle, assetRef });
+      const [asset, motion] = await Promise.all([read(work.avatarAssetRef), work.motionAssetRef && read(work.motionAssetRef)]);
+      if (asset.role !== 'avatar' || asset.assetRef !== work.avatarAssetRef || asset.contentFormat !== work.contentFormat) return null;
+      if (motion && (motion.role !== 'motion' || motion.assetRef !== work.motionAssetRef)) return null;
+      return {
+        assetRef: asset.assetRef, fileName: asset.fileName,
+        ...(motion && { motionRef: motion.assetRef, motionName: motion.fileName }),
+        image: workCover(asset.content, asset.contentFormat, asset.mediaType),
+      };
+    },
     async load() {
       const [current, nextVoiceCatalog] = await Promise.all([
         currentPresentation(),
@@ -1438,14 +1460,15 @@ export function createAppAgentCenterSession(
       return projectCurrentAppearance(await adoptObservedPresentation(current), nextVoiceCatalog);
     },
     ...(input.hostMechanics?.selectAvatar ? {
-      async replaceAvatar(kind: 'live2d' | 'vrm') {
+      async replaceAvatar(kind: 'live2d' | 'glb' | 'vrm' | 'vrma' | 'vrm-work') {
+        const expectedRevision = currentPresentationRevision(manager);
         const selection = await input.hostMechanics!.selectAvatar!(kind);
-        assertHostAppearanceSelection(selection, 'avatar');
-        if (selection.intent.backendKind !== kind) {
-          throw new Error('Agent Center Host avatar selection backend does not match the requested backend.');
+        assertHostAppearanceSelection(selection, kind === 'vrm-work' ? ['avatar', 'motion'] : [kind === 'vrma' ? 'motion' : 'avatar']);
+        if (selection.intent.contentFormat !== (kind === 'vrma' || kind === 'vrm-work' ? 'vrm' : kind)) {
+          throw new Error('The selected material does not match the requested format.');
         }
         return commitPresentation({
-          expectedRevision: currentPresentationRevision(manager),
+          expectedRevision,
           intent: selection.intent,
           importedAssets: selection.importedAssets,
         });
@@ -1453,10 +1476,11 @@ export function createAppAgentCenterSession(
     } : {}),
     ...(input.hostMechanics?.selectBackground ? {
       async importBackground() {
+        const expectedRevision = currentPresentationRevision(manager);
         const selection = await input.hostMechanics!.selectBackground!();
-        assertHostAppearanceSelection(selection, 'background');
+        assertHostAppearanceSelection(selection, ['background']);
         return commitPresentation({
-          expectedRevision: currentPresentationRevision(manager),
+          expectedRevision,
           intent: selection.intent,
           importedAssets: selection.importedAssets,
         });
@@ -1932,99 +1956,15 @@ function currentPresentationRevision(manager: ManagerSession | null): string {
 
 function assertHostAppearanceSelection(
   value: AgentCenterHostAppearanceSelection,
-  expectedRole: 'avatar' | 'background',
+  expectedRoles: readonly ('avatar' | 'motion' | 'background')[],
 ): void {
   if (!value || typeof value !== 'object'
     || Object.keys(value).sort().join('|') !== 'importedAssets|intent'
     || !value.intent || typeof value.intent !== 'object'
     || !Array.isArray(value.importedAssets)
-    || value.importedAssets.length === 0
-    || value.importedAssets.some((asset) => asset.role !== expectedRole)) {
-    throw new Error(`Agent Center Host ${expectedRole} selection is invalid.`);
-  }
-}
-
-function projectHostPreviewEvidence(
-  base: AgentCenterAppearanceProjection,
-  evidence: AgentCenterHostCommittedPreviewEvidence,
-): AgentCenterAppearanceProjection {
-  if (evidence.tier !== 'avatar_preview_service'
-    || evidence.backendKind !== base.backendKind
-    || evidence.avatarAssetRef !== base.avatarAssetRef
-    || !Array.isArray(evidence.warnings)
-    || evidence.warnings.some((warning) => typeof warning !== 'string')) {
-    throw new Error('Agent Center Host preview evidence is invalid.');
-  }
-  if (evidence.state === 'ready') {
-    if (!evidence.previewMaterialRef.trim()
-      || !isAvatarControlledPreviewSurfaceRef(evidence.previewImageRef)) {
-      throw new Error('Agent Center Host ready preview evidence is invalid.');
-    }
-    return Object.freeze({
-      ...base,
-      renderState: 'ready',
-      renderTier: evidence.tier,
-      renderMaterialRef: evidence.previewMaterialRef,
-      renderImageRef: evidence.previewImageRef,
-      renderFailureReason: null,
-      renderUnavailableReasonCode: null,
-      renderWarnings: Object.freeze([...evidence.warnings]),
-    });
-  }
-  if ((evidence.state !== 'failed' && evidence.state !== 'unavailable')
-    || evidence.previewImageRef !== null
-    || (evidence.previewMaterialRef !== null && !evidence.previewMaterialRef.trim())
-    || !evidence.reason.trim()) {
-    throw new Error('Agent Center Host non-ready preview evidence is invalid.');
-  }
-  return Object.freeze({
-    ...base,
-    renderState: evidence.state,
-    renderTier: evidence.tier,
-    renderMaterialRef: evidence.previewMaterialRef,
-    renderImageRef: null,
-    renderFailureReason: evidence.reason,
-    renderUnavailableReasonCode: evidence.state === 'unavailable' ? 'renderer-unavailable' : null,
-    renderWarnings: Object.freeze([...evidence.warnings]),
-  });
-}
-
-async function projectAppAppearanceWithHostPreview(
-  projection: NimiLocalAppAgentPresentationProjection,
-  voiceCatalog: AgentCenterVoiceCatalogProjection | undefined,
-  hostMechanics: AgentCenterHostMechanics | null | undefined,
-  resourcePackTarget: AgentCenterResourcePackTargetSnapshot | null = null,
-  resourcePackPlacementAvailability: AgentCenterResourcePackPlacementAvailability = RESOURCE_PACK_PLACEMENT_UNAVAILABLE,
-): Promise<AgentCenterAppearanceProjection> {
-  const base = projectAppAppearance(
-    projection,
-    voiceCatalog,
-    Boolean(hostMechanics?.selectAvatar),
-    Boolean(hostMechanics?.selectBackground),
-    resourcePackTarget,
-    resourcePackPlacementAvailability,
-  );
-  const profile = projection.profile;
-  if (!hostMechanics?.resolveCommittedPreview
-    || !profile?.avatarAssetRef
-    || (profile.backendKind !== 'live2d' && profile.backendKind !== 'vrm')) {
-    return base;
-  }
-  try {
-    return projectHostPreviewEvidence(base, await hostMechanics.resolveCommittedPreview({
-      backendKind: profile.backendKind,
-      avatarAssetRef: profile.avatarAssetRef,
-      presentationRevision: projection.presentationRevision,
-    }));
-  } catch (error) {
-    return Object.freeze({
-      ...base,
-      renderState: 'unavailable',
-      renderTier: 'avatar_preview_service',
-      renderImageRef: null,
-      renderFailureReason: error instanceof Error ? error.message : String(error),
-      renderUnavailableReasonCode: 'renderer-unavailable',
-    });
+    || value.importedAssets.length !== expectedRoles.length
+    || value.importedAssets.some((asset, i) => asset.role !== expectedRoles[i])) {
+    throw new Error(`Agent Center Host ${expectedRoles.join(", ")} selection is invalid.`);
   }
 }
 
@@ -2040,8 +1980,10 @@ function projectAppAppearance(
   return Object.freeze({
     status: profile?.avatarAssetRef ? 'ready' : 'not_configured',
     presentationRevision: projection.presentationRevision,
-    backendKind: profile?.backendKind ?? null,
+    contentFormat: profile?.contentFormat ?? null,
     avatarAssetRef: profile?.avatarAssetRef || null,
+    motionAssetRef: profile?.motionAssetRef || null,
+    workRevision: profile?.workRevision,
     expressionProfileRef: profile?.expressionProfileRef || null,
     idlePreset: profile?.idlePreset || null,
     interactionPolicyRef: profile?.interactionPolicyRef || null,
@@ -2091,11 +2033,9 @@ function projectAppPresentationIntent(
   profile: NimiLocalAppAgentPresentationProfile,
 ): AgentCenterPresentationIntent {
   return Object.freeze({
-    backendKind: profile.backendKind,
+    contentFormat: profile.contentFormat,
     avatarAssetReference: profile.avatarAssetRef,
-    defaultVoiceReference: profile.defaultVoiceReference,
-    avatarAutoplay: profile.avatarAutoplay,
-    backgroundAssetReference: profile.backgroundAssetRef,
+    motionAssetReference: profile.motionAssetRef,
   });
 }
 
@@ -2103,9 +2043,12 @@ function appPresentationPatch(
   patch: AgentCenterPresentationIntent,
 ): NimiLocalAppAgentPresentationIntent {
   return Object.freeze({
-    ...(patch.backendKind === undefined || patch.backendKind === null ? {} : { backendKind: patch.backendKind }),
+    ...(patch.contentFormat === undefined || patch.contentFormat === null ? {} : { contentFormat: patch.contentFormat }),
     ...(patch.avatarAssetReference === undefined ? {} : {
       avatarAssetRef: nullablePresentationText(patch.avatarAssetReference),
+    }),
+    ...(patch.motionAssetReference === undefined ? {} : {
+      motionAssetRef: nullablePresentationText(patch.motionAssetReference),
     }),
     ...(patch.defaultVoiceReference === undefined ? {} : {
       defaultVoiceReference: nullablePresentationText(patch.defaultVoiceReference),
@@ -2164,14 +2107,12 @@ function appPresentationIntent(
   profile: NimiLocalAppAgentPresentationProfile,
 ): NimiLocalAppAgentPresentationIntent {
   return Object.freeze({
-    ...(profile.backendKind ? { backendKind: profile.backendKind } : {}),
+    ...(profile.contentFormat ? { contentFormat: profile.contentFormat } : {}),
     avatarAssetRef: profile.avatarAssetRef,
     expressionProfileRef: profile.expressionProfileRef,
     idlePreset: profile.idlePreset,
     interactionPolicyRef: profile.interactionPolicyRef,
-    defaultVoiceReference: profile.defaultVoiceReference,
-    avatarAutoplay: profile.avatarAutoplay,
-    backgroundAssetRef: profile.backgroundAssetRef,
+    motionAssetRef: profile.motionAssetRef,
   });
 }
 

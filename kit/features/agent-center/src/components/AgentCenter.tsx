@@ -13,10 +13,7 @@ import {
 import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { CANONICAL_CAPABILITY_CATALOG } from '@nimiplatform/kit/core/runtime-capabilities';
 import { AGENT_CENTER_SECTION_LABELS } from '../sections.js';
-import {
-  isAgentCenterAppearanceConfigured,
-  isAgentCenterCommittedAppearanceReady,
-} from '../appearance-render-readiness.js';
+import { isAgentCenterAppearanceConfigured } from '../appearance-render-readiness.js';
 import { translateAgentCenter } from '../i18n.js';
 import { agentCenterEnCatalog, getAgentCenterCatalogRecord } from '../locales/index.js';
 import { useAgentCenterStore } from '../store.js';
@@ -412,6 +409,7 @@ function renderSection(
   placementActions: AgentCenterProps['placementActions'],
   showResourcePack: boolean,
   onBehaviorNavigationStateChange: (state: { readonly dirty: boolean; readonly saving: boolean }) => void,
+  desktopDisplay: AgentCenterProps['desktopDisplay'],
 ) {
   switch (section) {
     case 'ai-config':
@@ -421,7 +419,7 @@ function renderSection(
     case 'cognition':
       return <AgentCenterCognitionSection i18n={i18n} placementActions={placementActions} session={session} snapshot={snapshot} />;
     case 'appearance':
-      return <AgentCenterAppearanceSection i18n={i18n} placementActions={placementActions} session={session} snapshot={snapshot} showResourcePack={showResourcePack} />;
+      return <AgentCenterAppearanceSection i18n={i18n} placementActions={placementActions} session={session} snapshot={snapshot} showResourcePack={showResourcePack} desktopDisplay={desktopDisplay} />;
     case 'advanced':
       return <AgentCenterAdvanced copy={advancedCopy} placementActions={placementActions} state={snapshot.state} />;
   }
@@ -637,6 +635,7 @@ export function AgentCenter(props: AgentCenterProps) {
       placementActions,
       props.showResourcePack ?? false,
       setBehaviorNavigation,
+      props.desktopDisplay,
     );
 
   return (

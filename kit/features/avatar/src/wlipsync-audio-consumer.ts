@@ -58,7 +58,6 @@ function projectWeights(weights: Record<string, number>): Record<VisemeKey, numb
   return out;
 }
 
-// @nimi-authority: rule.nimi.avatar.embodiment.r005
 export function createWLipSyncAudioConsumer(
   deps: WLipSyncAudioConsumerDeps,
 ): WLipSyncAudioConsumer {

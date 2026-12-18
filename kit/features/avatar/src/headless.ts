@@ -25,7 +25,6 @@ export type {
 export {
   AudioPipelineController,
   getSharedAudioPipelineController,
-  SYNTHETIC_AUDIO_MIME_TYPE,
 } from './audio-pipeline.js';
 export type {
   AudioPipelineListener,
@@ -260,44 +259,6 @@ export function inferAvatarToneFromEmotion(emotion: AvatarInteractionState['emot
 }
 
 export {
-  isAvatarControlledPreviewSurfaceRef,
-  normalizeAvatarControlledPreviewSurfaceRef,
-} from './preview-surface-ref.js';
-export {
-  resolveAgentCenterAvatarPreviewServiceResult,
-} from './agent-center-preview-result.js';
-export type {
-  AgentCenterAvatarPreviewServiceResult,
-  ResolveAgentCenterAvatarPreviewServiceInput,
-} from './agent-center-preview-result.js';
-export {
-  buildAvatarLaunchHandoffPayload,
-  buildAvatarLaunchInstanceId,
-  parseAvatarLaunchHandoffPayload,
-  parseAvatarLaunchHandoffResult,
-  parseAvatarRendererLaunchContext,
-} from './launch-handoff.js';
-export type {
-  AvatarLaunchHandoffPayload,
-  AvatarLaunchHandoffPayloadInput,
-  AvatarLaunchHandoffResult,
-  AvatarLaunchInstanceIdInput,
-  AvatarRendererLaunchContext,
-} from './launch-handoff.js';
-export {
-  buildAvatarHostHandoffRequest,
-  invokeAvatarHostHandoff,
-  parseAvatarHostHandoffResult,
-} from './host-handoff-port.js';
-export type {
-  AvatarHostHandoffCommand,
-  AvatarHostHandoffPort,
-  AvatarHostHandoffRequest,
-  AvatarHostHandoffResult,
-  AvatarHostHandoffTarget,
-  AvatarHostPresenceState,
-} from './host-handoff-port.js';
-export {
   mapRuntimeAgentEmotionToAvatarCue,
   parseRuntimeAgentEmotionId,
   parseRuntimeAgentEmotionIntensity,
@@ -307,3 +268,5 @@ export type {
   RuntimeAgentEmotionId,
   RuntimeAgentEmotionIntensity,
 } from './emotion-mapping.js';
+
+export { recallDesktopDisplay, requestDesktopDisplay } from './desktop-display.js';

@@ -31,7 +31,7 @@ function projectedCapabilities(input: AgentCenterStateInput): readonly AgentCent
 
 const DEFAULT_APPEARANCE: AgentCenterAppearanceProjection = {
   status: 'not_configured',
-  backendKind: null,
+  contentFormat: null,
   avatarAssetRef: null,
   backgroundRef: null,
   resourcePackSelection: null,

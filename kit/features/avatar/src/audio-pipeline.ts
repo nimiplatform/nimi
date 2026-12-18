@@ -1,23 +1,3 @@
-// Authority: .nimi/spec/avatar/embodiment-surface.authority.yaml.
-// AudioPipelineController is an Avatar vertical primitive. Its caller supplies
-// canonical Conversation artifact/byte custody; local decoder and playback
-// lifecycle remain Avatar/Host mechanics.
-//
-// Hard-cut behavior:
-//   - The caller-injected byte fetcher is removed. Bytes are read
-//     from `runtime.artifacts.readArtifactBytes({ artifactId })`
-//     (S-RUNTIME-111).
-//   - `registerLipsyncSink(consumer)` connects a per-backend lipsync sink.
-//     The pipeline attaches the active
-//     AudioBufferSourceNode to the registered sink in the same lifecycle
-//     window where it connects the source to speaker output.
-//   - Synthetic mime path:  sink.silent() + publishState('completed').
-//   - All other failure paths: sink.silent() + publishState('failed', reasonCode).
-//
-// AudioContext is a per-document singleton; constructing more than one is
-// wasteful and the platform refuses to create one without a user gesture, so
-// reuse is mandatory.
-
 import type { Runtime } from '@nimiplatform/kit/core/sdk-contract';
 
 export type AvatarAudioArtifactRuntime = {
@@ -50,8 +30,6 @@ export type AudioPlaybackSnapshot = {
   audioMimeType: string | null;
   reason: string | null;
 };
-
-export const SYNTHETIC_AUDIO_MIME_TYPE = 'application/x-nimi-synthetic-lipsync';
 
 const PLAYABLE_MIME_PREFIXES = ['audio/'];
 
@@ -178,24 +156,6 @@ export class AudioPipelineController {
       reason: null,
     });
 
-    if (audioMimeTypeKey === SYNTHETIC_AUDIO_MIME_TYPE) {
-      // Hard cut: synthetic mime is silent voice + silent mouth. The
-      // consumer state machine still progresses to `completed` so upstream
-      // lifecycle is not stuck. K-AGCORE-053 admits this fail-close.
-      this.logger.warn('synthetic_audio_no_playback_no_lipsync', {
-        audio_artifact_id: audioArtifactId,
-        audio_mime_type: audioMimeType,
-      });
-      this.sink?.silent();
-      this.publish({
-        state: 'completed',
-        audioArtifactId,
-        audioMimeType,
-        reason: 'synthetic_audio_no_playback',
-      });
-      return;
-    }
-
     if (!isPlayableMimeType(audioMimeTypeKey)) {
       this.logger.warn('unsupported_audio_mime_type', {
         audio_artifact_id: audioArtifactId,
@@ -298,21 +258,6 @@ export class AudioPipelineController {
       audioMimeType,
       reason: null,
     });
-
-    if (audioMimeTypeKey === SYNTHETIC_AUDIO_MIME_TYPE) {
-      this.logger.warn('synthetic_audio_no_playback_no_lipsync', {
-        audio_source_id: audioArtifactId,
-        audio_mime_type: audioMimeType,
-      });
-      this.sink?.silent();
-      this.publish({
-        state: 'completed',
-        audioArtifactId,
-        audioMimeType,
-        reason: 'synthetic_audio_no_playback',
-      });
-      return;
-    }
 
     if (!isPlayableMimeType(audioMimeTypeKey)) {
       this.logger.warn('unsupported_audio_mime_type', {

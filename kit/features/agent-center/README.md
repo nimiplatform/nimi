@@ -6,7 +6,7 @@ Use `AppAgentCenterEntry` from `@nimiplatform/kit/features/agent-center` to let 
 
 | Task | What the user can expect |
 | --- | --- |
-| Change appearance | A confirmed selection saves immediately. The previous profile is available for one-step restore. |
+| Change appearance | A confirmed selection saves immediately. You can restore the preceding work without changing voice or background. |
 | Try a conversation resource pack | Preview it first, then choose whether to apply it. The host opts in with `showResourcePack`. |
 | Inspect context or memory | The manager shows the data available for the selected companion and distinguishes missing information from a failed read. |
 | Change the text model | Shared LocalAgent settings can affect other partners. Voice binding and appearance have their own revisions. |
@@ -29,7 +29,13 @@ When mounting `AppAgentCenterEntry`, choose how the user will select a companion
 
 ### Appearance Replacement
 
-Appearance replacement is a one-step auto-save flow. After an explicit warning, the Shell picker returns opaque references plus imported bytes, and the adapter sends those materials in one Runtime presentation commit. Validation or commit failure leaves the current appearance unchanged. A successful commit exposes the prior Runtime profile as a typed one-step restore target.
+Choose a Live2D package, an animated GLB, a VRM body, or a VRM body with a VRMA motion. To change only the motion, select the new VRMA while a VRM body is selected. The Shell picker returns the material bytes. Runtime verifies the body and its dependencies in a single presentation commit. Canceling the picker or failing validation preserves the current work.
+
+The Appearance section shows the saved work and its revision. The selected desktop display App owns rendering. Saving a work does not launch a receiver or confirm that it can play the motion. Restoring the previous work retains voice, autoplay, background and unrelated settings.
+
+Choose **Use default background** to clear just the selected image after confirmation. Keep the source file if you want to choose it again. Both the file picker and the reset use the presentation revision from the start of the operation.
+
+Automatic speech needs a default voice, an explicit playback preference and an eligible display when the reply is committed. Quiet follows the partner. Mute and hide apply to the current window. Switching display Apps does not transfer an earlier reply’s playback.
 
 ### LocalAgent Resource Pack
 
@@ -39,24 +45,6 @@ The Appearance section owns one shared `LocalAgent Resource Pack` card. Hosts op
 - Hosts offering placement use `openResourcePackInConversation` to open the selected partner’s conversation. Native file selection requires the host to enable Resource Pack import.
 - When the factory receives the specific `AgentCenterResourcePackTargetController` and identity-free Host picker, the Manager binds one copied `.nimipack` snapshot to the current Agent and presentation revision, exposes Preview/Cancel, and submits those exact Manager-owned bytes only after manual Apply.
 - A successful commit is rendered from `presentation.readAsset`, not by promoting preview state. Clear never uses appearance restore-previous, and fallback keeps selected versus effective truth explicit without Pack history or automatic Apply.
-
-### Committed Avatar Rendering
-
-Avatar rendering is a committed-effect view, not a candidate preview gate. The optional Host mechanics preview projects only the newly committed opaque profile; renderer failure is reported distinctly from save failure and never rolls back or relabels Runtime truth.
-
-## Avatar Preview Adapter
-
-Hosts may implement `AgentCenterHostMechanics.resolveCommittedPreview` by relaying the already committed opaque avatar reference and presentation revision into the Avatar renderer. The mechanics adapter receives no Agent or account identity, does not decide structural compatibility, and cannot persist presentation state.
-
-- A `ready` result must return the `avatar_preview_service` tier and an Avatar-controlled same-origin path or same-origin blob preview image for the matching committed backend, asset, and preview-material references.
-- Non-ready results return a typed state and reason.
-- Preview mechanics never add pixel checksums, placeholder claims, or Runtime commit authority.
-
-Hosts can import the mechanics evidence types and `isAvatarControlledPreviewSurfaceRef` from `@nimiplatform/kit/features/agent-center/headless`. The controlled-surface predicate is owned by Avatar headless and shared by both features.
-
-### Check a committed preview
-
-Use the controlled `previewImageRef`, the typed preview state and the exact `backendKind`, `avatarAssetRef` and `previewMaterialRef`. Pixel-count or placeholder flags cannot validate a preview.
 
 ## Bounded Source, Context, and Behavior
 
@@ -125,7 +113,7 @@ Each mounted `AgentCenter` consumes exactly one `AgentCenterSession`. The sessio
 
 ### Host Mechanics and Localization
 
-`hostMechanics` is a non-authoritative native seam. It may select an Avatar, background, or Resource Pack immutable byte snapshot and may return bounded preview evidence for an already committed appearance. It receives no Agent handle or owner identity and never commits product state; the same factory sends its typed selection through `client.presentation.commit`.
+`hostMechanics` selects a body, motion, background or Resource Pack without receiving an Agent handle or owner identity. The session submits the selected bytes through `client.presentation.commit`.
 
 Call `session.invalidate()` (or `session.dispose()`) before replacing the account, protected session, or Agent handle. Invalidation permanently fences mutations and ignores late async results from the retired session.
 
@@ -135,4 +123,4 @@ Agent Center ships its typed `en` and `zh` catalogs through the headless surface
 
 Read `DESIGN.md`, `kit/DESIGN.md`, and the nearest owner contract before changing this feature. Runtime SDK consumption must stay behind `@nimiplatform/kit/core/sdk-contract`; app-specific surfaces belong in the host app placement outside Kit Agent Center.
 
-Browser mounts can opt into `createAgentCenterBrowserHostMechanics` with their target's finite Resource Pack size limit. This supplies only browser file selection and actual content/digest; it does not claim native custody or Avatar launch. The same Manager and target renderer perform preview, manual Apply and owner-backed commit. Native Avatar/background selection and Host launch remain separate mechanics.
+Browser mounts can opt into `createAgentCenterBrowserHostMechanics` with their target's finite Resource Pack size limit. The browser supplies the file bytes and digest. The same Manager and target renderer support Resource Pack preview, manual Apply and commit.

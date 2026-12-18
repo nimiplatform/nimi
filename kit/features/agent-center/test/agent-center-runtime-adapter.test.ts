@@ -111,7 +111,8 @@ function appClient(calls: unknown[]): NimiLocalAppAgentConfigureClient {
     readonly sha256: string;
   } | null = null;
   let presentationProfile: NimiLocalAppAgentPresentationProfile = {
-    backendKind: 'sprite2d' as const,
+    contentFormat: 'image' as const,
+    motionAssetRef: '', workRevision: presentationRevision,
     avatarAssetRef: 'avatar-1',
     expressionProfileRef: '',
     idlePreset: '',
@@ -197,7 +198,7 @@ function appClient(calls: unknown[]): NimiLocalAppAgentConfigureClient {
         return {
           assetRef: input.assetRef,
           role: 'avatar',
-          backendKind: 'sprite2d',
+          contentFormat: 'image',
           fileName: 'avatar.png',
           mediaType: 'image/png',
           content: new Uint8Array([1, 2, 3]),
@@ -963,7 +964,7 @@ describe('AgentCenterSession', () => {
             throw new Error('Resource Pack mutation is not used by this fixture.');
           }
           const intent = input.intent;
-          previousProfile = profile;
+          if (profile?.avatarAssetRef) previousProfile = profile;
           if (intent.defaultVoiceReference !== undefined) {
             defaultVoiceReference = intent.defaultVoiceReference;
           }
@@ -972,7 +973,8 @@ describe('AgentCenterSession', () => {
           }
           revision = String(BigInt(revision) + 1n);
           profile = {
-            backendKind: null,
+            contentFormat: null,
+            motionAssetRef: '', workRevision: '0',
             avatarAssetRef: intent.avatarAssetRef ?? profile?.avatarAssetRef ?? '',
             expressionProfileRef: intent.expressionProfileRef ?? profile?.expressionProfileRef ?? '',
             idlePreset: intent.idlePreset ?? profile?.idlePreset ?? '',
@@ -1017,34 +1019,13 @@ describe('AgentCenterSession', () => {
     }]);
     expect(session.getSnapshot().state.appearance).toMatchObject({
       status: 'not_configured',
-      backendKind: null,
+      contentFormat: null,
       avatarAssetRef: null,
       defaultVoiceReference: 'preset_voice_id:serena',
       avatarAutoplay: true,
     });
-    expect(session.getSnapshot().availability.restorePreviousAppearance).toMatchObject({ state: 'available' });
-
-    await session.restorePreviousAppearance();
-    expect(calls).toContainEqual(['presentation.commit', {
-      agentHandle: HANDLE,
-      expectedPresentationRevision: '2',
-      intent: {
-        avatarAssetRef: '',
-        expressionProfileRef: '',
-        idlePreset: '',
-        interactionPolicyRef: '',
-        defaultVoiceReference: 'preset_voice_id:serena',
-        avatarAutoplay: false,
-        backgroundAssetRef: '',
-      },
-      importedAssets: [],
-    }]);
-    expect(session.getSnapshot().state.appearance).toMatchObject({
-      status: 'not_configured',
-      backendKind: null,
-      defaultVoiceReference: 'preset_voice_id:serena',
-      avatarAutoplay: false,
-    });
+    expect(session.getSnapshot().availability.restorePreviousAppearance.state).not.toBe('available');
+    expect(session.getSnapshot().state.appearance.previousSelection).toBeNull();
   });
 
   it('preserves typed owner rejection instead of reporting every App read failure as offline', async () => {
@@ -1157,6 +1138,37 @@ describe('AgentCenterSession', () => {
     }]);
   });
 
+  it('keeps the background revision from before the file picker opened', async () => {
+    const calls: unknown[] = [];
+    const client = appClient(calls);
+    const session = createAppAgentCenterSession({
+      handle: HANDLE, client,
+      hostMechanics: {
+        async selectBackground() {
+          await client.presentation.commit({
+            agentHandle: HANDLE, expectedPresentationRevision: '1',
+            intent: { backgroundAssetRef: 'newer-background' }, importedAssets: [],
+          });
+          await session.refresh();
+          expect(session.getSnapshot().state.appearance.presentationRevision).toBe('2');
+          return {
+            intent: { backgroundAssetReference: 'picked' },
+            importedAssets: [{
+              role: 'background', fileName: 'picked.png', mediaType: 'image/png',
+              content: Uint8Array.of(1, 2, 3), sha256: 'b'.repeat(64),
+            }],
+          };
+        },
+      },
+    });
+    await session.refresh();
+    await session.appearance.importBackground!();
+    expect(calls).toContainEqual(['presentation.commit', expect.objectContaining({
+      expectedPresentationRevision: '1',
+      intent: { backgroundAssetRef: 'picked' },
+    })]);
+  });
+
   it('preserves nullable presentation clear intent instead of restoring the current field', async () => {
     const calls: unknown[] = [];
     const session = createAppAgentCenterSession({ handle: HANDLE, client: appClient(calls) });
@@ -1199,7 +1211,7 @@ describe('AgentCenterSession', () => {
     expect(JSON.stringify(calls)).not.toMatch(/ownerUserId|runtimeSourceRef|localAgentRef/u);
   });
 
-  it('keeps Host selection and preview mechanical while the canonical App client owns the presentation commit', async () => {
+  it('sends selected files through the canonical App client without opening a display', async () => {
     const calls: unknown[] = [];
     const hostCalls: unknown[] = [];
     const session = createAppAgentCenterSession({
@@ -1209,82 +1221,31 @@ describe('AgentCenterSession', () => {
         async selectAvatar(kind) {
           hostCalls.push(['selectAvatar', kind]);
           return {
-            intent: { backendKind: kind, avatarAssetReference: 'asset://avatar/selected' },
+            intent: { contentFormat: kind === 'live2d' ? 'live2d' : 'vrm', avatarAssetReference: 'asset://avatar/selected' },
             importedAssets: [{
               role: 'avatar', fileName: 'selected.vrm', mediaType: 'model/gltf-binary',
               content: new Uint8Array([1, 2, 3]), sha256: 'abc123',
             }],
           };
         },
-        async resolveCommittedPreview(input) {
-          hostCalls.push(['preview', input]);
-          return {
-            state: 'ready', tier: 'avatar_preview_service',
-            backendKind: input.backendKind,
-            avatarAssetRef: input.avatarAssetRef,
-            previewMaterialRef: 'agent-center-preview-material:selected',
-            previewImageRef: '/__nimi/avatar-preview/committed.png',
-            warnings: [],
-          };
-        },
       },
     });
     await session.refresh();
     await session.appearance.replaceAvatar?.('vrm');
-    expect(hostCalls[0]).toEqual(['selectAvatar', 'vrm']);
-    expect(hostCalls.at(-1)).toEqual(['preview', {
-      backendKind: 'vrm',
-      avatarAssetRef: 'asset://avatar/selected',
-      presentationRevision: '2',
-    }]);
+    expect(hostCalls).toEqual([['selectAvatar', 'vrm']]);
     expect(JSON.stringify(hostCalls)).not.toMatch(/agentHandle|ownerUserId|runtimeSourceRef|localAgentRef/u);
     expect(calls).toContainEqual(['presentation.commit', expect.objectContaining({
       agentHandle: HANDLE,
       expectedPresentationRevision: '1',
       intent: expect.objectContaining({
-        backendKind: 'vrm',
+        contentFormat: 'vrm',
         avatarAssetRef: 'asset://avatar/selected',
       }),
     })]);
     expect(session.getSnapshot().state.appearance).toMatchObject({
-      renderState: 'ready',
-      renderTier: 'avatar_preview_service',
-      renderImageRef: '/__nimi/avatar-preview/committed.png',
-    });
-  });
-
-  it('rejects ready preview evidence that does not match the committed backend and asset', async () => {
-    const session = createAppAgentCenterSession({
-      handle: HANDLE,
-      client: appClient([]),
-      hostMechanics: {
-        async selectAvatar(kind) {
-          return {
-            intent: { backendKind: kind, avatarAssetReference: 'asset://avatar/selected' },
-            importedAssets: [{
-              role: 'avatar', fileName: 'selected.vrm', mediaType: 'model/gltf-binary',
-              content: new Uint8Array([1, 2, 3]), sha256: 'abc123',
-            }],
-          };
-        },
-        async resolveCommittedPreview() {
-          return {
-            state: 'ready', tier: 'avatar_preview_service',
-            backendKind: 'live2d',
-            avatarAssetRef: 'asset://avatar/other',
-            previewMaterialRef: 'agent-center-preview-material:other',
-            previewImageRef: '/__nimi/avatar-preview/other.png',
-            warnings: [],
-          };
-        },
-      },
-    });
-    await session.refresh();
-    await session.appearance.replaceAvatar?.('vrm');
-    expect(session.getSnapshot().state.appearance).toMatchObject({
-      renderState: 'unavailable',
-      renderFailureReason: 'Agent Center Host preview evidence is invalid.',
-      renderImageRef: null,
+      contentFormat: 'vrm',
+      avatarAssetRef: 'asset://avatar/selected',
+      presentationRevision: '2',
     });
   });
 

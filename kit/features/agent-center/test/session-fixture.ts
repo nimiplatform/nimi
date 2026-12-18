@@ -121,7 +121,8 @@ function presentationProfile(
 ): NimiLocalAppAgentPresentationProfile | null {
   if (!appearance) return null;
   return {
-    backendKind: appearance.backendKind as NimiLocalAppAgentPresentationProfile['backendKind'],
+    contentFormat: appearance.contentFormat as NimiLocalAppAgentPresentationProfile['contentFormat'],
+    workRevision: appearance.workRevision ?? revision, motionAssetRef: appearance.motionAssetRef ?? '',
     avatarAssetRef: appearance.avatarAssetRef ?? '',
     expressionProfileRef: appearance.expressionProfileRef ?? '',
     idlePreset: appearance.idlePreset ?? '',
@@ -140,7 +141,8 @@ function previousPresentationProfile(
   const previous = appearance?.previousSelection;
   if (!previous) return null;
   return {
-    backendKind: previous.backendKind as NimiLocalAppAgentPresentationProfile['backendKind'],
+    contentFormat: previous.contentFormat as NimiLocalAppAgentPresentationProfile['contentFormat'],
+    workRevision: revision, motionAssetRef: previous.motionAssetReference ?? '',
     avatarAssetRef: previous.avatarAssetReference ?? '',
     expressionProfileRef: '',
     idlePreset: '',
@@ -178,43 +180,6 @@ function managerSnapshot(
         ? { state: 'available', reason: null }
         : { state: 'unavailable', reason: 'previous-presentation-unavailable' },
     }),
-  };
-}
-
-function fixtureHostMechanics(
-  appearance: AgentCenterStateInput['appearance'],
-  supplied: AgentCenterHostMechanics | null | undefined,
-): AgentCenterHostMechanics | null {
-  if (supplied) return supplied;
-  if (!appearance?.renderState || !appearance.avatarAssetRef
-    || (appearance.backendKind !== 'live2d' && appearance.backendKind !== 'vrm')) return null;
-  const backendKind = appearance.backendKind;
-  const avatarAssetRef = appearance.avatarAssetRef;
-  return {
-    async resolveCommittedPreview() {
-      if (appearance.renderState === 'ready' && appearance.renderImageRef) {
-        return {
-          state: 'ready',
-          tier: 'avatar_preview_service',
-          backendKind,
-          avatarAssetRef,
-          previewMaterialRef: appearance.renderMaterialRef
-            || `agent-center-preview-material:${avatarAssetRef}`,
-          previewImageRef: appearance.renderImageRef,
-          warnings: appearance.renderWarnings ?? [],
-        };
-      }
-      return {
-        state: appearance.renderState === 'failed' ? 'failed' : 'unavailable',
-        tier: 'avatar_preview_service',
-        backendKind,
-        avatarAssetRef,
-        previewMaterialRef: appearance.renderMaterialRef || null,
-        previewImageRef: null,
-        reason: appearance.renderFailureReason || 'Committed preview is unavailable.',
-        warnings: appearance.renderWarnings ?? [],
-      };
-    },
   };
 }
 
@@ -371,6 +336,10 @@ export async function sessionFor(
         };
       },
       async readAsset(input) {
+        if (profile?.motionAssetRef && input.assetRef === profile.motionAssetRef) {
+          return { assetRef: input.assetRef, role: 'motion', fileName: 'listening.vrma',
+            mediaType: 'model/gltf-binary', content: new Uint8Array([1, 2, 3]), sha256: 'b'.repeat(64) };
+        }
         if (resourcePackSelection?.assetRef === input.assetRef) {
           return {
             assetRef: input.assetRef,
@@ -384,8 +353,8 @@ export async function sessionFor(
         return {
           assetRef: input.assetRef,
           role: 'avatar',
-          backendKind: profile?.backendKind ?? 'sprite2d',
-          fileName: 'avatar.png',
+          contentFormat: profile?.contentFormat ?? 'image',
+          fileName: profile?.contentFormat === 'vrm' ? 'figure.vrm' : 'avatar.png',
           mediaType: 'image/png',
           content: new Uint8Array([1, 2, 3]),
           sha256: 'a'.repeat(64),
@@ -414,7 +383,8 @@ export async function sessionFor(
         previousProfile = profile;
         presentationRevision = nextRevision(input.expectedPresentationRevision);
         profile = {
-          backendKind: input.intent.backendKind ?? profile?.backendKind ?? null,
+          contentFormat: input.intent.contentFormat ?? profile?.contentFormat ?? null,
+          motionAssetRef: input.intent.motionAssetRef ?? profile?.motionAssetRef ?? '', workRevision: presentationRevision,
           avatarAssetRef: input.intent.avatarAssetRef ?? profile?.avatarAssetRef ?? '',
           expressionProfileRef: input.intent.expressionProfileRef ?? profile?.expressionProfileRef ?? '',
           idlePreset: input.intent.idlePreset ?? profile?.idlePreset ?? '',
@@ -492,7 +462,7 @@ export async function sessionFor(
   const session = createAppAgentCenterSession({
     handle: TEST_AGENT_HANDLE,
     client,
-    hostMechanics: fixtureHostMechanics(projection.appearance, hostMechanics),
+    hostMechanics,
     resourcePackTargetController,
     resourcePackPlacement,
   });
