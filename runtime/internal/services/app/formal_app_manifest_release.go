@@ -157,6 +157,24 @@ func ReadDevelopmentAppRelease(root, manifest string) (FormalAppRelease, error) 
 	return release, err
 }
 
+// ReadDevelopmentDisplayRelease observes the project identity around the
+// declaration read. Discovery must work before any receiver process exists.
+func ReadDevelopmentDisplayRelease(root, manifest string) (FormalAppRelease, error) {
+	source, err := localDevelopmentCanonicalProjectFileID(root)
+	if err != nil {
+		return FormalAppRelease{}, err
+	}
+	release, err := ReadDevelopmentAppRelease(root, manifest)
+	if err != nil {
+		return FormalAppRelease{}, err
+	}
+	if after, err := localDevelopmentCanonicalProjectFileID(root); err != nil || after != source {
+		return FormalAppRelease{}, errLocalDevelopmentProjectChanged
+	}
+	release.SourceRef = source
+	return release, nil
+}
+
 func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRelease, []byte, error) {
 	canonicalRoot, err := filepath.EvalSymlinks(filepath.Clean(releaseRoot))
 	if err != nil {
