@@ -491,7 +491,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
           <Button size="sm" onClick={persistence.retry}>{t('Common.retry')}</Button>}
       </div>}>{t('Chat.contactsIncomingDraft')}</InlineAlert> : null}
       {persistence.status === 'unsaved' && !prefill ? <InlineAlert tone="warning" action={<Button size="sm" onClick={persistence.retry}>{t('Common.retry')}</Button>}>{t('Chat.contactsDraftUnsaved')}</InlineAlert> : null}
-      {pending && pending.conversationAnchorId === anchor && !unavailable ? <AgentSubmissionRecovery
+      {pending && !working && pending.conversationAnchorId === anchor && !unavailable ? <AgentSubmissionRecovery
         submission={pending} agentHandle={identity.agentHandle} conversation={conversation} acknowledge={persistence.acknowledge}
         onResolved={refresh} onRestore={value => {
           if (value && draft.current !== value) updateDraft(draft.current ? draft.current + '\n\n' + value : value);

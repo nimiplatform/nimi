@@ -29,6 +29,7 @@ async function flushUi(cycles = 6) {
 }
 
 type Transcription = { signal?: AbortSignal; finish: (text: string) => void };
+type SendGates = { save?: () => Promise<void>; receipt?: () => Promise<void> };
 
 async function withHomePartnerConversation(
   t: TestContext,
@@ -37,6 +38,7 @@ async function withHomePartnerConversation(
     dom: JSDOM;
     doc: Document;
     sentCalls: Array<Record<string, unknown>>;
+    gates: SendGates;
     transcriptions: Transcription[];
     changeAccess: () => void;
     switchPartner: () => Promise<void>;
@@ -114,6 +116,7 @@ async function withHomePartnerConversation(
 
   const storageMap = new Map<string, unknown>();
   const sentCalls: Array<Record<string, unknown>> = [];
+  const gates: SendGates = {};
   const transcriptions: Transcription[] = [];
   let failSendWith: unknown = null;
 
@@ -154,6 +157,7 @@ async function withHomePartnerConversation(
     }),
     send: async (request: Record<string, unknown>) => {
       sentCalls.push(request);
+      if (gates.receipt) await gates.receipt();
       if (failSendWith) {
         const error = failSendWith;
         failSendWith = null;
@@ -208,7 +212,8 @@ async function withHomePartnerConversation(
             }
             return { value: storageMap.get(path) };
           },
-          writeJson: async (path: string, value: unknown) => {
+          writeJson: async (path: string, value: { submission?: unknown }) => {
+            if (gates.save && value.submission) await gates.save();
             storageMap.set(path, value);
           },
         },
@@ -263,7 +268,7 @@ async function withHomePartnerConversation(
   try {
     await reopen();
     await inspect({
-      dom, doc, sentCalls, transcriptions, reopen,
+      dom, doc, sentCalls, gates, transcriptions, reopen,
       changeAccess: () => store.setState({ auth: { ...store.getState().auth, authorizationRevision: 'rev-2' } }),
       switchPartner: async () => {
         localAgentRef = 'local-agent:22222222-2222-4222-8222-222222222222';
@@ -645,6 +650,54 @@ test('Home retires transcription on authorization change and partner switch', as
     assert.equal(mic.tracks.length, 2);
   });
 });
+
+for (const phase of ['save', 'receipt'] as const) {
+  test('Home keeps recovery actions out of an in-flight ' + phase, async t => {
+    const turns: Array<NimiLocalAppConversationSnapshot['turns'][number]> = [];
+    await withHomePartnerConversation(t, { messages: [], turns }, async ({ dom, doc, sentCalls, gates, reopen }) => {
+      let fail!: (error: Error) => void;
+      const pending = new Promise<void>((_, reject) => { fail = reject; });
+      const blocked = t.mock.fn(() => pending);
+      gates[phase] = blocked;
+      const button = (name: string) => [...doc.querySelectorAll('button')].find(b => b.textContent === name);
+      const type = async (value: string) => act(async () => {
+        const field = doc.querySelector('textarea')!;
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      await type('你好');
+      await act(async () => doc.querySelector<HTMLButtonElement>('[data-chat-composer-send]')!.click());
+      assert.equal(blocked.mock.callCount(), 1);
+      await type('');
+      await type('你好');
+      const actions = ['Check status', 'Details', 'Continue last send', 'Return text to the input box'];
+      const offered = actions.filter(button);
+      if (button('Details')) {
+        await act(async () => button('Details')!.click());
+        await act(async () => button('Continue last send')!.click());
+      }
+      delete gates[phase];
+      await act(async () => fail(new Error(phase === 'save' ? 'Disk full' : 'Disconnected')));
+      await flushUi();
+      assert.equal(sentCalls.length, phase === 'save' ? 0 : 1);
+      assert.deepEqual(offered, []);
+      assert.equal(doc.querySelector('textarea')!.value, '你好');
+      if (phase === 'save') {
+        assert.equal(button('Check status'), undefined);
+        return;
+      }
+      assert.ok(button('Check status'));
+      await reopen();
+      turns.push({ ...turn('accepted', 'completed', 'stop'), requestId: sentCalls[0]!.requestId as string });
+      await act(async () => button('Check status')!.click());
+      await flushUi();
+      assert.equal(button('Check status'), undefined);
+      assert.equal(sentCalls.length, 1);
+      await reopen();
+      assert.equal(doc.querySelector('textarea')!.value, '你好');
+    });
+  });
+}
 
 test('Home keeps the original request across restart when busy is only diagnostic or the outcome is uncertain', async t => {
   for (const failure of [
