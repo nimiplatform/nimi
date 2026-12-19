@@ -2,7 +2,9 @@ package capabilitydriver
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -516,5 +518,71 @@ func TestQwen3VoxCPMFasterWhisperAndSpecializedDriverProfilesAndTopology(t *test
 				t.Fatalf("specialized profile %q should leave typed detail nil", tc.recipeID)
 			}
 		})
+	}
+}
+
+func TestDocumentOCRNormalizesBCP47LanguagesAndMarksInputErrors(t *testing.T) {
+	got, err := NormalizeDocumentOCRLanguages([]string{"en", "zh", "zh-CN", "zh-TW", "zh-Hant", "ja", "ko", "chi_sim"})
+	if err != nil {
+		t.Fatalf("NormalizeDocumentOCRLanguages: %v", err)
+	}
+	want := []string{"eng", "chi_sim", "chi_tra", "jpn", "kor"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("NormalizeDocumentOCRLanguages = %v, want %v", got, want)
+	}
+	for _, bad := range [][]string{nil, {""}, {"zh-XX"}, {"zz-ZZ"}, {"en;rm"}} {
+		if _, err := NormalizeDocumentOCRLanguages(bad); !errors.Is(err, ErrDocumentInputInvalid) {
+			t.Fatalf("NormalizeDocumentOCRLanguages(%v) err=%v, want ErrDocumentInputInvalid", bad, err)
+		}
+	}
+
+	root := t.TempDir()
+	digest := strings.Repeat("a", 64)
+	bindings := []InvocationExactBinding{{
+		RequirementID: DocumentSlot,
+		ModelAssetID:  "tesseract-bundle",
+		AbsolutePath:  filepath.Join(root, "eng.traineddata"),
+		DeclaredFiles: []string{"eng.traineddata", "chi_sim.traineddata"},
+	}}
+	sources := []InvocationExactDependencySource{{
+		DependencyFamily:       "python.package-set",
+		ConsumerScope:          DocumentConsumerID,
+		SelectedSourceRecordID: "doc-py-1",
+		CanonicalRoot:          root,
+		Version:                digest,
+		Hashes:                 map[string]string{"profile_digest": digest, "driver_bundle_sha256": digest},
+	}}
+
+	// BCP-47 input maps cleanly to Tesseract codes in DocumentPlan.Languages.
+	plan, err := OCRDriver.Plan(OCRDriver.Recipe, "windows/amd64", &runtimev1.ScenarioSpec{
+		Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "page-1", Languages: []string{"en", "zh-CN"}},
+		},
+	}, []byte("png"), 640, 480, bindings, sources)
+	if err != nil {
+		t.Fatalf("OCRDriver.Plan BCP-47 failed: %v", err)
+	}
+	if !reflect.DeepEqual(plan.Languages, []string{"eng", "chi_sim"}) {
+		t.Fatalf("plan.Languages = %v, want [eng chi_sim]", plan.Languages)
+	}
+
+	// Missing language in model returns ErrDocumentInputInvalid (AI_INPUT_INVALID).
+	_, err = OCRDriver.Plan(OCRDriver.Recipe, "windows/amd64", &runtimev1.ScenarioSpec{
+		Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "page-1", Languages: []string{"fr"}},
+		},
+	}, []byte("png"), 640, 480, bindings, sources)
+	if !errors.Is(err, ErrDocumentInputInvalid) {
+		t.Fatalf("missing language err=%v, want ErrDocumentInputInvalid", err)
+	}
+
+	// Missing Python execution profile stays a load error (NOT ErrDocumentInputInvalid).
+	_, err = OCRDriver.Plan(OCRDriver.Recipe, "windows/amd64", &runtimev1.ScenarioSpec{
+		Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "page-1", Languages: []string{"en"}},
+		},
+	}, []byte("png"), 640, 480, bindings, nil)
+	if err == nil || errors.Is(err, ErrDocumentInputInvalid) {
+		t.Fatalf("missing profile err=%v, want non-input load error", err)
 	}
 }

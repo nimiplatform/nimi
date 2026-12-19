@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"strings"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
@@ -13,6 +14,7 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const anonymousScenarioJobOwner = "anonymous"
@@ -193,6 +195,64 @@ func (s *Service) CancelScenarioJob(ctx context.Context, req *runtimev1.CancelSc
 	return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND)
 }
 
+var scenarioJobSubscribeObserveBackoff = []time.Duration{
+	1 * time.Second,
+	2 * time.Second,
+	3 * time.Second,
+	5 * time.Second,
+}
+
+// @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-execution-scope
+// startScenarioJobSubscriptionObservation drives bounded finite reconciliation
+// for native async Jobs strictly while an authorized SubscribeScenarioJobEvents
+// stream stays open. Closing the stream or reaching a terminal Job status stops
+// further rounds immediately; no permanent background poller exists.
+func (s *Service) startScenarioJobSubscriptionObservation(parent context.Context, jobID string) context.CancelFunc {
+	obsCtx, cancel := context.WithCancel(parent)
+	go func() {
+		defer cancel()
+		step := 0
+		for {
+			if obsCtx.Err() != nil {
+				return
+			}
+			if job, ok := s.scenarioJobs.get(jobID); !ok || isTerminalScenarioJobStatus(job.GetStatus()) {
+				return
+			}
+			if s.scenarioJobs.hasObservableScenarioJobWork(jobID) {
+				if err := s.observeScenarioNativeJob(obsCtx, jobID); err != nil {
+					if obsCtx.Err() != nil {
+						return
+					}
+					if code := status.Code(err); code == codes.PermissionDenied || code == codes.Unauthenticated || code == codes.NotFound {
+						return
+					}
+				}
+				if job, ok := s.scenarioJobs.get(jobID); !ok || isTerminalScenarioJobStatus(job.GetStatus()) {
+					return
+				}
+			}
+			delays := scenarioJobSubscribeObserveBackoff
+			if len(delays) == 0 {
+				delays = []time.Duration{time.Second}
+			}
+			delay := delays[len(delays)-1]
+			if step < len(delays) {
+				delay = delays[step]
+				step++
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-obsCtx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+	}()
+	return cancel
+}
+
 func (s *Service) SubscribeScenarioJobEvents(req *runtimev1.SubscribeScenarioJobEventsRequest, stream grpc.ServerStreamingServer[runtimev1.ScenarioJobEvent]) error {
 	if req == nil || strings.TrimSpace(req.GetJobId()) == "" {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
@@ -216,6 +276,8 @@ func (s *Service) SubscribeScenarioJobEvents(req *runtimev1.SubscribeScenarioJob
 		if terminal {
 			return nil
 		}
+		stopObservation := s.startScenarioJobSubscriptionObservation(stream.Context(), jobID)
+		defer stopObservation()
 		for {
 			select {
 			case <-stream.Context().Done():

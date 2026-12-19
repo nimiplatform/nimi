@@ -13,8 +13,11 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -444,5 +447,78 @@ func TestDocumentLayoutCompletedJobSurvivesRestartReload(t *testing.T) {
 	v4Assembly.Version = 4
 	if err := validateLocalResolvedAssembly(&v4Assembly); err == nil {
 		t.Fatal("expected v4 localResolvedAssembly to fail closed")
+	}
+}
+
+func TestDocumentOCRNormalizesBCP47AndSplitsInputVsLoadErrors(t *testing.T) {
+	s := newTestService(nil)
+	driver := capabilitydriver.OCRDriver
+	requirements, _ := driver.ProjectRecipe(driver.Recipe, nil, nil)
+	digest := strings.Repeat("b", 64)
+	selected := &localexecution.SelectedLocalExecution{
+		Configured: true, LoadoutID: "ocr-bcp47", CapabilityContract: driver.Contract, RecipeID: driver.Recipe, RecipeRevision: "1",
+		DriverIdentity: driver.Identity.Proto(), Requirements: requirements,
+		ExactBindings: []localexecution.ExactBinding{{
+			RequirementID: capabilitydriver.DocumentSlot, ModelAssetID: "languages-zh-en",
+			AbsolutePath:      filepath.Join(t.TempDir(), "eng.traineddata"),
+			DeclaredFiles:     []string{"eng.traineddata", "chi_sim.traineddata"},
+			VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
+		}},
+		ExactDependencySources: []localexecution.ExactDependencySource{{
+			DependencyFamily: "python.package-set", ConsumerScope: capabilitydriver.DocumentConsumerID,
+			SelectedSourceRecordID: "ocr-profile", Version: digest, CanonicalRoot: t.TempDir(),
+			Hashes: map[string]string{"profile_digest": digest, "driver_bundle_sha256": digest},
+		}},
+	}
+	resolver := &mutableLocalExecutionResolver{projection: selected}
+	s.SetLocalExecutionResolver(resolver)
+	host := &emptyPageRecognizer{}
+	s.SetLocalDocumentExecutionHost(host)
+
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.esearch", SubjectUserId: "user-001"}
+	ctx := withLocalScenarioTestIntent(scenarioJobUserContext(head.AppId, head.SubjectUserId), driver.Contract)
+	putImageArtifactRecordForTest(t, s, "ocr-page-1", runtimeArtifactOwner(head), "image/png", l1CarrierPNGBytes(t))
+
+	// 1. Standard BCP-47 / ISO-639-1 languages normalize to Tesseract codes for execution.
+	submitted, err := s.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head: head, IdempotencyKey: "ocr-bcp47-ok", ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "ocr-page-1", Languages: []string{"en", "zh-CN"}},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob BCP-47: %v", err)
+	}
+	got := waitForScenarioJobStatus(t, s, ctx, submitted.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if got.GetDocumentOcr().GetImageArtifactId() != "ocr-page-1" {
+		t.Fatalf("unexpected OCR result: %v", got)
+	}
+	if host.lastPlan == nil || !reflect.DeepEqual(host.lastPlan.Languages, []string{"eng", "chi_sim"}) {
+		t.Fatalf("executed plan languages = %v, want [eng chi_sim]", host.lastPlan)
+	}
+
+	// 2. Requested language absent from OCR model returns InvalidArgument + AI_INPUT_INVALID.
+	_, err = s.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head: head, IdempotencyKey: "ocr-missing-lang", ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "ocr-page-1", Languages: []string{"fr"}},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.InvalidArgument || !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("missing OCR language error = (%v, %v), want (InvalidArgument, AI_INPUT_INVALID)", status.Code(err), reason)
+	}
+
+	// 3. Missing document.page.python execution profile retains FailedPrecondition + AI_LOCAL_EXECUTION_LOAD_FAILED.
+	noProfile := *selected
+	noProfile.ExactDependencySources = nil
+	resolver.projection = &noProfile
+	_, err = s.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head: head, IdempotencyKey: "ocr-missing-profile", ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentOcr{
+			DocumentOcr: &runtimev1.DocumentOcrScenarioSpec{ImageArtifactId: "ocr-page-1", Languages: []string{"en"}},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.FailedPrecondition || !ok || reason != runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED {
+		t.Fatalf("missing Python profile error = (%v, %v), want (FailedPrecondition, AI_LOCAL_EXECUTION_LOAD_FAILED)", status.Code(err), reason)
 	}
 }

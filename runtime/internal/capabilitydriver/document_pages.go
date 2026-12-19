@@ -2,6 +2,7 @@ package capabilitydriver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -18,7 +19,129 @@ const DocumentLayoutORTConsumerID = "onnxruntime.document"
 const DocumentProtocol = "nimi-document-page/1"
 const DocumentSlot = "document.model"
 
-var documentLanguage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
+// ErrDocumentInputInvalid marks caller-supplied document spec or OCR language
+// errors so callers receive AI_INPUT_INVALID rather than a local engine load failure.
+var ErrDocumentInputInvalid = errors.New("document input invalid")
+
+var documentLanguage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,31}$`)
+var tesseractTraineddataCode = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
+
+var iso6391ToTesseract = map[string]string{
+	"ar": "ara",
+	"bg": "bul",
+	"bn": "ben",
+	"ca": "cat",
+	"cs": "ces",
+	"da": "dan",
+	"de": "deu",
+	"el": "ell",
+	"en": "eng",
+	"es": "spa",
+	"et": "est",
+	"fa": "fas",
+	"fi": "fin",
+	"fr": "fra",
+	"he": "heb",
+	"hi": "hin",
+	"hr": "hrv",
+	"hu": "hun",
+	"id": "ind",
+	"in": "ind",
+	"it": "ita",
+	"iw": "heb",
+	"ja": "jpn",
+	"ko": "kor",
+	"lt": "lit",
+	"lv": "lav",
+	"ms": "msa",
+	"nb": "nor",
+	"nl": "nld",
+	"no": "nor",
+	"pl": "pol",
+	"pt": "por",
+	"ro": "ron",
+	"ru": "rus",
+	"sk": "slk",
+	"sl": "slv",
+	"sr": "srp",
+	"sv": "swe",
+	"ta": "tam",
+	"te": "tel",
+	"th": "tha",
+	"tr": "tur",
+	"uk": "ukr",
+	"ur": "urd",
+	"vi": "vie",
+}
+
+// IsValidDocumentLanguageInput reports whether a caller-supplied OCR language
+// identifier matches the bounded BCP-47 / Tesseract token syntax.
+func IsValidDocumentLanguageInput(raw string) bool {
+	return documentLanguage.MatchString(raw)
+}
+
+// NormalizeDocumentOCRLanguage normalizes standard BCP-47 / ISO-639-1 tags
+// (such as "en", "zh", "zh-CN", "zh-Hant", "ja") into Tesseract traineddata
+// basenames ("eng", "chi_sim", "chi_tra", "jpn") while accepting direct
+// Tesseract codes ("eng", "chi_sim", "chi_sim_vert").
+func NormalizeDocumentOCRLanguage(raw string) (string, error) {
+	if !documentLanguage.MatchString(raw) {
+		return "", fmt.Errorf("%w: invalid OCR language %q", ErrDocumentInputInvalid, raw)
+	}
+	hyphen := strings.ReplaceAll(strings.ToLower(raw), "_", "-")
+	parts := strings.Split(hyphen, "-")
+	primary := parts[0]
+	if primary == "zh" {
+		for _, subtag := range parts[1:] {
+			switch subtag {
+			case "hant", "tw", "hk", "mo":
+				return "chi_tra", nil
+			case "hans", "cn", "sg":
+				return "chi_sim", nil
+			}
+		}
+		if len(parts) == 1 {
+			return "chi_sim", nil
+		}
+		return "", fmt.Errorf("%w: unsupported Chinese OCR language tag %q", ErrDocumentInputInvalid, raw)
+	}
+	if primary == "sr" {
+		for _, subtag := range parts[1:] {
+			if subtag == "latn" {
+				return "srp_latn", nil
+			}
+		}
+		return "srp", nil
+	}
+	if mapped, ok := iso6391ToTesseract[primary]; ok {
+		return mapped, nil
+	}
+	if !strings.Contains(raw, "-") && tesseractTraineddataCode.MatchString(raw) {
+		return raw, nil
+	}
+	return "", fmt.Errorf("%w: unsupported OCR language tag %q", ErrDocumentInputInvalid, raw)
+}
+
+// NormalizeDocumentOCRLanguages normalizes and deduplicates caller-supplied OCR
+// language tags in order.
+func NormalizeDocumentOCRLanguages(raw []string) ([]string, error) {
+	if len(raw) == 0 || len(raw) > 8 {
+		return nil, fmt.Errorf("%w: OCR languages required", ErrDocumentInputInvalid)
+	}
+	normalized := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, entry := range raw {
+		code, err := NormalizeDocumentOCRLanguage(entry)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[code] {
+			seen[code] = true
+			normalized = append(normalized, code)
+		}
+	}
+	return normalized, nil
+}
 
 var documentLayoutClassNames = []string{
 	"title", "plain text", "abandon", "figure", "figure_caption",
@@ -357,7 +480,7 @@ func (d DocumentDriver) Plan(recipe, platform string, spec *runtimev1.ScenarioSp
 	case "document.layout":
 		plan.ArtifactID = spec.GetDocumentLayout().GetImageArtifactId()
 		if plan.ArtifactID == "" {
-			return nil, fmt.Errorf("page artifact required")
+			return nil, fmt.Errorf("%w: page artifact required", ErrDocumentInputInvalid)
 		}
 		if strings.TrimSpace(plan.Binding.VerifiedContentID) == "" || strings.TrimSpace(plan.Binding.EntrySHA256) == "" ||
 			!strings.EqualFold(filepath.Ext(plan.Binding.AbsolutePath), ".onnx") {
@@ -402,20 +525,21 @@ func (d DocumentDriver) Plan(recipe, platform string, spec *runtimev1.ScenarioSp
 		return plan, nil
 	case "document.ocr":
 		plan.ArtifactID = spec.GetDocumentOcr().GetImageArtifactId()
-		plan.Languages = append([]string(nil), spec.GetDocumentOcr().GetLanguages()...)
-		if len(plan.Languages) == 0 || len(plan.Languages) > 8 {
-			return nil, fmt.Errorf("OCR languages required")
+		normalized, err := NormalizeDocumentOCRLanguages(spec.GetDocumentOcr().GetLanguages())
+		if err != nil {
+			return nil, err
 		}
+		plan.Languages = normalized
 		for _, lang := range plan.Languages {
-			if !documentLanguage.MatchString(lang) || (filepath.Base(plan.Binding.AbsolutePath) != lang+".traineddata" && !contains(plan.Binding.DeclaredFiles, lang+".traineddata")) {
-				return nil, fmt.Errorf("captured OCR model does not contain requested language %s", lang)
+			if filepath.Base(plan.Binding.AbsolutePath) != lang+".traineddata" && !contains(plan.Binding.DeclaredFiles, lang+".traineddata") {
+				return nil, fmt.Errorf("%w: captured OCR model does not contain requested language %s", ErrDocumentInputInvalid, lang)
 			}
 		}
 	default:
 		return nil, fmt.Errorf("unsupported document task")
 	}
 	if plan.ArtifactID == "" {
-		return nil, fmt.Errorf("page artifact required")
+		return nil, fmt.Errorf("%w: page artifact required", ErrDocumentInputInvalid)
 	}
 	for _, source := range sources {
 		if source.ConsumerScope != DocumentConsumerID || source.DependencyFamily != "python.package-set" {

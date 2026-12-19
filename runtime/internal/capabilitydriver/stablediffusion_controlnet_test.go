@@ -125,6 +125,18 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 		t.Fatal("single-file SDXL unexpectedly attached ControlNet")
 	}
 
+	// 1b. Single-file SDXL WITHOUT ControlNet (SupportedFeatures: nil) admits ordinary SOURCE (init_image) img2img.
+	sdxlImg2ImgPlan, err := driver.PlanImageInvocation(ImageInvocationInput{
+		RecipeID:          StableDiffusionSDXLRecipeID,
+		SupportedFeatures: nil,
+		ExactBindings:     []InvocationExactBinding{mainBinding},
+		Request:           &runtimev1.ImageGenerateScenarioSpec{Prompt: "restyle photo", Size: "64x64", Strength: proto.Float32(0.55)},
+		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleInit, SourceIdentity: "owned-init", ImageBytes: source.Bytes(), MIMEType: "image/png", Width: 64, Height: 64}},
+	})
+	if err != nil || sdxlImg2ImgPlan.Validate() != nil {
+		t.Fatalf("SDXL without ControlNet ordinary init_image img2img failed: err=%v validate=%v", err, sdxlImg2ImgPlan.Validate())
+	}
+
 	// 2. ControlNet bound, plain text-to-image (no control_image) still succeeds.
 	cnTxtPlan, err := driver.PlanImageInvocation(ImageInvocationInput{
 		RecipeID:          StableDiffusionSDXLRecipeID,
@@ -149,7 +161,7 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 		SupportedFeatures: []string{"input.image"},
 		Request:           request,
 		ExactBindings:     []InvocationExactBinding{mainBinding, cnBinding},
-		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "owned-map", ImageBytes: source.Bytes()}},
+		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "owned-map", ImageBytes: source.Bytes(), MIMEType: "image/png", Width: 64, Height: 64}},
 	}
 	plan, err := driver.PlanImageInvocation(input)
 	if err != nil {

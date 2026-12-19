@@ -1,9 +1,13 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -418,4 +422,186 @@ func TestOrderedImageReferencesRequireAnAdmittedExecutionPath(t *testing.T) {
 	}
 	err := rejectForbiddenExternalMediaRequestInputs(httpsReq)
 	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+}
+
+func makeSizedTestPNGBytes(t *testing.T, width, height int, fill color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetRGBA(x, y, fill)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode %dx%d PNG: %v", width, height, err)
+	}
+	return buf.Bytes()
+}
+
+func TestLocalImageMaskExecutionMetadataValidationAndRehydration(t *testing.T) {
+	svc := newTestService(nil)
+	selected := selectedQwenImageEditExecutionForArtifactTest(t, "local-app-qwen-edit-mask-metadata")
+	selected.ImplementationSupportedFeatures = []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask}
+	selected.ConfiguredFeatures = []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask}
+	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "account-1",
+		appAIConfig("nimi.realm-persona-studio", localAppAIConfigIntent(capabilitydriver.StableDiffusionCapabilityContract))); err != nil {
+		t.Fatalf("install Local App AIConfig: %v", err)
+	}
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
+	host := &localImageHostStub{entered: make(chan struct{})}
+	svc.SetLocalImageExecutionHost(host)
+
+	sourceBytes := makeSizedTestPNGBytes(t, 64, 64, color.RGBA{R: 20, G: 40, B: 80, A: 255})
+	maskMatchBytes := makeSizedTestPNGBytes(t, 64, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+	maskMismatchBytes := makeSizedTestPNGBytes(t, 128, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+
+	uploadedSource, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", sourceBytes)
+	if err != nil {
+		t.Fatalf("upload source: %v", err)
+	}
+	uploadedMaskMatch, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", maskMatchBytes)
+	if err != nil {
+		t.Fatalf("upload matching mask: %v", err)
+	}
+	uploadedMaskMismatch, err := streamTestMedia(svc, localAppMediaUploadContext(), "image/png", maskMismatchBytes)
+	if err != nil {
+		t.Fatalf("upload mismatched mask: %v", err)
+	}
+	owner := &runtimeartifact.ArtifactOwner{
+		SubjectUserID: "account-1", RegisteredAppSubject: "principal-1", AppID: "producer-app",
+	}
+	putImageArtifactRecordForTest(t, svc, "artifact_mask_corrupt", owner, "image/png", []byte("corrupt-png-bytes"))
+
+	submitCtx := localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
+	strength := float32(0.7)
+
+	// 1. Mismatched mask dimensions must fail closed pre-dispatch with AI_INPUT_INVALID and zero jobs.
+	_, err = svc.SubmitLocalAppScenarioJob(submitCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:   "inpaint sky",
+				Size:     "64x64",
+				Strength: &strength,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedMaskMismatch.GetArtifactId()),
+				},
+			},
+		},
+	})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+
+	// 2. Corrupt image bytes declared as image/png must fail container sniffing pre-dispatch with ARTIFACT_MIME_MISMATCH.
+	_, err = svc.SubmitLocalAppScenarioJob(submitCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "inpaint sky",
+				Size:   "64x64",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_mask_corrupt"),
+				},
+			},
+		},
+	})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+
+	// 3. Feature gate rejects mask when input.mask is not configured or recipe does not support masks.
+	maskSpec := &runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "inpaint",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedMaskMatch.GetArtifactId()),
+		},
+	}
+	err = requireSelectedImageRequestFeatures(maskSpec, &localexecution.SelectedLocalExecution{
+		RecipeID:           capabilitydriver.StableDiffusionSDXLRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage},
+	})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	err = requireSelectedImageRequestFeatures(maskSpec, &localexecution.SelectedLocalExecution{
+		RecipeID:           "z-image",
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+	})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	if err := requireSelectedImageRequestFeatures(maskSpec, &localexecution.SelectedLocalExecution{
+		RecipeID:           capabilitydriver.StableDiffusionSDXLRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputMask},
+	}); err != nil {
+		t.Fatalf("SDXL inpaint with input.mask feature rejected: %v", err)
+	}
+	// 3b. SDXL without ControlNet (ConfiguredFeatures: nil) admits ordinary SOURCE img2img without mask.
+	sourceOnlySpec := &runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "restyle source",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+		},
+	}
+	if err := requireSelectedImageRequestFeatures(sourceOnlySpec, &localexecution.SelectedLocalExecution{
+		RecipeID:           capabilitydriver.StableDiffusionSDXLRecipeID,
+		ConfiguredFeatures: nil,
+	}); err != nil {
+		t.Fatalf("SDXL without ControlNet ordinary SOURCE img2img rejected: %v", err)
+	}
+	// 3c. REFERENCE + MASK without SOURCE must fail closed with AI_INPUT_INVALID.
+	refPlusMaskNoSourceSpec := &runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "edit ref with mask but no source",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedMaskMatch.GetArtifactId()),
+		},
+	}
+	err = requireSelectedImageRequestFeatures(refPlusMaskNoSourceSpec, &localexecution.SelectedLocalExecution{
+		RecipeID:           capabilitydriver.StableDiffusionQwenImageEditRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+	})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+
+	if len(svc.scenarioJobs.jobs) != 0 {
+		t.Fatalf("rejected mask requests created %d jobs", len(svc.scenarioJobs.jobs))
+	}
+
+	// 4. Matching 64x64 source + mask succeeds and stages exact non-zero Width/Height metadata in ResolvedAssembly.Inputs.
+	effective, err := svc.captureLocalImageEffectiveInputs(submitCtx, &runtimev1.ScenarioRequestHead{AppId: "nimi.realm-persona-studio"}, &runtimev1.ImageGenerateScenarioSpec{
+		Prompt:   "inpaint sky",
+		Size:     "64x64",
+		Strength: &strength,
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedMaskMatch.GetArtifactId()),
+		},
+	})
+	if err != nil {
+		t.Fatalf("captureLocalImageEffectiveInputs(matching mask): %v", err)
+	}
+	if len(effective.resolvedAssembly.Inputs) != 2 {
+		t.Fatalf("staged inputs count = %d, want 2", len(effective.resolvedAssembly.Inputs))
+	}
+	for _, in := range effective.resolvedAssembly.Inputs {
+		if in.Width != 64 || in.Height != 64 {
+			t.Fatalf("staged input %s dimensions = %dx%d, want 64x64", in.Role, in.Width, in.Height)
+		}
+	}
+
+	submitted, err := svc.SubmitLocalAppScenarioJob(submitCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:   "inpaint sky",
+				Size:     "64x64",
+				Strength: &strength,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedSource.GetArtifactId()),
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploadedMaskMatch.GetArtifactId()),
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SubmitLocalAppScenarioJob(matching mask): %v", err)
+	}
+	terminal := waitForScenarioJobTerminalForLocalTextTest(t, svc, submitted.GetJob().GetJobId())
+	if terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("terminal mask job = %+v", terminal)
+	}
 }

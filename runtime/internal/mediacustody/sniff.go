@@ -106,6 +106,31 @@ func SniffAudioBytes(payload []byte, declaredMIME string) (string, error) {
 	return sniffed, nil
 }
 
+// SniffImageBytes verifies that image bytes match a recognized image container
+// signature, are compatible with declaredMIME (if non-empty), decode completely,
+// and return their actual pixel dimensions.
+func SniffImageBytes(payload []byte, declaredMIME string) (string, int32, int32, error) {
+	if len(payload) == 0 {
+		return "", 0, 0, fmt.Errorf("image payload is empty")
+	}
+	head := payload
+	if len(head) > sniffWindowBytes {
+		head = head[:sniffWindowBytes]
+	}
+	sniffed, ok := sniffContainerMIME(head, declaredMIME, RoleSource, MediaKindImage)
+	if !ok || !strings.HasPrefix(sniffed, "image/") {
+		return "", 0, 0, fmt.Errorf("unrecognized image container signature")
+	}
+	if !mimeEquivalent(declaredMIME, sniffed) {
+		return "", 0, 0, fmt.Errorf("declared MIME %q mismatches sniffed container %q", declaredMIME, sniffed)
+	}
+	width, height, err := inspectImageBytes(payload, sniffed)
+	if err != nil {
+		return "", 0, 0, err
+	}
+	return sniffed, width, height, nil
+}
+
 // sniffContainerMIME detects the real media container from leading magic bytes
 // without performing any network calls or relying on net/http.
 func sniffContainerMIME(head []byte, declaredMIME string, role Role, declaredKind MediaKind) (string, bool) {

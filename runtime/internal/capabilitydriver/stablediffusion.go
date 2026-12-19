@@ -3,15 +3,11 @@
 package capabilitydriver
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 	"math"
 	"path/filepath"
 	"sort"
@@ -1425,19 +1421,22 @@ func (stableDiffusionImageTranslator) validateImagePlan(plan *ImageInvocationPla
 				return fmt.Errorf("stable-diffusion recipe %q does not admit reference images", load.recipeID)
 			}
 			for _, ref := range refs {
-				if !validStableDiffusionResolvedInput(ref) {
+				if !validStableDiffusionCustodyImageInput(ref, true) {
 					return fmt.Errorf("stable-diffusion instruction-edit reference image is incomplete")
 				}
 			}
 		}
 		if hasInit {
-			if !caps.supportsInitImage || !validStableDiffusionResolvedInput(initImg) {
+			if !caps.supportsInitImage || !validStableDiffusionCustodyImageInput(initImg, true) {
 				return fmt.Errorf("stable-diffusion init_image input is invalid")
 			}
 		}
 		if hasMask {
-			if !caps.supportsMask || !validStableDiffusionResolvedInput(maskImg) {
+			if !caps.supportsMask || !hasInit || !validStableDiffusionCustodyImageInput(maskImg, true) {
 				return fmt.Errorf("stable-diffusion mask_image input is invalid")
+			}
+			if maskImg.Width != initImg.Width || maskImg.Height != initImg.Height {
+				return fmt.Errorf("stable-diffusion mask_image dimensions %dx%d do not match init_image dimensions %dx%d", maskImg.Width, maskImg.Height, initImg.Width, initImg.Height)
 			}
 		}
 		if hasStrength {
@@ -1452,7 +1451,8 @@ func (stableDiffusionImageTranslator) validateImagePlan(plan *ImageInvocationPla
 		if !load.checkpoint || !hasControlNet || len(controls) != 1 {
 			return fmt.Errorf("ControlNet request is incomplete")
 		}
-		if controls[0].Role != ImageResolvedInputRoleControl || !validStableDiffusionResolvedInput(controls[0]) ||
+		if controls[0].Role != ImageResolvedInputRoleControl || !validStableDiffusionCustodyImageInput(controls[0], false) ||
+			controls[0].Width != request.width || controls[0].Height != request.height ||
 			!validSDXLControlType(control.controlType) || math.IsNaN(control.controlStrength) || math.IsInf(control.controlStrength, 0) ||
 			control.controlStrength < 0 || control.controlStrength > 2 {
 			return fmt.Errorf("ControlNet request is incomplete")
@@ -1462,20 +1462,23 @@ func (stableDiffusionImageTranslator) validateImagePlan(plan *ImageInvocationPla
 				return fmt.Errorf("stable-diffusion recipe %q does not admit reference images", load.recipeID)
 			}
 			for _, ref := range refs {
-				if !validStableDiffusionResolvedInput(ref) {
+				if !validStableDiffusionCustodyImageInput(ref, true) {
 					return fmt.Errorf("stable-diffusion reference image is incomplete")
 				}
 			}
 		}
 		if initImg, hasInit := control.InitImage(); hasInit {
-			if !caps.supportsInitImage || !validStableDiffusionResolvedInput(initImg) {
+			if !caps.supportsInitImage || !validStableDiffusionCustodyImageInput(initImg, true) {
 				return fmt.Errorf("stable-diffusion init_image input is invalid")
 			}
 		}
 		if maskImg, hasMask := control.MaskImage(); hasMask {
-			_, hasInit := control.InitImage()
-			if !caps.supportsMask || !validStableDiffusionResolvedInput(maskImg) || (!hasInit && len(control.ReferenceImages()) == 0) {
+			initImg, hasInit := control.InitImage()
+			if !caps.supportsMask || !hasInit || !validStableDiffusionCustodyImageInput(maskImg, true) {
 				return fmt.Errorf("stable-diffusion mask_image input is invalid")
+			}
+			if maskImg.Width != initImg.Width || maskImg.Height != initImg.Height {
+				return fmt.Errorf("stable-diffusion mask_image dimensions %dx%d do not match init_image dimensions %dx%d", maskImg.Width, maskImg.Height, initImg.Width, initImg.Height)
 			}
 		}
 		if strength, hasStrength := control.Strength(); hasStrength {
@@ -1492,6 +1495,30 @@ func validStableDiffusionResolvedInput(input ImageResolvedInput) bool {
 	return input.SourceIdentity != "" &&
 		input.SourceIdentity == strings.TrimSpace(input.SourceIdentity) &&
 		len(input.ImageBytes) > 0
+}
+
+const (
+	stableDiffusionMaxInputDimension = 1 << 15 // 32768 px per side
+	stableDiffusionMaxInputPixels    = 64 << 20
+)
+
+func validStableDiffusionCustodyImageInput(input ImageResolvedInput, allowWebP bool) bool {
+	if !validStableDiffusionResolvedInput(input) {
+		return false
+	}
+	if input.Width <= 0 || input.Height <= 0 ||
+		input.Width > stableDiffusionMaxInputDimension || input.Height > stableDiffusionMaxInputDimension ||
+		int64(input.Width)*int64(input.Height) > stableDiffusionMaxInputPixels {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(input.MIMEType)) {
+	case "image/png", "image/jpeg":
+		return true
+	case "image/webp":
+		return allowWebP
+	default:
+		return false
+	}
 }
 
 func (stableDiffusionImageTranslator) resolveImageArtifactSeed(plan *ImageInvocationPlan, baseSeed int64, index int32) (int64, error) {
@@ -1741,10 +1768,11 @@ func normalizeStableDiffusionImageRequest(
 		if !contains(features, aicapabilities.FeatureInputImage) {
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("image.generate input.image is not declared by this configuration"))
 		}
-		for _, ref := range referenceInputs {
-			if !validStableDiffusionResolvedInput(ref) {
-				return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved reference input is incomplete"))
+		for i, ref := range referenceInputs {
+			if !validStableDiffusionCustodyImageInput(ref, true) {
+				return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved reference input is invalid"))
 			}
+			referenceInputs[i] = cloneImageResolvedInput(ref)
 		}
 	}
 
@@ -1756,8 +1784,8 @@ func normalizeStableDiffusionImageRequest(
 		if len(initInputs) > 1 {
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("stable-diffusion supports at most one init_image"))
 		}
-		if !validStableDiffusionResolvedInput(initInputs[0]) {
-			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved init_image is incomplete"))
+		if !validStableDiffusionCustodyImageInput(initInputs[0], true) {
+			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved init_image is invalid"))
 		}
 		cloned := cloneImageResolvedInput(initInputs[0])
 		initImage = &cloned
@@ -1772,14 +1800,23 @@ func normalizeStableDiffusionImageRequest(
 		if !caps.supportsMask {
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("selected stable-diffusion recipe does not admit a mask"))
 		}
+		if !contains(features, aicapabilities.FeatureInputMask) {
+			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("image.generate input.mask is not declared by this configuration"))
+		}
 		if len(maskInputs) > 1 {
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("stable-diffusion supports at most one mask_image"))
 		}
-		if !validStableDiffusionResolvedInput(maskInputs[0]) {
-			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved mask_image is incomplete"))
+		if initImage == nil {
+			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate mask_image requires a source init_image"))
 		}
-		if len(referenceInputs) == 0 && initImage == nil {
-			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate mask_image requires at least one reference or init image"))
+		if !validStableDiffusionCustodyImageInput(maskInputs[0], true) {
+			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("image.generate resolved mask_image is invalid"))
+		}
+		if maskInputs[0].Width != initImage.Width || maskInputs[0].Height != initImage.Height {
+			return normalizedStableDiffusionImageRequest{}, invocationError(
+				InvocationFailureInvalidRequest,
+				fmt.Errorf("image.generate mask_image dimensions %dx%d must match init_image dimensions %dx%d", maskInputs[0].Width, maskInputs[0].Height, initImage.Width, initImage.Height),
+			)
 		}
 		cloned := cloneImageResolvedInput(maskInputs[0])
 		maskImage = &cloned
@@ -1818,11 +1855,7 @@ func normalizeStableDiffusionImageRequest(
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureUnsupported, fmt.Errorf("stable-diffusion.cpp ControlNet supports at most one control image"))
 		}
 		controlImage := cloneImageResolvedInput(controlInputs[0])
-		if !validStableDiffusionResolvedInput(controlImage) {
-			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("ControlNet requires one captured control image"))
-		}
-		config, format, err := image.DecodeConfig(bytes.NewReader(controlImage.ImageBytes))
-		if err != nil || (format != "png" && format != "jpeg") || config.Width != width || config.Height != height {
+		if !validStableDiffusionCustodyImageInput(controlImage, false) || controlImage.Width != width || controlImage.Height != height {
 			return normalizedStableDiffusionImageRequest{}, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("control map must be PNG or JPEG with the requested canvas dimensions"))
 		}
 		controlType = strings.ToLower(strings.TrimSpace(controlImage.ControlType))

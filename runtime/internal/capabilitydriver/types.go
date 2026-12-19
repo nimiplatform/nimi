@@ -465,6 +465,9 @@ type ImageResolvedInput struct {
 	Role            ImageResolvedInputRole
 	SourceIdentity  string
 	ImageBytes      []byte
+	MIMEType        string
+	Width           int
+	Height          int
 	ControlType     string
 	ControlStrength *float64
 }

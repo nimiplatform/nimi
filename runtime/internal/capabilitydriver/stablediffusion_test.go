@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"path/filepath"
 	"strings"
@@ -13,6 +16,21 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"google.golang.org/protobuf/types/known/structpb"
 )
+
+func testStableDiffusionPNGBytes(t *testing.T, width, height int, fill color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetRGBA(x, y, fill)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode %dx%d test PNG: %v", width, height, err)
+	}
+	return buf.Bytes()
+}
 
 func TestStableDiffusionInterpretTxt2ImgProjectsRequiredFamilyComposition(t *testing.T) {
 	portable := stableDiffusionPortableForTest(t, map[string]any{"modelFamily": "z-image"})
@@ -704,7 +722,8 @@ func TestStableDiffusionProcessKeyCoversEveryLoadTimeInstruction(t *testing.T) {
 
 func TestStableDiffusionQwenEditRequiresTypedRecipeAndSource(t *testing.T) {
 	root := t.TempDir()
-	source := ImageResolvedInput{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_qwen_edit_source", ImageBytes: []byte("source-image")}
+	sourceBytes := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 10, G: 20, B: 30, A: 255})
+	source := ImageResolvedInput{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_qwen_edit_source", ImageBytes: append([]byte(nil), sourceBytes...), MIMEType: "image/png", Width: 64, Height: 64}
 	mainPath := filepath.Join(root, "main.gguf")
 	textPath := filepath.Join(root, "text.gguf")
 	vaePath := filepath.Join(root, "vae.safetensors")
@@ -750,8 +769,8 @@ func TestStableDiffusionQwenEditRequiresTypedRecipeAndSource(t *testing.T) {
 	}
 	source.ImageBytes[0] = 'X'
 	plannedSource.ImageBytes[0] = 'Y'
-	if got := edit.SourceImage().ImageBytes; !bytes.Equal(got, []byte("source-image")) {
-		t.Fatalf("Qwen edit plan did not retain immutable source bytes: %q", got)
+	if got := edit.SourceImage().ImageBytes; !bytes.Equal(got, sourceBytes) {
+		t.Fatalf("Qwen edit plan did not retain immutable source bytes: len=%d", len(got))
 	}
 	withUnexpected := append(append([]InvocationExactBinding(nil), bindings...),
 		stableDiffusionInvocationBindingForTest("companion.unexpected", "unexpected", filepath.Join(root, "unexpected.gguf"), 'd'))
@@ -761,7 +780,7 @@ func TestStableDiffusionQwenEditRequiresTypedRecipeAndSource(t *testing.T) {
 		SupportedFeatures: []string{aicapabilities.FeatureInputImage},
 		ExactBindings:     withUnexpected,
 		Request:           request,
-		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_qwen_edit_source", ImageBytes: []byte("source-image")}},
+		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_qwen_edit_source", ImageBytes: append([]byte(nil), sourceBytes...), MIMEType: "image/png", Width: 64, Height: 64}},
 	})
 	if !errors.As(err, &invocationErr) || invocationErr.Kind != InvocationFailureInvalidBinding {
 		t.Fatalf("Qwen edit unexpected binding error = %v", err)
@@ -779,6 +798,10 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		"modelFamily": "qwen-image", "recipeId": "qwen-image-edit-2511",
 	})
 	driver := StableDiffusionImageDriver{}
+
+	sourcePNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 12, G: 34, B: 56, A: 255})
+	maskPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+	maskMismatchPNG := testStableDiffusionPNGBytes(t, 128, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 
 	// Legitimate negative cases: missing required source, raw unresolved mask/reference
 	// identifiers bypassing L1 custody, or invalid edit parameters.
@@ -798,7 +821,7 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		{
 			name:       "edit rejects unresolved mask path",
 			features:   []string{aicapabilities.FeatureInputImage},
-			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64}},
 			specInputs: []*runtimev1.MediaInputItem{testImageMaskURL("mask.png")},
 			wantKind:   InvocationFailureUnsupported,
 		},
@@ -806,8 +829,8 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 			name:     "edit rejects unresolved mask artifact id",
 			features: []string{aicapabilities.FeatureInputImage},
 			inputs: []ImageResolvedInput{
-				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")},
-				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: []byte("mask")},
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
 			},
 			specInputs: []*runtimev1.MediaInputItem{testImageMaskArtifact("artifact_mask")},
 			wantKind:   InvocationFailureUnsupported,
@@ -815,26 +838,71 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		{
 			name:       "edit rejects unresolved reference artifact id",
 			features:   []string{aicapabilities.FeatureInputImage},
-			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64}},
 			specInputs: []*runtimev1.MediaInputItem{testImageArtifactRef("artifact_source")},
 			wantKind:   InvocationFailureUnsupported,
 		},
 		{
 			name:     "edit rejects out-of-range strength",
 			features: []string{aicapabilities.FeatureInputImage},
-			inputs:   []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			inputs:   []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64}},
 			strength: testFloat32(1.5),
 			wantKind: InvocationFailureInvalidOption,
+		},
+		{
+			name:     "edit rejects mask without input.mask feature",
+			features: []string{aicapabilities.FeatureInputImage},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
+			},
+			wantKind: InvocationFailureUnsupported,
 		},
 		{
 			name:     "edit rejects multiple masks",
 			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
 			inputs: []ImageResolvedInput{
-				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")},
-				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_1", ImageBytes: []byte("m1")},
-				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_2", ImageBytes: []byte("m2")},
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_1", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_2", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
 			},
 			wantKind: InvocationFailureUnsupported,
+		},
+		{
+			name:     "edit rejects reference plus mask without source init_image",
+			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_ref", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
+			},
+			wantKind: InvocationFailureInvalidRequest,
+		},
+		{
+			name:     "edit rejects mask pixel geometry mismatch against init",
+			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_bad_size", ImageBytes: maskMismatchPNG, MIMEType: "image/png", Width: 128, Height: 64},
+			},
+			wantKind: InvocationFailureInvalidRequest,
+		},
+		{
+			name:     "edit rejects missing custody dimensions or MIME metadata",
+			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: sourcePNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_unverified", ImageBytes: maskPNG},
+			},
+			wantKind: InvocationFailureInvalidRequest,
+		},
+		{
+			name:     "edit rejects unsupported custody MIME",
+			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: sourcePNG, MIMEType: "image/gif", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: maskPNG, MIMEType: "image/png", Width: 64, Height: 64},
+			},
+			wantKind: InvocationFailureInvalidRequest,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -861,12 +929,17 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 	// + negative_prompt + n>1 are admitted per descriptor capability without
 	// hardcoded single-image/qwen-image-edit model bans.
 	t.Run("ordered multi-reference with mask init strength negative_prompt and batch n>1", func(t *testing.T) {
+		portraitPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 200, G: 20, B: 20, A: 255})
+		garmentPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 20, G: 200, B: 20, A: 255})
+		posePNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 20, G: 20, B: 200, A: 255})
+		initPNG := testStableDiffusionPNGBytes(t, 96, 64, color.RGBA{R: 100, G: 100, B: 100, A: 255})
+		inpaintMaskPNG := testStableDiffusionPNGBytes(t, 96, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 		inputs := []ImageResolvedInput{
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_portrait", ImageBytes: []byte("IMG-0-PORTRAIT")},
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_garment", ImageBytes: []byte("IMG-1-GARMENT")},
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_pose", ImageBytes: []byte("IMG-2-POSE")},
-			{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: []byte("IMG-INIT")},
-			{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: []byte("IMG-MASK")},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_portrait", ImageBytes: append([]byte(nil), portraitPNG...), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_garment", ImageBytes: append([]byte(nil), garmentPNG...), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_pose", ImageBytes: append([]byte(nil), posePNG...), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: append([]byte(nil), initPNG...), MIMEType: "image/png", Width: 96, Height: 64},
+			{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: append([]byte(nil), inpaintMaskPNG...), MIMEType: "image/png", Width: 96, Height: 64},
 		}
 		plan, err := driver.PlanImageInvocation(ImageInvocationInput{
 			RecipeID:          StableDiffusionQwenImageEditRecipeID,
@@ -898,23 +971,23 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		}
 		wantOrder := []struct {
 			id   string
-			body string
+			body []byte
 		}{
-			{"artifact_portrait", "IMG-0-PORTRAIT"},
-			{"artifact_garment", "IMG-1-GARMENT"},
-			{"artifact_pose", "IMG-2-POSE"},
+			{"artifact_portrait", portraitPNG},
+			{"artifact_garment", garmentPNG},
+			{"artifact_pose", posePNG},
 		}
 		for i, want := range wantOrder {
-			if refs[i].SourceIdentity != want.id || string(refs[i].ImageBytes) != want.body {
-				t.Fatalf("ref[%d] = (%q, %q), want (%q, %q)", i, refs[i].SourceIdentity, refs[i].ImageBytes, want.id, want.body)
+			if refs[i].SourceIdentity != want.id || !bytes.Equal(refs[i].ImageBytes, want.body) || refs[i].Width != 64 || refs[i].Height != 64 {
+				t.Fatalf("ref[%d] = (%q, %dx%d), want (%q, 64x64)", i, refs[i].SourceIdentity, refs[i].Width, refs[i].Height, want.id)
 			}
 		}
 		initImg, hasInit := edit.InitImage()
-		if !hasInit || initImg.SourceIdentity != "artifact_init" || string(initImg.ImageBytes) != "IMG-INIT" {
+		if !hasInit || initImg.SourceIdentity != "artifact_init" || !bytes.Equal(initImg.ImageBytes, initPNG) || initImg.Width != 96 || initImg.Height != 64 {
 			t.Fatalf("InitImage = (%+v, %t)", initImg, hasInit)
 		}
 		maskImg, hasMask := edit.MaskImage()
-		if !hasMask || maskImg.SourceIdentity != "artifact_mask" || string(maskImg.ImageBytes) != "IMG-MASK" {
+		if !hasMask || maskImg.SourceIdentity != "artifact_mask" || !bytes.Equal(maskImg.ImageBytes, inpaintMaskPNG) || maskImg.Width != 96 || maskImg.Height != 64 {
 			t.Fatalf("MaskImage = (%+v, %t)", maskImg, hasMask)
 		}
 		strength, hasStrength := edit.Strength()
@@ -927,12 +1000,15 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		// Mutating original input slices must not mutate captured plan bytes.
 		inputs[0].ImageBytes[0] = 'X'
 		refs[1].ImageBytes[0] = 'Y'
-		if string(edit.ReferenceImages()[0].ImageBytes) != "IMG-0-PORTRAIT" || string(edit.ReferenceImages()[1].ImageBytes) != "IMG-1-GARMENT" {
+		if !bytes.Equal(edit.ReferenceImages()[0].ImageBytes, portraitPNG) || !bytes.Equal(edit.ReferenceImages()[1].ImageBytes, garmentPNG) {
 			t.Fatal("mutating caller input leaked into captured multi-ref plan")
 		}
 	})
 
 	t.Run("flux3-klein supports multi-ref mask strength and n>1", func(t *testing.T) {
+		refAPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 1, G: 2, B: 3, A: 255})
+		refBPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 4, G: 5, B: 6, A: 255})
+		fluxMaskPNG := testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 		plan, err := driver.PlanImageInvocation(ImageInvocationInput{
 			RecipeID:          StableDiffusionFlux3KleinRecipeID,
 			SupportedFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
@@ -943,9 +1019,10 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 				N:        testInt32(2),
 			},
 			Inputs: []ImageResolvedInput{
-				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-a", ImageBytes: []byte("A")},
-				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-b", ImageBytes: []byte("B")},
-				{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask-1", ImageBytes: []byte("M")},
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-a", ImageBytes: refAPNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-b", ImageBytes: refBPNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleInit, SourceIdentity: "init-flux", ImageBytes: refAPNG, MIMEType: "image/png", Width: 64, Height: 64},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask-1", ImageBytes: fluxMaskPNG, MIMEType: "image/png", Width: 64, Height: 64},
 			},
 		})
 		if err != nil {

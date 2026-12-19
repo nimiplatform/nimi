@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image"
+	"image/color"
 	"image/png"
 	"path/filepath"
 	"slices"
@@ -295,8 +296,8 @@ func TestSDCppGenericCheckpointProbeBindPlanAndUnverifiedProfile(t *testing.T) {
 			Prompt: "a painted mountain", NegativePrompt: "blurry", Size: "512x512", N: proto.Int32(2), Strength: proto.Float32(0.65),
 		},
 		Inputs: []ImageResolvedInput{
-			{Role: ImageResolvedInputRoleInit, SourceIdentity: "init-1", ImageBytes: pngBuf.Bytes()},
-			{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask-1", ImageBytes: pngBuf.Bytes()},
+			{Role: ImageResolvedInputRoleInit, SourceIdentity: "init-1", ImageBytes: pngBuf.Bytes(), MIMEType: "image/png", Width: 512, Height: 512},
+			{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask-1", ImageBytes: pngBuf.Bytes(), MIMEType: "image/png", Width: 512, Height: 512},
 		},
 	})
 	if err != nil || inpaintPlan.Validate() != nil {
@@ -311,7 +312,7 @@ func TestSDCppGenericCheckpointProbeBindPlanAndUnverifiedProfile(t *testing.T) {
 			Prompt: "canny test", Size: "512x512",
 			Inputs: []*runtimev1.MediaInputItem{testImageControlArtifact("ctrl-1", runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY)},
 		},
-		Inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "ctrl-1", ImageBytes: pngBuf.Bytes()}},
+		Inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "ctrl-1", ImageBytes: pngBuf.Bytes(), MIMEType: "image/png", Width: 512, Height: 512}},
 	}); err == nil {
 		t.Fatal("generic checkpoint admitted control_image without companion.controlnet binding")
 	}
@@ -324,7 +325,7 @@ func TestSDCppGenericCheckpointProbeBindPlanAndUnverifiedProfile(t *testing.T) {
 			Prompt: "canny test", Size: "512x512",
 			Inputs: []*runtimev1.MediaInputItem{testImageControlArtifact("ctrl-1", runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY)},
 		},
-		Inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "ctrl-1", ImageBytes: pngBuf.Bytes()}},
+		Inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "ctrl-1", ImageBytes: pngBuf.Bytes(), MIMEType: "image/png", Width: 512, Height: 512}},
 	})
 	if err != nil || ctrlPlan.Validate() != nil {
 		t.Fatalf("generic checkpoint control plan = (%v, validate=%v)", err, ctrlPlan.Validate())
@@ -439,10 +440,11 @@ func TestSDCppGenericSplitProbeBindPlanAndUnverifiedProfile(t *testing.T) {
 			Prompt: "combine portrait, outfit, and pose", NegativePrompt: "deformed", Size: "512x512", N: proto.Int32(2), Strength: proto.Float32(0.75),
 		},
 		Inputs: []ImageResolvedInput{
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "portrait", ImageBytes: []byte("img-1")},
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "outfit", ImageBytes: []byte("img-2")},
-			{Role: ImageResolvedInputRoleReference, SourceIdentity: "pose", ImageBytes: []byte("img-3")},
-			{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask", ImageBytes: []byte("mask-1")},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "portrait", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 10, G: 10, B: 10, A: 255}), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "outfit", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 20, G: 20, B: 20, A: 255}), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "pose", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 30, G: 30, B: 30, A: 255}), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleInit, SourceIdentity: "init", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 40, G: 40, B: 40, A: 255}), MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255}), MIMEType: "image/png", Width: 64, Height: 64},
 		},
 	})
 	if err != nil || plan.Validate() != nil {

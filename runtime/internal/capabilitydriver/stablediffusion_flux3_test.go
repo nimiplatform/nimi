@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ func TestFlux3KleinTextAndOwnedEditUseSameIndependentResourceAxes(t *testing.T) 
 	if plan.RequestPlan().Steps() != 16 || plan.RequestPlan().CFGScale() != 1 || plan.RequestPlan().Sampler() != "euler" {
 		t.Fatal("distilled defaults changed")
 	}
-	input.Inputs = []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "owned-image", ImageBytes: []byte("already-authorized-source")}}
+	input.Inputs = []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "owned-image", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 25, G: 50, B: 75, A: 255}), MIMEType: "image/png", Width: 64, Height: 64}}
 	plan, err = driver.PlanImageInvocation(input)
 	if err != nil {
 		t.Fatal(err)

@@ -36,6 +36,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -335,14 +336,33 @@ func TestCloudVerticalSliceA_ThreeOrderedMediaInputsAndMaskAcrossAllPlanes(t *te
 			}
 			return resp.GetArtifactId()
 		}
-		id1, id2, id3, idMask := upload(ref1), upload(ref2), upload(ref3), upload(mask)
+		idSource, id1, id2, id3, idMask := upload(ref1), upload(ref1), upload(ref2), upload(ref3), upload(mask)
+		submitCtx := localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 
-		submitted, err := svc.SubmitLocalAppScenarioJob(
-			localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
+		// REFERENCE + MASK without SOURCE must fail closed on local/sdcpp.diffusion.
+		_, err := svc.SubmitLocalAppScenarioJob(
+			submitCtx,
 			&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
 				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-					Prompt: "local sdcpp 3 refs + mask",
+					Prompt: "local sdcpp 3 refs + mask without source",
 					Inputs: []*runtimev1.MediaInputItem{
+						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id1),
+						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id2),
+						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id3),
+						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, idMask),
+					},
+				},
+			}},
+		)
+		assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+
+		submitted, err := svc.SubmitLocalAppScenarioJob(
+			submitCtx,
+			&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+					Prompt: "local sdcpp source + 3 refs + mask",
+					Inputs: []*runtimev1.MediaInputItem{
+						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, idSource),
 						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id1),
 						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id2),
 						mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id3),

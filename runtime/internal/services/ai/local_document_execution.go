@@ -3,10 +3,10 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"strings"
 
@@ -20,8 +20,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
-
-var ocrLanguageID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 
 type localResolvedDocumentPlan struct {
 	Width         uint32                                      `json:"width"`
@@ -53,7 +51,7 @@ func validateDocumentSpec(spec *runtimev1.ScenarioSpec) error {
 		}
 		seen := map[string]bool{}
 		for _, l := range ocr.Languages {
-			if seen[l] || !ocrLanguageID.MatchString(l) {
+			if seen[l] || !capabilitydriver.IsValidDocumentLanguageInput(l) {
 				return bad()
 			}
 			seen[l] = true
@@ -107,6 +105,9 @@ func (s *Service) captureDocumentInputs(ctx context.Context, head *runtimev1.Sce
 	}
 	plan, err := d.Plan(selected.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, spec, input.ImageBytes, w, h, projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources))
 	if err != nil {
+		if errors.Is(err, capabilitydriver.ErrDocumentInputInvalid) {
+			return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
+		}
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	raw, err := protojson.Marshal(spec)

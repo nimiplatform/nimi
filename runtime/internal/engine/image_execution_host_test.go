@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"os"
@@ -521,6 +522,7 @@ func TestQwenInstructionEditTransportUsesThreeSlotRecipeAndReferenceCarrier(t *t
 		Inputs: []capabilitydriver.ImageResolvedInput{{
 			Role:           capabilitydriver.ImageResolvedInputRoleSource,
 			SourceIdentity: "artifact_qwen_edit_source", ImageBytes: sourceBytes,
+			MIMEType: "image/png", Width: 64, Height: 64,
 		}},
 	})
 	if err != nil {
@@ -569,11 +571,24 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 			VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
 		})
 	}
-	ref0 := []byte("ORDERED-REF-0-PORTRAIT")
-	ref1 := []byte("ORDERED-REF-1-GARMENT")
-	ref2 := []byte("ORDERED-REF-2-POSE")
-	initImg := []byte("ORDERED-INIT")
-	maskImg := []byte("ORDERED-MASK")
+	solidPNG := func(w, h int, c color.RGBA) []byte {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	ref0 := solidPNG(64, 64, color.RGBA{R: 200, G: 10, B: 10, A: 255})
+	ref1 := solidPNG(64, 64, color.RGBA{R: 10, G: 200, B: 10, A: 255})
+	ref2 := solidPNG(64, 64, color.RGBA{R: 10, G: 10, B: 200, A: 255})
+	initImg := solidPNG(64, 64, color.RGBA{R: 120, G: 120, B: 120, A: 255})
+	maskImg := solidPNG(64, 64, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 
 	plan, err := (capabilitydriver.StableDiffusionImageDriver{}).PlanImageInvocation(capabilitydriver.ImageInvocationInput{
 		RecipeID:          capabilitydriver.StableDiffusionQwenImageEditRecipeID,
@@ -587,11 +602,11 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 			Seed:           proto.Int64(11),
 		},
 		Inputs: []capabilitydriver.ImageResolvedInput{
-			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-0", ImageBytes: ref0},
-			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-1", ImageBytes: ref1},
-			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-2", ImageBytes: ref2},
-			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-0", ImageBytes: initImg},
-			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-0", ImageBytes: maskImg},
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-0", ImageBytes: ref0, MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-1", ImageBytes: ref1, MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-2", ImageBytes: ref2, MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-0", ImageBytes: initImg, MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-0", ImageBytes: maskImg, MIMEType: "image/png", Width: 64, Height: 64},
 		},
 	})
 	if err != nil {
@@ -653,7 +668,7 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 			}},
 		},
 		Inputs: []capabilitydriver.ImageResolvedInput{
-			{Role: capabilitydriver.ImageResolvedInputRoleControl, SourceIdentity: "ctrl-0", ImageBytes: controlPNG.Bytes()},
+			{Role: capabilitydriver.ImageResolvedInputRoleControl, SourceIdentity: "ctrl-0", ImageBytes: controlPNG.Bytes(), MIMEType: "image/png", Width: 64, Height: 64},
 		},
 	})
 	if err != nil {
@@ -681,8 +696,8 @@ func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSe
 			Prompt: "inpaint", Size: "64x64", Strength: proto.Float32(0.45),
 		},
 		Inputs: []capabilitydriver.ImageResolvedInput{
-			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-sdxl", ImageBytes: initImg},
-			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-sdxl", ImageBytes: maskImg},
+			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-sdxl", ImageBytes: initImg, MIMEType: "image/png", Width: 64, Height: 64},
+			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-sdxl", ImageBytes: maskImg, MIMEType: "image/png", Width: 64, Height: 64},
 		},
 	})
 	if err != nil {
@@ -804,7 +819,9 @@ func waitForImageHostQueueLength(t *testing.T, host *ImageExecutionHost, wanted 
 }
 
 func testPNGBytes() []byte {
-	return []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0, 'I', 'H', 'D', 'R'}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 64, 64)))
+	return buf.Bytes()
 }
 
 func TestImageExecutionHostStopsSubstrateOnUncleanGenerateFailureAndSelfHealsWhenStopFails(t *testing.T) {

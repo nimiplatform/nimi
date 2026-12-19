@@ -217,6 +217,17 @@ func TestInspectImageBytesAndTruncatedRejection(t *testing.T) {
 	if err != nil || w != 2 || h != 2 {
 		t.Fatalf("inspectImageBytes(webp) = (%d, %d, %v), want (2, 2, nil)", w, h, err)
 	}
+
+	gotMIME, sw, sh, err := SniffImageBytes(pngData, "image/png")
+	if err != nil || gotMIME != "image/png" || sw != 12 || sh != 7 {
+		t.Fatalf("SniffImageBytes(png) = (%q, %d, %d, %v), want (image/png, 12, 7, nil)", gotMIME, sw, sh, err)
+	}
+	if _, _, _, err := SniffImageBytes(pngData, "image/jpeg"); err == nil {
+		t.Fatal("expected declared/sniffed MIME mismatch to fail SniffImageBytes")
+	}
+	if _, _, _, err := SniffImageBytes([]byte("plain-text"), "image/png"); err == nil {
+		t.Fatal("expected non-image bytes to fail SniffImageBytes")
+	}
 }
 
 func TestInspectCanonicalWAV(t *testing.T) {

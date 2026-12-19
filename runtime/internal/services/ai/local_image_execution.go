@@ -12,6 +12,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -235,18 +236,27 @@ func (s *Service) localImageEffectiveInputsFromResolvedAssembly(ctx context.Cont
 					Role:           capabilitydriver.ImageResolvedInputRoleInit,
 					SourceIdentity: sourceID,
 					ImageBytes:     data,
+					MIMEType:       in.MIMEType,
+					Width:          int(in.Width),
+					Height:         int(in.Height),
 				}
 			case mediacustody.RoleReference:
 				resolved = capabilitydriver.ImageResolvedInput{
 					Role:           capabilitydriver.ImageResolvedInputRoleReference,
 					SourceIdentity: sourceID,
 					ImageBytes:     data,
+					MIMEType:       in.MIMEType,
+					Width:          int(in.Width),
+					Height:         int(in.Height),
 				}
 			case mediacustody.RoleMask:
 				resolved = capabilitydriver.ImageResolvedInput{
 					Role:           capabilitydriver.ImageResolvedInputRoleMask,
 					SourceIdentity: sourceID,
 					ImageBytes:     data,
+					MIMEType:       in.MIMEType,
+					Width:          int(in.Width),
+					Height:         int(in.Height),
 				}
 			case mediacustody.RoleControl:
 				ctrlType := strings.TrimSpace(in.Attributes["control_type"])
@@ -266,6 +276,9 @@ func (s *Service) localImageEffectiveInputsFromResolvedAssembly(ctx context.Cont
 					Role:            capabilitydriver.ImageResolvedInputRoleControl,
 					SourceIdentity:  sourceID,
 					ImageBytes:      data,
+					MIMEType:        in.MIMEType,
+					Width:           int(in.Width),
+					Height:          int(in.Height),
 					ControlType:     ctrlType,
 					ControlStrength: ctrlStrength,
 				}
@@ -356,15 +369,21 @@ func requireSelectedImageRequestFeatures(spec *runtimev1.ImageGenerateScenarioSp
 			}
 		}
 	}
+	hasSourceImage := false
 	hasReferenceImage := false
+	hasMaskImage := false
 	hasControlImage := false
 	for _, item := range spec.GetInputs() {
 		if item == nil {
 			continue
 		}
 		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
+			hasSourceImage = true
 		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
 			hasReferenceImage = true
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK:
+			hasMaskImage = true
 		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL:
 			hasControlImage = true
 		}
@@ -386,6 +405,27 @@ func requireSelectedImageRequestFeatures(spec *runtimev1.ImageGenerateScenarioSp
 		}
 		if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputImage}, configured); err != nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+	}
+	if hasSourceImage {
+		if !hasDesc || !desc.Capabilities.SupportsInitImage {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if desc.RequiresInputImageFeature {
+			if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputImage}, configured); err != nil {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+			}
+		}
+	}
+	if hasMaskImage {
+		if !hasDesc || !desc.Capabilities.SupportsMask {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputMask}, configured); err != nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if !hasSourceImage {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
 	}
 	return nil
@@ -421,19 +461,19 @@ func stageLocalImagePlanInputs(requestPlan capabilitydriver.ImageRequestPlan, in
 		if initImg != nil {
 			staged = append(staged, newPendingBytesInput(
 				mediacustody.RoleSource, mediacustody.MediaKindImage, 0,
-				initImg.SourceIdentity, mimeFor(initImg.SourceIdentity), initImg.ImageBytes, 0, 0, nil,
+				initImg.SourceIdentity, mimeFor(initImg.SourceIdentity), initImg.ImageBytes, int32(initImg.Width), int32(initImg.Height), nil,
 			))
 		}
 		for i, ref := range refs {
 			staged = append(staged, newPendingBytesInput(
 				mediacustody.RoleReference, mediacustody.MediaKindImage, i,
-				ref.SourceIdentity, mimeFor(ref.SourceIdentity), ref.ImageBytes, 0, 0, nil,
+				ref.SourceIdentity, mimeFor(ref.SourceIdentity), ref.ImageBytes, int32(ref.Width), int32(ref.Height), nil,
 			))
 		}
 		if maskImg != nil {
 			staged = append(staged, newPendingBytesInput(
 				mediacustody.RoleMask, mediacustody.MediaKindImage, 0,
-				maskImg.SourceIdentity, mimeFor(maskImg.SourceIdentity), maskImg.ImageBytes, 0, 0, nil,
+				maskImg.SourceIdentity, mimeFor(maskImg.SourceIdentity), maskImg.ImageBytes, int32(maskImg.Width), int32(maskImg.Height), nil,
 			))
 		}
 		for i, ctrl := range controls {
@@ -446,7 +486,7 @@ func stageLocalImagePlanInputs(requestPlan capabilitydriver.ImageRequestPlan, in
 			}
 			staged = append(staged, newPendingBytesInput(
 				mediacustody.RoleControl, mediacustody.MediaKindImage, i,
-				ctrl.SourceIdentity, mimeFor(ctrl.SourceIdentity), ctrl.ImageBytes, 0, 0, attrs,
+				ctrl.SourceIdentity, mimeFor(ctrl.SourceIdentity), ctrl.ImageBytes, int32(ctrl.Width), int32(ctrl.Height), attrs,
 			))
 		}
 	}
@@ -526,6 +566,13 @@ func (s *Service) resolveLocalImageInputs(
 		if err != nil {
 			return nil, nil, err
 		}
+		if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
+			return nil, nil, grpcerr.WithReasonCodeOptions(
+				codes.InvalidArgument,
+				runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH,
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("local image artifact MIME %q is not supported by local diffusion", mime)},
+			)
+		}
 		if role == capabilitydriver.ImageResolvedInputRoleControl && item.GetAttributes() != nil {
 			if ct := item.GetAttributes().GetControlType(); ct != runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED {
 				resolved.ControlType = strings.TrimPrefix(strings.ToLower(ct.String()), "image_control_type_")
@@ -570,7 +617,23 @@ func (s *Service) resolveLocalImageArtifactInputWithMIME(
 	if err != nil {
 		return capabilitydriver.ImageResolvedInput{}, "", err
 	}
-	return capabilitydriver.ImageResolvedInput{Role: role, SourceIdentity: artifactID, ImageBytes: payload}, mime, nil
+	sniffedMIME, width, height, err := mediacustody.SniffImageBytes(payload, mime)
+	if err != nil {
+		return capabilitydriver.ImageResolvedInput{}, "", grpcerr.WrapWithReasonCode(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH,
+			err,
+			grpcerr.ReasonOptions{Message: "local image artifact failed container sniffing or integrity verification"},
+		)
+	}
+	return capabilitydriver.ImageResolvedInput{
+		Role:           role,
+		SourceIdentity: artifactID,
+		ImageBytes:     payload,
+		MIMEType:       sniffedMIME,
+		Width:          int(width),
+		Height:         int(height),
+	}, sniffedMIME, nil
 }
 
 // resolveOwnedImageArtifactBytes is the shared image custody boundary for Local
@@ -737,11 +800,20 @@ func localImageInvocationError(err error) error {
 	}
 	switch invocationErr.Kind {
 	case capabilitydriver.InvocationFailureInvalidRequest:
-		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
+		return aidiagnostic.Wrap(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.CustodyOrInput,
+			Dialect: capabilitydriver.StableDiffusionWireDialect,
+		}, invocationErr.Error(), err)
 	case capabilitydriver.InvocationFailureInvalidOption:
-		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, err, grpcerr.ReasonOptions{})
+		return aidiagnostic.Wrap(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.DialectSurface,
+			Dialect: capabilitydriver.StableDiffusionWireDialect,
+		}, invocationErr.Error(), err)
 	case capabilitydriver.InvocationFailureUnsupported:
-		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED, err, grpcerr.ReasonOptions{})
+		return aidiagnostic.Wrap(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED, aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.DialectSurface,
+			Dialect: capabilitydriver.StableDiffusionWireDialect,
+		}, invocationErr.Error(), err)
 	case capabilitydriver.InvocationFailureInvalidBinding:
 		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, err, grpcerr.ReasonOptions{})
 	default:

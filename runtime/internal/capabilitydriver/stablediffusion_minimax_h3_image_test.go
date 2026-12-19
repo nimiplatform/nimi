@@ -1,6 +1,7 @@
 package capabilitydriver
 
 import (
+	"image/color"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,7 +88,7 @@ func TestMiniMaxH3ImageInvocation(t *testing.T) {
 	if _, ok := request.(StableDiffusionCPPTextToImageRequestPlan); !ok || request.Steps() != 6 || request.CFGScale() != 1 || request.Sampler() != "euler" || request.Scheduler() != "discrete" {
 		t.Fatalf("H3 Image generation plan = %+v", request)
 	}
-	input.Inputs = []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "owned-image", ImageBytes: []byte("authorized source")}}
+	input.Inputs = []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "owned-image", ImageBytes: testStableDiffusionPNGBytes(t, 64, 64, color.RGBA{R: 75, G: 50, B: 25, A: 255}), MIMEType: "image/png", Width: 64, Height: 64}}
 	plan, err = driver.PlanImageInvocation(input)
 	if err != nil {
 		t.Fatal(err)

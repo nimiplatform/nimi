@@ -209,9 +209,10 @@ func resolveManagedImageInputs(
 		}
 	}
 
-	hasBaseImage := trimmedSrc != "" || len(initImage) > 0 || len(refs) > 0
-	if (trimmedMask != "" || len(maskImage) > 0) && !hasBaseImage {
-		return resolvedManagedImageInputs{}, fmt.Errorf("mask_image requires at least one init_image or reference_images input")
+	hasSourceImage := trimmedSrc != "" || len(initImage) > 0
+	hasBaseImage := hasSourceImage || len(refs) > 0
+	if (trimmedMask != "" || len(maskImage) > 0) && !hasSourceImage {
+		return resolvedManagedImageInputs{}, fmt.Errorf("mask_image requires a source or init_image input")
 	}
 	if resolvedStrength != nil && !hasBaseImage {
 		return resolvedManagedImageInputs{}, fmt.Errorf("strength requires at least one init_image or reference_images input")
