@@ -9,25 +9,9 @@ package appstorage
 #include <membership.h>
 #include <string.h>
 #include <sys/acl.h>
-#include <sys/attr.h>
 #include <sys/fsgetpath.h>
 #include <sys/mount.h>
 #include <unistd.h>
-
-static int finder_volume(int fd, unsigned char *uuid) {
-    struct attrlist a = {.bitmapcount = ATTR_BIT_MAP_COUNT,
-                         .volattr = ATTR_VOL_INFO | ATTR_VOL_UUID};
-    struct {
-        uint32_t length;
-        uuid_t uuid;
-    } result;
-    if (fgetattrlist(fd, &a, &result, sizeof(result), 0))
-        return errno;
-    if (result.length != sizeof(result))
-        return EIO;
-    memcpy(uuid, result.uuid, sizeof(result.uuid));
-    return 0;
-}
 
 // Resolve only a recorded directory on a volume already matched by UUID.
 // This tolerates a user moving the selected data root between daemon runs.
@@ -188,8 +172,8 @@ import "C"
 import (
 	"os"
 	"syscall"
-	"unsafe"
 
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"golang.org/x/sys/unix"
 )
 
@@ -204,9 +188,7 @@ func finderStat(f *os.File) (finderIdentity, unix.Stat_t, error) {
 	var st unix.Stat_t
 	err := unix.Fstat(int(f.Fd()), &st)
 	if err == nil {
-		if e := C.finder_volume(C.int(f.Fd()), (*C.uchar)(unsafe.Pointer(&id.Volume[0]))); e != 0 {
-			err = syscall.Errno(e)
-		}
+		id.Volume, err = fileio.VolumeUUID(int(f.Fd()))
 	}
 	id.Inode, id.Birth = st.Ino, st.Btim
 	return id, st, err
