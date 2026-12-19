@@ -1,7 +1,7 @@
 import { recallDesktopDisplay, requestDesktopDisplay } from '@nimiplatform/kit/features/avatar/headless';
 import type { NimiAppRuntimeClient, NimiDisplaySelection } from '@nimiplatform/sdk/app';
 import type { ZhiyuEvidence } from '../app/evidence';
-import { projectZhiyuAvatarLaunchAction, supportsWork } from './avatar-launch';
+import { projectZhiyuAvatarLaunchAction, receiverName, supportsWork } from './avatar-launch';
 
 export interface ZhiyuAvatarLaunchResult {
   readonly state: 'opened' | 'blocked';
@@ -17,6 +17,7 @@ export interface DisplayRequest {
   readonly evidence: ZhiyuEvidence;
   readonly prompt: (input: DisplayPrompt) => Promise<string | null>;
   readonly isCurrent: () => boolean;
+  readonly signal?: AbortSignal;
 }
 
 function unavailable(state: string): ZhiyuAvatarLaunchResult {
@@ -43,7 +44,7 @@ function unavailable(state: string): ZhiyuAvatarLaunchResult {
 export async function launchZhiyuAvatar(
   embodiment: NimiAppRuntimeClient['embodiment'], input: DisplayRequest,
 ): Promise<ZhiyuAvatarLaunchResult> {
-  const { evidence, prompt, isCurrent } = input;
+  const { evidence, prompt, isCurrent, signal } = input;
   const { agentHandle, conversationAnchorId } = evidence.conversation;
   if (!isCurrent() || !agentHandle || !conversationAnchorId || projectZhiyuAvatarLaunchAction(evidence).state !== 'ready') {
     return unavailable('cancelled');
@@ -61,22 +62,23 @@ export async function launchZhiyuAvatar(
   const recall = receiverRef === selection.currentReceiver;
   const destination = { ...target, receiverRef };
   const result = recall
-    ? await recallDesktopDisplay(embodiment, destination)
+    ? await recallDesktopDisplay(embodiment, destination, { signal })
     : await requestDesktopDisplay(embodiment, destination, async candidate => {
       const recipient = candidate.receivers.find(item => item.receiverRef === receiverRef);
       if (!isCurrent() || candidate.receiverRef !== receiverRef || !recipient || !supportsWork(candidate, recipient)) return false;
       const confirmed = await prompt({ step: 'confirm', selection: candidate });
       return confirmed === receiverRef && isCurrent();
-    });
-  if (!isCurrent()) return unavailable('cancelled');
+    }, { signal });
+  if (!isCurrent() || signal?.aborted) return unavailable('cancelled');
   if (recall && result.state === 'unavailable') return unavailable('released');
   if (result.state !== 'visible' && result.state !== 'visible-awaiting-release') return unavailable(result.state);
   // A list after recall can name a different preference in receiverRef.
   if ((recall ? result.currentReceiver : result.receiverRef) !== receiverRef) return unavailable('released');
+  const displayLabel = receiverName(selection, chosen);
   if (result.state === 'visible-awaiting-release') {
-    return { state: 'opened', reasonCode: 'zhiyu-display-visible', actionHint: '',
-      message: chosen.displayName + ' 已显示伙伴。原窗口尚未确认停止播放，自动播报已暂停。等待期间的回复不会补播。' };
+    return { state: 'opened', reasonCode: 'zhiyu-display-visible-awaiting-release', actionHint: '',
+      message: displayLabel + ' 已显示伙伴。原窗口尚未确认停止播放，自动播报已暂停。等待期间的回复不会补播。' };
   }
   return { state: 'opened', reasonCode: 'zhiyu-display-visible', actionHint: '',
-    message: `已在 ${chosen.displayName} ${result.canPlay ? '' : '静默'}${recall ? '唤回' : '显示'}伙伴。` };
+    message: `已在 ${displayLabel} ${result.canPlay ? '' : '静默'}${recall ? '唤回' : '显示'}伙伴。` };
 }

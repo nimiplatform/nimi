@@ -313,6 +313,7 @@ export function launchDevService(root, service, env, logRoot, ownerSignal) {
   const logPath = path.join(logRoot, `${service.script.replaceAll(':', '-')}-${child.pid}.log`);
   let error;
   let exited = false;
+  let groupStopped = false;
   let stopping = false;
   let writes = Promise.resolve();
   for (const stream of [child.stdout, child.stderr]) {
@@ -339,14 +340,15 @@ export function launchDevService(root, service, env, logRoot, ownerSignal) {
   async function stopService() {
     stopping = true;
     ownerSignal?.removeEventListener('abort', onAbort);
-    if (!exited && child.pid) {
-      if (process.platform === 'win32') {
+    if (process.platform === 'win32') {
+      if (!exited && child.pid) {
         await execute('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }).catch((cause) => {
           if (!exited) throw cause;
         });
-      } else {
-        await stopOwnedProcessGroup(child.pid);
       }
+    } else if (!groupStopped && child.pid) {
+      await stopOwnedProcessGroup(child.pid);
+      groupStopped = true;
     }
     await writes;
   }

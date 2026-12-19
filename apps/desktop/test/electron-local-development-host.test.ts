@@ -27,6 +27,7 @@ import {
   type ElectronLocalDevelopmentPlan,
 } from '../src-electron/local-development-plan.js';
 import { resolveLocalDevelopmentElectronHostLaunch } from '../src-electron/local-development-host-arguments.js';
+import { createDesktopAppActivitySourceLaunch } from '../src-electron/app-activity-source-launch-host.js';
 import { createDesktopDataRootOperationGate } from '../src-electron/data-root-operation-gate.js';
 import { localDevelopmentCdpPort } from '../src-electron/local-development-host-protocol.js';
 import type { DesktopExecutorObservation } from '../src-electron/execution-notices-host.js';
@@ -160,6 +161,13 @@ function activeRun() {
   };
 }
 
+type ActivityHost = {
+  runs: Map<string, ReturnType<typeof activeRun>>;
+  startIntent(app: string, root: string, shell: string, cdp: undefined, origin: 'activity', handle: string): Promise<unknown>;
+  admitRun(plan: ElectronLocalDevelopmentPlan, cdp: undefined, origin: 'activity', handle: string): unknown;
+  startSupervisor(run: ReturnType<typeof activeRun>): void;
+};
+
 function signal() {
   let resolve!: () => void;
   const promise = new Promise<void>(complete => { resolve = complete; });
@@ -192,7 +200,7 @@ describe('Desktop Electron local-development registration host', () => {
       const internal = host as unknown as {
         runs: Map<string, typeof run>;
         stopRun(candidate: typeof run, state: string): Promise<void>;
-        startIntent(appId: string, root: string, shell: string, cdp: undefined, managed: boolean, handle: string): Promise<unknown>;
+        startIntent(appId: string, root: string, shell: string, cdp: undefined, origin: 'desktop', handle: string): Promise<unknown>;
         startSupervisor(candidate: typeof run): void;
       };
       internal.runs.set(run.status.runId, run);
@@ -208,7 +216,7 @@ describe('Desktop Electron local-development registration host', () => {
         restartWaiting.resolve();
         return stop(old, state);
       };
-      const starting = internal.startIntent(resolved.appId, resolved.projectRoot, 'electron', undefined, true, HANDLE);
+      const starting = internal.startIntent(resolved.appId, resolved.projectRoot, 'electron', undefined, 'desktop', HANDLE);
       const startResult = starting.catch(error => error as Error);
       try {
         await Promise.race([
@@ -429,6 +437,66 @@ describe('Desktop Electron local-development registration host', () => {
     run.status.state = 'preparing';
     assert.equal(await host.startRegistrationHandle(HANDLE), true);
     assert.deepEqual(focused, [SUPERVISOR], 'a pending launch has no focusable Host yet');
+  });
+
+  it('refuses a second renderer on a reserved endpoint without launching, focusing or stopping another source', async () => {
+    const other = '33'.repeat(32);
+    const registrations = [registration(), registration({
+      registrationHandle: other,
+      project: { ...registration().project, canonicalProjectRoot: '/projects/copy' },
+    })];
+    const host = new ElectronLocalDevelopmentHost(control({
+      listRegistrations: async () => registrations,
+      focusHost: async () => assert.fail('a display request may not focus another copy'),
+      terminateHost: async () => assert.fail('a display request may not stop another copy'),
+    }), '/tmp');
+    const internal = host as unknown as ActivityHost;
+    const started: string[] = [];
+    let copyOrigin = 'http://localhost:1420';
+    internal.startSupervisor = run => { started.push(run.registrationHandle!); };
+    // Supply resolved manifests without requiring a native installation.
+    internal.startIntent = async (_app, root, _shell, cdp, origin, handle) => internal.admitRun({
+      ...plan(), projectRoot: root, rendererOrigin: handle === other ? copyOrigin : plan().rendererOrigin,
+    }, cdp, origin, handle);
+    const launch = createDesktopAppActivitySourceLaunch({
+      resolve: () => async id => ({
+        sourceClass: 'local-development', appId: plan().appId,
+        launchSelector: Buffer.from(id.endsWith('B') ? other : HANDLE, 'hex'),
+      }),
+      launchInstalled: () => undefined,
+      startLocalDevelopment: () => host.startRegistrationHandle.bind(host),
+    });
+    const first = () => launch('dpr_' + 'A'.repeat(32));
+    const second = () => launch('dpr_' + 'B'.repeat(32));
+    const unavailable = { status: 'unavailable', reason: 'source-unavailable' };
+    assert.deepEqual(await Promise.all([first(), second(), first()]), [
+      { status: 'requested' }, unavailable, { status: 'requested' },
+    ]);
+    const [active] = internal.runs.values();
+    assert.ok(active);
+    assert.equal(active.status.state, 'preparing');
+    active.status.state = 'running';
+    assert.deepEqual(await second(), unavailable);
+    assert.deepEqual(await first(), { status: 'requested' });
+    assert.equal(active.stopped, false);
+    assert.deepEqual(started, [HANDLE]);
+    copyOrigin = 'http://127.0.0.1:1421';
+    assert.deepEqual(await second(), { status: 'requested' });
+    assert.deepEqual(started, [HANDLE, other]);
+  });
+
+  it('keeps the CLI lease and CDP port if the selected source starts during manifest resolution', async () => {
+    const host = new ElectronLocalDevelopmentHost(control(), '/tmp');
+    const active = { ...activeRun(), requestedCdpPort: 9468 };
+    const internal = host as unknown as ActivityHost;
+    internal.startIntent = async (_app, _root, _shell, cdp, origin, handle) => {
+      internal.runs.set(active.status.runId, active);
+      return internal.admitRun(plan(), cdp, origin, handle);
+    };
+    assert.equal(await host.startRegistrationHandle(HANDLE, false), true);
+    assert.equal(internal.runs.size, 1);
+    assert.equal(active.desktopManaged, false);
+    assert.equal(active.requestedCdpPort, 9468);
   });
 
   it('system-entry focus cannot survive account, lock or activation invalidation during registration listing', async () => {
@@ -713,7 +781,7 @@ describe('Desktop Electron local-development registration host', () => {
       payload: { selector: row!.selector },
     }) as Record<string, unknown>;
 
-    assert.deepEqual(captured, ['example.local-app', '/projects/example', 'electron', undefined, true, HANDLE]);
+    assert.deepEqual(captured, ['example.local-app', '/projects/example', 'electron', undefined, 'desktop', HANDLE]);
     assert.equal(result.state, 'running');
     assert.equal(result.appId, 'example.local-app');
   });
@@ -733,7 +801,7 @@ describe('Desktop Electron local-development registration host', () => {
     };
     internal.startIntent = async (...args) => { captured = args; return activeRun().status; };
     await internal.resumeIntent(rows[1]!.selector, 'example.local-app', '/projects/example', 'electron', 19482);
-    assert.deepEqual(captured, ['example.local-app', '/projects/example', 'electron', 19482, false, otherHandle]);
+    assert.deepEqual(captured, ['example.local-app', '/projects/example', 'electron', 19482, 'launcher', otherHandle]);
     await assert.rejects(internal.resumeIntent(rows[1]!.selector, 'example.local-app', '/projects/other', 'electron'), /local-development-project-changed/);
     await assert.rejects(internal.resumeIntent('dev-project-missing', 'example.local-app', '/projects/example', 'electron'), /local-development-registration-not-found/);
     assert.equal(registerCalls, 0);
@@ -751,7 +819,7 @@ describe('Desktop Electron local-development registration host', () => {
     };
     internal.startIntent = async (...args) => {
       starts += 1;
-      assert.deepEqual(args, ['nimi.zhiyu', '/projects/example', 'electron', undefined, true, HANDLE]);
+      assert.deepEqual(args, ['nimi.zhiyu', '/projects/example', 'electron', undefined, 'desktop', HANDLE]);
       return { ...activeRun().status, appId: 'nimi.zhiyu' };
     };
     assert.equal(await host.startExactZhiyu(), true);
@@ -788,7 +856,7 @@ describe('Desktop Electron local-development registration host', () => {
         '/projects/example',
         'electron',
         undefined,
-        true,
+        'desktop',
         HANDLE,
       ]);
       return activeRun().status;

@@ -202,7 +202,7 @@ export function AvatarLaunchNotice({ feedback, onRetry, onOpenAppearance, onOpen
   const cancelled = result?.reasonCode === 'zhiyu-display-cancelled';
   const failed = result?.state === 'blocked' && !cancelled;
   const checkNimi = failed && result.actionHint !== 'review_work';
-  const title = !result ? '正在打开伙伴形象…' : cancelled ? '已取消这次切换' : failed ? '未能打开伙伴形象' : result.message;
+  const title = !result ? '正在打开伙伴形象…' : cancelled ? '已取消这次展示。' : failed ? '未能打开伙伴形象' : result.message;
   return <section className="zhiyu-avatar-launch-notice" data-zhiyu-avatar-feedback={!result ? 'pending' : failed ? 'failed' : cancelled ? 'cancelled' : 'opened'}>
     <div className="zhiyu-avatar-launch-notice__heading">
       <strong role={failed ? 'alert' : 'status'}>{title}</strong>

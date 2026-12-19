@@ -4,7 +4,6 @@ import type { DesktopRendererOfflinePort } from '../../src/shell/renderer/render
 import type { DesktopRendererSupportRepairPort } from '../../src/shell/renderer/renderer/support-repair-port.js';
 import type { DesktopRendererSupportLogsPort } from '../../src/shell/renderer/renderer/support-logs-port.js';
 import type { DesktopRendererSystemResourcesPort } from '../../src/shell/renderer/renderer/system-resources-port.js';
-import type { DesktopRendererVoiceCapturePort } from '../../src/shell/renderer/renderer/voice-capture-port.js';
 import type { DesktopRendererLocalModelProgressPort } from '../../src/shell/renderer/renderer/local-model-progress-port.js';
 import type { DesktopRendererVirtualizationPort, DesktopVirtualizerOptions, DesktopVirtualizerProjection } from '../../src/shell/renderer/renderer/virtualization-port.js';
 import type { DesktopRendererAuthPort } from '../../src/shell/renderer/renderer/auth-port.js';
@@ -169,16 +168,6 @@ export function createUnavailableDesktopRendererSystemResourcesPort(
 ): DesktopRendererSystemResourcesPort {
   return Object.freeze({
     async load() {
-      throw new Error(reason);
-    },
-  });
-}
-
-export function createUnavailableDesktopRendererVoiceCapturePort(
-  reason = 'DESKTOP_RENDERER_VOICE_CAPTURE_UNAVAILABLE',
-): DesktopRendererVoiceCapturePort {
-  return Object.freeze({
-    async start() {
       throw new Error(reason);
     },
   });

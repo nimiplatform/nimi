@@ -75,7 +75,6 @@ import {
   revealLocalRuntimeAssetsRootFolder,
 } from '../bridge/runtime-bridge/local-runtime-os-helpers.js';
 import { createDesktopProductionWorldFollowPort } from '../features/world/production-world-follow-port.js';
-import { createDesktopProductionVoiceCapturePort } from '../features/chat/production-agent-voice-capture.js';
 import { createDesktopProductionLocalModelProgressPort } from '../features/runtime-config/production-local-model-progress-port.js';
 import { createDesktopProductionVirtualizationPort } from './production-virtualization-port.js';
 import { createDesktopBrowserRoutePort } from './browser-route-port.js';
@@ -213,7 +212,6 @@ export function createDesktopProductionBindings(
         runtimeConfigNavigation,
         settings: createDesktopProductionSettingsPort(),
         worldFollow: createDesktopProductionWorldFollowPort(),
-        voiceCapture: createDesktopProductionVoiceCapturePort(),
         localModelProgress: createDesktopProductionLocalModelProgressPort(),
         virtualization: createDesktopProductionVirtualizationPort(),
         systemResources: Object.freeze({

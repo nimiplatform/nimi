@@ -57,6 +57,7 @@ import {
 } from './data-root-operation-gate.js';
 import {
   assertLocalDevelopmentRendererOriginAvailable,
+  localDevelopmentRendererEndpoint,
   spawnLocalDevelopmentPackageScript,
   terminateLocalDevelopmentProcessTree as terminateTree,
   type LocalDevelopmentPackageScript,
@@ -110,6 +111,7 @@ const RESTARTABLE_RUN_STATES = new Set([
   'registration-removed',
   'stopped',
 ]);
+type LaunchOrigin = 'launcher' | 'desktop' | 'activity';
 type RunReleasePolicy = 'required' | 'quit-after-process-exit';
 
 type RunStatus = {
@@ -408,13 +410,13 @@ export class ElectronLocalDevelopmentHost {
         registration.project.canonicalProjectRoot,
         registration.project.shell,
         undefined,
-        true,
+        'activity',
         registrationHandle,
       );
     } catch (error) {
-      // The same project is running under another registration, which is a
-      // different App subject; the requested source itself is unavailable.
-      if (error instanceof Error && error.message === 'local-development-registration-unavailable') return false;
+      // A conflicting registration or renderer belongs to another source.
+      if (error instanceof Error && (error.message === 'local-development-registration-unavailable'
+        || error.message === 'local-development-dev-server-port-in-use')) return false;
       throw error;
     }
     return true;
@@ -703,7 +705,7 @@ export class ElectronLocalDevelopmentHost {
       || comparableCanonicalProjectPath(registration.project.canonicalProjectRoot) !== comparableCanonicalProjectPath(projectRoot)) {
       throw new Error('local-development-project-changed');
     }
-    return this.startIntent(appId, registration.project.canonicalProjectRoot, shell, requestedCdpPort, false, registrationHandle);
+    return this.startIntent(appId, registration.project.canonicalProjectRoot, shell, requestedCdpPort, 'launcher', registrationHandle);
   }
 
   private async startIntent(
@@ -711,7 +713,7 @@ export class ElectronLocalDevelopmentHost {
     projectRoot: string,
     shell: string,
     requestedCdpPort?: number,
-    desktopManaged = false,
+    origin: LaunchOrigin = 'launcher',
     existingRegistrationHandle?: string,
   ): Promise<RunStatus> {
     if (this.closing) throw new Error('local-development-owner-closing');
@@ -736,6 +738,16 @@ export class ElectronLocalDevelopmentHost {
       }
     }
     if (this.closing) throw new Error('local-development-owner-closing');
+    return this.admitRun(plan, requestedCdpPort, origin, existingRegistrationHandle);
+  }
+
+  // Check availability and reserve the preparing run without yielding to another launch.
+  private admitRun(
+    plan: ElectronLocalDevelopmentPlan,
+    requestedCdpPort: number | undefined,
+    origin: LaunchOrigin,
+    existingRegistrationHandle?: string,
+  ): RunStatus {
     const activeRuns = [...this.runs.values()].filter((candidate) => (
       !candidate.stopped
       && (
@@ -743,6 +755,13 @@ export class ElectronLocalDevelopmentHost {
         || !RESTARTABLE_RUN_STATES.has(candidate.status.state)
       )
     ));
+    // A CLI run may have claimed this exact source while its manifest was
+    // being resolved. Activity requests never replace its lease or CDP port.
+    if (origin === 'activity' && existingRegistrationHandle !== undefined) {
+      const active = activeRuns.find(candidate => candidate.registrationHandle === existingRegistrationHandle);
+      if (active) return active.status;
+    }
+    const desktopManaged = origin !== 'launcher';
     const existing = activeRuns.find((candidate) => sameLocalDevelopmentPlan(candidate.plan, plan));
     if (existing) {
       if (existingRegistrationHandle !== undefined
@@ -759,6 +778,13 @@ export class ElectronLocalDevelopmentHost {
         this.touchLauncherLease(existing);
       }
       return existing.status;
+    }
+    const endpoint = localDevelopmentRendererEndpoint(plan.rendererOrigin);
+    if (activeRuns.some((candidate) => {
+      const other = localDevelopmentRendererEndpoint(candidate.plan.rendererOrigin);
+      return endpoint.host === other.host && endpoint.port === other.port;
+    })) {
+      throw new Error('local-development-dev-server-port-in-use');
     }
     if (requestedCdpPort !== undefined && requestedCdpPort !== 0
       && activeRuns.some((candidate) => candidate.cdpPort === requestedCdpPort)) {
@@ -1391,7 +1417,7 @@ export class ElectronLocalDevelopmentHost {
       registration.project.canonicalProjectRoot,
       registration.project.shell,
       undefined,
-      true,
+      'desktop',
       registrationHandle,
     );
     return projectRun(status, selectorValue);

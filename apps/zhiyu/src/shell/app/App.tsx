@@ -10,7 +10,7 @@ import { useZhiyuNavigationOwner, type ZhiyuDestination } from './navigation.js'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocalAppConversationQuote } from '@nimiplatform/kit/features/chat/runtime';
 import { createInitialZhiyuEvidence, type ZhiyuEvidence } from './evidence';
-import { useAgentComposerPersistence, agentSubmissionRejection, reconcileAgentSubmission, AgentSubmissionSaveError, isLocalAppConversationAccessDenied, type AgentPendingSubmission } from '@nimiplatform/kit/features/chat/headless';
+import { useAgentComposerPersistence, agentSubmissionRejection, isUncertainAgentSubmissionError, reconcileAgentSubmission, AgentSubmissionSaveError, isLocalAppConversationAccessDenied, type AgentPendingSubmission } from '@nimiplatform/kit/features/chat/headless';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { turnStatusFromChat } from './app-evidence-transitions';
 import { zhiyuRuntimeChatApplyIdentity, type ZhiyuRuntimeChatApplyIdentity } from './chat-turn-apply-guard';
@@ -96,7 +96,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     destination.conversationAnchorId, evidence.conversation.agentHandle, evidence.conversation.conversationAnchorId]);
   const currentAvatarScope = useRef({ key: avatarScope, bindings });
   currentAvatarScope.current = { key: avatarScope, bindings };
-  const avatarAttempt = useRef<object | null>(null);
+  const avatarAttempt = useRef<{ controller: AbortController } | null>(null);
   const avatarSwitchConfirmationRef = useRef<AvatarSwitchConfirmation | null>(null);
   const [avatarSwitchConfirmation, setAvatarSwitchConfirmation] = useState<AvatarSwitchConfirmation | null>(null);
   const [avatarFeedback, setAvatarFeedback] = useState<{
@@ -106,6 +106,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     setAvatarFeedback(null);
     setAvatarSwitchConfirmation(null);
     return () => {
+      avatarAttempt.current?.controller.abort();
       avatarAttempt.current = null;
       const confirmation = avatarSwitchConfirmationRef.current;
       avatarSwitchConfirmationRef.current = null;
@@ -115,9 +116,11 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   const visibleAvatarFeedback = avatarFeedback?.scope === avatarScope && avatarFeedback.bindings === bindings
     ? avatarFeedback.value : null;
   // A successful handoff confirms a point in time. The receiving App owns subsequent visibility.
+  // Keep visible-awaiting-release notices persistent while automatic playback remains muted.
   useEffect(() => {
     if (visibleAvatarFeedback?.state !== 'settled') return;
     const { result } = visibleAvatarFeedback;
+    if (result.reasonCode === 'zhiyu-display-visible-awaiting-release') return;
     if (result.state !== 'opened' && result.reasonCode !== 'zhiyu-display-cancelled') return;
     const dismiss = window.setTimeout(() => setAvatarFeedback(null), 5000);
     return () => window.clearTimeout(dismiss);
@@ -547,7 +550,8 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     } catch (error) {
       if (!isCurrentScope(scope)) return;
       markAccessDenied(error);
-      if (agentSubmissionRejection(error) === 'AGENT_BUSY') {
+      const rejection = agentSubmissionRejection(error);
+      if (rejection === 'AGENT_BUSY') {
         // An attachment can finish decoding after the user starts a new draft.
         if (clearedRevision === composerDraft.revision) {
           setDraft(submission.text);
@@ -556,7 +560,15 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         await persistence.acknowledge(submission.requestId, { keepQuote: true });
         throw new Error('伙伴正在处理另一条消息，输入已保留，请稍后再发送。', { cause: error });
       } else {
-        const configurationError = agentConfigurationErrorMessage(extractNimiErrorFields(error).reasonCode);
+        const directCode = error && typeof error === 'object' && 'reasonCode' in error && typeof error.reasonCode === 'string'
+          ? error.reasonCode : undefined;
+        const causeCode = error instanceof Error && error.cause && typeof error.cause === 'object' && 'reasonCode' in error.cause
+          ? error.cause.reasonCode : undefined;
+        const structuredCode = directCode && (!(error instanceof Error && error.cause !== undefined) || causeCode === directCode)
+          ? directCode : undefined;
+        const uncertain = isUncertainAgentSubmissionError(error);
+        const configCode = rejection === 'AI_CONFIG_NOT_FOUND' ? rejection : (!uncertain ? structuredCode : undefined);
+        const configurationError = agentConfigurationErrorMessage(configCode);
         setSubmissionError(configurationError
           ? `${configurationError}原消息已保留，完成设置后可继续发送。`
           : '暂未确认消息是否已受理。原内容已保留，可按原请求继续查回或发送。');
@@ -580,7 +592,14 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       quote: quote.state.input ? Object.freeze({ ...quote.state.input }) : null });
   }
 
-  async function handleSubmit(textInput: string, attachment?: ZhiyuRuntimeAgentChatAttachment, retryOfTurnId?: string, captured?: ZhiyuConversationSubmitIntent) {
+  async function handleSubmit(
+    textInput: string,
+    attachment?: ZhiyuRuntimeAgentChatAttachment,
+    retryOfTurnId?: string,
+    captured?: ZhiyuConversationSubmitIntent,
+    options?: { readonly signal?: AbortSignal; readonly preserveDraft?: boolean },
+  ) {
+    if (options?.signal?.aborted) return;
     if (!transportConnected) throw new Error('主电脑暂时未连接，草稿已保留，恢复连接后可继续发送。');
     const intent = retryOfTurnId ? null : captured ?? captureSubmitIntent(textInput);
     if (intent && !isCurrentScope(intent.scopeKey)) throw new Error('当前会话已变化，原输入未发送。');
@@ -600,16 +619,25 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     let prepared = false;
     try {
       const requestId = await bindings.app.commands.allocateTurnRequestId();
-      if (!isCurrentScope(scope)) return;
+      if (!isCurrentScope(scope) || options?.signal?.aborted) return;
       const uploaded = attachment ? await bindings.app.commands.conversation().uploadAttachment({ agentHandle, conversationAnchorId, ...attachment }) : null;
-      if (!isCurrentScope(scope)) return;
+      if (!isCurrentScope(scope) || options?.signal?.aborted) return;
       const submission: AgentPendingSubmission = { requestId, conversationAnchorId, text, artifactIds: uploaded ? [uploaded.artifactId] : [], ...(quoteInput ? { quote: quoteInput } : {}), ...(retryOfTurnId ? { retryOfTurnId } : {}) };
       const revision = textRevision;
-      await persistence.prepare(submission, { quoteRevision, textRevision });
+      await persistence.prepare(submission, {
+        quoteRevision,
+        textRevision,
+        preserveDraft: Boolean(options?.preserveDraft),
+        ...(options?.signal ? { signal: options.signal } : {}),
+      });
+      if (options?.signal?.aborted) {
+        await persistence.acknowledge(submission.requestId, { keepQuote: true }).catch(() => {});
+        return;
+      }
       if (!isCurrentScope(scope)) return;
       prepared = true;
       let clearedRevision: number | undefined;
-      if (!retryOfTurnId && composerDraft.revision === revision) {
+      if (!retryOfTurnId && !options?.preserveDraft && composerDraft.revision === revision) {
         composerDraft.current = '';
         clearedRevision = composerDraft.revision;
         setDraft('');
@@ -688,14 +716,14 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     if (!isScopeCurrent()) return;
     const launch = bindings.app.commands.launchAvatar;
     if (!launch || avatarLaunchAction.state !== 'ready') return;
-    const attempt = {};
+    const attempt = { controller: new AbortController() };
     avatarAttempt.current = attempt;
     setAvatarFeedback({ scope: avatarScope, bindings, value: { state: 'pending' } });
     let result: ZhiyuAvatarLaunchResult;
     try {
       const isCurrent = () => avatarAttempt.current === attempt && isScopeCurrent();
       result = await launch({
-        evidence: renderEvidence, isCurrent,
+        evidence: renderEvidence, isCurrent, signal: attempt.controller.signal,
         prompt: prompt => {
           if (!isCurrent() || avatarSwitchConfirmationRef.current) return Promise.resolve(null);
           return new Promise<string | null>(resolve => {
@@ -794,7 +822,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         setDraft(value);
       }}
       captureSubmitIntent={captureSubmitIntent}
-      onSubmit={(text, attachment, intent) => handleSubmit(text, attachment, undefined, intent)}
+      onSubmit={(text, attachment, intent, options) => handleSubmit(text, attachment, undefined, intent, options)}
       onTranscribeVoice={async (audioBytes, mimeType, signal) => {
         const agentHandle = evidence.conversation.agentHandle;
         const conversationAnchorId = evidence.conversation.conversationAnchorId;

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { NimiDisplayRequest, NimiDisplaySelection, NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
-import { recallDesktopDisplay, requestDesktopDisplay } from '@nimiplatform/kit/features/avatar/headless';
+import {
+  formatDisplayReceiverName,
+  partitionDisplayReceivers,
+  recallDesktopDisplay,
+  requestDesktopDisplay,
+} from '@nimiplatform/kit/features/avatar/headless';
 
 const agentHandle = 'agent_ref_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as NimiLocalAppAgentHandle;
 const target = { agentHandle, conversationAnchorId: 'anchor-a', receiverRef: 'one-time' };
@@ -96,4 +101,136 @@ test('a different window appearing during recall is not a successful handoff', a
   }, target);
   assert.equal(result.state, 'released');
   assert.deepEqual(client.calls.map(input => input.action), ['recall', 'list']);
+});
+
+test('confirm failure rethrows without issuing a redundant Kit-side cancel that could revoke a claimed handoff', async () => {
+  const calls: string[] = [];
+  const base = receiver('visible');
+  await assert.rejects(
+    requestDesktopDisplay({
+      request: async input => {
+        calls.push(input.action);
+        if (input.action === 'confirm') throw new Error('launch-failed');
+        return base.request(input);
+      },
+    }, target, async () => true),
+    /launch-failed/,
+  );
+  assert.deepEqual(calls, ['prepare', 'confirm']);
+});
+
+test('confirm returning already-claimed prepare state continues observing until visible', async () => {
+  const calls: string[] = [];
+  const base = receiver('visible');
+  let statusCalls = 0;
+  const result = await requestDesktopDisplay({
+    request: async input => {
+      calls.push(input.action);
+      if (input.action === 'confirm') {
+        return { ...(await base.request(input)), state: 'prepare', needsLaunch: false };
+      }
+      if (input.action === 'status') {
+        statusCalls += 1;
+        return { ...(await base.request(input)), state: statusCalls === 1 ? 'active' : 'visible' };
+      }
+      return base.request(input);
+    },
+  }, target, async () => true);
+  assert.equal(result.state, 'visible');
+  assert.deepEqual(calls, ['prepare', 'confirm', 'status', 'status']);
+});
+
+test('timeout cancel racing with late activation falls back to final status instead of throwing', async () => {
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    const calls: string[] = [];
+    const base = receiver('pending');
+    const result = await requestDesktopDisplay({
+      request: async input => {
+        calls.push(input.action);
+        if (input.action === 'confirm') {
+          // Simulate slow cold launch exhausting the 43s client budget before confirm returns.
+          now += 44_000;
+          return { ...(await base.request(input)), state: 'pending' };
+        }
+        if (input.action === 'cancel') {
+          throw new Error('display already active');
+        }
+        if (input.action === 'status') {
+          return { ...(await base.request(input)), state: 'visible' };
+        }
+        return base.request(input);
+      },
+    }, target, async () => true);
+    assert.equal(result.state, 'visible');
+    assert.deepEqual(calls, ['prepare', 'confirm', 'cancel', 'status']);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('aborting requestDesktopDisplay stops post-confirm observation without cancelling an already-confirmed display', async () => {
+  const controller = new AbortController();
+  const calls: string[] = [];
+  const base = receiver('pending');
+  const result = await requestDesktopDisplay({
+    request: async input => {
+      calls.push(input.action);
+      if (input.action === 'confirm') {
+        controller.abort();
+        return { ...(await base.request(input)), state: 'pending' };
+      }
+      return base.request(input);
+    },
+  }, target, async () => true, { signal: controller.signal });
+  assert.equal(result.state, 'aborted');
+  assert.deepEqual(calls, ['prepare', 'confirm']);
+});
+
+test('aborting recallDesktopDisplay stops polling immediately', async () => {
+  const controller = new AbortController();
+  const calls: string[] = [];
+  const base = receiver('visible');
+  const result = await recallDesktopDisplay({
+    request: async input => {
+      calls.push(input.action);
+      if (input.action === 'recall') {
+        controller.abort();
+        return { ...(await base.request(input)), state: 'recalling' };
+      }
+      return base.request(input);
+    },
+  }, target, { signal: controller.signal });
+  assert.equal(result.state, 'aborted');
+  assert.deepEqual(calls, ['recall']);
+});
+
+test('shared display helpers disambiguate duplicate receiver names and partition development receivers', () => {
+  const selection: NimiDisplaySelection = {
+    state: 'list',
+    receivers: [
+      { receiverRef: 'ref-aaaaaaaa', appId: 'org.one.viewer', displayName: 'Viewer', source: 'verified', formats: ['glb'], interactive: false },
+      { receiverRef: 'ref-bbbbbbbb', appId: 'org.two.viewer', displayName: 'Viewer', source: 'verified', formats: ['glb'], interactive: false },
+      { receiverRef: 'ref-cccccccc', appId: 'org.dev.viewer', displayName: 'DevViewer', source: 'local_development', formats: ['glb'], interactive: false },
+    ],
+    receiverRef: '',
+    defaultReceiver: 'ref-bbbbbbbb',
+    agentReceiver: '',
+    currentReceiver: '',
+    requestId: '',
+    format: 'glb',
+    hasMotion: false,
+    replacesOther: false,
+    quiet: false,
+    canPlay: false,
+    needsLaunch: false,
+  };
+  assert.equal(formatDisplayReceiverName(selection, selection.receivers[0]!), 'Viewer · org.one.viewer');
+  assert.equal(formatDisplayReceiverName(selection, selection.receivers[1]!), 'Viewer · org.two.viewer');
+  const partitioned = partitionDisplayReceivers(selection);
+  assert.equal(partitioned.preferred, 'ref-bbbbbbbb');
+  assert.equal(partitioned.primary[0]?.receiverRef, 'ref-bbbbbbbb');
+  assert.deepEqual(partitioned.development.map(r => r.receiverRef), ['ref-cccccccc']);
 });

@@ -1,3 +1,4 @@
+import { agentSubmissionRejection } from '@nimiplatform/kit/features/chat/headless';
 import type { ZhiyuCanonicalRendererBindings } from '../../renderer/contract';
 import type { ZhiyuEvidence } from './evidence';
 
@@ -46,5 +47,5 @@ export async function refreshZhiyuDirectLocalAppSubmitGate(input: {
 }
 
 export function isZhiyuAgentBusyReason(reasonCode: unknown): boolean {
-  return reasonCode === 'AGENT_BUSY' || reasonCode === 'agent-busy';
+  return agentSubmissionRejection({ reasonCode }) === 'AGENT_BUSY';
 }

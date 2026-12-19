@@ -8,7 +8,7 @@ import { recallDesktopDisplay, requestDesktopDisplay } from '@nimiplatform/kit/f
 import { Button, IconButton, InlineAlert, LoadingSkeleton, OverlayShell, Toggle, Tooltip } from '@nimiplatform/kit/ui';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import { receiverName, supportsAppearance } from './partner-display-model.js';
+import { receiverName, supportsAppearance, type DisplayReceiver } from './partner-display-model.js';
 
 const P = 'runtimeConfig.partners.avatar';
 const Choices = lazy(() => import('./display-choices.js').then(module => ({ default: module.DisplayChoices })));
@@ -42,14 +42,18 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
   const [pending, setPending] = useState<'saving' | 'opening' | null>(null);
   const [opening, setOpening] = useState('');
   const [awaiting, setAwaiting] = useState('');
-  const [issue, setIssue] = useState('');
+  const [issue, setIssue] = useState<{ message: string; app?: string; retryRef?: string }>();
+  const [expanded, setExpanded] = useState(false);
   const [prompt, setPrompt] = useState<NimiDisplaySelection>();
   const confirmation = useRef<((accepted: boolean) => void) | null>(null);
+  const pollController = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      pollController.current?.abort();
+      pollController.current = null;
       confirmation.current?.(false);
       confirmation.current = null;
     };
@@ -71,14 +75,22 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
     if (awaiting && data?.currentReceiver === awaiting && data.state === 'visible' && !query.isError) onClose?.();
   }, [awaiting, data, onClose, query.isError]);
   const busy = pending !== null;
-  const refresh = () => { setIssue(''); void query.refetch(); };
+  const label = (list: NimiDisplaySelection, receiver: DisplayReceiver) =>
+    [receiverName(list, receiver), t(`${P}.${receiver.source}`)].join(' · ');
+  const refresh = () => { setIssue(undefined); void query.refetch(); };
   const update = async (action: 'default' | 'override' | 'quiet', value: string | boolean) => {
     setPending('saving');
-    setIssue('');
+    setIssue(undefined);
     try {
       await client().request({ action, agentHandle: handle, ...(typeof value === 'boolean' ? { quiet: value } : { receiverRef: value }) });
       if (mounted.current) await query.refetch();
-    } catch { if (mounted.current) setIssue(t(`${P}.saveFailed`)); }
+    } catch {
+      const selected = data?.receivers.find(item => item.receiverRef === value);
+      if (mounted.current) setIssue({
+        message: t(`${P}.saveFailed`),
+        app: data && selected ? label(data, selected) : undefined,
+      });
+    }
     finally { if (mounted.current) setPending(null); }
   };
   const finish = (accepted: boolean) => {
@@ -87,54 +99,89 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
     setPrompt(undefined);
   };
   const close = () => {
+    pollController.current?.abort();
+    pollController.current = null;
     finish(false);
     onClose?.();
   };
   async function show(ref: string) {
-    const current = ref === data?.currentReceiver;
+    const chosen = data?.receivers.find(item => item.receiverRef === ref);
+    if (!data || !chosen || busy || query.isError) return;
+    const current = ref === data.currentReceiver;
+    if (chosen.source === 'local_development') setExpanded(true);
+    const app = label(data, chosen);
+    const fail = (reason: string) => setIssue({
+      message: t(`${P}.${reason}`), app,
+      retryRef: reason === 'broken' || reason === 'unsupported' ? undefined : ref,
+    });
     setAwaiting('');
-    setOpening(data?.receivers.find(item => item.receiverRef === ref)?.displayName ?? '');
+    setOpening(app);
     setPending('opening');
-    setIssue('');
+    setIssue(undefined);
+    const controller = new AbortController();
+    pollController.current?.abort();
+    pollController.current = controller;
     try {
       const target = { agentHandle: handle, conversationAnchorId: anchor, receiverRef: ref };
-      const result = current ? await recallDesktopDisplay(client(), target)
+      const result = current ? await recallDesktopDisplay(client(), target, { signal: controller.signal })
         : await requestDesktopDisplay(client(), target, selection => {
           const receiver = selection.receivers.find(item => item.receiverRef === ref);
-          if (!mounted.current || selection.receiverRef !== ref || !receiver || !supportsAppearance(selection, receiver)) return Promise.resolve(false);
+          if (!mounted.current || controller.signal.aborted) return Promise.resolve(false);
+          if (selection.receiverRef !== ref || !receiver || !supportsAppearance(selection, receiver)) {
+            fail(receiver && selection.receiverRef === ref ? 'unsupported' : 'unavailable');
+            return Promise.resolve(false);
+          }
           setPrompt(selection);
           return new Promise(resolve => { confirmation.current = resolve; });
-        });
-      if (!mounted.current) return;
+        }, { signal: controller.signal });
+      if (!mounted.current || controller.signal.aborted) return;
       if (result.state === 'visible' || result.state === 'visible-awaiting-release') {
-        if ((current ? result.currentReceiver : result.receiverRef) !== ref) setIssue(t(`${P}.gone`));
+        if ((current ? result.currentReceiver : result.receiverRef) !== ref) fail('gone');
         else if (result.state === 'visible') close();
         else if (onClose) setAwaiting(ref);
       } else if (result.state !== 'cancelled') {
         const key = result.state === 'invalid-work' ? 'broken'
           : result.state === 'released' || (current && result.state === 'unavailable') ? 'gone'
           : ['unsupported', 'unavailable', 'timeout'].includes(result.state) ? result.state : 'failed';
-        setIssue(t(`${P}.${key}`));
+        fail(key);
       }
-    } catch { if (mounted.current) setIssue(t(`${P}.failed`)); }
+    } catch (error) {
+      const unavailable = !current && chosen.source === 'local_development'
+        && (error as { reasonCode?: unknown } | null)?.reasonCode === 'local-app-owner-unavailable';
+      if (mounted.current && !controller.signal.aborted) fail(unavailable ? 'devUnavailable' : 'failed');
+    }
     finally {
+      if (pollController.current === controller) pollController.current = null;
       if (mounted.current) { setPending(null); setOpening(''); void query.refetch(); }
     }
   }
   const recipient = prompt?.receivers.find(item => item.receiverRef === prompt.receiverRef);
+  const previous = prompt?.receivers.find(item => item.receiverRef === prompt.currentReceiver);
+  const retryReceiver = data?.receivers.find(item => item.receiverRef === issue?.retryRef);
   const installed = Boolean(data?.receivers.length);
   const apps = <Button size="sm" tone="secondary" onClick={() => { close(); void navigation.push({ id: 'apps' }); }}>{t(`${P}.apps`)}</Button>;
   const retry = <Button size="sm" tone="secondary" disabled={query.isFetching} onClick={refresh}>{t('Common.retry')}</Button>;
-  const warning = issue && <InlineAlert tone="warning">{issue}</InlineAlert>;
+  const warning = issue && <InlineAlert tone="warning" role="alert" action={
+    data && !query.isError && retryReceiver && supportsAppearance(data, retryReceiver) &&
+      <Button size="sm" tone="secondary" disabled={busy || query.isFetching || data.state === 'recalling'}
+        aria-label={t(`${P}.retryApp`, { app: issue.app })}
+        onClick={() => void show(retryReceiver.receiverRef)}>{t('Common.retry')}</Button>
+  }>
+    {issue.app && <strong className="block [overflow-wrap:anywhere]">{issue.app}</strong>}
+    {issue.message}
+  </InlineAlert>;
+  const progress = <p role="status" className="m-0 text-sm [overflow-wrap:anywhere]">{t(`${P}.busyLaunching`, { app: opening })}</p>;
   const empty = query.isPending ? <LoadingSkeleton lines={1} /> : query.isError || !data
     ? <InlineAlert tone="warning" action={retry}>{t(`${P}.listFailed`)}</InlineAlert>
     : !installed && <InlineAlert tone="info" action={apps}>{t(`${P}.empty`)}</InlineAlert>;
   const choices = <>
     {empty}
     {warning}
+    {!onClose && pending === 'opening' && !prompt && progress}
     {data && !query.isError && <>
       {(installed || data.agentReceiver || data.defaultReceiver) && <Suspense fallback={<LoadingSkeleton lines={2} />}>
-        <Choices key={data.currentReceiver} data={data} name={name} busy={pending} quick={Boolean(onClose)} onChoose={ref => void show(ref)} onSave={update} onRefresh={refresh} />
+        <Choices key={data.currentReceiver} data={data} name={name} busy={pending} quick={Boolean(onClose)}
+          expanded={expanded} onExpand={setExpanded} onChoose={ref => void show(ref)} onSave={update} onRefresh={refresh} />
       </Suspense>}
       {data.state === 'visible-awaiting-release' && <InlineAlert tone="info">{t(`${P}.awaitingRelease`)}</InlineAlert>}
     </>}
@@ -145,7 +192,12 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
       {data && !query.isError && <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <Moon size={16} aria-hidden="true" className="shrink-0 text-[var(--nimi-text-secondary)]" />
-          <div>{t(`${P}.quiet`)}<p className="mt-0.5 text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.quietHint`)}</p></div>
+          <div>
+            {t(`${P}.quiet`)}
+            <p className="mt-0.5 text-xs text-[var(--nimi-text-secondary)]">
+              {data.quiet ? t(`${P}.quietActive`) : t(`${P}.quietHint`)}
+            </p>
+          </div>
         </div>
         <Toggle ariaLabel={t(`${P}.quiet`)} checked={data.quiet} disabled={busy} onValueChange={value => void update('quiet', value)} />
       </div>}
@@ -161,10 +213,12 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
       </div> : undefined}>
       {prompt && recipient ? <div className="grid min-w-0 gap-2 text-sm leading-6 [overflow-wrap:anywhere]">
         <p className="text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.${recipient.source}`)} · {t(recipient.interactive ? `${P}.interactive` : `${P}.passive`)}</p>
-        {prompt.currentReceiver && prompt.currentReceiver !== prompt.receiverRef && <strong>{t(`${P}.switchReceiver`, { partner: name })}</strong>}
+        {prompt.currentReceiver && prompt.currentReceiver !== prompt.receiverRef && <strong>{previous
+          ? t(`${P}.switchFrom`, { app: label(prompt, previous), partner: name })
+          : t(`${P}.switchReceiver`, { partner: name })}</strong>}
         {prompt.replacesOther && <strong>{t(`${P}.conflict`)}</strong>}
         <p>{t(prompt.format === 'self' ? `${P}.shareSelf` : `${P}.shareFile`, {
-          partner: name, receiver: recipient.displayName, format: [prompt.format.toUpperCase(), prompt.hasMotion && 'VRMA'].filter(Boolean).join(' + '),
+          partner: name, format: [prompt.format.toUpperCase(), prompt.hasMotion && 'VRMA'].filter(Boolean).join(' + '),
         })}</p>
         <p>{t(`${P}.shareInfo`)}</p>
         {prompt.quiet && <p>{t(`${P}.quietOn`)}</p>}
@@ -172,9 +226,7 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
           <summary className="cursor-pointer">{t(`${P}.identity`)}</summary>
           <p className="mt-1 break-all">{recipient.appId}</p>
         </details>
-      </div> : onClose && (pending === 'opening' ? <p role="status" className="pb-4 [overflow-wrap:anywhere]">
-        {t(`${P}.busyLaunching`, { app: opening })}
-      </p> : <div className="grid min-w-0 gap-3">{choices}</div>)}
+      </div> : onClose && (pending === 'opening' ? progress : <div className="grid min-w-0 gap-3">{choices}</div>)}
     </OverlayShell>
   </>;
 }

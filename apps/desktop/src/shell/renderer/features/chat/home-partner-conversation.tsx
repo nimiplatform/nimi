@@ -128,7 +128,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const [text, setText] = useState('');
   const [attachment, setAttachment] = useState<{ artifactId: string; name: string } | null>(null);
   const voiceAction = useRef<AbortController | null>(null);
-  const [voice, setVoice] = useState<{ status: 'recording' | 'transcribing'; action: AbortController } | null>(null);
+  const [voice, setVoice] = useState<{ status: 'starting' | 'recording' | 'transcribing'; action: AbortController } | null>(null);
   const [working, setWorking] = useState(false);
   const locked = useRef(false);
   const port = useMemo(() => createBrowserAppConversationHostPort(), []);
@@ -290,6 +290,10 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     }>,
   ) => {
     if (pending || unavailable) return;
+    if (voiceAction.current) {
+      if (voice?.status === 'recording' || voice?.status === 'transcribing') return;
+      cancelVoice();
+    }
     const requestId = crypto.randomUUID();
     const draftRevision = draft.revision;
     const quoteRevision = quote.revision;
@@ -368,7 +372,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   };
   const toggleRecording = async () => {
     // Bind each click to the action shown. A late finish click cannot open a new microphone.
-    if (!current.current || !projection || voice?.status === 'transcribing'
+    if (!current.current || !projection || voice?.status === 'starting' || voice?.status === 'transcribing'
       || voiceAction.current !== (voice?.action ?? null) || (!voice && locked.current)) return;
     const action = new AbortController();
     voiceAction.current = action;
@@ -390,8 +394,12 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     };
     try {
       if (!voice) {
+        setVoice({ status: 'starting', action });
         const started = await port.voiceInput.start(reason => unavailableVoice(reason, true));
-        if (!ownsAction()) return;
+        if (!ownsAction()) {
+          if (started.status === 'recording') void port.voiceInput.cancel();
+          return;
+        }
         if (started.status === 'unavailable') return unavailableVoice(started, false);
         setVoice({ status: 'recording', action });
         return;

@@ -44,6 +44,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const { ZhiyuCanonicalApp } = await import('../src/shell/app/App.tsx');
+  const { ZhiyuTransportConnectedContext } = await import('../src/production/transport-context.ts');
   const { ZhiyuNavigationOwner, useZhiyuNavigationOwner } = await import('../src/shell/app/navigation.tsx');
   const { createInitialZhiyuEvidence } = await import('../src/shell/app/evidence.ts');
   const { seedCanonicalConversationProjection } = await import('@nimiplatform/kit/features/chat/headless');
@@ -128,6 +129,8 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       commands: {
         ...(options.homePartner ? { openDesktopPartner: async anchor => { calls.homePartners.push(anchor); } } : {}),
         async allocateTurnRequestId() { if (options.allocateError) throw options.allocateError; return options.allocate?.() ?? 'request-test'; },
+        ...(options.transcribeVoice ? { transcribeVoice: options.transcribeVoice } : {}),
+        characters: () => ({ listCharacters: async () => ({ items: [], nextCursor: '' }) }),
         conversation: () => conversation,
         draftClient: () => ({ agents: { async listReferences() { return agents; } }, storage: {
           async readJson(path) { if (!records.has(path)) throw Object.assign(new Error('No draft'), { code: 'not-found' }); return { value: records.get(path) }; },
@@ -147,9 +150,14 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     } };
     let navigation;
     let currentBindings = bindings;
+    let transportConnected = options.transportConnected ?? true;
     function App() {
       navigation = useZhiyuNavigationOwner().navigation;
-      return React.createElement(ZhiyuCanonicalApp, { bindings: currentBindings });
+      return React.createElement(
+        ZhiyuTransportConnectedContext.Provider,
+        { value: transportConnected },
+        React.createElement(ZhiyuCanonicalApp, { bindings: currentBindings }),
+      );
     }
     const node = document.createElement('div'); document.body.appendChild(node);
     const root = createRoot(node);
@@ -161,6 +169,10 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
     await act(async () => render());
     await settle(() => node.querySelector('textarea') && (options.pending || !node.querySelector('textarea').disabled));
     return { node, calls, records, navigation,
+      async setTransportConnected(next) {
+        transportConnected = next;
+        await act(async () => render());
+      },
       async changeView() {
         runtimeScope.abort();
         runtimeScope = new AbortController();
@@ -478,7 +490,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
         await clickAvatar(view);
         assert.ok(view.node.querySelector('[data-zhiyu-avatar-feedback="cancelled"]'));
         assert.equal(view.node.querySelector('[role="alert"]'), null);
-        assert.match(view.node.textContent, /已取消这次切换/u);
+        assert.match(view.node.textContent, /已取消这次展示/u);
         assert.doesNotMatch(view.node.textContent, /已保留|Kept the current/u);
         assert.equal(view.node.querySelector('[data-zhiyu-composer-tool="avatar"]').disabled, false);
         assert.equal(view.node.querySelector('textarea').value, '原来的问题');
@@ -755,6 +767,296 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
         assert.deepEqual(view.calls.interrupt, [{ agentHandle: agents[0].agentHandle, conversationAnchorId: 'anchor-A', expectedTurnId: 'media-turn' }]);
         assert.equal(view.node.querySelector('textarea').disabled, false);
       } finally { await view.close(); }
+    });
+
+    await t.test('P1-01: cancelling voice transcription during delayed persistence suppresses send and preserves text draft', async () => {
+      const prevMediaDevices = Object.getOwnPropertyDescriptor(dom.window.navigator, 'mediaDevices');
+      const prevMediaRecorder = Object.getOwnPropertyDescriptor(globalThis, 'MediaRecorder');
+      const makeRecorderEnv = () => {
+        const track = Object.assign(new dom.window.EventTarget(), {
+          readyState: 'live',
+          stop() { this.readyState = 'ended'; },
+        });
+        const stream = Object.assign(new dom.window.EventTarget(), {
+          active: true,
+          getTracks() { return [track]; },
+          getAudioTracks() { return [track]; },
+        });
+        Object.defineProperty(dom.window.navigator, 'mediaDevices', {
+          configurable: true,
+          value: { getUserMedia: async () => stream },
+        });
+        Object.defineProperty(globalThis, 'MediaRecorder', {
+          configurable: true,
+          writable: true,
+          value: class {
+            state = 'inactive';
+            mimeType = 'audio/webm';
+            ondataavailable = null;
+            onerror = null;
+            onstop = null;
+            start() { this.state = 'recording'; }
+            stop() {
+              this.state = 'inactive';
+              this.ondataavailable?.({ data: new dom.window.Blob([new Uint8Array([1, 2, 3])], { type: 'audio/webm' }) });
+              this.onstop?.();
+            }
+          },
+        });
+      };
+      makeRecorderEnv();
+      let persistGate = null;
+      let persistBlocked = false;
+      const view = await mount({
+        draft: '未提交的文字草稿',
+        transcribeVoice: async () => ({ text: '语音转写内容' }),
+        write: async (value) => {
+          if (persistGate && value?.submission) {
+            persistBlocked = true;
+            await persistGate.promise;
+          }
+        },
+      });
+      try {
+        // 1. Cancel during delayed persistence -> 0 sends, UI draft & persisted draft both preserved!
+        persistGate = deferred();
+        const voiceBtn = () => view.node.querySelector('[data-chat-composer-voice="true"] button');
+        await act(async () => voiceBtn().click());
+        await settle(() => voiceBtn()?.getAttribute('aria-pressed') === 'true');
+        await act(async () => voiceBtn().click());
+        await settle(() => persistBlocked);
+        assert.equal(view.calls.send.length, 0);
+        const cancelBtn = view.node.querySelector('button[aria-label="取消转写"]');
+        assert.ok(cancelBtn, 'expected 取消转写 button while transcribing/persisting');
+        await act(async () => cancelBtn.click());
+        await act(async () => persistGate.resolve());
+        await settle(() => view.records.get(draftPath(agents[0])).submission === null);
+        assert.equal(view.calls.send.length, 0);
+        assert.equal(view.node.querySelector('textarea').value, '未提交的文字草稿');
+        assert.equal(view.records.get(draftPath(agents[0])).draft, '未提交的文字草稿');
+
+        // 2. Normal voice submit (not canceled) sends spoken text while still keeping unrelated text draft intact!
+        persistGate = null;
+        makeRecorderEnv();
+        await act(async () => voiceBtn().click());
+        await settle(() => voiceBtn()?.getAttribute('aria-pressed') === 'true');
+        await act(async () => voiceBtn().click());
+        await settle(() => view.calls.send.length === 1);
+        assert.equal(view.calls.send[0].parts.find(part => part.kind === 'text').text, '语音转写内容');
+        assert.equal(view.node.querySelector('textarea').value, '未提交的文字草稿');
+        assert.equal(view.records.get(draftPath(agents[0])).draft, '未提交的文字草稿');
+      } finally {
+        await view.close();
+        if (prevMediaDevices) Object.defineProperty(dom.window.navigator, 'mediaDevices', prevMediaDevices);
+        else Reflect.deleteProperty(dom.window.navigator, 'mediaDevices');
+        if (prevMediaRecorder) Object.defineProperty(globalThis, 'MediaRecorder', prevMediaRecorder);
+        else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+      }
+    });
+
+    await t.test('P1-02: disconnecting transport while recording immediately stops microphone tracks before unmount', async () => {
+      const prevMediaDevices = Object.getOwnPropertyDescriptor(dom.window.navigator, 'mediaDevices');
+      const prevMediaRecorder = Object.getOwnPropertyDescriptor(globalThis, 'MediaRecorder');
+      let trackStops = 0;
+      const track = Object.assign(new dom.window.EventTarget(), {
+        readyState: 'live',
+        stop() { trackStops += 1; this.readyState = 'ended'; },
+      });
+      const stream = Object.assign(new dom.window.EventTarget(), {
+        active: true,
+        getTracks() { return [track]; },
+        getAudioTracks() { return [track]; },
+      });
+      Object.defineProperty(dom.window.navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: async () => stream },
+      });
+      Object.defineProperty(globalThis, 'MediaRecorder', {
+        configurable: true,
+        writable: true,
+        value: class {
+          state = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable = null;
+          onerror = null;
+          onstop = null;
+          start() { this.state = 'recording'; }
+          stop() { this.state = 'inactive'; }
+        },
+      });
+      const view = await mount({
+        transcribeVoice: async () => ({ text: '不应发送' }),
+      });
+      try {
+        const voiceBtn = () => view.node.querySelector('[data-chat-composer-voice="true"] button');
+        await act(async () => voiceBtn().click());
+        await settle(() => voiceBtn()?.getAttribute('aria-pressed') === 'true');
+        assert.equal(trackStops, 0);
+
+        // Disconnect main PC while component stays mounted -> microphone tracks must stop immediately!
+        await view.setTransportConnected(false);
+        assert.equal(view.node.querySelector('[data-chat-composer-voice="true"]'), null);
+        assert.ok(trackStops >= 1, `expected microphone tracks to stop on disconnect, got ${trackStops}`);
+        assert.equal(view.calls.send.length, 0);
+      } finally {
+        await view.close();
+        if (prevMediaDevices) Object.defineProperty(dom.window.navigator, 'mediaDevices', prevMediaDevices);
+        else Reflect.deleteProperty(dom.window.navigator, 'mediaDevices');
+        if (prevMediaRecorder) Object.defineProperty(globalThis, 'MediaRecorder', prevMediaRecorder);
+        else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+      }
+    });
+
+    await t.test('P1-02b: entering character discovery while recording immediately stops microphone tracks', async () => {
+      const prevMediaDevices = Object.getOwnPropertyDescriptor(dom.window.navigator, 'mediaDevices');
+      const prevMediaRecorder = Object.getOwnPropertyDescriptor(globalThis, 'MediaRecorder');
+      let trackStops = 0;
+      const track = Object.assign(new dom.window.EventTarget(), {
+        readyState: 'live',
+        stop() { trackStops += 1; this.readyState = 'ended'; },
+      });
+      const stream = Object.assign(new dom.window.EventTarget(), {
+        active: true,
+        getTracks() { return [track]; },
+        getAudioTracks() { return [track]; },
+      });
+      Object.defineProperty(dom.window.navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: async () => stream },
+      });
+      Object.defineProperty(globalThis, 'MediaRecorder', {
+        configurable: true,
+        writable: true,
+        value: class {
+          state = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable = null;
+          onerror = null;
+          onstop = null;
+          start() { this.state = 'recording'; }
+          stop() { this.state = 'inactive'; }
+        },
+      });
+      const view = await mount({
+        transcribeVoice: async () => ({ text: '不应发送' }),
+      });
+      try {
+        const voiceBtn = () => view.node.querySelector('[data-chat-composer-voice="true"] button');
+        await act(async () => voiceBtn().click());
+        await settle(() => voiceBtn()?.getAttribute('aria-pressed') === 'true');
+        assert.equal(trackStops, 0);
+
+        const discoverBtn = view.node.querySelector('button[aria-label="发现角色"]');
+        assert.ok(discoverBtn, 'expected 发现角色 button on rail');
+        await act(async () => discoverBtn.click());
+        await settle(() => view.node.querySelector('[data-chat-composer-voice="true"]') === null);
+        assert.ok(trackStops >= 1, `expected microphone tracks to stop on entering discovery, got ${trackStops}`);
+        assert.equal(view.calls.send.length, 0);
+      } finally {
+        await view.close();
+        if (prevMediaDevices) Object.defineProperty(dom.window.navigator, 'mediaDevices', prevMediaDevices);
+        else Reflect.deleteProperty(dom.window.navigator, 'mediaDevices');
+        if (prevMediaRecorder) Object.defineProperty(globalThis, 'MediaRecorder', prevMediaRecorder);
+        else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+      }
+    });
+
+    await t.test('P1-01b: cancelling voice transcription during delayed persistence then switching partners cleans Partner A storage', async () => {
+      const prevMediaDevices = Object.getOwnPropertyDescriptor(dom.window.navigator, 'mediaDevices');
+      const prevMediaRecorder = Object.getOwnPropertyDescriptor(globalThis, 'MediaRecorder');
+      const track = Object.assign(new dom.window.EventTarget(), {
+        readyState: 'live',
+        stop() { this.readyState = 'ended'; },
+      });
+      const stream = Object.assign(new dom.window.EventTarget(), {
+        active: true,
+        getTracks() { return [track]; },
+        getAudioTracks() { return [track]; },
+      });
+      Object.defineProperty(dom.window.navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia: async () => stream },
+      });
+      Object.defineProperty(globalThis, 'MediaRecorder', {
+        configurable: true,
+        writable: true,
+        value: class {
+          state = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable = null;
+          onerror = null;
+          onstop = null;
+          start() { this.state = 'recording'; }
+          stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new dom.window.Blob([new Uint8Array([1, 2, 3])], { type: 'audio/webm' }) });
+            this.onstop?.();
+          }
+        },
+      });
+      const persistGate = deferred();
+      let persistBlocked = false;
+      const quotedMsg = {
+        id: 'source-quote', sessionId: 'anchor-A', targetId: agents[0].agentHandle,
+        source: 'agent', role: 'agent', kind: 'text', text: '保留的引用', status: 'complete', createdAt: '',
+        metadata: { canonicalTurnId: 'turn-quote', canonicalConversationAnchorId: 'anchor-A', canonicalPartial: false, canonicalMessageCommitted: true },
+      };
+      const view = await mount({
+        draft: '原伙伴文字草稿',
+        chat: { messageCount: 1, messages: [quotedMsg] },
+        readMessage: ({ messageId }) => {
+          const message = { messageId, turnId: 'turn-quote', role: 'assistant', partial: false, quote: null, parts: [{ kind: 'text', text: quotedMsg.text }] };
+          return {
+            conversationAnchorId: 'anchor-A', readWatermark: '1', message, quoteText: quotedMsg.text, quoteFormat: 'nimi.quote-text.v1',
+            window: { messages: [message], turns: [], actions: [], voices: [], truncatedBefore: false, truncatedAfter: false },
+          };
+        },
+        transcribeVoice: async () => ({ text: '已取消的语音转写' }),
+        write: async (value) => {
+          if (value?.submission && !persistBlocked) {
+            persistBlocked = true;
+            await persistGate.promise;
+          }
+        },
+      });
+      try {
+        const quoteBtn = view.node.querySelector('[data-message-toolbar] button[aria-label="引用回复"]');
+        assert.ok(quoteBtn, 'expected 引用回复 button');
+        await act(async () => quoteBtn.click());
+        await settle(() => view.node.querySelector('[data-canonical-quote-draft] summary')?.textContent === '保留的引用');
+
+        const voiceBtn = () => view.node.querySelector('[data-chat-composer-voice="true"] button');
+        await act(async () => voiceBtn().click());
+        await settle(() => voiceBtn()?.getAttribute('aria-pressed') === 'true');
+        await act(async () => voiceBtn().click());
+        await settle(() => persistBlocked);
+        const cancelBtn = view.node.querySelector('button[aria-label="取消转写"]');
+        assert.ok(cancelBtn, 'expected 取消转写 button');
+        await act(async () => cancelBtn.click());
+        // Switch immediately to Partner B BEFORE Partner A's delayed write resolves.
+        await act(async () => { await view.navigation.push({ id: 'partner', agentHandle: agents[1].agentHandle }); });
+        await settle(() => !view.node.querySelector('textarea').disabled);
+        await act(async () => persistGate.resolve());
+        await settle(() => view.records.get(draftPath(agents[0]))?.submission === null);
+        assert.equal(view.calls.send.length, 0);
+        assert.equal(view.records.get(draftPath(agents[0]))?.quoteDraft?.input.sourceMessageId, 'source-quote');
+        // Switch back to Partner A: original draft AND quote preserved, no recovery prompt, composer enabled!
+        await act(async () => { await view.navigation.push({ id: 'partner', agentHandle: agents[0].agentHandle }); });
+        await settle(() => view.node.querySelector('textarea')?.value === '原伙伴文字草稿');
+        await settle(() => view.node.querySelector('[data-canonical-quote-draft] summary')?.textContent === '保留的引用');
+        assert.equal(view.calls.send.length, 0);
+        assert.doesNotMatch(view.node.textContent, /继续这条消息/u);
+        assert.equal(view.node.querySelector('textarea').disabled, false);
+        assert.equal(view.records.get(draftPath(agents[0]))?.draft, '原伙伴文字草稿');
+        assert.equal(view.records.get(draftPath(agents[0]))?.quoteDraft?.input.sourceMessageId, 'source-quote');
+        assert.equal(view.records.get(draftPath(agents[0]))?.submission, null);
+      } finally {
+        await view.close();
+        if (prevMediaDevices) Object.defineProperty(dom.window.navigator, 'mediaDevices', prevMediaDevices);
+        else Reflect.deleteProperty(dom.window.navigator, 'mediaDevices');
+        if (prevMediaRecorder) Object.defineProperty(globalThis, 'MediaRecorder', prevMediaRecorder);
+        else Reflect.deleteProperty(globalThis, 'MediaRecorder');
+      }
     });
   } finally {
     dom.window.close();

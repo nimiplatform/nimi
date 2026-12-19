@@ -279,8 +279,8 @@ export function ContactsSidebar({
                   <span className="truncate">{label}</span>
                   <span
                     className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-danger)]"
-                    role="status"
-                    aria-label={unread}
+                    aria-hidden="true"
+                    data-testid={`chat-side-${value}-unread`}
                   />
                 </>
               ) : label,

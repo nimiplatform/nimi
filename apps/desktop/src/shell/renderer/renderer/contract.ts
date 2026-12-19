@@ -29,7 +29,6 @@ import type { RuntimeBridgeDaemonStatus } from '@nimiplatform/kit/shell/renderer
 import type { DesktopRendererWorldFollowPort } from './world-follow-port.js';
 import type { DesktopRendererSupportRepairPort } from './support-repair-port.js';
 import type { DesktopRendererSystemResourcesPort } from './system-resources-port.js';
-import type { DesktopRendererVoiceCapturePort } from './voice-capture-port.js';
 import type { DesktopRendererSupportLogsPort } from './support-logs-port.js';
 import type { DesktopRendererLocalModelProgressPort } from './local-model-progress-port.js';
 import type { DesktopRendererVirtualizationPort } from './virtualization-port.js';
@@ -67,7 +66,6 @@ export interface DesktopRendererCommandPort {
   readonly supportRepair: DesktopRendererSupportRepairPort;
   readonly supportLogs: DesktopRendererSupportLogsPort;
   readonly systemResources: DesktopRendererSystemResourcesPort;
-  readonly voiceCapture: DesktopRendererVoiceCapturePort;
   readonly localModelProgress: DesktopRendererLocalModelProgressPort;
   readonly virtualization: DesktopRendererVirtualizationPort;
   readonly connectorAuth: NimiManagedConnectorCredentialAcquisitionHost;

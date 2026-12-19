@@ -1,6 +1,7 @@
+import { partitionDisplayReceivers } from '@nimiplatform/kit/features/avatar/headless';
 import { Button, OverlayShell } from '@nimiplatform/kit/ui';
 import { AppWindow, ChevronRight, Monitor } from 'lucide-react';
-import { displayChoice, displayMaterial, receiverAccess, receiverName, receiverSource, supportsWork } from './avatar-launch';
+import { displayMaterial, receiverAccess, receiverName, receiverSource, supportsWork } from './avatar-launch';
 import type { DisplayPrompt } from './avatar-launch-handoff';
 
 export function ZhiyuDisplayDialog({ prompt, partner, onResolve }: {
@@ -11,12 +12,8 @@ export function ZhiyuDisplayDialog({ prompt, partner, onResolve }: {
   const selection = prompt?.selection;
   const recipient = prompt?.step === 'confirm'
     ? prompt.selection.receivers.find(item => item.receiverRef === prompt.selection.receiverRef) : undefined;
-  const preferred = selection && displayChoice(selection);
-  const choices = [...(selection?.receivers ?? [])]
-    .sort((a, b) => Number(b.receiverRef === preferred) - Number(a.receiverRef === preferred));
-  const primary = choices.filter(item => item.source !== 'local_development'
-    || [selection?.currentReceiver, selection?.agentReceiver, selection?.defaultReceiver].includes(item.receiverRef));
-  const development = choices.filter(item => !primary.includes(item));
+  const partitioned = selection ? partitionDisplayReceivers(selection) : { primary: [], development: [] };
+  const { primary, development } = partitioned;
   const shown = selection?.receivers.find(item => item.receiverRef === selection.currentReceiver);
   const currentStatus = selection?.state === 'idle' ? '窗口已隐藏'
     : selection?.state === 'recalling' ? '正在唤回' : '正在显示';

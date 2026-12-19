@@ -68,6 +68,7 @@ export function startManagedWebCarrier(input: {
   let displayName: string;
   let windowConfig: ManagedWebWindowConfig;
   let iconPngBytes: Buffer | undefined;
+  let devCrossOriginIsolation = false;
   let entryUrl: string;
   let trustedOrigin: string;
 
@@ -101,6 +102,7 @@ export function startManagedWebCarrier(input: {
     displayName = devMeta.displayName;
     windowConfig = devMeta.windowConfig;
     iconPngBytes = devMeta.iconPngBytes;
+    devCrossOriginIsolation = devMeta.crossOriginIsolation;
     entryUrl = input.launch.rendererOrigin;
     trustedOrigin = input.launch.rendererOrigin;
   }
@@ -371,6 +373,23 @@ export function startManagedWebCarrier(input: {
     }
     if (snapshot) {
       protocol.handle(NIMI_DESKTOP_APP_PROTOCOL_SCHEME, createManagedWebProtocolHandler(snapshot));
+    } else if (devCrossOriginIsolation) {
+      const originPattern = `${new URL(trustedOrigin).origin}/*`;
+      session.defaultSession.webRequest.onHeadersReceived({ urls: [originPattern] }, (details, callback) => {
+        const responseHeaders: Record<string, string[]> = { ...(details.responseHeaders ?? {}) };
+        const hasHeader = (name: string) =>
+          Object.keys(responseHeaders).some((key) => key.toLowerCase() === name);
+        if (!hasHeader('cross-origin-opener-policy')) {
+          responseHeaders['Cross-Origin-Opener-Policy'] = ['same-origin'];
+        }
+        if (!hasHeader('cross-origin-embedder-policy')) {
+          responseHeaders['Cross-Origin-Embedder-Policy'] = ['require-corp'];
+        }
+        if (!hasHeader('cross-origin-resource-policy')) {
+          responseHeaders['Cross-Origin-Resource-Policy'] = ['same-origin'];
+        }
+        callback({ responseHeaders });
+      });
     }
     bridge = registerNimiElectronAppBridge({
       chromeHost,

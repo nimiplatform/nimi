@@ -1031,9 +1031,19 @@ test('ContactsPage lazy-loads partner inventory, agent references, unmatched res
       assert.equal(unreadDot.counts.listReferences, 1);
       assert.equal(unreadDot.counts.listAgents, 0);
       assert.equal(unreadDot.counts.resolveReference, 0);
+      const companionTabWithUnread = dom.window.document.querySelector('[data-testid="chat-side-companion"]');
       assert.ok(
-        dom.window.document.querySelector('[data-testid="chat-side-companion"] [role="status"]'),
-        'AI partners tab shows unread dot for active companion reply',
+        companionTabWithUnread?.querySelector('[data-testid="chat-side-companion-unread"]')?.getAttribute('aria-hidden') === 'true',
+        'AI partners tab shows decorative unread dot with aria-hidden="true"',
+      );
+      assert.equal(
+        companionTabWithUnread?.querySelector('[role="status"]'),
+        null,
+        'tab button must not nest role="status" inside role="tab"',
+      );
+      assert.ok(
+        companionTabWithUnread?.getAttribute('aria-label')?.includes('·'),
+        'AI partners tab exposes unread info on the tab accessible name',
       );
     } finally {
       await unreadDot.cleanup();

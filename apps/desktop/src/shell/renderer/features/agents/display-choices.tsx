@@ -9,11 +9,13 @@ import { receiverName, supportsAppearance, type DisplayReceiver } from './partne
 
 const P = 'runtimeConfig.partners.avatar';
 
-export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRefresh }: {
+export function DisplayChoices({ data, name, busy, quick, expanded, onExpand, onChoose, onSave, onRefresh }: {
   data: NimiDisplaySelection;
   name: string;
   busy: 'saving' | 'opening' | null;
   quick: boolean;
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
   onChoose: (ref: string) => void;
   onSave: (key: 'override' | 'default', ref: string) => void;
   onRefresh: () => void;
@@ -22,7 +24,6 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
   const inventory = useAppsOverview();
   const entries = inventory.data?.status === 'loaded' ? inventory.data.entries : [];
   const [picked, setPicked] = useState('');
-  const [expanded, setExpanded] = useState(false);
   const matches = (ref: string) => data.receivers.find(item => item.receiverRef === ref);
   const preferred = data.currentReceiver || data.receiverRef;
   const selected = matches(picked || preferred);
@@ -45,7 +46,8 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
     const ref = receiver.receiverRef;
     const sameSource = entries.filter(a => a.identity.appId === receiver.appId && a.identity.sourceClass === receiver.source);
     const available = supportsAppearance(data, receiver);
-    const selectedHere = ref === selected?.receiverRef;
+    const selectable = available || (!quick && (ref === data.agentReceiver || ref === data.defaultReceiver));
+    const selectedHere = !quick && selectable && ref === selected?.receiverRef;
     const showing = ref === data.currentReceiver;
     const displayStatus = calling ? 'revealing' : data.state === 'idle' ? 'concealed' : 'using';
     const savedFor = ref === data.agentReceiver ? t(`${P}.pinned`, { partner: name })
@@ -53,9 +55,9 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
     const description = [t(`${P}.${receiver.source}`, { defaultValue: receiver.source }),
       t(available ? (receiver.interactive ? `${P}.interactive` : `${P}.passive`) : `${P}.incompatible`)].join(' · ');
     const action = showing ? 'recall' : data.currentReceiver ? 'shortSwitch' : 'shortOpen';
-    return <button type="button" key={ref} disabled={locked || !available} aria-pressed={quick ? undefined : selectedHere}
+    return <button type="button" key={ref} disabled={locked || !selectable} aria-pressed={quick ? undefined : selectedHere}
       onClick={() => quick ? onChoose(ref) : setPicked(ref)}
-      className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-action-primary-bg)] disabled:cursor-default ${selectedHere && !quick && available
+      className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-action-primary-bg)] disabled:cursor-default ${selectedHere
         ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]'
         : 'border-[var(--nimi-border-subtle)] hover:enabled:border-[var(--nimi-border-strong)] hover:enabled:bg-[var(--nimi-action-ghost-hover)]'}`}>
       <AppArtworkIcon appId={receiver.appId} displayName={receiver.displayName} iconUrl={sameSource.length === 1 ? sameSource[0]?.iconUrl : null} size="md"
@@ -70,7 +72,7 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
       </span>
       {quick ? available && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold">
         {t(`${P}.${action}`)}<ChevronRight size={14} aria-hidden="true" />
-      </span> : selectedHere && available && <Check size={17} className="shrink-0 text-[var(--nimi-action-primary-bg)]" aria-hidden="true" />}
+      </span> : selectedHere && <Check size={17} className="shrink-0 text-[var(--nimi-action-primary-bg)]" aria-hidden="true" />}
     </button>;
   }
   const clearPartner = () => { setPicked(''); onSave('override', ''); };
@@ -80,7 +82,7 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
       {quick ? <p className="m-0 text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.quickHint`)}</p>
         : <h3 className="m-0 text-[length:var(--nimi-type-label-size)] font-semibold">{t(`${P}.title`)}</h3>}
       <div className="ml-auto flex items-center gap-1">
-        {primary.length > 0 && dev.length > 0 && <Button size="sm" tone="ghost" aria-expanded={opened} onClick={() => setExpanded(!expanded)}
+        {primary.length > 0 && dev.length > 0 && <Button size="sm" tone="ghost" aria-expanded={opened} disabled={locked} onClick={() => onExpand(!expanded)}
           trailingIcon={<ChevronDown aria-hidden="true" className={opened ? 'rotate-180' : ''} size={14} />}>
           {t(opened ? `${P}.collapse` : `${P}.devAvailable`, { count: dev.length })}
         </Button>}
@@ -112,7 +114,7 @@ export function DisplayChoices({ data, name, busy, quick, onChoose, onSave, onRe
       <div className="ml-auto">
         <Button size="sm" tone="primary" disabled={locked || !supported} leadingIcon={<Monitor size={15} />}
           onClick={() => onChoose(selected.receiverRef)}>
-          {t(busy === 'opening' || calling ? `${P}.opening` : current ? `${P}.recall` : data.currentReceiver ? `${P}.switchTo` : `${P}.show`)}
+          {t(calling ? `${P}.opening` : current ? `${P}.recall` : data.currentReceiver ? `${P}.switchTo` : `${P}.show`)}
         </Button>
       </div>
     </div>}

@@ -40,7 +40,7 @@ async function withHomePartnerConversation(
     transcriptions: Transcription[];
     changeAccess: () => void;
     switchPartner: () => Promise<void>;
-    reopen: () => Promise<void>;
+    reopen: (view?: React.ReactElement) => Promise<void>;
     failNextSend: (reason: unknown) => void;
   }) => Promise<void>,
   displayRequest?: (input: NimiDisplayRequest) => Promise<NimiDisplaySelection>,
@@ -240,7 +240,7 @@ async function withHomePartnerConversation(
   const root = createRoot(doc.getElementById('root')!);
 
   let visit = 0;
-  const reopen = async () => {
+  const reopen = async (view?: React.ReactElement) => {
     await act(async () => {
       root.render(
         <QueryClientProvider client={queryClient}>
@@ -249,7 +249,7 @@ async function withHomePartnerConversation(
               <DesktopMotionProvider>
                 <DesktopRendererBindingProvider bindings={bindings}>
                   <SystemEntryProviderContext.Provider value={activityValue as never}>
-                    <HomePartnerConversation key={++visit} target={{ localAgentRef }} />
+                    {view ?? <HomePartnerConversation key={++visit} target={{ localAgentRef }} />}
                   </SystemEntryProviderContext.Provider>
                 </DesktopRendererBindingProvider>
               </DesktopMotionProvider>
@@ -344,9 +344,8 @@ function microphoneControls(t: TestContext, dom: JSDOM) {
   };
 }
 
-test('the chat shortcut recalls the current app or asks consent before a one-time switch', async t => {
-  const calls: NimiDisplayRequest[] = [];
-  const selection: NimiDisplaySelection = {
+function displaySelection(): NimiDisplaySelection {
+  return {
     receivers: ['Window', 'Other', 'Image only'].map((displayName, index) => ({
       receiverRef: 'receiver-' + index, appId: 'test.' + index, displayName, source: 'user_imported',
       formats: index === 2 ? ['image'] : ['vrm', 'vrma'], interactive: index === 0,
@@ -355,19 +354,29 @@ test('the chat shortcut recalls the current app or asks consent before a one-tim
     agentReceiver: '', format: 'vrm', hasMotion: true, requestId: '', quiet: true,
     canPlay: false, replacesOther: false, needsLaunch: false,
   };
+}
+
+function displayShortcut(doc: Document) {
+  const open = async () => {
+    const button = doc.querySelector<HTMLButtonElement>('[aria-label="Show on desktop"]');
+    assert.ok(button);
+    act(() => button.click());
+    await flushUi(36);
+  };
+  const choice = (name: string) => {
+    const button = [...doc.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
+      .find(item => item.textContent?.includes(name) || item.getAttribute('aria-label') === name);
+    assert.ok(button, `${name}: ${doc.querySelector('[role=dialog]')?.textContent}`);
+    return button;
+  };
+  return { open, choice };
+}
+
+test('the chat shortcut recalls the current app or asks consent before a one-time switch', async t => {
+  const calls: NimiDisplayRequest[] = [];
+  const selection = displaySelection();
   await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc, switchPartner }) => {
-    const open = async () => {
-      const button = doc.querySelector<HTMLButtonElement>('[aria-label="Show on desktop"]');
-      assert.ok(button);
-      act(() => button.click());
-      await flushUi(36);
-    };
-    const choice = (name: string) => {
-      const button = [...doc.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
-        .find(item => item.textContent?.includes(name));
-      assert.ok(button, `${name}: ${doc.querySelector('[role=dialog]')?.textContent}`);
-      return button;
-    };
+    const { open, choice } = displayShortcut(doc);
     await open();
     assert.ok(choice('Image only').disabled);
     act(() => choice('Other').click());
@@ -394,6 +403,168 @@ test('the chat shortcut recalls the current app or asks consent before a one-tim
     if (input.action === 'cancel') return { ...selection, state: 'cancelled' };
     if (input.action === 'recall') return { ...selection, state: 'recalling' };
     return { ...selection, state: calls.some(call => call.action === 'recall') ? 'visible' : 'idle' };
+  });
+});
+
+test('Appearance can clear incompatible preferences without switching the one-time display', async t => {
+  const initial = displaySelection();
+  let selection: NimiDisplaySelection = {
+    ...initial, state: 'visible', agentReceiver: 'receiver-2', receiverRef: 'receiver-2',
+    receivers: initial.receivers.map(r => r.receiverRef === 'receiver-1' ? { ...r, formats: ['vrm'] } : r),
+  };
+  const changes: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc, reopen }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    assert.ok(choice('Image only').disabled);
+    assert.ok(choice('Other').disabled);
+    act(() => choice('Cancel').click());
+    const [{ PartnerDisplay }, { sessionFor, TEST_AGENT_HANDLE }] = await Promise.all([
+      import('../src/shell/renderer/features/agents/partner-display.js'),
+      import('../../../kit/features/agent-center/test/session-fixture.js'),
+    ]);
+    const session = await sessionFor();
+    t.after(() => session.dispose());
+    await reopen(<PartnerDisplay handle={TEST_AGENT_HANDLE} name="Lin" session={session} />);
+    const button = (label: string) => {
+      const control = Array.from(doc.querySelectorAll('button')).find(el => el.textContent?.includes(label));
+      assert.ok(control, label);
+      return control;
+    };
+    for (const [name, clear, blocked] of [
+      ['Image only', 'Use the computer default', 'Set as default on this computer'],
+      ['Other', 'Remove computer default', 'Pin for Lin'],
+    ] as const) {
+      assert.equal(button('Window').getAttribute('aria-pressed'), 'true');
+      const card = button(name);
+      assert.match(card.textContent!, /Cannot display this appearance/);
+      assert.equal(card.disabled, false, name);
+      act(() => card.click());
+      assert.equal(card.getAttribute('aria-pressed'), 'true');
+      assert.ok(button('Switch app').disabled && button(blocked).disabled);
+      act(() => button(clear).click());
+      await flushUi();
+      assert.ok(button(name).disabled);
+    }
+    assert.deepEqual(changes, ['override', 'default'].map(action => ({
+      action, agentHandle: TEST_AGENT_HANDLE, receiverRef: '',
+    })));
+  }, async input => {
+    if (input.action !== 'list') changes.push(input);
+    if (input.action === 'override') selection = { ...selection, agentReceiver: '', receiverRef: selection.defaultReceiver };
+    if (input.action === 'default') selection = { ...selection, defaultReceiver: '', receiverRef: '' };
+    return selection;
+  });
+});
+
+test('closing and reopening the shortcut cancels only the late first confirmation', async t => {
+  const selection = { ...displaySelection(), currentReceiver: '' };
+  const first = Promise.withResolvers<void>();
+  const calls: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    act(() => choice('Window').click());
+    await flushUi();
+    assert.match(doc.querySelector('[role=dialog]')!.textContent!, /Opening Window/);
+    act(() => choice('Cancel').click());
+    await open();
+    act(() => choice('Other').click());
+    await flushUi();
+    assert.match(doc.querySelector('[role=dialog]')!.textContent!, /Show Lin in Other/);
+    first.resolve();
+    await flushUi();
+    assert.match(doc.querySelector('[role=dialog]')!.textContent!, /Show Lin in Other/);
+    act(() => choice('Show on desktop').click());
+    await flushUi();
+    assert.equal(doc.querySelector('[role=dialog]'), null);
+    assert.deepEqual(calls.map(c => [c.action, c.receiverRef ?? c.requestId]), [
+      ['prepare', 'receiver-0'], ['prepare', 'receiver-1'], ['cancel', 'request-0'], ['confirm', 'request-1'],
+    ]);
+  }, async input => {
+    if (input.action === 'list') return selection;
+    calls.push(input);
+    if (input.action === 'prepare') {
+      const delayed = input.receiverRef === 'receiver-0';
+      if (delayed) await first.promise;
+      return { ...selection, state: 'confirmation', receiverRef: input.receiverRef!, requestId: delayed ? 'request-0' : 'request-1' };
+    }
+    return { ...selection, state: input.action === 'cancel' ? 'cancelled' : 'visible' };
+  });
+});
+
+test('a failed switch identifies both development registrations and retries only the chosen one', async t => {
+  const app = { displayName: 'Viewer', appId: 'example.viewer', formats: ['glb', 'self'], interactive: true };
+  const current = { ...app, source: 'local_development', receiverRef: 'src_private_first_abcd0123' };
+  const other = { ...app, source: 'local_development', receiverRef: 'src_private_second_efgh4567' };
+  const installed = { ...app, source: 'user_imported', receiverRef: 'src_private_release' };
+  let selection: NimiDisplaySelection = {
+    receivers: [installed, current, other], currentReceiver: current.receiverRef,
+    state: 'visible', receiverRef: installed.receiverRef, defaultReceiver: installed.receiverRef,
+    agentReceiver: '', format: 'glb', hasMotion: false, requestId: '', quiet: true,
+    canPlay: false, replacesOther: false, needsLaunch: false,
+  };
+  const calls: NimiDisplayRequest[] = [];
+  const launch = Promise.withResolvers<void>();
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const dialog = () => doc.querySelector('[role=dialog]')?.textContent ?? '';
+    const button = (name: string) => [...doc.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
+      .find(el => el.textContent?.includes(name) || el.getAttribute('aria-label')?.includes(name));
+    const click = async (name: string) => {
+      const target = button(name);
+      assert.ok(target && !target.disabled, name + ' / ' + dialog());
+      act(() => target.click());
+      await flushUi();
+    };
+    act(() => doc.querySelector<HTMLButtonElement>('[aria-label="Show on desktop"]')!.click());
+    await flushUi(36);
+    await click('Development (');
+    await click('efgh4567');
+    assert.match(dialog(), /Viewer · efgh4567/);
+    assert.match(dialog(), /Viewer · abcd0123 · Development/);
+    await click('Show on desktop');
+    assert.match(dialog(), /Opening Viewer · efgh4567 · Development/);
+    launch.resolve();
+    await flushUi();
+    assert.ok(button('Hide development apps'));
+    assert.match(doc.querySelector('[role=dialog] [role=alert]')?.textContent ?? '', /Viewer · efgh4567 · Development/);
+    assert.match(dialog(), /App Center.*same port/);
+    assert.doesNotMatch(dialog(), /src_private|private error/);
+    await click('Retry Viewer · efgh4567');
+    assert.deepEqual(calls.filter(c => c.action === 'prepare').map(c => c.receiverRef), [other.receiverRef, other.receiverRef]);
+    assert.equal(calls.filter(c => c.action === 'confirm').length, 1);
+    await click('Change app');
+    assert.ok(button('efgh4567'));
+
+    // The same name on another registration cannot inherit a retry.
+    await click('efgh4567');
+    selection = { ...selection, receivers: [installed, current] };
+    await click('Show on desktop');
+    assert.match(dialog(), /Viewer · efgh4567 · Development/);
+    assert.equal(button('Retry'), undefined);
+    assert.doesNotMatch(dialog(), /same port|private error/);
+    selection = { ...selection, receivers: [installed], currentReceiver: '', format: 'self' };
+    await click('Refresh apps');
+    await click('Local import');
+    assert.equal(dialog().match(/Viewer/g)?.length, 1);
+    assert.match(dialog(), /Local import/);
+    assert.doesNotMatch(dialog(), /src_private|abcd0123|efgh4567/);
+    await click('Change app');
+    assert.ok(calls.every(c => ['prepare', 'confirm', 'cancel'].includes(c.action)));
+    await click('Cancel');
+    assert.equal(doc.querySelector('[role=dialog]'), null);
+  }, async input => {
+    if (input.action === 'list') return selection;
+    calls.push(input);
+    if (input.action === 'prepare') return { ...selection, state: 'confirmation', receiverRef: input.receiverRef!, requestId: 'consent-' + calls.length };
+    if (input.action === 'confirm') {
+      await launch.promise;
+      if (calls.filter(c => c.action === 'confirm').length === 1) {
+        throw Object.assign(Error('private error'), { reasonCode: 'local-app-owner-unavailable' });
+      }
+      throw Error('private error');
+    }
+    return { ...selection, state: 'cancelled' };
   });
 });
 

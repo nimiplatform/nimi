@@ -96,7 +96,7 @@ export function projectZhiyuConversation(input: {
     const view: ConversationCanonicalMessage = {
       id: `canonical-turn:${turn.turnId}`, sessionId: input.conversationAnchorId, targetId: input.agentHandle,
       source: 'agent', role: 'agent', kind: 'text', text: transient?.text || '', createdAt: '',
-      status: turn.status === 'active' ? 'streaming' : turn.terminalReason === 'user_cancel' ? 'canceled' : 'error',
+      status: turn.status === 'active' ? 'streaming' : turn.status === 'interrupted' && turn.terminalReason === 'user_cancel' ? 'canceled' : 'error',
       metadata: { runtimeTurnId: turn.turnId, canonicalTurnId: turn.turnId, canonicalPartial: true,
         canonicalTurnStatus: turn.status, canonicalTerminalReason: turn.terminalReason, canonicalCanRegenerate: turn.canRegenerate },
     };

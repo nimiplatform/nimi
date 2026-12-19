@@ -100,12 +100,16 @@ export function spawnLocalDevelopmentPackageScript(
   });
 }
 
-export async function assertLocalDevelopmentRendererOriginAvailable(origin: string): Promise<void> {
+export function localDevelopmentRendererEndpoint(origin: string) {
   const url = new URL(origin);
   const host = url.hostname === 'localhost'
     ? '127.0.0.1'
     : url.hostname.replace(/^\[|\]$/gu, '');
-  const port = Number(url.port);
+  return { host, port: Number(url.port) };
+}
+
+export async function assertLocalDevelopmentRendererOriginAvailable(origin: string): Promise<void> {
+  const { host, port } = localDevelopmentRendererEndpoint(origin);
   const server = createServer();
   try {
     await new Promise<void>((resolve, reject) => {

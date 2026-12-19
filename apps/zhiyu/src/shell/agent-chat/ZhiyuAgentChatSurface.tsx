@@ -21,8 +21,10 @@ import {
 } from '@nimiplatform/kit/ui/motion';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  createBrowserAppConversationHostPort,
   createBrowserDataUrlAttachmentAdapter,
   createCanonicalConversationMediaReader,
+  type AppConversationHostUnavailable,
   type BrowserDataUrlAttachment,
   type ChatComposerAdapter,
   type AgentDraftSaveStatus,
@@ -127,7 +129,12 @@ export type ZhiyuAgentChatSurfaceProps = {
   readonly resourcePackPlacementKey: string | null;
   readonly onDraftChange: (value: string) => void;
   readonly captureSubmitIntent: (text: string) => ZhiyuConversationSubmitIntent;
-  readonly onSubmit: (text: string, attachment?: ZhiyuRuntimeAgentChatAttachment, intent?: ZhiyuConversationSubmitIntent) => Promise<void> | void;
+  readonly onSubmit: (
+    text: string,
+    attachment?: ZhiyuRuntimeAgentChatAttachment,
+    intent?: ZhiyuConversationSubmitIntent,
+    options?: { readonly signal?: AbortSignal; readonly preserveDraft?: boolean },
+  ) => Promise<void> | void;
   readonly onTranscribeVoice?: (audioBytes: Uint8Array, mimeType: string, signal: AbortSignal) => Promise<string>;
   readonly onStopChat: () => void;
   readonly onSelectLocalAgent: (agentHandle: NimiLocalAppAgentHandle, panel?: AgentPanelTab) => void;
@@ -324,115 +331,133 @@ export function ZhiyuAgentChatSurface({
       await onSubmit(input.text, attachment, intent);
     },
   };
-  const [voiceStatus, setVoiceStatus] = useState<'idle' | 'recording' | 'transcribing' | 'failed'>('idle');
+  const [voiceStatus, setVoiceStatus] = useState<'idle' | 'starting' | 'recording' | 'transcribing' | 'failed'>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
-  const voiceStreamRef = useRef<MediaStream | null>(null);
-  const voiceChunksRef = useRef<Blob[]>([]);
-  const voiceCanceledRef = useRef(false);
-  const voiceTranscriptionAbortRef = useRef<AbortController | null>(null);
+  const voicePort = useMemo(() => createBrowserAppConversationHostPort(), []);
+  const voiceActionRef = useRef<AbortController | null>(null);
   const voiceGenerationRef = useRef(0);
-  const voiceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearVoiceCapture = useCallback(() => {
-    if (voiceTimerRef.current) clearTimeout(voiceTimerRef.current);
-    voiceTimerRef.current = null;
-    voiceStreamRef.current?.getTracks().forEach((track) => track.stop());
-    voiceStreamRef.current = null;
-    voiceRecorderRef.current = null;
-  }, []);
+  const mountedRef = useRef(true);
   const cancelVoiceCapture = useCallback(() => {
-    voiceCanceledRef.current = true;
     voiceGenerationRef.current += 1;
-    voiceTranscriptionAbortRef.current?.abort('zhiyu_voice_transcription_canceled');
-    voiceTranscriptionAbortRef.current = null;
-    const recorder = voiceRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-    else clearVoiceCapture();
-    setVoiceError(null);
-    setVoiceStatus('idle');
-  }, [clearVoiceCapture]);
+    voiceActionRef.current?.abort('zhiyu_voice_capture_canceled');
+    voiceActionRef.current = null;
+    void voicePort.voiceInput.cancel();
+    if (mountedRef.current) {
+      setVoiceError(null);
+      setVoiceStatus('idle');
+    }
+  }, [voicePort]);
+  const finishVoiceCapture = useCallback((expectedGeneration?: number) => {
+    if (!onTranscribeVoice) return;
+    if (expectedGeneration !== undefined && voiceGenerationRef.current !== expectedGeneration) return;
+    const generation = voiceGenerationRef.current + 1;
+    voiceGenerationRef.current = generation;
+    const action = new AbortController();
+    voiceActionRef.current = action;
+    const ownsAction = () => mountedRef.current && voiceGenerationRef.current === generation && voiceActionRef.current === action && !action.signal.aborted;
+    setVoiceStatus('transcribing');
+    void voicePort.voiceInput.finish()
+      .then((recorded) => {
+        if (!ownsAction()) return;
+        if (recorded.status === 'unavailable') {
+          voiceActionRef.current = null;
+          if (recorded.reasonCode === 'RECORDING_CANCELLED') {
+            setVoiceError(null);
+            setVoiceStatus('idle');
+            return;
+          }
+          setVoiceError(describeZhiyuVoiceUnavailable(recorded, true));
+          setVoiceStatus('failed');
+          return;
+        }
+        return runZhiyuVoiceTranscriptionAttempt({
+          audioBytes: recorded.bytes,
+          mimeType: recorded.mimeType,
+          signal: action.signal,
+          isCurrent: ownsAction,
+          transcribe: onTranscribeVoice,
+          submit: (text) => onSubmit(text, undefined, undefined, { signal: action.signal, preserveDraft: true }),
+        }).then(() => {
+          if (ownsAction()) {
+            setVoiceError(null);
+            setVoiceStatus('idle');
+          }
+        });
+      })
+      .catch((error: unknown) => {
+        if (ownsAction()) {
+          setVoiceError(describeZhiyuVoiceError(error, 'transcribe'));
+          setVoiceStatus('failed');
+        }
+      })
+      .finally(() => {
+        if (voiceActionRef.current === action) voiceActionRef.current = null;
+      });
+  }, [onSubmit, onTranscribeVoice, voicePort]);
   const toggleVoiceCapture = useCallback(() => {
-    const active = voiceRecorderRef.current;
-    if (active && active.state === 'recording') {
-      active.stop();
+    if (voiceStatus === 'starting' || voiceStatus === 'transcribing') return;
+    if (voiceStatus === 'recording') {
+      finishVoiceCapture();
       return;
     }
     if (!onTranscribeVoice || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return;
-    voiceCanceledRef.current = false;
-    voiceChunksRef.current = [];
+    const generation = voiceGenerationRef.current + 1;
+    voiceGenerationRef.current = generation;
+    const action = new AbortController();
+    voiceActionRef.current = action;
+    const ownsAction = () => mountedRef.current && voiceGenerationRef.current === generation && voiceActionRef.current === action && !action.signal.aborted;
     setVoiceError(null);
-    void navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : '';
-      const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : undefined);
-      voiceStreamRef.current = stream;
-      voiceRecorderRef.current = recorder;
-      recorder.addEventListener('dataavailable', (event) => {
-        if (event.data.size > 0) voiceChunksRef.current.push(event.data);
-      });
-      recorder.addEventListener('stop', () => {
-        const canceled = voiceCanceledRef.current;
-        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || preferredMime || 'audio/webm' });
-        voiceChunksRef.current = [];
-        clearVoiceCapture();
-        if (canceled) return;
-		const generation = voiceGenerationRef.current + 1;
-		voiceGenerationRef.current = generation;
-		const transcriptionAbort = new AbortController();
-		voiceTranscriptionAbortRef.current = transcriptionAbort;
-        setVoiceStatus('transcribing');
-        void blob.arrayBuffer()
-			.then((buffer) => runZhiyuVoiceTranscriptionAttempt({
-				audioBytes: new Uint8Array(buffer),
-				mimeType: blob.type || 'audio/webm',
-				signal: transcriptionAbort.signal,
-				isCurrent: () => voiceGenerationRef.current === generation,
-				transcribe: onTranscribeVoice,
-				submit: onSubmit,
-			}))
-			.then(() => {
-				if (voiceGenerationRef.current === generation) {
-					setVoiceError(null);
-					setVoiceStatus('idle');
-				}
-			})
-			.catch((error: unknown) => {
-				if (!transcriptionAbort.signal.aborted && voiceGenerationRef.current === generation) {
-					setVoiceError(describeZhiyuVoiceError(error, 'transcribe'));
-					setVoiceStatus('failed');
-				}
-			})
-			.finally(() => {
-				if (voiceTranscriptionAbortRef.current === transcriptionAbort) voiceTranscriptionAbortRef.current = null;
-			});
-      }, { once: true });
-      recorder.start();
-      setVoiceStatus('recording');
-      voiceTimerRef.current = setTimeout(() => {
-        if (recorder.state === 'recording') recorder.stop();
-      }, 5 * 60 * 1_000);
-    }).catch((error: unknown) => {
-      setVoiceError(describeZhiyuVoiceError(error, 'capture'));
+    setVoiceStatus('starting');
+    void voicePort.voiceInput.start((reason) => {
+      if (!ownsAction()) return;
+      voiceActionRef.current = null;
+      setVoiceError(describeZhiyuVoiceUnavailable(reason, true));
       setVoiceStatus('failed');
+    }).then((started) => {
+      if (!ownsAction()) {
+        if (started.status === 'recording') void voicePort.voiceInput.cancel();
+        return;
+      }
+      if (started.status === 'unavailable') {
+        voiceActionRef.current = null;
+        if (started.reasonCode === 'RECORDING_CANCELLED') {
+          setVoiceError(null);
+          setVoiceStatus('idle');
+          return;
+        }
+        setVoiceError(describeZhiyuVoiceUnavailable(started, false));
+        setVoiceStatus('failed');
+        return;
+      }
+      setVoiceStatus('recording');
+    }).catch((error: unknown) => {
+      if (ownsAction()) {
+        voiceActionRef.current = null;
+        setVoiceError(describeZhiyuVoiceError(error, 'capture'));
+        setVoiceStatus('failed');
+      }
     });
-  }, [clearVoiceCapture, onSubmit, onTranscribeVoice]);
-  useEffect(() => () => {
-    voiceCanceledRef.current = true;
-    voiceGenerationRef.current += 1;
-    voiceTranscriptionAbortRef.current?.abort('zhiyu_voice_surface_unmounted');
-    voiceTranscriptionAbortRef.current = null;
-    const recorder = voiceRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-    clearVoiceCapture();
-  }, [clearVoiceCapture]);
+  }, [finishVoiceCapture, onTranscribeVoice, voicePort, voiceStatus]);
   useEffect(() => {
-	voiceGenerationRef.current += 1;
-	voiceTranscriptionAbortRef.current?.abort('zhiyu_voice_conversation_changed');
-	voiceTranscriptionAbortRef.current = null;
-	setVoiceError(null);
-  }, [evidence.conversation.agentHandle, evidence.conversation.conversationAnchorId]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      voiceGenerationRef.current += 1;
+      voiceActionRef.current?.abort('zhiyu_voice_surface_unmounted');
+      voiceActionRef.current = null;
+      void voicePort.voiceInput.cancel();
+    };
+  }, [voicePort]);
+  useEffect(() => {
+    cancelVoiceCapture();
+  }, [cancelVoiceCapture, evidence.conversation.agentHandle, evidence.conversation.conversationAnchorId]);
+  const discoveryActive = Boolean(discovery);
+  useEffect(() => {
+    if (!transportConnected || discoveryActive || accessDenied) cancelVoiceCapture();
+  }, [accessDenied, cancelVoiceCapture, discoveryActive, transportConnected]);
   const voiceState = transportConnected
+    && !discoveryActive
+    && !accessDenied
     && onTranscribeVoice
     && typeof navigator !== 'undefined'
     && Boolean(navigator.mediaDevices?.getUserMedia)
@@ -806,7 +831,7 @@ export function ZhiyuAgentChatSurface({
                 contentBottomInsetPx={hasCurrentPartner ? composerInset : undefined}
                 disableRpContent
                 renderMessageContent={message => message.kind === 'text' && message.metadata?.canonicalPartial && !message.text.trim() && message.status !== 'streaming' && message.status !== 'pending'
-                  ? <p role="status" className="inline-flex items-center rounded-xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_82%,transparent)] px-3 py-1.5 text-xs text-[var(--nimi-text-secondary)]">{message.status === 'canceled' ? '已停止。' : '这次未收到完整回复。'}</p>
+                  ? <p role="status" data-chat-copy-ignore="true" className="inline-flex items-center rounded-xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_82%,transparent)] px-3 py-1.5 text-xs text-[var(--nimi-text-secondary)]">{message.status === 'canceled' ? '已停止。' : '这次未收到完整回复。'}</p>
                   : undefined}
                 renderMessageAccessory={(message) => {
                   const reply = !destination.panel && message.sessionId === evidence.conversation.conversationAnchorId
@@ -816,7 +841,7 @@ export function ZhiyuAgentChatSurface({
                   return <>
                   {reply ? <ZhiyuConversationReadReceipt reply={reply} state={readReceipts} /> : null}
                   {message.metadata?.canonicalPartial && message.text.trim() && message.status !== 'streaming'
-                    ? <p className="text-xs text-[var(--nimi-text-muted)]">{message.status === 'canceled' ? message.text.trim() ? '已停止，保留已收到的内容。' : '已停止。' : message.text.trim() ? '回复未完成，已收到的内容已保留。' : '这次未收到回复，可以重新回答原问题。'}</p>
+                    ? <p className="text-xs text-[var(--nimi-text-muted)]">{message.status === 'canceled' ? '已停止，保留已收到的内容。' : '回复未完成，已收到的内容已保留。'}</p>
                     : message.metadata?.canonicalMediaRunning ? <p className="text-xs text-[var(--nimi-text-muted)]">文字已完成，媒体仍在处理。可以继续聊天。</p> : null}
                   {message.metadata?.canonicalMediaRunning && (message.role === 'agent' || message.role === 'assistant') && evidence.conversation.agentHandle && evidence.conversation.conversationAnchorId ? <LocalAppConversationMediaStopButton
                     agentHandle={evidence.conversation.agentHandle} conversationAnchorId={evidence.conversation.conversationAnchorId}
@@ -853,7 +878,7 @@ export function ZhiyuAgentChatSurface({
                 text={draft}
                 onTextChange={onDraftChange}
                 disabled={chatDisabled}
-                submitDisabled={!transportConnected || (quote.state.status !== 'empty' && quote.state.status !== 'ready')}
+                submitDisabled={!transportConnected || voiceStatus === 'starting' || voiceStatus === 'recording' || voiceStatus === 'transcribing' || (quote.state.status !== 'empty' && quote.state.status !== 'ready')}
                 quoteSlot={<LocalAppConversationQuotePreview quote={quote} copy={messageCopy} onReturnToComposer={() => composerRootRef.current?.querySelector('textarea')?.focus()} />}
                 placeholder={hasCurrentPartner ? `和 ${currentPartnerName} 聊点什么...` : hasLocalPartners ? '先选择本地伙伴...' : '添加本地伙伴后开始聊天...'}
                 runtimeHint={chatRuntimeHint}
@@ -990,6 +1015,25 @@ function ZhiyuDrawerBackdrop({
       style={{ ...motionProps.style, pointerEvents: isPresent ? 'auto' : 'none' }}
     />
   );
+}
+
+function describeZhiyuVoiceUnavailable(reason: AppConversationHostUnavailable, interrupted: boolean): string {
+  if (reason.reasonCode === 'MICROPHONE_PERMISSION_DENIED') {
+    return '未能获取麦克风权限，请在系统或浏览器设置中允许访问麦克风后重试。';
+  }
+  if (reason.reasonCode === 'MICROPHONE_DEVICE_UNAVAILABLE') {
+    return '未检测到可用的麦克风设备，请检查输入设备连接后重试。';
+  }
+  if (reason.reasonCode === 'MICROPHONE_RECORDING_LIMIT_EXCEEDED') {
+    return '单次录音已达 5 分钟上限，已停止录音且未发送，请重新录制。';
+  }
+  if (reason.reasonCode === 'RECORDED_AUDIO_UNAVAILABLE') {
+    return '无法读取录音内容，请重试或改为文字输入。';
+  }
+  if (interrupted) {
+    return '录音已中断，未完成的语音已丢弃，请重试。';
+  }
+  return '无法开始录音，请检查麦克风状态后重试。';
 }
 
 function describeZhiyuVoiceError(error: unknown, stage: 'capture' | 'transcribe'): string {

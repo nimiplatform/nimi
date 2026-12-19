@@ -37,7 +37,6 @@ import {
   createUnavailableDesktopRendererWorldFollowPort,
   createUnavailableDesktopRendererSupportRepairPort,
   createUnavailableDesktopRendererSystemResourcesPort,
-  createUnavailableDesktopRendererVoiceCapturePort,
   createUnavailableDesktopRendererSupportLogsPort,
   createMemoryDesktopRendererLocalModelProgressPort,
   createDeterministicDesktopVirtualizationPort,
@@ -292,7 +291,6 @@ function createCanonicalBindings(input: {
         supportRepair: createUnavailableDesktopRendererSupportRepairPort('TEST_SUPPORT_REPAIR_UNAVAILABLE'),
         supportLogs: createUnavailableDesktopRendererSupportLogsPort('TEST_SUPPORT_LOGS_UNAVAILABLE'),
         systemResources: createUnavailableDesktopRendererSystemResourcesPort('TEST_SYSTEM_RESOURCES_UNAVAILABLE'),
-        voiceCapture: createUnavailableDesktopRendererVoiceCapturePort('TEST_VOICE_CAPTURE_UNAVAILABLE'),
         localModelProgress: createMemoryDesktopRendererLocalModelProgressPort(),
         virtualization: createDeterministicDesktopVirtualizationPort(),
         connectorAuth: Object.freeze({
