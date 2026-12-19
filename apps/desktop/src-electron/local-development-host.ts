@@ -134,6 +134,7 @@ type RunStatus = {
 
 type RunContext = {
   readonly onExecutorChanged?: (value: DesktopExecutorObservation) => void;
+  readonly onRunStateChanged?: () => void;
   readonly intentSequence: number;
   readonly status: RunStatus;
   readonly plan: ElectronLocalDevelopmentPlan;
@@ -793,6 +794,7 @@ export class ElectronLocalDevelopmentHost {
     const runId = randomSelector('dev-run');
     const run: RunContext = {
       onExecutorChanged: this.onExecutorChanged,
+      onRunStateChanged: this.onRegistrationsChanged,
       intentSequence: ++this.registrationIntentSequence,
       plan,
       requestedCdpPort,
@@ -833,6 +835,7 @@ export class ElectronLocalDevelopmentHost {
     this.runs.set(runId, run);
     if (!desktopManaged) this.touchLauncherLease(run);
     if (existingRegistrationHandle !== undefined) {
+      this.onRegistrationsChanged?.();
       this.startSupervisor(run);
       return run.status;
     }
@@ -2723,6 +2726,7 @@ function isIdleRetainedRun(run: RunContext): boolean {
 }
 
 function setRunState(run: RunContext, state: string, message: string, reasonCode: string | undefined, retryable: boolean): void {
+  const changed = run.status.state !== state;
   const technical = state === 'running' ? 'running'
     : state === 'runtime-unavailable' ? 'connection-unavailable'
     : state === 'cleanup-failed' ? 'scope-unknown'
@@ -2734,6 +2738,9 @@ function setRunState(run: RunContext, state: string, message: string, reasonCode
   run.status.retryable = retryable;
   if (reasonCode) run.status.reasonCode = reasonCode;
   else delete run.status.reasonCode;
+  // Home reads the exact registration and its supervised run together.
+  // Repeated health observations of the same state do not change the inventory.
+  if (changed && run.registrationOwnerHandle) run.onRunStateChanged?.();
 }
 
 function appendLog(run: RunContext, stream: string, raw: string): void {

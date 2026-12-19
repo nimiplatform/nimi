@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
+import { installNimiElectronRuntimeBridge } from '@nimiplatform/kit/shell/electron/preload-cjs';
+import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../src/shell/shared/local-development-events.js';
+import { groupAppsEntries } from '../src/shell/renderer/features/apps/apps-entry-groups.js';
+import type { LocalDevelopmentRun } from '../src/shell/renderer/features/local-development/local-development-types.js';
 import { AppPackageSourceClass, type ApprovedAppCatalogTarget, type AppPackageInfo } from '@nimiplatform/sdk/runtime/wire-types';
 import type { DesktopAppsProjectionSource } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 
@@ -14,17 +19,27 @@ function deferred<T>() {
 
 async function mountOverview(source: DesktopAppsProjectionSource, online = true) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  const ipc = Object.assign(new EventEmitter(), { invoke: async () => undefined });
+  const bridge = installNimiElectronRuntimeBridge({
+    contextBridge: { exposeInMainWorld: (key, api) => Object.assign(dom.window, { [key]: api }) },
+    ipcRenderer: ipc,
+  });
+  const channel = bridge.listenChannelPrefix + LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT;
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const { QueryClient, QueryClientProvider, onlineManager } = await import('@tanstack/react-query');
-  const { useAppsOverviewQuery } = await import('../src/shell/renderer/features/apps/use-apps-overview.js');
+  const { useAppsOverviewQuery, useDevelopmentInventoryInvalidation } = await import('../src/shell/renderer/features/apps/use-apps-overview.js');
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
   onlineManager.setOnline(online);
   let state!: ReturnType<typeof useAppsOverviewQuery>;
-  function Harness() { state = useAppsOverviewQuery(source); return <output>{state.isPending ? 'loading' : 'loaded'}</output>; }
+  function Harness() {
+    useDevelopmentInventoryInvalidation();
+    state = useAppsOverviewQuery(source);
+    return <output>{state.isPending ? 'loading' : 'loaded'}</output>;
+  }
   const root = createRoot(dom.window.document.getElementById('root')!);
   const settle = async () => {
     for (let i = 0; i < 4; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -40,8 +55,10 @@ async function mountOverview(source: DesktopAppsProjectionSource, online = true)
       return data;
     },
     settle,
+    notify: () => ipc.emit(channel, {}, null),
     cleanup: async () => {
       await act(async () => { root.unmount(); });
+      assert.equal(ipc.listenerCount(channel), 0);
       client.clear(); onlineManager.setOnline(true); dom.window.close();
       for (const [key, descriptor] of previous) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -62,6 +79,38 @@ function localSource(): DesktopAppsProjectionSource {
     }],
   };
 }
+
+test('a run that starts during the first inventory read stays focusable without leaving Home', async () => {
+  const current = { selector: 'dev-project-current', appId: 'example.dev', displayName: 'Example',
+    canonicalProjectRoot: '/example', shell: 'electron' as const };
+  const registration = { ...current, appAccess: [], aiConfigAllowedRoutes: [], capabilityContractRefs: [],
+    sourceGeneration: 1, declarationGeneration: 1, registeredAtUnixMs: 1, updatedAtUnixMs: 1 };
+  const run = (state: string): LocalDevelopmentRun =>
+    ({ ...current, state, message: '', retryable: false, hostGeneration: 1 });
+  const first = deferred<LocalDevelopmentRun[]>();
+  let runs = 0;
+  let catalog = 0;
+  const view = await mountOverview({
+    ...localSource(),
+    listRegistrations: async () => [{ ...registration, selector: 'dev-project-other' }, registration],
+    listRuns: async () => ++runs === 1 ? first.promise : [run(runs === 2 ? 'running' : 'stopped')],
+    listApprovedCatalogTargets: async () => { catalog++; return []; },
+  });
+  const group = () => groupAppsEntries(view.loaded().entries).find(row => row.appId === current.appId);
+  try {
+    await act(async () => { view.notify(); });
+    await view.settle();
+    first.resolve([run('building')]);
+    await view.settle();
+    assert.equal(group()?.running, true);
+    assert.equal(group()?.primary.localDevelopment?.selector, current.selector);
+    await act(async () => { view.notify(); });
+    await view.settle();
+    assert.equal(group()?.active, false);
+    assert.equal(runs, 3);
+    assert.equal(catalog, 1);
+  } finally { await view.cleanup(); }
+});
 
 test('local inventory appears while catalog and artwork are pending; remote-only metadata is never read', async () => {
   const catalog = deferred<readonly ApprovedAppCatalogTarget[]>();

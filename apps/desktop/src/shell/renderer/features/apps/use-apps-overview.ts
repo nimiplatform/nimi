@@ -1,4 +1,6 @@
 import { useAppsDownloads } from './apps-downloads-context.js';
+import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
+import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../../../shared/local-development-events.js';
 import { ReasonCode, type ApprovedAppCatalogTarget } from '@nimiplatform/sdk/runtime/wire-types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
@@ -9,6 +11,22 @@ import { mergeAppPresentation, normalizeCatalogTargetsResponse, retainCurrentApp
 
 const inventoryKey = ['desktop', 'apps-overview'] as const;
 const overviewCatalogKey = ['desktop', 'apps-overview-catalog'] as const;
+
+// Subscribe once in the persistent shell, independently of sign-in and the
+// currently selected tab. All overview consumers share this local inventory.
+export function useDevelopmentInventoryInvalidation() {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!hasElectronInvoke()) return;
+    const subscription = listenShell(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, () => {
+      const inventory = { queryKey: inventoryKey, exact: true };
+      // Invalidation alone joins an unfinished first read and loses the change.
+      if (client.getQueryData(inventoryKey) === undefined) void client.cancelQueries(inventory);
+      void client.invalidateQueries(inventory);
+    });
+    return () => { void subscription.then(stop => stop()); };
+  }, [client]);
+}
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042c
 export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, options: { readonly enabled?: boolean } = {}) {
@@ -22,6 +40,7 @@ export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, option
     queryFn: ({ signal }) => {
       const previous = client.getQueryData<DesktopAppsPanelProjection>(inventoryKey);
       return projectAppsPanel(source, {
+        signal,
         previous,
         refreshAIConfig: false,
         background: true,

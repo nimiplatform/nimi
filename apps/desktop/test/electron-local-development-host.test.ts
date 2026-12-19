@@ -175,6 +175,25 @@ function signal() {
 }
 
 describe('Desktop Electron local-development registration host', () => {
+  it('publishes the current registration state as a supervised host starts and stops', async (t) => {
+    t.mock.property(process, 'platform', 'darwin');
+    const events: string[] = [];
+    const host = new ElectronLocalDevelopmentHost(
+      control(), os.tmpdir(), undefined, undefined, undefined, undefined, undefined, undefined,
+      () => events.push([...internal.runs.values()][0]!.status.state),
+    );
+    const internal = host as unknown as ActivityHost & {
+      launchHost(run: ReturnType<typeof activeRun>): Promise<void>;
+      stopRun(run: ReturnType<typeof activeRun>, state: string): Promise<void>;
+    };
+    internal.startSupervisor = () => {};
+    internal.admitRun({ ...plan(), projectRoot: import.meta.dirname, mainEntry: import.meta.filename }, undefined, 'activity', HANDLE);
+    const run = [...internal.runs.values()][0]!;
+    await internal.launchHost(run);
+    await internal.stopRun(run, 'stopped');
+    assert.deepEqual(events, ['preparing', 'starting', 'running', 'stopped']);
+  });
+
   it('waits for the same project Stop to finish before a new launch and preserves cleanup failures', {
     skip: process.platform !== 'win32', timeout: 10_000,
   }, async () => {
