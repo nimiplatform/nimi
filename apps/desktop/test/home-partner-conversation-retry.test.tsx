@@ -411,6 +411,57 @@ test('the chat shortcut recalls the current app or asks consent before a one-tim
   });
 });
 
+test('a window hidden during handoff can be recalled without a timeout or a second transfer', async t => {
+  const selection = displaySelection();
+  const calls: NimiDisplayRequest[] = [];
+  let activated = false;
+  let visible = false;
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    act(() => choice('Other').click());
+    await flushUi();
+    act(() => choice('Show on desktop').click());
+    await flushUi(95);
+    assert.match(choice('Other').textContent!, /Window hidden.*Bring to front/);
+    assert.equal(choice('Other').disabled, false);
+    assert.equal(doc.querySelector('[role=dialog] [role=alert]'), null);
+    act(() => choice('Other').click());
+    await flushUi(35);
+    assert.equal(doc.querySelector('[role=dialog]'), null);
+    assert.deepEqual(calls.filter(c => !['list', 'status'].includes(c.action)).map(c => c.action),
+      ['prepare', 'confirm', 'recall']);
+    assert.equal(calls.find(c => c.action === 'recall')?.receiverRef, 'receiver-1');
+  }, async input => {
+    calls.push(input);
+    if (input.action === 'prepare') return { ...selection, state: 'confirmation', requestId: 'opening' };
+    if (input.action === 'confirm') return { ...selection, state: 'pending', requestId: 'opening' };
+    if (input.action === 'status') activated = true;
+    if (input.action === 'recall') visible = true;
+    return {
+      ...selection, currentReceiver: activated ? 'receiver-1' : 'receiver-0',
+      state: input.action === 'status' ? 'active' : visible ? 'visible' : 'idle',
+    };
+  });
+});
+
+test('a hide that supersedes recall leaves the window available without an error or a second recall', async t => {
+  const selection = displaySelection();
+  const calls: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    act(() => choice('Window hidden').click());
+    await flushUi(42);
+    assert.equal(choice('Window hidden').disabled, false);
+    assert.equal(doc.querySelector('[role=dialog] [role=alert]'), null);
+    assert.deepEqual(calls.filter(c => c.action !== 'list').map(c => c.action), ['recall']);
+  }, async input => {
+    calls.push(input);
+    return { ...selection, state: input.action === 'recall' ? 'recalling' : 'idle' };
+  });
+});
+
 test('Appearance can clear incompatible preferences without switching the one-time display', async t => {
   const initial = displaySelection();
   let selection: NimiDisplaySelection = {

@@ -41,6 +41,7 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
   const sdk = useDesktopRendererSdk();
   const [pending, setPending] = useState<'saving' | 'opening' | null>(null);
   const [opening, setOpening] = useState('');
+  const [confirmed, setConfirmed] = useState('');
   const [awaiting, setAwaiting] = useState('');
   const [issue, setIssue] = useState<{ message: string; app?: string; retryRef?: string }>();
   const [expanded, setExpanded] = useState(false);
@@ -65,12 +66,19 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: 'always',
-    refetchInterval: q => q.state.data?.state === 'recalling' ? 500
+    refetchInterval: q => confirmed || q.state.data?.state === 'recalling' ? 500
       : q.state.data?.state === 'visible-awaiting-release' ? 2000
       : q.state.data?.currentReceiver ? 5000 : false,
-    refetchIntervalInBackground: false,
+    refetchIntervalInBackground: Boolean(confirmed),
   });
   const data = query.data;
+  useEffect(() => {
+    // A newly bound receiver can be hidden before its first visible frame.
+    // Stop waiting for that frame without cancelling or recalling the grant.
+    if (!confirmed || query.isError || data?.currentReceiver !== confirmed || data.state !== 'idle') return;
+    pollController.current?.abort();
+    if (onClose) setAwaiting(confirmed);
+  }, [confirmed, data, onClose, query.isError]);
   useEffect(() => {
     if (awaiting && data?.currentReceiver === awaiting && data.state === 'visible' && !query.isError) onClose?.();
   }, [awaiting, data, onClose, query.isError]);
@@ -94,6 +102,7 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
     finally { if (mounted.current) setPending(null); }
   };
   const finish = (accepted: boolean) => {
+    if (accepted && prompt) setConfirmed(prompt.receiverRef);
     confirmation.current?.(accepted);
     confirmation.current = null;
     setPrompt(undefined);
@@ -139,6 +148,8 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
         if ((current ? result.currentReceiver : result.receiverRef) !== ref) fail('gone');
         else if (result.state === 'visible') close();
         else if (onClose) setAwaiting(ref);
+      } else if (current && result.state === 'idle' && result.currentReceiver === ref) {
+        if (onClose) setAwaiting(ref);
       } else if (result.state !== 'cancelled') {
         const key = result.state === 'invalid-work' ? 'broken'
           : result.state === 'released' || (current && result.state === 'unavailable') ? 'gone'
@@ -152,7 +163,7 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
     }
     finally {
       if (pollController.current === controller) pollController.current = null;
-      if (mounted.current) { setPending(null); setOpening(''); void query.refetch(); }
+      if (mounted.current) { setPending(null); setOpening(''); setConfirmed(''); void query.refetch(); }
     }
   }
   const recipient = prompt?.receivers.find(item => item.receiverRef === prompt.receiverRef);
