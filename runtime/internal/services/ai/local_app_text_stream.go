@@ -2,7 +2,9 @@ package ai
 
 import (
 	"context"
+	"log/slog"
 	"math"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -27,6 +29,7 @@ const (
 // terminal state. Raw reasoning, sources and provider payloads stay private.
 // @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
 func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRequest, stream grpc.ServerStreamingServer[runtimev1.StreamLocalAppTextTurnEvent]) error {
+	arrived := time.Now()
 	decision, err := localAppScenarioDecision(stream.Context(), accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)
 	if err != nil {
 		return err
@@ -46,10 +49,16 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 	if err != nil {
 		return err
 	}
+	ctx, cancel, err := localAppCallDeadline(ctx, arrived, req.GetTimeoutMs(), spec)
+	if err != nil {
+		return err
+	}
+	defer cancel()
 	head := localAppScenarioHead(decision)
+	head.TimeoutMs = req.GetTimeoutMs()
 	head.Selection = req.GetSelection()
 	head.RoutePolicy = req.GetRoutePolicy()
-	bridge := &localAppTextTurnStreamBridge{ctx: ctx,
+	bridge := &localAppTextTurnStreamBridge{ctx: ctx, logger: s.logger,
 		ServerStreamingServer: stream, tools: declared,
 		toolChoice: spec.GetToolChoice(), toolChoiceName: spec.GetToolChoiceName(),
 		allowSummary: spec.GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
@@ -74,6 +83,7 @@ func (s *Service) StreamLocalAppTextTurn(req *runtimev1.StreamLocalAppTextTurnRe
 // Local App text-turn event stream. A ToolCall is emitted only as a complete
 // item; the external host waits for terminal success before executing a batch.
 type localAppTextTurnStreamBridge struct {
+	logger   *slog.Logger
 	captured *runtimev1.AppTextConfigCapture
 	ctx      context.Context
 	grpc.ServerStreamingServer[runtimev1.StreamLocalAppTextTurnEvent]
@@ -107,14 +117,26 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 	if b.sendErr != nil {
 		return b.sendErr
 	}
-	invalid := func() error {
+	invalid := func(check string) error {
+		// Record the projection boundary, never the offending text, tool
+		// arguments, native signatures or a caller-supplied identifier.
+		if b.logger != nil && check != "trace" && event != nil {
+			attrs := []any{"trace_id", event.GetTraceId(), "check", check, "expected_index", b.nextItemIndex, "text_open", b.textOpen, "summary_open", b.summaryOpen, "output_bytes", b.totalBytes}
+			if item := event.GetDelta().GetTextOutputItem(); item != nil {
+				attrs = append(attrs, "item_index", item.GetItemIndex(), "item_completed", item.GetItemCompleted(), "item_bytes", proto.Size(item))
+				if c := item.GetReasoningContinuity(); c != nil {
+					attrs = append(attrs, "continuity_bytes", len(c.GetPayload()))
+				}
+			}
+			b.logger.Warn("local app text projection rejected", attrs...)
+		}
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	if event == nil || b.terminal {
-		return invalid()
+		return invalid("terminal")
 	}
 	if !localAppOptionalExactText(event.GetTraceId(), maxLocalAppTraceIDBytes) {
-		return invalid()
+		return invalid("trace")
 	}
 	out := &runtimev1.StreamLocalAppTextTurnEvent{
 		TraceId: event.GetTraceId(),
@@ -128,7 +150,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 	case *runtimev1.StreamScenarioEvent_Delta:
 		item := payload.Delta.GetTextOutputItem()
 		if item == nil || item.GetItemIndex() != b.nextItemIndex {
-			return invalid()
+			return invalid("item_index")
 		}
 		if b.summaryOpen && item.GetDelta() == nil && item.GetItemCompleted() {
 			b.summaryOpen = false
@@ -138,11 +160,11 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 		}
 		if summary := item.GetReasoningSummary(); summary != nil {
 			if !b.allowSummary || b.textOpen || len(summary.GetText()) > maxLocalAppTextTurnDeltaBytes || summary.GetText() == "" && !item.GetItemCompleted() {
-				return invalid()
+				return invalid("summary")
 			}
 			b.totalBytes += len(summary.GetText())
 			if b.totalBytes > maxLocalAppTextTurnTotalBytes {
-				return invalid()
+				return invalid("total_bytes")
 			}
 			b.summaryOpen = !item.GetItemCompleted()
 			if item.GetItemCompleted() {
@@ -152,11 +174,11 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 			break
 		}
 		if b.summaryOpen {
-			return invalid()
+			return invalid("summary_open")
 		}
 		if call := item.GetToolCall(); call != nil {
 			if b.textOpen || !item.GetItemCompleted() {
-				return invalid()
+				return invalid("tool_order")
 			}
 			if validateLocalAppTextToolCall(call, b.tools) != nil || !localAppTextOutputChoiceValid(b.toolChoice, b.toolChoiceName, call) {
 				return localAppTextOutputToolInvalid()
@@ -165,11 +187,11 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 				b.seenCalls = make(map[string]struct{})
 			}
 			if _, duplicate := b.seenCalls[call.GetId()]; duplicate {
-				return invalid()
+				return invalid("duplicate_tool")
 			}
 			b.totalBytes += proto.Size(call)
 			if b.totalBytes > maxLocalAppTextTurnTotalBytes {
-				return invalid()
+				return invalid("total_bytes")
 			}
 			b.seenCalls[call.GetId()] = struct{}{}
 			b.hasOutput, b.hasTool = true, true
@@ -183,11 +205,11 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 		}
 		if carrier := item.GetReasoningContinuity(); carrier != nil {
 			if b.textOpen || !item.GetItemCompleted() || !textbehavior.ValidContinuity(carrier) {
-				return invalid()
+				return invalid("continuity")
 			}
 			b.totalBytes += proto.Size(carrier)
 			if b.totalBytes > maxLocalAppTextTurnTotalBytes {
-				return invalid()
+				return invalid("total_bytes")
 			}
 			b.nextItemIndex++
 			out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_ReasoningContinuity{
@@ -204,15 +226,15 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 				b.nextItemIndex++
 				return nil
 			}
-			return invalid()
+			return invalid("text_close")
 		}
 		deltaBytes := len([]byte(text.GetText()))
 		if deltaBytes == 0 || deltaBytes > maxLocalAppTextTurnDeltaBytes {
-			return invalid()
+			return invalid("text_delta_size")
 		}
 		b.totalBytes += deltaBytes
 		if b.totalBytes > maxLocalAppTextTurnTotalBytes {
-			return invalid()
+			return invalid("total_bytes")
 		}
 		out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_Delta{
 			Delta: &runtimev1.LocalAppTextTurnDelta{Text: text.GetText(), ItemIndex: item.GetItemIndex()},
@@ -225,7 +247,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 	case *runtimev1.StreamScenarioEvent_Completed:
 		if !b.hasOutput || b.textOpen || b.summaryOpen || !localAppTextFinishReason(payload.Completed.GetFinishReason()) ||
 			(payload.Completed.GetFinishReason() == runtimev1.FinishReason_FINISH_REASON_TOOL_CALL && !b.hasTool) {
-			return invalid()
+			return invalid("incomplete")
 		}
 		if localAppTextRequiresTool(b.toolChoice) && !b.hasTool {
 			return localAppTextOutputToolInvalid()
@@ -237,7 +259,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 	case *runtimev1.StreamScenarioEvent_Failed:
 		if payload.Failed.GetReasonCode() == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED ||
 			!localAppOptionalExactText(payload.Failed.GetActionHint(), maxLocalAppTextTurnActionHintBytes) {
-			return invalid()
+			return invalid("failure")
 		}
 		failed := &runtimev1.LocalAppTextTurnFailed{
 			ReasonCode: payload.Failed.GetReasonCode(),
@@ -253,7 +275,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 		b.terminal = true
 	default:
 		// Tool results and approval workflows are never Runtime output.
-		return invalid()
+		return invalid("kind")
 	}
 	// Owner-only Started and Usage events are intentionally omitted, so the
 	// Local App stream owns a dense sequence over only its projected events.

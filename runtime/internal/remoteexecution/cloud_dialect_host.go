@@ -91,11 +91,13 @@ func clearDialectTarget(target *nimillm.DialectTarget) {
 }
 
 type usageCapturingTextStreamEmitter struct {
-	inner nimillm.TextStreamEmitter
-	usage *runtimev1.UsageStats
+	inner  nimillm.TextStreamEmitter
+	usage  *runtimev1.UsageStats
+	timing *nimillm.ProviderTextTiming
 }
 
 func (e *usageCapturingTextStreamEmitter) Emit(delta nimillm.TextStreamDelta) error {
+	e.timing.ObserveDelta(delta)
 	if delta.Usage != nil {
 		e.usage = delta.Usage
 	}

@@ -771,10 +771,7 @@ func streamExternalTextGenerateScenario(
 	firstPacketTimedOut := &atomic.Bool{}
 	idleTimedOut := &atomic.Bool{}
 	firstPacketSeen := &atomic.Bool{}
-	firstTimeout := s.streamFirstPacketTimeout
-	if textbehavior.IsSessionInference(requestCtx) || (totalTimeout > 0 && totalTimeout < firstTimeout) {
-		firstTimeout = totalTimeout
-	}
+	firstTimeout := s.textFirstTimeout(requestCtx, totalTimeout)
 	var firstPacketTimer *time.Timer
 	var firstPacketTimerMu sync.Mutex
 	startFirstPacketTimer := func() {

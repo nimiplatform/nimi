@@ -19,7 +19,7 @@ type OrderedItemKind uint8
 // one self-contained native continuity carrier. Native replay may be plaintext;
 // this transport type does not promise encryption or provider authentication. Exact adapters may impose a
 // smaller bound, never a larger one.
-const MaxReasoningContinuityPayloadBytes = 64 << 10
+const MaxReasoningContinuityPayloadBytes = 128 << 10
 
 const (
 	OrderedItemUnspecified OrderedItemKind = iota

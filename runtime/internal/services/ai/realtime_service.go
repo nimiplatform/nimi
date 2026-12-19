@@ -296,7 +296,7 @@ func realtimeOpenRejection(event nimillm.RealtimeCodecEvent) error {
 	}
 	return aidiagnostic.ToGRPCError(&aidiagnostic.Error{
 		Diagnostic: diag,
-		Code:       codes.FailedPrecondition,
+		Code:       aidiagnostic.DefaultGRPCCode(diag.Layer, reason),
 		ReasonCode: reason,
 		ActionHint: event.FailureActionHint,
 		Message:    diag.UpstreamMessage,

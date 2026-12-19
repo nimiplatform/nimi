@@ -256,8 +256,8 @@ func buildCloudTextRequestWithMedia(
 						}
 					case *runtimev1.TextOutputItem_ReasoningContinuity:
 						if v.ReasoningContinuity != nil && len(v.ReasoningContinuity.GetPayload()) > 0 {
-							block, isToolSig := decodeReasoningContinuityPayload(v.ReasoningContinuity.GetPayload())
-							if isToolSig && block != nil && block.Signature != "" {
+							block, sigKind := decodeReasoningContinuityPayload(v.ReasoningContinuity.GetPayload())
+							if sigKind == "thought_signature" && block != nil && block.Signature != "" {
 								attached := false
 								if block.ID != "" {
 									for i := range assistantParts {
@@ -400,10 +400,10 @@ func mediaKindFromTextPartMIME(mime string, fallback mediacustody.MediaKind) med
 	}
 }
 
-func decodeReasoningContinuityPayload(raw []byte) (*nimillm.TextReasoningBlock, bool) {
+func decodeReasoningContinuityPayload(raw []byte) (*nimillm.TextReasoningBlock, string) {
 	var rawStr string
 	if err := json.Unmarshal(raw, &rawStr); err == nil {
-		return &nimillm.TextReasoningBlock{Text: rawStr}, false
+		return &nimillm.TextReasoningBlock{Text: rawStr}, ""
 	}
 	var parsed struct {
 		Type             string `json:"type"`
@@ -450,15 +450,16 @@ func decodeReasoningContinuityPayload(raw []byte) (*nimillm.TextReasoningBlock, 
 			id = parsed.ToolCallID
 		}
 		return &nimillm.TextReasoningBlock{
-			ID:           id,
-			Text:         text,
-			SummaryParts: summaryParts,
-			Signature:    parsed.Signature,
-			RedactedData: redacted,
-			RawJSON:      append(json.RawMessage(nil), raw...),
-		}, parsed.Type == "thought_signature"
+			ID:             id,
+			Text:           text,
+			SummaryParts:   summaryParts,
+			Signature:      parsed.Signature,
+			RedactedData:   redacted,
+			RawJSON:        append(json.RawMessage(nil), raw...),
+			AttachedToText: parsed.Type == "text_thought_signature",
+		}, parsed.Type
 	}
-	return &nimillm.TextReasoningBlock{Text: string(raw)}, false
+	return &nimillm.TextReasoningBlock{Text: string(raw)}, ""
 }
 
 func validateCloudReasoningContinuityReplay(provider, wireDialect, modelID string, spec *runtimev1.TextGenerateScenarioSpec) error {
@@ -476,7 +477,8 @@ func validateCloudReasoningContinuityReplay(provider, wireDialect, modelID strin
 				continue
 			}
 			if expectedKind == "" || strings.TrimSpace(carrier.GetKind()) != expectedKind ||
-				carrier.GetVersion() != 1 || len(carrier.GetPayload()) == 0 {
+				carrier.GetVersion() != 1 || len(carrier.GetPayload()) == 0 ||
+				len(carrier.GetPayload()) > textbehavior.MaxReasoningContinuityPayloadBytes {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_REASONING_CONTINUITY_INVALID)
 			}
 		}
@@ -484,14 +486,21 @@ func validateCloudReasoningContinuityReplay(provider, wireDialect, modelID strin
 	return nil
 }
 
-func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.DialectQuirks, blk *nimillm.TextReasoningBlock) *runtimev1.ReasoningContinuityCarrier {
+func boundedCloudReasoningContinuity(kind string, payload []byte) (*runtimev1.ReasoningContinuityCarrier, error) {
+	if len(payload) > textbehavior.MaxReasoningContinuityPayloadBytes {
+		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}, nil
+}
+
+func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.DialectQuirks, blk *nimillm.TextReasoningBlock) (*runtimev1.ReasoningContinuityCarrier, error) {
 	if kind == "" || blk == nil {
-		return nil
+		return nil, nil
 	}
 	switch wireDialect {
 	case nimillm.DialectOpenAIResponses:
 		if blk.RedactedData == "" {
-			return nil
+			return nil, nil
 		}
 		obj := map[string]any{
 			"type":              "reasoning",
@@ -510,9 +519,9 @@ func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.Di
 		}
 		payload, err := json.Marshal(obj)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}
+		return boundedCloudReasoningContinuity(kind, payload)
 
 	case nimillm.DialectAnthropicMessages:
 		var obj map[string]any
@@ -524,17 +533,17 @@ func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.Di
 				obj["signature"] = blk.Signature
 			}
 		} else {
-			return nil
+			return nil, nil
 		}
 		payload, err := json.Marshal(obj)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}
+		return boundedCloudReasoningContinuity(kind, payload)
 
 	case nimillm.DialectGeminiInteractions:
 		if blk.Signature == "" {
-			return nil
+			return nil, nil
 		}
 		obj := map[string]any{"type": "thought", "signature": blk.Signature}
 		if len(blk.SummaryParts) > 0 {
@@ -546,13 +555,13 @@ func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.Di
 		}
 		payload, err := json.Marshal(obj)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}
+		return boundedCloudReasoningContinuity(kind, payload)
 
 	case nimillm.DialectGeminiGenerateContent:
 		if blk.Text == "" && blk.Signature == "" {
-			return nil
+			return nil, nil
 		}
 		var obj map[string]any
 		if blk.Text == "" && blk.Signature != "" && blk.ID != "" {
@@ -560,6 +569,11 @@ func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.Di
 				"type":         "thought_signature",
 				"signature":    blk.Signature,
 				"tool_call_id": blk.ID,
+			}
+		} else if blk.Text == "" && blk.Signature != "" && blk.AttachedToText {
+			obj = map[string]any{
+				"type":      "text_thought_signature",
+				"signature": blk.Signature,
 			}
 		} else {
 			obj = map[string]any{"type": "thought"}
@@ -572,39 +586,35 @@ func encodeCloudReasoningContinuity(kind, wireDialect string, quirks *nimillm.Di
 		}
 		payload, err := json.Marshal(obj)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}
+		return boundedCloudReasoningContinuity(kind, payload)
 
 	case nimillm.DialectOpenAIChatCompletions:
 		if quirks == nil || quirks.ContinuityCarrier == nimillm.ContinuityCarrierNone {
-			return nil
+			return nil, nil
 		}
 		if quirks.ContinuityCarrier == nimillm.ContinuityCarrierContentThinking {
 			if len(blk.RawJSON) == 0 {
-				return nil
+				return nil, nil
 			}
-			return &runtimev1.ReasoningContinuityCarrier{
-				Kind:    kind,
-				Version: 1,
-				Payload: append([]byte(nil), blk.RawJSON...),
-			}
+			return boundedCloudReasoningContinuity(kind, append([]byte(nil), blk.RawJSON...))
 		}
 		if blk.Text == "" {
-			return nil
+			return nil, nil
 		}
 		payload, err := json.Marshal(blk.Text)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return &runtimev1.ReasoningContinuityCarrier{Kind: kind, Version: 1, Payload: payload}
+		return boundedCloudReasoningContinuity(kind, payload)
 	}
-	return nil
+	return nil, nil
 }
 
-func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provider, wireDialect, modelID string, resp *nimillm.TextResponse) cloudTextResult {
+func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provider, wireDialect, modelID string, resp *nimillm.TextResponse) (cloudTextResult, error) {
 	if resp == nil {
-		return cloudTextResult{}
+		return cloudTextResult{}, nil
 	}
 	wantSummary := spec.GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY
 	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID, nil)
@@ -612,9 +622,9 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 
 	var items []textbehavior.OrderedItem
 	var toolCalls []*runtimev1.ToolCall
-	appendReasoningBlock := func(blk *nimillm.TextReasoningBlock) {
+	appendReasoningBlock := func(blk *nimillm.TextReasoningBlock) error {
 		if blk == nil {
-			return
+			return nil
 		}
 		if wantSummary && len(blk.SummaryParts) > 0 {
 			for _, sp := range blk.SummaryParts {
@@ -626,22 +636,31 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 				}
 			}
 		}
-		if carrier := encodeCloudReasoningContinuity(continuityKind, wireDialect, quirks, blk); carrier != nil {
+		carrier, err := encodeCloudReasoningContinuity(continuityKind, wireDialect, quirks, blk)
+		if err != nil {
+			return err
+		}
+		if carrier != nil {
 			items = append(items, textbehavior.OrderedItem{
 				Kind:                textbehavior.OrderedItemReasoningContinuity,
 				ReasoningContinuity: carrier,
 			})
 		}
+		return nil
 	}
-	appendToolCall := func(tc *nimillm.TextToolCall) {
+	appendToolCall := func(tc *nimillm.TextToolCall) error {
 		if tc == nil {
-			return
+			return nil
 		}
 		if sig := strings.TrimSpace(tc.ThoughtSignature); sig != "" && continuityKind != "" && wireDialect == nimillm.DialectGeminiGenerateContent {
-			if carrier := encodeCloudReasoningContinuity(continuityKind, wireDialect, quirks, &nimillm.TextReasoningBlock{
+			carrier, err := encodeCloudReasoningContinuity(continuityKind, wireDialect, quirks, &nimillm.TextReasoningBlock{
 				ID:        tc.ID,
 				Signature: sig,
-			}); carrier != nil {
+			})
+			if err != nil {
+				return err
+			}
+			if carrier != nil {
 				items = append(items, textbehavior.OrderedItem{
 					Kind:                textbehavior.OrderedItemReasoningContinuity,
 					ReasoningContinuity: carrier,
@@ -658,13 +677,16 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 			Kind:     textbehavior.OrderedItemToolCall,
 			ToolCall: call,
 		})
+		return nil
 	}
 
 	if len(resp.OrderedParts) > 0 {
 		for _, part := range resp.OrderedParts {
 			switch part.Kind {
 			case nimillm.TextContentPartKindReasoning:
-				appendReasoningBlock(part.Reasoning)
+				if err := appendReasoningBlock(part.Reasoning); err != nil {
+					return cloudTextResult{Usage: resp.Usage}, err
+				}
 			case nimillm.TextContentPartKindText:
 				if part.Text != "" {
 					items = append(items, textbehavior.OrderedItem{
@@ -672,13 +694,32 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 						Text: part.Text,
 					})
 				}
+				if sig := strings.TrimSpace(part.ThoughtSignature); sig != "" && continuityKind != "" && wireDialect == nimillm.DialectGeminiGenerateContent {
+					carrier, err := encodeCloudReasoningContinuity(continuityKind, wireDialect, quirks, &nimillm.TextReasoningBlock{
+						Signature:      sig,
+						AttachedToText: part.Text != "",
+					})
+					if err != nil {
+						return cloudTextResult{Usage: resp.Usage}, err
+					}
+					if carrier != nil {
+						items = append(items, textbehavior.OrderedItem{
+							Kind:                textbehavior.OrderedItemReasoningContinuity,
+							ReasoningContinuity: carrier,
+						})
+					}
+				}
 			case nimillm.TextContentPartKindToolCall:
-				appendToolCall(part.ToolCall)
+				if err := appendToolCall(part.ToolCall); err != nil {
+					return cloudTextResult{Usage: resp.Usage}, err
+				}
 			}
 		}
 	} else {
 		for i := range resp.ReasoningBlocks {
-			appendReasoningBlock(&resp.ReasoningBlocks[i])
+			if err := appendReasoningBlock(&resp.ReasoningBlocks[i]); err != nil {
+				return cloudTextResult{Usage: resp.Usage}, err
+			}
 		}
 		if resp.Text != "" {
 			items = append(items, textbehavior.OrderedItem{
@@ -687,7 +728,9 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 			})
 		}
 		for i := range resp.ToolCalls {
-			appendToolCall(&resp.ToolCalls[i])
+			if err := appendToolCall(&resp.ToolCalls[i]); err != nil {
+				return cloudTextResult{Usage: resp.Usage}, err
+			}
 		}
 	}
 	finish := resp.FinishReason
@@ -704,7 +747,7 @@ func cloudTextResultFromResponse(spec *runtimev1.TextGenerateScenarioSpec, provi
 		ToolCalls:    toolCalls,
 		Usage:        resp.Usage,
 		FinishReason: finish,
-	}
+	}, nil
 }
 
 type cloudStreamAccumulator struct {
@@ -717,19 +760,20 @@ type cloudStreamAccumulator struct {
 	continuityKind string
 	onDelta        func(textbehavior.OrderedDelta) error
 
-	nextItemIndex    uint32
-	rawReasoningBuf  strings.Builder
-	rawReasoningSig  string
-	textOpen         bool
-	textIndex        uint32
-	currentTextBuf   strings.Builder
-	fullTextBuf      strings.Builder
-	toolCallsByIdx   map[int]*cloudStreamToolCall
-	emittedToolCalls map[int]bool
-	items            []textbehavior.OrderedItem
-	toolCalls        []*runtimev1.ToolCall
-	usage            *runtimev1.UsageStats
-	finishReason     runtimev1.FinishReason
+	nextItemIndex            uint32
+	rawReasoningBuf          strings.Builder
+	rawReasoningSig          string
+	rawReasoningTextAttached bool
+	textOpen                 bool
+	textIndex                uint32
+	currentTextBuf           strings.Builder
+	fullTextBuf              strings.Builder
+	toolCallsByIdx           map[int]*cloudStreamToolCall
+	emittedToolCalls         map[int]bool
+	items                    []textbehavior.OrderedItem
+	toolCalls                []*runtimev1.ToolCall
+	usage                    *runtimev1.UsageStats
+	finishReason             runtimev1.FinishReason
 }
 
 type cloudStreamToolCall struct {
@@ -765,8 +809,10 @@ func (a *cloudStreamAccumulator) flushRawReasoningContinuity() error {
 	}
 	raw := a.rawReasoningBuf.String()
 	sig := a.rawReasoningSig
+	attachedToText := a.rawReasoningTextAttached
 	a.rawReasoningBuf.Reset()
 	a.rawReasoningSig = ""
+	a.rawReasoningTextAttached = false
 	switch a.wireDialect {
 	case nimillm.DialectOpenAIChatCompletions:
 		if raw == "" {
@@ -794,7 +840,10 @@ func (a *cloudStreamAccumulator) flushRawReasoningContinuity() error {
 			a.quirks.ContinuityCarrier == nimillm.ContinuityCarrierContentThinking {
 			return nil
 		}
-		carrier := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{Text: raw})
+		carrier, err := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{Text: raw})
+		if err != nil {
+			return err
+		}
 		if carrier == nil {
 			return nil
 		}
@@ -833,10 +882,14 @@ func (a *cloudStreamAccumulator) flushRawReasoningContinuity() error {
 		if a.continuityKind == "" {
 			return nil
 		}
-		carrier := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{
-			Text:      raw,
-			Signature: sig,
+		carrier, err := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{
+			Text:           raw,
+			Signature:      sig,
+			AttachedToText: attachedToText,
 		})
+		if err != nil {
+			return err
+		}
 		if carrier == nil {
 			return nil
 		}
@@ -862,10 +915,14 @@ func (a *cloudStreamAccumulator) emitToolCall(tc *cloudStreamToolCall) error {
 		return nil
 	}
 	if sig := strings.TrimSpace(tc.thoughtSignature); sig != "" && a.continuityKind != "" && a.wireDialect == nimillm.DialectGeminiGenerateContent {
-		if carrier := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{
+		carrier, err := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, &nimillm.TextReasoningBlock{
 			ID:        tc.id,
 			Signature: sig,
-		}); carrier != nil {
+		})
+		if err != nil {
+			return err
+		}
+		if carrier != nil {
 			carrierIdx := a.nextItemIndex
 			a.nextItemIndex++
 			a.items = append(a.items, textbehavior.OrderedItem{
@@ -957,7 +1014,11 @@ func (a *cloudStreamAccumulator) Emit(delta nimillm.TextStreamDelta) error {
 		if err := a.closeText(true); err != nil {
 			return err
 		}
-		if carrier := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, delta.ReasoningBlock); carrier != nil {
+		carrier, err := encodeCloudReasoningContinuity(a.continuityKind, a.wireDialect, a.quirks, delta.ReasoningBlock)
+		if err != nil {
+			return err
+		}
+		if carrier != nil {
 			idx := a.nextItemIndex
 			a.nextItemIndex++
 			a.items = append(a.items, textbehavior.OrderedItem{
@@ -972,6 +1033,16 @@ func (a *cloudStreamAccumulator) Emit(delta nimillm.TextStreamDelta) error {
 			}); err != nil {
 				return err
 			}
+		}
+	}
+	// Seal both kinds of text before appending a new provider part.
+	// Otherwise a signature can bind to buffered, unrelated thought text.
+	if delta.TextPartStart {
+		if err := a.flushRawReasoningContinuity(); err != nil {
+			return err
+		}
+		if err := a.closeText(true); err != nil {
+			return err
 		}
 	}
 	if delta.ReasoningDelta != "" {
@@ -1058,6 +1129,13 @@ func (a *cloudStreamAccumulator) Emit(delta nimillm.TextStreamDelta) error {
 		}
 	} else if delta.ThoughtSignature != "" && delta.ReasoningSignatureDelta == "" && delta.ReasoningDelta == "" {
 		a.rawReasoningSig = delta.ThoughtSignature
+		a.rawReasoningTextAttached = delta.TextDelta != ""
+	}
+	// GenerateContent supplies a complete signature per signed part. Seal
+	// that part before another signature can replace it. Unsigned chunks
+	// still accumulate, and function signatures stay with their calls.
+	if a.wireDialect == nimillm.DialectGeminiGenerateContent && a.rawReasoningSig != "" {
+		return a.flushRawReasoningContinuity()
 	}
 	return nil
 }

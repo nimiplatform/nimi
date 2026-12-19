@@ -300,6 +300,7 @@ func openAIRealtimeFailure(dialectID string, native *realtimeProviderError) Real
 	for _, category := range []string{rawCode, rawType} {
 		var reason runtimev1.ReasonCode
 		var actionHint string
+		retryable := false
 		switch category {
 		case "invalid_api_key", "expired_secret_key", "authentication_error", "permission_denied", "insufficient_permissions":
 			reason = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED
@@ -310,6 +311,7 @@ func openAIRealtimeFailure(dialectID string, native *realtimeProviderError) Real
 			actionHint = "replenish_provider_balance_or_adjust_quota"
 		case "rate_limit_exceeded", "rate_limit_error":
 			reason = runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED
+			retryable = true
 		case "invalid_request_error", "invalid_value":
 			reason = runtimev1.ReasonCode_AI_INPUT_INVALID
 		default:
@@ -336,7 +338,7 @@ func openAIRealtimeFailure(dialectID string, native *realtimeProviderError) Real
 				Dialect:         dialectID,
 				UpstreamCode:    aidiagnostic.SanitizeUpstreamText(category, 64),
 				UpstreamMessage: sanitizedMsg,
-				Retryable:       false,
+				Retryable:       retryable,
 			},
 			RawType: "error",
 		}

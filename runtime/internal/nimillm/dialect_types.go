@@ -799,23 +799,25 @@ type TextToolResult struct {
 // TextReasoningBlock carries structured reasoning text and optional provider
 // continuity signature/redacted block data.
 type TextReasoningBlock struct {
-	ID           string
-	Text         string
-	SummaryParts []string
-	Signature    string
-	RedactedData string
-	RawJSON      json.RawMessage
+	ID             string
+	Text           string
+	SummaryParts   []string
+	Signature      string
+	RedactedData   string
+	RawJSON        json.RawMessage
+	AttachedToText bool
 }
 
 // TextContentPart is one typed part inside a TextMessage.
 type TextContentPart struct {
-	Kind         TextContentPartKind
-	Text         string
-	MediaRole    mediacustody.Role
-	MediaOrdinal int
-	ToolCall     *TextToolCall
-	ToolResult   *TextToolResult
-	Reasoning    *TextReasoningBlock
+	Kind             TextContentPartKind
+	Text             string
+	ThoughtSignature string
+	MediaRole        mediacustody.Role
+	MediaOrdinal     int
+	ToolCall         *TextToolCall
+	ToolResult       *TextToolResult
+	Reasoning        *TextReasoningBlock
 }
 
 // TextMessage represents one conversation turn passed to TextDialect.
@@ -892,6 +894,7 @@ type TextResponse struct {
 // TextDialect.GenerateStream.
 type TextStreamDelta struct {
 	TextDelta               string
+	TextPartStart           bool
 	TextCompleted           bool
 	ReasoningDelta          string
 	ReasoningSummaryPart    string

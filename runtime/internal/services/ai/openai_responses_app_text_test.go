@@ -332,5 +332,8 @@ func TestOpenAIResponsesAppStreamFailuresStayTyped(t *testing.T) {
 		if reason, _ := grpcerr.ExtractReasonCode(err); err == nil || reason != test.reason {
 			t.Fatalf("%s = %v", name, err)
 		}
+		if name == "unterminated" {
+			assertOutcomeUncertainError(t, err, runtimev1.ExecutionInterruptionCause_EXECUTION_INTERRUPTION_CAUSE_UNSPECIFIED, test.reason)
+		}
 	}
 }

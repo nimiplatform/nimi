@@ -165,10 +165,7 @@ func streamLocalTextGenerateScenario(
 	// @nimi-authority: rule.nimi.runtime.ai-provider.r089
 	// Loading is bounded by the absolute request cap. The provider's first-packet
 	// budget starts when the captured local model is actually ready to infer.
-	firstTimeout := s.streamFirstPacketTimeout
-	if textbehavior.IsSessionInference(requestCtx) || (totalTimeout > 0 && totalTimeout < firstTimeout) {
-		firstTimeout = totalTimeout
-	}
+	firstTimeout := s.textFirstTimeout(requestCtx, totalTimeout)
 	var firstPacketTimer *time.Timer
 	var firstPacketTimerMu sync.Mutex
 	startFirstPacketTimer := func() {

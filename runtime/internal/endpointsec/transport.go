@@ -273,7 +273,7 @@ func newTargetSafeDialContext(resolver HostResolver, dialFn dialContextFunc, all
 			return dialFn(ctx, network, net.JoinHostPort(unmapped.String(), port))
 		}
 
-		ips, err := resolver.LookupHost(ctx, host)
+		ips, err := lookupHost(ctx, resolver, host)
 		if err != nil {
 			return nil, fmt.Errorf("%w for %q: %w", ErrDNSResolution, host, err)
 		}
@@ -607,7 +607,7 @@ func NewProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dial
 			return dialFn(ctx, network, net.JoinHostPort(unmapped.String(), port))
 		}
 
-		ips, err := resolver.LookupHost(ctx, host)
+		ips, err := lookupHost(ctx, resolver, host)
 		if err != nil {
 			return nil, fmt.Errorf("%w for proxy %q: %w", ErrDNSResolution, host, err)
 		}

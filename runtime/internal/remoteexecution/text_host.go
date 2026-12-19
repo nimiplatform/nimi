@@ -149,6 +149,7 @@ func (h *ProviderTextHost) ExecuteText(
 		h.transport,
 	)
 	res, err := dialect.GenerateSync(dispatchCtx, dialectTarget, req, media)
+	nimillm.ProviderTextTimingFromContext(ctx).Finish(err)
 	if res != nil {
 		reportedUsage = res.Usage
 	}
@@ -213,8 +214,10 @@ func (h *ProviderTextHost) StreamText(
 		nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) }),
 		h.transport,
 	)
-	wrappedEmit := &usageCapturingTextStreamEmitter{inner: emit}
+	timing := nimillm.ProviderTextTimingFromContext(ctx)
+	wrappedEmit := &usageCapturingTextStreamEmitter{inner: emit, timing: timing}
 	err = dialect.GenerateStream(dispatchCtx, dialectTarget, req, media, wrappedEmit)
+	timing.Finish(err)
 	reportedUsage = wrappedEmit.usage
 	if err != nil {
 		return h.auditedError(audit, dispatchExit(ctx, "error"), err)

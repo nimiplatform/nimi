@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"strings"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
@@ -11,7 +12,8 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1.ExecuteScenarioRequest, ignored []*runtimev1.IgnoredScenarioExtension) (*runtimev1.ExecuteScenarioResponse, error) {
+func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1.ExecuteScenarioRequest, ignored []*runtimev1.IgnoredScenarioExtension) (_ *runtimev1.ExecuteScenarioResponse, callErr error) {
+	started := time.Now()
 	if req == nil || req.GetHead() == nil || req.GetSpec().GetTextGenerate() == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
@@ -43,10 +45,16 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
+	timing := cloudTextTiming{start: started, phase: "queue"}
+	defer func() { timing.report(s, session, "sync", callErr) }()
+	queuedAt := time.Now()
 	release, acquireResult, acquireErr := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
 	if acquireErr != nil {
+		timing.queueWait = time.Since(queuedAt)
 		return nil, schedulerAcquireError(acquireErr)
 	}
+	timing.queueWait = acquireResult.Waited
+	timing.phase = "opening"
 	defer release()
 	s.attachQueueWaitUnary(session.ctx, acquireResult)
 	s.logQueueWait("execute_scenario_text_generate", req.GetHead().GetAppId(), acquireResult)
@@ -60,9 +68,10 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 		return nil, err
 	}
 	defer cancel()
-	result, err := s.executeCapturedCloudText(requestCtx, effective)
+	result, err := s.executeCapturedCloudText(timing.dispatch(requestCtx), effective)
 	finalUsage = result.Usage
 	if err == nil {
+		timing.phase = "output"
 		err = s.checkTextResultRisk(result.Text, result.Items, effective.request.GetResponseFormat())
 	}
 	if err != nil {

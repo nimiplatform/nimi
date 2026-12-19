@@ -386,6 +386,68 @@ func TestGeminiSignedTextClosesBeforeLocalAppContinuity(t *testing.T) {
 	}
 }
 
+func TestGeminiAdjacentSignedPartsSurviveStreamAndReplay(t *testing.T) {
+	ctx := context.Background()
+	sink := &mockLocalAppTextTurnStream{ctx: ctx}
+	bridge := &localAppTextTurnStreamBridge{
+		ServerStreamingServer: sink,
+		tools:                 map[string]*runtimev1.ToolSpec{"lookup": localAppLookupTool(t)},
+	}
+	acc := newCloudStreamAccumulator(ctx, &runtimev1.TextGenerateScenarioSpec{}, "gemini",
+		nimillm.DialectGeminiGenerateContent, "gemini-4-neon", func(d textbehavior.OrderedDelta) error {
+			return bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{
+				Delta: orderedTextOutputDelta(d),
+			}})
+		})
+	for _, d := range []nimillm.TextStreamDelta{
+		{TextDelta: "看"},
+		{TextDelta: "图", ThoughtSignature: "attached"},
+		{ThoughtSignature: "trailing"},
+		{ReasoningDelta: "first "},
+		{ReasoningDelta: "part", ReasoningSignatureDelta: "one", ThoughtSignature: "one"},
+		{ReasoningDelta: "second", ReasoningSignatureDelta: "two", ThoughtSignature: "two"},
+		{ToolCallID: "call-1", ToolCallName: "lookup", ToolCallArgumentsDelta: `{"query":"Nimi"}`, ThoughtSignature: "tool", ToolCallCompleted: true},
+	} {
+		if err := acc.Emit(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := acc.finalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Completed{
+		Completed: &runtimev1.ScenarioStreamCompleted{FinishReason: result.FinishReason},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(sink.events) != 9 || sink.events[0].GetDelta().GetItemIndex() != 0 || sink.events[1].GetDelta().GetItemIndex() != 0 ||
+		sink.events[7].GetToolCall().GetItemIndex() != 6 || sink.events[8].GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		t.Fatalf("unexpected closure or item count: %d events", len(sink.events))
+	}
+	turn := &runtimev1.ChatMessage{Role: "assistant"}
+	for i, item := range canonicalTextGenerateOutputFromOrdered(result.Items).GetItems() {
+		if sig := item.GetReasoningContinuity(); sig != nil {
+			event := sink.events[i+1].GetReasoningContinuity()
+			if event.GetItemIndex() != uint32(i) || !proto.Equal(event.GetCarrier(), sig) {
+				t.Fatalf("carrier %d differs between stream and replay", i)
+			}
+		}
+		turn.TurnItems = append(turn.TurnItems, &runtimev1.TextTurnItem{Item: &runtimev1.TextTurnItem_Output{Output: item}})
+	}
+	request, _ := buildCloudTextRequestWithMedia(&runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{turn}}, nil, nil)
+	parts := request.Messages[0].Parts
+	if len(parts) != 6 || parts[0].Text != "看图" || parts[5].ToolCall == nil ||
+		parts[5].ToolCall.ID != "call-1" || parts[5].ToolCall.ThoughtSignature != "tool" {
+		t.Fatal("lost text or tool binding")
+	}
+	for i, want := range []struct{ text, signature string }{{"", "attached"}, {"", "trailing"}, {"first part", "one"}, {"second", "two"}} {
+		if block := parts[i+1].Reasoning; block == nil || block.Text != want.text || block.Signature != want.signature {
+			t.Fatalf("wrong replay block %d", i)
+		}
+	}
+}
+
 func TestLocalAppTrailingSignatureAndToolRequireTerminalSuccess(t *testing.T) {
 	for _, broken := range []bool{false, true} {
 		ctx := context.Background()

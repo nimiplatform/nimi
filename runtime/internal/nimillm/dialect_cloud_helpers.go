@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -118,6 +120,21 @@ func dialectSurfaceError(dialectID, field string, reason runtimev1.ReasonCode, m
 			Retryable: false,
 		},
 		msg,
+	)
+}
+
+func dialectToolCallError(dialectID, field, msg string, cause error) *aidiagnostic.Error {
+	return aidiagnostic.Wrap(
+		codes.Internal,
+		runtimev1.ReasonCode_AI_TOOL_CALL_INVALID,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:     aidiagnostic.WireDecode,
+			Dialect:   dialectID,
+			Field:     field,
+			Retryable: false,
+		},
+		msg,
+		cause,
 	)
 }
 
@@ -490,8 +507,13 @@ func doDialectHTTPRequest(
 		)
 	}
 	reqCtx := dialectRequestContext(ctx, target)
+	timing := ProviderTextTimingFromContext(reqCtx)
+	if timing != nil {
+		reqCtx = timing.http.trace(reqCtx)
+	}
 	client, req, err := newSecuredHTTPRequest(reqCtx, method, targetURL, body)
 	if err != nil {
+		timing.response(nil, err)
 		return nil, dialectTransportError(reqCtx, dialect.ID(), err)
 	}
 	client.Timeout = DialectRequestTimeout(dialect.ID(), target.Provider)
@@ -509,6 +531,7 @@ func doDialectHTTPRequest(
 	}
 
 	resp, err := client.Do(req)
+	timing.response(resp, err)
 	if err != nil {
 		return nil, dialectTransportError(reqCtx, dialect.ID(), err)
 	}
@@ -827,39 +850,87 @@ func parseSchemaObject(raw json.RawMessage) (map[string]any, error) {
 	return obj, nil
 }
 
+// Only validation groups are transparent. Branch failures (e.g. anyOf) do
+// not establish which individual constraint the caller should correct.
+func toolParameterConstraint(failure *jsonschema.ValidationError) string {
+	switch failure.ErrorKind.(type) {
+	case *kind.Schema, *kind.Group:
+		var single string
+		for _, cause := range failure.Causes {
+			key := toolParameterConstraint(cause)
+			if key == "" || single != "" && single != key {
+				return ""
+			}
+			single = key
+		}
+		return single
+	case *kind.Type:
+		return "type"
+	case *kind.Required:
+		return "required"
+	case *kind.AdditionalProperties:
+		return "additionalProperties"
+	case *kind.Pattern:
+		return "pattern"
+	case *kind.MinLength:
+		return "minLength"
+	case *kind.MaxLength:
+		return "maxLength"
+	case *kind.MinItems:
+		return "minItems"
+	case *kind.MaxItems:
+		return "maxItems"
+	case *kind.Minimum:
+		return "minimum"
+	case *kind.Maximum:
+		return "maximum"
+	case *kind.Enum:
+		return "enum"
+	case *kind.Const:
+		return "const"
+	}
+	return ""
+}
+
 func validateStrictToolCallArguments(dialectID, toolName, argumentsJSON string, declared map[string]TextToolDefinition) error {
 	name := strings.TrimSpace(toolName)
 	if name == "" {
-		return dialectWireDecodeError(dialectID, "tool_calls", "tool call name is empty", nil)
+		return dialectToolCallError(dialectID, "tool_calls", "tool call name is empty", nil)
 	}
-	if len(declared) > 0 {
-		if _, ok := declared[name]; !ok {
-			return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q was not declared in tools", name), nil)
-		}
+	if _, ok := declared[name]; !ok {
+		return dialectToolCallError(dialectID, "tool_calls.undeclared", "Tool call was not declared for this request", nil)
 	}
 	args := strings.TrimSpace(argumentsJSON)
 	if args == "" {
-		return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q arguments are empty", name), nil)
+		return dialectToolCallError(dialectID, "tool_calls", "Tool arguments are empty", nil)
 	}
 	dec := json.NewDecoder(strings.NewReader(args))
 	dec.UseNumber()
 	var instance any
 	if err := dec.Decode(&instance); err != nil {
-		return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q arguments are not valid JSON", name), err)
+		return dialectToolCallError(dialectID, "tool_calls", "Tool arguments are not valid JSON", nil)
 	}
 	var trailing any
 	if err := dec.Decode(&trailing); err != io.EOF {
-		return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q arguments contain trailing data", name), nil)
+		return dialectToolCallError(dialectID, "tool_calls", "Tool arguments contain trailing data", nil)
 	}
 	if _, ok := instance.(map[string]any); !ok {
-		return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q arguments must be a JSON object", name), nil)
+		return dialectToolCallError(dialectID, "tool_calls", "Tool arguments must be a JSON object", nil)
 	}
 	if spec, ok := declared[name]; ok && len(bytes.TrimSpace(spec.ParametersJSONSchema)) > 0 {
 		schemaMap, err := parseSchemaObject(spec.ParametersJSONSchema)
 		if err == nil {
 			if compiled, compErr := textbehavior.CompileJSONSchema(schemaMap); compErr == nil {
 				if valErr := compiled.Validate(instance); valErr != nil {
-					return dialectWireDecodeError(dialectID, "tool_calls", fmt.Sprintf("tool call %q arguments violated tool parameter schema", name), valErr)
+					field := "tool_calls.parameters"
+					var failure *jsonschema.ValidationError
+					if errors.As(valErr, &failure) {
+						if key := toolParameterConstraint(failure); key != "" {
+							field += "." + key
+						}
+					}
+					// The validator's error contains argument values and schema paths.
+					return dialectWireDecodeError(dialectID, field, "Tool arguments violated the declared parameter schema", nil)
 				}
 			}
 		}

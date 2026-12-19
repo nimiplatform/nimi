@@ -45,6 +45,7 @@ type providerHTTPObservation struct {
 	backend, method, path                string
 	resolve                              time.Duration
 	start                                time.Time
+	dnsStart, dnsDone, acquired          time.Time
 	connectStart, connectDone            time.Time
 	tlsStart, tlsDone, written, response time.Time
 	reused                               bool
@@ -54,6 +55,10 @@ type providerHTTPObservation struct {
 // took to resolve and pin its endpoint before this request, or zero.
 func observeProviderHTTP(backend string, resolve time.Duration, request *http.Request) (*http.Request, *providerHTTPObservation) {
 	observation := &providerHTTPObservation{backend: backend, method: request.Method, path: request.URL.Path, resolve: resolve, start: time.Now()}
+	return request.WithContext(observation.trace(request.Context())), observation
+}
+
+func (observation *providerHTTPObservation) trace(ctx context.Context) context.Context {
 	set := func(field *time.Time) {
 		observation.mu.Lock()
 		if field.IsZero() {
@@ -62,9 +67,12 @@ func observeProviderHTTP(backend string, resolve time.Duration, request *http.Re
 		observation.mu.Unlock()
 	}
 	trace := &httptrace.ClientTrace{
+		DNSStart: func(httptrace.DNSStartInfo) { set(&observation.dnsStart) },
+		DNSDone:  func(info httptrace.DNSDoneInfo) { markDone(observation, &observation.dnsDone, info.Err) },
 		GotConn: func(info httptrace.GotConnInfo) {
 			observation.mu.Lock()
 			observation.reused = info.Reused
+			observation.acquired = time.Now()
 			observation.mu.Unlock()
 		},
 		ConnectStart:         func(string, string) { set(&observation.connectStart) },
@@ -74,7 +82,7 @@ func observeProviderHTTP(backend string, resolve time.Duration, request *http.Re
 		WroteRequest:         func(info httptrace.WroteRequestInfo) { markDone(observation, &observation.written, info.Err) },
 		GotFirstResponseByte: func() { set(&observation.response) },
 	}
-	return request.WithContext(httptrace.WithClientTrace(request.Context(), trace)), observation
+	return httptrace.WithClientTrace(ctx, trace)
 }
 
 // markDone records a phase as completed only when it succeeded.

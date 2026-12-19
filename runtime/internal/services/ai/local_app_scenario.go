@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
@@ -185,6 +186,7 @@ func localAppValidTraceID(traceID string) bool {
 // closed-set SYNC spec only, including bounded function-tool text behavior:
 // no route, implementation, target, model, stream, or job field.
 func (s *Service) ExecuteLocalAppScenario(ctx context.Context, req *runtimev1.ExecuteLocalAppScenarioRequest) (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+	arrived := time.Now()
 	if req == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
@@ -204,18 +206,11 @@ func (s *Service) ExecuteLocalAppScenario(ctx context.Context, req *runtimev1.Ex
 	head := localAppScenarioHead(decision)
 	head.Selection = req.GetSelection()
 	head.RoutePolicy = req.GetRoutePolicy()
-	// The caller's deadline travels with the call so Runtime owns it from the
-	// call's arrival, admission included: an elapsed deadline is a timeout, and
-	// a cancel before it stays a cancel.
-	if timeoutMs := req.GetTimeoutMs(); timeoutMs != 0 {
-		deadline, err := timeoutDuration(timeoutMs, 0)
-		if err != nil {
-			return nil, err
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, deadline)
-		defer cancel()
+	ctx, cancel, err := localAppCallDeadline(ctx, arrived, req.GetTimeoutMs(), ownerSpec.GetTextGenerate())
+	if err != nil {
+		return nil, err
 	}
+	defer cancel()
 	head.TimeoutMs = req.GetTimeoutMs()
 	result, err := s.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
 		Head:          head,

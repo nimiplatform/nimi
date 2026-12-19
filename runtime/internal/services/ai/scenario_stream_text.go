@@ -78,6 +78,8 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		}
 	}
 	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
+	timing := cloudTextTiming{start: scenarioStartedAt, phase: "queue"}
+	defer func() { timing.report(s, session, "stream", streamErr) }()
 	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(session.ctx, endpointKey, admission.Priority, admission.Preempt)
 	s.observeLatency("runtime.ai.scheduler_acquire_ms", schedulerStartedAt,
 		"caller_app_id", req.GetHead().GetAppId(),
@@ -85,12 +87,15 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		"requested_model_id", requestedModelID,
 	)
 	if acquireErr != nil {
+		timing.queueWait = time.Since(schedulerStartedAt)
 		return schedulerAcquireError(acquireErr)
 	}
+	timing.queueWait = acquireResult.Waited
 	defer release()
 	waitMs := s.attachQueueWait(session.ctx, acquireResult)
 	stream.SetTrailer(usagemetrics.QueueWaitTrailer(waitMs))
 	s.logQueueWait("stream_scenario_text_generate", req.GetHead().GetAppId(), acquireResult)
+	timing.phase = "opening"
 	totalTimeout, err := timeoutDuration(req.GetHead().GetTimeoutMs(), defaultStreamTotalTimeout)
 	if err != nil {
 		return err
@@ -110,10 +115,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	firstPacketTimedOut := &atomic.Bool{}
 	idleTimedOut := &atomic.Bool{}
 	firstPacketSeen := &atomic.Bool{}
-	firstTimeout := s.streamFirstPacketTimeout
-	if textbehavior.IsSessionInference(requestCtx) || (totalTimeout > 0 && totalTimeout < firstTimeout) {
-		firstTimeout = totalTimeout
-	}
+	firstTimeout := s.textFirstTimeout(requestCtx, totalTimeout)
 	var firstPacketTimer *time.Timer
 	var firstPacketTimerMu sync.Mutex
 	startFirstPacketTimer := func() {
@@ -194,6 +196,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		event.TraceId = traceID
 		event.Timestamp = timestamppb.New(time.Now().UTC())
 		if err := stream.Send(event); err != nil {
+			timing.phase = "delivery"
 			deliveryFailure.record(err)
 			return err
 		}
@@ -204,10 +207,15 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 			return rpcctx.ServerShutdownError()
 		}
 		if firstPacketTimedOut.Load() && !firstPacketSeen.Load() {
+			timing.stoppedBy = "first_packet"
 			cause = grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
 		} else if idleTimedOut.Load() {
+			timing.stoppedBy = "idle"
 			cause = grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
+		} else if requestBaseCtx.Err() == context.DeadlineExceeded {
+			timing.stoppedBy = "deadline"
 		}
+		timing.terminalErr = cause
 		if deliveryCause := deliveryFailure.durableCause(); deliveryCause != nil {
 			cause = deliveryCause
 		}
@@ -380,7 +388,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		}
 		return nil
 	})
-	result, streamErr := s.streamCapturedCloudText(backendCtx, effective, func(delta textbehavior.OrderedDelta) error {
+	result, streamErr := s.streamCapturedCloudText(timing.dispatch(backendCtx), effective, func(delta textbehavior.OrderedDelta) error {
 		recordFirstProviderCallback()
 		recordActivity()
 		if contentErr != nil {
@@ -423,6 +431,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	})
 	usage = result.Usage
 	if contentErr != nil && requestCtx.Err() == nil {
+		timing.phase = "output"
 		streamErr = contentErr
 	} else if requestCtx.Err() != nil {
 		if requestCtx.Err() == context.DeadlineExceeded {
@@ -437,6 +446,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	if err := s.checkTextResultRisk(result.Text, result.Items, effective.request.GetResponseFormat()); err != nil {
 		return failAndStop(err)
 	}
+	timing.phase = "output"
 	if err := risk.finish(); err != nil {
 		return failAndStop(err)
 	}

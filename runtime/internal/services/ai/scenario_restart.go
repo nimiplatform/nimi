@@ -14,6 +14,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -191,7 +192,30 @@ func outcomeUncertainExecutionError(causeErr error, isRestart bool) error {
 	if err != nil {
 		return base
 	}
+	// Partial output keeps the delivery outcome uncertain. A known schema
+	// rejection is still useful, but neither arguments nor arbitrary paths
+	// belong in the interruption advisory.
+	if !isRestart && (reason == runtimev1.ReasonCode_AI_OUTPUT_INVALID || reason == runtimev1.ReasonCode_AI_TOOL_CALL_INVALID) {
+		diag, ok := aidiagnostic.Extract(causeErr)
+		if ok && diag.Layer == aidiagnostic.WireDecode && toolConstraintField(diag.Field) {
+			safe := aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Field: diag.Field}
+			if annotated, addErr := detailed.WithDetails(safe.ToProto()); addErr == nil {
+				return annotated.Err()
+			}
+		}
+	}
 	return detailed.Err()
+}
+
+func toolConstraintField(field string) bool {
+	const key = "tool_calls.parameters"
+	switch field {
+	case "tool_calls.undeclared", key, key + ".type", key + ".required", key + ".additionalProperties", key + ".pattern",
+		key + ".minLength", key + ".maxLength", key + ".minItems", key + ".maxItems",
+		key + ".minimum", key + ".maximum", key + ".enum", key + ".const":
+		return true
+	}
+	return false
 }
 
 func (s *Service) BeginRuntimeRestart() {
@@ -218,6 +242,9 @@ func isUncertainCloudImmediateError(ctx context.Context, err error) bool {
 	code := status.Code(err)
 	if code == codes.DeadlineExceeded || code == codes.Canceled {
 		return true
+	}
+	if errors.Is(err, nimillm.ErrTextOutputBudgetExhausted) {
+		return false
 	}
 	reason, hasReason := grpcerr.ExtractReasonCode(err)
 	metadata, _ := grpcerr.ExtractReasonMetadata(err)
@@ -250,7 +277,8 @@ func isUncertainCloudImmediateError(ctx context.Context, err error) bool {
 			runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN,
 			runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE:
 			return false
-		case runtimev1.ReasonCode_AI_OUTPUT_INVALID:
+		case runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			runtimev1.ReasonCode_AI_TOOL_CALL_INVALID:
 			return immediatePartialOutputObserved(ctx)
 		}
 	}

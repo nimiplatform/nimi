@@ -284,9 +284,12 @@ func (s *Service) executeCapturedCloudText(ctx context.Context, effective *cloud
 	}
 	resp, err := s.remoteTextHost.ExecuteText(ctx, effective.connector, dialectTarget, textReq, media, effective.dispatchAudit())
 	if err != nil {
+		if resp != nil {
+			return cloudTextResult{Usage: resp.Usage}, err
+		}
 		return cloudTextResult{}, err
 	}
-	return cloudTextResultFromResponse(effective.request, effective.providerName(), effective.wireDialect, effective.modelResolved(), resp), nil
+	return cloudTextResultFromResponse(effective.request, effective.providerName(), effective.wireDialect, effective.modelResolved(), resp)
 }
 
 func (s *Service) streamCapturedCloudText(ctx context.Context, effective *cloudTextEffectiveInputs, onDelta func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {

@@ -6,9 +6,31 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
+	"google.golang.org/grpc/codes"
 )
+
+func TestUncertainToolResponseRetainsOnlyTheConstraint(t *testing.T) {
+	for _, field := range []string{"tool_calls.parameters.minLength", "tool_calls.parameters", "tool_calls.undeclared", "tool_calls.parameters.private-key", "type"} {
+		cause := aidiagnostic.New(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Field: field, UpstreamMessage: "untrusted detail", Retryable: true}, "Invalid generated parameters")
+		err := outcomeUncertainExecutionError(cause, false)
+		if executionInterruptionFromError(err).GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN ||
+			actionHintFromStreamError(err) != outcomeUncertainActionHint {
+			t.Fatalf("lost interruption on %v", field)
+		}
+		d := aidiagnostic.ExtractProto(err)
+		if field == "tool_calls.parameters.private-key" || field == "type" {
+			if d != nil {
+				t.Fatal("untrusted diagnostic leaked")
+			}
+		} else if d.GetField() != field || d.GetUpstreamMessage() != "" || d.GetRetryable() {
+			t.Fatalf("diagnostic %v", d)
+		}
+	}
+}
 
 func TestExecuteScenarioRuntimeRestartFailsTypedAndTerminalizesCustody(t *testing.T) {
 	svc := newTestService(nil)

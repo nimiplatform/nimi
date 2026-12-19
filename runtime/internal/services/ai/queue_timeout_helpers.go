@@ -9,6 +9,8 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -17,6 +19,36 @@ import (
 
 const maxRuntimeRequestTimeout = 10 * time.Minute
 const localImageExecutionResourceBudget = 20 * time.Minute
+
+// The App budget starts at RPC entry, including admission and queueing.
+// Zero preserves the existing operation default. A second deadline inside
+// the chosen execution host can only shorten the original one.
+func localAppCallDeadline(ctx context.Context, arrived time.Time, ms int32, spec *runtimev1.TextGenerateScenarioSpec) (context.Context, context.CancelFunc, error) {
+	if ms == 0 {
+		return ctx, func() {}, nil
+	}
+	budget := time.Duration(ms) * time.Millisecond
+	if ms < 0 || budget > 5*time.Minute || (budget > defaultStreamTotalTimeout && len(spec.GetTools()) == 0) {
+		return nil, nil, localAppTextInputInvalid()
+	}
+	call, cancel := context.WithDeadline(ctx, arrived.Add(budget))
+	return call, cancel, nil
+}
+
+// A tool turn can reason silently before producing its first complete
+// output. Only an explicit extended App request changes that wait. The
+// activity watchdog is unchanged after the first accepted event.
+func (s *Service) textFirstTimeout(ctx context.Context, total time.Duration) time.Duration {
+	if textbehavior.IsSessionInference(ctx) || (total > 0 && total < s.streamFirstPacketTimeout) {
+		return total
+	}
+	if total > defaultStreamTotalTimeout {
+		if caller, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok && caller.Operation == accountservice.LocalAppOperationTextTurnStream {
+			return total
+		}
+	}
+	return s.streamFirstPacketTimeout
+}
 
 func (s *Service) attachQueueWaitUnary(ctx context.Context, result scheduler.AcquireResult) {
 	waitMs := s.attachQueueWait(ctx, result)

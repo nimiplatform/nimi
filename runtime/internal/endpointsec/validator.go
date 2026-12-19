@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -293,6 +294,24 @@ type HostResolver interface {
 	LookupHost(ctx context.Context, host string) ([]string, error)
 }
 
+// LookupHost happens before net/http dials the validated IP. Signal the
+// lookup on the same request trace without forwarding targets or answers.
+func lookupHost(ctx context.Context, resolver HostResolver, host string) ([]string, error) {
+	trace := httptrace.ContextClientTrace(ctx)
+	if trace != nil && trace.DNSStart != nil {
+		trace.DNSStart(httptrace.DNSStartInfo{})
+	}
+	ips, err := resolver.LookupHost(ctx, host)
+	if trace != nil && trace.DNSDone != nil {
+		info := httptrace.DNSDoneInfo{}
+		if err != nil {
+			info.Err = ErrDNSResolution
+		}
+		trace.DNSDone(info)
+	}
+	return ips, err
+}
+
 // ResolveValidatedEndpoint returns the destination and its canonical, validated
 // peer addresses. A nil resolver uses the system resolver.
 func ResolveValidatedEndpoint(ctx context.Context, resolver HostResolver, rawURL string, allowLoopback bool) (*url.URL, []string, error) {
@@ -312,7 +331,7 @@ func ResolveValidatedEndpoint(ctx context.Context, resolver HostResolver, rawURL
 		return parsed, []string{addr.Unmap().String()}, nil
 	}
 
-	ips, err := resolver.LookupHost(ctx, host)
+	ips, err := lookupHost(ctx, resolver, host)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w for %q: %w", ErrDNSResolution, host, err)
 	}

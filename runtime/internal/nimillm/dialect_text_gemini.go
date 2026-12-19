@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
+	"google.golang.org/grpc/codes"
 )
 
 var (
@@ -139,7 +141,7 @@ func (d *GeminiGenerateContentDialect) GenerateSync(
 	}
 	out, err := d.decodeSyncResponse(rawResp, req, declaredTools)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	out.TraceID = dialectTraceID(resp.Header)
 	return out, nil
@@ -285,9 +287,24 @@ func (d *GeminiGenerateContentDialect) buildPayload(
 			for _, p := range msg.Parts {
 				switch p.Kind {
 				case TextContentPartKindText:
-					parts = append(parts, map[string]any{"text": p.Text})
+					tp := map[string]any{"text": p.Text}
+					if p.ThoughtSignature != "" {
+						tp["thoughtSignature"] = p.ThoughtSignature
+					}
+					parts = append(parts, tp)
 				case TextContentPartKindReasoning:
 					if p.Reasoning == nil {
+						continue
+					}
+					if p.Reasoning.Text == "" && p.Reasoning.Signature != "" {
+						if p.Reasoning.AttachedToText && len(parts) > 0 {
+							prev := parts[len(parts)-1]
+							if _, hasText := prev["text"]; hasText && prev["thought"] == nil && prev["thoughtSignature"] == nil {
+								prev["thoughtSignature"] = p.Reasoning.Signature
+								continue
+							}
+						}
+						parts = append(parts, map[string]any{"thoughtSignature": p.Reasoning.Signature})
 						continue
 					}
 					tp := map[string]any{"thought": true}
@@ -302,13 +319,9 @@ func (d *GeminiGenerateContentDialect) buildPayload(
 					if p.ToolCall == nil || strings.TrimSpace(p.ToolCall.Name) == "" {
 						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call requires name", nil)
 					}
-					args := strings.TrimSpace(p.ToolCall.ArgumentsJSON)
-					if args == "" {
-						args = "{}"
-					}
-					var argsObj map[string]any
-					if err := json.Unmarshal([]byte(args), &argsObj); err != nil || argsObj == nil {
-						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call arguments must be a JSON object", err)
+					argsObj, ok := geminiReplayArguments(p.ToolCall.ArgumentsJSON)
+					if !ok {
+						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call arguments must be a JSON object", nil)
 					}
 					fc := map[string]any{
 						"name": p.ToolCall.Name,
@@ -511,14 +524,50 @@ func (d *GeminiGenerateContentDialect) buildPayload(
 }
 
 type geminiGenerateWirePart struct {
-	Text             string `json:"text"`
-	Thought          bool   `json:"thought"`
-	ThoughtSignature string `json:"thoughtSignature"`
-	FunctionCall     *struct {
-		ID   string          `json:"id"`
-		Name string          `json:"name"`
-		Args json.RawMessage `json:"args"`
-	} `json:"functionCall"`
+	Text             string              `json:"text"`
+	Thought          bool                `json:"thought"`
+	ThoughtSignature string              `json:"thoughtSignature"`
+	FunctionCall     *geminiGenerateCall `json:"functionCall"`
+}
+
+type geminiGenerateCall struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Args         json.RawMessage   `json:"args"`
+	PartialArgs  []json.RawMessage `json:"partialArgs"`
+	WillContinue bool              `json:"willContinue"`
+}
+
+// Keep numbers and member order intact when a signed tool call is
+// replayed. A round trip through map[string]any can round large integers.
+func geminiReplayArguments(text string) (json.RawMessage, bool) {
+	raw := json.RawMessage(strings.TrimSpace(text))
+	if len(raw) == 0 {
+		return json.RawMessage("{}"), true
+	}
+	return raw, raw[0] == '{' && json.Valid(raw)
+}
+
+// This dialect asks for complete functionCall parts, never for the
+// separate partial-arguments mode. Do not reinterpret fragments as {}.
+func (p geminiGenerateWirePart) toolCall(index int, tools map[string]TextToolDefinition) (TextToolCall, error) {
+	fc := p.FunctionCall
+	if fc.WillContinue || len(fc.PartialArgs) != 0 || p.Thought || p.Text != "" {
+		return TextToolCall{}, dialectWireDecodeError(DialectGeminiGenerateContent, "functionCall", "incomplete or ambiguous Gemini function call", nil)
+	}
+	id := strings.TrimSpace(fc.ID)
+	if id == "" {
+		id = fmt.Sprintf("call_%d", index)
+	}
+	name := strings.TrimSpace(fc.Name)
+	args := string(bytes.TrimSpace(fc.Args))
+	if args == "" {
+		args = "{}"
+	}
+	if err := validateStrictToolCallArguments(DialectGeminiGenerateContent, name, args, tools); err != nil {
+		return TextToolCall{}, err
+	}
+	return TextToolCall{ID: id, Name: name, ArgumentsJSON: args, ThoughtSignature: p.ThoughtSignature}, nil
 }
 
 type geminiGenerateWireChunk struct {
@@ -541,6 +590,17 @@ type geminiGenerateWireChunk struct {
 	} `json:"usageMetadata"`
 }
 
+// ErrTextOutputBudgetExhausted marks a confirmed provider terminal. The
+// public incomplete-output reason alone can also describe a lost stream.
+var ErrTextOutputBudgetExhausted = errors.New("provider confirmed text output budget exhaustion")
+
+func (d *GeminiGenerateContentDialect) exhaustedOutput() error {
+	return aidiagnostic.Wrap(codes.ResourceExhausted, runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE,
+		aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Dialect: d.ID(), Field: "finishReason", UpstreamCode: "MAX_TOKENS"},
+		"Output budget exhausted before a final answer or tool call", ErrTextOutputBudgetExhausted,
+	).WithActionHint("review_text_output_budget")
+}
+
 func (d *GeminiGenerateContentDialect) decodeSyncResponse(
 	rawResp []byte,
 	req *TextRequest,
@@ -558,74 +618,96 @@ func (d *GeminiGenerateContentDialect) decodeSyncResponse(
 	}
 	cand := chunk.Candidates[0]
 	finish, blocked := mapGeminiTextFinishReason(cand.FinishReason)
+	if finish == runtimev1.FinishReason_FINISH_REASON_ERROR {
+		return nil, dialectWireDecodeError(d.ID(), "finishReason", "Gemini did not confirm a valid completion", nil)
+	}
 	if blocked {
 		return nil, dialectContentBlockedError(d.ID(), cand.FinishReason, "Gemini blocked candidate: "+cand.FinishReason)
 	}
 
+	// The provider can report usage even when the returned proposal is
+	// invalid. In that case only the measurement goes back to the host.
+	usage, usageErr := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
+	var rejected *TextResponse
+	if usage != nil {
+		rejected = &TextResponse{Usage: usage}
+	}
 	var textBuf strings.Builder
 	var reasoningBuf strings.Builder
 	var reasoningBlocks []TextReasoningBlock
 	var toolCalls []TextToolCall
+	var orderedParts []TextContentPart
 
 	for idx, p := range cand.Content.Parts {
+		if p.FunctionCall != nil {
+			call, err := p.toolCall(idx, declaredTools)
+			if err != nil {
+				return rejected, err
+			}
+			callCopy := call
+			toolCalls = append(toolCalls, call)
+			orderedParts = append(orderedParts, TextContentPart{
+				Kind:     TextContentPartKindToolCall,
+				ToolCall: &callCopy,
+			})
+			continue
+		}
 		if p.Thought {
 			if p.Text != "" {
 				reasoningBuf.WriteString(p.Text)
 			}
-			reasoningBlocks = append(reasoningBlocks, TextReasoningBlock{
+			blk := TextReasoningBlock{
 				Text:      p.Text,
 				Signature: p.ThoughtSignature,
-			})
-			continue
-		}
-		if p.FunctionCall != nil {
-			name := strings.TrimSpace(p.FunctionCall.Name)
-			id := strings.TrimSpace(p.FunctionCall.ID)
-			if id == "" {
-				id = fmt.Sprintf("call_%d", idx)
 			}
-			args := "{}"
-			if trimmed := bytes.TrimSpace(p.FunctionCall.Args); len(trimmed) > 0 {
-				args = string(trimmed)
-			}
-			if err := validateStrictToolCallArguments(d.ID(), name, args, declaredTools); err != nil {
-				return nil, err
-			}
-			toolCalls = append(toolCalls, TextToolCall{
-				ID:               id,
-				Name:             name,
-				ArgumentsJSON:    args,
-				ThoughtSignature: p.ThoughtSignature,
+			reasoningBlocks = append(reasoningBlocks, blk)
+			orderedParts = append(orderedParts, TextContentPart{
+				Kind:      TextContentPartKindReasoning,
+				Reasoning: &blk,
 			})
 			continue
 		}
 		if p.Text != "" {
 			textBuf.WriteString(p.Text)
+			orderedParts = append(orderedParts, TextContentPart{
+				Kind:             TextContentPartKindText,
+				Text:             p.Text,
+				ThoughtSignature: p.ThoughtSignature,
+			})
+			continue
 		}
-		if p.ThoughtSignature != "" && len(reasoningBlocks) == 0 {
-			reasoningBlocks = append(reasoningBlocks, TextReasoningBlock{Signature: p.ThoughtSignature})
+		if p.ThoughtSignature != "" {
+			blk := TextReasoningBlock{Signature: p.ThoughtSignature}
+			reasoningBlocks = append(reasoningBlocks, blk)
+			orderedParts = append(orderedParts, TextContentPart{
+				Kind:      TextContentPartKindReasoning,
+				Reasoning: &blk,
+			})
 		}
 	}
 	if len(toolCalls) > 0 && finish == runtimev1.FinishReason_FINISH_REASON_STOP {
 		finish = runtimev1.FinishReason_FINISH_REASON_TOOL_CALL
 	}
+	if usageErr != nil {
+		return nil, usageErr
+	}
+	if finish == runtimev1.FinishReason_FINISH_REASON_LENGTH && textBuf.Len() == 0 && len(toolCalls) == 0 {
+		return rejected, d.exhaustedOutput()
+	}
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 	if len(toolCalls) == 0 && req.StructuredOutput != nil {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, textBuf.String()); err != nil {
-			return nil, err
+			return rejected, err
 		}
-	}
-	usage, err := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
-	if err != nil {
-		return nil, err
 	}
 	return &TextResponse{
 		Text:               textBuf.String(),
 		ReasoningText:      reasoningBuf.String(),
 		ReasoningBlocks:    reasoningBlocks,
 		ToolCalls:          toolCalls,
+		OrderedParts:       orderedParts,
 		FinishReason:       finish,
 		Usage:              usage,
 		ProviderResponseID: strings.TrimSpace(chunk.ResponseID),
@@ -643,13 +725,20 @@ func (d *GeminiGenerateContentDialect) decodeSSEStream(
 	scanner.Buffer(make([]byte, 0, 64<<10), maxDialectSSEScanBytes)
 
 	var (
-		responseID  string
-		finish      = runtimev1.FinishReason_FINISH_REASON_STOP
-		usage       *runtimev1.UsageStats
-		textAccum   strings.Builder
-		toolCalls   []TextToolCall
-		toolCallIdx int
+		responseID string
+		finish     runtimev1.FinishReason
+		usage      *runtimev1.UsageStats
+		textAccum  strings.Builder
+		toolCalls  []TextToolCall
 	)
+	reject := func(cause error) error {
+		if usage != nil {
+			if err := emit.Emit(TextStreamDelta{Usage: usage}); err != nil {
+				return err
+			}
+		}
+		return cause
+	}
 
 	for scanner.Scan() {
 		if ctx != nil && ctx.Err() != nil {
@@ -673,27 +762,59 @@ func (d *GeminiGenerateContentDialect) decodeSSEStream(
 		if chunk.PromptFeedback != nil && chunk.PromptFeedback.BlockReason != "" && chunk.PromptFeedback.BlockReason != "BLOCK_REASON_UNSPECIFIED" {
 			return dialectContentBlockedError(d.ID(), chunk.PromptFeedback.BlockReason, "Gemini blocked stream prompt: "+chunk.PromptFeedback.BlockReason)
 		}
-		if chunk.UsageMetadata != nil {
-			u, err := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
-			if err != nil {
-				return err
-			}
-			usage = u
+		chunkUsage, err := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
+		if err != nil {
+			return err
 		}
+		// Only a terminal candidate or a subsequent usage-only chunk can
+		// establish the final counts. Earlier progress is provisional.
 		if len(chunk.Candidates) == 0 {
+			if finish != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED && chunkUsage != nil {
+				usage = chunkUsage
+			}
 			continue
 		}
 		cand := chunk.Candidates[0]
+		if finish != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+			return dialectWireDecodeError(d.ID(), "finishReason", "Gemini sent content after completion", nil)
+		}
 		if cand.FinishReason != "" {
 			fr, blocked := mapGeminiTextFinishReason(cand.FinishReason)
+			if fr == runtimev1.FinishReason_FINISH_REASON_ERROR {
+				return dialectWireDecodeError(d.ID(), "finishReason", "Gemini did not confirm a valid completion", nil)
+			}
 			if blocked {
 				return dialectContentBlockedError(d.ID(), cand.FinishReason, "Gemini blocked stream candidate: "+cand.FinishReason)
 			}
 			finish = fr
+			usage = chunkUsage
 		}
-		for _, p := range cand.Content.Parts {
+		for idx, p := range cand.Content.Parts {
+			if p.FunctionCall != nil {
+				call, err := p.toolCall(len(toolCalls), declaredTools)
+				if err != nil {
+					return reject(err)
+				}
+				if err := emit.Emit(TextStreamDelta{
+					ToolCallIndex:          len(toolCalls),
+					ToolCallID:             call.ID,
+					ToolCallName:           call.Name,
+					ToolCallArgumentsDelta: call.ArgumentsJSON,
+					ToolCallCompleted:      true,
+					ThoughtSignature:       call.ThoughtSignature,
+					ProviderResponseID:     responseID,
+				}); err != nil {
+					return err
+				}
+				toolCalls = append(toolCalls, call)
+				continue
+			}
+			// A signed part owns its signature. Only the first unsigned
+			// part of a new chunk may continue the previous part.
+			startsPart := p.ThoughtSignature != "" || idx > 0
 			if p.Thought {
 				delta := TextStreamDelta{
+					TextPartStart:           startsPart,
 					ReasoningDelta:          p.Text,
 					ReasoningSignatureDelta: p.ThoughtSignature,
 					ThoughtSignature:        p.ThoughtSignature,
@@ -706,42 +827,12 @@ func (d *GeminiGenerateContentDialect) decodeSSEStream(
 				}
 				continue
 			}
-			if p.FunctionCall != nil {
-				name := strings.TrimSpace(p.FunctionCall.Name)
-				id := strings.TrimSpace(p.FunctionCall.ID)
-				if id == "" {
-					id = fmt.Sprintf("call_%d", toolCallIdx)
-				}
-				args := "{}"
-				if trimmed := bytes.TrimSpace(p.FunctionCall.Args); len(trimmed) > 0 {
-					args = string(trimmed)
-				}
-				if err := validateStrictToolCallArguments(d.ID(), name, args, declaredTools); err != nil {
-					return err
-				}
-				if err := emit.Emit(TextStreamDelta{
-					ToolCallIndex:          toolCallIdx,
-					ToolCallID:             id,
-					ToolCallName:           name,
-					ToolCallArgumentsDelta: args,
-					ThoughtSignature:       p.ThoughtSignature,
-					ProviderResponseID:     responseID,
-				}); err != nil {
-					return err
-				}
-				toolCalls = append(toolCalls, TextToolCall{
-					ID:               id,
-					Name:             name,
-					ArgumentsJSON:    args,
-					ThoughtSignature: p.ThoughtSignature,
-				})
-				toolCallIdx++
-				continue
-			}
 			if p.Text != "" || p.ThoughtSignature != "" {
 				textAccum.WriteString(p.Text)
 				if err := emit.Emit(TextStreamDelta{
 					TextDelta:          p.Text,
+					TextPartStart:      p.Text != "" && startsPart,
+					TextCompleted:      p.ThoughtSignature != "" || (p.Text != "" && idx < len(cand.Content.Parts)-1),
 					ThoughtSignature:   p.ThoughtSignature,
 					ProviderResponseID: responseID,
 				}); err != nil {
@@ -753,15 +844,24 @@ func (d *GeminiGenerateContentDialect) decodeSSEStream(
 	if err := scanner.Err(); err != nil {
 		return dialectTransportError(ctx, d.ID(), err)
 	}
+	if finish == runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+		if ctx != nil && ctx.Err() != nil {
+			return dialectTransportError(ctx, d.ID(), ctx.Err())
+		}
+		return dialectWireDecodeError(d.ID(), "finishReason", "Gemini stream ended without a terminal candidate", nil)
+	}
 	if len(toolCalls) > 0 && finish == runtimev1.FinishReason_FINISH_REASON_STOP {
 		finish = runtimev1.FinishReason_FINISH_REASON_TOOL_CALL
 	}
+	if finish == runtimev1.FinishReason_FINISH_REASON_LENGTH && textAccum.Len() == 0 && len(toolCalls) == 0 {
+		return reject(d.exhaustedOutput())
+	}
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return err
+		return reject(err)
 	}
 	if len(toolCalls) == 0 && req.StructuredOutput != nil {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, textAccum.String()); err != nil {
-			return err
+			return reject(err)
 		}
 	}
 	return emit.Emit(TextStreamDelta{
@@ -780,7 +880,7 @@ func mapGeminiTextFinishReason(reason string) (runtimev1.FinishReason, bool) {
 	case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR":
 		return runtimev1.FinishReason_FINISH_REASON_CONTENT_FILTER, true
 	default:
-		return runtimev1.FinishReason_FINISH_REASON_STOP, false
+		return runtimev1.FinishReason_FINISH_REASON_ERROR, false
 	}
 }
 
@@ -798,19 +898,23 @@ func decodeGeminiTextUsage(dialectID string, u *struct {
 			return nil, dialectWireDecodeError(dialectID, "usageMetadata", "negative token count", nil)
 		}
 	}
-	var inTok, outTok int64
-	if u.PromptTokenCount != nil {
-		inTok = *u.PromptTokenCount
+	// A missing count is distinct from an explicitly reported zero.
+	if u.PromptTokenCount == nil {
+		return nil, nil
 	}
+	inTok := *u.PromptTokenCount
+	var outTok int64
 	if u.CandidatesTokenCount != nil {
 		outTok = *u.CandidatesTokenCount
 		if u.ThoughtsTokenCount != nil {
 			outTok += *u.ThoughtsTokenCount
+			if outTok < 0 {
+				return nil, dialectWireDecodeError(dialectID, "usageMetadata", "output token count overflow", nil)
+			}
 		}
-	} else if u.TotalTokenCount != nil && u.PromptTokenCount != nil && *u.TotalTokenCount >= *u.PromptTokenCount {
-		outTok = *u.TotalTokenCount - *u.PromptTokenCount
-	}
-	if u.PromptTokenCount == nil && u.CandidatesTokenCount == nil && u.TotalTokenCount == nil {
+	} else if u.TotalTokenCount != nil && *u.TotalTokenCount >= inTok {
+		outTok = *u.TotalTokenCount - inTok
+	} else {
 		return nil, nil
 	}
 	return &runtimev1.UsageStats{InputTokens: inTok, OutputTokens: outTok}, nil
@@ -1086,13 +1190,9 @@ func (d *GeminiInteractionsDialect) buildPayload(
 					if p.ToolCall == nil || strings.TrimSpace(p.ToolCall.ID) == "" || strings.TrimSpace(p.ToolCall.Name) == "" {
 						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call requires id and name", nil)
 					}
-					args := strings.TrimSpace(p.ToolCall.ArgumentsJSON)
-					if args == "" {
-						args = "{}"
-					}
-					var argsObj map[string]any
-					if err := json.Unmarshal([]byte(args), &argsObj); err != nil || argsObj == nil {
-						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call arguments must be JSON object", err)
+					argsObj, ok := geminiReplayArguments(p.ToolCall.ArgumentsJSON)
+					if !ok {
+						return nil, nil, dialectInputError(d.ID(), fmt.Sprintf("messages[%d].tool_calls", msgIdx), "replayed tool call arguments must be JSON object", nil)
 					}
 					inputItems = append(inputItems, map[string]any{
 						"type":      "function_call",
@@ -1390,10 +1490,12 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 	var (
 		interactionID        string
 		status               string
+		completed            bool
 		usage                *runtimev1.UsageStats
 		textAccum            strings.Builder
 		toolCalls            []TextToolCall
 		activeKind           string
+		activeIndex          *int
 		activeCallID         string
 		activeCallName       string
 		activeCallIdx        int
@@ -1417,6 +1519,7 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 		}
 		var ev struct {
 			EventType   string                     `json:"event_type"`
+			Index       *int                       `json:"index"`
 			Step        *geminiInteractionWireStep `json:"step"`
 			Interaction struct {
 				ID     string                      `json:"id"`
@@ -1438,36 +1541,59 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
 			return dialectWireDecodeError(d.ID(), "stream", "Gemini interactions SSE event is not valid JSON", err)
 		}
+		if completed {
+			return dialectWireDecodeError(d.ID(), "stream", "Gemini sent an event after completion", nil)
+		}
+		if ev.EventType == "step.delta" || ev.EventType == "step.stop" {
+			if activeKind == "" || (ev.Index != nil && activeIndex != nil && *ev.Index != *activeIndex) {
+				return dialectWireDecodeError(d.ID(), "step", "Gemini interaction step mismatch", nil)
+			}
+		}
 		switch ev.EventType {
 		case "interaction.created":
 			interactionID = strings.TrimSpace(ev.Interaction.ID)
 		case "step.start":
-			if ev.Step != nil {
-				activeKind = ev.Step.Type
-				if activeKind == "thought" {
-					activeThoughtSig = ev.Step.Signature
-					activeThoughtSummary = nil
+			if activeKind != "" || ev.Step == nil || ev.Step.Type == "" {
+				return dialectWireDecodeError(d.ID(), "step", "invalid or overlapping Gemini interaction step", nil)
+			}
+			activeIndex = ev.Index
+			activeKind = ev.Step.Type
+			if activeKind == "thought" {
+				activeThoughtSig = ev.Step.Signature
+				activeThoughtSummary = nil
+			}
+			if activeKind == "function_call" {
+				activeCallID = strings.TrimSpace(ev.Step.ID)
+				activeCallName = strings.TrimSpace(ev.Step.Name)
+				if activeCallID == "" || activeCallName == "" {
+					return dialectWireDecodeError(d.ID(), "function_call", "Gemini function call has no id or name", nil)
 				}
-				if activeKind == "function_call" {
-					activeCallID = strings.TrimSpace(ev.Step.ID)
-					activeCallName = strings.TrimSpace(ev.Step.Name)
-					activeCallIdx = nextCallIdx
-					nextCallIdx++
-					activeArgs.Reset()
-					if trimmed := bytes.TrimSpace(ev.Step.Arguments); len(trimmed) > 0 && string(trimmed) != "{}" {
-						activeArgs.Write(trimmed)
+				activeCallIdx = nextCallIdx
+				nextCallIdx++
+				activeArgs.Reset()
+				if len(ev.Step.Arguments) > 0 {
+					var initial map[string]json.RawMessage
+					if err := json.Unmarshal(ev.Step.Arguments, &initial); err != nil || initial == nil {
+						return dialectToolCallError(d.ID(), "tool_calls", "invalid Gemini function call arguments", nil)
 					}
-					if err := emit.Emit(TextStreamDelta{
-						ToolCallIndex:      activeCallIdx,
-						ToolCallID:         activeCallID,
-						ToolCallName:       activeCallName,
-						ProviderResponseID: interactionID,
-					}); err != nil {
-						return err
+					if len(initial) > 0 {
+						activeArgs.Write(ev.Step.Arguments)
 					}
+				}
+				if err := emit.Emit(TextStreamDelta{
+					ToolCallIndex:          activeCallIdx,
+					ToolCallID:             activeCallID,
+					ToolCallName:           activeCallName,
+					ToolCallArgumentsDelta: activeArgs.String(),
+					ProviderResponseID:     interactionID,
+				}); err != nil {
+					return err
 				}
 			}
 		case "step.delta":
+			if activeKind == "function_call" && ev.Delta.Type != "arguments_delta" {
+				return dialectWireDecodeError(d.ID(), "arguments_delta", "unrecognized Gemini function call fragment", nil)
+			}
 			switch ev.Delta.Type {
 			case "text":
 				if ev.Delta.Text != nil && *ev.Delta.Text != "" {
@@ -1477,7 +1603,10 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 					}
 				}
 			case "arguments_delta":
-				if ev.Delta.Arguments != nil && *ev.Delta.Arguments != "" {
+				if activeKind != "function_call" || ev.Delta.Arguments == nil {
+					return dialectWireDecodeError(d.ID(), "arguments_delta", "unexpected Gemini argument fragment", nil)
+				}
+				if *ev.Delta.Arguments != "" {
 					activeArgs.WriteString(*ev.Delta.Arguments)
 					if err := emit.Emit(TextStreamDelta{
 						ToolCallIndex:          activeCallIdx,
@@ -1490,6 +1619,9 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 					}
 				}
 			case "thought_signature":
+				if activeKind != "thought" {
+					return dialectWireDecodeError(d.ID(), "thought_signature", "unexpected Gemini thought signature", nil)
+				}
 				if ev.Delta.Signature != nil && *ev.Delta.Signature != "" {
 					activeThoughtSig += *ev.Delta.Signature
 					if err := emit.Emit(TextStreamDelta{ReasoningSignatureDelta: *ev.Delta.Signature, ThoughtSignature: *ev.Delta.Signature, ProviderResponseID: interactionID}); err != nil {
@@ -1522,10 +1654,22 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 			}
 			if activeKind == "function_call" {
 				args := strings.TrimSpace(activeArgs.String())
-				if args == "" {
+				finalArgs := ""
+				if activeArgs.Len() == 0 {
 					args = "{}"
+					finalArgs = args
 				}
 				if err := validateStrictToolCallArguments(d.ID(), activeCallName, args, declaredTools); err != nil {
+					return err
+				}
+				if err := emit.Emit(TextStreamDelta{
+					ToolCallIndex:          activeCallIdx,
+					ToolCallID:             activeCallID,
+					ToolCallName:           activeCallName,
+					ToolCallArgumentsDelta: finalArgs,
+					ToolCallCompleted:      true,
+					ProviderResponseID:     interactionID,
+				}); err != nil {
 					return err
 				}
 				toolCalls = append(toolCalls, TextToolCall{
@@ -1535,6 +1679,7 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 				})
 			}
 			activeKind = ""
+			activeIndex = nil
 			if ev.Usage != nil {
 				u, err := decodeGeminiInteractionUsage(d.ID(), ev.Usage)
 				if err != nil {
@@ -1543,6 +1688,10 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 				usage = u
 			}
 		case "interaction.completed":
+			if activeKind != "" {
+				return dialectWireDecodeError(d.ID(), "step", "Gemini interaction completed with an open step", nil)
+			}
+			completed = true
 			status = ev.Interaction.Status
 			if ev.Interaction.Usage != nil {
 				u, err := decodeGeminiInteractionUsage(d.ID(), ev.Interaction.Usage)
@@ -1557,6 +1706,12 @@ func (d *GeminiInteractionsDialect) decodeSSEStream(
 	}
 	if err := scanner.Err(); err != nil {
 		return dialectTransportError(ctx, d.ID(), err)
+	}
+	if !completed {
+		if ctx != nil && ctx.Err() != nil {
+			return dialectTransportError(ctx, d.ID(), ctx.Err())
+		}
+		return dialectWireDecodeError(d.ID(), "stream", "Gemini stream ended without a terminal interaction", nil)
 	}
 	finish, err := mapGeminiInteractionStatus(d.ID(), status, len(toolCalls) > 0)
 	if err != nil {
