@@ -50,7 +50,7 @@ func (s *JobWorkAuthorizer) AdmitJobWork(ctx context.Context, d accountservice.L
 	}
 	domain := "runtime.consume"
 	switch d.Operation {
-	case accountservice.LocalAppOperationScenarioJobSubmit, accountservice.LocalAppOperationScenarioJobGet, accountservice.LocalAppOperationScenarioJobCancel:
+	case accountservice.LocalAppOperationScenarioJobSubmit, accountservice.LocalAppOperationScenarioJobGet, accountservice.LocalAppOperationScenarioJobSubscribe, accountservice.LocalAppOperationScenarioJobCancel:
 	case accountservice.LocalAppOperationSendConversationTurn, accountservice.LocalAppOperationConversationVoiceRender, accountservice.LocalAppOperationConversationVoiceTranscribe:
 		domain = "agent.local"
 		// Admitted media work is part of the original authorized LocalAgent operation,

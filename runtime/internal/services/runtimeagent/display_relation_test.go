@@ -73,7 +73,7 @@ func (f *displayFixture) bindReceiver(t *testing.T, ref string) {
 	caller.AppID = target.View.AppId
 	caller.RegisteredAppSubject = target.Subject
 	caller.OperationCapability = "agent.embodiment"
-	caller.InstalledRunStopped = f.runStopped
+	caller.RunStopped = f.runStopped
 	f.receiver = account.ContextWithAuthorizedLocalAppDecision(context.Background(), caller)
 	f.id = ""
 }

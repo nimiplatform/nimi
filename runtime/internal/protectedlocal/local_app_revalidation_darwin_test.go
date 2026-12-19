@@ -5,10 +5,65 @@ package protectedlocal
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestDirectDevelopmentProcessRetainsExitAfterPipeLoss(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, "/bin/cat")
+	in, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = in.Close()
+		if err := child.Wait(); err != nil {
+			t.Error(err)
+		}
+	}()
+	owner := directLocalAppTestDesktop(t, 41, 501)
+	owner.revalidateProcess = func(context.Context) error { return nil }
+	c, _ := newConsumedDirectOwnerTestConnection(t, NewDirectLocalAppLaunches(), owner,
+		Identifier{11}, Identifier{12}, uint32(child.Process.Pid), "/bin/cat", 13)
+	// The process and kernel events are real. Isolate the retained audit and
+	// code verifier so a changed witness must discard the new observation.
+	changed := errors.New("different process birth")
+	c.revalidateProcess = func(context.Context) error { return changed }
+	if live, err := c.RetainDevelopmentProcess(ctx); !errors.Is(err, changed) || live != nil {
+		t.Fatalf("retained mismatched process: %v", err)
+	}
+	c.revalidateProcess = func(context.Context) error { return nil }
+	live, err := c.RetainDevelopmentProcess(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = live.Close() }()
+	c.Revoke()
+	select {
+	case <-live.Revoked():
+		t.Fatal("lost the live child along with its connection")
+	default:
+	}
+	if err := in.Close(); err != nil {
+		t.Fatal(err)
+	}
+	monitor := live.(*macOSProcessLiveness)
+	select {
+	case <-monitor.ProcessObservationDone():
+		if !monitor.ProcessExited() {
+			t.Fatal("child exit was not observed")
+		}
+	case <-ctx.Done():
+		t.Fatal("no process exit event")
+	}
+}
 
 func TestDirectLocalAppRevalidationRequiresRetainedProcessAndSupervisor(t *testing.T) {
 	owner := directLocalAppTestDesktop(t, 41, 501)

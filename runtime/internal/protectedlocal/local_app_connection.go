@@ -2,6 +2,7 @@ package protectedlocal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -239,6 +240,60 @@ func (connection *LocalAppConnection) DirectLaunch() (DirectLocalAppLaunch, bool
 		return DirectLocalAppLaunch{}, false
 	}
 	return *connection.directLaunch, true
+}
+
+// ErrDirectProcessIdentityInvalid reports that revalidating a direct local-app
+// peer or its desktop supervisor confirmed that process identity is no longer valid.
+var ErrDirectProcessIdentityInvalid = errors.New("direct local-app process identity invalid")
+
+// RetainDevelopmentProcess transfers the verified process observation to the
+// supervisor. The App pipe can close before the Host exits. Its connection
+// still listens for revocation but must no longer close the retained handle.
+func (connection *LocalAppConnection) RetainDevelopmentProcess(ctx context.Context) (DesktopProcessLiveness, error) {
+	if !connection.Live() || connection.trustClass != LocalAppTrustLocalDevelopment {
+		return nil, fmt.Errorf("live development Host required")
+	}
+	if connection.directLaunch != nil {
+		live, err := observeDirectDevelopmentProcess(ctx, connection)
+		if err != nil {
+			return nil, err
+		}
+		connection.watchProcessRevocation(live)
+		return live, nil
+	}
+	connection.sessionMu.Lock()
+	defer connection.sessionMu.Unlock()
+	if !connection.Live() || connection.liveness == nil {
+		return nil, fmt.Errorf("development Host observation unavailable")
+	}
+	live := connection.liveness
+	connection.liveness = nil
+	return live, nil
+}
+
+func (connection *LocalAppConnection) watchProcessRevocation(live DesktopProcessLiveness) {
+	if connection == nil || live == nil {
+		return
+	}
+	revoked := live.Revoked()
+	if revoked == nil {
+		return
+	}
+	select {
+	case <-revoked:
+		connection.Revoke()
+		return
+	case <-connection.done:
+		return
+	default:
+	}
+	go func() {
+		select {
+		case <-revoked:
+			connection.Revoke()
+		case <-connection.done:
+		}
+	}()
 }
 
 func (connection *LocalAppConnection) InstalledRegistrationHandle() (string, bool) {

@@ -313,3 +313,42 @@ func consumeDirectOwnerTestLaunch(t *testing.T, launches *DirectLocalAppLaunches
 	}
 	return DirectLocalAppPeer{OS: desktop.OS, PID: pid, UID: desktop.UID}, consumed
 }
+
+type testDirectProcessLiveness struct {
+	revoked chan struct{}
+	closed  bool
+}
+
+func (l *testDirectProcessLiveness) Revoked() <-chan struct{} { return l.revoked }
+func (l *testDirectProcessLiveness) Close() error {
+	l.closed = true
+	select {
+	case <-l.revoked:
+	default:
+		close(l.revoked)
+	}
+	return nil
+}
+
+func TestDirectLocalAppWatchProcessRevocationClosesConnectionWithoutClosingLiveness(t *testing.T) {
+	launches := NewDirectLocalAppLaunches()
+	owner := directLocalAppTestDesktop(t, 41, 501)
+	c, _ := newConsumedDirectOwnerTestConnection(t, launches, owner, Identifier{21}, Identifier{22}, 58, filepath.Join(t.TempDir(), "host.exe"), 30)
+	live := &testDirectProcessLiveness{revoked: make(chan struct{})}
+	c.watchProcessRevocation(live)
+	if !c.Live() {
+		t.Fatal("direct connection revoked before process liveness signalled")
+	}
+	close(live.revoked)
+	select {
+	case <-c.done:
+	case <-time.After(time.Second):
+		t.Fatal("early process monitor revocation did not close direct LocalAppConnection")
+	}
+	if c.Live() {
+		t.Fatal("direct connection remained live after monitor revocation")
+	}
+	if live.closed {
+		t.Fatal("connection revocation unexpectedly closed retained liveness monitor")
+	}
+}

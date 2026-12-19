@@ -62,7 +62,13 @@ func validateFiles(contract *runtimev1.IntegrationFileContract, files *runtimev1
 	if contract == nil && files == nil {
 		return nil
 	}
-	if contract == nil || files == nil || len(files.Inputs) < int(contract.MinInputs) ||
+	if contract != nil && files == nil {
+		if contract.MinInputs == 0 && contract.OutputMediaType == "" {
+			return nil
+		}
+		return invalidFiles()
+	}
+	if contract == nil || len(files.Inputs) < int(contract.MinInputs) ||
 		len(files.Inputs) > int(contract.MaxInputs) || (files.OutputPath != "") != (contract.OutputMediaType != "") ||
 		files.OutputPath != "" && !validDestination(files.OutputPath) {
 		return invalidFiles()
@@ -130,7 +136,21 @@ func (s *Service) receiveInputs(ctx context.Context, c *invocation, d accountser
 				return nil
 			})
 		})
+		if errors.Is(err, errAssetCompletionEnded) {
+			s.mu.Lock()
+			c.preparingAsset = false
+			s.mu.Unlock()
+			return record.notAccepted(), nil
+		}
 		if err != nil {
+			s.mu.Lock()
+			c.preparingAsset = false
+			p := s.providers[c.target.Public.TargetRef]
+			providerGone := p == nil || !sameScope(p.decision, d) || p.ctx.Err() != nil
+			s.mu.Unlock()
+			if providerGone {
+				return record.notAccepted(), nil
+			}
 			return s.assetFailure(ctx, c, d, record, err)
 		}
 	}
@@ -195,9 +215,20 @@ func (s *Service) completeAsset(providerCtx context.Context, c *invocation, prov
 			return nil
 		})
 	if errors.Is(err, errAssetCompletionEnded) {
+		s.mu.Lock()
+		c.preparingAsset = false
+		s.mu.Unlock()
 		return record.notAccepted(), nil
 	}
 	if err != nil {
+		s.mu.Lock()
+		c.preparingAsset = false
+		p := s.providers[c.target.Public.TargetRef]
+		providerGone := p == nil || !sameScope(p.decision, provider) || p.ctx.Err() != nil
+		s.mu.Unlock()
+		if providerGone {
+			return record.notAccepted(), nil
+		}
 		// The consumer must not see the provider's success JSON if its attachment did not commit.
 		return s.assetFailure(providerCtx, c, provider, record, err)
 	}

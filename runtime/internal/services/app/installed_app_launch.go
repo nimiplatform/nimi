@@ -295,6 +295,13 @@ func (s *Service) bindInstalledAppProcess(ctx context.Context, req *runtimev1.Bi
 			if !direct {
 				return installedLaunchMismatch()
 			}
+			if liveness != nil && liveness.Revoked() != nil {
+				select {
+				case <-liveness.Revoked():
+					return installedLaunchMismatch()
+				default:
+				}
+			}
 			if _, err := s.directLocalAppLaunches.BindInstalled(lease.id, lease.policy, process, peer.UID, deadline); err != nil {
 				return installedLaunchMismatch()
 			}
@@ -308,12 +315,33 @@ func (s *Service) bindInstalledAppProcess(ctx context.Context, req *runtimev1.Bi
 		lease.stopped = make(chan struct{})
 		lease.bound = true
 		accepted = true
+		if s.directLocalAppLaunches != nil && liveness != nil && liveness.Revoked() != nil {
+			launchID := lease.id
+			revoked := liveness.Revoked()
+			go func() {
+				<-revoked
+				s.directLocalAppLaunches.Revoke(launchID)
+				s.invalidateInstalledLaunchAccess(launchID)
+			}()
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, installedLaunchError(err)
 	}
 	return &runtimev1.BindLocalAppProcessResponse{LaunchId: append([]byte(nil), lease.id[:]...), BindDeadline: timestamppb.New(deadline), ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+}
+
+func processObservationDone(live protectedlocal.DesktopProcessLiveness) <-chan struct{} {
+	if monitor, ok := live.(interface{ ProcessObservationDone() <-chan struct{} }); ok {
+		return monitor.ProcessObservationDone()
+	}
+	return live.Revoked()
+}
+
+func processExited(live protectedlocal.DesktopProcessLiveness) bool {
+	witness, observed := live.(interface{ ProcessExited() bool })
+	return observed && witness.ProcessExited()
 }
 
 func (s *Service) EndInstalledAppRun(ctx context.Context, req *runtimev1.EndInstalledAppRunRequest) (*runtimev1.EndInstalledAppRunResponse, error) {
@@ -342,12 +370,8 @@ func (s *Service) EndInstalledAppRun(ctx context.Context, req *runtimev1.EndInst
 	if liveness != nil {
 		// An exec can invalidate the image while the same child continues to
 		// run. Wait for the original monitor to finish, then check its evidence.
-		done := liveness.Revoked()
-		if monitor, ok := liveness.(interface{ ProcessObservationDone() <-chan struct{} }); ok {
-			done = monitor.ProcessObservationDone()
-		}
 		select {
-		case <-done:
+		case <-processObservationDone(liveness):
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(5 * time.Second):
@@ -359,8 +383,7 @@ func (s *Service) EndInstalledAppRun(ctx context.Context, req *runtimev1.EndInst
 	}
 	// Revocation also covers lost trust, exec and monitor failures. Only
 	// this run's live, authenticated owner can pair End with a proven exit.
-	witness, observed := liveness.(interface{ ProcessExited() bool })
-	confirmed := bound && stopped != nil && observed && witness.ProcessExited() && owner.HasBoundRevocationHook(lease.id)
+	confirmed := bound && stopped != nil && processExited(liveness) && owner.HasBoundRevocationHook(lease.id)
 	if s.revokeInstalledLaunch(lease.id) == lease && confirmed && ctx.Err() == nil &&
 		(owner.InstalledSupervisorTransport() || owner.VerifiedDesktopTransport()) {
 		close(stopped)

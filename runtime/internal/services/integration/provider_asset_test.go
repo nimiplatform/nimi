@@ -412,3 +412,136 @@ func TestReceiveOrderedInputsThenDeliverResult(t *testing.T) {
 		})
 	}
 }
+
+func TestZeroInputNoOutputFileContractAllowsNilFiles(t *testing.T) {
+	f := assetFixture(t, assetToProvider)
+	close(f.assets.release)
+	op := testOperation("write")
+	op.Name = "optional_attach"
+	op.Files = &runtimev1.IntegrationFileContract{
+		MinInputs:       0,
+		MaxInputs:       4,
+		InputMediaType:  "image/png",
+		OutputMediaType: "",
+	}
+	if _, err := f.s.RegisterIntegrationProvider(testContext(f.p, localappop.OperationIntegrationProviderRegister), &runtimev1.RegisterIntegrationProviderRequest{
+		IntegrationId: "app-files", DisplayName: "Optional Attach", Operations: []*runtimev1.IntegrationOperation{op},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	grantTestTarget(t, f.s, f.c, f.target, op.Name)
+	r, err := f.s.InvokeIntegrationCall(testContext(f.c, localappop.OperationIntegrationCallInvoke), &runtimev1.InvokeIntegrationCallRequest{
+		TargetRef: f.target, Operation: op.Name, InputJson: "{}", Files: nil,
+	})
+	if err != nil {
+		t.Fatalf("expected 0-input/no-output contract with nil Files to succeed, got %v", err)
+	}
+	call := pollTestProvider(t, f.s, f.p).Calls[0]
+	if len(call.InputAssets) != 0 {
+		t.Fatalf("expected 0 input assets, got %d", len(call.InputAssets))
+	}
+	done, err := f.s.CompleteIntegrationProvider(testContext(f.p, localappop.OperationIntegrationProviderComplete), &runtimev1.CompleteIntegrationProviderRequest{
+		CallId: r.Call.CallId, ResultJson: `{"ok":true}`,
+	})
+	if err != nil || !done.GetAccepted() {
+		t.Fatalf("complete 0-file call = (%+v, %v), want accepted", done, err)
+	}
+	fact := waitTestCall(t, f.s, f.c, r.Call.CallId)
+	if fact.Status != "completed" || fact.ResultJson != `{"ok":true}` {
+		t.Fatalf("unexpected terminal fact: %+v", fact)
+	}
+}
+
+func TestReceiveInputsReturnsNotAcceptedWhenProviderEndsDuringCopy(t *testing.T) {
+	f := assetFixture(t, assetToProvider)
+	callID := f.offer(t)
+	resCh := make(chan struct {
+		resp *runtimev1.CompleteIntegrationProviderResponse
+		err  error
+	}, 1)
+	go func() {
+		resp, err := f.s.CompleteIntegrationProvider(testContext(f.p, localappop.OperationIntegrationProviderComplete), &runtimev1.CompleteIntegrationProviderRequest{
+			CallId:        callID,
+			ReceiveInputs: &runtimev1.IntegrationInputReceipt{Destinations: []string{"in/a"}},
+		})
+		resCh <- struct {
+			resp *runtimev1.CompleteIntegrationProviderResponse
+			err  error
+		}{resp, err}
+	}()
+	select {
+	case <-f.assets.prepared:
+	case <-time.After(3 * time.Second):
+		t.Fatal("asset not prepared")
+	}
+	// Unregister provider while receiveInputs is blocked before commit guard -> must return {Accepted: false}, nil (NOT INTEGRATION_MEDIA_UNAVAILABLE).
+	f.s.mu.Lock()
+	if p := f.s.providers[f.target]; p != nil {
+		p.cancel()
+		delete(f.s.providers, f.target)
+	}
+	f.s.mu.Unlock()
+	close(f.assets.release)
+	out := <-resCh
+	if out.err != nil || out.resp == nil || out.resp.GetAccepted() {
+		t.Fatalf("receiveInputs after provider end = (%+v, %v), want (Accepted:false, nil)", out.resp, out.err)
+	}
+}
+
+type blockingOpenAssets struct {
+	*publicationAssets
+	opened chan struct{}
+}
+
+func (a *blockingOpenAssets) OpenOwnedIntegrationAsset(ctx context.Context, owner appstorage.ManagedOwner, path string) (*appstorage.AssetSource, error) {
+	select {
+	case <-a.opened:
+	default:
+		close(a.opened)
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestCompleteProviderReturnsNotAcceptedWhenProviderEndsMidCopyBeforeGuard(t *testing.T) {
+	for _, mode := range []string{assetToProvider, assetToConsumer} {
+		t.Run(mode, func(t *testing.T) {
+			f := assetFixture(t, mode)
+			blocking := &blockingOpenAssets{publicationAssets: f.assets, opened: make(chan struct{})}
+			f.s.assets = blocking
+			callID := f.offer(t)
+
+			resCh := make(chan struct {
+				resp *runtimev1.CompleteIntegrationProviderResponse
+				err  error
+			}, 1)
+			go func() {
+				endpoint := f.destination
+				if mode == assetToConsumer {
+					endpoint = f.endpoint
+				}
+				resp, err := f.complete(callID, endpoint)
+				resCh <- struct {
+					resp *runtimev1.CompleteIntegrationProviderResponse
+					err  error
+				}{resp, err}
+			}()
+			select {
+			case <-blocking.opened:
+			case <-time.After(3 * time.Second):
+				t.Fatal("copy did not enter OpenOwnedIntegrationAsset")
+			}
+			// Unregister provider while copyCtx is blocked in OpenOwnedIntegrationAsset -> cancels copyCtx before AdoptOwnedIntegrationMedia.
+			if _, err := f.s.UnregisterIntegrationProvider(testContext(f.p, localappop.OperationIntegrationProviderUnregister), &runtimev1.UnregisterIntegrationProviderRequest{
+				TargetRef: f.target,
+			}); err != nil {
+				t.Fatalf("UnregisterIntegrationProvider: %v", err)
+			}
+
+			out := <-resCh
+			if out.err != nil || out.resp == nil || out.resp.GetAccepted() {
+				t.Fatalf("complete(%s) after mid-copy provider end = (%+v, %v), want (Accepted:false, nil)", mode, out.resp, out.err)
+			}
+		})
+	}
+}

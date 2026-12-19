@@ -7,6 +7,20 @@ import (
 	"fmt"
 )
 
+func observeDirectDevelopmentProcess(ctx context.Context, connection *LocalAppConnection) (DesktopProcessLiveness, error) {
+	// Register before checking the captured audit token and birth time again.
+	// A recycled PID cannot acquire the old launch's exit receipt.
+	live, err := watchMacOSProcess(connection.directLaunch.Process.PID)
+	if err != nil {
+		return nil, err
+	}
+	if err := RevalidateDirectLocalAppProcess(ctx, connection); err != nil {
+		_ = live.Close()
+		return nil, fmt.Errorf("%w: %w", ErrDirectProcessIdentityInvalid, err)
+	}
+	return live, nil
+}
+
 // RevalidateDirectLocalAppProcess reuses the still-live transport's captured
 // witness and compares it with current native process and code evidence.
 func RevalidateDirectLocalAppProcess(ctx context.Context, connection *LocalAppConnection) error {

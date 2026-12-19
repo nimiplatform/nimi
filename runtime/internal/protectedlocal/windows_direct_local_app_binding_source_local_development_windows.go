@@ -94,29 +94,40 @@ func verifyWindowsSourceDirectLocalAppPeer(
 }
 
 func RevalidateDirectLocalAppProcess(ctx context.Context, connection *LocalAppConnection) error {
+	live, err := observeDirectDevelopmentProcess(ctx, connection)
+	if err != nil {
+		return err
+	}
+	_ = live.Close()
+	return nil
+}
+
+func observeDirectDevelopmentProcess(ctx context.Context, connection *LocalAppConnection) (DesktopProcessLiveness, error) {
 	if connection == nil || !connection.Live() {
-		return fmt.Errorf("direct App process is unavailable")
+		return nil, fmt.Errorf("direct App process is unavailable")
 	}
 	launch, ok := connection.DirectLaunch()
 	if !ok || launch.DesktopOwner == nil || !launch.DesktopOwner.VerifiedDesktopTransport() {
-		return fmt.Errorf("direct App supervision is unavailable")
+		return nil, fmt.Errorf("direct App supervision is unavailable")
 	}
 	if err := RevalidateDesktopConnectionProcess(ctx, launch.DesktopOwner); err != nil {
-		return err
+		return nil, fmt.Errorf("%w: %w", ErrDirectProcessIdentityInvalid, err)
 	}
 	desktop, ok := launch.DesktopOwner.DirectDesktopPeer()
 	if !ok || desktop.PID != launch.DesktopPID || desktop.UID != launch.ExpectedUID {
-		return fmt.Errorf("direct App supervisor changed")
+		return nil, fmt.Errorf("%w: direct App supervisor changed", ErrDirectProcessIdentityInvalid)
 	}
 	active, err := resolveWindowsActiveSessionIdentity(desktop.AuditSession)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	process, liveness, err := inspectWindowsSourceProcess(ctx, launch.Process.PID, active, launch.HostExecutablePath)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = liveness.Close() }()
-	_, err = verifyWindowsSourceDirectLocalAppPeer(launch, process)
-	return err
+	if _, err := verifyWindowsSourceDirectLocalAppPeer(launch, process); err != nil {
+		_ = liveness.Close()
+		return nil, fmt.Errorf("%w: %w", ErrDirectProcessIdentityInvalid, err)
+	}
+	return liveness, nil
 }

@@ -197,6 +197,72 @@ func TestWindowsRetainedProcessHandleRevokesOnExit(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("retained Windows process handle did not revoke after exit")
 	}
+	select {
+	case <-liveness.ProcessObservationDone():
+	case <-time.After(2 * time.Second):
+		t.Fatal("retained Windows process observation did not close after exit")
+	}
+}
+
+func TestWindowsProcessNonExitRevocationKeepsWaitingForExit(t *testing.T) {
+	identity, _ := resolveWindowsDesktopTestBootstrap(t)
+	command := exec.Command("cmd.exe", "/c", "ping -n 3 127.0.0.1 >NUL")
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = command.Process.Kill()
+		_ = command.Wait()
+	}()
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(command.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var token windows.Token
+	if err := windows.OpenProcessToken(handle, windows.TOKEN_QUERY, &token); err != nil {
+		_ = windows.CloseHandle(handle)
+		t.Fatal(err)
+	}
+	connectedLogon, err := inspectWindowsDesktopToken(token, identity)
+	_ = token.Close()
+	if err != nil {
+		_ = windows.CloseHandle(handle)
+		t.Fatal(err)
+	}
+	// Construct with mismatched logon so revalidation revokes trust while child is still alive.
+	wrongLogon := connectedLogon
+	wrongLogon.logonLUID = connectedLogon.logonLUID + "-changed"
+	liveness, err := newWindowsProcessLiveness(handle, identity, wrongLogon)
+	if err != nil {
+		_ = windows.CloseHandle(handle)
+		t.Fatal(err)
+	}
+	defer func() { _ = liveness.Close() }()
+
+	select {
+	case <-liveness.Revoked():
+	case <-time.After(2 * time.Second):
+		t.Fatal("mismatched logon did not revoke trust")
+	}
+	if liveness.ProcessExited() {
+		t.Fatal("non-exit trust revocation falsely reported process exit")
+	}
+	select {
+	case <-liveness.ProcessObservationDone():
+		t.Fatal("ProcessObservationDone closed while Windows process was still running")
+	default:
+	}
+
+	_ = command.Process.Kill()
+	_ = command.Wait()
+	select {
+	case <-liveness.ProcessObservationDone():
+	case <-time.After(2 * time.Second):
+		t.Fatal("ProcessObservationDone did not close after physical process exit")
+	}
+	if !liveness.ProcessExited() {
+		t.Fatal("ProcessExited remained false after physical process exit following non-exit revocation")
+	}
 }
 
 func TestWindowsProductionRuntimeProcessVerificationRejectsInteractiveHost(t *testing.T) {

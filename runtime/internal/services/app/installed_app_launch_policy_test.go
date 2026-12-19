@@ -584,7 +584,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 		t.Fatal(err)
 	}
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(admitted)
-	if !ok || decision.InstalledRunStopped == nil || decision.InstalledRunStopped != lease.stopped {
+	if !ok || decision.RunStopped == nil || decision.RunStopped != lease.stopped {
 		t.Fatal("missing run-scoped stop witness")
 	}
 	connection.Revoke()
@@ -596,7 +596,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	childLiveness.exited = true
 	_ = childLiveness.Close()
 	select {
-	case <-decision.InstalledRunStopped:
+	case <-decision.RunStopped:
 		t.Fatal("process exit alone acknowledged device release")
 	default:
 	}
@@ -604,7 +604,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 		t.Fatalf("end installed run: %v", err)
 	}
 	select {
-	case <-decision.InstalledRunStopped:
+	case <-decision.RunStopped:
 	default:
 		t.Fatal("owner End of exited child did not confirm the original run")
 	}

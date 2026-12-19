@@ -78,7 +78,7 @@ func displaySessionLive(d account.LocalAppCallerDecision) bool {
 	select {
 	case <-d.SessionInvalidated:
 		return false
-	case <-d.InstalledRunStopped:
+	case <-d.RunStopped:
 		return false
 	default:
 		return d.ExpiresAt.IsZero() || time.Now().Before(d.ExpiresAt)
@@ -125,7 +125,7 @@ func (d *displayRegistry) expire() {
 	for id, r := range d.requests {
 		// The process owner can confirm a stopped run after its session was
 		// revoked and even after a replacement has become visible.
-		if (r.state == "active" || r.stopPending) && installedRunStopped(r.receiver.InstalledRunStopped) {
+		if (r.state == "active" || r.stopPending) && installedRunStopped(r.receiver.RunStopped) {
 			d.acknowledgeRelease(r)
 		}
 		switch r.state {

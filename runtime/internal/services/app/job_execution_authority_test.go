@@ -172,3 +172,29 @@ func TestLocalAgentMediaJobRetainsOriginalAdmissionAndRejectsOtherWork(t *testin
 		t.Fatal("agent.local was widened into runtime.consume")
 	}
 }
+
+func TestJobWorkAuthorizerAdmitsScenarioJobSubscribeObservation(t *testing.T) {
+	f := newLocalAppSessionFixture(t, []string{"runtime.consume"})
+	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
+	WithRuntimeAccountProjectionProvider(account)(f.service)
+	if _, err := f.service.OpenLocalAppSessionProjection(f.context); err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := f.service.AuthorizeLocalAppIngress(f.context, localappop.IngressScenarioJobSubscribe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(admitted)
+	if !ok {
+		t.Fatal("missing ingress decision for subscribe")
+	}
+	authorizer := NewJobWorkAuthorizer(account, f.kernel)
+	permission, err := authorizer.AdmitJobWork(admitted, decision)
+	if err != nil {
+		t.Fatalf("AdmitJobWork(Subscribe): %v", err)
+	}
+	defer permission.Release()
+	if err := permission.WithCurrent(context.Background(), func() error { return nil }); err != nil {
+		t.Fatalf("WithCurrent(Subscribe): %v", err)
+	}
+}

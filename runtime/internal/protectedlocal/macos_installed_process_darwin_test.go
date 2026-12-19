@@ -38,7 +38,7 @@ func TestInstalledMacOSProcessDistinguishesExitExecAndMonitorClose(t *testing.T)
 			if _, err := reader.ReadString('\n'); err != nil {
 				t.Fatal(err)
 			}
-			live, err := watchInstalledMacOSProcess(uint32(child.Process.Pid))
+			live, err := watchMacOSProcess(uint32(child.Process.Pid))
 			if err != nil {
 				t.Fatal(err)
 			}

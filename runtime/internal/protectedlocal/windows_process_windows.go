@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -27,8 +28,9 @@ type windowsProcessLiveness struct {
 	activeSession  WindowsDesktopIdentity
 	connectedLogon windowsConnectedLogonIdentity
 
-	stop chan struct{}
-	done chan struct{}
+	exited atomic.Bool
+	stop   chan struct{}
+	done   chan struct{}
 
 	closeOnce sync.Once
 	closeErr  error
@@ -507,6 +509,7 @@ func newWindowsProcessLiveness(handle windows.Handle, activeSession WindowsDeskt
 
 func (liveness *windowsProcessLiveness) watch() {
 	defer close(liveness.done)
+	trustRevoked := false
 	for {
 		result, err := windows.WaitForSingleObject(liveness.handle, 250)
 		if err != nil {
@@ -515,6 +518,7 @@ func (liveness *windowsProcessLiveness) watch() {
 			return
 		}
 		if result == windows.WAIT_OBJECT_0 {
+			liveness.exited.Store(true)
 			liveness.recordRevocation(true)
 			return
 		}
@@ -523,28 +527,31 @@ func (liveness *windowsProcessLiveness) watch() {
 			liveness.revoke()
 			return
 		}
-		if err := revalidateWindowsActiveSessionIdentity(context.Background(), liveness.activeSession); err != nil {
-			reportWindowsPeerRejection(err)
-			liveness.revoke()
-			return
-		}
-		var token windows.Token
-		if err := windows.OpenProcessToken(liveness.handle, windows.TOKEN_QUERY, &token); err != nil {
-			reportWindowsPeerRejection(windowsPipeOperationFailure(WindowsPipeStageClientTokenOpen, "revalidate retained Windows client token", err))
-			liveness.revoke()
-			return
-		}
-		observed, err := inspectWindowsDesktopToken(token, liveness.activeSession)
-		_ = token.Close()
-		if err != nil {
-			reportWindowsPeerRejection(err)
-			liveness.revoke()
-			return
-		}
-		if !liveness.connectedLogon.sameLogon(observed) {
-			reportWindowsPeerRejection(windowsPipeOperationFailure(WindowsPipeStageActiveLogonCorrelation, "revalidate retained Windows client logon", fmt.Errorf("connected process logon changed")))
-			liveness.revoke()
-			return
+		if !trustRevoked {
+			if err := revalidateWindowsActiveSessionIdentity(context.Background(), liveness.activeSession); err != nil {
+				reportWindowsPeerRejection(err)
+				liveness.revoke()
+				trustRevoked = true
+			} else {
+				var token windows.Token
+				if err := windows.OpenProcessToken(liveness.handle, windows.TOKEN_QUERY, &token); err != nil {
+					reportWindowsPeerRejection(windowsPipeOperationFailure(WindowsPipeStageClientTokenOpen, "revalidate retained Windows client token", err))
+					liveness.revoke()
+					trustRevoked = true
+				} else {
+					observed, err := inspectWindowsDesktopToken(token, liveness.activeSession)
+					_ = token.Close()
+					if err != nil {
+						reportWindowsPeerRejection(err)
+						liveness.revoke()
+						trustRevoked = true
+					} else if !liveness.connectedLogon.sameLogon(observed) {
+						reportWindowsPeerRejection(windowsPipeOperationFailure(WindowsPipeStageActiveLogonCorrelation, "revalidate retained Windows client logon", fmt.Errorf("connected process logon changed")))
+						liveness.revoke()
+						trustRevoked = true
+					}
+				}
+			}
 		}
 		select {
 		case <-liveness.stop:
@@ -559,6 +566,20 @@ func (liveness *windowsProcessLiveness) Revoked() <-chan struct{} {
 		return nil
 	}
 	return liveness.revoked
+}
+
+func (liveness *windowsProcessLiveness) ProcessObservationDone() <-chan struct{} {
+	if liveness == nil {
+		return nil
+	}
+	return liveness.done
+}
+
+func (liveness *windowsProcessLiveness) ProcessExited() bool {
+	if liveness == nil {
+		return false
+	}
+	return liveness.exited.Load()
 }
 
 func (liveness *windowsProcessLiveness) revoke() {

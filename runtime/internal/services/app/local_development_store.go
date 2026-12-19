@@ -77,9 +77,12 @@ type localDevelopmentStore struct {
 	db         *sql.DB
 	directPeer bool
 	random     io.Reader
-	now        func() time.Time
-	mu         sync.Mutex
+	now           func() time.Time
+	retainProcess func(context.Context, *protectedlocal.LocalAppConnection) (protectedlocal.DesktopProcessLiveness, error)
+	mu            sync.Mutex
 	launches   map[protectedlocal.Identifier]localDevelopmentLaunchTicket
+	supervised map[localAppSessionLaunchBinding]*developmentProcess
+	closed     chan struct{}
 }
 
 type LocalDevelopmentStore = localDevelopmentStore
@@ -127,7 +130,25 @@ func (store *localDevelopmentStore) initialize(ctx context.Context) error {
 }
 
 func (store *localDevelopmentStore) Close() error {
-	if store == nil || store.db == nil {
+	if store == nil {
+		return nil
+	}
+	store.mu.Lock()
+	runs := store.supervised
+	store.supervised = nil
+	if store.closed == nil {
+		store.closed = make(chan struct{})
+	}
+	select {
+	case <-store.closed:
+	default:
+		close(store.closed)
+	}
+	store.mu.Unlock()
+	for _, run := range runs {
+		_ = run.live.Close()
+	}
+	if store.db == nil {
 		return nil
 	}
 	return store.db.Close()

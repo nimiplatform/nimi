@@ -243,6 +243,7 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 		revoke = func() { _ = s.localDevelopment.RevokeLaunch(context.Background(), launchID) }
 	}
 	if err := desktopConnection.BindRevocationHook(runID, func() {
+		s.localDevelopment.endProcess(context.Background(), desktopConnection, handle, runID)
 		revoke()
 		_ = s.localDevelopment.EndRun(context.Background(), handle, runID)
 		if s.directLocalAppLaunches != nil {
@@ -382,7 +383,7 @@ func (s *Service) EndLocalDevelopmentRun(ctx context.Context, req *runtimev1.End
 		s.localDevWebPeers.StopLocalDevRun(localDevelopmentRegistrationHandleRef(handle), runID)
 	}
 	if connection, ok := protectedlocal.DesktopConnectionFromContext(ctx); ok {
-		connection.UnbindRevocationHook(runID)
+		s.localDevelopment.endProcess(ctx, connection, handle, runID)
 	}
 	return &runtimev1.EndLocalDevelopmentRunResponse{ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
 }

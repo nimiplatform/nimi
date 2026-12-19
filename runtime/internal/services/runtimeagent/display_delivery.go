@@ -106,7 +106,7 @@ func (s *Service) ReceiveLocalAppDisplay(ctx context.Context, req *runtimev1.Rec
 	r := d.lookup(caller, req.DisplayId)
 	if req.Action == "poll" {
 		d.ready[caller.AccountID+"\x00"+caller.RegisteredAppSubject] = displayReadiness{
-			until: time.Now().Add(3 * time.Second), runStopped: caller.InstalledRunStopped,
+			until: time.Now().Add(3 * time.Second), runStopped: caller.RunStopped,
 		}
 		pending, err := s.resolvePendingDisplay(ctx, caller)
 		if err != nil {

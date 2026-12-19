@@ -70,14 +70,14 @@ func verifyInstalledAppProcess(ctx context.Context, pid uint32, policy Installed
 	if err := process.validate(); err != nil {
 		return ProcessTuple{}, nil, err
 	}
-	live, err := watchInstalledMacOSProcess(pid)
+	live, err := watchMacOSProcess(pid)
 	if err != nil {
 		return ProcessTuple{}, nil, err
 	}
 	return process, live, nil
 }
 
-func watchInstalledMacOSProcess(pid uint32) (*macOSInstalledProcessLiveness, error) {
+func watchMacOSProcess(pid uint32) (*macOSProcessLiveness, error) {
 	queue, err := unix.Kqueue()
 	if err != nil {
 		return nil, err
@@ -86,9 +86,9 @@ func watchInstalledMacOSProcess(pid uint32) (*macOSInstalledProcessLiveness, err
 	change := unix.Kevent_t{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_CLEAR, Fflags: unix.NOTE_EXIT | unix.NOTE_EXEC}
 	if _, err := unix.Kevent(queue, []unix.Kevent_t{change}, nil, nil); err != nil {
 		_ = unix.Close(queue)
-		return nil, fmt.Errorf("watch exact installed macOS process: %w", err)
+		return nil, fmt.Errorf("watch exact macOS process: %w", err)
 	}
-	live := &macOSInstalledProcessLiveness{
+	live := &macOSProcessLiveness{
 		queue: queue, revoked: make(chan struct{}), stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	go live.watch(pid)
@@ -159,7 +159,7 @@ func verifyConnectedMacOSInstalledApp(audit macOSAuditIdentity, launch DirectLoc
 	return DirectLocalAppPeer{OS: OSMacOS, PID: audit.pid, UID: audit.euid}, nil
 }
 
-type macOSInstalledProcessLiveness struct {
+type macOSProcessLiveness struct {
 	queue     int
 	revoked   chan struct{}
 	stop      chan struct{}
@@ -168,9 +168,9 @@ type macOSInstalledProcessLiveness struct {
 	closeOnce sync.Once
 }
 
-func (live *macOSInstalledProcessLiveness) Revoked() <-chan struct{}                { return live.revoked }
-func (live *macOSInstalledProcessLiveness) ProcessObservationDone() <-chan struct{} { return live.done }
-func (live *macOSInstalledProcessLiveness) ProcessExited() bool {
+func (live *macOSProcessLiveness) Revoked() <-chan struct{}                { return live.revoked }
+func (live *macOSProcessLiveness) ProcessObservationDone() <-chan struct{} { return live.done }
+func (live *macOSProcessLiveness) ProcessExited() bool {
 	select {
 	case <-live.done:
 		return live.exited
@@ -178,12 +178,12 @@ func (live *macOSInstalledProcessLiveness) ProcessExited() bool {
 		return false
 	}
 }
-func (live *macOSInstalledProcessLiveness) Close() error {
+func (live *macOSProcessLiveness) Close() error {
 	live.closeOnce.Do(func() { close(live.stop) })
 	<-live.done
 	return nil
 }
-func (live *macOSInstalledProcessLiveness) watch(pid uint32) {
+func (live *macOSProcessLiveness) watch(pid uint32) {
 	// This goroutine owns the original kernel registration through exit. An
 	// exec invalidates the image immediately but the same process can still
 	// be alive. Never reopen a queue by PID or renew authority here.

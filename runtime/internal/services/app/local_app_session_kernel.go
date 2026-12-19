@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ var (
 
 type localAppRuntimeSession struct {
 	desktopOwner          *protectedlocal.Connection
-	installedRunStopped   <-chan struct{}
+	runStopped            <-chan struct{}
 	supervisorRunID       protectedlocal.Identifier
 	handle                protectedlocal.LocalAppSessionHandle
 	launchCorrelation     protectedlocal.Identifier
@@ -341,7 +342,7 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 	if registration.State != localappkernel.RegistrationStateActive {
 		return localAppRuntimeSession{}, localappkernel.ErrRegistrationTombstoned
 	}
-	var installedRunStopped <-chan struct{}
+	var runStopped <-chan struct{}
 	if installedHandle, installed := connection.InstalledRegistrationHandle(); installed {
 		expectedSource, sourceOK := installedSourceClass(connection.TrustClass())
 		platformSource := s.formalAppSourceDevelopment && connection.TrustClass() == protectedlocal.LocalAppTrustBuiltIn &&
@@ -355,7 +356,7 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 			lease.policy.TrustClass == connection.TrustClass() && connection.LaunchID() == launchCorrelation {
 			lease.mu.Lock()
 			if lease.bound && !lease.closed && lease.process == connection.Process() {
-				installedRunStopped = lease.stopped
+				runStopped = lease.stopped
 			}
 			lease.mu.Unlock()
 		}
@@ -404,8 +405,16 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 	if !trustOK {
 		return localAppRuntimeSession{}, errLocalDevelopmentSessionRevoked
 	}
+	if connection.TrustClass() == protectedlocal.LocalAppTrustLocalDevelopment &&
+		s.localDevelopment != nil && slices.Contains(registration.ActivatedDomains, "agent.embodiment") {
+		var observeErr error
+		runStopped, observeErr = s.localDevelopment.observeProcess(ctx, launch, connection)
+		if observeErr != nil {
+			return localAppRuntimeSession{}, observeErr
+		}
+	}
 	return localAppRuntimeSession{
-		desktopOwner: launch.desktopOwner, supervisorRunID: launch.supervisorRunID, installedRunStopped: installedRunStopped,
+		desktopOwner: launch.desktopOwner, supervisorRunID: launch.supervisorRunID, runStopped: runStopped,
 		handle: handle, launchCorrelation: launchCorrelation,
 		registrationHandle: registration.RegistrationHandle, registeredAppSubject: registration.RegisteredAppSubject,
 		appID: registration.AppID, sourceGeneration: registration.SourceGeneration,
@@ -538,7 +547,7 @@ func (s *Service) authorizedLocalAppContext(ctx context.Context, admission local
 		SourceGeneration: session.sourceGeneration, DeclarationGeneration: session.declarationGeneration,
 		RegisteredAppSubject: session.registeredAppSubject,
 		SessionInvalidated:   sessionInvalidated,
-		InstalledRunStopped:  session.installedRunStopped,
+		RunStopped:           session.runStopped,
 	}
 	return accountservice.ContextWithAuthorizedLocalAppDecision(bindLocalAppSessionInvalidation(ctx, sessionInvalidated), decision), nil
 }

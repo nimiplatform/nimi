@@ -33,3 +33,7 @@ func RebindPlatformDirectLocalAppLaunch(
 func RevalidateDirectLocalAppProcess(_ context.Context, _ *LocalAppConnection) error {
 	return fmt.Errorf("direct App process revalidation unavailable in Windows production profile")
 }
+
+func observeDirectDevelopmentProcess(context.Context, *LocalAppConnection) (DesktopProcessLiveness, error) {
+	return nil, fmt.Errorf("direct App process observation unavailable in Windows production profile")
+}

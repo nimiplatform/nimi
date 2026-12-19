@@ -144,9 +144,9 @@ func TestService_AuthzBlocksUnauthenticatedLocalAppAndNonManagerPrincipals(t *te
 	invalidated := make(chan struct{})
 	transportDone := make(chan struct{})
 	bundledPrincipal := protectedprincipal.NewDirect(
-		"org.nimiplatform.avatar",
-		"bundled_avatar_v1",
-		"bundled_avatar_v1",
+		"nimi.zhiyu",
+		"bundled_zhiyu_v1",
+		"bundled_zhiyu_v1",
 		&runtimev1.AccountProjection{AccountId: "acct-1", RealmEnvironmentId: "dev"},
 		1,
 		invalidated,
