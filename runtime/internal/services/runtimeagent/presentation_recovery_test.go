@@ -4,7 +4,13 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/png"
 	"path/filepath"
 	"testing"
 
@@ -333,5 +339,233 @@ func TestWorkRevisionFencesAndIndependentSettings(t *testing.T) {
 	previous.DefaultVoiceReference = "preset_voice_id:other"
 	if err := validatePersistedAgentPresentationProfile(agent); err == nil {
 		t.Fatal("voice entered work recovery")
+	}
+}
+
+func TestPresentationRecoveryAllowsIndependentSettingsOnNonObjectDamageAndBoundsDamagedArchives(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	first, closeFirst := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	alpha := testRuntimeAgentLocalRef("agent-alpha")
+	body := testPresentationVRMMaterial()
+	selectBody := &runtimev1.AgentPresentationProfilePatch{ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum()}
+	committed := recoveryCommit(t, first, alpha, 0, selectBody, body)
+	// Corrupt presentationProfile to a non-object JSON array and previousPresentationProfile as well.
+	recoveryExec(t, first, `UPDATE runtime_local_agent SET agent_json=json_set(agent_json,'$.presentationProfile',json('["not-an-object"]'),'$.previousPresentationProfile',json('["bad-prev"]')) WHERE local_agent_ref=?`, alpha)
+	closeFirst()
+
+	second, closeSecond := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	if !second.isDisplayWorkDamaged(alpha) {
+		t.Fatal("non-object damaged profile was not marked damaged")
+	}
+	// Independent settings update (autoplay + voice) must succeed even when damaged profile was non-object JSON.
+	updated := recoveryCommit(t, second, alpha, committed.Revision, &runtimev1.AgentPresentationProfilePatch{
+		DefaultVoiceReference: proto.String("preset_voice_id:chosen"),
+		AvatarAutoplay:        proto.Bool(true),
+	})
+	if updated.GetDefaultVoiceReference() != "preset_voice_id:chosen" || !updated.GetAvatarAutoplay() {
+		t.Fatalf("independent settings update failed: %+v", updated)
+	}
+	if !second.isDisplayWorkDamaged(alpha) {
+		t.Fatal("independent settings update unexpectedly cleared damageCurrent")
+	}
+	closeSecond()
+
+	// After restart, independent settings survive while work stays quarantined, and explicit repair clears previousRaw too.
+	third, closeThird := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	defer closeThird()
+	if !third.isDisplayWorkDamaged(alpha) {
+		t.Fatal("damageCurrent lost after restart")
+	}
+	entry, err := third.agentByID(alpha)
+	if err != nil || entry.Agent.GetPresentationProfile().GetDefaultVoiceReference() != "preset_voice_id:chosen" || !entry.Agent.GetPresentationProfile().GetAvatarAutoplay() {
+		t.Fatalf("independent settings did not survive restart: %+v err=%v", entry, err)
+	}
+	// Seed two historical #damaged/ archives, then repair damaged body bytes -> archives must stay bounded to 1.
+	recoveryExec(t, third, `UPDATE runtime_agent_presentation_material SET content=x'0123' WHERE local_agent_ref=? AND asset_ref=?`, alpha, committed.AvatarAssetRef)
+	recoveryExec(t, third, `INSERT INTO runtime_agent_presentation_material(asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content, created_at) VALUES ('#damaged/older/ref1', ?, 1, 2, 'old.vrm', 'model/gltf-binary', '00', 2, x'0102', '2025-01-01T00:00:00Z')`, alpha)
+	repaired := recoveryCommit(t, third, alpha, updated.Revision, selectBody, body)
+	if third.isDisplayWorkDamaged(alpha) || repaired.GetAvatarAssetRef() == "" {
+		t.Fatalf("repair failed: %+v", repaired)
+	}
+	afterEntry, err := third.agentByID(alpha)
+	if err != nil || afterEntry.presentation.previousRaw != "" || afterEntry.presentation.currentRaw != "" {
+		t.Fatalf("repair left stale raw recovery fields blocking GC: %+v", afterEntry.presentation)
+	}
+	var damagedCount int
+	if err := third.backend.DB().QueryRow(`SELECT COUNT(*) FROM runtime_agent_presentation_material WHERE local_agent_ref=? AND asset_ref LIKE '#damaged/%'`, alpha).Scan(&damagedCount); err != nil {
+		t.Fatal(err)
+	}
+	if damagedCount != maxDamagedPresentationArchivesPerAgent {
+		t.Fatalf("damagedCount=%d, want bounded %d", damagedCount, maxDamagedPresentationArchivesPerAgent)
+	}
+}
+
+func TestPresentationRecoveryReclaimsUnreferencedOwnedCorruptRowsAcrossDifferentRefs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	svc, closeSvc := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	alpha := testRuntimeAgentLocalRef("agent-alpha")
+	selectBody := &runtimev1.AgentPresentationProfilePatch{ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum()}
+
+	// Seed an unknown-owner row that must never be touched (r166).
+	recoveryExec(t, svc, `INSERT INTO runtime_agent_presentation_material(asset_ref, local_agent_ref, asset_role, content_format, file_name, media_type, sha256, byte_length, content, created_at) VALUES ('vrm_foreign', 'unknown-owner', 1, 2, 'foreign.vrm', 'model/gltf-binary', '00', 2, x'0102', '2025-01-01T00:00:00Z')`)
+
+	// Repeat 3 cycles (matching Codex counterexample): commit work_i -> corrupt its bytes -> restart ->
+	// commit distinct work_{i+1} with a different asset_ref.
+	bin0 := make([]byte, 36)
+	bin0[0] = 1
+	current := recoveryCommit(t, svc, alpha, 0, selectBody, presentationGLBFixture(fmt.Sprintf(presentationVRMManifest, 36), bin0, bodyRole, "avatar.vrm"))
+	for i := range 3 {
+		recoveryExec(t, svc, `UPDATE runtime_agent_presentation_material SET content=x'0123' WHERE local_agent_ref=? AND asset_ref=?`, alpha, current.AvatarAssetRef)
+		closeSvc()
+		svc, closeSvc = newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+		if !svc.isDisplayWorkDamaged(alpha) {
+			t.Fatalf("cycle %d: damaged body was not detected on restart", i)
+		}
+		binNext := make([]byte, 36)
+		binNext[0] = byte(i + 2)
+		next := recoveryCommit(t, svc, alpha, current.Revision, selectBody, presentationGLBFixture(fmt.Sprintf(presentationVRMManifest, 36), binNext, bodyRole, "avatar.vrm"))
+		if next.AvatarAssetRef == current.AvatarAssetRef {
+			t.Fatalf("cycle %d reused same asset ref %q", i, next.AvatarAssetRef)
+		}
+		current = next
+	}
+	defer closeSvc()
+
+	// Only the active body row may remain in normal refs for alpha (corrupt unreferenced rows must be reclaimed, never accumulating 1->2->3).
+	var ownedRows int
+	if err := svc.backend.DB().QueryRow(`SELECT COUNT(*) FROM runtime_agent_presentation_material WHERE local_agent_ref=? AND asset_ref NOT LIKE '#damaged/%'`, alpha).Scan(&ownedRows); err != nil {
+		t.Fatal(err)
+	}
+	if ownedRows != 1 {
+		t.Fatalf("unreferenced corrupt owned rows leaked: got %d rows, want 1 active row", ownedRows)
+	}
+	var damagedRows int
+	if err := svc.backend.DB().QueryRow(`SELECT COUNT(*) FROM runtime_agent_presentation_material WHERE local_agent_ref=? AND asset_ref LIKE '#damaged/%'`, alpha).Scan(&damagedRows); err != nil {
+		t.Fatal(err)
+	}
+	if damagedRows > maxDamagedPresentationArchivesPerAgent {
+		t.Fatalf("damaged archive rows = %d, want <= %d", damagedRows, maxDamagedPresentationArchivesPerAgent)
+	}
+	// unknown-owner row must stay untouched per r166.
+	var foreignRows int
+	if err := svc.backend.DB().QueryRow(`SELECT COUNT(*) FROM runtime_agent_presentation_material WHERE local_agent_ref='unknown-owner'`).Scan(&foreignRows); err != nil {
+		t.Fatal(err)
+	}
+	if foreignRows != 1 {
+		t.Fatalf("unknown-owner row was unexpectedly touched: got %d, want 1", foreignRows)
+	}
+}
+
+// buildValidGrayscaleWithTRNSPNG produces a spec-compliant PNG (valid CRCs and IDAT)
+// with colorType=0 (grayscale) + tRNS chunk so image/png decodes it to 4 B/px NRGBA.
+func buildValidGrayscaleWithTRNSPNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	// Paint at least one opaque pixel (non-0x00 gray) so hasPaint accepts the texture.
+	img.SetGray(0, 0, color.Gray{Y: 255})
+	var base bytes.Buffer
+	if err := png.Encode(&base, img); err != nil {
+		t.Fatalf("encode base grayscale png: %v", err)
+	}
+	raw := base.Bytes()
+	// Insert a valid tRNS chunk (2-byte gray value = 0x0000) immediately before IDAT.
+	idatIdx := bytes.Index(raw, []byte("IDAT"))
+	if idatIdx < 4 {
+		t.Fatal("encoded PNG missing IDAT chunk")
+	}
+	insertAt := idatIdx - 4
+	trnsPayload := []byte{0x00, 0x00}
+	var trns bytes.Buffer
+	_ = binary.Write(&trns, binary.BigEndian, uint32(len(trnsPayload)))
+	trns.WriteString("tRNS")
+	trns.Write(trnsPayload)
+	crc := crc32.ChecksumIEEE(append([]byte("tRNS"), trnsPayload...))
+	_ = binary.Write(&trns, binary.BigEndian, crc)
+
+	var out bytes.Buffer
+	out.Write(raw[:insertAt])
+	out.Write(trns.Bytes())
+	out.Write(raw[insertAt:])
+	return out.Bytes()
+}
+
+func TestGLBValidTexturesEnforcesDecodedByteBudget(t *testing.T) {
+	// 1. Valid 4x4 grayscale+tRNS PNG must budget 4 B/px (64 B), not 1 B/px (16 B), matching real png.Decode NRGBA size.
+	smallGrayTRNS := buildValidGrayscaleWithTRNSPNG(t, 4, 4)
+	decoded, err := png.Decode(bytes.NewReader(smallGrayTRNS))
+	if err != nil {
+		t.Fatalf("decode 4x4 grayscale+tRNS PNG: %v", err)
+	}
+	nrgba, ok := decoded.(*image.NRGBA)
+	if !ok || len(nrgba.Pix) != 64 {
+		t.Fatalf("expected 64-byte NRGBA from 4x4 grayscale+tRNS PNG, got %T len=%d", decoded, len(nrgba.Pix))
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(smallGrayTRNS))
+	if err != nil || format != "png" {
+		t.Fatalf("DecodeConfig failed: format=%q err=%v", format, err)
+	}
+	budget := int64(cfg.Width) * int64(cfg.Height) * int64(decodedBytesPerPixel(format, cfg.ColorModel))
+	if budget != int64(len(nrgba.Pix)) {
+		t.Fatalf("4x4 grayscale+tRNS decoded budget = %d, actual decoded bytes = %d", budget, len(nrgba.Pix))
+	}
+
+	checkGLB := func(pngBytes []byte) bool {
+		var work glbWork
+		rawJSON := fmt.Sprintf(`{"bufferViews":[{"byteOffset":0,"byteLength":%d}],"images":[{"bufferView":0,"mimeType":"image/png"}]}`, len(pngBytes))
+		if err := json.Unmarshal([]byte(rawJSON), &work); err != nil {
+			t.Fatal(err)
+		}
+		return work.validTextures(pngBytes)
+	}
+	if !checkGLB(smallGrayTRNS) {
+		t.Fatal("valid 4x4 grayscale+tRNS PNG was unexpectedly rejected")
+	}
+
+	// 2. Valid 4096x4097 grayscale+tRNS PNG decodes to >64 MiB NRGBA (67,125,248 B) even though 1 B/px would be 16 MiB.
+	overBudgetGrayTRNS := buildValidGrayscaleWithTRNSPNG(t, 4096, 4097)
+	if checkGLB(overBudgetGrayTRNS) {
+		t.Fatal("4096x4097 grayscale+tRNS PNG (>64 MiB decoded) bypassed 64 MiB texture byte budget")
+	}
+
+	// 3. Valid 16-bit grayscale model must budget 8 B/px (NRGBA64).
+	if got := decodedBytesPerPixel("png", color.Gray16Model); got != 8 {
+		t.Fatalf("png Gray16Model decodedBytesPerPixel = %d, want 8", got)
+	}
+}
+
+func TestPresentationRecoveryExplicitEmptyAvatarRefClearsDamagedWorkAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	first, closeFirst := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	alpha := testRuntimeAgentLocalRef("agent-alpha")
+	recoveryExec(t, first, `UPDATE runtime_local_agent SET agent_json=json_set(agent_json,'$.presentationProfile.avatarAssetRef',json('{"damaged":true}')) WHERE local_agent_ref=?`, alpha)
+	closeFirst()
+
+	second, closeSecond := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	if !second.isDisplayWorkDamaged(alpha) {
+		t.Fatal("expected damaged work after reload")
+	}
+	anchor := openPublicChatTestAnchor(t, second, "agent-alpha", "desktop.app", "user-1")
+	display := newDisplayFixture(t, second, anchor)
+	if decision := display.send(t, "prepare", "first", "", nil); decision.State != "invalid-work" {
+		t.Fatalf("before explicit clear prepare state = %q, want invalid-work", decision.State)
+	}
+
+	// Explicitly clearing avatarAssetRef: "" via patch must clear quarantined damaged work.
+	recoveryCommit(t, second, alpha, 0, &runtimev1.AgentPresentationProfilePatch{
+		AvatarAssetRef: proto.String(""),
+	})
+	if second.isDisplayWorkDamaged(alpha) {
+		t.Fatal("explicit empty avatarAssetRef patch did not clear damaged work in memory")
+	}
+	closeSecond()
+
+	third, closeThird := newRuntimeAgentServiceForPublicChatStatePathWithClose(t, path)
+	defer closeThird()
+	if third.isDisplayWorkDamaged(alpha) {
+		t.Fatal("damaged work resurrected after restart following explicit empty avatarAssetRef clear")
+	}
+	displayAfter := newDisplayFixture(t, third, openPublicChatTestAnchor(t, third, "agent-alpha", "desktop.app", "user-1"))
+	if decision := displayAfter.send(t, "prepare", "first", "", nil); decision.State == "invalid-work" {
+		t.Fatalf("after restart prepare still returned invalid-work: %+v", decision)
 	}
 }

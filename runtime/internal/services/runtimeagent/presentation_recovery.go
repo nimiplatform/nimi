@@ -162,9 +162,11 @@ func marshalStoredAgent(entry *agentEntry) ([]byte, error) {
 // Independent settings can change while the damaged work is awaiting repair.
 // Do not let a resource-pack commit or a voice change erase the bad fields.
 func (r *presentationRecovery) afterCommit(m agentPresentationMutation, current, candidate *runtimev1.AgentPresentationProfile) error {
-	replaced := m.clear || m.profile != nil || !sameWork(current, candidate) || m.importedAssets[bodyRole] != nil || m.importedAssets[motionRole] != nil
+	explicitClear := r.damageCurrent && m.patch != nil && ((m.patch.AvatarAssetRef != nil && *m.patch.AvatarAssetRef == "") ||
+		(m.patch.ContentFormat != nil && *m.patch.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_UNSPECIFIED))
+	replaced := m.clear || explicitClear || m.profile != nil || !sameWork(current, candidate) || m.importedAssets[bodyRole] != nil || m.importedAssets[motionRole] != nil
 	if replaced {
-		if current.GetAvatarAssetRef() != "" && !r.damageCurrent && !sameWork(current, candidate) {
+		if m.clear || explicitClear || (r.damageCurrent && candidate.GetAvatarAssetRef() != "") || (current.GetAvatarAssetRef() != "" && !r.damageCurrent && !sameWork(current, candidate)) {
 			r.previousRaw = ""
 		}
 		r.currentRaw = ""
@@ -176,7 +178,9 @@ func (r *presentationRecovery) afterCommit(m agentPresentationMutation, current,
 	}
 	fields, err := uniqueJSONObject([]byte(r.currentRaw))
 	if err != nil {
-		return invalidAgentPresentationProfile()
+		// Damaged profile was non-object JSON (e.g. array/primitive). Wrap its raw payload
+		// so independent settings remain editable while keeping damageCurrent quarantined.
+		fields = map[string]json.RawMessage{"_damagedRaw": json.RawMessage(r.currentRaw)}
 	}
 	// Imported backgrounds receive their validated reference while resolving
 	// the candidate. The original patch does not carry that reference.

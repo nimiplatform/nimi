@@ -333,6 +333,21 @@ func presentationAssetFormatCompatible(asset *validatedPresentationAsset, backen
 	}
 }
 
+func (s *Service) presentationAssetExists(ctx context.Context, localAgentRef, assetRef string) (bool, error) {
+	if s == nil || s.backend == nil {
+		return false, fmt.Errorf("presentation asset store unavailable")
+	}
+	var marker int
+	err := s.backend.DB().QueryRowContext(ctx, `SELECT 1 FROM runtime_agent_presentation_material WHERE asset_ref = ? AND local_agent_ref = ?`, assetRef, localAgentRef).Scan(&marker)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Service) presentationAssetByRef(ctx context.Context, localAgentRef, assetRef string) (*presentationAssetRecord, bool, error) {
 	if s == nil || s.backend == nil {
 		return nil, false, fmt.Errorf("presentation asset store unavailable")
@@ -426,6 +441,8 @@ func removableMaterial(record *presentationAssetRecord) bool {
 	return presentationAssetFormatCompatible(asset, record.ContentFormat)
 }
 
+const maxDamagedPresentationArchivesPerAgent = 1
+
 func cleanupPresentationMaterials(tx *sql.Tx, owner string, entry *agentEntry) error {
 	retained := make(map[string]bool)
 	for _, p := range []*runtimev1.AgentPresentationProfile{entry.Agent.PresentationProfile, entry.Agent.PreviousPresentationProfile} {
@@ -462,13 +479,26 @@ func cleanupPresentationMaterials(tx *sql.Tx, owner string, entry *agentEntry) e
 		}
 		// An unreadable profile can still refer to a body, motion or background.
 		// The independent Resource Pack selection has its own explicit reference.
+		// Once the profile is readable and this row is owned by the exact Agent
+		// and no longer retained, even a damaged row may be reclaimed safely (r166).
 		if !ok || (record.Role != runtimev1.AgentPresentationAssetRole_AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK &&
-			(entry.presentation.currentRaw != "" || entry.presentation.previousRaw != "")) || !removableMaterial(record) {
+			(entry.presentation.currentRaw != "" || entry.presentation.previousRaw != "")) {
 			continue
 		}
 		if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_material WHERE local_agent_ref=? AND asset_ref=?`, owner, ref); err != nil {
 			return fmt.Errorf("cleanup replaced presentation asset: %w", err)
 		}
+	}
+	// Bound quarantined #damaged/ archives per owned Agent partition without touching unknown owners (r166).
+	if _, err := tx.Exec(`DELETE FROM runtime_agent_presentation_material
+		WHERE local_agent_ref = ? AND asset_ref LIKE '#damaged/%'
+		AND rowid NOT IN (
+			SELECT rowid FROM runtime_agent_presentation_material
+			WHERE local_agent_ref = ? AND asset_ref LIKE '#damaged/%'
+			ORDER BY created_at DESC, rowid DESC
+			LIMIT ?
+		)`, owner, owner, maxDamagedPresentationArchivesPerAgent); err != nil {
+		return fmt.Errorf("bound damaged presentation archives: %w", err)
 	}
 	return nil
 }

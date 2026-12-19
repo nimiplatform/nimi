@@ -41,25 +41,60 @@ func (s *Service) GetAgentPresentationAsset(
 	}
 
 	localAgentRef := resolved.identity.LocalAgentRef
-	record, exists, err := s.presentationAssetByRef(ctx, localAgentRef, assetRef)
-	if err != nil {
-		return status.Error(codes.Internal, "read presentation asset")
-	}
-	if !exists {
-		return status.Error(codes.NotFound, "presentation asset not found")
-	}
-	valid := false
+	var record *presentationAssetRecord
 	if isAvatar || isMotion {
-		_, _, err := s.validatedWork(ctx, localAgentRef, profile, nil)
-		valid = err == nil
-	} else if isBackground {
-		valid = validCommittedAppearanceAsset(record, localAgentRef, assetRef, backgroundRole) && record.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE && validatePresentationImage(strings.ToLower(record.FileName), record.MediaType, record.Content) == nil
-	}
-	if isResourcePack {
-		valid = validCommittedResourcePackRecord(record, localAgentRef, assetRef, resourcePack)
-	}
-	if !valid {
-		return status.Error(codes.DataLoss, "committed presentation asset integrity mismatch")
+		// Validate and load once so avatar/motion reads do not double-read multi-megabyte SQLite BLOBs.
+		body, motion, err := s.validatedWork(ctx, localAgentRef, profile, nil)
+		if err != nil {
+			if status.Code(err) != codes.InvalidArgument {
+				return status.Error(codes.Internal, "read presentation asset")
+			}
+			exists, existsErr := s.presentationAssetExists(ctx, localAgentRef, assetRef)
+			if existsErr != nil {
+				return status.Error(codes.Internal, "read presentation asset")
+			}
+			if !exists {
+				return status.Error(codes.NotFound, "presentation asset not found")
+			}
+			return status.Error(codes.DataLoss, "committed presentation asset integrity mismatch")
+		}
+		asset := body
+		if isMotion {
+			asset = motion
+		}
+		if asset == nil {
+			return status.Error(codes.NotFound, "presentation asset not found")
+		}
+		record = &presentationAssetRecord{
+			Ref:           asset.ref,
+			LocalAgentRef: localAgentRef,
+			Role:          asset.role,
+			ContentFormat: asset.contentFormat,
+			FileName:      asset.fileName,
+			MediaType:     asset.mediaType,
+			SHA256:        asset.sha256,
+			ByteLength:    len(asset.content),
+			Content:       asset.content,
+		}
+	} else {
+		var exists bool
+		record, exists, err = s.presentationAssetByRef(ctx, localAgentRef, assetRef)
+		if err != nil {
+			return status.Error(codes.Internal, "read presentation asset")
+		}
+		if !exists {
+			return status.Error(codes.NotFound, "presentation asset not found")
+		}
+		valid := false
+		if isBackground {
+			valid = validCommittedAppearanceAsset(record, localAgentRef, assetRef, backgroundRole) && record.ContentFormat == runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE && validatePresentationImage(strings.ToLower(record.FileName), record.MediaType, record.Content) == nil
+		}
+		if isResourcePack {
+			valid = validCommittedResourcePackRecord(record, localAgentRef, assetRef, resourcePack)
+		}
+		if !valid {
+			return status.Error(codes.DataLoss, "committed presentation asset integrity mismatch")
+		}
 	}
 
 	if err := stream.Send(&runtimev1.GetAgentPresentationAssetChunk{

@@ -27,6 +27,11 @@ type bodyToolRound struct {
 	touched time.Time
 }
 
+const (
+	bodyReplayTTL        = time.Hour
+	maxBodyReplayEntries = 512
+)
+
 func invalidBodyContinuity() error {
 	return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_REASONING_CONTINUITY_INVALID)
 }
@@ -36,9 +41,13 @@ func invalidBodyContinuity() error {
 func (s *Service) resumeBodyTools(key bodyReplayKey, binding publicChatExecutionBinding, messages []*runtimev1.ChatMessage) (*bodyToolRound, error) {
 	route := bodyRoute{binding.ProviderID, binding.ConnectorID, binding.ModelID, binding.ModelRevision, binding.RouteDigest, binding.RoutePolicy}
 	next := &bodyToolRound{route: route, calls: make(map[string]bodyCallState)}
-	s.mu.RLock()
+	s.mu.Lock()
 	prev := s.bodyReplay[key]
-	s.mu.RUnlock()
+	if prev != nil && time.Since(prev.touched) > bodyReplayTTL {
+		delete(s.bodyReplay, key)
+		prev = nil
+	}
+	s.mu.Unlock()
 	if prev == nil {
 		return next, nil
 	}
@@ -54,7 +63,7 @@ func (s *Service) resumeBodyTools(key bodyReplayKey, binding publicChatExecution
 		for _, piece := range m.GetTurnItems() {
 			tool := piece.GetOutput().GetToolCall()
 			if state, ok := prev.calls[tool.GetId()]; ok && tool != nil {
-				if state.name != tool.GetName() || route != prev.route || time.Since(prev.touched) > time.Hour {
+				if state.name != tool.GetName() || route != prev.route {
 					return nil, invalidBodyContinuity()
 				}
 				for j, c := range state.carriers {
@@ -86,9 +95,35 @@ func (s *Service) finishBodyTools(key bodyReplayKey, round *bodyToolRound, pendi
 	}
 	round.touched = time.Now()
 	for k, old := range s.bodyReplay {
-		if round.touched.Sub(old.touched) > time.Hour {
+		if round.touched.Sub(old.touched) > bodyReplayTTL {
 			delete(s.bodyReplay, k)
 		}
 	}
+	for len(s.bodyReplay) >= maxBodyReplayEntries {
+		var oldestKey bodyReplayKey
+		var oldestTime time.Time
+		first := true
+		for k, old := range s.bodyReplay {
+			if first || old.touched.Before(oldestTime) {
+				oldestKey = k
+				oldestTime = old.touched
+				first = false
+			}
+		}
+		delete(s.bodyReplay, oldestKey)
+	}
 	s.bodyReplay[key] = round
+}
+
+func (s *Service) clearBodyToolsForAgent(accountID, localAgentRef string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.bodyReplay {
+		if k.account == accountID && k.agent == localAgentRef {
+			delete(s.bodyReplay, k)
+		}
+	}
 }

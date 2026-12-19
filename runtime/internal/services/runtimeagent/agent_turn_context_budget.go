@@ -114,6 +114,15 @@ func applyAgentTurnContextBudget(lanes []agentTurnContextLane, input agentTurnCo
 			}
 		}
 	}
+	// Grow only out of spare capacity after context selection. An effort
+	// without an exact budget reserves as much reasoning as output, so
+	// each extra output token needs room for two tokens in the window.
+	if input.preferredReasoningOutputTokens > input.ReservedOutputTokens && inputBudget > used {
+		extra := min(input.preferredReasoningOutputTokens-input.ReservedOutputTokens, (inputBudget-used)/2)
+		input.ReservedOutputTokens += extra
+		input.ReservedReasoningTokens += extra
+		inputBudget -= 2 * extra
+	}
 	refreshAgentTurnContextLaneBudgetStats(lanes)
 	manifest := agentTurnContextBudgetManifestV1{
 		ContextWindowTokens:     input.ContextWindowTokens,

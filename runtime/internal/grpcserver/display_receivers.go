@@ -20,6 +20,9 @@ func displayReceivers(kernel *localappkernel.Kernel) runtimeagent.DisplayInvento
 		var regs []localappkernel.Registration
 		if subject != "" {
 			r, err := store.GetBySubject(ctx, subject)
+			if errors.Is(err, localappkernel.ErrNotFound) {
+				return nil, nil
+			}
 			if err != nil {
 				return nil, err
 			}

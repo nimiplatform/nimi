@@ -141,8 +141,6 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources":                {},
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot":              {},
 	"/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference":                {},
-	"/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay":                      {},
-	"/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay":                      {},
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkReferences":             {},
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWorkStatus":                  {},
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentRealtimeStatus":              {},

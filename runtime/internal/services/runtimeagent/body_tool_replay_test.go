@@ -6,6 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBodyToolContinuationAcrossModelSteps(t *testing.T) {
@@ -122,5 +123,53 @@ func TestBodyToolContinuationCannotCrossRoutesOrCaller(t *testing.T) {
 	binding.ConnectorID = "b"
 	if _, err := s.resumeBodyTools(key, binding, messages); err == nil {
 		t.Fatal("changed route must not receive opaque carriers")
+	}
+}
+
+func TestBodyToolReplayEvictsExpiredOnLookupAndClearsOnAgentTermination(t *testing.T) {
+	s := &Service{}
+	key := bodyReplayKey{"acc-1", "agent-1", "work-1", "app-a", "subj-1"}
+	otherAgent := bodyReplayKey{"acc-1", "agent-2", "work-1", "app-a", "subj-1"}
+	binding := publicChatExecutionBinding{ProviderID: "provider", ConnectorID: "c1", ModelID: "m1"}
+
+	round, err := s.resumeBodyTools(key, binding, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	round.calls["call-1"] = bodyCallState{name: "inspect", carriers: []*runtimev1.ReasoningContinuityCarrier{{Kind: "fixture", Version: 1, Payload: []byte{1}}}}
+	s.finishBodyTools(key, round, true)
+
+	// Mark entry expired (> 1h) without running finishBodyTools on any other session.
+	s.mu.Lock()
+	s.bodyReplay[key].touched = time.Now().Add(-2 * time.Hour)
+	s.mu.Unlock()
+
+	messages := []*runtimev1.ChatMessage{{Role: "assistant", TurnItems: parseAssistantBodyTurnItems(`[{"type":"toolCall","id":"call-1","name":"inspect","arguments":{}}]`)}}
+	next, err := s.resumeBodyTools(key, binding, messages)
+	if err != nil {
+		t.Fatalf("expired entry must be deterministically evicted on lookup, got %v", err)
+	}
+	if len(next.calls) != 0 || len(messages[0].TurnItems) != 1 {
+		t.Fatalf("expired carrier was unexpectedly replayed: calls=%d items=%d", len(next.calls), len(messages[0].TurnItems))
+	}
+	s.mu.RLock()
+	_, stillPresent := s.bodyReplay[key]
+	s.mu.RUnlock()
+	if stillPresent {
+		t.Fatal("expired entry remained in s.bodyReplay after resumeBodyTools")
+	}
+
+	// Verify agent termination clears only the terminated agent's entries.
+	s.finishBodyTools(key, round, true)
+	otherRound := &bodyToolRound{route: round.route, calls: map[string]bodyCallState{"call-2": {name: "inspect"}}}
+	s.finishBodyTools(otherAgent, otherRound, true)
+	s.notifyAgentTerminated(context.Background(), "acc-1", "agent-1")
+
+	s.mu.RLock()
+	_, terminatedExists := s.bodyReplay[key]
+	_, survivingExists := s.bodyReplay[otherAgent]
+	s.mu.RUnlock()
+	if terminatedExists || !survivingExists {
+		t.Fatalf("terminatedExists=%v survivingExists=%v, want false/true", terminatedExists, survivingExists)
 	}
 }

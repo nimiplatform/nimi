@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
+	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 )
@@ -25,6 +26,11 @@ func openRuntimeAgentTestCompositionWithOwner(t *testing.T, localStatePath strin
 	if err != nil {
 		t.Fatalf("runtime persistence Open: %v", err)
 	}
+	auditStore, err := auditlog.Open(backend, nil, 2000)
+	if err != nil {
+		_ = backend.Close()
+		t.Fatalf("auditlog.Open: %v", err)
+	}
 	owner, err := memoryv1.Open(filepath.Join(filepath.Dir(localStatePath), "cognition-memory-v1-test"))
 	if err != nil {
 		_ = backend.Close()
@@ -36,6 +42,7 @@ func openRuntimeAgentTestCompositionWithOwner(t *testing.T, localStatePath strin
 		_ = backend.Close()
 		t.Fatalf("runtimeagent.NewWithBackend: %v", err)
 	}
+	svc.SetAuditStore(auditStore)
 	store := cognitionmemory.NewStore(backend)
 	capabilities := func(context.Context, cognitionmemory.Binding) (memoryv1.CapabilitySnapshot, memoryv1.EmbeddingPort, error) {
 		return memoryv1.CapabilitySnapshot{Available: []memoryv1.Capability{memoryv1.CapabilityFTSIndex}}, nil, nil

@@ -69,23 +69,28 @@ func TestPublicChatCommittedTurnDoesNotExposeReadyVoiceWithoutArtifactStore(t *t
 	t.Parallel()
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	upsertPublicChatTestAgentAIConfig(t, svc, publicChatTestAudioSynthesizeBinding())
-	metadata := publicChatVoicePolicyMetadata(t, false)
+	metadata := publicChatVoicePolicyMetadata(t, true)
 	anchorID := openPublicChatTestAnchorWithMetadata(t, svc, "agent-alpha", "desktop.app", "user-1", metadata)
-	setPublicChatTestPresentationProfile(t, svc, "agent-alpha", "desktop.app", "user-1", false)
-	svc.SetVoiceLipsyncScenarioExecutor(&fakeVoiceLipsyncScenarioExecutor{
+	setPublicChatTestPresentationProfile(t, svc, "agent-alpha", "desktop.app", "user-1", true)
+	showVoiceTestDisplay(t, svc, anchorID)
+	executor := &fakeVoiceLipsyncScenarioExecutor{
 		jobID:    "job-no-store-voice",
 		artifact: &runtimev1.ScenarioArtifact{ArtifactId: "artifact-no-store-voice", MimeType: "audio/wav"},
-	}, "", runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED)
+	}
+	svc.SetVoiceLipsyncScenarioExecutor(executor, "", runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED)
 	svc.SetRuntimeArtifactStore(nil)
 	capture := newPublicChatEmitCapture()
 	svc.SetPublicChatAppEmitter(capture.emit)
 
-	svc.publicChatRuntime().projectCommittedConversationVoice(context.Background(), publicChatAnchorState{
-		ConversationAnchorID: anchorID,
-		AgentID:              "agent-alpha",
-		CallerAppID:          "desktop.app",
-		SubjectUserID:        "user-1",
-	}, publicChatTurnState{
+	svc.chatSurfaceMu.Lock()
+	session := *svc.chatAnchors[anchorID]
+	svc.chatSurfaceMu.Unlock()
+	speech := svc.captureDisplaySpeechLocked(&session, "turn-no-store-1", "message-no-store-1")
+	if speech == nil {
+		t.Fatal("expected live display speech ticket before missing artifact store guard")
+	}
+
+	svc.publicChatRuntime().projectCommittedConversationVoice(context.Background(), session, publicChatTurnState{
 		ConversationAnchorID: anchorID,
 		TurnID:               "turn-no-store-1",
 		StreamID:             "stream-no-store-1",
@@ -94,6 +99,12 @@ func TestPublicChatCommittedTurnDoesNotExposeReadyVoiceWithoutArtifactStore(t *t
 			MessageID: "message-no-store-1",
 			Text:      "artifact custody is required before Conversation voice becomes ready",
 		},
-	}, nil)
+	}, speech)
+	if executor.submitReq == nil {
+		t.Fatal("expected voice synthesis executor to run so the missing artifact store guard is exercised")
+	}
+	if speech.artifact != "" {
+		t.Fatalf("expected display speech ticket artifact to remain unset, got %q", speech.artifact)
+	}
 	requireNoReadyVoicePresentation(t, svc)
 }

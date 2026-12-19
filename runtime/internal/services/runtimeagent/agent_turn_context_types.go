@@ -221,11 +221,12 @@ type agentTurnPrivateRecallInput struct {
 }
 
 type agentTurnContextBudgetInput struct {
-	ContextWindowTokens     uint64
-	ReservedOutputTokens    uint64
-	ReservedReasoningTokens uint64
-	ReservedSafetyTokens    uint64
-	ReservedAdapterTokens   uint64
+	ContextWindowTokens            uint64
+	ReservedOutputTokens           uint64
+	ReservedReasoningTokens        uint64
+	ReservedSafetyTokens           uint64
+	ReservedAdapterTokens          uint64
+	preferredReasoningOutputTokens uint64
 }
 
 type agentTurnContextRouteInput struct {

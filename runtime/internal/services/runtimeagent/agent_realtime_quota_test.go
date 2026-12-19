@@ -152,9 +152,13 @@ func TestAgentRealtimeOpenQuotaHintReachesClient(t *testing.T) {
 			reason, _ := grpcerr.ExtractReasonCode(err)
 			meta, _ := grpcerr.ExtractReasonMetadata(err)
 			diag, _ := aidiagnostic.Extract(err)
+			wantRetryable := "true"
+			if tc.quota {
+				wantRetryable = "false"
+			}
 			if reply != nil || call.dials.Load() != 1 || socket.closed.Load() != 1 || reason != runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED ||
-				(meta["action_hint"] == hint) != tc.quota || tc.quota && meta["retryable"] != "false" || diag.UpstreamCode != tc.upstreamCode {
-				t.Fatalf("reason=%v action=%q retryable=%q code=%q dials=%d closes=%d", reason, meta["action_hint"], meta["retryable"], diag.UpstreamCode, call.dials.Load(), socket.closed.Load())
+				(meta["action_hint"] == hint) != tc.quota || meta["retryable"] != wantRetryable || diag.Retryable == tc.quota || diag.UpstreamCode != tc.upstreamCode {
+				t.Fatalf("reason=%v action=%q retryable=%q diagRetryable=%v code=%q dials=%d closes=%d", reason, meta["action_hint"], meta["retryable"], diag.Retryable, diag.UpstreamCode, call.dials.Load(), socket.closed.Load())
 			}
 		})
 	}

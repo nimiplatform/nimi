@@ -91,6 +91,11 @@ func (s *Service) OpenConversationAnchor(ctx context.Context, req *runtimev1.Ope
 // The Runtime owner and authorized App open share the same creation lock and
 // storage operation. Runtime proactive execution passes no fabricated App.
 func (s *Service) ensureAgentConversation(identity localAgentIdentity, callerAppID, registeredAppSubject string, metadata *structpb.Struct) (*runtimev1.OpenConversationAnchorResponse, error) {
+	resp, _, err := s.ensureAgentConversationWithTxHook(identity, callerAppID, registeredAppSubject, metadata, nil)
+	return resp, err
+}
+
+func (s *Service) ensureAgentConversationWithTxHook(identity localAgentIdentity, callerAppID, registeredAppSubject string, metadata *structpb.Struct, txHook runtimeAgentStateTxHook) (*runtimev1.OpenConversationAnchorResponse, bool, error) {
 	localAgentRef := identity.LocalAgentRef
 	subjectUserID := identity.OwnerUserID
 	s.mu.RLock()
@@ -100,12 +105,13 @@ func (s *Service) ensureAgentConversation(identity localAgentIdentity, callerApp
 	s.chatSurfaceMu.Lock()
 	if s.agentTerminationFencedLocked(localAgentRef) {
 		s.chatSurfaceMu.Unlock()
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
+		return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
 	}
 	resolvedAnchor := openConversationHeader(resolveLocalAgentConversationAnchorLocked(s.chatAnchors, identity.OwnerUserID, localAgentRef))
 	s.chatSurfaceMu.Unlock()
 	if resolvedAnchor != nil {
-		return s.openConversationAnchorResponse(resolvedAnchor)
+		resp, err := s.openConversationAnchorResponse(resolvedAnchor)
+		return resp, false, err
 	}
 
 	now := time.Now().UTC()
@@ -131,38 +137,42 @@ func (s *Service) ensureAgentConversation(identity localAgentIdentity, callerApp
 	s.chatSurfaceMu.Lock()
 	if s.agentTerminationFencedLocked(localAgentRef) {
 		s.chatSurfaceMu.Unlock()
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
+		return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
 	}
 	// Recheck under the creation lock so concurrent first opens converge.
 	if resolved := openConversationHeader(resolveLocalAgentConversationAnchorLocked(s.chatAnchors, identity.OwnerUserID, localAgentRef)); resolved != nil {
 		s.chatSurfaceMu.Unlock()
-		return s.openConversationAnchorResponse(resolved)
+		resp, err := s.openConversationAnchorResponse(resolved)
+		return resp, false, err
 	}
 	// anchor_id is a fresh ULID — collision should never happen but stay fail-closed.
 	if _, exists := s.chatAnchors[anchorID]; exists {
 		s.chatSurfaceMu.Unlock()
-		return nil, status.Error(codes.AlreadyExists, "conversation anchor already exists")
+		return nil, false, status.Error(codes.AlreadyExists, "conversation anchor already exists")
 	}
 	s.chatAnchors[anchorID] = anchor
 	snapshotState, err := s.capturePublicChatSurfaceSnapshotLocked(anchorID)
 	if err != nil {
 		delete(s.chatAnchors, anchorID)
 		s.chatSurfaceMu.Unlock()
-		return nil, grpcerr.WrapWithReasonCode(
+		return nil, false, grpcerr.WrapWithReasonCode(
 			codes.Unavailable,
 			runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED,
 			err,
 			grpcerr.ReasonOptions{Message: "conversation anchor snapshot could not be captured"},
 		)
 	}
-	committedMetadata, err := s.chatStateRepo.persistPublicChatSurfaceStateWithAnchorMetadata(snapshotState, anchorID, metadata)
+	committedMetadata, err := s.chatStateRepo.persistPublicChatSurfaceStateWithAnchorMetadataTxHook(snapshotState, anchorID, metadata, txHook)
 	if err == nil {
 		s.markPersistedTranscriptLocked(snapshotState)
 	}
 	if err != nil {
 		delete(s.chatAnchors, anchorID)
 		s.chatSurfaceMu.Unlock()
-		return nil, grpcerr.WrapWithReasonCode(
+		if reason, ok := grpcerr.ExtractReasonCode(err); ok && reason == runtimev1.ReasonCode_AUDIT_RECORD_UNAVAILABLE {
+			return nil, false, err
+		}
+		return nil, false, grpcerr.WrapWithReasonCode(
 			codes.Unavailable,
 			runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED,
 			err,
@@ -173,7 +183,7 @@ func (s *Service) ensureAgentConversation(identity localAgentIdentity, callerApp
 	s.chatSurfaceMu.Unlock()
 
 	snapshot := s.buildConversationAnchorSnapshotLocked(committedAnchor, committedMetadata)
-	return &runtimev1.OpenConversationAnchorResponse{Snapshot: snapshot}, nil
+	return &runtimev1.OpenConversationAnchorResponse{Snapshot: snapshot}, true, nil
 }
 
 func conversationAnchorIsResumable(statusValue runtimev1.ConversationAnchorStatus) bool {

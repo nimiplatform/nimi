@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"math"
 	"slices"
 )
@@ -115,9 +116,30 @@ func (g *glbWork) sceneNodes() map[int]bool {
 	return seen
 }
 
+func decodedBytesPerPixel(format string, model color.Model) int {
+	switch model {
+	case color.RGBA64Model, color.NRGBA64Model:
+		return 8
+	case color.Gray16Model, color.Alpha16Model:
+		// A 16-bit grayscale PNG with a tRNS chunk decodes into image.NRGBA64 (8 B/px).
+		if format == "png" {
+			return 8
+		}
+		return 2
+	case color.GrayModel, color.AlphaModel:
+		// An 8-bit grayscale PNG with a tRNS chunk decodes into image.NRGBA (4 B/px).
+		if format == "png" {
+			return 4
+		}
+		return 1
+	default:
+		return 4
+	}
+}
+
 func (g *glbWork) validTextures(data []byte) bool {
-	// Limit the aggregate decompressed area, including aliased views.
-	remaining := maxPresentationAvatarAssetBytes
+	// Limit the aggregate decompressed byte footprint, including aliased views.
+	remainingBytes := maxPresentationAvatarAssetBytes
 	for _, imageRef := range g.Images {
 		view := g.BufferViews[*imageRef.BufferView]
 		if view.ByteStride != 0 || view.Target != 0 {
@@ -125,14 +147,16 @@ func (g *glbWork) validTextures(data []byte) bool {
 		}
 		encoded := data[view.ByteOffset : view.ByteOffset+view.ByteLength]
 		config, format, err := image.DecodeConfig(bytes.NewReader(encoded))
+		bytesPerPixel := decodedBytesPerPixel(format, config.ColorModel)
 		if err != nil || format != "png" && format != "jpeg" || imageRef.MimeType != "image/"+format ||
-			config.Width < 1 || config.Height < 1 || config.Width > 8192 || config.Height > 8192 || config.Width > remaining/config.Height {
+			config.Width < 1 || config.Height < 1 || config.Width > 8192 || config.Height > 8192 ||
+			bytesPerPixel <= 0 || config.Height > remainingBytes/bytesPerPixel || config.Width > remainingBytes/(config.Height*bytesPerPixel) {
 			return false
 		}
 		if format == "png" && !bytes.HasSuffix(encoded, []byte("IEND\xaeB\x60\x82")) {
 			return false
 		}
-		remaining -= config.Width * config.Height
+		remainingBytes -= config.Width * config.Height * bytesPerPixel
 		raster, _, err := image.Decode(bytes.NewReader(encoded))
 		if err != nil || !hasPaint(raster) {
 			return false
@@ -184,6 +208,53 @@ func (g *glbWork) validTextures(data []byte) bool {
 
 func hasPaint(img image.Image) bool {
 	b := img.Bounds()
+	if b.Empty() {
+		return false
+	}
+	switch v := img.(type) {
+	case *image.YCbCr, *image.Gray, *image.Gray16, *image.CMYK:
+		return true
+	case *image.RGBA:
+		for y := 0; y < b.Dy(); y++ {
+			row := v.Pix[y*v.Stride : y*v.Stride+b.Dx()*4]
+			for x := 3; x < len(row); x += 4 {
+				if row[x] > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	case *image.NRGBA:
+		for y := 0; y < b.Dy(); y++ {
+			row := v.Pix[y*v.Stride : y*v.Stride+b.Dx()*4]
+			for x := 3; x < len(row); x += 4 {
+				if row[x] > 0 {
+					return true
+				}
+			}
+		}
+		return false
+	case *image.RGBA64:
+		for y := 0; y < b.Dy(); y++ {
+			row := v.Pix[y*v.Stride : y*v.Stride+b.Dx()*8]
+			for x := 6; x < len(row); x += 8 {
+				if row[x] != 0 || row[x+1] != 0 {
+					return true
+				}
+			}
+		}
+		return false
+	case *image.NRGBA64:
+		for y := 0; y < b.Dy(); y++ {
+			row := v.Pix[y*v.Stride : y*v.Stride+b.Dx()*8]
+			for x := 6; x < len(row); x += 8 {
+				if row[x] != 0 || row[x+1] != 0 {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			if _, _, _, alpha := img.At(x, y).RGBA(); alpha > 0 {

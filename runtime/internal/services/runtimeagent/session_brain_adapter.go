@@ -88,6 +88,7 @@ func (s *Service) notifyAgentTerminated(ctx context.Context, accountID, localAge
 	if s == nil {
 		return
 	}
+	s.clearBodyToolsForAgent(accountID, localAgentRef)
 	s.agentTerminatedHookMu.RLock()
 	hook := s.agentTerminatedHook
 	s.agentTerminatedHookMu.RUnlock()

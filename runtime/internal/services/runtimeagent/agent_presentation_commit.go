@@ -59,7 +59,7 @@ func (s *Service) commitAgentPresentation(
 		return nil, nil, nil, 0, err
 	}
 	if prepared.appearanceMutation && prepared.currentProfile.GetDefaultVoiceReference() != prepared.nextProfile.GetDefaultVoiceReference() {
-		if err := validateAgentPresentationVoiceAssetBinding(ctx, s.currentVoiceAssetResolver(), identity, callerAppID, prepared.currentProfile, prepared.nextProfile); err != nil {
+		if err := validateAgentPresentationVoiceAssetBinding(ctx, s.currentVoiceAssetResolver(), identity, callerAppID, prepared.nextProfile); err != nil {
 			return nil, nil, nil, 0, err
 		}
 	}
@@ -340,6 +340,7 @@ func (s *Service) verifiedMaterial(ctx context.Context, agent, ref string, role 
 			return nil, err
 		}
 		asset.ref = record.Ref
+		asset.contentFormat = record.ContentFormat
 	}
 	if asset.ref != ref || asset.role != role || !presentationAssetFormatCompatible(asset, format) {
 		return nil, presentationValidationError(runtimev1.ReasonCode_AGENT_PRESENTATION_BACKEND_INCOMPATIBLE, "format", presentationAssetRoleLabel(role), asset.mediaType, "", "Selected content format does not match the material.", "select_matching_format")

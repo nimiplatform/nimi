@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	"google.golang.org/grpc/codes"
@@ -20,6 +21,7 @@ const (
 	publicChatContextOutputContractID    = "apml-chat-output"
 	publicChatContextOutputContractV1    = "nimi.runtime.apml-chat-output/v1"
 	publicChatContextDefaultOutputTokens = uint64(1024)
+	publicChatHighEffortOutputTokens     = uint64(4096)
 	publicChatContextSafetyTokens        = uint64(512)
 	publicChatContextAdapterTokens       = uint64(256)
 	publicChatCatalogRevisionHashDomain  = "nimi.runtime.agent-context-catalog-revision/v1\x00"
@@ -191,9 +193,9 @@ func (r publicChatRuntime) composeLocalAgentTurnContextWithRecall(
 				grpcerr.ReasonOptions{Message: "Runtime LocalAgent catalog revision digest failed"},
 			))
 	}
-	reservedOutput := publicChatContextDefaultOutputTokens
-	if req.MaxOutputTokens > 0 {
-		reservedOutput = uint64(req.MaxOutputTokens)
+	budget, err := publicChatContextBudget(session.Binding, turn, req.MaxOutputTokens)
+	if err != nil {
+		return nil, err
 	}
 	lifeInput := r.svc.chatLifeContext(ctx, session)
 
@@ -246,13 +248,7 @@ func (r publicChatRuntime) composeLocalAgentTurnContextWithRecall(
 		Cognition:           cognition,
 		PrivateRecall:       privateRecall,
 		LifeContext:         lifeInput,
-		Budget: agentTurnContextBudgetInput{
-			ContextWindowTokens:     session.Binding.ContextWindowTokens,
-			ReservedOutputTokens:    reservedOutput,
-			ReservedReasoningTokens: publicChatReasoningReserveTokens(turn.Reasoning, reservedOutput),
-			ReservedSafetyTokens:    publicChatContextSafetyTokens,
-			ReservedAdapterTokens:   publicChatContextAdapterTokens,
-		},
+		Budget:              budget,
 		Route: agentTurnContextRouteInput{
 			RouteDigest:           session.Binding.RouteDigest,
 			CatalogRevisionDigest: catalogDigest,
@@ -283,6 +279,57 @@ func (r publicChatRuntime) composeLocalAgentTurnContextWithRecall(
 	}
 	r.svc.recordConversationMemoryReads(turn.TurnID, compiled, memoryReadSet, privateRecall, lifeInput, session, conversationSummary)
 	return compiled, nil
+}
+
+// Use the same immutable defaults as text execution, including on the
+// private recall round. Never promote them to request or session overrides.
+func publicChatContextBudget(binding publicChatExecutionBinding, turn publicChatTurnState, maxTokens int32) (agentTurnContextBudgetInput, error) {
+	reasoning := turn.Reasoning
+	text := binding.CapabilityContract == runtimeAgentAIConfigCapabilityTextGenerate
+	if text {
+		defaults := binding.ExecutionIntent.Defaults
+		if reasoning == nil {
+			slot, err := aiconfig.ReasoningDefault(defaults)
+			if err != nil {
+				return agentTurnContextBudgetInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+			}
+			if slot != nil {
+				reasoning = &publicChatReasoningConfig{Activation: slot.GetActivation(), Effort: slot.GetEffort()}
+			}
+		}
+		if maxTokens == 0 {
+			for _, key := range []string{"max_tokens", "maxTokens"} {
+				if field, ok := defaults.GetFields()[key]; ok {
+					value := field.GetNumberValue()
+					if value < 1 || value > math.MaxInt32 || math.Trunc(value) != value {
+						return agentTurnContextBudgetInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+					}
+					maxTokens = int32(value)
+					break
+				}
+			}
+		}
+	}
+	output := publicChatContextDefaultOutputTokens
+	if maxTokens > 0 {
+		output = uint64(maxTokens)
+	}
+	budget := agentTurnContextBudgetInput{
+		ContextWindowTokens:     binding.ContextWindowTokens,
+		ReservedOutputTokens:    output,
+		ReservedReasoningTokens: publicChatReasoningReserveTokens(reasoning, output),
+		ReservedSafetyTokens:    publicChatContextSafetyTokens,
+		ReservedAdapterTokens:   publicChatContextAdapterTokens,
+	}
+	// Some targets charge reasoning to the same output allowance as
+	// visible text. Only explicitly high foreground efforts opt into growth.
+	if text && maxTokens == 0 && budget.ReservedReasoningTokens > 0 && (turn.Origin == publicChatTurnOriginUser || turn.Origin == publicChatTurnOriginApp) {
+		switch reasoning.Effort {
+		case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH, runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH, runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
+			budget.preferredReasoningOutputTokens = publicChatHighEffortOutputTokens
+		}
+	}
+	return budget, nil
 }
 
 func publicChatReasoningReserveTokens(reasoning *publicChatReasoningConfig, reservedOutput uint64) uint64 {

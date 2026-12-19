@@ -360,6 +360,10 @@ func (r *publicChatSurfaceStateRepository) persistPublicChatSurfaceStateWithTxHo
 }
 
 func (r *publicChatSurfaceStateRepository) persistPublicChatSurfaceStateWithAnchorMetadata(snapshot persistedPublicChatSurfaceState, anchorID string, metadata *structpb.Struct) (*structpb.Struct, error) {
+	return r.persistPublicChatSurfaceStateWithAnchorMetadataTxHook(snapshot, anchorID, metadata, nil)
+}
+
+func (r *publicChatSurfaceStateRepository) persistPublicChatSurfaceStateWithAnchorMetadataTxHook(snapshot persistedPublicChatSurfaceState, anchorID string, metadata *structpb.Struct, txHook runtimeAgentStateTxHook) (*structpb.Struct, error) {
 	if r == nil || r.backend == nil {
 		return nil, fmt.Errorf("public chat surface persistence unavailable")
 	}
@@ -372,19 +376,23 @@ func (r *publicChatSurfaceStateRepository) persistPublicChatSurfaceStateWithAnch
 		if err := persistPublicChatSurfaceStateTx(tx, snapshot); err != nil {
 			return err
 		}
-		if key == "" {
-			return nil
+		if key != "" {
+			if strings.TrimSpace(metadataJSON) == "" {
+				if _, err := tx.Exec(`DELETE FROM runtime_local_agent_meta WHERE key = ?`, key); err != nil {
+					return err
+				}
+			} else if _, err := tx.Exec(
+				`INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+				key,
+				metadataJSON,
+			); err != nil {
+				return err
+			}
 		}
-		if strings.TrimSpace(metadataJSON) == "" {
-			_, err := tx.Exec(`DELETE FROM runtime_local_agent_meta WHERE key = ?`, key)
-			return err
+		if txHook != nil {
+			return txHook(tx)
 		}
-		_, err := tx.Exec(
-			`INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
-			key,
-			metadataJSON,
-		)
-		return err
+		return nil
 	}); err != nil {
 		return nil, err
 	}

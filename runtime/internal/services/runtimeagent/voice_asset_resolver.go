@@ -148,7 +148,6 @@ func validateAgentPresentationVoiceAssetBinding(
 	resolver VoiceAssetResolver,
 	identity localAgentIdentity,
 	expectedAppID string,
-	currentProfile *runtimev1.AgentPresentationProfile,
 	profile *runtimev1.AgentPresentationProfile,
 ) error {
 	if profile == nil {
@@ -181,22 +180,16 @@ func validateAgentPresentationVoiceAssetBinding(
 		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_VOICE_ASSET_NOT_FOUND)
 	}
 	asset := resolved.Asset
-	unchangedCommittedReference := currentProfile != nil &&
-		strings.TrimSpace(currentProfile.GetDefaultVoiceReference()) == voiceReference
 	if strings.TrimSpace(asset.GetVoiceAssetId()) != voiceAssetID {
 		return invalidProfileVoiceAssetBinding()
 	}
-	if !unchangedCommittedReference && strings.TrimSpace(asset.GetAppId()) != appID {
+	if strings.TrimSpace(asset.GetAppId()) != appID {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_AI_VOICE_ASSET_SCOPE_FORBIDDEN)
 	}
 	if strings.TrimSpace(asset.GetSubjectUserId()) != identity.OwnerUserID {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_AI_VOICE_ASSET_SCOPE_FORBIDDEN)
 	}
-	assetOwnerAppID := appID
-	if unchangedCommittedReference {
-		assetOwnerAppID = strings.TrimSpace(asset.GetAppId())
-	}
-	if !voiceAssetBindableForOwner(resolved, voiceAssetID, assetOwnerAppID, identity.OwnerUserID) {
+	if !voiceAssetBindableForOwner(resolved, voiceAssetID, appID, identity.OwnerUserID) {
 		return invalidProfileVoiceAssetBinding()
 	}
 	return nil

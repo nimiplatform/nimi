@@ -166,6 +166,8 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig": true,
 		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy":               true,
 		"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":           true,
+		"/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay":                    true,
+		"/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay":                    true,
 		"/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":                true,
 		"/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory":                 true,
 		"/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled":             true,
