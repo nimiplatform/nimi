@@ -17,12 +17,15 @@ export type Delivery = {
   result: string;
   media: string;
   receivedAt: number;
+  admittedAt?: number;
+  resultExpired?: boolean;
 };
 
 export function ambiguousTarget(catalog: readonly Target[], target: Target) {
   return catalog.some(
     (other) =>
       other.targetRef !== target.targetRef &&
+      other.kind === target.kind &&
       other.displayName === target.displayName &&
       other.permittedOperations.length > 0
   );
@@ -71,11 +74,24 @@ export function validateSelection(op: Operation, materials: Material[]) {
   }
 }
 
+function waitForPoll(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
 export async function observeCall(client: Client, first: Call, signal: AbortSignal, waitMs: number) {
   let call = first;
   const start = Date.now();
   while (call.status === 'accepted' && Date.now() - start < waitMs) {
-    await new Promise((resolve) => setTimeout(resolve, Date.now() - start < 5000 ? 350 : 1200));
+    await waitForPoll(Date.now() - start < 5000 ? 350 : 1200, signal);
     signal.throwIfAborted();
     try {
       call = await client.getCall({ callId: first.callId });
@@ -89,30 +105,138 @@ export async function observeCall(client: Client, first: Call, signal: AbortSign
   return { call, unavailable: false };
 }
 
-export async function saveDelivery(assets: Assets, session: string, entry: Delivery, call: Call) {
-  verifyReceipt(call, entry);
-  if (call.status !== 'completed' || call.errorCode) return;
-  if (!call.resultJson) throw Error('Missing operation result.');
-  if (entry.files.length && entry.files.length !== call.receivedInputs)
-    throw Error('Incomplete input receipt.');
-  if (entry.media) {
-    const meta = await assets.stat(`sessions/${session}/in/${entry.id}`);
-    if (!meta.sizeBytes || (entry.media !== '*/*' && meta.mediaType !== entry.media))
-      throw Error('Missing or mismatched result.');
+function pendingPath(session: string, id: string) {
+  return `sessions/${session}/pending/${id}`;
+}
+
+function receiptPath(session: string, id: string) {
+  return `sessions/${session}/receipts/${id}`;
+}
+
+async function readDeliveryRecord(
+  assets: Assets,
+  relativePath: string,
+  expectedId: string,
+  signal?: AbortSignal,
+  requireCallMeta = false
+): Promise<Delivery | undefined> {
+  signal?.throwIfAborted();
+  const { body } = await assets.read({ relativePath });
+  const decoder = new TextDecoder();
+  let raw = '';
+  for await (const chunk of body) {
+    signal?.throwIfAborted();
+    raw += decoder.decode(chunk, { stream: true });
   }
-  const delivery = { ...entry, result: call.resultJson, receivedAt: Date.now() };
-  // Independent immutable receipts. Listing or removing this session requires no current provider.
-  const relativePath = `sessions/${session}/receipts/${entry.id}`;
-  const bytes = new TextEncoder().encode(JSON.stringify(delivery));
+  const item = JSON.parse(raw + decoder.decode());
+  if (
+    item?.id === expectedId &&
+    typeof item.targetRef === 'string' &&
+    typeof item.source === 'string' &&
+    typeof item.title === 'string' &&
+    typeof item.result === 'string' &&
+    Array.isArray(item.files) &&
+    item.files.every((f: unknown) => typeof f === 'string') &&
+    Number.isFinite(item.receivedAt) &&
+    (item.resultExpired === undefined || typeof item.resultExpired === 'boolean') &&
+    (!requireCallMeta ||
+      (typeof item.callId === 'string' &&
+        item.callId.length > 0 &&
+        typeof item.operation === 'string' &&
+        typeof item.media === 'string'))
+  ) {
+    return item as Delivery;
+  }
+  return undefined;
+}
+
+export async function savePendingDelivery(assets: Assets, session: string, entry: Delivery) {
+  const pending: Delivery = { ...entry, admittedAt: entry.admittedAt ?? Date.now() };
+  const bytes = new TextEncoder().encode(JSON.stringify(pending));
   await assets.write({
-    relativePath,
+    relativePath: pendingPath(session, entry.id),
     body: (async function* () {
       yield bytes;
     })(),
     mediaType: 'application/json',
     overwrite: false,
   });
+  return pending;
+}
+
+export async function removePendingDelivery(
+  assets: Pick<Assets, 'remove'>,
+  session: string,
+  id: string
+) {
+  await assets.remove(pendingPath(session, id)).catch(() => {});
+}
+
+export async function saveDelivery(assets: Assets, session: string, entry: Delivery, call: Call) {
+  verifyReceipt(call, entry);
+  if (call.status === 'accepted') return;
+  const expiredCompleted = call.status === 'completed' && call.errorCode === 'INTEGRATION_RESULT_EXPIRED';
+  if (call.status !== 'completed' || (call.errorCode && !expiredCompleted)) {
+    await removePendingDelivery(assets, session, entry.id);
+    return;
+  }
+  if (!expiredCompleted && !call.resultJson) throw Error('Missing operation result.');
+  if (
+    entry.files.length &&
+    (!expiredCompleted || call.receivedInputs !== undefined) &&
+    entry.files.length !== call.receivedInputs
+  )
+    throw Error('Incomplete input receipt.');
+  if (entry.media) {
+    const meta = await assets.stat(`sessions/${session}/in/${entry.id}`);
+    if (!meta.sizeBytes || (entry.media !== '*/*' && meta.mediaType !== entry.media))
+      throw Error('Missing or mismatched result.');
+  }
+  const delivery: Delivery = {
+    ...entry,
+    result: expiredCompleted ? '' : call.resultJson,
+    ...(expiredCompleted ? { resultExpired: true } : {}),
+    receivedAt: Date.now(),
+  };
+  // Independent immutable receipts. Listing or removing this session requires no current provider.
+  const relativePath = receiptPath(session, entry.id);
+  const bytes = new TextEncoder().encode(JSON.stringify(delivery));
+  try {
+    await assets.write({
+      relativePath,
+      body: (async function* () {
+        yield bytes;
+      })(),
+      mediaType: 'application/json',
+      overwrite: false,
+    });
+  } catch (error) {
+    const existing = await readDeliveryRecord(assets, relativePath, entry.id).catch(() => undefined);
+    if (existing && existing.callId === entry.callId) {
+      await removePendingDelivery(assets, session, entry.id);
+      return existing;
+    }
+    throw error;
+  }
+  await removePendingDelivery(assets, session, entry.id);
   return delivery;
+}
+
+export async function settlePendingDelivery(
+  client: Pick<Client, 'getCall'>,
+  assets: Assets,
+  session: string,
+  entry: Delivery,
+  signal?: AbortSignal
+): Promise<{ call: Call; delivery?: Delivery; pending: boolean }> {
+  const call = await client.getCall({ callId: entry.callId });
+  signal?.throwIfAborted();
+  verifyReceipt(call, entry);
+  if (call.status === 'accepted') {
+    return { call, pending: true };
+  }
+  const delivery = await saveDelivery(assets, session, entry, call);
+  return { call, delivery, pending: false };
 }
 
 export async function runOperation(
@@ -176,7 +300,7 @@ export async function runOperation(
       targetRef: target.targetRef,
       operation: op.name,
       inputJson: JSON.stringify(args),
-      ...(op.files && { files: { inputs, outputPath } }),
+      ...((inputs.length > 0 || outputPath) ? { files: { inputs, outputPath } } : {}),
     });
     const entry: Delivery = {
       id,
@@ -189,19 +313,31 @@ export async function runOperation(
       media,
       result: '',
       receivedAt: 0,
+      admittedAt: Date.now(),
     };
     verifyReceipt(first, entry);
+    // Persist the pending call before observation so panel unmount or reload cannot orphan delivered files.
+    let pendingSaved = true;
+    try {
+      await savePendingDelivery(assets, session, entry);
+    } catch {
+      pendingSaved = false;
+    }
     admitted(entry);
     const result = await observeCall(client, first, signal, op.files ? 125_000 : 5_000);
     uncertain = result.call.status === 'accepted' && result.call.receivedInputs !== paths.length;
     signal.throwIfAborted();
-    return { ...result, entry };
+    return { ...result, entry, pendingSaved };
   } finally {
     for (const path of paths) await releaseSource(assets, path, uncertain);
   }
 }
-export async function loadDeliveries(assets: Assets, session: string, signal: AbortSignal) {
-  const prefix = `sessions/${session}/receipts/`;
+async function loadDeliveryBucket(
+  assets: Assets,
+  prefix: string,
+  signal: AbortSignal,
+  requireCallMeta = false
+) {
   const items: Delivery[] = [];
   let cursor = '';
   do {
@@ -210,29 +346,24 @@ export async function loadDeliveries(assets: Assets, session: string, signal: Ab
     for (const asset of page.assets) {
       const name = asset.relativePath.slice(prefix.length);
       if (!asset.relativePath.startsWith(prefix) || !/^[0-9a-f-]{36}$/.test(name)) continue;
-      const { body } = await assets.read({ relativePath: asset.relativePath });
-      const decoder = new TextDecoder();
-      let raw = '';
-      for await (const chunk of body) {
-        signal.throwIfAborted();
-        raw += decoder.decode(chunk, { stream: true });
-      }
-      const item = JSON.parse(raw + decoder.decode());
-      if (
-        item?.id === name &&
-        typeof item.targetRef === 'string' &&
-        typeof item.source === 'string' &&
-        typeof item.title === 'string' &&
-        typeof item.result === 'string' &&
-        Array.isArray(item.files) &&
-        item.files.every((f: unknown) => typeof f === 'string') &&
-        Number.isFinite(item.receivedAt)
-      )
-        items.push(item);
+      const item = await readDeliveryRecord(assets, asset.relativePath, name, signal, requireCallMeta).catch(
+        () => undefined
+      );
+      if (item) items.push(item);
     }
     cursor = page.nextCursor;
   } while (cursor);
+  return items;
+}
+
+export async function loadDeliveries(assets: Assets, session: string, signal: AbortSignal) {
+  const items = await loadDeliveryBucket(assets, `sessions/${session}/receipts/`, signal, false);
   return items.sort((a, b) => b.receivedAt - a.receivedAt);
+}
+
+export async function loadPendingDeliveries(assets: Assets, session: string, signal: AbortSignal) {
+  const items = await loadDeliveryBucket(assets, `sessions/${session}/pending/`, signal, true);
+  return items.sort((a, b) => (b.admittedAt ?? 0) - (a.admittedAt ?? 0));
 }
 
 // A provider may constrain a single identifier to a prior result. This hint
@@ -254,7 +385,7 @@ export function receiptField(op: Operation) {
 export function receiptChoices(items: Delivery[], targetRef: string, bound: { field: string; from: string }) {
   if (!bound.from) return [];
   return items.flatMap((item) => {
-    if (item.targetRef !== targetRef || item.operation !== bound.from) return [];
+    if (item.targetRef !== targetRef || item.operation !== bound.from || item.resultExpired || !item.result) return [];
     const result = JSON.parse(item.result);
     const value = result?.[bound.field];
     return typeof value === 'string' && value

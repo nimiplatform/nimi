@@ -711,12 +711,32 @@ export function createDemoZhiyuAgentClient(
             sha256: resourcePackMaterial.sha256,
           };
         }
+        if (profile?.motionAssetRef && input.assetRef === profile.motionAssetRef) {
+          return {
+            assetRef: input.assetRef,
+            role: 'motion',
+            fileName: 'Listening.vrma',
+            mediaType: 'model/gltf-binary',
+            content: new TextEncoder().encode(input.assetRef),
+            sha256: demoSha256(input.assetRef),
+          };
+        }
+        const contentFormat = profile?.contentFormat ?? 'live2d';
+        const fileName = contentFormat === 'glb'
+          ? 'Listening.glb'
+          : contentFormat === 'image'
+            ? 'Portrait.png'
+            : content.demo.avatarFileNames[contentFormat === 'vrm' ? 'vrm' : 'live2d'];
         return {
           assetRef: input.assetRef,
           role: 'avatar',
-          contentFormat: profile?.contentFormat ?? 'live2d',
-          fileName: content.demo.avatarFileNames[profile?.contentFormat === 'vrm' ? 'vrm' : 'live2d'],
-          mediaType: 'application/octet-stream',
+          contentFormat,
+          fileName,
+          mediaType: contentFormat === 'image'
+            ? 'image/png'
+            : contentFormat === 'live2d'
+              ? 'application/zip'
+              : 'model/gltf-binary',
           content: new TextEncoder().encode(input.assetRef),
           sha256: demoSha256(input.assetRef),
         };

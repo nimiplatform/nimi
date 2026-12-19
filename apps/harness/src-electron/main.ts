@@ -287,6 +287,11 @@ void app.whenReady().then(async () => {
     if (typeof transferOnly !== 'boolean') throw Error('Choose how to use this attachment.');
     return callEngine('importMaterial', [id, name, data, transferOnly]);
   });
+  ipcMain.handle('harness:release-material', async (event, id: string, attachmentId: string) => {
+    assertHarnessSender(event);
+    if (typeof attachmentId !== 'string') throw Error('Invalid attachment reference.');
+    return callEngine('releaseMaterial', [id, attachmentId]);
+  });
   ipcMain.handle('harness:list-files', async (event, id: string, folder: string, offset: number) => {
     assertHarnessSender(event);
     return callEngine('listFiles', [id, folder, offset]);

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, InlineAlert, LoadingSkeleton, nimiToast, SelectField, Surface, TextareaField } from '@nimiplatform/kit/ui';
 import { Cable, RefreshCw } from 'lucide-react';
 import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
-import type { NimiIntegrationCall, NimiIntegrationTarget } from '@nimiplatform/sdk/app';
+import type { NimiIntegrationCall, NimiIntegrationOperation, NimiIntegrationTarget } from '@nimiplatform/sdk/app';
 import { useLabRendererHost } from '../../renderer/context.js';
 import { requireLabNativeClient } from '../../shell/local-app-runtime-platform.js';
 import { useTranslation } from '../../shell/i18n/index.js';
 import { exportLabIntegrationHistory, integrationHistoryRecord, observeIntegrationHistory, type LabIntegrationHistoryRecord } from './integration-history.js';
-import { runLabIntegrationCall } from './integration-run.js';
+import { labIntegrationErrorReason, runLabIntegrationCall } from './integration-run.js';
 import { integrationHistoryWork } from './integration-history-work.js';
 import { NativeMessagePanel } from './native-message-panel.js';
 import { nativeEventKey, nativeReadPage, nativeReceipt, type NativeEvent } from './native-message-model.js';
@@ -83,7 +83,29 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
     : undefined;
   useEffect(()=>{if(savedRecordId&&savedDetail.current){savedDetail.current.focus({preventScroll:true});savedDetail.current.scrollIntoView({block:'nearest'});}},[savedRecordId]);
   const closeSaved = () => { setSavedRecordId(''); if(savedTrigger.current?.isConnected){savedTrigger.current.focus({preventScroll:true});savedTrigger.current.scrollIntoView({block:'nearest'});} };
-  const errorText = (cause: unknown) => cause instanceof Error ? t(`Integrations.errors.${cause.message}`,{defaultValue:cause.message}) : t('Integrations.unavailable');
+  const unsupportedOperationReason = (item: NimiIntegrationOperation | undefined): string => {
+    if (!item) return '';
+    if (item.snapshotRead) return t('Integrations.unsupportedSnapshotOperation');
+    if (item.files) return t('Integrations.unsupportedFilesOperation');
+    return '';
+  };
+  const errorText = (cause: unknown) => {
+    const reason = labIntegrationErrorReason(cause);
+    if (reason) return t(`Integrations.errors.${reason}`, { defaultValue: reason });
+    if (cause && typeof cause === 'object') {
+      const record = cause as { reasonCode?: unknown; envelope?: { reasonCode?: unknown } };
+      const reasonCode = typeof record.reasonCode === 'string' && record.reasonCode
+        ? record.reasonCode
+        : typeof record.envelope?.reasonCode === 'string' && record.envelope.reasonCode
+          ? record.envelope.reasonCode
+          : '';
+      if (reasonCode) {
+        const translated = t(`Integrations.errors.${reasonCode}`, { defaultValue: '' });
+        if (translated) return translated;
+      }
+    }
+    return cause instanceof Error ? t(`Integrations.errors.${cause.message}`,{defaultValue:cause.message}) : t('Integrations.unavailable');
+  };
   const report = (cause: unknown) => { if(active.current&&sameView()) setError(errorText(cause)); };
   const refresh = async () => {
     const request = ++refreshVersion.current;
@@ -113,7 +135,8 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
   };
   const invoke = async (requestedOperation = operation, requestedInput = input, receiveLoop = false) => {
     const slot=receiveLoop?receiving:waiting;
-    if(!target || !target.operations.some(item=>item.name===requestedOperation) || slot.current || (!receiveLoop&&assetSlot.current))return;
+    const requestedDescriptor=target?.operations.find(item=>item.name===requestedOperation);
+    if(!target || !requestedDescriptor || Boolean(unsupportedOperationReason(requestedDescriptor)) || slot.current || (!receiveLoop&&assetSlot.current))return;
     const messageRead = messageAdapters.has(target.kind) && requestedOperation === `${target.kind}.updates.read`;
     let normalized:string;try{normalized=JSON.stringify(JSON.parse(requestedInput));}catch{setError(t('Integrations.invalidJson'));return;}
     const task:Waiting={controller:new AbortController()};slot.current=task;
@@ -298,12 +321,19 @@ export function LabIntegrationsPanel({ recordAI }: { recordAI: (record: StudioRu
       {target&&!target.permittedOperations.length?<InlineAlert tone="info">{t('Integrations.permissionRequired')}</InlineAlert>:null}
       {target&&messageAdapters.has(target.kind)?<NativeMessagePanel key={target.targetRef} target={target} busy={locked} receiving={receivingBusy} stopping={receiveStopping} stopReceiving={stopReceiving} receiveStatus={receiveCall?`${t(`Integrations.states.${receiveCall.status}`)} · ${receiveCall.callId}${receiveCall.errorCode?` · ${t(`Integrations.errors.${receiveCall.errorCode}`,{defaultValue:receiveCall.errorCode})}`:''}`:''} receiveNotice={receiveNotice} receiveError={receiveError} receivedCount={receivedCount} events={events} saveReceived={saveReceived} setSaveReceived={setSaveReceived} setAssetBusy={setAssetBusy} saveEvent={saveReceivedBatch} invoke={invoke} recordAI={recordAI} recordReplyCall={(inputJson,next)=>save(target,inputJson,next)} report={report}/>:null}
       {target ? <details className="text-sm"><summary className="cursor-pointer">{t('Integrations.advancedOperations')}</summary>
-      <label className="mt-3 block text-sm">{t('Integrations.operation')}<SelectField data-testid="integration-operation" placeholder={t('Integrations.selectOperation')} disabled={locked} value={operation} options={(target?.operations??[]).map(item=>({value:item.name,label:`${item.name} · ${t(`Integrations.effects.${item.effect}`)}`,disabled:!target?.permittedOperations.includes(item.name)}))} onValueChange={value=>{setOperation(value);setInput('{}');}}/></label>
+      <label className="mt-3 block text-sm">{t('Integrations.operation')}<SelectField data-testid="integration-operation" placeholder={t('Integrations.selectOperation')} disabled={locked} value={operation} options={(target?.operations??[]).map(item=>{
+        const unsupported = unsupportedOperationReason(item);
+        return {
+          value: item.name,
+          label: `${item.name} · ${t(`Integrations.effects.${item.effect}`)}${unsupported ? ` · ${unsupported}` : ''}`,
+          disabled: !target?.permittedOperations.includes(item.name) || Boolean(unsupported),
+        };
+      })} onValueChange={value=>{setOperation(value);setInput('{}');}}/></label>
       {descriptor?<><p className="text-sm">{descriptor.description}</p><details className="text-sm"><summary>{t('Integrations.inputSchema')}</summary><pre className="mt-2 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(JSON.parse(descriptor.inputSchemaJson),null,2)}</pre></details></>:null}
       <label className="mt-3 block text-sm">{t('Integrations.input')}<TextareaField className="mt-1" textareaClassName="min-h-40 font-mono" value={input} maxLength={256*1024} disabled={locked} onChange={event=>setInput(event.target.value)}/></label>
       <p className="text-xs text-[var(--nimi-text-secondary)]">{t('Integrations.noResend')}</p>
       <p className="text-xs text-[var(--nimi-text-secondary)]">{t('Integrations.bodyPrivacy')}</p>
-      <Button className="mt-3" disabled={busy || !target?.available || !descriptor || !target.permittedOperations.includes(operation)} onClick={()=>void invoke()}>{t('Integrations.invoke')}</Button>
+      <Button className="mt-3" disabled={busy || !target?.available || !descriptor || Boolean(unsupportedOperationReason(descriptor)) || !target.permittedOperations.includes(operation)} onClick={()=>void invoke()}>{t('Integrations.invoke')}</Button>
       </details> : null}
       {busy ? <div><Button size="sm" tone="secondary" onClick={()=>void stop()}>{t('Integrations.stop')}</Button></div> : null}
       {call?<div data-testid="integration-call"><p className="text-sm" role="status" aria-live="polite" aria-atomic="true">{t(`Integrations.states.${call.status}`)} · {call.callId}{call.errorCode?` · ${t(`Integrations.errors.${call.errorCode}`,{defaultValue:call.errorCode})}`:''}</p>{receipt?<div className="mt-2 text-sm"><p>{t(`Integrations.confirmations.${receipt.confirmation}`)}</p><p>{receipt.messageId?`${t('Integrations.nativeMessageId')}: ${receipt.messageId}`:t('Integrations.noNativeMessageId')}</p><p className="mt-1 text-xs">{t('Integrations.receiptBoundary')}</p></div>:null}{call.status==='unconfirmed'?<InlineAlert tone="warning">{t('Integrations.noResend')}</InlineAlert>:null}{call.resultJson?<pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(JSON.parse(call.resultJson),null,2)}</pre>:null}{history.find(record=>record.callId===call.callId)?<HistoricalIntegrationAssets record={history.find(record=>record.callId===call.callId)!}/>:null}<Button className="mt-3" size="sm" tone="secondary" disabled={locked} onClick={()=>void savePrivateBody()}>{t('Integrations.saveBody')}</Button></div>:null}

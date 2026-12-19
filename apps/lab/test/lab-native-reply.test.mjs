@@ -407,6 +407,63 @@ test('the actual Integration refresh clears only its old recovery feedback and k
  }finally{await act(async()=>renderer.unmount())}
 });
 
+test('Lab surfaces integration_reason metadata from sync errors and disables unsupported file/snapshot operations', async () => {
+  const { host } = fixture();
+  const invoked = [];
+  const appTarget = {
+    targetRef: 'app-target-1',
+    integrationId: 'app.demo',
+    kind: 'app',
+    displayName: 'Demo App',
+    accountLabel: '',
+    available: true,
+    skill: '',
+    operations: [
+      { name: 'json.ping', description: 'JSON op', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', retryPolicy: 'none', supportsCancel: false },
+      { name: 'files.convert', description: 'File op', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'write', retryPolicy: 'none', supportsCancel: false, files: { minInputs: 1, maxInputs: 2, inputMediaType: 'image/png', outputMediaType: 'image/webp' } },
+      { name: 'state.watch', description: 'Snapshot op', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', retryPolicy: 'none', supportsCancel: false, snapshotRead: true },
+    ],
+    permittedOperations: ['json.ping', 'files.convert', 'state.watch'],
+  };
+  host.sdk.localAppClient.integration.listCatalog = async () => [appTarget];
+  host.sdk.localAppClient.integration.invoke = async request => {
+    invoked.push(request);
+    throw Object.assign(new Error('local-app-operation-unavailable'), {
+      reasonCode: 'local-app-operation-unavailable',
+      details: { reasonMetadata: { integration_reason: 'INTEGRATION_SUBSCRIPTION_REQUIRED' } },
+    });
+  };
+  host.app.projection.integrationHistory = async () => [];
+  const renderer = createRoot(document.getElementById('root'));
+  try {
+    await act(async () => renderer.render(createElement(LabRendererProvider, { bindings: host }, createElement(LabIntegrationsPanel, { recordAI: async () => {} }))));
+    await pick('integration-target', 'Demo App');
+    const advanced = [...document.querySelectorAll('details')].find(e => e.querySelector('summary')?.textContent === i18n.t('Integrations.advancedOperations'));
+    assert.ok(advanced);
+    await act(async () => { advanced.open = true; });
+    const trigger = document.querySelector('[data-testid=integration-operation]');
+    assert.ok(trigger);
+    await act(async () => trigger.click());
+    const options = [...document.querySelectorAll('[role=option]')];
+    const jsonOption = options.find(item => item.textContent.startsWith('json.ping · '));
+    const fileOption = options.find(item => item.textContent.startsWith('files.convert · '));
+    const snapshotOption = options.find(item => item.textContent.startsWith('state.watch · '));
+    assert.ok(jsonOption && fileOption && snapshotOption);
+    assert.equal(jsonOption.getAttribute('aria-disabled'), null);
+    assert.equal(fileOption.getAttribute('aria-disabled'), 'true');
+    assert.equal(fileOption.textContent.includes(i18n.t('Integrations.unsupportedFilesOperation')), true);
+    assert.equal(snapshotOption.getAttribute('aria-disabled'), 'true');
+    assert.equal(snapshotOption.textContent.includes(i18n.t('Integrations.unsupportedSnapshotOperation')), true);
+    await act(async () => jsonOption.click());
+    await click(i18n.t('Integrations.invoke'));
+    assert.equal(invoked.length, 1);
+    assert.equal(document.getElementById('root').textContent.includes(i18n.t('Integrations.errors.INTEGRATION_SUBSCRIPTION_REQUIRED')), true);
+    assert.equal(document.getElementById('root').textContent.includes(i18n.t('Integrations.errors.local-app-operation-unavailable')), false);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
  test('Lab history owns exact capability and record references without persisted page state', async () => {
  const navigation=createLabNavigation();
  await navigation.push({id:'image.generate',runId:'record-a'}); await navigation.push({id:'settings'}); await navigation.back();

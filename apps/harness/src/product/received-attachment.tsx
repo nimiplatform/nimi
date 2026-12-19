@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NimiAppScope } from '@nimiplatform/app-shell';
+import { isPreviewableImageMediaType } from '../../src-electron/shared/media-types.ts';
 import { readPicture, receivedFile } from './file-exchange.js';
 import { useI18n } from '../i18n.js';
 
@@ -15,6 +16,7 @@ export function ReceivedAttachment({
   source?: string;
 }) {
   const [url, setURL] = useState('');
+  const [previewableImage, setPreviewableImage] = useState(false);
   const [extension, setExtension] = useState('');
   const { locale } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -27,11 +29,12 @@ export function ReceivedAttachment({
       .stat(path)
       .then(async (meta) => {
         signal.throwIfAborted();
-        const { blob, extension } =
-          meta.mediaType === 'image/png'
-            ? { blob: await readPicture(scope, path, signal), extension: '' }
-            : await receivedFile(scope, path, signal);
+        const isImage = isPreviewableImageMediaType(meta.mediaType);
+        const { blob, extension } = isImage
+          ? await readPicture(scope, path, signal)
+          : await receivedFile(scope, path, signal);
         if (!signal.aborted) {
+          setPreviewableImage(isImage);
           setExtension(extension);
           setURL((objectUrl = URL.createObjectURL(blob)));
         }
@@ -59,15 +62,16 @@ export function ReceivedAttachment({
   if (!url) return null;
   if (url === 'unavailable')
     return <p role="status">{locale === 'zh' ? '此结果无法预览。' : 'No preview available.'}</p>;
-  if (extension)
+  if (!previewableImage)
     return (
       <div className="harness-exchange harness-exchange-result">
         {caption}
-        <a href={url} download={`result-${id.slice(0, 8)}.${extension}`}>
-          {locale === 'zh' ? '保存文件' : 'Save file'} · {extension.toUpperCase()}
+        <a href={url} download={`result-${id.slice(0, 8)}.${extension || 'bin'}`}>
+          {locale === 'zh' ? '保存文件' : 'Save file'} · {(extension || 'bin').toUpperCase()}
         </a>
       </div>
     );
+  const imageExt = extension || 'png';
   return (
     <div className="harness-exchange harness-exchange-result">
       {caption}
@@ -76,12 +80,12 @@ export function ReceivedAttachment({
       </button>
       <a
         href={url}
-        download={`report-${id.slice(0, 8)}.png`}
+        download={`report-${id.slice(0, 8)}.${imageExt}`}
         aria-label={
-          source ? (locale === 'zh' ? `保存 ${source} 的图片` : `Save PNG from ${source}`) : undefined
+          source ? (locale === 'zh' ? `保存 ${source} 的图片` : `Save ${imageExt.toUpperCase()} from ${source}`) : undefined
         }
       >
-        {locale === 'zh' ? '保存图片' : 'Save PNG'}
+        {locale === 'zh' ? '保存图片' : `Save ${imageExt.toUpperCase()}`}
       </a>
       <dialog
         ref={dialog}

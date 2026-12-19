@@ -149,13 +149,14 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
   const release = state?.active.version === requestedVersion ? state.active : state?.selected;
   if (release?.version !== requestedVersion) return error(404, 'not_found', request.method);
   const expectedDigest = release.digests[assetName];
+  const isolated = Boolean(row.active_cross_origin_isolation);
 
   const ifNoneMatch = request.headers.get('If-None-Match');
   const cache = globalThis.caches?.default ?? null;
   const cacheKey = cache
     ? new Request(
         url.origin +
-          '/_cache-shell/' +
+          (isolated ? '/_cache-shell-isolated/' : '/_cache-shell/') +
           encodeURIComponent(requestedVersion) +
           '/' +
           expectedDigest + '/' +
@@ -188,6 +189,12 @@ async function servePlatformShellAsset(file, row, url, request, env, context) {
   const headers = new Headers({
     'Content-Type': 'application/javascript; charset=utf-8',
     'Cache-Control': 'public, max-age=31536000, immutable',
+    ...(isolated
+      ? {
+          'Cross-Origin-Opener-Policy': 'same-origin',
+          'Cross-Origin-Embedder-Policy': 'require-corp',
+        }
+      : {}),
     'Cross-Origin-Resource-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',
     'X-Nimi-Shell-Version': requestedVersion,

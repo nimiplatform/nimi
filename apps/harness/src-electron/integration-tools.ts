@@ -1,6 +1,9 @@
 import { type localAttachments } from './session-files.js';
 import { textPreview } from './text-preview.js';
 import {
+  ambiguousTarget,
+  loadDeliveries,
+  loadPendingDeliveries,
   requireReceipt,
   observeCall,
   runOperation,
@@ -146,7 +149,7 @@ export function integrationTools(
     const entry = admitted.get(call.callId);
     if (!entry) throw Error('Receipt unavailable in this work session.');
     verifyReceipt(call, { ...entry, callId: call.callId });
-    if (entry.delivery && !entry.saved && session && call.status === 'completed' && !call.errorCode) {
+    if (entry.delivery && !entry.saved && session && call.status !== 'accepted') {
       entry.saved = !!(await saveDelivery(session.assets, session.id, entry.delivery, call));
     }
     return receipt(call, entry.delivery);
@@ -348,6 +351,7 @@ export function integrationTools(
                 items.push({
                   available: target.available,
                   granted,
+                  ...(ambiguousTarget(targets, target) ? { ambiguous: true } : {}),
                   files: op.files,
                   outputSchema: op.outputSchemaJson ? JSON.parse(op.outputSchemaJson) : undefined,
                   targetRef: target.targetRef,
@@ -390,6 +394,9 @@ export function integrationTools(
           );
           if (!target?.permittedOperations.includes(operation) || !op || op.snapshotRead) {
             throw new Error('This integration operation is unavailable or is not granted to Harness in Home.');
+          }
+          if (ambiguousTarget(catalog, target)) {
+            throw new Error('Matching recipient names are authorized. Review the recipient in Home before invoking.');
           }
           const args = { targetRef, operation, input, ...(attachmentIds !== undefined && { attachmentIds }) };
           if (!op.files) {
@@ -435,8 +442,40 @@ export function integrationTools(
           const signal = context.abortSignal ? AbortSignal.any([context.abortSignal, account]) : account;
           signal.throwIfAborted();
           if (!admitted.has(callId)) {
-            // Recover ordinary receipts only from actual prior tool results of this session.
+            // Recover receipts only from actual prior tool results of this session.
             if (!session?.issuedCall?.(callId)) throw Error('Receipt unavailable in this work session.');
+            if (session.assets) {
+              const pending = (await loadPendingDeliveries(session.assets, session.id, signal)).find(
+                (item) => item.callId === callId
+              );
+              if (pending) {
+                const call = await client.getCall({ callId });
+                signal.throwIfAborted();
+                if (call.callId !== callId) throw Error('Receipt mismatch.');
+                admitted.set(callId, {
+                  targetRef: pending.targetRef,
+                  operation: pending.operation,
+                  delivery: pending,
+                  saved: false,
+                });
+                return observe(call);
+              }
+              const completed = (await loadDeliveries(session.assets, session.id, signal)).find(
+                (item) => item.callId === callId
+              );
+              if (completed) {
+                const call = await client.getCall({ callId });
+                signal.throwIfAborted();
+                if (call.callId !== callId) throw Error('Receipt mismatch.');
+                admitted.set(callId, {
+                  targetRef: completed.targetRef,
+                  operation: completed.operation,
+                  delivery: completed,
+                  saved: true,
+                });
+                return observe(call);
+              }
+            }
             const call = await client.getCall({ callId });
             const target = (await client.listCatalog()).find((t) => t.targetRef === call.targetRef);
             const op = target?.operations.find((o) => o.name === call.operation);

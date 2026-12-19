@@ -1,7 +1,7 @@
 import type { NimiAppAuthProjection, NimiIntegrationCall, NimiLocalAppIntegrationClient } from '@nimiplatform/sdk/app';
 import { createStudioRunHistoryRecord, type StudioRunConfigSnapshot, type StudioRunHistoryRecord } from '../../ai-studio-core/history.js';
 import type { StudioCapabilityRunInput, StudioCapabilityRunResult } from '../../ai-studio-core/runtime-types.js';
-import { runLabIntegrationCall } from './integration-run.js';
+import { labIntegrationErrorReason, runLabIntegrationCall } from './integration-run.js';
 import type { NativeEvent } from './native-message-model.js';
 
 export type NativeReplyState = Readonly<{
@@ -77,7 +77,10 @@ export function createNativeReplyController(input: {
     set({ phase: 'stopped', draft: '', error: '' });
   };
   const fail = (version: number, signal: AbortSignal, cause: unknown) => {
-    if (current(version, signal)) set({ phase: 'failed', draft: '', error: cause instanceof Error ? cause.message : String(cause) });
+    if (current(version, signal)) {
+      const reason = labIntegrationErrorReason(cause);
+      set({ phase: 'failed', draft: '', error: reason || (cause instanceof Error ? cause.message : String(cause)) });
+    }
   };
   return {
     getState: () => state,

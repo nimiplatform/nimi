@@ -2,9 +2,9 @@ import {
   createNimiLocalAppTextModel,
   type ModelConfigCapabilityPosture,
 } from '@nimiplatform/sdk/ai';
-import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import { isNimiStorageNotFoundError, type NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import { textPart, type NimiFinishReason } from '@nimiplatform/sdk/contracts';
-import { createNimiClientId, extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { createNimiClientId } from '@nimiplatform/sdk/types';
 
 export const SAVED_NOTES_PATH = 'notes/saved.json';
 
@@ -64,15 +64,7 @@ export function isSlotConfigured(
  * or storage-unavailable failures so callers never overwrite real user data.
  */
 export function isStorageEntryNotFound(error: unknown): boolean {
-  const fields = extractNimiErrorFields(error);
-  if (
-    fields.reasonCode === 'APP_STORAGE_ENTRY_NOT_FOUND'
-    || fields.reasonCode === 'not-found'
-    || fields.reasonCode === 'electron-standard-storage-json-not-found'
-  ) {
-    return true;
-  }
-  return fields.code === 'not-found' && (!fields.reasonCode || fields.reasonCode === 'NOT_FOUND');
+  return isNimiStorageNotFoundError(error);
 }
 
 function isSavedNote(value: unknown): value is SavedNote {

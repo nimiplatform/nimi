@@ -40,6 +40,7 @@ import {
   ChatStreamStatus,
 } from '@nimiplatform/kit/features/chat/ui';
 import type { ConversationCanonicalMessage } from '@nimiplatform/kit/features/chat/types';
+import { isAgentCenterAppearanceConfigured } from '@nimiplatform/kit/features/agent-center/headless';
 import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-center';
 import {
   Compass,
@@ -489,10 +490,7 @@ export function DemoZhiyuPreview({
   const committedAppearance =
     agentCenterSnapshot?.phase === 'ready' ? agentCenterSnapshot.state.appearance : null;
   const avatarReady = committedAppearance
-    ? Boolean(
-        committedAppearance.avatarAssetRef &&
-          (committedAppearance.contentFormat === 'live2d' || committedAppearance.contentFormat === 'vrm'),
-      )
+    ? isAgentCenterAppearanceConfigured(committedAppearance)
     : Boolean(activePartner?.appearance.avatarAssetRef);
 
   const clearStreamTimer = useCallback(() => {

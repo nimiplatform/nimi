@@ -1,5 +1,4 @@
 import {
-  isNimiConnectionRequiredResult,
   requireNimiRuntime,
   waitForNimiShell,
 } from '@nimiplatform/app-shell';
@@ -31,10 +30,7 @@ async function main(): Promise<void> {
       action: 'ai',
       slotId: 'main',
     });
-    if (!gate.ok) {
-      if (isNimiConnectionRequiredResult(gate)) return;
-      return;
-    }
+    if (!gate.ok) return;
 
     const { scope } = gate;
     sendButton.disabled = true;

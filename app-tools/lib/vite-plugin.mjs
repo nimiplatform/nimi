@@ -195,7 +195,9 @@ export function nimiAppVitePlugin(options = {}) {
   function buildServeShellBootstrap() {
     const devCarrier = resolveDevCarrier();
     const isLocalWebServe = devCarrier === 'hosted-web' || (parsedManifest.hasWeb && devCarrier !== 'native');
-    const previewSandboxExtra = isLocalWebServe ? { previewSandboxUrl: DEV_PREVIEW_SANDBOX_PATH } : {};
+    const previewSandboxExtra = isLocalWebServe && parsedManifest.cross_origin_isolation !== true
+      ? { previewSandboxUrl: DEV_PREVIEW_SANDBOX_PATH }
+      : {};
     const extras = localWebState
       ? {
           clientId: localWebState.config.clientId,

@@ -1,17 +1,22 @@
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import type { Material } from '../../src-electron/shared/transfer.ts';
+import {
+  extensionForMediaType,
+  isPreviewableImageMediaType,
+  mediaTypeForFileName,
+} from '../../src-electron/shared/media-types.ts';
 
 export async function freezeMaterial(file: File): Promise<Material> {
   if (!file.size || file.size > 32 * 1024 * 1024) throw Error('1 B – 32 MiB');
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const mediaType = /\.zip$/i.test(file.name) ? 'application/zip' : file.type || 'application/octet-stream';
+  const mediaType = mediaTypeForFileName(file.name, file.type);
   return { bytes, mediaType, label: file.name + ' · ' + file.size.toLocaleString() + ' B' };
 }
 
 export async function readPicture(scope: NimiAppScope, path: string, signal: AbortSignal) {
   const { asset, body } = await scope.client.storage.assets.read({ relativePath: path });
-  if (asset.mediaType !== 'image/png' || asset.sizeBytes < 1 || asset.sizeBytes > 32 * 1024 * 1024)
-    throw Error('EXPECTED_PNG');
+  if (!isPreviewableImageMediaType(asset.mediaType) || asset.sizeBytes < 1 || asset.sizeBytes > 32 * 1024 * 1024)
+    throw Error('EXPECTED_IMAGE');
   const bytes = new Uint8Array(asset.sizeBytes);
   let offset = 0;
   for await (const chunk of body) {
@@ -23,7 +28,7 @@ export async function readPicture(scope: NimiAppScope, path: string, signal: Abo
   const blob = new Blob([bytes], { type: asset.mediaType });
   const bitmap = await createImageBitmap(blob);
   bitmap.close();
-  return blob;
+  return { blob, extension: extensionForMediaType(asset.mediaType) };
 }
 
 export async function receivedFile(scope: NimiAppScope, path: string, signal: AbortSignal) {
@@ -36,12 +41,5 @@ export async function receivedFile(scope: NimiAppScope, path: string, signal: Ab
   }
   const blob = new Blob(chunks, { type: 'application/octet-stream' });
   if (blob.size !== asset.sizeBytes) throw Error('INCOMPLETE_FILE');
-  const extensions: Record<string, string> = {
-    'application/pdf': 'pdf',
-    'application/zip': 'zip',
-    'text/csv': 'csv',
-    'text/plain': 'txt',
-    'application/json': 'json',
-  };
-  return { blob, extension: extensions[asset.mediaType ?? ''] ?? 'bin' };
+  return { blob, extension: extensionForMediaType(asset.mediaType) };
 }

@@ -70,7 +70,7 @@ export function buildRuntimeShellBootstrap(productRow, releaseRow, shellVersion,
     surfaceTone: stored.surfaceTone,
     aiSlots: stored.aiSlots,
     remoteAccess: stored.remoteAccess,
-    previewSandboxUrl: HOSTED_WEB_PREVIEW_SANDBOX_URL,
+    ...(releaseRow?.cross_origin_isolation ? {} : { previewSandboxUrl: HOSTED_WEB_PREVIEW_SANDBOX_URL }),
     ...(shellVersion ? { shellVersion } : {}),
   };
 }

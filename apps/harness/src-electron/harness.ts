@@ -626,6 +626,7 @@ export async function openHarness(
       }
     },
     importMaterial: async (id: string, name: string, data: Uint8Array, transferOnly = false) => (await session(id)).importMaterial(name, data, transferOnly),
+    releaseMaterial: async (id: string, attachmentId: string) => (await session(id)).releaseMaterial(attachmentId),
     listFiles: async (id: string, folderName: string, offset: number) => (await session(id)).listWorkspace(folderName, offset),
     previewFile: async (id: string, ref: string, page?: number) => (await session(id)).previewFile(ref, page),
     revealFile: async (id: string, ref: string) => (await workspaceFile(workspaceOf(id), ref, signal)).path,

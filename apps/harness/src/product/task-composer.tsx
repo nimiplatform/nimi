@@ -125,7 +125,10 @@ export function TaskComposer({
       for (const file of files) {
         if (file.size > 32 * 1024 * 1024) throw new Error('Choose a file up to 32 MiB.');
         const material = await window.nimiHarness.importMaterial(sessionId, file.name, new Uint8Array(await file.arrayBuffer()), transferOnly);
-        if (!mounted.current) return;
+        if (!mounted.current) {
+          if (material.attachmentId) void window.nimiHarness.releaseMaterial?.(sessionId, material.attachmentId)?.catch(() => {});
+          return;
+        }
         const current = store.current(sessionId);
         if (current) edit({ files: [...current.files, material] });
       }
@@ -302,7 +305,15 @@ export function TaskComposer({
           disabled={!draft || importing}
           submitDisabled={!canSend || !!pendingFiles.length}
           onTextChange={text => edit({ text })}
-          onAttachmentsChange={files => edit({ files: [...files] })}
+          onAttachmentsChange={files => {
+            const kept = new Set(files.map(item => item.attachmentId).filter(Boolean));
+            for (const previous of draft?.files ?? []) {
+              if (previous.attachmentId && !kept.has(previous.attachmentId)) {
+                void window.nimiHarness.releaseMaterial?.(sessionId, previous.attachmentId)?.catch(() => {});
+              }
+            }
+            edit({ files: [...files] });
+          }}
           attachmentAdapter={{ openPicker: () => { fileInput.current?.click(); }, getKey: f => f.ref, getLabel: f => f.name }}
           attachmentsSlot={({ attachments, removeAttachment }) => (
             <div className="harness-draft-files" role="group" aria-label={t('composer.attachedFiles')}>

@@ -296,27 +296,16 @@ export async function mountHelloNimiApp(
       return;
     }
 
-    let scope = shell.scope;
-    const slot = shell.getSlotState('main');
-    if (typeof shell.requireRuntime === 'function') {
-      if (scope?.features.modelSettings && !isSlotConfigured(slot) && typeof shell.refreshSlot === 'function') {
-        await shell.refreshSlot('main');
-      }
-      const gate = shell.requireRuntime({
-        feature: 'Summarize note',
-        action: 'ai',
-        slotId: 'main',
-      });
-      if (!gate.ok) return;
-      scope = gate.scope;
-    } else if (!scope || !isSlotConfigured(slot)) {
-      shell.openCenter({ section: 'models', slotId: 'main' });
-      return;
+    if (shell.scope?.features.modelSettings && !isSlotConfigured(shell.getSlotState('main'))) {
+      await shell.refreshSlot('main');
     }
-    if (!scope || !isSlotConfigured(shell.getSlotState('main'))) {
-      shell.openCenter({ section: 'models', slotId: 'main' });
-      return;
-    }
+    const gate = shell.requireRuntime({
+      feature: 'Summarize note',
+      action: 'ai',
+      slotId: 'main',
+    });
+    if (!gate.ok) return;
+    const { scope } = gate;
 
     const requestToken = ++streamRequestToken;
     const controller = new AbortController();

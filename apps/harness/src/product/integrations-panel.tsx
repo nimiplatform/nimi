@@ -149,7 +149,11 @@ export function IntegrationsPanel({
         </div>
       )}
 
-      <DeliveryHistory key={session} {...{ scope, session, revision }} />
+      <DeliveryHistory
+        key={session}
+        {...{ scope, session, revision }}
+        onSettled={() => reload((n) => n + 1)}
+      />
       <div className="harness-integration-list">
         {items.map((target) => {
           const expanded = selected === target.targetRef;
@@ -187,7 +191,8 @@ export function IntegrationsPanel({
                     expanded && (
                       <OperationPanel
                         key={session}
-                        {...{ scope, target, session, readOnly }}
+                        {...{ scope, target, session, readOnly, revision }}
+                        onPendingChange={() => reload((n) => n + 1)}
                         onSaved={() => reload((n) => n + 1)}
                       />
                     )

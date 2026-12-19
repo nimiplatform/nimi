@@ -5,8 +5,10 @@ import {
   receiptChoices,
   receiptField,
   loadDeliveries,
+  loadPendingDeliveries,
   runOperation,
   saveDelivery,
+  settlePendingDelivery,
   type Delivery,
   type Material,
   type Target,
@@ -16,8 +18,17 @@ import { ReceivedAttachment } from './received-attachment.js';
 
 type Context = { scope: NimiAppScope; session: string };
 
-function ResultText({ result }: { result: string }) {
+function ResultText({ result, expired }: { result: string; expired?: boolean }) {
   const zh = useI18n().locale === 'zh';
+  if (expired || !result) {
+    return (
+      <p>
+        {zh
+          ? '操作已完成，临时结果正文已过期；已交付文件仍可查看。'
+          : 'Operation completed; the temporary result body expired. Delivered files remain available.'}
+      </p>
+    );
+  }
   const value: unknown = JSON.parse(result);
   if (typeof value === 'string') return <p>{value}</p>;
   const summary =
@@ -35,45 +46,176 @@ function ResultText({ result }: { result: string }) {
   );
 }
 
-export function DeliveryHistory({ scope, session, revision }: Context & { revision: number }) {
+export function DeliveryHistory({
+  scope,
+  session,
+  revision,
+  onSettled,
+}: Context & { revision: number; onSettled?: () => void }) {
   const zh = useI18n().locale === 'zh';
   const [items, setItems] = useState<Delivery[]>([]);
+  const [pendingItems, setPendingItems] = useState<Delivery[]>([]);
+  const [checkingId, setCheckingId] = useState('');
+  const [pendingNotice, setPendingNotice] = useState('');
   const [problem, setProblem] = useState(false);
+  const reconciledScope = useRef<{ scope: NimiAppScope; session: string } | null>(null);
+  const mounted = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    mounted.current = controller;
+    return () => {
+      controller.abort();
+      if (mounted.current === controller) mounted.current = null;
+    };
+  }, [scope, session]);
+
+  async function checkPending(entry: Delivery) {
+    const mountSignal = mounted.current?.signal;
+    const signal = mountSignal ? AbortSignal.any([scope.signal, mountSignal]) : scope.signal;
+    setCheckingId(entry.id);
+    setPendingNotice('');
+    try {
+      const outcome = await settlePendingDelivery(
+        scope.client.integration,
+        scope.client.storage.assets,
+        session,
+        entry,
+        signal
+      );
+      if (signal.aborted) return;
+      if (outcome.pending) {
+        const count = entry.files.length
+          ? (zh ? ' · 已送达 ' : ' · Received ') + (outcome.call.receivedInputs ?? '?') + '/' + entry.files.length
+          : '';
+        setPendingNotice((zh ? '已受理，稍后查原回执。' : 'Accepted. Check this receipt later.') + count);
+        return;
+      }
+      if (!outcome.delivery) {
+        setPendingNotice(`${entry.source} · ${entry.title}: ${outcome.call.errorCode || outcome.call.status}`);
+      }
+      const [savedRows, remainingPending] = await Promise.all([
+        loadDeliveries(scope.client.storage.assets, session, signal),
+        loadPendingDeliveries(scope.client.storage.assets, session, signal),
+      ]);
+      if (signal.aborted) return;
+      setItems(savedRows);
+      setPendingItems(remainingPending);
+      setProblem(false);
+      onSettled?.();
+    } catch (error) {
+      if (!signal.aborted) {
+        setPendingNotice(
+          (zh ? '未能确认交付，请先核对原请求。' : 'Delivery unconfirmed. Check the original request first. ') +
+            (error instanceof Error ? error.message : '')
+        );
+      }
+    } finally {
+      if (!signal.aborted) setCheckingId('');
+    }
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([scope.signal, controller.signal]);
-    const refresh = () =>
-      void loadDeliveries(scope.client.storage.assets, session, signal)
-        .then((rows) => {
-          if (!signal.aborted) {
-            setItems(rows);
-            setProblem(false);
+    const refresh = async (reconcile: boolean) => {
+      try {
+        const [rows, pending] = await Promise.all([
+          loadDeliveries(scope.client.storage.assets, session, signal),
+          loadPendingDeliveries(scope.client.storage.assets, session, signal),
+        ]);
+        if (signal.aborted) return;
+        setItems(rows);
+        setPendingItems(pending);
+        setProblem(false);
+        if (reconcile && pending.length) {
+          let settledAny = false;
+          const notices: string[] = [];
+          for (const entry of pending) {
+            if (signal.aborted) return;
+            try {
+              const outcome = await settlePendingDelivery(
+                scope.client.integration,
+                scope.client.storage.assets,
+                session,
+                entry,
+                signal
+              );
+              if (!outcome.pending) {
+                settledAny = true;
+                if (!outcome.delivery) {
+                  notices.push(`${entry.source} · ${entry.title}: ${outcome.call.errorCode || outcome.call.status}`);
+                }
+              }
+            } catch {
+              // Keep pending record intact across transient observation failures.
+            }
           }
-        })
-        .catch(() => {
-          if (!signal.aborted) setProblem(true);
-        });
-    refresh();
-    window.addEventListener('focus', refresh);
+          if (settledAny && !signal.aborted) {
+            const [nextRows, nextPending] = await Promise.all([
+              loadDeliveries(scope.client.storage.assets, session, signal),
+              loadPendingDeliveries(scope.client.storage.assets, session, signal),
+            ]);
+            if (!signal.aborted) {
+              setItems(nextRows);
+              setPendingItems(nextPending);
+              if (notices.length) setPendingNotice(notices.join(' · '));
+              onSettled?.();
+            }
+          }
+        }
+      } catch {
+        if (!signal.aborted) setProblem(true);
+      }
+    };
+    const shouldAutoReconcile =
+      reconciledScope.current?.scope !== scope || reconciledScope.current?.session !== session;
+    reconciledScope.current = { scope, session };
+    void refresh(shouldAutoReconcile);
+    const onFocus = () => void refresh(true);
+    window.addEventListener('focus', onFocus);
     return () => {
-      window.removeEventListener('focus', refresh);
+      window.removeEventListener('focus', onFocus);
       controller.abort();
     };
   }, [scope, session, revision]);
-  if (!problem && !items.length) return null;
+
+  if (!problem && !items.length && !pendingItems.length && !pendingNotice) return null;
   return (
-    <details className="harness-exchange harness-exchange-result" open={!!revision}>
+    <details className="harness-exchange harness-exchange-result" open={!!revision || pendingItems.length > 0}>
       <summary>
         {zh ? '本会话的交付' : 'Session deliveries'} · {items.length}
+        {pendingItems.length > 0 && ` · ${zh ? '处理中' : 'Pending'} ${pendingItems.length}`}
       </summary>
       {problem && <p role="alert">{zh ? '无法读取交付记录。' : 'Could not load deliveries.'}</p>}
+      {pendingNotice && <p role="status">{pendingNotice}</p>}
+      {pendingItems.map((item) => (
+        <div key={item.id} className="harness-exchange-pending">
+          <p>
+            <bdi>{item.source}</bdi> · {item.title} · {zh ? '已受理' : 'Accepted'}
+          </p>
+          {item.files.length > 0 && <small>{item.files.join(' → ')}</small>}
+          <button
+            type="button"
+            disabled={checkingId === item.id}
+            onClick={() => void checkPending(item)}
+          >
+            {checkingId === item.id
+              ? zh
+                ? '处理中…'
+                : 'Working…'
+              : zh
+                ? '查原回执'
+                : 'Check receipt'}
+          </button>
+        </div>
+      ))}
       {items.map((item) => (
         <details key={item.id}>
           <summary>
             <bdi>{item.source}</bdi> · {item.title} · {new Date(item.receivedAt).toLocaleString()}
           </summary>
           <small>{item.files.join(' → ')}</small>
-          <ResultText result={item.result} />
+          <ResultText result={item.result} expired={item.resultExpired} />
           <DeliveryFile {...{ scope, session, item }} />
         </details>
       ))}
@@ -99,10 +241,14 @@ export function OperationPanel({
   session,
   target,
   readOnly,
+  revision = 0,
+  onPendingChange,
   onSaved,
 }: Context & {
   target: Target;
   readOnly: boolean;
+  revision?: number;
+  onPendingChange?: () => void;
   onSaved: () => void;
 }) {
   const zh = useI18n().locale === 'zh';
@@ -114,7 +260,31 @@ export function OperationPanel({
   const [result, setResult] = useState<Delivery>();
   const [pending, setPending] = useState<Delivery>();
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      active.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    if (active.current) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([scope.signal, controller.signal]);
+    void loadPendingDeliveries(scope.client.storage.assets, session, signal)
+      .then((rows) => {
+        if (signal.aborted || active.current) return;
+        const match = rows.find((item) => item.targetRef === target.targetRef);
+        setPending(match);
+        if (match) {
+          choose((current) => current || match.operation);
+          setStatus((current) => current || (zh ? '已受理，稍后查原回执。' : 'Accepted. Check this receipt later.'));
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [scope, session, target.targetRef, revision, zh]);
   const eligible = target.operations.filter(
     (op) => target.permittedOperations.includes(op.name) && !op.snapshotRead
   );
@@ -158,6 +328,14 @@ export function OperationPanel({
       )
         throw Error();
       const fresh = await Promise.all(list.map(freezeMaterial));
+      if (spec.inputMediaType !== '*/*' && fresh.some((item) => item.mediaType !== spec.inputMediaType)) {
+        setStatus(
+          zh
+            ? `此操作仅接受 ${spec.inputMediaType} 格式的文件。`
+            : `This operation requires ${spec.inputMediaType} files.`
+        );
+        return;
+      }
       setFiles([...files, ...fresh]);
     } catch {
       setStatus(
@@ -180,6 +358,7 @@ export function OperationPanel({
     let entry = pending;
     try {
       let call;
+      let pendingSaved = true;
       if (entry) {
         call = await scope.client.integration.getCall({ callId: entry.callId });
       } else {
@@ -203,17 +382,24 @@ export function OperationPanel({
           (value) => {
             entry = value;
             setPending(value);
+            onPendingChange?.();
           }
         );
         entry = submitted.entry;
         call = submitted.call;
+        pendingSaved = submitted.pendingSaved;
       }
       signal.throwIfAborted();
       const count = entry.files.length
         ? (zh ? ' · 已送达 ' : ' · Received ') + (call.receivedInputs ?? '?') + '/' + entry.files.length
         : '';
       if (call.status === 'accepted') {
-        setStatus((zh ? '已受理，稍后查原回执。' : 'Accepted. Check this receipt later.') + count);
+        const unsavedNotice = !pendingSaved
+          ? zh
+            ? '（待处理记录未能本地保存，请勿关闭页面，可直接查原回执。）'
+            : ' (Pending receipt could not be saved locally; keep this view open to check it.)'
+          : '';
+        setStatus((zh ? '已受理，稍后查原回执。' : 'Accepted. Check this receipt later.') + count + unsavedNotice);
         return;
       }
       const saved = await saveDelivery(scope.client.storage.assets, session, entry, call);
@@ -221,6 +407,8 @@ export function OperationPanel({
         setResult(saved);
         onSaved();
         setFiles([]);
+      } else {
+        onPendingChange?.();
       }
       setPending(undefined);
       if (saved) setStatus(zh ? '已收到结果' : 'Result received');
@@ -232,8 +420,8 @@ export function OperationPanel({
             (error instanceof Error ? error.message : '')
         );
     } finally {
-      active.current = null;
-      setBusy(false);
+      if (active.current === control) active.current = null;
+      if (mounted.current) setBusy(false);
     }
   }
   return (
@@ -382,7 +570,7 @@ export function OperationPanel({
               {result.files.map((name, i) => String.fromCharCode(65 + i) + ' · ' + name).join('\n')}
             </small>
           )}
-          <ResultText result={result.result} />
+          <ResultText result={result.result} expired={result.resultExpired} />
           {result.media && (
             <ReceivedAttachment scope={scope} session={session} id={result.id} source={result.source} />
           )}

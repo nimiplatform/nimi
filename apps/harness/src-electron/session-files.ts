@@ -1,24 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { basename, extname } from 'node:path';
+import { basename } from 'node:path';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { obj, str } from '@earendil-works/pi-schema';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { validateRawWorkspacePathInput } from './security-policy.js';
+import { extensionForMediaType, mediaTypeForFileName } from './shared/media-types.js';
 
 type Assets = NimiElectronAppBusinessServices['storage']['assets'];
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const limit = 32 * 1024 * 1024;
-const types: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
-  '.pdf': 'application/pdf', '.zip': 'application/zip',
-  '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg',
-  '.flac': 'audio/flac', '.webm': 'audio/webm',
-  '.txt': 'text/plain', '.md': 'text/markdown', '.markdown': 'text/markdown', '.csv': 'text/csv',
-  '.json': 'application/json', '.yaml': 'text/plain', '.yml': 'text/plain', '.toml': 'text/plain',
-  '.ts': 'text/plain', '.tsx': 'text/plain', '.js': 'text/plain', '.jsx': 'text/plain',
-  '.py': 'text/plain', '.go': 'text/plain', '.rs': 'text/plain', '.sh': 'text/plain',
-  '.css': 'text/plain', '.html': 'text/plain', '.xml': 'text/plain', '.sql': 'text/plain', '.log': 'text/plain',
-};
 
 export function sessionFilePath(sessionId: string, direction: 'in' | 'out', id: string) {
   if ((sessionId !== 'main' && !idPattern.test(sessionId)) || !idPattern.test(id)) throw new Error('Invalid session file reference.');
@@ -57,8 +47,9 @@ export function localAttachments(read: ReadWorkspace) {
       const bytes = picked.copy ?? await read(picked.ref, limit);
       if (picked !== picks.get(id) || !bytes.length || bytes.length > limit || digest(bytes) !== picked.hash)
         throw Error('The selected file or folder changed. Reattach the intended copy.');
-      return {bytes, mediaType: types[extname(picked.name).toLowerCase()] ?? 'application/octet-stream'};
+      return {bytes, mediaType: mediaTypeForFileName(picked.name)};
     },
+    release(id: string) { return picks.delete(id); },
     clear() { picks.clear(); },
   };
 }
@@ -70,7 +61,7 @@ export async function publishWorkspaceFile(assets: Assets, sessionId: string, re
   if (!bytes.length || bytes.length > limit) throw new Error('Choose a nonempty file up to 32 MiB.');
   const fileId = randomUUID();
   const relativePath = sessionFilePath(sessionId, 'out', fileId);
-  const mediaType = types[extname(ref).toLowerCase()] ?? 'application/octet-stream';
+  const mediaType = mediaTypeForFileName(ref);
   const record = await assets.write({ relativePath, mediaType, body: (async function* () { yield bytes; })() });
   return { fileId, name: basename(ref), relativePath, source: {
     mediaType: record.mediaType ?? mediaType, sizeBytes: record.sizeBytes ?? bytes.length, sha256: record.sha256,
@@ -87,7 +78,7 @@ export function sessionFileTools(assets: Assets, sessionId: string, account: Abo
         const signal = ctx.abortSignal ? AbortSignal.any([account, ctx.abortSignal]) : account;
         signal.throwIfAborted();
         const read = await assets.read({ relativePath: sessionFilePath(sessionId, 'in', id) });
-        const extension = Object.keys(types).find(key => types[key] === read.asset.mediaType) ?? '.bin';
+        const extension = '.' + extensionForMediaType(read.asset.mediaType);
         const name = `attachment-${randomUUID()}${extension}`;
         const chunks: Buffer[] = [];
         let size = 0;

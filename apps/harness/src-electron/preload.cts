@@ -16,6 +16,7 @@ installNimiElectronRuntimeBridge({
 
 contextBridge.exposeInMainWorld('nimiHarness', {
   importMaterial: (id: string, name: string, data: Uint8Array, transferOnly: boolean) => ipcRenderer.invoke('harness:import-material', id, name, data, transferOnly),
+  releaseMaterial: (id: string, attachmentId: string) => ipcRenderer.invoke('harness:release-material', id, attachmentId),
   listFiles: (id: string, folder: string, offset: number) => ipcRenderer.invoke('harness:list-files', id, folder, offset),
   previewFile: (id: string, ref: string, page?: number) => ipcRenderer.invoke('harness:preview-file', id, ref, page),
   revealFile: (id: string, ref: string) => ipcRenderer.invoke('harness:reveal-file', id, ref),

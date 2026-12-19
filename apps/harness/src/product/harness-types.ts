@@ -142,6 +142,7 @@ declare global {
       onViewChanged(notify: () => void): () => void;
       onFocusSession?(notify: (workSessionRef: string) => void): () => void;
       importMaterial(id: string, name: string, data: Uint8Array, transferOnly: boolean): Promise<Material>;
+      releaseMaterial?(id: string, attachmentId: string): Promise<boolean>;
       listFiles(id: string, folder: string, offset: number): Promise<{ items: WorkspaceItem[]; next: number | null }>;
       previewFile(id: string, ref: string, page?: number): Promise<FilePreview>;
       revealFile(id: string, ref: string): Promise<void>;

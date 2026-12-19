@@ -405,7 +405,6 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
       surfaceTone: 'dark',
       aiSlots: [{ slotId: 'chat', label: 'Primary Chat', capabilityContract: 'text.generate', allowedRoutes: ['local', 'cloud'] }],
       remoteAccess: { mode: 'direct' },
-      previewSandboxUrl: 'https://sandbox.nimi.xyz/frame',
       shellVersion: '1.0.0',
     });
   }
@@ -456,6 +455,8 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   // 3. Direct immutable /__nimi/shell/<version>/shell.js serving & forbidden paths fail closed.
   const agentAsset = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/agent-center.js');
   assert.equal(agentAsset.status, 200);
+  assert.equal(agentAsset.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+  assert.equal(agentAsset.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
   assert.equal(agentAsset.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
   assert.equal(agentAsset.headers.get('ETag'), '"' + sha256(v1.agentCode) + '"');
   assert.equal(await agentAsset.text(), v1.agentCode);
@@ -464,10 +465,19 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   assert.equal(await shellAssetRes.text(), v1.shellCode);
   assert.equal(shellAssetRes.headers.get('Content-Type'), 'application/javascript; charset=utf-8');
   assert.equal(shellAssetRes.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  assert.equal(shellAssetRes.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+  assert.equal(shellAssetRes.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
   assert.equal(shellAssetRes.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
   assert.equal(shellAssetRes.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(shellAssetRes.headers.get('X-Nimi-Shell-Version'), '1.0.0');
   assert.equal(shellAssetRes.headers.get('Strict-Transport-Security'), 'max-age=31536000');
+
+  const betaShellAssetRes = await env.get('https://beta.nimi.xyz/__nimi/shell/1.0.0/shell.js');
+  assert.equal(betaShellAssetRes.status, 200);
+  assert.equal(await betaShellAssetRes.text(), v1.shellCode);
+  assert.equal(betaShellAssetRes.headers.get('Cross-Origin-Opener-Policy'), null);
+  assert.equal(betaShellAssetRes.headers.get('Cross-Origin-Embedder-Policy'), null);
+  assert.equal(betaShellAssetRes.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
 
   for (const forbiddenPath of [
     '/__nimi/shell-v1.js',

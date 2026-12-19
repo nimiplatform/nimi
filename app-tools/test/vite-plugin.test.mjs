@@ -851,6 +851,7 @@ test('nimiAppVitePlugin emits COOP/COEP/CORP headers on dev server and /__nimi/s
 
   const isolatedPlugin = nimiAppVitePlugin({ root: isolatedRoot, shellDistDir: shellDir });
   const isolatedCfg = await isolatedPlugin.config({}, { command: 'serve', mode: 'development' });
+  assert.equal(JSON.parse(isolatedCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__).previewSandboxUrl, undefined);
   assert.deepEqual(isolatedCfg.server.headers, {
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Embedder-Policy': 'require-corp',

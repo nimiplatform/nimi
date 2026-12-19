@@ -206,6 +206,7 @@ class RpcStreamQueue {
 const ALLOWED_ENGINE_METHODS = new Set<string>([
   'snapshot',
   'importMaterial',
+  'releaseMaterial',
   'listFiles',
   'previewFile',
   'revealFile',

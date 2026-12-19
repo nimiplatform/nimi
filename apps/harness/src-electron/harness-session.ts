@@ -473,6 +473,10 @@ export async function openSession(opts: OpenSessionOptions) {
         if (owner !== secureEnv) throw Error('Workspace changed. Attach the file again.');
         return picks.select(item, data);
       },
+      releaseMaterial(attachmentId: string) {
+        if (typeof attachmentId !== 'string' || !attachmentId.startsWith('picked-')) return false;
+        return picks.release(attachmentId);
+      },
       listSnapshots(): readonly PreWriteSnapshotRecord[] {
         return secureEnv.getSnapshots();
       },

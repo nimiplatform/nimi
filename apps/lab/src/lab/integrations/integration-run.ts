@@ -1,5 +1,16 @@
 import type { NimiIntegrationCall, NimiLocalAppIntegrationClient } from '@nimiplatform/sdk/app';
 
+export function labIntegrationErrorReason(cause: unknown): string | undefined {
+  if (!cause || typeof cause !== 'object') return undefined;
+  const record = cause as {
+    details?: { reasonMetadata?: Record<string, unknown> };
+    envelope?: { details?: { reasonMetadata?: Record<string, unknown> } };
+  };
+  const reason = record.details?.reasonMetadata?.integration_reason
+    ?? record.envelope?.details?.reasonMetadata?.integration_reason;
+  return typeof reason === 'string' && reason ? reason : undefined;
+}
+
 function pollDelay(signal?: AbortSignal): Promise<void> {
   return new Promise(resolve => {
     const finish = () => { clearTimeout(timer); signal?.removeEventListener('abort',finish); resolve(); };
