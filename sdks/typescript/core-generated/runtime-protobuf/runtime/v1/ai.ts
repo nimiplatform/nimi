@@ -3931,6 +3931,13 @@ export interface StreamLocalAppTextTurnRequest {
      * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 3
      */
     routePolicy: RoutePolicyConstraint;
+    /**
+     * One call, including admission and all streamed items. Zero selects the
+     * Runtime default. Only a turn declaring tools can request over 120 s.
+     *
+     * @generated from protobuf field: int32 timeout_ms = 4
+     */
+    timeoutMs: number;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalAppTextTurnDelta
@@ -17170,12 +17177,14 @@ class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextT
         super("nimi.runtime.v1.StreamLocalAppTextTurnRequest", [
             { no: 1, name: "spec", kind: "message", T: () => LocalAppTextTurnSpec },
             { no: 2, name: "selection", kind: "message", T: () => AppAIConfigSelection },
-            { no: 3, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
+            { no: 3, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] },
+            { no: 4, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
         ]);
     }
     create(value?: PartialMessage<StreamLocalAppTextTurnRequest>): StreamLocalAppTextTurnRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.routePolicy = 0;
+        message.timeoutMs = 0;
         if (value !== undefined)
             reflectionMergePartial<StreamLocalAppTextTurnRequest>(this, message, value);
         return message;
@@ -17193,6 +17202,9 @@ class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextT
                     break;
                 case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 3:
                     message.routePolicy = reader.int32();
+                    break;
+                case /* int32 timeout_ms */ 4:
+                    message.timeoutMs = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -17215,6 +17227,9 @@ class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextT
         /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 3; */
         if (message.routePolicy !== 0)
             writer.tag(3, WireType.Varint).int32(message.routePolicy);
+        /* int32 timeout_ms = 4; */
+        if (message.timeoutMs !== 0)
+            writer.tag(4, WireType.Varint).int32(message.timeoutMs);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

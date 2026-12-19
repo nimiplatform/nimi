@@ -718,7 +718,7 @@ local_app_operation_contract:
     textTurnStream:
       command: local-app.textTurnStream
       operation_id: runtime.ai.text-turn.stream
-      request_fields: [ messages, temperature, topP, maxTokens ]
+      request_fields: [ messages, temperature, topP, maxTokens, timeoutMs ]
       event_fields: [ sequence, traceId, typedTextTurnEvent ]
       transport_boundary: server_stream
       effect_boundary: foreground_compute
@@ -726,7 +726,7 @@ local_app_operation_contract:
     scenarioExecute:
       command: local-app.scenarioExecute
       operation_id: runtime.ai.scenario.execute
-      request_fields: [ closedScenarioSpec ]
+      request_fields: [ closedScenarioSpec, timeoutMs ]
       response_fields: [ typedOutput, traceId ]
       transport_boundary: unary
       effect_boundary: foreground_compute
@@ -1840,10 +1840,10 @@ capabilities:
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, host-internal-error ]
       - id: textTurnStream
         command: nimi.shell.localApp.textTurnStream
-        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, upstream-failed, host-internal-error ]
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, upstream-failed, timeout, host-internal-error ]
       - id: scenarioExecute
         command: nimi.shell.localApp.scenarioExecute
-        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, canceled, timeout, session-invalid, host-internal-error ]
+        negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, canceled, timeout, upstream-failed, session-invalid, host-internal-error ]
       - id: scenarioJobSubmit
         command: nimi.shell.localApp.scenarioJobSubmit
         negative_states: [ protected-carrier-required, runtime-service-unavailable, runtime-service-untrusted, runtime-service-error-unclassified, runtime-unauthenticated, runtime-permission-denied, process-replaced, account-changed, runtime-restarted, invalid-payload, resource-exhausted, host-internal-error ]

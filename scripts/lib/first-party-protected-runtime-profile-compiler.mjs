@@ -17,10 +17,9 @@ const OUTPUT_PATHS = Object.freeze([
 const TOP_LEVEL_FIELDS = new Set(['version', 'profiles']);
 const PROFILE_FIELDS = new Set([
   'profile_id', 'identity_class', 'app_id', 'native_profile_marker',
-  'account_caller', 'methods',
+  'methods',
 ]);
-const METHOD_FIELDS = new Set(['method_id', 'capability']);
-const ACCOUNT_CALLER_FIELDS = new Set(['app_instance_id', 'device_id']);
+const METHOD_FIELDS = new Set(['method_id']);
 const METHOD_ID_PATTERN = /^\/nimi\.runtime\.v1\.([A-Za-z0-9]+)\/([A-Za-z0-9]+)$/u;
 const PROFILE_ID_PATTERN = /^[a-z][a-z0-9_]*_v[0-9]+$/u;
 const REQUIRED_PROFILE_IDENTITIES = Object.freeze({
@@ -90,15 +89,11 @@ function validateAndBuildModel(registry, rpcRegistry) {
       throw new Error(`${profileId} identity_class must be ${requiredIdentityClass}`);
     }
     requireString(profile.native_profile_marker, `${profileId} native_profile_marker`);
-    if (profile.account_caller !== undefined) {
-      requirePlainObject(profile.account_caller, `${profileId} account_caller`);
-      rejectUnknownFields(profile.account_caller, ACCOUNT_CALLER_FIELDS, `${profileId} account_caller`);
-      for (const field of ACCOUNT_CALLER_FIELDS) requireString(profile.account_caller[field], `${profileId} account_caller.${field}`);
-    }
     if (!Array.isArray(profile.methods) || profile.methods.length === 0) throw new Error(`${profileId} methods must be non-empty`);
     const seenMethods = new Set();
     const methods = profile.methods.map((method, methodIndex) => {
       requirePlainObject(method, `${profileId} method[${methodIndex}]`);
+      if (Object.hasOwn(method, 'capability')) throw new Error(`${profileId} must not duplicate capability authority`);
       rejectUnknownFields(method, METHOD_FIELDS, `${profileId} method[${methodIndex}]`);
       const normalized = normalizeMethod(method, `${profileId} method[${methodIndex}]`);
       if (seenMethods.has(normalized.methodId)) throw new Error(`duplicate method in ${profileId}: ${normalized.methodId}`);
@@ -106,15 +101,13 @@ function validateAndBuildModel(registry, rpcRegistry) {
       const rpcKind = rpcKinds.get(normalized.methodId);
       if (!rpcKind) throw new Error(`unknown RPC method in ${profileId}: ${normalized.methodId}`);
       if (!Object.hasOwn(nativeKind, rpcKind)) throw new Error(`unsupported protected RPC shape: ${normalized.methodId} ${rpcKind}`);
-      if (method.capability !== undefined) throw new Error(`${profileId} must not duplicate capability authority`);
-      return { ...normalized, kind: rpcKind, capability: method.capability };
+      return { ...normalized, kind: rpcKind };
     });
     return {
       profileId,
       identityClass,
       appId: profile.app_id,
       nativeProfileMarker: profile.native_profile_marker,
-      accountCaller: profile.account_caller,
       methods,
     };
   });
@@ -182,11 +175,11 @@ function renderGoBundledApps(model) {
   const cases = bundledProfiles(model).map(profile => `case ${JSON.stringify(profile.appId)}:
     if marker != ${JSON.stringify(profile.nativeProfileMarker)} { return BundledAppMethodProfile{}, false }
     switch methodID {
-${profile.methods.map(method => `case ${JSON.stringify(method.methodId)}: return BundledAppMethodProfile{AppID: ${JSON.stringify(profile.appId)}, ProfileID: ${JSON.stringify(profile.profileId)}, Kind: FirstPartyMethod${nativeKind[method.kind]}, Capability: ${JSON.stringify(method.capability ?? '')}}, true`).join('\n')}
+${profile.methods.map(method => `case ${JSON.stringify(method.methodId)}: return BundledAppMethodProfile{AppID: ${JSON.stringify(profile.appId)}, ProfileID: ${JSON.stringify(profile.profileId)}, Kind: FirstPartyMethod${nativeKind[method.kind]}}, true`).join('\n')}
     }`).join('\n');
   return execFileSync('gofmt', { input: `${generatedHeader()}
 package protectedlocal
-type BundledAppMethodProfile struct { AppID string; ProfileID string; Kind FirstPartyMethodKind; Capability string }
+type BundledAppMethodProfile struct { AppID string; ProfileID string; Kind FirstPartyMethodKind }
 func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, bool) {
   switch appID { ${cases} }
   return BundledAppMethodProfile{}, false
@@ -211,7 +204,7 @@ ${profiles.map(profile => `Self::${rustBundledAppVariant(profile.appId)} => ${JS
   } }
   pub fn method_profile(self, method_id: &str) -> Option<BundledAppMethodProfile> { match self {
 ${profiles.map(profile => `Self::${rustBundledAppVariant(profile.appId)} => match method_id {
-${profile.methods.map(method => `${JSON.stringify(method.methodId)} => Some(BundledAppMethodProfile { method_id: ${JSON.stringify(method.methodId)}, kind: BundledAppMethodKind::${nativeKind[method.kind]}, capability: ${JSON.stringify(method.capability ?? '')} }),`).join('\n')}
+${profile.methods.map(method => `${JSON.stringify(method.methodId)} => Some(BundledAppMethodProfile { method_id: ${JSON.stringify(method.methodId)}, kind: BundledAppMethodKind::${nativeKind[method.kind]} }),`).join('\n')}
 _ => None,
 },`).join('\n')}
   } }
@@ -256,7 +249,7 @@ function renderRustProfiles(model) {
   const machineStreamEnum = renderRustMethodEnum('DesktopMachineProductStreamMethod', machine.methods.filter((method) => method.kind !== 'unary'));
   const accountUnaryEnum = renderRustMethodEnum('DesktopAccountProductUnaryMethod', account.methods.filter((method) => method.kind === 'unary'));
   const accountStreamEnum = renderRustMethodEnum('DesktopAccountProductStreamMethod', account.methods.filter((method) => method.kind !== 'unary'));
-  const source = `${generatedHeader()}\npub const DESKTOP_MACHINE_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(machine.profileId)};\npub const DESKTOP_MACHINE_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(machine.nativeProfileMarker)};\npub const DESKTOP_ACCOUNT_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(account.profileId)};\npub const DESKTOP_ACCOUNT_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(account.nativeProfileMarker)};\n\n${machineUnaryEnum}\n${machineStreamEnum}\n${accountUnaryEnum}\n${accountStreamEnum}\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub enum BundledAppMethodKind {\n    Unary,\n    ServerStream,\n    ClientStream,\n}\n\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub struct BundledAppMethodProfile {\n    pub method_id: &'static str,\n    pub kind: BundledAppMethodKind,\n    pub capability: &'static str,\n}\n\n`;
+  const source = `${generatedHeader()}\npub const DESKTOP_MACHINE_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(machine.profileId)};\npub const DESKTOP_MACHINE_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(machine.nativeProfileMarker)};\npub const DESKTOP_ACCOUNT_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(account.profileId)};\npub const DESKTOP_ACCOUNT_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(account.nativeProfileMarker)};\n\n${machineUnaryEnum}\n${machineStreamEnum}\n${accountUnaryEnum}\n${accountStreamEnum}\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub enum BundledAppMethodKind {\n    Unary,\n    ServerStream,\n    ClientStream,\n}\n\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub struct BundledAppMethodProfile {\n    pub method_id: &'static str,\n    pub kind: BundledAppMethodKind,\n}\n\n`;
   return formatRust(source);
 }
 
@@ -315,14 +308,4 @@ function requirePlainObject(value, label) {
 function requireString(value, label) {
   if (typeof value !== 'string' || value.trim() !== value || value.length === 0) throw new Error(`${label} must be a non-empty trimmed string`);
   return value;
-}
-
-function requireNonEmptyStrings(value, label) {
-  if (!Array.isArray(value) || value.length === 0) throw new Error(`${label} must be a non-empty string array`);
-  const seen = new Set();
-  for (const item of value) {
-    requireString(item, label);
-    if (seen.has(item)) throw new Error(`${label} contains duplicate: ${item}`);
-    seen.add(item);
-  }
 }

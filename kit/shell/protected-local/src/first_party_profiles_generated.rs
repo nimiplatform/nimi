@@ -1383,5 +1383,4 @@ pub enum BundledAppMethodKind {
 pub struct BundledAppMethodProfile {
     pub method_id: &'static str,
     pub kind: BundledAppMethodKind,
-    pub capability: &'static str,
 }

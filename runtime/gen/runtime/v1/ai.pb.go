@@ -13858,10 +13858,13 @@ func (x *LocalAppScenarioJobEvent) GetJob() *LocalAppScenarioJob {
 // results and structured output reuse canonical text behavior. The external
 // AI host owns tool execution and the next request; Runtime owns no agent loop.
 type StreamLocalAppTextTurnRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Spec          *LocalAppTextTurnSpec  `protobuf:"bytes,1,opt,name=spec,proto3" json:"spec,omitempty"`
-	Selection     *AppAIConfigSelection  `protobuf:"bytes,2,opt,name=selection,proto3" json:"selection,omitempty"`
-	RoutePolicy   RoutePolicyConstraint  `protobuf:"varint,3,opt,name=route_policy,json=routePolicy,proto3,enum=nimi.runtime.v1.RoutePolicyConstraint" json:"route_policy,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Spec        *LocalAppTextTurnSpec  `protobuf:"bytes,1,opt,name=spec,proto3" json:"spec,omitempty"`
+	Selection   *AppAIConfigSelection  `protobuf:"bytes,2,opt,name=selection,proto3" json:"selection,omitempty"`
+	RoutePolicy RoutePolicyConstraint  `protobuf:"varint,3,opt,name=route_policy,json=routePolicy,proto3,enum=nimi.runtime.v1.RoutePolicyConstraint" json:"route_policy,omitempty"`
+	// One call, including admission and all streamed items. Zero selects the
+	// Runtime default. Only a turn declaring tools can request over 120 s.
+	TimeoutMs     int32 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13915,6 +13918,13 @@ func (x *StreamLocalAppTextTurnRequest) GetRoutePolicy() RoutePolicyConstraint {
 		return x.RoutePolicy
 	}
 	return RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED
+}
+
+func (x *StreamLocalAppTextTurnRequest) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
 }
 
 type LocalAppTextTurnDelta struct {
@@ -18689,11 +18699,13 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\bsequence\x18\x02 \x01(\x04R\bsequence\x12\x19\n" +
 	"\btrace_id\x18\x03 \x01(\tR\atraceId\x128\n" +
 	"\ttimestamp\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x126\n" +
-	"\x03job\x18\x05 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03job\"\xea\x01\n" +
+	"\x03job\x18\x05 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03job\"\x89\x02\n" +
 	"\x1dStreamLocalAppTextTurnRequest\x129\n" +
 	"\x04spec\x18\x01 \x01(\v2%.nimi.runtime.v1.LocalAppTextTurnSpecR\x04spec\x12C\n" +
 	"\tselection\x18\x02 \x01(\v2%.nimi.runtime.v1.AppAIConfigSelectionR\tselection\x12I\n" +
-	"\froute_policy\x18\x03 \x01(\x0e2&.nimi.runtime.v1.RoutePolicyConstraintR\vroutePolicy\"J\n" +
+	"\froute_policy\x18\x03 \x01(\x0e2&.nimi.runtime.v1.RoutePolicyConstraintR\vroutePolicy\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x04 \x01(\x05R\ttimeoutMs\"J\n" +
 	"\x15LocalAppTextTurnDelta\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +

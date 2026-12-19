@@ -1534,6 +1534,9 @@ message StreamLocalAppTextTurnRequest {
   LocalAppTextTurnSpec spec = 1;
   AppAIConfigSelection selection = 2;
   RoutePolicyConstraint route_policy = 3;
+  // One call, including admission and all streamed items. Zero selects the
+  // Runtime default. Only a turn declaring tools can request over 120 s.
+  int32 timeout_ms = 4;
 }
 
 message LocalAppTextTurnDelta {
