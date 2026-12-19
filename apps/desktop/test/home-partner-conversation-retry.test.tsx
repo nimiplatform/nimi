@@ -826,6 +826,24 @@ const text = (id: string, value: string, partial = true) => ({
   parts: [{ kind: 'text' as const, text: value }],
 });
 
+test('Home follows the current language while waiting for the first reply and offering to stop it', async t => {
+  await withHomePartnerConversation(t, {
+    turns: [turn('waiting', 'active')], messages: [],
+  }, async ({ doc, sentCalls }) => {
+    const { changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+    const checkPending = (label: string, text: string, action: string) => {
+      const status = doc.querySelector(`[role="status"][aria-label="${label}"]`);
+      assert.ok(status, label);
+      assert.equal(status.textContent?.trim(), text);
+      assert.ok(status.querySelector(`button[aria-label="${action}"]`), action);
+    };
+    checkPending('Assistant pending', 'Thinking…', 'Stop generating');
+    await act(async () => changeLocale('zh'));
+    checkPending('助手正在回复', '正在思考…', '停止生成');
+    assert.equal(sentCalls.length, 0);
+  });
+});
+
 test('Home restores a reader in history but keeps following the latest reply across partner settings', async t => {
   await withHomePartnerConversation(t, {
     turns: [turn('old', 'completed', 'stop')], messages: [text('old', 'Earlier reply', false)],

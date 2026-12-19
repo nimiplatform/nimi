@@ -465,6 +465,9 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
           composer.current?.querySelector('textarea')?.focus();
         }} />}
       pendingFirstBeat={Boolean(projection?.state.textTurnId) && history.status !== 'history'}
+      pendingAgentRoleLabel={t('Chat.assistantPending')}
+      pendingThinkingLabel={t('Chat.thinking')}
+      pendingStopLabel={t('Chat.stopGenerating')}
       onStopGenerating={() => { const expectedTurnId = projection?.state.textTurnId; if (expectedTurnId) void run(async () => { await conversation().interruptTurn({ ...identity, expectedTurnId }); }); }}
       positionRequest={readPosition.positionRequest} onPositionChange={readPosition.onPositionChange}
       onNearBottomChange={readPosition.onNearBottomChange} onUserNavigate={readPosition.onUserNavigate}
