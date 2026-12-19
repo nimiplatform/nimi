@@ -749,7 +749,10 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
         loading={appearanceOperationBusy}
         message={resetPending ? t('AgentCenter.appearance.backgroundResetWarning')
           : pendingKind === 'background' ? t('AgentCenter.appearance.backgroundImportWarning')
-          : pendingKind === 'glb' ? copy.glbWarning : pendingKind === 'vrm-work' ? copy.workWarning : pendingKind === 'vrma' ? copy.motionWarning : copy.warning}
+          : pendingKind === 'glb' ? (addingFile ? copy.addGlbWarning : copy.glbWarning)
+          : pendingKind === 'vrm-work' ? (addingFile ? copy.addWorkWarning : copy.workWarning)
+          : pendingKind === 'vrma' ? (addingFile ? copy.addMotionWarning : copy.motionWarning)
+          : addingFile ? copy.addWarning : copy.warning}
         onClose={() => setPendingKind(null)}
         onConfirm={() => { void replace(); }}
         open={pendingKind !== null}

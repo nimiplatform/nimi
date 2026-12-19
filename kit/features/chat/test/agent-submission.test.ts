@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { asNimiError, NIMI_OUTCOME_UNCERTAIN_ACTION_HINT } from '@nimiplatform/kit/core/sdk-contract';
+import { asNimiError, NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT, NIMI_OUTCOME_UNCERTAIN_ACTION_HINT } from '@nimiplatform/kit/core/sdk-contract';
 import { createAgentComposerPersistence, type AgentPendingSubmission } from '../src/headless/local-app-conversation-draft.js';
-import { agentSubmissionRejection } from '../src/headless/local-app-conversation-submission.js';
+import { agentSubmissionRejection, isUncertainAgentSubmissionError } from '../src/headless/local-app-conversation-submission.js';
 
 const request = { requestId: 'request-a', conversationAnchorId: 'anchor', text: 'question', artifactIds: [] };
 
@@ -16,6 +16,10 @@ it('uses direct Runtime and protected App refusals, never infers rejection from 
     { reasonCode: 'AI_CONFIG_NOT_FOUND', actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT },
     { reasonCode: 'AGENT_BUSY', details: { route: 'local', outcomeStatus: 'unknown' } },
   ]) expect(agentSubmissionRejection(reason)).toBeUndefined();
+  expect(isUncertainAgentSubmissionError({ actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT })).toBe(true);
+  expect(isUncertainAgentSubmissionError({ actionHint: NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT })).toBe(true);
+  expect(isUncertainAgentSubmissionError({ details: { route: 'local', outcomeStatus: 'unknown' } })).toBe(true);
+  expect(isUncertainAgentSubmissionError({ reasonCode: 'AGENT_BUSY' })).toBe(false);
 });
 
 function composer() {
@@ -79,5 +83,56 @@ describe('partner draft and request persistence', () => {
     expect(writes).toHaveLength(before + 1);
     expect(pending()).toBeNull();
     persistence.close();
+  });
+
+  it('clears an aborted submission from storage and restores consumed quoteDraft even if persistence closes while writeJson is in flight', async () => {
+    const stored = new Map<string, { version: number; draft: string; quoteDraft: unknown; submission: null }>();
+    let releaseWrite!: () => void;
+    let blocked = false;
+    const draft = { current: 'kept draft', revision: 1 };
+    const quoteInput = { sourceMessageId: 'msg-1', format: 'nimi.quote-text.v1' as const, startByte: 0, endByte: 5 };
+    const initialQuote = {
+      conversationAnchorId: request.conversationAnchorId,
+      input: quoteInput,
+      preview: { text: 'hello', sourceRole: 'assistant' as const, sourcePartial: false },
+    };
+    const quoteDraft = { current: initialQuote, revision: 2 };
+    const binding = 'agent_binding_' + 'b'.repeat(43);
+    const path = `agent-chat/drafts/${binding}.json`;
+    stored.set(path, { version: 1, draft: 'kept draft', quoteDraft: initialQuote, submission: null });
+    const persistence = createAgentComposerPersistence({
+      agentBinding: binding,
+      draft,
+      quoteDraft,
+      isCurrent: () => true,
+      subscribe: () => () => {},
+      onState: () => {},
+      onRestored: () => {},
+      storage: {
+        readJson: async (key) => ({ value: structuredClone(stored.get(key) ?? null) as never, sizeBytes: 1 }),
+        writeJson: async (key, value) => {
+          const cloned = structuredClone(value);
+          if (cloned && typeof cloned === 'object' && !Array.isArray(cloned) && 'submission' in cloned && cloned.submission && !blocked) {
+            blocked = true;
+            await new Promise<void>((resolve) => { releaseWrite = resolve; });
+          }
+          stored.set(key, cloned as { version: number; draft: string; quoteDraft: unknown; submission: null });
+          return { value: cloned, sizeBytes: 1 };
+        },
+      },
+    });
+    await persistence.ready;
+    const controller = new AbortController();
+    const preparePromise = persistence.prepare(
+      { ...request, requestId: 'voice-cancelled-1', text: 'spoken text', quote: quoteInput },
+      { preserveDraft: true, quoteRevision: 2, signal: controller.signal },
+    );
+    await Promise.resolve();
+    expect(blocked).toBe(true);
+    controller.abort('cancelled');
+    persistence.close();
+    releaseWrite();
+    await preparePromise;
+    expect(stored.get(path)).toMatchObject({ draft: 'kept draft', quoteDraft: initialQuote, submission: null });
   });
 });

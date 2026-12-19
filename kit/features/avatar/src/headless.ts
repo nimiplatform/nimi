@@ -269,4 +269,12 @@ export type {
   RuntimeAgentEmotionIntensity,
 } from './emotion-mapping.js';
 
-export { recallDesktopDisplay, requestDesktopDisplay } from './desktop-display.js';
+export {
+  formatDisplayReceiverName,
+  partitionDisplayReceivers,
+  preferredDisplayReceiverRef,
+  recallDesktopDisplay,
+  requestDesktopDisplay,
+  supportsDisplayAppearance,
+} from './desktop-display.js';
+export type { DisplayReceiver } from './desktop-display.js';

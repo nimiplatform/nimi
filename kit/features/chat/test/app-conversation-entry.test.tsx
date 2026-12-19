@@ -360,4 +360,96 @@ describe('AppConversationEntry', () => {
       method === 'renderVoice' || method === 'readArtifact' || method === 'play'
     ))).toEqual(['renderVoice', 'readArtifact', 'play']);
   });
+
+  it('disables submit while recording/transcribing, cancels recording cleanly, and aborts in-flight transcription', async () => {
+    const harness = entryHarness();
+    vi.mocked(harness.hostPort.voiceInput.start).mockResolvedValue({ status: 'recording' });
+    vi.mocked(harness.hostPort.voiceInput.finish).mockResolvedValue({
+      status: 'recorded',
+      mimeType: 'audio/webm',
+      bytes: Uint8Array.from([1, 2, 3]),
+    });
+    let transcribeSignal: AbortSignal | undefined;
+    let resolveTranscribe!: (value: { text: string }) => void;
+    vi.mocked(harness.client.conversation.transcribeVoice).mockImplementation(async (_input, options) => {
+      transcribeSignal = options?.signal;
+      return new Promise<{ text: string }>((resolve) => { resolveTranscribe = resolve; });
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root!.render(<AppConversationEntry client={harness.client} hostPort={harness.hostPort} language="en" />));
+    await flush();
+    await act(async () => (container!.querySelector(`[data-nimi-app-conversation-agent-handle="${HANDLE_A}"]`) as HTMLButtonElement).click());
+    await flush();
+
+    // Type draft text so Send would normally be enabled
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'draft text');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const sendButton = () => container!.querySelector('[data-chat-composer-send="true"]') as HTMLButtonElement;
+    expect(sendButton().disabled).toBe(false);
+
+    // Start recording -> Send becomes disabled and Cancel recording appears
+    const findButton = (label: string) => Array.from(container!.querySelectorAll('button')).find((b) => b.textContent?.includes(label));
+    await act(async () => { findButton('Record voice')!.click(); await Promise.resolve(); });
+    await flush();
+    expect(sendButton().disabled).toBe(true);
+    const cancelBtn = findButton('Cancel recording');
+    expect(cancelBtn).toBeTruthy();
+
+    // Canceling recording discards audio without transcribing and re-enables send
+    await act(async () => { cancelBtn!.click(); await Promise.resolve(); });
+    await flush();
+    expect(harness.hostPort.voiceInput.cancel).toHaveBeenCalled();
+    expect(harness.hostPort.voiceInput.finish).not.toHaveBeenCalled();
+    expect(harness.client.conversation.transcribeVoice).not.toHaveBeenCalled();
+    expect(sendButton().disabled).toBe(false);
+
+    // Start -> Stop -> Cancel during transcription aborts AbortSignal passed to transcribeVoice
+    await act(async () => { findButton('Record voice')!.click(); await Promise.resolve(); });
+    await flush();
+    await act(async () => { findButton('Stop and transcribe')!.click(); await Promise.resolve(); });
+    await flush();
+    expect(transcribeSignal?.aborted).toBe(false);
+    expect(sendButton().disabled).toBe(true);
+    await act(async () => { findButton('Cancel recording')!.click(); await Promise.resolve(); });
+    await flush();
+    expect(transcribeSignal?.aborted).toBe(true);
+    resolveTranscribe({ text: 'late transcript' });
+    await flush();
+    expect(textarea.value).toBe('draft text');
+
+    // Counterexample (M-23): cancelling transcription A then immediately starting B ->
+    // A's late settlement must NOT clear B's pending state.
+    let resolveA!: (value: { text: string }) => void;
+    let resolveB!: (value: { status: 'recording' }) => void;
+    vi.mocked(harness.hostPort.voiceInput.start).mockResolvedValueOnce({ status: 'recording' });
+    await act(async () => { findButton('Record voice')!.click(); await Promise.resolve(); });
+    await flush();
+    vi.mocked(harness.client.conversation.transcribeVoice).mockImplementationOnce(
+      () => new Promise<{ text: string }>((resolve) => { resolveA = resolve; }),
+    );
+    await act(async () => { findButton('Stop and transcribe')!.click(); await Promise.resolve(); });
+    await flush();
+    await act(async () => { findButton('Cancel recording')!.click(); await Promise.resolve(); });
+    await flush();
+    // Immediately start B (stays pending while waiting for getUserMedia/permission)
+    vi.mocked(harness.hostPort.voiceInput.start).mockImplementationOnce(
+      () => new Promise<{ status: 'recording' }>((resolve) => { resolveB = resolve; }),
+    );
+    await act(async () => { findButton('Record voice')!.click(); await Promise.resolve(); });
+    await flush();
+    expect(sendButton().disabled).toBe(true);
+    // Late settlement of A must NOT clear B's pending state!
+    resolveA({ text: 'stale A' });
+    await flush();
+    expect(sendButton().disabled).toBe(true);
+    // Settling B transitions cleanly into recording.
+    resolveB({ status: 'recording' });
+    await flush();
+    expect(findButton('Stop and transcribe')).toBeTruthy();
+  });
 });

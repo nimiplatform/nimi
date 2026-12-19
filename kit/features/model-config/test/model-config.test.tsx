@@ -817,6 +817,9 @@ describe('public Model Config contract', () => {
     const cloudTemperature = cloud.querySelector('[data-nimi-default-parameter="temperature"] input') as HTMLInputElement;
     expect(cloudTemperature.placeholder).toBe('Not set · Provider decides');
     expect(cloudTemperature.value).toBe('');
+    const limit = cloud.querySelector('[data-nimi-default-parameter="maxTokens"] input') as HTMLInputElement;
+    expect(limit.placeholder).toBe('Not set');
+    expect(limit.value).toBe('');
   });
 
   it('reads Save as done while the draft matches the committed intent', async () => {

@@ -140,6 +140,7 @@ export type AppConversationEntrySession = Readonly<{
     action: 'start' | 'finish';
     requestId: string;
   }>) => Promise<AppConversationTranscriptionResult>;
+  cancelVoice: () => Promise<void>;
   playVoice: (input: Readonly<{
     messageId: string;
     requestId: string;
@@ -149,7 +150,7 @@ export type AppConversationEntrySession = Readonly<{
 
 type ActiveEntrySession = {
   readonly epoch: number;
-  voiceAction?: object;
+  voiceAction?: AbortController;
   readonly reference: NimiLocalAppAgentReference;
   readonly conversationAnchorId: string;
   observation: LocalAppConversationObservation | null;
@@ -275,6 +276,8 @@ export function createAppConversationEntrySession(input: Readonly<{
     if (!previous) return;
     let cancelError: unknown = null;
     try {
+      previous.voiceAction?.abort();
+      previous.voiceAction = undefined;
       previous.observation?.close();
       previous.settle();
     } catch (error) {
@@ -290,7 +293,11 @@ export function createAppConversationEntrySession(input: Readonly<{
     message: string,
   ) => {
     if (active !== session || disposed) return;
-    publish({ ...state, status, error: message });
+    const currentAction = session.voiceAction;
+    session.voiceAction = undefined;
+    currentAction?.abort();
+    void Promise.resolve().then(() => input.hostPort.voiceInput.cancel()).catch(() => {});
+    publish({ ...state, status, recording: false, error: message });
     session.settle();
   };
 
@@ -374,31 +381,38 @@ export function createAppConversationEntrySession(input: Readonly<{
         };
       });
     });
-    // A stopped turn can have an input but no reply. Keep its outcome beside
-    // that input, even when later messages have already arrived.
-    const afterInput = new Map<number, ConversationCanonicalMessage>();
-    const live: ConversationCanonicalMessage[] = [];
+    // A stopped or empty failed turn (including a retry reusing inputTurnId) has
+    // no canonical assistant message. Keep its row in Runtime turn order so a
+    // failed retry never jumps past later messages.
+    const turnOrder = new Map<string, number>();
+    projection.turns.forEach((turn, index) => {
+      turnOrder.set(turn.turnId, index);
+    });
+    const ordered: Array<{ row: ConversationCanonicalMessage; order: number | undefined }> = committed.map((row, index) => ({
+      row,
+      order: turnOrder.get(projection.messages[index]!.turnId),
+    }));
     for (const turn of projection.turns) {
       const transient = projection.transientByTurn[turn.turnId];
       if (turn.origin !== 'user' && turn.origin !== 'app' && !transient?.text.trim()) continue;
       if (answered.has(turn.turnId)) continue;
       const stopped = turn.status === 'interrupted' && turn.terminalReason === 'user_cancel';
       const position = inputPositions.get(turn.turnId);
-      if (!transient && !(stopped && position !== undefined)) continue;
+      const failedWithInput = turn.status === 'failed' && (position !== undefined || Boolean(turn.inputTurnId));
+      if (!transient && !stopped && !failedWithInput) continue;
       const row: ConversationCanonicalMessage = {
         id: `canonical-turn:${turn.turnId}`, sessionId: session.conversationAnchorId, targetId: session.reference.agentHandle,
         source: 'agent', role: 'assistant', text: transient?.text ?? '', createdAt: '', kind: 'text',
         status: turn.status === 'active' ? 'streaming' : stopped ? 'canceled' : 'error',
         metadata: { turnId: turn.turnId, canonicalPartial: true, canonicalMediaRunning: false },
       };
-      if (position === undefined) live.push(row);
-      else afterInput.set(position, row);
+      const order = turnOrder.get(turn.turnId);
+      const insertAt = order === undefined
+        ? -1
+        : ordered.findIndex((entry) => entry.order !== undefined && entry.order > order);
+      ordered.splice(insertAt < 0 ? ordered.length : insertAt, 0, { row, order });
     }
-    const messages = afterInput.size ? committed.flatMap((message, index) => {
-      const extra = afterInput.get(index);
-      return extra ? [message, extra] : [message];
-    }) : committed;
-    messages.push(...live);
+    const messages = ordered.map((entry) => entry.row);
     const latest = [...projection.turns].reverse().find(turn => turn.origin === 'user' || turn.origin === 'app'
       || projection.transientByTurn[turn.turnId]?.text.trim()
       || projection.messages.some(message => message.turnId === turn.turnId && message.role === 'assistant'));
@@ -638,11 +652,24 @@ export function createAppConversationEntrySession(input: Readonly<{
     publish({ ...state, pendingAttachment: null });
   };
 
+  const cancelVoice = async (): Promise<void> => {
+    const session = active;
+    if (!session) return;
+    const currentAction = session.voiceAction;
+    session.voiceAction = undefined;
+    currentAction?.abort();
+    await Promise.resolve().then(() => input.hostPort.voiceInput.cancel()).catch(() => {});
+    if (!disposed && active === session && session.epoch === epoch && state.recording) {
+      publish({ ...state, recording: false });
+    }
+  };
+
   const recordAndTranscribe = async (recordInput: Readonly<{
     action: 'start' | 'finish';
     requestId: string;
   }>): Promise<AppConversationTranscriptionResult> => {
     let session: ActiveEntrySession | null = null;
+    let action: AbortController | null = null;
     try {
       session = requireReadySession();
       const start = recordInput.action === 'start';
@@ -650,25 +677,41 @@ export function createAppConversationEntrySession(input: Readonly<{
       if (!allowed) {
         return { status: 'unavailable', reasonCode: 'RECORDING_ACTION_UNAVAILABLE', message: null };
       }
-      const action = {};
+      action = new AbortController();
       session.voiceAction = action;
+      const currentSession = session;
+      const currentAction = action;
+      const ownsAction = () => !disposed && active === currentSession && currentSession.epoch === epoch && currentSession.voiceAction === currentAction && !currentAction.signal.aborted;
       publish({ ...state, recording: false, actionError: null });
       let interrupted: AppConversationHostUnavailable | undefined;
       const recorded = start
         ? await input.hostPort.voiceInput.start(reason => {
-          if (disposed || !session || active !== session || session.epoch !== epoch || session.voiceAction !== action) return;
+          if (!ownsAction()) return;
           interrupted = reason;
-          session.voiceAction = undefined;
+          currentSession.voiceAction = undefined;
           publish({ ...state, recording: false, actionError: reason.message || reason.reasonCode });
         })
         : await input.hostPort.voiceInput.finish();
       if (active !== session || session.epoch !== epoch) {
+        if (recorded.status === 'recording') {
+          await Promise.resolve().then(() => input.hostPort.voiceInput.cancel()).catch(() => {});
+        }
         throw new Error('Conversation session changed before voice recording completed.');
+      }
+      if (action.signal.aborted) {
+        if (recorded.status === 'recording') {
+          await Promise.resolve().then(() => input.hostPort.voiceInput.cancel()).catch(() => {});
+        }
+        return Object.freeze({ status: 'unavailable' as const, reasonCode: 'RECORDING_CANCELLED', message: null });
       }
       if (interrupted) return interrupted;
       if (recorded.status === 'unavailable') {
         session.voiceAction = undefined;
-        publish({ ...state, recording: false, actionError: recorded.message || recorded.reasonCode });
+        if (recorded.reasonCode === 'RECORDING_CANCELLED') {
+          publish({ ...state, recording: false });
+        } else {
+          publish({ ...state, recording: false, actionError: recorded.message || recorded.reasonCode });
+        }
         return recorded;
       }
       if (recorded.status === 'recording') {
@@ -681,15 +724,21 @@ export function createAppConversationEntrySession(input: Readonly<{
         requestId: recordInput.requestId,
         mimeType: recorded.mimeType,
         audioBytes: recorded.bytes,
-      });
+      }, { signal: action.signal });
       if (active !== session || session.epoch !== epoch) {
         throw new Error('Conversation session changed before voice transcription completed.');
+      }
+      if (action.signal.aborted) {
+        return Object.freeze({ status: 'unavailable' as const, reasonCode: 'RECORDING_CANCELLED', message: null });
       }
       session.voiceAction = undefined;
       return Object.freeze({ status: 'transcribed' as const, text: transcribed.text });
     } catch (error) {
+      if (action?.signal.aborted && (!session || (active === session && session.epoch === epoch))) {
+        return Object.freeze({ status: 'unavailable' as const, reasonCode: 'RECORDING_CANCELLED', message: null });
+      }
       if (!session || (active === session && session.epoch === epoch)) {
-        if (session) session.voiceAction = undefined;
+        if (session && session.voiceAction === action) session.voiceAction = undefined;
         publish({
           ...state,
           recording: false,
@@ -817,6 +866,7 @@ export function createAppConversationEntrySession(input: Readonly<{
     pickAttachment,
     clearAttachment,
     recordAndTranscribe,
+    cancelVoice,
     playVoice,
     dispose,
   });

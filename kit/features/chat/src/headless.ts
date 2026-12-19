@@ -289,7 +289,7 @@ export type { LocalAppConversationScope, LocalAppConversationObservation } from 
 
 export { createAgentComposerPersistence, useAgentComposerPersistence, AgentSubmissionSaveError } from './headless/local-app-conversation-draft.js';
 export type { AgentPendingSubmission, AgentDraftSaveStatus, AgentComposerPrepareOptions } from './headless/local-app-conversation-draft.js';
-export { agentSubmissionRejection, reconcileAgentSubmission } from './headless/local-app-conversation-submission.js';
+export { agentSubmissionRejection, isUncertainAgentSubmissionError, reconcileAgentSubmission } from './headless/local-app-conversation-submission.js';
 export { isLocalAppConversationAccessDenied } from './headless/local-app-conversation-access.js';
 
 export { resolveLocalAppConversationVoiceRequest } from './headless/local-app-conversation-voice.js';

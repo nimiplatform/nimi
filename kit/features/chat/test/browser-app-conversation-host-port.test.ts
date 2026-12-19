@@ -303,4 +303,45 @@ describe('browser App Conversation Host port', () => {
       message: 'Microphone permission was not granted.',
     });
   });
+
+  it('enforces the r180 five-minute recording limit, stops microphone tracks, and discards without submitting', async () => {
+    vi.useFakeTimers();
+    try {
+      const { stream, track } = microphone();
+      const getUserMedia = vi.fn(async () => stream);
+      vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+      vi.stubGlobal('MediaRecorder', class {
+        state: RecordingState = 'inactive';
+        mimeType = 'audio/webm';
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        onerror: (() => void) | null = null;
+        onstop: (() => void) | null = null;
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; this.onstop?.(); }
+      });
+      const voice = createBrowserAppConversationHostPort().voiceInput;
+      const interrupted = vi.fn();
+      await expect(voice.start(interrupted)).resolves.toEqual({ status: 'recording' });
+      expect(track.stop).not.toHaveBeenCalled();
+
+      // Just before 5 minutes: still recording.
+      vi.advanceTimersByTime(5 * 60 * 1_000 - 1);
+      expect(interrupted).not.toHaveBeenCalled();
+      expect(track.stop).not.toHaveBeenCalled();
+
+      // At 5 minutes: stops tracks immediately and notifies interrupted (never submits).
+      vi.advanceTimersByTime(1);
+      expect(track.stop).toHaveBeenCalledOnce();
+      expect(interrupted).toHaveBeenCalledWith(expect.objectContaining({
+        status: 'unavailable',
+        reasonCode: 'MICROPHONE_RECORDING_LIMIT_EXCEEDED',
+      }));
+      await expect(voice.finish()).resolves.toMatchObject({
+        status: 'unavailable',
+        reasonCode: 'RECORDED_AUDIO_UNAVAILABLE',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

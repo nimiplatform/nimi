@@ -15,7 +15,7 @@ import { CANONICAL_CAPABILITY_CATALOG } from '@nimiplatform/kit/core/runtime-cap
 import { AGENT_CENTER_SECTION_LABELS } from '../sections.js';
 import { isAgentCenterAppearanceConfigured } from '../appearance-render-readiness.js';
 import { translateAgentCenter } from '../i18n.js';
-import { agentCenterEnCatalog, getAgentCenterCatalogRecord } from '../locales/index.js';
+import { agentCenterEnCatalog, getAgentCenterCatalogRecord, getAgentCenterEnglishMessage } from '../locales/index.js';
 import { useAgentCenterStore } from '../store.js';
 import type {
   AgentCenterAdvancedCopy,
@@ -55,8 +55,11 @@ function agentCenterSetupProgress(state: AgentCenterState) {
   );
   const projectedEmbeddingCapabilities = state.capabilities
     .filter((capability) => canonicalEmbeddingCapabilities.has(capability.capability));
+  const missing = requiredCapabilities.filter((capability) => (
+    capability.configurationState !== 'configured' || capability.intent === null
+  ));
   const requiredCapabilitiesConfigured = requiredCapabilities.length > 0
-    ? requiredCapabilities.every((capability) => capability.configurationState === 'configured' && capability.intent !== null)
+    ? missing.length === 0
     : state.baseTextConfigured
       && projectedEmbeddingCapabilities.length > 0
       && projectedEmbeddingCapabilities.every((capability) => (
@@ -75,6 +78,7 @@ function agentCenterSetupProgress(state: AgentCenterState) {
     total,
     remaining: Math.max(0, total - checklistDone),
     requiredCapabilitiesConfigured,
+    missingModel: missing.length === 1 ? missing[0] : undefined,
   };
 }
 
@@ -150,6 +154,7 @@ function resolveAdvancedCopy(): Required<AgentCenterAdvancedCopy> {
 
 function AgentCenterOverview({
   copy,
+  i18n,
   progressCopy,
   sectionLabels,
   state,
@@ -157,6 +162,7 @@ function AgentCenterOverview({
   onSectionSelect,
 }: {
   readonly copy: Required<AgentCenterOverviewCopy>;
+  readonly i18n?: AgentCenterProps['i18n'];
   readonly progressCopy: Required<AgentCenterProgressCopy>;
   readonly sectionLabels: Record<AgentCenterSectionId, string>;
   readonly state: AgentCenterState;
@@ -164,6 +170,8 @@ function AgentCenterOverview({
   readonly onSectionSelect: (section: AgentCenterSectionId) => void;
 }) {
   const setup = agentCenterSetupProgress(state);
+  const missing = setup.missingModel;
+  const capabilityKey = missing && `AgentCenter.capability.${missing.capability}.label`;
   const appearanceReady = isAgentCenterAppearanceConfigured(state.appearance);
   const behaviorReady = state.autonomy.enabled === true || state.autonomy.freeContactEnabled === true;
   const cognitionReady = state.cognition.memory?.enabled === false || ['ready', 'empty', 'building'].includes(state.cognition.memoryState);
@@ -188,7 +196,9 @@ function AgentCenterOverview({
       title: sectionLabels['ai-config'],
       description: setup.requiredCapabilitiesConfigured
         ? null
-        : copy.capabilitiesNotConfiguredDescription,
+        : missing && capabilityKey
+          ? translateAgentCenter(i18n, capabilityKey, getAgentCenterEnglishMessage(capabilityKey) ?? missing.label)
+          : copy.capabilitiesNotConfiguredDescription,
       pill: setup.requiredCapabilitiesConfigured ? copy.configuredPill : copy.needsSetupPill,
     },
     {
@@ -619,6 +629,7 @@ export function AgentCenter(props: AgentCenterProps) {
     ? (
       <AgentCenterOverview
         copy={overviewCopy}
+        i18n={props.i18n}
         onSectionSelect={setSection}
         progressCopy={progressCopy}
         sectionLabels={sectionLabels}

@@ -6,10 +6,10 @@ import type { ConversationAssistantOutputItem } from '../orchestration/contracts
 
 type ContinuityCarrier = Extract<NimiTextOutputItem, { readonly type: 'reasoning-continuity' }>['carrier'];
 
-// The shared SDK bounds for one opaque carrier; 64 KiB is 87,384 base64 characters.
+// Apply the shared SDK bound to the original bytes, including on replay.
 const MAX_CONTINUITY_KIND_BYTES = 128;
-const MAX_CONTINUITY_PAYLOAD_BYTES = 64 * 1024;
-const MAX_CONTINUITY_PAYLOAD_BASE64_CHARS = 87_384;
+const MAX_CONTINUITY_PAYLOAD_BYTES = 128 * 1024;
+const MAX_CONTINUITY_PAYLOAD_BASE64_CHARS = 4 * Math.ceil(MAX_CONTINUITY_PAYLOAD_BYTES / 3);
 
 export type AssistantOutputCollector = {
   text: (text: string, itemIndex: number | undefined) => void;

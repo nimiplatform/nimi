@@ -14,7 +14,7 @@ export type AgentPendingSubmission = {
   retryOfTurnId?: string;
   quote?: NimiLocalAppConversationQuoteInput;
 };
-export type AgentComposerPrepareOptions = { quoteRevision?: number; textRevision?: number };
+export type AgentComposerPrepareOptions = { quoteRevision?: number; textRevision?: number; preserveDraft?: boolean; signal?: AbortSignal };
 function sameQuote(left: NimiLocalAppConversationQuoteInput | undefined, right: NimiLocalAppConversationQuoteInput | undefined): boolean {
   return Boolean(left && right && left.sourceMessageId === right.sourceMessageId && left.format === right.format && left.startByte === right.startByte && left.endByte === right.endByte);
 }
@@ -92,6 +92,7 @@ export function createAgentComposerPersistence(input: {
   let preparedDraftRevision: number | null = null;
   let submission: AgentPendingSubmission | null = null;
   let savedSubmission: AgentPendingSubmission | null = null;
+  let persistedSubmissionRequestId: string | null = null;
   let submissionRevision = 0;
   let writing: Promise<boolean> | null = null;
   let reading: Promise<boolean> | null = null;
@@ -123,6 +124,8 @@ export function createAgentComposerPersistence(input: {
             quoteDraft: nextSubmission && !nextSubmission.retryOfTurnId && input.quoteDraft?.revision === preparedQuoteRevision && sameQuote(quoteDraft?.input, nextSubmission.quote) ? null : quoteDraft,
             submission: nextSubmission,
           });
+          if (nextSubmission) persistedSubmissionRequestId = nextSubmission.requestId;
+          else if (persistedSubmissionRequestId) persistedSubmissionRequestId = null;
           if (!current()) return false;
           savedText = text;
           savedQuote = quoteDraft;
@@ -211,17 +214,26 @@ export function createAgentComposerPersistence(input: {
     flush,
     retry: () => (loaded ? flush() : load()),
     async prepare(next: AgentPendingSubmission, localOptions?: AgentComposerPrepareOptions) {
+      if (localOptions?.signal?.aborted) return;
       // Runtime already owns the original question. A regeneration keeps its
       // stable request in memory even when this optional Home copy is unavailable.
       if (!next.retryOfTurnId && !loaded && !(await load()))
         throw new AgentSubmissionSaveError(storageError);
+      if (localOptions?.signal?.aborted) return;
       if (!current()) throw new Error('The selected partner changed.');
       if (submission && JSON.stringify(submission) !== JSON.stringify(next))
         throw new Error('Check the previous submission before sending another message.');
       const previous = submission;
+      const capturedQuote = !previous
+        && !next.retryOfTurnId
+        && input.quoteDraft?.current
+        && input.quoteDraft.revision === (localOptions?.quoteRevision ?? null)
+        && sameQuote(input.quoteDraft.current.input, next.quote)
+        ? input.quoteDraft.current
+        : null;
       submission = readSubmission(next);
       if (!previous) {
-        preparedDraftRevision = localOptions?.textRevision ?? input.draft.revision;
+        preparedDraftRevision = localOptions?.preserveDraft ? null : (localOptions?.textRevision ?? input.draft.revision);
         // A quote's revision must be captured with the send intent, before
         // attachment uploads. Omitting it preserves rather than consumes UI state.
         preparedQuoteRevision = localOptions?.quoteRevision ?? null;
@@ -232,7 +244,41 @@ export function createAgentComposerPersistence(input: {
         void (loaded ? flush() : load());
         return;
       }
-      if (!(await flush())) {
+      const saved = await flush();
+      if (localOptions?.signal?.aborted) {
+        if (current() && submission?.requestId === next.requestId) {
+          submission = previous;
+          submissionRevision++;
+          input.onSubmission?.(submission);
+          await flush();
+        } else if (persistedSubmissionRequestId === next.requestId) {
+          try {
+            const { value } = await input.storage.readJson(path);
+            const record = value as Record<string, unknown> | null;
+            if (
+              record
+              && typeof value === 'object'
+              && !Array.isArray(value)
+              && record.version === 1
+              && typeof record.draft === 'string'
+            ) {
+              const existing = readSubmission(record.submission);
+              if (existing?.requestId === next.requestId) {
+                await input.storage.writeJson(path, {
+                  ...record,
+                  ...(record.quoteDraft == null && capturedQuote ? { quoteDraft: capturedQuote } : {}),
+                  submission: null,
+                });
+                persistedSubmissionRequestId = null;
+              }
+            }
+          } catch {
+            // Best-effort cleanup after scope change; avoid surfacing an error on the new partner.
+          }
+        }
+        return;
+      }
+      if (!saved) {
         // Send has not run. Keep the draft, not an ambiguous-admission prompt
         // that could bypass the save prerequisite for brand-new input.
         if (current()) {

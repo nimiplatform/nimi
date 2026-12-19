@@ -1438,18 +1438,64 @@ export function createAppAgentCenterSession(
     return projectCurrentAppearance(await adoptObservedPresentation(committed));
   };
 
+  let cachedAvatarSummary: {
+    assetRef: string;
+    contentFormat: string;
+    fileName: string;
+    image: Blob | null;
+  } | null = null;
+  let cachedMotionSummary: {
+    motionRef: string;
+    motionName: string;
+  } | null = null;
+
   const appearanceAdapter: AgentCenterAppearanceAdapter = {
     async readWorkSummary() {
       const work = manager?.getSnapshot().state.appearance;
-      if (!work?.avatarAssetRef || !work.contentFormat || work.contentFormat === 'live2d') return null;
+      if (!work?.avatarAssetRef || !work.contentFormat || work.contentFormat === 'live2d') {
+        cachedAvatarSummary = null;
+        cachedMotionSummary = null;
+        return null;
+      }
       const read = (assetRef: string) => input.client.presentation.readAsset({ agentHandle: handle, assetRef });
-      const [asset, motion] = await Promise.all([read(work.avatarAssetRef), work.motionAssetRef && read(work.motionAssetRef)]);
-      if (asset.role !== 'avatar' || asset.assetRef !== work.avatarAssetRef || asset.contentFormat !== work.contentFormat) return null;
-      if (motion && (motion.role !== 'motion' || motion.assetRef !== work.motionAssetRef)) return null;
+      const avatarHit = cachedAvatarSummary
+        && cachedAvatarSummary.assetRef === work.avatarAssetRef
+        && cachedAvatarSummary.contentFormat === work.contentFormat
+        ? cachedAvatarSummary
+        : null;
+      const motionHit = work.motionAssetRef && cachedMotionSummary?.motionRef === work.motionAssetRef
+        ? cachedMotionSummary
+        : null;
+      const [asset, motion] = await Promise.all([
+        avatarHit ? Promise.resolve(null) : read(work.avatarAssetRef),
+        work.motionAssetRef && !motionHit ? read(work.motionAssetRef) : Promise.resolve(null),
+      ]);
+      let summary = avatarHit;
+      if (!summary) {
+        if (!asset || asset.role !== 'avatar' || asset.assetRef !== work.avatarAssetRef || asset.contentFormat !== work.contentFormat) return null;
+        summary = {
+          assetRef: asset.assetRef,
+          contentFormat: asset.contentFormat,
+          fileName: asset.fileName,
+          image: workCover(asset.content, asset.contentFormat, asset.mediaType),
+        };
+        cachedAvatarSummary = summary;
+      }
+      let motionSummary = motionHit;
+      if (work.motionAssetRef) {
+        if (!motionSummary) {
+          if (!motion || motion.role !== 'motion' || motion.assetRef !== work.motionAssetRef) return null;
+          motionSummary = { motionRef: motion.assetRef, motionName: motion.fileName };
+          cachedMotionSummary = motionSummary;
+        }
+      } else {
+        cachedMotionSummary = null;
+      }
       return {
-        assetRef: asset.assetRef, fileName: asset.fileName,
-        ...(motion && { motionRef: motion.assetRef, motionName: motion.fileName }),
-        image: workCover(asset.content, asset.contentFormat, asset.mediaType),
+        assetRef: summary.assetRef,
+        fileName: summary.fileName,
+        ...(motionSummary && { motionRef: motionSummary.motionRef, motionName: motionSummary.motionName }),
+        image: summary.image,
       };
     },
     async load() {

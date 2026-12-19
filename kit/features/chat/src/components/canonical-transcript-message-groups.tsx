@@ -34,7 +34,7 @@ type TranscriptMessageGroupsProps = {
   onVoiceContextMenu?: (message: ConversationCanonicalMessage, event: MouseEvent<HTMLButtonElement>) => void;
   onMessageContextMenu?: (message: ConversationCanonicalMessage, event: MouseEvent<HTMLDivElement>) => void;
   formatDateLabel?: CanonicalTranscriptDateLabelFormatter;
-  messageFocusRequest?: { messageId: string | null; requestKey: number; offset?: number; focus?: boolean };
+  messageFocusRequest?: { messageId: string | null; requestKey: number; offset?: number; focus?: boolean; origin?: 'external' | 'keyboard' };
   onFocusComplete?: (requestKey: number) => void;
   activeMessageId?: string | null;
   onMessageFocus?: (messageId: string) => void;
@@ -143,7 +143,9 @@ function NonVirtualizedTranscript(props: TranscriptMessageGroupsProps) {
       if (request.focus !== false) target?.focus({ preventScroll: true });
       target?.scrollIntoView?.({ block: 'nearest' });
       if (target && props.scrollRef.current) {
-        props.scrollRef.current.scrollTop += target.getBoundingClientRect().top - props.scrollRef.current.getBoundingClientRect().top + (request.offset || 0);
+        if (request.origin !== 'keyboard') {
+          props.scrollRef.current.scrollTop += target.getBoundingClientRect().top - props.scrollRef.current.getBoundingClientRect().top + (request.offset || 0);
+        }
         props.onFocusComplete?.(request.requestKey);
       }
     });
@@ -211,13 +213,15 @@ function VirtualizedTranscript(props: TranscriptMessageGroupsProps) {
     // the row. An earlier write competes with its own index reconciliation.
     let current = true;
     virtualizer.scrollToIndex(index, {
-      align: 'start',
+      align: request.origin === 'keyboard' ? 'auto' : 'start',
       onSettled(reached) {
         if (!current || !reached || !scrollRef.current) return;
         const target = Array.from(scrollRefElements(scrollRef)).find(item => item.dataset.canonicalMessageId === request.messageId);
         if (!target) return;
         if (request.focus !== false) target.focus({ preventScroll: true });
-        scrollRef.current.scrollTop += target.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top + (request.offset || 0);
+        if (request.origin !== 'keyboard') {
+          scrollRef.current.scrollTop += target.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top + (request.offset || 0);
+        }
         props.onFocusComplete?.(request.requestKey);
       },
     });
@@ -277,11 +281,13 @@ export const TranscriptMessageGroups = memo(function TranscriptMessageGroups(pro
     const target = props.messages[Math.max(0, Math.min(props.messages.length - 1, index + delta))];
     if (target) { setActiveMessageId(target.id); setFocusRequest({ messageId: target.id, requestKey: ++focusCounter.current, origin: 'keyboard' }); }
   };
-  const rowProps = actions ? { ...props, activeMessageId, onMessageFocus: setActiveMessageId, onNavigate, messageFocusRequest: focusRequest,
-    onFocusComplete: (requestKey: number) => {
-      props.onFocusComplete?.(requestKey);
-      setFocusRequest(current => current?.requestKey === requestKey ? undefined : current);
-    } } : props;
+  const onFocusComplete = (requestKey: number) => {
+    props.onFocusComplete?.(requestKey);
+    setFocusRequest(current => current?.requestKey === requestKey ? undefined : current);
+  };
+  const rowProps = actions
+    ? { ...props, activeMessageId, onMessageFocus: setActiveMessageId, onNavigate, messageFocusRequest: focusRequest, onFocusComplete }
+    : { ...props, messageFocusRequest: focusRequest, onFocusComplete };
   const shouldVirtualize = props.messages.length >= VIRTUALIZATION_THRESHOLD;
   const content = shouldVirtualize ? <VirtualizedTranscript {...rowProps} /> : <NonVirtualizedTranscript {...rowProps} />;
   return actions ? <section role="feed" aria-label={actions.copy.messageNavigationLabel} aria-describedby={keyboardHelpDescriptionId} data-message-feed>

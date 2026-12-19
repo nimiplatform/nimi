@@ -463,6 +463,7 @@ function VoiceButton({
 }) {
   const { status, onToggle, onCancel } = voiceState;
   const transcript = String(voiceState.transcript?.text || '').trim();
+  const isStarting = status === 'starting';
   const isRecording = status === 'recording';
   const isTranscribing = status === 'transcribing';
   const isPlaying = status === 'playing';
@@ -478,7 +479,7 @@ function VoiceButton({
       <Tooltip content={voiceLabel} placement="top">
         <button
           type="button"
-          disabled={disabled || isTranscribing || isPlaying}
+          disabled={disabled || isStarting || isTranscribing || isPlaying}
           onClick={onToggle}
           className={cn(
             'flex shrink-0 items-center justify-center transition-[background-color,border-color,color,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] active:scale-[var(--nimi-motion-pressed-scale)] disabled:active:scale-100',
@@ -486,7 +487,7 @@ function VoiceButton({
             compact ? 'h-8 w-8 rounded-full' : 'h-11 w-11 rounded-2xl',
             isRecording
               ? 'border border-[var(--nimi-status-danger-soft-border)] bg-[var(--nimi-status-danger-soft-bg)] text-[var(--nimi-status-danger)] shadow-[0_4px_12px_color-mix(in_srgb,var(--nimi-status-danger)_16%,transparent)]'
-              : isTranscribing || isPlaying
+              : isStarting || isTranscribing || isPlaying
                 ? 'border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning)]'
                 : isFailed
                   ? 'border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning)]'
@@ -497,7 +498,7 @@ function VoiceButton({
           aria-pressed={isRecording}
           aria-label={voiceLabel}
         >
-          {isTranscribing || isPlaying ? ICON_SPINNER : ICON_MIC}
+          {isStarting || isTranscribing || isPlaying ? ICON_SPINNER : ICON_MIC}
         </button>
       </Tooltip>
       {transcript ? (
@@ -509,7 +510,7 @@ function VoiceButton({
           {transcript}
         </span>
       ) : null}
-      {(isRecording || isTranscribing || isPlaying) && onCancel ? (
+      {(isStarting || isRecording || isTranscribing || isPlaying) && onCancel ? (
         <Tooltip content={cancelActionLabel} placement="top">
           <button
             type="button"

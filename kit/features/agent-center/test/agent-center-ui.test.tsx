@@ -310,6 +310,14 @@ describe('AgentCenter UI session contract', () => {
     expect(panel.className).not.toContain('overflow-y-auto');
     expect(panel.querySelector('[data-radix-scroll-area-viewport]')).not.toBeNull();
     expect(node.textContent).toContain('Nimi');
+    // Text already works. The outstanding model in this account is the embedding model.
+    expect(panel.textContent).not.toContain('Set up the conversation and memory models.');
+    expect(panel.textContent).toContain('Memory embedding');
+    act(() => { root!.render(<AgentCenter session={session} i18n={{ language: 'zh-CN', t: (key) => key }} />); });
+    await flush();
+    const translated = node.querySelector('#agent-center-panel-overview')!;
+    expect(translated.textContent).toContain('记忆向量');
+    expect(translated.textContent).not.toContain('请设置对话和记忆模型');
   });
 
   it('uses controlled active-section and placement callbacks', async () => {

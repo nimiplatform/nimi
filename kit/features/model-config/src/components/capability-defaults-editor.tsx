@@ -127,8 +127,9 @@ function DefaultFieldControl(props: {
   const value = displayValue(props.source, props.field);
   const update = (next: unknown) => props.onChange(setPath(props.rootValue, path, next));
   const effectiveValue = props.effectiveDefaults?.[parameterPath];
+  // An unset cloud output limit can still be supplied by the calling task.
   const unsetPlaceholder = props.route === 'cloud'
-    ? props.copy.cloudEffectivePlaceholder
+    ? (parameterPath === 'maxTokens' ? props.copy.unsetLabel : props.copy.cloudEffectivePlaceholder)
     : props.route === 'external'
       ? (props.copy.externalEffectivePlaceholder ?? props.copy.unsetLabel)
       : props.route === 'local' && effectiveValue

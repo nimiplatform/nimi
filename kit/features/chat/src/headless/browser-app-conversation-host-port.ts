@@ -9,6 +9,7 @@ import type {
 
 const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_BROWSER_VOICE_RECORDING_MS = 5 * 60 * 1_000;
 
 function unavailable(reasonCode: string, message: string): AppConversationHostUnavailable {
   return Object.freeze({ status: 'unavailable', reasonCode, message });
@@ -85,6 +86,7 @@ function startRecording(
   let phase: 'starting' | 'recording' | 'finishing' = 'starting';
   let released = false;
   let settled = false;
+  let limitTimer: ReturnType<typeof setTimeout> | null = null;
   const release = () => {
     if (released) return;
     released = true;
@@ -95,6 +97,10 @@ function startRecording(
   const settle = (result: AppConversationHostRecordingResult) => {
     if (settled) return;
     settled = true;
+    if (limitTimer !== null) {
+      clearTimeout(limitTimer);
+      limitTimer = null;
+    }
     recorder.ondataavailable = null;
     recorder.onerror = null;
     recorder.onstop = null;
@@ -135,6 +141,13 @@ function startRecording(
     return failure;
   }
   phase = 'recording';
+  // @nimi-authority: rule.nimi.runtime.agent-participation.r180
+  limitTimer = setTimeout(() => {
+    if (settled) return;
+    const failure = unavailable('MICROPHONE_RECORDING_LIMIT_EXCEEDED', 'Voice recording stopped after 5 minutes. Start a new recording if you want to try again.');
+    settle(failure);
+    if (phase === 'recording') onInterrupted(failure);
+  }, MAX_BROWSER_VOICE_RECORDING_MS);
   return {
     cancel: () => settle(recordingCancelled()),
     finish: () => {

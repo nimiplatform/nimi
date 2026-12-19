@@ -154,7 +154,7 @@ export interface AttachmentAdapter<TAttachment = unknown> {
  * When provided, the voice button becomes interactive instead of a disabled placeholder.
  */
 export type ChatComposerVoiceState = {
-  status: 'idle' | 'recording' | 'transcribing' | 'playing' | 'failed';
+  status: 'idle' | 'starting' | 'recording' | 'transcribing' | 'playing' | 'failed';
   onToggle: () => void;
   onCancel?: () => void;
   /** Session-ephemeral speech projection. It is never a Conversation message. */

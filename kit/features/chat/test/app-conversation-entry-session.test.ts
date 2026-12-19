@@ -65,13 +65,14 @@ class EventQueue implements AsyncIterable<NimiLocalAppConversationEvent> {
 
 function snapshot(input: {
   throughSequence?: string;
+  turns?: NimiLocalAppConversationSnapshot['turns'];
   messages?: NimiLocalAppConversationSnapshot['messages'];
 } = {}): NimiLocalAppConversationSnapshot {
   return {
     conversationAnchorId: 'anchor-a',
     state: { textTurnId: null, freeContactEnabled: false, maxFollowUpTurns: 8, pendingFollowUp: null },
     throughSequence: input.throughSequence ?? '2',
-    turns: [{
+    turns: input.turns ?? [{
       turnId: 'turn-1',
       origin: 'user', requestId: null, retryOfTurnId: null, inputTurnId: null, canRegenerate: false,
       status: 'completed',
@@ -745,5 +746,88 @@ describe('App Conversation entry session', () => {
       conversationAnchorId: null,
     });
     expect(testHarness.client.agents.listReferences).toHaveBeenCalledTimes(2);
+  });
+
+  it('orders empty failed retry turns by canonical turn order instead of appending after newer messages (M-22)', async () => {
+    const testHarness = harness({
+      snapshot: async () => snapshot({
+        throughSequence: '5',
+        turns: [
+          {
+            turnId: 'turn-1',
+            requestId: 'req-1',
+            origin: 'user',
+            status: 'failed',
+            phase: 'started',
+            retryOfTurnId: null,
+            inputTurnId: null,
+            terminalReason: null,
+            reasonCode: 'AI_PROVIDER_TIMEOUT',
+            message: null,
+            canRegenerate: true,
+          },
+          {
+            turnId: 'turn-1-retry',
+            requestId: 'req-1-retry',
+            origin: 'user',
+            status: 'failed',
+            phase: 'started',
+            retryOfTurnId: 'turn-1',
+            inputTurnId: 'turn-1',
+            terminalReason: null,
+            reasonCode: 'AI_PROVIDER_TIMEOUT',
+            message: null,
+            canRegenerate: true,
+          },
+          {
+            turnId: 'turn-2',
+            requestId: 'req-2',
+            origin: 'user',
+            status: 'completed',
+            phase: 'started',
+            retryOfTurnId: null,
+            inputTurnId: null,
+            terminalReason: 'stop',
+            reasonCode: null,
+            message: null,
+            canRegenerate: false,
+          },
+        ],
+        messages: [
+          {
+            messageId: 'msg-u1',
+            quote: null,
+            partial: false,
+            turnId: 'turn-1',
+            role: 'user',
+            parts: [{ kind: 'text', text: 'first question' }],
+          },
+          {
+            messageId: 'msg-u2',
+            quote: null,
+            partial: false,
+            turnId: 'turn-2',
+            role: 'user',
+            parts: [{ kind: 'text', text: 'second question' }],
+          },
+          {
+            messageId: 'msg-a2',
+            quote: null,
+            partial: false,
+            turnId: 'turn-2',
+            role: 'assistant',
+            parts: [{ kind: 'text', text: 'second answer' }],
+          },
+        ],
+      }),
+    });
+    await readySession(testHarness);
+    expect(testHarness.session.getState().messages.map((m) => m.id)).toEqual([
+      'msg-u1',
+      'canonical-turn:turn-1',
+      'canonical-turn:turn-1-retry',
+      'msg-u2',
+      'msg-a2',
+    ]);
   });
 });
