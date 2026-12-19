@@ -246,6 +246,7 @@ pub struct NativeTextTurnMessage {
 
 #[napi(object)]
 pub struct NativeTextTurnInput {
+    pub timeout_ms: Option<f64>,
     pub selection: Option<JsonValue>,
     pub route_policy: Option<String>,
     pub reasoning: Option<JsonValue>,
@@ -268,7 +269,7 @@ pub struct NativeScenarioExecuteInput {
     pub spec: JsonValue,
     /// Host-generated call identity used only for cancel and release.
     pub request_id: String,
-    /// Caller deadline in milliseconds, an integer from 1 to 120000.
+    /// Caller deadline in ms, up to 120000 or 300000 for text with function tools.
     pub timeout_ms: Option<f64>,
     pub selection: Option<JsonValue>,
     pub route_policy: Option<String>,

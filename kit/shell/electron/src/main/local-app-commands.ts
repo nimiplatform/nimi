@@ -28,6 +28,7 @@ import {
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
   NimiElectronLocalAppHostError,
+  scenarioExecuteTimeoutLimit,
   type NimiElectronLocalAppHost,
   type NimiElectronLocalAppJson,
   type NimiElectronLocalAppRecord,
@@ -94,7 +95,6 @@ const DEFAULT_SCENARIO_EXECUTION_SENDER: object = Object.freeze({});
 const SCENARIO_EXECUTIONS_INVALIDATED: object = Object.freeze({});
 const MAX_SCENARIO_EXECUTIONS_PER_SENDER = 32;
 let scenarioExecutionSequence = 0;
-const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 
 const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.sessionStatus'], 'sessionStatus'],
@@ -561,11 +561,12 @@ function validatePayload(
       assertAllowedKeys(payload, ['spec', 'callId', 'timeoutMs', 'selection', 'routePolicy'], ['spec'], command);
       const selection = optionalSelection(payload.selection, command);
       const routePolicy = optionalRoutePolicy(payload.routePolicy, command);
+      const spec = validateScenarioSpec(payload.spec, command, true);
       return {
-        spec: validateScenarioSpec(payload.spec, command, true),
+        spec,
         ...(payload.callId !== undefined ? { callId: scenarioCallId(payload.callId, command) } : {}),
         ...(payload.timeoutMs !== undefined
-          ? { timeoutMs: boundedSafeInteger(payload.timeoutMs, 'timeoutMs', command, 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS) }
+          ? { timeoutMs: boundedSafeInteger(payload.timeoutMs, 'timeoutMs', command, 1, scenarioExecuteTimeoutLimit(spec)) }
           : {}),
         ...(selection !== undefined ? { selection } : {}),
         ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
@@ -895,7 +896,7 @@ function validatePayload(
       const fields = ['action', 'agentHandle', 'conversationAnchorId', 'receiverRef', 'requestId'];
       const action = requiredText(payload.action, 'action', command, 32);
       assertExactKeys(payload, action === 'quiet' ? [...fields, 'quiet'] : fields, command);
-      if (!['list', 'default', 'override', 'prepare', 'prepare-here', 'confirm', 'status', 'cancel', 'quiet', 'recall'].includes(action)
+      if (!['list', 'default', 'override', 'prepare', 'prepare-here', 'confirm', 'status', 'cancel', 'cancel-pending', 'quiet', 'recall'].includes(action)
         || (action === 'prepare-here' && payload.receiverRef)
         || (action === 'recall' && !payload.receiverRef)
         || (action === 'quiet' && typeof payload.quiet !== 'boolean')) throw invalidPayload(command, 'Invalid display request');
@@ -2241,6 +2242,13 @@ async function pumpScenarioStream(
         return;
       }
       sendEvent(eventName, { subscriptionId, eventType: 'next', event: next.event ?? null });
+      // The typed terminal is final. A later transport read cannot improve
+      // that result and could replace it with a deadline or disconnect.
+      if (method === 'textTurnSubscribe' && isPlainRecord(next.event)
+        && (next.event.type === 'completed' || next.event.type === 'failed')) {
+        if (streams.delete(subscriptionId)) sendEvent(eventName, { subscriptionId, eventType: 'completed' });
+        return;
+      }
     }
   } catch (error) {
     if (!streams.delete(subscriptionId)) return;
@@ -2264,7 +2272,7 @@ async function pumpScenarioStream(
         ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
         details: {
           command,
-          retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
+          retryable: mapped.details?.retryable === true,
           ...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
             ? { reasonMetadata: error.reasonMetadata }
             : {}),
@@ -2393,16 +2401,19 @@ async function pumpRealtimeStream(
 }
 
 function mapHostError(error: NimiElectronLocalAppHostError, command: string): NimiElectronShellHostError {
+  const timeout = (command === AIC_COMMANDS.textTurnStream || command === AIC_COMMANDS.scenarioExecute)
+    && (error.reasonCode === 'timeout' || error.reasonCode === 'ai-provider-timeout');
   return new NimiElectronShellHostError({
-    code: standardCode(error.reasonCode),
+    code: timeout ? 'upstream-failed' : standardCode(error.reasonCode),
     message: error.reasonCode,
     reasonCode: error.reasonCode,
-    actionHint: error.reasonMetadata.action_hint ?? actionHint(error.reasonCode),
+    actionHint: error.reasonMetadata.action_hint
+      ?? (timeout ? 'confirm_outcome_and_charges_before_new_request' : actionHint(error.reasonCode)),
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
     ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     details: {
       command,
-      retryable: error.retryable,
+      retryable: timeout ? false : error.retryable,
       ...(Object.keys(error.reasonMetadata).length > 0
         ? { reasonMetadata: error.reasonMetadata }
         : {}),

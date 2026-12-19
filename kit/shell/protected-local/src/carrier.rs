@@ -455,37 +455,62 @@ pub struct LocalAppSessionRebind {
     pub session: Box<dyn NimiLocalAppSession>,
 }
 
+// Omission contributes no JSON bytes. An explicit empty array still counts,
+// and explicit null must never become an absent scalar or array.
+fn text_field<'de, D, T>(input: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(input).map(Some)
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalAppTextMessage {
     pub role: String,
     #[serde(default)]
     pub text: String,
-    #[serde(default)]
-    pub turn_items: Vec<JsonValue>,
-    #[serde(default)]
-    pub parts: Vec<JsonValue>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub turn_items: Option<Vec<JsonValue>>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<JsonValue>>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalAppTextTurnRequest {
+    /// Total streaming deadline, never part of a text generation spec.
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<i32>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub selection: Option<JsonValue>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub route_policy: Option<String>,
     pub messages: Vec<LocalAppTextMessage>,
-    pub temperature: Option<f32>,
-    pub top_p: Option<f32>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<i32>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub top_k: Option<i32>,
-    pub presence_penalty: Option<f32>,
-    pub frequency_penalty: Option<f32>,
-    #[serde(default)]
-    pub stop: Vec<String>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub presence_penalty: Option<f64>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub frequency_penalty: Option<f64>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub stop: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub seed: Option<i64>,
-    #[serde(default)]
-    pub tools: Vec<JsonValue>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<JsonValue>>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<JsonValue>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub response_format: Option<JsonValue>,
+    #[serde(default, deserialize_with = "text_field", skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<JsonValue>,
 }
 

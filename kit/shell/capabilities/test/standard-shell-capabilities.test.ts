@@ -159,6 +159,19 @@ describe('standard shell capabilities', () => {
     expect(catalog).not.toContain('nimi.shell.oauth.tokenExchange');
   });
 
+  it.each(['textTurnStream', 'scenarioExecute'] as const)('projects the top-level %s timeout contract', (id) => {
+    const catalog = readFileSync(catalogPath, 'utf8');
+    const family = readLocalAppOperationFamily(catalog, id);
+    expect(readInlineYamlList('request_fields', family)).toContain('timeoutMs');
+    const command = getNimiStandardShellCommand('local-app', id);
+    const operation = NIMI_STANDARD_SHELL_CAPABILITIES
+      .flatMap((capability) => capability.operations)
+      .find((item) => item.command === command);
+    expect(operation?.negativeStates).toEqual(expect.arrayContaining(['timeout', 'upstream-failed']));
+    expect(readInlineYamlList('negative_states', catalog.slice(catalog.indexOf(`command: ${command}`))))
+      .toEqual(operation?.negativeStates);
+  });
+
   it('keeps standard storage removal admitted only through the local-app surface', () => {
     const catalog = readFileSync(catalogPath, 'utf8');
     const command = getNimiStandardShellCommand('storage', 'removeJson');

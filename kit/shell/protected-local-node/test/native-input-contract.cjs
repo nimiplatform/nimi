@@ -108,6 +108,12 @@ const calls = [
   ['localAppConversationInterruptTurn', { agentHandle, conversationAnchorId: 'contract-anchor' }],
   ['localAppConversationSnapshot', { agentHandle, conversationAnchorId: 'contract-anchor' }],
   ['localAppConversationSubscribe', { agentHandle, conversationAnchorId: 'contract-anchor' }],
+  ['localAppDisplayRequest', {
+    action: 'list', agentHandle: embodimentAgentHandle, conversationAnchorId: '', receiverRef: '', requestId: '',
+  }],
+  ['localAppDisplayReceive', {
+    action: 'poll', displayId: '', material: '', offset: 0, voiceId: '',
+  }],
   ['localAppEmbodimentSnapshot', {
     agentHandle: embodimentAgentHandle, conversationAnchorId: 'contract-anchor',
   }],
@@ -139,6 +145,20 @@ async function main() {
     assert.equal(typeof addon[name], 'function', `${name} export is missing`);
   }
   assert.equal(addon.desktopBundledAvatarUnary, undefined, 'removed Avatar-only ABI must not remain as an alias');
+  for (const retiredName of ['desktopBundledAvatarStreamOpen', 'desktopBundledAvatarClientStream']) {
+    assert.equal(addon[retiredName], undefined, `removed Avatar-only ABI ${retiredName} must not remain`);
+  }
+  for (const badOffset of [-1, 1.5, 67_108_865]) {
+    const outcome = await addon.localAppDisplayReceive({
+      action: 'read',
+      displayId: 'disp-contract',
+      material: 'body',
+      offset: badOffset,
+      voiceId: '',
+    });
+    assert.equal(outcome?.status, 'error');
+    assert.equal(outcome?.reasonCode, 'invalid-payload', `invalid display offset ${badOffset} must fail before transport`);
+  }
   for (const appId of ['nimi.desktop', 'nimi.other', '']) {
     const outcome = await addon.desktopBundledAppUnary({ appId,
       methodId: '/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession',

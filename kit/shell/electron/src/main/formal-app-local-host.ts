@@ -770,7 +770,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     conversationSnapshot: (record) => conversation.snapshot(record as never) as Promise<NimiElectronLocalAppRecord>,
     conversationMessageRead: (record) => conversation.readMessage(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     displayRequest: async record => launchConfirmedDisplay(
-      record, await embodiment.request(record as never) as NimiElectronLocalAppRecord, input.activityLaunch,
+      record, request => embodiment.request(request as never) as Promise<NimiElectronLocalAppRecord>, input.activityLaunch,
     ),
     displayReceive: async record => {
       // IPC carries the shell state. Only the consuming SDK splits it into active + recall.

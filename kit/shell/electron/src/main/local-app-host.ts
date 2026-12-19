@@ -19,8 +19,10 @@ import {
   validateNimiExecutionDiagnostic,
   validateNimiLocalAppArtifactUploadResult,
   validateNimiLocalAppArtifactUploadShellInput,
+  validateNimiLocalAppScenarioSpec,
   validateNimiLocalAppSpeechAlignment,
   validateNimiLocalAppTextDecideShellSpec,
+  validateNimiLocalAppTextInput,
   validateRoutePolicyConstraint,
   type NimiLocalAppArtifactUploadShellInput,
   type NimiExecutionDiagnostic,
@@ -1087,17 +1089,56 @@ const defaultAppActivityLaunch: NimiElectronAppActivityLaunch = (openRequestId) 
 
 // Only a confirmed, pending display request can start another App. A launch
 // receipt says nothing about display readiness, which remains Runtime-owned.
+// When the cold launch fails, inspect live request state before cancelling:
+// if the receiver already polled and claimed the request, return the claimed
+// state so the caller continues observing; only cancel if still pending.
 export async function launchConfirmedDisplay(
   request: NimiElectronLocalAppRecord,
-  result: NimiElectronLocalAppRecord,
+  send: (record: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>,
   launch: NimiElectronAppActivityLaunch | undefined,
 ): Promise<NimiElectronLocalAppRecord> {
+  const result = await send(request);
   if (result.needsLaunch === true) {
     const id = result.requestId;
     if (request.action !== 'confirm' || result.state !== 'pending' || id !== request.requestId
       || typeof id !== 'string' || !/^dpr_[A-Za-z0-9_-]{32}$/u.test(id)) throw untrustedRuntimeError();
-    const outcome = await launch?.(id);
-    if (outcome?.status !== 'requested') throw new NimiElectronLocalAppHostError('runtime-service-unavailable', false);
+    let outcome: NimiElectronAppActivitySourceLaunchResult | undefined;
+    try {
+      outcome = await launch?.(id);
+    } catch {
+      outcome = undefined;
+    }
+    if (outcome?.status === 'unavailable' && outcome.reason === 'source-unavailable') {
+      // Atomically withdraw only if still pending; if the receiver already polled
+      // and claimed the handoff, continue observing instead of cancelling it.
+      const resolved = await send({ ...request, action: 'cancel-pending' });
+      if (resolved.requestId !== id || typeof resolved.state !== 'string') throw untrustedRuntimeError();
+      if (['prepare', 'active', 'visible', 'visible-awaiting-release'].includes(resolved.state)) {
+        return { ...resolved, needsLaunch: false };
+      }
+      if (resolved.state !== 'cancelled') throw untrustedRuntimeError();
+      throw new NimiElectronLocalAppHostError('local-app-owner-unavailable', false);
+    }
+    if (outcome?.status !== 'requested') {
+      if (typeof request.agentHandle === 'string' && request.agentHandle) {
+        const resolved = await send({
+          agentHandle: request.agentHandle,
+          action: 'cancel-pending',
+          requestId: id,
+          receiverRef: '',
+          conversationAnchorId: '',
+        }).catch(() => undefined);
+        if (
+          resolved
+          && resolved.requestId === id
+          && typeof resolved.state === 'string'
+          && ['prepare', 'active', 'visible', 'visible-awaiting-release'].includes(resolved.state)
+        ) {
+          return { ...resolved, needsLaunch: false };
+        }
+      }
+      throw new NimiElectronLocalAppHostError('runtime-service-unavailable', false);
+    }
   }
   return result;
 }
@@ -1183,7 +1224,13 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   }
 
   async textTurnSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    const opened = await invokeExactTextRecord(() => this.binding.localAppTextTurnSubscribe(input), ['streamId']);
+    let turn: NimiElectronLocalAppRecord;
+    try {
+      turn = validateNimiLocalAppTextInput(input) as unknown as NimiElectronLocalAppRecord;
+    } catch {
+      throw new NimiElectronLocalAppHostError('invalid-payload', false);
+    }
+    const opened = await invokeExactTextRecord(() => this.binding.localAppTextTurnSubscribe(turn), ['streamId']);
     this.textTurnStreams.set(String(opened.streamId), { sequence: 0n });
     return opened;
   }
@@ -1615,8 +1662,9 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   }
 
   async displayRequest(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    const result = await invokeRecord(() => this.binding.localAppDisplayRequest(input));
-    return launchConfirmedDisplay(input, result, this.activityLaunch);
+    return launchConfirmedDisplay(
+      input, record => invokeRecord(() => this.binding.localAppDisplayRequest(record)), this.activityLaunch,
+    );
   }
 
   async displayReceive(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -2229,8 +2277,14 @@ async function invokeScenarioExecute(
   return projectUntrusted(() => projectNimiLocalAppScenarioExecuteResult(value, decide ? { decide } : undefined));
 }
 
-const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 let scenarioExecuteRequestSequence = 0;
+
+// Caller and IPC paths both pass an SDK-validated spec here. Tool calls
+// in the transcript do not count as declarations for the current turn.
+export function scenarioExecuteTimeoutLimit(spec: NimiElectronLocalAppJson): number {
+  return isPlainRecord(spec) && spec.type === 'text-generate'
+    && Array.isArray(spec.tools) && spec.tools.length > 0 ? 300_000 : 120_000;
+}
 
 function scenarioExecuteInput(input: NimiElectronLocalAppRecord): {
   readonly spec: NimiElectronLocalAppJson;
@@ -2239,13 +2293,21 @@ function scenarioExecuteInput(input: NimiElectronLocalAppRecord): {
   readonly routePolicy?: string;
   readonly decide?: NimiLocalAppTextDecideShellSpec;
 } {
-  if (!isPlainRecord(input) || !Object.hasOwn(input, 'spec')
+  if (!isPlainRecord(input) || !Object.hasOwn(input, 'spec') || input.spec === undefined
     || Object.keys(input).some((key) => key !== 'spec' && key !== 'timeoutMs' && key !== 'selection' && key !== 'routePolicy')) {
     throw new NimiElectronLocalAppHostError('invalid-payload', false);
   }
+  let spec = input.spec;
+  if (isPlainRecord(spec) && spec.type === 'text-generate') {
+    try {
+      spec = validateNimiLocalAppScenarioSpec(spec, true) as unknown as NimiElectronLocalAppJson;
+    } catch {
+      throw new NimiElectronLocalAppHostError('invalid-payload', false);
+    }
+  }
   const timeoutMs = input.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isSafeInteger(timeoutMs)
-    || timeoutMs < 1 || timeoutMs > MAX_SCENARIO_EXECUTE_TIMEOUT_MS)) {
+    || timeoutMs < 1 || timeoutMs > scenarioExecuteTimeoutLimit(spec))) {
     throw new NimiElectronLocalAppHostError('invalid-payload', false);
   }
   let selection: NimiElectronLocalAppRecord | undefined;
@@ -2274,7 +2336,7 @@ function scenarioExecuteInput(input: NimiElectronLocalAppRecord): {
   }
   return {
     // The validated carrier form omits absent optional fields for the native parser.
-    spec: (decide ?? input.spec) as NimiElectronLocalAppJson,
+    spec: (decide ?? spec) as NimiElectronLocalAppJson,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(selection !== undefined ? { selection } : {}),
     ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
@@ -2861,7 +2923,9 @@ function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Re
       ) && entry === 'confirm_outcome_and_charges_before_new_request';
       const providerQuota = reasonCode === 'ai-provider-rate-limited'
         && entry === 'replenish_provider_balance_or_adjust_quota';
-      if (!configHint && !uncertainTurn && !providerQuota) {
+      const outputBudget = reasonCode === 'ai-text-output-incomplete'
+        && entry === 'review_text_output_budget';
+      if (!configHint && !uncertainTurn && !providerQuota && !outputBudget) {
         throw untrustedRuntimeError();
       }
       metadata[key] = entry;

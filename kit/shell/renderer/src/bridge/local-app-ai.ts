@@ -100,7 +100,6 @@ const AIC_COMMANDS = {
   voiceAssetsDelete: NIMI_STANDARD_SHELL_COMMANDS['local-app.voiceAssetsDelete'],
 } as const;
 
-const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 let scenarioExecuteCallSequence = 0;
 
 function canonicalTextTurnInput(
@@ -130,6 +129,9 @@ export async function streamNimiLocalAppTextTurn(
   input: NimiLocalAppTextTurnInput,
 ): Promise<NimiLocalAppStream<NimiLocalAppTextTurnEvent>> {
   const command = AIC_COMMANDS.textTurnStream;
+  // Runtime and the protected carrier enforce the exact shared budget
+  // before JSON parsing. Only count a lower bound in this projection.
+  const utf8 = new TextEncoder();
   let deltaBytes = 0;
   return openNimiLocalAppAIStream(
     command,
@@ -137,9 +139,16 @@ export async function streamNimiLocalAppTextTurn(
     (value) => {
       const event = projectNimiLocalAppTextTurnEvent(value);
       if ((event.type === 'delta' || event.type === 'reasoning-summary') && typeof event.text === 'string') {
-        deltaBytes += new TextEncoder().encode(event.text).byteLength;
+        deltaBytes += utf8.encode(event.text).byteLength;
       }
-      if (event.type === 'tool-call') deltaBytes += new TextEncoder().encode(JSON.stringify(event.toolCall)).byteLength;
+      if (event.type === 'tool-call') {
+        const { id, name, arguments: args } = event.toolCall;
+        // The original numeric tokens are gone (1e20 may expand to 21
+        // digits). A number costs at least one byte. Keep all string and
+        // structure bytes without counting the shell's property names.
+        const minimum = JSON.stringify(args, (_, value) => typeof value === 'number' ? 0 : value);
+        deltaBytes += utf8.encode(id).length + utf8.encode(name).length + utf8.encode(minimum).length;
+      }
       if (event.type === 'reasoning-continuity') deltaBytes += event.carrier.payload.length;
       if (deltaBytes > MAX_TEXT_CANDIDATE_RESULT_BYTES) throw new Error(`${command}: text-turn output is too large`);
       return event;
@@ -153,8 +162,8 @@ export function executeNimiLocalAppScenario(
   options?: NimiLocalAppScenarioExecuteOptions,
 ): Promise<NimiLocalAppScenarioExecuteResult> {
   const command = AIC_COMMANDS.scenarioExecute;
-  const call = scenarioExecuteOptions(options, command);
   const canonical = canonicalScenarioSpec(spec, command);
+  const call = scenarioExecuteOptions(options, command, canonical);
   const signal = call.signal;
   if (signal?.aborted) return Promise.reject(scenarioExecuteAbortError());
   // A renderer correlation only names this call for cancel on the same
@@ -174,9 +183,12 @@ export function executeNimiLocalAppScenario(
 function scenarioExecuteOptions(
   options: NimiLocalAppScenarioExecuteOptions | undefined,
   command: string,
+  spec: JsonObject,
 ): NimiLocalAppScenarioExecuteOptions {
   if (options === undefined) return {};
   assertAllowedInputKeys(options, ['signal', 'timeoutMs', 'selection', 'routePolicy'], [], command);
+  const timeoutLimit = spec.type === 'text-generate' && Array.isArray(spec.tools) && spec.tools.length > 0
+    ? 300_000 : 120_000;
   const signal = options.signal;
   if (signal !== undefined && (!signal || typeof signal !== 'object' || typeof signal.aborted !== 'boolean'
     || typeof signal.addEventListener !== 'function' || typeof signal.removeEventListener !== 'function')) {
@@ -201,7 +213,7 @@ function scenarioExecuteOptions(
   return {
     ...(signal !== undefined ? { signal } : {}),
     ...(options.timeoutMs !== undefined
-      ? { timeoutMs: boundedSafeInteger(options.timeoutMs, 'timeoutMs', command, 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS) }
+      ? { timeoutMs: boundedSafeInteger(options.timeoutMs, 'timeoutMs', command, 1, timeoutLimit) }
       : {}),
     ...(selection !== undefined ? { selection } : {}),
     ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),

@@ -517,7 +517,6 @@ enum ScenarioExecuteCall {
 static SCENARIO_EXECUTE_CALLS: OnceLock<Mutex<HashMap<String, ScenarioExecuteCall>>> =
     OnceLock::new();
 const MAX_SCENARIO_EXECUTE_CALLS: usize = 64;
-const MAX_SCENARIO_EXECUTE_TIMEOUT_MS: f64 = 120_000.0;
 
 fn scenario_execute_calls() -> &'static Mutex<HashMap<String, ScenarioExecuteCall>> {
     SCENARIO_EXECUTE_CALLS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -529,8 +528,12 @@ pub async fn local_app_scenario_execute(input: NativeScenarioExecuteInput) -> Na
     let Some(request_id) = admitted_scenario_execute_request_id(&input.request_id) else {
         return NativeJsonOutcome::error(native_invalid_payload());
     };
-    let timeout = match native_scenario_execute_timeout(input.timeout_ms) {
-        Ok(timeout) => timeout,
+    let tools = match input.spec.get("type").and_then(JsonValue::as_str) {
+        Some("text-generate") => input.spec.get("tools").and_then(JsonValue::as_array),
+        _ => None,
+    };
+    let timeout = match native_call_timeout_ms(input.timeout_ms, tools.map(Vec::as_slice)) {
+        Ok(timeout) => timeout.map(|ms| std::time::Duration::from_millis(ms as u64)),
         Err(error) => return NativeJsonOutcome::error(error),
     };
     let spec = input.spec;
@@ -661,18 +664,27 @@ fn admitted_scenario_execute_request_id(value: &str) -> Option<String> {
     admitted.then(|| value.to_owned())
 }
 
-fn native_scenario_execute_timeout(
+fn native_call_timeout_ms(
     value: Option<f64>,
-) -> Result<Option<std::time::Duration>, LocalAppOperationError> {
+    tools: Option<&[JsonValue]>,
+) -> Result<Option<i32>, LocalAppOperationError> {
     value
         .map(|milliseconds| {
+            let functions = tools.is_some_and(|tools| {
+                !tools.is_empty() && tools.iter().all(|tool| {
+                    tool.get("type").is_none_or(|kind| kind == "function")
+                        && tool.get("name").and_then(JsonValue::as_str).is_some_and(|s| !s.is_empty())
+                        && tool.get("inputSchema").is_some_and(JsonValue::is_object)
+                })
+            });
+            let ceiling = if functions { 300_000.0 } else { 120_000.0 };
             if !milliseconds.is_finite()
                 || milliseconds.fract() != 0.0
-                || !(1.0..=MAX_SCENARIO_EXECUTE_TIMEOUT_MS).contains(&milliseconds)
+                || !(1.0..=ceiling).contains(&milliseconds)
             {
                 return Err(native_invalid_payload());
             }
-            Ok(std::time::Duration::from_millis(milliseconds as u64))
+            Ok(milliseconds as i32)
         })
         .transpose()
 }
@@ -1280,6 +1292,7 @@ fn native_text_turn_request(
     input: NativeTextTurnInput,
 ) -> Result<LocalAppTextTurnRequest, LocalAppOperationError> {
     Ok(LocalAppTextTurnRequest {
+        timeout_ms: native_call_timeout_ms(input.timeout_ms, input.tools.as_deref())?,
         selection: input.selection,
         route_policy: input.route_policy,
         reasoning: input.reasoning,
@@ -1289,19 +1302,19 @@ fn native_text_turn_request(
             .map(|message| LocalAppTextMessage {
                 role: message.role,
                 text: message.text,
-                turn_items: message.turn_items.unwrap_or_default(),
-                parts: message.parts.unwrap_or_default(),
+                turn_items: message.turn_items,
+                parts: message.parts,
             })
             .collect(),
-        temperature: input.temperature.map(|value| value as f32),
-        top_p: input.top_p.map(|value| value as f32),
+        temperature: input.temperature,
+        top_p: input.top_p,
         max_tokens: optional_native_i32(input.max_tokens)?,
         top_k: optional_native_i32(input.top_k)?,
-        presence_penalty: input.presence_penalty.map(|value| value as f32),
-        frequency_penalty: input.frequency_penalty.map(|value| value as f32),
-        stop: input.stop.unwrap_or_default(),
+        presence_penalty: input.presence_penalty,
+        frequency_penalty: input.frequency_penalty,
+        stop: input.stop,
         seed: optional_native_i64(input.seed)?,
-        tools: input.tools.unwrap_or_default(),
+        tools: input.tools,
         tool_choice: input.tool_choice,
         response_format: input.response_format,
     })
@@ -3581,11 +3594,16 @@ mod scenario_execute_cancellation_tests {
                 "{timeout}"
             );
         }
-        assert_eq!(
-            native_scenario_execute_timeout(Some(120_000.0)).expect("bound"),
-            Some(std::time::Duration::from_secs(120))
-        );
-        assert_eq!(native_scenario_execute_timeout(None).expect("absent"), None);
+        assert_eq!(native_call_timeout_ms(Some(120_000.0), None).unwrap(), Some(120_000));
+        assert_eq!(native_call_timeout_ms(None, None).unwrap(), None);
+        let tools = [json!({"name":"search","inputSchema":{"type":"object"}})];
+        assert_eq!(native_call_timeout_ms(Some(300_000.0), Some(&tools)).unwrap(), Some(300_000));
+        for timeout in [300_001.0, 180_000.5, 0.0] {
+            assert!(native_call_timeout_ms(Some(timeout), Some(&tools)).is_err());
+        }
+        assert!(native_call_timeout_ms(Some(120_001.0), Some(&[])).is_err());
+        let provider = [json!({"type":"provider","name":"x","inputSchema":{}})];
+        assert!(native_call_timeout_ms(Some(120_001.0), Some(&provider)).is_err());
         // Caller deadlines, cancellation and encoding limits keep the protected session.
         for reason in [
             LocalAppReasonCode::Timeout,
@@ -3725,28 +3743,34 @@ mod session_rebind_tests {
     #[test]
     fn native_text_turn_conversion_preserves_extended_sampling() {
         let request = native_text_turn_request(NativeTextTurnInput {
+            timeout_ms: Some(300_000.0),
             selection: Some(serde_json::json!({"slotId": "chat_1", "expectedRevision": "2"})),
             route_policy: Some("local-only".to_string()),
             reasoning: Some(serde_json::json!({"activation":"required","effort":"xhigh","presentation":"summary"})),
             messages: vec![NativeTextTurnMessage {
                 role: "user".to_string(),
                 text: "hello".to_string(),
-                turn_items: None,
+                turn_items: Some(vec![]),
                 parts: None,
             }],
             temperature: Some(0.0),
-            top_p: None,
+            top_p: Some(0.123456789012345),
             max_tokens: Some(0.0),
             top_k: Some(0.0),
             presence_penalty: Some(-2.0),
             frequency_penalty: Some(2.0),
             stop: Some(vec!["END".to_string()]),
             seed: Some(0.0),
-            tools: None,
+            tools: Some(vec![json!({"name":"search","inputSchema":{"type":"object"}})]),
             tool_choice: None,
             response_format: None,
         })
         .expect("native optional parameters");
+        assert_eq!(request.timeout_ms, Some(300_000));
+        assert_eq!(request.temperature, Some(0.0));
+        assert_eq!(request.top_p, Some(0.123456789012345));
+        assert_eq!(request.messages[0].turn_items.as_deref(), Some([].as_slice()));
+        assert!(request.messages[0].parts.is_none());
         assert_eq!(
             request.selection,
             Some(serde_json::json!({"slotId": "chat_1", "expectedRevision": "2"}))

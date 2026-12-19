@@ -135,11 +135,15 @@ export function createElectronLocalAppStreamLifecycle() {
             return result;
           });
         if (command !== register) return operation();
-        return ordered(host, async () => {
-          // Poll is scoped to the Host session. Let the old bounded request
-          // finish before the new document becomes available for deliveries.
+        // Poll is scoped to the Host session. Wait for any stale poll outside
+        // ordered(host) so a slow poll from another scope never delays withdrawal.
+        for (;;) {
           const stale = [...polls].filter(([, p]) => p.host === host && replaced(p));
-          if (stale.length) await Promise.allSettled(stale.map(([pull]) => pull));
+          if (!stale.length) break;
+          await Promise.allSettled(stale.map(([pull]) => pull));
+          check(opening);
+        }
+        return ordered(host, async () => {
           check(opening);
           const result = await operation();
           const target = result && typeof result === 'object' && 'target' in result ? result.target : undefined;

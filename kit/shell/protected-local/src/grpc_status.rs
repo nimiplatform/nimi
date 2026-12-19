@@ -366,20 +366,20 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.scenario-execute-call-control
-/// A synchronous Scenario call's own elapsed deadline is a typed timeout, not a
-/// transport loss: the one-shot channel and the protected App session stay valid.
-/// Runtime enforces the propagated deadline by resetting the stream, which the
-/// transport reports as Cancelled, so Cancelled or DeadlineExceeded once the
-/// call's deadline has elapsed is that same timeout.
+/// Runtime can enforce an immediate call's deadline by resetting the stream.
+/// Preserve a known disposition or charge warning even if it arrives late.
 pub(crate) fn local_app_execute_error_from_status(
     status: Status,
     deadline_elapsed: bool,
 ) -> LocalAppOperationError {
-    let typed_runtime_reason = runtime_error_info(&status)
-        .and_then(|info| local_app_reason_from_runtime_reason(&info.reason))
-        .is_some();
+    let info = runtime_error_info(&status);
+    let typed = info.as_ref().and_then(|info| local_app_reason_from_runtime_reason(&info.reason));
+    if typed.is_some() && (typed != Some(LocalAppReasonCode::AiProviderTimeout)
+        || public_reason_metadata(info.as_ref()).contains_key("action_hint")) {
+        return local_app_error_from_status(status);
+    }
     let deadline_code = matches!(status.code(), Code::Cancelled | Code::DeadlineExceeded);
-    if (status.code() == Code::DeadlineExceeded && !typed_runtime_reason) || (deadline_code && deadline_elapsed) {
+    if (status.code() == Code::DeadlineExceeded && typed.is_none()) || (deadline_code && deadline_elapsed) {
         return LocalAppOperationError::new(LocalAppReasonCode::Timeout, true);
     }
     local_app_error_from_status(status)
@@ -719,6 +719,7 @@ fn public_reason_metadata(info: Option<&GoogleRpcErrorInfo>) -> BTreeMap<String,
                 (info.reason.as_str(), hint.as_str()),
                 ("AI_CONFIG_INVALID", "configure_azure_model_deployment" | "configure_bedrock_model_invocation")
                     | ("AI_PROVIDER_RATE_LIMITED", "replenish_provider_balance_or_adjust_quota")
+                    | ("AI_TEXT_OUTPUT_INCOMPLETE", "review_text_output_budget")
                     | (
                         "AI_STREAM_BROKEN" | "AI_PROVIDER_TIMEOUT" | "AI_PROVIDER_UNAVAILABLE",
                         "confirm_outcome_and_charges_before_new_request",
@@ -794,6 +795,9 @@ fn integration_reason_metadata(info: &GoogleRpcErrorInfo) -> Option<&str> {
             | "INTEGRATION_INPUT_INVALID"
             | "INTEGRATION_JSON_INVALID"
             | "INTEGRATION_MANAGEMENT_DENIED"
+            | "INTEGRATION_MEDIA_INTEGRITY_INVALID"
+            | "INTEGRATION_MEDIA_INVALID"
+            | "INTEGRATION_MEDIA_UNAVAILABLE"
             | "INTEGRATION_NETWORK_FAILED"
             | "INTEGRATION_ONEBOT_AUTH_REQUIRED"
             | "INTEGRATION_ONEBOT_IDENTITY_INVALID"
@@ -818,6 +822,7 @@ fn integration_reason_metadata(info: &GoogleRpcErrorInfo) -> Option<&str> {
             | "INTEGRATION_RECEIVER_DRAINING"
             | "INTEGRATION_RECEIVER_UNAVAILABLE"
             | "INTEGRATION_REGISTRATIONS_UNAVAILABLE"
+            | "INTEGRATION_RESULT_RECORD_UNAVAILABLE"
             | "INTEGRATION_SCHEMA_INVALID"
             | "INTEGRATION_SCHEMA_MISMATCH"
             | "INTEGRATION_SCOPE_ENDED"
@@ -826,6 +831,7 @@ fn integration_reason_metadata(info: &GoogleRpcErrorInfo) -> Option<&str> {
             | "INTEGRATION_SETUP_NOT_AWAITING_INPUT"
             | "INTEGRATION_SETUP_NOT_FOUND"
             | "INTEGRATION_SETUP_STOPPED"
+            | "INTEGRATION_SUBSCRIPTION_REQUIRED"
             | "INTEGRATION_TARGET_NOT_FOUND"
             | "INTEGRATION_TARGET_UNAVAILABLE"
             | "INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED"
@@ -946,6 +952,10 @@ mod tests {
         for (domain, reason, hint, admitted) in [
             (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "configure_azure_model_deployment", true),
             (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "configure_bedrock_model_invocation", true),
+            (ERROR_INFO_DOMAIN, "AI_TEXT_OUTPUT_INCOMPLETE", "review_text_output_budget", true),
+            (ERROR_INFO_DOMAIN, "AI_TEXT_OUTPUT_INCOMPLETE", "private", false),
+            (ERROR_INFO_DOMAIN, "AI_PROVIDER_AUTH_FAILED", "review_text_output_budget", false),
+            ("foreign", "AI_TEXT_OUTPUT_INCOMPLETE", "review_text_output_budget", false),
             (ERROR_INFO_DOMAIN, "AI_CONFIG_INVALID", "private", false),
             (ERROR_INFO_DOMAIN, "AI_PROVIDER_AUTH_FAILED", "configure_azure_model_deployment", false),
             ("foreign", "AI_CONFIG_INVALID", "configure_azure_model_deployment", false),
@@ -1039,6 +1049,11 @@ mod tests {
         for (reason, code, expected, value) in [
             ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::AlreadyExists, LocalAppReasonCode::OperationUnavailable, "INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED"),
             ("LOCAL_APP_OWNER_UNAVAILABLE", Code::Unavailable, LocalAppReasonCode::OwnerUnavailable, "INTEGRATION_DISCOVERY_FAILED"),
+            ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::InvalidArgument, LocalAppReasonCode::OperationUnavailable, "INTEGRATION_MEDIA_INVALID"),
+            ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::FailedPrecondition, LocalAppReasonCode::OperationUnavailable, "INTEGRATION_MEDIA_UNAVAILABLE"),
+            ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::FailedPrecondition, LocalAppReasonCode::OperationUnavailable, "INTEGRATION_MEDIA_INTEGRITY_INVALID"),
+            ("LOCAL_APP_OWNER_UNAVAILABLE", Code::Unavailable, LocalAppReasonCode::OwnerUnavailable, "INTEGRATION_RESULT_RECORD_UNAVAILABLE"),
+            ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::FailedPrecondition, LocalAppReasonCode::OperationUnavailable, "INTEGRATION_SUBSCRIPTION_REQUIRED"),
         ] {
             let status = integration_status(ERROR_INFO_DOMAIN, reason, value, code);
             let metadata = BTreeMap::from([("integration_reason".to_string(), value.to_string())]);
@@ -1290,6 +1305,25 @@ mod tests {
         );
         // Past the call's own deadline the typed provider timeout is that deadline.
         assert_eq!(provider(true).reason_code(), LocalAppReasonCode::Timeout);
+        let hint = "confirm_outcome_and_charges_before_new_request";
+        let mut timed = info;
+        timed.metadata.insert("action_hint".into(), hint.into());
+        for (reason, expected) in [
+            ("AI_PROVIDER_TIMEOUT", LocalAppReasonCode::AiProviderTimeout),
+            ("AI_EXECUTION_INTERRUPTED", LocalAppReasonCode::AiExecutionInterrupted),
+        ] {
+            timed.reason = reason.into();
+            let mut late = details.clone();
+            late.details[0].value = timed.encode_to_vec();
+            let projected = local_app_execute_error_from_status(
+                Status::with_details(Code::DeadlineExceeded, "late", late.encode_to_vec().into()),
+                true,
+            );
+            assert_eq!(projected.reason_code(), expected);
+            if expected == LocalAppReasonCode::AiProviderTimeout {
+                assert_eq!(projected.reason_metadata().get("action_hint").map(String::as_str), Some(hint));
+            }
+        }
     }
 
     #[test]

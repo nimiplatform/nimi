@@ -70,8 +70,8 @@ pub(super) async fn execute(
     channel: Channel,
     request: LocalAppScenarioExecuteRequest,
 ) -> Result<JsonValue, LocalAppOperationError> {
-    let deadline = execute_deadline(request.timeout);
     let spec = parse_execute_spec(request.spec)?;
+    let deadline = execute_deadline(request.timeout, &spec)?;
     let selection = app_ai_config::parse_ai_config_selection(request.selection)?;
     let route_policy = app_ai_config::parse_route_policy(request.route_policy.as_deref())?;
     let decide = match &spec {
@@ -162,12 +162,20 @@ fn execute_deadline_elapsed(elapsed: std::time::Duration, deadline: std::time::D
     elapsed + RUNTIME_DEADLINE_CLOCK_SLACK >= deadline
 }
 
-/// The call's deadline: the caller's timeout clamped to the carrier bound.
-fn execute_deadline(timeout: Option<std::time::Duration>) -> std::time::Duration {
-    let maximum = std::time::Duration::from_secs(UNARY_TIMEOUT_SECONDS);
-    timeout
-        .filter(|value| !value.is_zero())
-        .map_or(maximum, |value| value.min(maximum))
+fn execute_deadline(
+    timeout: Option<std::time::Duration>,
+    spec: &ExecuteSpec,
+) -> Result<std::time::Duration, LocalAppOperationError> {
+    let Some(timeout) = timeout else {
+        return Ok(std::time::Duration::from_secs(UNARY_TIMEOUT_SECONDS));
+    };
+    let ms = i32::try_from(timeout.as_millis()).map_err(|_| invalid_payload())?;
+    let functions = matches!(spec, ExecuteSpec::TextGenerate(text) if !text.tools.is_empty());
+    text_behavior::checked_timeout_ms(ms, functions)?;
+    if std::time::Duration::from_millis(ms as u64) != timeout {
+        return Err(invalid_payload());
+    }
+    Ok(timeout)
 }
 
 pub(super) async fn submit_job(
@@ -404,48 +412,61 @@ pub(super) async fn stream_text_turn(
     request: LocalAppTextTurnRequest,
 ) -> Result<LocalAppScenarioStreamReceiver, LocalAppOperationError> {
     let request = text_behavior::request(request)?;
+    let deadline = (request.timeout_ms > 0)
+        .then(|| std::time::Duration::from_millis(request.timeout_ms as u64));
+    let started = std::time::Instant::now();
+    let bound = deadline.map(|d| tokio::time::Instant::from_std(started + d + LOCAL_DEADLINE_GRACE));
     let (sender, receiver) = mpsc::channel(32);
     tokio::spawn(async move {
-        let mut client = crate::grpc_limits::runtime_ai_client(channel);
-        let opened = tokio::select! {
-            _ = sender.closed() => return,
-            opened = client.stream_local_app_text_turn(request) => opened,
+        let convert = |status| match deadline {
+            Some(d) => local_app_execute_error_from_status(status, execute_deadline_elapsed(started.elapsed(), d)),
+            None => local_app_error_from_status(status),
         };
-        let mut stream = match opened {
-            Ok(response) => response.into_inner(),
-            Err(status) => {
-                let _ = sender.send(Err(local_app_error_from_status(status))).await;
-                return;
+        let forward = async {
+            let mut client = crate::grpc_limits::runtime_ai_client(channel);
+            let mut stream = client.stream_local_app_text_turn(request).await.map_err(convert)?.into_inner();
+            let mut expected_sequence = 1u64;
+            let mut total_delta_bytes = 0usize;
+            while let Some(event) = stream.message().await.map_err(convert)? {
+                let value = project_text_turn_event(event, expected_sequence, &mut total_delta_bytes)?;
+                if matches!(value.get("type").and_then(JsonValue::as_str), Some("completed" | "failed")) {
+                    return Ok(Some(value));
+                }
+                if sender.send(Ok(value)).await.is_err() {
+                    return Ok(None);
+                }
+                expected_sequence += 1;
             }
+            Ok(None)
         };
-        let mut expected_sequence = 1u64;
-        let mut total_delta_bytes = 0usize;
-        loop {
-            let next = tokio::select! {
-                _ = sender.closed() => break,
-                next = stream.message() => next,
-            };
-            match next {
-                Ok(Some(event)) => {
-                    let projected =
-                        project_text_turn_event(event, expected_sequence, &mut total_delta_bytes);
-                    let terminal = projected.as_ref().map(|value| matches!(value.get("type").and_then(JsonValue::as_str), Some("completed" | "failed"))).unwrap_or(true);
-                    if projected.is_ok() {
-                        expected_sequence += 1;
-                    }
-                    if sender.send(projected).await.is_err() || terminal {
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(status) => {
-                    let _ = sender.send(Err(local_app_error_from_status(status))).await;
-                    break;
-                }
-            }
-        }
+        finish_text_turn(&sender, bound, forward).await;
     });
     Ok(receiver)
+}
+
+// A single watchdog spans admission, all deltas and backpressure. Dropping
+// the receiver cancels the RPC. Once a terminal reply has been read, waiting
+// for the consumer must not turn that reply into a timeout.
+async fn finish_text_turn(
+    sender: &mpsc::Sender<Result<JsonValue, LocalAppOperationError>>,
+    bound: Option<tokio::time::Instant>,
+    forward: impl std::future::Future<Output = Result<Option<JsonValue>, LocalAppOperationError>>,
+) {
+    let wait = async {
+        match bound {
+            Some(at) => tokio::time::sleep_until(at).await,
+            None => std::future::pending().await,
+        }
+    };
+    let terminal = tokio::select! {
+        biased;
+        _ = sender.closed() => return,
+        result = forward => result,
+        _ = wait => Err(LocalAppOperationError::new(LocalAppReasonCode::Timeout, true)),
+    };
+    if let Some(event) = terminal.transpose() {
+        let _ = sender.send(event).await;
+    }
 }
 
 pub(super) async fn read_artifact(
@@ -646,7 +667,7 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
     match kind.as_str() {
         "text-generate" => {
             object.remove("type");
-            if object.contains_key("selection") || object.contains_key("routePolicy") {
+            if object.contains_key("selection") || object.contains_key("routePolicy") || object.contains_key("timeoutMs") {
                 return Err(invalid_payload());
             }
             let input: LocalAppTextTurnRequest =
@@ -804,7 +825,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             for value in values {
                 let lang = value.as_str().ok_or_else(invalid_payload)?;
                 if lang.len() > 32 || !lang.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) ||
-                    !lang.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') || languages.iter().any(|s| s == lang) {
+                    !lang.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') || languages.iter().any(|s| s == lang) {
                     return Err(invalid_payload());
                 }
                 languages.push(lang.to_string());
@@ -2606,6 +2627,42 @@ mod tests {
     }
 
     #[test]
+    fn text_stream_continuity_boundary_preserves_bytes_and_content_budget() {
+        use crate::generated::{LocalAppTextTurnContinuity, ReasoningContinuityCarrier, StreamLocalAppTextTurnEvent};
+        for size in [78_269, 131_072, 131_073] {
+            let carrier = ReasoningContinuityCarrier {
+                kind: "gemini.generate_content.thought".into(),
+                version: 1,
+                payload: vec![255; size],
+            };
+            let event = StreamLocalAppTextTurnEvent {
+                sequence: 1,
+                trace_id: "bounded-test".into(),
+                payload: Some(TextTurnPayload::ReasoningContinuity(LocalAppTextTurnContinuity {
+                    item_index: 0,
+                    carrier: Some(carrier.clone()),
+                })),
+            };
+            let mut total = 0;
+            let result = project_text_turn_event(event.clone(), 1, &mut total);
+            if size > 131_072 {
+                assert!(result.is_err());
+                assert_eq!(total, 0);
+                continue;
+            }
+            let projected = result.unwrap();
+            assert_eq!(projected["carrier"]["payload"], json!(carrier.payload));
+            assert_eq!(total, prost::Message::encoded_len(&carrier));
+            assert!(serde_json::to_vec(&projected).unwrap().len() > 256 * 1024);
+            let mut counter = 256 * 1024 - total;
+            project_text_turn_event(event.clone(), 1, &mut counter).unwrap();
+            assert_eq!(counter, 256 * 1024);
+            counter -= total - 1;
+            assert!(project_text_turn_event(event, 1, &mut counter).is_err());
+        }
+    }
+
+    #[test]
     fn text_stream_budget_counts_content_before_json_expansion() {
         use crate::generated::{LocalAppTextTurnContinuity, LocalAppTextTurnDelta, LocalAppTextTurnToolCall, ReasoningContinuityCarrier, StreamLocalAppTextTurnEvent, ToolCall};
         let carrier = ReasoningContinuityCarrier {
@@ -2764,7 +2821,66 @@ mod tests {
     fn the_caller_deadline_travels_with_the_call_in_milliseconds() {
         use std::time::Duration;
         assert_eq!(execute_deadline_millis(Duration::from_millis(100)), 100);
-        assert_eq!(execute_deadline_millis(execute_deadline(None)), 120_000);
+        let text = parse_execute_spec(json!({"type":"text-generate","messages":[{"role":"user","text":"hi"}]})).unwrap();
+        assert_eq!(execute_deadline_millis(execute_deadline(None, &text).unwrap()), 120_000);
+    }
+
+    #[test]
+    fn text_turn_deadline_is_top_level_optional_and_depends_on_this_turns_tools() {
+        let mut input = json!({"messages":[{"role":"user","text":"hi"}]});
+        let parse = |data: &JsonValue| text_behavior::request(serde_json::from_value(data.clone()).unwrap());
+        assert_eq!(parse(&input).unwrap().timeout_ms, 0);
+        input["timeoutMs"] = json!(120_000);
+        assert_eq!(parse(&input).unwrap().timeout_ms, 120_000);
+        input["timeoutMs"] = json!(120_001);
+        assert!(parse(&input).is_err());
+        input["tools"] = json!([]);
+        assert!(parse(&input).is_err());
+        input["tools"] = json!([{"name":"read","inputSchema":{"type":"object"}}]);
+        input["timeoutMs"] = json!(300_000);
+        let turn = parse(&input).unwrap();
+        assert_eq!(turn.timeout_ms, 300_000);
+        assert_eq!(turn.spec.unwrap().tools.len(), 1);
+        for ms in [0, -1, 300_001] {
+            input["timeoutMs"] = json!(ms);
+            assert!(parse(&input).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn text_turn_deadline_covers_open_and_does_not_restart_after_progress() {
+        for progressed in [false, true] {
+            let (tx, mut rx) = mpsc::channel(2);
+            let at = tokio::time::Instant::now();
+            let forward = async {
+                if progressed {
+                    tx.send(Ok(json!({"type":"delta"}))).await.unwrap();
+                }
+                std::future::pending().await
+            };
+            finish_text_turn(&tx, Some(at), forward).await;
+            if progressed {
+                assert_eq!(rx.recv().await.unwrap().unwrap()["type"], "delta");
+            }
+            assert_eq!(rx.recv().await.unwrap().unwrap_err().reason_code(), LocalAppReasonCode::Timeout);
+            assert!(rx.try_recv().is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_terminal_survives_backpressure_and_close_stops_an_unbounded_turn() {
+        for kind in ["failed", "completed"] {
+            let (tx, mut rx) = mpsc::channel(1);
+            tx.send(Ok(json!({"type":"delta"}))).await.unwrap();
+            let at = tokio::time::Instant::now();
+            let terminal = async { Ok(Some(json!({"type":kind}))) };
+            let (_, first) = tokio::join!(biased; finish_text_turn(&tx, Some(at), terminal), rx.recv());
+            assert_eq!(first.unwrap().unwrap()["type"], "delta");
+            assert_eq!(rx.recv().await.unwrap().unwrap()["type"], kind);
+        }
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        finish_text_turn(&tx, None, async { panic!("closed before submission") }).await;
     }
 
     #[test]
@@ -2776,12 +2892,24 @@ mod tests {
     }
 
     #[test]
-    fn execute_deadline_clamps_the_caller_timeout_to_the_carrier_bound() {
+    fn only_admitted_functions_extend_an_explicit_execute_deadline() {
         use std::time::Duration;
-        assert_eq!(execute_deadline(None), Duration::from_secs(UNARY_TIMEOUT_SECONDS));
-        assert_eq!(execute_deadline(Some(Duration::from_millis(250))), Duration::from_millis(250));
-        assert_eq!(execute_deadline(Some(Duration::from_secs(600))), Duration::from_secs(UNARY_TIMEOUT_SECONDS));
-        assert_eq!(execute_deadline(Some(Duration::ZERO)), Duration::from_secs(UNARY_TIMEOUT_SECONDS));
+        let mut input = json!({"type":"text-generate","messages":[{"role":"user","text":"hi"}]});
+        let plain = parse_execute_spec(input.clone()).unwrap();
+        input["tools"] = json!([{"name":"search","inputSchema":{"type":"object"}}]);
+        let tools = parse_execute_spec(input.clone()).unwrap();
+        let call = |ms, spec: &ExecuteSpec| execute_deadline(Some(Duration::from_millis(ms)), spec);
+        assert_eq!(execute_deadline(None, &tools).unwrap(), Duration::from_secs(UNARY_TIMEOUT_SECONDS));
+        for spec in [&plain, &tools] {
+            assert_eq!(call(1, spec).unwrap(), Duration::from_millis(1));
+            assert_eq!(call(120_000, spec).unwrap(), Duration::from_secs(120));
+            assert!(call(0, spec).is_err());
+            assert!(call(300_001, spec).is_err());
+        }
+        assert!(call(120_001, &plain).is_err());
+        assert_eq!(call(300_000, &tools).unwrap(), Duration::from_secs(300));
+        input["timeoutMs"] = json!(100);
+        assert!(parse_execute_spec(input).is_err());
         // text-decide is a synchronous Scenario and never an async Job spec.
         assert!(parse_job_spec(json!({
             "type": "text-decide",
@@ -3652,6 +3780,8 @@ mod document_tests {
         assert!(matches!(layout, JobSpec::DocumentLayout(ref spec) if spec.image_artifact_id == "page-one"));
         let ocr = parse_job_spec(json!({"type":"document-ocr","imageArtifactId":"page-two","languages":["eng","chi_sim"]})).unwrap();
         assert!(matches!(ocr, JobSpec::DocumentOcr(ref spec) if spec.languages == ["eng","chi_sim"]));
+        let bcp47 = parse_job_spec(json!({"type":"document-ocr","imageArtifactId":"page-three","languages":["en","zh-CN","zh-Hant"]})).unwrap();
+        assert!(matches!(bcp47, JobSpec::DocumentOcr(ref spec) if spec.languages == ["en","zh-CN","zh-Hant"]));
         assert!(parse_job_spec(json!({"type":"document-ocr","imageArtifactId":"p","languages":["eng","eng"]})).is_err());
     }
 }

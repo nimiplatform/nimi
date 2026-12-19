@@ -134,8 +134,12 @@ fn operation(input: &Value) -> Result<IntegrationOperation, LocalAppOperationErr
     }
     let effect = text(input, "effect", 16, false)?;
     let retry_policy = text(input, "retryPolicy", 16, false)?;
+    let supports_cancel = input["supportsCancel"]
+        .as_bool()
+        .ok_or_else(invalid_payload)?;
     if !["read", "write"].contains(&effect.as_str())
-        || !["none", "safe"].contains(&retry_policy.as_str())
+        || retry_policy != "none"
+        || supports_cancel
     {
         return Err(invalid_payload());
     }
@@ -152,9 +156,7 @@ fn operation(input: &Value) -> Result<IntegrationOperation, LocalAppOperationErr
         input_schema_json,
         output_schema_json,
         effect,
-        supports_cancel: input["supportsCancel"]
-            .as_bool()
-            .ok_or_else(invalid_payload)?,
+        supports_cancel,
         retry_policy,
     })
 }
@@ -681,8 +683,14 @@ mod tests {
     #[test]
     fn schemas_allow_64k_and_boolean_with_a_33mib_aggregate_boundary() {
         let schema = json!({"type":"object","description":"x".repeat(48 * 1024)}).to_string();
-        let value = json!({"name":"read","description":"","inputSchemaJson":schema,"outputSchemaJson":"true","effect":"read","supportsCancel":false,"retryPolicy":"safe"});
+        let value = json!({"name":"read","description":"","inputSchemaJson":schema,"outputSchemaJson":"true","effect":"read","supportsCancel":false,"retryPolicy":"none"});
         assert!(operation(&value).is_ok());
+        let mut safe_retry = value.clone();
+        safe_retry["retryPolicy"] = json!("safe");
+        assert!(operation(&safe_retry).is_err());
+        let mut cancelable = value.clone();
+        cancelable["supportsCancel"] = json!(true);
+        assert!(operation(&cancelable).is_err());
         let many = json!({"operations":vec![value.clone();30]});
         assert!(exact(&many, &["operations"]).is_ok());
         assert_eq!(operations(&many).unwrap().len(), 30);

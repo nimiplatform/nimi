@@ -121,6 +121,7 @@ describe('Electron local-app opaque asset media protocol', () => {
     const first = await requestMedia(opened.url, 7, 'bytes=8-23');
     expect(first.status).toBe(206);
     expect(first.headers.get('content-type')).toBe('image/png');
+    expect(first.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
     expect(first.headers.get('x-content-type-options')).toBe('nosniff');
     expect(first.headers.get('content-range')).toBe(`bytes 8-23/${PNG_BYTES.byteLength}`);
     expect(new Uint8Array(await first.arrayBuffer())).toEqual(PNG_BYTES.slice(8, 24));

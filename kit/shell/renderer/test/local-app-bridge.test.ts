@@ -7,6 +7,7 @@ import {
   createNimiLocalAppAgentConfigureRuntimeShell,
   RuntimeReasonCode,
 } from '@nimiplatform/kit/core/sdk-contract';
+import { ReasoningContinuityCarrier, ToolCall } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/ai.js';
 import { LocalAgentCapabilityParticipationRole } from '../../../../sdks/typescript/core-generated/runtime-typed-client.js';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 
@@ -287,7 +288,104 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(getNimiLocalAppScenarioJob('transcript-1')).rejects.toThrow('text projection');
   });
 
-  it('round trips tool declarations, ordered output and typed termination through the public App client', async () => {
+  it.each([78_269, 131_072, 131_073])('handles %i continuity bytes in sync, stream and replay', async (size) => {
+    let emit: ((event: { payload: unknown }) => void) | undefined;
+    const carrier = { kind: 'gemini.generate_content.thought', version: 1, payload: Array<number>(size).fill(255) };
+    const item = { type: 'reasoning-continuity', carrier } as const;
+    const answer = { type: 'text', text: 'answer' } as const;
+    const prompt = { messages: [{ role: 'user' as const, text: 'go' }] };
+    const replay = { messages: [{ role: 'assistant' as const, text: '', turnItems: [
+      { type: 'output' as const, output: item }, { type: 'output' as const, output: answer },
+    ] }] };
+    let dispatches = 0;
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async (command: string, input: { payload: { action?: string } }) => {
+        if (input.payload.action === 'cancel') return { subscriptionId: 'text-1', closed: true };
+        dispatches++;
+        if (command === NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute']) {
+          return { output: { type: 'text-generate', items: [item, answer], finishReason: 'stop' }, traceId: 'trace' };
+        }
+        return { subscriptionId: 'text-1', eventName: 'text-events-1' };
+      },
+      listen: (_name: string, listener: typeof emit) => { emit = listener; return () => {}; },
+    };
+    const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
+    const sync = client.ai.scenario.execute({ type: 'text-generate', ...prompt });
+    if (size > 131_072) await expect(sync).rejects.toThrow();
+    else {
+      const { output } = await sync;
+      if (output.type !== 'text-generate') throw new Error('wrong output');
+      expect(JSON.stringify(output.items[0])).toBe(JSON.stringify(item));
+    }
+    const stream = await client.ai.text.streamTurn(prompt);
+    const next = stream[Symbol.asyncIterator]().next();
+    const event = { ...item, sequence: '1', itemIndex: 0, traceId: 'trace' };
+    emit!({ payload: { subscriptionId: 'text-1', eventType: 'next', event } });
+    if (size > 131_072) await expect(next).rejects.toThrow();
+    else expect(JSON.stringify((await next).value.carrier)).toBe(JSON.stringify(carrier));
+    await stream.cancel();
+    if (size > 131_072) {
+      await expect(client.ai.text.streamTurn(replay)).rejects.toThrow();
+      await expect(client.ai.scenario.execute({ type: 'text-generate', ...replay })).rejects.toThrow();
+      expect(dispatches).toBe(2);
+    } else {
+      await (await client.ai.text.streamTurn(replay)).cancel();
+      await client.ai.scenario.execute({ type: 'text-generate', ...replay });
+      expect(dispatches).toBe(4);
+    }
+  });
+
+  it.each(['numeric', 'text', 'oversized'])('checks the %s tool stream without measuring re-encoded numbers', async (kind) => {
+    const payload = Array<number>(128 * 1024).fill(255);
+    const carrier = { kind: 'test', version: 1, payload };
+    const argumentsJson = kind === 'numeric'
+      ? `{"values":[${Array(6000).fill('1e20').join(',')}],"label":"海"}`
+      : JSON.stringify({ label: '海'.repeat(kind === 'text' ? 24000 : 45000) });
+    const toolCall = { id: 'c1', name: 'move', arguments: JSON.parse(argumentsJson) };
+    const remaining = 256 * 1024
+      - ReasoningContinuityCarrier.toBinary(ReasoningContinuityCarrier.create({ ...carrier, payload: Uint8Array.from(payload) })).length
+      - ToolCall.toBinary(ToolCall.create({ id: toolCall.id, name: toolCall.name, argumentsJson })).length;
+    let emit: ((event: { payload: unknown }) => void) | undefined;
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async (_: string, input: { payload: { action?: string } }) => input.payload.action === 'cancel'
+        ? { subscriptionId: 'budget', closed: true }
+        : { subscriptionId: 'budget', eventName: 'output' },
+      listen: (_: string, fn: typeof emit) => { emit = fn; return () => {}; },
+    };
+    const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
+    const stream = await client.ai.text.streamTurn({
+      messages: [{ role: 'user', text: 'go' }], tools: [{ name: 'move', inputSchema: { type: 'object' } }],
+    });
+    const reader = stream[Symbol.asyncIterator]();
+    let sequence = 0;
+    function receive(value: object) {
+      const next = reader.next();
+      const event = { ...value, sequence: String(++sequence), traceId: 'trace' };
+      emit!({ payload: { subscriptionId: 'budget', eventType: 'next', event } });
+      return next;
+    }
+    try {
+      await receive({ type: 'reasoning-continuity', itemIndex: 0, carrier });
+      const call = receive({ type: 'tool-call', itemIndex: 1, toolCall });
+      if (kind === 'oversized') {
+        expect(remaining).toBeLessThan(0);
+        await expect(call).rejects.toThrow('text-turn output is too large');
+        return;
+      }
+      expect((await call).value.toolCall).toEqual(toolCall);
+      expect(remaining).toBeGreaterThan(0);
+      for (let left = remaining; left > 0; left -= 65536) {
+        await receive({ type: 'delta', itemIndex: 2, text: 'x'.repeat(Math.min(left, 65536)) });
+      }
+      expect((await receive({ type: 'completed', finishReason: 'tool-calls' })).value.type).toBe('completed');
+      emit!({ payload: { subscriptionId: 'budget', eventType: 'completed' } });
+      expect((await reader.next()).done).toBe(true);
+    } finally {
+      await stream.cancel();
+    }
+  });
+
+  it.each([undefined, 300_000])('round trips tools and terminal output with deadline %s through the public App client', async (timeoutMs) => {
     let emit: ((event: { payload: unknown }) => void) | undefined;
     const requests: unknown[] = [];
     let unlistenCalls = 0;
@@ -311,8 +409,9 @@ describe('renderer local-app standard-shell surface', () => {
       tools: [{ type: 'function' as const, name: 'search', inputSchema: { type: 'object', properties: { subject: { type: 'string' } } } }],
       toolChoice: 'required' as const,
     };
-    await expect(client.ai.scenario.execute({ type: 'text-generate', ...input })).resolves.toEqual({ output, traceId: 'trace-1' });
-    const stream = await client.ai.text.streamTurn(input);
+    const deadline = timeoutMs === undefined ? {} : { timeoutMs };
+    await expect(client.ai.scenario.execute({ type: 'text-generate', ...input }, deadline)).resolves.toEqual({ output, traceId: 'trace-1' });
+    const stream = await client.ai.text.streamTurn({ ...input, ...deadline });
     const iterator = stream[Symbol.asyncIterator]();
     for (const event of [
       { type:'reasoning-summary',sequence:'1',traceId:'trace-1',itemIndex:0,text:'Find relevant sources',itemCompleted:false },
@@ -333,8 +432,12 @@ describe('renderer local-app standard-shell surface', () => {
     emit!({ payload: { subscriptionId: 'text-1', eventType: 'completed' } });
     await expect(iterator.next()).resolves.toMatchObject({ done: true });
     expect(requests.slice(0, 2)).toEqual([
-      [NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'], { spec: { type: 'text-generate', ...input } }],
-      [NIMI_STANDARD_SHELL_COMMANDS['local-app.textTurnStream'], input],
+      [NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'], {
+        spec: { type: 'text-generate', ...input },
+        ...deadline,
+        ...(timeoutMs === undefined ? {} : { callId: expect.stringMatching(/^scenario-execute-/u) }),
+      }],
+      [NIMI_STANDARD_SHELL_COMMANDS['local-app.textTurnStream'], { ...input, ...deadline }],
     ]);
     expect(requests).toHaveLength(2);
     expect(unlistenCalls).toBe(1);

@@ -1,5 +1,6 @@
 import {
   NIMI_PRESENTATION_ASSET_MAX_BYTES,
+  isNimiLocalAppByteView,
   validateNimiAppActivityShellListInput,
   validateNimiAppActivityShellPutInput,
   type NimiAIConfigOverwriteInput,
@@ -233,7 +234,7 @@ export async function commitNimiLocalAppAgentPresentation(input: {
     if (seenRoles.has(asset.role)) throw invalidInput(command, `importedAssets[${index}].role is duplicated`);
     seenRoles.add(asset.role);
     const contentLimit = NIMI_PRESENTATION_ASSET_MAX_BYTES[asset.role];
-    if (!(asset.content instanceof Uint8Array) || asset.content.byteLength === 0 || asset.content.byteLength > contentLimit) {
+    if (!isNimiLocalAppByteView(asset.content) || asset.content.byteLength === 0 || asset.content.byteLength > contentLimit) {
       throw invalidInput(command, `importedAssets[${index}].content is invalid`);
     }
     if (asset.role === 'resource-pack'

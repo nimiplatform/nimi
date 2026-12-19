@@ -19,7 +19,7 @@ use super::{app_ai_config, invalid_payload, untrusted};
 
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
-const MAX_CONTINUITY_BYTES: usize = 64 * 1024;
+const MAX_CONTINUITY_BYTES: usize = 128 * 1024;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
@@ -242,44 +242,59 @@ fn parse_reasoning(value: Value) -> Result<Option<ReasoningConfig>, LocalAppOper
 pub(super) fn spec(
     input: LocalAppTextTurnRequest,
 ) -> Result<LocalAppTextTurnSpec, LocalAppOperationError> {
-    if input.selection.is_some() || input.route_policy.is_some() {
+    if input.timeout_ms.is_some() || input.selection.is_some() || input.route_policy.is_some() {
         return Err(invalid_payload());
     }
+    check_input_size(&input)?;
     build_spec(input)
+}
+
+// Match JSON.stringify number spelling before narrowing sampling controls.
+// The outer stream fields are charged once, only when actually supplied.
+fn check_input_size(input: &LocalAppTextTurnRequest) -> Result<(), LocalAppOperationError> {
+    if serde_jcs::to_vec(input).map_err(|_| invalid_payload())?.len() > MAX_REQUEST_BYTES {
+        return Err(invalid_payload());
+    }
+    Ok(())
+}
+
+// Only declarations admitted by build_spec count. Calls in a previous
+// assistant message do not grant the extended budget.
+pub(super) fn checked_timeout_ms(ms: i32, functions: bool) -> Result<i32, LocalAppOperationError> {
+    let limit = if functions { 300_000 } else { 120_000 };
+    (1..=limit).contains(&ms).then_some(ms).ok_or_else(invalid_payload)
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
 pub(super) fn request(
     mut input: LocalAppTextTurnRequest,
 ) -> Result<StreamLocalAppTextTurnRequest, LocalAppOperationError> {
-    if serde_json::to_vec(&input)
-        .map_err(|_| invalid_payload())?
-        .len()
-        > MAX_REQUEST_BYTES
-    {
-        return Err(invalid_payload());
-    }
+    check_input_size(&input)?;
     let selection = app_ai_config::parse_ai_config_selection(input.selection.take())?;
     let route_policy = app_ai_config::parse_route_policy(input.route_policy.as_deref())?;
     input.route_policy = None;
+    let timeout = input.timeout_ms.take();
     let spec = build_spec(input)?;
+    let timeout_ms = timeout
+        .map(|ms| checked_timeout_ms(ms, !spec.tools.is_empty()))
+        .transpose()?
+        .unwrap_or_default();
     Ok(StreamLocalAppTextTurnRequest {
         spec: Some(spec),
         selection,
         route_policy,
+        timeout_ms,
     })
 }
 
 fn build_spec(
     input: LocalAppTextTurnRequest,
 ) -> Result<LocalAppTextTurnSpec, LocalAppOperationError> {
-    if serde_json::to_vec(&input)
-        .map_err(|_| invalid_payload())?
-        .len()
-        > MAX_REQUEST_BYTES
-        || input.messages.is_empty()
+    let tools = input.tools.unwrap_or_default();
+    let stop = input.stop.unwrap_or_default();
+    if input.messages.is_empty()
         || input.messages.len() > 128
-        || input.tools.len() > 64
+        || tools.len() > 64
         || input
             .temperature
             .is_some_and(|v| !v.is_finite() || !(0.0..=2.0).contains(&v))
@@ -294,7 +309,7 @@ fn build_spec(
         || input
             .frequency_penalty
             .is_some_and(|v| !v.is_finite() || !(-2.0..=2.0).contains(&v))
-        || input.stop.iter().any(|v| v.trim().is_empty())
+        || stop.iter().any(|v| v.trim().is_empty())
     {
         return Err(invalid_payload());
     }
@@ -302,28 +317,29 @@ fn build_spec(
         .messages
         .into_iter()
         .map(|message| {
-            if !message.parts.is_empty()
+            let parts = message.parts.unwrap_or_default();
+            let turn_items = message.turn_items.unwrap_or_default();
+            if !parts.is_empty()
                 && (message.role != "user"
                     || !message.text.is_empty()
-                    || !message.turn_items.is_empty())
+                    || !turn_items.is_empty())
             {
                 return Err(invalid_payload());
             }
             match message.role.as_str() {
-                "system" if message.turn_items.is_empty() => {}
-                "user" if message.turn_items.is_empty() => {}
+                "system" if turn_items.is_empty() => {}
+                "user" if turn_items.is_empty() => {}
                 "assistant" => {}
                 _ => return Err(invalid_payload()),
             }
-            if (message.turn_items.is_empty()
-                && message.parts.is_empty()
+            if (turn_items.is_empty()
+                && parts.is_empty()
                 && message.text.trim().is_empty())
-                || (!message.turn_items.is_empty() && !message.text.is_empty())
+                || (!turn_items.is_empty() && !message.text.is_empty())
             {
                 return Err(invalid_payload());
             }
-            let parts = message
-                .parts
+            let parts = parts
                 .into_iter()
                 .map(parse_input_part)
                 .collect::<Result<Vec<_>, _>>()?;
@@ -339,8 +355,7 @@ fn build_spec(
             Ok(LocalAppTextCandidateMessage {
                 role: message.role,
                 text: message.text,
-                turn_items: message
-                    .turn_items
+                turn_items: turn_items
                     .into_iter()
                     .map(parse_turn_item)
                     .collect::<Result<_, _>>()?,
@@ -367,8 +382,7 @@ fn build_spec(
     if !has_context {
         return Err(invalid_payload());
     }
-    let tools = input
-        .tools
+    let tools = tools
         .into_iter()
         .map(|value| {
             let tool: FunctionTool =
@@ -435,22 +449,28 @@ fn build_spec(
             })
         })
         .transpose()?;
-    Ok(LocalAppTextTurnSpec {
+    let spec = LocalAppTextTurnSpec {
         reasoning: input.reasoning.map(parse_reasoning).transpose()?.flatten(),
         messages,
         tools,
         tool_choice: tool_choice as i32,
         tool_choice_name,
         response_format,
-        temperature: input.temperature,
-        top_p: input.top_p,
+        temperature: input.temperature.map(|v| v as f32),
+        top_p: input.top_p.map(|v| v as f32),
         max_tokens: input.max_tokens,
         top_k: input.top_k,
-        presence_penalty: input.presence_penalty,
-        frequency_penalty: input.frequency_penalty,
-        stop: input.stop,
+        presence_penalty: input.presence_penalty.map(|v| v as f32),
+        frequency_penalty: input.frequency_penalty.map(|v| v as f32),
+        stop,
         seed: input.seed,
-    })
+    };
+    // The typed representation of a compact JSON schema can be larger.
+    // Runtime independently checks this same LocalAppTextTurnSpec.
+    if prost::Message::encoded_len(&spec) > MAX_REQUEST_BYTES {
+        return Err(invalid_payload());
+    }
+    Ok(spec)
 }
 
 fn parse_turn_item(value: Value) -> Result<TextTurnItem, LocalAppOperationError> {
@@ -797,6 +817,150 @@ mod tests {
                 .is_err()
         );
         assert!(parse_input_part(json!({"type":"artifact-ref", "artifactId":"image", "localArtifactId":"path", "mediaType":"image/png"})).is_err());
+    }
+
+    #[test]
+    fn continuity_boundary_is_identical_for_replay_and_projection() {
+        for size in [78_269, 131_072, 131_073] {
+            let carrier = ReasoningContinuityCarrier {
+                kind: "gemini.generate_content.thought".into(),
+                version: 1,
+                payload: vec![255; size],
+            };
+            let stored = json!({"kind": carrier.kind, "version": 1, "payload": carrier.payload});
+            let item = json!({"type":"output","output":{"type":"reasoning-continuity","carrier":stored}});
+            let message = json!({"role":"assistant","text":"","turnItems":[
+                item, {"type":"output","output":{"type":"text","text":"answer"}}
+            ]});
+            let input: LocalAppTextTurnRequest = serde_json::from_value(json!({"messages":[message]})).unwrap();
+            let sync = spec(input.clone());
+            let stream = request(input);
+            let output = project_continuity(carrier.clone());
+            if size > 131_072 {
+                assert!(sync.is_err() && stream.is_err() && output.is_err());
+                continue;
+            }
+            assert_eq!(output.unwrap(), stored);
+            let parsed = sync.unwrap();
+            assert_eq!(stream.unwrap().spec.as_ref(), Some(&parsed));
+            let Some(text_turn_item::Item::Output(first)) = &parsed.messages[0].turn_items[0].item else {
+                panic!("missing continuity");
+            };
+            assert_eq!(
+                first.item.as_ref(),
+                Some(&text_output_item::Item::ReasoningContinuity(carrier.clone()))
+            );
+            let left = MAX_OUTPUT_BYTES - prost::Message::encoded_len(&carrier);
+            for bytes in [left, left + 1] {
+                let value = project_output(LocalAppTextGenerateOutput {
+                    items: vec![first.clone(), TextOutputItem {
+                        item: Some(text_output_item::Item::Text(TextOutputText {
+                            text: "x".repeat(bytes),
+                        })),
+                    }],
+                    finish_reason: 1,
+                    usage: None,
+                });
+                assert_eq!(value.is_ok(), bytes == left);
+                if let Ok(projected) = value {
+                    assert_eq!(projected["items"][0]["carrier"], stored);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn replay_json_at_the_sdk_boundary_does_not_gain_absent_fields() {
+        let item = json!({"type":"output","output":{"type":"reasoning-continuity","carrier":{
+            "kind":"gemini.generate_content.thought","version":1,"payload":vec![255; 78_269]
+        }}});
+        let mut request_json = json!({"messages":[
+            {"role":"assistant","text":"","turnItems":[item,item,item,
+                {"type":"output","output":{"type":"text","text":"go"}}]},
+            {"role":"user","text":"x"}
+        ]});
+        let fill = MAX_REQUEST_BYTES - serde_json::to_vec(&request_json).unwrap().len() + 1;
+        request_json["messages"][1]["text"] = json!("x".repeat(fill));
+        assert_eq!(serde_json::to_vec(&request_json).unwrap().len(), MAX_REQUEST_BYTES);
+        let input: LocalAppTextTurnRequest = serde_json::from_value(request_json.clone()).unwrap();
+        let admitted = spec(input.clone()).unwrap();
+        assert_eq!(request(input.clone()).unwrap().spec.as_ref(), Some(&admitted));
+        let mut over = input.clone();
+        over.messages[1].text.push('x');
+        assert!(spec(over.clone()).is_err() && request(over).is_err());
+        let mut with_deadline = input;
+        with_deadline.timeout_ms = Some(1);
+        assert!(request(with_deadline).is_err());
+        for field in ["timeoutMs", "temperature", "seed", "topK"] {
+            let mut invalid = request_json.clone();
+            invalid[field] = Value::Null;
+            assert!(serde_json::from_value::<LocalAppTextTurnRequest>(invalid).is_err());
+        }
+        for field in ["tools", "stop", "parts", "turnItems"] {
+            let mut extra = request_json.clone();
+            let target = if matches!(field, "parts" | "turnItems") { &mut extra["messages"][1] } else { &mut extra };
+            target[field] = json!([]);
+            let input: LocalAppTextTurnRequest = serde_json::from_value(extra.clone()).unwrap();
+            assert!(spec(input.clone()).is_err() && request(input).is_err(), "{field}");
+            if matches!(field, "parts" | "turnItems") { extra["messages"][1][field] = Value::Null; }
+            else { extra[field] = Value::Null; }
+            assert!(serde_json::from_value::<LocalAppTextTurnRequest>(extra).is_err());
+        }
+    }
+
+    #[test]
+    fn charge_ecmascript_numbers_and_utf8_before_sampling_is_narrowed() {
+        let mut body = json!({
+            "messages":[{"role":"user","text":"海"}],
+            "temperature":0.123456789012345,
+            "topP":1,
+            "tools":[{"name":"act","inputSchema":{"type":"object","examples":[1e20,1e-7,null]}}]
+        });
+        let compact = serde_jcs::to_vec(&body).unwrap();
+        assert!(std::str::from_utf8(&compact).unwrap().contains("100000000000000000000"));
+        body["messages"][0]["text"] = json!(format!("海{}", "x".repeat(MAX_REQUEST_BYTES - compact.len())));
+        let mut input: LocalAppTextTurnRequest = serde_json::from_value(body).unwrap();
+        assert_eq!(spec(input.clone()).unwrap().temperature, Some(0.123456789012345_f64 as f32));
+        assert!(request(input.clone()).is_ok());
+        input.messages[0].text.push('x');
+        assert!(spec(input.clone()).is_err() && request(input).is_err());
+    }
+
+    #[test]
+    fn a_compact_tool_schema_still_obeys_the_encoded_spec_limit() {
+        let body = json!({
+            "messages":[{"role":"user","text":"x".repeat(1000)}],
+            "tools":[{"name":"inspect","inputSchema":{"type":"object","properties":{
+                "score":{"type":"number","examples":vec![0; 95_000]}
+            }}}]
+        });
+        let mut input: LocalAppTextTurnRequest = serde_json::from_value(body).unwrap();
+        let initial = prost::Message::encoded_len(&spec(input.clone()).unwrap());
+        input.messages[0].text.push_str(&"x".repeat(MAX_REQUEST_BYTES - initial));
+        let at_limit = spec(input.clone()).unwrap();
+        assert_eq!(prost::Message::encoded_len(&at_limit), MAX_REQUEST_BYTES);
+        assert_eq!(request(input.clone()).unwrap().spec, Some(at_limit));
+        input.messages[0].text.push('x');
+        assert!(serde_json::to_vec(&input).unwrap().len() < MAX_REQUEST_BYTES);
+        assert!(spec(input.clone()).is_err() && request(input).is_err());
+    }
+
+    #[test]
+    fn continuity_does_not_expand_the_serialized_input_budget() {
+        let item = json!({"type":"output","output":{"type":"reasoning-continuity","carrier":{
+            "kind":"gemini.generate_content.thought","version":1,"payload":vec![255; 131_072]
+        }}});
+        // The decimal array alone takes 524,289 bytes. The original byte
+        // length is valid, but two such arrays cannot fit the JSON budget.
+        assert_eq!(serde_json::to_vec(&item["output"]["carrier"]["payload"]).unwrap().len(), 524_289);
+        let request_json = json!({"messages":[
+            {"role":"user","text":"continue"},
+            {"role":"assistant","text":"","turnItems":[item, item]}
+        ]});
+        assert!(serde_json::to_vec(&request_json).unwrap().len() > MAX_REQUEST_BYTES);
+        let input: LocalAppTextTurnRequest = serde_json::from_value(request_json).unwrap();
+        assert!(request(input.clone()).is_err());
+        assert!(spec(input).is_err());
     }
 
     #[test]

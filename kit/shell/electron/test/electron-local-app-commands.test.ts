@@ -161,6 +161,33 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('forwards a single top-level deadline only for declared functions', async () => {
+    const calls: unknown[] = [];
+    const host = localAppHost(calls);
+    const messages = [{ role: 'user', text: 'Find a source.' }];
+    const tools = [{ name: 'search', inputSchema: { type: 'object' } }];
+    const stream = NIMI_STANDARD_SHELL_COMMANDS['local-app.textTurnStream'];
+    const execute = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'];
+    for (const command of [stream, execute]) {
+      const dispatch = (input: Record<string, unknown>, timeoutMs: number) => dispatchElectronLocalAppCommand({
+        host, command, sendEvent: () => undefined, payload: command === stream
+          ? { ...input, timeoutMs }
+          : { spec: { type: 'text-generate', ...input }, timeoutMs },
+      });
+      await dispatch({ messages, tools }, 300_000);
+      for (const invalid of [0, 1.5, 300_001]) {
+        await expect(dispatch({ messages, tools }, invalid)).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      }
+      for (const declared of [[], [{ ...tools[0], type: 'provider' }]]) {
+        await expect(dispatch({ messages, tools: declared }, 120_001)).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      }
+    }
+    expect(calls).toEqual([
+      ['textTurnSubscribe', { messages, tools, timeoutMs: 300_000 }],
+      ['scenarioExecute', { spec: { type: 'text-generate', messages, tools }, timeoutMs: 300_000 }],
+    ]);
+  });
+
   it('accepts iterator cleanup after the Job stream has naturally completed', async () => {
     let completed!: () => void;
     const ended = new Promise<void>((resolve) => { completed = resolve; });

@@ -158,12 +158,19 @@ describe('Electron formal App local host', () => {
     const requestId = 'dpr_' + 'a'.repeat(32);
     let cold = true;
     let failLaunch = false;
+    let statusState = 'pending';
     const launches: string[] = [];
+    const actions: string[] = [];
     const unary = vi.fn(async ({methodId, requestBytes}: { methodId: string; requestBytes: Uint8Array }) => {
       expect(methodId).toBe('/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay');
-      expect(RequestLocalAppDisplayRequest.fromBinary(requestBytes)).toMatchObject({ action: 'confirm', requestId });
+      const decoded = RequestLocalAppDisplayRequest.fromBinary(requestBytes);
+      actions.push(decoded.action);
+      expect(decoded.requestId).toBe(requestId);
+      const state = decoded.action === 'cancel-pending'
+        ? (statusState === 'pending' ? 'cancelled' : statusState)
+        : 'pending';
       return RequestLocalAppDisplayResponse.toBinary(RequestLocalAppDisplayResponse.create({
-        requestId, state: 'pending', needsLaunch: cold,
+        requestId, state, needsLaunch: decoded.action === 'confirm' && cold,
         receivers: [{ appId: 'test.receiver', displayName: 'Receiver', source: 'installed', receiverRef: 'receiver', formats: ['vrm', 'vrma'], interactive: false }],
       }));
     });
@@ -183,11 +190,72 @@ describe('Electron formal App local host', () => {
       expect(launches).toEqual([requestId]);
       cold = true;
       failLaunch = true;
+      statusState = 'pending';
       await expect(owner.host.displayRequest(input)).rejects.toMatchObject({
         reasonCode: 'runtime-service-unavailable', retryable: false,
       });
       expect(launches).toEqual([requestId, requestId]);
-      expect(unary).toHaveBeenCalledTimes(3);
+      expect(actions).toEqual(['confirm', 'confirm', 'confirm', 'cancel-pending']);
+      expect(unary).toHaveBeenCalledTimes(4);
+      // Counterexample (P1-05): if receiver already polled into prepare before ResolveDisplayLaunch ran,
+      // atomic cancel-pending returns prepare WITHOUT cancelling the claimed handoff.
+      statusState = 'prepare';
+      await expect(owner.host.displayRequest(input)).resolves.toMatchObject({ state: 'prepare', needsLaunch: false });
+      expect(actions).toEqual(['confirm', 'confirm', 'confirm', 'cancel-pending', 'confirm', 'cancel-pending']);
+    } finally { await owner.dispose(); }
+  });
+
+  it('cancels only the pending request for an unavailable display source, without retrying the launch', async () => {
+    const requestId = 'dpr_' + 'a'.repeat(32);
+    const agentHandle = 'agent_ref_' + 'A'.repeat(43);
+    const actions: string[] = [];
+    const unary = vi.fn(async ({requestBytes}: { requestBytes: Uint8Array }) => {
+      const request = RequestLocalAppDisplayRequest.fromBinary(requestBytes);
+      expect(request).toMatchObject({ requestId, agentHandle });
+      actions.push(request.action);
+      const pending = request.action === 'confirm';
+      return RequestLocalAppDisplayResponse.toBinary(RequestLocalAppDisplayResponse.create({
+        requestId, state: pending ? 'pending' : 'cancelled', needsLaunch: pending,
+      }));
+    });
+    const activityLaunch = vi.fn(async () => ({ status: 'unavailable', reason: 'source-unavailable' } as const));
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      appId: 'nimi.desktop', profile: 'desktop',
+      control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost,
+      activityLaunch,
+    });
+    try {
+      await expect(owner.host.displayRequest({
+        action: 'confirm', requestId, agentHandle, receiverRef: '', conversationAnchorId: '',
+      })).rejects.toMatchObject({ reasonCode: 'local-app-owner-unavailable', retryable: false });
+      expect(actions).toEqual(['confirm', 'cancel-pending']);
+      expect(activityLaunch).toHaveBeenCalledExactlyOnceWith(requestId);
+    } finally { await owner.dispose(); }
+  });
+
+  it('continues observing when source-unavailable races with a receiver that already claimed prepare', async () => {
+    const requestId = 'dpr_' + 'b'.repeat(32);
+    const agentHandle = 'agent_ref_' + 'A'.repeat(43);
+    const actions: string[] = [];
+    const unary = vi.fn(async ({ requestBytes }: { requestBytes: Uint8Array }) => {
+      const request = RequestLocalAppDisplayRequest.fromBinary(requestBytes);
+      actions.push(request.action);
+      const pending = request.action === 'confirm';
+      return RequestLocalAppDisplayResponse.toBinary(RequestLocalAppDisplayResponse.create({
+        requestId, state: pending ? 'pending' : 'prepare', needsLaunch: pending,
+      }));
+    });
+    const activityLaunch = vi.fn(async () => ({ status: 'unavailable', reason: 'source-unavailable' } as const));
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      appId: 'nimi.desktop', profile: 'desktop',
+      control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost,
+      activityLaunch,
+    });
+    try {
+      await expect(owner.host.displayRequest({
+        action: 'confirm', requestId, agentHandle, receiverRef: '', conversationAnchorId: '',
+      })).resolves.toMatchObject({ requestId, state: 'prepare', needsLaunch: false });
+      expect(actions).toEqual(['confirm', 'cancel-pending']);
     } finally { await owner.dispose(); }
   });
 

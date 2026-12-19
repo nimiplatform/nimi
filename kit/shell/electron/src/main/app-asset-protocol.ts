@@ -177,6 +177,7 @@ export function createNimiElectronLocalAppAssetMediaHost(input: {
       'content-length': String(length),
       'accept-ranges': 'bytes',
       'cache-control': 'no-store',
+      'cross-origin-resource-policy': 'cross-origin',
       'x-content-type-options': 'nosniff',
     });
     if (pin.mediaType === 'image/svg+xml') {

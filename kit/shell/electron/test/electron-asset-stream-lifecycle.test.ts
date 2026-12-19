@@ -140,6 +140,40 @@ describe('renderer-owned integration providers', () => {
       s.bridge.unregister();
     }
   });
+  it('never blocks another window withdrawal while a new registration waits on a stale poll', async () => {
+    const s = service();
+    const other = createInvokeEvent().event;
+    const stalePoll = Promise.withResolvers<unknown>();
+    let seq = 0;
+    try {
+      Object.assign(s.host, {
+        integrationRegisterProvider: async () => {
+          s.log.push('registered');
+          return { target: { targetRef: `target-${++seq}` } };
+        },
+        integrationPollProvider: () => stalePoll.promise,
+      });
+      await s.start(s.sender);
+      await s.start(other);
+      const oldPoll = s.call(s.sender, 'local-app.integrationPollProvider', { waitMs: 25_000 });
+      await settle();
+      // Window 1 navigates -> its poll becomes stale; Window 2 concurrently registers (waits outside ordered(host)).
+      s.sender.sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+      await settle();
+      expect(s.log).toEqual(['registered', 'registered', 'removed target-1']);
+      const reRegister = s.start(other);
+      await settle();
+      // While reRegister waits for Window 1's stale poll, Window 2 closes and MUST withdraw immediately!
+      other.sender.emit('destroyed');
+      await settle();
+      expect(s.log).toContain('removed target-2');
+      stalePoll.resolve({ calls: [], canceledCallIds: [] });
+      await expect(oldPoll).rejects.toMatchObject({ reasonCode: 'renderer-context-replaced' });
+      await expect(reRegister).rejects.toMatchObject({ reasonCode: 'renderer-context-replaced' });
+    } finally {
+      s.bridge.unregister();
+    }
+  });
   it('withdraws a late registration before a replacement can take its target', async () => {
     const s = service();
     const pending = Promise.withResolvers<unknown>();

@@ -148,6 +148,77 @@ describe('Electron protected local-app host', () => {
     for(const event of events) await expect(host.textTurnStreamNext({streamId:'text-turn-1'})).resolves.toEqual({completed:false,event});
     await expect(host.scenarioExecute({spec:{}})).resolves.toMatchObject({output:{items:[{type:'reasoning-summary',text:'Permitted summary'},{type:'text',text:'Final answer'}]}});
   });
+  it('applies extended deadlines to declared function tools at the direct Host boundary', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls),
+      localAppScenarioExecute: async (input: unknown) => {
+        calls.push({ method: 'localAppScenarioExecute', input });
+        return { status: 'ok' as const, value: {
+          output: { type: 'text-generate', items: [{ type: 'text', text: 'Answer.' }], finishReason: 'stop' },
+          traceId: 'trace-test',
+        } };
+      },
+    });
+    const messages = [{ role: 'user', text: 'Look up sources' }];
+    const tools = [{ type: 'function', name: 'search', inputSchema: { type: 'object' } }];
+    const input = { messages, tools };
+    const spec = { type: 'text-generate', ...input };
+    for (const timeoutMs of [0, 300_001, 125_000.5]) {
+      await expect(host.textTurnSubscribe({ ...input, timeoutMs })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      await expect(host.scenarioExecute({ spec, timeoutMs })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    }
+    await expect(host.textTurnSubscribe({ messages, timeoutMs: 120_001 })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(host.scenarioExecute({ spec: undefined, timeoutMs: 3_000 } as never)).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(host.scenarioExecute({ spec: { ...spec, timeoutMs: 300_000 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(host.scenarioExecute({ spec: { ...spec, tools: [] }, timeoutMs: 120_001 })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    expect(calls).toHaveLength(0);
+    const stream = await host.textTurnSubscribe({ ...input, timeoutMs: 300_000 });
+    await host.textTurnStreamClose(stream);
+    await host.scenarioExecute({ spec, timeoutMs: 300_000 });
+    expect(calls[0]).toEqual({ method: 'localAppTextTurnSubscribe', input: { ...input, timeoutMs: 300_000 } });
+    expect(calls.filter(call => call.method === 'localAppScenarioExecute')).toEqual([{
+      method: 'localAppScenarioExecute', input: { spec, timeoutMs: 300_000, requestId: expect.any(String) },
+    }]);
+  });
+
+  it.each(['timeout', 'completed', 'failed'] as const)('preserves the first %s and does not submit a second turn', async (ending) => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const events: unknown[] = [];
+    const delta = { type: 'delta', traceId: 'turn', sequence: '1', itemIndex: 0, text: 'Partial' };
+    const terminal = ending === 'completed'
+      ? { type: ending, sequence: '2', traceId: 'turn', finishReason: 'stop' }
+      : { type: 'failed', sequence: '2', traceId: 'turn', reasonCode: 'ai-execution-interrupted',
+          actionHint: 'review_result', interruption: { cause: 'runtime-restart', resubmitDisposition: 'outcome-uncertain' } };
+    let reads = 0;
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls),
+      localAppTextTurnStreamNext: async () => {
+        reads++;
+        if (reads === 1) return { status: 'ok' as const, value: { completed: false, event: delta } };
+        if (ending !== 'timeout' && reads === 2) return { status: 'ok' as const, value: { completed: false, event: terminal } };
+        return { status: 'error' as const, reasonCode: 'timeout', retryable: true };
+      },
+    });
+    await dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.textTurnStream',
+      payload: { messages: [{ role: 'user', text: 'Answer' }], timeoutMs: 300_000, tools: [{ name: 'read', inputSchema: {} }] },
+      sendEvent: (_, message) => { events.push(message); },
+    });
+    await vi.waitFor(() => expect(calls.some(call => call.method === 'localAppTextTurnStreamClose')).toBe(true));
+    const first = { eventType: 'next', event: delta };
+    if (ending === 'timeout') {
+      expect(events).toMatchObject([first, { eventType: 'error', error: {
+        code: 'upstream-failed', reasonCode: 'timeout', details: { retryable: false },
+        actionHint: 'confirm_outcome_and_charges_before_new_request',
+      } }]);
+    } else {
+      expect(events).toMatchObject([first, { eventType: 'next', event: terminal }, { eventType: 'completed' }]);
+    }
+    expect(reads).toBe(2);
+    expect(calls.map(call => call.method)).toEqual(['localAppTextTurnSubscribe', 'localAppTextTurnStreamClose']);
+  });
+
   it('ends only the broken text stream after a partial response and preserves the uncertain outcome', async () => {
     const calls: Array<{ method: string; input?: unknown }> = [];
     const changed = vi.fn();
@@ -312,6 +383,20 @@ describe('Electron protected local-app host', () => {
       reasonCode: 'ai-config-invalid', reasonMetadata: { action_hint: hint },
     });
     await expect(create('private').aiConfigOverwrite({})).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+
+    const budgetHost = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioExecute: async () => ({
+        status: 'error' as const,
+        reasonCode: 'ai-text-output-incomplete',
+        retryable: false,
+        reasonMetadata: { action_hint: 'review_text_output_budget' },
+      }),
+    });
+    await expect(budgetHost.scenarioExecute({ spec: {} })).rejects.toMatchObject({
+      reasonCode: 'ai-text-output-incomplete',
+      reasonMetadata: { action_hint: 'review_text_output_budget' },
+    });
   });
 
   it.each([
@@ -320,6 +405,11 @@ describe('Electron protected local-app host', () => {
     ['local-app-operation-unavailable', 'INTEGRATION_CONFIGURATION_INVALID'],
     ['local-app-operation-unavailable', 'INTEGRATION_IDENTITY_ALREADY_CONNECTED'],
     ['local-app-owner-unavailable', 'INTEGRATION_FEISHU_REGISTRATION_DENIED'],
+    ['local-app-operation-unavailable', 'INTEGRATION_MEDIA_INVALID'],
+    ['local-app-operation-unavailable', 'INTEGRATION_MEDIA_UNAVAILABLE'],
+    ['local-app-operation-unavailable', 'INTEGRATION_MEDIA_INTEGRITY_INVALID'],
+    ['local-app-owner-unavailable', 'INTEGRATION_RESULT_RECORD_UNAVAILABLE'],
+    ['local-app-operation-unavailable', 'INTEGRATION_SUBSCRIPTION_REQUIRED'],
   ])('preserves bounded Integration metadata on %s: %s', async (reasonCode, integrationReason) => {
     const host = createNimiElectronLocalAppHostForBinding({ ...binding([]),
       localAppIntegrationPutConnection: async () => ({ status: 'error' as const, reasonCode, retryable: false,
@@ -857,6 +947,73 @@ describe('Electron protected local-app host', () => {
       await expect(dispatchElectronLocalAppCommand({ ...read, payload: { ...read.payload, offset } })).rejects.toBeDefined();
     }
     expect(calls.filter(c => c.method === 'localAppDisplayReceive')).toEqual([{ method: 'localAppDisplayReceive', input: read.payload }]);
+  });
+
+  it.each([true, false])('requires a matching cancellation before reporting an unavailable display source (match %s)', async matches => {
+    const command = 'nimi.shell.localApp.displayRequest';
+    const requestId = 'dpr_' + 'D'.repeat(32);
+    const payload = { action: 'confirm', requestId, agentHandle: 'agent_ref_' + 'A'.repeat(43), receiverRef: '', conversationAnchorId: '' };
+    const calls: unknown[] = [];
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppDisplayRequest: async input => {
+        calls.push(input);
+        const pending = calls.length === 1;
+        return { status: 'ok' as const, value: {
+          requestId: pending || matches ? requestId : 'another', state: pending ? 'pending' : 'cancelled', needsLaunch: pending,
+        } };
+      },
+    }, () => undefined, async () => ({ status: 'unavailable', reason: 'source-unavailable' }));
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload })).rejects.toMatchObject({
+      reasonCode: matches ? 'local-app-owner-unavailable' : 'runtime-service-untrusted',
+    });
+    expect(calls).toEqual([payload, { ...payload, action: 'cancel-pending' }]);
+  });
+
+  it('forwards public SDK cancel-pending through Electron IPC displayRequest command validation', async () => {
+    const { createNimiLocalAppEmbodimentClient } = await import('@nimiplatform/sdk/app');
+    const requestId = 'dpr_' + 'E'.repeat(32);
+    const agentHandle = 'agent_ref_' + 'A'.repeat(43);
+    const calls: unknown[] = [];
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppDisplayRequest: async input => {
+        calls.push(input);
+        return {
+          status: 'ok' as const,
+          value: {
+            receivers: [], defaultReceiver: '', agentReceiver: '', currentReceiver: '',
+            receiverRef: 'r1', requestId, state: 'prepare', format: 'vrm',
+            hasMotion: false, replacesOther: false, quiet: false, canPlay: false, needsLaunch: false,
+          },
+        };
+      },
+    });
+    const client = createNimiLocalAppEmbodimentClient({
+      request: async input => dispatchElectronLocalAppCommand({
+        host,
+        command: 'nimi.shell.localApp.displayRequest',
+        payload: {
+          action: input.action,
+          agentHandle: input.agentHandle,
+          conversationAnchorId: input.conversationAnchorId,
+          receiverRef: input.receiverRef,
+          requestId: input.requestId,
+        },
+      }),
+      receive: async () => { throw new Error('unused'); },
+      snapshot: async () => { throw new Error('unused'); },
+      subscribe: async () => { throw new Error('unused'); },
+    });
+    const res = await client.request({ action: 'cancel-pending', agentHandle, requestId });
+    expect(res).toMatchObject({ requestId, state: 'prepare' });
+    expect(calls).toEqual([{
+      action: 'cancel-pending',
+      agentHandle,
+      conversationAnchorId: '',
+      receiverRef: '',
+      requestId,
+    }]);
   });
 
   it('never treats a failed display launch as a confirmation or retries a business request', async () => {
