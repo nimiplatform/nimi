@@ -1,9 +1,14 @@
 import { IntegrationConnectionSetupAction } from '../../core-generated/runtime-protobuf/runtime/v1/integration.js';
 import type { ListIntegrationCatalogRequest, ListIntegrationCatalogResponse, ListIntegrationConnectionsRequest, ListIntegrationConnectionsResponse, InvokeIntegrationCallRequest, InvokeIntegrationCallResponse, GetIntegrationCallRequest, GetIntegrationCallResponse, ListIntegrationCallsRequest, ListIntegrationCallsResponse, CancelIntegrationCallRequest, CancelIntegrationCallResponse, RegisterIntegrationProviderRequest, RegisterIntegrationProviderResponse, UnregisterIntegrationProviderRequest, UnregisterIntegrationProviderResponse, PollIntegrationProviderRequest, PollIntegrationProviderResponse, CompleteIntegrationProviderRequest, CompleteIntegrationProviderResponse, GetIntegrationManagementRequest, GetIntegrationManagementResponse, PutIntegrationConnectionRequest, PutIntegrationConnectionResponse, RemoveIntegrationConnectionRequest, RemoveIntegrationConnectionResponse, SetIntegrationPermissionRequest, SetIntegrationPermissionResponse, IntegrationOperation, IntegrationTarget, IntegrationPermission, IntegrationConsumer, IntegrationCall, IntegrationProviderCall, IntegrationConnectionConfig, IntegrationConnectionSetup, StartIntegrationConnectionSetupRequest, GetIntegrationConnectionSetupRequest, SubmitIntegrationConnectionSetupRequest, CancelIntegrationConnectionSetupRequest } from '../../core-generated/runtime-protobuf/runtime/v1/integration.js';
 import type { RuntimeTypedClient } from '../../core-generated/runtime-typed-client.js';
+import { createNimiError } from '../../types';
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation.js';
 
 export type NimiIntegrationOperation = Readonly<IntegrationOperation>;
+export type NimiIntegrationProviderOperation = Readonly<Omit<IntegrationOperation, 'retryPolicy' | 'supportsCancel'>> & {
+  readonly retryPolicy: 'none';
+  readonly supportsCancel: false;
+};
 export type NimiIntegrationTarget = Readonly<Omit<IntegrationTarget, 'operations' | 'permittedOperations'>> & { readonly operations: readonly NimiIntegrationOperation[]; readonly permittedOperations: readonly string[] };
 export type NimiIntegrationPermission = Readonly<Omit<IntegrationPermission, 'operations' | 'consumer'>> & { readonly operations: readonly string[]; readonly consumer: NimiIntegrationConsumer | null };
 export type NimiIntegrationConsumer = Readonly<IntegrationConsumer>;
@@ -20,7 +25,9 @@ export type NimiIntegrationInvokeIntegrationCallInput = Readonly<InvokeIntegrati
 export type NimiIntegrationGetIntegrationCallInput = Readonly<GetIntegrationCallRequest>;
 export type NimiIntegrationListIntegrationCallsInput = Readonly<ListIntegrationCallsRequest>;
 export type NimiIntegrationCancelIntegrationCallInput = Readonly<CancelIntegrationCallRequest>;
-export type NimiIntegrationRegisterIntegrationProviderInput = Readonly<RegisterIntegrationProviderRequest>;
+export type NimiIntegrationRegisterIntegrationProviderInput = Readonly<Omit<RegisterIntegrationProviderRequest, 'operations'>> & {
+  readonly operations: readonly NimiIntegrationProviderOperation[];
+};
 export type NimiIntegrationUnregisterIntegrationProviderInput = Readonly<UnregisterIntegrationProviderRequest>;
 export type NimiIntegrationPollIntegrationProviderInput = Readonly<PollIntegrationProviderRequest>;
 export type NimiIntegrationCompleteIntegrationProviderInput = Readonly<CompleteIntegrationProviderRequest>;
@@ -208,6 +215,13 @@ function operation(value: unknown, projection = true): NimiIntegrationOperation 
   }
   for (const key of ['name','description','inputSchemaJson','outputSchemaJson']) text(row[key], key.endsWith('Json') ? 65536 : key === 'name' ? 128 : 4096, key === 'description', projection);
   if (!['read','write'].includes(String(row.effect)) || !['none','safe'].includes(String(row.retryPolicy)) || typeof row.supportsCancel !== 'boolean') return projection ? localAppProjectionError('Integration operation') : invalid();
+  if (!projection && (row.retryPolicy !== 'none' || row.supportsCancel !== false)) {
+    return localAppError(
+      'App integration providers only support retryPolicy "none" and supportsCancel false.',
+      'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+      'set_provider_retry_policy_none_and_supports_cancel_false',
+    );
+  }
   for (const key of ['inputSchemaJson','outputSchemaJson']) { try { const schema = JSON.parse(String(row[key])); if (typeof schema !== 'boolean' && !asRecord(schema)) throw new Error(); } catch { return projection ? localAppProjectionError('Integration schema') : invalid(); } }
   return Object.freeze({ ...row, ...(row.files ? { files: Object.freeze({ ...asRecord(row.files) }) } : {}) }) as NimiIntegrationOperation;
 }
@@ -311,13 +325,56 @@ function project(method: NimiLocalAppIntegrationMethod, value: unknown): unknown
   }
   return Object.freeze({ ...management, developmentConsumerShells: Object.freeze(developmentConsumerShells) });
 }
+function normalizeIntegrationProviderBehaviorError(error: unknown): unknown {
+  if (!error || typeof error !== 'object') return error;
+  const record = error as {
+    readonly reasonCode?: unknown;
+    readonly message?: unknown;
+    readonly details?: Record<string, unknown>;
+    readonly envelope?: { readonly reasonCode?: unknown; readonly details?: Record<string, unknown> };
+  };
+  const reasonCode = typeof record.reasonCode === 'string'
+    ? record.reasonCode
+    : typeof record.envelope?.reasonCode === 'string'
+      ? record.envelope.reasonCode
+      : '';
+  const details = record.details ?? record.envelope?.details;
+  const reasonMetadata = details && typeof details.reasonMetadata === 'object' && details.reasonMetadata !== null
+    ? details.reasonMetadata as Record<string, unknown>
+    : undefined;
+  if (
+    reasonMetadata?.integration_reason === 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED'
+    && ['LOCAL_APP_OPERATION_UNAVAILABLE', 'local-app-operation-unavailable'].includes(reasonCode)
+  ) {
+    return createNimiError({
+      message: typeof record.message === 'string' && record.message.trim()
+        ? record.message
+        : 'App integration provider operation behavior is unsupported.',
+      reasonCode: 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+      actionHint: 'set_provider_retry_policy_none_and_supports_cancel_false',
+      source: 'runtime',
+      details: {
+        ...(details ?? {}),
+        reasonMetadata: {
+          ...reasonMetadata,
+          integration_reason: 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+        },
+      },
+    });
+  }
+  return error;
+}
 // @nimi-authority: rule.nimi.sdks.feature-clients.integrations
 export function createNimiLocalAppIntegrationClient(shell: NimiLocalAppIntegrationShell): NimiLocalAppIntegrationClient {
   const methods = Object.keys(INPUT_KEYS) as NimiLocalAppIntegrationMethod[];
   return Object.freeze(Object.fromEntries(methods.map(method => [method, async (input: unknown = {}) => {
     const valid = validateNimiLocalAppIntegrationInput(method,input);
-    const result = await (shell[method] as (value: unknown) => Promise<unknown>)(valid);
-    return project(method,result);
+    try {
+      const result = await (shell[method] as (value: unknown) => Promise<unknown>)(valid);
+      return project(method,result);
+    } catch (error) {
+      throw method === 'registerProvider' ? normalizeIntegrationProviderBehaviorError(error) : error;
+    }
   }]))) as NimiLocalAppIntegrationClient;
 }
 export type NimiLocalAppIntegrationRuntime = Pick<RuntimeTypedClient, 'listIntegrationCatalog' | 'listIntegrationConnections' | 'invokeIntegrationCall' | 'getIntegrationCall' | 'listIntegrationCalls' | 'cancelIntegrationCall' | 'registerIntegrationProvider' | 'unregisterIntegrationProvider' | 'pollIntegrationProvider' | 'completeIntegrationProvider' | 'getIntegrationManagement' | 'putIntegrationConnection' | 'removeIntegrationConnection' | 'setIntegrationPermission' | 'startIntegrationConnectionSetup' | 'getIntegrationConnectionSetup' | 'submitIntegrationConnectionSetup' | 'cancelIntegrationConnectionSetup'>;
@@ -353,7 +410,7 @@ export function createNimiLocalAppIntegrationRuntimeShell(runtime: NimiLocalAppI
     getCall: async (input) => { const value = await runtime.getIntegrationCall(input); return { call: wireCall(value.call) }; },
     listCalls: async (input) => { const value = await runtime.listIntegrationCalls(input); return { calls: value.calls.map(wireCall) }; },
     cancelCall: async (input) => { const value = await runtime.cancelIntegrationCall(input); return { call: wireCall(value.call) }; },
-    registerProvider: async (input) => { const value = await runtime.registerIntegrationProvider(input); return { target: wireTarget(value.target) }; },
+    registerProvider: async (input) => { const value = await runtime.registerIntegrationProvider({ ...input, operations: input.operations.map(op => ({ ...op })) }); return { target: wireTarget(value.target) }; },
     unregisterProvider: async (input) => { const value = await runtime.unregisterIntegrationProvider(input); return { removed: value.removed }; },
     pollProvider: async (input) => {
       const value = await runtime.pollIntegrationProvider(input);

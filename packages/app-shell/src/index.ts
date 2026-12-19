@@ -162,9 +162,9 @@ export async function requireNimiRuntime(
     throw options.signal.reason ?? new DOMException('Aborted', 'AbortError');
   }
   const slotId = options.slotId?.trim() || undefined;
-  const unavailable = (): NimiRequireRuntimeBlockedResult => ({
+  const unavailable = (reason: 'shell-unavailable' | 'disconnected' = 'shell-unavailable'): NimiRequireRuntimeBlockedResult => ({
     ok: false,
-    reason: 'shell-unavailable',
+    reason,
     reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
     prompted: false,
     ...(slotId ? { slotId } : {}),
@@ -182,8 +182,12 @@ export async function requireNimiRuntime(
       return unavailable();
     }
   }
-  if (slotId && shell.scope?.features.modelSettings && !isNimiSlotReady(shell.getSlotState(slotId)) && typeof shell.refreshSlot === 'function') {
+  const initialScope = shell.scope;
+  if (slotId && initialScope?.features.modelSettings && !isNimiSlotReady(shell.getSlotState(slotId)) && typeof shell.refreshSlot === 'function') {
     await shell.refreshSlot(slotId, options.signal);
+    if (initialScope.signal.aborted || shell.scope !== initialScope) {
+      return unavailable('disconnected');
+    }
   }
   return typeof shell.requireRuntime === 'function'
     ? shell.requireRuntime(options)

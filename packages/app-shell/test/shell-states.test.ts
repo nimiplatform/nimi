@@ -2308,4 +2308,393 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     });
     expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: null, retained: false, reason: 'revoked' });
   });
+
+  it('guest-preview revocation and unexpected session loss stay locked across sign-in start, failure, cancel, and unlock on same-account recovery', async () => {
+    const appRoot = document.createElement('div');
+    appRoot.id = 'app';
+    appRoot.textContent = 'Private view';
+    document.body.appendChild(appRoot);
+
+    const bootstrap = document.createElement('script');
+    bootstrap.id = 'nimi-shell-bootstrap';
+    bootstrap.type = 'application/json';
+    bootstrap.textContent = JSON.stringify({
+      appId: 'nimi.guest.lock.test',
+      displayName: 'Guest Lock Test',
+      accessMode: 'guest-preview',
+    });
+    document.head.appendChild(bootstrap);
+
+    const idSig = new AbortController().signal;
+    const liveScope = {
+      client: dummyClient,
+      features: { modelSettings: false, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'acc-1-scope',
+    };
+    let signInCalls = 0;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    if (mock.session.account.kind === 'app-session') {
+      mock.session.account.signIn = async () => {
+        signInCalls += 1;
+        // Mirrors app-session.ts:457-459 synchronous busy + issue:null publish before auth completes
+        mock.setSnapshot({
+          identity: { status: 'signed-out' },
+          runtime: { status: 'disconnected' },
+          busy: 'sign-in',
+          issue: null,
+          pendingRevocation: false,
+          webView: null,
+        });
+      };
+    }
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+    const shadow = shell.shadowRoot!;
+
+    // 1. Cold guest-preview visit is NOT blocked
+    expect(appRoot.hasAttribute('inert')).toBe(false);
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    // 2. Sign in and connect private session
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: liveScope },
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(false);
+
+    // 3. Unexpected session loss locks sibling Light DOM and opens locked Gate Card
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: { area: 'identity', message: 'Session revoked', reasonCode: 'AUTH_SESSION_REVOKED' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    expect(appRoot.getAttribute('aria-hidden')).toBe('true');
+    expect(shadow.querySelector('dialog')).not.toBeNull();
+
+    // 4. Clicking "Sign in with Nimi" starts sign-in (clearing issue: null), MUST stay locked
+    const signInBtn = shadow.querySelector('button.btn-primary') as HTMLButtonElement | null;
+    expect(signInBtn).not.toBeNull();
+    signInBtn!.click();
+    expect(signInCalls).toBe(1);
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    expect(appRoot.getAttribute('aria-hidden')).toBe('true');
+    expect(shadow.querySelector('dialog')).not.toBeNull();
+    expect((shadow.querySelector('button.btn-primary') as HTMLButtonElement | null)?.disabled).toBe(true);
+
+    // 5. Sign-in fails or is cancelled -> MUST remain locked with button re-enabled
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: { area: 'identity', message: 'Network failed', reasonCode: 'REALM_UNAVAILABLE' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    expect(shadow.querySelector('dialog')).not.toBeNull();
+    expect((shadow.querySelector('button.btn-primary') as HTMLButtonElement | null)?.disabled).toBe(false);
+
+    // 6. Same-account sign-in succeeds -> cleanly unlocks sibling Light DOM and closes Gate Card
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope: liveScope },
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(false);
+    expect(appRoot.getAttribute('aria-hidden')).toBeNull();
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    // 7. Runtime pause (signed-in) stays locked across Recheck start (issue: null) & failure until reconnected
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'connecting', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'disconnected', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Offline', reasonCode: 'RUNTIME_UNAVAILABLE' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(true);
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-2', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-3', scope: liveScope },
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(false);
+
+    // 8. Intentional sign-out returns cleanly to unlocked guest-preview
+    shell.triggerSignOut();
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(appRoot.hasAttribute('inert')).toBe(false);
+    expect(shadow.querySelector('dialog')).toBeNull();
+
+    // 9. Cross-account sign-in still triggers full reload
+    const reloadSpy = vi.fn();
+    shell.onAccountSwitchReload = reloadSpy;
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Bob', accountId: 'acc-2' }, viewKey: 'id-3', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Bob PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-4', scope: liveScope },
+    });
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('requireNimiRuntime awaits superseding concurrent slot refreshes and fails closed when aiConfig.get throws', async () => {
+    mountBootstrap({
+      appId: 'nimi.slot.guard.test',
+      displayName: 'Slot Guard Test',
+      accessMode: 'guest-preview',
+      aiSlots: [{ slotId: 'writing', capabilityContract: 'text.generate', label: 'Writing' }],
+    });
+
+    const idSig = new AbortController().signal;
+    const resolvers: Array<(value: unknown) => void> = [];
+    let mode: 'pending' | 'throw' | 'configured' = 'pending';
+    const aiClient = {
+      aiConfig: {
+        get: vi.fn(() => {
+          if (mode === 'pending') {
+            return new Promise((resolve) => {
+              resolvers.push(resolve);
+            });
+          }
+          if (mode === 'throw') {
+            return Promise.reject(new Error('transient aiConfig read failure'));
+          }
+          return Promise.resolve({
+            revision: '2',
+            config: {
+              owner: { owner: { oneofKind: 'app', app: { appId: 'nimi.slot.guard.test' } } },
+              capabilities: [{ capabilityContract: 'text.generate', requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+            },
+            effectiveSelections: [{
+              capabilityContract: 'text.generate',
+              state: 'ready',
+              reasons: [],
+              resource: {
+                oneofKind: 'local',
+                local: {
+                  loadoutRef: 'local-1',
+                  label: 'Local Model',
+                  capabilityContract: 'text.generate',
+                  implementation: { implementationId: 'llama', driverId: 'llama', driverDialect: 'openai' },
+                  implementationSupportedFeatures: [],
+                  configuredFeatures: [],
+                  state: 'ready',
+                  reasons: [],
+                },
+              },
+            }],
+          });
+        }),
+        listOptions: vi.fn().mockResolvedValue({ kind: 'candidates', options: [] }),
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const liveScope = {
+      client: aiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'slot-guard-scope',
+    };
+
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: liveScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: liveScope },
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    // Two concurrent requireNimiRuntime calls issue overlapping reads; resolving the
+    // superseded read FIRST must NOT let the first caller fail open before the latest resolves.
+    const p1 = requireNimiRuntime({ slotId: 'writing', silent: true });
+    const p2 = requireNimiRuntime({ slotId: 'writing', silent: true });
+    await vi.waitFor(() => expect(resolvers.length).toBeGreaterThanOrEqual(2));
+
+    // Resolve earlier reads before the latest read
+    for (let i = 0; i < resolvers.length - 1; i += 1) {
+      resolvers[i]!({ revision: '0', config: null, effectiveSelections: [] });
+    }
+    await Promise.resolve();
+    resolvers[resolvers.length - 1]!({ revision: '0', config: null, effectiveSelections: [] });
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
+    expect(r2).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
+
+    // Counterexample (P1-07): first concurrent read REJECTS before the second read resolves empty ->
+    // first caller must wait for the superseding read instead of failing open with { ok: true }.
+    const raceResolvers: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
+    const raceAiClient = {
+      aiConfig: {
+        get: vi.fn(() => new Promise((resolve, reject) => {
+          raceResolvers.push({ resolve, reject });
+        })),
+        listOptions: vi.fn().mockResolvedValue({ kind: 'candidates', options: [] }),
+      },
+    } as unknown as NimiAppRuntimeClient;
+    const raceScope = {
+      client: raceAiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'slot-guard-race-scope',
+    };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: raceScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-race', scope: raceScope },
+    });
+    const race1 = requireNimiRuntime({ slotId: 'writing', silent: true });
+    const race2 = requireNimiRuntime({ slotId: 'writing', silent: true });
+    await vi.waitFor(() => expect(raceResolvers.length).toBeGreaterThanOrEqual(2));
+    // Reject all superseded reads BEFORE the latest superseding read resolves empty.
+    for (let i = 0; i < raceResolvers.length - 1; i += 1) {
+      raceResolvers[i]!.reject(new Error('earlier concurrent read failed'));
+    }
+    await Promise.resolve();
+    raceResolvers[raceResolvers.length - 1]!.resolve({ revision: '0', config: null, effectiveSelections: [] });
+    const [raceRes1, raceRes2] = await Promise.all([race1, race2]);
+    expect(raceRes1).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
+    expect(raceRes2).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
+
+    // Reconnect with a fresh scope whose aiConfig.get throws -> requireNimiRuntime must fail closed (unavailable)
+    mode = 'throw';
+    const failScope = {
+      client: aiClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'slot-guard-scope-2',
+    };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: failScope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope: failScope },
+    });
+    const failed = await requireNimiRuntime({ slotId: 'writing', silent: true });
+    expect(failed).toMatchObject({ ok: false, reason: 'unavailable', slotId: 'writing' });
+
+    // Subsequent successful read recovers and admits the slot
+    mode = 'configured';
+    const recovered = await requireNimiRuntime({ slotId: 'writing', silent: true });
+    expect(recovered).toEqual({ ok: true, scope: failScope });
+
+    // Counterexample (cross-connection A -> B race): an operation initiated on scope A
+    // must NOT be handed over to newly connected scope B with { ok: true } when A drops
+    // before B's slot config finishes loading.
+    let resolveScopeAGet!: (value: unknown) => void;
+    const scopeAController = new AbortController();
+    const scopeA = {
+      client: {
+        aiConfig: {
+          get: vi.fn(() => new Promise((resolve) => { resolveScopeAGet = resolve; })),
+          listOptions: vi.fn().mockResolvedValue({ kind: 'candidates', options: [] }),
+        },
+      } as unknown as NimiAppRuntimeClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: scopeAController.signal,
+      viewKey: 'cross-conn-a',
+    };
+    let resolveScopeBGet!: (value: unknown) => void;
+    const scopeB = {
+      client: {
+        aiConfig: {
+          get: vi.fn(() => new Promise((resolve) => { resolveScopeBGet = resolve; })),
+          listOptions: vi.fn().mockResolvedValue({ kind: 'candidates', options: [] }),
+        },
+      } as unknown as NimiAppRuntimeClient,
+      features: { modelSettings: true, localAgents: false, agentManagement: false },
+      signal: new AbortController().signal,
+      viewKey: 'cross-conn-b',
+    };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scopeA, displayName: 'PC A' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-a', scope: scopeA },
+    });
+    const pendingFromA = requireNimiRuntime({ slotId: 'writing', silent: true });
+    await vi.waitFor(() => expect(resolveScopeAGet).toBeTypeOf('function'));
+    // Connection A drops and connection B connects while B's slot read is still pending.
+    scopeAController.abort('disconnected');
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+      runtime: { status: 'connected', scope: scopeB, displayName: 'PC B' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-b', scope: scopeB },
+    });
+    resolveScopeAGet({ revision: '0', config: null, effectiveSelections: [] });
+    const crossResult = await pendingFromA;
+    expect(crossResult).toMatchObject({ ok: false, reason: 'disconnected', slotId: 'writing' });
+    // And once B's own unconfigured snapshot resolves, a fresh check on B also refuses cleanly.
+    const pendingFromB = requireNimiRuntime({ slotId: 'writing', silent: true });
+    await vi.waitFor(() => expect(resolveScopeBGet).toBeTypeOf('function'));
+    resolveScopeBGet({ revision: '0', config: null, effectiveSelections: [] });
+    expect(await pendingFromB).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
+  });
 });

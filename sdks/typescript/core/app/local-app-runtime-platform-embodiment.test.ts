@@ -191,3 +191,36 @@ test('canonical embodiment client enforces proto uint64 cursors before transport
   snapshotSequence = '18446744073709551616';
   await assert.rejects(() => client.snapshot(scope));
 });
+
+test('display client classifies caller errors as input-invalid and copies cross-realm bytes', async () => {
+  const vm = await import('node:vm');
+  const foreignBytes = vm.runInNewContext('Uint8Array.of(10, 20, 30)') as Uint8Array;
+  const client = createNimiLocalAppEmbodimentClient({
+    async request() { throw new Error('not called'); },
+    async snapshot() { throw new Error('not called'); },
+    async subscribe() { throw new Error('not called'); },
+    async receive() {
+      return {
+        state: 'active', displayId: 'disp-1', agentHandle: HANDLE, conversationAnchorId: 'anchor-1',
+        displayName: 'Companion', format: 'glb', hasMotion: false, revision: '1',
+        quiet: false, autoplay: false, canPlay: false, voiceId: '', voiceMediaType: '', voiceTurnRef: '',
+        data: foreignBytes, total: 3, signals: null,
+      };
+    },
+  });
+
+  await assert.rejects(
+    () => client.request({ action: 'recall', agentHandle: HANDLE }),
+    { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' },
+  );
+  await assert.rejects(
+    () => client.receive({ action: 'read', displayId: 'disp-1' }),
+    { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' },
+  );
+
+  const delivery = await client.receive({ action: 'read', displayId: 'disp-1', material: 'body', offset: 0 });
+  assert.ok(delivery.data instanceof Uint8Array);
+  assert.deepEqual([...delivery.data], [10, 20, 30]);
+  foreignBytes[0] = 99;
+  assert.equal(delivery.data[0], 10);
+});

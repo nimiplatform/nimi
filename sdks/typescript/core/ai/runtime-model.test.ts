@@ -747,12 +747,34 @@ test('Runtime-backed Nimi AI fails closed on unknown sync finish reason', async 
   );
 });
 
+test('Runtime-backed Nimi AI round trips signed turns at the byte limit', async () => {
+  for (const length of [78_269, 131_072]) {
+    const client = new FakeScenarioClient();
+    const continuity = { kind: 'native', version: 1, payload: Uint8Array.from({ length }, (_, i) => i % 256) };
+    client.outputItems = [
+      { item: { oneofKind: 'reasoningContinuity', reasoningContinuity: continuity } },
+      { item: { oneofKind: 'text', text: { text: 'hello runtime' } } },
+    ];
+    const model = createNimiRuntimeAIModel({ runtime: client, appId: 'app-runtime-ai' });
+    const user = { role: 'user', content: [textPart('ask')] } as const;
+    const first = await model.generateText({ messages: [user] });
+    assert.deepEqual(first.outputItems?.[0], { type: 'reasoning-continuity', carrier: continuity });
+    await model.generateText({ messages: [
+      user, { role: 'assistant', content: [], turnItems: first.outputItems!.map(output => ({ type: 'output', output })) }, user,
+    ] });
+    const spec = client.executeRequests[1]?.spec?.spec;
+    assert.equal(spec?.oneofKind, 'textGenerate');
+    const item = spec.textGenerate.input[1].turnItems[0].item;
+    assert.deepEqual(item, { oneofKind: 'output', output: client.outputItems[0] });
+  }
+});
+
 test('Runtime-backed Nimi AI validates opaque continuity identity and bounded bytes', async () => {
   for (const continuity of [
     { kind: '', version: 1, payload: new Uint8Array([1]) },
     { kind: 'native', version: 0, payload: new Uint8Array([1]) },
     { kind: 'native', version: 1, payload: new Uint8Array() },
-    { kind: 'native', version: 1, payload: new Uint8Array(64 * 1024 + 1) },
+    { kind: 'native', version: 1, payload: new Uint8Array(131_073) },
   ]) {
     const client = new FakeScenarioClient();
     client.outputItems = [
@@ -765,6 +787,12 @@ test('Runtime-backed Nimi AI validates opaque continuity identity and bounded by
       }),
       (error: unknown) => (error as { reasonCode?: string }).reasonCode === ReasonCode.SDK_AI_RUNTIME_OUTPUT_INVALID,
     );
+    await assert.rejects(createNimiRuntimeAIModel({ runtime: client, appId: 'app-runtime-ai' }).generateText({
+      messages: [{ role: 'assistant', content: [], turnItems: [{
+        type: 'output', output: { type: 'reasoning-continuity', carrier: continuity },
+      }] }],
+    }), { reasonCode: ReasonCode.SDK_AI_INPUT_INVALID });
+    assert.equal(client.executeRequests.length, 1);
   }
 });
 

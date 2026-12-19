@@ -6,12 +6,15 @@ type Carrier = Extract<NimiTextOutputItem, { type: 'reasoning-continuity' }>['ca
 type EncodedCarrier = { kind: string; version: number; payload: string };
 type Relay = { transcriptVersion: 1; before: EncodedCarrier[]; after: EncodedCarrier[] };
 
+const MAX_CONTINUITY_BYTES = 128 * 1024;
+const MAX_CONTINUITY_BASE64_LENGTH = 4 * Math.ceil(MAX_CONTINUITY_BYTES / 3);
+
 function invalid(detail: string): never {
   throw createNimiError({ code: 'SDK_ADAPTER_TRANSCRIPT_INVALID', reasonCode: 'SDK_ADAPTER_TRANSCRIPT_INVALID', message: detail, actionHint: 'preserve_nimi_provider_metadata', source: 'sdk' });
 }
 
 function encode(carrier: Carrier): EncodedCarrier {
-  if (!(carrier.payload instanceof Uint8Array) || !carrier.payload.length || carrier.payload.length > 64 * 1024) invalid('Invalid opaque continuity payload.');
+  if (!(carrier.payload instanceof Uint8Array) || !carrier.payload.length || carrier.payload.length > MAX_CONTINUITY_BYTES) invalid('Invalid opaque continuity payload.');
   let binary = '';
   for (let index = 0; index < carrier.payload.length; index += 8192) binary += String.fromCharCode(...carrier.payload.subarray(index, index + 8192));
   return { kind: carrier.kind, version: carrier.version, payload: btoa(binary) };
@@ -21,10 +24,10 @@ function decode(value: unknown): Carrier {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('Invalid continuity metadata.');
   const record = value as Record<string, unknown>;
   if (Object.keys(record).some((key) => !['kind', 'version', 'payload'].includes(key)) || typeof record.kind !== 'string' || !record.kind || record.kind.trim() !== record.kind
-    || !Number.isSafeInteger(record.version) || Number(record.version) < 1 || Number(record.version) > 0xffffffff || typeof record.payload !== 'string' || record.payload.length > 87384) return invalid('Invalid continuity metadata.');
+    || !Number.isSafeInteger(record.version) || Number(record.version) < 1 || Number(record.version) > 0xffffffff || typeof record.payload !== 'string' || record.payload.length > MAX_CONTINUITY_BASE64_LENGTH) return invalid('Invalid continuity metadata.');
   let binary: string;
   try { binary = atob(record.payload); } catch { return invalid('Invalid continuity encoding.'); }
-  if (!binary.length || binary.length > 64 * 1024) return invalid('Invalid continuity size.');
+  if (!binary.length || binary.length > MAX_CONTINUITY_BYTES) return invalid('Invalid continuity size.');
   return { kind: record.kind, version: Number(record.version), payload: Uint8Array.from(binary, (character) => character.charCodeAt(0)) };
 }
 

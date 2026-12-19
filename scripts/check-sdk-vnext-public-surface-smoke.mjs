@@ -502,13 +502,11 @@ void buildNimiConversationHistoryWindow; void createNimiGenerationJob; void crea
 }
 
 function checkBrowserOutcomeSignals() {
-  // Import only the signals a chat surface needs. Loading Runtime as well
-  // would mask missing module initialization in a tree-shaken bundle.
+  // Import narrow browser-only slices without loading Runtime/Realm classes so
+  // tree-shaken esbuild bundles catch any uninitialized star re-export modules.
   const { buildSync } = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))('esbuild');
-  const outfile = path.join(tempRoot, 'outcomes.js');
-  buildSync({
-    platform: 'browser', bundle: true, minify: true, outfile,
-    stdin: { resolveDir: tempRoot, contents: `
+  const checks = [
+    ['outcomes.js', `
       import {
         NIMI_OUTCOME_UNCERTAIN_ACTION_HINT, NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
         isOutcomeUncertainError, isLocalOutcomeUnknownError,
@@ -520,9 +518,45 @@ function checkBrowserOutcomeSignals() {
         || isOutcomeUncertainError({}) || isLocalOutcomeUnknownError({})) {
         throw new Error('The bundled SDK lost execution outcome signals');
       }
-    ` },
-  });
-  run('execute bundled browser outcome checks', 'node', [outfile]);
+    `],
+    ['runtime-leaf-exports.js', `
+      import {
+        projectRuntimeExecutionDiagnostic,
+        fromNimiRuntimeProtoStruct,
+        toNimiRuntimeProtoStruct,
+        projectRuntimeLocalAgentIdentity,
+        NIMI_RUNTIME_AGENT_TURN_CONTEXT_LANE_ORDER,
+        NIMI_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED_REASON,
+        NIMI_RUNTIME_SCENARIO_JOB_GET_INTERVAL_MS,
+      } from '@nimiplatform/sdk/runtime';
+      import { createRealmFetchTransport } from '@nimiplatform/sdk/realm';
+      const diag = projectRuntimeExecutionDiagnostic({ layer: 1, dialect: 'openai', field: 'model', upstreamCode: 'x', upstreamMessage: 'y', retryable: false });
+      if (!diag || diag.layer !== 'config_or_routing') throw new Error('execution-diagnostic uninitialized');
+      const roundTrip = fromNimiRuntimeProtoStruct(toNimiRuntimeProtoStruct({ ok: true }));
+      if (roundTrip.ok !== true) throw new Error('runtime-agent-values uninitialized');
+      let threwTyped = false;
+      try { projectRuntimeLocalAgentIdentity({ ownerUserId: '', runtimeSourceRef: 's', localAgentRef: 'local-agent:1' }); }
+      catch (err) { threwTyped = err?.reasonCode === 'AI_INPUT_INVALID'; }
+      if (!threwTyped) throw new Error('agent-local-identity uninitialized');
+      if (!Array.isArray(NIMI_RUNTIME_AGENT_TURN_CONTEXT_LANE_ORDER) || NIMI_RUNTIME_AGENT_TURN_CONTEXT_LANE_ORDER.length < 10) {
+        throw new Error('runtime-agent-context-projections uninitialized');
+      }
+      if (NIMI_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED_REASON !== 'SDK_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED'
+        || NIMI_RUNTIME_SCENARIO_JOB_GET_INTERVAL_MS !== 1000) {
+        throw new Error('scenario-jobs constants uninitialized');
+      }
+      const transport = createRealmFetchTransport({ baseUrl: 'https://example.invalid', fetch: async () => new Response('{}') });
+      if (typeof transport.unary !== 'function') throw new Error('realm fetch-transport uninitialized');
+    `],
+  ];
+  for (const [name, contents] of checks) {
+    const outfile = path.join(tempRoot, name);
+    buildSync({
+      platform: 'browser', bundle: true, minify: true, outfile,
+      stdin: { resolveDir: tempRoot, contents },
+    });
+    run(`execute bundled browser check (${name})`, 'node', [outfile]);
+  }
 }
 
 function main() {

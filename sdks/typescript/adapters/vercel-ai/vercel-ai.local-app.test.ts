@@ -4,6 +4,7 @@ import { convertToModelMessages, generateText, readUIMessageStream, isStepCount,
 import { z } from 'zod/v4';
 import { createNimiLocalAppAIConsumptionClient, type NimiLocalAppScenarioExecuteOptions, type NimiLocalAppTextTurnInput, type NimiLocalAppTextTurnSpecInput } from '@nimiplatform/sdk/app';
 import { createNimiLocalAppVercelLanguageModel, type NimiLocalAppVercelLanguageModelOptions } from './index';
+import { canonicalVercelContent, withContinuity } from './transcript';
 
 const schema = z.object({ query: z.string() });
 const carrier = { kind: 'test.continuity', version: 1, payload: [0, 127, 255] };
@@ -40,9 +41,9 @@ function fixture(
   return { model: createNimiLocalAppVercelLanguageModel({ ai, ...modelOptions }), inputs, uploads };
 }
 
-async function* toolThenText(step: number) {
+async function* toolThenText(step: number, replay = carrier) {
   if (step === 1) {
-    yield { type: 'reasoning-continuity', sequence: '1', traceId: 'trace', itemIndex: 0, carrier };
+    yield { type: 'reasoning-continuity', sequence: '1', traceId: 'trace', itemIndex: 0, carrier: replay };
     yield { type: 'tool-call', sequence: '2', traceId: 'trace', itemIndex: 1, toolCall: { id: 'lookup-1', name: 'lookup', arguments: { query: 'diagram' } } };
     yield { type: 'completed', sequence: '3', traceId: 'trace', finishReason: 'tool-calls' };
   } else {
@@ -60,6 +61,35 @@ test('real Vercel generateText tool loop preserves Local App continuity, slotId 
   assert.deepEqual(f.inputs.map(input => input.routePolicy), ['local-only', 'local-only']);
   assert.deepEqual(f.inputs[1].messages[1].turnItems?.[0], { type: 'output', output: { type: 'reasoning-continuity', carrier } });
   assert.equal(f.inputs[1].messages[2].turnItems?.[0].type, 'tool-result');
+});
+
+test('Vercel replays full-size signed tool turns without exposing the bytes as text', async () => {
+  for (const length of [78_269, 131_072]) {
+    const signed = { ...carrier, payload: Array.from({ length }, (_, i) => i % 256) };
+    const f = fixture(step => toolThenText(step, signed));
+    const result = await generateText({
+      model: f.model, prompt: 'Draw.', maxRetries: 0, stopWhen: isStepCount(2),
+      tools: { lookup: tool({ inputSchema: schema, execute: async () => 'diagram' }) },
+    });
+    assert.equal(result.text, 'Done.');
+    assert.deepEqual(f.inputs[1].messages[1].turnItems?.[0], {
+      type: 'output', output: { type: 'reasoning-continuity', carrier: signed },
+    });
+  }
+});
+
+test('Vercel rejects oversized bytes even when their base64 length matches the limit', () => {
+  const payload = new Uint8Array(131_073);
+  const text = { type: 'text', text: 'answer' } as const;
+  const invalid = { reasonCode: 'SDK_ADAPTER_TRANSCRIPT_INVALID' };
+  assert.throws(() => canonicalVercelContent([{ type: 'reasoning-continuity', carrier: { ...carrier, payload } }, text]), invalid);
+  const encoded = Buffer.from(payload).toString('base64');
+  assert.equal(encoded.length, Buffer.from(payload.subarray(1)).toString('base64').length);
+  for (const value of [encoded, encoded + 'AAAA']) {
+    assert.throws(() => withContinuity(text, {
+      nimi: { transcriptVersion: 1, before: [{ ...carrier, payload: value }], after: [] },
+    }), invalid);
+  }
 });
 
 test('explicit SYNC Vercel tool steps wait for complete Scenario output and forward slotId', async () => {

@@ -14,7 +14,7 @@ import {
 } from './local-app-text-decision.js';
 import { ReasonCode, createNimiError, validateNimiExecutionDiagnostic, type NimiExecutionDiagnostic } from '../../types/index.js';
 import { withTextStreamCleanupFailure } from '../text-stream-cleanup.js';
-import { projectImmediateExecutionFailure } from '../../runtime/immediate-execution-outcome.js';
+import { isLocalOutcomeUnknownError, isOutcomeUncertainError, projectImmediateExecutionFailure } from '../../runtime/immediate-execution-outcome.js';
 import { projectRuntimeExecutionDiagnostic, toRuntimeExecutionDiagnostic } from '../../runtime/execution-diagnostic.js';
 import {
   mergeSlotSelection,
@@ -107,7 +107,7 @@ import type { Timestamp } from '../../core-generated/runtime-protobuf/google/pro
 import { toRuntimeMessages, toRuntimeTools, toRuntimeStruct, toNimiToolCall, toNimiTextOutputItems } from '../ai/runtime-model-text-projection.js';
 import { toRuntimeReasoningConfig } from '../ai/reasoning.js';
 import {
-  validateLocalAppTextInput, validateLocalAppTextSpecInput, projectLocalAppToolCall, projectLocalAppTextItems, projectLocalAppContinuity,
+  localAppCallTimeoutMs, validateLocalAppTextInput, validateLocalAppTextSpecInput, projectLocalAppToolCall, projectLocalAppTextItems, projectLocalAppContinuity,
   modelTextOutputToLocalApp, localAppTextOutputToModel,
   type NimiLocalAppTextOutputItem, type NimiLocalAppToolCall, type NimiLocalAppReasoningContinuityCarrier,
   type NimiLocalAppTextPart, type NimiLocalAppTextTurnSpecInput,
@@ -184,7 +184,7 @@ export type NimiLocalAppScenarioExecuteShellSpec =
 /** Per-call control for every synchronous Scenario execute variant. */
 export type NimiLocalAppScenarioExecuteOptions = {
   readonly signal?: AbortSignal;
-  /** Caller deadline in milliseconds, an integer from 1 to 120000. */
+  /** Integer deadline in ms. 1–120000, or up to 300000 for text-generate with function tools. */
   readonly timeoutMs?: number;
   readonly selection?: NimiAppAIConfigSelection;
   readonly routePolicy?: NimiRoutePolicyConstraint;
@@ -594,7 +594,8 @@ export function createNimiLocalAppAIConsumptionClient(
   const client: NimiLocalAppAIConsumptionClient = {
     text: Object.freeze({
       streamTurn: async (input) => {
-        const stream = projectSubscription(await shell.text.streamTurn(validateLocalAppTextInput(input)), projectTextTurnEvent);
+        const request = validateLocalAppTextInput(input);
+        const stream = await openTextTurn(shell.text, request);
         let canceled = false;
         let closing: Promise<void> | undefined;
         const cancel = () => { canceled = true; return closing ??= stream.cancel(); };
@@ -623,7 +624,7 @@ export function createNimiLocalAppAIConsumptionClient(
                   }
                 }
                 if (event.type === 'reasoning-summary') {
-                  if (input.reasoning?.presentation !== 'summary') localAppProjectionError('unrequested reasoning summary');
+                  if (request.reasoning?.presentation !== 'summary') localAppProjectionError('unrequested reasoning summary');
                   summaryOpen = !event.itemCompleted;
                 }
                 if (event.type === 'delta') hasPrimary = true;
@@ -636,11 +637,21 @@ export function createNimiLocalAppAIConsumptionClient(
                 terminal = event.type === 'completed' || event.type === 'failed';
                 yield event;
               }
-              if (!terminal && !canceled) localAppProjectionError('text-turn missing terminal event');
+              if (!terminal && !canceled) {
+                // Even a complete-looking tool call cannot prove the turn finished.
+                throw projectImmediateExecutionFailure(createNimiError({
+                  message: 'Local-app text stream ended without a terminal event.',
+                  reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID', source: 'sdk',
+                  interruption: { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' },
+                }), {
+                  methodId: '/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn', submitted: true,
+                  observedRoute: request.routePolicy === 'local-only' ? 'local' : undefined,
+                });
+              }
             } catch (error) {
               failed = true;
-              primaryFailure = error;
-              throw error;
+              primaryFailure = terminal || canceled ? error : projectCallTimeout(error, request, 'StreamLocalAppTextTurn');
+              throw primaryFailure;
             } finally {
               try { await cancel(); }
               catch (cleanupError) {
@@ -656,9 +667,9 @@ export function createNimiLocalAppAIConsumptionClient(
     // @nimi-authority: rule.nimi.sdks.feature-clients.scenario-execute-call-control
     scenario: Object.freeze({
       execute: async (spec, options) => {
-        const call = validateScenarioExecuteOptions(options);
-        if (call.signal?.aborted) throw scenarioExecuteCanceledError(call.signal.reason);
         const prepared = prepareScenarioExecuteSpec(spec);
+        const call = validateScenarioExecuteOptions(options, prepared.shellSpec);
+        if (call.signal?.aborted) throw scenarioExecuteCanceledError(call.signal.reason);
         return runScenarioExecuteCall(
           call,
           (shellOptions) => shell.scenario.execute(prepared.shellSpec, shellOptions),
@@ -750,6 +761,7 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
         const controller = new AbortController();
         const source = runtime.streamLocalAppTextTurn(runtimeTextTurnRequest(input), {
           signal: controller.signal,
+          ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs + RUNTIME_DEADLINE_GRACE_MS } : {}),
         });
         return {
           events: (async function* () {
@@ -1120,7 +1132,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       assertExactKeys(record, spec.type === 'document-ocr' ? ['type','imageArtifactId','languages'] : ['type','imageArtifactId'], 'document page spec');
       boundedIdentifier(record.imageArtifactId, 'document imageArtifactId');
       if (spec.type === 'document-ocr' && (!Array.isArray(record.languages) || !record.languages.length || record.languages.length > 8 ||
-          record.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(l)) || new Set(record.languages).size !== record.languages.length)) invalidAIInput('Document OCR languages');
+          record.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(l)) || new Set(record.languages).size !== record.languages.length)) invalidAIInput('Document OCR languages');
       break;
     case 'vision-hand-landmarks':
     case 'image-normal-map':
@@ -1284,10 +1296,64 @@ function validateScenarioJobSubmitOptions(
   });
 }
 
-const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
 // How long past the caller deadline the transport waits for Runtime's own
 // deadline reply before it gives up on an unresponsive service.
 const RUNTIME_DEADLINE_GRACE_MS = 2_000;
+
+// One clock covers opening and all reads. Only the current read waits on it:
+// a long series of deltas must not accumulate pending races against one promise.
+async function openTextTurn(
+  text: NimiLocalAppAIConsumptionShell['text'],
+  input: NimiLocalAppTextTurnInput,
+): Promise<NimiLocalAppSubscription<NimiLocalAppTextTurnEvent>> {
+  const { timeoutMs } = input;
+  const open = () => text.streamTurn(input).then(stream => projectSubscription(stream, projectTextTurnEvent));
+  if (timeoutMs === undefined) return open().catch(error => { throw projectCallTimeout(error, input, 'StreamLocalAppTextTurn'); });
+
+  let expired: Error | undefined;
+  let interrupt: (error: Error) => void;
+  const wait = <T>(operation: Promise<T>) => new Promise<T>((resolve, reject) => {
+    interrupt = reject;
+    operation.then(resolve, reject);
+  });
+  let closing: Promise<void> | undefined;
+  const close = () => {
+    clearTimeout(timer);
+    return closing ??= opening.then(stream => stream.cancel());
+  };
+  const timer = setTimeout(() => {
+    expired = callDeadlineError(timeoutMs, input.routePolicy, 'StreamLocalAppTextTurn');
+    interrupt(expired);
+    // The Host may still be opening. Retire that exact subscription when it
+    // arrives without making the caller wait for an unresponsive transport.
+    void close().catch(() => {});
+  }, timeoutMs);
+  let opening: ReturnType<typeof open>;
+  try {
+    opening = open();
+    const stream = await wait(opening);
+    return {
+      async *[Symbol.asyncIterator]() {
+        const reader = stream[Symbol.asyncIterator]();
+        try {
+          while (true) {
+            if (expired) throw expired;
+            const { value, done } = await wait(reader.next());
+            if (done) return;
+            if (value.type === 'completed' || value.type === 'failed') clearTimeout(timer);
+            yield value;
+          }
+        } finally {
+          if (!expired) await reader.return?.();
+        }
+      },
+      cancel: () => expired ? Promise.resolve() : close(),
+    };
+  } catch (error) {
+    clearTimeout(timer);
+    throw expired ?? projectCallTimeout(error, input, 'StreamLocalAppTextTurn');
+  }
+}
 
 type ScenarioExecuteCall = {
   readonly signal?: AbortSignal;
@@ -1296,14 +1362,12 @@ type ScenarioExecuteCall = {
   readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
-function validateScenarioExecuteOptions(options: unknown): ScenarioExecuteCall {
+function validateScenarioExecuteOptions(options: unknown, spec: NimiLocalAppScenarioExecuteShellSpec): ScenarioExecuteCall {
   if (options === undefined) return {};
   assertExactKeys(options, ['signal', 'timeoutMs', 'selection', 'routePolicy'], 'scenario execute options');
   const signal = options.signal;
   if (signal !== undefined && !isAbortSignal(signal)) invalidAIInput('scenario execute signal must be an AbortSignal');
-  const timeoutMs = options.timeoutMs === undefined
-    ? undefined
-    : boundedInteger(options.timeoutMs, 'scenario execute timeoutMs', 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS);
+  const timeoutMs = localAppCallTimeoutMs(options.timeoutMs, spec.type === 'text-generate' ? spec.tools : undefined);
   const selection = options.selection !== undefined ? validateAppAIConfigSelection(options.selection) : undefined;
   const routePolicy = options.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
   return Object.freeze({
@@ -1350,7 +1414,7 @@ function runScenarioExecuteCall<T>(
           ...(call.routePolicy !== undefined ? { routePolicy: call.routePolicy } : {}),
         })
       : undefined;
-    return invoke(passThrough).then(project);
+    return invoke(passThrough).then(project, error => { throw projectCallTimeout(error, call, 'ExecuteLocalAppScenario'); });
   }
   const controller = new AbortController();
   const callerSignal = call.signal;
@@ -1373,6 +1437,7 @@ function runScenarioExecuteCall<T>(
       {
         methodId: '/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario',
         submitted: true,
+        observedRoute: call.routePolicy === 'local-only' ? 'local' : undefined,
         canceled: true,
         cancelReason: callerSignal?.reason,
         defaultSource: 'sdk',
@@ -1381,7 +1446,7 @@ function runScenarioExecuteCall<T>(
     callerSignal?.addEventListener('abort', onAbort, { once: true });
     if (call.timeoutMs !== undefined) {
       const timeoutMs = call.timeoutMs;
-      timer = setTimeout(() => settle(() => reject(scenarioExecuteTimeoutError(timeoutMs))), timeoutMs);
+      timer = setTimeout(() => settle(() => reject(callDeadlineError(timeoutMs, call.routePolicy, 'ExecuteLocalAppScenario'))), timeoutMs);
     }
     let pending: Promise<unknown>;
     try {
@@ -1406,17 +1471,28 @@ function runScenarioExecuteCall<T>(
       }
       settle(() => resolve(projected));
     }, (error: unknown) => {
-      // A carrier deadline surfaces as the same typed caller timeout.
-      settle(() => reject(call.timeoutMs !== undefined && isCarrierTimeout(error)
-        ? scenarioExecuteTimeoutError(call.timeoutMs)
-        : error));
+      settle(() => reject(projectCallTimeout(error, call, 'ExecuteLocalAppScenario')));
     });
   });
 }
 
-function isCarrierTimeout(error: unknown): boolean {
-  const reasonCode = error && typeof error === 'object' ? (error as { readonly reasonCode?: unknown }).reasonCode : undefined;
-  return reasonCode === 'timeout' || reasonCode === ReasonCode.OPERATION_TIMEOUT;
+type ImmediateAppMethod = 'ExecuteLocalAppScenario' | 'StreamLocalAppTextTurn';
+
+function projectCallTimeout(error: unknown, call: Pick<ScenarioExecuteCall, 'timeoutMs' | 'routePolicy'>, method: ImmediateAppMethod) {
+  const reason = (error as { reasonCode?: unknown } | undefined)?.reasonCode;
+  const deadline = reason === 'timeout' || reason === ReasonCode.OPERATION_TIMEOUT;
+  if (!deadline && reason !== 'ai-provider-timeout' && reason !== ReasonCode.AI_PROVIDER_TIMEOUT &&
+      reason !== 'SDK_RUNTIME_REQUEST_TIMEOUT') return error;
+  const outcome = projectImmediateExecutionFailure(error, {
+    methodId: '/nimi.runtime.v1.RuntimeAiService/' + method, submitted: true,
+    observedRoute: call.routePolicy === 'local-only' ? 'local' : undefined,
+  });
+  // Keep evidence of non-dispatch and the owner's typed resubmission decision.
+  if (!deadline || call.timeoutMs === undefined || (!isOutcomeUncertainError(outcome) && !isLocalOutcomeUnknownError(outcome))) return outcome;
+  return createNimiError({
+    ...outcome, message: outcome.message, code: ReasonCode.OPERATION_TIMEOUT, reasonCode: ReasonCode.OPERATION_TIMEOUT,
+    details: { ...outcome.details, timeoutMs: call.timeoutMs }, cause: error,
+  });
 }
 
 function scenarioExecuteCanceledError(reason?: unknown): Error {
@@ -1434,15 +1510,15 @@ function scenarioExecuteCanceledError(reason?: unknown): Error {
   });
 }
 
-function scenarioExecuteTimeoutError(timeoutMs: number): Error {
-  return createNimiError({
-    message: `Local-app scenario execution exceeded its ${timeoutMs} ms caller deadline.`,
-    code: ReasonCode.OPERATION_TIMEOUT,
+function callDeadlineError(timeoutMs: number, routePolicy: NimiRoutePolicyConstraint | undefined, method: ImmediateAppMethod) {
+  return projectImmediateExecutionFailure(createNimiError({
+    message: `Local-app execution exceeded its ${timeoutMs} ms caller deadline.`,
     reasonCode: ReasonCode.OPERATION_TIMEOUT,
-    actionHint: 'retry_with_a_longer_timeout',
-    retryable: true,
     source: 'sdk',
     details: { timeoutMs },
+  }), {
+    methodId: '/nimi.runtime.v1.RuntimeAiService/' + method, submitted: true,
+    observedRoute: routePolicy === 'local-only' ? 'local' : undefined,
   });
 }
 
@@ -2214,6 +2290,7 @@ function runtimeTextTurnRequest(input: NimiLocalAppTextTurnInput): StreamLocalAp
   const routePolicy = toRuntimeRoutePolicyConstraint(input.routePolicy);
   return {
     spec: runtimeTextTurnSpec(input),
+    timeoutMs: input.timeoutMs ?? 0,
     ...(selection ? { selection } : {}),
     routePolicy,
   };

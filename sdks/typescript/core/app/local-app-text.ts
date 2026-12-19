@@ -5,6 +5,7 @@ import {
   type NimiRoutePolicyConstraint,
 } from '../ai/capability-configuration.js';
 import { toRuntimeReasoningConfig, type NimiRuntimeAIReasoningOptions } from '../ai/reasoning';
+import { MAX_REASONING_CONTINUITY_PAYLOAD_BYTES } from '../ai/runtime-model-text-projection.js';
 import type { NimiFunctionTool, NimiJsonValue, NimiTextOutputItem, NimiToolCall, NimiToolResult } from '../contracts';
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation';
 
@@ -52,12 +53,23 @@ export type NimiLocalAppTextTurnSpecInput = {
   readonly seed?: number;
 };
 export type NimiLocalAppTextTurnInput = NimiLocalAppTextTurnSpecInput & {
+  /** Total deadline including open, in ms. 1–120000, or up to 300000 with function tools. */
+  readonly timeoutMs?: number;
   readonly selection?: NimiAppAIConfigSelection;
   readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 function invalid(detail: string): never {
   return localAppError(`Local App text input is invalid: ${detail}.`, 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_admitted_local_app_text_input');
+}
+
+// Both carriers check the deadline against the validated declaration, never
+// against tool calls or results carried over from a previous turn.
+export function localAppCallTimeoutMs(value: unknown, tools?: readonly NimiLocalAppFunctionTool[]): number | undefined {
+  if (value === undefined) return undefined;
+  const maximum = tools?.length ? 300_000 : 120_000;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > maximum) invalid('timeoutMs');
+  return value;
 }
 
 function identifier(value: unknown, fail: (detail: string) => never): string {
@@ -131,7 +143,7 @@ function readContinuity(value: unknown, projection: boolean): NimiLocalAppReason
   else assertExactKeys(record, ['kind', 'version', 'payload'], 'continuity carrier');
   const kind = identifier(record.kind, fail);
   if (!Number.isSafeInteger(record.version) || Number(record.version) < 1 || Number(record.version) > 0xffff_ffff
-    || !Array.isArray(record.payload) || record.payload.length === 0 || record.payload.length > 64 * 1024
+    || !Array.isArray(record.payload) || record.payload.length === 0 || record.payload.length > MAX_REASONING_CONTINUITY_PAYLOAD_BYTES
     || record.payload.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) return fail('continuity payload');
   return Object.freeze({ kind, version: Number(record.version), payload: Object.freeze([...record.payload]) });
 }
@@ -210,7 +222,7 @@ export function validateLocalAppTextSpecInput(value: unknown): NimiLocalAppTextT
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
 export function validateLocalAppTextInput(value: unknown): NimiLocalAppTextTurnInput {
-  assertExactKeys(value, ['selection', 'routePolicy', ...LOCAL_APP_TEXT_SPEC_KEYS], 'text-turn input');
+  assertExactKeys(value, ['timeoutMs', 'selection', 'routePolicy', ...LOCAL_APP_TEXT_SPEC_KEYS], 'text-turn input');
   const input = value as unknown as NimiLocalAppTextTurnInput;
   if (input.selection !== undefined) {
     const s = input.selection;
@@ -223,9 +235,11 @@ export function validateLocalAppTextInput(value: unknown): NimiLocalAppTextTurnI
   if (input.routePolicy !== undefined && input.routePolicy !== 'unspecified' && input.routePolicy !== 'local-only') {
     invalid('routePolicy');
   }
-  const { selection, routePolicy, ...spec } = input;
+  const { selection, routePolicy, timeoutMs: deadline, ...spec } = input;
   const validatedSpec = validateLocalAppTextSpecBody(spec);
+  const timeoutMs = localAppCallTimeoutMs(deadline, validatedSpec.tools);
   const normalized: NimiLocalAppTextTurnInput = {
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(selection !== undefined ? { selection } : {}),
     ...(routePolicy !== undefined ? { routePolicy } : {}),
     ...validatedSpec,

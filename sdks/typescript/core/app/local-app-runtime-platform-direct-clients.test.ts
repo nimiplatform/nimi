@@ -13,6 +13,7 @@ import {
 import {
   LocalAppScenarioJob,
   StreamLocalAppTextTurnEvent,
+  StreamLocalAppTextTurnRequest,
   type AppTextConfigCapture,
 } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import {
@@ -25,12 +26,14 @@ import { createNimiAiRealtimeRuntimeClient } from './local-app-runtime-platform-
 
 test('formal AI consumption runtime adapter keeps the canonical Local App operation family', async () => {
   let textRequest: unknown;
+  let textTimeout: number | undefined;
   let completionCapture: AppTextConfigCapture | undefined;
   let executeRequest: unknown;
   let embeddingSpaceId = 'space-test-1';
   const client = createNimiLocalAppAIConsumptionRuntimeClient({
-    streamLocalAppTextTurn(request) {
+    streamLocalAppTextTurn(request, options) {
       textRequest = request;
+      textTimeout = options?.timeoutMs;
       return (async function* () {
         yield {
           sequence: '1', traceId: 'trace-1',
@@ -131,8 +134,9 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
       responseFormat: undefined,
       stop: [],
     },
-    routePolicy: 0,
+    routePolicy: 0, timeoutMs: 0,
   });
+  assert.equal(textTimeout, undefined);
 
   const collectConfiguredTurn = async () => {
     const stream = await client.text.streamTurn({
@@ -177,8 +181,22 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
       ] }],
       tools: [], toolChoice: ToolChoiceMode.UNSPECIFIED, toolChoiceName: '', responseFormat: undefined, stop: [],
     },
-    routePolicy: 0,
+    routePolicy: 0, timeoutMs: 0,
   });
+
+  const longTurn = await client.text.streamTurn({
+    messages: [{ role: 'user', text: 'inspect' }],
+    tools: [{ type: 'function', name: 'measure', inputSchema: { type: 'object' } }],
+    timeoutMs: 300_000,
+  });
+  await longTurn.cancel();
+  const decoded = StreamLocalAppTextTurnRequest.fromBinary(
+    StreamLocalAppTextTurnRequest.toBinary(textRequest as StreamLocalAppTextTurnRequest),
+  );
+  assert.equal(decoded.timeoutMs, 300_000);
+  assert.equal(decoded.spec?.tools[0]?.name, 'measure');
+  assert.equal(Object.hasOwn(decoded.spec!, 'timeoutMs'), false);
+  assert.equal(textTimeout, 302_000);
 
   assert.deepEqual(await client.scenario.execute({ type: 'text-embed', inputs: ['hello'] }), {
     output: { type: 'text-embed', vectors: [[0.25, 0.75]], spaceId: 'space-test-1' },

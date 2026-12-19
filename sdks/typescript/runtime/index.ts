@@ -116,7 +116,14 @@ export type {
 } from './electron-ipc';
 export * from './account-caller';
 export * from './desktop-first-party-runtime';
-export * from './agent-local-identity';
+export {
+  isRuntimeLocalAgentRef,
+  projectRuntimeLocalAgentIdentity,
+  buildRuntimeAgentRequestContext,
+  type RuntimeLocalAgentIdentityInput,
+  type RuntimeLocalAgentIdentityProjection,
+  type RuntimeAgentRequestContextInput,
+} from './agent-local-identity';
 export * from './audit-projections';
 export * from './desktop-audit';
 export * from './bridge-config';
@@ -125,7 +132,16 @@ export * from './chatgpt-plan';
 export * from './connector-inventory';
 export * from './cloud-ai-config.js';
 export * from './config-projections';
-export * from './execution-diagnostic';
+export {
+  projectRejectionLayer,
+  toRuntimeRejectionLayer,
+  projectRuntimeExecutionDiagnostic,
+  toRuntimeExecutionDiagnostic,
+  projectInputCleanupState,
+  projectRuntimeInputCleanup,
+  type NimiInputCleanupState,
+  type NimiRuntimeInputCleanupDisposition,
+} from './execution-diagnostic';
 export * from './health-coordinator';
 // This module is also reachable through the lazy remote App client. A star
 // re-export can leave its constants uninitialized in a browser-only bundle.
@@ -133,6 +149,7 @@ export {
   NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
   NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
   NIMI_CALLER_MAY_RESUBMIT_ACTION_HINT,
+  NIMI_REVIEW_TEXT_OUTPUT_BUDGET_ACTION_HINT,
   NIMI_PRESENTATION_CANCELED_AFTER_COMPLETION_ACTION_HINT,
   NIMI_POST_TERMINAL_CLEANUP_ACTION_HINT,
   NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE,
@@ -161,9 +178,39 @@ export * from './product-control-types';
 export * from './product-control-projection';
 export * from './product-control-client';
 export * from './reason-messages';
-export * from './runtime-agent-values';
+export {
+  normalizeNimiRuntimeAgentText,
+  toNimiRuntimeTimestamp,
+  toNimiRuntimeIsoFromTimestamp,
+  toNimiRuntimeProtoStruct,
+  fromNimiRuntimeProtoStruct,
+} from './runtime-agent-values';
 export * from './runtime-agent-client';
-export * from './runtime-agent-context-projections';
+export {
+  decodeNimiRuntimeAgentSourceContextStatus,
+  NIMI_RUNTIME_AGENT_TURN_CONTEXT_LANE_ORDER,
+  decodeNimiRuntimeAgentTurnContextSummary,
+  assertNimiRuntimeAgentContextProjectionCorrelation,
+  sourceRefsEqual,
+  type NimiRuntimeAgentPersonaCharacterSourceRefV3,
+  type NimiRuntimeAgentSourceContextStatus,
+  type NimiRuntimeAgentSourceCoverageSection,
+  type NimiRuntimeAgentSourceCoverageStatus,
+  type NimiRuntimeAgentSourceKind,
+  type NimiRuntimeAgentSourceRef,
+  type NimiRuntimeAgentWorldCharacterSourceRefV3,
+  type NimiRuntimeAgentWorldEntityRefV3,
+  type NimiRuntimeAgentTurnContextLaneId,
+  type NimiRuntimeAgentTurnContextLaneSummary,
+  type NimiRuntimeAgentTurnContextBudgetSummary,
+  type NimiRuntimeAgentSourceCognitionSummary,
+  type NimiRuntimeAgentConversationContextSummary,
+  type NimiRuntimeAgentTurnContextTruncationSummary,
+  type NimiRuntimeAgentTurnContextReadySummary,
+  type NimiRuntimeAgentTurnContextCapacitySummary,
+  type NimiRuntimeAgentTurnContextFailureSummary,
+  type NimiRuntimeAgentTurnContextSummary,
+} from './runtime-agent-context-projections';
 export * from './runtime-agent-consume-types';
 export * from './runtime-agent-consume-projection';
 export * from './runtime-agent-consume-client';
@@ -183,7 +230,30 @@ export type {
   NimiRuntimeAgentStateSnapshot,
 } from './runtime-agent-inspect-types';
 export { projectNimiRuntimeAgentPresentationRecord } from './runtime-agent-presentation-validation';
-export * from './scenario-jobs';
+export {
+  NIMI_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED_REASON,
+  NIMI_RUNTIME_SCENARIO_JOB_GET_INTERVAL_MS,
+  withNimiRuntimeIdempotencyMetadata,
+  isNimiRuntimeScenarioJobTerminalStatus,
+  getNimiRuntimeScenarioJobTerminalStatusFromError,
+  runNimiRuntimeScenarioJob,
+  observeNimiRuntimeScenarioJob,
+  type NimiRuntimeScenarioJobObservation,
+  type NimiRuntimeScenarioJobErrorTerminalStatus,
+  type NimiRuntimeScenarioJob,
+  type NimiRuntimeScenarioArtifact,
+  type NimiRuntimeScenarioOutput,
+  type NimiRuntimeScenarioJobSubmitRequest,
+  type NimiProtectedLocalVoiceAsset,
+  type NimiProtectedLocalVoiceCreateJobResult,
+  type NimiProtectedLocalGetScenarioJobResponse,
+  type NimiRuntimeScenarioJobClient,
+  type NimiProtectedLocalScenarioJobClient,
+  type NimiScenarioJobClient,
+  type NimiRuntimeScenarioJobResult,
+  type NimiRuntimeScenarioJobRunnerInput,
+  type NimiRuntimeScenarioJobObservationInput,
+} from './scenario-jobs';
 export * from './speech';
 export * from './text-behavior-projections';
 

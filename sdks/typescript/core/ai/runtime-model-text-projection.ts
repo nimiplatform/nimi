@@ -177,20 +177,24 @@ export function toNimiTextOutputItems(
 }
 
 const MAX_REASONING_CONTINUITY_KIND_BYTES = 128;
-const MAX_REASONING_CONTINUITY_PAYLOAD_BYTES = 64 * 1024;
+export const MAX_REASONING_CONTINUITY_PAYLOAD_BYTES = 128 * 1024;
 
 export function toNimiReasoningContinuityCarrier(
   carrier: RuntimeReasoningContinuityCarrier,
 ): Extract<NimiTextOutputItem, { readonly type: 'reasoning-continuity' }>['carrier'] {
-  const kind = typeof carrier.kind === 'string' ? carrier.kind : '';
-  const payload = carrier.payload;
+  return copyContinuityCarrier(carrier, runtimeOutputInvalid);
+}
+
+function copyContinuityCarrier(carrier: RuntimeReasoningContinuityCarrier, invalid: (detail: string) => never) {
+  const kind = typeof carrier?.kind === 'string' ? carrier.kind : '';
+  const payload = carrier?.payload;
   if (!kind || kind !== kind.trim()
     || new TextEncoder().encode(kind).byteLength > MAX_REASONING_CONTINUITY_KIND_BYTES
     || /[\u0000-\u001f\u007f]/u.test(kind)
     || !Number.isSafeInteger(carrier.version) || carrier.version < 1 || carrier.version > 0xffff_ffff
     || !(payload instanceof Uint8Array) || payload.byteLength === 0
     || payload.byteLength > MAX_REASONING_CONTINUITY_PAYLOAD_BYTES) {
-    runtimeOutputInvalid('Runtime reasoning continuity carrier identity or bounded payload is invalid');
+    invalid('Runtime reasoning continuity carrier identity or bounded payload is invalid');
   }
   return {
     kind,
@@ -347,11 +351,7 @@ function toRuntimeTurnItem(turnItem: NimiTextTurnItem) {
         output: {
           item: {
             oneofKind: 'reasoningContinuity' as const,
-            reasoningContinuity: {
-              kind: output.carrier.kind,
-              version: output.carrier.version,
-              payload: output.carrier.payload,
-            },
+            reasoningContinuity: copyContinuityCarrier(output.carrier, runtimeInputInvalid),
           },
         },
       },

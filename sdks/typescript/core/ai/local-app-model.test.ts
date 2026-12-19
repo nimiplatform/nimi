@@ -254,6 +254,9 @@ test('Local App image input rejects inline media, non-image files and non-user m
 for (const carrier of [
   { kind: 'test.encrypted', version: 1, payload: [0, 127, 255] },
   { kind: 'glm.chat.native-reasoning-replay.glm-5.3', version: 1, payload: Array.from(new TextEncoder().encode('  native 原文\r\n😀 ')) },
+  ...[78_269, 131_072].map(length => ({
+    kind: 'test.opaque.' + length, version: 1, payload: Array.from({ length }, (_, i) => i % 256),
+  })),
 ]) test(`native continuity ${carrier.kind} survives JSON and the next turn without becoming visible text`, async () => {
   const f = fixture(async function* () {
     yield { type: 'reasoning-continuity', sequence: '1', traceId: 'trace-continuity', itemIndex: 0, carrier };
@@ -271,13 +274,38 @@ for (const carrier of [
 });
 
 test('invalid or carrier-only output cannot complete a Local App step', async () => {
-  for (const payload of [[1], [], [256], Array(64 * 1024 + 1).fill(1)]) {
+  for (const payload of [[1], [], [256]]) {
     const f = fixture(async function* () {
       yield { type: 'reasoning-continuity', sequence: '1', traceId: 'trace-continuity', itemIndex: 0, carrier: { kind: 'test', version: 1, payload } };
       yield { type: 'completed', sequence: '2', traceId: 'trace-continuity', finishReason: 'stop' };
     });
     await assert.rejects(f.model.generateText({ messages: [user] }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
   }
+});
+
+test('a larger continuity budget does not raise text delta or serialized request limits', async () => {
+  const carrier = { kind: 'native', version: 1, payload: Array(131_073).fill(255) };
+  const f = fixture(async function* () {
+    yield { type: 'reasoning-continuity', sequence: '1', traceId: 'over', itemIndex: 0, carrier };
+    yield { type: 'delta', sequence: '2', traceId: 'over', itemIndex: 1, text: 'answer' };
+    yield { type: 'completed', sequence: '3', traceId: 'over', finishReason: 'stop' };
+  });
+  await assert.rejects(f.model.generateText({ messages: [user] }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  const item = { type: 'output', output: { type: 'reasoning-continuity', carrier } } as const;
+  const answer = { type: 'output', output: { type: 'text', text: 'answer' } } as const;
+  const replay = () => f.ai.text.streamTurn({ messages: [{ role: 'assistant', text: '', turnItems: [item, answer] }] });
+  await assert.rejects(replay(), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
+  carrier.payload.pop();
+  await (await replay()).cancel();
+  await assert.rejects(f.ai.text.streamTurn({ messages: [{
+    role: 'assistant', text: '', turnItems: [item, item, answer],
+  }] }), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
+  assert.equal(f.inputs.length, 2);
+  const largeText = fixture(async function* () {
+    yield { type: 'delta', sequence: '1', traceId: 'limit', itemIndex: 0, text: 'x'.repeat(65_537) };
+    yield { type: 'completed', sequence: '2', traceId: 'limit', finishReason: 'stop' };
+  });
+  await assert.rejects(largeText.model.generateText({ messages: [user] }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
 });
 
 test('sync and streamed output preserve native content after JSON representation expands', async () => {
@@ -684,4 +712,89 @@ test('SYNC presentation cancel after owner returned complete result preserves ca
   assert.equal(f.executions.length, 1);
   assert.equal(f.inputs.length, 0);
   assert.deepEqual(observed, [{ type: 'text-delta', text: 'First projected segment. ', itemIndex: 0 }]);
+});
+
+test('SYNC confirmed AI_TEXT_OUTPUT_INCOMPLETE (MAX_TOKENS / review_text_output_budget) stays terminal instead of outcome-uncertain', async () => {
+  const confirmedError = createNimiError({
+    message: 'Output budget exhausted before a final answer or tool call.',
+    code: 'AI_TEXT_OUTPUT_INCOMPLETE',
+    reasonCode: 'AI_TEXT_OUTPUT_INCOMPLETE',
+    actionHint: 'review_text_output_budget',
+    traceId: 'trace-sync-budget',
+    retryable: false,
+    source: 'runtime',
+    diagnostic: {
+      layer: 'wire_decode',
+      dialect: 'gemini.generate_content',
+      field: 'finishReason',
+      upstreamCode: 'MAX_TOKENS',
+      upstreamMessage: '',
+      retryable: false,
+    },
+  });
+  const f = fixture(
+    async function* () { throw new Error('SYNC must not open a stream'); },
+    undefined,
+    undefined,
+  );
+  const ai = {
+    ...f.ai,
+    scenario: {
+      ...f.ai.scenario!,
+      execute: async () => { throw confirmedError; },
+    },
+  };
+  const model = createNimiLocalAppTextModel(ai, { executionMode: 'sync' });
+  await assert.rejects(model.generateText({ messages: [user] }), (error: unknown) => {
+    assert.ok(isNimiError(error));
+    assert.equal(error.reasonCode, 'AI_TEXT_OUTPUT_INCOMPLETE');
+    assert.equal(error.actionHint, 'review_text_output_budget');
+    assert.equal(error.interruption, undefined);
+    assert.doesNotMatch(error.message, /unknown|charges|bill/i);
+    return true;
+  });
+
+  // Ambiguous AI_TEXT_OUTPUT_INCOMPLETE without review_text_output_budget/MAX_TOKENS remains outcome-uncertain.
+  const ambiguousError = createNimiError({
+    message: 'Output ended unexpectedly.',
+    code: 'AI_TEXT_OUTPUT_INCOMPLETE',
+    reasonCode: 'AI_TEXT_OUTPUT_INCOMPLETE',
+    actionHint: 'retry_later',
+    traceId: 'trace-sync-ambiguous',
+    retryable: false,
+    source: 'runtime',
+  });
+  const ambiguousModel = createNimiLocalAppTextModel({
+    ...f.ai,
+    scenario: { ...f.ai.scenario!, execute: async () => { throw ambiguousError; } },
+  }, { executionMode: 'sync' });
+  await assert.rejects(ambiguousModel.generateText({ messages: [user] }), (error: unknown) => {
+    assert.ok(isNimiError(error));
+    assert.equal(error.reasonCode, 'AI_TEXT_OUTPUT_INCOMPLETE');
+    assert.equal(error.actionHint, 'confirm_outcome_and_charges_before_new_request');
+    assert.equal(error.interruption?.resubmitDisposition, 'outcome-uncertain');
+    return true;
+  });
+
+  // Confirmed sync AI_TOOL_CALL_INVALID without partial-output interruption stays terminal.
+  const toolError = createNimiError({
+    message: 'Tool call was not declared for this request.',
+    code: 'AI_TOOL_CALL_INVALID',
+    reasonCode: 'AI_TOOL_CALL_INVALID',
+    actionHint: 'fix_request',
+    traceId: 'trace-sync-tool',
+    retryable: false,
+    source: 'runtime',
+  });
+  const toolModel = createNimiLocalAppTextModel({
+    ...f.ai,
+    scenario: { ...f.ai.scenario!, execute: async () => { throw toolError; } },
+  }, { executionMode: 'sync' });
+  await assert.rejects(toolModel.generateText({ messages: [user] }), (error: unknown) => {
+    assert.ok(isNimiError(error));
+    assert.equal(error.reasonCode, 'AI_TOOL_CALL_INVALID');
+    assert.equal(error.interruption, undefined);
+    assert.notEqual(error.actionHint, 'confirm_outcome_and_charges_before_new_request');
+    return true;
+  });
 });

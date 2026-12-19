@@ -201,26 +201,57 @@ test('Integration preserves expired-result facts and accepts the owner one-MiB r
 
 test('Integration accepts full bounded schemas and aggregate descriptors, including boolean schemas', async () => {
   const inputSchemaJson = JSON.stringify({ type: 'object', description: 'x'.repeat(48 * 1024) });
-  const operations = Array.from({ length: 30 }, (_, index) => ({ name: `read_${index}`, description: '', inputSchemaJson, outputSchemaJson: 'true', effect: 'read', supportsCancel: false, retryPolicy: 'safe' }));
+  const operations = Array.from({ length: 30 }, (_, index) => ({ name: `read_${index}`, description: '', inputSchemaJson, outputSchemaJson: 'true', effect: 'read', supportsCancel: false as const, retryPolicy: 'none' as const }));
+  const catalogOperations = operations.map(entry => ({ ...entry, retryPolicy: 'safe' }));
   const target = { targetRef: 'target-1', integrationId: 'example', displayName: 'Example', accountLabel: '', kind: 'app', available: true, operations, skill: '', permittedOperations: [] };
+  const catalogTarget = { ...target, kind: 'mcp', operations: catalogOperations };
   let registrations = 0;
   const client = createNimiLocalAppIntegrationClient({
     registerProvider: async input => { registrations++; assert.deepEqual(input.operations, operations); return { target }; },
-    listCatalog: async () => ({ targets: [target] }),
+    listCatalog: async () => ({ targets: [catalogTarget] }),
   } as unknown as NimiLocalAppIntegrationShell);
   const registration = { integrationId: 'example', displayName: 'Example', operations, skill: '' } as Parameters<typeof client.registerProvider>[0];
   assert.deepEqual(await client.registerProvider(registration), target);
-  assert.deepEqual(await client.listCatalog(), [target]);
+  assert.deepEqual(await client.listCatalog(), [catalogTarget]);
   for (const inputSchemaJson of ['x'.repeat(65537), '[]', 'null']) {
     await assert.rejects(client.registerProvider({ ...registration, operations: [{ ...operations[0]!, inputSchemaJson }] } as typeof registration));
   }
+  await assert.rejects(
+    client.registerProvider({ ...registration, operations: [{ ...operations[0]!, retryPolicy: 'safe' }] } as never),
+    (error: { reasonCode?: string }) => error.reasonCode === 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+  );
+  await assert.rejects(
+    client.registerProvider({ ...registration, operations: [{ ...operations[0]!, supportsCancel: true }] } as never),
+    (error: { reasonCode?: string }) => error.reasonCode === 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+  );
   assert.equal(registrations, 1);
+});
+
+test('Integration registerProvider surfaces INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED instead of opaque LOCAL_APP_OPERATION_UNAVAILABLE', async () => {
+  const op = { name: 'doc.export', description: '', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', supportsCancel: false as const, retryPolicy: 'none' as const };
+  for (const wrapperCode of ['LOCAL_APP_OPERATION_UNAVAILABLE', 'local-app-operation-unavailable']) {
+    const client = createNimiLocalAppIntegrationClient({
+      registerProvider: async () => {
+        throw {
+          reasonCode: wrapperCode,
+          message: 'provider behavior unsupported',
+          details: { reasonMetadata: { integration_reason: 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED' } },
+        };
+      },
+    } as unknown as NimiLocalAppIntegrationShell);
+    await assert.rejects(
+      client.registerProvider({ integrationId: 'example', displayName: 'Example', operations: [op], skill: '' }),
+      (error: { reasonCode?: string; details?: { reasonMetadata?: { integration_reason?: string } } }) =>
+        error.reasonCode === 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED'
+        && error.details?.reasonMetadata?.integration_reason === 'INTEGRATION_PROVIDER_BEHAVIOR_UNSUPPORTED',
+    );
+  }
 });
 
 test('Integration carries optional source display names through registration and discovery without changing IDs', async () => {
   const operations = [
-    { name: 'warehouse.lookupSKU', displayName: '查询库存', description: 'Source explanation', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', supportsCancel: false, retryPolicy: 'none' },
-    { name: 'warehouse.getHTTPStatus', description: 'Original status explanation', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', supportsCancel: false, retryPolicy: 'none' },
+    { name: 'warehouse.lookupSKU', displayName: '查询库存', description: 'Source explanation', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', supportsCancel: false as const, retryPolicy: 'none' as const },
+    { name: 'warehouse.getHTTPStatus', description: 'Original status explanation', inputSchemaJson: '{}', outputSchemaJson: '{}', effect: 'read', supportsCancel: false as const, retryPolicy: 'none' as const },
   ];
   const target = { targetRef: 'target-1', integrationId: 'unseen.provider', displayName: 'Warehouse', accountLabel: '', kind: 'app', available: false, operations, skill: '', permittedOperations: [] };
   let projected: unknown = target;

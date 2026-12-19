@@ -348,9 +348,11 @@ test('caller deadline settles as a typed timeout and leaves the carrier call to 
     return new Promise(() => undefined);
   });
   const started = Date.now();
-  await assert.rejects(client.scenario.execute(decideSpec, { timeoutMs: 20 }), (error: unknown) => {
-    const typed = error as { reasonCode?: string; retryable?: boolean; details?: { timeoutMs?: number } };
-    return typed.reasonCode === 'OPERATION_TIMEOUT' && typed.retryable === true && typed.details?.timeoutMs === 20;
+  await assert.rejects(client.scenario.execute(decideSpec, { timeoutMs: 20 }), {
+    reasonCode: 'OPERATION_TIMEOUT', retryable: false, message: /charges/,
+    actionHint: 'confirm_outcome_and_charges_before_new_request',
+    interruption: { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' },
+    details: { timeoutMs: 20, interruption: { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' } },
   });
   assert.ok(Date.now() - started >= 15);
   assert.equal(carrierOptions?.timeoutMs, 20);
@@ -361,7 +363,9 @@ test('caller deadline settles as a typed timeout and leaves the carrier call to 
   const carrierTimeout = shellClient(async () => {
     throw Object.assign(new Error('timeout'), { reasonCode: 'timeout' });
   });
-  await assert.rejects(carrierTimeout.scenario.execute(decideSpec, { timeoutMs: 5_000 }), { reasonCode: 'OPERATION_TIMEOUT' });
+  await assert.rejects(carrierTimeout.scenario.execute(decideSpec, { timeoutMs: 5_000 }), {
+    reasonCode: 'OPERATION_TIMEOUT', retryable: false, message: /charges/,
+  });
   const carrierFailure = shellClient(async () => {
     throw Object.assign(new Error('limit'), { reasonCode: 'ai-input-limit-exceeded' });
   });

@@ -4,6 +4,7 @@ import { asNimiError, createNimiError, type JsonObject, type NimiError, type Nim
 export const NIMI_OUTCOME_UNCERTAIN_ACTION_HINT = 'confirm_outcome_and_charges_before_new_request';
 export const NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT = 'confirm_local_execution_before_new_request';
 export const NIMI_CALLER_MAY_RESUBMIT_ACTION_HINT = 'resubmit_request';
+export const NIMI_REVIEW_TEXT_OUTPUT_BUDGET_ACTION_HINT = 'review_text_output_budget';
 export const NIMI_PRESENTATION_CANCELED_AFTER_COMPLETION_ACTION_HINT = 'presentation_canceled_after_owner_completion';
 export const NIMI_POST_TERMINAL_CLEANUP_ACTION_HINT = 'inspect_stream_cleanup_without_replaying_completed_request';
 export const NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE = 'Original request outcome is unknown and cloud charges may already have accrued. Confirm outcome and charges before starting a new request, which may incur additional charges.';
@@ -47,6 +48,7 @@ const TRUSTWORTHY_NON_BILLING_REJECTIONS = new Set<string>([
   'AI_TEXT_BEHAVIOR_UNSUPPORTED',
   'AI_ROUTE_UNSUPPORTED',
   'AI_OUTPUT_INVALID',
+  'AI_TOOL_CALL_INVALID',
   'AI_LOCAL_EXECUTION_CANCELED',
   'AI_LOCAL_EXECUTION_OUT_OF_MEMORY',
   'PROTOCOL_ENVELOPE_INVALID',
@@ -176,6 +178,19 @@ export function resolveImmediateExecutionRoute(
   if (isExplicitCloudRouteRequest(requestBody)) return 'cloud';
   if (isExplicitExternalRouteRequest(requestBody)) return 'external';
   return 'unknown';
+}
+
+function isConfirmedTerminalTextBudgetExhaustion(error: NimiError): boolean {
+  if (error.interruption !== undefined
+    || error.actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT
+    || error.actionHint === NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT) {
+    return false;
+  }
+  if (error.source !== 'runtime' || normalizeReasonToken(error.reasonCode) !== 'AI_TEXT_OUTPUT_INCOMPLETE') {
+    return false;
+  }
+  return error.actionHint === NIMI_REVIEW_TEXT_OUTPUT_BUDGET_ACTION_HINT
+    || (error.diagnostic?.layer === 'wire_decode' && error.diagnostic.upstreamCode === 'MAX_TOKENS');
 }
 
 function isTrustworthyNonBillingRejection(error: NimiError): boolean {
@@ -314,7 +329,7 @@ export function projectImmediateExecutionFailure(
     return outcome;
   }
 
-  if (isTrustworthyNonBillingRejection(normalized)) {
+  if (isTrustworthyNonBillingRejection(normalized) || isConfirmedTerminalTextBudgetExhaustion(normalized)) {
     return normalized;
   }
 

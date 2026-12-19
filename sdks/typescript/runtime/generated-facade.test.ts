@@ -17,22 +17,6 @@ import {
 import { Runtime } from './index';
 import { ReasonCode } from '../types';
 
-const HOST_PRIVATE_AVATAR_METHOD_IDS = [
-] as const;
-
-test('public Runtime generated facade excludes Host-private Avatar methods', () => {
-  for (const methodId of HOST_PRIVATE_AVATAR_METHOD_IDS) {
-    assert.equal(RUNTIME_METHOD_BY_ID.has(methodId), false);
-    assert.equal(methodId in RUNTIME_WIRE_CODECS, false);
-    assert.equal(hasRuntimeWireCodec(methodId), false);
-    assert.equal(runtimeRpcAuthPosture(methodId), null);
-    assert.throws(
-      () => getRuntimeWireCodec(methodId),
-      { code: 'SDK_RUNTIME_CODEC_MISSING' },
-    );
-  }
-});
-
 test('public Runtime generated facade retains an admitted public method', () => {
   const methodId = '/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth';
   assert.equal(RUNTIME_METHOD_BY_ID.has(methodId), true);

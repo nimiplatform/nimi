@@ -13,6 +13,7 @@ import {
   LocalAppEmbodimentEventKind,
   LocalAppEmbodimentVoicePhase,
 } from '../../core-generated/runtime-protobuf/runtime/v1/agent_embodiment.js';
+import { copyNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
 import { validateAgentHandle } from './local-app-runtime-platform-conversation.js';
 import {
   asRecord,
@@ -21,6 +22,7 @@ import {
   assertNoAuthorityMaterial,
   assertSafeProjection,
   decimalCursor,
+  localAppError,
   localAppProjectionError,
   projectTimestamp,
 } from './local-app-runtime-platform-validation.js';
@@ -94,7 +96,7 @@ export type NimiLocalAppEmbodimentShellSubscription = {
 };
 
 export type NimiDisplayRequest = Readonly<{
-  action: 'list' | 'default' | 'override' | 'prepare' | 'prepare-here' | 'confirm' | 'status' | 'cancel' | 'quiet' | 'recall';
+  action: 'list' | 'default' | 'override' | 'prepare' | 'prepare-here' | 'confirm' | 'status' | 'cancel' | 'cancel-pending' | 'quiet' | 'recall';
   agentHandle: NimiLocalAppAgentHandle;
   conversationAnchorId?: string;
   receiverRef?: string;
@@ -200,11 +202,11 @@ export function createNimiLocalAppEmbodimentClient(
   return Object.freeze({
     request: async (input) => {
       assertExactKeys(input, ['action', 'agentHandle', 'conversationAnchorId', 'receiverRef', 'requestId', 'quiet'], 'display request');
-      if (!['list','default','override','prepare','prepare-here','confirm','status','cancel','quiet','recall'].includes(input.action)
+      if (!['list','default','override','prepare','prepare-here','confirm','status','cancel','cancel-pending','quiet','recall'].includes(input.action)
           || (input.action === 'prepare-here' && input.receiverRef)
           || (input.action === 'recall' && !input.receiverRef)
           || (input.action === 'quiet' ? typeof input.quiet !== 'boolean' : input.quiet !== undefined)) {
-        return localAppProjectionError('display action');
+        return localAppError('Local-app display request input is invalid.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_valid_display_request');
       }
       const result = await shell.request({
         action: input.action, agentHandle: validateAgentHandle(input.agentHandle),
@@ -232,7 +234,7 @@ export function createNimiLocalAppEmbodimentClient(
       if (!['poll','read','activate','visible','hidden','muted','release','reject'].includes(input.action)
           || (input.action !== 'poll' && !input.displayId) || !Number.isSafeInteger(offset) || offset < 0 || offset > 64 * 1024 * 1024
           || (input.action === 'read' ? !['body','motion','voice'].includes(input.material ?? '') : !!(input.material || offset || input.voiceId))) {
-        return localAppProjectionError('display receipt');
+        return localAppError('Local-app display receipt input is invalid.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_valid_display_receipt');
       }
       const result = await shell.receive({
         action: input.action, displayId: optionalText(input.displayId ?? '', 'displayId'),
@@ -245,14 +247,14 @@ export function createNimiLocalAppEmbodimentClient(
       decimalCursor(result.revision, 'work revision');
       const recall = result.state === 'recall';
       if ((recall && (input.action !== 'poll' || !input.displayId || result.displayId !== input.displayId))
-          || !['idle','prepare','active','released','recall'].includes(String(result.state)) || !(result.data instanceof Uint8Array)
+          || !['idle','prepare','active','released','recall'].includes(String(result.state)) || !isNimiLocalAppByteView(result.data)
           || typeof result.total !== 'number' || !Number.isSafeInteger(result.total) || result.total < 0 || result.total > 64 * 1024 * 1024
           || result.data.byteLength > 1024 * 1024 || offset + result.data.byteLength > result.total) return localAppProjectionError('display payload');
       if (result.state === 'active' || result.state === 'prepare' || recall) {
         selector(result.displayId, 'displayId');
         validateAgentHandle(result.agentHandle);
       }
-      return Object.freeze({ ...result, ...(recall ? { state: 'active', recall: true } : {}),
+      return Object.freeze({ ...result, data: copyNimiLocalAppBytes(result.data), ...(recall ? { state: 'active', recall: true } : {}),
         signals: result.signals === null ? null : projectSnapshot(result.signals) }) as NimiDisplayDelivery;
     },
     snapshot: async (input) => projectSnapshot(await shell.snapshot(projectScope(input, 'snapshot'))),

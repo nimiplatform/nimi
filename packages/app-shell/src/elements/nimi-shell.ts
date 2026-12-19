@@ -422,6 +422,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _admittedAccountId: string | null = null;
   private _hadPrivateSession = false;
   private _unexpectedSessionLoss = false;
+  private _revocationLock = false;
   private _manualDisconnect = false;
   private _manualSignOut = false;
   private _centerTarget: NimiCenterTarget | null = null;
@@ -459,6 +460,19 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _drawerNotice: string | null = null;
   private _slotSnapshots = new Map<string, SlotConfig>();
   private _slotReads = new Map<string, symbol>();
+  private _inflightSlotReads = new Map<
+    string,
+    {
+      readonly scope: NimiAppScope;
+      readonly epoch: number;
+      readonly read: symbol;
+      readonly promise: Promise<{
+        readonly applied: boolean;
+        readonly entries: readonly { readonly slotId: string; readonly changed: boolean; readonly state: NimiShellSlotState }[];
+      }>;
+    }
+  >();
+  private _slotReadFailed = new Set<string>();
   private _slotStates = new Map<string, NimiShellSlotState>();
   private _slotCandidates = new Map<string, SlotCandidates>();
   private _candidateLoads = new Map<string, symbol>();
@@ -787,6 +801,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       if (!validRecordIds.has(recordSlotId)) {
         this._slotSnapshots.delete(recordSlotId);
         this._slotReads.delete(recordSlotId);
+        this._inflightSlotReads.delete(recordSlotId);
+        this._slotReadFailed.delete(recordSlotId);
       }
     }
     if (this._activeDrawerSlotId && !validSlotIds.has(this._activeDrawerSlotId)) {
@@ -977,12 +993,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       ...(slotId ? { slotId } : {}),
     };
 
-    const { identity, runtime, pendingRevocation, issue } = this._snapshot;
-    const revoked =
-      pendingRevocation
-      || this._unexpectedSessionLoss
-      || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '');
-    if (revoked) {
+    const { identity, runtime } = this._snapshot;
+    if (this.isSessionRevokedLocked()) {
       if (!silent) {
         this.openCenter({ section: 'account', prompt });
       }
@@ -1006,10 +1018,28 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     ) {
       if (slotId) {
         const declared = this.getDeclaredSlots().find((slot) => slot.slotId === slotId);
-        if (declared && this.hasModelSection() && this._slotSnapshots.has(this.resolveRecordSlotId(declared))) {
-          const posture = classifySlotPosture(this.getSlotState(declared.slotId) ?? undefined);
-          if (posture === 'unset' || posture === 'blocked') {
-            const reason = posture === 'blocked' ? 'slot-blocked' : 'slot-unconfigured';
+        if (declared && this.hasModelSection()) {
+          const recordSlotId = this.resolveRecordSlotId(declared);
+          if (this._slotSnapshots.has(recordSlotId)) {
+            const posture = classifySlotPosture(this.getSlotState(declared.slotId) ?? undefined);
+            if (posture === 'unset' || posture === 'blocked') {
+              const reason = posture === 'blocked' ? 'slot-blocked' : 'slot-unconfigured';
+              if (!silent) {
+                this.openCenter({
+                  section: 'models',
+                  slotId: declared.slotId,
+                  prompt: { ...prompt, slotId: declared.slotId },
+                });
+              }
+              return Object.freeze({
+                ok: false as const,
+                reason,
+                reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+                prompted: !silent,
+                slotId: declared.slotId,
+              });
+            }
+          } else if (this._slotReadFailed.has(recordSlotId)) {
             if (!silent) {
               this.openCenter({
                 section: 'models',
@@ -1019,7 +1049,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
             }
             return Object.freeze({
               ok: false as const,
-              reason,
+              reason: 'unavailable' as const,
               reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
               prompted: !silent,
               slotId: declared.slotId,
@@ -1156,6 +1186,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._slotSnapshots.clear();
     this._slotStates.clear();
     this._slotReads.clear();
+    this._inflightSlotReads.clear();
+    this._slotReadFailed.clear();
     this._slotCandidates.clear();
     this._candidateLoads.clear();
     this._slotPresetVoices.clear();
@@ -1180,7 +1212,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._drawerNotice = null;
   }
 
-  private async fetchRecordSnapshot(
+  private fetchRecordSnapshot(
     recordSlotId: string,
     slotsForRecord: readonly NimiDeclaredAiSlot[],
     capturedScope: NimiAppScope | null = this.scope,
@@ -1189,56 +1221,92 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     readonly applied: boolean;
     readonly entries: readonly { readonly slotId: string; readonly changed: boolean; readonly state: NimiShellSlotState }[];
   }> {
-    const client = capturedScope?.features.modelSettings ? capturedScope.client : undefined;
-    if (!client?.aiConfig || slotsForRecord.length === 0) return { applied: false, entries: [] };
+    if (!capturedScope?.features.modelSettings || !capturedScope.client?.aiConfig || slotsForRecord.length === 0) {
+      return Promise.resolve({ applied: false, entries: [] });
+    }
+    const client = capturedScope.client;
     const read = Symbol();
     this._slotReads.set(recordSlotId, read);
-    const snap = await client.aiConfig.get({ slotId: recordSlotId });
-    if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch || this._slotReads.get(recordSlotId) !== read) {
-      return { applied: false, entries: [] };
-    }
-    const voiceSlots = slotsForRecord.filter((slot) => slot.capabilityContract === 'audio.synthesize');
-    const shouldLoadVoices = Boolean(
-      snap.config
-      && voiceSlots.length > 0
-      && (slotsForRecord.length === 1
-        || snap.config.capabilities.some((entry) => entry.capabilityContract === 'audio.synthesize')),
+    const run = async (): Promise<{
+      readonly applied: boolean;
+      readonly entries: readonly { readonly slotId: string; readonly changed: boolean; readonly state: NimiShellSlotState }[];
+    }> => {
+      try {
+        const snap = await client.aiConfig.get({ slotId: recordSlotId });
+        if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch || this._slotReads.get(recordSlotId) !== read) {
+          return { applied: false, entries: [] };
+        }
+        const voiceSlots = slotsForRecord.filter((slot) => slot.capabilityContract === 'audio.synthesize');
+        const shouldLoadVoices = Boolean(
+          snap.config
+          && voiceSlots.length > 0
+          && (slotsForRecord.length === 1
+            || snap.config.capabilities.some((entry) => entry.capabilityContract === 'audio.synthesize')),
+        );
+        let voices: readonly NimiAppAIConfigPresetVoiceOption[] | undefined;
+        if (shouldLoadVoices) {
+          const voicesRes = await client.aiConfig
+            .listOptions({ kind: 'preset-voices', slotId: recordSlotId })
+            .catch(() => null);
+          if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
+            return { applied: false, entries: [] };
+          }
+          if (voicesRes && voicesRes.kind === 'preset-voices') {
+            voices = voicesRes.options;
+          }
+        }
+        // A missing record has revision zero. Recreated records get a fresh
+        // nonzero revision above the previous one.
+        if (this._slotReads.get(recordSlotId) !== read) return { applied: false, entries: [] };
+        const current = this._slotSnapshots.get(recordSlotId);
+        if (current && snap.revision !== '0' && BigInt(snap.revision) < BigInt(current.revision)) {
+          return { applied: false, entries: [] };
+        }
+        // Preserve the identity of a continuously empty slot. An intervening
+        // creation and deletion must produce a different empty snapshot.
+        this._slotReadFailed.delete(recordSlotId);
+        if (snap.revision !== '0' || current?.revision !== '0') this._slotSnapshots.set(recordSlotId, snap);
+        if (voices) {
+          for (const voiceSlot of voiceSlots) {
+            this._slotPresetVoices.set(voiceSlot.slotId, voices);
+          }
+        }
+        const entries = slotsForRecord.map((slot) => {
+          const projected = this.projectSlotState(slot);
+          return { slotId: slot.slotId, changed: projected.changed, state: projected.state };
+        });
+        return { applied: true, entries };
+      } catch (error) {
+        if (
+          this.scope === capturedScope
+          && this._slotCacheEpoch === capturedEpoch
+          && this._slotReads.get(recordSlotId) === read
+          && !this._slotSnapshots.has(recordSlotId)
+        ) {
+          this._slotReadFailed.add(recordSlotId);
+        }
+        throw error;
+      }
+    };
+    const promise = run();
+    const inflight = { scope: capturedScope, epoch: capturedEpoch, read, promise };
+    this._inflightSlotReads.set(recordSlotId, inflight);
+    void promise.then(
+      () => {
+        if (this._inflightSlotReads.get(recordSlotId) === inflight) {
+          this._inflightSlotReads.delete(recordSlotId);
+        }
+      },
+      () => {
+        if (this._inflightSlotReads.get(recordSlotId) === inflight) {
+          this._inflightSlotReads.delete(recordSlotId);
+        }
+      },
     );
-    let voices: readonly NimiAppAIConfigPresetVoiceOption[] | undefined;
-    if (shouldLoadVoices) {
-      const voicesRes = await client.aiConfig
-        .listOptions({ kind: 'preset-voices', slotId: recordSlotId })
-        .catch(() => null);
-      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
-        return { applied: false, entries: [] };
-      }
-      if (voicesRes && voicesRes.kind === 'preset-voices') {
-        voices = voicesRes.options;
-      }
-    }
-    // A missing record has revision zero. Recreated records get a fresh
-    // nonzero revision above the previous one.
-    if (this._slotReads.get(recordSlotId) !== read) return { applied: false, entries: [] };
-    const current = this._slotSnapshots.get(recordSlotId);
-    if (current && snap.revision !== '0' && BigInt(snap.revision) < BigInt(current.revision)) {
-      return { applied: false, entries: [] };
-    }
-    // Preserve the identity of a continuously empty slot. An intervening
-    // creation and deletion must produce a different empty snapshot.
-    if (snap.revision !== '0' || current?.revision !== '0') this._slotSnapshots.set(recordSlotId, snap);
-    if (voices) {
-      for (const voiceSlot of voiceSlots) {
-        this._slotPresetVoices.set(voiceSlot.slotId, voices);
-      }
-    }
-    const entries = slotsForRecord.map((slot) => {
-      const projected = this.projectSlotState(slot);
-      return { slotId: slot.slotId, changed: projected.changed, state: projected.state };
-    });
-    return { applied: true, entries };
+    return promise;
   }
 
-  private async refreshSlotInternal(slotIdOrRecordId: string): Promise<ReadonlySet<string>> {
+  private async refreshSlotInternal(slotIdOrRecordId: string, allowEpochRetry = true): Promise<ReadonlySet<string>> {
     const capturedScope = this.scope;
     const capturedEpoch = this._slotCacheEpoch;
     const emitted = new Set<string>();
@@ -1247,9 +1315,48 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const recordSlotId = matchedSlot ? this.resolveRecordSlotId(matchedSlot) : slotIdOrRecordId;
     const group = this.getSlotsForRecord(recordSlotId);
     if (group.length === 0) return emitted;
+    const waitForSupersedingRead = async (ownPromise: Promise<unknown>): Promise<void> => {
+      let latest = this._inflightSlotReads.get(recordSlotId);
+      while (
+        latest
+        && latest.promise !== ownPromise
+        && latest.scope === capturedScope
+        && latest.epoch === capturedEpoch
+        && this.scope === capturedScope
+        && this._slotCacheEpoch === capturedEpoch
+      ) {
+        const awaited = latest.promise;
+        try {
+          await awaited;
+        } catch {
+          // Failure state is recorded by the superseding read itself.
+        }
+        latest = this._inflightSlotReads.get(recordSlotId);
+        if (latest?.promise === awaited) break;
+      }
+    };
+    let ownPromise: Promise<unknown> | null = null;
     try {
-      const result = await this.fetchRecordSnapshot(recordSlotId, group, capturedScope, capturedEpoch);
-      if (!result.applied || this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
+      const readPromise = this.fetchRecordSnapshot(recordSlotId, group, capturedScope, capturedEpoch);
+      ownPromise = readPromise;
+      const result = await readPromise;
+      if (!result.applied) {
+        // If a concurrent newer read superseded ours on the same scope+epoch,
+        // wait for it to finish populating _slotSnapshots / _slotReadFailed
+        // without re-emitting its slot-change events.
+        await waitForSupersedingRead(readPromise);
+        if (
+          allowEpochRetry
+          && this.scope === capturedScope
+          && !capturedScope.signal.aborted
+          && this._slotCacheEpoch !== capturedEpoch
+          && !this._slotSnapshots.has(recordSlotId)
+        ) {
+          return this.refreshSlotInternal(slotIdOrRecordId, false);
+        }
+        return emitted;
+      }
+      if (this.scope !== capturedScope || this._slotCacheEpoch !== capturedEpoch) {
         return emitted;
       }
       this.render();
@@ -1267,7 +1374,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         }
       }
     } catch {
-      // Keep previous slot projection on transient read failure.
+      // If a concurrent newer read superseded this failed read on the same
+      // scope+epoch, wait for it to settle so unobserved slot state never
+      // appears ready while the superseding read is still in flight.
+      if (ownPromise) {
+        await waitForSupersedingRead(ownPromise);
+      }
+      if (
+        allowEpochRetry
+        && this.scope === capturedScope
+        && !capturedScope.signal.aborted
+        && this._slotCacheEpoch !== capturedEpoch
+        && !this._slotSnapshots.has(recordSlotId)
+        && !this._slotReadFailed.has(recordSlotId)
+      ) {
+        return this.refreshSlotInternal(slotIdOrRecordId, false);
+      }
     }
     return emitted;
   }
@@ -1427,6 +1549,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return;
     }
     this._slotReads.delete(recordSlotId);
+    this._inflightSlotReads.delete(recordSlotId);
+    this._slotReadFailed.delete(recordSlotId);
     this._slotSnapshots.set(recordSlotId, receipt);
     for (const sibling of this.getSlotsForRecord(recordSlotId)) {
       this.projectSlotState(sibling);
@@ -1590,7 +1714,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (!this._session || this._session.account.kind !== 'app-session') return;
     this._manualDisconnect = false;
     this._manualSignOut = false;
-    this._unexpectedSessionLoss = false;
     void this._session.account.signIn();
   }
 
@@ -1600,6 +1723,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._manualSignOut = true;
     this._hadPrivateSession = false;
     this._unexpectedSessionLoss = false;
+    this._revocationLock = false;
     this._autoAttachedTunnelScope = null;
     this._tunnelStatus = null;
     this._wakingApp = false;
@@ -1869,9 +1993,17 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       next.webView?.viewKey
       ?? (next.runtime.status === 'connected' ? next.runtime.scope.viewKey : null);
 
-    if (next.identity.status === 'signed-in') {
+    const reasonCode = next.issue?.reasonCode;
+    if (
+      next.identity.status === 'signed-in'
+      && !next.pendingRevocation
+      && !REVOCATION_REASON_CODES.has(reasonCode ?? '')
+    ) {
       this._manualSignOut = false;
       this._unexpectedSessionLoss = false;
+      if (next.runtime.status === 'connected' || previous.identity.status !== 'signed-in') {
+        this._revocationLock = false;
+      }
     }
 
     if (next.runtime.status === 'connected') {
@@ -1886,7 +2018,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this.syncAutoTunnelTransport(next);
 
     // Unified revocation / pause detection (applies identically to auth-required and guest-preview)
-    const reasonCode = next.issue?.reasonCode;
     const unexpectedSignOut =
       this._hadPrivateSession && next.identity.status === 'signed-out' && !this._manualSignOut;
     const revokedOrPaused =
@@ -1906,6 +2037,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       if (unexpectedSignOut) {
         this._unexpectedSessionLoss = true;
       }
+      this._revocationLock = true;
       this._hadPrivateSession = false;
       this.clearPrivateSlotCaches();
       this._autoAttachedTunnelScope = null;
@@ -1967,6 +2099,8 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       } else {
         this._slotCacheEpoch += 1;
         this._slotReads.clear();
+        this._inflightSlotReads.clear();
+        this._slotReadFailed.clear();
         this._candidateLoads.clear();
       }
       if (this._lastScope && this._centerTarget?.section === 'agents') this._centerTarget = { section: 'agents' };
@@ -2004,13 +2138,20 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return this._bootstrap.accessMode === 'guest-preview' ? 'guest-preview' : 'auth-required';
   }
 
+  private isSessionRevokedLocked(): boolean {
+    const { pendingRevocation, issue } = this._snapshot;
+    return (
+      pendingRevocation
+      || this._unexpectedSessionLoss
+      || this._revocationLock
+      || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '')
+    );
+  }
+
   private isLightDomBlocked(): boolean {
     const mode = this.getAccessMode();
-    const { identity, runtime, webView, pendingRevocation, issue } = this._snapshot;
-    if (pendingRevocation || this._unexpectedSessionLoss) return true;
-    if (REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '')) {
-      return true;
-    }
+    const { identity, runtime, webView } = this._snapshot;
+    if (this.isSessionRevokedLocked()) return true;
     if (
       this._tunnelStatus
       && (this._tunnelStatus.state === 'app-not-running'
@@ -3677,13 +3818,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (!this._centerPrompt || this._centerPromptKind !== 'auth') return null;
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
-    const { identity, runtime, pendingRevocation, issue } = this._snapshot;
+    const { identity, runtime } = this._snapshot;
     const feature = this._centerPrompt.feature?.trim() || undefined;
     const action = this._centerPrompt.action;
-    const revoked =
-      pendingRevocation
-      || this._unexpectedSessionLoss
-      || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '');
+    const revoked = this.isSessionRevokedLocked();
     const connecting =
       identity.status === 'checking'
       || runtime.status === 'connecting'
@@ -3721,10 +3859,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const doc = this.ownerDocument;
     const copy = getShellCopy(this._locale);
     const { identity, runtime, busy, issue, pendingRevocation } = this._snapshot;
-    const isRevoked =
-      pendingRevocation
-      || this._unexpectedSessionLoss
-      || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '');
+    const isRevoked = this.isSessionRevokedLocked();
     const isLandingGate = blocked && identity.status === 'signed-out' && !isRevoked && !(
       this._tunnelStatus
       && (this._tunnelStatus.state === 'app-not-running'
@@ -3855,7 +3990,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       checkBtn.type = 'button';
       checkBtn.addEventListener('click', () => this.triggerCheckAgain());
       actions.appendChild(checkBtn);
-    } else if (this._unexpectedSessionLoss || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '')) {
+    } else if (this.isSessionRevokedLocked()) {
       const reason = issue?.reasonCode;
       if (reason === 'RUNTIME_CLIENT_SOURCE_PAUSED') {
         heading.textContent = copy.accessPausedTitle;

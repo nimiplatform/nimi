@@ -14,7 +14,10 @@ export * from './resource-upload';
 export * from './social';
 export * from './world-public';
 export * from './notifications';
-export * from './fetch-transport';
+export {
+  createRealmFetchTransport,
+  type RealmFetchTransportOptions,
+} from './fetch-transport';
 export * from './runtime-client.js';
 
 type RealmTypedMethodName = {
