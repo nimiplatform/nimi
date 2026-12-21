@@ -8,15 +8,10 @@ import type {
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
 import { parseNimiPortableAIProfile } from '@nimiplatform/sdk/ai';
-import { createNimiError } from '@nimiplatform/sdk/types';
 import {
   classifyRuntimeConfigLoadoutExportPortability,
-  executeRuntimeConfigAIProfileTransfer,
   exportRuntimeConfigAIProfileFromLoadouts,
-  isRuntimeConfigAIProfileCapabilityReady,
   planRuntimeConfigAIProfileTransfer,
-  runtimeConfigAIProfileDiscardableLoadouts,
-  selectRuntimeConfigAIProfileLoadouts,
 } from '../src/shell/renderer/features/runtime-config/runtime-config-ai-profile-transfer.js';
 import { prepareRuntimeConfigAIProfilePreview } from '../src/shell/renderer/features/runtime-config/runtime-config-ai-profile-preview.js';
 import { verifiedAssetForOfferInstallPlan } from '../src/shell/renderer/features/runtime-config/runtime-config-profile-authoring-state.js';
@@ -244,7 +239,6 @@ test('AIProfile preview is read-only before the user confirms the import', async
       async install() { mutations += 1; throw new Error('preview must not install'); },
     } as never,
     loadouts: {
-      async get() { return { loadouts: [], selections: [] }; },
       async listRecipes() { return RECIPES; },
       async commit() { mutations += 1; throw new Error('preview must not commit'); },
       async select() { mutations += 1; throw new Error('preview must not select'); },
@@ -254,40 +248,6 @@ test('AIProfile preview is read-only before the user confirms the import', async
   assert.equal(preview.summary.capabilities.length, 2);
   assert.equal(preview.plan.downloads.length, 0);
   assert.equal(mutations, 0);
-});
-
-test('AIProfile readiness follows the Runtime Loadout validation state', () => {
-  const configured = {
-    capabilityContract: 'text.generate',
-    state: 'committed' as const,
-    loadout: committedLoadout('text.generate', 'configured'),
-    unresolvedSlotIds: [],
-  };
-  const blocked = {
-    ...configured,
-    loadout: { ...configured.loadout, loadoutId: 'blocked', validationState: 'blocked' as const },
-  };
-  const unresolved = { ...configured, unresolvedSlotIds: ['model'] };
-
-  assert.equal(isRuntimeConfigAIProfileCapabilityReady(configured), true);
-  assert.equal(isRuntimeConfigAIProfileCapabilityReady(blocked), false);
-  assert.equal(isRuntimeConfigAIProfileCapabilityReady(unresolved), false);
-});
-
-test('AIProfile cleanup only includes unfinished Loadouts created by this transfer', () => {
-  const created = { ...committedLoadout('text.generate', 'created', false), validationState: 'blocked' as const };
-  const reused = committedLoadout('image.generate', 'reused', false);
-  const result = {
-    profile: loadoutProfile(B) as never,
-    capabilities: [
-      { capabilityContract: 'text.generate', state: 'committed' as const, loadout: created, unresolvedSlotIds: [], createdByTransfer: true },
-      { capabilityContract: 'image.generate', state: 'committed' as const, loadout: reused, unresolvedSlotIds: ['main'], createdByTransfer: false },
-    ],
-    installedModelAssetIds: [],
-    appAIConfig: { mode: 'prefill' as const, prefilled: true },
-  };
-
-  assert.deepEqual(runtimeConfigAIProfileDiscardableLoadouts(result), [created]);
 });
 
 test('AIProfile plan distinguishes zero downloads from an unknown aggregate size', async () => {
@@ -313,7 +273,7 @@ test('AIProfile plan distinguishes zero downloads from an unknown aggregate size
   assert.equal(unknownSize.totalDownloadBytes, null);
 });
 
-test('AIProfile transfer acquires one exact content identity once and binds every occurrence', async () => {
+test('AIProfile preview counts a shared download only once', async () => {
   const profile = loadoutProfile(B) as unknown as { capabilities: Record<string, Record<string, unknown>> };
   const textCapability = profile.capabilities['text.generate']!;
   const textLoadout = textCapability.loadout as { axes: readonly Record<string, unknown>[] };
@@ -349,41 +309,6 @@ test('AIProfile transfer acquires one exact content identity once and binds ever
   });
   assert.equal(plan.downloads.length, 1);
   assert.equal(plan.totalDownloadBytes, 200);
-
-  const installed = asset({ id: 'shared-model', contentId: B, hash: B });
-  let resolveCalls = 0;
-  let installCalls = 0;
-  const resolveCapabilities: string[][] = [];
-  const preparedAxes = new Map<string, readonly { readonly modelAssetId?: string }[]>();
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return []; },
-      async listVerifiedAssets() { return verified; },
-      async resolveInstallPlan(input) {
-        resolveCalls += 1;
-        resolveCapabilities.push([...(input.capabilities ?? [])]);
-        return { planId: 'plan:shared-content' } as never;
-      },
-      async install() { installCalls += 1; return { modelAsset: installed, installSessionId: 'test-install-shared' }; },
-    },
-    loadouts: {
-      async listRecipes() { return recipes; },
-      async prepare(input: { capabilityContract: string; modelAxes?: readonly { readonly modelAssetId?: string }[] }) {
-        preparedAxes.set(input.capabilityContract, input.modelAxes ?? []);
-        return { prepareId: input.capabilityContract };
-      },
-      async commit(id: string) { return committedLoadout(id, `loadout:${id}`); },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  assert.equal(resolveCalls, 1);
-  assert.equal(installCalls, 1);
-  assert.deepEqual(resolveCapabilities, [['image.generate']]);
-  assert.deepEqual(result.installedModelAssetIds, ['shared-model']);
-  assert.equal(preparedAxes.get('text.generate')?.[0]?.modelAssetId, 'shared-model');
-  assert.equal(preparedAxes.get('image.generate')?.[0]?.modelAssetId, 'shared-model');
 });
 
 test('content-only occurrences do not create conflicting acquisition intent for shared content', async () => {
@@ -480,60 +405,7 @@ test('AIProfile plan keeps a rejected portable source and rejects a conflicting 
   );
 });
 
-test('confirmed AIProfile transfer reuses content, installs missing content, commits capabilities, then selects only after separate confirmation', async () => {
-  const calls: string[] = [];
-  const textAsset = asset({ id: 'text-model', contentId: A, hash: A });
-  const imageAsset = asset({ id: 'image-model', contentId: B, hash: B });
-  const plan = await planRuntimeConfigAIProfileTransfer({
-    profile: loadoutProfile(B),
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-  });
-  const prepared = new Map<string, string>();
-  const loadouts = {
-    async listRecipes() { return RECIPES; },
-    async prepare(input: { capabilityContract: string; modelAxes?: readonly { readonly modelAssetId?: string; readonly expectedContentId?: string }[] }) {
-      calls.push(`prepare:${input.capabilityContract}`);
-      for (const axis of input.modelAxes ?? []) {
-        // Runtime rejects half-bound axes: every prepared axis carries both
-        // modelAssetId and expectedContentId, or stays out of modelAxes.
-        assert.equal(Boolean(axis.modelAssetId), Boolean(axis.expectedContentId));
-      }
-      const id = `prepare:${input.capabilityContract}`;
-      prepared.set(id, input.capabilityContract);
-      return { prepareId: id };
-    },
-    async commit(prepareId: string) {
-      const capability = prepared.get(prepareId)!;
-      calls.push(`commit:${capability}`);
-      return committedLoadout(capability, `loadout:${capability}`);
-    },
-    async select(capability: string, loadoutId: string) {
-      calls.push(`select:${capability}:${loadoutId}`);
-      return null;
-    },
-  };
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { calls.push('list-assets'); return [textAsset, imageAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan(input) { return { planId: `plan:${input.templateId}` } as never; },
-      async install() { calls.push('install:image-v1'); return { modelAsset: imageAsset, installSessionId: 'test-install-image' }; },
-    },
-    loadouts: loadouts as never,
-    async applyAIProfile() { calls.push('apply-ai-config'); },
-  });
-  assert.equal(result.capabilities.filter((item) => item.state === 'committed').length, 2);
-  assert.equal(result.installedModelAssetIds.length, 1);
-  assert.ok(calls.indexOf('commit:image.generate') < calls.indexOf('install:image-v1'), 'resumable unresolved Loadout must be durable before transfer');
-  assert.equal(calls.some((call) => call.startsWith('select:')), false);
-  await selectRuntimeConfigAIProfileLoadouts({ result, loadouts: loadouts as never });
-  assert.equal(calls.filter((call) => call.startsWith('select:')).length, 2);
-});
-
-test('source-backed acquisition preserves recipe capability and starts confirmed downloads in parallel', async () => {
+test('preview includes each required source-backed download', async () => {
   const profile = loadoutProfile(B) as unknown as { capabilities: Record<string, Record<string, unknown>> };
   const textCapability = profile.capabilities['text.generate']!;
   const textLoadout = textCapability.loadout as { axes: readonly Record<string, unknown>[] };
@@ -555,44 +427,6 @@ test('source-backed acquisition preserves recipe capability and starts confirmed
     verifiedAssets: [],
   });
   assert.equal(plan.downloads.length, 2);
-
-  const resolvedInputs: { repo?: string; capabilities?: readonly string[] }[] = [];
-  const installStarted: string[] = [];
-  const releaseInstall = new Map<string, () => void>();
-  const execution = executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return []; },
-      async listVerifiedAssets() { return []; },
-      async resolveInstallPlan(input) {
-        resolvedInputs.push(input);
-        return { planId: `plan:${input.repo}` } as never;
-      },
-      async install(planId) {
-        installStarted.push(planId);
-        await new Promise<void>((resolve) => releaseInstall.set(planId, resolve));
-        return planId.endsWith('example/text')
-          ? { modelAsset: asset({ id: 'downloaded-text', contentId: A, hash: A }), installSessionId: 'test-install-text' }
-          : { modelAsset: asset({ id: 'downloaded-image', contentId: B, hash: B }), installSessionId: 'test-install-image' };
-      },
-    },
-    loadouts: {
-      async listRecipes() { return recipes; },
-      async prepare(input: { capabilityContract: string }) { return { prepareId: input.capabilityContract }; },
-      async commit(id: string) { return committedLoadout(id, `loadout:${id}`); },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.deepEqual(installStarted.sort(), ['plan:example/image', 'plan:example/text']);
-  assert.deepEqual(
-    resolvedInputs.map((input) => [input.repo, input.capabilities]).sort(),
-    [['example/image', ['image.generate']], ['example/text', ['text.generate']]],
-  );
-  for (const release of releaseInstall.values()) release();
-  const result = await execution;
-  assert.equal(result.installedModelAssetIds.length, 2);
 });
 
 test('a multi-file sibling hash cannot satisfy the declared source-file integrity', async () => {
@@ -660,165 +494,14 @@ test('declared integrity follows source.file even when it is not the ModelAsset 
   );
 });
 
-test('interrupted acquisition keeps a visible unresolved Loadout that the next import resumes', async () => {
-  const textAsset = asset({ id: 'text-model', contentId: A, hash: A });
-  const plan = await planRuntimeConfigAIProfileTransfer({
-    profile: loadoutProfile(B),
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-  });
-  const prepared: { capabilityContract: string; loadoutId?: string }[] = [];
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan(input) { return { planId: `plan:${input.templateId}` } as never; },
-      async install() { throw new Error('AI_LOCAL_DOWNLOAD_HASH_MISMATCH: content identity transfer interrupted'); },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { capabilityContract: string; loadoutId?: string }) {
-        prepared.push(input);
-        return { prepareId: `${input.capabilityContract}:${prepared.length}` };
-      },
-      async commit(id: string) {
-        const capability = id.split(':')[0]!;
-        const loadout = committedLoadout(capability, capability === 'image.generate' ? 'draft-image' : `loadout:${capability}`, capability !== 'image.generate');
-        return capability === 'image.generate'
-          ? { ...loadout, provenance: { source_profile_id: 'profile.transfer.test' } }
-          : loadout;
-      },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  const interrupted = result.capabilities.find((item) => item.capabilityContract === 'image.generate');
-  assert.equal(interrupted?.loadout?.loadoutId, 'draft-image');
-  assert.equal(interrupted?.createdByTransfer, true);
-  assert.deepEqual(interrupted?.unresolvedSlotIds, ['main']);
-  assert.equal(interrupted?.reasonCode, 'AI_PROFILE_MODEL_ACQUISITION_FAILED');
-  assert.equal(prepared.filter((item) => item.capabilityContract === 'image.generate')[1]?.loadoutId, 'draft-image');
-
-  const resumed = await planRuntimeConfigAIProfileTransfer({
-    profile: plan.profile,
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-    loadouts: [interrupted!.loadout!],
-  });
-  assert.equal(resumed.capabilities.find((item) => item.capabilityContract === 'image.generate')?.existingLoadoutId, 'draft-image');
-
-  // The resumed transfer rebinds the visible draft through a full Prepare
-  // carrying the real (modelAssetId, expectedContentId) pair — never the
-  // half-bound expectedContentId-only axis.
-  const imageAsset = asset({ id: 'image-model', contentId: B, hash: B });
-  const resumePrepared = new Map<string, {
-    readonly loadoutId?: string;
-    readonly modelAxes: readonly { readonly slotId: string; readonly modelAssetId?: string; readonly expectedContentId?: string }[];
-  }>();
-  const resumedResult = await executeRuntimeConfigAIProfileTransfer({
-    plan: resumed,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan(input) { return { planId: `plan:${input.templateId}` } as never; },
-      async install() { return { modelAsset: imageAsset, installSessionId: 'test-install-resume' }; },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { capabilityContract: string; loadoutId?: string; modelAxes?: readonly { readonly slotId: string; readonly modelAssetId?: string; readonly expectedContentId?: string }[] }) {
-        resumePrepared.set(input.capabilityContract, { loadoutId: input.loadoutId, modelAxes: input.modelAxes ?? [] });
-        return { prepareId: input.capabilityContract };
-      },
-      async commit(id: string) { return committedLoadout(id, `loadout:${id}`); },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  assert.deepEqual(resumePrepared.get('image.generate'), {
-    loadoutId: 'draft-image',
-    modelAxes: [{ slotId: 'main', modelAssetId: 'image-model', expectedContentId: B }],
-  });
-  const resumedImage = resumedResult.capabilities.find((item) => item.capabilityContract === 'image.generate');
-  assert.equal(resumedImage?.state, 'committed');
-  assert.deepEqual(resumedImage?.unresolvedSlotIds, []);
-});
-
-test('Runtime hash mismatch is classified by its exact structured reason', async () => {
-  const textAsset = asset({ id: 'text-model', contentId: A, hash: A });
-  const plan = await planRuntimeConfigAIProfileTransfer({
-    profile: loadoutProfile(B),
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-  });
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan(input) { return { planId: `plan:${input.templateId}` } as never; },
-      async install() {
-        throw createNimiError({
-          message: 'download failed',
-          reasonCode: 'AI_LOCAL_DOWNLOAD_HASH_MISMATCH',
-          actionHint: 'repair_download',
-        });
-      },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { capabilityContract: string }) { return { prepareId: input.capabilityContract }; },
-      async commit(id: string) { return committedLoadout(id, `loadout:${id}`, id !== 'image.generate'); },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  assert.equal(
-    result.capabilities.find((item) => item.capabilityContract === 'image.generate')?.reasonCode,
-    'AI_PROFILE_MODEL_HASH_MISMATCH',
-  );
-});
-
-test('unknown recipe produces typed upgrade result and Prepare only receives fully bound axis pairs', async () => {
+test('an unknown recipe requires an upgrade before preparation', async () => {
   const profile = loadoutProfile(B) as unknown as { capabilities: Record<string, Record<string, unknown>> };
   profile.capabilities['image.generate']!.loadout = {
     ...(profile.capabilities['image.generate']!.loadout as object),
     recipeId: 'future-image-recipe',
   };
   const plan = await planRuntimeConfigAIProfileTransfer({ profile: profile as never, assets: [], recipes: RECIPES, verifiedAssets: VERIFIED });
-  const prepared: string[] = [];
-  const preparedAxes = new Map<string, readonly { readonly modelAssetId?: string; readonly expectedContentId?: string }[]>();
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return []; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan() { throw new Error('unexpected'); },
-      async install() { throw new Error('unexpected'); },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { capabilityContract: string; modelAxes?: readonly { readonly modelAssetId?: string; readonly expectedContentId?: string }[] }) {
-        prepared.push(input.capabilityContract);
-        preparedAxes.set(input.capabilityContract, input.modelAxes ?? []);
-        for (const axis of input.modelAxes ?? []) {
-          // Runtime rejects a half-bound axis: each entry carries both or none.
-          assert.equal(Boolean(axis.modelAssetId), Boolean(axis.expectedContentId));
-        }
-        return { prepareId: input.capabilityContract };
-      },
-      async commit(id: string) { return committedLoadout(id, id); },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  assert.equal(result.capabilities.find((item) => item.capabilityContract === 'image.generate')?.reasonCode, 'AI_PROFILE_RECIPE_UPGRADE_REQUIRED');
-  assert.equal(prepared.includes('image.generate'), false);
-  // An explicit empty axis prevents Runtime from binding an installed recommendation.
-  assert.deepEqual(preparedAxes.get('text.generate'), [{ slotId: 'model', modelAssetId: '', expectedContentId: '' }]);
+  assert.equal(plan.capabilities.find((item) => item.capabilityContract === 'image.generate')?.reasonCode, 'AI_PROFILE_RECIPE_UPGRADE_REQUIRED');
 });
 
 test('Profile supportedFeatures drift from the current Recipe fails closed', async () => {
@@ -839,7 +522,7 @@ test('Profile supportedFeatures drift from the current Recipe fails closed', asy
   assert.equal(capability?.reasonCode, 'AI_PROFILE_RECIPE_IMPLEMENTATION_MISMATCH');
 });
 
-test('content-only axis commits as unresolved and becomes matched on a later inventory replan', async () => {
+test('content-only axis becomes matched on a later inventory replan', async () => {
   const profile = loadoutProfile(B) as unknown as { capabilities: Record<string, Record<string, unknown>> };
   const image = profile.capabilities['image.generate']!;
   const loadout = image.loadout as { axes: readonly Record<string, unknown>[] };
@@ -860,173 +543,18 @@ test('content-only axis commits as unresolved and becomes matched on a later inv
   assert.equal(axis?.state, 'content-only');
   assert.equal(axis?.reasonCode, 'AI_PROFILE_MODEL_SOURCE_REQUIRED');
   assert.equal(initial.downloads.length, 0);
-  const preparedAxes = new Map<string, readonly { readonly slotId: string; readonly modelAssetId?: string; readonly expectedContentId?: string }[]>();
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan: initial,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return []; },
-      async resolveInstallPlan() { throw new Error('unexpected'); },
-      async install() { throw new Error('unexpected'); },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { capabilityContract: string; modelAxes?: readonly { readonly slotId: string; readonly modelAssetId?: string; readonly expectedContentId?: string }[] }) {
-        preparedAxes.set(input.capabilityContract, input.modelAxes ?? []);
-        return { prepareId: input.capabilityContract };
-      },
-      async commit(id: string) {
-        const axes = preparedAxes.get(id) ?? [];
-        return committedLoadout(id, `loadout:${id}`, axes.length === 1 && Boolean(axes[0]?.modelAssetId));
-      },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-  const unresolvedImage = result.capabilities.find((item) => item.capabilityContract === 'image.generate');
-  assert.deepEqual(unresolvedImage?.unresolvedSlotIds, ['main']);
-  assert.equal(unresolvedImage?.reasonCode, 'AI_PROFILE_MODEL_SOURCE_REQUIRED');
-  assert.deepEqual(preparedAxes.get('image.generate'), [{ slotId: 'main', modelAssetId: '', expectedContentId: '' }]);
-  assert.equal(result.capabilities.find((item) => item.capabilityContract === 'text.generate')?.loadout?.validationState, 'configured');
-  const selected: string[] = [];
-  await selectRuntimeConfigAIProfileLoadouts({
-    result,
-    loadouts: {
-      async select(capabilityContract: string, loadoutId: string) {
-        selected.push(`${capabilityContract}:${loadoutId}`);
-        return null;
-      },
-    } as never,
-  });
-  assert.deepEqual(selected, ['text.generate:loadout:text.generate']);
-
   const importedLater = asset({ id: 'image-imported-later', contentId: B, hash: B });
-  const existingDraft = {
-    ...committedLoadout('image.generate', 'loadout-existing-draft', false),
-    provenance: { source_profile_id: 'profile.transfer.test' },
-  };
   const resumed = await planRuntimeConfigAIProfileTransfer({
     profile: initial.profile,
     assets: [textAsset, importedLater],
     recipes: RECIPES,
     verifiedAssets: VERIFIED,
-    loadouts: [existingDraft],
   });
   assert.equal(
     resumed.capabilities.find((item) => item.capabilityContract === 'image.generate')?.axes[0]?.state,
     'matched',
   );
   assert.equal(resumed.downloads.length, 0);
-  assert.equal(
-    resumed.capabilities.find((item) => item.capabilityContract === 'image.generate')?.existingLoadoutId,
-    'loadout-existing-draft',
-  );
-});
-
-test('reimport prepares an independent candidate instead of mutating a configured Loadout', async () => {
-  const profile = loadoutProfile(B) as unknown as {
-    capabilities: Record<string, unknown>;
-  };
-  delete profile.capabilities['image.generate'];
-  const textAsset = asset({ id: 'text-model', contentId: A, hash: A });
-  // A configured Loadout from an earlier import of this same profile is a
-  // working setup, not a draft: reimport must not match or mutate it.
-  const configuredLoadout = {
-    ...committedLoadout('text.generate', 'configured-profile-loadout'),
-    provenance: { source_profile_id: 'profile.transfer.test' },
-  };
-  const plan = await planRuntimeConfigAIProfileTransfer({
-    profile: profile as never,
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-    loadouts: [configuredLoadout],
-  });
-  assert.equal(plan.capabilities[0]?.existingLoadoutId, undefined);
-  const confirmations: boolean[] = [];
-  const preparedLoadoutIds: Array<string | undefined> = [];
-  const importedCandidate = {
-    ...committedLoadout('text.generate', 'imported-profile-candidate'),
-    provenance: { source_profile_id: 'profile.transfer.test' },
-  };
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan() { throw new Error('unexpected'); },
-      async install() { throw new Error('unexpected'); },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { loadoutId?: string }) {
-        preparedLoadoutIds.push(input.loadoutId);
-        return {
-          prepareId: 'prepare:imported-profile-candidate',
-          proposedLoadout: importedCandidate,
-          expiresAt: '2026-08-17T01:00:00Z',
-          impact: {
-            capabilityContract: 'text.generate',
-            loadoutId: importedCandidate.loadoutId,
-            changesFutureLocalExecution: false,
-            confirmationRequired: false,
-          },
-        };
-      },
-      async commit(_prepareId: string, confirmedMachineImpact = false) {
-        confirmations.push(confirmedMachineImpact);
-        return importedCandidate;
-      },
-      async select() { return null; },
-    } as never,
-    confirmedMachineImpact: true,
-    async applyAIProfile() {},
-  });
-
-  assert.deepEqual(preparedLoadoutIds, [undefined]);
-  assert.deepEqual(confirmations, [false]);
-  assert.equal(result.capabilities[0]?.state, 'committed');
-  assert.equal(result.capabilities[0]?.loadout?.loadoutId, importedCandidate.loadoutId);
-  assert.equal(result.capabilities[0]?.createdByTransfer, true);
-});
-
-test('reimport marks a reused unselected Loadout as ineligible for transfer cleanup', async () => {
-  const profile = loadoutProfile(B) as unknown as { capabilities: Record<string, unknown> };
-  delete profile.capabilities['image.generate'];
-  const textAsset = asset({ id: 'text-model', contentId: A, hash: A });
-  const existing = {
-    ...committedLoadout('text.generate', 'existing-profile-draft', false),
-    provenance: { source_profile_id: 'profile.transfer.test' },
-  };
-  const plan = await planRuntimeConfigAIProfileTransfer({
-    profile: profile as never,
-    assets: [textAsset],
-    recipes: RECIPES,
-    verifiedAssets: VERIFIED,
-    loadouts: [existing],
-  });
-  const result = await executeRuntimeConfigAIProfileTransfer({
-    plan,
-    assets: {
-      async listModelAssets() { return [textAsset]; },
-      async listVerifiedAssets() { return VERIFIED; },
-      async resolveInstallPlan() { throw new Error('unexpected'); },
-      async install() { throw new Error('unexpected'); },
-    },
-    loadouts: {
-      async listRecipes() { return RECIPES; },
-      async prepare(input: { loadoutId?: string }) {
-        assert.equal(input.loadoutId, existing.loadoutId);
-        return { prepareId: 'prepare:existing-profile-draft' };
-      },
-      async commit() { return existing; },
-      async select() { return null; },
-    } as never,
-    async applyAIProfile() {},
-  });
-
-  assert.equal(result.capabilities[0]?.createdByTransfer, false);
-  assert.deepEqual(runtimeConfigAIProfileDiscardableLoadouts(result), []);
 });
 
 test('multi-file export preserves verified acquisition while manual content stays unresolved', async () => {

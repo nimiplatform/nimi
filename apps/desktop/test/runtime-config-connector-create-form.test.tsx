@@ -41,7 +41,10 @@ async function withCreateDialog(run: (ui: {
   store.setState(state => ({ auth: { ...state.auth, status: 'authenticated', user: { id: 'account-a' } } }));
   const requests: { resolve(): void; reject(error: Error): void }[] = [];
   const service = {
-    sdkListProviderCatalog: async () => [{ provider: providerId, defaultEndpoint: 'https://provider.example.test', requiresExplicitEndpoint: false, managedSupported: true }],
+    sdkListProviderCatalog: async () => [
+      { provider: providerId, defaultEndpoint: 'https://provider.example.test', requiresExplicitEndpoint: false, managedSupported: true },
+      { provider: 'existing-credentials-only', inlineSupported: false, managedSupported: true },
+    ],
     sdkCreateConnector: () => new Promise((resolve, reject) => requests.push({
       resolve: () => resolve(normalizeConnectorDraft({ id: 'created-connection', provider: 'openai', hasCredential: true })), reject,
     })),
@@ -61,6 +64,7 @@ async function withCreateDialog(run: (ui: {
     await settle();
     const provider = dom.window.document.querySelector<HTMLButtonElement>(`[data-testid="runtime-connector-create-provider:${providerId}"]`);
     assert.ok(provider);
+    assert.equal(dom.window.document.querySelector('[data-testid="runtime-connector-create-provider:existing-credentials-only"]'), null);
     await act(async () => provider.click());
     await run({
       document: dom.window.document, requests, created, closeCount: () => closed, settle,

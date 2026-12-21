@@ -17,8 +17,8 @@ import {
   useDesktopNimiAppAIConfig,
   useOverwriteDesktopNimiAppAIConfig,
 } from '../chat/chat-nimi-app-ai-config.js';
-import { getRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
-import { openOrCreateRuntimeSetupTask } from '../runtime-config/runtime-setup-task-open.js';
+import { DEFAULT_AI_CONFIG_SLOT_ID, useRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
+import { openRuntimeSetupTaskFromEntry } from '../runtime-config/runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
 import { formatNimiErrorTechnicalDetail } from '../runtime-config/runtime-config-error-diagnostic.js';
 
@@ -192,7 +192,7 @@ export function useAppsModelConfigCopy(
   return useMemo(() => ({
     title: t('Apps.aiConfig.title', { defaultValue: 'AI models' }),
     description: t('Apps.aiConfig.description', {
-      defaultValue: 'Choose the Local, Cloud, or External executor implementation Nimi uses when this app calls an AI capability.',
+      defaultValue: 'Saving changes only the selected slot in this app. Account defaults and shared companion settings stay the same.',
     }),
     backLabel: t('Chat.settingsModelConfigBack', { defaultValue: 'Back' }),
     detailTitle: (capabilityLabel: string) => t('Chat.settingsModelConfigTitle', {
@@ -360,8 +360,6 @@ export function useAppsModelConfigCopy(
     ...overrides,
   }), [overrides, t]);
 }
-
-const DEFAULT_AI_CONFIG_SLOT_ID = 'main';
 
 export function orderedAIConfigSlotRecords(
   records: readonly NimiAIConfigRecord[] | undefined,
@@ -544,7 +542,7 @@ export function AppAIConfigSlotControls({
             </Button>
           </div>
           <p className="m-0 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
-            {t('Apps.aiConfig.slots.addHint', { defaultValue: 'Use 1–32 lowercase letters, digits, hyphens, or underscores.' })}
+            {t('Apps.aiConfig.slots.addHint')}
           </p>
           <Checkbox
             checked={copyCurrent}
@@ -583,7 +581,6 @@ export function AppAIConfigSlotControls({
 
 export interface AppsAIConfigSectionProps {
   readonly appId: string;
-  readonly allowedRoutes: readonly ('local' | 'cloud' | 'external')[];
   /** App-declared capability_contract_refs; empty means the App declares none. */
   readonly declaredCapabilityRefs?: readonly string[];
   readonly onAIConfigChanged: (result: NimiAIConfigOverwriteResult) => void;
@@ -592,11 +589,11 @@ export interface AppsAIConfigSectionProps {
 // @nimi-authority: rule.nimi.desktop.shell-ui.r102
 export function AppsAIConfigSection({
   appId,
-  allowedRoutes,
   declaredCapabilityRefs = [],
   onAIConfigChanged,
 }: AppsAIConfigSectionProps) {
   const navigation = useHomeNavigation();
+  const setupStore = useRuntimeSetupTaskStore();
   const runtimeConfigNavigation = useDesktopRendererCommands().runtimeConfigNavigation;
   const sdk = useDesktopRendererSdk();
 
@@ -630,7 +627,7 @@ export function AppsAIConfigSection({
   const deleteAppAIConfigSlot = useDeleteDesktopNimiAppAIConfigSlot(appId);
   const { t, i18n } = useTranslation();
   const copy = useAppsModelConfigCopy();
-  const capabilities = appAIConfig.data?.config?.capabilities ?? (appAIConfig.isPending ? undefined : null);
+  const capabilities = appAIConfig.data ? appAIConfig.data.config?.capabilities ?? null : undefined;
   const capabilitySections = useMemo<readonly ModelConfigCapabilitySection[] | undefined>(() => {
     if (capabilities === undefined) return undefined;
     const plan = partitionAppsAIConfigCapabilities({
@@ -676,14 +673,16 @@ export function AppsAIConfigSection({
   const overwriteAndRefreshSummary = useCallback(async (
     input: Parameters<typeof overwriteAppAIConfig.mutateAsync>[0],
   ) => {
+    const isCurrent = () => setupStore.isCurrent() && navigation.getSnapshot().current.destination === destination;
+    if (!isCurrent()) throw new Error(t('Apps.aiConfig.slots.conflictError'));
     const targetSlotId = input.slotId ?? recordRef ?? appAIConfig.data?.record?.slotId;
     const result = await overwriteAppAIConfig.mutateAsync({
       ...input,
       ...(targetSlotId ? { slotId: targetSlotId } : {}),
     });
-    if (!result.record || result.record.slotId === DEFAULT_AI_CONFIG_SLOT_ID) onAIConfigChanged(result);
+    if (isCurrent() && (!result.record || result.record.slotId === DEFAULT_AI_CONFIG_SLOT_ID)) onAIConfigChanged(result);
     return result;
-  }, [onAIConfigChanged, overwriteAppAIConfig, recordRef, appAIConfig.data?.record?.slotId]);
+  }, [appAIConfig.data?.record?.slotId, destination, navigation, onAIConfigChanged, overwriteAppAIConfig, recordRef, setupStore, t]);
   const handleCreateSlot = useCallback(async (slotId: string, copyCapabilities: boolean) => {
     try {
       setRecordError('');
@@ -727,26 +726,21 @@ export function AppsAIConfigSection({
     }
   }, [appAIConfig.data, deleteAppAIConfigSlot, recordsSnapshot, setRecordRef, t]);
   const openMachineLoadout = useCallback((capabilityContract: string) => {
-    // Consumer entries open the shared setup task with the exact owner,
-    // account snapshot, configRef, and return handle; the task view owns the route from
-    // here and never re-sends app input.
-    void currentDesktopAccountIdForSetup().then((accountId) => {
-      openOrCreateRuntimeSetupTask(getRuntimeSetupTaskStore(), {
-        capabilityContract,
-        source: {
-          kind: 'app',
-          ownerAppId: appId,
-          ...(activeConfigRef ? { configRef: activeConfigRef } : {}),
-          accountId,
-          returnFocus,
-        },
-        openTask: (taskId) => {
-
-          runtimeConfigNavigation.openSetupTask(taskId);
-        },
-      });
+    void openRuntimeSetupTaskFromEntry(setupStore, {
+      navigation,
+      capabilityContract,
+      loadSource: async () => ({
+        kind: 'app',
+        ownerAppId: appId,
+        configRef: activeConfigRef,
+        accountId: await currentDesktopAccountIdForSetup(setupStore),
+        returnFocus,
+      }),
+      openTask: (taskId) => runtimeConfigNavigation.openSetupTask(taskId),
+    }).catch((error: unknown) => {
+      if (setupStore.isCurrent()) setRecordError(error instanceof Error ? error.message : String(error));
     });
-  }, [activeConfigRef, appId, runtimeConfigNavigation, returnFocus]);
+  }, [activeConfigRef, appId, navigation, runtimeConfigNavigation, returnFocus, setupStore]);
 
   const openProfileUse = useCallback(() => {
     // The profile library opens in this app's owner context (including active configRef):
@@ -762,6 +756,7 @@ export function AppsAIConfigSection({
 
   return (
     <section data-testid={`apps-ai-config-${appId}`}>
+      <p className="mb-3 text-sm text-[var(--nimi-text-secondary)]">{copy.description}</p>
       {recordsSnapshot?.records ? (
         <AppAIConfigSlotControls
           snapshot={recordsSnapshot}
@@ -781,8 +776,8 @@ export function AppsAIConfigSection({
         context={{ owner: 'app-ai-config', appId }}
         capabilityContracts={CANONICAL_CAPABILITY_IDS}
         capabilitySections={capabilitySections}
-        allowedRoutes={allowedRoutes}
-        capabilities={appAIConfig.data?.config?.capabilities ?? (appAIConfig.isPending ? undefined : null)}
+        allowedRoutes={appAIConfig.data?.allowedRoutes}
+        capabilities={capabilities}
         revision={appAIConfig.data?.revision}
         effectiveSelections={appAIConfig.data?.effectiveSelections}
         listOptions={(query) => (
@@ -820,7 +815,7 @@ export function AppsAIConfigSection({
                 {t('Apps.aiConfig.profileSource.title', { defaultValue: 'Model setups' })}
               </div>
               <p className="m-0 mt-0.5 text-[length:var(--nimi-type-caption-size)] leading-relaxed text-[var(--nimi-text-muted)]">
-                {t('Apps.aiConfig.profileSource.hint', { defaultValue: 'Choose a saved or imported model setup, then review, prepare and apply it.' })}
+                {t('Apps.aiConfig.profileSource.hint', { slot: activeConfigRef ?? DEFAULT_AI_CONFIG_SLOT_ID })}
               </p>
             </div>
             <Button

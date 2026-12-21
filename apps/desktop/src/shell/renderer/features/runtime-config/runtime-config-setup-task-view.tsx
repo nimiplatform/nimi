@@ -647,9 +647,14 @@ export function PreparationProgress(props: {
   );
 }
 
-function sourceOwnerLabel(task: RuntimeSetupTask, t: (key: string, options?: Record<string, unknown>) => string, displayName?: string): string {
-  if (task.source.kind === 'app') return task.source.ownerAppId === DESKTOP_NIMI_APP_ID
-    ? t('runtimeConfig.cloudWorkspace.nimiChat') : displayName || task.source.ownerAppId || task.source.kind;
+export function sourceOwnerLabel(task: RuntimeSetupTask, t: (key: string, options?: Record<string, unknown>) => string, displayName?: string): string {
+  if (task.source.kind === 'app') {
+    const name = task.source.ownerAppId === DESKTOP_NIMI_APP_ID
+      ? t('runtimeConfig.cloudWorkspace.nimiChat') : displayName || task.source.ownerAppId || task.source.kind;
+    return task.source.configRef
+      ? t('runtimeConfig.setupTask.appConfigSlot', { owner: name, slot: task.source.configRef })
+      : name;
+  }
   if (task.source.kind === 'local-agent') {
     return t('runtimeConfig.setupTask.sourceLocalAgent', { defaultValue: 'the shared LocalAgent' });
   }
@@ -939,7 +944,7 @@ export function RuntimeConfigSetupTaskView(props: {
           {t('runtimeConfig.setupTask.routeChoiceLead', {
             defaultValue: 'Set up {{capability}} for {{owner}}. Choose where requests should run.',
             capability: capabilityLabel,
-            owner: sourceOwnerLabel(currentTask, t),
+            owner: sourceOwnerLabel(currentTask, t, props.sourceOwnerDisplayName),
           })}
         </p>
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -1003,6 +1008,7 @@ export function RuntimeConfigSetupTaskView(props: {
       return (
         <div className="space-y-4">
           <RuntimeSetupTaskCloudPanel
+            disabled={props.disabled}
             task={currentTask} store={props.store} ports={props.ports} onBusyChange={setBusy}
             ownerLabel={sourceOwnerLabel(currentTask, t, props.sourceOwnerDisplayName)}
           />
@@ -1189,7 +1195,7 @@ export function RuntimeConfigSetupTaskView(props: {
             <div className="space-y-2.5">
               <p className="text-sm text-[var(--nimi-text-secondary)]" data-testid="runtime-setup-review-impact">
                 {t('runtimeConfig.setupTask.reviewImpact', { defaultValue: 'Enabling this model changes the device default shared by apps using local AI.' })}
-                {task.source.kind !== 'runtime' ? ` ${t('runtimeConfig.setupTask.scope.usageSaveOwner', { defaultValue: '{{owner}} will use the model selected on this device.', owner: sourceOwnerLabel(task, t) })}` : ''}
+                {task.source.kind !== 'runtime' ? ` ${t('runtimeConfig.setupTask.scope.usageSaveOwner', { defaultValue: '{{owner}} will use the model selected on this device.', owner: sourceOwnerLabel(task, t, props.sourceOwnerDisplayName) })}` : ''}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button

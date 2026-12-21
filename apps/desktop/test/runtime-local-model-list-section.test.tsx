@@ -61,7 +61,7 @@ const recipe = {
   }],
 };
 
-function createFakeSdk(incompleteExamples = false, multipleVersions = false, savedProfile = false, onlyImageSaved = false, initialInventory = Promise.resolve()) {
+function createFakeSdk(incompleteExamples = false, multipleVersions = false, savedProfile = false, onlyImageSaved = false, initialInventory = Promise.resolve(), appRecommendation = false) {
   const calls: { loadoutWrites: string[]; rpc: string[]; environmentPlans: string[]; profileDeletes: string[]; inventorySignals: AbortSignal[] } = { loadoutWrites: [], rpc: [], environmentPlans: [], profileDeletes: [], inventorySignals: [] };
   let inventoryGate = initialInventory;
   const failedChecks = new Set(['L-failing']);
@@ -86,7 +86,10 @@ function createFakeSdk(incompleteExamples = false, multipleVersions = false, sav
       selections: [{ capabilityContract: 'text.generate', loadoutId: 'L-default', effectiveDefaults: {} }],
       selectionRevisions: {},
     };
-  const choiceRecipe = multipleVersions ? { ...recipe, slots: [{ ...recipe.slots[0]!, offers: [
+  const contentId = 'sha256:' + 'a'.repeat(64);
+  const choiceRecipe = appRecommendation ? {
+    ...recipe, recommendedOptions: {}, slots: [{ ...recipe.slots[0]!, recommendedContentIds: [contentId] }],
+  } : multipleVersions ? { ...recipe, slots: [{ ...recipe.slots[0]!, offers: [
     { ...recipe.slots[0]!.offers[0]!, candidate: { ...recipe.slots[0]!.offers[0]!.candidate, title: 'Gemma 4 2B', variantLabel: 'Q4' } },
     { ...recipe.slots[0]!.offers[0]!, installedModelAssetId: 'gemma-q8', candidate: { ...recipe.slots[0]!.offers[0]!.candidate, offerRef: 'o2', title: 'Gemma 4 2B', variantLabel: 'Q8' } },
   ] }] } : recipe;
@@ -120,7 +123,11 @@ function createFakeSdk(incompleteExamples = false, multipleVersions = false, sav
   });
   const rpc = new Proxy({
     listModelAssets: async () => ({ assets: [wireAsset('gemma-q4', 'c1', 'gemma-4-e2b-it-Q4_K_M.gguf'), wireAsset('mystery', 'c-mystery', 'mystery.safetensors'), wireAsset('image-model', 'c-image', 'image.gguf'), wireAsset('encoder', 'c-encoder', 'encoder.gguf')], nextPageToken: '' }),
-    listVerifiedAssets: async () => ({ assets: [], nextPageToken: '' }),
+    listVerifiedAssets: async () => ({ assets: appRecommendation ? [{
+      templateId: 'v1', title: 'Portable text model', kind: 'LOCAL_ASSET_KIND_CHAT', contentId,
+      entry: 'text.gguf', files: ['text.gguf'], repo: 'example/text', revision: 'main',
+      hashes: { 'text.gguf': 'b'.repeat(64) }, totalSizeBytes: 1024, tags: [], capabilities: ['text.generate'],
+    }] : [], nextPageToken: '' }),
     listLocalEnvironmentDependencyJobs: async () => ({ jobs: [] }),
     collectDeviceProfile: async () => ({ profile: {
       os: 'windows', arch: 'amd64', totalRamBytes: '0', availableRamBytes: '0', diskFreeBytes: '0', ports: [],
@@ -175,6 +182,8 @@ async function withHome(run: (ui: {
   setDependencyState: (loadoutId: string, state: string) => void;
   recheck: (loadoutId: string) => Promise<void>;
   focusedTask: () => RuntimeSetupTask | undefined;
+  tasks: () => readonly RuntimeSetupTask[];
+  switchAccount: (accountId: string) => Promise<void>;
   navigate: (destination: HomeDestination) => Promise<void>;
   inventoryState: () => { active: boolean; observers: number };
   holdInventoryReads: () => () => void;
@@ -187,6 +196,8 @@ async function withHome(run: (ui: {
   incompleteExamples?: boolean;
   diagnosticsInitiallyOpen?: boolean;
   profileOwnerAppId?: string;
+  appRecommendation?: boolean;
+  profileSlots?: boolean;
   setupTask?: 'profile' | 'standalone';
   multipleVersions?: boolean;
   savedProfile?: boolean;
@@ -201,6 +212,7 @@ async function withHome(run: (ui: {
   };
   class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  dom.window.HTMLElement.prototype.hasPointerCapture = () => false;
   const values = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator, localStorage: dom.window.localStorage,
     HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement, HTMLInputElement: dom.window.HTMLInputElement,
@@ -210,7 +222,7 @@ async function withHome(run: (ui: {
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     React, IS_REACT_ACT_ENVIRONMENT: true,
-    ...(options.multipleVersions ? { __NIMI_ELECTRON_TEST__: { invoke: async (command: string) => {
+    ...(options.multipleVersions || options.profileSlots ? { __NIMI_ELECTRON_TEST__: { invoke: async (command: string) => {
       assert.equal(command, 'runtime_account_session_status');
       return { sequence: '1', state: 'authenticated', reasonCode: 1, accountReasonCode: 1, authorizationRevision: 'authorization-test',
         accountProjection: { accountId: 'test-account', displayName: 'Test', realmEnvironmentId: 'test' } };
@@ -221,7 +233,6 @@ async function withHome(run: (ui: {
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
-  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { TooltipProvider } = await import('@nimiplatform/kit/ui');
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { AiSettingsPage } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-ai-settings.js');
@@ -230,11 +241,12 @@ async function withHome(run: (ui: {
   await i18nResource.init();
   await testI18n.init({ lng: 'en', fallbackLng: 'en', resources: { en: { translation: incompleteExamples ? { runtimeConfig: runtimeConfigEn } : {} } } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const store = createAppStore();
-  const taskStore = getRuntimeSetupTaskStore();
+  const { createSetupAccountStore, projectSetupAccount, setupAccount } = await import('./helpers/setup-task-account.js');
+  const store = createSetupAccountStore(setupAccount('test-account', 'test', 'authorization-test'));
+  const taskStore = getRuntimeSetupTaskStore(store);
   const setupTask = options.setupTask ? taskStore.createTask({
     capabilityContract: 'text.generate',
-    source: { kind: 'runtime', accountId: options.multipleVersions ? 'test-account' : '' },
+    source: { kind: 'runtime', accountId: 'test-account' },
   }) : undefined;
   if (setupTask) taskStore.updateTask(setupTask.taskId, () => ({
     status: 'review',
@@ -248,7 +260,40 @@ async function withHome(run: (ui: {
   store.navigation.reset(homeRuntimeDestination(diagnosticsInitiallyOpen ? 'advancedDiagnostics' : 'aiSettings', {
     ...(setupTask ? { setupTaskId: setupTask.taskId } : {}),
   }));
-  const { sdk, calls, failedChecks, dependencyStates, holdInventoryReads } = createFakeSdk(incompleteExamples, options.multipleVersions, options.savedProfile, options.onlyImageSaved, options.initialInventory);
+  if (options.appRecommendation) {
+    queryClient.setQueryData(['desktop', 'apps-overview'], {
+      status: 'loaded', entries: [
+        { identity: { appId: profileOwnerAppId, entryKey: 'selected', sourceClass: 'development', displayName: 'Reader' },
+          localDevelopment: { capabilityContractRefs: ['text.generate'] },
+          committedRelease: null, iconUrl: null },
+        { identity: { appId: profileOwnerAppId, entryKey: 'another', sourceClass: 'verified', displayName: 'Reader' },
+          appInfo: { capabilityContractRefs: ['image.generate'] }, committedRelease: {}, localDevelopment: null, iconUrl: null },
+      ],
+    });
+  }
+  const { sdk, calls, failedChecks, dependencyStates, holdInventoryReads } = createFakeSdk(incompleteExamples, options.multipleVersions, options.savedProfile, options.onlyImageSaved, options.initialInventory, options.appRecommendation);
+  if (options.profileSlots) {
+    queryClient.setQueryData(['desktop', 'apps-overview'], {
+      status: 'loaded', entries: ['Reader', 'Notes', 'Empty'].map(name => ({
+        identity: { appId: 'example.' + name.toLowerCase(), sourceClass: 'verified', displayName: name },
+        appInfo: { capabilityContractRefs: ['text.generate'] },
+        committedRelease: { appAccess: name === 'Notes' ? [] : ['runtime.consume'] }, localDevelopment: null, iconUrl: null,
+      })),
+    });
+  }
+  if (options.profileSlots || profileOwnerAppId) {
+    const product = sdk.accountProduct();
+    sdk.accountProduct = () => ({ ...product, appAIConfig: (appId: string) => ({
+      get: async (query: { includeRecords: boolean; slotId?: string }) => {
+        assert.equal(query.includeRecords, true);
+        return {
+          records: appId === 'example.empty' ? [] : [{ slotId: appId === 'example.reader' ? 'search' : 'notes' }],
+          allowedRoutes: query.slotId === 'notes' ? ['local'] : ['local', 'cloud', 'external'],
+          config: null, revision: '0',
+        };
+      },
+    }) });
+  }
   const bindings = { app: { commands: {} }, sdk } as unknown as DesktopCanonicalRendererBindings;
   const root = createRoot(dom.window.document.getElementById('root')!);
   const noop = () => undefined;
@@ -267,7 +312,13 @@ async function withHome(run: (ui: {
       focusedTaskId={destination.runtime?.setupTaskId ?? null}
       actionFocus={undefined}
       savedConfigsContext={null}
-      profileUseOwner={profileOwnerAppId ? { kind: 'app', ownerAppId: profileOwnerAppId, returnFocus: `apps:${profileOwnerAppId}` } : null}
+      profileUseOwner={profileOwnerAppId ? {
+        kind: 'app', ownerAppId: profileOwnerAppId,
+        returnFocus: options.appRecommendation
+          ? 'home:' + encodeURIComponent(JSON.stringify({ id: 'apps', appSection: 'ai-models', appId: profileOwnerAppId, appEntryKey: 'selected', appConfigRef: 'notes' }))
+          : `apps:${profileOwnerAppId}`,
+        ...(options.appRecommendation && { configRef: 'notes' }),
+      } : null}
       onOpenSetupTask={noop}
       onCloseSetupTask={() => { void store.navigation.push(homeRuntimeDestination('aiSettings')); }}
       onOpenModelFiles={() => { void store.navigation.push(homeRuntimeDestination('modelLibrary', { section: 'downloaded' })); }}
@@ -317,7 +368,11 @@ async function withHome(run: (ui: {
       },
       holdInventoryReads,
       refreshInventory: async () => { await act(async () => { void queryClient.invalidateQueries({ queryKey: CAPABILITY_INVENTORY_KEY, exact: true }); }); },
-      focusedTask: () => setupTask ? taskStore.getTask(setupTask.taskId) : undefined,
+      tasks: () => taskStore.getSnapshot().tasks,
+      focusedTask: () => setupTask ? getRuntimeSetupTaskStore(store).getTask(setupTask.taskId) : undefined,
+      switchAccount: async accountId => {
+        await act(async () => projectSetupAccount(store, setupAccount(accountId, 'test', 'authorization-test')));
+      },
       back: async () => { await act(async () => { await store.navigation.back(); }); },
       forward: async () => { await act(async () => { await store.navigation.forward(); }); },
       failCheck: (loadoutId) => { failedChecks.add(loadoutId); },
@@ -480,6 +535,26 @@ test('profile overview and nested details share version choices across close and
     assert.equal(ui.focusedTask()?.draft?.reviewChoices?.['main.gguf'], 'o');
     assert.deepEqual(ui.calls.loadoutWrites, []);
   }, { setupTask: 'profile', multipleVersions: true });
+});
+
+test('the AI workspace hides an old setup link after switching accounts and restores it for the owner', async () => {
+  await withHome(async ui => {
+    await ui.waitFor('[data-testid="runtime-setup-task-close"]');
+    const task = ui.focusedTask()!;
+    const link = homeRuntimeDestination('aiSettings', { setupTaskId: task.taskId });
+    await ui.switchAccount('other-account');
+    await ui.navigate(link);
+    await ui.waitFor('[data-testid="ai-setup-task-unavailable"]');
+    assert.equal(ui.focusedTask(), undefined);
+    assert.equal(ui.document.querySelector('[data-testid="runtime-setup-task-close"]'), null);
+    await ui.switchAccount('test-account');
+    await ui.navigate(link);
+    await ui.waitFor('[data-testid="runtime-setup-task-close"]');
+    assert.equal(ui.focusedTask()?.taskId, task.taskId);
+    assert.deepEqual(ui.focusedTask()?.draft?.reviewChoices, task.draft?.reviewChoices);
+    assert.equal(ui.focusedTask()?.authorization, undefined);
+    assert.deepEqual(ui.calls.loadoutWrites, []);
+  }, { setupTask: 'standalone' });
 });
 
 test('standalone drafts still discard on close, and their historical page offers an explicit return', async () => {
@@ -850,3 +925,59 @@ test('overview has an explicit active sidebar item, orders local models before p
     assert.deepEqual(ui.calls.loadoutWrites, []);
   });
 });
+
+test('an app can preview the device recommendation for its own declaration without starting setup', async () => {
+  await withHome(async ui => {
+    await ui.waitFor('[data-testid="ai-starter-use:text.generate"]');
+    assert.equal(ui.document.querySelector('[data-testid="ai-starter-use:image.generate"]'), null);
+    assert.match(ui.document.querySelector('[data-testid="runtime-ai-settings-profile-owner-banner"]')!.textContent!, /notes/);
+    await ui.click('[data-testid="ai-starter-use:text.generate"]');
+    await ui.waitFor('[data-testid="runtime-ai-settings-profile-capability:text.generate"]');
+    assert.ok(ui.document.querySelector('[data-testid="runtime-ai-settings-profile-start"]'));
+    assert.match(ui.document.querySelector('[data-testid="runtime-ai-settings-profile-owner-banner"]')!.textContent!, /notes/);
+    await ui.back();
+    await ui.waitFor('[data-testid="ai-starter-use:text.generate"]');
+    assert.deepEqual(ui.calls.loadoutWrites, []);
+  }, { profileOwnerAppId: 'example.reader', appRecommendation: true, incompleteExamples: true });
+});
+
+for (const slot of ['main', 'search']) {
+  test('global profile review requires an explicit app slot and keeps ' + slot + ' on each task', async () => {
+    await withHome(async ui => {
+      const choose = async (control: string, text: string) => {
+        const trigger = await ui.waitFor('[data-testid="runtime-ai-settings-profile-' + control + '"]',
+          el => !(el as HTMLButtonElement).disabled);
+        await act(async () => { trigger.dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true})); });
+        const option = [...ui.document.querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === text);
+        assert.ok(option, text);
+        await act(async () => option.click());
+      };
+      const start = '[data-testid="runtime-ai-settings-profile-start"]';
+      await ui.waitFor('[data-testid="runtime-ai-settings-profile-use:saved-profile"]');
+      await ui.click('[data-testid="runtime-ai-settings-profile-use:saved-profile"]');
+      await ui.waitFor('[data-testid="runtime-ai-settings-profile-capability:text.generate"]');
+      await choose('destination', 'Notes');
+      await choose('slot', 'notes');
+      await ui.waitFor('[data-testid="runtime-ai-settings-profile-capability:text.generate"]',
+        el => el.textContent?.includes('profileLocalOnlySlot') === true);
+      assert.equal(ui.document.querySelector<HTMLButtonElement>(start)!.disabled, true);
+      assert.deepEqual(ui.tasks(), []);
+      const help = '[data-testid="runtime-ai-settings-profile-slot-help"]';
+      assert.equal(ui.document.querySelector(help), null);
+      const appId = slot === 'main' ? 'example.empty' : 'example.reader';
+      await choose('destination', slot === 'main' ? 'Empty' : 'Reader');
+      await ui.waitFor(help);
+      assert.equal(ui.document.querySelector<HTMLButtonElement>(start)!.disabled, true);
+      assert.deepEqual(ui.tasks(), []);
+      await choose('slot', slot === 'main' ? 'Apps.aiConfig.slots.mainLabel' : slot);
+      await ui.waitFor(start, el => !(el as HTMLButtonElement).disabled);
+      await ui.click(start);
+      assert.equal(ui.tasks().length, 2);
+      for (const task of ui.tasks()) {
+        assert.equal(task.source.ownerAppId, appId);
+        assert.equal(task.source.configRef, slot);
+      }
+      assert.deepEqual(ui.calls.loadoutWrites, []);
+    }, { savedProfile: true, profileSlots: true });
+  });
+}

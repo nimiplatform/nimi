@@ -59,7 +59,7 @@ import {
   reuseRuntimeSetupCurrent,
   runRuntimeSetupPreparation,
 } from './runtime-setup-task-runner.js';
-import { getRuntimeSetupTaskStore, type RuntimeSetupTaskDraft } from './runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore, type RuntimeSetupTaskDraft } from './runtime-setup-task-store.js';
 import { useRuntimeModelLibrary } from './use-runtime-model-library.js';
 
 export type AiSettingsPageProps = {
@@ -124,9 +124,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const externalExecutorsActive = props.externalExecutors != null;
   const inventoryEnabled = destination.id === 'diagnostics'
     || destination.id === 'runtime' && ((position?.page ?? 'aiSettings') === 'aiSettings' || modelFilesActive || externalExecutorsActive);
-  const store = getRuntimeSetupTaskStore();
+  const store = useRuntimeSetupTaskStore();
   const localEnvironment = useRuntimeConfigLocalEnvironmentClient();
-  const ports = useMemo(() => createRuntimeSetupTaskRunnerPorts(sdk, localEnvironment), [sdk, localEnvironment]);
+  const ports = useMemo(() => createRuntimeSetupTaskRunnerPorts(sdk, localEnvironment, store), [sdk, localEnvironment, store]);
   const impactState = useMemo(() => createRuntimeConfigLoadoutImpactState(), []);
   const entryKey = useHomeEntryKey();
   const capability = position?.capabilityContract ?? null;
@@ -184,6 +184,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     position?.profileTaskDetailId,
   ]);
   const appsColumn = useCapabilityAppsColumn(visibleCapability);
+  const sourceOwner = appsColumn && appsColumn !== 'unavailable' && focusedTask?.source.ownerAppId
+    ? appsColumn.apps.find(app => app.identity.appId === focusedTask.source.ownerAppId)
+    : undefined;
   const label = (id: string) => displayRuntimeConfigCapabilityLabel(id, t);
 
   const selection = inventory.data?.aggregate.selections.find(
@@ -247,7 +250,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     : null;
   const inlineTask = focusedTask?.source.kind === 'runtime' && !focusedTask.draft?.profileUseId ? focusedTask : undefined;
   const openSetupTask = (taskId: string) => {
-    props.onOpenSetupTask(taskId);
+    if (store.getTask(taskId)) props.onOpenSetupTask(taskId);
   };
   const taskModel = status?.task
     ? setupTaskModelTitle(
@@ -273,7 +276,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
       capabilityContract: targetCapability!,
       source: {
         ...(owner ?? { kind: 'runtime' as const }),
-        accountId: await currentDesktopAccountIdForSetup(),
+        accountId: await currentDesktopAccountIdForSetup(store),
         returnFocus: owner?.returnFocus ?? 'runtime.aiSettings',
       },
     });
@@ -802,6 +805,8 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                     key={focusedTask.draft.profileUseId}
                     inventoryEnabled={inventoryEnabled}
                     useId={focusedTask.draft.profileUseId}
+                    sourceOwnerDisplayName={sourceOwner?.identity.displayName}
+                    disabled={props.runtimeWritesDisabled}
                     store={store}
                     ports={ports}
                     detailTaskId={position?.profileTaskDetailId}
@@ -814,7 +819,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                   <RuntimeConfigSetupTaskView
                     key={focusedTask.taskId}
                     taskId={focusedTask.taskId}
-                    sourceOwnerDisplayName={appsColumn && appsColumn !== 'unavailable' ? appsColumn.apps.find(app => app.identity.appId === focusedTask.source.ownerAppId)?.identity.displayName : undefined}
+                    sourceOwnerDisplayName={sourceOwner?.identity.displayName}
                     sourceOwnerIconUrl={appsColumn && appsColumn !== 'unavailable' ? appsColumn.iconUrls.get(focusedTask.source.ownerAppId ?? '') : undefined}
                     store={store}
                     ports={ports}

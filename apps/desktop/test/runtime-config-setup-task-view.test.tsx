@@ -1,3 +1,4 @@
+import { createSetupAccountStore, setupAccount } from './helpers/setup-task-account.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -128,6 +129,7 @@ test('sequential setup keeps completed and waiting files visible across transfer
 function makeStore() {
   let counter = 0;
   return createRuntimeSetupTaskStore({
+    accountStore: createSetupAccountStore(),
     storage: null,
     now: () => '2026-09-18T00:00:00.000Z',
     createId: (prefix) => `${prefix}-${counter++}`,
@@ -148,7 +150,7 @@ function fakePorts(): RuntimeSetupRunnerPorts {
     environment: {},
     install: {},
     aiConfigForSource: (source) => (source.kind === 'runtime' ? null : aiConfig),
-    account: { currentAccountId: () => 'acct-1' },
+    account: { current: () => setupAccount('acct-1') },
     now: () => '2026-09-18T00:00:00.000Z',
   } as unknown as RuntimeSetupRunnerPorts;
 }
@@ -175,15 +177,22 @@ function taskOn(store: ReturnType<typeof makeStore>, overrides: Partial<RuntimeS
   return store.updateTask(task.taskId, () => patch) ?? store.getTask(task.taskId)!;
 }
 
-test('a consumer-source draft offers the Local/Cloud route choice and the reuse shortcut', () => {
+test('a consumer draft names its slot and offers the Local/Cloud route choice and reuse', async () => {
+  const i18n = createInstance();
+  await i18n.init({ lng: 'en', resources: { en: { translation: { runtimeConfig: { setupTask: {
+    forSource: 'Settings for {{owner}}', appConfigSlot: '{{owner}} (slot {{slot}})',
+  } } } } } });
   const store = makeStore();
   const task = taskOn(store, {
     capabilityContract: 'text.generate',
-    source: { kind: 'app', ownerAppId: 'app.chat', accountId: 'acct-1', returnFocus: 'apps:app.chat' },
+    source: { kind: 'app', ownerAppId: 'app.chat', accountId: 'acct-1', configRef: 'summary', returnFocus: 'apps:app.chat' },
   });
   const markup = renderView(
-    <RuntimeConfigSetupTaskView taskId={task.taskId} store={store} ports={fakePorts()} onClose={() => {}} />,
+    <I18nextProvider i18n={i18n}>
+      <RuntimeConfigSetupTaskView taskId={task.taskId} sourceOwnerDisplayName="Chat" store={store} ports={fakePorts()} onClose={() => {}} />
+    </I18nextProvider>,
   );
+  assert.ok(markup.includes('Settings for Chat (slot summary)'));
   assert.match(markup, /runtime-setup-task-route-choice/);
   assert.match(markup, /runtime-setup-route-local/);
   assert.match(markup, /runtime-setup-route-cloud/);

@@ -1,6 +1,6 @@
-import { parseNimiCloudModelTargetSource } from '@nimiplatform/sdk/ai';
 import {
   commitRuntimeSetupCloudUse,
+  type RuntimeSetupCloudTargetSelection,
   runRuntimeSetupPreparation,
   type RuntimeSetupPreparationPlan,
   type RuntimeSetupRunnerPorts,
@@ -70,13 +70,21 @@ export async function runRuntimeProfileTasks(input: {
   taskIds: readonly string[];
   ports: RuntimeSetupRunnerPorts;
   plans: Readonly<Record<string, RuntimeSetupPreparationPlan>>;
+  cloudSelections?: Readonly<Record<string, RuntimeSetupCloudTargetSelection | undefined>>;
   choices: Readonly<Record<string, Readonly<Record<string, string>>>>;
   mode: 'prepare-only' | 'prepare-and-use';
   rateLimitRetry?: RuntimeProfileRateLimitRetryPolicy;
 }): Promise<void> {
   const useId = input.store.getTask(input.taskIds[0] ?? '')?.draft?.profileUseId ?? input.taskIds.join('|');
-  if (runningUses.has(useId)) return;
+  if (!input.store.isCurrent() || runningUses.has(useId)) return;
   const controller = new AbortController();
+  const retire = () => {
+    controller.abort();
+    waitingUses.delete(useId);
+    runningUses.delete(useId);
+    publishRuns();
+  };
+  input.store.signal.addEventListener('abort', retire, { once: true });
   runningUses.set(useId, controller);
   publishRuns();
   const maxAttempts = Math.max(0, input.rateLimitRetry?.maxAttempts ?? DEFAULT_RATE_LIMIT_MAX_ATTEMPTS);
@@ -94,30 +102,9 @@ export async function runRuntimeProfileTasks(input: {
       try {
         if (task.draft?.route === 'cloud') {
           if (input.mode === 'prepare-only') continue;
-          const key: unknown = task.draft.cloudTargetKey ? JSON.parse(task.draft.cloudTargetKey) : null;
-          if (!Array.isArray(key) || key.length !== 6 || !key.every((value): value is string => typeof value === 'string')) {
-            throw new Error('Choose a cloud connection and model before using this setup.');
-          }
-          const connectorRef = key[0]!;
-          const provider = key[1]!;
-          const modelId = key[2]!;
-          const wireDialect = key[3]!;
-          const targetSource = parseNimiCloudModelTargetSource(key[4]);
-          const providerBindingId = key[5]!;
-          if (!connectorRef || !provider || !modelId || !targetSource) {
-            throw new Error('Choose a cloud connection and model before using this setup.');
-          }
-          result = await commitRuntimeSetupCloudUse(input.store, taskId, input.ports, {
-            connectorRef,
-            target: {
-              provider,
-              modelId,
-              wireDialect,
-              targetSource,
-              ...(providerBindingId ? { providerBindingId } : {}),
-            },
-            targetLabel: task.draft.cloudTargetLabel,
-          });
+          const selection = input.cloudSelections?.[taskId];
+          if (!selection) throw new Error('Choose a cloud connection and model before using this setup.');
+          result = await commitRuntimeSetupCloudUse(input.store, taskId, input.ports, selection);
         } else {
           const plan = input.plans[taskId];
           if (!plan) throw new Error('Review the preparation details before continuing.');
@@ -167,9 +154,9 @@ export async function runRuntimeProfileTasks(input: {
       waitingUses.set(useId, { resumeAtMs: nowMs() + waitMs, attempt, maxAttempts });
       publishRuns();
       await sleep(waitMs, controller.signal);
+      if (controller.signal.aborted) break;
       waitingUses.delete(useId);
       publishRuns();
-      if (controller.signal.aborted) break;
 
       const retryableIds: string[] = [];
       for (const { taskId } of limited) {
@@ -183,8 +170,7 @@ export async function runRuntimeProfileTasks(input: {
       limited = await runPass(retryableIds);
     }
   } finally {
-    waitingUses.delete(useId);
-    runningUses.delete(useId);
-    publishRuns();
+    input.store.signal.removeEventListener('abort', retire);
+    if (runningUses.get(useId) === controller) retire();
   }
 }

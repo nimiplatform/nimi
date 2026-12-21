@@ -82,7 +82,7 @@ export function groupTransferAttempts(
   }).sort((left, right) => right.latest.updatedAt.localeCompare(left.latest.updatedAt));
 }
 
-export type DownloadStage = 'queued' | 'downloading' | 'verifying' | 'installing' | 'paused' | 'done' | 'interrupted' | 'cancelled';
+export type DownloadStage = 'queued' | 'downloading' | 'verifying' | 'installing' | 'paused' | 'done' | 'interrupted' | 'cancelled' | 'cleanupPending';
 
 export function transferStage(item: Pick<NimiRuntimeLocalTransferSessionSummary, 'state' | 'phase'>): DownloadStage {
   if (item.state === 'completed') return 'done';
@@ -152,8 +152,9 @@ export function DownloadTaskRow(
   const date = stamp && Number.isFinite(stamp.getTime()) ? stamp.toLocaleString() : '';
   const active = props.lane === 'active';
   const embedded = props.embedded === true;
-  const stageLabel = t(`runtimeConfig.downloads.stage.${props.stage}`);
-  const StageIcon = props.stage === 'interrupted' ? CircleAlert : props.stage === 'paused' ? PauseCircle : active ? LoaderCircle : null;
+  const stageLabel = props.stage === 'cleanupPending' ? t('Apps.downloads.phase.cleanupPending') : t(`runtimeConfig.downloads.stage.${props.stage}`);
+  const warning = props.stage === 'interrupted' || props.stage === 'cleanupPending';
+  const StageIcon = warning ? CircleAlert : props.stage === 'paused' ? PauseCircle : active ? LoaderCircle : null;
   const known = typeof props.total === 'number' && props.total > 0;
   const EmbeddedGlyph = props.kind === 'environment' ? Settings2 : props.kind === 'app' ? Package : Boxes;
   const leading = props.leading ?? (embedded ? (
@@ -188,7 +189,7 @@ export function DownloadTaskRow(
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           <span
-            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${props.stage === 'interrupted' ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]' : active ? 'bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info-soft-text)]' : 'bg-[var(--nimi-surface-active)] text-[var(--nimi-text-secondary)]'}`}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${warning ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]' : active ? 'bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info-soft-text)]' : 'bg-[var(--nimi-surface-active)] text-[var(--nimi-text-secondary)]'}`}
           >
             {StageIcon ? <StageIcon size={13} aria-hidden="true" className={active && props.stage !== 'paused' ? 'animate-spin motion-reduce:animate-none' : ''} /> : null}
             {stageLabel}
@@ -196,7 +197,7 @@ export function DownloadTaskRow(
           {props.headerAction}
           </div>
         </div>
-        {props.stage === 'interrupted' && props.reason ? (
+        {warning && props.reason ? (
           <p className="text-sm text-[var(--nimi-text-secondary)]">{props.reason}</p>
         ) : null}
         {active && known ? (

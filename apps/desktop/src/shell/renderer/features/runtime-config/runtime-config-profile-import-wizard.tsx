@@ -9,6 +9,7 @@ import { groupCapabilities } from './runtime-capability-presentation.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 
 export type ProfileImportWizardProps = {
+  readonly disabled?: boolean;
   readonly initialSourceText: string | null;
   readonly onClose: () => void;
   readonly onCatalogChanged: () => void;
@@ -122,7 +123,7 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
   };
 
   const save = async () => {
-    if (!profile || busy) return;
+    if (!profile || busy || props.disabled) return;
     setBusy(true);
     setError('');
     try {
@@ -159,7 +160,7 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
       data-testid="runtime-portable-profile-wizard"
       footer={reviewing ? (
         <div className="flex justify-end">
-          <Button ref={focusStepAction} tone="primary" loading={busy} onClick={() => { void save(); }} data-testid="runtime-profile-import-save">
+            <Button ref={focusStepAction} tone="primary" disabled={props.disabled} loading={busy} onClick={() => { void save(); }} data-testid="runtime-profile-import-save">
             {t('runtimeConfig.profiles.importLibrarySave', { defaultValue: 'Save to library' })}
           </Button>
         </div>

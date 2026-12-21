@@ -75,6 +75,7 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
         en: {
           translation: {
             runtimeConfig: {
+              setupTask: { cloud: { ignoredFields: 'Ignored fields: {{fields}}' } },
               cloudWorkspace: {
                 sourceCatalog: 'Catalog',
                 sourceDiscovered: 'Live',
@@ -86,7 +87,8 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
         },
       },
     });
-    const store = createRuntimeSetupTaskStore({ storage: null });
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct-1')) });
     const task = store.createTask({
       capabilityContract: 'text.generate',
       source: { kind: 'app', ownerAppId: 'nimi.desktop', accountId: 'acct-1' },
@@ -112,7 +114,7 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
         capabilityProfile: {
           wireDialect: 'openai.responses',
           inputRoles: [],
-          silentIgnoreFields: [],
+          silentIgnoreFields: ['temperature', 'top_p'],
           contextWindowTokens: 200000,
         },
       },
@@ -178,26 +180,27 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
           return { kind: 'local-loadouts', truncated: false, options: [] };
         },
       }),
-      account: { currentAccountId: async () => 'acct-1' },
+      account: { current: async () => setupAccount('acct-1') },
       now: () => '2026-12-05T00:00:00Z',
     } as unknown as RuntimeSetupRunnerPorts;
 
-    function Panel() {
+    function Panel({ disabled }: { disabled: boolean }) {
       const snapshot = useRuntimeSetupTasks(store);
-      return <RuntimeSetupTaskCloudPanel task={snapshot.tasks[0]!} store={store} ports={ports} onBusyChange={() => {}} />;
+      return <RuntimeSetupTaskCloudPanel disabled={disabled} task={snapshot.tasks[0]!} store={store} ports={ports} onBusyChange={() => {}} />;
     }
 
     const root = createRoot(rootEl);
+    const render = (disabled: boolean) => act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <DesktopMotionProvider>
+            <Panel disabled={disabled} />
+          </DesktopMotionProvider>
+        </I18nextProvider>,
+      );
+    });
     try {
-      await act(async () => {
-        root.render(
-          <I18nextProvider i18n={i18n}>
-            <DesktopMotionProvider>
-              <Panel />
-            </DesktopMotionProvider>
-          </I18nextProvider>,
-        );
-      });
+      await render(false);
 
       assert.equal(liveRefreshCalls, 0, 'passive open never triggers LIVE discovery');
 
@@ -210,6 +213,14 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
       assert.match(body, /Second Snapshot Model/);
       assert.match(body, /Context 200000 tokens/);
       assert.doesNotMatch(body, /32768/, 'never fabricate 32768 for models without contextWindowTokens');
+      const select = async (name: string) => act(async () => {
+        dom.window.document.querySelector<HTMLInputElement>(`[data-testid="runtime-setup-cloud-target:${name}"] input`)!.click();
+      });
+      await select('GPT-5.4');
+      assert.match(rootEl.textContent ?? '', /Ignored fields: temperature, top_p/);
+      await select('Second Snapshot Model');
+      assert.equal(rootEl.querySelector('[data-testid="runtime-setup-cloud-ignored-fields"]'), null);
+      assert.equal(savedIntents.length, 0);
 
       const officialDetails = dom.window.document.querySelector<HTMLDetailsElement>('[data-testid="runtime-setup-cloud-wire-dialect-advanced"]')!;
       assert.equal(officialDetails.open, false, 'official connector collapses Wire Dialect advanced options by default');
@@ -241,6 +252,12 @@ test('RuntimeSetupTaskCloudPanel: official wire dialect collapsed by default, op
       await act(async () => {
         dom.window.document.querySelector<HTMLButtonElement>('[data-testid="runtime-setup-cloud-custom-apply"]')!.click();
       });
+      await render(true);
+      const save = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="runtime-setup-cloud-save"]')!;
+      assert.ok(save.matches(':disabled'));
+      await act(async () => save.click());
+      assert.equal(savedIntents.length, 0, 'a ready selection cannot be committed after switching to read-only');
+      await render(false);
       await act(async () => {
         dom.window.document.querySelector<HTMLButtonElement>('[data-testid="runtime-setup-cloud-save"]')!.click();
       });
@@ -555,7 +572,8 @@ test('P1-C06 setup cloud panel: discards stale live refresh responses after swit
     const { RuntimeSetupTaskCloudPanel } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-cloud.js');
     const i18n = createInstance();
     await i18n.init({ lng: 'en', resources: { en: { translation: {} } } });
-    const store = createRuntimeSetupTaskStore({ storage: null });
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct-1')) });
     const task = store.createTask({
       capabilityContract: 'text.generate',
       source: { kind: 'app', ownerAppId: 'nimi.desktop', accountId: 'acct-1' },
@@ -626,7 +644,7 @@ test('P1-C06 setup cloud panel: discards stale live refresh responses after swit
           return { kind: 'local-loadouts', truncated: false, options: [] };
         },
       }),
-      account: { currentAccountId: async () => 'acct-1' },
+      account: { current: async () => setupAccount('acct-1') },
       now: () => '2026-12-06T00:00:00Z',
     } as unknown as RuntimeSetupRunnerPorts;
 

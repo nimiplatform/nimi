@@ -10,6 +10,8 @@ export type RuntimeSetupFailureNotice = Pick<RuntimeSetupTaskFailure, 'message' 
 // can act on get plain guidance instead; null keeps the reported text.
 function setupFailureGuidance(failure: RuntimeSetupFailureNotice, t: TFunction): string | null {
   switch (failure.reasonCode) {
+    case 'RUNTIME_SETUP_DOWNLOAD_REVIEW_REQUIRED':
+      return t('runtimeConfig.setupTask.downloadReviewRequired');
     case 'AI_PROVIDER_RATE_LIMITED':
       return failure.retryAfterSeconds && failure.retryAfterSeconds > 0
         ? t('runtimeConfig.setupTask.hfRateLimitedWithSeconds', { seconds: failure.retryAfterSeconds })

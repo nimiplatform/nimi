@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
+import { createSetupAccountStore, setupAccount } from './helpers/setup-task-account.js';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
@@ -30,6 +32,7 @@ test('capability inventory owns each query once across consumer lifetimes', asyn
   const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
+  const appStore = createSetupAccountStore(setupAccount('test-account'));
   const cached: CapabilityInventory = { aggregate: { loadouts: [{ loadoutId: 'text', revision: '1', capabilityContract: 'text.generate' }, { loadoutId: 'image', revision: '1', capabilityContract: 'image.generate' }] as CapabilityInventory['aggregate']['loadouts'], selections: [
     { capabilityContract: 'text.generate', loadoutId: 'text', effectiveDefaults: {} },
     { capabilityContract: 'image.generate', loadoutId: 'image', effectiveDefaults: {} },
@@ -85,8 +88,8 @@ test('capability inventory owns each query once across consumer lifetimes', asyn
     const root = createRoot(container);
     const show = async (consumers: number | readonly boolean[], includePreparation = true) => act(async () => root.render(
       <QueryClientProvider client={client}><DesktopRendererBindingProvider bindings={bindings}>
-        <GlobalDownloadsProvider>{(typeof consumers === 'number' ? Array.from({ length: consumers }, () => true) : consumers)
-          .map((enabled, index) => <Consumer key={index} enabled={enabled} includePreparation={includePreparation} />)}</GlobalDownloadsProvider>
+        <AppStoreProvider store={appStore}><GlobalDownloadsProvider>{(typeof consumers === 'number' ? Array.from({ length: consumers }, () => true) : consumers)
+          .map((enabled, index) => <Consumer key={index} enabled={enabled} includePreparation={includePreparation} />)}</GlobalDownloadsProvider></AppStoreProvider>
       </DesktopRendererBindingProvider></QueryClientProvider>,
     ));
     return { client, reads, show, get latest() { return latest; },
@@ -281,7 +284,7 @@ test('capability inventory owns each query once across consumer lifetimes', asyn
     });
 
     await t.test('the persistent owner skips initial revision and invalidates all three keys once on actual task changes', async () => {
-      const store = getRuntimeSetupTaskStore();
+      const store = getRuntimeSetupTaskStore(appStore);
       const task = store.createTask({ taskId: 'inventory-query-task', capabilityContract: 'text.generate', source: { kind: 'runtime', accountId: 'test-account' } });
       const view = await mount();
       const keys = [CAPABILITY_INVENTORY_KEY, RUNTIME_MODEL_LIBRARY_KEY, LOADOUT_ENVIRONMENT_KEY];

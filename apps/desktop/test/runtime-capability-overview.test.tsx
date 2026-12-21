@@ -295,6 +295,7 @@ test('ready overview uses neutral card surface, groups by domain, and filters vi
   const container = dom.window.document.getElementById('root')!;
   const root = createRoot(container);
   const opened: string[] = [];
+  let openedCloud = 0;
   const usedProfiles: NimiPortableAIProfile[] = [];
   const openedDrafts: unknown[] = [];
   try {
@@ -305,6 +306,7 @@ test('ready overview uses neutral card surface, groups by domain, and filters vi
             disabled={false}
             pending={false}
             capabilities={[text, image, speech]}
+            onOpenCloudServices={() => { openedCloud++; }}
             onRetry={() => {}}
             onOpenCapability={(id) => opened.push(id)}
             onOpenTask={() => {}}
@@ -314,6 +316,10 @@ test('ready overview uses neutral card surface, groups by domain, and filters vi
       );
     });
     assert.equal(container.querySelectorAll('[data-ready-capability]').length, 3);
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="ai-ready-cloud"]')!.click(); });
+    assert.equal(openedCloud, 1);
+    assert.deepEqual(opened, []);
+    assert.deepEqual(usedProfiles, []);
     const tabs = Array.from(container.querySelectorAll('[data-testid="ai-ready-capability-groups"] [role="radio"]'));
     assert.equal(tabs.length, 4);
     const audioTab = tabs.find((tab) => tab.textContent?.includes('语音与音乐')) as HTMLElement | undefined;

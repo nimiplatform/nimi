@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createSetupAccountStore, projectSetupAccount, setupAccount } from './helpers/setup-task-account.js';
 import { getRuntimeProfileRateLimitWait, isRuntimeProfileRunning, runRuntimeProfileTasks, stopRuntimeProfileRun } from '../src/shell/renderer/features/runtime-config/runtime-profile-task-runner.js';
 import { reviewCurrentLocalSetup } from '../src/shell/renderer/features/runtime-config/runtime-setup-current-review.js';
 
@@ -12,9 +13,13 @@ import type {
   NimiRuntimeLocalTransferSessionSummary,
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
-import type { NimiPortableAppAIConfig } from '@nimiplatform/sdk/ai';
+import type { NimiAIConfigOverwriteInput, NimiAIConfigQuery, NimiPortableAppAIConfig } from '@nimiplatform/sdk/ai';
 import { createNimiLocalAIConfigCapabilityIntent } from '@nimiplatform/sdk/ai';
 import { createNimiError } from '@nimiplatform/sdk/types';
+import type { DesktopRendererSdkPort } from '../src/shell/renderer/renderer/sdk-port.js';
+import { createRuntimeConfigLocalEnvironmentClient } from '../src/shell/renderer/features/runtime-config/runtime-config-local-environment-sdk-service.js';
+import { openOrCreateRuntimeSetupTask } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-open.js';
+import { createRuntimeSetupTaskRunnerPorts } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-ports.js';
 
 import {
   createRuntimeSetupTaskStore,
@@ -86,7 +91,7 @@ test('Profile execution stays live outside its view and a second invocation cann
   const plan = await reachReview(store, id, ports);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const guarded = { ...ports, account: { currentAccountId: async () => { await gate; return ACCOUNT; } } };
+  const guarded = { ...ports, account: { current: async () => { await gate; return setupAccount(); } } };
   const input = { store, taskIds: [id], ports: guarded, plans: { [id]: plan }, choices: {}, mode: 'prepare-and-use' as const };
   const first = runRuntimeProfileTasks(input);
   assert.equal(isRuntimeProfileRunning('group-liveness'), true);
@@ -336,6 +341,7 @@ for (const seconds of [12, 601]) {
       assert.equal(resumed, false);
       store = makeStore(storage);
       assert.equal(store.getTask(taskId)?.failure?.retryAfterSeconds, seconds);
+      assert.equal(store.getTask(taskId)?.refs.downloadPlans?.['offer:main'], originalPlan);
       assert.equal(reopenRuntimeSetupTask(store, taskId).status, 'ok');
       const fresh = await resolveRuntimeSetupPreparation(store, taskId, ports);
       assert.equal(fresh.status, 'ok');
@@ -364,9 +370,10 @@ function createMemoryStorage() {
   } as const;
 }
 
-function makeStore(storage = createMemoryStorage()) {
+function makeStore(storage = createMemoryStorage(), accountStore = createSetupAccountStore()) {
   let counter = 0;
   return createRuntimeSetupTaskStore({
+    accountStore,
     storage,
     now: () => '2026-09-18T00:00:00.000Z',
     createId: (prefix) => `${prefix}-test-${counter++}`,
@@ -737,7 +744,7 @@ function createPorts(state: PortState, calls: CallLog): RuntimeSetupRunnerPorts 
         },
       };
     },
-    account: { currentAccountId: () => state.accountId },
+    account: { current: () => setupAccount(state.accountId) },
     now: () => '2026-09-18T00:00:00.000Z',
     sleep: async () => {},
   } as RuntimeSetupRunnerPorts;
@@ -1269,6 +1276,19 @@ test('an account change blocks task writes before any Runtime mutation', async (
   }
   assert.equal(store.getTask(taskId)?.status, 'needs-attention');
   assert.deepEqual(calls, []);
+});
+
+test('Runtime admission requires the same Realm and authorization revision even before the renderer observes a switch', async () => {
+  for (const current of [null, setupAccount(ACCOUNT, 'other-realm'), setupAccount(ACCOUNT, 'realm-test', 'revision-2')]) {
+    const calls: CallLog = [];
+    const store = makeStore();
+    const taskId = prepareUsableTask(store, CAPABILITY);
+    const ports = { ...createPorts(baseState(), calls), account: { current: async () => current } };
+    const result = await commitRuntimeSetupUse(store, taskId, ports);
+    assert.equal(result.status, 'needs-attention');
+    assert.equal(result.failure.reasonCode, 'RUNTIME_SETUP_ACCOUNT_CHANGED');
+    assert.deepEqual(calls, []);
+  }
 });
 
 const CLOUD_TARGET = {
@@ -2353,7 +2373,150 @@ function deferredSignal() {
   return { promise, release: () => release() };
 }
 
-test('concurrent same-owner saves read serially and preserve both capability changes', async () => {
+test('restored App setup reads and writes only its slot even when another slot opens during the save', async () => {
+  const storage = createMemoryStorage();
+  const initial = makeStore(storage);
+  const open = (store: RuntimeSetupTaskStore, configRef?: string) => openOrCreateRuntimeSetupTask(store, {
+    capabilityContract: 'text.embed',
+    source: { kind: 'app', ownerAppId: 'app.reader', configRef, accountId: ACCOUNT },
+    openTask() {},
+  }).taskId;
+  const embed = open(initial, 'embed');
+  const store = createRuntimeSetupTaskStore({ storage, accountStore: createSetupAccountStore() });
+  const calls: unknown[] = [];
+  const entered = deferredSignal();
+  const release = deferredSignal();
+  const state = baseState();
+  selectConfiguredModels(state);
+  const sdk = {
+    appId: () => 'nimi.desktop',
+    machineProduct: () => ({ local: { loadouts: createPorts(state, []).loadouts } }),
+    accountProduct: () => ({
+      appAIConfig(appId: string) {
+        assert.equal(appId, 'app.reader');
+        return {
+          async get(query?: NimiAIConfigQuery) {
+            calls.push(['get', query]);
+            entered.release();
+            await release.promise;
+            return { revision: '0', config: null, effectiveSelections: [] };
+          },
+          async overwrite(input: NimiAIConfigOverwriteInput) {
+            calls.push(['overwrite', input.slotId, input.expectedRevision, input.capabilities.map(item => item.capabilityContract)]);
+            return { outcome: 'committed', revision: '1', config: { capabilities: input.capabilities } };
+          },
+        };
+      },
+    }),
+  } as unknown as DesktopRendererSdkPort;
+  const ports = {
+    ...createRuntimeSetupTaskRunnerPorts(sdk, createRuntimeConfigLocalEnvironmentClient(() => sdk.localEnvironmentRpc()), store),
+    account: { current: () => setupAccount() },
+  };
+  const saving = reuseRuntimeSetupCurrent(store, embed, ports);
+  await entered.promise;
+  const speech = open(store, 'speech');
+  const main = open(store);
+  store.updateTask(speech, task => ({ refs: { ...task.refs, aiConfigBaselineRevision: '0' } }));
+  release.release();
+  assert.equal((await saving).status, 'ok');
+  assert.deepEqual(calls, [['get', { slotId: 'embed' }], ['overwrite', 'embed', '0', ['text.embed']]]);
+  assert.equal(store.getTask(speech)?.refs.aiConfigBaselineRevision, '0');
+  assert.equal(store.getTask(main)?.status, 'draft');
+  assert.equal((await reuseRuntimeSetupCurrent(store, main, ports)).status, 'ok');
+  assert.deepEqual(calls.slice(2), [['get', undefined], ['overwrite', undefined, '0', ['text.embed']]]);
+});
+
+for (const pausedAt of ['read', 'overwrite'] as const) {
+  test(`A → B → A while an owner ${pausedAt} is pending retires queued saves and drops the old response`, async () => {
+    const storage = createMemoryStorage();
+    const accountStore = createSetupAccountStore();
+    const first = makeStore(storage, accountStore);
+    const calls: CallLog = [];
+    const base = createPorts(baseState(), calls);
+    const source = { kind: 'app' as const, ownerAppId: 'app.chat', accountId: ACCOUNT, configRef: 'speech' };
+    const one = openOrCreateRuntimeSetupTask(first, { capabilityContract: CAPABILITY, source, openTask() {} }).taskId;
+    const two = first.createTask({ capabilityContract: CAPABILITY, source }).taskId;
+    const owner = base.aiConfigForSource(first.getTask(one)!.source)!;
+    const entered = deferredSignal();
+    const release = deferredSignal();
+    const ports: RuntimeSetupRunnerPorts = {
+      ...base,
+      aiConfigForSource: () => ({
+        ...owner,
+        get: async () => {
+          const snapshot = await owner.get();
+          if (pausedAt === 'read') { entered.release(); await release.promise; }
+          return snapshot;
+        },
+        overwrite: async input => {
+          const response = await owner.overwrite(input);
+          if (pausedAt === 'overwrite') { entered.release(); await release.promise; }
+          return response;
+        },
+      }),
+    };
+    const target = { ...CLOUD_TARGET, connectorRef: 'conn-1' };
+    const saving = commitRuntimeSetupCloudUse(first, one, ports, target);
+    await entered.promise;
+    const queued = commitRuntimeSetupCloudUse(first, two, ports, target);
+    projectSetupAccount(accountStore, setupAccount('acct-2'));
+    const other = makeStore(storage, accountStore);
+    assert.equal((await commitRuntimeSetupCloudUse(other, one, ports, target)).status, 'blocked');
+    assert.deepEqual(other.getSnapshot().tasks, []);
+    projectSetupAccount(accountStore, setupAccount());
+    const returned = makeStore(storage, accountStore);
+    assert.equal(returned.getTask(one)?.source.configRef, 'speech');
+    returned.updateTask(one, () => ({ draft: { profileTitle: 'new edit' } }));
+    const newSessionCalls: CallLog = [];
+    const fresh = createPorts(baseState(), newSessionCalls);
+    const freshSave = await commitRuntimeSetupCloudUse(returned, two, fresh, target);
+    assert.equal(freshSave.status, 'ok', 'new requests do not wait for a retired queue');
+    const before = storage.dump();
+    release.release();
+    assert.deepEqual((await Promise.all([saving, queued])).map(item => item.status), ['blocked', 'blocked']);
+    assert.equal(calls.filter(entry => entry.method === 'aiConfig.get').length, 1);
+    assert.equal(calls.filter(entry => entry.method === 'aiConfig.overwrite').length, pausedAt === 'read' ? 0 : 1);
+    assert.equal(newSessionCalls.filter(entry => entry.method === 'aiConfig.overwrite').length, 1);
+    assert.deepEqual(storage.dump(), before);
+    assert.equal(returned.getTask(one)?.refs.aiConfigBaselineRevision, undefined);
+    assert.equal(returned.getTask(one)?.draft?.profileTitle, 'new edit');
+    assert.equal(returned.getTask(one)?.status, 'draft');
+    assert.equal(returned.getTask(two)?.status, 'done');
+  });
+}
+
+test('authorization rotation during selection cannot save the owner route or reuse the old confirmation', async () => {
+  const accountStore = createSetupAccountStore();
+  const storage = createMemoryStorage();
+  const store = makeStore(storage, accountStore);
+  const taskId = prepareUsableTask(store, CAPABILITY);
+  const calls: CallLog = [];
+  const base = createPorts(baseState(), calls);
+  const nextAccount = setupAccount(ACCOUNT, 'realm-test', 'revision-2');
+  const ports: RuntimeSetupRunnerPorts = {
+    ...base,
+    loadouts: {
+      ...base.loadouts,
+      select: async (...args) => {
+        const result = await base.loadouts.select(...args);
+        projectSetupAccount(accountStore, nextAccount);
+        return result;
+      },
+    },
+  };
+  const result = await commitRuntimeSetupUse(store, taskId, ports);
+  assert.equal(result.status, 'blocked');
+  const current = makeStore(storage, accountStore);
+  assert.equal(current.getTask(taskId)?.nextAction, 'reverify');
+  assert.equal(current.getTask(taskId)?.authorization, undefined);
+  assert.equal(current.isCapabilityUseCurrent(taskId, CAPABILITY), false);
+  const second = await commitRuntimeSetupUse(current, taskId, { ...ports, account: { current: () => nextAccount } });
+  assert.notEqual(second.status, 'ok');
+  assert.deepEqual(calls.map(call => call.method), ['loadouts.select']);
+});
+
+test('implicit and explicit main saves read serially and preserve both capability changes', async () => {
   const store = makeStore();
   const calls: CallLog = [];
   const state = baseState();
@@ -2379,7 +2542,9 @@ test('concurrent same-owner saves read serially and preserve both capability cha
     }),
   };
   const taskA = await createAppTask(store);
-  const taskB = store.createTask({ capabilityContract: 'text.embed', source: store.getTask(taskA)!.source }).taskId;
+  const taskB = store.createTask({
+    capabilityContract: 'text.embed', source: { ...store.getTask(taskA)!.source, configRef: 'main' },
+  }).taskId;
   for (const taskId of [taskA, taskB]) {
     store.updateTask(taskId, (task) => ({ refs: { ...task.refs, aiConfigBaselineRevision: '7' } }));
   }
@@ -2485,7 +2650,7 @@ test('Stop during account lookup invalidates the pending write admission', async
   const taskId = await createAppTask(store);
   const result = await reuseRuntimeSetupCurrent(store, taskId, {
     ...basePorts,
-    account: { currentAccountId: async () => { store.stopTask(taskId); return ACCOUNT; } },
+    account: { current: async () => { store.stopTask(taskId); return setupAccount(); } },
   });
   assert.equal(result.status, 'blocked');
   assert.equal(store.getTask(taskId)?.status, 'stopped');
@@ -2563,9 +2728,9 @@ test('a multi-capability owner save rechecks all participants after asynchronous
       get: async () => { const snapshot = await owner.get(); snapshotRead = true; return snapshot; },
     }),
     account: {
-      currentAccountId: async () => {
+      current: async () => {
         if (snapshotRead && ++checksAfterRead === 2) store.stopTask(taskA);
-        return ACCOUNT;
+        return setupAccount();
       },
     },
   };
@@ -2959,3 +3124,77 @@ test('a context that changed after review is a plan change and nothing is writte
   assert.equal(store.getTask(taskId)?.failure?.reasonCode, 'RUNTIME_SETUP_PLAN_CHANGED');
   assert.equal(calls.filter((call) => call.method === 'loadouts.prepare').length, before);
 });
+
+test('rate limiting with no remaining transfer needs fresh review and never replays the spent install plan', async () => {
+  const store = makeStore();
+  const taskId = await createAppTask(store);
+  const base = createPorts(baseState(), []);
+  const installs: string[] = [];
+  const ports: RuntimeSetupRunnerPorts = { ...base, install: {
+    ...base.install,
+    resolveOfferInstallPlan: async ref => ({
+      ...await base.install.resolveOfferInstallPlan(ref), planId: 'review-' + installs.length,
+    }),
+    async install(planId) {
+      installs.push(planId);
+      if (installs.length === 1) throw createNimiError({ message: 'limited', reasonCode: 'AI_PROVIDER_RATE_LIMITED' });
+      return base.install.install(planId);
+    },
+  }};
+  const plan = await reachReview(store, taskId, ports);
+  await runRuntimeProfileTasks({
+    store, taskIds: [taskId], ports, plans: { [taskId]: plan }, choices: {}, mode: 'prepare-only',
+    rateLimitRetry: { sleep: async () => {} },
+  });
+  assert.deepEqual(installs, ['review-0']);
+  assert.equal(store.getTask(taskId)?.refs.rateLimitedInstall, undefined);
+  assert.equal(store.getTask(taskId)?.status, 'needs-attention');
+  assert.equal(store.getTask(taskId)?.nextAction, 'review-changes');
+  assert.equal(reopenRuntimeSetupTask(store, taskId).status, 'ok');
+  const fresh = await resolveRuntimeSetupPreparation(store, taskId, ports);
+  assert.equal(fresh.status, 'ok');
+  assert.deepEqual(installs, ['review-0']);
+  const result = await runRuntimeSetupPreparation(store, taskId, ports, { reviewedPlan: fresh.value, mode: 'prepare-only' });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(installs, ['review-0', 'review-1']);
+});
+
+for (const sameOffer of [true, false]) {
+  test('catalog reuse after a second slot rate limit ' + (sameOffer ? 'accepts the reviewed offer' : 'rejects a different offer'), async () => {
+    const store = makeStore();
+    const taskId = await createAppTask(store);
+    const first = recipe().slots[0]!;
+    const offer = first.offers[0]!;
+    const second = { ...first, slotId: 'decoder', offers: [{ ...offer, candidate: { ...offer.candidate, offerRef: 'offer:decoder' } }] };
+    const state = baseState({ recipes: [recipe({ slots: [first, second] })] });
+    const calls: CallLog = [];
+    const base = createPorts(state, calls);
+    let limited = false;
+    const ports: RuntimeSetupRunnerPorts = { ...base, install: {
+      ...base.install,
+      async resolveOfferInstallPlan(ref) {
+        if (!limited && ref === 'offer:decoder') {
+          limited = true;
+          throw createNimiError({ reasonCode: 'AI_PROVIDER_RATE_LIMITED', message: 'rate limited' });
+        }
+        return base.install.resolveOfferInstallPlan(ref);
+      },
+    }};
+    const plan = await reachReview(store, taskId, ports);
+    assert.equal(plan.acquire.length, 2);
+    await runRuntimeProfileTasks({
+      store, taskIds: [taskId], ports, plans: { [taskId]: plan }, choices: {}, mode: 'prepare-only',
+      rateLimitRetry: { sleep: async () => {
+        state.recipes = [recipe({ slots: [
+          { ...first, offers: [{ ...offer, installedModelAssetId: INSTALLED_ASSET.modelAssetId,
+            candidate: { ...offer.candidate, offerRef: sameOffer ? offer.candidate.offerRef : 'other', installed: true } }] },
+          second,
+        ] })];
+      } },
+    });
+    assert.equal(limited, true);
+    assert.equal(store.getTask(taskId)?.status, sameOffer ? 'prepared' : 'needs-attention');
+    assert.deepEqual(calls.filter(c => c.method === 'install.install').map(c => c.args),
+      sameOffer ? ['plan-offer:main', 'plan-offer:decoder'] : ['plan-offer:main']);
+  });
+}

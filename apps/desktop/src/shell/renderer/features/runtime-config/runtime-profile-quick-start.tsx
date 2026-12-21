@@ -12,9 +12,7 @@ import {
   CircleAlert,
   CircleDashed,
   Cloud,
-  Compass,
   Download,
-  FileUp,
   LoaderCircle,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -186,8 +184,6 @@ export function RuntimeProfileQuickStart(props: {
   readonly onOpenTask: (taskId: string) => void;
   readonly onOpenSavedConfigs?: (context: RuntimeConfigLoadoutNavigationContext) => void;
   readonly onOpenCloudServices?: () => void;
-  readonly onOpenRecommendations?: () => void;
-  readonly onImportProfile?: () => void;
   readonly readyAction?: ReactNode;
   readonly onUse: (profile: NimiPortableAIProfile) => void;
 }) {
@@ -263,7 +259,15 @@ export function RuntimeProfileQuickStart(props: {
         ) : null}
         <ReadyCapabilitiesOverview
           ready={ready}
-          readyAction={props.readyAction}
+          readyAction={<div className="flex flex-wrap items-center gap-2">
+            {props.onOpenCloudServices ? (
+              <Button tone="ghost" size="sm" onClick={props.onOpenCloudServices} data-testid="ai-ready-cloud">
+                <Cloud size={13} aria-hidden="true" />
+                {t('runtimeConfig.quickStart.openCloudServices')}
+              </Button>
+            ) : null}
+            {props.readyAction}
+          </div>}
           onOpenCapability={props.onOpenCapability}
         />
       </div>
@@ -295,8 +299,6 @@ export function RuntimeProfileQuickStart(props: {
         onOpenCapability={props.onOpenCapability}
         onOpenSavedConfigs={props.onOpenSavedConfigs}
         onOpenCloudServices={props.onOpenCloudServices}
-        onOpenRecommendations={props.onOpenRecommendations}
-        onImportProfile={props.onImportProfile}
         onUse={props.onUse}
       />
     </div>
@@ -391,7 +393,8 @@ function OverviewActivityStrip(props: {
   );
 }
 
-function MultiModalStarterSection(props: {
+export function MultiModalStarterSection(props: {
+  readonly forApp?: boolean;
   readonly disabled: boolean;
   readonly capabilities: readonly RuntimeOverviewCapability[];
   readonly recipes: readonly NimiLoadoutRecipe[];
@@ -403,12 +406,10 @@ function MultiModalStarterSection(props: {
   readonly onOpenCapability: (capability: string) => void;
   readonly onOpenSavedConfigs?: (context: RuntimeConfigLoadoutNavigationContext) => void;
   readonly onOpenCloudServices?: () => void;
-  readonly onOpenRecommendations?: () => void;
-  readonly onImportProfile?: () => void;
   readonly onUse: (profile: NimiPortableAIProfile) => void;
 }) {
   const { t } = useTranslation();
-  const starters = selectStarterCapabilities(props.capabilities, props.recipes);
+  const starters = props.forApp ? props.capabilities : selectStarterCapabilities(props.capabilities, props.recipes);
   const [selectedByCapability, setSelectedByCapability] = useState<Readonly<Record<string, string>>>({});
   const [error, setError] = useState('');
 
@@ -420,10 +421,10 @@ function MultiModalStarterSection(props: {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="ai-starter-section-title" className="desktop-module-section-title">
-          {t('runtimeConfig.quickStart.starterSectionTitle')}
+          {t(props.forApp ? 'runtimeConfig.quickStart.appRecommendations' : 'runtimeConfig.quickStart.starterSectionTitle')}
         </h2>
         <p className="text-xs text-[var(--nimi-text-muted)]">
-          {t('runtimeConfig.quickStart.starterSectionHint')}
+          {t(props.forApp ? 'runtimeConfig.quickStart.appRecommendationsHint' : 'runtimeConfig.quickStart.starterSectionHint')}
         </p>
       </div>
 
@@ -448,6 +449,7 @@ function MultiModalStarterSection(props: {
           return (
             <StarterCapabilityCard
               key={entry.id}
+              forApp={props.forApp}
               capability={entry.id}
               disabled={props.disabled}
               supportedRecipes={supportedRecipes}
@@ -486,32 +488,16 @@ function MultiModalStarterSection(props: {
         })}
       </div>
 
-      {props.onOpenRecommendations || props.onImportProfile || props.onOpenCloudServices ? (
+      {props.onOpenCloudServices ? (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-2.5 text-xs text-[var(--nimi-text-secondary)]"
           data-testid="ai-starter-footer"
         >
           <span>{t('runtimeConfig.quickStart.starterFooterNote')}</span>
-          <div className="flex flex-wrap items-center gap-1">
-            {props.onOpenRecommendations ? (
-              <Button tone="ghost" size="sm" onClick={props.onOpenRecommendations} data-testid="ai-starter-recommendations">
-                <Compass size={13} aria-hidden="true" />
-                {t('runtimeConfig.quickStart.compatibility')}
-              </Button>
-            ) : null}
-            {props.onImportProfile ? (
-              <Button tone="ghost" size="sm" onClick={props.onImportProfile} data-testid="ai-starter-import">
-                <FileUp size={13} aria-hidden="true" />
-                {t('runtimeConfig.quickStart.loadShared')}
-              </Button>
-            ) : null}
-            {props.onOpenCloudServices ? (
-              <Button tone="ghost" size="sm" onClick={props.onOpenCloudServices} data-testid="ai-starter-cloud">
-                <Cloud size={13} aria-hidden="true" />
-                {t('runtimeConfig.quickStart.openCloudServices')}
-              </Button>
-            ) : null}
-          </div>
+          <Button tone="ghost" size="sm" onClick={props.onOpenCloudServices} data-testid="ai-starter-cloud">
+            <Cloud size={13} aria-hidden="true" />
+            {t('runtimeConfig.quickStart.openCloudServices')}
+          </Button>
         </div>
       ) : null}
     </section>
@@ -519,6 +505,7 @@ function MultiModalStarterSection(props: {
 }
 
 function StarterCapabilityCard(props: {
+  readonly forApp?: boolean;
   readonly capability: string;
   readonly disabled: boolean;
   readonly supportedRecipes: readonly NimiLoadoutRecipe[];
@@ -566,7 +553,8 @@ function StarterCapabilityCard(props: {
     : t('runtimeConfig.quickStart.modelPending');
   const contextFit = selected && hasExactRecommendation ? recipeRecommendedContextFit(selected) : undefined;
 
-  const actionLabel = !selected
+  const actionLabel = props.forApp && hasExactRecommendation ? t('runtimeConfig.aiSettings.profileView')
+    : !selected
     ? t('runtimeConfig.quickStart.exploreModels')
     : !hasExactRecommendation ? t('runtimeConfig.loadouts.chooseModels')
     : filesOnDevice

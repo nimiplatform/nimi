@@ -134,6 +134,25 @@ test('profile form choices survive capability detours and task detail history', 
   navigation.dispose();
 });
 
+test('an unfinished share survives a repair visit but never a Home session change', async () => {
+  const navigation = createHomeNavigation();
+  const first = getProfileViewState(navigation);
+  const id = first.create({ kind: 'export' });
+  first.shareDraft = { title: 'Private draft', choices: { 'text.generate': 'workstation', 'image.generate': null } };
+  await navigation.push({ id: 'runtime', runtime: { profileViewId: id } });
+  await navigation.push({ id: 'runtime', runtime: { capabilityContract: 'text.generate' } });
+  await navigation.back();
+  assert.deepEqual(getProfileViewState(navigation).shareDraft, {
+    title: 'Private draft', choices: { 'text.generate': 'workstation', 'image.generate': null },
+  });
+  navigation.reset({ id: 'home' });
+  first.shareDraft = { title: 'Late update', choices: {} };
+  const next = getProfileViewState(navigation);
+  assert.deepEqual(next.shareDraft, { title: '', choices: {} });
+  assert.equal(next.get(id), undefined);
+  navigation.dispose();
+});
+
 test('a late profile request preserves its result without navigating after its entry was left', async () => {
   const navigation = createHomeNavigation();
   const views = getProfileViewState(navigation);

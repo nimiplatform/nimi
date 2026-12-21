@@ -14,6 +14,8 @@ import {
   type NimiCloudModelTarget,
 } from '@nimiplatform/sdk/ai';
 import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
+import { captureAccountActionScope, type AccountActionStore } from '../../app-shell/providers/account-action-scope.js';
+import { useAppStoreApi } from '../../app-shell/providers/app-store.js';
 
 /**
  * Shell-lifetime controller state for unified Runtime model setup tasks.
@@ -24,7 +26,11 @@ import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
  */
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r026
 
-export const RUNTIME_SETUP_TASKS_STORAGE_KEY = 'nimi:runtime-config:setup-tasks:v1';
+export type RuntimeSetupAccount = {
+  readonly accountId: string;
+  readonly realmEnvironmentId: string;
+  readonly authorizationRevision: string;
+};
 
 export type RuntimeSetupTaskSourceKind = 'runtime' | 'app' | 'local-agent';
 
@@ -39,6 +45,14 @@ export type RuntimeSetupTaskSource = {
   /** Navigation-only return handle; grants no authority by itself. */
   readonly returnFocus?: string;
 };
+
+export const DEFAULT_AI_CONFIG_SLOT_ID = 'main';
+
+/** An omitted App slot and explicit main address the same draft and write queue. */
+export function runtimeSetupOwnerRouteKey(source: RuntimeSetupTaskSource): string {
+  const slotId = source.kind === 'app' ? source.configRef ?? DEFAULT_AI_CONFIG_SLOT_ID : undefined;
+  return JSON.stringify([source.kind, source.ownerAppId, slotId, source.accountId]);
+}
 
 export type RuntimeSetupAuthorizationMode = 'prepare-and-use' | 'prepare-only';
 
@@ -223,12 +237,13 @@ export type RuntimeSetupTaskStoreSnapshot = {
 type PersistedRuntimeSetupTask = Omit<RuntimeSetupTask, 'authorization'>;
 
 type PersistedRuntimeSetupTasks = {
-  readonly version: 1;
+  readonly version: 2;
   readonly tasks: readonly PersistedRuntimeSetupTask[];
-  readonly capabilityClaims: Readonly<Record<string, string>>;
 };
 
 export type RuntimeSetupTaskStore = {
+  readonly signal: AbortSignal;
+  isCurrent(account?: RuntimeSetupAccount | null): boolean;
   getSnapshot(): RuntimeSetupTaskStoreSnapshot;
   getTask(taskId: string): RuntimeSetupTask | undefined;
   subscribe(listener: () => void): () => void;
@@ -245,7 +260,7 @@ export type RuntimeSetupTaskStore = {
   supersedeCapability(capabilityContract: string, newTaskId: string): void;
   isCapabilityUseCurrent(taskId: string, capabilityContract: string): boolean;
   /** Serializes each owner's complete read/merge/write; never persisted. */
-  runOwnerRouteSave<T>(ownerKey: string, operation: () => Promise<T>): Promise<T>;
+  runOwnerRouteSave<T>(ownerKey: string, operation: () => Promise<T>): Promise<T | undefined>;
   stopTask(taskId: string): RuntimeSetupTask | null;
   dismissTask(taskId: string): boolean;
 };
@@ -353,8 +368,13 @@ function normalizeRefs(raw: unknown): RuntimeSetupTaskRefs {
   const pending = record.rateLimitedInstall as Record<string, unknown> | undefined;
   const planId = normalizeText(pending?.planId);
   const offerIdentity = normalizeText(pending?.offerIdentity);
+  const downloadPlans = record.downloadPlans && typeof record.downloadPlans === 'object' && !Array.isArray(record.downloadPlans)
+    ? Object.fromEntries(Object.entries(record.downloadPlans).filter(([offer, id]) => offer && normalizeText(id)))
+    : undefined;
   return {
     ...(planId && offerIdentity ? { rateLimitedInstall: { planId, offerIdentity } } : {}),
+    ...(downloadPlans ? { downloadPlans } : {}),
+    ...(record.installedOfferRefs ? { installedOfferRefs: normalizeStringList(record.installedOfferRefs) } : {}),
     installPlanIds: normalizeStringList(record.installPlanIds),
     transferIds: normalizeStringList(record.transferIds),
     ...(normalizeText(record.environmentPlanId)
@@ -561,7 +581,7 @@ function restorePersistedTask(persisted: PersistedRuntimeSetupTask): RuntimeSetu
       nextAction: 'reverify',
       failure: {
         stage: 'restart-recovery',
-        message: 'Desktop restarted while this task was in flight. Re-verify the real state before continuing.',
+        message: 'The session ended while this task was in flight. Re-verify the real state before continuing.',
       },
     };
   }
@@ -572,16 +592,41 @@ function restorePersistedTask(persisted: PersistedRuntimeSetupTask): RuntimeSetu
   return base;
 }
 
-export function createRuntimeSetupTaskStore(input?: {
+function hasSetupIdentity(store: AccountActionStore): boolean {
+  const { auth } = store.getState();
+  return (auth.status === 'authenticated' || auth.status === 'refresh-pending')
+    && !!normalizeText(auth.user?.id) && !!normalizeText(auth.user?.realmEnvironmentId)
+    && !!auth.authorizationRevision.trim();
+}
+
+const emptySnapshot: RuntimeSetupTaskStoreSnapshot = Object.freeze({
+  tasks: Object.freeze([]), capabilityClaims: Object.freeze({}),
+});
+
+export function createRuntimeSetupTaskStore(input: {
+  readonly accountStore: AccountActionStore;
   readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   readonly now?: () => string;
   readonly createId?: (prefix: string) => string;
 }): RuntimeSetupTaskStore {
-  const now = input?.now ?? (() => new Date().toISOString());
-  const createId = input?.createId ?? createNimiClientId;
-  const resolveStorage = () => (input && 'storage' in input ? input.storage : resolveBrowserStorage('local'));
+  const now = input.now ?? (() => new Date().toISOString());
+  const createId = input.createId ?? createNimiClientId;
+  const resolveStorage = () => ('storage' in input ? input.storage : resolveBrowserStorage('local'));
+  const scope = hasSetupIdentity(input.accountStore)
+    ? captureAccountActionScope(input.accountStore, { allowRefreshing: true }) : null;
+  const { authorizationRevision } = input.accountStore.getState().auth;
+  const isCurrent = (account?: RuntimeSetupAccount | null) => !!scope?.isCurrent()
+    && (account === undefined || (account?.accountId === scope.accountId
+      && account.realmEnvironmentId === scope.realmEnvironmentId
+      && account.authorizationRevision === authorizationRevision));
+  // v1 had no Realm identity. Leave it untouched and never attribute it to a login.
+  // A new session can recover intent, but never a claim or confirmation.
+  const storageKey = scope
+    ? 'nimi:runtime-config:setup-tasks:v2:' + JSON.stringify([scope.realmBaseUrl, scope.realmEnvironmentId, scope.accountId])
+    : null;
 
   const tasks = new Map<string, RuntimeSetupTask>();
+  const getTask = (taskId: string) => isCurrent() ? tasks.get(taskId) : undefined;
   let capabilityClaims: Record<string, string> = {};
   const ownerRouteSaves = new Map<string, Promise<void>>();
   const listeners = new Set<() => void>();
@@ -594,45 +639,41 @@ export function createRuntimeSetupTaskStore(input?: {
     for (const listener of listeners) listener();
   };
 
+  scope?.signal.addEventListener('abort', () => {
+    scope.dispose();
+    tasks.clear();
+    capabilityClaims = {};
+    ownerRouteSaves.clear();
+    publish();
+  }, { once: true });
+
   const persist = () => {
+    if (!storageKey || !isCurrent()) return;
     const storage = resolveStorage();
     if (!storage) return;
     // Recovery records keep only non-secret intent/reference fields. The
     // authorization (use confirmation) is deliberately never written out.
     const payload: PersistedRuntimeSetupTasks = {
-      version: 1,
+      version: 2,
       tasks: [...tasks.values()].map((task) => {
         const { authorization: _authorization, ...record } = task;
         return { ...record, refs: cloneRefs(task.refs) };
       }),
-      capabilityClaims: { ...capabilityClaims },
     };
-    writeStorageJsonTo(storage, RUNTIME_SETUP_TASKS_STORAGE_KEY, payload);
+    writeStorageJsonTo(storage, storageKey, payload);
   };
 
   const restore = () => {
+    if (!storageKey) return;
     const storage = resolveStorage();
     if (!storage) return;
-    const stored = readStorageJsonFrom<PersistedRuntimeSetupTasks>(storage, RUNTIME_SETUP_TASKS_STORAGE_KEY);
+    const stored = readStorageJsonFrom<PersistedRuntimeSetupTasks>(storage, storageKey);
     if (stored.state !== 'ready' || !stored.value || typeof stored.value !== 'object') return;
-    if (stored.value.version !== 1 || !Array.isArray(stored.value.tasks)) return;
+    if (stored.value.version !== 2 || !Array.isArray(stored.value.tasks)) return;
     for (const rawTask of stored.value.tasks) {
       const normalized = normalizePersistedTask(rawTask);
-      if (!normalized) continue;
+      if (!normalized || normalized.source.accountId !== scope?.accountId) continue;
       tasks.set(normalized.taskId, restorePersistedTask(normalized));
-    }
-    const rawClaims = stored.value.capabilityClaims;
-    if (rawClaims && typeof rawClaims === 'object' && !Array.isArray(rawClaims)) {
-      const claims: Record<string, string> = {};
-      for (const [capability, taskId] of Object.entries(rawClaims)) {
-        const normalizedCapability = normalizeText(capability);
-        const normalizedTaskId = normalizeText(taskId);
-        if (!normalizedCapability || !normalizedTaskId) continue;
-        const claimed = tasks.get(normalizedTaskId);
-        if (!claimed || isTerminalStatus(claimed.status) || claimed.supersededBy) continue;
-        claims[normalizedCapability] = normalizedTaskId;
-      }
-      capabilityClaims = claims;
     }
   };
 
@@ -645,7 +686,11 @@ export function createRuntimeSetupTaskStore(input?: {
   restore();
 
   return {
+    signal: scope?.signal ?? AbortSignal.abort(),
+    isCurrent,
+    getTask,
     getSnapshot() {
+      if (!isCurrent()) return emptySnapshot;
       if (!snapshotCache) {
         snapshotCache = Object.freeze({
           tasks: Object.freeze([...tasks.values()]),
@@ -654,14 +699,14 @@ export function createRuntimeSetupTaskStore(input?: {
       }
       return snapshotCache;
     },
-    getTask(taskId) {
-      return tasks.get(taskId);
-    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     createTask(createInput) {
+      if (!isCurrent() || createInput.source.accountId !== scope?.accountId) {
+        throw new Error('The signed-in account changed. Reopen setup to continue.');
+      }
       const timestamp = now();
       const task: RuntimeSetupTask = {
         taskId: normalizeText(createInput.taskId) || createId('runtime-setup-task'),
@@ -679,9 +724,10 @@ export function createRuntimeSetupTaskStore(input?: {
       return task;
     },
     updateTask(taskId, updater) {
-      const current = tasks.get(taskId);
+      const current = getTask(taskId);
       if (!current) return null;
       const patch = updater(current);
+      if (!isCurrent() || (patch.source && patch.source.accountId !== current.source.accountId)) return null;
       const merged: Record<string, unknown> = { ...current, ...patch };
       // An explicit `undefined` patch value removes the field rather than
       // persisting a JSON-incompatible undefined key.
@@ -701,7 +747,7 @@ export function createRuntimeSetupTaskStore(input?: {
       return next;
     },
     claimCapabilityUse(taskId, capabilityContract) {
-      const task = tasks.get(taskId);
+      const task = getTask(taskId);
       if (!task || task.capabilityContract !== capabilityContract) return false;
       if (isTerminalStatus(task.status) || task.supersededBy) return false;
       const previous = capabilityClaims[capabilityContract];
@@ -712,7 +758,7 @@ export function createRuntimeSetupTaskStore(input?: {
       return true;
     },
     supersedeCapability(capabilityContract, newTaskId) {
-      const next = tasks.get(newTaskId);
+      const next = getTask(newTaskId);
       if (!next || next.capabilityContract !== capabilityContract) return;
       const previous = capabilityClaims[capabilityContract];
       capabilityClaims = { ...capabilityClaims, [capabilityContract]: newTaskId };
@@ -721,13 +767,17 @@ export function createRuntimeSetupTaskStore(input?: {
       publish();
     },
     isCapabilityUseCurrent(taskId, capabilityContract) {
-      const task = tasks.get(taskId);
+      const task = getTask(taskId);
       if (!task || task.supersededBy || isTerminalStatus(task.status)) return false;
       return capabilityClaims[capabilityContract] === taskId;
     },
     runOwnerRouteSave(ownerKey, operation) {
       const previous = ownerRouteSaves.get(ownerKey) ?? Promise.resolve();
-      const result = previous.then(operation);
+      const result = previous.then(async () => {
+        if (!isCurrent()) return undefined;
+        const value = await operation();
+        return isCurrent() ? value : undefined;
+      });
       const settled = result.then(() => {}, () => {});
       ownerRouteSaves.set(ownerKey, settled);
       void settled.then(() => {
@@ -736,7 +786,7 @@ export function createRuntimeSetupTaskStore(input?: {
       return result;
     },
     stopTask(taskId) {
-      const task = tasks.get(taskId);
+      const task = getTask(taskId);
       if (!task || isTerminalStatus(task.status)) return null;
       // Stopping blocks subsequent writes only: the saved Loadout, acquired
       // assets, and shared component jobs are deliberately left untouched.
@@ -757,7 +807,7 @@ export function createRuntimeSetupTaskStore(input?: {
       return next;
     },
     dismissTask(taskId) {
-      const task = tasks.get(taskId);
+      const task = getTask(taskId);
       if (!task || !isTerminalStatus(task.status)) return false;
       tasks.delete(taskId);
       if (capabilityClaims[task.capabilityContract] === taskId) {
@@ -772,18 +822,25 @@ export function createRuntimeSetupTaskStore(input?: {
   };
 }
 
-let sharedStore: RuntimeSetupTaskStore | null = null;
+const sharedStores = new WeakMap<AccountActionStore, RuntimeSetupTaskStore>();
 
-/** Shell-lifetime singleton; survives Runtime panel mount cycles. */
-export function getRuntimeSetupTaskStore(): RuntimeSetupTaskStore {
-  if (!sharedStore) {
-    sharedStore = createRuntimeSetupTaskStore();
-  }
-  return sharedStore;
+/** Old callbacks retain their retired store, even after signing back into the same account. */
+export function getRuntimeSetupTaskStore(accountStore: AccountActionStore): RuntimeSetupTaskStore {
+  const existing = sharedStores.get(accountStore);
+  if (existing && (existing.isCurrent() || !hasSetupIdentity(accountStore))) return existing;
+  const store = createRuntimeSetupTaskStore({ accountStore });
+  sharedStores.set(accountStore, store);
+  return store;
+}
+
+export function useRuntimeSetupTaskStore(): RuntimeSetupTaskStore {
+  const accountStore = useAppStoreApi();
+  const snapshot = () => getRuntimeSetupTaskStore(accountStore);
+  return useSyncExternalStore(accountStore.subscribe, snapshot, snapshot);
 }
 
 export function useRuntimeSetupTasks(
-  store: RuntimeSetupTaskStore = getRuntimeSetupTaskStore(),
+  store: RuntimeSetupTaskStore,
 ): RuntimeSetupTaskStoreSnapshot {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }

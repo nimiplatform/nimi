@@ -38,6 +38,7 @@ import {
   type NimiLoadoutRecipeSlotOffer,
 } from './runtime-config-loadout-model-display.js';
 import { matchPortableModelAsset } from './runtime-config-ai-profile-transfer.js';
+import { downloadRuntimeConfigProfileArtifact } from './runtime-config-profile-presentation.js';
 import { LoadoutSlotModelPickerBody } from './runtime-config-loadout-model-picker.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import { RuntimePageShell } from './runtime-config-page-shell.js';
@@ -187,7 +188,7 @@ export function AIProfileAuthoringPage() {
         state.draft,
         current?.recipes ?? [],
       );
-      downloadPortableProfile(artifact.artifactJson, artifact.fileName);
+      downloadRuntimeConfigProfileArtifact(artifact.artifactJson, artifact.fileName);
       dispatch({ type: 'export-started' });
     } catch (error) {
       dispatch({
@@ -1686,17 +1687,5 @@ async function readOptionalAIConfig<T>(read: () => Promise<T>): Promise<T | null
   } catch (error) {
     if (extractNimiErrorFields(error).reasonCode === 'AI_CONFIG_NOT_FOUND') return null;
     throw error;
-  }
-}
-
-function downloadPortableProfile(source: string, fileName: string): void {
-  const url = URL.createObjectURL(new Blob([source], { type: 'application/json' }));
-  try {
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = fileName;
-    anchor.click();
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }

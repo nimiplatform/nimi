@@ -1,6 +1,8 @@
 import { readDownloadRootActivation } from '../src/shell/renderer/features/runtime-config/download-root-observation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
+import { createSetupAccountStore } from './helpers/setup-task-account.js';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -62,7 +64,7 @@ test('Downloads invalidates confirmed phase changes, not order or failed observa
   try {
     await act(async () => {
       root.render(<QueryClientProvider client={client}><DesktopRendererBindingProvider bindings={bindings}>
-        <GlobalDownloadsProvider><Consumer /></GlobalDownloadsProvider>
+        <AppStoreProvider store={createSetupAccountStore()}><GlobalDownloadsProvider><Consumer /></GlobalDownloadsProvider></AppStoreProvider>
       </DesktopRendererBindingProvider></QueryClientProvider>);
     });
     await act(settle);

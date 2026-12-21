@@ -401,7 +401,8 @@ test('import reads a dropped, chosen or pasted setup into a preview and changes 
 test('cloud recommendation waits for a connection, prefills exact identity and preserves a manual replacement', async () => {
   await withRenderer(async (ui) => {
     const { RuntimeSetupTaskCloudPanel, matchesRuntimeSetupCloudRecommendation } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-cloud.js');
-    const store = createRuntimeSetupTaskStore({ storage: null });
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct')) });
     const recommendation = {
       target: {
         provider: 'openai',
@@ -486,10 +487,68 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
   });
 });
 
+test('a reopened Profile uses exactly the displayed cloud target, never a stale stored key', async () => {
+  await withRenderer(async (ui) => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+    const { RuntimeProfileTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-profile-task-view.js');
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const accountStore = createSetupAccountStore(setupAccount('acct'));
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore });
+    const task = store.createTask({ capabilityContract: 'text.generate', source: { kind: 'app', ownerAppId: 'chat', accountId: 'acct' } });
+    store.updateTask(task.taskId, () => ({ draft: { route: 'cloud', profileUseId: 'setup' } }));
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
+    const commits: string[] = [];
+    const connector = { connectorRef: 'first', label: 'My connection', provider: 'openai', state: 'ready', reasons: [] };
+    const target = {
+      connectorRef: 'first', label: 'Catalog model', capabilityContract: 'text.generate', state: 'ready', reasons: [], supportedFeatures: [],
+      target: { provider: 'openai', modelId: 'standard', targetSource: 'catalog', wireDialect: 'openai.responses' },
+    };
+    const owner = {
+      listOptions: async ({ kind }: { kind: string }) => ({
+        kind, options: kind === 'cloud-connectors' ? [connector, { ...connector, connectorRef: 'second' }] : [target],
+      }),
+      get: async () => ({ revision: '0', config: null, effectiveSelections: [] }),
+      overwrite: async (input: { capabilities: { route: { cloud: { target: { modelId: string } } } }[] }) => {
+        commits.push(input.capabilities[0]!.route.cloud.target.modelId);
+        return { outcome: 'committed', config: { capabilities: input.capabilities }, revision: '1' };
+      },
+    };
+    const ports = { aiConfigForSource: () => owner, account: { current: async () => setupAccount('acct') } } as unknown as RuntimeSetupRunnerPorts;
+    const render = (key: number) => ui.render(<QueryClientProvider client={client}><AppStoreProvider store={accountStore}>
+      <RuntimeProfileTaskView key={key} inventoryEnabled={false} useId="setup" disabled={false} store={store} ports={ports}
+        onOpenDetail={() => {}} onCloseDetail={() => {}} onClose={() => {}} onReturn={() => {}} />
+    </AppStoreProvider></QueryClientProvider>, {});
+    const confirm = () => ui.document.querySelector<HTMLButtonElement>('[data-testid="ai-profile-confirm-use"]')!;
+    await render(0);
+    await ui.click('[data-testid="runtime-setup-cloud-connector:first"] input');
+    await ui.click('[data-testid="runtime-setup-cloud-target:Catalog model"] input');
+    assert.equal(confirm().disabled, false);
+    target.state = 'blocked';
+    await render(1);
+    assert.equal(confirm().disabled, true);
+    await ui.click('[data-testid="runtime-setup-cloud-connector:second"] input');
+    assert.equal(confirm().disabled, true);
+    const input = ui.document.querySelector<HTMLInputElement>('[data-testid="runtime-setup-cloud-custom-model-id"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'custom-model');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await ui.click('[data-testid="runtime-setup-cloud-custom-apply"]');
+    await render(2);
+    assert.match(ui.document.querySelector('[data-testid="runtime-setup-cloud-selected"]')?.textContent ?? '', /custom-model/);
+    assert.equal(confirm().disabled, false);
+    await act(async () => confirm().click());
+    assert.deepEqual(commits, ['custom-model']);
+    client.clear();
+  });
+});
+
 test('model loading failure has an in-place retry and is distinct from an empty catalog', async () => {
   await withRenderer(async (ui) => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const store = createRuntimeSetupTaskStore({ storage: null });
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct')) });
     const task = store.createTask({ capabilityContract: 'text.generate', source: { kind: 'runtime', accountId: 'acct' } });
     let attempts = 0;
     const ports = { loadouts: { listRecipes: async () => { attempts += 1; if (attempts === 1) throw new Error('Runtime disconnected'); return []; } } } as unknown as RuntimeSetupRunnerPorts;
@@ -507,8 +566,9 @@ test('model loading failure has an in-place retry and is distinct from an empty 
   });
 });
 
-function setupReviewFixture(recipeCount = 1) {
-  const store = createRuntimeSetupTaskStore({ storage: null });
+async function setupReviewFixture(recipeCount = 1) {
+  const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+  const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct')) });
   const task = store.createTask({ capabilityContract: 'text.generate', source: { kind: 'runtime', accountId: 'acct' } });
   const recipes = Array.from({ length: recipeCount }, (_, index) => ({
     recipeId: `recipe-${index}`, title: `Model ${index}`, capabilityContract: 'text.generate',
@@ -528,7 +588,7 @@ function setupReviewFixture(recipeCount = 1) {
     environment: { resolveEnvironmentPlan: async () => ({ planId: 'environment', dependencies: [] }) },
     install: { install: async () => { writes.push('download'); throw new Error('Unexpected download before confirmation'); } },
     aiConfigForSource: () => null,
-    account: { currentAccountId: () => 'acct' },
+    account: { current: () => setupAccount('acct') },
     now: () => '2026-09-24T00:00:00Z',
   } as unknown as RuntimeSetupRunnerPorts;
   return { store, task, ports, writes };
@@ -614,7 +674,7 @@ test('returning from the model market refreshes an automatic loadout name and pr
 test('one supported recipe opens a review in place without selecting or downloading, even when ready', async () => {
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const { store, task, ports, writes } = setupReviewFixture();
+    const { store, task, ports, writes } = await setupReviewFixture();
     await ui.render(<RuntimeConfigSetupTaskView taskId={task.taskId} store={store} ports={ports} embedded onClose={() => {}} />);
     assert.equal(store.getTask(task.taskId)?.status, 'review');
     assert.deepEqual(writes, ['prepare', 'commit-candidate']);
@@ -635,7 +695,7 @@ test('an unavailable managed environment keeps the embedded confirmation disable
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
     const { createNimiError } = await import('@nimiplatform/sdk/types');
-    const { store, task, ports, writes } = setupReviewFixture();
+    const { store, task, ports, writes } = await setupReviewFixture();
     const unavailablePorts = {
       ...ports,
       environment: { ...ports.environment, resolveEnvironmentPlan: async () => {
@@ -654,7 +714,7 @@ test('an unavailable managed environment keeps the embedded confirmation disable
 test('a recipe without a download keeps imported-file choices in the draft until review', async () => {
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const { store, task, ports, writes } = setupReviewFixture();
+    const { store, task, ports, writes } = await setupReviewFixture();
     const recipe = (await ports.loadouts.listRecipes('text.generate'))[0]!;
     const importPorts = {
       ...ports,
@@ -690,7 +750,7 @@ test('a recipe without a download keeps imported-file choices in the draft until
 test('several recipes remain an explicit choice and each choice goes straight to review', async () => {
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const { store, task, ports, writes } = setupReviewFixture(2);
+    const { store, task, ports, writes } = await setupReviewFixture(2);
     await ui.render(<RuntimeConfigSetupTaskView taskId={task.taskId} store={store} ports={ports} onClose={() => {}} />);
     assert.deepEqual(writes, []);
     assert.equal(ui.document.querySelectorAll('input[type="radio"]').length, 0);
@@ -704,7 +764,7 @@ test('several recipes remain an explicit choice and each choice goes straight to
 test('missing-file recovery offers import and an explicit replacement review without automatic use', async () => {
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const { store, task, ports, writes } = setupReviewFixture();
+    const { store, task, ports, writes } = await setupReviewFixture();
     store.updateTask(task.taskId, () => ({
       status: 'failed', draft: { recipeId: 'recipe-0', axes: [{ slotId: 'main', modelAssetId: 'missing', expectedContentId: 'original' }] },
       failure: { stage: 'create-candidate', reasonCode: 'AI_LOADOUT_MODEL_ASSET_NOT_FOUND', message: 'missing' },
@@ -725,7 +785,7 @@ test('missing-file recovery offers import and an explicit replacement review wit
 test('read-only setup never auto-creates a candidate', async () => {
   await withRenderer(async ui => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const { store, task, ports, writes } = setupReviewFixture();
+    const { store, task, ports, writes } = await setupReviewFixture();
     await ui.render(<RuntimeConfigSetupTaskView taskId={task.taskId} store={store} ports={ports} disabled onClose={() => {}} />);
     assert.equal(store.getTask(task.taskId)?.status, 'draft');
     assert.deepEqual(writes, []);
@@ -908,7 +968,8 @@ test('a version choice opens on request, follows the picked version, and returns
 test('inside the capability card the review leads with the model and keeps both confirmations in view', async () => {
   await withRenderer(async (ui) => {
     const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
-    const store = createRuntimeSetupTaskStore({ storage: null });
+    const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+    const store = createRuntimeSetupTaskStore({ storage: null, accountStore: createSetupAccountStore(setupAccount('acct')) });
     const task = store.createTask({ capabilityContract: 'text.generate', source: { kind: 'runtime', accountId: 'acct' } });
     const offer = (quant: string, totalSizeBytes: number) => ({
       candidate: { offerRef: `offer:${quant}`, title: `gemma-4-e2b-it-local (${quant})`, variantLabel: '', installable: true, totalSizeBytes, downloadSizeBytes: totalSizeBytes, author: 'model-publisher', license: 'Apache-2.0' },
@@ -942,7 +1003,7 @@ test('inside the capability card the review leads with the model and keeps both 
         install: async () => { writes.push('download'); throw new Error('Unexpected download before confirmation'); },
       },
       aiConfigForSource: () => null,
-      account: { currentAccountId: () => 'acct' },
+      account: { current: () => setupAccount('acct') },
       now: () => '2026-09-24T00:00:00Z',
     } as unknown as RuntimeSetupRunnerPorts;
     let closed = 0;

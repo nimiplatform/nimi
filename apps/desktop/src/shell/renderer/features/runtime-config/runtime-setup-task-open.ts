@@ -1,21 +1,20 @@
-import type {
-  RuntimeSetupTask,
-  RuntimeSetupTaskStore,
+import {
+  runtimeSetupOwnerRouteKey,
+  type RuntimeSetupTask,
+  type RuntimeSetupTaskSource,
+  type RuntimeSetupTaskStore,
 } from './runtime-setup-task-store.js';
 import { validateHomeDestination, type HomeDestination, type HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 
 /**
  * Consumer entry helper: Apps/Chat open (or reuse) a setup task for the exact
- * owner + capability. A catalog entry additionally matches its cloud intent,
+ * owner, slot and capability. A catalog entry additionally matches its cloud intent,
  * preserving unrelated drafts when the user chooses a different model.
  */
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r026
 
-export type RuntimeSetupTaskOpenSource = {
+export type RuntimeSetupTaskOpenSource = RuntimeSetupTaskSource & {
   readonly kind: 'app' | 'local-agent';
-  readonly ownerAppId?: string;
-  readonly accountId: string;
-  readonly returnFocus?: string;
 };
 
 /** Catalog hints only; the setup must still resolve the owner's exact options. */
@@ -28,13 +27,7 @@ function taskIsOpenable(task: RuntimeSetupTask): boolean {
   return task.status !== 'done' && task.status !== 'failed' && task.status !== 'stopped';
 }
 
-function sameOpenSource(task: RuntimeSetupTask, source: RuntimeSetupTaskOpenSource): boolean {
-  return task.source.kind === source.kind
-    && (task.source.ownerAppId ?? '') === (source.ownerAppId ?? '')
-    && task.source.accountId === source.accountId;
-}
-
-/** Finds a live task for the exact same capability + owner + account snapshot. */
+/** Finds a live task for the same capability and account-scoped owner record. */
 // @nimi-authority: rule.nimi.desktop.ai-consumption.cloud-services-workspace
 export function findReusableRuntimeSetupTask(
   store: RuntimeSetupTaskStore,
@@ -44,11 +37,12 @@ export function findReusableRuntimeSetupTask(
     readonly cloudCatalogEntry?: RuntimeSetupTaskCloudCatalogEntry;
   },
 ): RuntimeSetupTask | null {
+  const ownerKey = runtimeSetupOwnerRouteKey(input.source);
   const candidates = store.getSnapshot().tasks.filter((task) => (
     task.capabilityContract === input.capabilityContract
     && taskIsOpenable(task)
     && !task.supersededBy
-    && sameOpenSource(task, input.source)
+    && runtimeSetupOwnerRouteKey(task.source) === ownerKey
     // A Profile-use member opens its whole preparation group. Never hand a
     // cloud catalog choice to that group or overwrite its saved draft.
     && (!input.cloudCatalogEntry || (
@@ -86,12 +80,7 @@ export function openOrCreateRuntimeSetupTask(
   }
   const task = store.createTask({
     capabilityContract: input.capabilityContract,
-    source: {
-      kind: input.source.kind,
-      ...(input.source.ownerAppId ? { ownerAppId: input.source.ownerAppId } : {}),
-      accountId: input.source.accountId,
-      ...(input.source.returnFocus ? { returnFocus: input.source.returnFocus } : {}),
-    },
+    source: { ...input.source },
   });
   const { cloudCatalogEntry } = input;
   if (cloudCatalogEntry) {
@@ -123,7 +112,7 @@ export async function openRuntimeSetupTaskFromEntry(store: RuntimeSetupTaskStore
   let left = false;
   const current = () => {
     const next = input.navigation.getSnapshot();
-    return !left && next.generation === origin.generation && next.current === origin.current;
+    return store.isCurrent() && !left && next.generation === origin.generation && next.current === origin.current;
   };
   // Back may restore the same history entry. Remember that this operation
   // already lost its page, without adding a second navigation generation.

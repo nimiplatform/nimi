@@ -1,14 +1,13 @@
 import { capabilityIcon, Button, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateDesktopLoadoutQueries } from './runtime-config-select-loadout.js';
-import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { useCapabilityInventory } from './runtime-capability-inventory.js';
 import { modelDisplayTitle, setupPlanNeedsPreparation } from './runtime-capability-presentation.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { RuntimeSetupTaskCloudPanel } from './runtime-config-setup-task-cloud.js';
-import { RuntimeConfigSetupTaskView, SetupTaskPlanReview } from './runtime-config-setup-task-view.js';
+import { RuntimeConfigSetupTaskView, SetupTaskPlanReview, sourceOwnerLabel } from './runtime-config-setup-task-view.js';
 import {
   getRuntimeProfileRateLimitWait,
   isRuntimeProfileRunning,
@@ -22,6 +21,7 @@ import {
   runtimeSetupContextApplication,
   runtimeSetupPlanContextFit,
   type RuntimeSetupPreparationPlan,
+  type RuntimeSetupCloudTargetSelection,
   type RuntimeSetupRunnerPorts,
 } from './runtime-setup-task-runner.js';
 import { runtimeSetupFailureText } from './runtime-setup-failure-message.js';
@@ -31,6 +31,8 @@ import { useRuntimeSetupTasks, type RuntimeSetupTaskStore } from './runtime-setu
 export function RuntimeProfileTaskView(props: {
   readonly inventoryEnabled: boolean;
   readonly useId: string;
+  readonly sourceOwnerDisplayName?: string;
+  readonly disabled: boolean;
   readonly store: RuntimeSetupTaskStore;
   readonly ports: RuntimeSetupRunnerPorts;
   readonly detailTaskId?: string;
@@ -41,14 +43,16 @@ export function RuntimeProfileTaskView(props: {
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const sdk = useDesktopRendererSdk();
   const inventory = useCapabilityInventory({ enabled: props.inventoryEnabled, includePreparation: false });
-  const ownerLabel = (appId?: string) =>
-    appId === sdk.appId() ? 'Nimi Home' : (appId ?? t('runtimeConfig.setupTask.sourceLocalAgent'));
   const snapshot = useRuntimeSetupTasks(props.store);
   const tasks = snapshot.tasks.filter((task) => task.draft?.profileUseId === props.useId);
+  const target = tasks[0];
   const taskKey = tasks.map((task) => task.taskId).join('|');
   const [plans, setPlans] = useState<Record<string, RuntimeSetupPreparationPlan>>({});
+  const [cloudSelections, setCloudSelections] = useState<Record<string, RuntimeSetupCloudTargetSelection | undefined>>({});
+  const onCloudSelection = useCallback((id: string, selection: RuntimeSetupCloudTargetSelection | undefined) => {
+    setCloudSelections(current => ({ ...current, [id]: selection }));
+  }, []);
   const choices = Object.fromEntries(tasks.map((task) => [task.taskId, task.draft?.reviewChoices ?? task.draft?.preferredOffers ?? {}]));
   const [checking, setChecking] = useState(false);
   const running = useSyncExternalStore(
@@ -122,7 +126,7 @@ export function RuntimeProfileTaskView(props: {
     pending.length > 0 &&
     pending.every((task) =>
       task.draft?.route === 'cloud'
-        ? !!task.draft.cloudTargetKey
+        ? !!cloudSelections[task.taskId]
         : task.status === 'review' &&
         !!plans[task.taskId] &&
         !plans[task.taskId]!.unavailable.length &&
@@ -146,6 +150,7 @@ export function RuntimeProfileTaskView(props: {
       taskIds: tasks.map((task) => task.taskId),
       ports: props.ports,
       plans,
+      cloudSelections,
       choices,
       mode,
     }).then(() => invalidateDesktopLoadoutQueries(queryClient))
@@ -165,7 +170,8 @@ export function RuntimeProfileTaskView(props: {
           taskId={detail}
           store={props.store}
           ports={props.ports}
-          disabled={running}
+          sourceOwnerDisplayName={props.sourceOwnerDisplayName}
+          disabled={props.disabled || running}
           onClose={props.onCloseDetail}
           onReturnToSource={props.onReturn}
         />
@@ -176,12 +182,15 @@ export function RuntimeProfileTaskView(props: {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="desktop-module-title">
-            {tasks[0]?.draft?.profileTitle ?? t('runtimeConfig.profileRun.title')}
+            {target?.draft?.profileTitle ?? t('runtimeConfig.profileRun.title')}
           </h1>
           <p className="mt-1.5 text-sm text-[var(--nimi-text-secondary)]">
-            {tasks[0]?.source.kind !== 'runtime'
-              ? t('runtimeConfig.profileRun.scopeOwner', { owner: ownerLabel(tasks[0]?.source.ownerAppId) })
-              : t('runtimeConfig.profileRun.scope')}
+            {target && target.source.kind !== 'runtime' ? (
+              <span className="block break-words">
+                {t('runtimeConfig.profileRun.scopeOwner', { owner: sourceOwnerLabel(target, t, props.sourceOwnerDisplayName) })}
+              </span>
+            ) : null}
+            {pending.some(task => task.draft?.route !== 'cloud') ? t('runtimeConfig.profileRun.scope') : null}
           </p>
         </div>
         <Button tone="ghost" size="sm" onClick={props.onClose}>
@@ -238,11 +247,11 @@ export function RuntimeProfileTaskView(props: {
           ) : null}
           {!active && !['done', 'stopped'].includes(task.status) && task.draft?.route === 'cloud' ? (
             <RuntimeSetupTaskCloudPanel
+              disabled={props.disabled}
               task={task}
               store={props.store}
               ports={props.ports}
-              onBusyChange={() => { }}
-              selectionOnly
+              onSelection={onCloudSelection}
             />
           ) : null}
           {!active && task.status === 'review' && plans[task.taskId] ? (
@@ -301,7 +310,7 @@ export function RuntimeProfileTaskView(props: {
                 <Button
                   tone="primary"
                   loading={active}
-                  disabled={checking || !canUse}
+                  disabled={props.disabled || checking || !canUse}
                   onClick={() => run('prepare-and-use')}
                   data-testid="ai-profile-confirm-use"
                 >
@@ -310,7 +319,7 @@ export function RuntimeProfileTaskView(props: {
                 {!nothingToPrepare && canPrepare ? (
                   <Button
                     tone="secondary"
-                    disabled={active || checking}
+                    disabled={props.disabled || active || checking}
                     onClick={() => run('prepare-only')}
                   >
                     {t('runtimeConfig.setupTask.prepareOnly')}

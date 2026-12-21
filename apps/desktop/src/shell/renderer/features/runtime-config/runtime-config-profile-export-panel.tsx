@@ -6,14 +6,16 @@ import type {
   NimiRuntimeLocalVerifiedAssetDescriptor,
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
-import { capabilityIcon, Button, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
+import { capabilityIcon, Button, InlineAlert, LoadingSkeleton, TextareaField } from '@nimiplatform/kit/ui';
 import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
-import { Check, CheckCircle2, Lock } from 'lucide-react';
+import { Check, FileText, Lock } from 'lucide-react';
+import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
 
 import { capabilityModelIdentity } from './runtime-capability-presentation.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
+import { getProfileViewState } from './runtime-profile-view-state.js';
 import { downloadRuntimeConfigProfileArtifact } from './runtime-config-profile-presentation.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import {
@@ -31,6 +33,7 @@ type ShareExportFailure = { readonly detail: string };
 type ShareExportDone = {
   readonly title: string;
   readonly fileName: string;
+  readonly artifactJson: string;
   readonly included: readonly {
     readonly capabilityContract: string;
     readonly model: string;
@@ -38,16 +41,10 @@ type ShareExportDone = {
   }[];
 };
 
-/**
- * The person's decisions survive a repair detour: the panel unmounts when
- * they leave for a saved setup and reloads on return, and the draft keeps
- * the title and the per-use include/exclude choices across that trip.
- */
-let shareDraft: { title: string; choices: RuntimeConfigShareChoices } = { title: '', choices: {} };
-
 export function ProfileExportPanel(props: {
   readonly onOpenSavedConfigs?: (context: RuntimeConfigLoadoutNavigationContext) => void;
 }) {
+  const views = getProfileViewState(useHomeNavigation());
   const { t } = useTranslation();
   const sdk = useDesktopRendererSdk();
   const runtimeConfigNavigation = useDesktopRendererCommands().runtimeConfigNavigation;
@@ -59,8 +56,8 @@ export function ProfileExportPanel(props: {
   const [assets, setAssets] = useState<readonly NimiRuntimeModelAssetRecord[]>([]);
   const [catalog, setCatalog] = useState<readonly NimiRuntimeLocalVerifiedAssetDescriptor[]>([]);
   const [recipes, setRecipes] = useState<readonly NimiLoadoutRecipe[]>([]);
-  const [choices, setChoices] = useState<RuntimeConfigShareChoices>(shareDraft.choices);
-  const [title, setTitle] = useState(shareDraft.title);
+  const [choices, setChoices] = useState<RuntimeConfigShareChoices>(views.shareDraft.choices);
+  const [title, setTitle] = useState(views.shareDraft.title);
   const [expandedUse, setExpandedUse] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [exportFailure, setExportFailure] = useState<ShareExportFailure | null>(null);
@@ -70,8 +67,8 @@ export function ProfileExportPanel(props: {
   const previousShareable = useRef<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
-    shareDraft = done ? { title: '', choices: {} } : { title, choices };
-  }, [title, choices, done]);
+    views.shareDraft = done ? { title: '', choices: {} } : { title, choices };
+  }, [title, choices, done, views]);
 
   const reload = useCallback(async () => {
     setLoadError('');
@@ -144,6 +141,7 @@ export function ProfileExportPanel(props: {
       setDone({
         title: resolvedTitle,
         fileName,
+        artifactJson: artifact.artifactJson,
         included: included.map((loadout) => ({
           capabilityContract: loadout.capabilityContract,
           model: modelName(loadout),
@@ -567,12 +565,12 @@ function ShareDonePanel(props: {
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 py-4" data-testid="runtime-profile-share-done">
       <div className="flex flex-col items-center gap-2 text-center">
-        <CheckCircle2 size={40} strokeWidth={1.6} aria-hidden="true" className="text-[var(--nimi-status-success)]" />
+        <FileText size={40} strokeWidth={1.6} aria-hidden="true" className="text-[var(--nimi-text-secondary)]" />
         <h1 className="desktop-module-title">
-          {t('runtimeConfig.profiles.share.doneTitle', { defaultValue: 'Setup file exported' })}
+          {t('runtimeConfig.profiles.share.doneTitle')}
         </h1>
         <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-          {t('runtimeConfig.profiles.share.doneLead', { defaultValue: 'Nimi handed the file to your system to save. Send it to a colleague or copy it to another computer and import it there.' })}
+          {t('runtimeConfig.profiles.share.doneLead')}
         </p>
       </div>
 
@@ -608,6 +606,17 @@ function ShareDonePanel(props: {
         </div>
       </DesktopRecessedWell>
 
+      <details className="w-full space-y-2 text-sm">
+        <summary className="cursor-pointer font-semibold">{t('runtimeConfig.profiles.share.viewContents')}</summary>
+        <TextareaField
+          readOnly
+          aria-label={t('runtimeConfig.profiles.share.viewContents')}
+          value={done.artifactJson}
+          onFocus={(event) => event.currentTarget.select()}
+          textareaClassName="min-h-36 font-mono text-xs"
+        />
+      </details>
+
       <div className="w-full space-y-2">
         <p className="text-sm font-semibold text-[var(--nimi-text-primary)]">
           {t('runtimeConfig.profiles.share.nextTitle', { defaultValue: 'What the recipient does next' })}
@@ -632,8 +641,8 @@ function ShareDonePanel(props: {
 }
 
 const NEXT_STEP_DEFAULTS = {
-  next1: 'Choose “Import setup file” in Nimi. This only saves the setup to their library; nothing downloads and nothing in use changes.',
-  next2: 'Find “{{title}}” in the library and choose Use.',
+  next1: 'Choose “Import setup” and open the file or paste its contents. Saving to the library leaves current settings unchanged.',
+  next2: 'Find “{{title}}” in the library, choose View and select where to apply it.',
   next3: 'Nimi checks which files are already on the device. Confirm downloads for missing files with an available source. Import any remaining files in the model library.',
   next4: 'Once prepared, they confirm once more and the use switches to this setup.',
 } as const;

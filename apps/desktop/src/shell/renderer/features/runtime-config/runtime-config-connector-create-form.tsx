@@ -15,7 +15,7 @@ import { useConnectorOAuthAcquisition } from './runtime-config-connector-oauth-s
 import { useRuntimeConfigConnectorSdk } from './runtime-config-connector-sdk-context.js';
 import { connectorCredentialFormatErrorCopy } from './runtime-config-connector-error-copy.js';
 import {
-  defaultConnectorAuthOptionForProvider,
+  creatableConnectorProviders,
   listConnectorAuthOptionsForProvider,
   providerToVendor,
   resolveProviderEndpoint,
@@ -83,7 +83,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
   }, [sdkListProviderCatalog]);
 
   const managedProviders = useMemo(
-    () => providerCatalog.filter((entry) => entry.managedSupported && entry.provider !== 'local').sort((a, b) => nimiRuntimeConfigConnectorVendorLabel(providerToVendor(a.provider)).localeCompare(nimiRuntimeConfigConnectorVendorLabel(providerToVendor(b.provider)))),
+    () => creatableConnectorProviders(providerCatalog).sort((a, b) => nimiRuntimeConfigConnectorVendorLabel(providerToVendor(a.provider)).localeCompare(nimiRuntimeConfigConnectorVendorLabel(providerToVendor(b.provider)))),
     [providerCatalog],
   );
   const resolvedProvider = provider;
@@ -92,7 +92,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
     [providerCatalog, resolvedProvider],
   );
   const resolvedAuthOption = authOptions.find((option) => option.value === authOptionValue)
-    ?? (resolvedProvider ? defaultConnectorAuthOptionForProvider(resolvedProvider, providerCatalog) : null);
+    ?? authOptions[0];
   const resolvedEndpoint = endpoint || (resolvedProvider ? resolveProviderEndpoint(resolvedProvider, providerCatalog) : '');
   const isOAuthManaged = resolvedAuthOption?.authMode === 'oauth_managed';
   const isBrowserManaged = isOAuthManaged && isNimiBrowserManagedConnectorProfile(resolvedAuthOption?.providerAuthProfile);
@@ -227,7 +227,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
           </div>
         </div>
       ))}
-      {managedProviders.length > 0 && !matchingProviders.length ? <p className="py-6 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.product.noServicesMatch')}</p> : null}
+      {providerCatalog.length > 0 && !matchingProviders.length ? <p className="py-6 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.product.noServicesMatch')}</p> : null}
     </ScrollArea>
     {!providerCatalog.length && !catalogError ? <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Common.loading')}</p> : null}
     {props.onCancel ? <Button variant="secondary" size="sm" onClick={props.onCancel}>{t('Common.cancel')}</Button> : null}

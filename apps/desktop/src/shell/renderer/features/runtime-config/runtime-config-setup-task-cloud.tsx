@@ -1,6 +1,6 @@
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r023
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   NimiAIConfigCloudConnectorOption,
@@ -24,6 +24,7 @@ import {
 } from './runtime-config-error-diagnostic.js';
 import {
   commitRuntimeSetupCloudUse,
+  type RuntimeSetupCloudTargetSelection,
   type RuntimeSetupRunnerPorts,
 } from './runtime-setup-task-runner.js';
 import type {
@@ -34,23 +35,33 @@ import type {
 import { RuntimeConfigConnectorCreateForm } from './runtime-config-connector-create-form.js';
 
 const DEFAULT_WIRE_DIALECT_SENTINEL = '__capability_default__';
+type CloudChoice = Pick<NimiAIConfigCloudTargetOption, 'connectorRef' | 'label' | 'target'>;
 
-function normalizedCloudTargetKey(key: string | undefined): string {
-  if (!key) return '';
-  try {
-    const parsed: unknown = JSON.parse(key);
-    return Array.isArray(parsed) && parsed.length === 6 && parsed.every((item) => typeof item === 'string')
-      ? JSON.stringify(parsed)
-      : '';
-  } catch {
-    return '';
-  }
+// Catalog and discovered choices must resolve against the current options.
+// Only an explicit custom ID can be reconstructed from the stored identity.
+function directModelOption(
+  key: string | undefined,
+  connector: NimiAIConfigCloudConnectorOption | null,
+  capabilityContract: string,
+): NimiAIConfigCloudTargetOption | null {
+  if (!key || !connector) return null;
+  let parts: unknown;
+  try { parts = JSON.parse(key); } catch { return null; }
+  if (!Array.isArray(parts) || parts.length !== 6) return null;
+  const [ref, provider, modelId, wireDialect, source, binding] = parts;
+  if (source !== 'direct' || ref !== connector.connectorRef || provider !== connector.provider || binding !== ''
+    || typeof modelId !== 'string' || !modelId.trim() || modelId.length > 256 || typeof wireDialect !== 'string') return null;
+  return {
+    connectorRef: ref, label: modelId, capabilityContract,
+    target: { provider, modelId, wireDialect, targetSource: 'direct' },
+    state: 'ready', supportedFeatures: [], reasons: [],
+  };
 }
 
 /**
  * Stable identity for one exact cloud target: connector + CloudModelTarget fields.
  */
-export function runtimeSetupCloudTargetKey(target: NimiAIConfigCloudTargetOption): string {
+export function runtimeSetupCloudTargetKey(target: CloudChoice): string {
   return JSON.stringify([
     target.connectorRef,
     target.target.provider,
@@ -101,8 +112,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
   readonly task: RuntimeSetupTask;
   readonly store: RuntimeSetupTaskStore;
   readonly ports: RuntimeSetupRunnerPorts;
-  readonly onBusyChange: (busy: boolean) => void;
-  readonly selectionOnly?: boolean;
+  readonly onBusyChange?: (busy: boolean) => void;
+  readonly onSelection?: (taskId: string, selection: RuntimeSetupCloudTargetSelection | undefined) => void;
+  readonly disabled?: boolean;
   readonly ownerLabel?: string;
 }) {
   const { t } = useTranslation();
@@ -115,12 +127,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const [connectorsError, setConnectorsError] = useState('');
   const [targets, setTargets] = useState<readonly NimiAIConfigCloudTargetOption[] | null>(null);
   const [searchSelection, setSearchSelection] = useState<NimiAIConfigCloudTargetOption | null>(null);
-  const [customTarget, setCustomTarget] = useState<NimiAIConfigCloudTargetOption | null>(null);
   const [targetsError, setTargetsError] = useState('');
   const [liveRefreshBusy, setLiveRefreshBusy] = useState(false);
   const [liveRefreshError, setLiveRefreshError] = useState('');
-  const [selectedConnectorRef, setSelectedConnectorRef] = useState(task.draft?.cloudConnectorRef ?? '');
-  const [selectedTargetKey, setSelectedTargetKey] = useState(() => normalizedCloudTargetKey(task.draft?.cloudTargetKey));
+  const selectedConnectorRef = task.draft?.cloudConnectorRef ?? '';
+  const selectedTargetKey = task.draft?.cloudTargetKey;
   const [targetQuery, setTargetQuery] = useState(task.draft?.cloudTargetSearch ?? '');
   const [customModelId, setCustomModelId] = useState('');
   const [customWireDialect, setCustomWireDialect] = useState('');
@@ -145,7 +156,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
     setCustomWireDialect('');
     setCustomModelId('');
     setLiveRefreshBusy(false);
-    setCustomTarget(null);
     setSearchSelection(null);
     setLiveRefreshError('');
   }, [selectedConnectorRef, selectedConnector?.provider, task.capabilityContract, reloadNonce]);
@@ -202,9 +212,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
     };
   }, [aiConfig, connectors, reloadNonce, selectedConnectorRef, targetQuery, task.capabilityContract, t]);
 
+  const customTarget = useMemo(() => directModelOption(selectedTargetKey, selectedConnector, task.capabilityContract),
+    [selectedTargetKey, selectedConnector, task.capabilityContract]);
   const mergedTargets = useMemo(() => {
     const available = (targets ?? []).filter((target) => target.connectorRef === selectedConnectorRef);
-    if (customTarget?.connectorRef === selectedConnectorRef) available.push(customTarget);
+    if (customTarget) available.unshift(customTarget);
     return [...new Map(available.map((target) => [runtimeSetupCloudTargetKey(target), target])).values()];
   }, [targets, customTarget, selectedConnectorRef]);
 
@@ -217,7 +229,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
     if (matches.length !== 1) return;
     const target = matches[0]!;
     const key = runtimeSetupCloudTargetKey(target);
-    setSelectedTargetKey((previous) => previous || key);
     props.store.updateTask(task.taskId, (current) => (
       current.draft?.cloudConnectorRef === selectedConnectorRef && !current.draft.cloudTargetKey
         ? { draft: { ...current.draft, cloudTargetKey: key, cloudTargetLabel: target.label } }
@@ -226,8 +237,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
   }, [mergedTargets, recommendation, targets, selectedConnectorRef, selectedTargetKey, props.store, task.taskId]);
 
   const onSelectConnector = useCallback((connectorRef: string) => {
-    setSelectedConnectorRef(connectorRef);
-    setSelectedTargetKey('');
     setTargetQuery('');
     setBlockedMessage('');
     props.store.updateTask(props.task.taskId, (current) => ({
@@ -242,9 +251,8 @@ export function RuntimeSetupTaskCloudPanel(props: {
     }));
   }, [props.store, props.task.taskId]);
 
-  const onSelectTarget = useCallback((target: NimiAIConfigCloudTargetOption) => {
+  const onSelectTarget = useCallback((target: CloudChoice) => {
     const key = runtimeSetupCloudTargetKey(target);
-    setSelectedTargetKey(key);
     setBlockedMessage('');
     props.store.updateTask(props.task.taskId, (current) => ({
       draft: {
@@ -294,24 +302,18 @@ export function RuntimeSetupTaskCloudPanel(props: {
     if (!selectedConnector) return;
     const trimmedModelId = customModelId.trim();
     if (!trimmedModelId || trimmedModelId.length > 256) return;
-    const directTarget: NimiAIConfigCloudTargetOption = {
+    setTargetQuery('');
+    onSelectTarget({
       connectorRef: selectedConnector.connectorRef,
       label: trimmedModelId,
-      capabilityContract: task.capabilityContract,
       target: {
         provider: selectedConnector.provider,
         modelId: trimmedModelId,
         wireDialect: customWireDialect.trim(),
         targetSource: 'direct',
       },
-      supportedFeatures: [],
-      state: 'ready',
-      reasons: [],
-    };
-    setTargetQuery('');
-    setCustomTarget(directTarget);
-    onSelectTarget(directTarget);
-  }, [customModelId, customWireDialect, onSelectTarget, selectedConnector, task.capabilityContract]);
+    });
+  }, [customModelId, customWireDialect, onSelectTarget, selectedConnector]);
 
   // A bounded search can omit the chosen row. A fresh projection of that exact
   // target always wins, including when the connection reports it as blocked.
@@ -330,6 +332,17 @@ export function RuntimeSetupTaskCloudPanel(props: {
     && selectedConnector?.state === 'ready'
     && !connectorsError && !liveRefreshBusy
     && (selectedTarget === customTarget || (targets !== null && !targetsError));
+  const selection = useMemo<RuntimeSetupCloudTargetSelection | undefined>(() => (
+    aiConfig && selectedTargetReady && selectedTarget
+      ? { connectorRef: selectedTarget.connectorRef, target: selectedTarget.target, targetLabel: selectedTarget.label }
+      : undefined
+  ), [aiConfig, selectedTarget, selectedTargetReady]);
+  const { onSelection } = props;
+  useLayoutEffect(() => {
+    if (!onSelection || !selection) return;
+    onSelection(task.taskId, selection);
+    return () => onSelection(task.taskId, undefined);
+  }, [onSelection, task.taskId, selection]);
   const connectorSelectableDialects = (selectedConnector?.selectableDialects ?? [])
     .map((entry) => entry.trim())
     .filter(Boolean);
@@ -346,15 +359,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
     : [];
 
   const onSave = useCallback(() => {
-    if (!selectedTarget || !selectedTargetReady || selectedTarget.connectorRef !== selectedConnectorRef) return;
+    if (!selection) return;
     setBusy(true);
-    props.onBusyChange(true);
+    props.onBusyChange?.(true);
     setBlockedMessage('');
-    void commitRuntimeSetupCloudUse(props.store, props.task.taskId, props.ports, {
-      connectorRef: selectedTarget.connectorRef,
-      target: selectedTarget.target,
-      ...(selectedTarget.label ? { targetLabel: selectedTarget.label } : {}),
-    }).then((result) => {
+    void commitRuntimeSetupCloudUse(props.store, props.task.taskId, props.ports, selection).then((result) => {
       if (result.status === 'blocked') {
         setBlockedMessage(result.failure.message);
       }
@@ -362,9 +371,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
       // parent view; nothing else is written here.
     }).finally(() => {
       setBusy(false);
-      props.onBusyChange(false);
+      props.onBusyChange?.(false);
     });
-  }, [props, selectedConnectorRef, selectedTarget, selectedTargetReady]);
+  }, [props, selection]);
 
   if (!aiConfig) {
     return (
@@ -380,7 +389,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const blockedConnectors = (connectors ?? []).filter((connector) => connector.state !== 'ready');
 
   return (
-    <div className="space-y-5" data-testid="runtime-setup-task-cloud">
+    <fieldset disabled={props.disabled} className="min-w-0 space-y-5" data-testid="runtime-setup-task-cloud">
       {recommendation ? (
         <InlineAlert tone="info" data-testid="runtime-setup-cloud-recommendation">
           <div>{t('runtimeConfig.setupTask.cloud.profileRecommendation', {
@@ -658,6 +667,11 @@ export function RuntimeSetupTaskCloudPanel(props: {
         </DesktopRecessedWell>
       ) : null}
       {blockedMessage ? <InlineAlert tone="warning">{blockedMessage}</InlineAlert> : null}
+      {selectedTarget?.capabilityProfile?.silentIgnoreFields.length ? (
+        <InlineAlert tone="warning" data-testid="runtime-setup-cloud-ignored-fields">
+          {t('runtimeConfig.setupTask.cloud.ignoredFields', { fields: selectedTarget.capabilityProfile.silentIgnoreFields.join(', ') })}
+        </InlineAlert>
+      ) : null}
       <div className="space-y-4 px-1 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-4">
       {selectedLabel ? (
@@ -665,12 +679,12 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {t('runtimeConfig.setupTask.cloud.selectedModel', { defaultValue: 'Selected model: {{model}}', model: selectedLabel })}
         </p>
       ) : <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.chooseBeforeSave', { defaultValue: 'Select a model before saving.' })}</p>}
-      {!props.selectionOnly ? (
+      {!onSelection ? (
         <Button
           tone="primary"
           className="max-w-full whitespace-normal text-center"
           loading={busy}
-          disabled={!selectedTargetReady}
+          disabled={!selection}
           onClick={onSave}
           data-testid="runtime-setup-cloud-save"
         >
@@ -682,6 +696,6 @@ export function RuntimeSetupTaskCloudPanel(props: {
       </div>
       <p className="text-xs leading-relaxed text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.executionNote', { defaultValue: 'Saving doesn’t send any AI requests. Requests go to this cloud service only when used, and may incur provider charges.' })}</p>
       </div>
-    </div>
+    </fieldset>
   );
 }

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
+import { createSetupAccountStore, projectSetupAccount, setupAccount } from './helpers/setup-task-account.js';
+import { useRuntimeSetupTaskStore } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-store.js';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -40,10 +43,11 @@ test('local task creation wakes idle Downloads before appearing in Runtime and r
   } as unknown as DesktopCanonicalRendererBindings;
   let client!: ReturnType<typeof useRuntimeConfigLocalEnvironmentClient>;
   let setup!: ReturnType<typeof createRuntimeSetupTaskRunnerPorts>;
+  const accountStore = createSetupAccountStore();
   let downloads!: NonNullable<ReturnType<typeof useGlobalDownloads>>;
   function Consumer() {
     client = useRuntimeConfigLocalEnvironmentClient();
-    setup = createRuntimeSetupTaskRunnerPorts(bindings.sdk, client);
+    setup = createRuntimeSetupTaskRunnerPorts(bindings.sdk, client, useRuntimeSetupTaskStore());
     downloads = useGlobalDownloads()!;
     return <span>{downloads.activeCount}</span>;
   }
@@ -59,7 +63,7 @@ test('local task creation wakes idle Downloads before appearing in Runtime and r
     await act(async () => {
       root.render(<QueryClientProvider client={queryClient}>
         <DesktopRendererBindingProvider bindings={bindings}>
-          <GlobalDownloadsProvider><Consumer /></GlobalDownloadsProvider>
+          <AppStoreProvider store={accountStore}><GlobalDownloadsProvider><Consumer /></GlobalDownloadsProvider></AppStoreProvider>
         </DesktopRendererBindingProvider>
       </QueryClientProvider>);
     });
@@ -89,6 +93,8 @@ test('local task creation wakes idle Downloads before appearing in Runtime and r
     await act(async () => { timer?.callback(); await settle(); });
     assert.equal(downloads.activeCount, 1);
     assert.equal(downloads.transfers[0]?.installSessionId, 'new-transfer');
+    await act(async () => projectSetupAccount(accountStore, setupAccount('acct-2')));
+    assert.equal(downloads.transfers[0]?.installSessionId, 'new-transfer', 'machine transfers survive the account switch');
     assert.equal(queryClient.getQueryState(cachedEnvironmentKey)?.isInvalidated, true, 'Runtime task changes invalidate saved configuration environment checks');
     transfers = [{ installSessionId: 'new-transfer', state: 'cancelled' }];
     const cancelled = new Error('second install cancelled');

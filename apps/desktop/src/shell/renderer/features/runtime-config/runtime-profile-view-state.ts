@@ -1,6 +1,7 @@
 import type { NimiDesktopPortableAIProfileCatalogRecord } from '@nimiplatform/sdk/runtime';
 import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import type { RuntimeConfigProfileUseOwner } from './runtime-config-panel-types.js';
+import type { RuntimeConfigShareChoices } from './runtime-config-profile-share-model.js';
 
 export type RuntimeProfileViewMode =
   | { readonly kind: 'recommended' | 'create' | 'export' }
@@ -13,6 +14,7 @@ export type RuntimeProfileViewMode =
 export type RuntimeProfileViewDraft = {
   readonly mode: RuntimeProfileViewMode;
   readonly destination: string;
+  readonly appSlotId?: string;
   readonly subset?: readonly string[];
   readonly busy: boolean;
   readonly autoReviewStarted: boolean;
@@ -24,15 +26,23 @@ export type RuntimeProfileViewDraft = {
 // or use authorization. Preparation itself remains owned by the setup task store.
 const sessions = new WeakMap<HomeNavigation, ReturnType<typeof createProfileViewState>>();
 export function getProfileViewState(navigation: HomeNavigation) {
+  const { generation } = navigation.getSnapshot();
   let state = sessions.get(navigation);
-  if (!state) { state = createProfileViewState(); sessions.set(navigation, state); }
+  if (state?.generation !== generation) {
+    state = createProfileViewState(generation);
+    sessions.set(navigation, state);
+  }
   return state;
 }
 
-export function createProfileViewState() {
+function createProfileViewState(generation: number) {
   const views = new Map<string, RuntimeProfileViewDraft>();
   const listeners = new Set<() => void>();
+  // Keep the choices during a visit to saved setups, only within this Home session.
+  const shareDraft: { readonly title: string; readonly choices: RuntimeConfigShareChoices } = { title: '', choices: {} };
   return {
+    generation,
+    shareDraft,
     create(mode: RuntimeProfileViewMode): string {
       const id = crypto.randomUUID();
       views.set(id, { mode, destination: 'machine', busy: false, autoReviewStarted: false, error: '', outcomes: [] });

@@ -21,7 +21,7 @@ import { appJobLane, DownloadTaskRow, downloadModelName, environmentLane, enviro
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { componentPresentation } from './runtime-environment-presentation.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
-import { getRuntimeSetupTaskStore, useRuntimeSetupTasks } from './runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore, useRuntimeSetupTasks } from './runtime-setup-task-store.js';
 import { createDownloadHistoryStore, useDownloadHistory, type DownloadHistoryRecord } from './download-history-store.js';
 import { appHistoryRecord, environmentHistoryRecord, projectDownloadLane, transferHistoryRecord } from './download-history-projection.js';
 import { ModelTransferRecoveryActions } from './model-transfer-recovery-actions.js';
@@ -38,6 +38,7 @@ function appJobStage(phase: string): DownloadStage {
     case 'paused': return 'paused';
     case 'verifying': return 'verifying';
     case 'completed': return 'done';
+    case 'cleanupPending': return 'cleanupPending';
     case 'failed': return 'interrupted';
     case 'canceled': return 'cancelled';
     default: return 'installing';
@@ -59,7 +60,7 @@ export function GlobalDownloadsView() {
   );
   const commands = useDesktopRendererCommands();
 
-  const store = getRuntimeSetupTaskStore();
+  const store = useRuntimeSetupTaskStore();
   const snapshot = useRuntimeSetupTasks(store);
   const historyScope = downloads?.rootActivationId ?? '';
   const historyStore = useMemo(() => createDownloadHistoryStore(historyScope), [historyScope]);
@@ -509,7 +510,8 @@ export function GlobalDownloadsView() {
                   attempts={attempts}
                   headerAction={removeButton(jobs.map(appHistoryRecord))}
                   at={job.updatedAt ? new Date(Number(job.updatedAt.seconds) * 1000).toISOString() : undefined}
-                  reason={stage === 'interrupted' ? t(interruptionReasonKey(failure ?? '')) : undefined}
+                  reason={stage === 'cleanupPending' ? t('Apps.downloads.cleanupPending', { app: displayName })
+                    : stage === 'interrupted' ? t(interruptionReasonKey(failure ?? '')) : undefined}
                   technical={failure ?? undefined}
                   leading={<AppArtworkIcon appId={job.appId} displayName={displayName} iconUrl={appIconUrls.get(job.appId)} size="md" className="mt-0.5" />}
                 >

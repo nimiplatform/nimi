@@ -17,7 +17,7 @@ type PreviewModelAssets = Pick<
   'listModelAssets' | 'listVerifiedAssets'
 >;
 
-type PreviewLoadouts = Pick<NimiMachineLoadoutClient, 'get' | 'listRecipes'>;
+type PreviewLoadouts = Pick<NimiMachineLoadoutClient, 'listRecipes'>;
 
 export async function prepareRuntimeConfigAIProfilePreview(input: {
   readonly profile: Parameters<typeof planRuntimeConfigAIProfileTransfer>[0]['profile'];
@@ -28,18 +28,16 @@ export async function prepareRuntimeConfigAIProfilePreview(input: {
   readonly plan: RuntimeConfigAIProfileTransferPlan;
 }> {
   const summary = summarizeDesktopPortableAIProfile(input.profile);
-  const [assets, recipes, verifiedAssets, machine] = await Promise.all([
+  const [assets, recipes, verifiedAssets] = await Promise.all([
     input.modelAssets.listModelAssets(),
     input.loadouts.listRecipes(),
     input.modelAssets.listVerifiedAssets(),
-    input.loadouts.get(),
   ]);
   const plan = await planRuntimeConfigAIProfileTransfer({
     profile: input.profile,
     assets,
     recipes,
     verifiedAssets,
-    loadouts: machine.loadouts,
   });
   return Object.freeze({ summary, plan });
 }

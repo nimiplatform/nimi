@@ -1,4 +1,4 @@
-import { getRuntimeAccountSessionStatusResponse } from '@nimiplatform/kit/shell/renderer/bridge';
+import { getRuntimeAccountSessionStatus } from '@nimiplatform/kit/shell/renderer/bridge';
 import { createNimiSharedLocalAgentAISurface } from '@nimiplatform/sdk/runtime';
 import type {
   NimiAIConfigOptionsQuery,
@@ -10,15 +10,19 @@ import type {
   RuntimeSetupRunnerAIConfigPort,
   RuntimeSetupRunnerPorts,
 } from './runtime-setup-task-runner.js';
+import type { RuntimeSetupAccount, RuntimeSetupTaskStore } from './runtime-setup-task-store.js';
 
-async function currentDesktopAccountId(): Promise<string> {
-  const status = await getRuntimeAccountSessionStatusResponse();
-  return status.snapshot?.accountProjection?.accountId ?? '';
+async function currentDesktopAccount(): Promise<RuntimeSetupAccount | null> {
+  const { state, accountProjection, authorizationRevision } = await getRuntimeAccountSessionStatus();
+  if ((state !== 'authenticated' && state !== 'refresh-pending') || !accountProjection) return null;
+  return { accountId: accountProjection.accountId, realmEnvironmentId: accountProjection.realmEnvironmentId, authorizationRevision };
 }
 
 /** Account snapshot id used when creating a setup task source. */
-export async function currentDesktopAccountIdForSetup(): Promise<string> {
-  return currentDesktopAccountId();
+export async function currentDesktopAccountIdForSetup(store: RuntimeSetupTaskStore): Promise<string> {
+  const account = await currentDesktopAccount();
+  if (!account || !store.isCurrent(account)) throw new Error('The signed-in account changed. Reopen setup to continue.');
+  return account.accountId;
 }
 
 /**
@@ -29,6 +33,7 @@ export async function currentDesktopAccountIdForSetup(): Promise<string> {
 export function createRuntimeSetupTaskRunnerPorts(
   sdk: DesktopRendererSdkPort,
   localEnvironment: RuntimeConfigLocalEnvironmentClient,
+  store: RuntimeSetupTaskStore,
 ): RuntimeSetupRunnerPorts {
   return {
     loadouts: sdk.machineProduct().local.loadouts,
@@ -63,7 +68,7 @@ export function createRuntimeSetupTaskRunnerPorts(
             auth: sdk.accountRuntime().auth,
             agent: sdk.accountProduct().agents,
           },
-          getSubjectUserId: async () => currentDesktopAccountId(),
+          getSubjectUserId: () => currentDesktopAccountIdForSetup(store),
           withScopes: sdk.withRuntimeProtectedScopes,
         }).sharedAIConfig;
         return {
@@ -80,7 +85,7 @@ export function createRuntimeSetupTaskRunnerPorts(
       }
       return null;
     },
-    account: { currentAccountId: currentDesktopAccountId },
+    account: { current: currentDesktopAccount },
     now: () => new Date().toISOString(),
   };
 }

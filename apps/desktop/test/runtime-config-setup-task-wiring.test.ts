@@ -27,43 +27,6 @@ test('the in-task connector creation and the Cloud page share one form implement
   assert.doesNotMatch(cloudPanel, /sdkCreateConnector|sdkUpdateConnector|sdkDeleteConnector/);
 });
 
-test('consumer entries open the shared setup task instead of the legacy pages', async () => {
-  const [appsSection, agentSettings] = await Promise.all([
-    readFeature('apps/apps-ai-config-section.tsx'),
-    readFeature('agents/partner-details.tsx'),
-  ]);
-  for (const [name, source] of [
-    ['apps-ai-config-section', appsSection],
-    ['partner-details', agentSettings],
-  ] as const) {
-    const helper = name === 'partner-details'
-      ? /openRuntimeSetupTaskFromEntry/u : /openOrCreateRuntimeSetupTask/u;
-    assert.match(source, helper, `${name} must route through its shared setup task entry helper`);
-    assert.match(source, /runtimeConfigNavigation\.openSetupTask/u, `${name} must open the task via the navigation intent`);
-    assert.doesNotMatch(source, /runtime-config-action-focus\.loadouts/u, `${name} must not deep-link the legacy loadouts page`);
-  }
-  // The Apps entry carries the exact owner identity and a return handle.
-  assert.match(appsSection, /ownerAppId: appId/u);
-  assert.match(appsSection, /id: 'apps', appId, appSection: 'ai-models', appEntryKey: destination\.appEntryKey, appConfigRef: activeConfigRef/u);
-  // Voice creation uses the consuming App; companion playback uses LocalAgent.
-  assert.match(agentSettings, /kind: creation \? 'app' : 'local-agent'/u);
-  assert.match(agentSettings, /creation \? \{ ownerAppId: bindings\.sdk\.appId\(\) \} : \{\}/u);
-  const open = await readFeature('runtime-config/runtime-setup-task-open.ts');
-  assert.match(open, /return openOrCreateRuntimeSetupTask\(store, \{ \.\.\.input, source \}\)/u);
-});
-
-test('the AI settings page navigates back to the recorded source on return', async () => {
-  const [page, open] = await Promise.all([
-    readFeature('runtime-config/runtime-config-page-ai-settings.tsx'),
-    readFeature('runtime-config/runtime-setup-task-open.ts'),
-  ]);
-  assert.match(page, /resolveRuntimeSetupReturnTarget/u);
-  assert.match(page, /onReturnToSource=\{onReturnToSource\}/u);
-  assert.match(page, /navigation\.push\(\{ id: target\.tab \}\)/u);
-  assert.match(open, /return \{ kind: 'tab', tab: 'apps' \}/u);
-  assert.match(open, /return \{ kind: 'tab', tab: 'contacts' \}/u);
-});
-
 test('the AI settings page notice leaves recorded failures to the task view and does not outlive navigation', async () => {
   const page = await readFeature('runtime-config/runtime-config-page-ai-settings.tsx');
   // A failure the opened task recorded is shown by the task view, not repeated above it.

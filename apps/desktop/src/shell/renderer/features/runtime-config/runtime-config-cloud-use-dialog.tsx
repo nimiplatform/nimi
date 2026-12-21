@@ -12,7 +12,7 @@ import { capabilityApps } from './runtime-capability-apps.js';
 import { RuntimeSelect } from './runtime-config-primitives.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { currentDesktopAccountIdForSetup } from './runtime-setup-task-ports.js';
-import { getRuntimeSetupTaskStore } from './runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore } from './runtime-setup-task-store.js';
 import { openRuntimeSetupTaskFromEntry, type RuntimeSetupTaskOpenSource } from './runtime-setup-task-open.js';
 
 // @nimi-authority: rule.nimi.desktop.ai-consumption.cloud-services-workspace
@@ -24,6 +24,7 @@ export function CloudConnectorUseDialog(props: {
 }) {
   const { t } = useTranslation();
   const navigation = useHomeNavigation();
+  const store = useRuntimeSetupTaskStore();
   const authStatus = useAppStore(state => state.auth.status);
   const overview = useAppsOverview();
   const capabilities = props.entry.capabilities.filter(id => (CANONICAL_CAPABILITY_IDS as readonly string[]).includes(id));
@@ -54,16 +55,14 @@ export function CloudConnectorUseDialog(props: {
     pendingChoice.current = choice;
     setBusy(true);
     setError(false);
-    const store = getRuntimeSetupTaskStore();
     try {
       await openRuntimeSetupTaskFromEntry(store, {
         navigation, capabilityContract: capability,
         cloudCatalogEntry: { connectorId: props.connectorId, providerModelId: props.entry.providerModelId },
         loadSource: async origin => {
-          const accountId = await currentDesktopAccountIdForSetup();
+          const accountId = await currentDesktopAccountIdForSetup(store);
           // Reject a dismissed entry before the shared helper can create or reuse a task.
           choice.signal.throwIfAborted();
-          if (!accountId) throw new Error('Account required');
           return { ...owner, accountId, returnFocus: 'home:' + encodeURIComponent(JSON.stringify(origin)) };
         },
         openTask: taskId => {

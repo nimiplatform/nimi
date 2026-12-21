@@ -9,7 +9,9 @@ export async function reviewCurrentLocalSetup(
   ports: RuntimeSetupRunnerPorts,
   capabilities: readonly string[],
 ): Promise<readonly { taskId: string; plan: RuntimeSetupPreparationPlan | null }[]> {
-  const accountId = await ports.account.currentAccountId();
+  const account = await ports.account.current();
+  if (!account || !store.isCurrent(account)) throw new Error('The signed-in account changed. Reopen setup to continue.');
+  const { accountId } = account;
   const aggregate = await ports.loadouts.get();
   const result: { taskId: string; plan: RuntimeSetupPreparationPlan | null }[] = [];
   for (const capabilityContract of new Set(capabilities)) {

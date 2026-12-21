@@ -43,15 +43,14 @@ async function withDialog(run: (fixture: {
   const previous = new Map(Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
-  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { getRuntimeSetupTaskStore } = await import('../src/shell/renderer/features/runtime-config/runtime-setup-task-store.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { CloudConnectorUseDialog } = await import('../src/shell/renderer/features/runtime-config/runtime-config-cloud-use-dialog.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
-  const appStore = createAppStore();
-  appStore.getState().setAuthSession({ id: 'cloud-use-account' });
+  const { createSetupAccountStore, setupAccount } = await import('./helpers/setup-task-account.js');
+  const appStore = createSetupAccountStore(setupAccount('cloud-use-account'));
   await appStore.navigation.push({ id: 'cloud', runtime: { connectorId: 'connection-test' } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   queryClient.setQueryData(['desktop', 'apps-overview'], { status: 'loaded', entries: [], runtimeError: null, catalogStatus: 'loaded' });
@@ -62,7 +61,7 @@ async function withDialog(run: (fixture: {
   const opened: string[] = [];
   let closed = 0;
   let hide!: () => void;
-  const taskStore = getRuntimeSetupTaskStore();
+  const taskStore = getRuntimeSetupTaskStore(appStore);
   if (existingTask) {
     const prior = taskStore.createTask({ capabilityContract: 'text.generate', source: {
       kind: 'app', ownerAppId: 'nimi.desktop', accountId: 'cloud-use-account', returnFocus: 'apps',

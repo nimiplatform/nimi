@@ -1,7 +1,6 @@
 import {
   type NimiRuntimeConnectorAuthMode,
   createNimiRuntimeConnectorInventoryClient,
-  defaultNimiRuntimeConnectorAuthOptionForProvider,
   listNimiRuntimeConnectorAuthOptionsForProvider,
   providerToNimiRuntimeConnectorVendor,
   resolveNimiRuntimeConnectorProviderEndpoint,
@@ -178,11 +177,9 @@ export function listConnectorAuthOptionsForProvider(
   return listNimiRuntimeConnectorAuthOptionsForProvider(provider, catalog).map(runtimeConnectorAuthOptionToApiOption);
 }
 
-export function defaultConnectorAuthOptionForProvider(
-  provider: string,
-  catalog?: ProviderCatalogEntry[],
-): ApiConnectorAuthOption {
-  return runtimeConnectorAuthOptionToApiOption(defaultNimiRuntimeConnectorAuthOptionForProvider(provider, catalog));
+export function creatableConnectorProviders(catalog: ProviderCatalogEntry[]): ProviderCatalogEntry[] {
+  return catalog.filter(entry => entry.managedSupported && entry.provider !== 'local'
+    && listNimiRuntimeConnectorAuthOptionsForProvider(entry.provider, catalog).length > 0);
 }
 
 export function sdkConnectorToApiConnector(

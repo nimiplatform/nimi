@@ -27,14 +27,14 @@ import {
   useInvalidateManagedOAuthOnConfigurationChange,
 } from './runtime-config-connector-oauth-session';
 import { useRuntimeConfigConnectorSdk } from './runtime-config-connector-sdk-context.js';
-import { defaultConnectorAuthOptionForProvider, listConnectorAuthOptionsForProvider, providerToVendor, resolveProviderEndpoint, vendorToProvider } from './runtime-config-connector-sdk-service';
+import { creatableConnectorProviders, listConnectorAuthOptionsForProvider, providerToVendor, resolveProviderEndpoint, vendorToProvider } from './runtime-config-connector-sdk-service';
 import { CloudConnectorListPanel } from './runtime-config-page-cloud-connector-list';
 import { CloudConnectorDetailPanel } from './runtime-config-page-cloud-detail-panel';
 import { CloudConnectorUseDialog } from './runtime-config-cloud-use-dialog.js';
 import { CloudHistoryDialog } from './runtime-config-cloud-observation.js';
 import { openRuntimeSetupTaskFromEntry } from './runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from './runtime-setup-task-ports.js';
-import { getRuntimeSetupTaskStore } from './runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore } from './runtime-setup-task-store.js';
 import type { ConnectorCheckIdentity } from './runtime-config-connector-test-command.js';
 import { Button, CloudEmptyState } from './runtime-config-page-cloud-primitives';
 import { resetRuntimePageViewport } from './runtime-config-page-shell';
@@ -48,6 +48,7 @@ const CONNECTORS_LOAD_ERROR_LABEL = 'Load connectors failed';
 
 export function CloudServicesPage({ model, state }: CloudPageProps) {
   const navigation = useHomeNavigation();
+  const store = useRuntimeSetupTaskStore();
   const destination = useHomeDestination();
   const refineConnector = useCallback((previousId: string, connectorId?: string) => {
     const current = navigation.getSnapshot().current.destination;
@@ -236,7 +237,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     [providerCatalog, selectedConnector?.provider],
   );
   const managedProviderCatalog = useMemo(
-    () => providerCatalog.filter((entry) => entry.managedSupported && entry.provider !== 'local'),
+    () => creatableConnectorProviders(providerCatalog),
     [providerCatalog],
   );
   const loadProviderCatalog = useCallback(async () => {
@@ -250,7 +251,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
       if (vendor) visibleVendors.add(vendor);
     }
     for (const connector of state.connectors) {
-      if (connector.vendor) visibleVendors.add(connector.vendor);
+      if (!isDraft && connector.vendor) visibleVendors.add(connector.vendor);
     }
     return Array.from(visibleVendors)
       .sort((left, right) => nimiRuntimeConfigConnectorVendorLabel(left).localeCompare(nimiRuntimeConfigConnectorVendorLabel(right)))
@@ -258,7 +259,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
         value: vendor,
         label: nimiRuntimeConfigConnectorVendorLabel(vendor),
       }));
-  }, [managedProviderCatalog, state.connectors]);
+  }, [isDraft, managedProviderCatalog, state.connectors]);
   const refreshConnectorsFromSdk = useCallback(async () => {
     const request = ++listRequest.current;
     setConnectorListStatus('loading');
@@ -360,7 +361,8 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     const normalizedVendor = vendor as typeof selectedConnector.vendor;
     const provider = vendorToProvider(normalizedVendor);
     const runtimeCatalog = await sdkListProviderCatalog();
-    const defaultAuthOption = defaultConnectorAuthOptionForProvider(provider, runtimeCatalog);
+    const [defaultAuthOption] = listConnectorAuthOptionsForProvider(provider, runtimeCatalog);
+    if (!defaultAuthOption) return;
     const endpoint = resolveProviderEndpoint(provider, runtimeCatalog);
     if (managedOAuthBusy) {
       invalidateManagedOAuth('Managed connector vendor changed');
@@ -438,12 +440,10 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
       return;
     }
     const connectorRef = selectedConnector.id;
-    const store = getRuntimeSetupTaskStore();
     void openRuntimeSetupTaskFromEntry(store, {
       navigation, capabilityContract: reference.capabilityContract,
       loadSource: async origin => {
-        const accountId = await currentDesktopAccountIdForSetup();
-        if (!accountId) throw new Error('Account required');
+        const accountId = await currentDesktopAccountIdForSetup(store);
         return { kind: owner.oneofKind === 'app' ? 'app' : 'local-agent',
           ...(owner.oneofKind === 'app' ? { ownerAppId: owner.app.appId } : {}), accountId,
           returnFocus: 'home:' + encodeURIComponent(JSON.stringify(origin)) };

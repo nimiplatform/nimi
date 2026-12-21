@@ -451,7 +451,7 @@ test('providerToVendor is case-insensitive', () => {
   assert.equal(providerToVendor('OpenAI_Compatible'), 'openai_compatible');
 });
 
-test('listConnectorAuthOptionsForProvider exposes admitted oauth-managed options without rebuilding truth', () => {
+test('listConnectorAuthOptionsForProvider offers only OAuth profiles with a sign-in flow', () => {
   assert.deepEqual(
     listConnectorAuthOptionsForProvider('openai_chatgpt_plan', PROVIDER_CATALOG).map((item) => item.value),
     ['oauth:openai_chatgpt_plan'],
@@ -462,7 +462,7 @@ test('listConnectorAuthOptionsForProvider exposes admitted oauth-managed options
   );
   assert.deepEqual(
     listConnectorAuthOptionsForProvider('openai_compatible', PROVIDER_CATALOG).map((item) => item.value),
-    ['api_key', 'oauth:qwen_oauth'],
+    ['api_key'],
   );
 });
 

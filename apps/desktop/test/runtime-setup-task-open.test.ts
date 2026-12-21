@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createSetupAccountStore } from './helpers/setup-task-account.js';
 
 import {
   createRuntimeSetupTaskStore,
@@ -16,6 +17,7 @@ import {
 function makeStore(): RuntimeSetupTaskStore {
   let counter = 0;
   return createRuntimeSetupTaskStore({
+    accountStore: createSetupAccountStore(),
     storage: null,
     now: () => '2026-09-18T00:00:00.000Z',
     createId: (prefix) => `${prefix}-${counter++}`,
@@ -70,7 +72,6 @@ test('a different owner, account snapshot, or capability never reuses the task',
   });
   for (const source of [
     { ...APP_SOURCE, ownerAppId: 'app.other' },
-    { ...APP_SOURCE, accountId: 'acct-2' },
     { kind: 'local-agent' as const, accountId: 'acct-1' },
   ]) {
     const result = openOrCreateRuntimeSetupTask(store, {
@@ -87,6 +88,33 @@ test('a different owner, account snapshot, or capability never reuses the task',
     openTask: () => {},
   });
   assert.equal(otherCapability.reused, false);
+  assert.throws(() => openOrCreateRuntimeSetupTask(store, {
+    capabilityContract: 'image.generate', source: { ...APP_SOURCE, accountId: 'acct-2' },
+    openTask: () => assert.fail('a foreign account cannot open a task'),
+  }), /account changed/u);
+});
+
+test('an App reopens only the selected slot for a capability, including implicit and explicit main', () => {
+  const store = makeStore();
+  const open = (configRef?: string, returnFocus = 'apps') => openOrCreateRuntimeSetupTask(store, {
+    capabilityContract: 'text.embed',
+    source: { ...APP_SOURCE, configRef, returnFocus },
+    openTask() {},
+  });
+  const embed = open('embed');
+  store.updateTask(embed.taskId, () => ({ draft: { route: 'local', recipeId: 'embed-draft' } }));
+  const speech = open('speech');
+  const main = open();
+  assert.equal(speech.reused, false);
+  assert.equal(main.reused, false);
+  assert.deepEqual(open('main'), { taskId: main.taskId, reused: true });
+  assert.deepEqual(open('speech'), { taskId: speech.taskId, reused: true });
+  assert.deepEqual(open('embed', 'apps:latest'), { taskId: embed.taskId, reused: true });
+  assert.equal(store.getTask(embed.taskId)?.source.configRef, 'embed');
+  assert.equal(store.getTask(embed.taskId)?.source.returnFocus, 'apps:latest');
+  assert.equal(store.getTask(embed.taskId)?.draft?.recipeId, 'embed-draft');
+  assert.equal(store.getTask(speech.taskId)?.draft, undefined);
+  assert.equal(store.getTask(speech.taskId)?.source.returnFocus, 'apps');
 });
 
 test('a cloud catalog choice preserves local and Profile-use drafts and opens its own cloud setup', () => {
@@ -189,9 +217,9 @@ test('setup return persists only the original anchor and section for the current
   assert.ok(!returnFocus.includes('expired-a'));
   const saved = new Map<string, string>();
   const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } };
-  const original = createRuntimeSetupTaskStore({ storage });
+  const original = createRuntimeSetupTaskStore({ storage, accountStore: createSetupAccountStore() });
   const opened = openOrCreateRuntimeSetupTask(original, { capabilityContract: 'text.generate', source: { kind: 'local-agent', accountId: 'acct-1', returnFocus }, openTask() {} });
-  const restored = createRuntimeSetupTaskStore({ storage }).getTask(opened.taskId)!;
+  const restored = createRuntimeSetupTaskStore({ storage, accountStore: createSetupAccountStore() }).getTask(opened.taskId)!;
   const target = resolveRuntimeSetupReturnTarget(restored.source.returnFocus);
   assert.equal(target?.kind, 'destination');
   if (target?.kind !== 'destination') throw new Error('Saved return position missing');

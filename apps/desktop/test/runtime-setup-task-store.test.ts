@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createSetupAccountStore, projectSetupAccount, setupAccount } from './helpers/setup-task-account.js';
 
 import {
   createRuntimeSetupTaskStore,
-  RUNTIME_SETUP_TASKS_STORAGE_KEY,
+  getRuntimeSetupTaskStore,
 } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-store.js';
 
 function createMemoryStorage() {
@@ -13,13 +14,15 @@ function createMemoryStorage() {
     setItem: (key: string, value: string) => { map.set(key, value); },
     removeItem: (key: string) => { map.delete(key); },
     dump: () => new Map(map),
+    get key() { assert.equal(map.size, 1); return [...map.keys()][0]!; },
     read: (key: string) => map.get(key) ?? null,
   } as const;
 }
 
-function makeStore(storage: ReturnType<typeof createMemoryStorage>) {
+function makeStore(storage: ReturnType<typeof createMemoryStorage>, accountStore = createSetupAccountStore()) {
   let counter = 0;
   return createRuntimeSetupTaskStore({
+    accountStore,
     storage,
     now: () => '2026-09-18T00:00:00.000Z',
     createId: (prefix) => `${prefix}-${counter++}`,
@@ -27,6 +30,100 @@ function makeStore(storage: ReturnType<typeof createMemoryStorage>) {
 }
 
 const SOURCE = { kind: 'app' as const, ownerAppId: 'app.chat', accountId: 'acct-1', returnFocus: 'app:app.chat' };
+
+test('rebuilding the store isolates task IDs and edits by Realm and account, including after signing back in', () => {
+  const storage = createMemoryStorage();
+  const accountStore = createSetupAccountStore();
+  const original = makeStore(storage, accountStore);
+  const capabilityContract = 'text.generate';
+  const task = original.createTask({ taskId: 'a-private', capabilityContract, source: SOURCE });
+  const finished = original.createTask({ taskId: 'a-done', capabilityContract, source: SOURCE });
+  original.updateTask(finished.taskId, () => ({ status: 'done' }));
+  original.claimCapabilityUse(task.taskId, capabilityContract);
+  original.updateTask(task.taskId, () => ({
+    status: 'preparing', draft: { profileTitle: 'A-only' },
+    authorization: { mode: 'prepare-and-use', confirmedAt: 'session-a', scope: {
+      items: [], usage: { selectOnMachine: true, saveOwnerRoute: true },
+    } },
+  }));
+  const snapshot = original.getSnapshot();
+  let notifications = 0;
+  original.subscribe(() => notifications++);
+  projectSetupAccount(accountStore, setupAccount(), 'refresh-pending');
+  projectSetupAccount(accountStore, setupAccount());
+  assert.equal(original.getSnapshot(), snapshot, 'a continuous refresh keeps the live task');
+  for (const account of [setupAccount('acct-2'), setupAccount('acct-1', 'other-realm')]) {
+    projectSetupAccount(accountStore, account);
+    assert.equal(original.signal.aborted, true);
+    assert.equal(notifications, 1);
+    const other = makeStore(storage, accountStore);
+    for (const store of [original, other, makeStore(storage, accountStore)]) {
+      assert.deepEqual(store.getSnapshot(), { tasks: [], capabilityClaims: {} });
+      assert.equal(store.getTask(task.taskId), undefined);
+      assert.equal(store.updateTask(task.taskId, () => assert.fail('foreign updater ran')), null);
+      assert.equal(store.claimCapabilityUse(task.taskId, capabilityContract), false);
+      store.supersedeCapability(capabilityContract, task.taskId);
+      assert.equal(store.isCapabilityUseCurrent(task.taskId, capabilityContract), false);
+      assert.equal(store.stopTask(task.taskId), null);
+      assert.equal(store.dismissTask(finished.taskId), false);
+    }
+    other.createTask({ taskId: 'other', capabilityContract, source: { ...SOURCE, accountId: account.accountId } });
+    assert.deepEqual(makeStore(storage, accountStore).getSnapshot().tasks.map(t => t.taskId), ['other']);
+  }
+  projectSetupAccount(accountStore, setupAccount('acct-1', 'realm-test', 'revision-2'));
+  const returned = makeStore(storage, accountStore);
+  assert.equal(returned.getTask(task.taskId)?.draft?.profileTitle, 'A-only');
+  assert.equal(returned.getTask(task.taskId)?.nextAction, 'reverify');
+  assert.equal(returned.getTask(task.taskId)?.authorization, undefined);
+  assert.deepEqual(returned.getSnapshot().capabilityClaims, {});
+  assert.equal(returned.getTask(finished.taskId)?.status, 'done');
+  assert.equal(original.stopTask(task.taskId), null, 'the old handle stays retired');
+  assert.equal(returned.updateTask(task.taskId, () => ({ source: { ...SOURCE, accountId: 'acct-2' } })), null);
+  assert.equal(storage.dump().size, 3);
+});
+
+test('unsigned, revoked and incomplete sessions cannot access records or create tasks', () => {
+  const accountStore = createSetupAccountStore();
+  accountStore.getState().clearAuthSession();
+  for (const identity of [null, setupAccount('', 'realm-test'), setupAccount('acct-1', ''), setupAccount('acct-1', 'realm-test', '')]) {
+    if (identity) projectSetupAccount(accountStore, identity);
+    const current = getRuntimeSetupTaskStore(accountStore);
+    assert.equal(current.isCurrent(), false);
+    assert.deepEqual(current.getSnapshot().tasks, []);
+    assert.throws(() => current.createTask({ capabilityContract: 'text.generate', source: SOURCE }), /account changed/u);
+  }
+  projectSetupAccount(accountStore, setupAccount());
+  const first = getRuntimeSetupTaskStore(accountStore);
+  assert.equal(first.isCurrent(), true);
+  projectSetupAccount(accountStore, setupAccount(), 'refresh-pending');
+  assert.equal(getRuntimeSetupTaskStore(accountStore), first);
+  projectSetupAccount(accountStore, setupAccount('acct-1', 'realm-test', 'revision-2'));
+  assert.equal(first.isCurrent(), false);
+  const second = getRuntimeSetupTaskStore(accountStore);
+  assert.notEqual(first, second);
+  accountStore.getState().clearAuthSession();
+  projectSetupAccount(accountStore, setupAccount('acct-1', 'realm-test', 'revision-2'));
+  assert.equal(second.isCurrent(), false, 'logout permanently invalidates the previous session');
+  assert.notEqual(getRuntimeSetupTaskStore(accountStore), second);
+});
+
+test('unattributed v1 tasks and inconsistent source accounts are never restored', () => {
+  const storage = createMemoryStorage();
+  const legacyKey = 'nimi:runtime-config:setup-tasks:v1';
+  const legacy = JSON.stringify({ version: 1, tasks: [
+    { taskId: 'legacy', capabilityContract: 'text.generate', source: SOURCE },
+  ], capabilityClaims: { 'text.generate': 'legacy' } });
+  storage.setItem(legacyKey, legacy);
+  const store = makeStore(storage);
+  assert.deepEqual(store.getSnapshot().tasks, []);
+  const task = store.createTask({ capabilityContract: 'text.generate', source: SOURCE });
+  assert.equal(storage.read(legacyKey), legacy, 'the unowned data stays untouched');
+  const key = [...storage.dump().keys()].find(key => key !== legacyKey)!;
+  const payload = JSON.parse(storage.read(key)!);
+  payload.tasks[0].source.accountId = 'acct-2';
+  storage.setItem(key, JSON.stringify(payload));
+  assert.equal(makeStore(storage).getTask(task.taskId), undefined);
+});
 
 test('review version picks survive navigation and restart without granting use authorization', () => {
   const storage = createMemoryStorage();
@@ -67,10 +164,10 @@ test('recovery records persist only non-secret fields and never the authorizatio
     nextAction: 'confirm-preparation',
   }));
 
-  const raw = storage.read(RUNTIME_SETUP_TASKS_STORAGE_KEY);
+  const raw = storage.read(storage.key);
   assert.ok(raw);
   const parsed = JSON.parse(raw) as { version: number; tasks: Record<string, unknown>[] };
-  assert.equal(parsed.version, 1);
+  assert.equal(parsed.version, 2);
   assert.equal(parsed.tasks.length, 1);
   const persisted = parsed.tasks[0]!;
   assert.equal(persisted.authorization, undefined, 'use authorization must never be persisted');
@@ -172,7 +269,7 @@ test('stopTask blocks the task and releases the capability claim; dismiss keeps 
   assert.equal(store.dismissTask(live.taskId), false);
 });
 
-test('capability claims restore only for live, non-superseded tasks', () => {
+test('capability claims are never restored, even for live tasks', () => {
   const storage = createMemoryStorage();
   const first = makeStore(storage);
   const live = first.createTask({ capabilityContract: 'image.generate', source: SOURCE });
@@ -182,7 +279,9 @@ test('capability claims restore only for live, non-superseded tasks', () => {
   first.updateTask(done.taskId, () => ({ status: 'done' }));
 
   const restored = makeStore(storage);
-  assert.deepEqual(restored.getSnapshot().capabilityClaims, { 'image.generate': live.taskId });
+  assert.deepEqual(restored.getSnapshot().capabilityClaims, {});
+  assert.equal(restored.isCapabilityUseCurrent(live.taskId, 'image.generate'), false);
+  assert.equal(storage.read(storage.key)?.includes('capabilityClaims'), false);
 });
 
 test('task drafts persist only non-secret fields and survive a restart', () => {
@@ -204,7 +303,7 @@ test('task drafts persist only non-secret fields and survive a restart', () => {
     },
   }));
 
-  const raw = storage.read(RUNTIME_SETUP_TASKS_STORAGE_KEY);
+  const raw = storage.read(storage.key);
   assert.ok(raw);
   const parsed = JSON.parse(raw) as { tasks: Record<string, unknown>[] };
   const persisted = parsed.tasks[0]!;
@@ -240,12 +339,12 @@ test('malformed draft fields are dropped on restore without breaking the task', 
       route: 'local',
     },
   }));
-  const raw = JSON.parse(storage.read(RUNTIME_SETUP_TASKS_STORAGE_KEY)!) as { tasks: { draft: Record<string, unknown> }[] };
+  const raw = JSON.parse(storage.read(storage.key)!) as { tasks: { draft: Record<string, unknown> }[] };
   raw.tasks[0]!.draft.axes = [
     { slotId: 'main.diffusion', modelAssetId: 'asset-1', expectedContentId: 'sha256:model-content' },
     { slotId: 'broken' },
   ];
-  storage.setItem(RUNTIME_SETUP_TASKS_STORAGE_KEY, JSON.stringify(raw));
+  storage.setItem(storage.key, JSON.stringify(raw));
 
   const restored = makeStore(storage);
   assert.deepEqual(restored.getTask(task.taskId)?.draft?.axes, [
@@ -271,7 +370,7 @@ test('owner saves serialize per owner, release after failure, and are never pers
   assert.deepEqual(calls, ['a-first', 'b']);
 
   store.createTask({ capabilityContract: 'image.generate', source: SOURCE });
-  const raw = storage.read(RUNTIME_SETUP_TASKS_STORAGE_KEY);
+  const raw = storage.read(storage.key);
   assert.ok(raw);
   assert.equal(raw.includes('ownerRouteSaves'), false);
   const restored = makeStore(storage);
@@ -301,7 +400,7 @@ test('task drafts persist pending axes with their declared identity and drop mal
     },
   }));
 
-  const persisted = JSON.parse(storage.read(RUNTIME_SETUP_TASKS_STORAGE_KEY)!) as { tasks: { draft: Record<string, unknown> }[] };
+  const persisted = JSON.parse(storage.read(storage.key)!) as { tasks: { draft: Record<string, unknown> }[] };
   assert.deepEqual(persisted.tasks[0]!.draft.pendingAxes, [
     {
       slotId: 'main.diffusion',
@@ -321,7 +420,7 @@ test('task drafts persist pending axes with their declared identity and drop mal
     { slotId: 'broken' },
     { slotId: 'half-source', contentId: 'sha256:x', source: { repo: 'example/image' } },
   ];
-  storage.setItem(RUNTIME_SETUP_TASKS_STORAGE_KEY, JSON.stringify(persisted));
+  storage.setItem(storage.key, JSON.stringify(persisted));
 
   const restored = makeStore(storage);
   assert.deepEqual(restored.getTask(task.taskId)?.draft?.pendingAxes, [

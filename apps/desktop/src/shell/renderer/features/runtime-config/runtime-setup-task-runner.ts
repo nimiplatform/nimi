@@ -37,6 +37,7 @@ import {
   resolvePrimaryRecipeSlot,
 } from './runtime-config-loadout-model-display.js';
 import type {
+  RuntimeSetupAccount,
   RuntimeSetupAuthorization,
   RuntimeSetupAuthorizationMode,
   RuntimeSetupScopeItem,
@@ -47,7 +48,7 @@ import type {
   RuntimeSetupTaskStage,
   RuntimeSetupTaskStore,
 } from './runtime-setup-task-store';
-import { runtimeSetupTaskUnconfirmed } from './runtime-setup-task-store.js';
+import { runtimeSetupOwnerRouteKey, runtimeSetupTaskUnconfirmed } from './runtime-setup-task-store.js';
 import { matchPortableModelAsset, matchesExpectedAxisIntegrity, runtimeConfigAIProfileHashMismatch } from './runtime-config-ai-profile-transfer.js';
 
 /**
@@ -76,7 +77,7 @@ export type RuntimeSetupRunnerPorts = {
     & Partial<Pick<NimiRuntimeLocalEnvironmentClient, 'listVerifiedAssets'>>;
   /** null when the source has no consumer AIConfig route to save. */
   readonly aiConfigForSource: (source: RuntimeSetupTaskSource) => RuntimeSetupRunnerAIConfigPort | null;
-  readonly account: { readonly currentAccountId: () => string | Promise<string> };
+  readonly account: { readonly current: () => RuntimeSetupAccount | null | Promise<RuntimeSetupAccount | null> };
   readonly now: () => string;
   /** Test hook for the dependency-job polling wait; defaults to setTimeout. */
   readonly sleep?: (ms: number) => Promise<void>;
@@ -247,13 +248,6 @@ function sleepFor(ports: RuntimeSetupRunnerPorts, ms: number): Promise<void> {
 }
 
 /**
- * Saves for the same account-scoped owner share one read/merge/write queue.
- */
-function ownerRouteKey(source: RuntimeSetupTaskSource): string {
-  return `${source.kind}:${source.ownerAppId ?? ''}:${source.configRef ?? ''}:${source.accountId}`;
-}
-
-/**
  * A terminal task outcome (stopped/done/failed) is never rewritten back to an
  * in-flight status by a late bookkeeping update from an awaited write.
  */
@@ -275,6 +269,10 @@ function ok<TValue>(value: TValue): RuntimeSetupRunnerResult<TValue> {
 
 function blocked(failure: RuntimeSetupRunnerFailure): RuntimeSetupRunnerResult<never> {
   return { status: 'blocked', failure };
+}
+
+function changedAccount(stage: RuntimeSetupTaskStage): RuntimeSetupRunnerFailure {
+  return { stage, reasonCode: RUNTIME_SETUP_ACCOUNT_CHANGED, message: 'The signed-in account changed since this task was created.' };
 }
 
 function attention(
@@ -331,7 +329,8 @@ async function assertWriteAdmissible(
   }
   // Account lookup is asynchronous. Read the task afterwards so Stop or
   // replacement during that lookup cannot authorize a later write.
-  const currentAccountId = await ports.account.currentAccountId();
+  const account = await ports.account.current();
+  if (!store.isCurrent(account)) return { failure: changedAccount(options.stage), attention: true };
   const task = store.getTask(taskId);
   if (!task || task.status === 'stopped' || task.status === 'done' || task.status === 'failed') {
     return {
@@ -348,12 +347,6 @@ async function assertWriteAdmissible(
   if (options.requireClaim && !store.isCapabilityUseCurrent(taskId, task.capabilityContract)) {
     return {
       failure: { stage: options.stage, reasonCode: RUNTIME_SETUP_TASK_SUPERSEDED, message: 'A newer setup task now owns automatic use for this capability.' },
-      attention: true,
-    };
-  }
-  if (currentAccountId !== task.source.accountId) {
-    return {
-      failure: { stage: options.stage, reasonCode: RUNTIME_SETUP_ACCOUNT_CHANGED, message: 'The signed-in account changed since this task was created.' },
       attention: true,
     };
   }
@@ -388,14 +381,14 @@ async function writeRuntimeSetupOwnerConfig(
   const stage: RuntimeSetupTaskStage = 'save-route';
   const first = store.getTask(taskIds[0] ?? '');
   if (!first) return blocked({ stage, reasonCode: RUNTIME_SETUP_TASK_INACTIVE, message: 'This setup task is no longer active.' });
-  const ownerKey = ownerRouteKey(first.source);
-  return store.runOwnerRouteSave(ownerKey, async () => {
+  const ownerKey = runtimeSetupOwnerRouteKey(first.source);
+  const result = await store.runOwnerRouteSave(ownerKey, async () => {
     const admitTasks = async () => {
       const tasks: RuntimeSetupTask[] = [];
       for (const taskId of taskIds) {
         const admission = await guardWrite(store, taskId, ports, { stage, requireClaim: options.requireClaim });
         if (!('task' in admission)) return admission;
-        if (ownerRouteKey(admission.task.source) !== ownerKey) {
+        if (runtimeSetupOwnerRouteKey(admission.task.source) !== ownerKey) {
           return blocked({ stage, reasonCode: 'RUNTIME_SETUP_OWNER_MISMATCH', message: 'These setup tasks do not share one owner.' });
         }
         tasks.push(admission.task);
@@ -404,6 +397,7 @@ async function writeRuntimeSetupOwnerConfig(
     };
     const admission = await admitTasks();
     if (!('tasks' in admission)) return admission;
+    if (!store.isCurrent()) return blocked(changedAccount(stage));
     const aiConfig = ports.aiConfigForSource(first.source);
     if (!aiConfig) {
       const failure: RuntimeSetupRunnerFailure = { stage, reasonCode: 'RUNTIME_SETUP_OWNER_REQUIRED', message: 'A route can only be saved for a specific app or the shared LocalAgent.' };
@@ -466,12 +460,13 @@ async function writeRuntimeSetupOwnerConfig(
         expectedRevision: snapshot.revision,
         capabilities: mergeRuntimeSetupOwnerCapabilities(snapshot, intents),
       });
+      if (!store.isCurrent()) return blocked(changedAccount(stage));
       if (overwrite.outcome === 'conflict') return conflict(overwrite, overwrite.reasonCode);
 
       // Only tasks that observed the exact state this save replaced may follow
       // our own successful revision advance. Foreign revisions are never adopted.
       for (const task of store.getSnapshot().tasks) {
-        if (ownerRouteKey(task.source) !== ownerKey || task.refs.aiConfigBaselineRevision !== snapshot.revision) continue;
+        if (runtimeSetupOwnerRouteKey(task.source) !== ownerKey || task.refs.aiConfigBaselineRevision !== snapshot.revision) continue;
         updateLiveTask(store, task.taskId, { refs: { ...task.refs, aiConfigBaselineRevision: overwrite.revision } });
       }
       for (const taskId of taskIds) {
@@ -488,6 +483,7 @@ async function writeRuntimeSetupOwnerConfig(
       return failed(failure);
     }
   });
+  return result ?? blocked(changedAccount(stage));
 }
 
 function acquireOptionFromOffer(offer: RecipeSlotOffer): RuntimeSetupAcquireOption {
@@ -657,6 +653,7 @@ function planSlot(
 }
 
 type ComputedPreparation = {
+  readonly recipe?: NimiLoadoutRecipe;
   readonly plan: RuntimeSetupPreparationPlan;
   readonly candidate: NimiMachineLoadout;
   /** Null exactly when the plan carries environmentUnavailable from Runtime's refusal. */
@@ -771,6 +768,7 @@ function planPendingSlot(
 }
 
 async function computePreparation(
+  store: RuntimeSetupTaskStore,
   task: RuntimeSetupTask,
   ports: RuntimeSetupRunnerPorts,
 ): Promise<ComputedPreparation> {
@@ -871,11 +869,13 @@ async function computePreparation(
       state: dependency.state,
       required: dependency.required,
     }));
+  store.signal.throwIfAborted();
   const aiConfig = ports.aiConfigForSource(task.source);
   const ownerSnapshot = aiConfig ? await aiConfig.get() : null;
   const selectionRevision = aggregate.selectionRevisions[task.capabilityContract];
   return {
     candidate,
+    recipe,
     environmentPlan,
     plan: {
       reuse: reuse.map((item) => ({
@@ -916,7 +916,7 @@ function acquisitionIdentity(offer: RuntimeSetupAcquireOption): string {
   return JSON.stringify([offer.offerRef, offer.expectedContentId, offer.templateId, offer.portableSource]);
 }
 
-function samePlan(left: RuntimeSetupPreparationPlan, right: RuntimeSetupPreparationPlan): boolean {
+function samePlan(left: RuntimeSetupPreparationPlan, right: RuntimeSetupPreparationPlan, recipe?: NimiLoadoutRecipe): boolean {
   // A newly missing asset adds work even when its content identity is unchanged.
   // Only downloads already reviewed from the same source may still be dispatched.
   if (right.acquire.some((item) => {
@@ -955,10 +955,20 @@ function samePlan(left: RuntimeSetupPreparationPlan, right: RuntimeSetupPreparat
         .sort(),
     );
   if (optional(left) !== optional(right)) return false;
+  const reuseIdentity = (item: RuntimeSetupPreparationPlan['reuse'][number]) => {
+    if (item.expectedContentId) return item.expectedContentId;
+    // Only Runtime's current recipe can link a reviewed catalog offer to a newly installed asset.
+    const reviewed = left.acquire.find(entry => entry.slotId === item.slotId)?.offer;
+    if (reviewed && !reviewed.expectedContentId && !reviewed.installedModelAssetId
+      && recipe?.slots.find(slot => slot.slotId === item.slotId)?.offers.some(offer =>
+        offer.candidate.offerRef === reviewed.offerRef && offer.installedModelAssetId === item.modelAssetId
+        && offer.applicability !== 'unsupported')) return `offer:${reviewed.offerRef}`;
+    return `asset:${item.modelAssetId}`;
+  };
   const resources = (plan: RuntimeSetupPreparationPlan) =>
     JSON.stringify({
       targets: [
-        ...plan.reuse.map((item) => [item.slotId, item.expectedContentId || `asset:${item.modelAssetId}`, JSON.stringify(context(item.contextFit))]),
+        ...plan.reuse.map((item) => [item.slotId, reuseIdentity(item), JSON.stringify(context(item.contextFit))]),
         ...plan.acquire.map((item) => [
           item.slotId,
           item.offer.expectedContentId || `offer:${item.offer.offerRef}`,
@@ -1257,6 +1267,7 @@ export async function createRuntimeSetupCandidate(
     const commitAdmission = await guardWrite(store, taskId, ports, { stage });
     if (!('task' in commitAdmission)) return commitAdmission;
     const committed = await ports.loadouts.commit(prepared.prepareId, false);
+    if (!store.isCurrent()) return blocked(changedAccount(stage));
     store.updateTask(taskId, () => ({
       candidateLoadoutId: committed.loadoutId,
       candidateRevisionBaseline: committed.revision,
@@ -1345,6 +1356,7 @@ export async function updateRuntimeSetupCandidate(
     const commitAdmission = await guardWrite(store, taskId, ports, { stage });
     if (!('task' in commitAdmission)) return commitAdmission;
     const committed = await ports.loadouts.commit(prepared.prepareId, false);
+    if (!store.isCurrent()) return blocked(changedAccount(stage));
     store.updateTask(taskId, () => ({
       candidateRevisionBaseline: committed.revision,
       nextAction: 'review-preparation',
@@ -1374,7 +1386,7 @@ export async function resolveRuntimeSetupPreparation(
   if (!('task' in admission)) return admission;
   const task = admission.task;
   try {
-    const computed = await computePreparation(task, ports);
+    const computed = await computePreparation(store, task, ports);
     const reviewAdmission = await guardWrite(store, taskId, ports, { stage });
     if (!('task' in reviewAdmission)) return reviewAdmission;
     const baseline = task.candidateRevisionBaseline;
@@ -1464,13 +1476,22 @@ async function acquireSetupModel(
   if (!transfer || transfer.state === 'completed' || transfer.state === 'cancelled' || (transfer.state === 'failed' && !transfer.retryable)) {
     store.updateTask(taskId, current => ({ refs: { ...current.refs, rateLimitedInstall: undefined } }));
   }
-  if (transfer?.state === 'completed' && transfer.modelAssetId) {
+  if (!transfer) {
+    // Install plans are single-use. Only a real transfer can resume automatically.
+    const failure: RuntimeSetupRunnerFailure = {
+      stage: 'install', reasonCode: 'RUNTIME_SETUP_DOWNLOAD_REVIEW_REQUIRED',
+      message: 'No resumable download was found. Review the preparation again before starting a new download.',
+    };
+    failTask(store, taskId, 'needs-attention', failure);
+    return attention(failure);
+  }
+  if (transfer.state === 'completed' && transfer.modelAssetId) {
     return ok({ installSessionId: transfer.installSessionId, modelAsset: await ports.install.getModelAsset(transfer.modelAssetId) });
   }
   return failed({
     stage: 'install',
-    reasonCode: transfer?.reasonCode,
-    message: transfer?.message || 'Check the original transfer in Downloads before retrying setup.',
+    reasonCode: transfer.reasonCode,
+    message: transfer.message || 'Check the original transfer in Downloads before retrying setup.',
   });
 }
 
@@ -1516,7 +1537,7 @@ export async function runRuntimeSetupPreparation(
   // user reviewed; only the reviewed scope may proceed automatically.
   let computed: ComputedPreparation;
   try {
-    computed = await computePreparation(task, ports);
+    computed = await computePreparation(store, task, ports);
   } catch (error) {
     const failure = preparationFailure('resolve-preparation', error);
     failTask(store, taskId, 'failed', failure);
@@ -1583,7 +1604,7 @@ export async function runRuntimeSetupPreparation(
   }
   const freshPlan: RuntimeSetupPreparationPlan = { ...computed.plan, acquire: resolvedAcquire, awaitingChoice: [] };
   const reviewedResolvedPlan: RuntimeSetupPreparationPlan = { ...input.reviewedPlan, acquire: reviewedAcquire, awaitingChoice: [] };
-  if (!samePlan(reviewedResolvedPlan, freshPlan)) {
+  if (!samePlan(reviewedResolvedPlan, freshPlan, computed.recipe)) {
     const failure: RuntimeSetupRunnerFailure = {
       stage,
       reasonCode: RUNTIME_SETUP_PLAN_CHANGED,
@@ -1709,6 +1730,8 @@ export async function runRuntimeSetupPreparation(
       }
     }
     const context = runtimeSetupContextApplication(task.draft?.options, runtimeSetupPlanContextFit(freshPlan));
+    const rebindAdmission = await guardWrite(store, taskId, ports, { stage });
+    if (!('task' in rebindAdmission)) return rebindAdmission;
     const prepared = await ports.loadouts.prepare({
       loadoutId: candidate.loadoutId,
       capabilityContract: task.capabilityContract,
@@ -1870,6 +1893,7 @@ export async function commitRuntimeSetupUse(
     failTask(store, taskId, 'failed', failure);
     return failed(failure);
   }
+  if (!store.isCurrent()) return blocked(changedAccount(stage));
   if (!selection.applied) {
     // The observed selection or candidate changed since review: keep the
     // acquired resources, show the current state, and wait for the user.

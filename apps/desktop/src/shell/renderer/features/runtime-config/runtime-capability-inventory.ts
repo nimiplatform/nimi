@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createRendererFlowId, logRendererEvent } from '@nimiplatform/kit/telemetry';
 import { useUnobservedRuntimeRead } from './use-unobserved-runtime-read.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import { useRuntimeSetupTasks, type RuntimeSetupTask } from './runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore, useRuntimeSetupTasks, type RuntimeSetupTask } from './runtime-setup-task-store.js';
 import { RUNTIME_MODEL_LIBRARY_KEY } from './use-runtime-model-library.js';
 import { LOADOUT_ENVIRONMENT_KEY, loadoutPreparationStatus, matchesLoadoutEnvironment } from './runtime-local-model-status.js';
 
@@ -95,7 +95,7 @@ export type CapabilityAttentionReason = 'setup-task' | 'configuration' | 'unsupp
 /** The persistent Downloads owner observes setup changes once for all screens. */
 export function useRuntimeCapabilityInvalidation() {
   const queryClient = useQueryClient();
-  const tasks = useRuntimeSetupTasks();
+  const tasks = useRuntimeSetupTasks(useRuntimeSetupTaskStore());
   const revision = tasks.tasks
     .map((task) => `${task.taskId}:${task.status}:${task.candidateRevisionBaseline ?? ''}`)
     .join('|');
@@ -125,7 +125,7 @@ function selectedPlanTargets(aggregate: NimiMachineLoadouts | undefined) {
 export function useCapabilityInventory(options: { readonly enabled?: boolean; readonly includePreparation?: boolean } = {}) {
   const sdk = useDesktopRendererSdk();
   const queryClient = useQueryClient();
-  const tasks = useRuntimeSetupTasks();
+  const tasks = useRuntimeSetupTasks(useRuntimeSetupTaskStore());
   const enabled = options.enabled !== false;
   const query = useQuery({
     queryKey: CAPABILITY_INVENTORY_KEY,
