@@ -41,6 +41,7 @@ export function RuntimeDaemonServiceCard(props: {
   const i18n = useDesktopI18nResource();
   const { t } = useTranslation();
   const daemonRunning = model.runtimeDaemonStatus?.running === true;
+  const sourceRuntime = model.runtimeDaemonStatus?.launchMode === 'SOURCE';
   const daemonBusy = model.runtimeDaemonBusyAction !== null;
   const daemonIssue = describeRuntimeDaemonIssue({
     status: model.runtimeDaemonStatus,
@@ -75,25 +76,31 @@ export function RuntimeDaemonServiceCard(props: {
           >
             {t('runtimeConfig.overview.refresh', { defaultValue: 'Refresh' })}
           </Button>
-          <Button
-            tone="secondary"
-            size="sm"
-            loading={model.runtimeDaemonBusyAction === 'start'}
-            disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'start') || daemonRunning}
-            onClick={() => void model.startRuntimeDaemon()}
-          >
-            {t('runtimeConfig.overview.start', { defaultValue: 'Start' })}
-          </Button>
-          <Button
-            data-testid="runtime-service-restart"
-            tone="secondary"
-            size="sm"
-            loading={model.runtimeDaemonBusyAction === 'restart'}
-            disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'restart') || !daemonRunning}
-            onClick={() => void model.restartRuntimeDaemon()}
-          >
-            {t('runtimeConfig.overview.restart', { defaultValue: 'Restart' })}
-          </Button>
+          {sourceRuntime ? (
+            <span className={cn('text-sm', TOKEN_TEXT_MUTED)}>{t('runtimeConfig.overview.sourceRuntimeControl')}</span>
+          ) : (
+            <>
+              <Button
+                tone="secondary"
+                size="sm"
+                loading={model.runtimeDaemonBusyAction === 'start'}
+                disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'start') || daemonRunning}
+                onClick={() => void model.startRuntimeDaemon()}
+              >
+                {t('runtimeConfig.overview.start', { defaultValue: 'Start' })}
+              </Button>
+              <Button
+                data-testid="runtime-service-restart"
+                tone="secondary"
+                size="sm"
+                loading={model.runtimeDaemonBusyAction === 'restart'}
+                disabled={(daemonBusy && model.runtimeDaemonBusyAction !== 'restart') || !daemonRunning}
+                onClick={() => void model.restartRuntimeDaemon()}
+              >
+                {t('runtimeConfig.overview.restart', { defaultValue: 'Restart' })}
+              </Button>
+            </>
+          )}
         </div>
       </div>
 

@@ -10,7 +10,6 @@ export type RuntimeDaemonAction = 'refresh' | 'start' | 'restart';
 
 export type UseRuntimeConfigDaemonControllerInput = {
   updateState: (updater: (previous: RuntimeConfigState) => RuntimeConfigState) => void;
-  runLocalHealthCheck: () => Promise<void>;
   setStatusBanner: SetRuntimeConfigBanner;
 };
 
@@ -27,7 +26,7 @@ export type UseRuntimeConfigDaemonControllerOutput = {
 export function useRuntimeConfigDaemonController(
   input: UseRuntimeConfigDaemonControllerInput,
 ): UseRuntimeConfigDaemonControllerOutput {
-  const { updateState, runLocalHealthCheck, setStatusBanner } = input;
+  const { updateState, setStatusBanner } = input;
   const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
 
@@ -73,7 +72,7 @@ export function useRuntimeConfigDaemonController(
       const requested = action === 'start'
         ? await bindings.app.commands.runtimeDaemon.start()
         : await bindings.app.commands.runtimeDaemon.restart();
-      await runLocalHealthCheck();
+      // The daemon action reports host lifecycle status. Runtime Health tracks the SDK session separately.
       const status = requested.running ? requested : await bindings.app.commands.runtimeDaemon.status();
       setRuntimeDaemonStatus(status);
       setRuntimeDaemonUpdatedAt(new Date(bindings.clock.now()).toISOString());
@@ -110,7 +109,7 @@ export function useRuntimeConfigDaemonController(
     } finally {
       setRuntimeDaemonBusyAction(null);
     }
-  }, [applyRuntimeDaemonStatusToState, bindings.app.commands.runtimeDaemon, bindings.clock, runLocalHealthCheck, setStatusBanner, t]);
+  }, [applyRuntimeDaemonStatusToState, bindings.app.commands.runtimeDaemon, bindings.clock, setStatusBanner, t]);
 
   const startRuntimeDaemon = useCallback(async () => {
     await runRuntimeDaemonAction('start');

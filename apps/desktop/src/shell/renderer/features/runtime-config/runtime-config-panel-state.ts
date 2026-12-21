@@ -17,8 +17,6 @@ export type RuntimeConfigPanelStateModel = {
   setVaultVersion: Dispatch<SetStateAction<number>>;
   checkingConnector: ConnectorCheckIdentity | null;
   setCheckingConnector: Dispatch<SetStateAction<ConnectorCheckIdentity | null>>;
-  checkingHealth: boolean;
-  setCheckingHealth: Dispatch<SetStateAction<boolean>>;
   updateState: (updater: (prev: RuntimeConfigState) => RuntimeConfigState) => void;
 };
 
@@ -30,7 +28,6 @@ export function useRuntimeConfigPanelState(): RuntimeConfigPanelStateModel {
   const [vaultEntryCount, setVaultEntryCount] = useState(0);
   const [vaultVersion, setVaultVersion] = useState(0);
   const [checkingConnector, setCheckingConnector] = useState<ConnectorCheckIdentity | null>(null);
-  const [checkingHealth, setCheckingHealth] = useState(false);
 
   const updateState = useCallback((updater: (prev: RuntimeConfigState) => RuntimeConfigState) => {
     setState((prev) => (prev ? updater(prev) : prev));
@@ -51,8 +48,6 @@ export function useRuntimeConfigPanelState(): RuntimeConfigPanelStateModel {
     setVaultVersion,
     checkingConnector,
     setCheckingConnector,
-    checkingHealth,
-    setCheckingHealth,
     updateState,
   };
 }

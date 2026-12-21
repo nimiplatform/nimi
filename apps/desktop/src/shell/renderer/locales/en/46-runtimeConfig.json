@@ -806,6 +806,7 @@
     "daily": "Daily",
     "monthly": "Monthly",
     "runtimeDaemonTitle": "Runtime Daemon",
+    "sourceRuntimeControl": "Use the development terminal to start or restart this Runtime.",
     "running": "running",
     "stopped": "stopped",
     "version": "Version",
@@ -1296,7 +1297,6 @@
     "installWarnings": "Before continuing:",
     "installCanceled": "Download canceled.",
     "catalogInstallFailed": "Catalog model install failed: {{message}}",
-    "healthStatusBanner": "Local Runtime health: {{status}}",
     "unknownDownloadSize": "size unknown",
     "searchInstall": "Search & Install Models",
     "importModel": "Import Model",
@@ -2351,7 +2351,6 @@
   },
   "panel": {
     "title": "Runtime",
-    "checkingHealth": "Checking Runtime...",
     "navLabel": "Runtime destinations"
   },
   "recommend": {

@@ -5,7 +5,6 @@ import type {
   RuntimeConfigState,
 } from './runtime-config-state-types';
 import type { RuntimeConfigStateUpdater } from './runtime-config-types';
-import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 import type { RuntimeConfigConnectorSdkService } from './runtime-config-connector-sdk-service.js';
 import type { TFunction } from 'i18next';
 
@@ -13,24 +12,12 @@ import type { ConnectorCheckIdentity } from './runtime-config-connector-test-com
 
 export type RuntimeConfigPanelAsyncGuardContext = {
   testingConnector: boolean;
-  checkingHealth: boolean;
   setCheckingConnector: (next: ConnectorCheckIdentity | null) => void;
-  setCheckingHealth: (next: boolean) => void;
-};
-
-type RuntimeConfigStateMaybe = RuntimeConfigState | null;
-
-export type HealthProviderCommandContext = {
-  state: RuntimeConfigStateMaybe;
-  sdk: DesktopRendererSdkPort;
-  checkingHealth: boolean;
-  updateState: RuntimeConfigStateUpdater;
-  setStatusBanner: (next: InlineFeedbackState | null) => void;
 };
 
 export type TestConnectorCommandContext = {
   t: TFunction;
-  state: RuntimeConfigStateMaybe;
+  state: RuntimeConfigState | null;
   connectorSdk: RuntimeConfigConnectorSdkService;
   now: () => number;
   selectedConnector: RuntimeConfigState['connectors'][number] | null;
@@ -41,7 +28,6 @@ export type TestConnectorCommandContext = {
 };
 
 export type RuntimeConfigPanelProviderCommandFactories = {
-  health: HealthProviderCommandContext;
   testSelectedConnector: Omit<TestConnectorCommandContext, 'setControlFeedback'>;
 };
 

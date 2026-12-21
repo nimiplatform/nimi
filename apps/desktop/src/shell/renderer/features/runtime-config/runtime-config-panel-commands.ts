@@ -1,7 +1,4 @@
-import {
-  runLocalHealthCheckCommandWithGuard,
-  testSelectedConnectorCommand,
-} from './runtime-config-provider-commands';
+import { testSelectedConnectorCommand } from './runtime-config-provider-commands';
 import type {
   RuntimeConfigPanelCommandsInput,
   TestConnectorCommandContext,
@@ -9,18 +6,6 @@ import type {
 import { runRuntimeConfigAsyncGuard } from './runtime-config-runtime-ops';
 
 export function createRuntimeConfigPanelCommands(input: RuntimeConfigPanelCommandsInput) {
-  const runLocalHealthCheckAction = async () => {
-    await runLocalHealthCheckCommandWithGuard(input.provider.health);
-  };
-
-  const runLocalHealthCheck = async () => {
-    await runRuntimeConfigAsyncGuard(
-      input.guard.checkingHealth,
-      input.guard.setCheckingHealth,
-      runLocalHealthCheckAction,
-    );
-  };
-
   const testSelectedConnector = async (setControlFeedback: TestConnectorCommandContext['setControlFeedback']) => {
     const context = { ...input.provider.testSelectedConnector, setControlFeedback };
     if (!context.selectedConnector) return;
@@ -35,8 +20,5 @@ export function createRuntimeConfigPanelCommands(input: RuntimeConfigPanelComman
     );
   };
 
-  return {
-    runLocalHealthCheck,
-    testSelectedConnector,
-  };
+  return { testSelectedConnector };
 }

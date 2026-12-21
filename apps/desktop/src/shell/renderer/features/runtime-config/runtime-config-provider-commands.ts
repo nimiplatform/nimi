@@ -1,32 +1,8 @@
-import type {
-  HealthProviderCommandContext,
-  TestConnectorCommandContext,
-} from './runtime-config-command-context';
+import type { TestConnectorCommandContext } from './runtime-config-command-context';
 import {
   markSelectedConnectorTestFailedCommand,
   runSelectedConnectorTestCommand,
 } from './runtime-config-connector-test-command';
-import { runLocalHealthCheckCommand } from './runtime-config-connector-health-command';
-import {
-  formatNimiRuntimeErrorBanner as formatRuntimeConfigErrorBanner,
-} from '@nimiplatform/sdk/runtime';
-
-export async function runLocalHealthCheckCommandWithGuard(input: HealthProviderCommandContext) {
-  if (!input.state || input.checkingHealth) return;
-  try {
-    await runLocalHealthCheckCommand({
-      state: input.state,
-      sdk: input.sdk,
-      updateState: input.updateState,
-      setStatusBanner: input.setStatusBanner,
-    });
-  } catch (error) {
-    input.setStatusBanner({
-      kind: 'error',
-      message: formatRuntimeConfigErrorBanner('Health check failed', error),
-    });
-  }
-}
 
 export async function testSelectedConnectorCommand(input: TestConnectorCommandContext) {
   if (!input.state || !input.selectedConnector || input.testingConnector) return;

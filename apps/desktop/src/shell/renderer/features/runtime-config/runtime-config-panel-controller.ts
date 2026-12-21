@@ -73,32 +73,21 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
   // across state updates prevents command effects from re-subscribing on every
   // render. Assign in render body (not an effect) so reads are never stale.
   const stateRef = useRef(panelState.state);
-  const checkingHealthRef = useRef(panelState.checkingHealth);
   const testingConnectorRef = useRef(panelState.checkingConnector);
   const selectedConnectorRef = useRef(derived.selectedConnector);
   stateRef.current = panelState.state;
-  checkingHealthRef.current = panelState.checkingHealth;
   testingConnectorRef.current = panelState.checkingConnector;
   selectedConnectorRef.current = derived.selectedConnector;
 
   const commandInput = useMemo(() => ({
     guard: {
       get testingConnector() { return Boolean(testingConnectorRef.current); },
-      get checkingHealth() { return checkingHealthRef.current; },
       setCheckingConnector: (next: typeof testingConnectorRef.current) => {
         testingConnectorRef.current = next;
         panelState.setCheckingConnector(next);
       },
-      setCheckingHealth: panelState.setCheckingHealth,
     },
     provider: {
-      health: {
-        get state() { return stateRef.current; },
-        sdk: bindings.sdk,
-        get checkingHealth() { return checkingHealthRef.current; },
-        updateState: panelState.updateState,
-        setStatusBanner: setPageFeedback,
-      },
       testSelectedConnector: {
         t,
         get state() { return stateRef.current; },
@@ -114,7 +103,6 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
     t,
     bindings.clock.now,
     runtimeConnectorSdk,
-    panelState.setCheckingHealth,
     panelState.setCheckingConnector,
     panelState.updateState,
   ]);
@@ -126,7 +114,6 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
 
   const daemon = useRuntimeConfigDaemonController({
     updateState: panelState.updateState,
-    runLocalHealthCheck: commands.runLocalHealthCheck,
     setStatusBanner: setPageFeedback,
   });
 
@@ -215,7 +202,6 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
     connectorModelQuery: panelState.connectorModelQuery,
     vaultEntryCount: panelState.vaultEntryCount,
     checkingConnector: panelState.checkingConnector,
-    checkingHealth: panelState.checkingHealth,
     runtimeWritesDisabled: offlineTier === 'L2',
     selectedConnector: derived.selectedConnector,
     orderedConnectors: derived.orderedConnectors,
@@ -244,7 +230,6 @@ export function useRuntimeConfigPanelController(): RuntimeConfigPanelControllerM
     onCloseProfileUseOwner,
     onCloseSavedConfigs,
     updateState: panelState.updateState,
-    runLocalHealthCheck: commands.runLocalHealthCheck,
     testSelectedConnector: commands.testSelectedConnector,
     installResolvedModelPlan: installActions.installResolvedModelPlan,
     installConfirmation: installActions.installConfirmation,

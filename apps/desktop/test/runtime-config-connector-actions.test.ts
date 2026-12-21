@@ -99,11 +99,9 @@ test('connection checks deliver localized inline feedback and retain failure det
       const input = {
         guard: {
           get testingConnector() { return busy; },
-          checkingHealth: false,
           setCheckingConnector: (next: unknown) => { busy = Boolean(next); },
-          setCheckingHealth() {},
         },
-        provider: { get health(): never { throw new Error('Connection checks must not invoke local health checks'); }, testSelectedConnector: {
+        provider: { testSelectedConnector: {
           t: translations.getFixedT(locale),
           state,
           selectedConnector: inventory,

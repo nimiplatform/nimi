@@ -60,7 +60,6 @@ export type RuntimeConfigPanelControllerModel = {
   connectorModelQuery: string;
   vaultEntryCount: number;
   checkingConnector: ConnectorCheckIdentity | null;
-  checkingHealth: boolean;
   runtimeWritesDisabled: boolean;
   selectedConnector: RuntimeConfigState['connectors'][number] | null;
   orderedConnectors: RuntimeConfigState['connectors'];
@@ -91,7 +90,6 @@ export type RuntimeConfigPanelControllerModel = {
   onCloseProfileUseOwner: () => void;
   onCloseSavedConfigs: () => void;
   updateState: (updater: (prev: RuntimeConfigState) => RuntimeConfigState) => void;
-  runLocalHealthCheck: () => Promise<void>;
   testSelectedConnector: (setFeedback: (feedback: InlineFeedbackState | null) => void) => Promise<void>;
   installResolvedModelPlan: (plan: NimiRuntimeLocalInstallPlanDescriptor) => Promise<RuntimeConfigInstallResult>;
   installConfirmation: RuntimeConfigInstallConfirmationRequest | null;
