@@ -33,6 +33,7 @@ type FormalAppRelease struct {
 	ProvenanceRevision        uint64
 	ExecutionProfileRef       string
 	PayloadRootDigest         string
+	DesktopExecutableDigest   protectedlocal.Identifier
 }
 
 type FormalAppReleaseResolver interface {
@@ -59,6 +60,9 @@ func (s *Service) registerFormalAppRelease(
 	release, err := s.formalAppReleaseResolver.ResolveFormalAppRelease(ctx, appID)
 	if err != nil {
 		return localappkernel.Registration{}, fmt.Errorf("resolve formal App release: %w", err)
+	}
+	if release.DesktopExecutableDigest != (protectedlocal.Identifier{}) && process.ExecutableDigest != release.DesktopExecutableDigest {
+		return localappkernel.Registration{}, errLocalDevelopmentSessionRevoked
 	}
 	input, err := formalAppInstalledRegistrationInput(appID, release, process.ExecutableDigest)
 	if err != nil {

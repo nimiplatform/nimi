@@ -61,11 +61,18 @@ type WindowsExecutableTrustVerifier interface {
 // service principal and locked Runtime executable pass production validation.
 // A production pipe cannot be created from a principal capability alone.
 type WindowsRuntimeProcess struct {
-	principalSID string
-	tuple        ProcessTuple
+	principalSID  string
+	tuple         ProcessTuple
+	desktopDigest Identifier
 }
 
 func (process WindowsRuntimeProcess) ProcessTuple() ProcessTuple { return process.tuple }
+
+// DesktopExecutableDigest comes from the product inventory admitted at service
+// startup, independently of the Desktop process requesting a session.
+func (process WindowsRuntimeProcess) DesktopExecutableDigest() Identifier {
+	return process.desktopDigest
+}
 
 func (process WindowsRuntimeProcess) validate() error {
 	profile := mustActiveWindowsRuntimeProfile()

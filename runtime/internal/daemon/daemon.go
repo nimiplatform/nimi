@@ -175,7 +175,8 @@ func NewProtectedFromWindowsSecurityState(cfg config.Config, logger *slog.Logger
 	stateRoot := strings.TrimSpace(state.ServiceStatePath())
 	secrets := state.BinarySecrets()
 	sessions := state.DesktopSessions()
-	if stateRoot == "" || state.Ledger() == nil || secrets == nil || sessions == nil {
+	desktopDigest := state.RuntimeProcess().DesktopExecutableDigest()
+	if stateRoot == "" || state.Ledger() == nil || secrets == nil || sessions == nil || desktopDigest == (protectedlocal.Identifier{}) {
 		return fail(fmt.Errorf("complete verified Windows Runtime security state is required"))
 	}
 	serviceDataRoot, err := resolveProtectedServiceDataRoot(stateRoot, cfg.LocalStatePath)
@@ -216,6 +217,7 @@ func NewProtectedFromWindowsSecurityState(cfg config.Config, logger *slog.Logger
 			ProductControlRoot:               productControlRoot,
 			LocalDevelopmentConsentStorePath: filepath.Join(stateRoot, "local-development.db"),
 			PlatformAppResourcesRoot:         platformAppResourcesRoot,
+			DesktopExecutableDigest:          desktopDigest,
 			PrimarySecrets:                   secrets,
 			AccountCustody:                   accountCustody,
 			AccountPartition:                 accountPartition,

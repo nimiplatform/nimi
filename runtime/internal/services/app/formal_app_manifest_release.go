@@ -12,6 +12,7 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/appidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 )
 
@@ -25,8 +26,8 @@ type manifestFormalAppReleaseResolver struct {
 // NewManifestFormalAppReleaseResolver reads Home's declaration from the
 // fixed Desktop directory. Other installed or source Apps cannot supply
 // declarations for the Desktop process.
-func NewManifestFormalAppReleaseResolver(root string) (FormalAppReleaseResolver, error) {
-	return newManifestFormalAppResolver(root, false)
+func NewManifestFormalAppReleaseResolver(root string, desktopDigest protectedlocal.Identifier) (FormalAppReleaseResolver, error) {
+	return newManifestFormalAppResolver(root, false, desktopDigest)
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
@@ -34,10 +35,10 @@ func NewManifestFormalAppReleaseResolver(root string) (FormalAppReleaseResolver,
 // mutable workspace is not an immutable package and contributes no payload
 // fingerprint, lineage, attestation, or execution-profile evidence.
 func NewSourceDevelopmentAppResolver(root string) (FormalAppReleaseResolver, error) {
-	return newManifestFormalAppResolver(root, true)
+	return newManifestFormalAppResolver(root, true, protectedlocal.Identifier{})
 }
 
-func newManifestFormalAppResolver(root string, sourceDevelopment bool) (FormalAppReleaseResolver, error) {
+func newManifestFormalAppResolver(root string, sourceDevelopment bool, desktopDigest protectedlocal.Identifier) (FormalAppReleaseResolver, error) {
 	canonicalRoot, err := canonicalFormalAppReleaseRoot(root)
 	if err != nil {
 		return nil, err
@@ -52,7 +53,7 @@ func newManifestFormalAppResolver(root string, sourceDevelopment bool) (FormalAp
 	if sourceDevelopment {
 		release, _, err = readFormalAppManifest(releaseRoot, manifest)
 	} else {
-		release, err = loadManifestFormalAppRelease(releaseRoot, manifest)
+		release, err = loadManifestFormalAppRelease(releaseRoot, manifest, desktopDigest)
 	}
 	if err != nil {
 		return nil, err
@@ -98,7 +99,7 @@ func canonicalFormalAppReleaseRoot(root string) (string, error) {
 	return filepath.Clean(canonical), nil
 }
 
-func loadManifestFormalAppRelease(releaseRoot string, manifestPath string) (FormalAppRelease, error) {
+func loadManifestFormalAppRelease(releaseRoot string, manifestPath string, desktopDigest protectedlocal.Identifier) (FormalAppRelease, error) {
 	release, raw, err := readFormalAppManifest(releaseRoot, manifestPath)
 	if err != nil {
 		return FormalAppRelease{}, err
@@ -118,6 +119,12 @@ func loadManifestFormalAppRelease(releaseRoot string, manifestPath string) (Form
 	_, _ = sourceHash.Write([]byte{0})
 	_, _ = sourceHash.Write(manifestDigest[:])
 	_, _ = sourceHash.Write(payloadDigest[:])
+	// Windows ships the signed Home executable outside the declaration
+	// directory. A new executable is a new source even with the same manifest.
+	if desktopDigest != (protectedlocal.Identifier{}) {
+		_, _ = sourceHash.Write(desktopDigest[:])
+		release.DesktopExecutableDigest = desktopDigest
+	}
 	executionProfileDigest := sha256.Sum256([]byte("nimi.formal-app-execution-profile.v1\x00runtime-kind:native"))
 	release.ImmutableLineageID = "ail_v1_" + base64.RawURLEncoding.EncodeToString(sourceHash.Sum(nil))
 	release.ProvenanceAttestationRefs = []string{"paa_v1_" + base64.RawURLEncoding.EncodeToString(manifestDigest[:])}

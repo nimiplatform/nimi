@@ -243,7 +243,11 @@ func verifyWindowsRuntimeProcessHandle(ctx context.Context, pid uint32, process 
 	if err := tuple.validate(); err != nil {
 		return WindowsRuntimeProcess{}, windowsProcessTrustStageFailure(WindowsProcessTrustStageTuple, principalFailure("validate Runtime service process tuple", err))
 	}
-	return WindowsRuntimeProcess{principalSID: principal.serviceSID, tuple: tuple}, nil
+	verified := WindowsRuntimeProcess{principalSID: principal.serviceSID, tuple: tuple}
+	if product, ok := verifier.(*windowsNativeExecutableTrustVerifier); ok {
+		verified.desktopDigest = product.desktopDigest
+	}
+	return verified, nil
 }
 
 func (connection *WindowsDesktopPipeConnection) VerifyClientProcess(ctx context.Context, verifier WindowsExecutableTrustVerifier) (ProcessTuple, DesktopProcessLiveness, error) {

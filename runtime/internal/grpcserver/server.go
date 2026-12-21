@@ -179,6 +179,7 @@ type ProtectedServiceBindings struct {
 	SourceLocalDevelopment           bool
 	LocalDevelopmentConsentStorePath string
 	PlatformAppResourcesRoot         string
+	DesktopExecutableDigest          protectedlocal.Identifier
 	AccountCustody                   accountservice.Custody
 	AccountPartition                 string
 	LocalOSUserIdentity              localappkernel.VerifiedLocalOSUserIdentity
@@ -1056,7 +1057,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		if sourceDevelopment {
 			formalAppReleases, releaseErr = appservice.NewSourceDevelopmentAppResolver(platformRoot)
 		} else {
-			formalAppReleases, releaseErr = appservice.NewManifestFormalAppReleaseResolver(platformRoot)
+			var desktopDigest protectedlocal.Identifier
+			if protected != nil {
+				desktopDigest = protected.DesktopExecutableDigest
+			}
+			formalAppReleases, releaseErr = appservice.NewManifestFormalAppReleaseResolver(platformRoot, desktopDigest)
 		}
 		if releaseErr != nil {
 			return nil, fmt.Errorf("load formal App registered releases: %w", releaseErr)

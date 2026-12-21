@@ -76,7 +76,7 @@ func TestSourceDevelopmentAppResolverUsesOnlyCurrentManifest(t *testing.T) {
 
 func TestImmutableFormalAppResolverStillTracksPayload(t *testing.T) {
 	root, manifest := sourcePlatformFixture(t)
-	first, err := NewManifestFormalAppReleaseResolver(root)
+	first, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestImmutableFormalAppResolverStillTracksPayload(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(manifest), "entry.js"), []byte("changed installed payload"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	second, err := NewManifestFormalAppReleaseResolver(root)
+	second, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestPlatformSourceRegistrationPreservesSubjectAndSessionBoundaries(t *testi
 	}
 	const appID = "nimi.desktop"
 	const slot = protectedlocal.DesktopAccountProductProfileID
-	immutable, err := NewManifestFormalAppReleaseResolver(root)
+	immutable, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{})
 	if err != nil {
 		t.Fatal(err)
 	}

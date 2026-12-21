@@ -168,6 +168,67 @@ func TestFormalAppReleaseRegistrationFailsClosedWithoutCanonicalInput(t *testing
 	}
 }
 
+func TestReinstalledHomeUsesCurrentProductDigestWithUnchangedManifest(t *testing.T) {
+	ctx := context.Background()
+	root, _ := sourcePlatformFixture(t)
+	user, err := localappkernel.ValidateVerifiedWindowsInteractiveUserSID("S-1-5-21-100-200-300-1001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	db, err := localappkernel.CanonicalRegistrationDatabasePath(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kernel, err := localappkernel.OpenSQLite(ctx, db, user, localappkernel.Options{HostInstallID: "windows-reinstall", DataRoot: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = kernel.Close() })
+	const slot = protectedlocal.DesktopAccountProductProfileID
+	old, next := localAppSessionTestIdentifier(0x81), localAppSessionTestIdentifier(0x82)
+	register := func(admitted, observed protectedlocal.Identifier) (localappkernel.Registration, error) {
+		t.Helper()
+		resolver, err := NewManifestFormalAppReleaseResolver(root, admitted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		service := New(nil, WithLocalAppKernel(kernel), WithFormalAppReleaseResolver(resolver))
+		process := protectedlocal.ProcessTuple{OS: protectedlocal.OSWindows, ExecutableDigest: observed}
+		return service.registerFormalAppRelease(ctx, "nimi.desktop", slot, process)
+	}
+	// Start with the persisted manifest-only registration from the earlier installation.
+	first, err := register(protectedlocal.Identifier{}, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := register(protectedlocal.Identifier{}, next); !errors.Is(err, errLocalDevelopmentSessionRevoked) {
+		t.Fatalf("changed executable without product evidence: %v", err)
+	}
+	for _, digest := range []protectedlocal.Identifier{next, localAppSessionTestIdentifier(0x83)} {
+		if _, err := register(digest, old); !errors.Is(err, errLocalDevelopmentSessionRevoked) {
+			t.Fatalf("stale process registered for a new product: %v", err)
+		}
+		updated, err := register(digest, digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updated.RegisteredAppSubject != first.RegisteredAppSubject || updated.RegistrationHandle != first.RegistrationHandle ||
+			updated.DeclarationGeneration != first.DeclarationGeneration || updated.SourceGeneration != first.SourceGeneration+1 ||
+			updated.HostExecutableDigest != protectedlocal.ExecutableDigestRef(digest) {
+			t.Fatal("reinstall did not rotate just the source on the existing registration")
+		}
+		if _, err := register(digest, old); !errors.Is(err, errLocalDevelopmentSessionRevoked) {
+			t.Fatalf("old process rewrote the new registration: %v", err)
+		}
+		again, err := register(digest, digest)
+		if err != nil || again.SourceGeneration != updated.SourceGeneration {
+			t.Fatalf("reconnecting rotated the unchanged installation: %v", err)
+		}
+		first, old = updated, digest
+	}
+}
+
 func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *testing.T) {
 	root := t.TempDir()
 	for _, fixture := range []struct {
@@ -188,7 +249,7 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 			t.Fatal(err)
 		}
 	}
-	resolver, err := NewManifestFormalAppReleaseResolver(root)
+	resolver, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +293,7 @@ func TestManifestFormalAppReleaseResolverAcceptsShippedDesktop(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "desktop", "nimi.app.yaml"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	resolver, err := NewManifestFormalAppReleaseResolver(root)
+	resolver, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +314,7 @@ func TestManifestFormalAppReleaseResolverRejectsSwappedOrLegacyDeclaration(t *te
 			if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := NewManifestFormalAppReleaseResolver(root); err == nil {
+			if _, err := NewManifestFormalAppReleaseResolver(root, protectedlocal.Identifier{}); err == nil {
 				t.Fatal("invalid formal release root was admitted")
 			}
 		})

@@ -19,6 +19,7 @@ type windowsNativeExecutableTrustVerifier struct {
 	productSourceRevision string
 	productRoot           string
 	managedWebHostDigest  string
+	desktopDigest         Identifier
 }
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r054
@@ -44,11 +45,16 @@ func NewWindowsNativeExecutableTrustVerifier() (WindowsExecutableTrustVerifier, 
 	if err != nil {
 		return nil, windowsExecutableTrustFailure("resolve admitted product root", err)
 	}
+	var desktopDigest Identifier
+	if _, err := hex.Decode(desktopDigest[:], []byte(identity.Files["Nimi.exe"])); err != nil {
+		return nil, windowsExecutableTrustFailure("read admitted Desktop digest", err)
+	}
 	return &windowsNativeExecutableTrustVerifier{
 		productReleaseID:      identity.ReleaseID,
 		productSourceRevision: identity.SourceRevision,
 		productRoot:           filepath.Clean(productRoot),
 		managedWebHostDigest:  identity.Files[windowsManagedWebCarrierFilename],
+		desktopDigest:         desktopDigest,
 	}, nil
 }
 
