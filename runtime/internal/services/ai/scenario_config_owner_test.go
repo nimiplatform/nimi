@@ -2,12 +2,10 @@ package ai
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -15,62 +13,17 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
-	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	appservice "github.com/nimiplatform/nimi/runtime/internal/services/app"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 )
 
-func protectedVoiceApp(t *testing.T, svc *Service) accountservice.LocalAppCallerDecision {
-	t.Helper()
-	identity, err := localappkernel.ValidateVerifiedMacOSInteractiveUser(501, 88)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	db, err := localappkernel.CanonicalRegistrationDatabasePath(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kernel, err := localappkernel.OpenSQLite(t.Context(), db, identity, localappkernel.Options{
-		Random: rand.Reader, HostInstallID: "voice-host", DataRoot: root,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = kernel.Close() })
-	resolver := appservice.New(nil, appservice.WithLocalAppKernel(kernel))
-	t.Cleanup(resolver.Close)
-	svc.SetAppSlotRoutePolicyResolver(resolver)
-	project := t.TempDir()
-	path := filepath.Join(project, "nimi.app.yaml")
-	if err := os.WriteFile(path, []byte(`schema_version: 2
-app_id: test.voice
-locales:
-  en:
-    display_name: Voice
-app_access: [runtime.consume, agent.local]
-ai_slots:
-  - slot_id: main
-    capability_contract: audio.synthesize
-    local_only: true
-    allowed_routes: [local]
-`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	reg, err := kernel.Registrations().RegisterDevelopment(t.Context(), localappkernel.RegisterDevelopmentInput{
-		AppID: "test.voice", DisplayName: "Voice", SourceRef: "local:voice", ProjectRoot: project, ManifestPath: path,
-		ShellKind: 1, RawDeclaration: []string{"runtime.consume", "agent.local"}, HostExecutableDigest: "sha256:abc",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+func protectedVoiceApp() accountservice.LocalAppCallerDecision {
 	return accountservice.LocalAppCallerDecision{
-		AccountID: "user-001", AppID: reg.AppID, RegisteredAppSubject: reg.RegisteredAppSubject,
-		SourceGeneration: reg.SourceGeneration, DeclarationGeneration: reg.DeclarationGeneration,
+		AccountID: "user-001", AppID: "test.voice", RegisteredAppSubject: "voice-app-principal",
+		SourceGeneration: 1, DeclarationGeneration: 1,
 		LocalAgentID: "agent-1", OperationCapability: "agent.local", SessionInvalidated: make(chan struct{}),
 	}
 }
@@ -79,7 +32,9 @@ func TestProtectedVoiceJobsUseAgentRouteAndAppArtifactAuthority(t *testing.T) {
 	for _, contract := range []string{capabilitydriver.AudioTranscribeContract, capabilitydriver.AudioSynthesizeContract} {
 		t.Run(contract, func(t *testing.T) {
 			svc := newTestService(nil)
-			d := protectedVoiceApp(t, svc)
+			d := protectedVoiceApp()
+			// Shared agent jobs must run even when no App slot can be verified.
+			svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver(nil))
 			svc.jobWorkAuthorizer = newNativeMediaWorkAuthorizer(d.AccountID, d.AppID, d.RegisteredAppSubject)
 			svc.requireJobWorkAuthority = true
 			svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedSpeechExecutionForTest(t, contract, "speech")})
@@ -230,7 +185,8 @@ func TestAppSpeechJobUsesSelectedSlotPresetUnlessVoiceIsExplicit(t *testing.T) {
 
 func TestSharedAgentSpeechJobDoesNotUseAppPresetDefaults(t *testing.T) {
 	svc := newTestService(nil)
-	d := protectedVoiceApp(t, svc)
+	d := protectedVoiceApp()
+	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver(nil))
 	d.Operation = accountservice.LocalAppOperationConversationVoiceRender
 	installQwen3TTSAudioCppForTest(t, svc)
 	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), d)
@@ -249,10 +205,23 @@ func TestSharedAgentSpeechJobDoesNotUseAppPresetDefaults(t *testing.T) {
 	assertAppAIConfigError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 }
 
+type unverifiedVoiceSlotPolicy struct {
+	caller     accountservice.LocalAppCallerDecision
+	authorized bool
+}
+
+func (p *unverifiedVoiceSlotPolicy) SlotMinimumRoutePolicy(ctx context.Context, _, _ string) (runtimev1.RoutePolicyConstraint, bool) {
+	p.caller, p.authorized = accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+	return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED, false
+}
+
 func TestPresetVoicesRespectActualConfigurationOwner(t *testing.T) {
 	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini-tts", "https://api.openai.com/v1", Config{})
 	svc := f.service
-	d := protectedVoiceApp(t, svc)
+	d := protectedVoiceApp()
+	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{
+		d.AppID + "/main": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+	})
 	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), d)
 	const contract = capabilitydriver.AudioSynthesizeContract
 	capability := &runtimev1.AIConfigCapabilityIntent{
@@ -282,10 +251,17 @@ func TestPresetVoicesRespectActualConfigurationOwner(t *testing.T) {
 	restricted := context.WithValue(ctx, appRoutePolicyKey{}, runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY)
 	_, err = list(restricted, aiconfig.LocalAgentSubsystemOwner())
 	assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+
+	policy := &unverifiedVoiceSlotPolicy{}
+	svc.SetAppSlotRoutePolicyResolver(policy)
 	d.DeclarationGeneration++
 	stale := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, d)
 	_, err = svc.effectiveRoutePolicyConstraint(stale, d.AppID, "main", runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY)
 	assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	if got := policy.caller; !policy.authorized || got.RegisteredAppSubject != d.RegisteredAppSubject ||
+		got.SourceGeneration != d.SourceGeneration || got.DeclarationGeneration != d.DeclarationGeneration {
+		t.Fatalf("slot resolver received subject %q, source generation %d, declaration generation %d", got.RegisteredAppSubject, got.SourceGeneration, got.DeclarationGeneration)
+	}
 
 	manager := desktopAccountProductAIConfigContext(d.AccountID)
 	svc.SetAppSlotRoutePolicyResolver(stubAppSlotRoutePolicyResolver{"nimi.desktop/main": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY})

@@ -664,6 +664,11 @@ func TestRetiredSessionActivityDoesNotReplayBriefContent(t *testing.T) {
 		t.Fatal("current status lost")
 	}
 	stream, cancel, done := h.subscribe("acct-1", 0)
-	defer func() { cancel(); <-done }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("stop activity replay: %v", err)
+		}
+	}()
 	check(stream.waitFor(t, 2)[0].GetRecord())
 }

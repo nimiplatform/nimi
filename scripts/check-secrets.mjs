@@ -150,6 +150,8 @@ function printPortableBaselineDiff(scannerBaselinePath, tempDir) {
 }
 
 function main() {
+  // detect-secrets skips files it cannot decode with the host's default encoding.
+  process.env.PYTHONUTF8 = '1';
   assertBaselineScope();
 
   const { scanned: scopedFiles, excluded } = filterSecretScanFiles(repositoryFiles());

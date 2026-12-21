@@ -810,7 +810,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       normalWorkAllowed: () => normalHomeWorkAllowed()
         && !['stopping', 'committed', 'system-ending'].includes(desktopQuitCoordinator.phase())
         && !desktopShutdown.isOwnerQuitRequested() && !desktopShutdown.hasQuitCleanup() && !desktopShutdown.isSystemSessionEnding(),
-      onInvalidated: (cause) => {
+      onInvalidated: () => {
         executionNotices.disableNotifications();
         systemEntryBridge.clearHumanChatNotices();
         systemEntryHost?.invalidate();
