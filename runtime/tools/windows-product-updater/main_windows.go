@@ -100,6 +100,9 @@ func main() {
 		if errors.Is(err, errUninstallBusy) {
 			os.Exit(34)
 		}
+		if errors.Is(err, errServiceRemovalPending) {
+			os.Exit(35)
+		}
 		os.Exit(5)
 	}
 }

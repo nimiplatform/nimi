@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/productrelease"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -15,7 +16,10 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-var errUninstallBusy = errors.New("Nimi is still in use")
+var (
+	errUninstallBusy         = errors.New("Nimi is still in use")
+	errServiceRemovalPending = errors.New("Windows has not finished removing NimiRuntime")
+)
 
 // NSIS owns the machine installer mutex and the explicit user confirmation.
 // The bootstrap authenticates the remover. Only the installed inventory can
@@ -49,12 +53,12 @@ func uninstall(version string) error {
 		if err != nil {
 			return err
 		}
-	} else if err != windows.ERROR_SERVICE_DOES_NOT_EXIST {
+	} else if err != windows.ERROR_SERVICE_DOES_NOT_EXIST && err != windows.ERROR_SERVICE_MARKED_FOR_DELETE {
 		return fmt.Errorf("open NimiRuntime: %w", err)
 	}
 	// A previous attempt may only have the Windows uninstall entry left.
 	if _, err := os.Lstat(root); os.IsNotExist(err) && service == nil {
-		return nil
+		return confirmServiceRemoved(manager)
 	}
 	if _, err := productrelease.ValidateProductPath(filepath.Join(root, productrelease.IdentityFile)); err != nil {
 		return err
@@ -115,21 +119,43 @@ func deleteStoppedService(service *mgr.Service, root string) error {
 	if status.State != svc.Stopped {
 		return errUninstallBusy
 	}
-	if err := service.Delete(); err != nil {
+	if err := service.Delete(); err != nil && err != windows.ERROR_SERVICE_MARKED_FOR_DELETE {
 		return fmt.Errorf("remove NimiRuntime: %w", err)
 	}
 	return nil
 }
 
-// DeleteService can leave the service registered while another handle is open.
+// DeleteService marks the service until the last handle closes. Only observe
+// the fixed name here: a later handle could refer to a replacement service.
 func confirmServiceRemoved(manager *mgr.Mgr) error {
-	remaining, err := manager.OpenService(protectedlocal.WindowsProductionServiceName)
-	if err == windows.ERROR_SERVICE_DOES_NOT_EXIST {
+	name, _ := windows.UTF16PtrFromString(protectedlocal.WindowsProductionServiceName)
+	return waitForServiceRemoval(func() error {
+		remaining, err := windows.OpenService(manager.Handle, name, windows.SERVICE_QUERY_STATUS)
+		if err != nil {
+			return err
+		}
+		if err := windows.CloseServiceHandle(remaining); err != nil {
+			return fmt.Errorf("close NimiRuntime observation handle: %w", err)
+		}
 		return nil
+	})
+}
+
+func waitForServiceRemoval(probe func() error) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		switch err := probe(); err {
+		case windows.ERROR_SERVICE_DOES_NOT_EXIST:
+			return nil
+		case nil, windows.ERROR_SERVICE_MARKED_FOR_DELETE:
+			// The name is still registered. Release each probe before waiting.
+		default:
+			return fmt.Errorf("confirm removal of NimiRuntime: %w", err)
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return errServiceRemovalPending
+		}
+		time.Sleep(min(100*time.Millisecond, remaining))
 	}
-	if err == nil {
-		_ = remaining.Close()
-		return errUninstallBusy
-	}
-	return fmt.Errorf("confirm removal of NimiRuntime: %w", err)
 }

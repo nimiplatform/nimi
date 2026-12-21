@@ -65,6 +65,8 @@ LangString Removed \${LANG_ENGLISH} "Nimi and its local service have been uninst
 LangString Removed \${LANG_SIMPCHINESE} "已卸载 Nimi 和本地服务。账号、模型和应用数据仍保留在这台电脑上。"
 LangString InUse \${LANG_ENGLISH} "Quit Home and all Nimi Apps, then try uninstalling again."
 LangString InUse \${LANG_SIMPCHINESE} "请先退出 Home 和所有 Nimi 应用，再重新卸载。"
+LangString RemovalPending \${LANG_ENGLISH} "Windows is still removing the Nimi service. Close any open Services window, then try uninstalling again."
+LangString RemovalPending \${LANG_SIMPCHINESE} "Windows 仍在移除 Nimi 服务。如果打开了“服务”窗口，请先关闭它，稍后再试。"
 LangString StopFailed \${LANG_ENGLISH} "Nimi could not stop its local service. Try uninstalling again."
 LangString StopFailed \${LANG_SIMPCHINESE} "未能停止 Nimi 本地服务。请重新卸载。"
 LangString RemoveFailed \${LANG_ENGLISH} "Uninstall did not finish. Try again from Installed apps or run the matching full installer with /Uninstall."
@@ -293,6 +295,8 @@ Var registered
     MessageBox MB_OK|MB_ICONINFORMATION "$(Removed)"
   \${ElseIf} $2 = 34
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(InUse)"
+  \${ElseIf} $2 = 35
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(RemovalPending)"
   \${ElseIf} $2 = 30
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(StopFailed)"
   \${Else}
