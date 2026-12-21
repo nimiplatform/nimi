@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -42,7 +42,7 @@
     "@types/react-dom": "19.3.0",
     "@types/semver": "7.8.0",
     "@vitejs/plugin-react": "6.3.1",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "esbuild": "^0.28.2",
     "eslint": "10.16.0",
     "fake-indexeddb": "6.2.9",
@@ -56,13 +56,10 @@
     "vite": "8.4.2"
   },
   "dependencies": {
-    "simplex-noise": "^4.0.3",
-    "three": "0.187.0",
     "@nimiplatform/home-shell-ui": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
     "@nimiplatform/storefront-ui": "workspace:*",
-    "@nimiplatform/zhiyu": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-virtual": "3.14.34",
     "ajv": "^8.20.0",

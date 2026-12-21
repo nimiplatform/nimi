@@ -16,7 +16,9 @@ on:
       - pnpm-workspace.yaml
       - package.json
       - pnpm-lock.yaml
+      - scripts/check-release-package-payload.mjs
       - scripts/check-sdk-kit-pack-audit.mjs
+      - scripts/check-sdk-version-matrix.mjs
       - scripts/lib/command-runner.mjs
       - scripts/release/build-component-package.mjs
       - scripts/release/component-version.mjs
@@ -85,6 +87,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check package licensing
         run: pnpm check:license-file-map
+      - name: Check component version matrix
+        run: pnpm check:sdk-version-matrix
       - name: Resolve Kit component identity
         id: release
         env:
@@ -111,14 +115,14 @@ jobs:
             echo "production=${production}"
             echo "version=${version}"
           } >> "${GITHUB_OUTPUT}"
-      - name: Test Kit
-        run: |
-          pnpm --filter @nimiplatform/sdk build
-          pnpm check:nimi-kit
-          pnpm --filter @nimiplatform/kit typecheck
-          pnpm --filter @nimiplatform/kit test
       - name: Build deterministic Kit package with platform native dependencies
         run: pnpm release:component:pack -- --component kit --output-dir dist/component-release/kit
+      - name: Check and test the built Kit
+        run: |
+          pnpm --filter @nimiplatform/app-shell build
+          pnpm check:nimi-kit:prepared
+          pnpm --filter @nimiplatform/kit typecheck
+          pnpm --filter @nimiplatform/kit test
       - name: Dry-run Kit publication
         run: |
           set -euo pipefail
@@ -207,13 +211,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows production native contract failed' }
       - name: Pack and dry-run the Windows native package
         shell: pwsh
+        env:
+          KIT_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $outputRoot = Join-Path $env:GITHUB_WORKSPACE 'dist/component-release/kit-windows'
           New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
           $pack = @(npm pack ./kit/shell/protected-local-node/npm/win32-x64 --pack-destination $outputRoot --ignore-scripts --json | ConvertFrom-Json)
           if ($LASTEXITCODE -ne 0 -or $pack.Count -ne 1) { throw 'Windows native pack failed' }
-          npm publish (Join-Path $outputRoot $pack[0].filename) --access public --tag "$(node scripts/release/component-version.mjs --npm-tag kit/package.json)" --dry-run
+          $tarball = Join-Path $outputRoot $pack[0].filename
+          node scripts/check-release-package-payload.mjs --family kit-native --target win32-x64 --tarball $tarball --expected-version $env:KIT_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native package payload check failed' }
+          npm publish $tarball --access public --tag "$(node scripts/release/component-version.mjs --npm-tag kit/package.json)" --dry-run
           if ($LASTEXITCODE -ne 0) { throw 'Windows native publication dry-run failed' }
           git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'Windows native build changed tracked source' }
@@ -292,12 +301,15 @@ jobs:
       - name: Test the real release native binding
         run: node kit/shell/protected-local-node/test/native-input-contract.cjs release
       - name: Pack and dry-run the macOS native package
+        env:
+          KIT_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p dist/component-release/kit-macos
           npm pack ./kit/shell/protected-local-node/npm/darwin-arm64 --pack-destination dist/component-release/kit-macos --ignore-scripts
           tarballs=(dist/component-release/kit-macos/*.tgz)
           test "${#tarballs[@]}" -eq 1
+          node scripts/check-release-package-payload.mjs --family kit-native --target darwin-arm64 --tarball "${tarballs[0]}" --expected-version "$KIT_VERSION"
           npm publish "${tarballs[0]}" --access public --tag "$(node scripts/release/component-version.mjs --npm-tag kit/package.json)" --dry-run
           git diff --exit-code
       - name: Upload exact macOS native package for tag publication

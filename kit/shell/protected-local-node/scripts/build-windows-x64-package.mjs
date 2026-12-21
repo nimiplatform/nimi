@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,11 +12,11 @@ if (process.platform !== 'win32' || process.arch !== 'x64') {
   throw new Error(`protected-local Node binding is not admitted for ${process.platform}/${process.arch}`);
 }
 
-const unsupportedArguments = process.argv.slice(2);
-const nonProductLayout = unsupportedArguments.length === 1 && unsupportedArguments[0] === '--local-development-layout';
-if (unsupportedArguments.length > 0 && !nonProductLayout) {
-  throw new Error(`protected-local Windows package build accepts no arguments: ${unsupportedArguments.join(' ')}`);
-}
+const { values } = parseArgs({ options: {
+  'local-development-layout': { type: 'boolean' },
+  'output-dir': { type: 'string' },
+} });
+const nonProductLayout = values['local-development-layout'];
 
 for (const name of ['NIMI_WINDOWS_PRODUCTION_SIGNER_CERT_SHA256', 'NIMI_WINDOWS_PRODUCTION_SIGNER_SPKI_SHA256']) {
   if (Object.hasOwn(process.env, name)) {
@@ -60,7 +61,9 @@ if (cargo.status !== 0) {
 }
 
 const source = path.join(cargoTargetRoot, 'release', 'nimi_shell_protected_local_node.dll');
-const target = path.join(crateRoot, 'npm', 'win32-x64', 'nimi_shell_protected_local.node');
+const template = path.join(crateRoot, 'npm', 'win32-x64');
+const output = values['output-dir'] ?? template;
+const target = path.join(output, 'nimi_shell_protected_local.node');
 if (!existsSync(source)) {
   throw new Error(`native binding output is missing: ${source}`);
 }
@@ -80,6 +83,12 @@ for (let offset = start; offset < start + directory.size; offset += 20) {
   const dll = data.toString('ascii', nameStart, data.indexOf(0, nameStart));
   if (/^(?:vcruntime|msvcp|concrt)\d+.*\.dll$/iu.test(dll)) {
     throw new Error(`Windows protected-local binding requires the VC++ Redistributable: ${dll}`);
+  }
+}
+if (output !== template) {
+  mkdirSync(output);
+  for (const name of ['package.json', 'index.cjs', 'LICENSE', 'README.md']) {
+    copyFileSync(path.join(template, name), path.join(output, name));
   }
 }
 copyFileSync(source, target);

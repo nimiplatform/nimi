@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, renameSync, realpathSync, readFileSync, unlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, realpathSync, readFileSync, unlinkSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -12,11 +13,13 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
   throw new Error('darwin-arm64 protected-local package must be built natively on Apple Silicon');
 }
 
-const sourceLocalDevelopment = process.argv.includes('--source-local-development');
-const layoutOnly = process.argv.includes('--layout-only');
-const knownArguments = new Set(['--source-local-development', '--layout-only']);
-const unknownArgument = process.argv.slice(2).find((value) => !knownArguments.has(value));
-if (unknownArgument) throw new Error(`unsupported protected-local macOS build argument: ${unknownArgument}`);
+const { values } = parseArgs({ options: {
+  'source-local-development': { type: 'boolean' },
+  'layout-only': { type: 'boolean' },
+  'output-dir': { type: 'string' },
+} });
+const sourceLocalDevelopment = values['source-local-development'];
+const layoutOnly = values['layout-only'];
 if ([sourceLocalDevelopment, layoutOnly].filter(Boolean).length > 1) {
   throw new Error('source-local-development and layout-only builds are mutually exclusive');
 }
@@ -58,8 +61,16 @@ if (cargo.status !== 0) {
 }
 
 const source = path.join(crateRoot, 'target', 'release', 'libnimi_shell_protected_local_node.dylib');
-const target = path.join(crateRoot, 'npm', 'darwin-arm64', 'nimi_shell_protected_local.node');
+const template = path.join(crateRoot, 'npm', 'darwin-arm64');
+const output = values['output-dir'] ?? template;
+const target = path.join(output, 'nimi_shell_protected_local.node');
 if (!existsSync(source)) throw new Error(`native Node-API output is missing: ${source}`);
+if (output !== template) {
+  mkdirSync(output);
+  for (const name of ['package.json', 'index.cjs', 'LICENSE', 'README.md']) {
+    copyFileSync(path.join(template, name), path.join(output, name));
+  }
+}
 const prepared = target + '.' + process.pid;
 copyFileSync(source, prepared);
 const installName = spawnSync('/usr/bin/install_name_tool', [

@@ -7,13 +7,17 @@ on:
   pull_request:
     paths:
       - .github/workflows/release-app-shell.yml
+      - kit/**
       - package.json
       - packages/app-shell/**
       - pnpm-lock.yaml
+      - scripts/check-sdk-version-matrix.mjs
+      - scripts/lib/build-output-publisher.mjs
       - scripts/lib/command-runner.mjs
+      - scripts/lib/sdk-dist-lock.mjs
       - scripts/release/build-component-package.mjs
       - scripts/release/component-version.mjs
-      - sdks/typescript/package.json
+      - sdks/typescript/**
   workflow_dispatch:
     inputs:
       version:
@@ -66,6 +70,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check package licensing
         run: pnpm check:license-file-map
+      - name: Check component version matrix
+        run: pnpm check:sdk-version-matrix
       - name: Resolve App Shell component identity
         id: release
         env:
@@ -92,13 +98,12 @@ jobs:
             echo "production=${production}"
             echo "version=${version}"
           } >> "${GITHUB_OUTPUT}"
-      - name: Build SDK, build and test App Shell
-        run: |
-          pnpm --filter @nimiplatform/app-shell... build
-          pnpm --filter @nimiplatform/app-shell typecheck
-          pnpm --filter @nimiplatform/app-shell test
       - name: Build deterministic App Shell package
         run: pnpm release:component:pack -- --component app-shell --output-dir dist/component-release/app-shell
+      - name: Typecheck and test App Shell
+        run: |
+          pnpm --filter @nimiplatform/app-shell typecheck
+          pnpm --filter @nimiplatform/app-shell test
       - name: Dry-run App Shell publication
         run: |
           set -euo pipefail

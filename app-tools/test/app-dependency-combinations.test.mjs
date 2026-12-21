@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { planToolchainUpdates } from '../lib/app-toolchain-updates.mjs';
 import {
   appToolsDeclaration,
   nimicodingDeclaration,
@@ -12,6 +13,27 @@ const versions = {
   appShellVersion: '^0.24.0-rc.32',
   kitVersion: '^0.24.0-rc.32',
 };
+
+test('Electron upgrades respect each maintained line and never rewrite an incompatible exact pin', () => {
+  const plan = (range, locked) => planToolchainUpdates(
+    { devDependencies: { electron: range } },
+    { devDependencies: { electron: { version: locked } } },
+    { electronVersion: '^45.8.2' },
+  );
+  for (const [old, fixed] of [['45.7.0', '45.8.2'], ['44.11.5', '44.13.3'], ['43.8.12', '43.10.1']]) {
+    const [pin] = plan(old, old);
+    assert.equal(pin.manual, true);
+    assert.equal(pin.to, old);
+    assert.equal(pin.fixedVersion, fixed);
+    const [upgrade] = plan('^' + old, old);
+    assert.equal(upgrade.to, '^' + fixed);
+    assert.equal(upgrade.lockedAffected, true);
+    assert.equal(upgrade.manual, false);
+    assert.deepEqual(plan('~' + fixed, fixed), []);
+    assert.equal(plan('^' + fixed, old)[0].lockedAffected, true);
+  }
+  assert.deepEqual(planToolchainUpdates({}, {}, versions), []);
+});
 
 test('fills only missing carrier dependencies and preserves independent selections', () => {
   const { kitVersion, ...webDefaults } = versions;

@@ -30,11 +30,11 @@
     "build:release": "tsc --noEmit && vite build --mode web-release"
   },
   "dependencies": {
-    "@nimiplatform/sdk": "^0.26.0",
-    "@nimiplatform/app-shell": "^0.26.0"
+    "@nimiplatform/sdk": "^0.27.0",
+    "@nimiplatform/app-shell": "^0.27.0"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.17.0",
+    "@nimiplatform/app-tools": "^0.18.0",
     "@nimiplatform/nimi-coding": "^0.7.1",
     "@types/node": "^24.19.5",
     "typescript": "^6.0.3",

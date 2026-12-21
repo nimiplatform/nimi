@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/kit",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "The product-grade cross-app toolkit for Nimi apps.",
   "license": "MIT",
   "private": false,
@@ -85,11 +85,6 @@
       "types": "./dist/auth/index.d.ts",
       "import": "./dist/auth/index.js",
       "default": "./dist/auth/index.js"
-    },
-    "./auth/particle-background": {
-      "types": "./dist/auth/particle-background.d.ts",
-      "import": "./dist/auth/particle-background.js",
-      "default": "./dist/auth/particle-background.js"
     },
     "./auth/shell": {
       "types": "./dist/auth/shell/index.d.ts",
@@ -434,21 +429,16 @@
   },
   "peerDependencies": {
     "aliyun-rtc-sdk": "^7.0.0",
-    "simplex-noise": "^4.0.3",
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^17.0.0",
     "sharp": "^0.35.0",
-    "three": "~0.187.0",
     "wlipsync": "^1.3.1",
     "hls.js": "^1.5.0"
   },
   "peerDependenciesMeta": {
     "aliyun-rtc-sdk": {
-      "optional": true
-    },
-    "simplex-noise": {
       "optional": true
     },
     "react": {
@@ -466,9 +456,6 @@
     "sharp": {
       "optional": true
     },
-    "three": {
-      "optional": true
-    },
     "wlipsync": {
       "optional": true
     },
@@ -478,12 +465,10 @@
   },
   "devDependencies": {
     "aliyun-rtc-sdk": "7.3.9",
-    "simplex-noise": "^4.0.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.3.1",
     "jsdom": "31.1.0",
     "react": "19.3.1",
@@ -494,7 +479,6 @@
     "typescript": "6.0.3",
     "vite": "8.4.2",
     "vitest": "5.1.2",
-    "three": "0.187.0",
     "wlipsync": "^1.3.1",
     "hls.js": "1.7.5"
   }

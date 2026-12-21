@@ -2,7 +2,6 @@
 
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -80,6 +79,29 @@ function copyPackage(sourceRoot, destinationRoot) {
   });
 }
 
+function tarballArgument(tarball) {
+  const relative = path.relative(repoRoot, tarball);
+  return (
+    relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+      ? relative
+      : tarball
+  ).replaceAll('\\', '/');
+}
+
+export function verifyPackedDependencies(packed) {
+  if (packed.name === '@nimiplatform/app-shell' && Object.hasOwn(packed, 'devDependencies')) {
+    throw new Error('app-shell tarball must omit devDependencies');
+  }
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies', 'nimiScaffoldVersions']) {
+    for (const [name, spec] of Object.entries(packed[field] ?? {})) {
+      const value = spec.trim();
+      if (/^(?:workspace:|file:|link:|portal:|catalog:|(?:\.{1,2}|~)[\\/])/iu.test(value) || path.win32.isAbsolute(value)) {
+        throw new Error(`${packed.name} tarball has a local reference in ${field}.${name}: ${value}`);
+      }
+    }
+  }
+}
+
 function stageAndPack(sourceRoot, outputDir, mutate) {
   const stagingRoot = mkdtempSync(path.join(tmpdir(), 'nimi-component-package-'));
   const packageRoot = path.join(stagingRoot, 'package');
@@ -90,13 +112,15 @@ function stageAndPack(sourceRoot, outputDir, mutate) {
     mutate(manifest);
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
-    const before = new Set(readdirSync(outputDir));
     run('npm', ['pack', packageRoot, '--pack-destination', outputDir, '--ignore-scripts']);
-    const created = readdirSync(outputDir).filter((name) => name.endsWith('.tgz') && !before.has(name));
+    const created = readdirSync(outputDir).filter((name) => name.endsWith('.tgz'));
     if (created.length !== 1) {
       throw new Error(`npm pack must create exactly one tarball; found ${created.join(', ')}`);
     }
-    return path.join(outputDir, created[0]);
+    const tarball = path.join(outputDir, created[0]);
+    const packed = JSON.parse(capture('tar', ['-xOf', tarballArgument(tarball), 'package/package.json']));
+    verifyPackedDependencies(packed);
+    return { tarball, packed };
   } finally {
     rmSync(stagingRoot, { recursive: true, force: true });
   }
@@ -105,7 +129,7 @@ function stageAndPack(sourceRoot, outputDir, mutate) {
 function buildSdk(outputDir) {
   const version = packageVersion('sdks/typescript/package.json');
   run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
-  const tarball = stageAndPack(path.join(repoRoot, 'sdks', 'typescript'), outputDir, (manifest) => {
+  const { tarball } = stageAndPack(path.join(repoRoot, 'sdks', 'typescript'), outputDir, (manifest) => {
     manifest.version = version;
   });
   run(process.execPath, [
@@ -135,7 +159,7 @@ function buildKit(outputDir) {
   const nativeDependencies = resolveKitNativeDependencies(version);
   run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
   run('pnpm', ['--filter', '@nimiplatform/kit', 'build']);
-  const tarball = stageAndPack(path.join(repoRoot, 'kit'), outputDir, (manifest) => {
+  const { tarball } = stageAndPack(path.join(repoRoot, 'kit'), outputDir, (manifest) => {
     manifest.version = version;
     manifest.dependencies['@nimiplatform/sdk'] = `^${sdkVersion}`;
     manifest.optionalDependencies = nativeDependencies;
@@ -191,14 +215,8 @@ function smokeAppTools(tarball) {
   }
 }
 
-function verifyAppShellTarball(tarball, expectedVersion, expectedSdkRange) {
-  const relative = path.relative(repoRoot, tarball);
-  const tarballArg = (
-    relative && !relative.startsWith('..') && !path.isAbsolute(relative)
-      ? relative
-      : tarball
-  ).replaceAll('\\', '/');
-  const listing = capture('tar', ['-tf', tarballArg]);
+function verifyAppShellTarball(tarball, packed, expectedVersion, expectedSdkRange) {
+  const listing = capture('tar', ['-tf', tarballArgument(tarball)]);
   const entries = new Set(
     listing
       .split(/\r?\n/u)
@@ -229,8 +247,6 @@ function verifyAppShellTarball(tarball, expectedVersion, expectedSdkRange) {
       throw new Error(`app-shell tarball contains forbidden entry: ${entry}`);
     }
   }
-  const packedJson = capture('tar', ['-xOf', tarballArg, 'package/package.json']);
-  const packed = JSON.parse(packedJson);
   if (packed.version !== expectedVersion) {
     throw new Error(`app-shell tarball version=${String(packed.version)}; expected ${expectedVersion}`);
   }
@@ -246,18 +262,19 @@ function buildAppShell(outputDir) {
   const sdkVersion = packageVersion('sdks/typescript/package.json');
   const sdkRange = `^${sdkVersion}`;
   run('pnpm', ['--filter', '@nimiplatform/app-shell...', 'build']);
-  const tarball = stageAndPack(path.join(repoRoot, 'packages', 'app-shell'), outputDir, (manifest) => {
+  const { tarball, packed } = stageAndPack(path.join(repoRoot, 'packages', 'app-shell'), outputDir, (manifest) => {
     manifest.version = version;
     manifest.dependencies['@nimiplatform/sdk'] = sdkRange;
+    delete manifest.devDependencies;
   });
-  verifyAppShellTarball(tarball, version, sdkRange);
+  verifyAppShellTarball(tarball, packed, version, sdkRange);
   return { version, tarball };
 }
 
 function buildAppTools(outputDir) {
   const version = packageVersion('app-tools/package.json');
   run('pnpm', ['--filter', '@nimiplatform/app-tools', 'build']);
-  const tarball = stageAndPack(path.join(repoRoot, 'app-tools'), outputDir, (manifest) => {
+  const { tarball } = stageAndPack(path.join(repoRoot, 'app-tools'), outputDir, (manifest) => {
     manifest.version = version;
   });
   smokeAppTools(tarball);
@@ -272,7 +289,7 @@ function buildVercelAdapter(outputDir) {
   if (manifest.peerDependencies?.['@nimiplatform/sdk'] !== `^${sdkVersion}`) throw new Error('Vercel adapter SDK peer must match the selected SDK release');
   run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
   run('pnpm', ['--filter', '@nimiplatform/sdk-adapter-vercel-ai', 'run', 'build:prepared']);
-  const tarball = stageAndPack(path.join(repoRoot, packagePath), outputDir, (published) => {
+  const { tarball } = stageAndPack(path.join(repoRoot, packagePath), outputDir, (published) => {
     delete published.devDependencies;
     delete published.scripts;
   });
@@ -283,8 +300,10 @@ function buildVercelAdapter(outputDir) {
 function main(argv) {
   const { component, outputDir } = parseArgs(argv);
   const statusBefore = capture('git', ['status', '--porcelain', '--untracked-files=all']);
-  if (existsSync(outputDir)) rmSync(outputDir, { recursive: true, force: true });
   mkdirSync(outputDir, { recursive: true });
+  if (readdirSync(outputDir).length) {
+    throw new Error(`Choose an empty component output directory to preserve existing files: ${outputDir}`);
+  }
 
   const result = component === 'sdk'
     ? buildSdk(outputDir)

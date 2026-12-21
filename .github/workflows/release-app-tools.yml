@@ -13,6 +13,7 @@ on:
       - package.json
       - packages/app-shell/package.json
       - pnpm-lock.yaml
+      - scripts/check-sdk-version-matrix.mjs
       - scripts/lib/command-runner.mjs
       - scripts/release/build-component-package.mjs
       - scripts/release/component-version.mjs
@@ -69,6 +70,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check package licensing
         run: pnpm check:license-file-map
+      - name: Check component version matrix
+        run: pnpm check:sdk-version-matrix
       - name: Resolve App Tools component identity
         id: release
         env:

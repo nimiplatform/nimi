@@ -1,14 +1,14 @@
 import { minVersion, satisfies, valid, validRange } from 'semver';
 
 // Patched release lines used by Nimi Apps. Vite GHSA-p4f5-76q4-ffq7
-// and Electron's Chromium backports have separate fixes on maintained lines.
+// and Electron's Node / Chromium updates have separate fixes on maintained lines.
 const fixes = {
   vite: [
     ['>=8.3.0 <8.3.7', '8.3.7'], ['>=8.2.0 <8.2.5', '8.2.5'],
     ['>=8 <8.1.7', '8.1.7'], ['>=7 <7.3.8', '7.3.8'], ['>=4 <6.4.6', '6.4.6'],
   ],
   electron: [
-    ['>=45 <45.7.0', '45.7.0'], ['>=44 <44.11.5', '44.11.5'], ['>=43 <43.8.12', '43.8.12'],
+    ['>=45 <45.8.2', '45.8.2'], ['>=44 <44.13.3', '44.13.3'], ['>=43 <43.10.1', '43.10.1'],
   ],
 };
 
