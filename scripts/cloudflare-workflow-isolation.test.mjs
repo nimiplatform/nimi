@@ -51,7 +51,7 @@ for (const [filename, token] of [
   });
 }
 
-test('Web retains automatic main publication and rollback avoids all build and dependency steps', () => {
+test('Web previews main pushes, requires manual production promotion and keeps rollback separate', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/deploy-web.yml', import.meta.url), 'utf8'));
   const ci = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const security = parse(readFileSync(new URL('../.github/workflows/security.yml', import.meta.url), 'utf8'));
@@ -70,6 +70,7 @@ test('Web retains automatic main publication and rollback avoids all build and d
   const promote = steps.find(step => step.name === 'Deploy the same build to production');
   assert.ok(preview && steps.indexOf(preview) < steps.indexOf(admission));
   assert.ok(steps.indexOf(admission) < steps.indexOf(promote));
+  assert.equal(admission.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
   assert.equal(admission.run, 'node scripts/release/web-promotion.mjs');
   assert.equal(admission.env.SOURCE_SHA, '${{ needs.build.outputs.source_sha }}');
   assert.equal(admission.env.SECURITY_SHA, '${{ inputs.security_sha || needs.manual-security.outputs.verified_sha }}');

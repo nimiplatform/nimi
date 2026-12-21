@@ -142,7 +142,8 @@ jobs:
           node apps/web/scripts/cloudflare-release.mjs deployment "$WRANGLER_OUTPUT_FILE_PATH" "$RUNNER_TEMP/web-dist"
       - name: Admit the verified source for production
         id: admission
-        if: github.event_name == 'push' || inputs.publish
+        # Resume automatic promotion once the compatible Home installer is available.
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
           SECURITY_SHA: ${{ inputs.security_sha || needs.manual-security.outputs.verified_sha }}
