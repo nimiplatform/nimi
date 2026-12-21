@@ -1,29 +1,56 @@
+// @vitest-environment-options {"url":"https://management.example.test/account/runtime"}
 import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccountRuntime } from '../src/auth/account-runtime.js';
-import { AccountManagerProvider } from '../src/auth/account-manager-session.js';
+import { RemoteSourceAccessState, RuntimeServiceMode } from '@nimiplatform/sdk/runtime/wire-types';
+import { AccountManagerProvider, useAccountManager, type AccountManagerValue } from '../src/auth/account-manager-session.js';
 
 const api = vi.hoisted(() => ({
   getMyPrimaryRuntime: vi.fn(),
   getMyPrimaryRuntimeIntent: vi.fn(),
   confirmMyPrimaryRuntime: vi.fn(),
+  getRuntimeClientSource: vi.fn(),
+  loadAccount: vi.fn(),
+  connect: vi.fn(),
 }));
 vi.mock('../src/auth/browser-realm.js', () => ({
+  webRealmOrigin: () => 'https://realm.example.test',
   createWebBrowserRealm: () => ({ generated: api }),
   createWebAccountRealm: (owner: string) => {
     expect(owner).toBe(accountId);
     return { generated: api };
   },
 }));
+vi.mock('../src/auth/web-account-adapter.js', () => ({ loadWebCurrentAccount: api.loadAccount }));
+vi.mock('@nimiplatform/sdk/runtime/remote', () => ({ connectRemoteRuntime: api.connect }));
+vi.mock('@nimiplatform/sdk/realm/runtime-client', () => ({
+  runtimeClientConfirmationUrl: () => 'https://realm.example.test/confirm',
+  prepareRuntimeClientLogin: async () => ({
+    authorizationUrl: 'https://realm.example.test/authorize?code_challenge=test&code_challenge_method=S256',
+    transaction: { state: 'login' },
+  }),
+  completeRuntimeClientLogin: async () => ({
+    active: true, signal: new AbortController().signal,
+    identity: { clientId: 'manager', expiresAt: new Date(Date.now() + 60_000).toISOString() },
+    read: async () => ({ accountId, primary: { bindingId: 'Previous PC' } }),
+    end: async () => {},
+  }),
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
-vi.mock('../src/auth/account-runtime-manager.js', () => ({ AccountRuntimeManager: () => null }));
 
 const accountId = 'account-1';
+const expiredSignIn = 'Your sign-in has expired. Sign in again before continuing.';
+const changedAccount = 'The account changed. Sign in again.';
 const intentId = 'intent-1';
 const host = document.createElement('div');
 let root: ReturnType<typeof createRoot>;
+let manager: AccountManagerValue;
+function ObserveManager() {
+  manager = useAccountManager();
+  return null;
+}
 const snapshot = (name: string) => ({ accountId, binding: { bindingId: name, displayName: name, presence: 'offline' } });
 const buttons = () => [...host.querySelectorAll<HTMLButtonElement>('.ac-host-intent-actions button')];
 function deferred<T>() {
@@ -42,6 +69,8 @@ async function focusWindow() {
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubEnv('VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID', 'manager');
+  vi.stubEnv('VITE_NIMI_REALM_ENVIRONMENT_ID', 'realm');
   vi.resetAllMocks();
   const initial = deferred<ReturnType<typeof snapshot>>();
   api.getMyPrimaryRuntime.mockReturnValueOnce(initial.promise);
@@ -54,6 +83,7 @@ beforeEach(async () => {
     <StrictMode>
       <MemoryRouter initialEntries={['/account/runtime?intent=' + intentId]}>
         <AccountManagerProvider accountId={accountId}>
+          <ObserveManager />
           <AccountRuntime accountId={accountId} onVerifyAgain={vi.fn()} />
         </AccountManagerProvider>
       </MemoryRouter>
@@ -67,6 +97,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 it('applies the confirm receipt after a focus refresh and fences a later stale read', async () => {
@@ -100,4 +131,263 @@ it('releases both intent actions after a failed confirm despite foreground chang
   await act(async () => confirmation.reject(new Error('confirmation unavailable')));
   expect(buttons()).toHaveLength(2);
   expect(buttons().some((button) => button.disabled)).toBe(false);
+});
+
+function accessSnapshot(id: string, paused: boolean, bindingId = 'Previous PC') {
+  return {
+    bindingId,
+    sources: ['manager', 'application'].map(clientId => ({
+      appId: clientId, displayName: clientId, officialManager: clientId === 'manager', capabilityContractRefs: [],
+      clientId, state: id === clientId && paused ? RemoteSourceAccessState.PAUSED : RemoteSourceAccessState.ALLOWED,
+    })),
+  };
+}
+
+async function connectManager(capabilities: string[] = []) {
+  if (buttons().length > 0) {
+    api.confirmMyPrimaryRuntime.mockResolvedValueOnce(snapshot('Previous PC'));
+    await act(async () => buttons()[0]!.click());
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: true, json: async () => ({ state: 'login', code: 'confirmed', expiresAt: 'later' }),
+  }));
+  api.getMyPrimaryRuntime.mockResolvedValue(snapshot('Previous PC'));
+  api.loadAccount.mockResolvedValue({ id: accountId });
+  api.getRuntimeClientSource.mockResolvedValue({
+    clientId: 'manager', role: 'official_manager', kind: 'web', appId: 'nimi.manager',
+    origin: location.origin, redirectUri: new URL('/account/runtime', location.origin).href,
+  });
+  const access = accessSnapshot('application', false);
+  const management = {
+    access: vi.fn().mockResolvedValue({
+      ...access,
+      sources: access.sources.map(source => source.officialManager ? source : { ...source, capabilityContractRefs: capabilities }),
+    }),
+    appAIConfig: vi.fn(),
+    state: vi.fn().mockResolvedValue({ mode: RuntimeServiceMode.ORDINARY }),
+    pauseSource: vi.fn(),
+  };
+  let closed = false;
+  let onState!: (state: string) => void;
+  const close = () => { closed = true; onState('closed'); };
+  api.connect.mockImplementation(async (_session, options) => {
+    onState = options.onState;
+    return {
+      management, close, get closed() { return closed; }, role: 'official_manager',
+      primary: { bindingId: 'Previous PC' }, identity: { clientId: 'manager' },
+    };
+  });
+  await act(async () => vi.dynamicImportSettled());
+  const connect = host.querySelector<HTMLButtonElement>('[data-manager-mode="standby"] button');
+  expect(connect, host.textContent ?? 'manager missing').toBeTruthy();
+  await act(async () => connect!.click());
+  expect(manager.connected, manager.error ?? location.href).toBe(true);
+  const change = async (id: string, pause: boolean) => {
+    const row = [...host.querySelectorAll('.ac-host-source-item')].find(item => item.querySelector('strong')?.textContent === id)!;
+    const button = row.querySelector<HTMLButtonElement>('.ac-host-source-controls button')!;
+    expect(button.textContent).toBe(pause ? 'Pause access' : 'Resume access');
+    await act(async () => button.click());
+    if (id === 'manager' && pause) {
+      await act(async () => row.querySelector<HTMLButtonElement>('.ac-host-inline-confirm button')!.click());
+    }
+  };
+  return { management, close, change };
+}
+
+async function openModels() {
+  const { management, close } = await connectManager(['text.generate']);
+  const records = [{ slotId: 'speech', revision: '7' }];
+  const get = vi.fn().mockResolvedValue({ config: null, revision: '0', records, effectiveSelections: [] });
+  const overwrite = vi.fn();
+  const listOptions = vi.fn(async ({ kind, capabilityContract }) => ({
+    kind, truncated: false,
+    options: kind !== 'local-loadouts' ? [] : [{
+      loadoutRef: 'pc-text', label: 'Text model', capabilityContract,
+      implementation: { implementationId: 'pc-text', driverId: 'test', driverDialect: 'test/v1' },
+      implementationSupportedFeatures: [], configuredFeatures: [], state: 'ready', reasons: [],
+    }],
+  }));
+  management.appAIConfig.mockImplementation(id => {
+    expect(id).toBe('application');
+    return { get, listOptions, overwrite };
+  });
+  await act(async () => host.querySelector<HTMLButtonElement>('.ac-host-app-pill')!.click());
+  const stage = host.querySelector<HTMLElement>('.ac-host-model-stage')!;
+  const choose = async (id: string) => {
+    const field = stage.querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, id);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => stage.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  };
+  const apply = () => stage.querySelector<HTMLButtonElement>('[data-testid="model-config-current-machine-local-action"]')!;
+  return { stage, get, choose, apply, overwrite, records, listOptions, close };
+}
+
+it('uses the exact user-provided slot for a first save, rereads conflicts and never initializes main', async () => {
+  const { stage, get, choose, apply, overwrite, records } = await openModels();
+  expect(get).toHaveBeenCalledWith({ includeRecords: true });
+  expect(stage.textContent).toContain('speech');
+  expect(apply()).toBeNull();
+  await choose('Invalid slot');
+  expect(stage.querySelector('[role=alert]')?.textContent).toContain('lowercase');
+  expect(get).not.toHaveBeenCalledWith(expect.objectContaining({ slotId: 'Invalid slot' }));
+  await choose('embed');
+  expect(get).toHaveBeenLastCalledWith({ slotId: 'embed', includeRecords: true });
+  expect(overwrite).not.toHaveBeenCalled();
+  expect(apply().disabled).toBe(false);
+  const current = { slotId: 'embed', revision: '3' };
+  get.mockResolvedValue({ config: { capabilities: [] }, revision: '3', record: current, records: [...records, current], effectiveSelections: [] });
+  overwrite.mockResolvedValueOnce({ outcome: 'conflict', revision: '3', reasonCode: 'AI_CONFIG_REVISION_CONFLICT', config: { capabilities: [] } });
+  await act(async () => apply().click());
+  expect(overwrite).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ slotId: 'embed', expectedRevision: '0' }));
+  expect(get).toHaveBeenLastCalledWith({ slotId: 'embed', includeRecords: true });
+  expect(stage.textContent).toMatch(/changed|conflict/i);
+  overwrite.mockResolvedValue({ outcome: 'committed', config: { capabilities: [] }, revision: '4' });
+  await act(async () => apply().click());
+  expect(overwrite).toHaveBeenLastCalledWith(expect.objectContaining({ slotId: 'embed', expectedRevision: '3' }));
+  expect(overwrite).toHaveBeenCalledTimes(2);
+});
+
+it('creates a named slot without changing another record and refreshes its revision after a later conflict', async () => {
+  const { stage, get, choose, apply, overwrite, records } = await openModels();
+  await choose('embed');
+  const committed = { slotId: 'embed', revision: '1' };
+  const config = { capabilities: [] };
+  get.mockResolvedValue({ config, record: committed, records: [...records, committed], revision: '1', effectiveSelections: [] });
+  overwrite.mockResolvedValueOnce({ outcome: 'committed', record: committed, config, revision: '1' });
+  await act(async () => apply().click());
+  expect(overwrite).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ slotId: 'embed', expectedRevision: '0' }));
+  expect(stage.textContent).not.toContain('Saving a model will create');
+  expect(stage.textContent).toContain('speech');
+  const latest = { slotId: 'embed', revision: '2' };
+  get.mockResolvedValue({ config, record: latest, records: [...records, latest], revision: '2', effectiveSelections: [] });
+  overwrite.mockResolvedValueOnce({ outcome: 'conflict', record: latest, config, revision: '2', reasonCode: 'AI_CONFIG_REVISION_CONFLICT' });
+  await act(async () => apply().click());
+  expect(overwrite).toHaveBeenLastCalledWith(expect.objectContaining({ slotId: 'embed', expectedRevision: '1' }));
+  expect(stage.textContent).toContain('changed elsewhere');
+  expect(overwrite).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { account: null, message: expiredSignIn },
+  { account: { id: 'other-account' }, message: changedAccount },
+])('blocks the model save and keeps the owner error after disconnect: $message', async ({ account, message }) => {
+  const { choose, apply, overwrite } = await openModels();
+  await choose('embed');
+  api.loadAccount.mockResolvedValueOnce(account);
+  await act(async () => apply().click());
+  expect(overwrite).not.toHaveBeenCalled();
+  expect(manager.connected).toBe(false);
+  expect(host.querySelector('[data-manager-mode="standby"]')?.textContent).toContain(message);
+});
+
+it('discards late slot reads and does not write after a slot switch during owner verification', async () => {
+  const { stage, get, choose, apply, overwrite, records } = await openModels();
+  const old = deferred<unknown>();
+  get.mockReturnValueOnce(old.promise);
+  await choose('embed');
+  await act(async () => stage.querySelector<HTMLButtonElement>('button.ac-host-app-pill')!.click());
+  expect(get).toHaveBeenLastCalledWith({ slotId: 'speech', includeRecords: true });
+  await act(async () => old.resolve({ revision: '9', records: [{ slotId: 'stale', revision: '9' }] }));
+  expect(stage.textContent).not.toContain('stale');
+  const verification = deferred<{ id: string }>();
+  api.loadAccount.mockReturnValueOnce(verification.promise);
+  await act(async () => apply().click());
+  get.mockResolvedValue({ config: null, revision: '0', records, effectiveSelections: [] });
+  await choose('embed');
+  await act(async () => verification.resolve({ id: accountId }));
+  expect(overwrite).not.toHaveBeenCalled();
+  expect(stage.querySelector('button[aria-pressed=true]')?.textContent).toBe('embed');
+});
+
+it('fences an older selection even when reopening the same slot before an options read completes', async () => {
+  const { choose, apply, overwrite, listOptions } = await openModels();
+  await choose('embed');
+  const options = await listOptions({ kind: 'local-loadouts', capabilityContract: 'text.generate' });
+  const late = deferred<typeof options>();
+  listOptions.mockReturnValueOnce(late.promise);
+  await act(async () => apply().click());
+  await choose('speech');
+  await choose('embed');
+  await act(async () => late.resolve(options));
+  expect(overwrite).not.toHaveBeenCalled();
+});
+
+it('uses the pause and resume receipt, keeps audit warnings and fences a prior read', async () => {
+  const { management, change } = await connectManager();
+  const late = deferred<ReturnType<typeof accessSnapshot>>();
+  management.access.mockReturnValueOnce(late.promise).mockRejectedValue(new Error('offline'));
+  const read = manager.refreshAccess();
+  management.state.mockRejectedValue(new Error('service unavailable'));
+  const paused = accessSnapshot('application', true);
+  management.pauseSource.mockResolvedValueOnce({ state: paused, auditDiagnostic: { message: 'unrecorded' } });
+  await change('application', true);
+  await act(async () => { late.resolve(accessSnapshot('application', false)); await read; });
+  expect(manager.access).toBe(paused);
+  expect(manager.error).toMatch(/audit record/);
+  const resumed = accessSnapshot('application', false);
+  management.pauseSource.mockResolvedValueOnce({ state: resumed });
+  await change('application', false);
+  expect(manager.access).toBe(resumed);
+  expect(manager.error).toBeNull();
+  expect(management.state).toHaveBeenCalledTimes(1);
+  expect(management.access).toHaveBeenCalledTimes(2);
+  expect(management.pauseSource.mock.calls).toEqual([['application', true], ['application', false]]);
+});
+
+it('disconnects and reports an expired sign-in without resuming access when the session is gone', async () => {
+  const { management, change } = await connectManager();
+  management.pauseSource.mockResolvedValueOnce({ state: accessSnapshot('application', true) });
+  await change('application', true);
+  api.loadAccount.mockResolvedValueOnce(null);
+  await change('application', false);
+  expect(management.pauseSource).toHaveBeenCalledExactlyOnceWith('application', true);
+  expect(manager.connected).toBe(false);
+  expect(host.textContent).toContain(expiredSignIn);
+});
+
+it('distinguishes self-pause without a receipt from confirmed pause and unrelated disconnects', async () => {
+  const first = await connectManager();
+  act(first.close);
+  expect(manager.state).toBe('closed');
+  expect(manager.error).toBeNull();
+  const second = await connectManager();
+  second.management.pauseSource.mockImplementationOnce(async () => { second.close(); throw new Error('closed'); });
+  await second.change('manager', true);
+  expect(manager.state).toBe('closed');
+  expect(host.textContent).toMatch(/could not be confirmed.*Nimi Home/);
+  const third = await connectManager();
+  third.management.pauseSource.mockImplementationOnce(async () => {
+    third.close();
+    return { state: accessSnapshot('manager', true) };
+  });
+  await third.change('manager', true);
+  expect(manager.connected).toBe(false);
+  expect(manager.state).toBe('self-paused');
+  expect(host.textContent).toContain('Access for this manager is paused');
+  expect(manager.error).toBeNull();
+});
+
+it('checks the owner before pausing and ignores a response after primary replacement', async () => {
+  const current = await connectManager();
+  const pending = deferred<unknown>();
+  current.management.pauseSource.mockReturnValueOnce(pending.promise);
+  await current.change('application', true);
+  expect(current.management.pauseSource).toHaveBeenCalledTimes(1);
+  act(() => manager.applyPrimarySnapshot(snapshot('Replacement') as Parameters<typeof manager.applyPrimarySnapshot>[0]));
+  await act(async () => {
+    pending.resolve({ state: accessSnapshot('application', true), auditDiagnostic: {} });
+  });
+  expect(manager.access).toBeNull();
+  expect(manager.error).toBeNull();
+  expect(manager.primary?.bindingId).toBe('Replacement');
+  act(() => manager.applyPrimarySnapshot(snapshot('Previous PC') as Parameters<typeof manager.applyPrimarySnapshot>[0]));
+  const next = await connectManager();
+  api.loadAccount.mockResolvedValueOnce({ id: 'other-account' });
+  await next.change('application', true);
+  expect(next.management.pauseSource).not.toHaveBeenCalled();
+  expect(manager.connected).toBe(false);
+  expect(host.textContent).toContain(changedAccount);
 });

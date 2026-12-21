@@ -16,10 +16,11 @@ import {
   type RuntimeClientSession,
 } from '@nimiplatform/sdk/realm/runtime-client';
 import type { RemoteRuntimeConnection, RemoteRuntimeConnectOptions } from '@nimiplatform/sdk/runtime/remote';
-import { RuntimeServiceMode, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
+import { RemoteSourceAccessState, RuntimeServiceMode, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { accountCopyForLocale } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
 
 export type ManagerConnection = Extract<RemoteRuntimeConnection, { role: 'official_manager' }>;
@@ -28,6 +29,7 @@ export type ManagerState =
   | 'running'
   | 'maintenance'
   | 'stop'
+  | 'self-paused'
   | '';
 export type PrimarySnapshot = Awaited<
   ReturnType<ReturnType<typeof createWebBrowserRealm>['generated']['getMyPrimaryRuntime']>
@@ -114,6 +116,7 @@ export async function authorizeRuntimeClientOwnerInline(
 function useManagerController(accountId: string) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith('zh');
+  const accountChanged = zh ? '账号已变更，请重新登录。' : 'The account changed. Sign in again.';
   const configuredClientId = String(import.meta.env.VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID || '').trim();
   const environmentId = String(import.meta.env.VITE_NIMI_REALM_ENVIRONMENT_ID || '').trim();
   const ready = Boolean(configuredClientId && environmentId && window.location.protocol === 'https:');
@@ -208,9 +211,8 @@ function useManagerController(accountId: string) {
           primaryId.current = undefined;
           setPrimarySnapshot(null);
           setPrimaryStatus('error');
-          const msg = zh ? '账号已变更，请重新登录。' : 'The account changed. Sign in again.';
-          setPrimaryError(msg);
-          throw new Error(msg);
+          setPrimaryError(accountChanged);
+          throw new Error(accountChanged);
         }
         applyPrimarySnapshot(snapshot);
         return snapshot;
@@ -227,14 +229,18 @@ function useManagerController(accountId: string) {
         throw cause;
       }
     },
-    [accountId, applyPrimarySnapshot, disconnect, zh],
+    [accountId, accountChanged, applyPrimarySnapshot, disconnect],
   );
 
   async function verifyOwner() {
     const current = await loadWebCurrentAccount();
     if (!mounted.current || current?.id !== accountId) {
       disconnect();
-      throw new Error(zh ? '账号已变更，请重新登录。' : 'The account changed. Sign in again.');
+      const message = current === null
+        ? accountCopyForLocale(zh ? 'zh' : 'en')('sessionExpired')
+        : accountChanged;
+      if (mounted.current) setError(message);
+      throw new Error(message);
     }
   }
 
@@ -469,18 +475,48 @@ function useManagerController(accountId: string) {
   }, [refreshPrimary]);
 
   async function pauseSource(current: ManagerConnection, id: string, pause: boolean) {
+    const revision = epoch.current;
+    const bindingId = current.primary.bindingId;
+    const selfPause = pause && id === current.identity.clientId;
+    const sameBinding = () => mounted.current && epoch.current === revision && primaryId.current === bindingId;
     await verifyOwner();
-    if (peer.current !== current || current.closed) return;
-    const result = await current.management.pauseSource(id, pause);
-    if (mounted.current && peer.current === current && !current.closed) {
-      await readState(current);
-      if (result.auditDiagnostic) {
-        setError(
-          zh
-            ? '访问设置已生效，但审计记录未完成。'
-            : 'Access changed, but its audit record could not be completed.',
-        );
+    if (!sameBinding() || peer.current !== current || current.closed) return;
+    const unconfirmed = zh
+      ? '未能确认访问设置是否生效，请在主电脑的 Nimi Home 中核查。'
+      : 'The access change could not be confirmed. Check Nimi Home on your primary PC.';
+    let result;
+    try {
+      result = await current.management.pauseSource(id, pause);
+    } catch (cause) {
+      if (!sameBinding() || (peer.current && peer.current !== current)) return;
+      if (selfPause && (current.closed || !peer.current)) {
+        setError(unconfirmed);
+        return;
       }
+      throw cause;
+    }
+    if (!sameBinding() || (peer.current && peer.current !== current)) return;
+    if (!selfPause && (current.closed || !peer.current)) return;
+    const expected = pause ? RemoteSourceAccessState.PAUSED : RemoteSourceAccessState.ALLOWED;
+    if (result.state?.bindingId !== bindingId || !result.state.sources.some(source => source.clientId === id && source.state === expected)) {
+      if (result.state && result.state.bindingId !== bindingId) disconnect();
+      setError(unconfirmed);
+      return;
+    }
+    // The receipt supersedes any access read started before the change.
+    accessRead.current += 1;
+    if (selfPause) {
+      disconnect();
+      setState('self-paused');
+    } else {
+      setAccess(result.state);
+    }
+    if (result.auditDiagnostic) {
+      setError(
+        zh
+          ? '访问设置已生效，但审计记录未完成。'
+          : 'Access changed, but its audit record could not be completed.',
+      );
     }
   }
 

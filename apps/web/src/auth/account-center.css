@@ -3899,6 +3899,14 @@
   background: #f8fbff;
   border: 1px solid #e2eef7;
 }
+.ac-host-slot-form {
+  align-items: end;
+  margin-block: 12px;
+}
+.ac-host-slot-form .ac-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .ac-host-picker-hint {
   font-size: 0.8125rem;
   color: var(--ac-muted);

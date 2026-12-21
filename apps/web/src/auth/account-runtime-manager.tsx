@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
@@ -21,7 +21,7 @@ import {
   RemoteSourceAccessState,
   type GetRemoteAccessStateResponse,
 } from '@nimiplatform/sdk/runtime/wire-types';
-import type { NimiAIConfigOverwriteInput, NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
+import { validateAIConfigSlotId, type NimiAIConfigOverwriteInput, type NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import { ModelConfigAIConfigSurface, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
 import { AccountFeedback } from './account-center-layout.js';
 import type { RuntimeLivePhase, RuntimeLiveSummary } from './account-runtime.js';
@@ -40,66 +40,15 @@ const remoteModelConfigCopy: ModelConfigCopy = {
 };
 
 const remoteModelConfigCopyZh: ModelConfigCopy = {
-  description: '为此应用选择运行方式和模型。',
-  backLabel: '返回能力列表',
-  detailTitle: (capability) => `${capability}设置`,
-  capabilityLabel: (contract, fallback) =>
-    (
-      {
-        'text.generate': '文本生成',
-        'text.annotate': '文本标注',
-        'image.generate': '图像生成',
-        'speech.synthesize': '语音合成',
-        'speech.transcribe': '语音转写',
-        'music.generate': '音乐生成',
-      } as Record<string, string>
-    )[contract] ?? fallback,
-  activeModelLabel: '当前模型',
-  activeModelHint: '更换模型',
-  activeModelConfiguredLabel: '已配置',
-  activeModelSetupPendingLabel: '待配置',
-  modelPickerTitle: '选择模型',
-  modelPickerSearchPlaceholder: '搜索模型',
-  modelPickerLoadingLabel: '正在读取可用模型…',
-  modelPickerEmptyLabel: '此能力暂无可用模型。',
-  configuredSummary: '模型已配置',
-  emptySummary: '尚未选择模型',
-  routeLabel: '运行方式',
-  localLabel: '主机本地',
-  cloudLabel: '云端',
-  localChoiceDescription: '使用主 PC 已选定的本地模型。',
-  localSelectedLabel: '主 PC 当前选择',
-  localMissingLabel: '主 PC 尚未为此能力选定本地模型。',
-  localBrokenLabel: '主 PC 选定的本地模型不可用。',
-  localUnavailableLabel: '无法读取主 PC 的本地模型选择。',
-  cloudConnectorPickerLabel: '云连接',
-  cloudConnectorPickerPlaceholder: '选择已配置的云连接',
-  cloudNoConnectorsLabel: '主 PC 暂无可用的云连接。',
-  cloudLoadFailed: '无法读取主 PC 的云连接或模型选项。',
-  cloudNoticeLabel: '云端执行',
+  localLabel: '主电脑本地',
+  localChoiceDescription: '使用主电脑为这项能力选择的本地模型。',
+  localSelectedLabel: '主电脑当前选择',
+  localMissingLabel: '主电脑尚未为这项能力选择本地模型。',
+  localBrokenLabel: '主电脑选定的本地模型不可用。',
+  localUnavailableLabel: '无法读取主电脑的本地模型选择。',
+  cloudNoConnectorsLabel: '主电脑暂无可用的云连接。',
+  cloudLoadFailed: '无法读取主电脑的云连接或模型选项。',
   cloudNoticeDescription: '你的主电脑会向所选云服务商发送请求，服务商可能收费。',
-  saveLocalLabel: '保存设置',
-  saveCloudLabel: '保存设置',
-  savingLabel: '正在保存…',
-  savedLabel: '已保存',
-  clearLabel: '清除配置',
-  clearingLabel: '正在清除…',
-  advancedLabel: '高级设置',
-  defaultsLabel: '默认参数',
-  defaultsPlaceholder: '留空则不为该参数指定默认值。',
-  defaultsListPlaceholder: '每行一个值',
-  conflictLabel: '配置已在其他页面修改',
-  conflictDescription: '已保留当前草稿。请核对最新配置后再保存。',
-  conflictCurrentLabel: (revision, summary) => `当前版本 ${revision}：${summary}`,
-  retryLabel: '重试',
-  saveFailed: '无法保存模型设置。',
-  notConfiguredLabel: '未配置',
-  configuredLabel: '已配置',
-  selectionRequiredLabel: '待选择',
-  blockedLabel: '暂不可用',
-  unavailableLabel: '不可用',
-  cancelLabel: '取消',
-  confirmSelectionLabel: '使用所选模型',
 };
 
 export function deriveLivePhase(connected: boolean, state: ManagerState): RuntimeLivePhase {
@@ -187,6 +136,10 @@ export function AccountRuntimeManagerView({
     connected: say('已直连主设备，服务状态尚未确认。', 'Connected to your PC. Checking service status…'),
     running: say('已直连主设备，Nimi 正在正常运行。', 'Connected to your PC. Nimi is ready.'),
     closed: say('连接已断开，需要时可重新连接。', 'Connection closed. Connect again whenever you need it.'),
+    'self-paused': say(
+      '此管理端已暂停访问并断开连接。请在主电脑的 Nimi Home 或其他已获准的管理端恢复访问。',
+      'Access for this manager is paused. Resume access in Nimi Home on your PC or from another approved manager.',
+    ),
     maintenance: say('主电脑当前处于维护模式。', 'Your primary PC is currently in maintenance mode.'),
     stop: say(
       '停止请求已发送。连接断开并不保证电脑上的进程已完全退出；停止后请在电脑上重新打开 Nimi。',
@@ -490,8 +443,8 @@ export function AccountRuntimeManagerView({
             <h2 id="ac-host-ai-title">{say('远程应用 AI 配置', 'Remote application AI configuration')}</h2>
             <p>
               {say(
-                '本地模型和云连接由主 PC 统一管理，这里的更改仅影响所选应用。',
-                'The primary PC manages on-device models and cloud connectors. Changes here apply only to the selected app.',
+                '主电脑管理本地模型和云连接。这里只更改所选应用的一个配置槽，账号默认值和伙伴设置保持不变。',
+                'Your primary PC manages local models and cloud connections. Changes apply to one slot in this app. Account defaults and companion settings stay the same.',
               )}
             </p>
           </div>
@@ -614,6 +567,138 @@ export function AccountRuntimeManagerView({
   );
 }
 
+function RemoteAppModels({ connection, appId, capabilities }: {
+  connection: ManagerConnection;
+  appId: string;
+  capabilities: readonly string[];
+}) {
+  const { i18n } = useTranslation();
+  const { busy, verifyOwner } = useAccountManager();
+  const zh = i18n.language.startsWith('zh');
+  const [slotId, setSlotId] = useState<string | null>(null);
+  const [records, setRecords] = useState<NimiAIConfigSnapshot['records']>();
+  const [loaded, setLoaded] = useState<{ request: number; snapshot: NimiAIConfigSnapshot }>();
+  const config = loaded?.snapshot;
+  const [draft, setDraft] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const read = useRef(0);
+
+  const load = useCallback(async (id: string | null, refresh = false) => {
+    const request = ++read.current;
+    setFailed(false);
+    if (!refresh) {
+      setConflict(false);
+      setSlotId(id);
+      setLoaded(undefined);
+    }
+    try {
+      const next = await connection.management.appAIConfig(appId).get({
+        includeRecords: true, ...(id ? { slotId: id } : {}),
+      });
+      if (request !== read.current || connection.closed) return;
+      setRecords(next.records);
+      // An initial directory read may return an existing default. A capability
+      // list alone cannot identify an App's slot or authorize a first write.
+      const selected = id ?? next.record?.slotId;
+      if (selected && (id || next.config)) {
+        setSlotId(selected);
+        setLoaded({ request, snapshot: next });
+      }
+    } catch {
+      if (request === read.current && !connection.closed) setFailed(true);
+    }
+  }, [connection, appId]);
+
+  useEffect(() => {
+    void load(null);
+    return () => { read.current++; };
+  }, [load]);
+
+  async function overwrite(input: NimiAIConfigOverwriteInput) {
+    // Kit may read the machine selection before asking us to commit. A slot
+    // switch during that read must also invalidate its original save callback.
+    const isCurrent = () => loaded?.request === read.current && !connection.closed;
+    const changed = zh ? '连接或所选配置已变更。' : 'The connection or selected configuration changed.';
+    if (!slotId || !isCurrent()) throw new Error(changed);
+    await verifyOwner();
+    if (!isCurrent()) throw new Error(changed);
+    const result = await connection.management.appAIConfig(appId).overwrite({ ...input, slotId });
+    if (isCurrent()) {
+      setConflict(result.outcome === 'conflict');
+      await load(slotId, true);
+    }
+    return result;
+  }
+
+  const slots = new Set(records?.map(record => record.slotId));
+  if (slotId) slots.add(slotId);
+  const choose = (id: string) => {
+    setDraft('');
+    setInvalid(false);
+    if (id !== slotId) void load(id);
+  };
+  const error = zh ? '无法读取最新的应用配置，请重试。' : 'Could not read the latest app configuration. Try again.';
+  return (
+    <>
+      <div className="ac-host-app-picker" role="group" aria-label={zh ? '选择配置槽' : 'Choose a configuration slot'}>
+        {[...slots].map(id => (
+          <button key={id} type="button" aria-pressed={id === slotId} disabled={busy}
+            className={`ac-category-pill ac-host-app-pill${id === slotId ? ' is-active' : ''}`}
+            onClick={() => choose(id)}>{id}</button>
+        ))}
+      </div>
+      <form className="ac-host-app-picker ac-host-slot-form" onSubmit={event => {
+        event.preventDefault();
+        let id: string;
+        try { id = validateAIConfigSlotId(draft.trim()); }
+        catch { setInvalid(true); return; }
+        choose(id);
+      }}>
+        <label className="ac-field">
+          <span>{zh ? '应用使用的配置槽名称' : 'Slot ID used by the app'}</span>
+          <input value={draft} onChange={event => { setDraft(event.target.value); setInvalid(false); }}
+            aria-invalid={invalid} spellCheck={false} autoCapitalize="none" disabled={busy} />
+        </label>
+        <button className="ac-button ac-button--secondary ac-button--small ac-button--pill" type="submit"
+          disabled={busy || !draft.trim()}>{zh ? '打开配置槽' : 'Open slot'}</button>
+      </form>
+      {invalid && <p role="alert">{zh ? '请输入 1–32 位，以小写字母开头，仅含小写字母、数字、短横线或下划线。'
+        : 'Use 1–32 characters starting with a lowercase letter. Only lowercase letters, digits, hyphens and underscores are allowed.'}</p>}
+      {conflict && <p role="alert">{zh ? '此配置槽已在其他位置修改，本次未保存。请核对最新设置后重试。'
+        : 'This slot changed elsewhere. Your changes were not saved. Review the latest settings before trying again.'}</p>}
+      {failed && !slotId ? <div role="alert">{error} <button className="ac-button ac-button--small" onClick={() => void load(null)}>{zh ? '重试' : 'Retry'}</button></div>
+        : !slotId ? <p className="ac-host-picker-hint">{zh ? '选择已有配置槽，或按应用说明输入准确名称。保存模型后才会创建新配置。'
+          : 'Select a saved slot or enter the exact ID from the app. A new slot is created only when you save a model.'}</p>
+          : <>
+            {config && !config.config && <p className="ac-host-picker-hint">{zh ? `保存模型后将创建配置槽 “${slotId}”。`
+              : `Saving a model will create the “${slotId}” slot.`}</p>}
+            <ModelConfigAIConfigSurface
+              key={slotId}
+              context={{ owner: 'app-ai-config', appId }}
+              capabilityContracts={capabilities}
+              capabilities={config ? config.config?.capabilities ?? null : undefined}
+              allowedRoutes={config?.allowedRoutes}
+              revision={config?.revision}
+              effectiveSelections={config?.effectiveSelections}
+              loading={!failed && !config}
+              loadError={failed ? error : null}
+              onRetry={() => void load(slotId, true)}
+              listOptions={query => connection.management.appAIConfig(appId).listOptions(
+                query.kind === 'preset-voices' ? { ...query, slotId } : query,
+              )}
+              onOverwrite={overwrite}
+              disabled={busy || failed}
+              copy={zh ? remoteModelConfigCopyZh : remoteModelConfigCopy}
+              language={i18n.language}
+              showTitle={false}
+            />
+          </>}
+    </>
+  );
+}
+
 // @nimi-authority: rule.nimi.platform.product-lifecycle.remote-runtime-management
 export function AccountRuntimeManager({
   accountId,
@@ -624,38 +709,17 @@ export function AccountRuntimeManager({
 }) {
   const { i18n } = useTranslation();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
-  const zh = locale === 'zh';
-  const say = (cn: string, en: string) => (zh ? cn : en);
   const manager = useAccountManager();
 
   const [appId, setAppId] = useState('');
-  const [config, setConfig] = useState<NimiAIConfigSnapshot | null>(null);
-  const [configError, setConfigError] = useState<string | null>(null);
   const [pendingPauseClientId, setPendingPauseClientId] = useState<string | null>(null);
   const [confirmingStop, setConfirmingStop] = useState(false);
-
-  const mounted = useRef(true);
-  const selectedApp = useRef('');
-
-  function clearConfig() {
-    selectedApp.current = '';
-    setAppId('');
-    setConfig(null);
-    setConfigError(null);
-  }
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, [accountId]);
 
   useEffect(() => {
     if (!manager.connected) {
       setPendingPauseClientId(null);
       setConfirmingStop(false);
-      clearConfig();
+      setAppId('');
     }
   }, [manager.connected]);
 
@@ -672,46 +736,10 @@ export function AccountRuntimeManager({
     };
   }, [onLiveSummaryChange]);
 
-  function isSelected(current: ManagerConnection, id: string) {
-    return mounted.current && manager.connection === current && !current.closed && selectedApp.current === id;
-  }
-
-  async function refreshConfig(current: ManagerConnection, id: string) {
-    try {
-      const next = await current.management.appAIConfig(id).get();
-      if (isSelected(current, id)) {
-        setConfig(next);
-        setConfigError(null);
-      }
-    } catch {
-      if (isSelected(current, id)) {
-        setConfigError(say('无法读取最新的应用配置，请重试。', 'Could not read the latest app configuration. Try again.'));
-      }
-    }
-  }
-
-  async function readConfig(id: string) {
-    clearConfig();
-    selectedApp.current = id;
-    setAppId(id);
-    const current = manager.connection;
-    if (id && current && !current.closed) await refreshConfig(current, id);
-  }
-
-  async function overwriteConfig(current: ManagerConnection, id: string, input: NimiAIConfigOverwriteInput) {
-    await manager.verifyOwner();
-    if (!isSelected(current, id)) {
-      throw new Error(say('连接或所选应用已变更。', 'The connection or selected app changed.'));
-    }
-    const result = await current.management.appAIConfig(id).overwrite(input);
-    if (isSelected(current, id)) await refreshConfig(current, id);
-    return result;
-  }
-
   async function applyToggleSource(targetClientId: string, pause: boolean) {
     const current = manager.connection;
     if (!current || current.closed) {
-      throw new Error(say('请先连接你的主电脑。', 'Connect to your primary PC first.'));
+      throw new Error(locale === 'zh' ? '请先连接你的主电脑。' : 'Connect to your primary PC first.');
     }
     setPendingPauseClientId(null);
     await manager.pauseSource(current, targetClientId, pause);
@@ -734,26 +762,8 @@ export function AccountRuntimeManager({
 
   const modelConfigSlot =
     manager.connection && selected ? (
-      <ModelConfigAIConfigSurface
-        key={appId}
-        context={{ owner: 'app-ai-config', appId }}
-        capabilityContracts={[...selected.capabilities]}
-        capabilities={config ? config.config?.capabilities ?? null : undefined}
-        revision={config?.revision}
-        effectiveSelections={config?.effectiveSelections}
-        loading={manager.busy && !config}
-        loadError={configError}
-        onRetry={() => {
-          const current = manager.connection;
-          if (current) void manager.action(() => refreshConfig(current, appId));
-        }}
-        listOptions={(query) => manager.connection!.management.appAIConfig(appId).listOptions(query)}
-        onOverwrite={(input) => overwriteConfig(manager.connection!, appId, input)}
-        disabled={manager.busy}
-        copy={zh ? remoteModelConfigCopyZh : remoteModelConfigCopy}
-        language={i18n.language}
-        showTitle={false}
-      />
+      <RemoteAppModels key={JSON.stringify([accountId, appId])} connection={manager.connection}
+        appId={appId} capabilities={[...selected.capabilities]} />
     ) : null;
 
   return (
@@ -781,7 +791,7 @@ export function AccountRuntimeManager({
       }}
       onConfirmPauseSelf={(targetClientId) => void manager.action(() => applyToggleSource(targetClientId, true))}
       onCancelPauseSelf={() => setPendingPauseClientId(null)}
-      onSelectApp={(nextAppId) => void manager.action(() => readConfig(nextAppId))}
+      onSelectApp={setAppId}
       onRequestStop={() => setConfirmingStop(true)}
       onConfirmStop={() => {
         setConfirmingStop(false);
