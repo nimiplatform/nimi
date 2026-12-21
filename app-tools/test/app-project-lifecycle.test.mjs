@@ -330,6 +330,63 @@ function createAndInitApp(tempRoot, opts = {}) {
   return { targetDir, versions, runners };
 }
 
+for (const [carrier, previousLock] of [['native,web', true], ['managed-web', false]]) {
+  test(`sync preserves authored configuration and receiver declarations for ${carrier}`, (t) => {
+    const root = makeTempDir();
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const { targetDir, versions, runners } = createAndInitApp(root, { carrier });
+    const read = (file) => readFileSync(path.join(targetDir, file), 'utf8');
+    const write = (file, text) => writeFileSync(path.join(targetDir, file), text);
+    const config = {
+      '.gitignore': 'local-outputs/\n',
+      'vite.config.ts': "export default { plugins: [{ name: 'author' }], resolve: { alias: { '@app': '/src' } } };\n",
+    };
+    const lock = JSON.parse(read(SCAFFOLD_LOCK_PATH));
+    for (const [file, content] of Object.entries(config)) {
+      if (previousLock) {
+        delete lock.appOwnedInitialHashes[file];
+        const taxonomy = lock.managedFileTaxonomy;
+        taxonomy.appOwnedProductCode = taxonomy.appOwnedProductCode.filter((item) => item !== file);
+        taxonomy.scaffoldManagedGlue.push(file);
+        lock.managedFileHashes[file] = { class: 'scaffold-managed glue', sha256: hashScaffoldManagedContent(file, read(file)) };
+      }
+      write(file, content);
+    }
+    if (previousLock) write(SCAFFOLD_LOCK_PATH, JSON.stringify(lock));
+    const manifest = YAML.parse(read('nimi.app.yaml'));
+    manifest.app_access.push('agent.embodiment', 'agent.body.pc');
+    manifest.embodiment_formats = ['glb'];
+    manifest.accepts_pc_work_handoff = true;
+    if (manifest.local_development?.web) {
+      const pkg = JSON.parse(read('package.json'));
+      pkg.scripts['launch-web'] = 'vite --mode custom';
+      manifest.local_development.web.command = 'pnpm run launch-web';
+      write('package.json', JSON.stringify(pkg));
+    }
+    write('nimi.app.yaml', YAML.stringify(manifest));
+    const preview = syncAppProject(targetDir, { dryRun: true }, versions, runners);
+    assert.deepEqual(preview.ownershipHandover.map(({ path }) => path).sort(), previousLock ? Object.keys(config).sort() : []);
+    for (const change of preview.changes) assert.ok(!Object.hasOwn(config, change.path));
+    syncAppProject(targetDir, {}, versions, runners);
+    assert.deepEqual(syncAppProject(targetDir, {}, versions, runners).synchronizedFiles, []);
+    assert.deepEqual(YAML.parse(read('nimi.app.yaml')), manifest);
+    for (const [file, content] of Object.entries(config)) assert.equal(read(file), content);
+    assert.equal(checkAppProject(targetDir, {}, versions, runners).ok, true);
+    if (manifest.carriers.includes('native')) {
+      const host = 'src-electron/main.ts';
+      const original = read(host);
+      const modified = original + '\nstartMyApp();\n';
+      write(host, modified);
+      assert.throws(() => syncAppProject(targetDir, {}, versions, runners), /Local Host edits/u);
+      assert.equal(read(host), modified);
+      write(host, original);
+    }
+    manifest.app_access = manifest.app_access.filter((access) => access !== 'agent.body.pc');
+    write('nimi.app.yaml', YAML.stringify(manifest));
+    assert.throws(() => syncAppProject(targetDir, {}, versions, runners), /must declare agent.body.pc/u);
+  });
+}
+
 test('managed-web and web-only full lifecycle: create -> init -> sync -> check -> test -> build (dev & production)', async () => {
   const tempRoot = makeTempDir();
   try {
@@ -595,7 +652,9 @@ test('adoptAppProject supports native apps with optional build.targets and build
       manifest_role: 'submitted-input',
       carriers: ['native'],
       locales: { en: { display_name: 'Adopted Native', summary: 'Existing Electron app.' } },
-      app_access: ['runtime.consume'],
+      app_access: ['runtime.consume', 'agent.body.pc', 'agent.embodiment'],
+      embodiment_formats: ['glb'],
+      accepts_pc_work_handoff: true,
       storage_policy: { kind: 'nimi-mediated-default' },
       local_development: { electron: { renderer_origin: 'http://127.0.0.1:1455' } },
     };
@@ -614,6 +673,15 @@ test('adoptAppProject supports native apps with optional build.targets and build
     const adopted = adoptAppProject(tempRoot, { dir: targetDir, input: goodInput, json: true }, versions, makeRunners());
     assert.equal(adopted.ok, true);
     assert.equal(adopted.managed, false);
+    const vite = path.join(targetDir, 'vite.config.ts');
+    const viteSource = "export default { plugins: [{ name: 'custom' }] };\n";
+    writeFileSync(vite, viteSource);
+    syncAppProject(targetDir, {}, versions, makeRunners());
+    assert.deepEqual(syncAppProject(targetDir, {}, versions, makeRunners()).synchronizedFiles, []);
+    assert.equal(readFileSync(vite, 'utf8'), viteSource);
+    const saved = YAML.parse(readFileSync(path.join(targetDir, 'nimi.app.yaml'), 'utf8'));
+    assert.deepEqual(saved.embodiment_formats, ['glb']);
+    assert.equal(saved.accepts_pc_work_handoff, true);
     assert.equal(existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH)), false);
     assert.equal(existsSync(path.join(targetDir, '.github/workflows/nimi-app-release.yml')), true);
     assert.equal(existsSync(path.join(targetDir, '.agents/skills/nimi-app-lifecycle/SKILL.md')), true);

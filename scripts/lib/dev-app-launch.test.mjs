@@ -19,14 +19,12 @@ test('supervised workspace Apps forward registration selection without reserving
   const listed = resolveDevAppLaunch('lab', ['--list-registrations'], { platform: 'darwin' });
   assert.equal(listed.cdpPort, undefined);
   assert.deepEqual(listed.args.slice(-2), ['--', '--list-registrations']);
-  const resumed = resolveDevAppLaunch('zhiyu', ['--resume', 'dev-project-selected'], { platform: 'darwin' });
-  assert.deepEqual(resumed.args.slice(-5), ['--', '--cdp-port', '9334', '--resume', 'dev-project-selected']);
   assert.throws(() => parseDevAppArguments('lab', ['--list-registrations', '--resume', 'dev-project-selected']));
   assert.throws(() => parseDevAppArguments('desktop', ['--list-registrations']));
   assert.throws(() => parseDevAppArguments('desktop', ['--new-registration']));
   assert.throws(() => parseDevAppArguments('lab', ['--new-registration', '--resume', 'dev-project-selected']));
   assert.deepEqual(resolveDevAppLaunch('lab', ['--new-registration'], { platform: 'darwin' }).args.slice(-4), ['--', '--cdp-port', '9335', '--new-registration']);
-  for (const name of ['harness']) {
+  for (const name of ['lab', 'harness']) {
     const definition = DEV_APP_DEFINITIONS[name];
     const listing = resolveDevAppLaunch(name, ['--list-registrations'], { platform: 'darwin' });
     assert.equal(listing.cdpPort, undefined);
@@ -44,33 +42,32 @@ test('development apps have stable non-conflicting default CDP ports', () => {
     ])),
     {
       desktop: 9333,
-      zhiyu: 9334,
       lab: 9335,
       harness: 9337,
     },
   );
   const ports = Object.values(DEV_APP_DEFINITIONS).map(({ defaultCdpPort }) => defaultCdpPort);
   assert.equal(new Set(ports).size, ports.length);
-  const rendererPorts = new Set([1420, 1449, 1468, 1472, 1523]);
+  const rendererPorts = new Set([1420, 1449, 1468, 1509, 1523]);
   assert.equal(ports.some((port) => rendererPorts.has(port)), false);
 });
 
 test('Electron is the default carrier and enables the app CDP default', () => {
-  assert.deepEqual(parseDevAppArguments('zhiyu'), {
-    appName: 'zhiyu',
+  assert.deepEqual(parseDevAppArguments('lab'), {
+    appName: 'lab',
     carrier: 'electron',
-    cdpPort: 9334,
+    cdpPort: 9335,
     cdpDisabled: false,
     help: false,
     envOverrides: {},
   });
-  const plan = resolveDevAppLaunch('zhiyu', [], { platform: 'darwin' });
+  const plan = resolveDevAppLaunch('lab', [], { platform: 'darwin' });
   assert.equal(plan.carrier, 'electron');
-  assert.equal(plan.cdpPort, 9334);
+  assert.equal(plan.cdpPort, 9335);
   assert.deepEqual(plan.args, [
-    '--filter', '@nimiplatform/zhiyu', 'run', 'dev:electron', '--', '--cdp-port', '9334',
+    '--filter', '@nimiplatform/lab', 'run', 'dev:electron', '--', '--cdp-port', '9335',
   ]);
-  assert.equal(devAppLaunchSummary(plan), '[dev-app] zhiyu: Electron carrier; CDP http://127.0.0.1:9334\n');
+  assert.equal(devAppLaunchSummary(plan), '[dev-app] lab: Electron carrier; CDP http://127.0.0.1:9335\n');
 });
 
 test('each Electron app selects its default without exposing nested pnpm separators', () => {
@@ -87,7 +84,7 @@ test('explicit CDP overrides accept separated and equals spellings', () => {
     ['--cdp-port=19472'],
     ['--', '--cdp-port', '19472'],
   ]) {
-    assert.equal(parseDevAppArguments('zhiyu', argv).cdpPort, 19472);
+    assert.equal(parseDevAppArguments('lab', argv).cdpPort, 19472);
   }
 });
 
@@ -96,7 +93,7 @@ test('CDP can be disabled explicitly and fails closed on conflicting or invalid 
   assert.equal(disabled.cdpPort, undefined);
   assert.equal(disabled.cdpDisabled, true);
   assert.deepEqual(
-    resolveDevAppLaunch('zhiyu', ['--no-cdp'], { platform: 'darwin' }).args.slice(-2),
+    resolveDevAppLaunch('harness', ['--no-cdp'], { platform: 'darwin' }).args.slice(-2),
     ['--', '--no-cdp'],
   );
   assert.throws(
@@ -120,7 +117,9 @@ test('CDP can be disabled explicitly and fails closed on conflicting or invalid 
 });
 
 test('removed bundled launcher and selectors are unavailable', () => {
-  assert.throws(() => resolveDevAppLaunch('avatar'), error => error.reasonCode === 'dev-app-unknown');
+  for (const name of ['avatar', 'zhiyu']) {
+    assert.throws(() => resolveDevAppLaunch(name), error => error.reasonCode === 'dev-app-unknown');
+  }
   for (const flag of ['--agent-handle', '--instance-id']) {
     assert.throws(() => resolveDevAppLaunch('desktop', [flag, 'value']), error => error.reasonCode === 'dev-app-option-unsupported');
   }
@@ -159,10 +158,11 @@ test('CDP port preflight fails clearly when the loopback port is occupied', asyn
 test('root package commands route canonical and explicit Electron names through one launcher', () => {
   const packageDocument = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
   assert.equal(packageDocument.scripts['dev:desktop'], 'node scripts/dev-app.mjs desktop');
-  assert.equal(packageDocument.scripts['dev:zhiyu'], 'node scripts/dev-app.mjs zhiyu');
+  assert.equal(packageDocument.scripts['dev:zhiyu'], undefined);
+  assert.equal(packageDocument.scripts['dev:electron:zhiyu'], undefined);
   assert.equal(packageDocument.scripts['dev:lab'], 'node scripts/dev-app.mjs lab');
   assert.equal(packageDocument.scripts['dev:harness'], 'node scripts/dev-app.mjs harness');
-  for (const appName of ['desktop', 'zhiyu', 'harness', 'lab']) {
+  for (const appName of ['desktop', 'harness', 'lab']) {
     assert.equal(
       packageDocument.scripts[`dev:electron:${appName}`],
       `node scripts/dev-app.mjs ${appName} --electron`,

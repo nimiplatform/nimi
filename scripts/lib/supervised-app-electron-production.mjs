@@ -123,6 +123,7 @@ export async function buildSupervisedAppElectronProduction({ repoRoot, consumer 
       appBundleId: bundleId, name: executableName, executableName,
       appVersion: appManifest.version, buildVersion: appManifest.version,
       electronVersion: electronPackage.version,
+      download: { checksums: requireFromApp('electron/checksums.json') },
       out: packageOutput, tmpdir: path.join(staging, 'packager'),
       overwrite: false, prune: false, quiet: true, derefSymlinks: true,
       asar: { unpack: '*.{node,dylib,dll}' },

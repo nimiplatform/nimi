@@ -8,6 +8,7 @@ import { validateAppScaffoldNpmRegistryVersion } from './app-dependency-combinat
 import { isAppId } from './app-identifiers.mjs';
 import { lifecycleSkillFiles } from './app-lifecycle-guidance.mjs';
 import {
+  APP_AUTHOR_DECLARATION_FIELDS,
   DEFAULT_BUILD_OUTPUT_DIR,
   MANIFEST_SCHEMA_VERSION,
   SEMVER_PATTERN,
@@ -33,25 +34,8 @@ export const SCAFFOLD_STATE_DIR = '.nimi/app-scaffold';
 export const SCAFFOLD_LOCK_PATH = `${SCAFFOLD_STATE_DIR}/lock.json`;
 export const SCAFFOLD_RETIRED_INTENT_PATH = `${SCAFFOLD_STATE_DIR}/intent.json`;
 export const SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH = 'licenses/nimi-app-template.txt';
-export const SCAFFOLD_APP_OWNED_HANDOVER_PATHS = Object.freeze(['LICENSE', 'README.md', 'SECURITY.md']);
+export const SCAFFOLD_APP_OWNED_HANDOVER_PATHS = Object.freeze(['LICENSE', 'README.md', 'SECURITY.md', 'vite.config.ts', '.gitignore']);
 export const SUPPORTED_DESKTOP_CARRIERS = Object.freeze(['managed-web', 'native']);
-
-export const APP_AUTHOR_DECLARATION_FIELDS = Object.freeze([
-  'locales',
-  'ai_slots',
-  'remote_access',
-  'surface_tone',
-  'access_mode',
-  'routing_mode',
-  'cross_origin_isolation',
-  'public_slug',
-  'app_access',
-  'storage_policy',
-  'safety_profile',
-  'desktop',
-  'metadata',
-  'build',
-]);
 
 const LOCKFILE_POLICY = 'author-install-generates-lockfile';
 const TEMPLATE_LICENSE_COPYRIGHT_LINE = /^Copyright \(c\) (\d{4}) \S.*$/gmu;
@@ -581,6 +565,9 @@ export function resolveAppScaffoldCreateInput({ cwd, options = {} }) {
   }
   const profile = resolveProfile(options);
   const carriers = resolveCarriersInput(options.carrier, options.platform);
+  if (carriers.includes('mobile')) {
+    throw new Error('The starter supports managed-web, native and web. For Android, integrate @nimiplatform/app-shell/mobile into a Capacitor project and declare local_development.mobile.command.');
+  }
   const appId = resolveAppId(options);
   const appTitle = normalizeDisplayName(options.title || options.name || DEFAULT_APP_TITLE);
   const version = normalizeAppVersion(options.version);
@@ -1062,7 +1049,7 @@ export function buildAppScaffoldSnapshot({
       {
         path: '.gitignore',
         content: GENERATED_GITIGNORE,
-        mutationClass: 'scaffold-managed glue',
+        mutationClass: 'app-owned product code',
       },
       {
         path: 'LICENSE',

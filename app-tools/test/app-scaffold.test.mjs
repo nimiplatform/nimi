@@ -19,7 +19,6 @@ import {
 } from '../lib/app-manifest-v2.mjs';
 import { resolveWindowsResourceVersion } from '../lib/app-scaffold-profiles.mjs';
 import {
-  APP_AUTHOR_DECLARATION_FIELDS,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_LOCK_VERSION,
   SCAFFOLD_RETIRED_INTENT_PATH,
@@ -488,7 +487,7 @@ test('assertNoForbiddenIntroductionFiles enforces canonical root NIMI_APP.md and
   }
 });
 
-test('APP_AUTHOR_DECLARATION_FIELDS stay author-editable without triggering managed nimi.app.yaml drift', () => {
+test('App declarations stay author-editable without triggering managed nimi.app.yaml drift', () => {
   const tempRoot = makeTempDir();
   try {
     const targetDir = path.join(tempRoot, 'author-edit');
@@ -500,6 +499,8 @@ test('APP_AUTHOR_DECLARATION_FIELDS stay author-editable without triggering mana
     const edited = YAML.parse(original);
     edited.locales.en.display_name = 'Renamed Author App';
     edited.locales.en.summary = 'Author-supplied description.';
+    edited.embodiment_formats = ['glb'];
+    edited.accepts_pc_work_handoff = true;
     edited.surface_tone = 'dark';
     edited.access_mode = 'guest-preview';
     edited.routing_mode = 'static-pages';
@@ -516,10 +517,6 @@ test('APP_AUTHOR_DECLARATION_FIELDS stay author-editable without triggering mana
     edited.app_id = 'acme.mutated';
     const mutatedHash = hashScaffoldManagedContent('nimi.app.yaml', YAML.stringify(edited, { lineWidth: 0 }));
     assert.notEqual(mutatedHash, originalHash);
-
-    for (const field of ['ai_slots', 'remote_access', 'surface_tone', 'access_mode', 'routing_mode', 'storage_policy']) {
-      assert.ok(APP_AUTHOR_DECLARATION_FIELDS.includes(field), `missing author field: ${field}`);
-    }
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -555,7 +552,7 @@ test('initApp dry-run and apply initialize lock v5, lifecycle guidance, and pass
     assert.equal(applied.ok, true);
     assert.equal(applied.scaffoldVersion, SCAFFOLD_VERSION);
     assert.deepEqual(applied.carriers, ['managed-web']);
-    assert.deepEqual(runners.calls, ['apply', 'check', 'check']);
+    assert.deepEqual(runners.calls, ['apply', 'check']);
 
     const lock = JSON.parse(readFileSync(path.join(targetDir, SCAFFOLD_LOCK_PATH), 'utf8'));
     assert.equal(lock.lockVersion, SCAFFOLD_LOCK_VERSION);
@@ -575,11 +572,13 @@ test('initApp dry-run and apply initialize lock v5, lifecycle guidance, and pass
     assert.equal(checked.ok, true);
     assert.deepEqual(checked.carriers, ['managed-web']);
 
-    // Managed file drift fails validateAppProject
+    // Authors may change the build configuration, but managed glue stays checked.
     writeFileSync(path.join(targetDir, 'vite.config.ts'), 'export default {};\n');
+    validateAppProject(tempRoot, { dir: targetDir, silent: true }, versions, stubRunners());
+    writeFileSync(path.join(targetDir, SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH), 'changed');
     assert.throws(
       () => validateAppProject(tempRoot, { dir: targetDir, silent: true }, versions, stubRunners()),
-      /Managed scaffold drift detected: vite\.config\.ts/u,
+      /Managed scaffold drift detected: licenses\/nimi-app-template\.txt/u,
     );
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
@@ -589,6 +588,10 @@ test('initApp dry-run and apply initialize lock v5, lifecycle guidance, and pass
 test('identity validation, Nimi Lab reservation, license rendering, Windows resource version, ownership, and access domains', () => {
   const tempRoot = makeTempDir();
   try {
+    for (const carrier of ['mobile', 'native,mobile', 'web,mobile']) {
+      assert.throws(() => createApp(tempRoot, { carrier, dir: 'mobile-starter', silent: true }), /Capacitor.*local_development.mobile.command/u);
+      assert.equal(existsSync(path.join(tempRoot, 'mobile-starter')), false);
+    }
     // Reserved Nimi Lab identities rejected
     for (const opts of [
       { appId: 'nimi.lab', name: 'Other' },

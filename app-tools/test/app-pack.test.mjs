@@ -776,6 +776,23 @@ function declareSafetyProfile(root, yamlBlock = SAFETY_PROFILE_YAML) {
   writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}${yamlBlock}`);
 }
 
+test('chat handoff requires explicit receiver access and survives Native packaging', async t => {
+  const root = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'nimi.app.yaml');
+  const source = readFileSync(manifest, 'utf8') + '\naccepts_partner_chat: true\n';
+  writeFileSync(manifest, source.replace('app_access: []', 'app_access: [agent.local, app.activity]'));
+  assert.throws(() => readAppInfo(root, 'windows-x86_64'), /agent\.companion/);
+  writeFileSync(manifest, source.replace('app_access: []', 'app_access: [agent.local, agent.companion, app.activity]'));
+  const packed = await packAppTarget(root, { target: 'windows-x86_64' });
+  const entries = readNimiAppArchive(readFileSync(packed.artifactPath));
+  const info = JSON.parse(entries.get('app-info.json').bytes.toString('utf8'));
+  assert.equal(parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8')).accepts_partner_chat, true);
+  assert.equal(info.accepts_partner_chat, true);
+  assert.equal(info.accepts_pc_work_handoff, undefined);
+  assert.throws(() => validateAppInfo({ ...info, accepts_partner_chat: 'true' }), /boolean/);
+});
+
 test('PC work handoff receivers require PC Body access and ship the same declaration in both package documents', async t => {
   const root = fixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));

@@ -90,6 +90,12 @@ export async function runDevShell(cwd, options = {}) {
     ...(options.newRegistration ? { newRegistration: true } : {}),
   };
   const start = await postJson(fetchImpl, descriptor, '/v1/start', startIntent);
+  if (start?.reasonCode === 'local-development-project-already-registered') {
+    throw new DevShellError(start.reasonCode, 'Another folder is registered for this App. Remove its development registration in Home before switching folders.');
+  }
+  if (start?.reasonCode === 'local-development-registration-selection-required') {
+    throw new DevShellError(start.reasonCode, 'This project is already registered. Use --list-registrations and --resume <selector>.');
+  }
   // Older Home builds read the retired top-level display_name. Their v1
   // response cannot distinguish that failure from an actual project change.
   if (manifestVersion === 2
@@ -171,7 +177,7 @@ async function selectRegistration(registrations, options) {
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   printRegistrations(output, registrations);
-  const guidance = 'Choose an existing registration with --resume <selector>, or use --new-registration for separate App data.';
+  const guidance = 'Resume with --resume <selector>. To start over, remove the existing development registration in Home first.';
   if (!input.isTTY || !output.isTTY) {
     throw new DevShellError('local-development-registration-selection-required', guidance);
   }

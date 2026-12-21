@@ -46,7 +46,7 @@ export function buildDefaultStarterFiles(identity) {
   const viteFile = {
     path: 'vite.config.ts',
     content: renderStarterViteConfig(identity),
-    mutationClass: 'scaffold-managed glue',
+    mutationClass: 'app-owned product code',
   };
   if (!identity.carriers.includes('native')) {
     return [viteFile];
@@ -273,6 +273,7 @@ function renderDefaultElectronProductionPackager(identity) {
     '    appVersion: RESOURCE_VERSION,',
     '    buildVersion: RESOURCE_VERSION,',
     '    electronVersion: electronPackage.version,',
+    "    download: { checksums: requireFromApp('electron/checksums.json') },",
     '    out: outputRoot,',
     '    tmpdir: packagerTempRoot,',
     '    overwrite: false,',

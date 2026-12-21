@@ -62,7 +62,6 @@ export const RETIRED_NIMI_MODULE_SPECIFIERS = Object.freeze([
 export const RETIRED_NIMI_IMPORT_SYMBOLS = Object.freeze(new Set([
   'AppModelConfigSurface',
   'ModelConfigPanel',
-  'ModelConfigAIConfigSurface',
   'AIConfigRecordControls',
   'NimiAppClient',
   'createNimiRuntimePlatformClient',
@@ -700,31 +699,21 @@ function splitAppSource(text, relativePath) {
   return { blocks: [{ code: text, kind }] };
 }
 
-// Limit provider/model checks to actual assignments. Comments, examples in strings
-// and ordinary prose do not choose a provider or model.
-export function hasStaticProviderModelSetting(text, relativePath, modelValue) {
-  if (!SCRIPT_EXTENSIONS.has(path.extname(relativePath).toLowerCase())) return false;
-  for (const { code, kind } of splitAppSource(text, relativePath).blocks) {
-    const source = ts.createSourceFile(relativePath, code, ts.ScriptTarget.Latest, false, kind);
-    function matches(node) {
-      let name;
-      let value;
-      if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node) || ts.isJsxAttribute(node)) {
-        name = propertyNameText(node.name);
-        value = node.initializer;
-      } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-        name = ts.isPropertyAccessExpression(node.left) ? node.left.name.text : propertyNameText(node.left);
-        value = node.right;
-      }
-      if (name && /^(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)$/iu.test(name)) {
-        const literal = value && stringLiteralText(value);
-        if (typeof literal === 'string' && modelValue.test(literal)) return true;
-      }
-      return ts.forEachChild(node, matches);
+// Imported records and third-party account settings may contain identical
+// field names. Only check arguments that configure a Nimi client or AI call.
+function inspectNimiCallOptions(node, sourceFile, sdkCalls, report) {
+  const callee = node.expression.getText(sourceFile);
+  if (!sdkCalls.has(callee) && !/(?:^|\.)(?:client|runtime)\.ai\.(?:text\.streamTurn|scenario\.execute|scenarioJobs\.submit|generateText|streamText)$/u.test(callee)) return;
+  for (const arg of node.arguments ?? []) {
+    const options = unwrapExpr(arg);
+    if (!ts.isObjectLiteralExpression(options)) continue;
+    for (const field of options.properties) {
+      const key = propertyNameText(field.name);
+      if (key === 'refreshTokenProvider') report('app-owned refresh token provider');
+      if (ts.isPropertyAssignment(field) && /^(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)$/iu.test(key)
+          && stringLiteralText(field.initializer)) report('provider/model hardcoding');
     }
-    if (matches(source)) return true;
   }
-  return false;
 }
 
 function extractBindingSymbols(pattern) {
@@ -854,6 +843,11 @@ function getModuleLoad(node) {
   return isLoad ? stringLiteralText(expr.arguments[0]) : null;
 }
 
+function startsBindingScope(node) {
+  return ts.isFunctionLike(node) || ts.isBlock(node) || ts.isCatchClause(node)
+    || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node);
+}
+
 function inspectStatusPillFactories(sourceFile, report) {
   const bindings = new Map([
     ['document', 'document'], ['customElements', 'registry'], ['React', 'react'],
@@ -896,8 +890,7 @@ function inspectStatusPillFactories(sourceFile, report) {
   }
 
   const visit = (node, scope) => {
-    if (ts.isFunctionLike(node) || ts.isBlock(node) || ts.isCatchClause(node)
-      || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) scope = new Map(scope);
+    if (startsBindingScope(node)) scope = new Map(scope);
     if (ts.isSourceFile(node) || ts.isBlock(node)) {
       for (const statement of node.statements) {
         if (ts.isFunctionDeclaration(statement) && statement.name) scope.delete(statement.name.text);
@@ -964,7 +957,7 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
     if (/nimi-status-pill|\\[ux]/iu.test(code)) {
       inspectStatusPillFactories(sourceFile, () => errors.push(retiredStatusPillError(relativePath)));
     }
-    const nimiNamespaceBindings = new Set();
+    const sdkCalls = new Set();
     if (/(?:open|close)ModelDrawer/u.test(code)) {
       inspectRetiredDrawerCalls(sourceFile, method => {
         errors.push(`${relativePath}: retired ${method} call. Use openCenter or closeCenter.`);
@@ -974,7 +967,10 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
     const checkSymbolFromNimi = (symbolName, specifier) => {
       if (specifier.startsWith('@nimiplatform/kit/features/agent-center')
         && (symbolName === 'mountEmbeddedAgentCenter' || symbolName === 'AppAgentCenterEntry')) {
-        errors.push(`${relativePath}: ordinary Apps open partner management with shell.openCenter({ section: 'agents' })`);
+        errors.push(`${relativePath}: "${symbolName}" embeds Agent Center. Ordinary Apps open partner management with shell.openCenter({ section: 'agents' }).`);
+      }
+      if (symbolName === 'ModelConfigAIConfigSurface') {
+        errors.push(`${relativePath}: "${symbolName}" is for management views. Ordinary Apps open model settings with shell.openCenter({ section: 'models' }). Add slotId to target a declared slot.`);
       }
       if (RETIRED_NIMI_IMPORT_SYMBOLS.has(symbolName)) {
         if (symbolName.startsWith('NimiStatusPill')) {
@@ -1019,7 +1015,19 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
       }
     };
 
-    const visit = (node, parent) => {
+    const visit = (node, parent, nimiNamespaceBindings) => {
+      if (startsBindingScope(node)) nimiNamespaceBindings = new Map(nimiNamespaceBindings);
+      if (ts.isFunctionLike(node)) {
+        for (const param of node.parameters) {
+          if (ts.isIdentifier(param.name)) nimiNamespaceBindings.delete(param.name.text);
+        }
+      }
+      if ((ts.isVariableDeclaration(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name)) {
+        nimiNamespaceBindings.delete(node.name.text);
+      }
+      if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+        inspectNimiCallOptions(node, sourceFile, sdkCalls, label => errors.push(relativePath + ': ' + label));
+      }
       if (ts.isImportDeclaration(node)) {
         const specifier = stringLiteralText(node.moduleSpecifier);
         if (specifier) {
@@ -1035,15 +1043,18 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
           checkModuleSpecifier(specifier, { isTypeOnly: isTypeOnlyImport });
           if (specifier.startsWith('@nimiplatform/') && node.importClause) {
             if (node.importClause.name) {
-              nimiNamespaceBindings.add(node.importClause.name.text);
+              nimiNamespaceBindings.set(node.importClause.name.text, specifier);
             }
             const bindings = node.importClause.namedBindings;
             if (bindings && ts.isNamespaceImport(bindings)) {
-              nimiNamespaceBindings.add(bindings.name.text);
+              nimiNamespaceBindings.set(bindings.name.text, specifier);
             } else if (bindings && ts.isNamedImports(bindings)) {
               for (const el of bindings.elements) {
                 const imported = propertyNameText(el.propertyName ?? el.name);
                 if (imported) checkSymbolFromNimi(imported, specifier);
+                if (specifier.startsWith('@nimiplatform/sdk') && /^(?:create|connect|open|generateText|streamText|Runtime$)/u.test(imported)) {
+                  sdkCalls.add(el.name.text);
+                }
               }
             }
           }
@@ -1103,31 +1114,24 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
         ) {
           errors.push(`${relativePath}: setting "slot" attribute on <nimi-model-pill> is forbidden; use "slot-id"`);
         }
-        // Check dynamic import('@nimiplatform/...').then(({ RetiredSymbol }) => ...)
-        if (
-          ts.isPropertyAccessExpression(node.expression)
-          && node.expression.name.text === 'then'
-        ) {
-          const thenSpecifier = getModuleLoad(node.expression.expression);
-          if (thenSpecifier?.startsWith('@nimiplatform/')) {
-            const cb = node.arguments[0];
-            if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0]) {
-              const paramName = cb.parameters[0].name;
-              if (ts.isIdentifier(paramName)) {
-                nimiNamespaceBindings.add(paramName.text);
-              } else {
-                for (const sym of extractBindingSymbols(paramName)) {
-                  checkSymbolFromNimi(sym, thenSpecifier);
-                }
-              }
-            }
+      } else if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && node.parameters[0]
+        && ts.isCallExpression(parent) && parent.arguments[0] === node
+        && ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === 'then') {
+        // Keep the dynamic import binding inside its own callback.
+        const thenSpecifier = getModuleLoad(parent.expression.expression);
+        if (thenSpecifier?.startsWith('@nimiplatform/')) {
+          const paramName = node.parameters[0].name;
+          if (ts.isIdentifier(paramName)) {
+            nimiNamespaceBindings.set(paramName.text, thenSpecifier);
+          } else {
+            for (const sym of extractBindingSymbols(paramName)) checkSymbolFromNimi(sym, thenSpecifier);
           }
         }
       } else if (ts.isVariableDeclaration(node) && node.initializer) {
         const dynamicSpecifier = getModuleLoad(node.initializer);
         if (dynamicSpecifier?.startsWith('@nimiplatform/')) {
           if (ts.isIdentifier(node.name)) {
-            nimiNamespaceBindings.add(node.name.text);
+            nimiNamespaceBindings.set(node.name.text, dynamicSpecifier);
           } else {
             for (const sym of extractBindingSymbols(node.name)) {
               checkSymbolFromNimi(sym, dynamicSpecifier);
@@ -1135,16 +1139,16 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
           }
         } else if (ts.isObjectBindingPattern(node.name)) {
           const rhs = unwrapExpr(node.initializer);
-          if (rhs && ts.isIdentifier(rhs) && nimiNamespaceBindings.has(rhs.text)) {
+          const specifier = ts.isIdentifier(rhs) && nimiNamespaceBindings.get(rhs.text);
+          if (specifier) {
             for (const sym of extractBindingSymbols(node.name)) {
-              checkSymbolFromNimi(sym, '@nimiplatform/*');
+              checkSymbolFromNimi(sym, specifier);
             }
           }
         }
       } else if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isQualifiedName(node)) {
         const base = ts.isQualifiedName(node) ? node.left : unwrapExpr(node.expression);
-        const specifier = ts.isIdentifier(base) && nimiNamespaceBindings.has(base.text)
-          ? '@nimiplatform/*' : getModuleLoad(base);
+        const specifier = ts.isIdentifier(base) ? nimiNamespaceBindings.get(base.text) : getModuleLoad(base);
         if (specifier?.startsWith('@nimiplatform/')) {
           const prop = ts.isQualifiedName(node) ? node.right.text
             : ts.isElementAccessExpression(node) ? stringLiteralText(node.argumentExpression) : node.name.text;
@@ -1160,10 +1164,10 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
         inspectHtmlFragmentPills(relativePath, text, { errors, referencedSlotIds, fromStringLiteral: !writesHtml });
       }
 
-      ts.forEachChild(node, child => visit(child, node));
+      ts.forEachChild(node, child => visit(child, node, nimiNamespaceBindings));
     };
 
-    visit(sourceFile);
+    visit(sourceFile, null, new Map());
   }
 }
 

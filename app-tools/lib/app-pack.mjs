@@ -1670,6 +1670,9 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
       if (JSON.stringify(archivedDeclaration.embodiment_formats) !== JSON.stringify(info.embodiment_formats)) {
         throw new Error(`Target archive embodiment formats differ from App info: ${target.asset_name}`);
       }
+      if ((archivedDeclaration.accepts_partner_chat === true) !== (info.accepts_partner_chat === true)) {
+        throw new Error(`Target archive partner chat declaration differs from App info: ${target.asset_name}`);
+      }
       if ((archivedDeclaration.accepts_pc_work_handoff === true) !== (info.accepts_pc_work_handoff === true)) {
         throw new Error(`Target archive PC work handoff declaration differs from App info: ${target.asset_name}`);
       }
@@ -1711,7 +1714,7 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
   }
   const firstInfo = parsedInfos[0].info;
   for (const entry of parsedInfos.slice(1)) {
-    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'carriers', 'surface_tone', 'access_mode', 'accepts_pc_work_handoff', 'embodiment_formats', 'ai_slots', 'remote_access', 'safety_profile', 'localization']) {
+    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'carriers', 'surface_tone', 'access_mode', 'accepts_pc_work_handoff', 'accepts_partner_chat', 'embodiment_formats', 'ai_slots', 'remote_access', 'safety_profile', 'localization']) {
       if (!sameCanonicalValue(entry.info[field], firstInfo[field])) {
         throw new Error(`Target App info ${field} differs between ${parsedInfos[0].targetId} and ${entry.targetId}; one release shares one presentation`);
       }

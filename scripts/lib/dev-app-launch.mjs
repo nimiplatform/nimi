@@ -7,11 +7,6 @@ export const DEV_APP_DEFINITIONS = Object.freeze({
     packageName: '@nimiplatform/desktop',
     defaultCdpPort: 9333,
   }),
-  zhiyu: Object.freeze({
-    packageName: '@nimiplatform/zhiyu',
-    defaultCdpPort: 9334,
-    supportsRegistrations: true,
-  }),
   lab: Object.freeze({
     packageName: '@nimiplatform/lab',
     defaultCdpPort: 9335,
@@ -213,7 +208,7 @@ function requireDefinition(appName) {
   if (!definition) {
     throw launchError(
       'dev-app-unknown',
-      `Unknown development app: ${String(appName || '(missing)')}. Expected desktop, zhiyu, lab, or harness.`,
+      `Unknown development app: ${String(appName || '(missing)')}. Expected desktop, lab, or harness.`,
     );
   }
   return definition;

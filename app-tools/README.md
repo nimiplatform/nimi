@@ -49,8 +49,10 @@ Give the assistant a starting point, a constraint and an observable result. Adap
 
 Use Node.js 24.24 or later in the 24.x line and pnpm 10.34.9. For desktop launch, [check your Home version](https://docs.nimi.ai/start/install) first. The v2 template requires Home 0.3.0-rc.1 or later. In an interactive terminal, review the proposed files and confirm creation with `y`.
 
+This command uses the public npm release. Its `nimiScaffoldVersions` sets the dependency ranges in the generated `package.json`. App Tools 0.17.0 selects SDK and App Shell 0.26.x, plus Kit 0.26.x for native Apps. The 0.18.0 scaffold targets 0.27.x. To test a version before publication, use the corresponding [local archives](#local-development-packages).
+
 ```bash
-pnpm dlx --package=@nimiplatform/app-tools@0.17.0 nimi-app create \
+pnpm dlx --package=@nimiplatform/app-tools@latest nimi-app create \
   --dir my-editor-app \
   --carrier managed-web \
   --app-id com.example.editor \
@@ -68,13 +70,17 @@ pnpm run check
 pnpm dev
 ```
 
-- The default `managed-web` starter runs in a Nimi desktop window. Choose **Set up** if needed, select a text model, enter a question and select **Send**. A complete reply confirms the app can use that model.
+- The default `managed-web` starter runs in a Nimi desktop window. Open Nimi Center from the edge handle, choose a text model if needed, then return to the App. Enter a question and select **Send**. A complete reply confirms the app can use that model.
 - Pass `--carrier native` to include an Electron main/preload host (`src-electron/`, `scripts/`, `@nimiplatform/kit`, and `@nimiplatform/app-shell/runtime` in `src/main.ts`).
 - Pass `--carrier web` or multi-carrier `--carrier managed-web,web` to target Hosted Web / standalone browser origins.
 
 ### Unified `@nimiplatform/app-shell` & `nimiAppVitePlugin()`
 
-The starter mounts `<nimi-shell></nimi-shell>` as an empty sibling of the App root and accesses Runtime on demand through `waitForNimiShell()` and `requireNimiRuntime()` from `@nimiplatform/app-shell`. The default edge handle shows connection status and opens Nimi Center for account, PC connection and model controls. Keep persistent Nimi status bars, connection badges and optional-slot nags out of App headers, sidebars and onboarding; unauthenticated UX and draft handling remain strictly App-owned. For an inline model shortcut in Settings or an existing model picker, use `<nimi-model-pill slot-id="main">` with a declared slot ID.
+The starter mounts `<nimi-shell></nimi-shell>` as an empty sibling of the App root. Import `waitForNimiShell` from `@nimiplatform/app-shell` and call `const shell = await waitForNimiShell()`. The default edge handle shows connection status and opens Nimi Center. App Shell 0.27.0 adds `requireNimiRuntime()` for checking access when the user starts an action.
+
+Use `shell.openCenter({ section: 'agents' })` for partners and `shell.openCenter({ section: 'models' })` for App model settings. App Shell loads partner management when the session has both `agent.local` and `agent.configure`. For an inline model shortcut in Settings or an existing model picker, use `<nimi-model-pill slot-id="main"></nimi-model-pill>` with a declared slot ID.
+
+Keep persistent Nimi status bars, connection badges and optional-slot nags out of App headers, sidebars and onboarding. The App decides how to handle unauthenticated use and drafts.
 
 ```ts
 // vite.config.ts
@@ -224,3 +230,7 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 ## License
 
 Licensed under [Apache-2.0](https://github.com/nimiplatform/nimi/blob/main/licenses/Apache-2.0.txt).
+
+## Receive a companion conversation on desktop
+
+For a Native app that can resume an existing conversation, declare `accepts_partner_chat: true` alongside `agent.local`, `agent.companion` and `app.activity` in `app_access`. Users choose the default chat app in Home. In your protected App session, subscribe with `services.activity.onOpenRequest` and handle the private `partnerConversation` target. Resolve the conversation under your own access, preserve existing drafts, and confirm only when the requested view is ready. Do not post the draft to the activity feed or send it as a message. Chat selection does not select a display or PC work receiver.

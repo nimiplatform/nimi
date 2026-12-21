@@ -242,6 +242,73 @@ test('blocks importing @nimiplatform/app-shell/mobile unless carriers includes m
   }
 });
 
+test('directs ordinary Apps from Kit management components to the matching Nimi Center section', (t) => {
+  const dir = makeProject({
+    'src/settings.ts': [
+      "import { AppAgentCenterEntry as Entry } from '@nimiplatform/kit/features/agent-center';",
+      "export { mountEmbeddedAgentCenter } from '@nimiplatform/kit/features/agent-center/ui';",
+      "import { ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-config';",
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const manifest = baseManifest({ app_access: ['runtime.consume', 'agent.local', 'agent.configure'] });
+  const { errors } = runAppAstChecks(dir, manifest);
+  assert.equal(errors.length, 3, errors.join('\n'));
+  for (const symbol of ['AppAgentCenterEntry', 'mountEmbeddedAgentCenter', 'ModelConfigAIConfigSurface']) {
+    const message = errors.find(error => error.includes(symbol));
+    assert.ok(message, symbol);
+    assert.doesNotMatch(message, /retired/iu);
+    const section = symbol === 'ModelConfigAIConfigSurface' ? 'models' : 'agents';
+    assert.ok(message.includes(`shell.openCenter({ section: '${section}'`), message);
+  }
+
+  writeFileSync(path.join(dir, 'src/settings.ts'), [
+    "import { waitForNimiShell } from '@nimiplatform/app-shell';",
+    'const shell = await waitForNimiShell();',
+    "export const partners = () => shell.openCenter({ section: 'agents' });",
+    "export const models = () => shell.openCenter({ section: 'models', slotId: 'main' });",
+  ].join('\n'));
+  assert.deepEqual(runAppAstChecks(dir, manifest).errors, []);
+});
+
+test('keeps the source of Kit namespaces when checking partner management imports', (t) => {
+  const blocked = {
+    'src/view.tsx': "import * as Kit from '@nimiplatform/kit/features/agent-center'; const view = <Kit.AppAgentCenterEntry />;",
+    'src/destructure.ts': "import * as Kit from '@nimiplatform/kit/features/agent-center/ui'; const { mountEmbeddedAgentCenter: mount } = Kit;",
+    'src/lazy.ts': "const Kit = await import('@nimiplatform/kit/features/agent-center'); Kit['AppAgentCenterEntry'];",
+    'src/async.ts': "import('@nimiplatform/kit/features/agent-center').then(kit => kit.mountEmbeddedAgentCenter);",
+    'src/callback.ts': "import('@nimiplatform/kit/features/agent-center').then(({ AppAgentCenterEntry: Entry }) => Entry);",
+    'src/load.cjs': "const Kit = require('@nimiplatform/kit/features/agent-center'); Kit.mountEmbeddedAgentCenter;",
+    'src/shadow.ts': [
+      "import * as Kit from '@nimiplatform/kit/features/agent-center';",
+      "async function load() { const Kit = await import('./business'); Kit.mountEmbeddedAgentCenter(); }",
+      'const Entry = Kit.AppAgentCenterEntry;',
+    ].join('\n'),
+  };
+  const dir = makeProject({
+    ...blocked,
+    'src/allowed.ts': [
+      "import * as Kit from '@nimiplatform/kit/features/agent-center';",
+      "import * as Shell from '@nimiplatform/app-shell';",
+      "import * as business from './business';",
+      'const { agentCenterLocaleResources } = Kit;',
+      'const { AppAgentCenterEntry } = business;',
+      'business.mountEmbeddedAgentCenter();',
+      'function render(Kit) { return Kit.AppAgentCenterEntry; }',
+      "import('@nimiplatform/kit/features/agent-center').then(mod => mod.agentCenterLocaleResources);",
+      "import('./business').then(mod => mod.AppAgentCenterEntry);",
+      "Shell.waitForNimiShell().then(shell => shell.openCenter({ section: 'agents' }));",
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { errors } = runAppAstChecks(dir, baseManifest());
+  assert.equal(errors.length, Object.keys(blocked).length, errors.join('\n'));
+  for (const file of Object.keys(blocked)) {
+    assert.ok(errors.some(error => error.startsWith(file + ':') && error.includes("section: 'agents'")), file);
+  }
+  assert.match(errors.find(error => error.startsWith('src/shadow.ts:')), /AppAgentCenterEntry/u);
+});
+
 test('blocks all retired legacy Kit/SDK modules, symbols, and nimi-ui-module--lab', () => {
   const retiredSnippets = [
     "import { NimiAppAccessGate } from '@nimiplatform/kit/auth/app';",
@@ -1082,11 +1149,26 @@ test('Vue @event and #slot shorthand attributes do not bypass <nimi-model-pill> 
   }
 });
 
-test('provider setting validation distinguishes documentation from literal assignments', async () => {
-  const { hasStaticProviderModelSetting } = await import('../lib/app-ast-checks.mjs');
-  const model = /^example-model$/u;
-  assert.equal(hasStaticProviderModelSetting('// model: "example-model"\nconst note = `model: "example-model"`;', 'ui.ts', model), false);
-  assert.equal(hasStaticProviderModelSetting('const config = { model: "example-model" };', 'ui.ts', model), true);
+test('checks Nimi call options without rejecting imported model history or other account providers', (t) => {
+  const dir = makeProject({
+    'src/main.ts': [
+      'import { createNimiLocalAppTextModel as bind } from "@nimiplatform/sdk/ai";',
+      '// refreshTokenProvider and model are fields in imported history.',
+      'const history = [{ provider: "openai", model: "llama" }];',
+      'identity.configure({ refreshTokenProvider: getOtherToken });',
+      'bind(client.ai, { slotId: "main" });',
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(runAppAstChecks(dir, baseManifest()).errors, []);
+  writeFileSync(path.join(dir, 'src/main.ts'), [
+    'import { createNimiLocalAppTextModel as bind } from "@nimiplatform/sdk/ai";',
+    'bind(client.ai, { provider: "custom-id", refreshTokenProvider: getToken });',
+    'scope.client.ai.text.streamTurn({ model: "my-model" });',
+  ].join('\n'));
+  const { errors } = runAppAstChecks(dir, baseManifest());
+  assert.ok(errors.some(error => error.includes('provider/model hardcoding')));
+  assert.ok(errors.some(error => error.includes('app-owned refresh token provider')));
 });
 
 test('doctor scanner permits generic third-party gRPC API clients and Nuxt 4 .nuxt dirs while blocking Nimi Runtime gRPC bypasses', () => {

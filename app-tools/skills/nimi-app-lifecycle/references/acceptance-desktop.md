@@ -6,7 +6,7 @@ Sign in to the intended Home, enable Developer Mode and use the App's `pnpm exec
 
 For an existing registration, run `pnpm exec nimi-app dev --list-registrations` and choose the matching entry. Launch with `pnpm exec nimi-app dev --resume <selector>`. Obtain a fresh selector after Home restarts. Never persist one or reopen by App ID or path.
 
-When registrations exist, plain dev requires explicit selection. Non-interactive reuse requires `--resume`. Reserve `--new-registration` for deliberately separate data. A rejected selector is a reason to refresh the list, never to create new data.
+When registrations exist, plain dev requires explicit selection. Non-interactive reuse requires `--resume`. Use one project folder per app ID. To switch folders, remove the old development registration in Home first. `--new-registration` cannot replace a registered project. A rejected selector is a reason to refresh the list, never to create new data.
 
 ## Verify the running App
 

@@ -676,25 +676,6 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
   }
 }
 
-function normalizeStandaloneSourceFiles(targetDir, sources) {
-  const planned = [];
-  for (const name of ['vite.config.ts', 'vite.config.js', 'vite.config.mjs']) {
-    const filePath = path.join(targetDir, name);
-    if (!hasProjectFile(targetDir, name, sources)) continue;
-    const previous = readProjectText(targetDir, name, sources);
-    let content = previous
-      .replace(/^const nimiRepoRoot\s*=.*\r?\n/gmu, '')
-      .replace(/^const nimiSdkSourceRoot\s*=.*\r?\n/gmu, '')
-      .replace(/^const nimiKitSourceRoot\s*=.*\r?\n/gmu, '')
-      .replace(/^\s*\|\|\s*normalizedId\.includes\(['"](?:\/[^/'"]+)*\/nimi\/(?:sdks\/typescript|kit)\/['"]\)\r?\n/gmu, '')
-      .replace(/^\s*\{\s*find:\s*\/\^@nimiplatform\\\/(?:sdk|kit).*replacement:\s*path\.resolve\(nimi(?:Sdk|Kit)SourceRoot.*\r?\n/gmu, '')
-      .replace(/\n\s*server:\s*\{\s*\n\s*fs:\s*\{\s*\n\s*allow:\s*\[\s*\n\s*appRoot,\s*\n\s*nimiRepoRoot,\s*\n\s*\],\s*\n\s*\},\s*\n\s*\},?/mu, '\n');
-    if (!content.includes('appRoot')) content = content.replace(/^const appRoot\s*=.*\r?\n/gmu, '');
-    planned.push({ path: filePath, content, previous });
-  }
-  return planned;
-}
-
 function assertNoStandaloneParentSources(targetDir, sources) {
   for (const relativePath of ['vite.config.ts', 'vite.config.js', 'vite.config.mjs', 'src/styles.css']) {
     if (!hasProjectFile(targetDir, relativePath, sources)) continue;
@@ -903,7 +884,6 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, lockedH
       content: normalizePackageManifest(files.packageJson, manifest, versions, files.packageSource, combination, toolchainUpdates),
       previous: files.packageSource,
     },
-    ...normalizeStandaloneSourceFiles(targetDir, sources),
     ...planReleaseWorkflows(targetDir, manifest, sources, lockedHashes),
   ];
   const workspace = normalizePnpmWorkspace(targetDir);
@@ -956,7 +936,7 @@ export function validateAppInitialization(targetDir, versions) {
 
 function ownershipHandoverMessage(handover) {
   if (handover.file === 'missing') {
-    return `${handover.path} now belongs to the App and is missing; add the App's own ${handover.path} before packaging.`;
+    return `${handover.path} now belongs to the App and is missing. Sync leaves it absent.`;
   }
   const kept = `${handover.path} now belongs to the App; sync keeps it unchanged and will not rewrite it.`;
   return handover.earlierScaffoldContent && handover.path === 'LICENSE'

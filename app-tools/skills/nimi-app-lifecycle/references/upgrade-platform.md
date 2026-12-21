@@ -21,8 +21,10 @@ Keep custom guidance outside the marked App Tools block in `AGENTS.md` and outsi
    - Delete `.nimi/app-scaffold/intent.json`, `.nimi/scaffold.lock.json`, `.nimi/config/app-identity.yaml`, `.nimi/config/build-profile.yaml`, `.nimi/admission/submission.yaml`, and `.nimi/contracts/scaffold-boundary.yaml`. `nimi-app check`/`sync`/`init` fail closed if any of these remain.
 3. **Migrate UI & session wiring to `@nimiplatform/app-shell`**:
    - Remove `<nimi-status-pill>` and its `NimiStatusPill*` imports and JSX declarations. Mount `<nimi-shell>` so its default edge handle shows connection status and opens Nimi Center. Keep menu entries, actionable disconnect messages and any inline `<nimi-model-pill slot-id="main">` shortcuts for declared slots.
-   - Use `shell.openCenter({ section: 'models', slotId: 'main' })` and `shell.closeCenter()` in place of the retired drawer and pill menu APIs. `account` and `agents` open the respective sections. Only hide the handle with a persistent alternate entry. Keep the App view across same-identity reconnections and discard old operation handles.
-   - Replace retired Kit/SDK imports (`@nimiplatform/kit/auth/app*`, `@nimiplatform/kit/core/app-session`, `AppModelConfigSurface`, `ModelConfigPanel`, `AIConfigRecordControls`, `NimiAppClient`, `createNimiRuntimePlatformClient`, `createNimiVercelProvider`, `@nimiplatform/sdk/ai-runner`, `nimi-ui-module--lab`) with `waitForNimiShell()` from `@nimiplatform/app-shell`.
+   - Import `waitForNimiShell` from `@nimiplatform/app-shell` and get `const shell = await waitForNimiShell()`. Use `shell.openCenter({ section: 'account' })` for connection and access, and `shell.closeCenter()` to close the panel. Only hide the handle with a persistent alternate entry. Keep the App view across same-identity reconnections and discard old operation handles.
+   - For partners, replace direct imports of `AppAgentCenterEntry` and `mountEmbeddedAgentCenter` with `shell.openCenter({ section: 'agents' })`. The current session needs `agent.local` to list partners and `agent.configure` as well for full management. App Shell loads the shared Kit manager on demand.
+   - For App models, replace direct use of `ModelConfigAIConfigSurface` or the retired `AppModelConfigSurface`, `ModelConfigPanel` and `AIConfigRecordControls` with `shell.openCenter({ section: 'models' })`. To open a declared slot directly, use `shell.openCenter({ section: 'models', slotId: 'main' })` with your own `ai_slots` ID.
+   - Remove retired Kit/SDK imports (`@nimiplatform/kit/auth/app*`, `@nimiplatform/kit/core/app-session`, `NimiAppClient`, `createNimiRuntimePlatformClient`, `createNimiVercelProvider`, `@nimiplatform/sdk/ai-runner`) and the `nimi-ui-module--lab` CSS scope.
    - Use `@nimiplatform/app-shell/runtime` ONLY in `native` Electron renderers (never in `web`/`managed-web`) and `@nimiplatform/app-shell/mobile` ONLY in `mobile` Android Capacitor apps.
    - Switch `vite.config.ts` to `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`.
 4. **Enforce `NIMI_APP.md` canonical English rule**:
@@ -43,5 +45,6 @@ If an existing release workflow has no App Tools ownership header, review it bef
 
 ## App-owned files preserved by sync
 
-- `LICENSE`, `README.md`, `SECURITY.md`, `NIMI_APP.md`, `NIMI_APP.<lang>.md`, and all author declaration fields in `nimi.app.yaml` (`locales`, `ai_slots`, `remote_access`, `surface_tone`, `access_mode`, `routing_mode`, `cross_origin_isolation`, `public_slug`, `app_access`, `storage_policy`, `safety_profile`, `desktop`, `metadata`, `build`) remain App-owned; `sync` never overwrites them.
+- You own the Vite configuration, `.gitignore`, license, README, security policy and App introductions. Sync leaves their contents unchanged, including when it hands back files from an older scaffold lock. Remove parent-source aliases yourself before syncing.
+- Sync preserves your manifest declarations, including `embodiment_formats`, `accepts_pc_work_handoff` and Web and mobile development settings. The scaffold manages identity, carriers and Electron development wiring.
 - Keep `licenses/nimi-app-template.txt` for template-derived portions on fresh scaffolds.

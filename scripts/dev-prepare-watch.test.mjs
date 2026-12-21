@@ -225,7 +225,6 @@ test('Desktop owns dev surface preparation while supervised Apps only consume it
   const packageJson = (relativePath) => JSON.parse(readFileSync(path.join(repoRoot, relativePath), 'utf8'));
   const desktop = packageJson('apps/desktop/package.json');
   const lab = packageJson('apps/lab/package.json');
-  const zhiyu = packageJson('apps/zhiyu/package.json');
   const desktopDevRunner = readFileSync(
     path.join(repoRoot, 'apps/desktop/scripts/run-electron-dev.mjs'),
     'utf8',
@@ -242,11 +241,5 @@ test('Desktop owns dev surface preparation while supervised Apps only consume it
     lab.scripts['build:electron'],
     'node ../../scripts/build-supervised-app-electron.mjs --consumer lab',
   );
-  assert.equal(
-    zhiyu.scripts['build:electron'],
-    'node ../../scripts/build-supervised-app-electron.mjs --consumer zhiyu',
-  );
-  for (const command of [lab.scripts['build:electron'], zhiyu.scripts['build:electron']]) {
-    assert.doesNotMatch(command, /build:(?:sdk|kit)|prepare:workspace-surfaces/u);
-  }
+  assert.doesNotMatch(lab.scripts['build:electron'], /build:(?:sdk|kit)|prepare:workspace-surfaces/u);
 });

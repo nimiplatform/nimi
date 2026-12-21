@@ -1,4 +1,3 @@
-import { hasStaticProviderModelSetting } from './app-ast-checks.mjs';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -8,10 +7,9 @@ import { runAppAstChecks } from './app-ast-checks.mjs';
 import { NIMI_CODING_PACKAGE } from './app-dependency-combinations.mjs';
 import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
 import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
-import { parseAppManifestV2 } from './app-manifest-v2.mjs';
+import { APP_AUTHOR_DECLARATION_FIELDS, parseAppManifestV2 } from './app-manifest-v2.mjs';
 import { applyProjectFiles, describeChanges, normalizedProjectText, plannedFile } from './app-project-files.mjs';
 import {
-  APP_AUTHOR_DECLARATION_FIELDS,
   SCAFFOLD_APP_OWNED_HANDOVER_PATHS,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_LOCK_VERSION,
@@ -48,45 +46,13 @@ const SCAN_EXCLUDED_ROOT_DIRS = new Set([
 ]);
 const SCAN_EXCLUDED_FILES = new Set(['Cargo.lock', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']);
 const TEXT_EXTENSIONS = new Set(['.cjs', '.js', '.json', '.jsx', '.mjs', '.rs', '.toml', '.ts', '.tsx', '.vue', '.yaml', '.yml']);
-const PROVIDER_MODEL_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue)$/iu;
 const PROTECTED_RUNTIME_GRPC_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue|rs)$/iu;
 const PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN = /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/u;
 const PROTECTED_RUNTIME_GRPC_TARGET_PATTERN = /\bnimi\.runtime\.v\d+\b|runtime\/v\d+\/|runtime-protobuf|@nimiplatform\/runtime|\bRuntime(?:Ai|Auth|App|Agent|Grant|Model|Workflow|Knowledge|Memory|Local|Connector|Audit|System|Health)Service\b|\b(?:NIMI_RUNTIME|nimiRuntime|nimi[_-]runtime|runtimeEndpoint|protectedRuntime|runtime[_-]?grpc)\b|\b(?:127\.0\.0\.1|localhost|\[::1\]):46371\b|['"`]x-nimi-/iu;
 const PROTECTED_RUNTIME_GRPC_USAGE_CALL_PATTERN = /\b(?:createInsecure|makeGenericClientConstructor|loadPackageDefinition|ChannelCredentials|Metadata|Client)\b/u;
-const PROVIDER_MODEL_HARDCODING_PROVIDERS = Object.freeze([
-  'openai',
-  'anthropic',
-  'gemini',
-  'mistral',
-  'llama',
-  'deepseek',
-  'qwen',
-  'cohere',
-  'groq',
-  'xai',
-  'grok',
-  'perplexity',
-  'ollama',
-]);
-const PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES = Object.freeze([
-  String.raw`claude(?:-[a-z0-9][a-z0-9._-]*)+`,
-  String.raw`gemini(?:[/-][a-z0-9][a-z0-9._-]*)+`,
-  String.raw`gpt-(?:[a-z0-9][a-z0-9._-]*)?`,
-  String.raw`mistral(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`llama(?:[-.][a-z0-9][a-z0-9._-]*|[0-9][a-z0-9._-]*)?`,
-  String.raw`deepseek(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`qwen(?:[-.][a-z0-9][a-z0-9._-]*|[0-9][a-z0-9._-]*)?`,
-  String.raw`cohere(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`groq(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`xai(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`grok(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`perplexity(?:-[a-z0-9][a-z0-9._-]*)*`,
-  String.raw`ollama(?:-[a-z0-9][a-z0-9._-]*)*`,
-]);
 const LOCAL_DEVELOPMENT_BYPASS_LABELS = new Set([
   'Realm permission grant REST bypass endpoint',
   'Realm raw request bypass',
-  'app-owned refresh token provider',
   'app-owned protected Runtime gRPC client',
   'app-owned Runtime endpoint custody',
   'renderer or app storage of protected material',
@@ -293,17 +259,6 @@ function collectTextFiles(rootDir) {
   return results;
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildProviderModelHardcodingPattern() {
-  const providerAlternation = PROVIDER_MODEL_HARDCODING_PROVIDERS.map(escapeRegExp).join('|');
-  const modelAlternation = PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES.join('|');
-  const providerOrModelAlternation = `(?:${providerAlternation}|(?:(?:${providerAlternation})\\/)?(?:${modelAlternation}))`;
-  return new RegExp(`^${providerOrModelAlternation}$`, 'iu');
-}
-
 function buildForbiddenPatterns() {
   return [
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
@@ -311,12 +266,10 @@ function buildForbiddenPatterns() {
     ['Realm raw request bypass', /\b(?:raw|unsafeRaw)\.request(?:<[\s\S]*?>)?\s*\(/],
     ['direct Realm permission grant module access', /\.permissionGrants\./],
     ['direct Realm permission grant method', /\b(?:listMyAppPermissionGrants|getMyAppPermissionGrant(?:Status|Projection)?|requestMyAppPermissionGrant|revokeMyAppPermissionGrant)\s*\(/],
-    ['app-owned refresh token provider', /refreshTokenProvider/],
     ['app-owned protected Runtime gRPC client', PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN],
     ['app-owned Runtime endpoint custody', /\b(?:NIMI_RUNTIME_ENDPOINT|runtimeEndpoint)\b/],
     ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^)]{0,160}(?:nimi[_-]?(?:access|refresh)?[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^);]{0,80}(?:token|credential)|(?:token|credential)[^);]{0,80}(?:nimi|runtime))/iu],
     ['environment custody of protected material', /\bNIMI_[A-Z0-9_]*(?:TOKEN|TICKET|SESSION|CREDENTIAL)(?:_ID|_SECRET)?\b/],
-    ['provider/model hardcoding', buildProviderModelHardcodingPattern()],
     ['external principal installed-app posture', /\bACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL\b/],
     ['renderer launch binding custody', /\b(?:launchNonce|releaseDescriptorRef|launchBinding)\b/],
     ['installed-app developer registration bypass', /(?:developerRegistration\s*:\s*true[\s\S]{0,160}third-party-nimi-app|third-party-nimi-app[\s\S]{0,160}developerRegistration\s*:\s*true)/],
@@ -385,14 +338,11 @@ function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources)
     for (const [label, pattern] of patterns) {
       if (selectedLabels && !selectedLabels.has(label)) continue;
       if (selectedLabels && (isTestFile || isAgentSkillReference)) continue;
-      if (label === 'provider/model hardcoding' && (isTestFile || !PROVIDER_MODEL_SOURCE_PATTERN.test(relativePath))) continue;
       if (isTestFile && testFileAllowedLabels.has(label)) continue;
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) continue;
-      const matched = label === 'provider/model hardcoding'
-        ? hasStaticProviderModelSetting(text, relativePath, pattern)
-        : label === 'app-owned protected Runtime gRPC client'
-          ? hasProtectedRuntimeGrpcClientUsage(text, relativePath)
-          : pattern.test(text);
+      const matched = label === 'app-owned protected Runtime gRPC client'
+        ? hasProtectedRuntimeGrpcClientUsage(text, relativePath)
+        : pattern.test(text);
       if (matched) {
         if (label === 'Desktop private import'
           && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
@@ -637,6 +587,10 @@ function validateAppProjectState(targetDir, versions, runners = {}) {
   assertLifecycleGuidanceCurrent(targetDir);
   assertNoPendingAppOwnedHandover(lock, snapshot);
   ensureLockMatchesCurrentGenerator(lock, snapshot);
+  return { targetDir, lock, snapshot, warnings: validateManagedProjectContent(targetDir, snapshot, runners) };
+}
+
+function validateManagedProjectContent(targetDir, snapshot, runners) {
   assertRequiredSupportFiles(targetDir, snapshot);
   const manifest = assertProjectConfiguration(targetDir);
   validateManagedAppFiles(targetDir, snapshot);
@@ -650,12 +604,7 @@ function validateAppProjectState(targetDir, versions, runners = {}) {
   if (forbiddenFindings.length > 0) {
     throw new Error(`Forbidden scaffold remnants detected: ${forbiddenFindings.join('; ')}`);
   }
-  return {
-    targetDir,
-    lock,
-    snapshot,
-    warnings: ast.warnings,
-  };
+  return ast.warnings;
 }
 
 function readCurrentAppManifest(targetDir) {
@@ -747,11 +696,10 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
     ...uniquePlanned.filter((file) => file !== lockFile),
     ...planLifecycleGuidance(targetDir),
   ]);
-  assertProjectConfiguration(targetDir);
-  validateManagedAppFiles(targetDir, snapshot);
-  assertNimicodingProjectionCurrent(targetDir, nimicodingRange, runners);
+  // Only mark the scaffold initialized once the installed project has passed.
+  assertLifecycleGuidanceCurrent(targetDir);
+  validateManagedProjectContent(targetDir, snapshot, runners);
   applyProjectFiles(targetDir, [lockFile]);
-  validateAppProjectState(targetDir, versions, runners);
   const payload = {
     ...preview,
     ok: true,
@@ -867,7 +815,13 @@ export function planManagedAppSync(cwd, options = {}, versions) {
       const content = file.path === 'nimi.app.yaml'
         ? mergeAuthorManifestFields(file.content, currentManifest)
         : file.content;
-      return plannedFile(targetDir, file.path, content);
+      const plan = plannedFile(targetDir, file.path, content);
+      if (file.path.startsWith('src-electron/') && plan.previous !== null
+        && !matchesManagedHash(file.path, plan.previous, snapshot.lock.managedFileHashes[file.path].sha256, true)
+        && !matchesManagedHash(file.path, plan.previous, lock.managedFileHashes[file.path]?.sha256, true)) {
+        throw new Error(`Local Host edits in ${file.path}. Keep App code outside managed glue before syncing.`);
+      }
+      return plan;
     });
   planned.push(
     ...planLifecycleGuidance(targetDir),
