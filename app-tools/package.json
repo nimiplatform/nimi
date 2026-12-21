@@ -102,6 +102,6 @@
   "devDependencies": {
     "@types/node": "24.19.5",
     "vite": "8.4.2",
-    "i18next": "26.7.2"
+    "i18next": "27.2.2"
   }
 }
