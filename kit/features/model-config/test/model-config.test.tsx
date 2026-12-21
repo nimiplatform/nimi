@@ -218,7 +218,7 @@ describe('public Model Config contract', () => {
       'options.executionExpiresAfterSeconds', 'options.returnLastFrame',
     ]);
     expect(paths('audio.synthesize')).toEqual([
-      'language', 'audio_format', 'sample_rate_hz', 'speed', 'pitch', 'volume', 'emotion',
+      'voiceId', 'language', 'audio_format', 'sample_rate_hz', 'speed', 'pitch', 'volume', 'emotion',
       'timing_mode', 'voice_render_hints.stability', 'voice_render_hints.similarity_boost',
       'voice_render_hints.style', 'voice_render_hints.use_speaker_boost', 'voice_render_hints.speed',
     ]);
@@ -228,6 +228,29 @@ describe('public Model Config contract', () => {
     expect(CAPABILITY_DEFAULT_FIELDS['text.embed']).toBeUndefined();
     expect(CAPABILITY_DEFAULT_FIELDS['voice_workflow.voice_clone']).toBeUndefined();
     expect(CAPABILITY_DEFAULT_FIELDS['voice_workflow.voice_design']).toBeUndefined();
+  });
+
+  it('preserves the App preset when editing speech speed without exposing a raw voice field', async () => {
+    const overwrite = committedOverwrite();
+    const capabilityContract = 'audio.synthesize';
+    const node = await renderSurface(overwrite, vi.fn(), {
+      initialCapabilityContract: capabilityContract,
+      capabilityContracts: [capabilityContract],
+      capabilities: [createNimiLocalAIConfigCapabilityIntent({
+        capabilityContract, defaults: { voiceId: 'Vivian', speed: 1 },
+      })],
+    });
+    const save = node.querySelector('[data-testid="model-config-save:audio.synthesize"]') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(node.querySelector('[data-nimi-default-parameter="voiceId"]')).toBeNull();
+    const speed = node.querySelector('[data-nimi-default-parameter="speed"] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set?.call(speed, '1.2');
+      speed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { save.click(); });
+    expect(runtimeAIConfigStructToJson(overwrite.mock.calls[0]?.[0].capabilities[0]?.defaults))
+      .toEqual({ voiceId: 'Vivian', speed: 1.2 });
   });
 
   it.each([
@@ -1018,6 +1041,87 @@ describe('public Model Config contract', () => {
     act(() => { openMachine.click(); });
 
     expect(onOpenMachineLoadout).toHaveBeenCalledTimes(1);
+    expect(onOverwrite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['en', 'Blocked', 'setup needed', 'Open on-device models', 'allow this app to use an on-device model', 'Check the app’s source'],
+    ['zh-CN', '受阻', '需要设置', '打开本机模型设置', '是否允许此应用使用本地模型', '请检查应用来源'],
+  ])('explains an unconfirmed App route without suggesting machine repairs (%s)', async (
+    language, status, setup, openMachine, explanation, guidance,
+  ) => {
+    const onOverwrite = committedOverwrite();
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      language,
+      initialCapabilityContract: 'text.generate',
+      effectiveSelections: [{ capabilityContract: 'text.generate', state: 'blocked', resource: null, reasons: ['AI_ROUTE_UNSUPPORTED'] }],
+    });
+    const trigger = node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!;
+    expect(trigger.textContent).toContain(status);
+    expect(trigger.textContent).not.toContain(setup);
+    expect(node.textContent).toContain(explanation);
+    expect(node.textContent).toContain(guidance);
+    expect(node.textContent).not.toContain(openMachine);
+    expect(node.querySelector<HTMLButtonElement>('[data-testid="model-config-clear:text.generate"]')?.disabled).toBe(false);
+    const details = node.querySelector<HTMLDetailsElement>('details:has(code)')!;
+    act(() => details.querySelector('summary')!.click());
+    expect(details.open).toBe(true);
+    expect(details.querySelector('code')?.textContent).toBe('AI_ROUTE_UNSUPPORTED');
+
+    act(() => trigger.click());
+    await flush();
+    const picker = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]')!;
+    expect(picker.textContent).toContain('Machine text model');
+    expect(picker.textContent).toContain(explanation);
+    expect(picker.textContent).not.toContain(openMachine);
+    expect(onOverwrite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', ['AI_LOCAL_SELECTION_NOT_FOUND'], 'No on-device model is selected'],
+    ['blocked', ['AI_LOADOUT_BLOCKED'], 'The selected on-device model is unavailable'],
+    ['blocked', ['AI_LOADOUT_BLOCKED', 'AI_ROUTE_UNSUPPORTED'], 'The selected on-device model is unavailable'],
+  ] as const)('keeps the machine repair action for a %s on-device selection (%j)', async (state, reasons, message) => {
+    const onOpenMachineLoadout = vi.fn();
+    const node = await renderSurface(committedOverwrite(), onOpenMachineLoadout, {
+      initialCapabilityContract: 'text.generate',
+      effectiveSelections: [{ capabilityContract: 'text.generate', state, resource: null, reasons }],
+    });
+    expect(node.textContent).toContain(message);
+    const openMachine = Array.from(node.querySelectorAll('button')).find(button => button.textContent === 'Open on-device models')!;
+    act(() => openMachine.click());
+    expect(onOpenMachineLoadout).toHaveBeenCalledWith('text.generate');
+  });
+
+  it.each(['cloud', 'external'])('only attributes the App restriction to the saved %s choice', async (route) => {
+    const onOverwrite = committedOverwrite();
+    const capabilityContract = 'text.generate';
+    const intent = route === 'cloud'
+      ? createNimiCloudAIConfigCapabilityIntent({
+          capabilityContract, connectorRef: 'connector-test',
+          target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' },
+        })
+      : createNimiExternalAIConfigCapabilityIntent({ capabilityContract, executorRef: 'exec-test', targetRef: 'target-test' });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      initialCapabilityContract: capabilityContract,
+      allowedRoutes: ['local'],
+      capabilities: [intent],
+      effectiveSelections: [{ capabilityContract, state: 'blocked', resource: null, reasons: ['AI_ROUTE_UNSUPPORTED'] }],
+    });
+    const trigger = node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!;
+    expect(trigger.textContent).toContain('Blocked');
+    expect(node.textContent).toContain('allow this app to use the selected run mode');
+    expect(node.querySelector('details pre')?.textContent).toBe('AI_ROUTE_UNSUPPORTED');
+    act(() => trigger.click());
+    await flush();
+    const picker = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]')!;
+    act(() => picker.querySelector<HTMLButtonElement>('[data-nimi-model-picker-source="local"]')!.click());
+    await flush();
+    act(() => Array.from(picker.querySelectorAll('button')).find(button => button.textContent === 'Use selection')!.click());
+    await flush();
+    expect(trigger.textContent).toContain('Machine text model');
+    expect(node.textContent).not.toContain('Check the app’s source');
+    expect(node.textContent).toContain('Open on-device models');
     expect(onOverwrite).not.toHaveBeenCalled();
   });
 
@@ -1928,7 +2032,7 @@ describe('Model Config capability sections', () => {
             capabilityProfile: {
               wireDialect: 'openai.responses',
               inputRoles: [],
-              silentIgnoreFields: [],
+              silentIgnoreFields: ['temperature', 'top_p'],
             },
             supportedFeatures: [],
             state: 'ready' as const,
@@ -2024,6 +2128,7 @@ describe('Model Config capability sections', () => {
     expect(confirmChoice).toBeTruthy();
     act(() => { confirmChoice!.click(); });
     await flush();
+    expect(node.textContent).toContain('temperature, top_p');
     refreshed = '';
     act(() => { node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!.click(); });
     await flush();
@@ -2048,6 +2153,7 @@ describe('Model Config capability sections', () => {
     await flush();
 
     expect(node.querySelector('[data-nimi-model-config-target-source="direct"]')?.textContent).toBe('Custom');
+    expect(node.querySelector('[data-nimi-model-config-ignored-fields]')).toBeNull();
     expect(node.querySelector('[data-nimi-model-config-capability-profile="true"]')?.textContent).toContain('anthropic.messages');
 
     await act(async () => {
@@ -2096,7 +2202,7 @@ describe('Model Config capability sections', () => {
               capabilityContract: 'text.generate',
               target: { provider: 'openai', modelId: 'gpt-5.4', wireDialect: 'openai.responses', targetSource: 'catalog' },
 
-              capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: [] },
+              capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: ['top_p'] },
               supportedFeatures: [],
               state: 'ready',
               reasons: [],
@@ -2107,6 +2213,7 @@ describe('Model Config capability sections', () => {
       }],
     });
     expect(node.textContent).not.toMatch(/审校|已验证|未验证/);
+    expect(node.textContent).toMatch(/忽略.*top_p/u);
     expect(node.querySelector('[data-nimi-model-config-target-source]')).toBeNull();
     expect(node.textContent).not.toContain('32768');
     expect(node.textContent).not.toContain('上下文窗口');

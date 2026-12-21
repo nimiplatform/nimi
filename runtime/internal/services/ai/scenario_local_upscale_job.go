@@ -69,7 +69,7 @@ func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *
 	}()
 	slots := []runtimeartifact.JobBodySlot{{ArtifactID: jobID + "-upscale", MaxBytes: 512 << 20}}
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.Head.AppId, "scenario_job_media_upscale")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.Head.AppId, assembly.endpointKey(), "scenario_job_media_upscale")
 		if err != nil {
 			return err
 		}

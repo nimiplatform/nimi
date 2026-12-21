@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -18,6 +19,7 @@ type localAppJobOwner struct {
 	AccountID            string
 	RegisteredAppSubject string
 	ProducerAppID        string
+	LocalAgentConfig     bool `json:"local_agent_config,omitempty"`
 }
 
 func localAppJobOwnerFromContext(ctx context.Context) *localAppJobOwner {
@@ -30,6 +32,9 @@ func localAppJobOwnerFromContext(ctx context.Context) *localAppJobOwner {
 		AccountID:            strings.TrimSpace(decision.AccountID),
 		RegisteredAppSubject: strings.TrimSpace(decision.RegisteredAppSubject),
 		ProducerAppID:        strings.TrimSpace(decision.AppID),
+	}
+	if intent, ok := executionintent.FromContext(ctx); ok {
+		owner.LocalAgentConfig = intent.ConfigOwner.GetRuntimeLocalAgentSubsystem() != nil
 	}
 	if !owner.valid() {
 		return nil

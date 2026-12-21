@@ -72,6 +72,7 @@ func (s RecordSnapshot) Revision() string {
 }
 
 type RecordStore interface {
+	Store
 	ReadRecord(ctx context.Context, account string, owner *v1.AIConfigOwner, slotID string, list bool) (RecordSnapshot, error)
 	OverwriteSlot(ctx context.Context, account string, slotID string, expected string, config *v1.AIConfig) (RecordSnapshot, bool, error)
 	DeleteSlot(ctx context.Context, account string, owner *v1.AIConfigOwner, slotID string, expected string) (RecordSnapshot, bool, error)

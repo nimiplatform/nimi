@@ -103,7 +103,7 @@ func (s *Service) runLocalVisionScenarioJob(ctx context.Context, jobID string, t
 		}
 	}()
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_local_vision")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_local_vision")
 		if err != nil {
 			return err
 		}

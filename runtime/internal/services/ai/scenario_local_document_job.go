@@ -106,7 +106,7 @@ func (s *Service) runLocalDocumentJob(ctx context.Context, jobID string, ticket 
 		}
 	}()
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_local_document")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_local_document")
 		if err != nil {
 			return err
 		}

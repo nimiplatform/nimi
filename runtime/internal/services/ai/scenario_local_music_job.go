@@ -155,7 +155,7 @@ func (s *Service) runLocalMusicScenarioJob(ctx context.Context, jobID string, ti
 			return err
 		}
 
-		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), "scenario_job_local_music")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), assembly.endpointKey(), "scenario_job_local_music")
 		if err != nil {
 			return err
 		}

@@ -71,7 +71,7 @@ func (s *Service) executeLocalTextDecision(
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	release, acquireResult, err := s.acquireScenarioEndpoint(session.ctx, head.GetAppId(), effective.assembly.endpointKey())
 	if err != nil {
 		return textDecisionExecution{}, schedulerAcquireError(err)
 	}

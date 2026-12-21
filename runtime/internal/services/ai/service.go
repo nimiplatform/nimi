@@ -97,9 +97,8 @@ type Service struct {
 	canonicalAudioStagingRoot              string
 	localAppAssetSource                    func(context.Context, appstorage.ManagedOwner, string) (*appstorage.AssetSource, error)
 	runtimeCustodyIssuer                   *capabilitydriver.RuntimeCustodyIssuer
-	aiConfigStore                          aiconfig.Store
+	aiConfigStore                          aiconfig.RecordStore
 	appSlotPolicyResolver                  AppSlotRoutePolicyResolver
-	spendDisclosureReporter                SpendDisclosureReporter
 	connStore                              *connector.ConnectorStore
 	externalExecSvc                        *externalexecservice.Service
 	externalExecRegistry                   *externalexec.Registry
@@ -485,7 +484,7 @@ func (s *Service) SetRuntimeArtifactStore(store runtimeartifact.Store) {
 // SetAIConfigStore replaces the constructor's process-local store with the
 // Runtime persistence owner during startup. The service is not serving calls
 // when this wiring occurs.
-func (s *Service) SetAIConfigStore(store aiconfig.Store) {
+func (s *Service) SetAIConfigStore(store aiconfig.RecordStore) {
 	if s == nil || store == nil {
 		return
 	}

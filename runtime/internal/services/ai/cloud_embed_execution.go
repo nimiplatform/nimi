@@ -434,7 +434,7 @@ func (s *Service) executeImmediateCloudEmbed(
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	release, acquireResult, err := s.acquireScenarioEndpoint(session.ctx, head.GetAppId(), effective.resolvedAssembly.endpointKey())
 	if err != nil {
 		return cloudEmbedResult{}, "", schedulerAcquireError(err)
 	}
@@ -477,7 +477,13 @@ func (s *Service) runCapturedCloudEmbedJobWithImages(jobCtx context.Context, job
 			return cloudEmbedResult{}, job, err
 		}
 	}
-	release, acquireResult, err := s.scheduler.Acquire(jobCtx, head.GetAppId())
+	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
+	if !ok {
+		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
+		return cloudEmbedResult{}, job, err
+	}
+	release, acquireResult, err := s.acquireScenarioEndpoint(jobCtx, head.GetAppId(), assembly.endpointKey())
 	if err != nil {
 		executionErr := schedulerAcquireError(err)
 		s.finishCloudScenarioJobFailure(jobCtx, jobID, executionErr)
@@ -486,12 +492,6 @@ func (s *Service) runCapturedCloudEmbedJobWithImages(jobCtx context.Context, job
 	defer release()
 	s.attachQueueWaitUnary(jobCtx, acquireResult)
 	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return cloudEmbedResult{}, job, err
-	}
-	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
 		return cloudEmbedResult{}, job, err
 	}
 	executionEffective, err := s.cloudEmbedEffectiveInputsFromResolvedAssembly(assembly)

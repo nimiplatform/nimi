@@ -78,25 +78,10 @@ func (s *Service) getScenarioJob(ctx context.Context, req *runtimev1.GetScenario
 			return nil, err
 		}
 		if observe {
-			if err := s.scenarioJobs.retryPendingTerminal(jobID); err != nil {
-				return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "ScenarioJob terminal fact could not be persisted"})
-			}
-			job, _ = s.scenarioJobs.get(jobID)
-		}
-		if observe && isTerminalScenarioJobStatus(job.GetStatus()) {
-			if err := s.releaseScenarioBodyCandidates(jobID); err != nil {
-				s.logScenarioJobPersistenceFailure("Job body cleanup remains pending", "job_id", jobID, "error", err)
-			}
-			s.releaseRouteCredentialCustodyForJob(jobID)
-		}
-		if observe && scenarioNativeObservationAllowed(job) {
-			if err := s.observeScenarioNativeJob(ctx, jobID); err != nil {
+			var err error
+			job, err = s.reconcileScenarioJob(ctx, jobID, true)
+			if err != nil {
 				return nil, err
-			}
-			var current bool
-			job, current = s.scenarioJobs.get(jobID)
-			if !current {
-				return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND)
 			}
 		}
 		response := &runtimev1.GetScenarioJobResponse{Job: sanitizeScenarioJobForResponse(job), ObservationIssue: s.scenarioJobs.currentObservationIssue(jobID)}
@@ -195,6 +180,37 @@ func (s *Service) CancelScenarioJob(ctx context.Context, req *runtimev1.CancelSc
 	return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND)
 }
 
+// Both authorized observation paths retry retained terminal facts before
+// trying to claim finite work. Pending failures never require remote replay.
+func (s *Service) reconcileScenarioJob(ctx context.Context, jobID string, observeUnconfirmedStop bool) (*runtimev1.ScenarioJob, error) {
+	if err := s.scenarioJobs.retryPendingTerminal(jobID); err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "ScenarioJob terminal fact could not be persisted"})
+	}
+	job, ok := s.scenarioJobs.get(jobID)
+	if !ok {
+		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND)
+	}
+	if isTerminalScenarioJobStatus(job.GetStatus()) {
+		if err := s.releaseScenarioBodyCandidates(jobID); err != nil {
+			s.logScenarioJobPersistenceFailure("Job body cleanup remains pending", "job_id", jobID, "error", err)
+		}
+		s.releaseRouteCredentialCustodyForJob(jobID)
+		if !observeUnconfirmedStop {
+			return job, nil
+		}
+	}
+	if scenarioNativeObservationAllowed(job) {
+		if err := s.observeScenarioNativeJob(ctx, jobID); err != nil {
+			return nil, err
+		}
+		job, ok = s.scenarioJobs.get(jobID)
+		if !ok {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_FOUND)
+		}
+	}
+	return job, nil
+}
+
 var scenarioJobSubscribeObserveBackoff = []time.Duration{
 	1 * time.Second,
 	2 * time.Second,
@@ -216,21 +232,16 @@ func (s *Service) startScenarioJobSubscriptionObservation(parent context.Context
 			if obsCtx.Err() != nil {
 				return
 			}
-			if job, ok := s.scenarioJobs.get(jobID); !ok || isTerminalScenarioJobStatus(job.GetStatus()) {
-				return
-			}
-			if s.scenarioJobs.hasObservableScenarioJobWork(jobID) {
-				if err := s.observeScenarioNativeJob(obsCtx, jobID); err != nil {
-					if obsCtx.Err() != nil {
-						return
-					}
-					if code := status.Code(err); code == codes.PermissionDenied || code == codes.Unauthenticated || code == codes.NotFound {
-						return
-					}
-				}
-				if job, ok := s.scenarioJobs.get(jobID); !ok || isTerminalScenarioJobStatus(job.GetStatus()) {
+			job, err := s.reconcileScenarioJob(obsCtx, jobID, false)
+			if err != nil {
+				if obsCtx.Err() != nil {
 					return
 				}
+				if code := status.Code(err); code == codes.PermissionDenied || code == codes.Unauthenticated || code == codes.NotFound {
+					return
+				}
+			} else if isTerminalScenarioJobStatus(job.GetStatus()) {
+				return
 			}
 			delays := scenarioJobSubscribeObserveBackoff
 			if len(delays) == 0 {

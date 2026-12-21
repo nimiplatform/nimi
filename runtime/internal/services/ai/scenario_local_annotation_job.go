@@ -91,7 +91,7 @@ func (s *Service) runLocalAnnotationScenarioJob(ctx context.Context, jobID strin
 		}
 	}()
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_local_annotation")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_local_annotation")
 		if err != nil {
 			return err
 		}

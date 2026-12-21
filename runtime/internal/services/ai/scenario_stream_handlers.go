@@ -73,10 +73,6 @@ func (s *Service) StreamScenario(req *runtimev1.StreamScenarioRequest, stream gr
 	stream = &executionIntentScenarioStream{ServerStreamingServer: stream, ctx: capturedCtx}
 	restartStream := newRuntimeRestartScenarioStream(s, stream)
 	stream = restartStream
-	if err := s.reportScenarioSpendDisclosure(stream.Context(), req.GetHead(), req.GetScenarioType()); err != nil {
-		s.logScenarioStreamFailure("spend-disclosure", req, err)
-		return err
-	}
 
 	var streamErr error
 	switch req.GetScenarioType() {

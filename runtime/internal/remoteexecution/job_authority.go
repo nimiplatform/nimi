@@ -15,6 +15,7 @@ import (
 type JobAuthority interface {
 	JobID() string
 	WithCurrent(context.Context, func() error) error
+	WithOutbound(context.Context, func() error) error
 }
 
 type jobAuthorityKey struct{}
@@ -32,6 +33,16 @@ func WithJobAuthority(ctx context.Context, authority JobAuthority) context.Conte
 func jobAuthorityFromContext(ctx context.Context) JobAuthority {
 	authority, _ := ctx.Value(jobAuthorityKey{}).(JobAuthority)
 	return authority
+}
+
+func withJobOutboundAuthority(ctx context.Context, jobID string, begin func() error) error {
+	if authority := jobAuthorityFromContext(ctx); authority != nil {
+		if authority.JobID() != jobID {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		}
+		return authority.WithOutbound(ctx, begin)
+	}
+	return begin()
 }
 
 func (h *ProviderMediaHost) jobOutboundContext(ctx context.Context, captured connector.ConnectorRecord, audit MediaDispatchAudit) context.Context {
@@ -56,13 +67,7 @@ func (h *ProviderMediaHost) jobOutboundContext(ctx context.Context, captured con
 				return handoff()
 			})
 		}
-		if authority := jobAuthorityFromContext(ctx); authority != nil {
-			if authority.JobID() != jobID {
-				return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
-			}
-			return authority.WithCurrent(step, begin)
-		}
-		return begin()
+		return withJobOutboundAuthority(step, jobID, begin)
 	})
 }
 

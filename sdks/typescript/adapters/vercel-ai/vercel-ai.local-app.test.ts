@@ -119,12 +119,13 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and forw
     artifacts: { read: unused, upload: unused, uploadStream: unused },
     voiceAssets: { list: unused, delete: unused },
   });
-  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', slotId: 'fast' });
+  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', slotId: 'fast', timeoutMs: 180_000 });
   const pending = generateText({ model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => { executed++; return 'shapes'; } }) }, stopWhen: isStepCount(2) });
   await entered.promise;
   assert.equal(executed, 0);
   release.resolve();
   const result = await pending;
+  assert.deepEqual(executeOptions.map(options => options?.timeoutMs), [180_000, 180_000]);
   assert.equal(result.text, 'Done.');
   assert.equal(executed, 1);
   assert.deepEqual(executeOptions.map(opt => opt?.selection), [{ slotId: 'fast' }, { slotId: 'fast' }]);

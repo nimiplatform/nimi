@@ -24,6 +24,9 @@ import (
 // Driver-owned target intent; Runtime opens custody later for the separately
 // committed exact Connector reference.
 type Intent struct {
+	// ConfigOwner is the owner that supplied the snapshot, independent of
+	// the execution App used for VoiceAsset lookup and Job attribution.
+	ConfigOwner        *runtimev1.AIConfigOwner
 	AppConfigRef       string
 	AppConfigRevision  string
 	CapabilityContract string
@@ -129,6 +132,9 @@ func Clone(input Intent) Intent {
 		CloudTarget:         input.CloudTarget.Clone(),
 		ExternalExecutorRef: strings.TrimSpace(input.ExternalExecutorRef),
 		ExternalTargetRef:   strings.TrimSpace(input.ExternalTargetRef),
+	}
+	if input.ConfigOwner != nil {
+		out.ConfigOwner = proto.CloneOf(input.ConfigOwner)
 	}
 	if input.Defaults != nil {
 		out.Defaults, _ = proto.Clone(input.Defaults).(*structpb.Struct)

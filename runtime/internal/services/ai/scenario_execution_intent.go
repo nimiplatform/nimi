@@ -20,7 +20,7 @@ type appRoutePolicyKey struct{}
 // AppSlotRoutePolicyResolver supplies the minimum RoutePolicyConstraint derived
 // from the verified installed/declared nimi.app.yaml v2 ai_slots entry for an App.
 type AppSlotRoutePolicyResolver interface {
-	SlotMinimumRoutePolicy(ctx context.Context, appID string, slotID string) runtimev1.RoutePolicyConstraint
+	SlotMinimumRoutePolicy(ctx context.Context, appID string, slotID string) (runtimev1.RoutePolicyConstraint, bool)
 }
 
 func (s *Service) SetAppSlotRoutePolicyResolver(resolver AppSlotRoutePolicyResolver) {
@@ -90,19 +90,21 @@ func (s *Service) effectiveRoutePolicyConstraint(
 	if err := validateRoutePolicyConstraint(requested); err != nil {
 		return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED, err
 	}
-	if requested == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
-		return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY, nil
-	}
-	if ctxPolicy, ok := ctx.Value(appRoutePolicyKey{}).(runtimev1.RoutePolicyConstraint); ok &&
-		ctxPolicy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
-		return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY, nil
-	}
+	// The resolver also checks the registration and declaration generation.
+	// A stricter request cannot replace those checks.
 	if s != nil && s.appSlotPolicyResolver != nil && strings.TrimSpace(appID) != "" {
-		if s.appSlotPolicyResolver.SlotMinimumRoutePolicy(ctx, appID, slotID) == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
-			return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY, nil
+		policy, known := s.appSlotPolicyResolver.SlotMinimumRoutePolicy(ctx, appID, slotID)
+		if !known {
+			return policy, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+		}
+		if policy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+			return policy, nil
 		}
 	}
-	return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED, nil
+	if ctxPolicy, _ := ctx.Value(appRoutePolicyKey{}).(runtimev1.RoutePolicyConstraint); ctxPolicy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+		return ctxPolicy, nil
+	}
+	return requested, nil
 }
 
 func effectiveSelectionForHead(ctx context.Context, head *runtimev1.ScenarioRequestHead) *runtimev1.AppAIConfigSelection {
@@ -127,11 +129,15 @@ func (s *Service) captureScenarioExecutionIntent(
 	if err != nil {
 		return capturedCtx, executionintent.Intent{}, err
 	}
-	capturedCtx, err = s.captureReferencedLocalExecution(capturedCtx, intent)
+	return s.captureResolvedExecution(capturedCtx, head, intent)
+}
+
+func (s *Service) captureResolvedExecution(ctx context.Context, head *runtimev1.ScenarioRequestHead, intent executionintent.Intent) (context.Context, executionintent.Intent, error) {
+	capturedCtx, err := s.captureReferencedLocalExecution(ctx, intent)
 	if err == nil {
 		intent, _ = executionintent.FromContext(capturedCtx)
 		if sel := effectiveSelectionForHead(capturedCtx, head); sel != nil && sel.GetExpectedLocalLoadoutRef() != "" {
-			local, ok := localexecution.SelectedLocalExecutionFromContext(capturedCtx, capabilityContract)
+			local, ok := localexecution.SelectedLocalExecutionFromContext(capturedCtx, intent.CapabilityContract)
 			if !ok || local.LoadoutID != sel.GetExpectedLocalLoadoutRef() || local.LoadoutRevision != sel.GetExpectedLocalLoadoutRevision() {
 				return capturedCtx, executionintent.Intent{}, selectionConflict()
 			}
@@ -159,7 +165,26 @@ func (s *Service) resolveScenarioExecutionIntent(
 	if err != nil {
 		return ctx, executionintent.Intent{}, err
 	}
-	effectivePolicy, err := s.effectiveRoutePolicyConstraint(ctx, head.GetAppId(), slotID, head.GetRoutePolicy())
+	intent, captured := executionintent.FromContext(ctx)
+	var caller appAIConfigCaller
+	policyAppID := head.GetAppId()
+	if !captured {
+		caller, err = scenarioAppAIConfigCaller(ctx, head)
+		if err != nil {
+			return ctx, executionintent.Intent{}, err
+		}
+		policyAppID = caller.appID
+	} else if intent.ConfigOwner.GetRuntimeLocalAgentSubsystem() != nil || intent.ConfigOwner.GetAccountDefault() != nil {
+		// Shared configurations have no App slot. Explicit call restrictions
+		// still apply, including when the execution App owns a VoiceAsset.
+		policyAppID = ""
+	} else if intent.AppConfigRef != "" {
+		if sel != nil && slotID != intent.AppConfigRef {
+			return ctx, executionintent.Intent{}, selectionConflict()
+		}
+		slotID = intent.AppConfigRef
+	}
+	effectivePolicy, err := s.effectiveRoutePolicyConstraint(ctx, policyAppID, slotID, head.GetRoutePolicy())
 	if err != nil {
 		return ctx, executionintent.Intent{}, err
 	}
@@ -167,7 +192,7 @@ func (s *Service) resolveScenarioExecutionIntent(
 		ctx = context.WithValue(ctx, appRoutePolicyKey{}, effectivePolicy)
 	}
 
-	if intent, ok := executionintent.FromContext(ctx); ok {
+	if captured {
 		if intent.CapabilityContract != capabilityContract {
 			return ctx, executionintent.Intent{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		}
@@ -177,58 +202,24 @@ func (s *Service) resolveScenarioExecutionIntent(
 		if effectivePolicy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY && !intent.IsLocal() {
 			return ctx, executionintent.Intent{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 		}
-		return executionintent.WithIntent(ctx, intent), intent, nil
+		return ctx, intent, nil
 	}
 
-	caller, err := scenarioAppAIConfigCaller(ctx, head)
-	if err != nil {
-		return ctx, executionintent.Intent{}, err
-	}
-	// Re-evaluate manifest floor using the authenticated caller.appID as well.
-	if effectivePolicy != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY && caller.appID != head.GetAppId() {
-		effectivePolicy, err = s.effectiveRoutePolicyConstraint(ctx, caller.appID, slotID, head.GetRoutePolicy())
-		if err != nil {
-			return ctx, executionintent.Intent{}, err
-		}
-		if effectivePolicy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
-			ctx = context.WithValue(ctx, appRoutePolicyKey{}, effectivePolicy)
-		}
-	}
 	if s == nil || s.aiConfigStore == nil {
 		return ctx, executionintent.Intent{}, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
 	owner := derivedAppAIConfigOwner(caller.appID)
-	var ref, revision string
-	var config *runtimev1.AIConfig
-	var found bool
-	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
-		r, e := records.ReadRecord(ctx, caller.accountNamespace, owner, slotID, false)
-		if e == nil && r.Record != nil && sel != nil && sel.GetExpectedRevision() != "" && sel.GetExpectedRevision() != r.Revision() {
-			return ctx, executionintent.Intent{}, selectionConflict()
-		}
-		config, found, err = r.Config, r.Record != nil, e
-		if r.Record != nil {
-			ref, revision = r.Record.SlotId, r.Record.Revision
-		}
-	} else {
-		if slotID != aiconfig.DefaultSlotID {
-			return ctx, executionintent.Intent{}, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-		}
-		config, revision, found, err = s.aiConfigStore.Get(ctx, caller.accountNamespace, owner)
-		if found {
-			ref = aiconfig.DefaultSlotID
-		}
-		if err == nil && found && sel != nil && sel.GetExpectedRevision() != "" && sel.GetExpectedRevision() != revision {
-			return ctx, executionintent.Intent{}, selectionConflict()
-		}
-	}
+	selected, err := s.aiConfigStore.ReadRecord(ctx, caller.accountNamespace, owner, slotID, false)
 	if err != nil {
 		return ctx, executionintent.Intent{}, appAIConfigPersistenceError(err)
 	}
-	if !found || config == nil {
+	if selected.Record == nil || selected.Config == nil {
 		return ctx, executionintent.Intent{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 	}
-	for _, capability := range config.GetCapabilities() {
+	if expected := sel.GetExpectedRevision(); expected != "" && expected != selected.Revision() {
+		return ctx, executionintent.Intent{}, selectionConflict()
+	}
+	for _, capability := range selected.Config.GetCapabilities() {
 		if strings.TrimSpace(capability.GetCapabilityContract()) != capabilityContract {
 			continue
 		}
@@ -244,8 +235,9 @@ func (s *Service) resolveScenarioExecutionIntent(
 		if effectivePolicy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY && !intent.IsLocal() {
 			return ctx, executionintent.Intent{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 		}
-		intent.AppConfigRef = ref
-		intent.AppConfigRevision = revision
+		intent.ConfigOwner = owner
+		intent.AppConfigRef = selected.Record.SlotId
+		intent.AppConfigRevision = selected.Revision()
 		return executionintent.WithIntent(ctx, intent), intent, nil
 	}
 	return ctx, executionintent.Intent{}, grpcerr.WithReasonCodeOptions(
@@ -276,67 +268,28 @@ func enforceLocalRouteRemoteInputPolicy(ctx context.Context, intent executionint
 }
 
 func scenarioSpecHasRemoteMediaOrImageURL(spec *runtimev1.ScenarioSpec) bool {
-	if spec == nil {
-		return false
+	for _, msg := range spec.GetTextGenerate().GetInput() {
+		for _, part := range msg.GetParts() {
+			for _, raw := range []string{part.GetImageUrl().GetUrl(), part.GetAudioUrl(), part.GetVideoUrl()} {
+				if url := strings.TrimSpace(raw); url != "" && !strings.HasPrefix(strings.ToLower(url), "data:") {
+					return true
+				}
+			}
+		}
 	}
-	hasHTTPS := func(items []*runtimev1.MediaInputItem) bool {
-		for _, item := range items {
-			if item != nil && item.GetRef() != nil && item.GetRef().GetHttpsUrl() != "" {
+	for _, inputs := range [][]*runtimev1.MediaInputItem{
+		spec.GetImageGenerate().GetInputs(), spec.GetImageUpscale().GetInputs(), visualJobInputs(spec),
+		spec.GetSpeechSynthesize().GetInputs(), spec.GetSpeechTranscribe().GetInputs(),
+		spec.GetAudioSeparate().GetInputs(), spec.GetVoiceCreate().GetInputs(),
+		spec.GetMusicGenerate().GetInputs(), spec.GetMusicTranscribe().GetInputs(),
+		spec.GetAudioVoiceConvert().GetInputs(), spec.GetAudioSpeakerEmbed().GetInputs(),
+		spec.GetWorldGenerate().GetInputs(), spec.GetTextDecide().GetInputs(),
+	} {
+		for _, item := range inputs {
+			if item.GetRef().GetHttpsUrl() != "" {
 				return true
 			}
 		}
-		return false
-	}
-	if tg := spec.GetTextGenerate(); tg != nil {
-		for _, msg := range tg.GetInput() {
-			if msg == nil {
-				continue
-			}
-			for _, part := range msg.GetParts() {
-				if part == nil {
-					continue
-				}
-				if part.GetType() == runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL || part.GetImageUrl() != nil {
-					rawURL := strings.TrimSpace(part.GetImageUrl().GetUrl())
-					if rawURL != "" && !strings.HasPrefix(strings.ToLower(rawURL), "data:") {
-						return true
-					}
-				}
-			}
-		}
-	}
-	if s := spec.GetImageGenerate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetVideoGenerate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetSpeechSynthesize(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetSpeechTranscribe(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetAudioSeparate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetVoiceCreate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetMusicGenerate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetMusicTranscribe(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetAudioVoiceConvert(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetAudioSpeakerEmbed(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
-	}
-	if s := spec.GetWorldGenerate(); s != nil && hasHTTPS(s.GetInputs()) {
-		return true
 	}
 	return false
 }

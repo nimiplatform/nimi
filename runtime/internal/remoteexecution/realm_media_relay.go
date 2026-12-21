@@ -3,6 +3,7 @@ package remoteexecution
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -14,12 +15,13 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type AIInputRelay interface {
-	PrepareAIInputStaging(context.Context, string, realmv1.PrepareAiInputStagingDto) (realmv1.PreparedAiInputsDto, error)
-	FinalizeAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto) (realmv1.ReadyAiInputsDto, error)
-	ReleaseAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto) (realmv1.ReleasedAiInputsDto, error)
+	PrepareAIInputStaging(context.Context, string, realmv1.PrepareAiInputStagingDto, func() error) (realmv1.PreparedAiInputsDto, error)
+	FinalizeAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto, func() error) (realmv1.ReadyAiInputsDto, error)
+	ReleaseAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto, func() error) (realmv1.ReleasedAiInputsDto, error)
 }
 
 func (h *ProviderMediaHost) SetAIInputRelay(client AIInputRelay) { h.relay = client }
@@ -39,7 +41,8 @@ func (h *ProviderMediaHost) CleanupRelayInputs(ctx context.Context, audit MediaD
 	if h.relay == nil {
 		return result
 	}
-	out, err := h.relay.ReleaseAIInputStaging(ctx, audit.AccountID, set)
+	admit := func() error { return withJobOutboundAuthority(ctx, audit.JobID, ctx.Err) }
+	out, err := h.relay.ReleaseAIInputStaging(ctx, audit.AccountID, set, admit)
 	if err != nil {
 		return result
 	}
@@ -97,7 +100,10 @@ func (h *ProviderMediaHost) prepareRelayInputs(ctx context.Context, audit MediaD
 	if h.relay == nil || audit.JobID == "" || record == nil {
 		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	}
-	prepared, err := h.relay.PrepareAIInputStaging(ctx, audit.AccountID, req)
+	// Realm controls its own HTTP attempts. The upload itself is guarded
+	// by the provider HTTP transport.
+	admit := func() error { return withJobOutboundAuthority(ctx, audit.JobID, ctx.Err) }
+	prepared, err := h.relay.PrepareAIInputStaging(ctx, audit.AccountID, req, admit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,7 +127,7 @@ func (h *ProviderMediaHost) prepareRelayInputs(ctx context.Context, audit MediaD
 			return nil, receipts, err
 		}
 	}
-	final, err := h.relay.FinalizeAIInputStaging(ctx, audit.AccountID, scope)
+	final, err := h.relay.FinalizeAIInputStaging(ctx, audit.AccountID, scope, admit)
 	if err != nil {
 		return nil, receipts, err
 	}
@@ -166,6 +172,15 @@ func (h *ProviderMediaHost) putRelayInput(ctx context.Context, media mediacustod
 		_ = res.Body.Close()
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
 			return nil
+		}
+	} else if requestErr, ok := err.(*url.Error); ok {
+		// Keep the original admission error without the signed upload URL
+		// added by http.Client. Network and storage errors remain retryable.
+		switch status.Code(requestErr.Err) {
+		case codes.FailedPrecondition, codes.PermissionDenied, codes.Unauthenticated:
+			if _, typed := grpcerr.ExtractReasonCode(requestErr.Err); typed {
+				return requestErr.Err
+			}
 		}
 	}
 	return aidiagnostic.New(codes.Unavailable, runtimev1.ReasonCode_AI_MEDIA_STORAGE_UNAVAILABLE, aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.Transport, Retryable: true}, "temporary media upload failed")

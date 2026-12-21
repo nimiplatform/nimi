@@ -16,6 +16,7 @@ import {
   MediaCarrierMode,
   MediaInputRole,
   MediaKind,
+  RoutePolicyConstraint,
   VerificationState,
 } from '../../core-generated/runtime-protobuf/runtime/v1/common';
 import {
@@ -311,6 +312,23 @@ test('App AIConfig client projects unified CapabilityProfile decoded from the Ru
   assert.equal(options.options[0]?.capabilityProfile?.detail?.music.lyricsMode, 'required');
 });
 
+
+test('App config projects the requested slot policy before its first write', async () => {
+  const client = createNimiAppAIConfigClient({ appId: 'app.slots', runtime: {
+    async getAppAIConfig({ slotId }) {
+      const routePolicy = slotId === 'private' ? RoutePolicyConstraint.LOCAL_ONLY
+        : slotId === 'main' ? RoutePolicyConstraint.UNSPECIFIED : undefined;
+      return GetAppAIConfigResponse.fromBinary(GetAppAIConfigResponse.toBinary(
+        GetAppAIConfigResponse.create({ revision: '0', routePolicy }),
+      ));
+    },
+    async overwriteAppAIConfig() { throw new Error('unused'); },
+    async listAppAIConfigOptions() { throw new Error('unused'); },
+  } });
+  assert.deepEqual((await client.get({ slotId: 'main' })).allowedRoutes, ['local', 'cloud', 'external']);
+  assert.deepEqual((await client.get({ slotId: 'private' })).allowedRoutes, ['local']);
+  assert.deepEqual((await client.get({ slotId: 'unknown' })).allowedRoutes, []);
+});
 
 test('text replay format crosses real protobuf serialization and remains fail-closed', async () => {
   const owner = createNimiAppAIConfigOwner('app.text');

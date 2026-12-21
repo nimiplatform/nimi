@@ -371,6 +371,69 @@ func failScenarioJobCreateAndBindForTest(attempt scenarioJobPersistenceAttempt) 
 	return nil
 }
 
+func TestSubscriptionAlonePublishesRetainedFailureWithoutRedispatch(t *testing.T) {
+	var creates, writes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		creates.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	store, statePath := newDurableScenarioJobStoreForFailureTest(t)
+	f.service.scenarioJobs = store
+	failedWrite := make(chan struct{})
+	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {
+		if attempt.Operation == scenarioJobPersistTransition && attempt.Status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED {
+			n := writes.Add(1)
+			if n == 1 {
+				close(failedWrite)
+			}
+			if n <= maxScenarioJobTerminalPersistenceAttempts+1 {
+				return errors.New("temporary terminal write failure")
+			}
+		}
+		return nil
+	}
+	owner := scenarioJobUserContext("nimi.desktop", "user-001")
+	ctx := withCloudScenarioTestIntent(owner, "image.generate", f.targetRef)
+	submitted, err := f.service.SubmitScenarioJob(ctx, cloudImageJobRequest("single submission"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := submitted.GetJob().GetJobId()
+	select {
+	case <-failedWrite:
+	case <-time.After(4 * time.Second):
+		t.Fatal("worker did not reach terminal persistence")
+	}
+	waitScenarioJobWorkExit(t, store, id)
+	if job, _ := store.get(id); isTerminalScenarioJobStatus(job.GetStatus()) {
+		t.Fatalf("uncommitted failure was already public: %v", job)
+	}
+	subCtx, cancel := context.WithTimeout(owner, 6*time.Second)
+	defer cancel()
+	stream := &scenarioJobEventCollector{ctx: subCtx}
+	if err := f.service.SubscribeScenarioJobEvents(&runtimev1.SubscribeScenarioJobEventsRequest{JobId: id}, stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.events) == 0 || creates.Load() != 1 {
+		t.Fatalf("events=%d provider calls=%d", len(stream.events), creates.Load())
+	}
+	last := stream.events[len(stream.events)-1]
+	if last.GetEventType() != runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_FAILED ||
+		last.GetJob().GetReasonCode() != runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED {
+		t.Fatalf("subscription lost the original failure: %v", last)
+	}
+	waitCompletedScenarioJobCleanup(t, f.service, id)
+	reopened, err := newScenarioJobStoreForLocalStatePath(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job, ok := reopened.get(id); !ok || job.GetStatus() != last.GetJob().GetStatus() || job.GetReasonCode() != last.GetJob().GetReasonCode() {
+		t.Fatalf("terminal event was not durable: %v", job)
+	}
+}
+
 func TestCloudMediaRunningPersistenceFailureStopsProviderAndTerminalizes(t *testing.T) {
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", "https://api.openai.com/v1", Config{})
 	store, localStatePath := newDurableScenarioJobStoreForFailureTest(t)

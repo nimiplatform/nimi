@@ -57,7 +57,7 @@ func (s *Service) executeLocalRerank(ctx context.Context, req *runtimev1.Execute
 	}
 	defer session.finish(nil)
 
-	release, wait, err := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
+	release, wait, err := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), assembly.endpointKey())
 	if err != nil {
 		return nil, schedulerAcquireError(err)
 	}

@@ -2,12 +2,54 @@ package account
 
 import (
 	"encoding/base64"
-	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 )
+
+func TestRelayRechecksJobBeforeRetryAfterRefresh(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	refresher := &countingAccountRefresher{material: testMaterial("acct-1", "access-refreshed", "refresh-refreshed")}
+	svc := newHarnessService(t, nil, WithRealmBaseURL(server.URL), WithRealmHTTPClient(server.Client()), WithRefresher(refresher))
+	completeLogin(t, svc)
+	denied := errors.New("slot restricted")
+	checks := 0
+	_, err := svc.PrepareAIInputStaging(t.Context(), "acct-1", realmv1.PrepareAiInputStagingDto{AppId: "app", JobId: "job"}, func() error {
+		checks++
+		if requests.Load() != 0 {
+			return denied
+		}
+		return nil
+	})
+	if !errors.Is(err, denied) || checks != 2 || requests.Load() != 1 || refresher.calls.Load() != 1 {
+		t.Fatalf("checks=%d requests=%d refreshes=%d error=%v", checks, requests.Load(), refresher.calls.Load(), err)
+	}
+}
+
+func TestProductionAccountPreservesRelaySelection(t *testing.T) {
+	for _, tc := range []struct{ environment, origin, want string }{
+		{"", "", "https://relay-in.nimi.ai"},
+		{"preview", "", "https://relay-in-preview.nimi.ai"},
+		{"preview", "https://relay.example.test", "https://relay.example.test"},
+	} {
+		svc := NewProduction(nil, ProductionConfig{AIInputRelayEnvironment: tc.environment, AIInputRelayDownloadOrigin: tc.origin})
+		if svc.relay.downloadOrigin != tc.want {
+			t.Fatalf("relay origin %q, want %q", svc.relay.downloadOrigin, tc.want)
+		}
+	}
+}
 
 func TestRelayUploadGrantIsBoundToTheRequestedInput(t *testing.T) {
 	policy := newAIInputRelayPolicy("preview", "")

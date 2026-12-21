@@ -3,10 +3,10 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -60,26 +60,18 @@ func ExecutionAdmissionFromContext(ctx context.Context) (ExecutionAdmission, boo
 	return ExecutionAdmission{Priority: PriorityP0Foreground}, false
 }
 
-type endpointHolder struct {
-	id        uint64
-	priority  Priority
-	preempt   func()
-	preempted bool
-}
-
-type endpointWaiter struct {
-	seq      uint64
+type slotRequest struct {
+	ctx      context.Context
+	appID    string
+	bucket   *endpointBucket
 	priority Priority
 	preempt  func()
-	granted  chan *endpointHolder
+	granted  chan struct{}
 }
 
 type endpointBucket struct {
-	mu      sync.Mutex
 	cap     int
-	holders []*endpointHolder
-	waiters []*endpointWaiter
-	nextSeq uint64
+	holders []*slotRequest
 }
 
 func normalizeEndpointKey(endpointKey string) string {
@@ -127,36 +119,33 @@ func (s *Scheduler) SetEndpointCapacity(endpointKey string, capacity int) {
 	}
 	key := normalizeEndpointKey(endpointKey)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.endpointCaps == nil {
 		s.endpointCaps = make(map[string]int)
 	}
 	s.endpointCaps[key] = capacity
 	if bucket := s.endpoints[key]; bucket != nil {
-		bucket.mu.Lock()
 		bucket.cap = capacity
-		bucket.dispatchLocked()
-		bucket.mu.Unlock()
 	}
+	s.dispatchAndUnlock()
 }
 
-func (s *Scheduler) endpointBucketFor(endpointKey string) (string, *endpointBucket) {
-	key := normalizeEndpointKey(endpointKey)
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Scheduler) endpointCapacityLocked(key string) int {
+	if capacity := s.endpointCaps[key]; capacity > 0 {
+		return capacity
+	}
+	return defaultEndpointCapacity(key)
+}
+
+func (s *Scheduler) endpointBucketLocked(key string) *endpointBucket {
 	if s.endpoints == nil {
 		s.endpoints = make(map[string]*endpointBucket)
 	}
-	if bucket, ok := s.endpoints[key]; ok {
-		return key, bucket
+	if bucket := s.endpoints[key]; bucket != nil {
+		return bucket
 	}
-	capacity := defaultEndpointCapacity(key)
-	if configured, ok := s.endpointCaps[key]; ok && configured > 0 {
-		capacity = configured
-	}
-	bucket := &endpointBucket{cap: capacity}
+	bucket := &endpointBucket{cap: s.endpointCapacityLocked(key)}
 	s.endpoints[key] = bucket
-	return key, bucket
+	return bucket
 }
 
 func (b *endpointBucket) canGrantLocked(priority Priority) bool {
@@ -171,51 +160,69 @@ func (b *endpointBucket) canGrantLocked(priority Priority) bool {
 	return true
 }
 
-func (b *endpointBucket) triggerCooperativePreemptionLocked() []func() {
-	if b.cap != 1 || len(b.holders) == 0 {
+func (s *Scheduler) takePreemptionLocked(r *slotRequest) func() {
+	if r.priority != PriorityP0Foreground || r.bucket == nil || r.bucket.cap != 1 {
 		return nil
 	}
-	var toCall []func()
-	for _, h := range b.holders {
-		if h.priority == PriorityP2Background && h.preempt != nil && !h.preempted {
-			h.preempted = true
-			toCall = append(toCall, h.preempt)
+	for _, holder := range r.bucket.holders {
+		// Yielding this holder frees one global slot, but only its own
+		// App's slot. Never interrupt it for an unrelated App quota.
+		if holder.priority == PriorityP2Background && holder.preempt != nil &&
+			(s.perApp[r.appID] < s.perSize || holder.appID == r.appID) {
+			callback := holder.preempt
+			holder.preempt = nil
+			return callback
 		}
 	}
-	return toCall
+	return nil
 }
 
-func (b *endpointBucket) dispatchLocked() {
-	if len(b.waiters) == 0 {
-		return
+// No partial reservations: the per-App and global counting semaphores are
+// acquired in that order only when the endpoint can also start this request.
+func (s *Scheduler) tryGrantLocked(r *slotRequest) bool {
+	if s.perApp[r.appID] >= s.perSize || s.globalUsed >= s.globalCap ||
+		(r.bucket != nil && !r.bucket.canGrantLocked(r.priority)) {
+		return false
 	}
-	sort.SliceStable(b.waiters, func(i, j int) bool {
-		if b.waiters[i].priority != b.waiters[j].priority {
-			return b.waiters[i].priority < b.waiters[j].priority
+	if r.bucket != nil && r.bucket.cap == 1 && r.priority != PriorityP0Foreground {
+		for _, waiting := range s.waiters {
+			if waiting.priority != PriorityP0Foreground {
+				break
+			}
+			if waiting.bucket == r.bucket && waiting.ctx.Err() == nil {
+				return false
+			}
 		}
-		return b.waiters[i].seq < b.waiters[j].seq
-	})
-	remaining := b.waiters[:0]
-	for _, w := range b.waiters {
-		if b.canGrantLocked(w.priority) {
-			b.nextSeq++
-			holder := &endpointHolder{id: b.nextSeq, priority: w.priority, preempt: w.preempt}
-			b.holders = append(b.holders, holder)
-			w.granted <- holder
-			continue
-		}
-		remaining = append(remaining, w)
 	}
-	b.waiters = remaining
+	s.perApp[r.appID]++
+	s.globalUsed++
+	if r.bucket != nil {
+		r.bucket.holders = append(r.bucket.holders, r)
+	}
+	return true
 }
 
-func (b *endpointBucket) hasWaitingPriorityLocked(priority Priority) bool {
-	for _, w := range b.waiters {
-		if w.priority == priority {
-			return true
+func (s *Scheduler) dispatchAndUnlock() {
+	var callbacks []func()
+	remaining := s.waiters[:0]
+	for _, r := range s.waiters {
+		if r.ctx.Err() == nil {
+			if s.tryGrantLocked(r) {
+				close(r.granted)
+				continue
+			}
+			if callback := s.takePreemptionLocked(r); callback != nil {
+				callbacks = append(callbacks, callback)
+			}
 		}
+		remaining = append(remaining, r)
 	}
-	return false
+	clear(s.waiters[len(remaining):])
+	s.waiters = remaining
+	s.mu.Unlock()
+	for _, callback := range callbacks {
+		callback()
+	}
 }
 
 // EndpointOccupancy reports active and queued counts for a physical endpoint bucket.
@@ -228,136 +235,94 @@ type EndpointOccupancy struct {
 
 // EndpointSnapshot inspects the current state of an endpoint bucket without mutating it.
 func (s *Scheduler) EndpointSnapshot(endpointKey string) EndpointOccupancy {
-	key, bucket := s.endpointBucketFor(endpointKey)
-	bucket.mu.Lock()
-	defer bucket.mu.Unlock()
-	return EndpointOccupancy{
-		EndpointKey: key,
-		Used:        len(bucket.holders),
-		Cap:         bucket.cap,
-		Queued:      len(bucket.waiters),
+	key := normalizeEndpointKey(endpointKey)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snapshot := EndpointOccupancy{EndpointKey: key, Cap: s.endpointCapacityLocked(key)}
+	if bucket := s.endpoints[key]; bucket != nil {
+		snapshot.Used = len(bucket.holders)
+		for _, w := range s.waiters {
+			if w.bucket == bucket {
+				snapshot.Queued++
+			}
+		}
 	}
+	return snapshot
 }
 
-// AcquireForEndpoint reserves an execution slot bucketed strictly by physical
-// endpoint (local:<loadout_id> or cloud:<connector_id>) rather than global app ID.
-//
-// Rules enforced:
-//  1. Distinct physical endpoints run independently in parallel.
-//  2. On buckets with cap >= 2, one slot is reserved for PriorityP0Foreground.
-//  3. On buckets with cap == 1, PriorityP0Foreground cooperatively calls
-//     preempt() on an active PriorityP2Background holder and waits for the
-//     background stream to actually release its slot (zero dual VRAM occupancy).
-//  4. Zero-model deterministic alarms must not call AcquireForEndpoint (0 slots).
+// AcquireForEndpoint shares App and global capacity with Acquire. Waiting for
+// a physical endpoint cannot consume either quota. Background preemption is
+// cooperative: only the actual worker's release frees its slot.
 func (s *Scheduler) AcquireForEndpoint(
 	ctx context.Context,
-	endpointKey string,
+	appID, endpointKey string,
 	priority Priority,
 	preempt func(),
 ) (func(), AcquireResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire endpoint: %w", err)
-	}
+	return s.acquire(ctx, appID, normalizeEndpointKey(endpointKey), priority, preempt)
+}
+
+func (s *Scheduler) acquire(ctx context.Context, appID, endpointKey string, priority Priority, preempt func()) (func(), AcquireResult, error) {
 	started := time.Now()
-	_, bucket := s.endpointBucketFor(endpointKey)
-
-	var holder *endpointHolder
-	var waiter *endpointWaiter
-	var preemptCallbacks []func()
-
-	bucket.mu.Lock()
-	canBypassWaiters := len(bucket.waiters) == 0 ||
-		(priority == PriorityP0Foreground && !bucket.hasWaitingPriorityLocked(PriorityP0Foreground))
-	if canBypassWaiters && bucket.canGrantLocked(priority) {
-		bucket.nextSeq++
-		holder = &endpointHolder{
-			id:       bucket.nextSeq,
-			priority: priority,
-			preempt:  preempt,
-		}
-		bucket.holders = append(bucket.holders, holder)
-	} else {
-		bucket.nextSeq++
-		waiter = &endpointWaiter{
-			seq:      bucket.nextSeq,
-			priority: priority,
-			preempt:  preempt,
-			granted:  make(chan *endpointHolder, 1),
-		}
-		bucket.waiters = append(bucket.waiters, waiter)
-		if priority == PriorityP0Foreground {
-			preemptCallbacks = bucket.triggerCooperativePreemptionLocked()
-		}
+	s.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", err)
 	}
-	bucket.mu.Unlock()
-
-	for _, fn := range preemptCallbacks {
-		fn()
+	r := &slotRequest{ctx: ctx, appID: normalizeAppID(appID), priority: priority, preempt: preempt}
+	if endpointKey != "" {
+		r.bucket = s.endpointBucketLocked(endpointKey)
 	}
+	var callback func()
+	if !s.tryGrantLocked(r) {
+		// FIFO among equal priorities. Skip blocked Apps or endpoints when
+		// granting, so unrelated work can still use available slots.
+		r.granted = make(chan struct{})
+		i := sort.Search(len(s.waiters), func(i int) bool { return s.waiters[i].priority > priority })
+		s.waiters = slices.Insert(s.waiters, i, r)
+		callback = s.takePreemptionLocked(r)
+	}
+	s.mu.Unlock()
 
-	if waiter != nil {
+	if callback != nil {
+		callback()
+	}
+	if r.granted != nil {
 		select {
-		case holder = <-waiter.granted:
-			// holder.preempt was installed atomically inside dispatchLocked under bucket.mu.
+		case <-r.granted:
 		case <-ctx.Done():
-			bucket.mu.Lock()
-			removed := false
-			for idx, candidate := range bucket.waiters {
-				if candidate == waiter {
-					bucket.waiters = append(bucket.waiters[:idx], bucket.waiters[idx+1:]...)
-					removed = true
-					break
-				}
+			s.mu.Lock()
+			if i := slices.Index(s.waiters, r); i >= 0 {
+				s.waiters = slices.Delete(s.waiters, i, i+1)
+				s.dispatchAndUnlock()
+				return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", ctx.Err())
 			}
-			bucket.mu.Unlock()
-			if !removed {
-				// Granted raced with ctx.Done; release the granted holder cleanly.
-				select {
-				case granted := <-waiter.granted:
-					s.releaseEndpointHolder(bucket, granted)
-				default:
-				}
-			}
-			return nil, AcquireResult{}, fmt.Errorf("scheduler acquire endpoint: %w", ctx.Err())
+			// A grant won the race with cancellation. Release it below.
+			s.mu.Unlock()
 		}
 	}
 
-	s.globalUsed.Add(1)
-	var once sync.Once
-	var released atomic.Bool
-	release := func() {
-		once.Do(func() {
-			released.Store(true)
-			s.globalUsed.Add(-1)
-			s.releaseEndpointHolder(bucket, holder)
-		})
-	}
+	release := sync.OnceFunc(func() {
+		s.mu.Lock()
+		if r.bucket != nil {
+			i := slices.Index(r.bucket.holders, r)
+			r.bucket.holders = slices.Delete(r.bucket.holders, i, i+1)
+		}
+		s.globalUsed--
+		s.perApp[r.appID]--
+		if s.perApp[r.appID] == 0 {
+			delete(s.perApp, r.appID)
+		}
+		s.dispatchAndUnlock()
+	})
 	if err := ctx.Err(); err != nil {
 		release()
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire endpoint: %w", err)
+		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", err)
 	}
 	waited := time.Since(started)
 	return release, AcquireResult{
-		Waited:  waited,
-		Starved: s.starvationThreshold > 0 && waited >= s.starvationThreshold,
-		Occupancy: OccupancySnapshot{
-			GlobalUsed: int(s.globalUsed.Load()),
-			GlobalCap:  s.globalCap,
-		},
+		Waited:    waited,
+		Starved:   s.starvationThreshold > 0 && waited >= s.starvationThreshold,
+		Occupancy: s.occupancySnapshot(r.appID),
 	}, nil
-}
-
-func (s *Scheduler) releaseEndpointHolder(bucket *endpointBucket, target *endpointHolder) {
-	if bucket == nil || target == nil {
-		return
-	}
-	bucket.mu.Lock()
-	for idx, candidate := range bucket.holders {
-		if candidate == target {
-			bucket.holders = append(bucket.holders[:idx], bucket.holders[idx+1:]...)
-			break
-		}
-	}
-	bucket.dispatchLocked()
-	bucket.mu.Unlock()
 }

@@ -310,7 +310,7 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 		s.finishLocalVoiceCreateFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_local_voice_create")
+	release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_local_voice_create")
 	if err != nil {
 		s.finishLocalVoiceCreateFailure(ctx, jobID, err)
 		return

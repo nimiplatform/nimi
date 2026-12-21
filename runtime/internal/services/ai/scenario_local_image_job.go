@@ -141,7 +141,7 @@ func (s *Service) runLocalImageScenarioJob(ctx context.Context, jobID string, ti
 		}
 	}()
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), "scenario_job_local_image")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), assembly.endpointKey(), "scenario_job_local_image")
 		if err != nil {
 			return err
 		}

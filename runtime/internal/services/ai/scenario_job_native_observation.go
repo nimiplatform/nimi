@@ -174,6 +174,8 @@ func (s *Service) runNativeObservation(ctx context.Context, jobID string, versio
 }
 
 func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, version uint64) {
+	// A retained response may need only local processing. The transport
+	// checks the original slot if another remote action is actually needed.
 	if s.scenarioJobs.nativeReceiptNeedsPersistence(jobID) {
 		if err := s.publishScenarioNativeReceipt(jobID, s.scenarioJobs.originalNativeReceipt(jobID)); err != nil {
 			s.setNativeObservationIssue(jobID, version, err)

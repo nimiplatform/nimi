@@ -176,7 +176,7 @@ func (s *Service) runLocalVideoScenarioJob(ctx context.Context, jobID string, ti
 		slots[1].MaxBytes = localexecution.MaxImageArtifactBytes
 	}
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), "scenario_job_local_video")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, effective.head.GetAppId(), assembly.endpointKey(), "scenario_job_local_video")
 		if err != nil {
 			return err
 		}

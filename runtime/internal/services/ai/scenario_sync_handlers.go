@@ -12,6 +12,15 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
+// Keep the reported measurement for in-process callers without exposing any
+// rejected output or suggesting the turn completed successfully.
+func rejectedTextGeneration(usage *runtimev1.UsageStats, err error) (*runtimev1.ExecuteScenarioResponse, error) {
+	if usage == nil {
+		return nil, err
+	}
+	return &runtimev1.ExecuteScenarioResponse{Usage: usage}, err
+}
+
 func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1.ExecuteScenarioRequest, ignored []*runtimev1.IgnoredScenarioExtension) (_ *runtimev1.ExecuteScenarioResponse, callErr error) {
 	started := time.Now()
 	if req == nil || req.GetHead() == nil || req.GetSpec().GetTextGenerate() == nil {
@@ -48,7 +57,7 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 	timing := cloudTextTiming{start: started, phase: "queue"}
 	defer func() { timing.report(s, session, "sync", callErr) }()
 	queuedAt := time.Now()
-	release, acquireResult, acquireErr := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), effective.resolvedAssembly.endpointKey())
 	if acquireErr != nil {
 		timing.queueWait = time.Since(queuedAt)
 		return nil, schedulerAcquireError(acquireErr)
@@ -75,7 +84,7 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 		err = s.checkTextResultRisk(result.Text, result.Items, effective.request.GetResponseFormat())
 	}
 	if err != nil {
-		return nil, err
+		return rejectedTextGeneration(result.Usage, err)
 	}
 	return &runtimev1.ExecuteScenarioResponse{
 		Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
@@ -13,6 +14,7 @@ func withPublicChatExecutionIntent(ctx context.Context, binding publicChatExecut
 	captured := executionintent.Clone(binding.ExecutionIntent)
 	if captured.CapabilityContract == capabilityContract && captured.Route == binding.RoutePolicy &&
 		(captured.IsLocal() || captured.IsAIConfigCloud() || captured.IsExternal()) {
+		captured.ConfigOwner = aiconfig.LocalAgentSubsystemOwner()
 		ctx = executionintent.WithIntent(ctx, captured)
 		if captured.IsLocal() && binding.LocalExecution != nil {
 			ctx = localexecution.WithSelectedLocalExecution(ctx, binding.LocalExecution)
@@ -22,6 +24,7 @@ func withPublicChatExecutionIntent(ctx context.Context, binding publicChatExecut
 	// Local carries no private target. Cloud without an exact private AIConfig
 	// intent stays intentionally incomplete and fails closed downstream.
 	fallback := executionintent.Intent{
+		ConfigOwner:        aiconfig.LocalAgentSubsystemOwner(),
 		CapabilityContract: capabilityContract,
 		RequiredFeatures:   append([]string(nil), binding.RequiredFeatures...),
 		Defaults:           clonePublicChatSelectedParams(binding.SelectedParams),

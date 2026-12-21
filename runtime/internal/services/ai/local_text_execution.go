@@ -601,7 +601,7 @@ func (s *Service) executeCapturedLocalText(
 	}
 	result, err := s.localTextHost.load().ExecuteText(ctx, effective.plan, progress)
 	if err != nil {
-		return localexecution.TextResult{}, localTextExecutionError(err)
+		return localexecution.TextResult{TokenUsage: result.TokenUsage, ComputeMS: result.ComputeMS}, localTextExecutionError(err)
 	}
 	if result.FinishReason == runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
 		result.FinishReason = runtimev1.FinishReason_FINISH_REASON_STOP

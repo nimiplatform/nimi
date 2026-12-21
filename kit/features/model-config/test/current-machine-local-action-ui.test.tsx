@@ -366,6 +366,23 @@ describe('Model Config current-machine Local action candidate', () => {
     expect(onOverwrite).not.toHaveBeenCalled();
   });
 
+  it('abandons an apply when a host replaces the editor during its last read', async () => {
+    let resolveRead!: (result: NimiAIConfigOptionsResult) => void;
+    const listOptions = vi.fn<ModelConfigListOptions>()
+      .mockResolvedValueOnce(selectedResult('text.generate'))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }))
+      .mockResolvedValue(selectedResult('text.generate'));
+    const onOverwrite = committedOverwrite();
+    const props = baseProps({ listOptions, onOverwrite });
+    const node = await renderAction(props);
+    await clickAction(node);
+    await act(async () => { root!.render(<ModelConfigCurrentMachineLocalAction key="other-slot" {...props} />); });
+    await act(async () => { resolveRead(selectedResult('text.generate')); });
+    expect(onOverwrite).not.toHaveBeenCalled();
+    await clickAction(node);
+    expect(onOverwrite).toHaveBeenCalledTimes(1);
+  });
+
   it('does not cancel an explicit apply when only host callback identities change', async () => {
     let resolveRead!: (result: NimiAIConfigOptionsResult) => void;
     const listOptions = vi.fn<ModelConfigListOptions>()

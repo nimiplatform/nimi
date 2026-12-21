@@ -27,9 +27,11 @@ type jobWorkPermitKey struct{}
 // A transient capability, never a serialized permission. The writer adopts
 // this permit only after its complete admitted record has committed.
 type jobWorkPermit struct {
-	authority accountservice.JobWorkAuthority
-	adopted   atomic.Bool
-	jobID     string
+	authority        accountservice.JobWorkAuthority
+	adopted          atomic.Bool
+	jobID            string
+	checkSlot        func(context.Context, *runtimev1.ScenarioRequestHead) error
+	checkRemoteRoute func(context.Context, string) error
 }
 
 type jobAuthorityContext struct {
@@ -56,6 +58,16 @@ func (p *jobWorkPermit) WithCurrent(ctx context.Context, fn func() error) error 
 	return p.authority.WithCurrent(ctx, fn)
 }
 
+// A new Cloud handoff needs both the current slot declaration and a live
+// principal. Opening a credential or publishing an admitted result does not
+// itself dispatch another request.
+func (p *jobWorkPermit) WithOutbound(ctx context.Context, fn func() error) error {
+	if err := p.checkRemoteRoute(ctx, p.jobID); err != nil {
+		return err
+	}
+	return p.WithCurrent(ctx, fn)
+}
+
 func jobWorkPermitFromContext(ctx context.Context) *jobWorkPermit {
 	p, _ := ctx.Value(jobWorkPermitKey{}).(*jobWorkPermit)
 	return p
@@ -79,12 +91,52 @@ func (s *Service) admitJobSubmissionWork(ctx context.Context) (context.Context, 
 		}
 		return nil, nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
-	permit := &jobWorkPermit{authority: permission}
+	permit := &jobWorkPermit{authority: permission, checkRemoteRoute: s.checkJobRemoteRoute}
+	if s.appSlotPolicyResolver != nil {
+		// Keep the verified subject private to the declaration read. Detached
+		// jobs must not carry the transport session as their authorization.
+		permit.checkSlot = func(work context.Context, head *runtimev1.ScenarioRequestHead) error {
+			slotID, err := validateAppAIConfigSelection(head.GetSelection())
+			if err != nil {
+				return err
+			}
+			policy, err := s.effectiveRoutePolicyConstraint(accountservice.ContextWithAuthorizedLocalAppDecision(work, d), head.GetAppId(), slotID, head.GetRoutePolicy())
+			if err != nil {
+				return err
+			}
+			if policy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+			}
+			return nil
+		}
+	}
 	return context.WithValue(ctx, jobWorkPermitKey{}, permit), func() {
 		if !permit.adopted.Load() {
 			permission.Release()
 		}
 	}, nil
+}
+
+// Check the original slot against the current declaration before a new remote
+// action. The generation guard runs afterwards, outside the declaration read.
+func (s *Service) checkJobRemoteRoute(ctx context.Context, jobID string) error {
+	permit := jobWorkPermitFromContext(ctx)
+	if permit == nil || permit.checkSlot == nil {
+		return nil
+	}
+	s.scenarioJobs.mu.RLock()
+	r := s.scenarioJobs.jobs[jobID]
+	if r == nil || r.localAppOwner == nil || r.job.GetHead() == nil {
+		s.scenarioJobs.mu.RUnlock()
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+	}
+	shared := r.localAppOwner.LocalAgentConfig
+	head := r.job.GetHead()
+	s.scenarioJobs.mu.RUnlock()
+	if shared {
+		return nil
+	}
+	return permit.checkSlot(ctx, head)
 }
 
 func (s *scenarioJobStore) withJobWorkAuthority(jobID string, commit func() error) error {

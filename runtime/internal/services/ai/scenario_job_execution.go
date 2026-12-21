@@ -58,7 +58,7 @@ func (s *Service) executeScenarioAsyncJob(
 	} else if !ok {
 		return
 	}
-	release, err := s.acquireAsyncScenarioJobLease(ctx, req.GetHead().GetAppId(), "scenario_job_cloud_media")
+	release, err := s.acquireAsyncScenarioJobLease(ctx, req.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_cloud_media")
 	if err != nil {
 		s.finishScenarioAsyncJobFailure(ctx, jobID, effective, err)
 		return

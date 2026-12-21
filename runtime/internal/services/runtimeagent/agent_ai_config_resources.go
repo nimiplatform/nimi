@@ -481,6 +481,7 @@ func (s *Service) listSharedAIConfigPresetVoiceOptions(
 	if s == nil || s.sharedPresetVoices == nil {
 		return nil, false, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
+	intent.ConfigOwner = config.GetOwner()
 	capturedCtx := executionintent.WithIntent(ctx, intent)
 	response, err := s.sharedPresetVoices.ListPresetVoicesForCapturedIntent(capturedCtx, &runtimev1.ListPresetVoicesRequest{
 		AppId: strings.TrimSpace(appID), SubjectUserId: strings.TrimSpace(accountNamespace),

@@ -51,9 +51,6 @@ func (s *Service) ExecuteScenario(ctx context.Context, req *runtimev1.ExecuteSce
 	if err := enforceLocalRouteRemoteInputPolicy(ctx, intent, req.GetSpec()); err != nil {
 		return nil, err
 	}
-	if err := s.reportScenarioSpendDisclosure(ctx, req.GetHead(), req.GetScenarioType()); err != nil {
-		return nil, err
-	}
 	var response *runtimev1.ExecuteScenarioResponse
 	var executionErr error
 	switch req.GetScenarioType() {

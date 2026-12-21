@@ -28,6 +28,21 @@ const user = { role: 'user' as const, content: [{ type: 'text' as const, text: '
 const tool = { name: 'search', inputSchema: { type: 'object' } };
 const call = { id: 'call-1', name: 'search', arguments: { query: 'Nimi', token: 'business data' } };
 
+test('model deadlines follow the current tool declaration on both carriers', async () => {
+  const f = fixture(async function* () {
+    yield { type: 'delta', sequence: '1', traceId: 'stream', itemIndex: 0, text: 'Answer.' };
+    yield { type: 'completed', sequence: '2', traceId: 'stream', finishReason: 'stop' };
+  }, undefined, { output: { type: 'text-generate', items: [{ type: 'text', text: 'Answer.' }], finishReason: 'stop' }, traceId: 'sync' });
+  for (const executionMode of ['stream', 'sync'] as const) {
+    const model = createNimiLocalAppTextModel(f.ai, { executionMode, timeoutMs: 300_000 });
+    await assert.rejects(model.generateText({ messages: [user] }), /timeoutMs/);
+    await model.generateText({ messages: [user], tools: [tool] });
+  }
+  assert.deepEqual(f.inputs.map(input => input.timeoutMs), [300_000]);
+  assert.deepEqual(f.executions.map(call => call.options?.timeoutMs), [300_000]);
+  assert.ok(!Object.hasOwn(f.executions[0]!.spec, 'timeoutMs'));
+});
+
 test('Local App text usage stays absent or reported through stream and sync model bindings', async () => {
   for (const usage of [undefined, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, { promptTokens: 7, completionTokens: 2, totalTokens: 9 }]) {
     const f = fixture(async function* () {

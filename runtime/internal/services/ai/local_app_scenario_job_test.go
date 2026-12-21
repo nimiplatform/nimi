@@ -418,37 +418,24 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowMapsProviderUnauthorizedThroughRe
 	}
 }
 
-type replaceAIConfigAfterFirstGetStore struct {
-	delegate    aiconfig.Store
+type replaceAIConfigAfterReadStore struct {
+	aiconfig.RecordStore
 	replacement *runtimev1.AIConfig
 	getCount    atomic.Int32
 }
 
-func (s *replaceAIConfigAfterFirstGetStore) Get(
-	ctx context.Context,
-	accountNamespace string,
-	owner *runtimev1.AIConfigOwner,
-) (*runtimev1.AIConfig, string, bool, error) {
-	config, revision, found, err := s.delegate.Get(ctx, accountNamespace, owner)
-	if err != nil || !found || s.getCount.Add(1) != 1 {
-		return config, revision, found, err
+func (s *replaceAIConfigAfterReadStore) ReadRecord(ctx context.Context, account string, owner *runtimev1.AIConfigOwner, slot string, list bool) (aiconfig.RecordSnapshot, error) {
+	initial, err := s.RecordStore.ReadRecord(ctx, account, owner, slot, list)
+	if err != nil || initial.Record == nil || s.getCount.Add(1) != 1 {
+		return initial, err
 	}
-	if _, _, committed, err := s.delegate.Overwrite(ctx, accountNamespace, revision, s.replacement); err != nil || !committed {
+	if _, committed, err := s.OverwriteSlot(ctx, account, slot, initial.Revision(), s.replacement); err != nil || !committed {
 		if err == nil {
 			err = errors.New("replacement AIConfig conflicted")
 		}
-		return nil, "", false, err
+		return aiconfig.RecordSnapshot{}, err
 	}
-	return config, revision, found, nil
-}
-
-func (s *replaceAIConfigAfterFirstGetStore) Overwrite(
-	ctx context.Context,
-	accountNamespace string,
-	expectedRevision string,
-	config *runtimev1.AIConfig,
-) (*runtimev1.AIConfig, string, bool, error) {
-	return s.delegate.Overwrite(ctx, accountNamespace, expectedRevision, config)
+	return initial, nil
 }
 
 func TestSubmitLocalAppScenarioJobVoiceWorkflowUsesOneCapturedAIConfigSnapshot(t *testing.T) {
@@ -467,8 +454,8 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowUsesOneCapturedAIConfigSnapshot(t
 		appAIConfig("nimi.realm-persona-studio", cloudVoiceAIConfigIntent(t, fixture.connectorID, fixture.descriptor))); err != nil {
 		t.Fatalf("install initial Cloud App AIConfig: %v", err)
 	}
-	switchingStore := &replaceAIConfigAfterFirstGetStore{
-		delegate: baseStore,
+	switchingStore := &replaceAIConfigAfterReadStore{
+		RecordStore: baseStore,
 		replacement: appAIConfig("nimi.realm-persona-studio",
 			localAppAIConfigIntent(capabilitydriver.VoiceCreateContract)),
 	}

@@ -67,7 +67,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 	deliveryFailure := &scenarioStreamDeliveryFailure{}
 	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, acquireErr := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), effective.resolvedAssembly.endpointKey())
 	if acquireErr != nil {
 		return schedulerAcquireError(acquireErr)
 	}

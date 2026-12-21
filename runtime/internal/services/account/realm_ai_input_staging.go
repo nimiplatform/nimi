@@ -28,7 +28,7 @@ func relayContractError() error {
 func relayAuthError() error {
 	return aidiagnostic.New(codes.PermissionDenied, runtimev1.ReasonCode_AI_MEDIA_STORAGE_AUTH_FAILED, aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.ConfigOrRouting, Field: "account"}, "Sign in to Nimi to stage cloud reference media")
 }
-func (s *Service) relayCall(ctx context.Context, accountID string, operation realmv1.OperationDescriptor, input, output any) error {
+func (s *Service) relayCall(ctx context.Context, accountID string, operation realmv1.OperationDescriptor, input, output any, admit func() error) error {
 	principal, generation, current := s.AuthenticatedRuntimeSecurityContext(ctx)
 	if !current || principal.GetAccountId() != accountID {
 		return relayAuthError()
@@ -50,6 +50,10 @@ func (s *Service) relayCall(ctx context.Context, accountID string, operation rea
 		}
 		request.Header.Set("Content-Type", operation.RequestContentType())
 		request.Header.Set("Authorization", "Bearer "+token)
+		// A retry after account refresh is a new Job handoff.
+		if err := admit(); err != nil {
+			return err
+		}
 		response, err := client.Do(request)
 		if err != nil {
 			return aidiagnostic.New(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE, aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.ConfigOrRouting, Field: "account", Retryable: true}, "Realm is unavailable")
@@ -142,9 +146,9 @@ func (policy aiInputRelayPolicy) validatePUT(item realmv1.AiInputItemDto, prepar
 		prepared.RequiredHeaders["content-type"] == item.MimeType && prepared.RequiredHeaders["content-length"] == strconv.FormatInt(item.SizeBytes, 10) &&
 		prepared.RequiredHeaders["x-amz-checksum-sha256"] == base64.StdEncoding.EncodeToString(digest)
 }
-func (s *Service) PrepareAIInputStaging(ctx context.Context, accountID string, in realmv1.PrepareAiInputStagingDto) (realmv1.PreparedAiInputsDto, error) {
+func (s *Service) PrepareAIInputStaging(ctx context.Context, accountID string, in realmv1.PrepareAiInputStagingDto, admit func() error) (realmv1.PreparedAiInputsDto, error) {
 	var out realmv1.PreparedAiInputsDto
-	if err := s.relayCall(ctx, accountID, realmv1.PrepareAiInputStagingOperation, in, &out); err != nil {
+	if err := s.relayCall(ctx, accountID, realmv1.PrepareAiInputStagingOperation, in, &out, admit); err != nil {
 		return out, err
 	}
 	if len(out.Items) != len(in.Items) {
@@ -173,9 +177,9 @@ func (policy aiInputRelayPolicy) validateDownload(item realmv1.ReadyAiInputDto, 
 	return false
 }
 
-func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, in realmv1.AiInputLeaseSetDto) (realmv1.ReadyAiInputsDto, error) {
+func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, in realmv1.AiInputLeaseSetDto, admit func() error) (realmv1.ReadyAiInputsDto, error) {
 	var out realmv1.ReadyAiInputsDto
-	if err := s.relayCall(ctx, accountID, realmv1.FinalizeAiInputStagingOperation, in, &out); err != nil {
+	if err := s.relayCall(ctx, accountID, realmv1.FinalizeAiInputStagingOperation, in, &out, admit); err != nil {
 		return out, err
 	}
 	if len(out.Items) != len(in.LeaseIds) {
@@ -188,9 +192,9 @@ func (s *Service) FinalizeAIInputStaging(ctx context.Context, accountID string, 
 	}
 	return out, nil
 }
-func (s *Service) ReleaseAIInputStaging(ctx context.Context, accountID string, in realmv1.AiInputLeaseSetDto) (realmv1.ReleasedAiInputsDto, error) {
+func (s *Service) ReleaseAIInputStaging(ctx context.Context, accountID string, in realmv1.AiInputLeaseSetDto, admit func() error) (realmv1.ReleasedAiInputsDto, error) {
 	var out realmv1.ReleasedAiInputsDto
-	if err := s.relayCall(ctx, accountID, realmv1.ReleaseAiInputStagingOperation, in, &out); err != nil {
+	if err := s.relayCall(ctx, accountID, realmv1.ReleaseAiInputStagingOperation, in, &out, admit); err != nil {
 		return out, err
 	}
 	if len(out.Items) != len(in.LeaseIds) {

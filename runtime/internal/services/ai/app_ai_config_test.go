@@ -21,14 +21,13 @@ import (
 
 type missingLoadoutProjectionResolver struct{}
 
-type failingAppAIConfigStore struct{ err error }
-
-func (store failingAppAIConfigStore) Get(context.Context, string, *runtimev1.AIConfigOwner) (*runtimev1.AIConfig, string, bool, error) {
-	return nil, "", false, store.err
+type failingAppAIConfigStore struct {
+	aiconfig.RecordStore
+	err error
 }
 
-func (store failingAppAIConfigStore) Overwrite(context.Context, string, string, *runtimev1.AIConfig) (*runtimev1.AIConfig, string, bool, error) {
-	return nil, "", false, store.err
+func (store failingAppAIConfigStore) ReadRecord(context.Context, string, *runtimev1.AIConfigOwner, string, bool) (aiconfig.RecordSnapshot, error) {
+	return aiconfig.RecordSnapshot{}, store.err
 }
 
 func (missingLoadoutProjectionResolver) ProjectSelectedLocalLoadout(_ context.Context, contract string) (localexecution.LoadoutOption, bool, error) {

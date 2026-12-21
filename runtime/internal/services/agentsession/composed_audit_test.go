@@ -64,7 +64,7 @@ func TestComposedEndpointSchedulerNoDeadlockAndPreemption(t *testing.T) {
 		},
 		BodyStepExecutor: func(ctx context.Context, in BodyStepExecutionInput, _ BodyStepEmitter) (BodyStepExecutionResult, error) {
 			adm, _ := scheduler.ExecutionAdmissionFromContext(ctx)
-			release, _, err := sched.AcquireForEndpoint(ctx, in.EndpointKey, adm.Priority, adm.Preempt)
+			release, _, err := sched.AcquireForEndpoint(ctx, in.CallerAppID, in.EndpointKey, adm.Priority, adm.Preempt)
 			if err != nil {
 				return BodyStepExecutionResult{}, err
 			}

@@ -297,6 +297,30 @@ func waitForScenarioJobStatus(t *testing.T, svc *Service, ctx context.Context, j
 	return nil
 }
 
+func waitForExternalObservationIssue(t *testing.T, svc *Service, ctx context.Context, jobID, receipt string, want runtimev1.ReasonCode) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		resp, err := svc.GetScenarioJob(ctx, &runtimev1.GetScenarioJobRequest{JobId: jobID})
+		if err != nil {
+			t.Fatalf("GetScenarioJob: %v", err)
+		}
+		job := resp.GetJob()
+		if resp.GetObservationIssue().GetReasonCode() == want {
+			if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING ||
+				job.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED ||
+				job.GetProviderJobId() != receipt || len(job.GetArtifacts()) != 0 {
+				t.Fatalf("denied observation lost accepted receipt or published a result: %v", job)
+			}
+			return
+		}
+		if isTerminalScenarioJobStatus(job.GetStatus()) || time.Now().After(deadline) {
+			t.Fatalf("want observation issue %v, got %v", want, resp)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
 func TestExternalAIConfigThreeStateAndOptions(t *testing.T) {
 	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthBearerToken)
 	writeCtx := protectedAppAIConfigPrincipalContext("acct-media", "app.studio")
@@ -554,10 +578,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 			nodeErrDone.GetJob().GetProviderJobId(), nodeErrDone.GetJob().GetSubmissionOutcome())
 	}
 
-	// V02.4: Explicit seed=0 preserved verbatim & in-flight job freezes ResolvedOrigin across base_url and target edits!
+	// Editing the endpoint after acceptance must block even the first poll.
 	submitGate := make(chan struct{})
 	submitted := make(chan struct{})
-	var observedOriginDuringPoll string
+	pollsBefore := f.adapter.obsCalls.Load()
 	var observedPromptJSON string
 	f.adapter.submitFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
 		observedPromptJSON = cap.FrozenAPIPromptJSON
@@ -568,17 +592,8 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		}
 		_ = cap.OnReceiptAccepted(receipt)
 		close(submitted)
-		return receipt, nil
-	}
-	f.adapter.observeFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
 		<-submitGate
-		observedOriginDuringPoll = ep.BaseURL
-		return externalexec.ExternalJobObservation{
-			State: externalexec.ExternalJobStateCompleted,
-			Outputs: []externalexec.ExternalOutputLocator{
-				{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "frozen.png"},
-			},
-		}, nil
+		return receipt, nil
 	}
 	seedZero := int64(0)
 	subResp, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
@@ -596,7 +611,7 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		t.Fatalf("SubmitScenarioJob(basic): %v", err)
 	}
 	<-submitted
-	// Mutate executor base_url (bumps generation) AND edit target template while job is in flight!
+	// Change the generation before the accepted submission returns.
 	newURL := "http://127.0.0.1:18188"
 	if _, err := f.extStore.UpdateExecutor("acct-media", f.execID, externalexecservice.ExecutorMutations{
 		BaseURL: &newURL,
@@ -605,9 +620,15 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 	}
 	close(submitGate)
 
-	done := waitForScenarioJobStatus(t, f.svc, ownerCtx, subResp.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
-	if observedOriginDuringPoll != "http://127.0.0.1:8188" {
-		t.Fatalf("in-flight job mutated origin to %q, want frozen http://127.0.0.1:8188", observedOriginDuringPoll)
+	jobID := subResp.GetJob().GetJobId()
+	waitForExternalObservationIssue(t, f.svc, ownerCtx, jobID, "prompt-freeze-1", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+	if f.adapter.obsCalls.Load() != pollsBefore {
+		t.Fatal("a changed executor admitted a new observation")
+	}
+	cancel, err := f.svc.CancelScenarioJob(ownerCtx, &runtimev1.CancelScenarioJobRequest{JobId: jobID})
+	if err != nil || cancel.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED ||
+		cancel.GetJob().GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED || f.adapter.cancelCalls.Load() != 0 {
+		t.Fatalf("expected local cancellation without remote stop, got %v, %v", cancel, err)
 	}
 	var parsedGraph map[string]map[string]any
 	if err := json.Unmarshal([]byte(observedPromptJSON), &parsedGraph); err != nil {
@@ -616,11 +637,8 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 	if seedVal := parsedGraph["3"]["inputs"].(map[string]any)["seed"]; seedVal != float64(0) {
 		t.Fatalf("explicit seed=0 was not preserved, got %v", seedVal)
 	}
-	if len(done.GetJob().GetArtifacts()) != 1 {
-		t.Fatalf("expected 1 completed artifact, got %d", len(done.GetJob().GetArtifacts()))
-	}
 
-	// V02.5: Disabling executor while in flight IMMEDIATELY blocks observation & publication!
+	// An admitted poll may finish, but an artifact download requires new admission.
 	disableGate := make(chan struct{})
 	submitted2 := make(chan struct{})
 	var collectCalled atomic.Bool
@@ -628,10 +646,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		_ = cap.OnDispatchPossible()
 		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-disable-2", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
 		_ = cap.OnReceiptAccepted(r)
-		close(submitted2)
 		return r, nil
 	}
 	f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		close(submitted2)
 		<-disableGate
 		return externalexec.ExternalJobObservation{State: externalexec.ExternalJobStateCompleted}, nil
 	}
@@ -658,12 +676,9 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 	}
 	close(disableGate)
 
-	failedResp := waitForScenarioJobStatus(t, f.svc, ownerCtx, subResp2.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+	waitForExternalObservationIssue(t, f.svc, ownerCtx, subResp2.GetJob().GetJobId(), "prompt-disable-2", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
 	if collectCalled.Load() {
 		t.Fatal("CollectMediaArtifacts was called after executor was disabled!")
-	}
-	if len(failedResp.GetJob().GetArtifacts()) != 0 {
-		t.Fatalf("artifacts were published despite disabled executor: %+v", failedResp.GetJob().GetArtifacts())
 	}
 }
 

@@ -348,6 +348,12 @@ export function partnerCallModeNotice(language?: string | null): string {
     : 'This model supports continuous mode only. For partner calls, choose a realtime voice model that lets Nimi control when the partner replies.';
 }
 
+export function appRoutePolicyNotice(local: boolean, language?: string | null): string {
+  return language?.trim().toLowerCase().startsWith('zh')
+    ? `无法确认当前配置是否允许此应用使用${local ? '本地模型' : '所选的运行方式'}。请检查应用来源和运行限制。`
+    : `We can’t confirm whether these settings allow this app to use ${local ? 'an on-device model' : 'the selected run mode'}. Check the app’s source and restrictions.`;
+}
+
 export function resolveModelConfigCopy(
   copy: ModelConfigCopy | undefined,
   language?: string | null,

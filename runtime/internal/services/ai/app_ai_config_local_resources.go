@@ -37,23 +37,13 @@ func (s *Service) validateChangedAppAIConfigResourceReferences(
 	slotID string,
 	candidate *runtimev1.AIConfig,
 ) error {
-	var current *runtimev1.AIConfig
-	var found bool
-	var err error
-	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
-		r, e := records.ReadRecord(ctx, accountNamespace, owner, slotID, false)
-		current, found, err = r.Config, r.Record != nil, e
-	} else {
-		current, _, found, err = s.aiConfigStore.Get(ctx, accountNamespace, owner)
-	}
+	current, err := s.aiConfigStore.ReadRecord(ctx, accountNamespace, owner, slotID, false)
 	if err != nil {
 		return appAIConfigPersistenceError(err)
 	}
 	currentByCapability := make(map[string]*runtimev1.AIConfigCapabilityIntent)
-	if found {
-		for _, capability := range current.GetCapabilities() {
-			currentByCapability[capability.GetCapabilityContract()] = capability
-		}
+	for _, capability := range current.Config.GetCapabilities() {
+		currentByCapability[capability.GetCapabilityContract()] = capability
 	}
 	for _, capability := range candidate.GetCapabilities() {
 		if proto.Equal(currentByCapability[capability.GetCapabilityContract()], capability) {
@@ -103,11 +93,20 @@ func (s *Service) projectAppAIConfigEffectiveSelections(
 	ctx context.Context,
 	accountNamespace string,
 	config *runtimev1.AIConfig,
+	policy *runtimev1.RoutePolicyConstraint,
 ) []*runtimev1.AIConfigEffectiveSelection {
 	result := make([]*runtimev1.AIConfigEffectiveSelection, 0, len(config.GetCapabilities()))
 	for _, capability := range config.GetCapabilities() {
 		if ctx.Err() != nil {
 			return result
+		}
+		if policy == nil || (*policy == runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY && capability.GetLocal() == nil) {
+			result = append(result, &runtimev1.AIConfigEffectiveSelection{
+				CapabilityContract: capability.GetCapabilityContract(),
+				State:              runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED,
+				Reasons:            []string{runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED.String()},
+			})
+			continue
 		}
 		if cloud := capability.GetCloud(); cloud != nil {
 			result = append(result, s.projectCloudEffectiveSelection(ctx, accountNamespace, capability.GetCapabilityContract(), cloud, capability.GetRequiredFeatures()))
@@ -415,7 +414,7 @@ func (s *Service) ListAppAIConfigOptions(
 		if query.PresetVoices == nil || len(query.PresetVoices.ProtoReflect().GetUnknown()) != 0 {
 			return nil, invalidAppAIConfigError()
 		}
-		options, truncated, err := s.listAppAIConfigPresetVoiceOptions(ctx, caller.accountNamespace, owner, query.PresetVoices.GetSlotId())
+		options, truncated, err := s.listAppAIConfigPresetVoiceOptions(ctx, caller, owner, query.PresetVoices.GetSlotId())
 		if err != nil {
 			return nil, err
 		}
@@ -476,7 +475,7 @@ func (s *Service) ListAppAIConfigOptions(
 // @nimi-authority: rule.nimi.sdks.feature-clients.r014
 func (s *Service) listAppAIConfigPresetVoiceOptions(
 	ctx context.Context,
-	accountNamespace string,
+	caller appAIConfigCaller,
 	owner *runtimev1.AIConfigOwner,
 	rawSlotID string,
 ) (*runtimev1.AppAIConfigPresetVoiceOptions, bool, error) {
@@ -487,7 +486,7 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	appID, err := exactAppAIConfigOwner(owner)
 	if err != nil {
 		if owner.GetAccountDefault() != nil && slotID == aiconfig.DefaultSlotID {
-			appID = "nimi.desktop"
+			appID = caller.appID
 		} else {
 			return nil, false, invalidAppAIConfigError()
 		}
@@ -495,25 +494,15 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	if s == nil || s.aiConfigStore == nil {
 		return nil, false, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
-	var config *runtimev1.AIConfig
-	var found bool
-	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
-		snap, readErr := records.ReadRecord(ctx, accountNamespace, owner, slotID, false)
-		config, found, err = snap.Config, snap.Record != nil, readErr
-	} else {
-		if slotID != aiconfig.DefaultSlotID {
-			return nil, false, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-		}
-		config, _, found, err = s.aiConfigStore.Get(ctx, accountNamespace, owner)
-	}
+	selected, err := s.aiConfigStore.ReadRecord(ctx, caller.accountNamespace, owner, slotID, false)
 	if err != nil {
 		return nil, false, appAIConfigStoreError(err)
 	}
-	if !found || config == nil {
+	if selected.Record == nil || selected.Config == nil {
 		return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 	}
 	var speechIntent *runtimev1.AIConfigCapabilityIntent
-	for _, capability := range config.GetCapabilities() {
+	for _, capability := range selected.Config.GetCapabilities() {
 		if capability.GetCapabilityContract() == capabilitydriver.AudioSynthesizeContract {
 			speechIntent = capability
 			break
@@ -523,6 +512,7 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	if err != nil || (!intent.IsLocal() && !intent.IsAIConfigCloud()) {
 		return nil, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	intent.ConfigOwner = owner
 	voiceCtx, err := appConfigSelectionContext(
 		ctx,
 		&runtimev1.AppAIConfigSelection{SlotId: slotID},
@@ -533,7 +523,7 @@ func (s *Service) listAppAIConfigPresetVoiceOptions(
 	}
 	response, err := s.ListPresetVoicesForCapturedIntent(
 		executionintent.WithIntent(voiceCtx, intent),
-		&runtimev1.ListPresetVoicesRequest{AppId: appID, SubjectUserId: accountNamespace},
+		&runtimev1.ListPresetVoicesRequest{AppId: appID, SubjectUserId: caller.accountNamespace},
 	)
 	if err != nil {
 		return nil, false, err

@@ -170,7 +170,7 @@ func (s *Service) executeCapturedVoiceWorkflowJob(
 		s.finishVoiceWorkflowJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	release, err := s.acquireAsyncScenarioJobLease(ctx, effective.appID, "scenario_job_voice_workflow")
+	release, err := s.acquireAsyncScenarioJobLease(ctx, effective.appID, assembly.endpointKey(), "scenario_job_voice_workflow")
 	if err != nil {
 		s.finishVoiceWorkflowJobFailure(ctx, jobID, err)
 		return

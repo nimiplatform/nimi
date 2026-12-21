@@ -5,6 +5,7 @@ import {
   createNimiLocalAIConfigCapabilityIntent,
   nimiProviderUsesChatGPTPlan,
   projectPlainCloudModelTarget,
+  ReasonCode,
   runtimeAIConfigStructToJson,
   type NimiAIConfigCloudConnectorOption,
   type NimiAIConfigCloudTargetOption,
@@ -38,6 +39,7 @@ import {
   type ModelPickerCandidateAdapter,
 } from '@nimiplatform/kit/features/model-picker';
 import {
+  appRoutePolicyNotice,
   partnerCallModeNotice,
   resolveModelConfigCopy,
   resolveModelConfigOwnerConfigurationLabel,
@@ -760,6 +762,8 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
   const activeEntry = entries.find((entry) => entry.contract === activeContract) || null;
   const configurationObserved = props.capabilities !== undefined;
   const allowedRoutes = props.allowedRoutes || DEFAULT_ALLOWED_ROUTES;
+  const loadError = props.loadError || (configurationObserved && allowedRoutes.length === 0
+    ? appRoutePolicyNotice(false, props.language) : null);
   const currentMachineOwnerKey = props.context.owner === 'app-ai-config'
     ? `app-ai-config:${props.context.appId}`
     : props.context.owner;
@@ -805,9 +809,9 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
           {props.modelSourceSlot}
         </div>
       ) : null}
-      {props.loadError ? (
+      {loadError ? (
         <div className="flex flex-wrap items-center gap-2">
-          <InlineAlert tone="warning">{props.loadError || copy.loadFailed}</InlineAlert>
+          <InlineAlert tone="warning">{loadError}</InlineAlert>
           {props.onRetry ? <Button size="sm" tone="secondary" onClick={props.onRetry}>{copy.retryLabel}</Button> : null}
         </div>
       ) : null}
@@ -855,7 +859,7 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
             formatError={props.formatError}
             copy={copy}
             language={props.language}
-            disabled={props.disabled}
+            disabled={props.disabled || allowedRoutes.length === 0}
           />
         </div>
       ) : (
@@ -978,6 +982,13 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     () => currentRouteChoice(props.currentIntent, props.selection, props.copy),
     [props.copy, props.currentIntent, props.selection],
   );
+  // Runtime checks the App's route policy before resolving the selected resource.
+  const routeNotice = props.context.owner === 'app-ai-config' && currentChoice
+    && props.selection?.state === 'blocked' && props.selection.resource === null
+    && props.selection.reasons.length === 1 && props.selection.reasons[0] === ReasonCode.AI_ROUTE_UNSUPPORTED
+    ? appRoutePolicyNotice(currentChoice.route === 'local', props.language)
+    : undefined;
+  const localRouteNotice = currentChoice?.route === 'local' ? routeNotice : undefined;
   const committedDefaults = useMemo(
     () => normalizeCapabilityDefaultNames(
       props.capabilityContract,
@@ -1163,7 +1174,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     listCandidates: listChoices,
     getId: (choice) => choice.id,
     getTitle: (choice) => choice.label,
-    getDescription: (choice) => choice.description,
+    getDescription: (choice) => choice.route === 'local' && localRouteNotice ? localRouteNotice : choice.description,
     getSource: (choice) => choice.route,
     getBadges: (choice) => {
       if (choice.route === 'cloud') {
@@ -1178,7 +1189,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           ? externalAdapterLabel(choice.adapterKind, props.copy)
           : props.copy.localLabel,
         tone: choice.route === 'local'
-          ? (choice.state === 'ready' ? 'success' : 'warning')
+          ? (choice.state === 'ready' && !localRouteNotice ? 'success' : 'warning')
           : 'neutral',
       }];
     },
@@ -1215,7 +1226,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       }
       return [];
     },
-  }), [listChoices, props.copy]);
+  }), [listChoices, localRouteNotice, props.copy]);
 
   // A committed Connector or ExternalExecutor that is no longer offered reads
   // as unselected so the owner is asked to choose another.
@@ -1478,9 +1489,10 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
             ? `${props.copy.externalLabel} · ${externalAdapterLabel(draftChoice.adapterKind, props.copy)}`
             : props.copy.externalLabel)
         : null;
-  const modelDetailStatus = draftChoice
-    ? draftBadge.tone === 'success' ? props.copy.activeModelConfiguredLabel : props.copy.activeModelSetupPendingLabel
-    : null;
+  const draftRouteNotice = draftChoice?.id === currentChoice?.id ? routeNotice : undefined;
+  const modelDetailStatus = !draftChoice ? null
+    : draftRouteNotice ? draftBadge.label
+    : draftBadge.tone === 'success' ? props.copy.activeModelConfiguredLabel : props.copy.activeModelSetupPendingLabel;
   const displayedChoice = draftChoice?.route === 'local'
     ? localChoice(
         localDraftSelection,
@@ -1794,7 +1806,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
             );
           }}
           renderItemActions={(choice) => {
-            if (choice.route !== 'local') return null;
+            if (choice.route !== 'local' || localRouteNotice) return null;
             if (props.onOpenMachineLoadout) {
               return (
                 <Button
@@ -1833,6 +1845,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       {draftChoice?.route === 'local' ? (
         <LocalSelectionSummary
           selection={localDraftSelection}
+          routeNotice={draftRouteNotice}
           posture={localDraftPosture}
           missingFeatures={missingFeatures}
           copy={props.copy}
@@ -1890,7 +1903,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
             <InlineAlert tone="warning">{partnerCallModeNotice(props.language)}</InlineAlert>
           ) : committedCloudBlockedMessage ? (
             <div className="space-y-2" data-nimi-model-config-cloud-blocked="true">
-              <InlineAlert tone="warning">{committedCloudBlockedMessage}</InlineAlert>
+              <InlineAlert tone="warning">{draftRouteNotice ?? committedCloudBlockedMessage}</InlineAlert>
               {committedCloudReasons.length > 0 ? (
                 <details className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] p-2 text-xs text-[var(--nimi-text-secondary)]">
                   <summary className={cn('cursor-pointer rounded-sm font-semibold', FOCUS_RING_CLASS_NAME)}>{props.copy.technicalDetailsLabel}</summary>
@@ -1947,7 +1960,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           </InlineAlert>
           {committedExternalBlocked ? (
             <div className="space-y-2" data-nimi-model-config-external-blocked="true">
-              <InlineAlert tone="warning">{props.copy.externalBlockedLabel}</InlineAlert>
+              <InlineAlert tone="warning">{draftRouteNotice ?? props.copy.externalBlockedLabel}</InlineAlert>
               {committedExternalReasons.length > 0 ? (
                 <details className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] p-2 text-xs text-[var(--nimi-text-secondary)]">
                   <summary className={cn('cursor-pointer rounded-sm font-semibold', FOCUS_RING_CLASS_NAME)}>{props.copy.technicalDetailsLabel}</summary>
@@ -1959,6 +1972,13 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         </div>
       ) : null}
 
+      {draftProfile?.silentIgnoreFields.length ? (
+        <InlineAlert tone="warning" data-nimi-model-config-ignored-fields="true">
+          {props.language?.toLowerCase().startsWith('zh')
+            ? `当前模型会忽略以下设置，即使保存也不会生效：${draftProfile.silentIgnoreFields.join('、')}`
+            : `The selected model ignores these settings even if you save them: ${draftProfile.silentIgnoreFields.join(', ')}.`}
+        </InlineAlert>
+      ) : null}
       <CapabilityDefaultsEditor
         capabilityContract={props.capabilityContract}
         value={draftDefaults}
@@ -2058,6 +2078,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
 
 function LocalSelectionSummary(props: {
   readonly selection: ModelConfigEffectiveSelectionProjection | null | undefined;
+  readonly routeNotice?: string;
   readonly posture?: ModelConfigCapabilityPosture;
   readonly missingFeatures: readonly string[];
   readonly copy: ResolvedCopy;
@@ -2081,7 +2102,7 @@ function LocalSelectionSummary(props: {
     message = props.copy.localMismatchLabel(props.missingFeatures.join(', '));
   } else if (selection?.state === 'blocked') {
     toneClass = 'text-[var(--nimi-status-warning)]';
-    message = props.copy.localBrokenLabel;
+    message = props.routeNotice ?? props.copy.localBrokenLabel;
     if (props.missingFeatures.length > 0) {
       secondaryMismatchMessage = props.copy.localMismatchLabel(props.missingFeatures.join(', '));
     }
@@ -2117,7 +2138,7 @@ function LocalSelectionSummary(props: {
         ) : null}
         {selection?.state === 'blocked' && selection.reasons.length > 0 ? <details className="text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-muted)]"><summary className={cn('cursor-pointer rounded-sm', FOCUS_RING_CLASS_NAME)}>{props.copy.technicalDetailsLabel}</summary><code>{selection.reasons.join(', ')}</code></details> : null}
       </div>
-      {props.onOpenMachineLoadout ? (
+      {props.onOpenMachineLoadout && !props.routeNotice ? (
         <button type="button" onClick={props.onOpenMachineLoadout} className={cn('shrink-0 text-[length:var(--nimi-type-overline-size)] font-medium text-[var(--nimi-action-primary-bg)] hover:underline', FOCUS_RING_CLASS_NAME)}>
           {props.copy.openMachineLabel}
         </button>

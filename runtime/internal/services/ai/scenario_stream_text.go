@@ -12,7 +12,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
-	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 	"google.golang.org/grpc"
@@ -68,19 +67,9 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	)
 
 	schedulerStartedAt := time.Now()
-	endpointKey := "cloud:default"
-	if effective != nil && strings.TrimSpace(effective.modelResolved()) != "" {
-		connector := strings.TrimSpace(effective.connector.ConnectorID)
-		if connector != "" {
-			endpointKey = "cloud:" + connector + ":" + strings.TrimSpace(effective.modelResolved())
-		} else {
-			endpointKey = "cloud:" + strings.TrimSpace(effective.modelResolved())
-		}
-	}
-	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
 	timing := cloudTextTiming{start: scenarioStartedAt, phase: "queue"}
 	defer func() { timing.report(s, session, "stream", streamErr) }()
-	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(session.ctx, endpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), effective.resolvedAssembly.endpointKey())
 	s.observeLatency("runtime.ai.scheduler_acquire_ms", schedulerStartedAt,
 		"caller_app_id", req.GetHead().GetAppId(),
 		"scenario_type", req.GetScenarioType().String(),

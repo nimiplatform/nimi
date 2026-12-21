@@ -88,12 +88,9 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 		return nil, err
 	}
 	defer releaseCapture()
-	ctx, intent, intentErr = s.captureScenarioExecutionIntent(ctx, req.GetHead(), scenarioTargetCapability(req.GetScenarioType()))
+	ctx, intent, intentErr = s.captureResolvedExecution(ctx, req.GetHead(), intent)
 	if intentErr != nil {
 		return nil, intentErr
-	}
-	if err := s.reportScenarioSpendDisclosure(ctx, req.GetHead(), req.GetScenarioType()); err != nil {
-		return nil, err
 	}
 	adapter, ok := s.scenarioJobRouteAdapter(intent.Route)
 	if !ok {

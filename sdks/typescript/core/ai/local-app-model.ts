@@ -22,6 +22,8 @@ import { collectNimiTextStream, type NimiAiModel, type NimiGenerateTextRequest }
 export type NimiLocalAppTextModelOptions = {
   /** Explicit Runtime mode. SYNC exposes events only after the complete result. */
   readonly executionMode?: 'stream' | 'sync';
+  /** Per Runtime call. Up to 120 s, or 300 s for turns declaring function tools. */
+  readonly timeoutMs?: number;
   readonly slotId?: string;
   readonly selection?: NimiAppAIConfigSelection;
   readonly routePolicy?: NimiRoutePolicyConstraint;
@@ -36,6 +38,7 @@ function invalid(detail: string): never {
 
 function localInput(
   request: NimiGenerateTextRequest,
+  timeoutMs?: number,
   selection?: NimiAppAIConfigSelection,
   routePolicy?: NimiRoutePolicyConstraint,
 ): NimiLocalAppTextTurnInput {
@@ -96,6 +99,7 @@ function localInput(
     return { type: 'function' as const, name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
   });
   return validateLocalAppTextInput({
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(selection ? { selection } : {}),
     ...(routePolicy && routePolicy !== 'unspecified' ? { routePolicy } : {}),
     messages, tools, toolChoice: request.toolChoice, responseFormat: request.responseFormat,
@@ -109,18 +113,14 @@ function localInput(
  * mode. Neither mode executes business tools or owns a multi-step workflow.
  */
 // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
-export function createNimiLocalAppTextModel(ai: TextCarrier, options?: {
-  readonly executionMode?: 'stream';
-  readonly slotId?: string;
-  readonly selection?: NimiAppAIConfigSelection;
-  readonly routePolicy?: NimiRoutePolicyConstraint;
-}): NimiAiModel;
+export function createNimiLocalAppTextModel(ai: TextCarrier, options?: NimiLocalAppTextModelOptions & { readonly executionMode?: 'stream' }): NimiAiModel;
 export function createNimiLocalAppTextModel(ai: SynchronousTextCarrier, options: NimiLocalAppTextModelOptions): NimiAiModel;
 export function createNimiLocalAppTextModel(
   ai: TextCarrier & Partial<Pick<NimiLocalAppAIConsumptionClient, 'scenario'>>,
   options: NimiLocalAppTextModelOptions = {},
 ): NimiAiModel {
-  assertExactKeys(options, ['executionMode', 'slotId', 'selection', 'routePolicy'], 'Local App text model options');
+  assertExactKeys(options, ['executionMode', 'slotId', 'selection', 'routePolicy', 'timeoutMs'], 'Local App text model options');
+  const deadline = options.timeoutMs;
   if (options.executionMode !== undefined && options.executionMode !== 'sync' && options.executionMode !== 'stream') invalid('execution mode');
   if (options.executionMode === 'sync' && typeof ai.scenario?.execute !== 'function') invalid('synchronous Scenario carrier');
   const resolvedSelection = mergeSlotSelection(options.slotId, options.selection);
@@ -135,10 +135,11 @@ export function createNimiLocalAppTextModel(
         cancelReason: request.signal.reason,
       });
     }
-    const { selection: _sel, routePolicy: _rp, ...textSpec } = localInput(request, resolvedSelection, resolvedRoutePolicy);
+    const { selection: _sel, routePolicy: _rp, timeoutMs, ...textSpec } = localInput(request, deadline, resolvedSelection, resolvedRoutePolicy);
     let result: Awaited<ReturnType<NonNullable<typeof ai.scenario>['execute']>>;
     try {
       const executeOptions = {
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
         ...(request.signal ? { signal: request.signal } : {}),
         ...(resolvedSelection ? { selection: resolvedSelection } : {}),
         ...(resolvedRoutePolicy && resolvedRoutePolicy !== 'unspecified' ? { routePolicy: resolvedRoutePolicy } : {}),
@@ -199,7 +200,7 @@ export function createNimiLocalAppTextModel(
         cancelReason: request.signal.reason,
       });
     }
-    const input = localInput(request, resolvedSelection, resolvedRoutePolicy);
+    const input = localInput(request, deadline, resolvedSelection, resolvedRoutePolicy);
     let stream: Awaited<ReturnType<typeof ai.text.streamTurn>> | undefined;
     let close: Promise<void> | undefined;
     let dispatched = false;

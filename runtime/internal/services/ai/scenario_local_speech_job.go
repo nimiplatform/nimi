@@ -142,7 +142,7 @@ func (s *Service) runLocalSpeechScenarioJob(ctx context.Context, jobID string, t
 		s.finishLocalSpeechJobFailure(ctx, jobID, err)
 		return
 	}
-	release, acquireResult, err := s.scheduler.Acquire(ctx, effective.head.GetAppId())
+	release, acquireResult, err := s.acquireScenarioEndpoint(ctx, effective.head.GetAppId(), assembly.endpointKey())
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, schedulerAcquireError(err))
 		return

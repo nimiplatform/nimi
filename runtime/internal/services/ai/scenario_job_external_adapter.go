@@ -207,6 +207,10 @@ func (externalScenarioJobRouteAdapter) HasPrivateRetentionDuty(record *scenarioJ
 }
 
 func (externalScenarioJobRouteAdapter) Observe(ctx context.Context, s *Service, jobID string, version uint64) {
+	if err := s.checkJobRemoteRoute(ctx, jobID); err != nil {
+		s.setNativeObservationIssue(jobID, version, err)
+		return
+	}
 	s.runExternalMediaObservation(ctx, jobID, version)
 }
 
@@ -360,7 +364,7 @@ func (s *Service) prepareExternalScenarioJob(
 	credRef := ""
 	if clonedAssembly.Capture.AuthKind == externalexec.AuthBearerToken {
 		var capErr error
-		_, credRef, capErr = s.externalExecSvc.Store().CaptureJobCredential(clonedAssembly.AccountID, clonedAssembly.Capture.ExecutorID, jobID)
+		_, credRef, capErr = s.externalExecSvc.Store().CaptureJobCredential(clonedAssembly.AccountID, clonedAssembly.Capture.ExecutorID, jobID, clonedAssembly.Capture.ExecutorGeneration)
 		if capErr != nil {
 			return nil, nil, sanitizeExternalExecError(capErr, externalexec.ResolvedEndpoint{})
 		}
@@ -582,7 +586,7 @@ func (s *Service) submitExternalMediaScenarioJob(
 	credRef := ""
 	if resolved.Endpoint.AuthKind == externalexec.AuthBearerToken {
 		var capErr error
-		_, credRef, capErr = s.externalExecSvc.Store().CaptureJobCredential(caller.accountNamespace, resolved.Executor.ExecutorID, jobID)
+		_, credRef, capErr = s.externalExecSvc.Store().CaptureJobCredential(caller.accountNamespace, resolved.Executor.ExecutorID, jobID, resolved.Endpoint.Generation)
 		if capErr != nil {
 			return nil, sanitizeExternalExecError(capErr, resolved.Endpoint)
 		}
@@ -1307,41 +1311,59 @@ func parseWidthHeightSize(raw string) (int64, int64, bool) {
 	return w, h, true
 }
 
-func (s *Service) checkExternalAccess(accountID, executorID, jobID string) error {
-	if jobID != "" {
-		if err := s.scenarioJobs.withJobWorkAuthority(jobID, func() error { return nil }); err != nil {
+// A direct Cancel gets its own finite permit. It must not adopt, release, or
+// depend on an earlier worker's permit, which may be absent after a restart.
+func (s *Service) withExternalJobAuthority(ctx context.Context, jobID string, fn func() error) error {
+	if permit := jobWorkPermitFromContext(ctx); permit != nil {
+		if permit.JobID() != jobID {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+		}
+		return permit.WithCurrent(ctx, fn)
+	}
+	return s.scenarioJobs.withJobWorkAuthority(jobID, fn)
+}
+
+func (s *Service) checkExternalAccess(ctx context.Context, jobID string, assembly *externalResolvedAssembly) error {
+	cap := assembly.Capture
+	if cap.ExecutorGeneration == 0 {
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+	}
+	return s.withExternalJobAuthority(ctx, jobID, func() error {
+		_, err := s.externalExecSvc.CheckExecutionAccess(assembly.AccountID, cap.ExecutorID, cap.ExecutorGeneration)
+		return err
+	})
+}
+
+func (s *Service) externalIOContext(ctx context.Context, accountID string, capture *externalexec.ExternalExecutionCapture, jobID string) context.Context {
+	begin := func(step context.Context, handoff func() error) error {
+		return s.externalExecSvc.BeginJobOutbound(step, accountID, capture.ExecutorID, capture.ExecutorGeneration, handoff)
+	}
+	if jobID == "" {
+		return externalexec.WithOutboundGate(ctx, begin)
+	}
+	return externalexec.WithOutboundGate(ctx, func(step context.Context, handoff func() error) error {
+		if err := s.checkJobRemoteRoute(step, jobID); err != nil {
 			return err
 		}
-	}
-	_, err := s.externalExecSvc.CheckExecutionAccess(accountID, executorID, 0)
-	return err
+		return s.withExternalJobAuthority(step, jobID, func() error { return begin(step, handoff) })
+	})
 }
 
-func (s *Service) externalIOContext(ctx context.Context, accountID, executorID, jobID string) context.Context {
-	return externalexec.WithOutboundCheck(ctx, func() error { return s.checkExternalAccess(accountID, executorID, jobID) })
-}
-
-// openExternalJobEndpoint verifies executor active status (blocking disabled or
-// deleted executors immediately for V02) and job work authority, then builds a
-// ResolvedEndpoint strictly using the frozen capture.ResolvedOrigin (so later
-// base_url edits never corrupt an in-flight job) and optional job credential.
-func (s *Service) openExternalJobEndpoint(jobID string, assembly *externalResolvedAssembly) (externalexec.ResolvedEndpoint, error) {
+// Open only the Job's sealed credential. The transport independently admits
+// each outbound action, including subsequent polls, redirects and stop calls.
+func (s *Service) openExternalJobEndpoint(ctx context.Context, jobID string, assembly *externalResolvedAssembly) (externalexec.ResolvedEndpoint, error) {
 	if s == nil || s.externalExecSvc == nil || assembly == nil || assembly.Capture == nil {
 		return externalexec.ResolvedEndpoint{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	cap := assembly.Capture
-	if err := s.checkExternalAccess(assembly.AccountID, cap.ExecutorID, jobID); err != nil {
+	if err := s.checkExternalAccess(ctx, jobID, assembly); err != nil {
 		return externalexec.ResolvedEndpoint{}, err
 	}
 
 	token := ""
 	if cap.AuthKind == externalexec.AuthBearerToken {
 		var err error
-		if strings.TrimSpace(cap.CredentialRef) != "" {
-			token, err = s.externalExecSvc.Store().OpenJobCredential(assembly.AccountID, cap.ExecutorID, jobID, cap.CredentialRef, cap.AuthKind)
-		} else {
-			token, err = s.externalExecSvc.OpenCredentialForCapture(assembly.AccountID, cap.ExecutorID, cap.AuthKind)
-		}
+		token, err = s.externalExecSvc.Store().OpenJobCredential(assembly.AccountID, cap.ExecutorID, jobID, cap.CredentialRef, cap.AuthKind)
 		if err != nil {
 			return externalexec.ResolvedEndpoint{}, sanitizeExternalExecError(err, externalexec.ResolvedEndpoint{})
 		}
@@ -1379,7 +1401,7 @@ func (s *Service) attachExternalMediaHooks(jobCtx context.Context, jobID string,
 
 	cloned.OpenInputArtifact = func(ctx context.Context, artifactID string) (io.ReadCloser, string, int64, error) {
 		// V02: block artifact reads if executor was disabled or job work authority revoked.
-		if _, err := s.openExternalJobEndpoint(jobID, assembly); err != nil {
+		if err := s.checkExternalAccess(jobCtx, jobID, assembly); err != nil {
 			return nil, "", 0, err
 		}
 		in, ok := allowedInputs[strings.TrimSpace(artifactID)]
@@ -1416,9 +1438,6 @@ func (s *Service) attachExternalMediaHooks(jobCtx context.Context, jobID string,
 	}
 
 	cloned.OnDispatchPossible = func() error {
-		if err := s.checkExternalAccess(assembly.AccountID, assembly.Capture.ExecutorID, jobID); err != nil {
-			return err
-		}
 		return s.scenarioJobs.markScenarioDispatchPossible(jobCtx, jobID)
 	}
 
@@ -1454,32 +1473,12 @@ func (s *Service) executeExternalScenarioAsyncJob(ctx context.Context, jobID str
 	}
 
 	endpointKey := scheduler.ExternalEndpointKey(string(assembly.Capture.Locality), assembly.Capture.ExecutorID)
-	admission, hasAdmission := scheduler.ExecutionAdmissionFromContext(ctx)
-	priority := admission.Priority
-	if !hasAdmission {
-		priority = scheduler.PriorityP1Interactive
-	}
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(ctx, endpointKey, priority, admission.Preempt)
+	release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), endpointKey, "scenario_job_external_media")
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			err = grpcerr.WrapWithReasonCode(
-				codes.DeadlineExceeded,
-				runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT,
-				err,
-				grpcerr.ReasonOptions{
-					ActionHint: "retry_with_a_longer_timeout",
-					Message:    "runtime scheduler wait exceeded the scenario job deadline",
-				},
-			)
-		} else {
-			err = schedulerAcquireError(err)
-		}
 		s.finishExternalScenarioJobFailure(jobID, err, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED)
 		return
 	}
 	defer release()
-	s.attachQueueWait(ctx, acquireResult)
-	s.logQueueWait("scenario_job_external_media", job.GetHead().GetAppId(), acquireResult)
 
 	registry := s.ExternalExecutorRegistry()
 	if registry == nil {
@@ -1493,7 +1492,7 @@ func (s *Service) executeExternalScenarioAsyncJob(ctx context.Context, jobID str
 	}
 
 	// V02: verify executor is active & work authority holds BEFORE transitioning to RUNNING / dispatching.
-	ep, epErr := s.openExternalJobEndpoint(jobID, assembly)
+	ep, epErr := s.openExternalJobEndpoint(ctx, jobID, assembly)
 	if epErr != nil {
 		s.finishExternalScenarioJobFailure(jobID, epErr, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED)
 		return
@@ -1508,7 +1507,7 @@ func (s *Service) executeExternalScenarioAsyncJob(ctx context.Context, jobID str
 
 	mediaCap := s.attachExternalMediaHooks(ctx, jobID, assembly)
 	submitCtx, submitCancel := context.WithTimeout(ctx, defaultExternalMediaSubmitTimeout)
-	receipt, submitErr := mediaExec.SubmitMediaJob(s.externalIOContext(submitCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, mediaCap)
+	receipt, submitErr := mediaExec.SubmitMediaJob(s.externalIOContext(submitCtx, assembly.AccountID, assembly.Capture, jobID), ep, mediaCap)
 	submitCancel()
 
 	// If the adapter persisted a receipt via OnReceiptAccepted before returning an
@@ -1651,14 +1650,14 @@ func (s *Service) runExternalStopObservation(
 	assembly *externalResolvedAssembly,
 	mediaExec externalexec.MediaJobExecutor,
 ) {
-	ep, err := s.openExternalJobEndpoint(jobID, assembly)
+	ep, err := s.openExternalJobEndpoint(ctx, jobID, assembly)
 	if err != nil {
 		s.setNativeObservationIssue(jobID, version, err)
 		return
 	}
 	cancelCtx, cancel := context.WithTimeout(ctx, defaultExternalMediaCancelTimeout)
 	defer cancel()
-	outcome, cancelErr := mediaExec.CancelMediaJob(s.externalIOContext(cancelCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Media, *assembly.Receipt)
+	outcome, cancelErr := mediaExec.CancelMediaJob(s.externalIOContext(cancelCtx, assembly.AccountID, assembly.Capture, jobID), ep, assembly.Capture.Media, *assembly.Receipt)
 	if cancelErr != nil {
 		s.setNativeObservationIssue(jobID, version, sanitizeExternalExecError(cancelErr, ep))
 		return
@@ -1696,20 +1695,36 @@ func (s *Service) attemptExternalRemoteCancel(ctx context.Context, jobID string)
 	if !ok {
 		return nil
 	}
-	ep, err := s.openExternalJobEndpoint(jobID, assembly)
+	admitted, release, err := s.admitJobSubmissionWork(ctx)
 	if err != nil {
 		return nil
 	}
-	cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultExternalMediaCancelTimeout)
+	defer release()
+	if permit := jobWorkPermitFromContext(admitted); permit != nil {
+		permit.jobID = jobID
+	}
+	cancelCtx, cancel := context.WithTimeout(newDetachedAsyncJobContext(admitted), defaultExternalMediaCancelTimeout)
 	defer cancel()
-	outcome, cancelErr := mediaExec.CancelMediaJob(s.externalIOContext(cancelCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Media, *assembly.Receipt)
+	if err := s.checkJobRemoteRoute(cancelCtx, jobID); err != nil {
+		s.scenarioJobs.setExternalObservationIssue(jobID, reasonCodeFromMediaError(err))
+		return nil
+	}
+	ep, err := s.openExternalJobEndpoint(cancelCtx, jobID, assembly)
+	if err != nil {
+		return nil
+	}
+	outcome, cancelErr := mediaExec.CancelMediaJob(s.externalIOContext(cancelCtx, assembly.AccountID, assembly.Capture, jobID), ep, assembly.Capture.Media, *assembly.Receipt)
 	if cancelErr != nil || outcome.StopOutcome != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED {
 		return nil
 	}
-	if updated := s.scenarioJobs.confirmExternalStopAfterCancel(jobID); updated != nil {
-		return updated
+	if err := s.withExternalJobAuthority(cancelCtx, jobID, func() error {
+		return s.scenarioJobs.confirmNativeStop(cancelCtx, jobID)
+	}); err != nil {
+		return nil
 	}
-	return nil
+	s.scenarioJobs.clearExternalObservationIssue(jobID)
+	updated, _ := s.scenarioJobs.get(jobID)
+	return updated
 }
 
 // observeExternalMediaJobTurn runs one bounded remote observation check and, on
@@ -1724,13 +1739,6 @@ func (s *Service) observeExternalMediaJobTurn(
 	version uint64,
 	turnTimeout time.Duration,
 ) (bool, bool) {
-	// V02: Re-check executor active status + work authority BEFORE every outbound poll!
-	ep, epErr := s.openExternalJobEndpoint(jobID, assembly)
-	if epErr != nil {
-		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, epErr, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true, false
-	}
-
 	recordIssue := func(err error) {
 		if isClaimedObserve {
 			s.setNativeObservationIssue(jobID, version, err)
@@ -1747,34 +1755,40 @@ func (s *Service) observeExternalMediaJobTurn(
 		s.scenarioJobs.setExternalObservationIssue(jobID, reason)
 	}
 
+	// Reconciliation can lose permission to contact the executor without
+	// losing the accepted receipt. Only withdrawal of actual work authority
+	// closes the Job and fences publication.
+	observationError := func(err error) (bool, bool) {
+		if authorityErr := s.scenarioJobs.withJobWorkAuthority(jobID, func() error { return nil }); authorityErr != nil {
+			var workCtx []context.Context
+			if isClaimedObserve {
+				workCtx = []context.Context{ctx}
+			}
+			s.scenarioJobs.failJobWorkAuthority(jobID, authorityErr, workCtx...)
+			s.releaseRouteCredentialCustodyForJob(jobID)
+			return true, false
+		}
+		if ctx.Err() == nil {
+			recordIssue(err)
+		}
+		return false, true
+	}
+
+	ep, epErr := s.openExternalJobEndpoint(ctx, jobID, assembly)
+	if epErr != nil {
+		return observationError(epErr)
+	}
 	if turnTimeout <= 0 {
 		turnTimeout = defaultExternalMediaObserveTurn
 	}
 	obsCtx, obsCancel := context.WithTimeout(ctx, turnTimeout)
-	obs, err := mediaExec.ObserveMediaJob(s.externalIOContext(obsCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Media, *assembly.Receipt, func(p externalexec.ExternalJobProgress) {
+	obs, err := mediaExec.ObserveMediaJob(s.externalIOContext(obsCtx, assembly.AccountID, assembly.Capture, jobID), ep, assembly.Capture.Media, *assembly.Receipt, func(p externalexec.ExternalJobProgress) {
 		_, _, _ = s.scenarioJobs.updateProgress(jobID, p.CurrentStep, p.TotalSteps, p.Percent)
 	})
 	obsCancel()
 
 	if err != nil {
-		if ctx.Err() != nil {
-			if authorityErr := s.scenarioJobs.withJobWorkAuthority(jobID, func() error { return nil }); authorityErr != nil {
-				var workCtx []context.Context
-				if isClaimedObserve {
-					workCtx = []context.Context{ctx}
-				}
-				s.scenarioJobs.failJobWorkAuthority(jobID, authorityErr, workCtx...)
-				s.releaseRouteCredentialCustodyForJob(jobID)
-				return true, false
-			}
-			return false, true
-		}
-		if accessErr := s.checkExternalAccess(assembly.AccountID, assembly.Capture.ExecutorID, jobID); accessErr != nil {
-			s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, accessErr, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-			return true, false
-		}
-		recordIssue(sanitizeExternalExecError(err, ep))
-		return false, true
+		return observationError(sanitizeExternalExecError(err, ep))
 	}
 
 	switch obs.State {
@@ -1826,7 +1840,10 @@ func (s *Service) observeExternalMediaJobTurn(
 		return true, false
 
 	case externalexec.ExternalJobStateCompleted:
-		return s.collectAndCompleteExternalMediaJob(ctx, jobID, assembly, mediaExec, obs, isClaimedObserve), false
+		if issue := s.collectAndCompleteExternalMediaJob(ctx, jobID, assembly, mediaExec, obs, isClaimedObserve); issue != nil {
+			return observationError(issue)
+		}
+		return true, false
 
 	default:
 		recordIssue(grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
@@ -1841,26 +1858,25 @@ func (s *Service) collectAndCompleteExternalMediaJob(
 	mediaExec externalexec.MediaJobExecutor,
 	obs externalexec.ExternalJobObservation,
 	isClaimedObserve bool,
-) bool {
-	// V02: Re-check active status + work authority BEFORE collecting outputs.
-	ep, epErr := s.openExternalJobEndpoint(jobID, assembly)
+) error {
+	// Re-check active status + work authority BEFORE collecting outputs.
+	ep, epErr := s.openExternalJobEndpoint(ctx, jobID, assembly)
 	if epErr != nil {
-		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, epErr, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return epErr
 	}
 
 	job, ok := s.scenarioJobs.get(jobID)
 	if !ok || job == nil || isTerminalScenarioJobStatus(job.GetStatus()) {
-		return true
+		return nil
 	}
 	if s.runtimeArtifacts == nil {
 		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID), runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return nil
 	}
 	owner := s.runtimeArtifactOwnerForJob(jobID, job.GetHead())
 	if owner == nil {
 		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN), runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return nil
 	}
 
 	var (
@@ -1922,35 +1938,33 @@ func (s *Service) collectAndCompleteExternalMediaJob(
 	})
 
 	collectCtx, collectCancel := context.WithTimeout(ctx, defaultExternalMediaCollectTimeout)
-	collected, collectErr := mediaExec.CollectMediaArtifacts(s.externalIOContext(collectCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Media, obs, sink)
+	collected, collectErr := mediaExec.CollectMediaArtifacts(s.externalIOContext(collectCtx, assembly.AccountID, assembly.Capture, jobID), ep, assembly.Capture.Media, obs, sink)
 	collectCancel()
 	if collectErr != nil {
 		rollbackStaged("external artifact collection failed")
-		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, sanitizeExternalExecError(collectErr, ep), runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		sanitized := sanitizeExternalExecError(collectErr, ep)
+		if ctx.Err() != nil || externalexec.OutboundDenial(collectErr) != nil {
+			return sanitized
+		}
+		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, sanitized, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
+		return nil
 	}
 
 	// Verify ALL required OutputBindings were produced and validated before COMPLETED!
 	if expected := assembly.Capture.Media.RequestedImageCount; expected > 0 && int64(len(collected)) != int64(expected) {
 		rollbackStaged("external image count mismatch")
 		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_AI_OUTPUT_INVALID), runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return nil
 	}
 
 	if err := validateCollectedExternalOutputs(assembly.Capture.Media.OutputBindings, collected); err != nil {
 		rollbackStaged("required external output missing")
 		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, err, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return nil
 	}
 
-	// V02 final publication gate: re-verify executor is still ACTIVE and work authority holds
-	// immediately before committing COMPLETED and publishing artifacts!
-	if _, gateErr := s.openExternalJobEndpoint(jobID, assembly); gateErr != nil {
-		rollbackStaged("external executor disabled or access revoked before publication")
-		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, gateErr, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
-	}
-
+	// The last transfer has already won its admission. transitionScenarioJob
+	// commits under the current work permit, claim and cancellation guard.
 	scenarioArtifacts := make([]*runtimev1.ScenarioArtifact, 0, len(collected))
 	for _, item := range collected {
 		metaFields := map[string]*structpb.Value{}
@@ -1969,7 +1983,7 @@ func (s *Service) collectAndCompleteExternalMediaJob(
 	if bindErr != nil {
 		rollbackStaged("external artifact binding failed")
 		s.finishExternalScenarioJobFailureWithClaim(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID), runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED, isClaimedObserve)
-		return true
+		return nil
 	}
 
 	var workCtx []context.Context
@@ -1989,13 +2003,10 @@ func (s *Service) collectAndCompleteExternalMediaJob(
 		},
 		workCtx...,
 	)
-	if transErr != nil || !transitioned {
-		if !s.scenarioJobs.hasResultCandidate(jobID) {
-			rollbackStaged("external completion transition rejected")
-		}
-		return true
+	if (transErr != nil || !transitioned) && !s.scenarioJobs.hasResultCandidate(jobID) {
+		rollbackStaged("external completion transition rejected")
 	}
-	return true
+	return nil
 }
 
 func validateCollectedExternalOutputs(bindings []externalexec.ComfyOutputBinding, collected []externalexec.CollectedArtifact) error {
@@ -2236,28 +2247,6 @@ func (s *scenarioJobStore) clearExternalObservationIssue(jobID string) {
 		return
 	}
 	r.observationIssue = nil
-}
-
-func (s *scenarioJobStore) confirmExternalStopAfterCancel(jobID string) *runtimev1.ScenarioJob {
-	id := strings.TrimSpace(jobID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.jobs[id]
-	if r == nil || r.job == nil ||
-		r.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED ||
-		!(externalScenarioJobRouteAdapter{}).HasRecoveryHandle(r) {
-		return nil
-	}
-	prevStop := r.job.StopOutcome
-	prevSub := r.job.SubmissionOutcome
-	r.job.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED
-	r.job.StopOutcome = runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED
-	if err := s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistTransition, JobID: id, Status: r.job.GetStatus()}); err != nil {
-		r.job.StopOutcome = prevStop
-		r.job.SubmissionOutcome = prevSub
-		return nil
-	}
-	return cloneScenarioJob(r.job)
 }
 
 func (s *scenarioJobStore) clearExternalCredentialRef(jobID string) error {

@@ -72,7 +72,7 @@ func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ti
 	}()
 	slots := []runtimeartifact.JobBodySlot{{ArtifactID: jobID + "-face-result", MaxBytes: int64(localexecution.MaxFaceSwapVideoOutputBytes)}}
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_video_face_swap")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_video_face_swap")
 		if err != nil {
 			return err
 		}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
@@ -22,6 +23,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	"google.golang.org/grpc/codes"
 )
 
 type relayTestMedia struct {
@@ -45,15 +47,24 @@ type relayTestAccount struct {
 	calls []string
 }
 
-func (a *relayTestAccount) PrepareAIInputStaging(_ context.Context, _ string, in realmv1.PrepareAiInputStagingDto) (realmv1.PreparedAiInputsDto, error) {
+func (a *relayTestAccount) PrepareAIInputStaging(_ context.Context, _ string, in realmv1.PrepareAiInputStagingDto, admit func() error) (realmv1.PreparedAiInputsDto, error) {
+	if err := admit(); err != nil {
+		return realmv1.PreparedAiInputsDto{}, err
+	}
 	a.calls = append(a.calls, "prepare")
 	return realmv1.PreparedAiInputsDto{Items: []realmv1.PreparedAiInputDto{{ContentIndex: in.Items[0].ContentIndex, LeaseId: "lease", UploadUrl: a.url}}}, nil
 }
-func (a *relayTestAccount) FinalizeAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto) (realmv1.ReadyAiInputsDto, error) {
+func (a *relayTestAccount) FinalizeAIInputStaging(_ context.Context, _ string, _ realmv1.AiInputLeaseSetDto, admit func() error) (realmv1.ReadyAiInputsDto, error) {
+	if err := admit(); err != nil {
+		return realmv1.ReadyAiInputsDto{}, err
+	}
 	a.calls = append(a.calls, "finalize")
 	return realmv1.ReadyAiInputsDto{Items: []realmv1.ReadyAiInputDto{{LeaseId: "lease", DownloadUrl: "https://relay.example/ready"}}}, nil
 }
-func (a *relayTestAccount) ReleaseAIInputStaging(context.Context, string, realmv1.AiInputLeaseSetDto) (realmv1.ReleasedAiInputsDto, error) {
+func (a *relayTestAccount) ReleaseAIInputStaging(_ context.Context, _ string, _ realmv1.AiInputLeaseSetDto, admit func() error) (realmv1.ReleasedAiInputsDto, error) {
+	if err := admit(); err != nil {
+		return realmv1.ReleasedAiInputsDto{}, err
+	}
 	a.calls = append(a.calls, "release")
 	return realmv1.ReleasedAiInputsDto{Items: []realmv1.ReleasedAiInputDto{{LeaseId: "lease", State: "deleted"}}}, nil
 }
@@ -94,6 +105,48 @@ func TestRelayOnlyUsesCloudAndRecordsLeaseBeforePUT(t *testing.T) {
 	}
 	if res := host.CleanupRelayInputs(context.Background(), audit, records); res.State != "deleted" || res.Scope != "realm_relay" {
 		t.Fatalf("release: %+v", res)
+	}
+}
+
+func TestRelayPUTPreservesJobRejectionAfterPrepare(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		deny error
+		want runtimev1.ReasonCode
+		puts int32
+	}{
+		{"slot tightened", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED), runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, 0},
+		{"authority revoked", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN), runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, 0},
+		{"connection lost", nil, runtimev1.ReasonCode_AI_MEDIA_STORAGE_UNAVAILABLE, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var puts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				puts.Add(1)
+				panic(http.ErrAbortHandler)
+			}))
+			defer server.Close()
+			account := &relayTestAccount{url: server.URL + "/upload?signature=private"}
+			host := &ProviderMediaHost{relay: account, allowLoopback: true}
+			body := []byte("owned bytes")
+			media := relayTestMedia{body: body, item: mediacustody.CapturedInput{Role: mediacustody.RoleReference, MediaKind: mediacustody.MediaKindVideo, SourceKind: mediacustody.SourceKindArtifact, SizeBytes: int64(len(body)), MIMEType: "video/mp4"}}
+			audit := MediaDispatchAudit{AccountID: "account", AppID: "app", JobID: "job", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD}
+			var denied error
+			ctx := nimillm.WithOutboundGate(t.Context(), func(_ context.Context, handoff func() error) error {
+				if denied != nil {
+					return denied
+				}
+				return handoff()
+			})
+			_, records, err := host.prepareRelayInputs(ctx, audit, nimillm.NewDashScopeVideoDialect().Surface(nil), media, func(nimillm.StagedInputRecord) error {
+				denied = tc.deny
+				return nil
+			})
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != tc.want || strings.Contains(err.Error(), "signature=private") || puts.Load() != tc.puts ||
+				len(records) != 1 || records[0].PutComplete || strings.Join(account.calls, ",") != "prepare" {
+				t.Fatalf("calls=%v puts=%d records=%v err=%v", account.calls, puts.Load(), records, err)
+			}
+		})
 	}
 }
 

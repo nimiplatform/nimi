@@ -18,11 +18,11 @@ import (
 
 type stubAppSlotRoutePolicyResolver map[string]runtimev1.RoutePolicyConstraint
 
-func (r stubAppSlotRoutePolicyResolver) SlotMinimumRoutePolicy(_ context.Context, appID, slotID string) runtimev1.RoutePolicyConstraint {
+func (r stubAppSlotRoutePolicyResolver) SlotMinimumRoutePolicy(_ context.Context, appID, slotID string) (runtimev1.RoutePolicyConstraint, bool) {
 	if slotID == "" {
 		slotID = "main"
 	}
-	return r[appID+"/"+slotID]
+	return r[appID+"/"+slotID], r != nil
 }
 
 func TestAccountDefaultOwnerManagerAuthorizedAndLocalAppDenied(t *testing.T) {
@@ -337,6 +337,79 @@ func TestUniversalLocalOnlyRejectsPrePopulatedCloudExternalAndRemoteURLs(t *test
 	}
 }
 
+func TestLocalOnlyRejectsRemoteAudioVideoAndMediaInputs(t *testing.T) {
+	svc := newTestService(nil)
+	const localOnly = runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY
+	ctx := executionintent.WithIntent(t.Context(), executionintent.Intent{
+		CapabilityContract: "text.generate", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
+	})
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedTextExecutionForTest(t, "local-text", "app.gguf")})
+	for _, part := range []*runtimev1.ChatContentPart{
+		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL, Content: &runtimev1.ChatContentPart_VideoUrl{VideoUrl: "https://example.invalid/movie"}},
+		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL, Content: &runtimev1.ChatContentPart_AudioUrl{AudioUrl: "https://example.invalid/speech"}},
+	} {
+		_, err := svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.restricted", SubjectUserId: "user", RoutePolicy: localOnly},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{part}}},
+			}}},
+		})
+		assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	ref := &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: "https://example.invalid/input"}}
+	inputs := []*runtimev1.MediaInputItem{{Ref: ref}}
+	restricted := context.WithValue(t.Context(), appRoutePolicyKey{}, localOnly)
+	for _, spec := range []*runtimev1.ScenarioSpec{
+		{Spec: &runtimev1.ScenarioSpec_ImageUpscale{ImageUpscale: &runtimev1.MediaUpscaleScenarioSpec{Inputs: inputs}}},
+		{Spec: &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: &runtimev1.MediaUpscaleScenarioSpec{Inputs: inputs}}},
+		{Spec: &runtimev1.ScenarioSpec_VideoPortraitAnimate{VideoPortraitAnimate: &runtimev1.VideoPortraitAnimateScenarioSpec{Inputs: inputs}}},
+		{Spec: &runtimev1.ScenarioSpec_VideoTransform{VideoTransform: &runtimev1.VideoTransformScenarioSpec{Inputs: inputs}}},
+		{Spec: &runtimev1.ScenarioSpec_TextDecide{TextDecide: &runtimev1.TextDecideScenarioSpec{Inputs: inputs}}},
+	} {
+		intent := executionintent.Intent{Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL}
+		err := enforceLocalRouteRemoteInputPolicy(restricted, intent, spec)
+		assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+}
+
+func TestSlotPolicyChangeBlocksStoredSelectionWithoutRewritingIt(t *testing.T) {
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
+	const id = "app.restricted"
+	cfg := appAIConfig(id, &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "text.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "text.generate"),
+		}},
+	})
+	ctx := desktopManagedAppAIConfigContext("user-001", id)
+	saved, err := f.service.OverwriteAppAIConfig(ctx, &runtimev1.OverwriteAppAIConfigRequest{
+		Config: cfg, SlotId: proto.String("private"), ExpectedRevision: "0",
+	})
+	if err != nil || !saved.Committed {
+		t.Fatalf("setup: %v %v", saved, err)
+	}
+	for _, policy := range []stubAppSlotRoutePolicyResolver{
+		{id + "/private": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY},
+		nil, // current declaration unavailable
+	} {
+		f.service.SetAppSlotRoutePolicyResolver(policy)
+		read, err := f.service.GetAppAIConfig(ctx, &runtimev1.GetAppAIConfigRequest{Owner: cfg.Owner, SlotId: proto.String("private")})
+		if err != nil || !proto.Equal(read.Config, saved.Config) || read.Revision != saved.Revision ||
+			(read.RoutePolicy == nil) != (policy == nil) ||
+			(policy != nil && read.GetRoutePolicy() != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY) ||
+			len(read.EffectiveSelections) != 1 || read.EffectiveSelections[0].State != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
+			!slices.Contains(read.EffectiveSelections[0].Reasons, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED.String()) {
+			t.Fatalf("expected a retained but blocked selection: %v %v", read, err)
+		}
+		_, _, err = f.service.resolveScenarioExecutionIntent(scenarioJobUserContext(id, "user-001"), &runtimev1.ScenarioRequestHead{
+			AppId: id, SubjectUserId: "user-001", Selection: &runtimev1.AppAIConfigSelection{SlotId: "private"},
+		}, "text.generate")
+		assertAppAIConfigError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+}
+
 func TestOverwriteAppAIConfigRejectsNonLocalIntentsOnLocalOnlySlot(t *testing.T) {
 	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6-luna", "https://api.openai.com/v1", Config{})
 	svc := f.service
@@ -345,6 +418,16 @@ func TestOverwriteAppAIConfigRejectsNonLocalIntentsOnLocalOnlySlot(t *testing.T)
 	})
 	writeCtx := desktopManagedAppAIConfigContext("user-001", "app.localonly")
 	readCtx := localAppAIConfigContext("user-001", "app.localonly", accountservice.LocalAppOperationAppAIConfigRead)
+
+	for slot, want := range map[string]runtimev1.RoutePolicyConstraint{
+		"main":    runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED,
+		"private": runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY,
+	} {
+		read, err := svc.GetAppAIConfig(readCtx, &runtimev1.GetAppAIConfigRequest{SlotId: proto.String(slot)})
+		if err != nil || read.Record != nil || read.RoutePolicy == nil || read.GetRoutePolicy() != want {
+			t.Fatalf("policy for empty slot %q: %v %v", slot, read, err)
+		}
+	}
 
 	// Cloud intent written to a LOCAL_ONLY slot fails closed with AI_ROUTE_UNSUPPORTED.
 	cloudCfg := appAIConfig("app.localonly", &runtimev1.AIConfigCapabilityIntent{

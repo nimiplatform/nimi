@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -119,18 +118,17 @@ type DependencyFeasibilityChecker func(targetID string, profileID string, capabi
 // Scheduler enforces global and per-app concurrency limits.
 // Phase 2: adds resource-aware risk assessment via ResourceAssessor.
 type Scheduler struct {
-	global    chan struct{}
-	globalCap int
-
+	// Count and grant App, global and endpoint slots together under mu.
+	// A queued request owns none of them until all three are available.
 	mu                  sync.Mutex
-	perApp              map[string]*appSemaphore
+	globalUsed          int
+	globalCap           int
+	perApp              map[string]int
+	waiters             []*slotRequest
 	perSize             int
 	starvationThreshold time.Duration
 	endpoints           map[string]*endpointBucket
 	endpointCaps        map[string]int
-
-	// Atomic occupancy counters (K-SCHED-003).
-	globalUsed atomic.Int32
 
 	// K-SCHED-005: resource assessor for risk states. When nil, Peek
 	// returns unknown for slot-available scenarios.
@@ -142,11 +140,6 @@ type Scheduler struct {
 
 	// K-SCHED-004: dependency feasibility checker for profile dependency denial.
 	dependencyChecker DependencyFeasibilityChecker
-}
-
-type appSemaphore struct {
-	sem  chan struct{}
-	refs int
 }
 
 const (
@@ -165,9 +158,8 @@ func New(cfg Config) *Scheduler {
 		perApp = DefaultPerAppConcurrency
 	}
 	return &Scheduler{
-		global:              make(chan struct{}, global),
 		globalCap:           global,
-		perApp:              make(map[string]*appSemaphore),
+		perApp:              make(map[string]int),
 		perSize:             perApp,
 		starvationThreshold: cfg.StarvationThreshold,
 	}
@@ -212,60 +204,13 @@ func normalizeAppID(appID string) string {
 	return appID
 }
 
-func (s *Scheduler) perAppSemaphore(appID string) (string, *appSemaphore) {
-	appID = normalizeAppID(appID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sem, ok := s.perApp[appID]
-	if ok {
-		sem.refs++
-		return appID, sem
-	}
-	sem = &appSemaphore{
-		sem:  make(chan struct{}, s.perSize),
-		refs: 1,
-	}
-	s.perApp[appID] = sem
-	return appID, sem
-}
-
-func (s *Scheduler) releaseAppReference(appID string, sem *appSemaphore) {
-	if sem == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current, ok := s.perApp[appID]
-	if !ok || current != sem {
-		return
-	}
-	if current.refs > 0 {
-		current.refs--
-	}
-	if current.refs == 0 && len(current.sem) == 0 {
-		delete(s.perApp, appID)
-	}
-}
-
-// appOccupancy returns the current slot usage for a given appID.
-// Must be called under s.mu or with a known-existing semaphore.
-func (s *Scheduler) appOccupancy(appID string) int {
-	appID = normalizeAppID(appID)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sem, ok := s.perApp[appID]
-	if !ok {
-		return 0
-	}
-	return len(sem.sem)
-}
-
-// occupancySnapshot builds a K-SCHED-003 snapshot for the given appID.
 func (s *Scheduler) occupancySnapshot(appID string) OccupancySnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return OccupancySnapshot{
-		GlobalUsed: int(s.globalUsed.Load()),
+		GlobalUsed: s.globalUsed,
 		GlobalCap:  s.globalCap,
-		AppUsed:    s.appOccupancy(appID),
+		AppUsed:    s.perApp[normalizeAppID(appID)],
 		AppCap:     s.perSize,
 	}
 }
@@ -664,45 +609,5 @@ type ResourceHint struct {
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r065
 func (s *Scheduler) Acquire(ctx context.Context, appID string) (func(), AcquireResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", err)
-	}
-	started := time.Now()
-	appKey, perApp := s.perAppSemaphore(appID)
-
-	// An App's queued requests must not reserve capacity needed by other Apps.
-	select {
-	case perApp.sem <- struct{}{}:
-	case <-ctx.Done():
-		s.releaseAppReference(appKey, perApp)
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", ctx.Err())
-	}
-	select {
-	case s.global <- struct{}{}:
-		s.globalUsed.Add(1)
-	case <-ctx.Done():
-		<-perApp.sem
-		s.releaseAppReference(appKey, perApp)
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", ctx.Err())
-	}
-
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			<-s.global
-			s.globalUsed.Add(-1)
-			<-perApp.sem
-			s.releaseAppReference(appKey, perApp)
-		})
-	}
-	if err := ctx.Err(); err != nil {
-		release()
-		return nil, AcquireResult{}, fmt.Errorf("scheduler acquire: %w", err)
-	}
-	waited := time.Since(started)
-	return release, AcquireResult{
-		Waited:    waited,
-		Starved:   s.starvationThreshold > 0 && waited >= s.starvationThreshold,
-		Occupancy: s.occupancySnapshot(appKey),
-	}, nil
+	return s.acquire(ctx, appID, "", PriorityP0Foreground, nil)
 }

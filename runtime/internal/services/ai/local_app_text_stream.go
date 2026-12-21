@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"time"
+	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -159,7 +160,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 			break
 		}
 		if summary := item.GetReasoningSummary(); summary != nil {
-			if !b.allowSummary || b.textOpen || len(summary.GetText()) > maxLocalAppTextTurnDeltaBytes || summary.GetText() == "" && !item.GetItemCompleted() {
+			if !b.allowSummary || b.textOpen || !utf8.ValidString(summary.GetText()) || summary.GetText() == "" && !item.GetItemCompleted() {
 				return invalid("summary")
 			}
 			b.totalBytes += len(summary.GetText())
@@ -170,8 +171,7 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 			if item.GetItemCompleted() {
 				b.nextItemIndex++
 			}
-			out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_ReasoningSummary{ReasoningSummary: &runtimev1.LocalAppTextTurnReasoningSummary{Text: summary.GetText(), ItemIndex: item.GetItemIndex(), ItemCompleted: item.GetItemCompleted()}}
-			break
+			return b.sendText(event.GetTraceId(), item, summary.GetText())
 		}
 		if b.summaryOpen {
 			return invalid("summary_open")
@@ -228,22 +228,20 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 			}
 			return invalid("text_close")
 		}
-		deltaBytes := len([]byte(text.GetText()))
-		if deltaBytes == 0 || deltaBytes > maxLocalAppTextTurnDeltaBytes {
+		deltaBytes := len(text.GetText())
+		if deltaBytes == 0 || !utf8.ValidString(text.GetText()) {
 			return invalid("text_delta_size")
 		}
 		b.totalBytes += deltaBytes
 		if b.totalBytes > maxLocalAppTextTurnTotalBytes {
 			return invalid("total_bytes")
 		}
-		out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_Delta{
-			Delta: &runtimev1.LocalAppTextTurnDelta{Text: text.GetText(), ItemIndex: item.GetItemIndex()},
-		}
 		b.hasOutput = true
 		b.textOpen = !item.GetItemCompleted()
 		if item.GetItemCompleted() {
 			b.nextItemIndex++
 		}
+		return b.sendText(event.GetTraceId(), item, text.GetText())
 	case *runtimev1.StreamScenarioEvent_Completed:
 		if !b.hasOutput || b.textOpen || b.summaryOpen || !localAppTextFinishReason(payload.Completed.GetFinishReason()) ||
 			(payload.Completed.GetFinishReason() == runtimev1.FinishReason_FINISH_REASON_TOOL_CALL && !b.hasTool) {
@@ -277,6 +275,37 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 		// Tool results and approval workflows are never Runtime output.
 		return invalid("kind")
 	}
+	return b.sendEvent(out)
+}
+
+// Account for the whole input delta before sending any prefix. Only text and
+// visible summaries can span frames. Calls and signed carriers stay atomic.
+func (b *localAppTextTurnStreamBridge) sendText(traceID string, item *runtimev1.TextOutputItemDelta, text string) error {
+	for {
+		n := min(len(text), maxLocalAppTextTurnDeltaBytes)
+		for n < len(text) && !utf8.RuneStart(text[n]) {
+			n--
+		}
+		out := &runtimev1.StreamLocalAppTextTurnEvent{TraceId: traceID}
+		if item.GetReasoningSummary() != nil {
+			out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_ReasoningSummary{
+				ReasoningSummary: &runtimev1.LocalAppTextTurnReasoningSummary{
+					Text: text[:n], ItemIndex: item.GetItemIndex(), ItemCompleted: item.GetItemCompleted() && n == len(text),
+				},
+			}
+		} else {
+			out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_Delta{
+				Delta: &runtimev1.LocalAppTextTurnDelta{Text: text[:n], ItemIndex: item.GetItemIndex()},
+			}
+		}
+		if err := b.sendEvent(out); err != nil || n == len(text) {
+			return err
+		}
+		text = text[n:]
+	}
+}
+
+func (b *localAppTextTurnStreamBridge) sendEvent(out *runtimev1.StreamLocalAppTextTurnEvent) error {
 	// Owner-only Started and Usage events are intentionally omitted, so the
 	// Local App stream owns a dense sequence over only its projected events.
 	b.sequence++

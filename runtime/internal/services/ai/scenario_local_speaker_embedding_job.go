@@ -107,7 +107,7 @@ func (s *Service) runLocalSpeakerEmbeddingScenarioJob(ctx context.Context, jobID
 		}
 	}()
 	onStart := func() error {
-		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_local_speakerEmbedding")
+		release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_local_speakerEmbedding")
 		if err != nil {
 			return err
 		}

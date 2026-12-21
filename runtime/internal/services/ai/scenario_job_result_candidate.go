@@ -45,8 +45,8 @@ func encodeScenarioResultCandidate(record *scenarioJobRecord) (*scenarioJobResul
 	return candidate, nil
 }
 
-// A failed terminal write retains its cause only in this live worker. Get may
-// retry that fact after work exits, but it is not a second durable lifecycle.
+// A failed terminal write retains its cause only in this live worker. Get or
+// an active subscription can retry that fact after the worker exits.
 // A rejected voluntary Cancel never enters this path.
 func (s *scenarioJobStore) retryPendingTerminal(jobID string) error {
 	s.mu.RLock()

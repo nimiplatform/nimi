@@ -92,7 +92,7 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
-	release, wait, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	release, wait, err := s.acquireScenarioEndpoint(session.ctx, head.GetAppId(), assembly.endpointKey())
 	if err != nil {
 		return nil, schedulerAcquireError(err)
 	}

@@ -282,7 +282,7 @@ func (s *Service) executeImmediateLocalEmbed(
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	release, acquireResult, err := s.acquireScenarioEndpoint(session.ctx, head.GetAppId(), effective.resolvedAssembly.endpointKey())
 	if err != nil {
 		return localexecution.EmbedResult{}, nil, "", schedulerAcquireError(err)
 	}
@@ -318,7 +318,13 @@ func (s *Service) runCapturedLocalEmbedJob(jobCtx context.Context, job *runtimev
 	if err := s.queueImmediateScenarioJob(jobID); err != nil {
 		return localexecution.EmbedResult{}, nil, job, err
 	}
-	release, acquireResult, err := s.scheduler.Acquire(jobCtx, head.GetAppId())
+	captured, ok := s.scenarioJobs.resolvedAssembly(jobID)
+	if !ok {
+		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
+		return localexecution.EmbedResult{}, nil, job, err
+	}
+	release, acquireResult, err := s.acquireScenarioEndpoint(jobCtx, head.GetAppId(), captured.endpointKey())
 	if err != nil {
 		executionErr := schedulerAcquireError(err)
 		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, executionErr)
@@ -335,12 +341,6 @@ func (s *Service) runCapturedLocalEmbedJob(jobCtx context.Context, job *runtimev
 		return localexecution.EmbedResult{}, nil, job, err
 	}
 	defer cancel()
-	captured, ok := s.scenarioJobs.resolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishLocalTextScenarioJobFailure(requestCtx, jobID, err)
-		return localexecution.EmbedResult{}, nil, job, err
-	}
 	rehydrated, err := s.localEmbedEffectiveInputsFromResolvedAssembly(captured)
 	if err != nil {
 		s.finishLocalTextScenarioJobFailure(requestCtx, jobID, err)

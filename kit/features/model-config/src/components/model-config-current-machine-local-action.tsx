@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NimiPortableAppAIConfig, NimiPortableAppAIConfigIntent } from '@nimiplatform/kit/core/sdk-contract';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { resolveModelConfigOwnerConfigurationLabel } from '../copy.js';
@@ -115,6 +115,8 @@ export function ModelConfigCurrentMachineLocalAction(
   contextRef.current.listOptions = props.listOptions;
   contextRef.current.onOverwrite = props.onOverwrite;
   const contextEpoch = contextRef.current.epoch;
+  // A host may key the editor by slot. The old instance never renders the new context.
+  useLayoutEffect(() => () => { contextRef.current.epoch++; }, []);
   const [selection, setSelection] = useState<{
     readonly key: string;
     readonly contracts: readonly string[] | null;

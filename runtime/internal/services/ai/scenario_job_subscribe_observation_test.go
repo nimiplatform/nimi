@@ -254,7 +254,10 @@ func TestSubscribeLocalAppScenarioJobEventsStopsNativePollingOnDisconnect(t *tes
 	}
 	cancel()
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("disconnect subscription: %v", err)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("SubscribeLocalAppScenarioJobEvents did not return on disconnect")
 	}

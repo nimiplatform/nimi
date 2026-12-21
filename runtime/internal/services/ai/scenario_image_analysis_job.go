@@ -218,7 +218,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 	}
 	start := func() error {
 		var err error
-		release, err = s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_image_analysis")
+		release, err = s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), assembly.endpointKey(), "scenario_job_image_analysis")
 		if err != nil {
 			return err
 		}

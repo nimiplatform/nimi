@@ -57,46 +57,31 @@ func (s *Service) GetAppAIConfig(ctx context.Context, req *runtimev1.GetAppAICon
 	if s == nil || s.aiConfigStore == nil {
 		return nil, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
-	var config *runtimev1.AIConfig
-	var revision string
-	var found bool
-	var selected aiconfig.RecordSnapshot
-	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
-		selected, err = records.ReadRecord(ctx, caller.accountNamespace, owner, slotID, req.GetIncludeRecords())
-		config, revision, found = selected.Config, selected.Revision(), selected.Record != nil
-	} else {
-		if slotID != aiconfig.DefaultSlotID || req.GetIncludeRecords() {
-			return nil, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-		}
-		config, revision, found, err = s.aiConfigStore.Get(ctx, caller.accountNamespace, owner)
-		if found {
-			selected.Record = &runtimev1.AppAIConfigRecord{SlotId: aiconfig.DefaultSlotID, Revision: revision}
-		}
-	}
+	selected, err := s.aiConfigStore.ReadRecord(ctx, caller.accountNamespace, owner, slotID, req.GetIncludeRecords())
 	if contextErr := ctx.Err(); contextErr != nil {
 		return nil, status.FromContextError(contextErr).Err()
 	}
 	if err != nil {
 		return nil, appAIConfigStoreError(err)
 	}
-	if !found {
-		response := &runtimev1.GetAppAIConfigResponse{Revision: revision}
-		if req.GetIncludeRecords() {
-			response.Directory = &runtimev1.AppAIConfigDirectory{Records: selected.Records}
-		}
-		return response, nil
-	}
-	ctx = localexecution.WithReadProjection(ctx)
-	effective := s.projectAppAIConfigEffectiveSelections(ctx, caller.accountNamespace, config)
-	if err := ctx.Err(); err != nil {
-		return nil, status.FromContextError(err).Err()
-	}
-	if _, localApp := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localApp {
-		config = portableLocalAppAIConfigProjection(config)
-	}
-	response := &runtimev1.GetAppAIConfigResponse{Config: config, Revision: revision, EffectiveSelections: effective, Record: selected.Record}
+	response := &runtimev1.GetAppAIConfigResponse{Revision: selected.Revision(), Record: selected.Record}
 	if req.GetIncludeRecords() {
 		response.Directory = &runtimev1.AppAIConfigDirectory{Records: selected.Records}
+	}
+	// The slot may have a policy before it has a saved configuration. Use
+	// the same declaration read for the picker and all effective selections.
+	ctx = localexecution.WithReadProjection(ctx)
+	policy, policyErr := s.effectiveRoutePolicyConstraint(ctx, owner.GetApp().GetAppId(), slotID,
+		runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED)
+	if policyErr == nil {
+		response.RoutePolicy = &policy
+	}
+	if selected.Record != nil {
+		response.Config = selected.Config
+		response.EffectiveSelections = s.projectAppAIConfigEffectiveSelections(ctx, caller.accountNamespace, selected.Config, response.RoutePolicy)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
 	}
 	return response, nil
 }
@@ -165,30 +150,12 @@ func (s *Service) OverwriteAppAIConfig(ctx context.Context, req *runtimev1.Overw
 	if err := s.validateChangedAppAIConfigResourceReferences(ctx, caller.accountNamespace, owner, slotID, canonical); err != nil {
 		return nil, err
 	}
-	var committedConfig *runtimev1.AIConfig
-	var revision string
-	var committed bool
-	var metadata *runtimev1.AppAIConfigRecord
-	if records, ok := s.aiConfigStore.(aiconfig.RecordStore); ok {
-		result, ok, e := records.OverwriteSlot(ctx, caller.accountNamespace, slotID, req.GetExpectedRevision(), canonical)
-		committedConfig, revision, metadata, committed, err = result.Config, result.Revision(), result.Record, ok, e
-	} else {
-		if slotID != aiconfig.DefaultSlotID {
-			return nil, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-		}
-		committedConfig, revision, committed, err = s.aiConfigStore.Overwrite(ctx, caller.accountNamespace, req.GetExpectedRevision(), canonical)
-		if committed {
-			metadata = &runtimev1.AppAIConfigRecord{SlotId: aiconfig.DefaultSlotID, Revision: revision}
-		}
-	}
+	result, committed, err := s.aiConfigStore.OverwriteSlot(ctx, caller.accountNamespace, slotID, req.GetExpectedRevision(), canonical)
 	if err != nil {
 		return nil, appAIConfigStoreError(err)
 	}
-	if _, localApp := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localApp {
-		committedConfig = portableLocalAppAIConfigProjection(committedConfig)
-	}
 	response := &runtimev1.OverwriteAppAIConfigResponse{
-		Config: committedConfig, Revision: revision, Committed: committed, Record: metadata,
+		Config: result.Config, Revision: result.Revision(), Committed: committed, Record: result.Record,
 	}
 	if !committed {
 		response.ReasonCode = runtimev1.ReasonCode_AI_CONFIG_REVISION_CONFLICT
@@ -229,15 +196,11 @@ func (s *Service) SeedAppAIConfigFromAccountDefault(
 	if s == nil || s.aiConfigStore == nil {
 		return nil, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
-	records, ok := s.aiConfigStore.(aiconfig.RecordStore)
-	if !ok {
-		return nil, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-	}
 
 	type normalizedSeedSlot struct {
-		slotID        string
-		capabilities  []string
-		localOnly     bool
+		slotID       string
+		capabilities []string
+		localOnly    bool
 	}
 	seenSlots := make(map[string]struct{}, len(req.GetSlots()))
 	specs := make([]normalizedSeedSlot, 0, len(req.GetSlots()))
@@ -255,7 +218,7 @@ func (s *Service) SeedAppAIConfigFromAccountDefault(
 		seenSlots[slotID] = struct{}{}
 		effectivePolicy, err := s.effectiveRoutePolicyConstraint(ctx, targetAppID, slotID, spec.GetRoutePolicy())
 		if err != nil {
-			return nil, invalidAppAIConfigError()
+			return nil, err
 		}
 		seenCaps := make(map[string]struct{}, len(spec.GetCapabilityContracts()))
 		caps := make([]string, 0, len(spec.GetCapabilityContracts()))
@@ -279,7 +242,7 @@ func (s *Service) SeedAppAIConfigFromAccountDefault(
 		return &runtimev1.SeedAppAIConfigFromAccountDefaultResponse{}, nil
 	}
 
-	accountDefaultSnap, err := records.ReadRecord(ctx, caller.accountNamespace, aiconfig.AccountDefaultOwner(), aiconfig.DefaultSlotID, false)
+	accountDefaultSnap, err := s.aiConfigStore.ReadRecord(ctx, caller.accountNamespace, aiconfig.AccountDefaultOwner(), aiconfig.DefaultSlotID, false)
 	if err != nil {
 		return nil, appAIConfigStoreError(err)
 	}
@@ -292,7 +255,7 @@ func (s *Service) SeedAppAIConfigFromAccountDefault(
 		}
 	}
 
-	existingSnap, err := records.ReadRecord(ctx, caller.accountNamespace, owner, aiconfig.DefaultSlotID, true)
+	existingSnap, err := s.aiConfigStore.ReadRecord(ctx, caller.accountNamespace, owner, aiconfig.DefaultSlotID, true)
 	if err != nil {
 		return nil, appAIConfigStoreError(err)
 	}
@@ -346,7 +309,7 @@ func (s *Service) SeedAppAIConfigFromAccountDefault(
 
 	var seeded []string
 	if len(entries) > 0 {
-		seeded, _, err = records.SeedMissingSlots(ctx, caller.accountNamespace, owner, entries)
+		seeded, _, err = s.aiConfigStore.SeedMissingSlots(ctx, caller.accountNamespace, owner, entries)
 		if err != nil {
 			return nil, appAIConfigStoreError(err)
 		}
@@ -391,11 +354,7 @@ func (s *Service) DeleteAppAIConfigSlot(
 	if s == nil || s.aiConfigStore == nil {
 		return nil, appAIConfigPersistenceError(fmt.Errorf("AIConfig store is unavailable"))
 	}
-	records, ok := s.aiConfigStore.(aiconfig.RecordStore)
-	if !ok {
-		return nil, appAIConfigPersistenceError(fmt.Errorf("slot records unavailable"))
-	}
-	current, deleted, err := records.DeleteSlot(ctx, caller.accountNamespace, owner, req.GetSlotId(), req.GetExpectedRevision())
+	current, deleted, err := s.aiConfigStore.DeleteSlot(ctx, caller.accountNamespace, owner, req.GetSlotId(), req.GetExpectedRevision())
 	if err != nil {
 		return nil, appAIConfigStoreError(err)
 	}
@@ -418,11 +377,6 @@ func validAppAIConfigRevision(value string) bool {
 	}
 	_, err := strconv.ParseUint(value, 10, 64)
 	return err == nil
-}
-
-func portableLocalAppAIConfigProjection(config *runtimev1.AIConfig) *runtimev1.AIConfig {
-	projected, _ := proto.Clone(config).(*runtimev1.AIConfig)
-	return projected
 }
 
 func (s *Service) appAIConfigOwnerForCaller(

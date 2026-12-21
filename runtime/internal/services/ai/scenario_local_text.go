@@ -11,7 +11,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
-	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
@@ -41,9 +40,7 @@ func executeLocalTextGenerateScenario(
 	var finalUsage *runtimev1.UsageStats
 	defer func() { session.finish(finalUsage) }()
 
-	localEndpointKey := "local:" + strings.TrimSpace(effective.modelResolved())
-	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(session.ctx, localEndpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, err := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), effective.resolvedAssembly.endpointKey())
 	if err != nil {
 		return nil, schedulerAcquireError(err)
 	}
@@ -65,6 +62,11 @@ func executeLocalTextGenerateScenario(
 		err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, effective.request.GetResponseFormat())
 	}
 	if err != nil {
+		// In-process callers account for reported usage even on failure. Never
+		// return rejected output or signal successful completion.
+		if usage := localTextResponseUsage(ctx, result, usage); usage != nil {
+			return &runtimev1.ExecuteScenarioResponse{Usage: usage}, err
+		}
 		return nil, err
 	}
 	textOutput := canonicalTextGenerateOutput(result.Text, nil)
@@ -134,9 +136,7 @@ func streamLocalTextGenerateScenario(
 		return deliveryTransportError
 	}
 
-	localEndpointKey := "local:" + strings.TrimSpace(effective.modelResolved())
-	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(session.ctx, localEndpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, err := s.acquireScenarioEndpoint(session.ctx, req.GetHead().GetAppId(), effective.resolvedAssembly.endpointKey())
 	if err != nil {
 		return schedulerAcquireError(err)
 	}

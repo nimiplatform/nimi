@@ -221,6 +221,9 @@ export function validateAIConfigRecord(value: unknown): NimiAIConfigRecord {
 export type NimiAIConfigSnapshot = {
   readonly record?: NimiAIConfigRecord;
   readonly records?: readonly NimiAIConfigRecord[];
+  /** Routes permitted by the current App slot policy, including for an empty
+   * slot. An empty list means the declaration could not be verified. */
+  readonly allowedRoutes?: readonly ('local' | 'cloud' | 'external')[];
   readonly config: NimiPortableAppAIConfig | null;
   readonly revision: string;
   readonly effectiveSelections: readonly NimiAIConfigEffectiveSelection[];
@@ -541,6 +544,9 @@ function createAppAIConfigOperations(
       return Object.freeze({
         config: response.config ? requireOwnerConfig(response.config, appId, 'GetAppAIConfig') : null,
         revision: requireRevision(response.revision),
+        allowedRoutes: Object.freeze(response.routePolicy === RoutePolicyConstraint.UNSPECIFIED
+          ? ['local', 'cloud', 'external'] as const
+          : response.routePolicy === RoutePolicyConstraint.LOCAL_ONLY ? ['local'] as const : [] as const),
         effectiveSelections: Object.freeze(response.effectiveSelections.map(projectEffectiveSelection)),
         ...(response.record ? { record: validateAIConfigRecord(response.record) } : {}),
         ...(response.directory ? { records: Object.freeze(response.directory.records.map(validateAIConfigRecord)) } : {}),

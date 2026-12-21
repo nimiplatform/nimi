@@ -597,8 +597,7 @@ func (s *Service) runCapturedExternalEmbedJob(
 		return nil, "", err
 	}
 	endpointKey := scheduler.ExternalEndpointKey(string(assembly.Capture.Locality), assembly.Capture.ExecutorID)
-	admission, _ := scheduler.ExecutionAdmissionFromContext(jobCtx)
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(jobCtx, endpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, err := s.acquireScenarioEndpoint(jobCtx, head.GetAppId(), endpointKey)
 	if err != nil {
 		return fail(schedulerAcquireError(err))
 	}
@@ -613,18 +612,18 @@ func (s *Service) runCapturedExternalEmbedJob(
 	}
 	defer cancel()
 
-	ep, err := s.openExternalJobEndpoint(jobID, assembly)
+	ep, err := s.openExternalJobEndpoint(requestCtx, jobID, assembly)
 	if err != nil {
 		return fail(sanitizeExternalExecError(err, externalexec.ResolvedEndpoint{}))
 	}
 	markImmediateCloudExecution(requestCtx)
 	markImmediateCloudDispatchPossible(requestCtx)
 
-	outcome, err := exec.ExecuteEmbed(s.externalIOContext(requestCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Embed)
+	outcome, err := exec.ExecuteEmbed(s.externalIOContext(requestCtx, assembly.AccountID, assembly.Capture, jobID), ep, assembly.Capture.Embed)
 	if err != nil {
 		return fail(sanitizeExternalExecError(err, ep))
 	}
-	if err := s.checkExternalAccess(assembly.AccountID, assembly.Capture.ExecutorID, jobID); err != nil {
+	if err := requestCtx.Err(); err != nil {
 		return fail(sanitizeExternalExecError(err, ep))
 	}
 

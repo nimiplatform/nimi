@@ -2,8 +2,13 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
@@ -346,6 +351,140 @@ func TestLocalAppTextRecordGuardPrecedesModelDispatch(t *testing.T) {
 	actual := stream.events[len(stream.events)-1].GetCompleted().GetConfiguration()
 	if calls != 1 || actual.GetSlotId() != "main" || actual.GetRevision() != currentRev || actual.GetLocalLoadoutRevision() != local.LoadoutRevision {
 		t.Fatalf("bad capture: %v calls=%d", actual, calls)
+	}
+}
+
+func TestLocalAppTextFrameLimitDoesNotChangeWholeTurnBudget(t *testing.T) {
+	for _, excess := range []int{0, 1} {
+		sink := &mockLocalAppTextTurnStream{ctx: t.Context()}
+		bridge := &localAppTextTurnStreamBridge{ServerStreamingServer: sink}
+		carrier := &runtimev1.ReasoningContinuityCarrier{Kind: "native", Version: 1, Payload: make([]byte, 128<<10)}
+		if err := bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{
+			Delta: orderedTextOutputDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemReasoningContinuity, ReasoningContinuity: carrier, ItemCompleted: true}),
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Repeat("a", (256<<10)-proto.Size(carrier)+excess)
+		err := bridge.Send(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{Delta: textOutputDelta(1, text, true)}})
+		if excess == 0 {
+			if err != nil || len(sink.events) != 3 || sink.events[1].GetDelta().GetText()+sink.events[2].GetDelta().GetText() != text {
+				t.Fatalf("lost valid text at the exact limit: %v frames=%d", err, len(sink.events))
+			}
+		} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || len(sink.events) != 1 {
+			t.Fatalf("invalid whole delta published a partial prefix: %v frames=%d", err, len(sink.events))
+		}
+	}
+}
+
+func TestGeminiNativeAppSummaryAndLargeSignedText(t *testing.T) {
+	// Both cuts land inside four-byte code points. The thought also has a
+	// replay carrier, so the entire visible turn still fits in 256 KiB.
+	answer := strings.Repeat("a", 65535) + "🌧" + strings.Repeat("b", 100*1024-65539)
+	summary := strings.Repeat("s", 65534) + "🌧" + strings.Repeat("t", 4096)
+	for _, visible := range []bool{false, true} {
+		t.Run(fmt.Sprintf("summary=%t", visible), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request struct {
+					GenerationConfig struct {
+						ThinkingConfig struct{ IncludeThoughts bool }
+					}
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.GenerationConfig.ThinkingConfig.IncludeThoughts != visible {
+					t.Errorf("incorrect summary request: %+v %v", request, err)
+				}
+				body := fmt.Sprintf(`{"candidates":[{"content":{"parts":[{"thought":true,"text":%q,"thoughtSignature":"thought-sig"},{"text":%q,"thoughtSignature":"answer-sig"}]},"finishReason":"STOP"}]}`, summary, answer)
+				if strings.HasSuffix(r.URL.Path, ":streamGenerateContent") {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", body)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprint(w, body)
+			}))
+			defer server.Close()
+			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-4-neon", server.URL+"/v1beta/openai", Config{AllowLoopbackEndpoint: true})
+			target := cloudModelTargetForDescriptor(f.descriptor, "text.generate")
+			target.WireDialect = nimillm.DialectGeminiGenerateContent
+			cfg := appAIConfig("app.signed", &runtimev1.AIConfigCapabilityIntent{
+				CapabilityContract: "text.generate",
+				Route:              &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: target}},
+			})
+			if err := overwriteAIConfigStoreForTest(t.Context(), f.service.aiConfigStore, "user-001", cfg); err != nil {
+				t.Fatal(err)
+			}
+			caller := accountservice.LocalAppCallerDecision{
+				AccountID: "user-001", AppID: "app.signed", RegisteredAppSubject: "signed",
+				AuthorityClass: localappop.AuthorityClassAppAccess, Operation: accountservice.LocalAppOperationScenarioExecute,
+				OperationCapability: localappop.AppOperationIDScenarioExecute,
+			}
+			spec := &runtimev1.LocalAppTextTurnSpec{
+				Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "hello"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+					Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW},
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				},
+			}
+			wantSummary, offset := "", 0
+			if visible {
+				spec.Reasoning.Presentation = runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY
+				wantSummary, offset = summary, 1
+			}
+			res, err := f.service.ExecuteLocalAppScenario(accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), caller),
+				&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: spec}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			items := res.GetTextGenerate().GetItems()
+			if len(items) != 3+offset || items[0].GetReasoningSummary().GetText() != wantSummary ||
+				items[offset+1].GetText().GetText() != answer || items[offset].GetReasoningContinuity() == nil || items[offset+2].GetReasoningContinuity() == nil {
+				t.Fatalf("incorrect synchronous summary or signed part order: %d items", len(items))
+			}
+			caller.Operation, caller.OperationCapability = accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream
+			sink := &mockLocalAppTextTurnStream{ctx: accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), caller)}
+			if err := f.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: spec}, sink); err != nil {
+				t.Fatal(err)
+			}
+			var text, summaries strings.Builder
+			var carriers, seals int
+			for i, event := range sink.events {
+				if event.Sequence != uint64(i+1) {
+					t.Fatalf("sequence at %d: %d", i, event.Sequence)
+				}
+				part := event.GetDelta().GetText() + event.GetReasoningSummary().GetText()
+				if !utf8.ValidString(part) || len(part) > 64*1024 {
+					t.Fatalf("invalid frame of %d bytes", len(part))
+				}
+				switch {
+				case event.GetReasoningSummary() != nil:
+					if !visible || seals != 0 || event.GetReasoningSummary().ItemIndex != 0 {
+						t.Fatal("unexpected summary frame")
+					}
+					summaries.WriteString(part)
+					if event.GetReasoningSummary().ItemCompleted {
+						seals++
+					}
+				case event.GetDelta() != nil:
+					if int(event.GetDelta().ItemIndex) != offset+1 {
+						t.Fatal("text item index changed")
+					}
+					text.WriteString(part)
+				case event.GetReasoningContinuity() != nil:
+					idx := offset + 2*carriers
+					c := event.GetReasoningContinuity()
+					if idx >= len(items) || int(c.ItemIndex) != idx || !proto.Equal(c.Carrier, items[idx].GetReasoningContinuity()) {
+						t.Fatal("signature duplicated or changed")
+					}
+					carriers++
+				case event.GetCompleted() == nil || i != len(sink.events)-1:
+					t.Fatalf("unexpected event %d: %v", i, event.GetFailed())
+				}
+			}
+			if text.String() != answer || summaries.String() != wantSummary || seals != offset || carriers != 2 ||
+				len(sink.events) == 0 || sink.events[len(sink.events)-1].GetCompleted() == nil {
+				t.Fatalf("stream mismatch: text=%d summary=%d seals=%d signatures=%d", text.Len(), summaries.Len(), seals, carriers)
+			}
+		})
 	}
 }
 

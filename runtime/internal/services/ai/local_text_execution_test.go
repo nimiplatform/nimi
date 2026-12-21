@@ -137,7 +137,7 @@ func (h *localTextHostStub) ExecuteText(
 		}
 	}
 	if h.err != nil {
-		return localexecution.TextResult{}, h.err
+		return h.result, h.err
 	}
 	if h.result.Text != "" || h.result.FinishReason != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
 		return h.result, nil
@@ -467,6 +467,23 @@ func TestLocalTextInvocationFailureSeparatesBehaviorFromModality(t *testing.T) {
 	}
 }
 
+func TestLocalTextInvalidOutputReturnsOnlyMeasuredUsage(t *testing.T) {
+	svc := newTestService(nil)
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedTextExecutionForTest(t, "config-stable", "stable.gguf")})
+	host := &localTextHostStub{
+		err:    &localexecution.ExecutionError{Kind: localexecution.FailureTextOutputInvalid, Err: fmt.Errorf("invalid duration")},
+		result: localexecution.TextResult{Text: "rejected", TokenUsage: &runtimev1.UsageStats{InputTokens: 19, OutputTokens: 7}},
+	}
+	svc.SetLocalTextExecutionHost(host)
+	res, err := svc.ExecuteScenario(localTextIntentContext(t.Context(), nil), localTextExecuteRequestForTest())
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("output failure: %v", err)
+	}
+	if res.GetOutput() != nil || !proto.Equal(res.GetUsage(), host.result.TokenUsage) || host.executeCalls != 1 {
+		t.Fatalf("unexpected failure result: %+v, calls=%d", res, host.executeCalls)
+	}
+}
+
 func TestLocalTextLoadFailureIsTypedAndDoesNotMutateSelection(t *testing.T) {
 	svc := newTestService(nil)
 	selected := selectedTextExecutionForTest(t, "config-stable", "stable.gguf")
@@ -660,6 +677,69 @@ func TestLocalTextWithoutAIConfigIntentFailsClosed(t *testing.T) {
 	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND {
 		t.Fatalf("reason = %v ok=%v, err=%v", reason, ok, err)
+	}
+}
+
+func TestLocalTextSchedulerSharesLoadoutAcrossRenameAndModes(t *testing.T) {
+	svc := newTestService(nil)
+	selected := selectedTextExecutionForTest(t, "physical-loadout", "model.gguf")
+	selected.DisplayName = "First title"
+	resolver := &mutableLocalExecutionResolver{projection: selected}
+	svc.SetLocalExecutionResolver(resolver)
+	streamStarted := make(chan struct{}, 1)
+	host := &localTextHostStub{
+		started: make(chan struct{}), release: make(chan struct{}),
+		prepareStream: func(context.Context) error { streamStarted <- struct{}{}; return nil },
+	}
+	svc.SetLocalTextExecutionHost(host)
+	unblock := sync.OnceFunc(func() { close(host.release) })
+	defer unblock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.ExecuteScenario(localTextIntentContext(t.Context(), nil), localTextExecuteRequestForTest())
+		done <- err
+	}()
+	select {
+	case <-host.started:
+	case err := <-done:
+		t.Fatalf("sync returned before reaching the host: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("sync call did not reach the host")
+	}
+	renamed := cloneSelectedExecutionForTest(selected)
+	renamed.DisplayName = "Second title"
+	resolver.set(renamed)
+	req := localTextExecuteRequestForTest()
+	streamCtx, cancel := context.WithCancel(localTextIntentContext(t.Context(), nil))
+	defer cancel()
+	streamDone := make(chan error, 1)
+	go func() {
+		streamDone <- svc.StreamScenario(&runtimev1.StreamScenarioRequest{
+			Head: req.Head, ScenarioType: req.ScenarioType, Spec: req.Spec,
+			ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
+		}, &mockScenarioEventStream{ctx: streamCtx})
+	}()
+	const key = "local:physical-loadout"
+	deadline := time.Now().Add(2 * time.Second)
+	for svc.scheduler.EndpointSnapshot(key).Queued == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := svc.scheduler.EndpointSnapshot(key); got.Used != 1 || got.Queued != 1 {
+		t.Fatalf("renamed stream did not queue behind sync: %+v", got)
+	}
+	if got := svc.scheduler.Peek(t.Context(), scheduler.PeekInput{AppID: req.Head.AppId}).Occupancy; got.AppUsed != 1 || got.GlobalUsed != 1 {
+		t.Fatalf("queue consumed extra capacity: %+v", got)
+	}
+	cancel()
+	if err := <-streamDone; err == nil || len(streamStarted) != 0 {
+		t.Fatalf("cancelled waiter reached the host or succeeded: %v", err)
+	}
+	unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.scheduler.EndpointSnapshot(key); got.Used != 0 || got.Queued != 0 {
+		t.Fatalf("leaked endpoint slot: %+v", got)
 	}
 }
 
