@@ -284,6 +284,7 @@ const desktopShutdown = createDesktopShutdownController({
   getHomeTemporaryEnvironment: () => homeTemporaryEnvironment,
   isDesktopStartupSettled: () => desktopStartupSettled,
   normalHomeWorkAllowed,
+  runtimeStartupFailed: () => runtimeStartupFailure !== null,
   canSafelyReopenUpdate: () => productUpdate.canSafelyReopen(),
   getHomeRelaunchRequested: () => homeRelaunchRequested,
   setHomeRelaunchRequested: (requested) => { homeRelaunchRequested = requested; },

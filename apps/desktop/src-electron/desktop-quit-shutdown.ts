@@ -73,6 +73,7 @@ export function createDesktopShutdownController(deps: {
   readonly getHomeTemporaryEnvironment: () => Pick<DesktopTemporaryEnvironment, 'restore'> | undefined;
   readonly isDesktopStartupSettled: () => boolean;
   readonly normalHomeWorkAllowed: () => boolean;
+  readonly runtimeStartupFailed: () => boolean;
   readonly canSafelyReopenUpdate: () => boolean;
   readonly getHomeRelaunchRequested: () => boolean;
   readonly setHomeRelaunchRequested: (requested: boolean) => void;
@@ -297,7 +298,9 @@ export function createDesktopShutdownController(deps: {
 
   // @nimi-authority: rule.nimi.platform.product-lifecycle.p-home-runtime-lifecycle
   const requestHomeExit = (): void => {
-    if (deps.platform !== 'darwin' || !deps.normalHomeWorkAllowed()) {
+    // A failed protected start still needs a way to close Home for repair.
+    // Quit Nimi remains a separate request with verified Runtime shutdown.
+    if (deps.platform !== 'darwin' || (!deps.normalHomeWorkAllowed() && !deps.runtimeStartupFailed())) {
       deps.app.quit();
       return;
     }

@@ -32,7 +32,10 @@ assert.ok(finalExitDeclaration, 'main must own final IPC teardown');
 assert.ok(willQuitRegistration, 'main must defer ordinary IPC teardown until will-quit');
 assert.ok(sourceOwnerRegistration, 'source Home must observe its launcher');
 
-function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
+function shutdownFixture(
+  stopLocal: () => Promise<void> = async () => {},
+  startup: 'normal' | 'setup' | 'runtime-failed' = 'normal',
+) {
   let registered = true;
   let unregisterCount = 0;
   let quitCount = 0;
@@ -122,7 +125,8 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
     getHomeHostProfile: () => homeHostProfile,
     getHomeTemporaryEnvironment: () => ({ restore() {} }),
     isDesktopStartupSettled: () => true,
-    normalHomeWorkAllowed: () => true,
+    normalHomeWorkAllowed: () => startup === 'normal',
+    runtimeStartupFailed: () => startup === 'runtime-failed',
     canSafelyReopenUpdate: () => true,
     getHomeRelaunchRequested: () => homeRelaunchRequested,
     setHomeRelaunchRequested: (requested) => { homeRelaunchRequested = requested; },
@@ -207,6 +211,30 @@ test('only final Home or product quit permits an offline realtime session releas
     const mode = action === 'quit' || action === 'home-only' ? 'process-exit' : undefined;
     assert.deepEqual(modes, [mode], action);
   }
+});
+
+test('a failed Mac startup permits Home-only exit for repair without claiming the service stopped', async () => {
+  const home = shutdownFixture(undefined, 'runtime-failed');
+  const calls: string[] = [];
+  home.setInstalledAppHost({
+    detach: async () => { calls.push('detach'); },
+    shutdown: async () => { calls.push('shutdown'); },
+    resume() {},
+  });
+  home.setStopProductRuntime(async () => { throw new Error('runtime-service-unavailable'); });
+  home.controller.requestHomeExit();
+  assert.equal(home.quitCount(), 1);
+  await home.prepareQuit();
+  assert.deepEqual(calls, ['detach']);
+
+  const product = shutdownFixture(undefined, 'runtime-failed');
+  product.setStopProductRuntime(async () => { throw new Error('runtime-service-unavailable'); });
+  await assert.rejects(product.prepareQuit(), DesktopShutdownBlockedError);
+  assert.equal(product.quitCount(), 0);
+
+  const setup = shutdownFixture(undefined, 'setup');
+  setup.controller.requestHomeExit();
+  assert.equal(setup.controller.isExitHomeOnly(), false);
 });
 
 test('Home waits for installed app cleanup before disposing its formal bridge', async () => {
