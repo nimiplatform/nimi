@@ -214,6 +214,25 @@ func waitExit(cmd *exec.Cmd, timeout time.Duration) (bool, error) {
 	}
 }
 
+func TestOwnerGuardExitsPromptlyOnRelease(t *testing.T) {
+	setSupervisorTestHome(t)
+	cmd, release := startGuardedHelper(t, "sleep", 30*time.Second)
+	// Stop only the engine so the watcher must exit through the owner pipe.
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if exited, _ := waitExit(cmd, 3*time.Second); !exited {
+		t.Fatal("the engine did not exit")
+	}
+	if processGroupGone(cmd.Process.Pid) {
+		t.Fatal("the watcher exited before release")
+	}
+	release.release()
+	if !waitForCondition(time.Second, func() bool { return processGroupGone(cmd.Process.Pid) }) {
+		t.Fatal("the watcher waited for the shutdown budget after release")
+	}
+}
+
 func TestOwnerGuardEndsTheEngineTreeWhenTheRuntimeIsGone(t *testing.T) {
 	setSupervisorTestHome(t)
 	cmd, release := startGuardedHelper(t, "sleep", time.Second)

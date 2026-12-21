@@ -20,14 +20,14 @@ const supervisorOwnerGuardShell = "/bin/sh"
 // Ignore TERM before forking so the watcher is protected even before its first
 // instruction; restore the default for the engine. The script passes the pipe
 // to the watcher, then closes it while execing the engine, which keeps this pid
-// and process group. When the
-// Runtime has finished ending the tree it writes one byte and closes the
-// pipe. End of input without that byte means the Runtime is gone
+// and process group. Use the shell's read builtin so a new pipe reader
+// cannot be forked during the supervisor's group-wide kill. The Runtime
+// writes a newline on release. EOF without it means the Runtime is gone
 // (a crash, a kill, a stop that ran out of time): the watcher stops its own
 // group and escalates after the engine's shutdown budget. A group id is never
 // reused while its members live, so nothing outside the group is signalled.
 const supervisorOwnerWatch = "trap '' TERM\n" +
-	"([ -n \"$(head -c 1)\" ] || { kill -TERM 0 2>/dev/null; sleep \"$0\"; kill -KILL 0 2>/dev/null; }) <&3 3<&- >/dev/null 2>&1 &\n" +
+	"(IFS= read -r released || { kill -TERM 0 2>/dev/null; sleep \"$0\"; kill -KILL 0 2>/dev/null; }) <&3 3<&- >/dev/null 2>&1 &\n" +
 	"trap - TERM\n"
 
 const supervisorOwnerGuardScript = "exec 3<&0\n" + supervisorOwnerWatch + "exec \"$@\" </dev/null 3<&-"
@@ -90,7 +90,7 @@ func (r *supervisorOwnerRelease) release() {
 	if r == nil || r.writer == nil {
 		return
 	}
-	_, _ = r.writer.Write([]byte{1})
+	_, _ = r.writer.Write([]byte{'\n'})
 	_ = r.writer.Close()
 }
 
