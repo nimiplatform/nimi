@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createNimiClient } from '@nimiplatform/kit/core/sdk-contract';
+import { NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID } from '@nimiplatform/kit/shell/capabilities';
 
+import { createNimiLocalAppStandardShellSurface } from '../../renderer/src/bridge/local-app.js';
+import { registerNimiElectronRuntimeBridge } from '../src/main/host.js';
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
 import {
   createNimiElectronLocalAppHost,
@@ -9,8 +13,80 @@ import {
   startNimiElectronLocalAppHostMaintenance,
 } from '../src/main/local-app-host.js';
 import * as protectedLocalBindingLoader from '../src/main/protected-local-binding-loader.js';
+import { FakeIpcMain, createInvokeEvent, invokeBridge } from './electron-shell-test-utils.js';
 
 describe('Electron protected local-app host', () => {
+  it.each([
+    ['not-found', 'APP_STORAGE_ENTRY_NOT_FOUND', 'not-found'],
+    ['local-app-access-denied', 'LOCAL_APP_ACCESS_DENIED', 'runtime-permission-denied'],
+    ['revoked', 'LOCAL_APP_SESSION_REVOKED', 'runtime-permission-denied'],
+    ['content-conflict', 'APP_STORAGE_CONTENT_CONFLICT', 'content-conflict'],
+  ])('keeps the Runtime reason for %s while retaining the native disposition', async (reasonCode, runtimeReasonCode, code) => {
+    const read = vi.fn(async () => ({ status: 'error' as const, reasonCode, runtimeReasonCode, retryable: false }));
+    const invalidated = vi.fn();
+    const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppStorageReadJson: read }, invalidated);
+    await expect(dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.storage.readJson', payload: { relativePath: 'note.json' },
+    })).rejects.toMatchObject({
+      envelope: { code, reasonCode: runtimeReasonCode, source: 'runtime', details: { retryable: false } },
+    });
+    expect(read).toHaveBeenCalledOnce();
+    expect(invalidated).toHaveBeenCalledTimes(reasonCode === 'revoked' ? 1 : 0);
+  });
+
+  it.each(['ACTION_EXECUTED', 'REASON_CODE_UNSPECIFIED', 'NOT_A_RUNTIME_REASON', '567'])(
+    'rejects an invalid native Runtime reason %s before publishing the error envelope', async runtimeReasonCode => {
+      const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppStorageReadJson: async () => ({
+        status: 'error', reasonCode: 'not-found', runtimeReasonCode, retryable: false,
+      }) });
+      await expect(host.storageReadJson({ relativePath: 'note.json' })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    },
+  );
+
+  it('keeps an autonomy revision conflict in the active App session without replaying the update', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const invalidated = vi.fn();
+    const update = vi.fn(async () => ({
+      status: 'error' as const, reasonCode: 'agent-autonomy-revision-conflict',
+      runtimeReasonCode: 'AGENT_AUTONOMY_REVISION_CONFLICT', retryable: false,
+    }));
+    const host = createNimiElectronLocalAppHostForBinding({ ...binding(calls), localAppAgentUpdateAutonomy: update }, invalidated);
+    await expect(dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.agentUpdateAutonomy',
+      payload: { agentHandle: 'agent_ref_' + 'A'.repeat(43), expectedAutonomyRevision: '2', intent: { enabled: true } },
+    })).rejects.toMatchObject({
+      code: 'content-conflict', reasonCode: 'AGENT_AUTONOMY_REVISION_CONFLICT',
+      actionHint: 'refresh_autonomy_snapshot', details: { retryable: false },
+    });
+    expect(update).toHaveBeenCalledOnce();
+    expect(invalidated).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps revision conflicts separate from storage conflicts and preserves the provider timeout warning', async () => {
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppAIConfigOverwrite: async () => ({
+        status: 'error', reasonCode: 'ai-config-revision-conflict', runtimeReasonCode: 'AI_CONFIG_REVISION_CONFLICT', retryable: false,
+      }),
+      localAppTextTurnSubscribe: async () => ({
+        status: 'error', reasonCode: 'timeout', runtimeReasonCode: 'AI_PROVIDER_TIMEOUT', retryable: true,
+      }),
+    });
+    await expect(dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.aiConfigOverwrite', payload: { expectedRevision: '1', capabilities: [] },
+    })).rejects.toMatchObject({
+      code: 'content-conflict', reasonCode: 'AI_CONFIG_REVISION_CONFLICT', actionHint: 'reselect_app_ai_config_target',
+    });
+    await expect(dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.textTurnStream', sendEvent: vi.fn(),
+      payload: { messages: [{ role: 'user', text: 'Test' }] },
+    })).rejects.toMatchObject({
+      code: 'upstream-failed', reasonCode: 'AI_PROVIDER_TIMEOUT', details: { retryable: false },
+      actionHint: 'confirm_outcome_and_charges_before_new_request',
+    });
+  });
+
   it('retains the artifact MIME rejection for a valid ordered image job', async () => {
     const submit = vi.fn(async () => ({ status: 'error' as const, reasonCode: 'artifact-mime-mismatch', retryable: false }));
     const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppScenarioJobSubmit: submit });
@@ -51,7 +127,7 @@ describe('Electron protected local-app host', () => {
     expect(waiters).toHaveLength(1);
     waiters[0]!.end();
     await Promise.resolve();
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ reasonCode: 'revoked', retryable: false });
     await expect(host.storageReadJson({ relativePath: 'note.json' })).rejects.toMatchObject({ reasonCode: 'runtime-unauthenticated' });
     expect(calls.some(call => call.method === 'localAppStorageReadJson')).toBe(false);
     await host.sessionStatus();
@@ -60,6 +136,25 @@ describe('Electron protected local-app host', () => {
     await Promise.resolve();
     expect(waiters[1]!.close).toHaveBeenCalledOnce();
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it.each([true, false])('distinguishes typed transport loss from a rejected observation (typed=%s)', async typed => {
+    const changed = vi.fn();
+    const lifetime = new AbortController();
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppObserveSessionEnd: () => ({
+        async wait() {
+          if (!typed) throw new Error('unknown');
+          return { status: 'error' as const, reasonCode: 'runtime-service-unavailable', retryable: true };
+        },
+        close() {},
+      }),
+    }, changed, undefined, lifetime.signal);
+    await host.sessionStatus();
+    expect(changed).toHaveBeenCalledExactlyOnceWith(typed
+      ? { reasonCode: 'runtime-service-unavailable', retryable: true }
+      : { reasonCode: 'runtime-service-untrusted', retryable: false });
+    lifetime.abort();
   });
   it('omits the continuous turn detector at the native boundary and preserves typed mode rejection', async () => {
     let invalidations = 0;
@@ -304,6 +399,7 @@ describe('Electron protected local-app host', () => {
     const { streamId } = await host.textTurnSubscribe({ messages: [{ role: 'user', text: 'Answer.' }] });
     await expect(host.textTurnStreamNext({ streamId })).rejects.toMatchObject({ reasonCode });
     expect(changed).toHaveBeenCalledTimes(invalidates ? 1 : 0);
+    if (invalidates) expect(changed).toHaveBeenCalledWith({ reasonCode, retryable: false });
     expect(calls.filter(call => call.method === 'localAppSessionRebind')).toHaveLength(invalidates ? 1 : 0);
     expect(next).toHaveBeenCalledTimes(1);
     await expect(host.sessionStatus()).resolves.toMatchObject({ state: 'ready' });
@@ -2174,8 +2270,8 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
       lifecycleStatus: 'active', executionState: 'idle', statusText: '', currentEmotion: '',
       source: null, context: null, actionAvailability: managerActionAvailability(),
     }),
-    localAppAgentUtopiaSnapshot: record('localAppAgentUtopiaSnapshot', {}),
-    localAppAgentUtopiaUpdate: record('localAppAgentUtopiaUpdate', {}),
+    localAppAgentLifeSpaceSnapshot: record('localAppAgentLifeSpaceSnapshot', {}),
+    localAppAgentLifeSpaceUpdate: record('localAppAgentLifeSpaceUpdate', {}),
     localAppAgentAutonomySnapshot: record('localAppAgentAutonomySnapshot', {
       enabled: false, config: null, usedTokensInWindow: 0, budgetExhausted: false,
       autonomyRevision: '1',
@@ -2528,6 +2624,9 @@ describe('Electron synchronous Scenario call control', () => {
 describe('Electron App activity carrier', () => {
   const OPEN_REQUEST_ID = `aor_${'a'.repeat(32)}`;
   const ACTIVITY_ID = `act_${'0'.repeat(26)}`;
+  const partnerConversation = {
+    conversationAnchorId: 'anchor-1', messageId: 'message-1', text: '保留为草稿', showResourcePack: false,
+  };
 
   function openBinding(events: unknown[], closed: string[]) {
     return {
@@ -2605,6 +2704,72 @@ describe('Electron App activity carrier', () => {
       { completed: false, event: { openRequestId: OPEN_REQUEST_ID, sessionId: 'leak' } },
     ], closed) as never, () => undefined, async () => ({ status: 'requested' }));
     await expect(foreign.activityOpen({ activityId: ACTIVITY_ID })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+  });
+
+  it('delivers partner and activity opens to the SDK through the standard renderer and confirms each decision', async () => {
+    const activity = { activityId: ACTIVITY_ID, objectRef: 'draft:1', type: 'com.example.studio.review-requested.v1' };
+    const events = [
+      { deliveryId: 'aod_1', partnerConversation },
+      { deliveryId: 'aod_2', ...activity },
+    ];
+    const complete = vi.fn(async () => ({ status: 'ok' as const, value: { accepted: true } }));
+    const localAppHost = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppRealtimeStreamNext: async () => ({
+        status: 'ok' as const,
+        value: events.length ? { completed: false, event: events.shift() } : { completed: true },
+      }),
+      localAppActivityOpenRequestComplete: complete,
+    });
+    const ipcMain = new FakeIpcMain();
+    const { event } = createInvokeEvent();
+    const bridge = registerNimiElectronRuntimeBridge({
+      appId: 'example.receiver', runtimeEndpoint: '127.0.0.1:46371', allowedOrigins: ['http://localhost:1430'], ipcMain,
+      createGrpcClient: async () => { throw new Error('ordinary gRPC is not used'); },
+      standardShellHost: { capabilitySetRef: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID, localAppHost },
+    });
+    vi.stubGlobal('__NIMI_ELECTRON_TEST__', {
+      invoke: (command: string, payload: unknown) => invokeBridge(ipcMain, event, { command, payload }),
+      listen: () => () => {},
+    });
+    const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
+    const handled: unknown[] = [];
+    const registration = client.activity.onOpenRequest(async request => {
+      handled.push(request);
+      return request.partnerConversation ? 'opened' : 'object-unavailable';
+    });
+    try {
+      await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(2));
+      expect(handled).toEqual([{ type: 'partner-conversation', partnerConversation }, activity]);
+      expect(complete).toHaveBeenNthCalledWith(1, { deliveryId: 'aod_1', completion: 'opened' });
+      expect(complete).toHaveBeenNthCalledWith(2, { deliveryId: 'aod_2', completion: 'object-unavailable' });
+    } finally {
+      await registration.stop();
+      vi.unstubAllGlobals();
+      bridge.unregister();
+    }
+  });
+
+  it.each([
+    ['activitySubscribe', { deliveryId: 'aod_1', partnerConversation }],
+    ['activityOpenRequestsSubscribe', { changeSeq: '1', kind: 'removed', activityId: ACTIVITY_ID }],
+    ['activityOpenRequestsSubscribe', { openRequestId: OPEN_REQUEST_ID }],
+    ['activityOpenRequestsSubscribe', { deliveryId: 'aod_1', partnerConversation, activityId: ACTIVITY_ID }],
+    ['activityOpenRequestsSubscribe', { deliveryId: 'aod_1', partnerConversation: { ...partnerConversation, content: 'unexpected' } }],
+  ] as const)('rejects and closes %s on a foreign event %j', async (operation, event) => {
+    const close = vi.fn(async () => ({ status: 'ok' as const, value: { closed: true } }));
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppRealtimeStreamNext: async () => ({ status: 'ok' as const, value: { completed: false, event } }),
+      localAppRealtimeStreamClose: close,
+    });
+    const command = `nimi.shell.localApp.${operation}`;
+    const payload = operation === 'activitySubscribe' ? { afterChangeSeq: '0' } : {};
+    const { subscriptionId } = await dispatchElectronLocalAppCommand({ host, command, payload }) as { subscriptionId: string };
+    const next = () => dispatchElectronLocalAppCommand({ host, command, payload: { action: 'next', subscriptionId } });
+    await expect(next()).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    expect(close).toHaveBeenCalledExactlyOnceWith({ streamId: subscriptionId });
+    await expect(next()).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   });
 
   it('lets renderer commands reach only their own activity subscriptions, never the Host-private open stream', async () => {

@@ -206,7 +206,7 @@ func NewProtectedFromWindowsSecurityState(cfg config.Config, logger *slog.Logger
 	if err != nil {
 		return fail(fmt.Errorf("construct Windows local-development process verifier: %w", err))
 	}
-	platformBundledAppsRoot, err := protectedPlatformAppResourceBindings()
+	platformAppResourcesRoot, err := protectedPlatformAppResourceBindings()
 	if err != nil {
 		return fail(fmt.Errorf("resolve protected Platform app resources: %w", err))
 	}
@@ -215,7 +215,7 @@ func NewProtectedFromWindowsSecurityState(cfg config.Config, logger *slog.Logger
 			ServiceStateRoot:                 serviceDataRoot,
 			ProductControlRoot:               productControlRoot,
 			LocalDevelopmentConsentStorePath: filepath.Join(stateRoot, "local-development.db"),
-			PlatformBundledAppsRoot:          platformBundledAppsRoot,
+			PlatformAppResourcesRoot:         platformAppResourcesRoot,
 			PrimarySecrets:                   secrets,
 			AccountCustody:                   accountCustody,
 			AccountPartition:                 accountPartition,
@@ -277,7 +277,7 @@ func newProtectedFromWindowsSourceLocalDevelopmentState(cfg config.Config, logge
 	if err != nil {
 		return fail(fmt.Errorf("adapt Windows current-user connector custody: %w", err))
 	}
-	platformBundledAppsRoot, err := protectedPlatformAppResourceBindings()
+	platformAppResourcesRoot, err := protectedPlatformAppResourceBindings()
 	if err != nil {
 		return fail(fmt.Errorf("resolve Windows source Platform app resources: %w", err))
 	}
@@ -285,7 +285,7 @@ func newProtectedFromWindowsSourceLocalDevelopmentState(cfg config.Config, logge
 		Bindings: grpcserver.ProtectedServiceBindings{
 			ServiceStateRoot: serviceDataRoot, ProductControlRoot: productControlRoot,
 			LocalDevelopmentConsentStorePath: filepath.Join(serviceDataRoot, "runtime", "local-development.db"),
-			PlatformBundledAppsRoot:          platformBundledAppsRoot,
+			PlatformAppResourcesRoot:         platformAppResourcesRoot,
 			PrimarySecrets:                   secrets,
 			AccountCustody:                   accountCustody, AccountPartition: accountPartition,
 			AccountRealmBaseURL: cfg.AccountRealmBaseURL, AccountRealmRealtimeURL: cfg.AccountRealmRealtimeURL, AccountAuthorizationURL: cfg.AccountAuthorizationURL,

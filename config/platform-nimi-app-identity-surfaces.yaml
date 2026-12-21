@@ -90,24 +90,6 @@ apps:
     product_status: local-development-nimi-app
     source_rule: P-NAPP-012
 
-  - source_root: apps/zhiyu
-    product_surface: zhiyu-formal-companion-app
-    canonical_app_id: nimi.zhiyu
-    sdk_app_id: nimi.zhiyu
-    runtime_app_id: nimi.zhiyu
-    runtime_caller_mode: formal-app-session
-    principal_posture: registered_release_eas
-    development_integration_profile:
-      trust_class: local_development
-      principal_posture: isolated_local_development
-      shipped_identity_inheritance: forbidden
-    native_shell: none
-    native_bundle_identifier: null
-    native_bundle_identifier_required: false
-    npm_package: "@nimiplatform/zhiyu"
-    product_status: bundled-formal-app-with-isolated-development-integration
-    source_rule: P-NAPP-012
-
   - source_root: apps/harness
     product_surface: harness-formal-pc-body-app
     canonical_app_id: nimi.harness

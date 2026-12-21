@@ -190,7 +190,7 @@ pub enum NimiHostErrorReasonCode {
     AgentAiConfigModelTargetMismatch,
     AgentAutonomyRevisionConflict,
     AgentConversationContextRevisionConflict,
-    AgentUtopiaRevisionConflict,
+    AgentLifeSpaceRevisionConflict,
     AgentPresentationRevisionConflict,
     LocalAppPresenceRequired,
     LocalAppPresenceExpired,
@@ -243,7 +243,7 @@ impl NimiHostErrorReasonCode {
             Self::AgentConversationContextRevisionConflict => {
                 "agent-conversation-context-revision-conflict"
             }
-            Self::AgentUtopiaRevisionConflict => "agent-utopia-revision-conflict",
+            Self::AgentLifeSpaceRevisionConflict => "agent-life-space-revision-conflict",
             Self::AgentPresentationRevisionConflict => "agent-presentation-revision-conflict",
             Self::LocalAppPresenceRequired => "local-app-presence-required",
             Self::LocalAppPresenceExpired => "local-app-presence-expired",

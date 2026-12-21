@@ -10,6 +10,7 @@ import {
   NimiElectronLocalAppHostError,
   startNimiElectronLocalAppHostMaintenance,
   type NimiElectronLocalAppHost,
+  type NimiElectronLocalAppMaintenanceFailure,
 } from './local-app-host.js';
 import {
   createNimiElectronLocalAppAssetMediaHost,
@@ -63,7 +64,7 @@ export type RegisterNimiElectronAppBridgeInput = {
    */
   readonly appCommandHandlers?: Readonly<Record<string, NimiElectronCommandHandler>>;
   /** Cancel App-owned work and discard account-scoped memory on this Host. */
-  readonly onSessionInvalidated?: () => void;
+  readonly onSessionInvalidated?: (cause: NimiElectronLocalAppMaintenanceFailure) => void;
   /** Receive fresh scope-bound services after initial readiness or a real rebind. Never resumes old work. */
   readonly onSessionReady?: (services: NimiElectronAppBusinessServices) => void;
   /**
@@ -138,7 +139,7 @@ export function registerNimiElectronAppBridge(
       console.warn('[nimi-shell] local App renderer resource cleanup failed', error);
     });
   };
-  const invalidate = () => {
+  const invalidate = (cause: NimiElectronLocalAppMaintenanceFailure) => {
     if (closed || businessInvalidated) return;
     businessInvalidated = true;
     readyDelivered = false;
@@ -154,7 +155,7 @@ export function registerNimiElectronAppBridge(
     input.chromeHost?.invalidateAll();
     business?.close();
     closeRendererResources();
-    input.onSessionInvalidated?.();
+    input.onSessionInvalidated?.(cause);
   };
   const ready = () => {
     if (closed || readyDelivered) return;
@@ -228,7 +229,7 @@ export function registerNimiElectronAppBridge(
     maintenance?.close();
     business?.close();
     closeRendererResources();
-    input.onSessionInvalidated?.();
+    input.onSessionInvalidated?.({ reasonCode: 'session-invalid', retryable: false });
     localAppAssetMediaHost.close();
     input.chromeHost?.dispose();
     registered.unregister();

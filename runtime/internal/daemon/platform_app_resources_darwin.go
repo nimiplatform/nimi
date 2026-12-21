@@ -20,15 +20,15 @@ func protectedProductControlRoot(_ string, identity localappkernel.VerifiedLocal
 
 func protectedPlatformAppResourceBindings() (string, error) {
 	resourcesRoot := filepath.Join(protectedlocal.MacOSDesktopApplicationPath, "Contents", "Resources")
-	bundledAppsRoot := filepath.Join(resourcesRoot, "nimi-apps")
-	bundledExists, err := validateMacOSProtectedResourcePath(bundledAppsRoot, true)
+	platformRoot := filepath.Join(resourcesRoot, "nimi-apps")
+	resourcesExist, err := validateMacOSProtectedResourcePath(platformRoot, true)
 	if err != nil {
-		return "", fmt.Errorf("validate macOS bundled apps: %w", err)
+		return "", fmt.Errorf("validate macOS platform resources: %w", err)
 	}
-	if !bundledExists {
-		bundledAppsRoot = ""
+	if !resourcesExist {
+		platformRoot = ""
 	}
-	return bundledAppsRoot, nil
+	return platformRoot, nil
 }
 
 func validateMacOSProtectedResourcePath(target string, directory bool) (bool, error) {

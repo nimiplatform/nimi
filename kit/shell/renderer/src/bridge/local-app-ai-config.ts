@@ -28,7 +28,7 @@ import {
   type NimiSharedLocalAgentAIConfigSnapshot,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
-import { BridgeError, invokeChecked } from './invoke.js';
+import { isBridgeError, invokeChecked } from './invoke.js';
 import {
   FORBIDDEN_AI_CONFIG_INPUT_KEYS,
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
@@ -230,7 +230,7 @@ function canonicalAIConfigCapabilities(
       { requireRuntimeStruct: false },
     );
   } catch (error) {
-    if (error instanceof BridgeError) throw error;
+    if (isBridgeError(error)) throw error;
     throw invalidInput(command, 'capabilities are invalid');
   }
 }

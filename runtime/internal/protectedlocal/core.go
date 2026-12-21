@@ -64,7 +64,6 @@ const (
 	RoleBindingOnly            OriginRole = "binding_only"
 	RoleVerifiedDesktopProcess OriginRole = "verified_desktop_process"
 	RoleDesktopAccountHost     OriginRole = "desktop_account_host"
-	RoleBundledAppHost         OriginRole = "bundled_app_host"
 	RoleLocalAppControl        OriginRole = "local_app_control"
 	RoleLocalAppProcess        OriginRole = "local_app_process"
 	RoleLocalAppSession        OriginRole = "local_app_session"
@@ -375,7 +374,6 @@ func EstablishDesktopConnection(ctx context.Context, verifier DesktopPeerVerifie
 			roles: map[OriginRole]struct{}{
 				RoleVerifiedDesktopProcess: {},
 				RoleDesktopAccountHost:     {},
-				RoleBundledAppHost:         {},
 				RoleLocalAppControl:        {},
 			},
 			connectionID: connectionID,

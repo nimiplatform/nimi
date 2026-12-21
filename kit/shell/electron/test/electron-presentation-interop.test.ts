@@ -16,12 +16,12 @@ import type { RuntimeGrpcBridgeStreamHandlers } from '../src/main/types.js';
 import { CommitLocalAppAgentPresentationRequest } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/agent_configure.js';
 
 // The runner starts an isolated Runtime and gives this Main-process host a loopback gRPC carrier.
-it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presentation streams through both formal Electron hosts', async () => {
+it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presentation streams through the formal Desktop host', async () => {
   const client = new Client(process.env.NIMI_TEST_PRESENTATION_ADDRESS!, credentials.createInsecure());
   const agentHandle = process.env.NIMI_TEST_PRESENTATION_HANDLE!;
   let revision = 0;
   try {
-    for (const [profile, mib] of [['desktop', 12], ['zhiyu', 40]] as const) {
+    for (const mib of [12, 40]) {
       const selectedPath = path.join(process.env.NIMI_TEST_PRESENTATION_DIR!, String(mib) + '.vrm');
       const content = await readFile(selectedPath);
       const sha256 = createHash('sha256').update(content).digest('hex');
@@ -50,10 +50,8 @@ it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presen
           },
         };
       };
-      const control = profile === 'desktop'
-        ? { accountProductClientStream: clientStream, accountProductServerStream: serverStream }
-        : { bundledAppClientStream: clientStream, bundledAppServerStream: serverStream };
-      const host = createNimiElectronFormalAppLocalHost({ profile, appId: profile === 'desktop' ? 'nimi.desktop' : 'nimi.zhiyu',
+      const control = { accountProductClientStream: clientStream, accountProductServerStream: serverStream };
+      const host = createNimiElectronFormalAppLocalHost({ appId: 'nimi.desktop',
         control: control as NimiElectronDesktopControlHost });
       // Replace only the native file dialog and IPC delivery. Both commands run their real handlers.
       vi.stubGlobal('__NIMI_ELECTRON_TEST__', { invoke(command: string, args: { payload: Record<string, unknown> }) {

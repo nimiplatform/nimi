@@ -24,12 +24,12 @@ func sourceLocalDevelopmentPlatformAppResources() (string, error) {
 	if err != nil || !sameDaemonPath(canonical, root) {
 		return "", fmt.Errorf("source Runtime repository root is not canonical")
 	}
-	bundledAppsRoot := filepath.Join(canonical, "apps")
-	appsInfo, appsErr := os.Lstat(bundledAppsRoot)
+	platformRoot := filepath.Join(canonical, "apps")
+	appsInfo, appsErr := os.Lstat(platformRoot)
 	if appsErr != nil || appsInfo == nil || !appsInfo.IsDir() || appsInfo.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("source Runtime formal App resources are unavailable")
 	}
-	return bundledAppsRoot, nil
+	return platformRoot, nil
 }
 
 func sameDaemonPath(left string, right string) bool {

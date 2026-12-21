@@ -15,7 +15,7 @@ describe('Home formal owners after an interrupted quit', () => {
     });
     const factory = vi.spyOn(desktopControl, 'createNimiElectronDesktopControlHost').mockReturnValue({
       openAssetWriter: async () => ({ push: async () => {}, commit: async () => new Uint8Array(), abort: async () => {} }),
-      accountProductUnary: unary, bundledAppUnary: unary,
+      accountProductUnary: unary,
     } as unknown as desktopControl.NimiElectronDesktopControlHost);
     const ipcMain = new FakeIpcMain();
     const { event } = createInvokeEvent();

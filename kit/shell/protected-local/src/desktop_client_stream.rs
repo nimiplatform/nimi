@@ -5,7 +5,7 @@ use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
 use tonic::{transport::Channel, Status};
 
 use crate::desktop_unary::DesktopFirstPartyProfile;
-use crate::{BundledAppRuntimeError, DesktopFirstPartyProductError};
+use crate::DesktopFirstPartyProductError;
 
 #[derive(Debug, Default, Clone, Copy)]
 struct RawBytesCodec;
@@ -62,39 +62,15 @@ pub(crate) async fn invoke_first_party(
     request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     timeout: Option<Duration>,
 ) -> Result<Vec<u8>, DesktopFirstPartyProductError> {
-    let response = invoke(
-        channel,
-        method_id,
-        request_frames,
-        timeout,
-        "x-nimi-protected-first-party-profile",
-        profile.marker(),
-        "nimi.desktop",
-    )
-    .await
-    .map_err(map_first_party_status)?;
-    Ok(response)
-}
-
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-pub(crate) async fn invoke_bundled_app(
-    channel: Channel,
-    app: crate::BundledApp,
-    method_id: &'static str,
-    request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
-    timeout: Option<Duration>,
-) -> Result<Vec<u8>, BundledAppRuntimeError> {
     invoke(
         channel,
         method_id,
         request_frames,
         timeout,
-        "x-nimi-protected-bundled-profile",
-        app.marker(),
-        app.app_id(),
+        profile.marker(),
     )
     .await
-    .map_err(map_bundled_app_status)
+    .map_err(map_first_party_status)
 }
 
 async fn invoke(
@@ -102,22 +78,21 @@ async fn invoke(
     method_id: &'static str,
     request_frames: tokio::sync::mpsc::Receiver<Vec<u8>>,
     timeout: Option<Duration>,
-    profile_header: &'static str,
     profile_marker: &'static str,
-    app_id: &'static str,
 ) -> Result<Vec<u8>, Status> {
     let mut grpc = crate::grpc_limits::runtime_raw_client(channel);
     grpc.ready()
         .await
         .map_err(|error| Status::unavailable(error.to_string()))?;
-    let mut request = tonic::Request::new(tokio_stream::wrappers::ReceiverStream::new(request_frames));
+    let mut request =
+        tonic::Request::new(tokio_stream::wrappers::ReceiverStream::new(request_frames));
     request.metadata_mut().insert(
-        profile_header,
+        "x-nimi-protected-first-party-profile",
         tonic::metadata::MetadataValue::from_static(profile_marker),
     );
     request.metadata_mut().insert(
         "x-nimi-app-id",
-        tonic::metadata::MetadataValue::from_static(app_id),
+        tonic::metadata::MetadataValue::from_static("nimi.desktop"),
     );
     if let Some(timeout) = timeout {
         request.set_timeout(timeout);
@@ -151,25 +126,6 @@ pub(crate) fn map_first_party_status(status: Status) -> DesktopFirstPartyProduct
     }
 }
 
-fn map_bundled_app_status(status: Status) -> BundledAppRuntimeError {
-    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
-    match crate::grpc_status::bundled_app_runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(
-            reason,
-            crate::grpc_status::runtime_status_retryable(&status),
-        )
-        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
-        .with_diagnostic(diagnostic),
-        None => {
-            let (reason, retryable, metadata) =
-                crate::grpc_status::desktop_bare_status_parts(&status);
-            BundledAppRuntimeError::new(reason, retryable)
-                .with_reason_metadata(metadata)
-                .with_diagnostic(diagnostic)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,11 +136,6 @@ mod tests {
         assert_eq!(first_party.reason_code(), "resource-exhausted");
         assert!(!first_party.retryable());
         assert!(first_party.reason_metadata().is_empty());
-
-        let bundled = map_bundled_app_status(Status::resource_exhausted("oversized frame"));
-        assert_eq!(bundled.reason_code(), "resource-exhausted");
-        assert!(!bundled.retryable());
-        assert!(bundled.reason_metadata().is_empty());
     }
 
     #[test]
@@ -192,9 +143,5 @@ mod tests {
         let first_party = map_first_party_status(Status::cancelled("caller aborted"));
         assert_eq!(first_party.reason_code(), "runtime-request-canceled");
         assert!(first_party.retryable());
-
-        let bundled = map_bundled_app_status(Status::cancelled("caller aborted"));
-        assert_eq!(bundled.reason_code(), "runtime-request-canceled");
-        assert!(bundled.retryable());
     }
 }

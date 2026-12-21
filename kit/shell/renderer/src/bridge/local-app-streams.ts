@@ -8,7 +8,7 @@ import {
   getNimiContentRefusalPresentationEpoch,
   reportNimiContentRefusal,
 } from './content-refusal.js';
-import { BridgeError, invokeChecked } from './invoke.js';
+import { BridgeError, invokeChecked, isBridgeError } from './invoke.js';
 import { listenShell } from './shell-api.js';
 import { assertRecord } from './types.js';
 import type { JsonObject } from './types.js';
@@ -156,7 +156,7 @@ class LocalAppAIEventSubscription<T> implements NimiLocalAppStream<T> {
         this.observeRefusal(event);
       } catch (error) {
         throw new BridgeError(
-          error instanceof Error && !(error instanceof BridgeError)
+          error instanceof Error && !isBridgeError(error)
             ? error.message : 'Local-app AI stream result is invalid',
           this.command,
           {
@@ -295,7 +295,7 @@ export class LocalAppConversationEventSubscription implements NimiLocalAppConver
         void this.cancel().catch(() => undefined);
       }
     } catch (error) {
-      this.fail(error instanceof BridgeError ? error : new BridgeError(
+      this.fail(isBridgeError(error) ? error : new BridgeError(
         error instanceof Error ? error.message : 'Local-app conversation event is invalid',
         this.command,
         {

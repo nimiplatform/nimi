@@ -2,14 +2,14 @@ import { expect, it, vi } from 'vitest';
 import { registerNimiElectronAppBridge } from '../src/main/app-bridge.js';
 import { FakeIpcMain } from './electron-shell-test-utils.js';
 import type { NimiElectronAppBusinessServices } from '../src/main/app-business-services.js';
-import type { NimiElectronLocalAppHost } from '../src/main/local-app-host.js';
+import type { NimiElectronLocalAppHost, NimiElectronLocalAppMaintenanceFailure } from '../src/main/local-app-host.js';
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 
 import type { NimiLocalAppTunnelTransport } from '../src/main/local-app-tunnel-proxy.js';
 
 const lifecycle = vi.hoisted(() => ({
-  invalidate: () => {}, ready: () => {},
+  invalidate: (_cause?: NimiElectronLocalAppMaintenanceFailure) => {}, ready: () => {},
   status: async (): Promise<Record<string, unknown>> => ({ state: 'ready' }),
   host: undefined as NimiElectronLocalAppHost | undefined,
   tunnelTransportFactory: undefined as (() => NimiLocalAppTunnelTransport | undefined) | undefined,
@@ -17,8 +17,9 @@ const lifecycle = vi.hoisted(() => ({
 vi.mock('../src/main/local-app-host.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/main/local-app-host.js')>();
   return { ...actual,
-    createNimiElectronLocalAppHost: (invalidate: () => void, ready: () => void) => {
-      lifecycle.invalidate = invalidate; lifecycle.ready = ready;
+    createNimiElectronLocalAppHost: (invalidate: (cause: NimiElectronLocalAppMaintenanceFailure) => void, ready: () => void) => {
+      lifecycle.invalidate = (cause = { reasonCode: 'revoked', retryable: false }) => invalidate(cause);
+      lifecycle.ready = ready;
       lifecycle.host = {
         storageReadJson: async () => ({ value: { current: true }, sizeBytes: 16 }),
         sessionStatus: () => lifecycle.status(),
@@ -125,8 +126,9 @@ it('supplies services once per ready scope and permanently retires objects captu
     const captured = bridge.services;
     lifecycle.ready(); lifecycle.ready();
     expect(delivered).toEqual([captured]);
-    lifecycle.invalidate(); lifecycle.invalidate();
-    expect(invalidated).toHaveBeenCalledOnce();
+    const interruption = { reasonCode: 'runtime-service-unavailable', retryable: true };
+    lifecycle.invalidate(interruption); lifecycle.invalidate(interruption);
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith(interruption);
     await expect(captured.storage.readJson('record.json')).rejects.toMatchObject({ reasonCode: 'session-invalid' });
     await expect(captured.storage.writeJson('record.json', {})).rejects.toMatchObject({ reasonCode: 'session-invalid' });
     lifecycle.ready(); lifecycle.ready();
@@ -136,6 +138,7 @@ it('supplies services once per ready scope and permanently retires objects captu
     await expect(captured.storage.readJson('record.json')).rejects.toMatchObject({ reasonCode: 'session-invalid' });
     await expect(bridge.services.storage.readJson('record.json')).resolves.toEqual({ value: { current: true }, sizeBytes: 16 });
   } finally { bridge.unregister(); }
+  expect(invalidated).toHaveBeenLastCalledWith({ reasonCode: 'session-invalid', retryable: false });
 });
 
 it('guards startLocalAppTunnel against invalidate, unregister, and concurrent superseding starts via monotonic tunnelGeneration', async () => {

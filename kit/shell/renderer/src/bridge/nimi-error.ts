@@ -127,11 +127,11 @@ export function parseShellBridgeJsonPayload(input: unknown): ShellBridgeStructur
     const actionHint = String(directRecord.actionHint || directRecord.action_hint || '').trim();
     const traceId = String(directRecord.traceId || directRecord.trace_id || '').trim();
     const message = String(directRecord.message || '').trim();
-    const retryableRaw = directRecord.retryable;
+    const details = asRecord(directRecord.details);
+    const retryableRaw = directRecord.retryable ?? details.retryable;
     const retryable = typeof retryableRaw === 'boolean'
       ? retryableRaw
       : undefined;
-    const details = asRecord(directRecord.details);
     const envelope = asRecord(directRecord.envelope);
     const diagnostic = readNimiExecutionDiagnostic(directRecord.diagnostic)
       ?? readNimiExecutionDiagnostic(details.diagnostic)

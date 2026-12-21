@@ -294,8 +294,8 @@ describe('standard shell capabilities', () => {
       'local-app.sharedAgentAIConfigOverwrite',
       'local-app.sharedAgentAIConfigLocalOptions',
       'local-app.agentManagerSnapshot',
-      'local-app.agentUtopiaSnapshot',
-      'local-app.agentUtopiaUpdate',
+      'local-app.agentLifeSpaceSnapshot',
+      'local-app.agentLifeSpaceUpdate',
       'local-app.agentAutonomySnapshot',
       'local-app.agentUpdateAutonomy',
       'local-app.conversationFollowUpCancel',
@@ -440,6 +440,25 @@ describe('standard shell capabilities', () => {
     expect(readInlineYamlList('request_fields', deleteFamily)).toEqual(['slotId', 'expectedRevision']);
     expect(readInlineYamlList('response_fields', deleteFamily)).toEqual(['outcome', 'revision', 'reasonCode']);
     expect(readInlineYamlList('typed_failures', deleteFamily)).toEqual(deleteOp?.negativeStates);
+  });
+
+  it.each([
+    ['agentUpdateAutonomy', true],
+    ['agentUpdateConversationContext', true],
+    ['agentCommitPresentation', true],
+    ['aiConfigOverwrite', false],
+    ['aiConfigDeleteSlot', false],
+    ['sharedAgentAIConfigOverwrite', false],
+  ] as const)('declares a typed conflict for %s only when the operation throws', (id, throwsConflict) => {
+    const catalog = readFileSync(catalogPath, 'utf8');
+    const command = getNimiStandardShellCommand('local-app', id);
+    const operation = NIMI_STANDARD_SHELL_CAPABILITIES
+      .find(capability => capability.id === 'local-app')?.operations.find(candidate => candidate.id === id);
+    const failures = readInlineYamlList('typed_failures', readLocalAppOperationFamily(catalog, id));
+    expect(failures.includes('content-conflict')).toBe(throwsConflict);
+    expect(failures).toEqual(operation?.negativeStates);
+    expect(readInlineYamlList('negative_states', catalog.slice(catalog.indexOf(`command: ${command}`))))
+      .toEqual(operation?.negativeStates);
   });
 
   it('publishes the complete canonical Agent manager operation family', () => {

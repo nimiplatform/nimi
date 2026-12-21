@@ -1,4 +1,3 @@
-use crate::BundledAppRuntimeError;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -74,10 +73,7 @@ pub(crate) async fn open_first_party(
         "x-nimi-app-id",
         tonic::metadata::MetadataValue::from_static("nimi.desktop"),
     );
-    if let Some(timeout) = timeout.or_else(|| {
-        crate::bundled_app::is_body_step_stream(method_id)
-            .then_some(std::time::Duration::from_secs(600))
-    }) {
+    if let Some(timeout) = timeout {
         request.set_timeout(timeout);
     }
     let response = grpc
@@ -134,134 +130,6 @@ fn map_first_party_status(status: tonic::Status) -> crate::DesktopFirstPartyProd
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-pub(crate) async fn open_bundled_app(
-    channel: tonic::transport::Channel,
-    app: crate::BundledApp,
-    method_id: &'static str,
-    request_bytes: Vec<u8>,
-    timeout: Option<Duration>,
-) -> Result<mpsc::Receiver<Result<Vec<u8>, BundledAppRuntimeError>>, BundledAppRuntimeError> {
-    use prost::bytes::{Buf, BufMut};
-    use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
-    use tonic::Status;
-
-    #[derive(Debug, Default, Clone, Copy)]
-    struct RawBytesCodec;
-    #[derive(Debug, Default, Clone, Copy)]
-    struct RawBytesEncoder;
-    #[derive(Debug, Default, Clone, Copy)]
-    struct RawBytesDecoder;
-
-    impl Codec for RawBytesCodec {
-        type Encode = Vec<u8>;
-        type Decode = Vec<u8>;
-        type Encoder = RawBytesEncoder;
-        type Decoder = RawBytesDecoder;
-        fn encoder(&mut self) -> Self::Encoder {
-            RawBytesEncoder
-        }
-        fn decoder(&mut self) -> Self::Decoder {
-            RawBytesDecoder
-        }
-    }
-    impl Encoder for RawBytesEncoder {
-        type Item = Vec<u8>;
-        type Error = Status;
-        fn encode(
-            &mut self,
-            item: Self::Item,
-            destination: &mut EncodeBuf<'_>,
-        ) -> Result<(), Self::Error> {
-            destination.put_slice(item.as_slice());
-            Ok(())
-        }
-    }
-    impl Decoder for RawBytesDecoder {
-        type Item = Vec<u8>;
-        type Error = Status;
-        fn decode(
-            &mut self,
-            source: &mut DecodeBuf<'_>,
-        ) -> Result<Option<Self::Item>, Self::Error> {
-            let mut value = vec![0_u8; source.remaining()];
-            source.copy_to_slice(value.as_mut_slice());
-            Ok(Some(value))
-        }
-    }
-
-    let mut grpc = crate::grpc_limits::runtime_raw_client(channel);
-    grpc.ready()
-        .await
-        .map_err(|_| BundledAppRuntimeError::new("runtime-service-unavailable", true))?;
-    let mut request = tonic::Request::new(request_bytes);
-    request.metadata_mut().insert(
-        "x-nimi-protected-bundled-profile",
-        tonic::metadata::MetadataValue::from_static(app.marker()),
-    );
-    request.metadata_mut().insert(
-        "x-nimi-app-id",
-        tonic::metadata::MetadataValue::from_static(app.app_id()),
-    );
-    if let Some(timeout) = timeout.or_else(|| {
-        crate::bundled_app::is_body_step_stream(method_id)
-            .then_some(std::time::Duration::from_secs(600))
-    }) {
-        request.set_timeout(timeout);
-    }
-    let response = grpc
-        .server_streaming(
-            request,
-            tonic::codegen::http::uri::PathAndQuery::from_static(method_id),
-            RawBytesCodec,
-        )
-        .await
-        .map_err(map_status)?;
-    let mut stream = response.into_inner();
-    let (sender, receiver) = mpsc::channel(32);
-    tokio::spawn(async move {
-        loop {
-            let message = tokio::select! {
-                biased;
-                _ = sender.closed() => break,
-                message = stream.message() => message,
-            };
-            match message {
-                Ok(Some(bytes)) => {
-                    if sender.send(Ok(bytes)).await.is_err() {
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(status) => {
-                    let _ = sender.send(Err(map_status(status))).await;
-                    break;
-                }
-            }
-        }
-    });
-    Ok(receiver)
-}
-
-fn map_status(status: tonic::Status) -> BundledAppRuntimeError {
-    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
-    match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(
-            reason,
-            crate::grpc_status::runtime_status_retryable(&status),
-        )
-        .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
-        .with_diagnostic(diagnostic),
-        None => {
-            let (reason, retryable, metadata) =
-                crate::grpc_status::desktop_bare_status_parts(&status);
-            BundledAppRuntimeError::new(reason, retryable)
-                .with_reason_metadata(metadata)
-                .with_diagnostic(diagnostic)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,10 +139,6 @@ mod tests {
         let first_party = map_first_party_status(tonic::Status::cancelled("context canceled"));
         assert_eq!(first_party.reason_code(), "runtime-request-canceled");
         assert!(first_party.reason_metadata().is_empty());
-
-        let bundled = map_status(tonic::Status::cancelled("context canceled"));
-        assert_eq!(bundled.reason_code(), "runtime-request-canceled");
-        assert!(bundled.reason_metadata().is_empty());
     }
 
     #[test]
@@ -307,15 +171,11 @@ mod tests {
 
     #[test]
     fn bare_resource_exhausted_maps_to_non_retryable_resource_exhausted() {
-        let first_party = map_first_party_status(tonic::Status::resource_exhausted("oversized frame"));
+        let first_party =
+            map_first_party_status(tonic::Status::resource_exhausted("oversized frame"));
         assert_eq!(first_party.reason_code(), "resource-exhausted");
         assert!(!first_party.retryable());
         assert!(first_party.reason_metadata().is_empty());
-
-        let bundled = map_status(tonic::Status::resource_exhausted("oversized frame"));
-        assert_eq!(bundled.reason_code(), "resource-exhausted");
-        assert!(!bundled.retryable());
-        assert!(bundled.reason_metadata().is_empty());
     }
 }
 
@@ -352,7 +212,8 @@ mod cancellation_tests {
         }
     }
 
-    async fn assert_idle_stream_canceled(bundled: bool) {
+    #[tokio::test]
+    async fn dropping_first_party_receiver_cancels_idle_runtime_stream() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let closed = Arc::new(Notify::new());
@@ -369,40 +230,22 @@ mod cancellation_tests {
             .await
             .unwrap();
         let method = "/nimi.carrier.test.StreamProbe/Idle";
-        if bundled {
-            drop(
-                open_bundled_app(channel, crate::BundledApp::Zhiyu, method, Vec::new(), None)
-                    .await
-                    .unwrap(),
-            );
-        } else {
-            drop(
-                open_first_party(
-                    channel,
-                    crate::desktop_unary::DesktopFirstPartyProfile::Machine,
-                    method,
-                    Vec::new(),
-                    None,
-                )
-                .await
-                .unwrap(),
-            );
-        }
+        drop(
+            open_first_party(
+                channel,
+                crate::desktop_unary::DesktopFirstPartyProfile::Machine,
+                method,
+                Vec::new(),
+                None,
+            )
+            .await
+            .unwrap(),
+        );
         let canceled = tokio::time::timeout(Duration::from_secs(2), closed.notified()).await;
         server.abort();
         assert!(
             canceled.is_ok(),
             "dropping the Host receiver must cancel an idle Runtime stream"
         );
-    }
-
-    #[tokio::test]
-    async fn dropping_first_party_receiver_cancels_idle_runtime_stream() {
-        assert_idle_stream_canceled(false).await;
-    }
-
-    #[tokio::test]
-    async fn dropping_bundled_receiver_cancels_idle_runtime_stream() {
-        assert_idle_stream_canceled(true).await;
     }
 }

@@ -1043,6 +1043,7 @@ pub async fn local_app_asset_read_next(
             value: Some(chunk.into()),
             completed: Some(false),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
         },
@@ -1063,6 +1064,7 @@ pub async fn local_app_asset_read_next(
                 value: None,
                 completed: Some(true),
                 reason_code: None,
+                runtime_reason_code: None,
                 retryable: None,
                 reason_metadata: None,
             }
@@ -1210,6 +1212,7 @@ fn asset_read_error(error: LocalAppOperationError) -> NativeAssetReadNextOutcome
         value: None,
         completed: None,
         reason_code: Some(error.reason_code().as_str().into()),
+        runtime_reason_code: error.runtime_reason_code().map(str::to_owned),
         retryable: Some(error.retryable()),
         reason_metadata: if error.reason_metadata().is_empty() {
             None
@@ -4127,17 +4130,17 @@ pub async fn local_app_realm_world_creation_eligibility_get() -> NativeJsonOutco
 pub async fn local_app_agent_work_reference_list(input: JsonValue) -> NativeJsonOutcome {
     invoke_agent(|session| async move { session.agent_work_reference_list(input).await }).await
 }
-#[napi(js_name = "localAppAgentUtopiaSnapshot")]
-pub async fn local_app_agent_utopia_snapshot() -> NativeJsonOutcome {
-    invoke_agent(|session| async move { session.agent_utopia_snapshot().await }).await
+#[napi(js_name = "localAppAgentLifeSpaceSnapshot")]
+pub async fn local_app_agent_life_space_snapshot() -> NativeJsonOutcome {
+    invoke_agent(|session| async move { session.agent_life_space_snapshot().await }).await
 }
-#[napi(js_name = "localAppAgentUtopiaUpdate")]
-pub async fn local_app_agent_utopia_update(input: JsonValue) -> NativeJsonOutcome {
-    let parsed = match nimi_shell_protected_local::parse_agent_utopia_update_input(input) {
+#[napi(js_name = "localAppAgentLifeSpaceUpdate")]
+pub async fn local_app_agent_life_space_update(input: JsonValue) -> NativeJsonOutcome {
+    let parsed = match nimi_shell_protected_local::parse_agent_life_space_update_input(input) {
         Ok(parsed) => parsed,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    invoke_agent(|session| async move { session.agent_utopia_update(parsed).await }).await
+    invoke_agent(|session| async move { session.agent_life_space_update(parsed).await }).await
 }
 #[napi(js_name = "localAppAgentWorkStart")]
 pub async fn local_app_agent_work_start(input: JsonValue) -> NativeJsonOutcome {
@@ -4319,14 +4322,7 @@ pub async fn local_app_agent_session_unary(
         .map(std::time::Duration::from_millis);
     let session = match current_or_open_session().await {
         Ok(session) => session,
-        Err(error) => {
-            return NativeBytesOutcome::error_with_details(
-                error.reason_code().as_str(),
-                error.retryable(),
-                error.reason_metadata(),
-                error.diagnostic(),
-            );
-        }
+        Err(error) => return NativeBytesOutcome::local_app_error(error),
     };
     match session
         .agent_session_unary(LocalAppAgentSessionRequest {
@@ -4339,12 +4335,7 @@ pub async fn local_app_agent_session_unary(
         Ok(bytes) => NativeBytesOutcome::success(bytes),
         Err(error) => {
             clear_session_on_transport_failure(&session, &error).await;
-            NativeBytesOutcome::error_with_details(
-                error.reason_code().as_str(),
-                error.retryable(),
-                error.reason_metadata(),
-                error.diagnostic(),
-            )
+            NativeBytesOutcome::local_app_error(error)
         }
     }
 }
@@ -4460,18 +4451,19 @@ pub async fn local_app_agent_session_stream_open(
 #[napi(js_name = "localAppAgentSessionStreamNext")]
 pub async fn local_app_agent_session_stream_next(
     input: NativeLocalAppAgentSessionStreamInput,
-) -> NativeBundledAppStreamNextOutcome {
+) -> NativeStreamNextOutcome {
     let stream_id = input.stream_id;
     let stream = match agent_session_streams().get(stream_id.as_str()) {
         Some(AgentSessionStreamEntry::Active(stream)) => Some(stream.clone()),
         _ => None,
     };
     let Some(stream) = stream else {
-        return NativeBundledAppStreamNextOutcome {
+        return NativeStreamNextOutcome {
             status: "error".to_string(),
             value: None,
             completed: None,
             reason_code: Some("not-found".to_string()),
+            runtime_reason_code: None,
             retryable: Some(false),
             reason_metadata: None,
             diagnostic: None,
@@ -4480,22 +4472,24 @@ pub async fn local_app_agent_session_stream_next(
     let mut close_rx = stream.close_tx.subscribe();
     if *close_rx.borrow() {
         agent_session_streams().remove(stream_id.as_str());
-        return NativeBundledAppStreamNextOutcome {
+        return NativeStreamNextOutcome {
             status: "ok".to_string(),
             value: None,
             completed: Some(true),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
         };
     }
     let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeBundledAppStreamNextOutcome {
+        return NativeStreamNextOutcome {
             status: "error".to_string(),
             value: None,
             completed: None,
             reason_code: Some("runtime-service-untrusted".to_string()),
+            runtime_reason_code: None,
             retryable: Some(false),
             reason_metadata: None,
             diagnostic: None,
@@ -4503,11 +4497,12 @@ pub async fn local_app_agent_session_stream_next(
     };
     let Some(receiver) = receiver_slot.as_mut() else {
         agent_session_streams().remove(stream_id.as_str());
-        return NativeBundledAppStreamNextOutcome {
+        return NativeStreamNextOutcome {
             status: "ok".to_string(),
             value: None,
             completed: Some(true),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -4520,11 +4515,12 @@ pub async fn local_app_agent_session_stream_next(
     };
     drop(receiver_slot);
     match next {
-        Some(Ok(bytes)) => NativeBundledAppStreamNextOutcome {
+        Some(Ok(bytes)) => NativeStreamNextOutcome {
             status: "ok".to_string(),
             value: Some(napi::bindgen_prelude::Buffer::from(bytes)),
             completed: Some(false),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -4532,11 +4528,12 @@ pub async fn local_app_agent_session_stream_next(
         Some(Err(error)) => {
             agent_session_streams().remove(stream_id.as_str());
             clear_session_on_transport_failure(&stream.session, &error).await;
-            NativeBundledAppStreamNextOutcome {
+            NativeStreamNextOutcome {
                 status: "error".to_string(),
                 value: None,
                 completed: None,
                 reason_code: Some(error.reason_code().as_str().to_string()),
+                runtime_reason_code: error.runtime_reason_code().map(str::to_owned),
                 retryable: Some(error.retryable()),
                 reason_metadata: (!error.reason_metadata().is_empty())
                     .then(|| json!(error.reason_metadata())),
@@ -4545,11 +4542,12 @@ pub async fn local_app_agent_session_stream_next(
         }
         None => {
             agent_session_streams().remove(stream_id.as_str());
-            NativeBundledAppStreamNextOutcome {
+            NativeStreamNextOutcome {
                 status: "ok".to_string(),
                 value: None,
                 completed: Some(true),
                 reason_code: None,
+                runtime_reason_code: None,
                 retryable: None,
                 reason_metadata: None,
                 diagnostic: None,
@@ -4655,6 +4653,7 @@ fn tunnel_next_error(
         value: None,
         completed: None,
         reason_code: Some(reason_code.to_string()),
+        runtime_reason_code: None,
         retryable: Some(retryable),
         reason_metadata,
         diagnostic,
@@ -4667,6 +4666,7 @@ fn tunnel_next_completed() -> NativeLocalAppTunnelNextOutcome {
         value: None,
         completed: Some(true),
         reason_code: None,
+        runtime_reason_code: None,
         retryable: None,
         reason_metadata: None,
         diagnostic: None,
@@ -4831,6 +4831,7 @@ pub async fn local_app_tunnel_next(
             value: Some(napi::bindgen_prelude::Buffer::from(bytes)),
             completed: Some(false),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -4839,12 +4840,14 @@ pub async fn local_app_tunnel_next(
             clear_tunnel_if_matching(tunnel_id.as_str());
             entry.sender.close();
             clear_session_on_transport_failure(&entry.session, &error).await;
-            tunnel_next_error(
+            let mut outcome = tunnel_next_error(
                 error.reason_code().as_str(),
                 error.retryable(),
                 (!error.reason_metadata().is_empty()).then(|| json!(error.reason_metadata())),
                 crate::projection::project_execution_diagnostic(error.diagnostic()),
-            )
+            );
+            outcome.runtime_reason_code = error.runtime_reason_code().map(str::to_owned);
+            outcome
         }
         None => {
             clear_tunnel_if_matching(tunnel_id.as_str());

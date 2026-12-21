@@ -17,7 +17,7 @@ use tokio::sync::{watch, Mutex};
 
 use super::{
     clear_desktop_control_on_transport_reason, current_or_open_desktop_control,
-    NativeBundledAppStreamNextOutcome, NativeFirstPartyProductInput,
+    NativeStreamNextOutcome, NativeFirstPartyProductInput,
     NativeFirstPartyProductStreamInput, NativeJsonOutcome,
 };
 
@@ -318,7 +318,7 @@ where
 #[napi(js_name = "desktopFirstPartyProductStreamNext")]
 pub async fn desktop_first_party_product_stream_next(
     input: NativeFirstPartyProductStreamInput,
-) -> NativeBundledAppStreamNextOutcome {
+) -> NativeStreamNextOutcome {
     let stream_id = input.stream_id;
     let stream = streams()
         .get(stream_id.as_str())
@@ -333,11 +333,12 @@ pub async fn desktop_first_party_product_stream_next(
         return next_error("runtime-service-untrusted", false);
     };
     match next {
-        Some(Ok(bytes)) => NativeBundledAppStreamNextOutcome {
+        Some(Ok(bytes)) => NativeStreamNextOutcome {
             status: "ok".to_string(),
             value: Some(Buffer::from(bytes)),
             completed: Some(false),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -380,12 +381,13 @@ pub async fn desktop_first_party_product_stream_close(
     NativeJsonOutcome::success(json!({ "closed": closed }))
 }
 
-fn next_completed() -> NativeBundledAppStreamNextOutcome {
-    NativeBundledAppStreamNextOutcome {
+fn next_completed() -> NativeStreamNextOutcome {
+    NativeStreamNextOutcome {
         status: "ok".to_string(),
         value: None,
         completed: Some(true),
         reason_code: None,
+        runtime_reason_code: None,
         retryable: None,
         reason_metadata: None,
         diagnostic: None,
@@ -395,7 +397,7 @@ fn next_completed() -> NativeBundledAppStreamNextOutcome {
 fn next_error(
     reason_code: impl Into<String>,
     retryable: bool,
-) -> NativeBundledAppStreamNextOutcome {
+) -> NativeStreamNextOutcome {
     next_error_with_details(reason_code, retryable, &Default::default(), None)
 }
 
@@ -404,12 +406,13 @@ fn next_error_with_details(
     retryable: bool,
     reason_metadata: &std::collections::BTreeMap<String, String>,
     diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
-) -> NativeBundledAppStreamNextOutcome {
-    NativeBundledAppStreamNextOutcome {
+) -> NativeStreamNextOutcome {
+    NativeStreamNextOutcome {
         status: "error".to_string(),
         value: None,
         completed: None,
         reason_code: Some(reason_code.into()),
+        runtime_reason_code: None,
         retryable: Some(retryable),
         reason_metadata: (!reason_metadata.is_empty()).then(|| json!(reason_metadata)),
         diagnostic: crate::projection::project_execution_diagnostic(diagnostic),

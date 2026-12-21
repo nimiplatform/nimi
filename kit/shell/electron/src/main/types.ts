@@ -436,10 +436,11 @@ export type RegisteredNimiElectronRuntimeBridge = {
   readonly captureDesktopFormalScope?: () => AbortSignal;
   readonly readDesktopAccountSessionStatus?: () => Promise<import('#nimi-shell-account-projection').DesktopAccountSessionStatus>;
   /** Main-only observation; null invalidates a stale projection without inventing Account state. */
-  readonly subscribeDesktopAccountSessionProjection?: (listener: (projection: import('#nimi-shell-account-projection').DesktopAccountSessionStatus | null) => void) => () => void;
+  readonly subscribeDesktopAccountSessionProjection?: (listener: import('./desktop-account-host.js').NimiElectronDesktopAccountSessionProjectionListener) => () => void;
   /** Desktop-main-only exact owner lookup through the formal scope barrier. */
   readonly resolveDesktopAgentReference?: (input: Readonly<{ localAgentRef: string }>) => Promise<import('@nimiplatform/sdk/runtime/host').ResolveDesktopAgentReferenceResponse>;
   /** Desktop-main-only exact source resolution for a pending App activity open request. */
+  readonly openPartnerConversation?: (target: Readonly<{ conversationAnchorId: string; messageId?: string; text?: string; showResourcePack?: boolean }>) => Promise<void>;
   readonly resolveAppActivityOpenLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivityOpenLaunchTarget>;
   /** Main-only cleanup of current resources while the selected Runtime data root still authorizes them. */
   readonly quiesceFormalAppResources?: () => Promise<void>;

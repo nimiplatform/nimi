@@ -9,12 +9,12 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
 
-func TestFixedMacOSBundledAppsStayInSelectedDesktop(t *testing.T) {
+func TestFixedMacOSPlatformResourcesStayInSelectedDesktop(t *testing.T) {
 	for _, root := range []string{"/Applications/Nimi.app"} {
 		resource := filepath.Join(root, "Contents", "Resources", "nimi-apps")
 		_, err := validateMacOSProtectedResourcePath(resource, true)
 		if root != protectedlocal.MacOSDesktopApplicationPath && err == nil {
-			t.Fatalf("accepted bundled apps from another fixed Desktop: %s", root)
+			t.Fatalf("accepted platform resources from another fixed Desktop: %s", root)
 		}
 	}
 }

@@ -135,14 +135,14 @@ const calls = [
   ['localAppAgentMemoryForget', { agentHandle, memoryIds: ['memory-contract'], confirmed: true }],
   ['localAppAgentMemorySwitch', { agentHandle, enabled: false }],
   ['localAppAgentMemoryDelete', { agentHandle, confirmed: true }],
-  ['localAppAgentUtopiaSnapshot'],
-  ['localAppAgentUtopiaUpdate', { expectedRevision: '1', intent: { kind: 'apply-tuning', parameters: { weather: 'clear' } } }],
-  ['localAppAgentUtopiaUpdate', { expectedRevision: '1', intent: { kind: 'set-public-participation', enabled: true } }],
+  ['localAppAgentLifeSpaceSnapshot'],
+  ['localAppAgentLifeSpaceUpdate', { expectedRevision: '1', intent: { kind: 'apply-tuning', parameters: { weather: 'clear' } } }],
+  ['localAppAgentLifeSpaceUpdate', { expectedRevision: '1', intent: { kind: 'set-public-participation', enabled: true } }],
 ];
 
 async function main() {
-  for (const name of ['desktopBundledAppUnary', 'desktopBundledAppStreamOpen', 'desktopBundledAppClientStream']) {
-    assert.equal(typeof addon[name], 'function', `${name} export is missing`);
+  for (const name of ['desktopBundledAppUnary', 'desktopBundledAppStreamOpen', 'desktopBundledAppStreamNext', 'desktopBundledAppStreamClose', 'desktopBundledAppClientStream']) {
+    assert.equal(addon[name], undefined, `retired bundled ABI ${name} must not remain`);
   }
   assert.equal(addon.desktopBundledAvatarUnary, undefined, 'removed Avatar-only ABI must not remain as an alias');
   for (const retiredName of ['desktopBundledAvatarStreamOpen', 'desktopBundledAvatarClientStream']) {
@@ -159,12 +159,8 @@ async function main() {
     assert.equal(outcome?.status, 'error');
     assert.equal(outcome?.reasonCode, 'invalid-payload', `invalid display offset ${badOffset} must fail before transport`);
   }
-  for (const appId of ['nimi.desktop', 'nimi.other', '']) {
-    const outcome = await addon.desktopBundledAppUnary({ appId,
-      methodId: '/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession',
-      requestBytes: Buffer.alloc(0), requestId: 'bundled-app-boundary-check' });
-    assert.equal(outcome.status, 'error');
-    assert.equal(outcome.reasonCode, 'runtime-service-untrusted');
+  for (const appId of ['nimi.zhiyu', 'nimi.other', '']) {
+    await assert.rejects(addon.desktopAssetWriteOpen(appId, Buffer.from([1])), /runtime-service-untrusted/u);
   }
   assert.throws(
     () => addon.localAppRealmWorldRelationshipList({ worldId: 'world-1', type: 123 }),
@@ -319,10 +315,10 @@ async function main() {
     ['localAppActivityList', { todoStates: [], occurredBeforeSeconds: '1', pageSize: 1 }],
     ['localAppActivitySubscribe', { afterChangeSeq: '01' }],
     ['localAppActivityMarkRead', { activityId: 'act_contract', displayedRevision: 0 }],
-    ['localAppAgentUtopiaUpdate', { expectedRevision: '1', intent: { kind: 'select-preset', preset: 'island' } }],
-    ['localAppAgentUtopiaUpdate', { expectedRevision: '1', intent: { kind: 'outdoor', open: false } }],
-    ['localAppAgentUtopiaUpdate', { expectedRevision: '01', intent: { kind: 'restore-default' } }],
-    ['localAppAgentUtopiaUpdate', { expectedRevision: '1', intent: { kind: 'apply-tuning' } }],
+    ['localAppAgentLifeSpaceUpdate', { expectedRevision: '1', intent: { kind: 'select-preset', preset: 'island' } }],
+    ['localAppAgentLifeSpaceUpdate', { expectedRevision: '1', intent: { kind: 'outdoor', open: false } }],
+    ['localAppAgentLifeSpaceUpdate', { expectedRevision: '01', intent: { kind: 'restore-default' } }],
+    ['localAppAgentLifeSpaceUpdate', { expectedRevision: '1', intent: { kind: 'apply-tuning' } }],
   ]) {
     const outcome = await addon[name](input);
     assert.equal(outcome?.status, 'error', `${name} must reject a malformed numeric input`);

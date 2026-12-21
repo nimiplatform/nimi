@@ -33,11 +33,10 @@ test('compiles all protected Runtime profiles and current generated consumers', 
   for (const profileId of [
     'desktop_machine_product_v1',
     'desktop_account_product_v1',
-    'bundled_zhiyu_v1',
   ]) {
     assert.ok(profiles.get(profileId)?.methods.length > 0, `${profileId} must retain protected Runtime methods`);
   }
-  for (const output of outputs.values()) assert.doesNotMatch(output, /bundled_avatar_v1|nimi\.avatar|avatar-native-host/u);
+  for (const output of outputs.values()) assert.doesNotMatch(output, /bundled_zhiyu_v1|bundled_avatar_v1|nimi\.avatar|avatar-native-host/u);
 });
 
 test('carries every video Session operation on the Desktop profile', () => {
@@ -107,6 +106,6 @@ test('rejects unknown fields and RPCs', () => {
 });
 
 test('rejects malformed required profiles and private capability claims', () => {
-  rejectsMutation((value) => { value.profiles[2].identity_class = 'account'; }, /identity_class must be app/u);
+  rejectsMutation((value) => { value.profiles[0].identity_class = 'account'; }, /identity_class must be machine/u);
   rejectsMutation((value) => { value.profiles[0].methods[0].capability = 'text.generate'; }, /must not duplicate capability authority/u);
 });

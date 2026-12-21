@@ -42,15 +42,15 @@ func resolveWindowsProtectedPlatformAppResources(executablePath, programFilesRoo
 	}
 
 	resourcesRoot := filepath.Join(filepath.Dir(executablePath), "resources")
-	bundledAppsRoot := filepath.Join(resourcesRoot, "nimi-apps")
-	bundledExists, bundledErr := validateWindowsProtectedResourcePath(programFilesRoot, bundledAppsRoot, true)
-	if bundledErr != nil {
-		return "", fmt.Errorf("validate Platform bundled apps resource: %w", bundledErr)
+	platformRoot := filepath.Join(resourcesRoot, "nimi-apps")
+	resourcesExist, resourcesErr := validateWindowsProtectedResourcePath(programFilesRoot, platformRoot, true)
+	if resourcesErr != nil {
+		return "", fmt.Errorf("validate Platform App resource: %w", resourcesErr)
 	}
-	if !bundledExists {
-		return "", fmt.Errorf("Platform bundled apps resource is missing")
+	if !resourcesExist {
+		return "", fmt.Errorf("Platform App resource is missing")
 	}
-	return bundledAppsRoot, nil
+	return platformRoot, nil
 }
 
 func validateWindowsProtectedResourcePath(root, target string, directory bool) (bool, error) {

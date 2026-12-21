@@ -71,37 +71,6 @@ pub(crate) async fn invoke_first_party(
     request_bytes: Vec<u8>,
     timeout: Option<Duration>,
 ) -> Result<Vec<u8>, DesktopUnaryError> {
-    invoke_inner(
-        channel,
-        method_id,
-        request_bytes,
-        timeout,
-        Some(profile.marker()),
-        None,
-    )
-    .await
-}
-
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-pub(crate) async fn invoke_bundled_app(
-    channel: tonic::transport::Channel,
-    app: crate::BundledApp,
-    method_id: &'static str,
-    request_bytes: Vec<u8>,
-    timeout: Option<Duration>,
-) -> Result<Vec<u8>, DesktopUnaryError> {
-    invoke_inner(channel, method_id, request_bytes, timeout, None, Some(app)).await
-}
-
-#[cfg(any(target_os = "windows", target_os = "macos"))]
-async fn invoke_inner(
-    channel: tonic::transport::Channel,
-    method_id: &'static str,
-    request_bytes: Vec<u8>,
-    timeout: Option<Duration>,
-    first_party_profile_marker: Option<&'static str>,
-    bundled_app: Option<crate::BundledApp>,
-) -> Result<Vec<u8>, DesktopUnaryError> {
     use prost::bytes::{Buf, BufMut};
     use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
     use tonic::Status;
@@ -161,25 +130,14 @@ async fn invoke_inner(
         .await
         .map_err(|_| DesktopUnaryError::new("runtime-service-unavailable", true))?;
     let mut tonic_request = tonic::Request::new(request_bytes);
-    if let Some(profile_marker) = first_party_profile_marker {
-        tonic_request.metadata_mut().insert(
-            "x-nimi-protected-first-party-profile",
-            tonic::metadata::MetadataValue::from_static(profile_marker),
-        );
-        tonic_request.metadata_mut().insert(
-            "x-nimi-app-id",
-            tonic::metadata::MetadataValue::from_static("nimi.desktop"),
-        );
-    } else if let Some(app) = bundled_app {
-        tonic_request.metadata_mut().insert(
-            "x-nimi-protected-bundled-profile",
-            tonic::metadata::MetadataValue::from_static(app.marker()),
-        );
-        tonic_request.metadata_mut().insert(
-            "x-nimi-app-id",
-            tonic::metadata::MetadataValue::from_static(app.app_id()),
-        );
-    }
+    tonic_request.metadata_mut().insert(
+        "x-nimi-protected-first-party-profile",
+        tonic::metadata::MetadataValue::from_static(profile.marker()),
+    );
+    tonic_request.metadata_mut().insert(
+        "x-nimi-app-id",
+        tonic::metadata::MetadataValue::from_static("nimi.desktop"),
+    );
     if let Some(timeout) = timeout {
         tonic_request.set_timeout(timeout);
     }
@@ -200,21 +158,14 @@ async fn invoke_inner(
                     status.code() as i32
                 );
             }
-            runtime_status_error(status, bundled_app.is_some())
+            runtime_status_error(status)
         })?;
     Ok(response.into_inner())
 }
 
 // @nimi-authority: rule.nimi.desktop.shell-runtime.r011
-pub(crate) fn runtime_status_error(
-    status: tonic::Status,
-    bundled_app: bool,
-) -> DesktopUnaryError {
-    let reason = if bundled_app {
-        crate::grpc_status::bundled_app_runtime_reason(&status)
-    } else {
-        crate::grpc_status::runtime_reason(&status)
-    };
+pub(crate) fn runtime_status_error(status: tonic::Status) -> DesktopUnaryError {
+    let reason = crate::grpc_status::runtime_reason(&status);
     let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match reason {
         Some(reason) => DesktopUnaryError::new(
@@ -239,15 +190,10 @@ mod tests {
 
     #[test]
     fn bare_unary_cancellation_is_request_scoped() {
-        for bundled_app in [false, true] {
-            let error = runtime_status_error(
-                tonic::Status::cancelled("private canceled request"),
-                bundled_app,
-            );
-            assert_eq!(error.reason_code(), "runtime-request-canceled");
-            assert!(error.retryable());
-            assert!(error.reason_metadata().is_empty());
-        }
+        let error = runtime_status_error(tonic::Status::cancelled("private canceled request"));
+        assert_eq!(error.reason_code(), "runtime-request-canceled");
+        assert!(error.retryable());
+        assert!(error.reason_metadata().is_empty());
     }
 
     #[test]
@@ -285,25 +231,20 @@ mod tests {
                 }],
             }
             .encode_to_vec();
-            for bundled_app in [false, true] {
-                let error = runtime_status_error(
-                    tonic::Status::with_details(
-                        tonic::Code::Cancelled,
-                        "private owner failure",
-                        details.clone().into(),
-                    ),
-                    bundled_app,
-                );
-                assert_eq!(error.reason_code(), reason);
-                assert!(error.reason_metadata().is_empty());
-            }
+            let error = runtime_status_error(tonic::Status::with_details(
+                tonic::Code::Cancelled,
+                "private owner failure",
+                details.into(),
+            ));
+            assert_eq!(error.reason_code(), reason);
+            assert!(error.reason_metadata().is_empty());
         }
     }
 
     #[test]
     fn missing_typed_owner_reason_keeps_transport_fail_closed() {
         for code in [tonic::Code::InvalidArgument, tonic::Code::Internal] {
-            let error = runtime_status_error(tonic::Status::new(code, "private failure"), false);
+            let error = runtime_status_error(tonic::Status::new(code, "private failure"));
             assert_eq!(error.reason_code(), "runtime-service-error-unclassified");
             assert_eq!(
                 error.reason_metadata().get("grpc_status_code"),
@@ -315,7 +256,7 @@ mod tests {
                 .any(|value| value.contains("private")));
         }
         for code in [tonic::Code::Unavailable, tonic::Code::DeadlineExceeded] {
-            let error = runtime_status_error(tonic::Status::new(code, "private failure"), false);
+            let error = runtime_status_error(tonic::Status::new(code, "private failure"));
             assert_eq!(error.reason_code(), "runtime-service-unavailable");
             assert!(error.retryable());
         }
@@ -323,15 +264,12 @@ mod tests {
 
     #[test]
     fn bare_resource_exhausted_is_request_scoped_and_non_retryable() {
-        for bundled_app in [false, true] {
-            let error = runtime_status_error(
-                tonic::Status::resource_exhausted("received message larger than max"),
-                bundled_app,
-            );
-            assert_eq!(error.reason_code(), "resource-exhausted");
-            assert!(!error.retryable());
-            assert!(error.reason_metadata().is_empty());
-        }
+        let error = runtime_status_error(tonic::Status::resource_exhausted(
+            "received message larger than max",
+        ));
+        assert_eq!(error.reason_code(), "resource-exhausted");
+        assert!(!error.retryable());
+        assert!(error.reason_metadata().is_empty());
     }
 }
 

@@ -1785,7 +1785,7 @@ describe('renderer local-app standard-shell surface', () => {
     const surface = createNimiLocalAppStandardShellSurface() as unknown as Record<string, unknown>;
     expect(Object.keys(surface).sort()).toEqual([
       'session', 'host', 'ai', 'aiConfig', 'storage', 'realm', 'agents', 'agentConfigure', 'conversation', 'embodiment', 'agentRealtime',
-      'activity', 'agentWork', 'integration', 'utopia',
+      'activity', 'agentWork', 'integration', 'lifeSpace',
     ].sort());
     expect(Object.keys(surface.agentConfigure as Record<string, unknown>).sort()).toEqual([
       'sharedAIConfig', 'manager', 'autonomy', 'presentation', 'memory', 'conversationContext',

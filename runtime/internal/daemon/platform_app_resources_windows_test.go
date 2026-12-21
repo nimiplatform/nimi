@@ -20,27 +20,27 @@ func TestResolveWindowsProtectedPlatformAppResources(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gotBundled, err := resolveWindowsProtectedPlatformAppResources(executable, programFiles)
+	actualRoot, err := resolveWindowsProtectedPlatformAppResources(executable, programFiles)
 	if err != nil {
 		t.Fatalf("resolve fixed Platform resources: %v", err)
 	}
-	if gotBundled != filepath.Join(resourcesRoot, "nimi-apps") {
-		t.Fatalf("resolved bundled Apps root = %q", gotBundled)
+	if actualRoot != filepath.Join(resourcesRoot, "nimi-apps") {
+		t.Fatalf("resolved platform resources root = %q", actualRoot)
 	}
 
 	outside := filepath.Join(t.TempDir(), "nimi.exe")
 	if err := os.WriteFile(outside, []byte("synthetic signed runtime"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if outsideBundled, err := resolveWindowsProtectedPlatformAppResources(outside, programFiles); err != nil || outsideBundled != "" {
-		t.Fatalf("outside Program Files bundled Apps root = (%q, %v), want fail-closed absence", outsideBundled, err)
+	if outsideRoot, err := resolveWindowsProtectedPlatformAppResources(outside, programFiles); err != nil || outsideRoot != "" {
+		t.Fatalf("outside Program Files platform resources root = (%q, %v), want fail-closed absence", outsideRoot, err)
 	}
 
 	if err := os.RemoveAll(filepath.Join(resourcesRoot, "nimi-apps")); err != nil {
 		t.Fatal(err)
 	}
-	if bundledRoot, err := resolveWindowsProtectedPlatformAppResources(executable, programFiles); err == nil || bundledRoot != "" {
-		t.Fatalf("missing bundled Apps root = (%q, %v), want fail-closed error", bundledRoot, err)
+	if platformRoot, err := resolveWindowsProtectedPlatformAppResources(executable, programFiles); err == nil || platformRoot != "" {
+		t.Fatalf("missing platform resources root = (%q, %v), want fail-closed error", platformRoot, err)
 	}
 }
 

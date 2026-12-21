@@ -7,6 +7,7 @@ pub struct NativeJsonOutcome {
     pub status: String,
     pub value: Option<JsonValue>,
     pub reason_code: Option<String>,
+    pub runtime_reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
     pub diagnostic: Option<JsonValue>,
@@ -17,6 +18,7 @@ pub struct NativeBytesOutcome {
     pub status: String,
     pub value: Option<Buffer>,
     pub reason_code: Option<String>,
+    pub runtime_reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
     pub diagnostic: Option<JsonValue>,
@@ -55,41 +57,12 @@ pub struct NativeFirstPartyProductStreamInput {
 }
 
 #[napi(object)]
-pub struct NativeBundledAppRuntimeInput {
-    pub app_id: String,
-    pub method_id: String,
-    pub request_bytes: Buffer,
-    pub timeout_ms: Option<u32>,
-}
-
-#[napi(object)]
-pub struct NativeBundledAppUnaryInput {
-    pub app_id: String,
-    pub method_id: String,
-    pub request_bytes: Buffer,
-    pub timeout_ms: Option<u32>,
-    pub request_id: String,
-}
-
-#[napi(object)]
-pub struct NativeBundledAppClientStreamInput {
-    pub app_id: String,
-    pub method_id: String,
-    pub request_frames: Vec<Buffer>,
-    pub timeout_ms: Option<u32>,
-}
-
-#[napi(object)]
-pub struct NativeBundledAppStreamInput {
-    pub stream_id: String,
-}
-
-#[napi(object)]
-pub struct NativeBundledAppStreamNextOutcome {
+pub struct NativeStreamNextOutcome {
     pub status: String,
     pub value: Option<Buffer>,
     pub completed: Option<bool>,
     pub reason_code: Option<String>,
+    pub runtime_reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
     pub diagnostic: Option<JsonValue>,
@@ -439,6 +412,7 @@ pub struct NativeAssetReadNextOutcome {
     pub value: Option<Buffer>,
     pub completed: Option<bool>,
     pub reason_code: Option<String>,
+    pub runtime_reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
 }
@@ -964,6 +938,7 @@ pub struct NativeLocalAppTunnelNextOutcome {
     pub value: Option<Buffer>,
     pub completed: Option<bool>,
     pub reason_code: Option<String>,
+    pub runtime_reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
     pub diagnostic: Option<JsonValue>,

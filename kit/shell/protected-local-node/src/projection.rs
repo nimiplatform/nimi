@@ -250,6 +250,7 @@ impl NativeJsonOutcome {
             status: "ok".to_string(),
             value: Some(value),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -257,12 +258,14 @@ impl NativeJsonOutcome {
     }
 
     pub(super) fn error(error: LocalAppOperationError) -> Self {
-        Self::host_reason_with_metadata(
+        let mut outcome = Self::host_reason_with_metadata(
             error.reason_code().as_str(),
             error.retryable(),
             error.reason_metadata(),
             error.diagnostic(),
-        )
+        );
+        outcome.runtime_reason_code = error.runtime_reason_code().map(str::to_owned);
+        outcome
     }
 
     pub(super) fn host_error(error: NimiHostError) -> Self {
@@ -288,6 +291,7 @@ impl NativeJsonOutcome {
             status: "error".to_string(),
             value: None,
             reason_code: Some(reason_code.to_string()),
+            runtime_reason_code: None,
             retryable: Some(retryable),
             reason_metadata: project_reason_metadata(reason_metadata),
             diagnostic: project_execution_diagnostic(diagnostic),
@@ -300,6 +304,7 @@ impl NativeJsonOutcome {
             status: "error".to_string(),
             value: None,
             reason_code: Some(error.reason_code().as_str().to_string()),
+            runtime_reason_code: None,
             retryable: Some(error.retryable()),
             reason_metadata: None,
             diagnostic: None,
@@ -308,11 +313,23 @@ impl NativeJsonOutcome {
 }
 
 impl NativeBytesOutcome {
+    pub(super) fn local_app_error(error: LocalAppOperationError) -> Self {
+        let mut outcome = Self::error_with_details(
+            error.reason_code().as_str(),
+            error.retryable(),
+            error.reason_metadata(),
+            error.diagnostic(),
+        );
+        outcome.runtime_reason_code = error.runtime_reason_code().map(str::to_owned);
+        outcome
+    }
+
     pub(super) fn success(value: Vec<u8>) -> Self {
         Self {
             status: "ok".to_string(),
             value: Some(value.into()),
             reason_code: None,
+            runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
@@ -342,6 +359,7 @@ impl NativeBytesOutcome {
             status: "error".to_string(),
             value: None,
             reason_code: Some(reason_code.to_string()),
+            runtime_reason_code: None,
             retryable: Some(retryable),
             reason_metadata: project_reason_metadata(reason_metadata),
             diagnostic: project_execution_diagnostic(diagnostic),
@@ -455,6 +473,7 @@ mod tests {
             Some("runtime-service-unavailable")
         );
         assert_eq!(outcome.retryable, Some(true));
+        assert!(outcome.runtime_reason_code.is_none());
         assert!(outcome.reason_metadata.is_none());
         assert!(outcome.value.is_none());
 

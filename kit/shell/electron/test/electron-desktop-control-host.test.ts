@@ -67,15 +67,6 @@ function binding(overrides: Partial<NimiElectronDesktopControlBinding> = {}): Ni
       retryable: false,
     }),
     desktopFirstPartyProductStreamClose: async () => ({ status: 'ok' as const, value: {} }),
-    desktopBundledAppUnary: bytesError,
-    desktopBundledAppClientStream: bytesError,
-    desktopBundledAppStreamOpen: jsonError,
-    desktopBundledAppStreamNext: async () => ({
-      status: 'error' as const,
-      reasonCode: 'runtime-service-untrusted',
-      retryable: false,
-    }),
-    desktopBundledAppStreamClose: async () => ({ status: 'ok' as const, value: {} }),
     ...overrides,
   };
 }
@@ -170,7 +161,7 @@ describe('Electron verified Desktop control host', () => {
         return methodId.endsWith('/OpenLocalAppSession') ? { status: 'ok', value: sessionBytes }
           : { status: 'error', reasonCode: 'AI_CONTENT_FILTER_BLOCKED', retryable: false, reasonMetadata };
       } }));
-      const host = createNimiElectronFormalAppLocalHost({ profile: 'desktop', appId: 'nimi.desktop', control });
+      const host = createNimiElectronFormalAppLocalHost({ appId: 'nimi.desktop', control });
       await host.sessionStatus();
       const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'];
       retireNimiContentRefusalPresentation();
@@ -217,14 +208,14 @@ describe('Electron verified Desktop control host', () => {
         : { status: 'error', reasonCode: 'LOCAL_APP_OPERATION_UNAVAILABLE', retryable: false,
           reasonMetadata: { integration_reason: 'INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED' } },
     }));
-    const host = createNimiElectronFormalAppLocalHost({ profile: 'desktop', appId: 'nimi.desktop', control });
+    const host = createNimiElectronFormalAppLocalHost({ appId: 'nimi.desktop', control });
     await host.sessionStatus();
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationPutConnection'];
     const error = await dispatchElectronLocalAppCommand({ host, command,
       payload: { targetRef: '', adapter: 'telegram', config: { telegram: {} }, displayName: 'Existing bot', accountLabel: 'Work', secret: 'fixture-secret' },
     }).then(() => { throw new Error('expected owner rejection'); }, error => error);
     const rendered = toShellBridgeNimiError(toSerializedElectronShellError(error));
-    expect(rendered.reasonCode).toBe('local-app-operation-unavailable');
+    expect(rendered.reasonCode).toBe('LOCAL_APP_OPERATION_UNAVAILABLE');
     expect(rendered.details).toMatchObject({ command, retryable: false,
       reasonMetadata: { integration_reason: 'INTEGRATION_TELEGRAM_BOT_ALREADY_CONNECTED' } });
     expect(rendered.message).toBe('local-app-operation-unavailable');
@@ -244,19 +235,19 @@ describe('Electron verified Desktop control host', () => {
       .rejects.toMatchObject({ reasonCode, reasonMetadata: {} });
   });
 
-  it.each(['account', 'zhiyu'] as const)('waits for pending native %s Open and acknowledged Close before resolving the private stream barrier', async (profile) => {
+  it('waits for pending native account Open and acknowledged Close before resolving the private stream barrier', async () => {
     let open!: (value: { status: 'ok'; value: { streamId: string } }) => void;
     let close!: (value: { status: 'ok'; value: { closed: boolean } }) => void;
     const nativeOpen = vi.fn(() => new Promise<{ status: 'ok'; value: { streamId: string } }>(resolve => { open = resolve; }));
     const nativeClose = vi.fn(() => new Promise<{ status: 'ok'; value: { closed: boolean } }>(resolve => { close = resolve; }));
     const nativeNext = vi.fn();
     const host = createNimiElectronDesktopControlHostForBinding(binding({
-      desktopAccountProductStreamOpen: nativeOpen, desktopBundledAppStreamOpen: nativeOpen,
-      desktopFirstPartyProductStreamClose: nativeClose, desktopBundledAppStreamClose: nativeClose,
-      desktopFirstPartyProductStreamNext: nativeNext, desktopBundledAppStreamNext: nativeNext,
+      desktopAccountProductStreamOpen: nativeOpen,
+      desktopFirstPartyProductStreamClose: nativeClose,
+      desktopFirstPartyProductStreamNext: nativeNext,
     }));
     const request = { methodId: '/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn', requestBytes: new Uint8Array() };
-    const stream = profile === 'account' ? host.accountProductServerStream(request) : host.bundledAppServerStream({ ...request, methodId: '/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents', appId: 'nimi.zhiyu' });
+    const stream = host.accountProductServerStream(request);
     const handlers = { onData: vi.fn(), onError: vi.fn(), onEnd: vi.fn() };
     let settled = false; void stream.closed.then(() => { settled = true; });
     stream.start(handlers); stream.cancel();
@@ -440,21 +431,21 @@ describe('Electron verified Desktop control host', () => {
     expect(nativeCalls).toBe(0);
   });
 
-  it('admits display requests on Zhiyu without granting receiver access', async () => {
+  it('admits Home display requests without granting receiver access', async () => {
     const calls: string[] = [];
     const host = createNimiElectronDesktopControlHostForBinding(binding({
-      desktopBundledAppUnary: async (input) => {
+      desktopAccountProductUnary: async (input) => {
         calls.push(input.methodId);
         return { status: 'ok', value: Uint8Array.from([7, 8, 9]) };
       },
     }));
 
-    await expect(host.bundledAppUnary({ appId: 'nimi.zhiyu',
+    await expect(host.accountProductUnary({
       methodId: DISPLAY_REQUEST_METHOD,
       requestBytes: Uint8Array.from([1]),
     })).resolves.toEqual(Uint8Array.from([7, 8, 9]));
     expect(calls).toEqual([DISPLAY_REQUEST_METHOD]);
-    await expect(host.bundledAppUnary({ appId: 'nimi.zhiyu',
+    await expect(host.accountProductUnary({
       methodId: DISPLAY_RECEIVE_METHOD,
       requestBytes: new Uint8Array(),
     })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
@@ -524,7 +515,7 @@ describe('Electron verified Desktop control host', () => {
     }
   });
 
-  it('carries request-keyed invalidation through the bundled Zhiyu unary owner', async () => {
+  it('carries request-keyed invalidation through the formal display request', async () => {
     const controller = new AbortController();
     let finishNative: ((outcome: unknown) => void) | undefined;
     let markNativeStarted: (() => void) | undefined;
@@ -534,7 +525,7 @@ describe('Electron verified Desktop control host', () => {
     const canceledRequestIds: string[] = [];
     let nativeRequestId = '';
     const host = createNimiElectronDesktopControlHostForBinding(binding({
-      desktopBundledAppUnary: async (input) => {
+      desktopAccountProductUnary: async (input) => {
         nativeRequestId = input.requestId;
         markNativeStarted?.();
         return new Promise((resolve) => {
@@ -553,19 +544,19 @@ describe('Electron verified Desktop control host', () => {
     }));
     // Formal App methods retain this exact private carrier; the renderer raw
     // bridge no longer provides a second route around the formal scope owner.
-    const operation = host.bundledAppUnary({ appId: 'nimi.zhiyu',
+    const operation = host.accountProductUnary({
       methodId: DISPLAY_REQUEST_METHOD,
       requestBytes: new Uint8Array(),
-      requestId: 'runtime-client-zhiyu-unary-1',
+      requestId: 'runtime-client-display-unary-1',
       signal: controller.signal,
     });
     try {
       await nativeStarted;
-      controller.abort(new DOMException('Zhiyu sender invalidated', 'AbortError'));
+      controller.abort(new DOMException('Home sender invalidated', 'AbortError'));
       await Promise.resolve();
       await Promise.resolve();
 
-      expect(nativeRequestId).toMatch(/^desktop-protected-bundled-app-unary-/u);
+      expect(nativeRequestId).toMatch(/^desktop-protected-account-unary-/u);
       expect(canceledRequestIds).toEqual([nativeRequestId]);
       await expect(operation).rejects.toMatchObject({ reasonCode: 'runtime-request-canceled' });
     } finally {
@@ -717,12 +708,3 @@ describe('Electron verified Desktop control host', () => {
     expect(isElectronDesktopAccountProductMethod(MACHINE_METHOD, 'unary')).toBe(false);
   });
 });
-
- it('keeps the bundled Zhiyu identity and rejects Home controls', async () => {
-  const native = vi.fn(async () => ({status: 'ok' as const, value: new Uint8Array()}));
-  const host = createNimiElectronDesktopControlHostForBinding(binding({desktopBundledAppUnary:native}));
-  await host.bundledAppUnary({appId:'nimi.zhiyu',methodId:'/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences',requestBytes:new Uint8Array()});
-  expect(native.mock.calls[0]?.[0]).toMatchObject({appId:'nimi.zhiyu'});
-  await expect(host.bundledAppUnary({appId:'nimi.zhiyu',methodId:'/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeStop',requestBytes:new Uint8Array()})).rejects.toMatchObject({reasonCode:'runtime-service-untrusted'});
-  expect(native).toHaveBeenCalledTimes(1);
- });

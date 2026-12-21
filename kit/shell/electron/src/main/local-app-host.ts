@@ -29,6 +29,7 @@ import {
   type NimiLocalAppTextDecideShellSpec,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
+import { isRuntimeFailureReason } from './errors.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
 import {
   createProtectedLocalNapiTunnelTransport,
@@ -192,8 +193,8 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppSharedAgentAIConfigOverwrite',
   'localAppSharedAgentAIConfigLocalOptions',
   'localAppAgentManagerSnapshot',
-  'localAppAgentUtopiaSnapshot',
-  'localAppAgentUtopiaUpdate',
+  'localAppAgentLifeSpaceSnapshot',
+  'localAppAgentLifeSpaceUpdate',
   'localAppAgentAutonomySnapshot',
   'localAppAgentUpdateAutonomy',
   'localAppConversationFollowUpCancel',
@@ -324,9 +325,10 @@ const ADMITTED_REASON_CODES: ReadonlySet<string> = new Set([
   'ai-connector-credential-missing',
   'ai-remote-model-catalog-stale',
   'ai-config-persistence-unavailable',
+  'agent-autonomy-revision-conflict',
   'agent-presentation-revision-conflict',
   'agent-conversation-context-revision-conflict',
-  'agent-utopia-revision-conflict',
+  'agent-life-space-revision-conflict',
   'agent-busy',
   'agent-turn-not-active',
   'agent-session-not-found',
@@ -467,6 +469,7 @@ type NativeLocalAppOutcome =
   | {
       readonly status: 'error';
       readonly reasonCode: string;
+      readonly runtimeReasonCode?: string;
       readonly retryable: boolean;
       readonly reasonMetadata?: unknown;
       readonly diagnostic?: unknown;
@@ -631,8 +634,8 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppSharedAgentAIConfigOverwrite: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppSharedAgentAIConfigLocalOptions: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentManagerSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
-  readonly localAppAgentUtopiaSnapshot: () => Promise<NativeLocalAppOutcome>;
-  readonly localAppAgentUtopiaUpdate: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppAgentLifeSpaceSnapshot: () => Promise<NativeLocalAppOutcome>;
+  readonly localAppAgentLifeSpaceUpdate: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentAutonomySnapshot: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentUpdateAutonomy: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppConversationFollowUpCancel: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -812,8 +815,8 @@ export type NimiElectronLocalAppHost = {
   readonly sharedAgentAIConfigOverwrite: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly sharedAgentAIConfigLocalOptions: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentManagerSnapshot: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
-  readonly agentUtopiaSnapshot: () => Promise<NimiElectronLocalAppRecord>;
-  readonly agentUtopiaUpdate: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly agentLifeSpaceSnapshot: () => Promise<NimiElectronLocalAppRecord>;
+  readonly agentLifeSpaceUpdate: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentAutonomySnapshot: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentUpdateAutonomy: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly conversationFollowUpCancel: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -903,6 +906,7 @@ export class NimiElectronLocalAppHostError extends Error {
     retryable: boolean,
     reasonMetadata: Readonly<Record<string, string>> = {},
     diagnostic?: NimiExecutionDiagnostic,
+    readonly runtimeReasonCode?: string,
   ) {
     super(reasonCode);
     this.name = 'NimiElectronLocalAppHostError';
@@ -913,9 +917,24 @@ export class NimiElectronLocalAppHostError extends Error {
   }
 }
 
+function nativeAppHostError(outcome: Extract<NativeLocalAppOutcome, { status: 'error' }>): NimiElectronLocalAppHostError {
+  const { reasonCode, runtimeReasonCode, retryable } = outcome;
+  if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof retryable !== 'boolean'
+    || (runtimeReasonCode !== undefined && !isRuntimeFailureReason(runtimeReasonCode))) {
+    throw untrustedRuntimeError();
+  }
+  return new NimiElectronLocalAppHostError(
+    reasonCode,
+    retryable,
+    validateReasonMetadata(outcome.reasonMetadata, reasonCode),
+    validateExecutionDiagnostic(outcome.diagnostic),
+    runtimeReasonCode,
+  );
+}
+
 function withBoundedSessionRebind(
   binding: NimiElectronProtectedLocalBinding,
-  onSessionChange: (cause: { readonly reasonCode: string; readonly retryable: boolean }) => void,
+  onSessionChange: (cause: NimiElectronLocalAppMaintenanceFailure) => void,
   onSessionReady: () => void,
   lifetime: AbortSignal | undefined,
 ): NimiElectronProtectedLocalBinding {
@@ -929,7 +948,7 @@ function withBoundedSessionRebind(
     old?.close();
   };
   lifetime?.addEventListener('abort', stopObserving, { once: true });
-  const retire = (cause: { reasonCode: string; retryable: boolean }) => {
+  const retire = (cause: NimiElectronLocalAppMaintenanceFailure) => {
     if (invalidated) return;
     invalidated = true;
     generation++;
@@ -940,7 +959,7 @@ function withBoundedSessionRebind(
     if (!lifetime || lifetime.aborted || observation || invalidated) return;
     const current = binding.localAppObserveSessionEnd();
     observation = current;
-    const ended = (cause: { reasonCode: string; retryable: boolean }) => {
+    const ended = (cause: NimiElectronLocalAppMaintenanceFailure) => {
       if (observation === current) retire(cause);
     };
     // The passive wait is outside the native work that a rebind must drain.
@@ -948,7 +967,7 @@ function withBoundedSessionRebind(
     void current.wait().then(outcome => ended(outcome.status === 'error' && typeof outcome.reasonCode === 'string'
       ? { reasonCode: outcome.reasonCode, retryable: outcome.retryable === true }
       : { reasonCode: 'revoked', retryable: false }),
-    () => ended({ reasonCode: 'runtime-service-unavailable', retryable: true }));
+    () => ended({ reasonCode: 'runtime-service-untrusted', retryable: false }));
   };
   const nativeInFlight = new Set<Promise<NativeLocalAppOutcome>>();
   const invokeNative = async (operation: () => Promise<NativeLocalAppOutcome>) => {
@@ -1172,7 +1191,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
 
   constructor(
     binding: NimiElectronProtectedLocalBinding,
-    onSessionChange: () => void = () => undefined,
+    onSessionChange: (cause: NimiElectronLocalAppMaintenanceFailure) => void = () => undefined,
     onSessionReady: () => void = () => undefined,
     private readonly activityLaunch: NimiElectronAppActivityLaunch = defaultAppActivityLaunch,
     lifetime?: AbortSignal,
@@ -1184,7 +1203,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
       for (const cancel of [...this.scenarioExecutions.values()]) {
         cancel(new NimiElectronLocalAppHostError(cause.reasonCode, cause.retryable));
       }
-      onSessionChange();
+      onSessionChange(cause);
     }, this.onSessionReady, lifetime);
   }
 
@@ -1730,7 +1749,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     let launching: Promise<{ kind: 'launch'; value: NimiElectronAppActivitySourceLaunchResult }> | undefined;
     const readNext = () => invokeActivityStreamNext(
       () => this.binding.localAppRealtimeStreamNext({ streamId }),
-      ACTIVITY_OPEN_EVENT_SHAPES,
+      'open',
     ).then(value => ({ kind: 'stream' as const, value }));
     let pending = readNext();
     try {
@@ -1784,7 +1803,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   }
 
   activityStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return invokeActivityStreamNext(() => this.binding.localAppRealtimeStreamNext(input));
+    return invokeActivityStreamNext(() => this.binding.localAppRealtimeStreamNext(input), 'renderer');
   }
 
   activityStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -1895,11 +1914,11 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   agentManagerSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
     return invokeRecord(() => this.binding.localAppAgentManagerSnapshot(input));
   }
-  agentUtopiaSnapshot(): Promise<NimiElectronLocalAppRecord> {
-    return invokeRecord(() => this.binding.localAppAgentUtopiaSnapshot());
+  agentLifeSpaceSnapshot(): Promise<NimiElectronLocalAppRecord> {
+    return invokeRecord(() => this.binding.localAppAgentLifeSpaceSnapshot());
   }
-  agentUtopiaUpdate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return invokeRecord(() => this.binding.localAppAgentUtopiaUpdate(input));
+  agentLifeSpaceUpdate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
+    return invokeRecord(() => this.binding.localAppAgentLifeSpaceUpdate(input));
   }
 
   agentAutonomySnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -1950,16 +1969,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
       ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
     }));
     if (outcome?.status === 'error') {
-      const reasonCode = typeof outcome.reasonCode === 'string' ? outcome.reasonCode : '';
-      if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') {
-        throw untrustedRuntimeError();
-      }
-      throw new NimiElectronLocalAppHostError(
-        reasonCode,
-        outcome.retryable,
-        validateReasonMetadata(outcome.reasonMetadata, reasonCode),
-        validateExecutionDiagnostic(outcome.diagnostic),
-      );
+      throw nativeAppHostError(outcome);
     }
     if (outcome?.status !== 'ok' || !isNimiLocalAppByteView(outcome.value)) {
       throw untrustedRuntimeError();
@@ -1991,16 +2001,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
     const streamId = exactText(input.streamId);
     const outcome = await nativeAgentSessionCall(() => this.binding.localAppAgentSessionStreamNext({ streamId }));
     if (outcome?.status === 'error') {
-      const reasonCode = typeof outcome.reasonCode === 'string' ? outcome.reasonCode : '';
-      if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') {
-        throw untrustedRuntimeError();
-      }
-      throw new NimiElectronLocalAppHostError(
-        reasonCode,
-        outcome.retryable,
-        validateReasonMetadata(outcome.reasonMetadata, reasonCode),
-        validateExecutionDiagnostic(outcome.diagnostic),
-      );
+      throw nativeAppHostError(outcome);
     }
     if (outcome?.status !== 'ok') throw untrustedRuntimeError();
     if (outcome.completed === true) return Object.freeze({ completed: true });
@@ -2026,7 +2027,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
 }
 
 export function createNimiElectronLocalAppHost(
-  onSessionChange: () => void = () => undefined,
+  onSessionChange: (cause: NimiElectronLocalAppMaintenanceFailure) => void = () => undefined,
   onSessionReady: () => void = () => undefined,
   lifetime?: AbortSignal,
 ): NimiElectronLocalAppHost {
@@ -2154,7 +2155,7 @@ export function startNimiElectronLocalAppHostMaintenance(
 /** @internal Focused contract-test seam; not re-exported from the public main entrypoint. */
 export function createNimiElectronLocalAppHostForBinding(
   binding: NimiElectronProtectedLocalBinding,
-  onSessionChange: () => void = () => undefined,
+  onSessionChange: (cause: NimiElectronLocalAppMaintenanceFailure) => void = () => undefined,
   activityLaunch: NimiElectronAppActivityLaunch = defaultAppActivityLaunch,
   lifetime?: AbortSignal,
 ): NimiElectronLocalAppHost {
@@ -2203,16 +2204,7 @@ async function invoke(call: () => Promise<NativeLocalAppOutcome>): Promise<unkno
     throw untrustedRuntimeError();
   }
   if (outcome?.status === 'error') {
-    const reasonCode = typeof outcome.reasonCode === 'string' ? outcome.reasonCode : '';
-    if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') {
-      throw untrustedRuntimeError();
-    }
-    throw new NimiElectronLocalAppHostError(
-      reasonCode,
-      outcome.retryable,
-      validateReasonMetadata(outcome.reasonMetadata, reasonCode),
-      validateExecutionDiagnostic(outcome.diagnostic),
-    );
+    throw nativeAppHostError(outcome);
   }
   if (outcome?.status !== 'ok' || !Object.hasOwn(outcome, 'value')) throw untrustedRuntimeError();
   return outcome.value;
@@ -2726,14 +2718,7 @@ async function invokeAssetReadNext(call: () => Promise<NativeLocalAppBytesOutcom
   let outcome: NativeLocalAppBytesOutcome;
   try { outcome = await call(); } catch { throw untrustedRuntimeError(); }
   if (outcome.status === 'error') {
-    const reasonCode = typeof outcome.reasonCode === 'string' ? outcome.reasonCode : '';
-    if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') throw untrustedRuntimeError();
-    throw new NimiElectronLocalAppHostError(
-      reasonCode,
-      outcome.retryable,
-      validateReasonMetadata(outcome.reasonMetadata, reasonCode),
-      validateExecutionDiagnostic(outcome.diagnostic),
-    );
+    throw nativeAppHostError(outcome);
   }
   if (outcome.status !== 'ok' || typeof outcome.completed !== 'boolean') throw untrustedRuntimeError();
   if (outcome.completed) {
@@ -2849,19 +2834,22 @@ function isAgentWorkEvent(event: Record<string, unknown>): boolean {
   return payload !== null && hasExactKeys(event, ['executionId', 'sequence', 'type', payload]);
 }
 
-// Renderer-visible App activity pull streams carry exactly change and
-// open-delivery events; publisher data stays opaque text inside a record.
-const ACTIVITY_RENDERER_EVENT_SHAPES: readonly (readonly string[])[] = [
-  ['changeSeq', 'kind', 'activityId', 'record'],
-  ['changeSeq', 'kind', 'activityId'],
-  ['deliveryId', 'activityId', 'objectRef', 'type'],
-];
-// The Host-private open stream carries the open request id and the result.
-const ACTIVITY_OPEN_EVENT_SHAPES: readonly (readonly string[])[] = [['openRequestId'], ['result']];
+// Native and formal hosts use the same renderer event shapes. Host-private
+// launch instructions and results belong exclusively to the open stream.
+export function activityStreamEventKind(event: unknown): 'changes' | 'deliveries' | undefined {
+  if (!isPlainRecord(event)) return undefined;
+  if (hasExactKeys(event, ['changeSeq', 'kind', 'activityId', 'record'])
+    || hasExactKeys(event, ['changeSeq', 'kind', 'activityId'])) return 'changes';
+  if (hasExactKeys(event, ['deliveryId', 'activityId', 'objectRef', 'type'])) return 'deliveries';
+  if (hasExactKeys(event, ['deliveryId', 'partnerConversation'])
+    && isPlainRecord(event.partnerConversation)
+    && hasExactKeys(event.partnerConversation, ['conversationAnchorId', 'messageId', 'text', 'showResourcePack'])) return 'deliveries';
+  return undefined;
+}
 
 async function invokeActivityStreamNext(
   call: () => Promise<NativeLocalAppOutcome>,
-  shapes: readonly (readonly string[])[] = ACTIVITY_RENDERER_EVENT_SHAPES,
+  stream: 'open' | 'renderer',
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
   if (!isPlainRecord(value) || typeof value.completed !== 'boolean') throw untrustedRuntimeError();
@@ -2871,7 +2859,10 @@ async function invokeActivityStreamNext(
   }
   if (!hasExactKeys(value, ['completed', 'event']) || !isPlainRecord(value.event)) throw untrustedRuntimeError();
   const event = value.event;
-  if (!shapes.some((shape) => hasExactKeys(event, [...shape]))) throw untrustedRuntimeError();
+  const allowed = stream === 'open'
+    ? hasExactKeys(event, ['openRequestId']) || hasExactKeys(event, ['result'])
+    : activityStreamEventKind(event) !== undefined;
+  if (!allowed) throw untrustedRuntimeError();
   return Object.freeze({ completed: false, event: validateProjection(event) });
 }
 

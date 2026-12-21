@@ -15,6 +15,7 @@ import {
   createNimiLocalAppConversationRuntimeClient,
   createNimiLocalAppEmbodimentRuntimeClient,
   createNimiLocalAppActivityRuntimeShell,
+  runNimiLocalAppActivityOpen,
   createNimiLocalAppVoiceAssetsRuntimeClient,
   createNimiRealmChatRuntimeClient,
   createNimiRealmRealtimeRuntimeClient,
@@ -42,12 +43,11 @@ import {
 import type { ResolveDesktopAgentReferenceResponse } from '@nimiplatform/sdk/runtime/host';
 import type {
   HabitatSpecV1,
-  NimiUtopiaEventMutation,
-  NimiUtopiaSettingsUpdate,
+  NimiLifeSpaceEventMutation,
+  NimiLifeSpaceSettingsUpdate,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
   NimiElectronDesktopControlHostError,
-  createNimiElectronDesktopControlHost,
   type NimiElectronDesktopControlHost,
   type NimiElectronDesktopControlStream,
 } from './desktop-control-host.js';
@@ -60,25 +60,8 @@ import {
 } from './local-app-host.js';
 import type { NimiElectronAppActivityOpenLaunchTarget, RuntimeGrpcBridgeStream } from './types.js';
 import { takeElectronLocalAppCommandClosers } from './local-app-commands.js';
+import { isRuntimeFailureReason } from './errors.js';
 
-type FormalAppProfile = 'desktop' | 'zhiyu';
-
-// @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
-/** Installed Home main only; the native carrier verifies the actual Home process.
- * App declarations and sessions remain Runtime-owned. */
-export function createNimiElectronBundledAppLocalHostOwner(input: {
-  readonly appId: 'nimi.zhiyu';
-  readonly activityLaunch?: NimiElectronAppActivityLaunch;
-  readonly revealInOs?: (path: string) => Promise<void> | void;
-}): Pick<NimiElectronFormalAppLocalHostOwner, 'host' | 'shutdown'> {
-  if (input.appId !== 'nimi.zhiyu') throw new NimiElectronLocalAppHostError('local-app-access-denied', false);
-  const owner = createNimiElectronFormalAppLocalHostOwner({
-    ...input,
-    profile: 'zhiyu',
-    control: createNimiElectronDesktopControlHost(),
-  });
-  return { host: owner.host, shutdown: owner.shutdown };
-}
 type RuntimeCallOptions = Readonly<{ signal?: AbortSignal; timeoutMs?: number }>;
 type FormalOperationTracker = <T>(operation: () => Promise<T>) => Promise<T>;
 type FormalStreamTracker = (stream: NimiElectronDesktopControlStream) => void;
@@ -105,6 +88,7 @@ export type NimiElectronFormalAppLocalHostOwner = Readonly<{
   /** Desktop-main-only owner lookup; never part of the ordinary App Host. */
   resolveDesktopAgentReference: (input: Readonly<{ localAgentRef: string }>) => Promise<ResolveDesktopAgentReferenceResponse>;
   /** Desktop-Host-private exact source resolution for one pending open request. */
+  openPartnerConversation: (target: Readonly<{ conversationAnchorId: string; messageId?: string; text?: string; showResourcePack?: boolean }>) => Promise<void>;
   resolveAppActivityOpenLaunch: (openRequestId: string) => Promise<NimiElectronAppActivityOpenLaunchTarget>;
   createResourceScope: () => NimiElectronFormalAppLocalHostResourceScope;
   captureScope: () => AbortSignal;
@@ -127,8 +111,7 @@ export type NimiElectronFormalAppLocalHostResourceScope = Readonly<{
 // commands as every ordinary App. The profile transport never becomes a
 // renderer Runtime proxy or a second product client.
 export function createNimiElectronFormalAppLocalHost(input: {
-  readonly appId: 'nimi.desktop' | 'nimi.zhiyu';
-  readonly profile: FormalAppProfile;
+  readonly appId: 'nimi.desktop';
   readonly control: NimiElectronDesktopControlHost;
   readonly revealInOs?: (path: string) => Promise<void> | void;
 }): NimiElectronLocalAppHost {
@@ -136,8 +119,7 @@ export function createNimiElectronFormalAppLocalHost(input: {
 }
 
 export function createNimiElectronFormalAppLocalHostOwner(input: {
-  readonly appId: 'nimi.desktop' | 'nimi.zhiyu';
-  readonly profile: FormalAppProfile;
+  readonly appId: 'nimi.desktop';
   readonly control: NimiElectronDesktopControlHost;
   readonly revealInOs?: (path: string) => Promise<void> | void;
   readonly activityLaunch?: NimiElectronAppActivityLaunch;
@@ -163,7 +145,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       () => undefined,
     );
   };
-  const runtime = createNimiHostRuntimeTypedClient(profileTransport(input.control, input.profile, maintainFormalSession, trackOperation, trackStream));
+  const runtime = createNimiHostRuntimeTypedClient(profileTransport(input.control, maintainFormalSession, trackOperation, trackStream));
   const agents = createNimiLocalAppAgentReferencesRuntimeClient(runtime);
   const discovery = createNimiAppCharacterDiscoveryRuntimeClient(runtime);
   const introduction = createNimiLocalAppAgentIntroductionRuntimeClient(runtime);
@@ -867,9 +849,9 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     sharedAgentAIConfigOverwrite: (record) => configure.sharedAIConfig.overwrite(formalAIConfigOverwriteInput(record) as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     sharedAgentAIConfigLocalOptions: (record) => configure.sharedAIConfig.listOptions(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     agentManagerSnapshot: (record) => configure.manager.snapshot(record as never) as Promise<NimiElectronLocalAppRecord>,
-    // @nimi-authority: rule.nimi.platform.app-ecosystem.utopia-operations
-    async agentUtopiaSnapshot() {
-      const response = await runtime.getLocalAppAgentUtopiaSnapshot({});
+    // @nimi-authority: rule.nimi.platform.app-ecosystem.life-space-operations
+    async agentLifeSpaceSnapshot() {
+      const response = await runtime.getLocalAppAgentLifeSpaceSnapshot({});
       if (!response.observedAt || !response.habitat || !response.habitat.personalQuarter) {
         throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
       }
@@ -1003,8 +985,8 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
         })),
       } as unknown as NimiElectronLocalAppRecord;
     },
-    async agentUtopiaUpdate(record) {
-      const { expectedRevision, intent } = record as unknown as NimiUtopiaSettingsUpdate;
+    async agentLifeSpaceUpdate(record) {
+      const { expectedRevision, intent } = record as unknown as NimiLifeSpaceSettingsUpdate;
       const invalidPayload = () => new NimiElectronLocalAppHostError('invalid-payload', false);
       const isPlainObj = (v: unknown): v is Record<string, unknown> =>
         Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -1132,7 +1114,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       };
       const toWireEvent = (raw: unknown) => {
         if (!isPlainObj(raw)) throw invalidPayload();
-        const ev = raw as unknown as NimiUtopiaEventMutation;
+        const ev = raw as unknown as NimiLifeSpaceEventMutation;
         switch (ev.kind) {
           case 'trigger-preset':
             checkAllowedKeys(raw, ['kind', 'presetId', 'durationMinutes']);
@@ -1226,7 +1208,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
         }
       })();
 
-      const ack = await runtime.updateLocalAppAgentUtopiaSettings({ expectedRevision, change: wireChange });
+      const ack = await runtime.updateLocalAppAgentLifeSpaceSettings({ expectedRevision, change: wireChange });
       const parameterValues: Record<string, string> = {};
       for (const entry of ack.parameterValues) {
         if (Object.hasOwn(parameterValues, entry.key)) throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
@@ -1273,15 +1255,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       if (!req || typeof req.methodId !== 'string' || !req.methodId.startsWith('/nimi.runtime.v1.AgentSessionService/')) {
         throw new NimiElectronLocalAppHostError('local-app-operation-unsupported', false);
       }
-      const profile = input.profile;
-      const invoke = profile !== 'desktop'
-        ? () => input.control.bundledAppUnary({
-            appId: 'nimi.zhiyu',
-            methodId: req.methodId,
-            requestBytes: req.requestBytes,
-            timeoutMs: req.timeoutMs,
-          })
-        : () => input.control.accountProductUnary({
+      const invoke = () => input.control.accountProductUnary({
             methodId: req.methodId,
             requestBytes: req.requestBytes,
             timeoutMs: req.timeoutMs,
@@ -1292,14 +1266,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       if (!req || typeof req.methodId !== 'string' || !req.methodId.startsWith('/nimi.runtime.v1.AgentSessionService/')) {
         throw new NimiElectronLocalAppHostError('local-app-operation-unsupported', false);
       }
-      const raw = input.profile !== 'desktop'
-        ? input.control.bundledAppServerStream({
-            appId: 'nimi.zhiyu',
-            methodId: req.methodId,
-            requestBytes: req.requestBytes,
-            timeoutMs: req.timeoutMs,
-          })
-        : input.control.accountProductServerStream({
+      const raw = input.control.accountProductServerStream({
             methodId: req.methodId,
             requestBytes: req.requestBytes,
             timeoutMs: req.timeoutMs,
@@ -1393,7 +1360,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
 
   // @nimi-authority: rule.nimi.runtime.agent-participation.r197
   const resolveDesktopAgentReference = async (request: Readonly<{ localAgentRef: string }>): Promise<ResolveDesktopAgentReferenceResponse> => {
-    if (input.profile !== 'desktop' || input.appId !== 'nimi.desktop') throw new NimiElectronLocalAppHostError('local-app-access-denied', false);
+    if (input.appId !== 'nimi.desktop') throw new NimiElectronLocalAppHostError('local-app-access-denied', false);
     if (disposed) throw new NimiElectronLocalAppHostError('runtime-service-unavailable', true);
     if (!request || typeof request !== 'object' || Array.isArray(request)
       || !formalExactKeys(request, ['localAgentRef'])) throw new NimiElectronLocalAppHostError('invalid-payload', false);
@@ -1453,6 +1420,15 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
   const owner: NimiElectronFormalAppLocalHostOwner = Object.freeze({
     host: defaultScope.host,
     resolveDesktopAgentReference: resolveDesktopAgentReferenceForOwner,
+    async openPartnerConversation(target) {
+      const result = await runNimiLocalAppActivityOpen(runtime, input.activityLaunch, {
+        conversationAnchorId: target.conversationAnchorId,
+        messageId: target.messageId ?? '',
+        text: target.text ?? '',
+        showResourcePack: target.showResourcePack === true,
+      });
+      if (result.outcome !== 'opened') throw new Error(result.reason);
+    },
     resolveAppActivityOpenLaunch,
     createResourceScope,
     captureScope: () => {
@@ -1460,7 +1436,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       return scope.signal;
     },
     invalidateResources,
-    dispose: () => logFormalDisposalFailure(disposeOwner(), `${input.profile} formal App owner disposal`),
+    dispose: () => logFormalDisposalFailure(disposeOwner(), `Desktop formal App owner disposal`),
     // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-006
     shutdown: async (mode?: 'process-exit') => {
       try {
@@ -2098,21 +2074,14 @@ function isFormalSessionInvalid(error: unknown): error is NimiElectronLocalAppHo
 
 function profileTransport(
   control: NimiElectronDesktopControlHost,
-  profile: FormalAppProfile,
   onSessionActive: () => void,
   trackOperation: FormalOperationTracker,
   trackStream: FormalStreamTracker,
 ): Parameters<typeof createNimiHostRuntimeTypedClient>[0] {
-  const unary = profile !== 'desktop'
-    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductUnary']>[0]) => control.bundledAppUnary({ ...request, appId: 'nimi.zhiyu' })
-    : (request: Parameters<NimiElectronDesktopControlHost['accountProductUnary']>[0]) => control.accountProductUnary(request);
-  const serverStream = profile !== 'desktop'
-    ? (request: Parameters<NimiElectronDesktopControlHost['accountProductServerStream']>[0]) => control.bundledAppServerStream({ ...request, appId: 'nimi.zhiyu' })
-    : (request: Parameters<NimiElectronDesktopControlHost['accountProductServerStream']>[0]) => control.accountProductServerStream(request);
   return {
     async unary(request) {
       const codec = getHostRuntimeWireCodec(request.methodId);
-      const response = await trackOperation(() => unary({
+      const response = await trackOperation(() => control.accountProductUnary({
         methodId: request.methodId,
         requestBytes: codec.encodeRequest(request.body),
         timeoutMs: request.timeoutMs,
@@ -2129,15 +2098,14 @@ function profileTransport(
         for await (const frame of request.body) requestFrames.push(codec.encodeRequest(frame));
         request.signal?.throwIfAborted();
         const input = { methodId: request.methodId, requestFrames, timeoutMs: request.timeoutMs ?? 120_000 };
-        return profile === 'desktop' ? control.accountProductClientStream(input)
-          : control.bundledAppClientStream({ ...input, appId: 'nimi.zhiyu' });
+        return control.accountProductClientStream(input);
       });
       onSessionActive();
       return codec.decodeResponse(response) as never;
     },
     serverStream(request) {
       const codec = getHostRuntimeWireCodec(request.methodId);
-      const stream = serverStream({
+      const stream = control.accountProductServerStream({
         methodId: request.methodId,
         requestBytes: codec.encodeRequest(request.body),
         timeoutMs: request.timeoutMs,
@@ -2349,6 +2317,7 @@ async function formalCall<T>(operation: () => Promise<T>): Promise<T> {
         error.retryable,
         error.reasonMetadata,
         error.diagnostic,
+        isRuntimeFailureReason(error.reasonCode) ? error.reasonCode : undefined,
       );
     }
     const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
@@ -2385,7 +2354,10 @@ function formalLocalAppReasonCode(reasonCode: string): string {
     case 'AI_AUDIO_INPUT_TOO_LARGE': return 'ai-audio-input-too-large';
     case 'AI_JOB_CAPACITY_EXCEEDED': return 'ai-job-capacity-exceeded';
     case 'AI_PROVIDER_RATE_LIMITED': return 'ai-provider-rate-limited';
+    case 'AGENT_AUTONOMY_REVISION_CONFLICT': return 'agent-autonomy-revision-conflict';
     case 'AGENT_PRESENTATION_REVISION_CONFLICT': return 'agent-presentation-revision-conflict';
+    case 'AGENT_LIFE_SPACE_REVISION_CONFLICT': return 'agent-life-space-revision-conflict';
+    case 'AGENT_CONVERSATION_CONTEXT_REVISION_CONFLICT': return 'agent-conversation-context-revision-conflict';
     case 'AGENT_PRESENTATION_ASSET_TYPE_INVALID': return 'agent-presentation-asset-type-invalid';
     case 'AGENT_PRESENTATION_ASSET_TOO_LARGE': return 'agent-presentation-asset-too-large';
     case 'AGENT_PRESENTATION_ASSET_STRUCTURE_INVALID': return 'agent-presentation-asset-structure-invalid';

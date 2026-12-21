@@ -55,7 +55,7 @@ Receiver code owns rendering, playback position and lip sync.
 
 - `desktopMachineProductUnary` and `desktopMachineProductStreamOpen`
 - `desktopAccountProductUnary` and `desktopAccountProductStreamOpen`
-- Request-keyed `desktopFirstPartyProductUnaryCancel` for active machine, account, and bundled Zhiyu unary work
+- Request-keyed `desktopFirstPartyProductUnaryCancel` for active machine and account unary work
 - Internal `desktopFirstPartyProductUnaryRelease` cleanup after the Node promise has observed completion
 - Shared opaque `desktopFirstPartyProductStreamNext` / `Close` lifecycle calls
 

@@ -1,6 +1,5 @@
 use crate::{
-    BundledAppRuntimeClientStreamRequest, BundledAppRuntimeError, BundledAppRuntimeRequest,
-    BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver, DesktopAccountActionRequest,
+    DesktopAccountActionRequest,
     DesktopAccountBeginLoginRequest, DesktopAccountBeginLoginResponse,
     DesktopAccountCompleteLoginRequest, DesktopAccountMutationResponse,
     DesktopAccountProductClientStreamRequest, DesktopAccountProductStreamRequest,
@@ -125,9 +124,10 @@ pub enum LocalAppReasonCode {
     AiConnectorCredentialMissing,
     AiRemoteModelCatalogStale,
     AiConfigPersistenceUnavailable,
+    AgentAutonomyRevisionConflict,
     AgentPresentationRevisionConflict,
     AgentConversationContextRevisionConflict,
-    AgentUtopiaRevisionConflict,
+    AgentLifeSpaceRevisionConflict,
     AgentPresentationAssetTypeInvalid,
     AgentPresentationAssetTooLarge,
     AgentPresentationAssetStructureInvalid,
@@ -280,11 +280,12 @@ impl LocalAppReasonCode {
             Self::AiConnectorCredentialMissing => "ai-connector-credential-missing",
             Self::AiRemoteModelCatalogStale => "ai-remote-model-catalog-stale",
             Self::AiConfigPersistenceUnavailable => "ai-config-persistence-unavailable",
+            Self::AgentAutonomyRevisionConflict => "agent-autonomy-revision-conflict",
             Self::AgentPresentationRevisionConflict => "agent-presentation-revision-conflict",
             Self::AgentConversationContextRevisionConflict => {
                 "agent-conversation-context-revision-conflict"
             }
-            Self::AgentUtopiaRevisionConflict => "agent-utopia-revision-conflict",
+            Self::AgentLifeSpaceRevisionConflict => "agent-life-space-revision-conflict",
             Self::AgentPresentationAssetTypeInvalid => "agent-presentation-asset-type-invalid",
             Self::AgentPresentationAssetTooLarge => "agent-presentation-asset-too-large",
             Self::AgentPresentationAssetStructureInvalid => {
@@ -355,6 +356,7 @@ pub struct ExecutionDiagnostic {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalAppOperationError {
     reason_code: LocalAppReasonCode,
+    runtime_reason_code: Option<&'static str>,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
     diagnostic: Option<ExecutionDiagnostic>,
@@ -364,6 +366,7 @@ impl LocalAppOperationError {
     pub const fn new(reason_code: LocalAppReasonCode, retryable: bool) -> Self {
         Self {
             reason_code,
+            runtime_reason_code: None,
             retryable,
             reason_metadata: BTreeMap::new(),
             diagnostic: None,
@@ -382,6 +385,17 @@ impl LocalAppOperationError {
 
     pub const fn reason_code(&self) -> LocalAppReasonCode {
         self.reason_code
+    }
+
+    // Keep the original typed reason separate from the native disposition
+    // used to invalidate a session or classify an untyped transport failure.
+    pub(crate) fn with_runtime_reason(mut self, reason: Option<&'static str>) -> Self {
+        self.runtime_reason_code = reason;
+        self
+    }
+
+    pub const fn runtime_reason_code(&self) -> Option<&'static str> {
+        self.runtime_reason_code
     }
 
     pub const fn retryable(&self) -> bool {
@@ -1555,39 +1569,6 @@ pub trait NimiDesktopControl: Send + Sync {
         Box::pin(async move { self.get_developer_mode_status().await.map(|_| ()) })
     }
 
-    fn invoke_bundled_app(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeResponse, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    >;
-
-    fn open_bundled_app_stream(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeStreamReceiver, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    >;
-
-    fn invoke_bundled_app_client_stream(
-        &self,
-        request: BundledAppRuntimeClientStreamRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeResponse, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    >;
-
     #[cfg(target_os = "macos")]
     fn import_selected_model_file(
         &self,
@@ -2273,12 +2254,12 @@ pub trait NimiLocalAppSession: Send + Sync {
         >,
     >;
 
-    fn agent_utopia_snapshot(
+    fn agent_life_space_snapshot(
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
-    fn agent_utopia_update(
+    fn agent_life_space_update(
         &self,
-        request: crate::ParsedAgentUtopiaUpdateInput,
+        request: crate::ParsedAgentLifeSpaceUpdateInput,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
     fn agent_work_reference_list(
         &self,

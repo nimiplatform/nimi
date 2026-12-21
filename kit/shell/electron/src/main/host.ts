@@ -192,7 +192,7 @@ export function registerNimiElectronRuntimeBridge(
     : undefined;
   const createDesktopFormalOwner = () => desktopControlHost && input.standardShellHost
     ? createNimiElectronFormalAppLocalHostOwner({
-        appId: 'nimi.desktop', profile: 'desktop', control: desktopControlHost,
+        appId: 'nimi.desktop', control: desktopControlHost,
         revealInOs: input.standardShellHost.revealInOs,
         activityLaunch: input.standardShellHost.appActivitySourceLaunch,
         onSessionInvalidated: input.onDesktopFormalSessionInvalidated,
@@ -590,6 +590,7 @@ export function registerNimiElectronRuntimeBridge(
           resolveDesktopAgentReference: (request: Readonly<{ localAgentRef: string }>) => (
             desktopFormalHostOwner!.resolveDesktopAgentReference(request)
           ),
+          openPartnerConversation: desktopFormalHostOwner.openPartnerConversation,
           resolveAppActivityOpenLaunch: (openRequestId: string) => (
             desktopFormalHostOwner!.resolveAppActivityOpenLaunch(openRequestId)
           ),

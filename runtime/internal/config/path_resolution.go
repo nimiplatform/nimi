@@ -66,13 +66,13 @@ func resolveManagedRoots(fileCfg FileConfig) ManagedRootsConfig {
 	}
 }
 
-// resolveAppBundledArtifactsRoot resolves the runtime-local bundled Nimi App
-// artifacts directory. An empty value disables the bundled install path.
-func resolveAppBundledArtifactsRoot(fileCfg FileConfig) string {
+// resolvePlatformAppResourcesRoot resolves the runtime-local Home
+// artifacts directory. An empty value disables the Home manifest loader.
+func resolvePlatformAppResourcesRoot(fileCfg FileConfig) string {
 	if value := strings.TrimSpace(os.Getenv("NIMI_RUNTIME_APP_BUNDLED_ARTIFACTS_ROOT")); value != "" {
 		return expandUserPath(value)
 	}
-	if value := strings.TrimSpace(fileCfg.AppBundledArtifactsRoot); value != "" {
+	if value := strings.TrimSpace(fileCfg.PlatformAppResourcesRoot); value != "" {
 		return expandUserPath(value)
 	}
 	return ""

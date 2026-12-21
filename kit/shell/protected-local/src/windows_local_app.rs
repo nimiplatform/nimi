@@ -965,24 +965,24 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         })
     }
 
-    fn agent_utopia_snapshot(
+    fn agent_life_space_snapshot(
         &self,
     ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
     {
         Box::pin(async move {
             let _operation = self.operation_gate.read().await;
-            crate::agent_utopia_contract::snapshot(self.checked_channel()?).await
+            crate::agent_life_space_contract::snapshot(self.checked_channel()?).await
         })
     }
 
-    fn agent_utopia_update(
+    fn agent_life_space_update(
         &self,
-        request: crate::ParsedAgentUtopiaUpdateInput,
+        request: crate::ParsedAgentLifeSpaceUpdateInput,
     ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
     {
         Box::pin(async move {
             let _operation = self.operation_gate.read().await;
-            crate::agent_utopia_contract::update(self.checked_channel()?, request).await
+            crate::agent_life_space_contract::update(self.checked_channel()?, request).await
         })
     }
 

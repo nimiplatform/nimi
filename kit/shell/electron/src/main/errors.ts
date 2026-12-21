@@ -1,8 +1,15 @@
-import { ReasonCode, readNimiExecutionDiagnostic } from '@nimiplatform/kit/core/sdk-contract';
+import { ReasonCode, RuntimeReasonCode, readNimiExecutionDiagnostic } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_ERROR_CODES } from '@nimiplatform/kit/shell/capabilities';
 import { NimiElectronShellHostError } from './types.js';
 
 const STANDARD_SHELL_ERROR_CODE_SET: ReadonlySet<string> = new Set(NIMI_STANDARD_SHELL_ERROR_CODES);
+
+export function isRuntimeFailureReason(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const code = RuntimeReasonCode[value as keyof typeof RuntimeReasonCode];
+  return typeof code === 'number' && code !== RuntimeReasonCode.REASON_CODE_UNSPECIFIED && code !== RuntimeReasonCode.ACTION_EXECUTED;
+}
+
 const RUNTIME_ENDPOINT_UNAVAILABLE_REASON_CODES: ReadonlySet<string> = new Set([
   'RUNTIME_GRPC_UNAVAILABLE',
   'RUNTIME_GRPC_DEADLINE_EXCEEDED',

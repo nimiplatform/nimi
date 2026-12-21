@@ -26,10 +26,11 @@ export async function readElectronHostLocale(
   input: ReadElectronHostLocaleInput,
 ): Promise<NimiHostLocaleResult> {
   assertEmptyHostLocalePayload(input.payload, input.command);
-  if (input.host?.readHostLocale) {
-    return readHostLocaleFromCallback(input.host.readHostLocale);
-  }
-  return readHostLocaleFromDisk(input.host);
+  return resolveElectronHostLocale(input.host);
+}
+
+export function resolveElectronHostLocale(host: NimiElectronStandardShellHost | undefined): Promise<NimiHostLocaleResult> {
+  return host?.readHostLocale ? readHostLocaleFromCallback(host.readHostLocale) : readHostLocaleFromDisk(host);
 }
 
 function assertEmptyHostLocalePayload(

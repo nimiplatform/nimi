@@ -171,13 +171,6 @@ pub(crate) fn desktop_runtime_reason_metadata(status: &Status) -> BTreeMap<Strin
         .collect()
 }
 
-pub(crate) fn bundled_app_runtime_reason(status: &Status) -> Option<String> {
-    runtime_reason(status).or_else(|| match status.code() {
-        Code::NotFound => Some("RUNTIME_GRPC_NOT_FOUND".to_string()),
-        _ => None,
-    })
-}
-
 pub(crate) fn unclassified_status_metadata(status: &Status) -> BTreeMap<String, String> {
     BTreeMap::from([(
         "grpc_status_code".to_string(),
@@ -361,8 +354,17 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
         metadata.extend(unclassified_status_metadata(&status));
     }
     LocalAppOperationError::new(reason, retryable)
+        .with_runtime_reason(local_app_runtime_reason(info.as_ref()))
         .with_reason_metadata(metadata)
         .with_diagnostic(diagnostic)
+}
+
+fn local_app_runtime_reason(info: Option<&GoogleRpcErrorInfo>) -> Option<&'static str> {
+    let reason = ReasonCode::from_str_name(&info?.reason)?;
+    match reason {
+        ReasonCode::Unspecified | ReasonCode::ActionExecuted => None,
+        _ => Some(reason.as_str_name()),
+    }
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.scenario-execute-call-control
@@ -380,7 +382,8 @@ pub(crate) fn local_app_execute_error_from_status(
     }
     let deadline_code = matches!(status.code(), Code::Cancelled | Code::DeadlineExceeded);
     if (status.code() == Code::DeadlineExceeded && typed.is_none()) || (deadline_code && deadline_elapsed) {
-        return LocalAppOperationError::new(LocalAppReasonCode::Timeout, true);
+        return LocalAppOperationError::new(LocalAppReasonCode::Timeout, true)
+            .with_runtime_reason(local_app_runtime_reason(info.as_ref()));
     }
     local_app_error_from_status(status)
 }
@@ -539,6 +542,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "AI_CONNECTOR_CREDENTIAL_MISSING" => LocalAppReasonCode::AiConnectorCredentialMissing,
         "AI_REMOTE_MODEL_CATALOG_STALE" => LocalAppReasonCode::AiRemoteModelCatalogStale,
         "AI_CONFIG_PERSISTENCE_UNAVAILABLE" => LocalAppReasonCode::AiConfigPersistenceUnavailable,
+        "AGENT_AUTONOMY_REVISION_CONFLICT" => LocalAppReasonCode::AgentAutonomyRevisionConflict,
         "AGENT_PRESENTATION_REVISION_CONFLICT" => {
             LocalAppReasonCode::AgentPresentationRevisionConflict
         }
@@ -585,7 +589,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "AGENT_CONVERSATION_CONTEXT_REVISION_CONFLICT" => {
             LocalAppReasonCode::AgentConversationContextRevisionConflict
         }
-        "AGENT_UTOPIA_REVISION_CONFLICT" => LocalAppReasonCode::AgentUtopiaRevisionConflict,
+        "AGENT_LIFE_SPACE_REVISION_CONFLICT" => LocalAppReasonCode::AgentLifeSpaceRevisionConflict,
         "APP_ACTIVITY_NOT_FOUND"
         | "APP_ACTIVITY_AGENT_UNAVAILABLE"
         | "APP_ACTIVITY_OPEN_REQUEST_UNAVAILABLE" => LocalAppReasonCode::NotFound,
@@ -655,7 +659,7 @@ fn host_reason_from_runtime_reason(value: &str) -> Option<NimiHostErrorReasonCod
         "AGENT_CONVERSATION_CONTEXT_REVISION_CONFLICT" => {
             NimiHostErrorReasonCode::AgentConversationContextRevisionConflict
         }
-        "AGENT_UTOPIA_REVISION_CONFLICT" => NimiHostErrorReasonCode::AgentUtopiaRevisionConflict,
+        "AGENT_LIFE_SPACE_REVISION_CONFLICT" => NimiHostErrorReasonCode::AgentLifeSpaceRevisionConflict,
         "AGENT_AUTONOMY_REVISION_CONFLICT" => {
             NimiHostErrorReasonCode::AgentAutonomyRevisionConflict
         }
@@ -860,6 +864,38 @@ fn integration_reason_metadata(info: &GoogleRpcErrorInfo) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_errors_preserve_only_the_runtime_owned_wire_reason() {
+        for (reason, disposition) in [
+            ("APP_STORAGE_ENTRY_NOT_FOUND", LocalAppReasonCode::NotFound),
+            ("ARTIFACT_NOT_FOUND", LocalAppReasonCode::NotFound),
+            ("APP_ACTIVITY_NOT_FOUND", LocalAppReasonCode::NotFound),
+            ("LOCAL_APP_SESSION_REVOKED", LocalAppReasonCode::Revoked),
+            ("LOCAL_APP_ACCESS_DENIED", LocalAppReasonCode::AccessDenied),
+            ("AI_CONFIG_REVISION_CONFLICT", LocalAppReasonCode::AiConfigRevisionConflict),
+        ] {
+            let status = integration_status(ERROR_INFO_DOMAIN, reason, "ignored", Code::FailedPrecondition);
+            let error = local_app_error_from_status(status);
+            assert_eq!(error.reason_code(), disposition);
+            assert_eq!(error.runtime_reason_code(), Some(reason));
+            assert!(error.reason_metadata().is_empty());
+        }
+        let timeout = local_app_execute_error_from_status(
+            integration_status(ERROR_INFO_DOMAIN, "AI_PROVIDER_TIMEOUT", "ignored", Code::DeadlineExceeded),
+            true,
+        );
+        assert_eq!(timeout.reason_code(), LocalAppReasonCode::Timeout);
+        assert_eq!(timeout.runtime_reason_code(), Some("AI_PROVIDER_TIMEOUT"));
+        for status in [
+            Status::not_found("APP_STORAGE_ENTRY_NOT_FOUND"),
+            integration_status("foreign", "APP_STORAGE_ENTRY_NOT_FOUND", "ignored", Code::NotFound),
+            integration_status(ERROR_INFO_DOMAIN, "UNTRUSTED_TEXT", "ignored", Code::Internal),
+            integration_status(ERROR_INFO_DOMAIN, "ACTION_EXECUTED", "ignored", Code::Cancelled),
+        ] {
+            assert_eq!(local_app_error_from_status(status).runtime_reason_code(), None);
+        }
+    }
 
     #[test]
     fn rate_limit_window_is_bounded_desktop_metadata() {
@@ -1079,7 +1115,7 @@ mod tests {
             "INTEGRATION_CONFIGURATION_INVALID".to_string(),
         )]);
         let desktop: crate::DesktopFirstPartyProductError =
-            crate::desktop_unary::runtime_status_error(status.clone(), false).into();
+            crate::desktop_unary::runtime_status_error(status.clone()).into();
         assert_eq!(desktop.reason_code(), "LOCAL_APP_OPERATION_UNAVAILABLE");
         assert_eq!(desktop.reason_metadata(), &metadata);
         assert!(!desktop.retryable());
@@ -1103,7 +1139,7 @@ mod tests {
                 value,
                 code,
             );
-            let desktop = crate::desktop_unary::runtime_status_error(status.clone(), false);
+            let desktop = crate::desktop_unary::runtime_status_error(status.clone());
             assert_eq!(desktop.reason_code(), "LOCAL_APP_OPERATION_UNAVAILABLE");
             assert_eq!(
                 desktop.reason_metadata(),
@@ -1375,6 +1411,20 @@ mod tests {
                 Some(expected)
             );
         }
+    }
+
+    #[test]
+    fn autonomy_revision_conflict_preserves_the_runtime_reason_without_retry() {
+        let reason = "AGENT_AUTONOMY_REVISION_CONFLICT";
+        let status = integration_status(ERROR_INFO_DOMAIN, reason, "ignored", Code::Aborted);
+        let desktop: crate::DesktopFirstPartyProductError =
+            crate::desktop_unary::runtime_status_error(status.clone()).into();
+        assert_eq!(desktop.reason_code(), reason);
+        assert!(!desktop.retryable());
+        let app = local_app_error_from_status(status);
+        assert_eq!(app.reason_code().as_str(), "agent-autonomy-revision-conflict");
+        assert_eq!(app.runtime_reason_code(), Some(reason));
+        assert!(!app.retryable());
     }
 
     #[test]
@@ -1769,12 +1819,12 @@ mod tests {
         assert!(rate_limited.retryable());
 
         let audio_too_large =
-            crate::desktop_unary::runtime_status_error(make_typed("AI_AUDIO_INPUT_TOO_LARGE", Some("false")), false);
+            crate::desktop_unary::runtime_status_error(make_typed("AI_AUDIO_INPUT_TOO_LARGE", Some("false")));
         assert_eq!(audio_too_large.reason_code(), "AI_AUDIO_INPUT_TOO_LARGE");
         assert!(!audio_too_large.retryable());
 
         let job_capacity =
-            crate::desktop_unary::runtime_status_error(make_typed("AI_JOB_CAPACITY_EXCEEDED", None), false);
+            crate::desktop_unary::runtime_status_error(make_typed("AI_JOB_CAPACITY_EXCEEDED", None));
         assert_eq!(job_capacity.reason_code(), "AI_JOB_CAPACITY_EXCEEDED");
         assert!(job_capacity.retryable());
     }

@@ -64,7 +64,7 @@ func NewProtectedFromMacOSSecurityState(cfg config.Config, logger *slog.Logger, 
 	if err != nil {
 		return fail(fmt.Errorf("adapt macOS protected connector custody: %w", err))
 	}
-	platformBundledAppsRoot, err := protectedPlatformAppResourceBindings()
+	platformAppResourcesRoot, err := protectedPlatformAppResourceBindings()
 	if err != nil {
 		return fail(fmt.Errorf("resolve macOS protected Platform app resources: %w", err))
 	}
@@ -76,7 +76,7 @@ func NewProtectedFromMacOSSecurityState(cfg config.Config, logger *slog.Logger, 
 			PerUserRuntime:                   state.SourceLocalDevelopment(),
 			SourceLocalDevelopment:           state.SourceLocalDevelopment(),
 			LocalDevelopmentConsentStorePath: filepath.Join(serviceDataRoot, "runtime", "local-development.db"),
-			PlatformBundledAppsRoot:          platformBundledAppsRoot,
+			PlatformAppResourcesRoot:         platformAppResourcesRoot,
 			PrimarySecrets:                   secrets,
 			AccountCustody:                   accountCustody, AccountPartition: accountPartition,
 			AccountRealmBaseURL: cfg.AccountRealmBaseURL, AccountRealmRealtimeURL: cfg.AccountRealmRealtimeURL, AccountAuthorizationURL: cfg.AccountAuthorizationURL,

@@ -151,6 +151,7 @@ pub(super) async fn open(
     let mut stream = crate::grpc_limits::runtime_app_activity_client(channel)
         .open_app_activity(OpenAppActivityRequest {
             activity_id: request.activity_id,
+            partner_conversation: None,
         })
         .await
         .map_err(local_app_error_from_status)?
@@ -422,6 +423,20 @@ fn project_open_result(value: AppActivityOpenResult) -> Result<JsonValue, LocalA
 fn project_open_request(
     value: SubscribeAppActivityOpenRequestsResponse,
 ) -> Result<JsonValue, LocalAppOperationError> {
+    if let Some(target) = value.partner_conversation {
+        if value.delivery_id.is_empty() || target.conversation_anchor_id.is_empty() {
+            return Err(untrusted());
+        }
+        return Ok(json!({
+            "deliveryId": value.delivery_id,
+            "partnerConversation": {
+                "conversationAnchorId": target.conversation_anchor_id,
+                "messageId": target.message_id,
+                "text": target.text,
+                "showResourcePack": target.show_resource_pack
+            }
+        }));
+    }
     if value.delivery_id.is_empty()
         || value.activity_id.is_empty()
         || value.object_ref.is_empty()
@@ -779,6 +794,7 @@ mod tests {
     #[test]
     fn open_request_projection_is_exact() {
         let projected = project_open_request(SubscribeAppActivityOpenRequestsResponse {
+            partner_conversation: None,
             delivery_id: "aod_delivery".into(),
             activity_id: "act_01AAAAAAAAAAAAAAAAAAAAAAAA".into(),
             object_ref: "doc:42".into(),

@@ -15,7 +15,7 @@ import type {
   NimiLocalAppArtifactUploadShellInput,
   NimiLocalAppConversationFollowUpCancelInput,
   NimiLocalAppIntegrationShell,
-  NimiLocalAppUtopiaShell,
+  NimiLocalAppLifeSpaceShell,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import { invokeChecked } from './invoke.js';
@@ -277,7 +277,7 @@ export type NimiLocalAppStandardShellSurface = {
   readonly agentWork: NimiLocalAppAgentWorkShell;
   readonly integration: NimiLocalAppIntegrationShell;
   readonly agentConfigure: NimiLocalAppAgentConfigureShellSurface;
-  readonly utopia: NimiLocalAppUtopiaShell;
+  readonly lifeSpace: NimiLocalAppLifeSpaceShell;
   readonly conversation: {
     readonly readMessage: (input: NimiLocalAppConversationScopeInput & { readonly messageId: string }) => Promise<JsonObject>;
     readonly cancelFollowUp: (input: NimiLocalAppConversationFollowUpCancelInput) => Promise<JsonObject>;
@@ -320,9 +320,9 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
   return {
     session: { status: getNimiLocalAppSessionStatus },
     host: { getLocale: getShellHostLocale },
-    utopia: {
-      snapshot: () => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.agentUtopiaSnapshot'], {}),
-      update: (input) => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.agentUtopiaUpdate'], input),
+    lifeSpace: {
+      snapshot: () => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.agentLifeSpaceSnapshot'], {}),
+      update: (input) => invokeLocalAppRecord(NIMI_STANDARD_SHELL_COMMANDS['local-app.agentLifeSpaceUpdate'], input),
     },
     ai: {
       text: {

@@ -83,7 +83,7 @@ func Load() (Config, error) {
 		SessionTTLMinSeconds:            sessionTTLMinSeconds,
 		SessionTTLMaxSeconds:            sessionTTLMaxSeconds,
 		AIHTTPTimeoutSeconds:            aiHTTPTimeoutSeconds,
-		AppBundledArtifactsRoot:         resolveAppBundledArtifactsRoot(fileCfg),
+		PlatformAppResourcesRoot:        resolvePlatformAppResourcesRoot(fileCfg),
 		GlobalConcurrencyLimit:          globalConcurrencyLimit,
 		PerAppConcurrencyLimit:          perAppConcurrencyLimit,
 		IdempotencyCapacity:             idempotencyCapacity,

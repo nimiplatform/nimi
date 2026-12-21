@@ -111,11 +111,11 @@ type Config struct {
 	// auto-registration at startup.
 	Providers map[string]RuntimeFileTarget
 
-	// AppBundledArtifactsRoot is the explicit non-production bundled-app fixture
+	// PlatformAppResourcesRoot is the explicit non-production Home manifest fixture
 	// root. Protected production startup ignores this portable config/env field
 	// and accepts only the fixed native service resource binding. Empty disables
-	// the bundled install path.
-	AppBundledArtifactsRoot string
+	// the Home manifest loader.
+	PlatformAppResourcesRoot string
 
 	// EngineLlamaEnabled requests private llama ExecutionHost manager setup.
 	// Engine package materialization remains an explicit local-environment job;
@@ -181,20 +181,20 @@ type FileConfig struct {
 	ManagedRoots           *FileConfigManagedRoots `json:"managedRoots,omitempty"`
 	LocalService           *FileConfigLocalService `json:"localService,omitempty"`
 
-	AIHTTPTimeoutSeconds    *int                         `json:"aiHttpTimeoutSeconds,omitempty"`
-	GlobalConcurrencyLimit  *int                         `json:"globalConcurrencyLimit,omitempty"`
-	PerAppConcurrencyLimit  *int                         `json:"perAppConcurrencyLimit,omitempty"`
-	IdempotencyCapacity     *int                         `json:"idempotencyCapacity,omitempty"`
-	AuditRingBufferSize     *int                         `json:"auditRingBufferSize,omitempty"`
-	LocalAuditCapacity      *int                         `json:"localAuditCapacity,omitempty"`
-	SessionTTLMinSeconds    *int                         `json:"sessionTtlMinSeconds,omitempty"`
-	SessionTTLMaxSeconds    *int                         `json:"sessionTtlMaxSeconds,omitempty"`
-	AppBundledArtifactsRoot string                       `json:"appBundledArtifactsRoot,omitempty"`
-	LogLevel                string                       `json:"logLevel,omitempty"`
-	Auth                    *FileConfigAuth              `json:"auth,omitempty"`
-	Providers               map[string]RuntimeFileTarget `json:"providers,omitempty"`
-	Engines                 *FileConfigEngines           `json:"engines,omitempty"`
-	Scheduling              *FileConfigScheduling        `json:"scheduling,omitempty"`
+	AIHTTPTimeoutSeconds     *int                         `json:"aiHttpTimeoutSeconds,omitempty"`
+	GlobalConcurrencyLimit   *int                         `json:"globalConcurrencyLimit,omitempty"`
+	PerAppConcurrencyLimit   *int                         `json:"perAppConcurrencyLimit,omitempty"`
+	IdempotencyCapacity      *int                         `json:"idempotencyCapacity,omitempty"`
+	AuditRingBufferSize      *int                         `json:"auditRingBufferSize,omitempty"`
+	LocalAuditCapacity       *int                         `json:"localAuditCapacity,omitempty"`
+	SessionTTLMinSeconds     *int                         `json:"sessionTtlMinSeconds,omitempty"`
+	SessionTTLMaxSeconds     *int                         `json:"sessionTtlMaxSeconds,omitempty"`
+	PlatformAppResourcesRoot string                       `json:"appBundledArtifactsRoot,omitempty"`
+	LogLevel                 string                       `json:"logLevel,omitempty"`
+	Auth                     *FileConfigAuth              `json:"auth,omitempty"`
+	Providers                map[string]RuntimeFileTarget `json:"providers,omitempty"`
+	Engines                  *FileConfigEngines           `json:"engines,omitempty"`
+	Scheduling               *FileConfigScheduling        `json:"scheduling,omitempty"`
 }
 
 type ManagedRootsConfig struct {

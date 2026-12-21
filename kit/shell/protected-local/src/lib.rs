@@ -1,11 +1,11 @@
 #![deny(unsafe_code)]
 
 mod adapters;
-#[path = "windows_local_app/agent_utopia.rs"]
-mod agent_utopia_contract;
-pub use agent_utopia_contract::{
-    parse_agent_utopia_update_input, validate_agent_utopia_update_input,
-    ParsedAgentUtopiaUpdateInput,
+#[path = "windows_local_app/agent_life_space.rs"]
+mod agent_life_space_contract;
+pub use agent_life_space_contract::{
+    parse_agent_life_space_update_input, validate_agent_life_space_update_input,
+    ParsedAgentLifeSpaceUpdateInput,
 };
 #[path = "windows_local_app/tunnel.rs"]
 mod local_app_tunnel;
@@ -16,9 +16,6 @@ pub use local_app_tunnel::{
     MAX_LOCAL_APP_TUNNEL_ROUTES,
 };
 mod asset_reveal;
-mod bundled_app_profiles_generated;
-mod bundled_app;
-pub use bundled_app_profiles_generated::BundledApp;
 mod carrier;
 mod desktop_account;
 mod desktop_client_stream;
@@ -154,10 +151,6 @@ pub use adapters::{
     LinuxLocalAppCarrier, LinuxUnixSocketCarrier, WindowsLocalAppCarrier, WindowsNamedPipeCarrier,
 };
 pub use asset_reveal::reveal_local_app_asset_target;
-pub use bundled_app::{
-    BundledAppRuntimeClientStreamRequest, BundledAppRuntimeError, BundledAppRuntimeRequest,
-    BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver,
-};
 pub use carrier::{
     DesktopControlFuture, ExecutionDiagnostic, LocalAppAIConfigDeleteSlotRequest,
     LocalAppAIConfigLocalOptionsRequest, LocalAppAIConfigOverwriteRequest,

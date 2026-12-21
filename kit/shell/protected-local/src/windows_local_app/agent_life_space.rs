@@ -1,18 +1,18 @@
-// @nimi-authority: rule.nimi.platform.app-ecosystem.utopia-operations
+// @nimi-authority: rule.nimi.platform.app-ecosystem.life-space-operations
 use std::collections::BTreeMap;
 
 use crate::generated::{
-    local_app_utopia_event_mutation::Action as ProtoEventAction,
-    update_local_app_agent_utopia_settings_request::Change as ProtoChange,
-    GetLocalAppAgentUtopiaSnapshotRequest, GetLocalAppAgentUtopiaSnapshotResponse,
-    LocalAppUtopiaActivateHabitatChange, LocalAppUtopiaActiveEvent, LocalAppUtopiaActivitySpec,
-    LocalAppUtopiaApplyTuningChange, LocalAppUtopiaCustomEventTrigger,
-    LocalAppUtopiaEventMutation, LocalAppUtopiaEventPresetSpec, LocalAppUtopiaFrame,
-    LocalAppUtopiaHabitatSpec, LocalAppUtopiaParameterCondition, LocalAppUtopiaParameterEntry,
-    LocalAppUtopiaParameterOption, LocalAppUtopiaParameterSpec, LocalAppUtopiaPersonalQuarterSpec,
-    LocalAppUtopiaPlaceSpec, LocalAppUtopiaPresetEventTrigger, LocalAppUtopiaRelocationSummary,
-    LocalAppUtopiaSolitudeChange,
-    UpdateLocalAppAgentUtopiaSettingsRequest, UpdateLocalAppAgentUtopiaSettingsResponse,
+    local_app_life_space_event_mutation::Action as ProtoEventAction,
+    update_local_app_agent_life_space_settings_request::Change as ProtoChange,
+    GetLocalAppAgentLifeSpaceSnapshotRequest, GetLocalAppAgentLifeSpaceSnapshotResponse,
+    LocalAppLifeSpaceActivateHabitatChange, LocalAppLifeSpaceActiveEvent, LocalAppLifeSpaceActivitySpec,
+    LocalAppLifeSpaceApplyTuningChange, LocalAppLifeSpaceCustomEventTrigger,
+    LocalAppLifeSpaceEventMutation, LocalAppLifeSpaceEventPresetSpec, LocalAppLifeSpaceFrame,
+    LocalAppLifeSpaceHabitatSpec, LocalAppLifeSpaceParameterCondition, LocalAppLifeSpaceParameterEntry,
+    LocalAppLifeSpaceParameterOption, LocalAppLifeSpaceParameterSpec, LocalAppLifeSpacePersonalQuarterSpec,
+    LocalAppLifeSpacePlaceSpec, LocalAppLifeSpacePresetEventTrigger, LocalAppLifeSpaceRelocationSummary,
+    LocalAppLifeSpaceSolitudeChange,
+    UpdateLocalAppAgentLifeSpaceSettingsRequest, UpdateLocalAppAgentLifeSpaceSettingsResponse,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{LocalAppOperationError, LocalAppReasonCode};
@@ -187,24 +187,24 @@ fn parse_expected_revision(raw: &str) -> Result<u64, LocalAppOperationError> {
     Ok(rev)
 }
 
-fn to_proto_conditions(items: Vec<ParameterConditionInput>) -> Vec<LocalAppUtopiaParameterCondition> {
+fn to_proto_conditions(items: Vec<ParameterConditionInput>) -> Vec<LocalAppLifeSpaceParameterCondition> {
     items
         .into_iter()
-        .map(|c| LocalAppUtopiaParameterCondition {
+        .map(|c| LocalAppLifeSpaceParameterCondition {
             parameter_key: c.parameter_key,
             allowed_values: c.allowed_values,
         })
         .collect()
 }
 
-fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
-    LocalAppUtopiaHabitatSpec {
+fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppLifeSpaceHabitatSpec {
+    LocalAppLifeSpaceHabitatSpec {
         schema_version: h.schema_version,
         habitat_id: h.habitat_id,
         title: h.title,
         theme_tag: h.theme_tag,
         backdrop_summary: h.backdrop_summary,
-        personal_quarter: Some(LocalAppUtopiaPersonalQuarterSpec {
+        personal_quarter: Some(LocalAppLifeSpacePersonalQuarterSpec {
             id: h.personal_quarter.id,
             name: h.personal_quarter.name,
             sensory_traits: h.personal_quarter.sensory_traits,
@@ -212,7 +212,7 @@ fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
         places: h
             .places
             .into_iter()
-            .map(|p| LocalAppUtopiaPlaceSpec {
+            .map(|p| LocalAppLifeSpacePlaceSpec {
                 id: p.id,
                 name: p.name,
                 archetype: p.archetype,
@@ -224,7 +224,7 @@ fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
         activities: h
             .activities
             .into_iter()
-            .map(|a| LocalAppUtopiaActivitySpec {
+            .map(|a| LocalAppLifeSpaceActivitySpec {
                 id: a.id,
                 name: a.name,
                 place_ids: a.place_ids,
@@ -239,14 +239,14 @@ fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
         parameters: h
             .parameters
             .into_iter()
-            .map(|p| LocalAppUtopiaParameterSpec {
+            .map(|p| LocalAppLifeSpaceParameterSpec {
                 key: p.key,
                 label: p.label,
                 default_value: p.default_value,
                 options: p
                     .options
                     .into_iter()
-                    .map(|o| LocalAppUtopiaParameterOption {
+                    .map(|o| LocalAppLifeSpaceParameterOption {
                         value: o.value,
                         label: o.label,
                         summary: o.summary,
@@ -257,7 +257,7 @@ fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
         event_presets: h
             .event_presets
             .into_iter()
-            .map(|ep| LocalAppUtopiaEventPresetSpec {
+            .map(|ep| LocalAppLifeSpaceEventPresetSpec {
                 id: ep.id,
                 scenery_kind: ep.scenery_kind,
                 label: ep.label,
@@ -269,16 +269,16 @@ fn to_proto_habitat(h: HabitatSpecInput) -> LocalAppUtopiaHabitatSpec {
     }
 }
 
-fn to_proto_parameter_entries(map: Option<BTreeMap<String, String>>) -> Vec<LocalAppUtopiaParameterEntry> {
+fn to_proto_parameter_entries(map: Option<BTreeMap<String, String>>) -> Vec<LocalAppLifeSpaceParameterEntry> {
     map.unwrap_or_default()
         .into_iter()
-        .map(|(key, value)| LocalAppUtopiaParameterEntry { key, value })
+        .map(|(key, value)| LocalAppLifeSpaceParameterEntry { key, value })
         .collect()
 }
 
 pub(crate) fn parse_update_request(
     value: Value,
-) -> Result<UpdateLocalAppAgentUtopiaSettingsRequest, LocalAppOperationError> {
+) -> Result<UpdateLocalAppAgentLifeSpaceSettingsRequest, LocalAppOperationError> {
     let encoded = serde_json::to_vec(&value).map_err(|_| invalid_payload())?;
     if encoded.len() > 32 * 1024 {
         return Err(invalid_payload());
@@ -290,7 +290,7 @@ pub(crate) fn parse_update_request(
             habitat,
             initial_parameters,
             timezone,
-        } => ProtoChange::ActivateHabitat(LocalAppUtopiaActivateHabitatChange {
+        } => ProtoChange::ActivateHabitat(LocalAppLifeSpaceActivateHabitatChange {
             habitat: Some(to_proto_habitat(habitat)),
             initial_parameters: to_proto_parameter_entries(initial_parameters),
             timezone,
@@ -305,7 +305,7 @@ pub(crate) fn parse_update_request(
                     EventMutationInput::TriggerPreset {
                         preset_id,
                         duration_minutes,
-                    } => ProtoEventAction::TriggerPreset(LocalAppUtopiaPresetEventTrigger {
+                    } => ProtoEventAction::TriggerPreset(LocalAppLifeSpacePresetEventTrigger {
                         preset_id,
                         duration_minutes,
                     }),
@@ -315,7 +315,7 @@ pub(crate) fn parse_update_request(
                         description,
                         place_id,
                         duration_minutes,
-                    } => ProtoEventAction::PutCustom(LocalAppUtopiaCustomEventTrigger {
+                    } => ProtoEventAction::PutCustom(LocalAppLifeSpaceCustomEventTrigger {
                         scenery_kind,
                         label,
                         description,
@@ -326,11 +326,11 @@ pub(crate) fn parse_update_request(
                         ProtoEventAction::ClearEventId(event_id)
                     }
                 };
-                LocalAppUtopiaEventMutation {
+                LocalAppLifeSpaceEventMutation {
                     action: Some(action),
                 }
             });
-            ProtoChange::ApplyTuning(LocalAppUtopiaApplyTuningChange {
+            ProtoChange::ApplyTuning(LocalAppLifeSpaceApplyTuningChange {
                 parameters: params_vec,
                 event_mutation,
             })
@@ -341,28 +341,28 @@ pub(crate) fn parse_update_request(
         ChangeInput::SetSolitude {
             agent_handle,
             solitary,
-        } => ProtoChange::Solitude(LocalAppUtopiaSolitudeChange {
+        } => ProtoChange::Solitude(LocalAppLifeSpaceSolitudeChange {
             agent_handle,
             solitary,
         }),
         ChangeInput::SetTimezone { timezone } => ProtoChange::Timezone(timezone),
     };
-    Ok(UpdateLocalAppAgentUtopiaSettingsRequest {
+    Ok(UpdateLocalAppAgentLifeSpaceSettingsRequest {
         expected_revision,
         change: Some(change),
     })
 }
 
 #[derive(Debug, Clone)]
-pub struct ParsedAgentUtopiaUpdateInput(pub(crate) UpdateLocalAppAgentUtopiaSettingsRequest);
+pub struct ParsedAgentLifeSpaceUpdateInput(pub(crate) UpdateLocalAppAgentLifeSpaceSettingsRequest);
 
-pub fn parse_agent_utopia_update_input(
+pub fn parse_agent_life_space_update_input(
     value: Value,
-) -> Result<ParsedAgentUtopiaUpdateInput, LocalAppOperationError> {
-    parse_update_request(value).map(ParsedAgentUtopiaUpdateInput)
+) -> Result<ParsedAgentLifeSpaceUpdateInput, LocalAppOperationError> {
+    parse_update_request(value).map(ParsedAgentLifeSpaceUpdateInput)
 }
 
-pub fn validate_agent_utopia_update_input(value: &Value) -> Result<(), LocalAppOperationError> {
+pub fn validate_agent_life_space_update_input(value: &Value) -> Result<(), LocalAppOperationError> {
     parse_update_request(value.clone()).map(|_| ())
 }
 
@@ -379,7 +379,7 @@ fn time_optional(value: Option<prost_types::Timestamp>) -> Value {
 }
 
 fn project_parameter_map(
-    entries: Vec<LocalAppUtopiaParameterEntry>,
+    entries: Vec<LocalAppLifeSpaceParameterEntry>,
 ) -> Result<Value, LocalAppOperationError> {
     let mut out = Map::with_capacity(entries.len());
     for entry in entries {
@@ -392,7 +392,7 @@ fn project_parameter_map(
 }
 
 fn project_active_events(
-    events: Vec<LocalAppUtopiaActiveEvent>,
+    events: Vec<LocalAppLifeSpaceActiveEvent>,
 ) -> Result<Vec<Value>, LocalAppOperationError> {
     events
         .into_iter()
@@ -411,7 +411,7 @@ fn project_active_events(
         .collect()
 }
 
-fn project_conditions(items: Vec<LocalAppUtopiaParameterCondition>) -> Vec<Value> {
+fn project_conditions(items: Vec<LocalAppLifeSpaceParameterCondition>) -> Vec<Value> {
     items
         .into_iter()
         .map(|c| {
@@ -424,7 +424,7 @@ fn project_conditions(items: Vec<LocalAppUtopiaParameterCondition>) -> Vec<Value
 }
 
 fn project_habitat_spec(
-    spec: LocalAppUtopiaHabitatSpec,
+    spec: LocalAppLifeSpaceHabitatSpec,
 ) -> Result<Value, LocalAppOperationError> {
     let pq = spec.personal_quarter.ok_or_else(untrusted)?;
     Ok(json!({
@@ -478,7 +478,7 @@ fn project_habitat_spec(
     }))
 }
 
-fn project_frame(value: Option<LocalAppUtopiaFrame>) -> Result<Value, LocalAppOperationError> {
+fn project_frame(value: Option<LocalAppLifeSpaceFrame>) -> Result<Value, LocalAppOperationError> {
     let Some(f) = value else {
         return Ok(Value::Null);
     };
@@ -497,7 +497,7 @@ fn project_frame(value: Option<LocalAppUtopiaFrame>) -> Result<Value, LocalAppOp
 }
 
 fn project_relocation(
-    value: Option<LocalAppUtopiaRelocationSummary>,
+    value: Option<LocalAppLifeSpaceRelocationSummary>,
 ) -> Result<Value, LocalAppOperationError> {
     let Some(r) = value else {
         return Ok(Value::Null);
@@ -512,7 +512,7 @@ fn project_relocation(
 }
 
 fn project_snapshot_response(
-    result: GetLocalAppAgentUtopiaSnapshotResponse,
+    result: GetLocalAppAgentLifeSpaceSnapshotResponse,
 ) -> Result<Value, LocalAppOperationError> {
     let residents = result
         .residents
@@ -566,7 +566,7 @@ fn project_snapshot_response(
 }
 
 fn project_mutation_ack(
-    ack: UpdateLocalAppAgentUtopiaSettingsResponse,
+    ack: UpdateLocalAppAgentLifeSpaceSettingsResponse,
 ) -> Result<Value, LocalAppOperationError> {
     Ok(json!({
         "revision": ack.revision.to_string(),
@@ -585,7 +585,7 @@ fn project_mutation_ack(
 #[allow(dead_code)]
 pub(crate) async fn snapshot(channel: Channel) -> Result<Value, LocalAppOperationError> {
     let result = crate::grpc_limits::runtime_agent_client(channel)
-        .get_local_app_agent_utopia_snapshot(GetLocalAppAgentUtopiaSnapshotRequest {})
+        .get_local_app_agent_life_space_snapshot(GetLocalAppAgentLifeSpaceSnapshotRequest {})
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
@@ -595,10 +595,10 @@ pub(crate) async fn snapshot(channel: Channel) -> Result<Value, LocalAppOperatio
 #[allow(dead_code)]
 pub(crate) async fn update(
     channel: Channel,
-    parsed: ParsedAgentUtopiaUpdateInput,
+    parsed: ParsedAgentLifeSpaceUpdateInput,
 ) -> Result<Value, LocalAppOperationError> {
     let result = crate::grpc_limits::runtime_agent_client(channel)
-        .update_local_app_agent_utopia_settings(parsed.0)
+        .update_local_app_agent_life_space_settings(parsed.0)
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
@@ -674,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_all_utopia_intents() {
+    fn parses_all_life_space_intents() {
         let valid_payloads = [
             json!({
                 "expectedRevision": "1",

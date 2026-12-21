@@ -25,7 +25,6 @@ const PROFILE_ID_PATTERN = /^[a-z][a-z0-9_]*_v[0-9]+$/u;
 const REQUIRED_PROFILE_IDENTITIES = Object.freeze({
   desktop_machine_product_v1: 'machine',
   desktop_account_product_v1: 'account',
-  bundled_zhiyu_v1: 'app',
 });
 const SDK_RAW_HOST_METHOD_IDS = new Set([
   '/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile',
@@ -116,9 +115,6 @@ function validateAndBuildModel(registry, rpcRegistry) {
     if (!profile) throw new Error(`required profile is missing: ${required}`);
     if (profile.identityClass !== identityClass) throw new Error(`${required} identity_class must be ${identityClass}`);
   }
-  if (profiles.find(profile => profile.profileId === 'bundled_zhiyu_v1')?.appId !== 'nimi.zhiyu') {
-    throw new Error('bundled_zhiyu_v1 app_id must be nimi.zhiyu');
-  }
   return { profiles };
 }
 
@@ -156,74 +152,7 @@ function renderOutputs(model) {
   outputs.set(OUTPUT_PATHS[1], renderRustProfiles(model));
   outputs.set(OUTPUT_PATHS[2], renderElectronProfiles(model));
   outputs.set(OUTPUT_PATHS[3], renderSdkProfiles(model));
-  outputs.set('runtime/internal/protectedlocal/bundled_app_profiles_generated.go', renderGoBundledApps(model));
-  outputs.set('kit/shell/protected-local/src/bundled_app_profiles_generated.rs', renderRustBundledApps(model));
-  outputs.set('kit/shell/electron/src/main/bundled-app-profiles.generated.ts', renderElectronBundledApps(model));
   return outputs;
-}
-
-function bundledProfiles(model) {
-  return model.profiles.filter(profile => profile.profileId === 'bundled_zhiyu_v1');
-}
-
-function rustBundledAppVariant(appId) {
-  if (appId === 'nimi.zhiyu') return 'Zhiyu';
-  throw new Error(`unsupported bundled app id: ${appId}`);
-}
-
-function renderGoBundledApps(model) {
-  const cases = bundledProfiles(model).map(profile => `case ${JSON.stringify(profile.appId)}:
-    if marker != ${JSON.stringify(profile.nativeProfileMarker)} { return BundledAppMethodProfile{}, false }
-    switch methodID {
-${profile.methods.map(method => `case ${JSON.stringify(method.methodId)}: return BundledAppMethodProfile{AppID: ${JSON.stringify(profile.appId)}, ProfileID: ${JSON.stringify(profile.profileId)}, Kind: FirstPartyMethod${nativeKind[method.kind]}}, true`).join('\n')}
-    }`).join('\n');
-  return execFileSync('gofmt', { input: `${generatedHeader()}
-package protectedlocal
-type BundledAppMethodProfile struct { AppID string; ProfileID string; Kind FirstPartyMethodKind }
-func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, bool) {
-  switch appID { ${cases} }
-  return BundledAppMethodProfile{}, false
-}
-`, encoding: 'utf8' });
-}
-
-function renderRustBundledApps(model) {
-  const profiles = bundledProfiles(model);
-  return formatRust(`${generatedHeader()}
-use crate::first_party_profiles_generated::{BundledAppMethodKind, BundledAppMethodProfile};
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BundledApp { Zhiyu }
-impl BundledApp {
-  pub fn from_app_id(app_id: &str) -> Option<Self> { match app_id {
-${profiles.map(profile => `${JSON.stringify(profile.appId)} => Some(Self::${rustBundledAppVariant(profile.appId)}),`).join('\n')}
-    _ => None,
-  } }
-  pub const fn app_id(self) -> &'static str { match self { Self::Zhiyu => "nimi.zhiyu" } }
-  pub const fn marker(self) -> &'static str { match self {
-${profiles.map(profile => `Self::${rustBundledAppVariant(profile.appId)} => ${JSON.stringify(profile.nativeProfileMarker)},`).join('\n')}
-  } }
-  pub fn method_profile(self, method_id: &str) -> Option<BundledAppMethodProfile> { match self {
-${profiles.map(profile => `Self::${rustBundledAppVariant(profile.appId)} => match method_id {
-${profile.methods.map(method => `${JSON.stringify(method.methodId)} => Some(BundledAppMethodProfile { method_id: ${JSON.stringify(method.methodId)}, kind: BundledAppMethodKind::${nativeKind[method.kind]} }),`).join('\n')}
-_ => None,
-},`).join('\n')}
-  } }
-}
-`);
-}
-
-function renderElectronBundledApps(model) {
-  return `${generatedHeader()}
-export type NimiElectronBundledAppId = 'nimi.zhiyu';
-const methods: Record<NimiElectronBundledAppId, Readonly<Record<string, 'unary' | 'server_stream' | 'client_stream'>>> = {
-${bundledProfiles(model).map(profile => `${JSON.stringify(profile.appId)}: {
-${profile.methods.map(method => `${JSON.stringify(method.methodId)}: ${JSON.stringify(method.kind)},`).join('\n')}
-},`).join('\n')}
-};
-export function isNimiElectronBundledAppMethod(appId: NimiElectronBundledAppId, methodId: string, kind: 'unary' | 'server_stream' | 'client_stream'): boolean {
-  return methods[appId]?.[methodId] === kind;
-}
-`;
 }
 
 function generatedHeader(comment = '//') {
@@ -238,7 +167,7 @@ function renderGoProfiles(model) {
   const profileMethodRows = model.profiles.map((profile) => `\tcase ${JSON.stringify(profile.profileId)}:\n\t\treturn []FirstPartyProfileMethodEntry{\n${profile.methods.map((method) => `\t\t\t{MethodID: ${JSON.stringify(method.methodId)}, Kind: FirstPartyMethod${nativeKind[method.kind]}},`).join('\n')}\n\t\t}`).join('\n');
   const machine = profileById(model, 'desktop_machine_product_v1');
   const account = profileById(model, 'desktop_account_product_v1');
-  const source = `${generatedHeader()}\npackage protectedlocal\n\ntype FirstPartyMethodKind string\n\nconst (\n\tFirstPartyMethodUnary FirstPartyMethodKind = "unary"\n\tFirstPartyMethodServerStream FirstPartyMethodKind = "server_stream"\n\tFirstPartyMethodClientStream FirstPartyMethodKind = "client_stream"\n\tDesktopMachineProductProfileID = ${JSON.stringify(machine.profileId)}\n\tDesktopMachineProductNativeMarker = ${JSON.stringify(machine.nativeProfileMarker)}\n\tDesktopAccountProductProfileID = ${JSON.stringify(account.profileId)}\n\tDesktopAccountProductNativeMarker = ${JSON.stringify(account.nativeProfileMarker)}\n)\n\ntype FirstPartyProfileMethodEntry struct {\n\tMethodID string\n\tKind FirstPartyMethodKind\n}\n\nfunc FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, bool) {\n\tswitch profileID {\n${profileCases}\n\t}\n\treturn "", false\n}\n\nfunc FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {\n\tswitch profileID {\n${profileMethodRows}\n\tdefault:\n\t\treturn nil\n\t}\n}\n\nfunc IsFirstPartyProtectedProfileMethod(methodID string) bool {\n\tif _, ok := FirstPartyProfileMethod("desktop_machine_product_v1", methodID); ok {\n\t\treturn true\n\t}\n\tif _, ok := FirstPartyProfileMethod("desktop_account_product_v1", methodID); ok {\n\t\treturn true\n\t}\n\t_, ok := FirstPartyProfileMethod("bundled_zhiyu_v1", methodID)\n\treturn ok\n}\n`;
+  const source = `${generatedHeader()}\npackage protectedlocal\n\ntype FirstPartyMethodKind string\n\nconst (\n\tFirstPartyMethodUnary FirstPartyMethodKind = "unary"\n\tFirstPartyMethodServerStream FirstPartyMethodKind = "server_stream"\n\tFirstPartyMethodClientStream FirstPartyMethodKind = "client_stream"\n\tDesktopMachineProductProfileID = ${JSON.stringify(machine.profileId)}\n\tDesktopMachineProductNativeMarker = ${JSON.stringify(machine.nativeProfileMarker)}\n\tDesktopAccountProductProfileID = ${JSON.stringify(account.profileId)}\n\tDesktopAccountProductNativeMarker = ${JSON.stringify(account.nativeProfileMarker)}\n)\n\ntype FirstPartyProfileMethodEntry struct {\n\tMethodID string\n\tKind FirstPartyMethodKind\n}\n\nfunc FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, bool) {\n\tswitch profileID {\n${profileCases}\n\t}\n\treturn "", false\n}\n\nfunc FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {\n\tswitch profileID {\n${profileMethodRows}\n\tdefault:\n\t\treturn nil\n\t}\n}\n\nfunc IsFirstPartyProtectedProfileMethod(methodID string) bool {\n\tif _, ok := FirstPartyProfileMethod("desktop_machine_product_v1", methodID); ok {\n\t\treturn true\n\t}\n\tif _, ok := FirstPartyProfileMethod("desktop_account_product_v1", methodID); ok {\n\t\treturn true\n\t}\n\treturn false\n}\n`;
   return execFileSync('gofmt', { input: source, encoding: 'utf8' });
 }
 
@@ -249,7 +178,7 @@ function renderRustProfiles(model) {
   const machineStreamEnum = renderRustMethodEnum('DesktopMachineProductStreamMethod', machine.methods.filter((method) => method.kind !== 'unary'));
   const accountUnaryEnum = renderRustMethodEnum('DesktopAccountProductUnaryMethod', account.methods.filter((method) => method.kind === 'unary'));
   const accountStreamEnum = renderRustMethodEnum('DesktopAccountProductStreamMethod', account.methods.filter((method) => method.kind !== 'unary'));
-  const source = `${generatedHeader()}\npub const DESKTOP_MACHINE_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(machine.profileId)};\npub const DESKTOP_MACHINE_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(machine.nativeProfileMarker)};\npub const DESKTOP_ACCOUNT_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(account.profileId)};\npub const DESKTOP_ACCOUNT_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(account.nativeProfileMarker)};\n\n${machineUnaryEnum}\n${machineStreamEnum}\n${accountUnaryEnum}\n${accountStreamEnum}\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub enum BundledAppMethodKind {\n    Unary,\n    ServerStream,\n    ClientStream,\n}\n\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub struct BundledAppMethodProfile {\n    pub method_id: &'static str,\n    pub kind: BundledAppMethodKind,\n}\n\n`;
+  const source = `${generatedHeader()}\npub const DESKTOP_MACHINE_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(machine.profileId)};\npub const DESKTOP_MACHINE_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(machine.nativeProfileMarker)};\npub const DESKTOP_ACCOUNT_PRODUCT_PROFILE_ID: &str = ${JSON.stringify(account.profileId)};\npub const DESKTOP_ACCOUNT_PRODUCT_NATIVE_PROFILE_MARKER: &str = ${JSON.stringify(account.nativeProfileMarker)};\n\n${machineUnaryEnum}\n${machineStreamEnum}\n${accountUnaryEnum}\n${accountStreamEnum}\n`;
   return formatRust(source);
 }
 

@@ -27,6 +27,7 @@ import {
   type NimiLocalAppIntegrationMethod,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
+  activityStreamEventKind,
   NimiElectronLocalAppHostError,
   scenarioExecuteTimeoutLimit,
   type NimiElectronLocalAppHost,
@@ -215,8 +216,8 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.sharedAgentAIConfigOverwrite'], 'sharedAgentAIConfigOverwrite'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.sharedAgentAIConfigLocalOptions'], 'sharedAgentAIConfigLocalOptions'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentManagerSnapshot'], 'agentManagerSnapshot'],
-  [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentUtopiaSnapshot'], 'agentUtopiaSnapshot'],
-  [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentUtopiaUpdate'], 'agentUtopiaUpdate'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentLifeSpaceSnapshot'], 'agentLifeSpaceSnapshot'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentLifeSpaceUpdate'], 'agentLifeSpaceUpdate'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentAutonomySnapshot'], 'agentAutonomySnapshot'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentUpdateAutonomy'], 'agentUpdateAutonomy'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationFollowUpCancel'], 'conversationFollowUpCancel'],
@@ -386,15 +387,21 @@ export async function dispatchElectronLocalAppCommand(input: {
           const result = await input.host.activityStreamClose({ streamId: subscriptionId });
           return { subscriptionId, closed: result.closed };
         }
-        const result = await input.host.activityStreamNext({ streamId: subscriptionId });
-        if (result.completed === true) {
-          streams.delete(subscriptionId);
-        } else if (!isActivityStreamEvent(kind, result.event)) {
-          streams.delete(subscriptionId);
-          await input.host.activityStreamClose({ streamId: subscriptionId }).catch(() => undefined);
-          throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
+        try {
+          const result = await input.host.activityStreamNext({ streamId: subscriptionId });
+          if (result.completed === true) {
+            streams.delete(subscriptionId);
+          } else if (activityStreamEventKind(result.event) !== kind) {
+            throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
+          }
+          return { subscriptionId, ...result };
+        } catch (error) {
+          if (error instanceof NimiElectronLocalAppHostError && error.reasonCode === 'runtime-service-untrusted'
+            && streams.delete(subscriptionId)) {
+            await input.host.activityStreamClose({ streamId: subscriptionId }).catch(() => undefined);
+          }
+          throw error;
         }
-        return { subscriptionId, ...result };
       }
       const opened = method === 'activitySubscribe'
         ? await input.host.activitySubscribe(payload)
@@ -1138,12 +1145,12 @@ function validatePayload(
       if (typeof payload.interruptAgentTurn !== 'boolean') throw invalidPayload(command, 'interruptAgentTurn is invalid');
       return { ...scope, outputTrackId: requiredText(payload.outputTrackId, 'outputTrackId', command, MAX_IDENTIFIER_LENGTH), interruptAgentTurn: payload.interruptAgentTurn };
     }
-    case 'agentUtopiaSnapshot':
+    case 'agentLifeSpaceSnapshot':
       assertAllowedKeys(payload, [], [], command);
       return {};
-    case 'agentUtopiaUpdate': {
+    case 'agentLifeSpaceUpdate': {
       assertAllowedKeys(payload, ['expectedRevision', 'intent'], ['expectedRevision', 'intent'], command);
-      if (!isPlainRecord(payload.intent)) throw invalidPayload(command, 'Utopia intent is invalid');
+      if (!isPlainRecord(payload.intent)) throw invalidPayload(command, 'LifeSpace intent is invalid');
       validateJsonValue(payload.intent, command, 32 * 1024);
       return { expectedRevision: decimalUint64(payload.expectedRevision, 'expectedRevision', command, false), intent: payload.intent as NimiElectronLocalAppRecord };
     }
@@ -2165,14 +2172,6 @@ function activeActivityStreams(host: NimiElectronLocalAppHost): Map<string, 'cha
   return streams;
 }
 
-function isActivityStreamEvent(kind: 'changes' | 'deliveries', event: unknown): boolean {
-  if (!isPlainRecord(event)) return false;
-  const keys = Object.keys(event).sort().join(',');
-  return kind === 'changes'
-    ? keys === 'activityId,changeSeq,kind,record' || keys === 'activityId,changeSeq,kind'
-    : keys === 'activityId,deliveryId,objectRef,type';
-}
-
 function activeRealtimeStreams(host: NimiElectronLocalAppHost): Set<string> {
   let streams = ACTIVE_REALTIME_STREAMS.get(host);
   if (!streams) {
@@ -2406,7 +2405,7 @@ function mapHostError(error: NimiElectronLocalAppHostError, command: string): Ni
   return new NimiElectronShellHostError({
     code: timeout ? 'upstream-failed' : standardCode(error.reasonCode),
     message: error.reasonCode,
-    reasonCode: error.reasonCode,
+    reasonCode: error.runtimeReasonCode ?? error.reasonCode,
     actionHint: error.reasonMetadata.action_hint
       ?? (timeout ? 'confirm_outcome_and_charges_before_new_request' : actionHint(error.reasonCode)),
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
@@ -2429,9 +2428,12 @@ function standardCode(reasonCode: string) {
     case 'session-invalid': return 'session-invalid' as const;
     case 'access-denied': return 'access-denied' as const;
     case 'owner-authority-missing': return 'owner-authority-missing' as const;
+    case 'APP_STORAGE_CONTENT_CONFLICT':
+    case 'AI_CONFIG_REVISION_CONFLICT':
     case 'content-conflict': return 'content-conflict' as const;
+    case 'agent-autonomy-revision-conflict':
     case 'agent-presentation-revision-conflict':
-    case 'agent-utopia-revision-conflict':
+    case 'agent-life-space-revision-conflict':
     case 'agent-conversation-context-revision-conflict': return 'content-conflict' as const;
     case 'ai-config-revision-conflict': return 'content-conflict' as const;
     case 'artifact-mime-mismatch': return 'invalid-payload' as const;
@@ -2466,6 +2468,7 @@ function standardCode(reasonCode: string) {
     case 'ai-media-job-not-cancellable':
     case 'ai-voice-job-not-cancellable': return 'invalid-payload' as const;
     case 'invalid-path': return 'invalid-path' as const;
+    case 'APP_STORAGE_ENTRY_NOT_FOUND':
     case 'not-found':
     case 'external-executor-not-found':
     case 'ai-config-not-found':
@@ -2543,6 +2546,7 @@ function actionHint(reasonCode: string): string {
     case 'ai-remote-model-catalog-stale':
     case 'capability-catalog-mismatch':
     case 'ai-config-invalid':
+    case 'AI_CONFIG_REVISION_CONFLICT':
     case 'ai-config-revision-conflict':
     case 'ai-connector-not-found': return 'reselect_app_ai_config_target';
     case 'ai-connector-disabled': return 'enable_cloud_connector_or_reselect_target';
@@ -2561,9 +2565,10 @@ function actionHint(reasonCode: string): string {
     case 'agent-busy':
     case 'realm-unavailable':
     case 'rate-limited': return 'retry_later';
+    case 'agent-autonomy-revision-conflict': return 'refresh_autonomy_snapshot';
     case 'agent-presentation-revision-conflict': return 'refresh_presentation_snapshot';
     case 'agent-conversation-context-revision-conflict': return 'refresh_conversation_context_snapshot';
-    case 'agent-utopia-revision-conflict': return 'refresh_utopia_snapshot';
+    case 'agent-life-space-revision-conflict': return 'refresh_life_space_snapshot';
     case 'agent-presentation-asset-type-invalid':
     case 'agent-presentation-asset-too-large':
     case 'agent-presentation-asset-structure-invalid':

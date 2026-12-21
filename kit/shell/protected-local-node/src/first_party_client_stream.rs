@@ -1,12 +1,10 @@
 use napi_derive::napi;
 use nimi_shell_protected_local::{
-    BundledAppRuntimeClientStreamRequest, DesktopAccountProductClientStreamRequest,
-    DesktopAccountProductStreamMethod,
+    DesktopAccountProductClientStreamRequest, DesktopAccountProductStreamMethod,
 };
 
 use super::{
-    clear_desktop_control_on_transport_reason, current_or_open_desktop_control,
-    NativeBundledAppClientStreamInput, NativeBytesOutcome,
+    clear_desktop_control_on_transport_reason, current_or_open_desktop_control, NativeBytesOutcome,
     NativeFirstPartyProductClientStreamInput,
 };
 
@@ -34,57 +32,6 @@ pub async fn desktop_account_product_client_stream(
     match control
         .invoke_account_product_client_stream(DesktopAccountProductClientStreamRequest {
             method,
-            request_frames: frames,
-            timeout,
-        })
-        .await
-    {
-        Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-        Err(error) => {
-            clear_desktop_control_on_transport_reason(
-                &control,
-                error.reason_code(),
-                error.reason_metadata(),
-            )
-            .await;
-            NativeBytesOutcome::error_with_details(
-                error.reason_code(),
-                error.retryable(),
-                error.reason_metadata(),
-                error.diagnostic(),
-            )
-        }
-    }
-}
-
-#[napi(js_name = "desktopBundledAppClientStream")]
-pub async fn desktop_bundled_app_client_stream(
-    input: NativeBundledAppClientStreamInput,
-) -> NativeBytesOutcome {
-    let Some(app) = nimi_shell_protected_local::BundledApp::from_app_id(&input.app_id) else {
-        return NativeBytesOutcome::error("runtime-service-untrusted", false);
-    };
-    let method_id = input.method_id.trim().to_owned();
-    if !DesktopAccountProductStreamMethod::from_method_id(&method_id)
-        .is_some_and(|method| method.is_client_stream())
-    {
-        return NativeBytesOutcome::error("runtime-service-untrusted", false);
-    }
-    let Some((frames, timeout)) = validated_input(NativeFirstPartyProductClientStreamInput {
-        method_id: input.method_id,
-        request_frames: input.request_frames,
-        timeout_ms: input.timeout_ms,
-    }) else {
-        return NativeBytesOutcome::error("runtime-service-untrusted", false);
-    };
-    let control = match current_or_open_desktop_control().await {
-        Ok(control) => control,
-        Err(error) => return NativeBytesOutcome::host_error(error),
-    };
-    match control
-        .invoke_bundled_app_client_stream(BundledAppRuntimeClientStreamRequest {
-            app,
-            method_id,
             request_frames: frames,
             timeout,
         })
@@ -215,13 +162,9 @@ pub async fn desktop_asset_write_open(
     if metadata.is_empty() || metadata.len() > 16 * 1024 {
         return Err(napi::Error::from_reason("invalid-payload"));
     }
-    let app = match app_id.as_str() {
-        "nimi.desktop" => None,
-        id => Some(
-            nimi_shell_protected_local::BundledApp::from_app_id(id)
-                .ok_or_else(|| napi::Error::from_reason("runtime-service-untrusted"))?,
-        ),
-    };
+    if app_id != "nimi.desktop" {
+        return Err(napi::Error::from_reason("runtime-service-untrusted"));
+    }
     let control = current_or_open_desktop_control()
         .await
         .map_err(|err| napi::Error::from_reason(err.reason_code().as_str()))?;
@@ -235,40 +178,28 @@ pub async fn desktop_asset_write_open(
         } else {
             DesktopAccountProductStreamMethod::WriteLocalAppAsset
         };
-        if let Some(app) = app {
-            match control
-                .invoke_bundled_app_client_stream(BundledAppRuntimeClientStreamRequest {
-                    app,
-                    method_id: method.method_id().to_string(),
-                    request_frames: receiver,
-                    timeout: None,
-                })
-                .await
-            {
-                Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-                Err(err) => {
-                    clear_desktop_control_on_transport_reason(
-                        &control, err.reason_code(), err.reason_metadata(),
-                    ).await;
-                    NativeBytesOutcome::error_with_details(err.reason_code(), err.retryable(), err.reason_metadata(), err.diagnostic())
-                }
-            }
-        } else {
-            match control
-                .invoke_account_product_client_stream(DesktopAccountProductClientStreamRequest {
-                    method,
-                    request_frames: receiver,
-                    timeout: None,
-                })
-                .await
-            {
-                Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-                Err(err) => {
-                    clear_desktop_control_on_transport_reason(
-                        &control, err.reason_code(), err.reason_metadata(),
-                    ).await;
-                    NativeBytesOutcome::error_with_details(err.reason_code(), err.retryable(), err.reason_metadata(), err.diagnostic())
-                }
+        match control
+            .invoke_account_product_client_stream(DesktopAccountProductClientStreamRequest {
+                method,
+                request_frames: receiver,
+                timeout: None,
+            })
+            .await
+        {
+            Ok(response) => NativeBytesOutcome::success(response.response_bytes),
+            Err(err) => {
+                clear_desktop_control_on_transport_reason(
+                    &control,
+                    err.reason_code(),
+                    err.reason_metadata(),
+                )
+                .await;
+                NativeBytesOutcome::error_with_details(
+                    err.reason_code(),
+                    err.retryable(),
+                    err.reason_metadata(),
+                    err.diagnostic(),
+                )
             }
         }
     });
@@ -298,7 +229,13 @@ mod asset_writer_tests {
         };
         writer.push(vec![1].into()).await.unwrap();
         closed.closed().await;
-        assert_eq!(writer.push(vec![2].into()).await.unwrap_err().reason, "stream-closed");
-        assert_eq!(writer.commit().await.reason_code.as_deref(), Some("resource-exhausted"));
+        assert_eq!(
+            writer.push(vec![2].into()).await.unwrap_err().reason,
+            "stream-closed"
+        );
+        assert_eq!(
+            writer.commit().await.reason_code.as_deref(),
+            Some("resource-exhausted")
+        );
     }
 }

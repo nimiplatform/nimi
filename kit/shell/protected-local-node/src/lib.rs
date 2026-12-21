@@ -8,7 +8,7 @@ use napi_derive::napi;
 use nimi_shell_protected_local::FixedRuntimeServiceControl;
 use nimi_shell_protected_local::NimiHostErrorReasonCode;
 use nimi_shell_protected_local::{
-    BundledAppRuntimeRequest, DesktopAccountActionRequest, DesktopAccountBeginLoginRequest,
+    DesktopAccountActionRequest, DesktopAccountBeginLoginRequest,
     DesktopAccountBeginLoginResponse, DesktopAccountCompleteLoginRequest,
     DesktopAccountMutationResponse, DesktopAccountProductUnaryMethod,
     DesktopAccountProductUnaryRequest, DesktopAccountProjection, DesktopAccountRealmUnaryRequest,
@@ -142,7 +142,6 @@ type PlatformLocalAppCarrier = MacOsLocalAppCarrier;
 type PlatformLocalAppCarrier = WindowsLocalAppCarrier;
 
 mod account_events;
-mod bundled_app_streams;
 mod first_party_client_stream;
 mod first_party_streams;
 // Only the protected handshake is bounded. An admitted stream keeps its RPC lifetime.
@@ -162,7 +161,6 @@ mod local_app;
 mod native_types;
 mod projection;
 pub use account_events::*;
-pub use bundled_app_streams::*;
 pub use first_party_client_stream::*;
 pub use first_party_streams::*;
 pub use harness_security::*;
@@ -742,53 +740,6 @@ mod first_party_unary_cancellation_tests {
     }
 }
 
-#[napi(js_name = "desktopBundledAppUnary")]
-pub async fn desktop_bundled_app_unary(input: NativeBundledAppUnaryInput) -> NativeBytesOutcome {
-    let Some(app) = nimi_shell_protected_local::BundledApp::from_app_id(&input.app_id) else {
-        return NativeBytesOutcome::error("runtime-service-untrusted", false);
-    };
-    let request_id = match admitted_first_party_unary_request_id(input.request_id) {
-        Some(request_id) => request_id,
-        None => return NativeBytesOutcome::error("runtime-service-untrusted", false),
-    };
-    let timeout = input
-        .timeout_ms
-        .map(u64::from)
-        .map(std::time::Duration::from_millis);
-    run_first_party_unary(request_id, async move {
-        let control = match current_or_open_desktop_control().await {
-            Ok(control) => control,
-            Err(error) => return NativeBytesOutcome::host_error(error),
-        };
-        match control
-            .invoke_bundled_app(BundledAppRuntimeRequest {
-                app,
-                method_id: input.method_id,
-                request_bytes: input.request_bytes.to_vec(),
-                timeout,
-            })
-            .await
-        {
-            Ok(response) => NativeBytesOutcome::success(response.response_bytes),
-            Err(error) => {
-                clear_desktop_control_on_transport_reason(
-                    &control,
-                    error.reason_code(),
-                    error.reason_metadata(),
-                )
-                .await;
-                NativeBytesOutcome::error_with_details(
-                    error.reason_code(),
-                    error.retryable(),
-                    error.reason_metadata(),
-                    error.diagnostic(),
-                )
-            }
-        }
-    })
-    .await
-}
-
 fn machine_product_timeout_allowed(
     _method: DesktopMachineProductUnaryMethod,
     timeout: Option<std::time::Duration>,
@@ -1079,7 +1030,6 @@ pub async fn fixed_runtime_service_stop() -> NativeJsonOutcome {
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
         account_events::close_all_account_event_streams().await;
-        bundled_app_streams::close_all_bundled_app_streams().await;
         first_party_streams::close_all_first_party_product_streams().await;
         control.invalidate_cached_transport().await;
         NativeJsonOutcome::success(project_runtime_service_action(result.unwrap()))
@@ -1134,7 +1084,6 @@ pub async fn fixed_runtime_service_restart() -> NativeJsonOutcome {
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
         account_events::close_all_account_event_streams().await;
-        bundled_app_streams::close_all_bundled_app_streams().await;
         first_party_streams::close_all_first_party_product_streams().await;
         control.invalidate_cached_transport().await;
         match result {
@@ -1892,7 +1841,6 @@ async fn clear_desktop_control(control: &Arc<dyn NimiDesktopControl>) {
             control.invalidate_cached_transport().await;
             cancel_active_and_clear_completed_first_party_unaries().await;
             account_events::close_account_event_streams_for_control(&control).await;
-            bundled_app_streams::close_bundled_app_streams_for_control(&control).await;
             first_party_streams::close_first_party_product_streams_for_control(&control).await;
         },
     )

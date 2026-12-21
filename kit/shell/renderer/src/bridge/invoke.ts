@@ -37,6 +37,18 @@ export class BridgeError extends Error {
   }
 }
 
+// App Shell may bundle its own copy of this class. Only a complete standard
+// error from that bridge can pass through a result parser without reclassification.
+export function isBridgeError(error: unknown): error is BridgeError {
+  if (error instanceof BridgeError) return true;
+  return error instanceof Error && error.name === 'BridgeError'
+    && 'command' in error && typeof error.command === 'string'
+    && 'envelope' in error && isNimiStandardShellErrorEnvelope(error.envelope)
+    && isNimiStandardShellErrorEnvelope(error)
+    && error.reasonCode === error.envelope.reasonCode && error.code === error.envelope.code
+    && error.actionHint === error.envelope.actionHint && error.source === error.envelope.source;
+}
+
 type ShellInvokeFn = (command: string, payload?: unknown) => Promise<unknown>;
 
 function resolveShellInvoke(): ShellInvokeFn {
@@ -81,7 +93,7 @@ export async function invokeChecked<T>(
   try {
     return parseResult(value);
   } catch (error) {
-    if (error instanceof BridgeError) {
+    if (isBridgeError(error)) {
       throw error;
     }
     throw new BridgeError(structuredErrorMessage(error) || `${command} returned invalid payload`, command, {

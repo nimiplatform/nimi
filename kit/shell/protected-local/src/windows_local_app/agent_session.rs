@@ -67,6 +67,9 @@ impl Decoder for RawBytesDecoder {
 
 pub(crate) fn admitted_unary_method(method_id: &str) -> Option<&'static str> {
     match method_id.trim() {
+        "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver" => {
+            Some("/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver")
+        }
         "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput" => {
             Some("/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput")
         }
@@ -251,8 +254,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn agent_session_allowlist_covers_exact_21_methods_and_rejects_unknowns() {
+    fn agent_session_allowlist_separates_reads_from_management_and_rejects_unknowns() {
         for unary in [
+            "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver",
             "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput",
             "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput",
             "/nimi.runtime.v1.AgentSessionService/GetSession",
@@ -279,9 +283,18 @@ mod tests {
             assert_eq!(admitted_stream_method(stream), Some(stream));
             assert!(admitted_unary_method(stream).is_none());
         }
+        assert!(admitted_unary_method(
+            "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver"
+        )
+        .is_none());
+        assert!(admitted_unary_method(
+            "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver"
+        )
+        .is_none());
         assert!(admitted_unary_method("/test.UnknownService/Unknown").is_none());
         assert!(
-            admitted_stream_method("/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession").is_none()
+            admitted_stream_method("/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession")
+                .is_none()
         );
     }
 }
