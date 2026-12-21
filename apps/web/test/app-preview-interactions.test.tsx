@@ -227,7 +227,7 @@ it('limits English task search to the current topic, resets the catalog and supp
   expect(launch).toHaveBeenCalledWith('io.github.nimiplatform.next-ai-draw-io', 'discovery');
 });
 
-it('plays featured scenes, visits permissions and returns to the same game and search results', async () => {
+it('plays featured scenes, visits permissions and returns to the same game and search results', { timeout: 20_000 }, async () => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));

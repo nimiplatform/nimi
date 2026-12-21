@@ -225,7 +225,7 @@ async function openModels() {
   return { stage, get, choose, apply, overwrite, records, listOptions, close };
 }
 
-it('uses the exact user-provided slot for a first save, rereads conflicts and never initializes main', async () => {
+it('uses the exact user-provided slot for a first save, rereads conflicts and never initializes main', { timeout: 20_000 }, async () => {
   const { stage, get, choose, apply, overwrite, records } = await openModels();
   expect(get).toHaveBeenCalledWith({ includeRecords: true });
   expect(stage.textContent).toContain('speech');

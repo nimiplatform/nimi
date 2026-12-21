@@ -544,12 +544,11 @@ func TestRemoteAccessRebindsAfterSameAccountLogoutAndReloginWhileEnabled(t *test
 		waitForCondition(t, 500*time.Millisecond, "remote access rebind on same-account logout+relogin", func() bool {
 			h.remoteSvc.mu.Lock()
 			run := h.remoteSvc.run
-			var currentGen uint64
-			if run != nil && run.control != nil {
-				currentGen = run.control.State().AccountGeneration
-			}
+			// The server counts the heartbeat before the client processes its reply.
+			rebound := run != nil && run.control != nil && run.control.State().AccountGeneration > gen1 &&
+				run.state == runtimev1.RemoteAccessConnectionState_REMOTE_ACCESS_CONNECTION_STATE_LISTENING
 			h.remoteSvc.mu.Unlock()
-			return h.registrations.Load() > regsBefore && h.heartbeats.Load() > hbsBefore && currentGen > gen1
+			return rebound && h.registrations.Load() > regsBefore && h.heartbeats.Load() > hbsBefore
 		})
 
 		stateResp, err := h.remoteSvc.GetRemoteAccessState(h.desktopPrincipalCtx(t), &runtimev1.GetRemoteAccessStateRequest{})

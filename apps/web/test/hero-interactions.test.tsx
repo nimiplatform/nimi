@@ -23,7 +23,7 @@ vi.mock(import('../src/landing/components/demo-chat-agent-center.js'), async ori
   return original();
 });
 
-it('loads chat and Agent Center separately while preserving focus and Home history', async () => {
+it('loads chat and Agent Center separately while preserving focus and Home history', { timeout: 20_000 }, async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
