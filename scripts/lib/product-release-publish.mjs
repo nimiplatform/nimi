@@ -1,6 +1,7 @@
 import { PRODUCT_UPDATE_POLICY } from '../../config/product-update-policy.mjs';
 import { PRODUCT_TARGETS, matchesProductAssetUrl, validateProductRelease, compareProductVersions } from '../../config/product-update-contract.mjs';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 // Publishing code can advance without rebuilding an approved payload. Both
 // revisions remain on main; version and signed source come from the payload.
@@ -40,6 +41,8 @@ function requireRemoteAssets(release,batch) {
   }
 }
 
+const normalizeNotes = text => text.replaceAll('\r\n', '\n').trimEnd();
+
 // Specific complete Nimi release handoff. This never changes repository
 // settings, signing credentials, tags of another component or existing assets.
 export async function publishPreparedProductRelease(batch, gh, notesFile, now = Date.now) {
@@ -68,11 +71,16 @@ export async function publishPreparedProductRelease(batch, gh, notesFile, now = 
     if(release.immutable!==true || release.prerelease!==(batch.channel==='beta')) throw Error('PRODUCT_RELEASE_NOT_IMMUTABLE');
     await checkTag(true); requireRemoteAssets(release,batch); return release;
   }
+  const notes = normalizeNotes(readFileSync(notesFile, 'utf8'));
+  if (!notes) throw Error('PRODUCT_RELEASE_NOTES_EMPTY');
   if(!release) {
     release=await gh([...api,'--method','POST','-f',`tag_name=${batch.releaseId}`,'-f',`target_commitish=${batch.sourceRevision}`,'-f',`name=Nimi ${batch.version} ${batch.channel}`,'-F','draft=true','-F',`prerelease=${batch.channel==='beta'}`,'-F',`body=@${notesFile}`,`repos/${repo}/releases`]);
   }
   const id=release?.id;
-  const requireDraft=release=>{ if(!Number.isSafeInteger(id) || id<=0 || release?.id!==id || release.draft!==true || release.tag_name!==batch.releaseId || release.target_commitish!==batch.sourceRevision || release.prerelease!==(batch.channel==='beta')) throw Error('PRODUCT_RELEASE_DRAFT_MISMATCH'); };
+  const requireDraft = release => {
+    if(!Number.isSafeInteger(id) || id<=0 || release?.id!==id || release.draft!==true || release.tag_name!==batch.releaseId || release.target_commitish!==batch.sourceRevision || release.prerelease!==(batch.channel==='beta')) throw Error('PRODUCT_RELEASE_DRAFT_MISMATCH');
+    if (normalizeNotes(release.body ?? '') !== notes) throw Error('PRODUCT_RELEASE_DRAFT_NOTES_MISMATCH');
+  };
   requireDraft(release);
   const readRelease=()=>gh([...api,`repos/${repo}/releases/${id}`]);
   for(const file of batch.files) {

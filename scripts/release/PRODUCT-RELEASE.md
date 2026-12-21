@@ -51,7 +51,7 @@ version or evidence ledger. Its exact keys are:
   "compatibility": {
     "macos-arm64": {
       "minimumProductVersion": "<owner approved version>",
-      "minimumOsVersion": "13.0",
+      "minimumOsVersion": "26.0",
       "dataPolicy": "owner-approved-forward"
     },
     "windows-amd64": {
@@ -96,15 +96,17 @@ Because validation also contacts Apple, exhausting retries fails the build. Nota
 submissions and TLS, signature, or policy rejections are not retried by this rule;
 actual successful validation remains mandatory before hashing.
 
-On Windows, from the same clean source SHA:
+On Windows, use the same clean source SHA. The build keeps the installer and
+both identity files together in `.nimi/local/windows-product/<version>`, outside
+the renderer output. Preserve any previous candidate before rebuilding that version.
 
 ```sh
 pnpm build:windows:product --identity-signing-key <custody key file>
-pnpm release:product:prepare-target -- --identity apps/desktop/dist/windows/product/Nimi-<version>-windows-amd64.exe.identity.json --asset apps/desktop/dist/windows/product/Nimi-<version>-windows-amd64.exe --inventory apps/desktop/dist/windows/product/nimi-installed-windows-amd64.json --admission <admission.json> --signing-key <custody key file> --source <SHA> --output .nimi/local/product-release/windows-amd64
+pnpm release:product:prepare-target -- --identity .nimi/local/windows-product/<version>/Nimi-<version>-windows-amd64.exe.identity.json --asset .nimi/local/windows-product/<version>/Nimi-<version>-windows-amd64.exe --inventory .nimi/local/windows-product/<version>/nimi-installed-windows-amd64.json --admission <admission.json> --signing-key <custody key file> --source <SHA> --output .nimi/local/product-release/windows-amd64
 ```
 
 The signed installed inventory is compiled from actual packaged Desktop,
-Runtime, bundled Zhiyu/resources/updater assets, and files, embedded in NSIS and
+Runtime, the Home manifest, updater and resources, embedded in NSIS and
 exported unchanged. Only after NSIS completes do its final size, SHA, and sidecar
 feed into the timed envelope. The producer authenticates the inventory and verifies
 version, source, channel, and components against the sidecar and envelope.
@@ -183,16 +185,25 @@ runs clean, admitted `main` code and reads the version from the frozen payload c
 which must be its main-line ancestor; it never substitutes the operator's newer
 package version. Dirty or unadmitted operator code will block publication.
 
-Only after owner approval of a concrete ready set may an authorized operator run:
+Review [the product release notes](PRODUCT-RELEASE-NOTES.md) before freezing
+the source. The workflow reads them from the exact payload commit even when
+the publishing workflow is newer. For manual publication, set `SOURCE_SHA`
+to the frozen commit and extract that same file outside the seven-file ready
+directory. Only after owner approval of the concrete ready set and notes may
+an authorized operator publish.
 
 ```sh
-pnpm release:product:publish -- --directory .nimi/local/product-release/ready --source <SHA> --notes <reviewed notes file>
+git show "${SOURCE_SHA}:scripts/release/PRODUCT-RELEASE-NOTES.md" > .nimi/local/product-release/notes.md
+pnpm release:product:publish -- --directory .nimi/local/product-release/ready --source "${SOURCE_SHA}" --notes .nimi/local/product-release/notes.md
 ```
 
 The script uses only nimiplatform/nimi, checks that immutable releases are enabled,
 checks the existing tag source, discovers drafts through authenticated paginated
 List releases (not the published-only tag lookup), and binds creation/retry,
-asset upload, validation, and publishing to the same numeric release ID. It uploads missing
+asset upload, validation, and publishing to the same numeric release ID.
+If a draft's body differs from the reviewed notes, publication stops without
+replacing it. Review any edits with the owner and reconcile the draft with
+the approved notes before retrying. The publisher uploads missing
 assets without clobber, verifies **all remote asset SHA/size/identity**, then
 rechecks both authenticated payloads' validity immediately before the draft
 transition. Upload-time expiry leaves the draft unpublished; no signed times
@@ -213,6 +224,17 @@ the same URI resource. Verification compares that exact HTTPS repository path
 and rejects other repositories, tags, filenames, credentials, queries, or fragments;
 the signed canonical URI and all published bytes remain unchanged.
 
+## Moving from the 0.3.0 Beta
+
+The [upgrade and recovery instructions](PRODUCT-RELEASE-NOTES.md#moving-from-the-030-beta)
+are part of the release body.
+
+Before offering an in-place installation, verify retrieval and recovery with
+the affected data owners on both systems. Hold that upgrade path if recovery
+is unresolved. Check that the retired unversioned product URLs return HTTP 404
+with JSON error UPDATE_RELEASE_NOT_FOUND and Cache-Control no-store, including
+when the old response was cached. The Runtime CLI feed is independent.
+
 ## Gateway and real acceptance
 
 Run `pnpm --filter @nimiplatform/install-gateway test` and `pnpm --filter @nimiplatform/install-gateway build` for the exact
@@ -225,8 +247,8 @@ custody.
 
 After immutable publication and Gateway deployment, real feeds are:
 
-- `https://install.nimi.ai/nimi/beta/macos-arm64/latest.json`
-- `https://install.nimi.ai/nimi/beta/windows-amd64/latest.json`
+- `https://install.nimi.ai/nimi/v2/beta/macos-arm64/latest.json`
+- `https://install.nimi.ai/nimi/v2/beta/windows-amd64/latest.json`
 
 Verify their publisher payload against the actual immutable Release, source,
 final assets, and key. Then perform hands-on product N→N+1 installations on both
