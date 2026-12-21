@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import path from 'node:path';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { macOSUpdaterBuildPublicKey } from '../scripts/build-macos-product-updater.mjs';
 import { isMacOSMachO, macOSAudioCaptureRole, macOSLocalAppCaptureRole, macOSReleaseRealmBaseURL, macOSPublicProductRelease, requireMacOSProductUpdateTrust, stageMacOSBuiltInputs } from '../scripts/lib/macos-release-process.mjs';
@@ -10,24 +10,22 @@ test('packaging inputs survive a subsequent build replacing the shared outputs',
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nimi-build-inputs-'));
   try {
     const desktopRoot = path.join(directory, 'desktop');
-    const zhiyuRoot = path.join(directory, 'zhiyu');
     const nativeRoot = path.join(directory, 'native');
-    const sourceRoot = path.join(directory, 'transaction');
+    const sourceRoot = path.join(directory, 'transaction', 'sources');
+    const electronBundleRoot = path.join(directory, 'transaction', 'electron-bundles');
+    const rendererRoot = path.join(directory, 'transaction', 'renderer');
     const files = [
-      [desktopRoot, 'dist/index.html', 'desktop-app/dist/index.html'],
+      [rendererRoot, 'index.html', 'desktop-app/dist/index.html'],
       [desktopRoot, 'assets/icon.icns', 'desktop-app/assets/icon.icns'],
-      [desktopRoot, 'dist-electron/main.js', 'desktop-app/dist-electron/main.js'],
-      [desktopRoot, 'dist-electron/managed-web-carrier-runtime.js', 'local-app-host-build/managed-web-carrier-runtime.js'],
-      [desktopRoot, 'dist-electron/managed-web-preload.cjs', 'local-app-host-build/managed-web-preload.cjs'],
-      [desktopRoot, 'dist-electron/nimi-app-shell.js', 'local-app-host-build/nimi-app-shell.js'],
-      [desktopRoot, 'dist-electron/nimi-agent-center.js', 'local-app-host-build/nimi-agent-center.js'],
-      [desktopRoot, 'dist-electron/nimi-app-shell.meta.json', 'local-app-host-build/nimi-app-shell.meta.json'],
-      [desktopRoot, 'dist-electron/preload.cjs', 'desktop-app/dist-electron/preload.cjs'],
-      [desktopRoot, 'dist-electron/system-entry-preload.cjs', 'desktop-app/dist-electron/system-entry-preload.cjs'],
-      [desktopRoot, 'dist-electron/zhiyu-preload.cjs', 'desktop-app/dist-electron/zhiyu-preload.cjs'],
-      [desktopRoot, 'dist/system-entry.html', 'desktop-app/dist/system-entry.html'],
-      [zhiyuRoot, 'dist/index.html', 'desktop-app/zhiyu/dist/index.html'],
-      [zhiyuRoot, 'NIMI_APP.md', 'desktop-app/zhiyu/NIMI_APP.md'],
+      [electronBundleRoot, 'main.js', 'desktop-app/dist-electron/main.js'],
+      [electronBundleRoot, 'managed-web-carrier-runtime.js', 'local-app-host-build/managed-web-carrier-runtime.js'],
+      [electronBundleRoot, 'managed-web-preload.cjs', 'local-app-host-build/managed-web-preload.cjs'],
+      [electronBundleRoot, 'nimi-app-shell.js', 'local-app-host-build/nimi-app-shell.js'],
+      [electronBundleRoot, 'nimi-agent-center.js', 'local-app-host-build/nimi-agent-center.js'],
+      [electronBundleRoot, 'nimi-app-shell.meta.json', 'local-app-host-build/nimi-app-shell.meta.json'],
+      [electronBundleRoot, 'preload.cjs', 'desktop-app/dist-electron/preload.cjs'],
+      [electronBundleRoot, 'system-entry-preload.cjs', 'desktop-app/dist-electron/system-entry-preload.cjs'],
+      [rendererRoot, 'system-entry.html', 'desktop-app/dist/system-entry.html'],
       [nativeRoot, 'index.cjs', 'native-carrier/index.cjs'],
       [nativeRoot, 'nimi_shell_protected_local.node', 'native-carrier/nimi_shell_protected_local.node'],
       [nativeRoot, 'package.json', 'native-carrier/package.json'],
@@ -38,11 +36,17 @@ test('packaging inputs survive a subsequent build replacing the shared outputs',
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, `first-build:${relative}`);
     }
+    mkdirSync(path.join(desktopRoot, 'dist-electron'));
+    writeFileSync(path.join(desktopRoot, 'dist-electron/main.js'), 'development');
+    writeFileSync(path.join(electronBundleRoot, 'zhiyu-preload.cjs'), 'left over from a previous build');
     await stageMacOSBuiltInputs({
-      sourceRoot, desktopRoot, zhiyuRoot, nativeRoot,
+      sourceRoot, desktopRoot, rendererRoot, electronBundleRoot, nativeRoot,
       supervisorPath: path.join(directory, 'target/release/nimi-app-supervisor'),
       debugRoot: path.join(directory, 'debug'),
     });
+    assert.equal(readFileSync(path.join(desktopRoot, 'dist-electron/main.js'), 'utf8'), 'development');
+    assert.equal(existsSync(path.join(sourceRoot, 'desktop-app/zhiyu')), false);
+    assert.equal(existsSync(path.join(sourceRoot, 'desktop-app/dist-electron/zhiyu-preload.cjs')), false);
     for (const [root, relative] of files) writeFileSync(path.join(root, relative), `next-build:${relative}`);
     for (const [, relative, staged] of files) {
       assert.equal(readFileSync(path.join(sourceRoot, staged), 'utf8'), `first-build:${relative}`);

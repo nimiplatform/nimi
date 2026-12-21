@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { electronBundleOutput } from '../lib/electron-bundle-output.mjs';
 import {
   REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES,
   WINDOWS_ELECTRON_LAYOUT_DIRECTORY,
@@ -9,9 +12,44 @@ import {
   assertWindowsElectronAsarInventory,
   assertWindowsX64Pe,
   resolveWindowsElectronLayoutOutput,
+  stageWindowsElectronBundles,
   windowsElectronCandidateNotice,
   windowsElectronPackagerOptions,
 } from '../lib/windows-electron-release-layout.mjs';
+
+test('Electron release bundles require an explicit directory separate from the development host', () => {
+  const desktopRoot = path.resolve('workspace', 'apps', 'desktop');
+  const developmentDir = path.join(desktopRoot, 'dist-electron');
+  assert.deepEqual(electronBundleOutput(desktopRoot, []), { releaseBuild: false, outDir: developmentDir });
+  for (const args of [['--release'], ['--release', 'relative'], ['--release', developmentDir], ['--release', developmentDir.toUpperCase()]]) {
+    assert.throws(() => electronBundleOutput(desktopRoot, args));
+  }
+});
+
+test('Windows staging takes only the release bundles for its ASAR from this transaction', async (t) => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'nimi-windows-bundles-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const desktopRoot = path.join(temp, 'desktop');
+  const sourceRoot = path.join(temp, 'transaction', 'desktop-app');
+  const electronBundleRoot = path.join(temp, 'transaction', 'electron-bundles');
+  const release = electronBundleOutput(desktopRoot, ['--release', electronBundleRoot]);
+  assert.equal(release.releaseBuild, true);
+  await mkdir(release.outDir, { recursive: true });
+  const files = [
+    'entry.js', 'local-development-process-guardian.js', 'main.js', 'managed-web-carrier.js',
+    'managed-web-preload.cjs', 'nimi-agent-center.js', 'nimi-app-shell.js', 'nimi-app-shell.meta.json',
+    'preload.cjs', 'system-entry-preload.cjs',
+  ];
+  for (const file of [...files, 'managed-web-carrier-runtime.js']) {
+    await writeFile(path.join(release.outDir, file), `release:${file}`);
+  }
+  await stageWindowsElectronBundles({ sourceRoot, electronBundleRoot });
+  const staged = path.join(sourceRoot, 'dist-electron');
+  assert.deepEqual((await readdir(staged)).sort(), files);
+  for (const file of files) {
+    assert.equal(await readFile(path.join(staged, file), 'utf8'), `release:${file}`);
+  }
+});
 
 test('Windows Electron layout target and output are exact and deterministic', () => {
   assert.doesNotThrow(() => assertNativeWindowsX64('win32', 'x64'));
@@ -72,14 +110,15 @@ test('Windows Electron ASAR inventory carries the current shell and rejects reti
     entries.map((entry) => `\\${entry.replaceAll('/', '\\')}`),
     mainSource,
   ));
-  for (const required of ['zhiyu/NIMI_APP.md', 'zhiyu/dist/index.html']) {
+  assert.equal(entries.some(entry => entry.includes('zhiyu')), false);
+  for (const required of ['dist/index.html', 'dist-electron/main.js', 'dist-electron/preload.cjs']) {
     assert.throws(
       () => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource),
       error => error.message.includes(required),
     );
   }
   assert.throws(
-    () => assertWindowsElectronAsarInventory([...entries, 'zhiyu/dist/assets/zhiyu.js.map'], mainSource),
+    () => assertWindowsElectronAsarInventory([...entries, 'dist/assets/main.js.map'], mainSource),
     /compiler source maps/u,
   );
   assert.throws(
@@ -89,7 +128,6 @@ test('Windows Electron ASAR inventory carries the current shell and rejects reti
   for (const required of ['dist/system-entry.html', 'dist-electron/system-entry-preload.cjs']) {
     assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource), /system-entry/u);
   }
-  assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== 'dist-electron/zhiyu-preload.cjs'), mainSource), /zhiyu-preload/u);
   for (const required of ['dist-electron/nimi-app-shell.js', 'dist-electron/nimi-agent-center.js', 'dist-electron/nimi-app-shell.meta.json']) {
     assert.throws(() => assertWindowsElectronAsarInventory(entries.filter(entry => entry !== required), mainSource), (error) => error.message.includes(required));
   }

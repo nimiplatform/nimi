@@ -55,23 +55,35 @@ func decodeClosed(raw []byte, value any) error {
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r054
 func VerifyIdentity(raw []byte, publicKey string) (Identity, error) {
-	var identity Identity
+	payload, err := verifyIdentityPayload(raw, publicKey)
+	if err != nil {
+		return Identity{}, err
+	}
+	return decodeIdentity(payload)
+}
+
+func verifyIdentityPayload(raw []byte, publicKey string) ([]byte, error) {
 	var envelope Envelope
 	key, err := base64.StdEncoding.Strict().DecodeString(publicKey)
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return identity, fmt.Errorf("product trust not configured")
+		return nil, fmt.Errorf("product trust not configured")
 	}
 	if len(raw) > MaxIdentityBytes || decodeClosed(raw, &envelope) != nil {
-		return identity, fmt.Errorf("invalid identity envelope")
+		return nil, fmt.Errorf("invalid identity envelope")
 	}
 	payload, err := base64.StdEncoding.Strict().DecodeString(envelope.Payload)
 	if err != nil || len(payload) > 64*1024 {
-		return identity, fmt.Errorf("invalid identity payload")
+		return nil, fmt.Errorf("invalid identity payload")
 	}
 	signature, err := base64.StdEncoding.Strict().DecodeString(envelope.Signature)
 	if err != nil || !ed25519.Verify(key, payload, signature) {
-		return identity, fmt.Errorf("invalid publisher signature")
+		return nil, fmt.Errorf("invalid publisher signature")
 	}
+	return payload, nil
+}
+
+func decodeIdentity(payload []byte) (Identity, error) {
+	var identity Identity
 	if err := decodeClosed(payload, &identity); err != nil {
 		return identity, err
 	}
@@ -110,7 +122,11 @@ func (identity Identity) Validate() error {
 		}
 		seen[strings.ToLower(name)] = true
 	}
-	for _, name := range []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml", "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml"} {
+	required := []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml"}
+	if order, _ := CompareVersions(identity.Version, "0.4.0-beta.1"); order < 0 {
+		required = append(required, "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml")
+	}
+	for _, name := range required {
 		if !sha.MatchString(identity.Files[name]) {
 			return fmt.Errorf("required product role missing")
 		}
@@ -157,6 +173,10 @@ func VerifyInventory(root string, identity Identity) error {
 	if err := identity.Validate(); err != nil {
 		return err
 	}
+	return verifyInventoryFiles(root, identity.Files)
+}
+
+func verifyInventoryFiles(root string, files map[string]string) error {
 	seen := make(map[string]bool)
 	err := filepath.WalkDir(root, func(file string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -176,14 +196,14 @@ func VerifyInventory(root string, identity Identity) error {
 		if name == IdentityFile {
 			return nil
 		}
-		if !entry.Type().IsRegular() || identity.Files[name] == "" {
+		if !entry.Type().IsRegular() || files[name] == "" {
 			return fmt.Errorf("unadmitted product file")
 		}
 		digest, err := FileSHA256(file)
 		if err != nil {
 			return err
 		}
-		if digest != identity.Files[name] {
+		if digest != files[name] {
 			return fmt.Errorf("product byte mismatch")
 		}
 		seen[name] = true
@@ -192,7 +212,7 @@ func VerifyInventory(root string, identity Identity) error {
 	if err != nil {
 		return fmt.Errorf("verify product inventory: %w", err)
 	}
-	if len(seen) != len(identity.Files) {
+	if len(seen) != len(files) {
 		return fmt.Errorf("incomplete product inventory")
 	}
 	return nil

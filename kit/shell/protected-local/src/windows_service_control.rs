@@ -30,8 +30,7 @@ use crate::windows_peer_trust::{verify_runtime_peer, VerifiedRuntimePeer};
 use crate::windows_source_policy::{source_pipe_name, WindowsSourcePipeRole};
 use crate::RuntimeServiceMode;
 use crate::{
-    BundledAppRuntimeClientStreamRequest, BundledAppRuntimeError, BundledAppRuntimeRequest,
-    BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver, DesktopAccountActionRequest,
+    DesktopAccountActionRequest,
     DesktopAccountBeginLoginRequest, DesktopAccountBeginLoginResponse,
     DesktopAccountCompleteLoginRequest, DesktopAccountMutationResponse,
     DesktopAccountProductClientStreamRequest, DesktopAccountProductStreamRequest,
@@ -276,48 +275,6 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 .map(|_| ())
                 .map_err(NimiHostError::from)
         })
-    }
-
-    fn invoke_bundled_app(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeResponse, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    > {
-        Box::pin(crate::bundled_app::invoke(self.channel(), request))
-    }
-
-    fn open_bundled_app_stream(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeStreamReceiver, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    > {
-        Box::pin(crate::bundled_app::open_stream(self.channel(), request))
-    }
-
-    fn invoke_bundled_app_client_stream(
-        &self,
-        request: BundledAppRuntimeClientStreamRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<BundledAppRuntimeResponse, BundledAppRuntimeError>>
-                + Send
-                + '_,
-        >,
-    > {
-        Box::pin(crate::bundled_app::invoke_client_stream(
-            self.channel(),
-            request,
-        ))
     }
 
     fn invoke_machine_product_unary(

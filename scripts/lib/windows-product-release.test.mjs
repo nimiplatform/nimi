@@ -30,6 +30,9 @@ test('signed full inventory binds native dependencies, cohort and role; policy k
       const files = { ...result.identity.files };
       delete files[`runtime/resources/nimi-apps/${app}/nimi.app.yaml`];
       assert.throws(() => validateWindowsProductIdentity({ ...result.identity, files }), /UPDATE_COHORT_INVALID/);
+      const current = { ...result.identity, files, version: '0.4.0-beta.1', releaseId: 'nimi/v0.4.0-beta.1' };
+      if (app === 'zhiyu') assert.equal(validateWindowsProductIdentity(current), current);
+      else assert.throws(() => validateWindowsProductIdentity(current), /UPDATE_COHORT_INVALID/);
     }
     await assert.rejects(createWindowsProductIdentity({...input,publicKey:null}),/UPDATE_TRUST_NOT_CONFIGURED/);
     for(const name of ['../escape','resources/CON.txt','Nimi.exe:evil','nimi.exe']) assert.throws(()=>validateWindowsProductIdentity({...result.identity,files:{...result.identity.files,[name]:'a'.repeat(64)}}),/UPDATE_COHORT_INVALID/);

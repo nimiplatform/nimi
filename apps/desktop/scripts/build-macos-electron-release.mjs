@@ -73,7 +73,6 @@ const requireFromScript = createRequire(import.meta.url);
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const minimumMacOSVersion = MACOS_MINIMUM_OS_VERSION;
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 const layoutOnly = process.argv.includes('--layout-only');
@@ -319,18 +318,23 @@ async function buildReleaseInputs({
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/sdk', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/app-shell', 'build'], { cwd: repoRoot, inherit: true });
-  runReleaseCommand('pnpm', ['--dir', desktopRoot, 'run', 'build:renderer'], { cwd: repoRoot, inherit: true });
-  runReleaseCommand('pnpm', ['--dir', zhiyuRoot, 'run', 'build'], { cwd: repoRoot, inherit: true });
+  const rendererRoot = path.join(transactionRoot, 'renderer');
+  const nativeRoot = path.join(transactionRoot, 'native-carrier');
+  runReleaseCommand('pnpm', ['--dir', desktopRoot, 'run', 'build:renderer', '--outDir', rendererRoot], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--dir', desktopRoot, 'exec', 'tsc', '-p', 'tsconfig.electron.json', '--noEmit'], { cwd: repoRoot, inherit: true });
+  const electronBundleRoot = path.join(transactionRoot, 'electron-bundles');
   runReleaseCommand(process.execPath, [
     path.join(scriptRoot, 'bundle-electron-main.mjs'),
-    '--release',
+    '--release', electronBundleRoot,
   ], {
     cwd: repoRoot,
     env: { ...process.env, NIMI_MACOS_RELEASE_REALM_URL: releaseInput?.realmBaseURL ?? 'https://realm.nimi.ai' },
     inherit: true,
   });
-  runReleaseCommand(process.execPath, [path.join(scriptRoot, 'bundle-electron-preload.mjs')], { cwd: repoRoot, inherit: true });
+  runReleaseCommand(process.execPath, [
+    path.join(scriptRoot, 'bundle-electron-preload.mjs'),
+    '--release', electronBundleRoot,
+  ], { cwd: repoRoot, inherit: true });
 
   const nativeBuildEnvironment = macOSReleaseCompileEnvironment({
     release: releaseInput,
@@ -338,10 +342,10 @@ async function buildReleaseInputs({
   });
   runReleaseCommand(process.execPath, [
     path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'scripts', 'build-darwin-arm64-package.mjs'),
+    '--output-dir', nativeRoot,
     ...(releaseInput ? [] : ['--layout-only']),
   ], { cwd: repoRoot, env: nativeBuildEnvironment, inherit: true });
 
-  const nativeRoot = path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'npm', 'darwin-arm64');
   const supervisorPath = path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'target', 'release', 'nimi-app-supervisor');
   verifyMacOSMachOMinOS(supervisorPath, minimumMacOSVersion, { exact: true });
   verifyMacOSMachOMinOS(path.join(nativeRoot, 'nimi_shell_protected_local.node'), minimumMacOSVersion, { exact: true });
@@ -371,7 +375,8 @@ async function buildReleaseInputs({
   await stageMacOSBuiltInputs({
     sourceRoot,
     desktopRoot,
-    zhiyuRoot,
+    rendererRoot,
+    electronBundleRoot,
     debugRoot: path.join(transactionRoot, 'source-maps'),
     nativeRoot,
     supervisorPath,
@@ -570,22 +575,18 @@ async function stageNativeCarrier(appPath, sourceRoot) {
 async function stageDesktopNativeAssets(desktopApp, sourceRoot) {
   await stageNativeCarrier(desktopApp, sourceRoot);
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
-  // Runtime reads each formal App declaration from this fixed signed resource
-  // root before admitting Home or Zhiyu product operations.
-  const bundledAppsRoot = path.join(desktopApp, 'Contents', 'Resources', 'nimi-apps');
-  for (const [name, appRoot] of [['desktop', desktopRoot], ['zhiyu', zhiyuRoot]]) {
-    const releaseRoot = path.join(bundledAppsRoot, name);
-    await mkdir(releaseRoot, { recursive: true, mode: 0o755 });
-    const manifest = path.join(releaseRoot, 'nimi.app.yaml');
-    await cp(path.join(appRoot, 'nimi.app.yaml'), manifest, { force: false });
-    await chmod(manifest, 0o644);
-    // Include the packager's existing build version and ASAR integrity in the
-    // release input. An unchanged declaration must not make an updated signed
-    // Home executable look like a mutation of the previous immutable release.
-    const bundleInfo = path.join(releaseRoot, 'Info.plist');
-    await cp(path.join(desktopApp, 'Contents', 'Info.plist'), bundleInfo, { force: false });
-    await chmod(bundleInfo, 0o644);
-  }
+  // Runtime reads Home's declaration from this fixed signed resource root.
+  const releaseRoot = path.join(desktopApp, 'Contents', 'Resources', 'nimi-apps', 'desktop');
+  await mkdir(releaseRoot, { recursive: true, mode: 0o755 });
+  const manifest = path.join(releaseRoot, 'nimi.app.yaml');
+  await cp(path.join(desktopRoot, 'nimi.app.yaml'), manifest, { force: false });
+  await chmod(manifest, 0o644);
+  // Include the packager's existing build version and ASAR integrity in the
+  // release input. An unchanged declaration must not make an updated signed
+  // Home executable look like a mutation of the previous immutable release.
+  const bundleInfo = path.join(releaseRoot, 'Info.plist');
+  await cp(path.join(desktopApp, 'Contents', 'Info.plist'), bundleInfo, { force: false });
+  await chmod(bundleInfo, 0o644);
   const updaterDirectory = path.join(desktopApp, 'Contents', 'Helpers');
   await mkdir(updaterDirectory, { recursive: true, mode: 0o755 });
   await cp(path.join(sourceRoot, 'product-updater', 'Nimi Product Updater'), path.join(updaterDirectory, 'Nimi Product Updater'));

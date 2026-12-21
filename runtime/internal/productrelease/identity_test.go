@@ -152,5 +152,14 @@ func TestReleaseInventoryRequiresInstalledAppDeclarations(t *testing.T) {
 		if _, err := VerifyIdentity(raw, key); err == nil {
 			t.Fatalf("missing declaration admitted: %s", manifest)
 		}
+		identity.Version, identity.ReleaseID = "0.4.0-beta.1", "nimi/v0.4.0-beta.1"
+		raw, key = signed(t, identity)
+		_, err := VerifyIdentity(raw, key)
+		if (err == nil) != (manifest == "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml") {
+			t.Fatalf("unexpected current layout decision without %s: %v", manifest, err)
+		}
+		if VerifyInventory(root, identity) == nil {
+			t.Fatal("undeclared old bytes admitted in a new installation")
+		}
 	}
 }

@@ -1,3 +1,4 @@
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { assertNoCompilerSourceMaps } from './release-source-maps.mjs';
 
@@ -5,28 +6,37 @@ export const WINDOWS_ELECTRON_LAYOUT_APP_NAME = 'Nimi';
 export const WINDOWS_ELECTRON_LAYOUT_DIRECTORY = 'nimi-desktop-local-development-win32-x64';
 export const WINDOWS_ELECTRON_LAYOUT_NOTICE = 'LOCAL-DEVELOPMENT-NON-PRODUCT-CANDIDATE.txt';
 
+const WINDOWS_ELECTRON_BUNDLES = [
+  'entry.js',
+  'local-development-process-guardian.js',
+  'main.js',
+  'managed-web-carrier.js',
+  'managed-web-preload.cjs',
+  'nimi-app-shell.js',
+  'nimi-agent-center.js',
+  'nimi-app-shell.meta.json',
+  'preload.cjs',
+  'system-entry-preload.cjs',
+];
+
 export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
-  'zhiyu/dist/index.html',
-  'zhiyu/NIMI_APP.md',
   'dist/index.html',
   'dist/system-entry.html',
-  'dist-electron/entry.js',
-  'dist-electron/local-development-process-guardian.js',
-  'dist-electron/main.js',
-  'dist-electron/managed-web-carrier.js',
-  'dist-electron/managed-web-preload.cjs',
-  'dist-electron/nimi-app-shell.js',
-  'dist-electron/nimi-agent-center.js',
-  'dist-electron/nimi-app-shell.meta.json',
-  'dist-electron/preload.cjs',
-  'dist-electron/system-entry-preload.cjs',
-  'dist-electron/zhiyu-preload.cjs',
+  ...WINDOWS_ELECTRON_BUNDLES.map(name => `dist-electron/${name}`),
   'node_modules/@img/sharp-win32-x64/index.cjs',
   'node_modules/@nimiplatform/kit-protected-local-win32-x64/index.cjs',
   'node_modules/@nimiplatform/kit-protected-local-win32-x64/nimi_shell_protected_local.node',
   'node_modules/sharp/dist/index.cjs',
   'package.json',
 ]);
+
+export async function stageWindowsElectronBundles({ sourceRoot, electronBundleRoot }) {
+  const destination = path.join(sourceRoot, 'dist-electron');
+  await mkdir(destination, { recursive: true });
+  await Promise.all(WINDOWS_ELECTRON_BUNDLES.map(name => (
+    copyFile(path.join(electronBundleRoot, name), path.join(destination, name))
+  )));
+}
 
 export function assertNativeWindowsX64(platform, architecture) {
   if (platform !== 'win32' || architecture !== 'x64') {

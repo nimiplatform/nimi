@@ -50,9 +50,35 @@ func bootstrapIdentity(version string) (productrelease.Identity, []byte, error) 
 	return identity, raw, nil
 }
 
+type existingService struct {
+	completion, restricted, manualStart bool
+}
+
+// Both preflight and the final SCM handoff check the live service definition.
+func inspectExistingService(service *mgr.Service, candidate productrelease.Identity, standalone bool) (existingService, error) {
+	config, err := service.Config()
+	if err != nil {
+		return existingService{}, err
+	}
+	if config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") {
+		return existingService{}, fmt.Errorf("unadmitted existing service")
+	}
+	path, err := runtimeServiceExecutable(config.BinaryPathName)
+	if err != nil {
+		return existingService{}, err
+	}
+	var sidType, required uint32
+	if err := windows.QueryServiceConfig2(service.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&sidType)), 4, &required); err != nil {
+		return existingService{}, err
+	}
+	prior := existingService{restricted: sidType == windows.SERVICE_SID_TYPE_RESTRICTED, manualStart: config.StartType == mgr.StartManual}
+	prior.completion, err = productrelease.CheckServiceForInstall(path, candidate, standalone && prior.restricted && prior.manualStart)
+	return prior, err
+}
+
 // This is a read-only query of the actual fixed SCM definition. A cache
 // receipt, leftover directory or installer exit cannot select this branch.
-func candidateUse(root string, expected productrelease.Identity) (productrelease.CandidateUse, error) {
+func candidateUse(root string, expected productrelease.Identity, standalone bool) (productrelease.CandidateUse, error) {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return productrelease.CandidateUse{}, err
@@ -62,25 +88,11 @@ func candidateUse(root string, expected productrelease.Identity) (productrelease
 	use := productrelease.CandidateUse{}
 	if err == nil {
 		defer func() { _ = service.Close() }()
-		config, err := service.Config()
+		prior, err := inspectExistingService(service, expected, standalone)
 		if err != nil {
 			return use, err
 		}
-		if config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") {
-			return use, fmt.Errorf("unadmitted existing service")
-		}
-		path, err := runtimeServiceExecutable(config.BinaryPathName)
-		if err != nil {
-			return use, err
-		}
-		identity, err := productrelease.ReadServiceDefinitionForForwardRepair(path, productrelease.PublicKey)
-		if err != nil {
-			return use, err
-		}
-		use.ServiceReferencesTarget = strings.EqualFold(path, filepath.Join(root, "runtime", "nimi.exe"))
-		if use.ServiceReferencesTarget && !productrelease.SameCandidate(identity, expected) {
-			return use, fmt.Errorf("UPDATE_DESTINATION_UNTRUSTED")
-		}
+		use.ServiceReferencesTarget = prior.completion
 	} else if err != windows.ERROR_SERVICE_DOES_NOT_EXIST {
 		return use, err
 	}

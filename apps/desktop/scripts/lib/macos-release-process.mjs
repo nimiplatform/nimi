@@ -111,24 +111,22 @@ export function verifyMacOSMachOMinOS(
 
 // Called while the existing workspace build lock is held. Packaging and
 // signing subsequently read only this transaction's built inputs.
-export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, zhiyuRoot, nativeRoot, supervisorPath, debugRoot }) {
+export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, rendererRoot, electronBundleRoot, nativeRoot, supervisorPath, debugRoot }) {
   const desktopSource = path.join(sourceRoot, 'desktop-app');
   const nativeSource = path.join(sourceRoot, 'native-carrier');
   const hostBuild = path.join(sourceRoot, 'local-app-host-build');
-  await Promise.all(['dist-electron', 'zhiyu'].map(name => mkdir(path.join(desktopSource, name), { recursive: true })));
+  await mkdir(path.join(desktopSource, 'dist-electron'), { recursive: true });
   await mkdir(nativeSource, { recursive: true });
   await mkdir(hostBuild, { recursive: true });
   await Promise.all([
     cp(supervisorPath, path.join(sourceRoot, 'nimi-app-supervisor')),
     ...['managed-web-carrier-runtime.js', 'managed-web-preload.cjs', 'nimi-app-shell.js', 'nimi-agent-center.js', 'nimi-app-shell.meta.json'].map(name => (
-      cp(path.join(desktopRoot, 'dist-electron', name), path.join(hostBuild, name))
+      cp(path.join(electronBundleRoot, name), path.join(hostBuild, name))
     )),
-    stageReleaseTree(path.join(desktopRoot, 'dist'), path.join(desktopSource, 'dist'), path.join(debugRoot, 'dist')),
-    stageReleaseTree(path.join(zhiyuRoot, 'dist'), path.join(desktopSource, 'zhiyu', 'dist'), path.join(debugRoot, 'zhiyu', 'dist')),
-    cp(path.join(zhiyuRoot, 'NIMI_APP.md'), path.join(desktopSource, 'zhiyu', 'NIMI_APP.md')),
+    stageReleaseTree(rendererRoot, path.join(desktopSource, 'dist'), path.join(debugRoot, 'dist')),
     cp(path.join(desktopRoot, 'assets'), path.join(desktopSource, 'assets'), { recursive: true, force: false }),
-    ...['main.js', 'preload.cjs', 'system-entry-preload.cjs', 'zhiyu-preload.cjs'].map((name) => (
-      cp(path.join(desktopRoot, 'dist-electron', name), path.join(desktopSource, 'dist-electron', name), { force: false })
+    ...['main.js', 'preload.cjs', 'system-entry-preload.cjs'].map((name) => (
+      cp(path.join(electronBundleRoot, name), path.join(desktopSource, 'dist-electron', name), { force: false })
     )),
     ...['index.cjs', 'nimi_shell_protected_local.node', 'package.json'].map((name) => (
       cp(path.join(nativeRoot, name), path.join(nativeSource, name), { force: false })

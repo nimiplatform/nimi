@@ -110,12 +110,23 @@ impl Identity {
             "NimiProductUpdater.exe",
             "resources/app.asar",
             "runtime/resources/nimi-apps/desktop/nimi.app.yaml",
-            "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml",
-
         ] {
             if !self.files.get(name).is_some_and(|v| sha(v, 64)) {
                 return Err(());
             }
+        }
+        // Versions are canonical decimal components. Every release before
+        // the 0.4 line includes the original bundled declaration.
+        if matches!(
+            self.version
+                .strip_prefix("0.")
+                .and_then(|v| v.split('.').next()),
+            Some("0" | "1" | "2" | "3")
+        ) && !self
+            .files
+            .contains_key("runtime/resources/nimi-apps/zhiyu/nimi.app.yaml")
+        {
+            return Err(());
         }
         if self.files.get("resources/app.asar") != Some(&self.components.desktop.sha256)
             || self.files.get("runtime/nimi.exe") != Some(&self.components.runtime.sha256)
@@ -160,6 +171,14 @@ mod tests {
         let public = STANDARD.encode(key.verifying_key().to_bytes());
         assert!(verify(&envelope(&identity), &public).is_ok());
         assert!(verify(&envelope(&identity), "").is_err());
+        identity["files"]
+            .as_object_mut()
+            .unwrap()
+            .remove("runtime/resources/nimi-apps/zhiyu/nimi.app.yaml");
+        assert!(verify(&envelope(&identity), &public).is_err());
+        identity["version"] = serde_json::json!("0.4.0-beta.1");
+        identity["releaseId"] = serde_json::json!("nimi/v0.4.0-beta.1");
+        assert!(verify(&envelope(&identity), &public).is_ok());
         identity["files"]["../Nimi.exe"] = serde_json::json!(digest);
         assert!(verify(&envelope(&identity), &public).is_err());
         identity["files"]

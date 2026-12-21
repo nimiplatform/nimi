@@ -3,6 +3,8 @@
 package productrelease
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,8 +29,10 @@ func ValidateProductPath(file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	releaseRoot, paths, err := productPathChain(root,file)
-	if err != nil { return "", err }
+	releaseRoot, paths, err := productPathChain(root, file)
+	if err != nil {
+		return "", err
+	}
 	for _, current := range paths {
 		if err := ValidateAdministrativePath(current); err != nil {
 			return "", err
@@ -101,44 +105,75 @@ func VerifyInstalledExecutable(file, lockedDigest, role string, publicKey string
 	if filepath.Base(root) != identity.Version || !strings.EqualFold(filepath.Clean(file), filepath.Join(root, filepath.FromSlash(role))) || identity.Files[role] != lockedDigest {
 		return Identity{}, fmt.Errorf("installed role identity mismatch")
 	}
-	if err := filepath.WalkDir(root, func(file string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		return ValidateAdministrativePath(file)
-	}); err != nil {
-		return Identity{}, err
-	}
-	if err := VerifyInventory(root, identity); err != nil {
+	if err := verifyInstalledFiles(root, identity.Files, ValidateAdministrativePath); err != nil {
 		return Identity{}, err
 	}
 	return identity, nil
 }
 
-// An elevated formal forward-repair installer may stop an already owned fixed
-// service whose code is damaged or missing. It authenticates the old admitted
-// service definition without executing or admitting those broken bytes. Normal
-// Runtime/Home caller admission above still requires the entire actual cohort.
-func ReadServiceDefinitionForForwardRepair(file, publicKey string) (Identity, error) {
-	root := filepath.Dir(filepath.Dir(file))
-	identityFile := filepath.Join(root, IdentityFile)
-	actualRoot, err := ValidateProductPath(identityFile)
-	if err != nil || !strings.EqualFold(root, actualRoot) {
-		return Identity{}, fmt.Errorf("unadmitted prior service root")
+func verifyInstalledFiles(root string, files map[string]string, validatePath func(string) error) error {
+	if err := filepath.WalkDir(root, func(file string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return validatePath(file)
+	}); err != nil {
+		return err
 	}
+	return verifyInventoryFiles(root, files)
+}
+
+// SHA-256 of the base64-decoded, Ed25519-signed payload in the immutable
+// https://github.com/nimiplatform/nimi/releases/download/nimi/v0.3.0/nimi-installed-windows-amd64.json
+// This pins the entire v1 identity, including source, target, Avatar and all 87 files.
+const beta030PayloadSHA256 = "8a5e3980bc8cb7ae780905fe52f1f09d6467a685fb2559560529aafde68daa3c"
+
+type serviceTrust struct {
+	publicKey, beta030Digest string
+	validatePath             func(string) error
+}
+
+// CheckServiceForInstall returns true only for completion of the same v2
+// candidate. An old service can be replaced, but never becomes a caller identity.
+func CheckServiceForInstall(file string, candidate Identity, allowBetaTransition bool) (bool, error) {
+	root, err := ValidateProductPath(filepath.Join(filepath.Dir(filepath.Dir(file)), IdentityFile))
+	if err != nil {
+		return false, fmt.Errorf("unadmitted prior service root: %w", err)
+	}
+	trust := serviceTrust{PublicKey, beta030PayloadSHA256, ValidateAdministrativePath}
+	return trust.checkService(root, file, candidate, allowBetaTransition)
+}
+
+func (trust serviceTrust) checkService(root, file string, candidate Identity, allowBetaTransition bool) (bool, error) {
 	if !strings.EqualFold(file, filepath.Join(root, "runtime", "nimi.exe")) {
-		return Identity{}, fmt.Errorf("unadmitted prior service role")
+		return false, fmt.Errorf("unadmitted prior service role")
 	}
-	raw, err := os.ReadFile(identityFile)
+	raw, err := os.ReadFile(filepath.Join(root, IdentityFile))
 	if err != nil {
-		return Identity{}, err
+		return false, err
 	}
-	identity, err := VerifyIdentity(raw, publicKey)
+	payload, err := verifyIdentityPayload(raw, trust.publicKey)
 	if err != nil {
-		return Identity{}, err
+		return false, err
+	}
+	if allowBetaTransition && candidate.Version == "0.4.0" && filepath.Base(root) == "0.3.0" &&
+		fmt.Sprintf("%x", sha256.Sum256(payload)) == trust.beta030Digest {
+		// Only this exact signed inventory may cross the schema boundary.
+		var prior struct {
+			Files map[string]string `json:"files"`
+		}
+		if err := json.Unmarshal(payload, &prior); err != nil {
+			return false, fmt.Errorf("read 0.3.0 inventory: %w", err)
+		}
+		return false, verifyInstalledFiles(root, prior.Files, trust.validatePath)
+	}
+	// Ordinary v2 forward repair can replace damaged or missing old bytes.
+	identity, err := decodeIdentity(payload)
+	if err != nil {
+		return false, err
 	}
 	if filepath.Base(root) != identity.Version {
-		return Identity{}, fmt.Errorf("prior service identity mismatch")
+		return false, fmt.Errorf("prior service identity mismatch")
 	}
-	return identity, nil
+	return CompleteExistingService(candidate, identity, identity.Version == candidate.Version)
 }

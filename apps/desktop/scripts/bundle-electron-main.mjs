@@ -1,21 +1,17 @@
-import { buildZhiyuHomeIntegration } from '@nimiplatform/zhiyu/home/build';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { electronBundleOutput } from './lib/electron-bundle-output.mjs';
 import { macOSReleaseRealmBaseURL } from './lib/macos-release-process.mjs';
 import { stageManagedWebPlatformShell } from './lib/managed-web-platform-shell.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appRoot, '../..');
-const releaseBuild = process.argv.includes('--release');
-const supportedArguments = new Set(['--release']);
-const unknownArgument = process.argv.slice(2).find((value) => !supportedArguments.has(value));
-if (unknownArgument) throw new Error(`unsupported Electron main build argument: ${unknownArgument}`);
-await buildZhiyuHomeIntegration();
+const { releaseBuild, outDir } = electronBundleOutput(appRoot, process.argv.slice(2));
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/main.ts')],
-  outfile: path.join(appRoot, 'dist-electron/main.js'),
+  outfile: path.join(outDir, 'main.js'),
   bundle: true,
   platform: 'node',
   target: 'node22',
@@ -27,7 +23,7 @@ await build({
   define: {
     __NIMI_ELECTRON_DEVELOPMENT_BUILD__: JSON.stringify(!releaseBuild),
     __NIMI_MACOS_RELEASE_REALM_BASE_URL__: JSON.stringify(
-      releaseBuild
+      releaseBuild && process.platform === 'darwin'
         ? macOSReleaseRealmBaseURL(process.env.NIMI_MACOS_RELEASE_REALM_URL)
         : 'https://realm.nimi.ai',
     ),
@@ -40,7 +36,7 @@ await build({
 
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/entry.ts')],
-  outfile: path.join(appRoot, 'dist-electron/entry.js'),
+  outfile: path.join(outDir, 'entry.js'),
   bundle: true,
   platform: 'node',
   target: 'node22',
@@ -51,7 +47,7 @@ await build({
 
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/managed-web-carrier.ts')],
-  outfile: path.join(appRoot, 'dist-electron/managed-web-carrier.js'),
+  outfile: path.join(outDir, 'managed-web-carrier.js'),
   bundle: true,
   platform: 'node',
   target: 'node22',
@@ -71,7 +67,7 @@ await build({
 
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/managed-web-carrier-runtime.ts')],
-  outfile: path.join(appRoot, 'dist-electron/managed-web-carrier-runtime.js'),
+  outfile: path.join(outDir, 'managed-web-carrier-runtime.js'),
   bundle: true,
   platform: 'node',
   target: 'node22',
@@ -91,7 +87,7 @@ await build({
 
 await build({
   entryPoints: [path.join(appRoot, 'scripts/local-development-process-guardian.mjs')],
-  outfile: path.join(appRoot, 'dist-electron/local-development-process-guardian.js'),
+  outfile: path.join(outDir, 'local-development-process-guardian.js'),
   bundle: true,
   platform: 'node',
   target: 'node22',
@@ -102,6 +98,6 @@ await build({
 
 stageManagedWebPlatformShell({
   appShellRoot: path.join(repoRoot, 'packages', 'app-shell'),
-  outDir: path.join(appRoot, 'dist-electron'),
+  outDir,
   allowAutoBuild: !releaseBuild,
 });

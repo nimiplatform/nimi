@@ -1,9 +1,10 @@
-import { copyFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { electronBundleOutput } from './lib/electron-bundle-output.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { outDir } = electronBundleOutput(appRoot, process.argv.slice(2));
 
 await build({
   entryPoints: {
@@ -11,7 +12,7 @@ await build({
     'system-entry-preload': path.join(appRoot, 'src-electron/system-entry-preload.cts'),
     'managed-web-preload': path.join(appRoot, 'src-electron/managed-web-preload.cts'),
   },
-  outdir: path.join(appRoot, 'dist-electron'),
+  outdir: outDir,
   outExtension: { '.js': '.cjs' },
   bundle: true,
   platform: 'node',
@@ -20,5 +21,3 @@ await build({
   external: ['electron'],
   logLevel: 'silent',
 });
-
-await copyFile(fileURLToPath(import.meta.resolve('@nimiplatform/zhiyu/home/preload')), path.join(appRoot, 'dist-electron/zhiyu-preload.cjs'));

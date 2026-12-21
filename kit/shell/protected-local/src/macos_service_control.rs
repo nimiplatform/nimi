@@ -26,8 +26,7 @@ use crate::RuntimeServiceMode;
 #[cfg(not(feature = "macos-source-local-development"))]
 use crate::RuntimeServiceState;
 use crate::{
-    BundledAppRuntimeClientStreamRequest, BundledAppRuntimeError, BundledAppRuntimeRequest,
-    BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver, DesktopAccountActionRequest,
+    DesktopAccountActionRequest,
     DesktopAccountBeginLoginRequest, DesktopAccountBeginLoginResponse,
     DesktopAccountCompleteLoginRequest, DesktopAccountMutationResponse,
     DesktopAccountProductClientStreamRequest, DesktopAccountProductStreamRequest,
@@ -135,12 +134,6 @@ impl MacOSDesktopControl {
             DesktopFirstPartyProductError::new(error.reason_code().as_str(), error.retryable())
         })
     }
-
-    fn bundled_app_channel(&self) -> Result<Channel, BundledAppRuntimeError> {
-        self.host_channel().map_err(|error| {
-            BundledAppRuntimeError::new(error.reason_code().as_str(), error.retryable())
-        })
-    }
 }
 
 impl NimiDesktopControl for MacOSDesktopControl {
@@ -195,33 +188,6 @@ impl NimiDesktopControl for MacOSDesktopControl {
         Box::pin(
             async move { crate::installed_app_control::end(self.host_channel()?, launch_id).await },
         )
-    }
-    fn invoke_bundled_app(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> ControlFuture<'_, BundledAppRuntimeResponse, BundledAppRuntimeError> {
-        Box::pin(async move {
-            crate::bundled_app::invoke(self.bundled_app_channel()?, request).await
-        })
-    }
-
-    fn open_bundled_app_stream(
-        &self,
-        request: BundledAppRuntimeRequest,
-    ) -> ControlFuture<'_, BundledAppRuntimeStreamReceiver, BundledAppRuntimeError> {
-        Box::pin(async move {
-            crate::bundled_app::open_stream(self.bundled_app_channel()?, request).await
-        })
-    }
-
-    fn invoke_bundled_app_client_stream(
-        &self,
-        request: BundledAppRuntimeClientStreamRequest,
-    ) -> ControlFuture<'_, BundledAppRuntimeResponse, BundledAppRuntimeError> {
-        Box::pin(async move {
-            crate::bundled_app::invoke_client_stream(self.bundled_app_channel()?, request)
-                .await
-        })
     }
 
     fn import_selected_model_file(

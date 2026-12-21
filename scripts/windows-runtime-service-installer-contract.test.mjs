@@ -8,7 +8,7 @@ import test from 'node:test';
 
 import { resolveWindowsPowerShell7 } from './lib/windows-powershell.mjs';
 
-test('platform resources copy the exact Desktop and Zhiyu formal release manifests', {
+test('platform resources copy only the Desktop manifest even if an old package is present', {
   skip: process.platform !== 'win32',
 }, () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-runtime-formal-app-resources-test-'));
@@ -34,7 +34,7 @@ test('platform resources copy the exact Desktop and Zhiyu formal release manifes
       `function Assert-FileSha256 { param([string] $Path, [string] $Expected); if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('missing ' + $Path) } }`,
       `Copy-PlatformResources -DestinationRoot '${escapedDestination}'`,
       `$formalRoot = Join-Path (Join-Path '${escapedDestination}' 'resources') 'nimi-apps'`,
-      `[ordered]@{ desktop = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'desktop') 'nimi.app.yaml') -Raw).Trim(); zhiyu = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'zhiyu') 'nimi.app.yaml') -Raw).Trim(); files = @((Get-ChildItem -LiteralPath $formalRoot -Recurse -File).FullName).Count } | ConvertTo-Json -Compress`,
+      `[ordered]@{ desktop = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'desktop') 'nimi.app.yaml') -Raw).Trim(); files = @((Get-ChildItem -LiteralPath $formalRoot -Recurse -File).FullName).Count } | ConvertTo-Json -Compress`,
     ].join('; ');
     const result = spawnSync(resolveWindowsPowerShell7(), [
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
@@ -42,8 +42,7 @@ test('platform resources copy the exact Desktop and Zhiyu formal release manifes
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.deepEqual(JSON.parse(result.stdout.trim()), {
       desktop: 'app_id: nimi.desktop',
-      zhiyu: 'app_id: nimi.zhiyu',
-      files: 2,
+      files: 1,
     });
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
@@ -63,7 +62,6 @@ test('platform resources fail closed when one formal release manifest is missing
     writeFileSync(installerPath, installerSource, 'utf8');
     const resources = path.join(tempRoot, 'resources');
     mkdirSync(path.join(resources, 'nimi-apps', 'desktop'), { recursive: true });
-    writeFileSync(path.join(resources, 'nimi-apps', 'desktop', 'nimi.app.yaml'), 'app_id: nimi.desktop\n', 'utf8');
     writeFileSync(path.join(resources, 'runtime-build-record.json'), '{}\n', 'utf8');
     const escapedInstallerPath = installerPath.replaceAll("'", "''");
     const escapedDestination = path.join(tempRoot, 'candidate').replaceAll("'", "''");
@@ -76,7 +74,7 @@ test('platform resources fail closed when one formal release manifest is missing
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
     ], { encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /missing .*nimi-apps[\\/]zhiyu[\\/]nimi\.app\.yaml/u);
+    assert.match(result.stdout, /missing .*nimi-apps[\\/]desktop[\\/]nimi\.app\.yaml/u);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }

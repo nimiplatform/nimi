@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import {
   cp,
   mkdir,
@@ -37,6 +38,7 @@ import {
   assertWindowsX64Pe,
   exactReleaseVersion,
   resolveWindowsElectronLayoutOutput,
+  stageWindowsElectronBundles,
   windowsElectronCandidateNotice,
   windowsElectronPackagerOptions,
 } from './lib/windows-electron-release-layout.mjs';
@@ -44,7 +46,6 @@ import {
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
-const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 
 const args = process.argv.slice(2);
@@ -58,6 +59,10 @@ const electronPackage = JSON.parse(await readFile(path.join(desktopRoot, 'node_m
 const version = exactReleaseVersion(desktopPackage.version);
 const electronVersion = exactReleaseVersion(electronPackage.version);
 const outputRoot = resolveWindowsElectronLayoutOutput(desktopRoot);
+const formalOutput = path.join(localRoot, 'windows-product', version);
+if (production && existsSync(formalOutput)) {
+  throw new Error(`Refusing to overwrite an existing Windows product build: ${formalOutput}`);
+}
 assertReleaseDebugSeparation(outputRoot, path.join(localRoot, 'debug-symbols'));
 const developmentIdentity = production ? null : requireWindowsDevSigningIdentity({ cwd: repoRoot });
 const sourceRevision = runLayoutCommand('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).stdout.trim();
@@ -65,6 +70,9 @@ if (production && runLayoutCommand('git', ['status', '--porcelain=v1'], { cwd: r
 
 await mkdir(localRoot, { recursive: true });
 const transactionRoot = await mkdtemp(path.join(localRoot, '.windows-electron-layout-'));
+const electronBundleRoot = path.join(transactionRoot, 'electron-bundles');
+const rendererRoot = path.join(transactionRoot, 'renderer');
+const carrierRoot = path.join(transactionRoot, 'native-carrier');
 
 try {
   const sourceRoot = path.join(transactionRoot, 'desktop-app');
@@ -100,6 +108,7 @@ try {
       resource: path.join(desktopRoot, 'assets', 'nimi-home-symbol.ico'),
       version,
     }),
+    download: { checksums: JSON.parse(await readFile(path.join(desktopRoot, 'node_modules', 'electron', 'checksums.json'), 'utf8')) },
     // Fuses are sealed by the Authenticode signature, so they are set on the
     // extracted Electron before signing.
     afterExtract: [async ({ buildPath }) => {
@@ -176,18 +185,19 @@ async function buildLayoutInputs() {
   runPnpm(['--filter', '@nimiplatform/sdk', 'build']);
   runPnpm(['--filter', '@nimiplatform/kit', 'build']);
   runPnpm(['--filter', '@nimiplatform/app-shell', 'build']);
-  runPnpm(['--dir', desktopRoot, 'run', 'build:renderer']);
-  runPnpm(['--dir', zhiyuRoot, 'run', 'build']);
+  runPnpm(['--dir', desktopRoot, 'run', 'build:renderer', '--outDir', rendererRoot]);
   runPnpm(['--dir', desktopRoot, 'exec', 'tsc', '-p', 'tsconfig.electron.json', '--noEmit']);
   runLayoutCommand(process.execPath, [
     path.join(scriptRoot, 'bundle-electron-main.mjs'),
-    '--release',
+    '--release', electronBundleRoot,
   ], { cwd: repoRoot, inherit: true });
   runLayoutCommand(process.execPath, [
     path.join(scriptRoot, 'bundle-electron-preload.mjs'),
+    '--release', electronBundleRoot,
   ], { cwd: repoRoot, inherit: true });
   runLayoutCommand(process.execPath, [
     path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'scripts', 'build-windows-x64-package.mjs'),
+    '--output-dir', carrierRoot,
     ...(!production ? ['--local-development-layout'] : []),
   ], {
     cwd: repoRoot,
@@ -201,30 +211,14 @@ function runPnpm(args) {
 }
 
 async function stageApplicationSource(sourceRoot, packageVersion) {
-  await Promise.all(['dist-electron', 'zhiyu'].map(name => mkdir(path.join(sourceRoot, name), { recursive: true })));
   await Promise.all([
-    stageReleaseTree(path.join(desktopRoot, 'dist'), path.join(sourceRoot, 'dist'), path.join(transactionRoot, 'source-maps', 'dist')),
-    stageReleaseTree(path.join(zhiyuRoot, 'dist'), path.join(sourceRoot, 'zhiyu', 'dist'), path.join(transactionRoot, 'source-maps', 'zhiyu', 'dist')),
-    cp(path.join(zhiyuRoot, 'NIMI_APP.md'), path.join(sourceRoot, 'zhiyu', 'NIMI_APP.md')),
+    stageReleaseTree(rendererRoot, path.join(sourceRoot, 'dist'), path.join(transactionRoot, 'source-maps', 'dist')),
     cp(path.join(desktopRoot, 'assets'), path.join(sourceRoot, 'assets'), { recursive: true, force: false }),
-    cp(path.join(desktopRoot, 'dist-electron', 'entry.js'), path.join(sourceRoot, 'dist-electron', 'entry.js')),
-    cp(path.join(desktopRoot, 'dist-electron', 'main.js'), path.join(sourceRoot, 'dist-electron', 'main.js')),
-    cp(path.join(desktopRoot, 'dist-electron', 'managed-web-carrier.js'), path.join(sourceRoot, 'dist-electron', 'managed-web-carrier.js')),
-    cp(path.join(desktopRoot, 'dist-electron', 'nimi-agent-center.js'), path.join(sourceRoot, 'dist-electron', 'nimi-agent-center.js')),
-    cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.js'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.js')),
-    cp(path.join(desktopRoot, 'dist-electron', 'nimi-app-shell.meta.json'), path.join(sourceRoot, 'dist-electron', 'nimi-app-shell.meta.json')),
-    cp(
-      path.join(desktopRoot, 'dist-electron', 'local-development-process-guardian.js'),
-      path.join(sourceRoot, 'dist-electron', 'local-development-process-guardian.js'),
-    ),
-    cp(path.join(desktopRoot, 'dist-electron', 'preload.cjs'), path.join(sourceRoot, 'dist-electron', 'preload.cjs')),
-    cp(path.join(desktopRoot, 'dist-electron', 'system-entry-preload.cjs'), path.join(sourceRoot, 'dist-electron', 'system-entry-preload.cjs')),
-    cp(path.join(desktopRoot, 'dist-electron', 'zhiyu-preload.cjs'), path.join(sourceRoot, 'dist-electron', 'zhiyu-preload.cjs')),
-    cp(path.join(desktopRoot, 'dist-electron', 'managed-web-preload.cjs'), path.join(sourceRoot, 'dist-electron', 'managed-web-preload.cjs')),
+    stageWindowsElectronBundles({ sourceRoot, electronBundleRoot }),
   ]);
   await Promise.all([
     stageSharpRuntime(sourceRoot),
-    stageProtectedLocalCarrier(sourceRoot),
+    stageNodePackage(sourceRoot, '@nimiplatform/kit-protected-local-win32-x64', carrierRoot),
   ]);
   await writeFile(path.join(sourceRoot, 'package.json'), `${JSON.stringify({
     description: 'Nimi Desktop',
@@ -249,18 +243,6 @@ async function stageSharpRuntime(sourceRoot) {
   for (const [packageName, packageSource] of packages) {
     await stageNodePackage(sourceRoot, packageName, packageSource);
   }
-}
-
-async function stageProtectedLocalCarrier(sourceRoot) {
-  const carrierRoot = path.join(
-    repoRoot,
-    'kit',
-    'shell',
-    'protected-local-node',
-    'npm',
-    'win32-x64',
-  );
-  await stageNodePackage(sourceRoot, '@nimiplatform/kit-protected-local-win32-x64', carrierRoot);
 }
 
 async function stageNodePackage(sourceRoot, packageName, packageSource) {
@@ -347,10 +329,9 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   const runtimeRoot = path.join(packagedRoot, 'runtime'); await mkdir(runtimeRoot);
   await cp(path.join(repoRoot, 'runtime', 'licenses', 'basic-pitch'),
     path.join(runtimeRoot, 'licenses', 'basic-pitch'), { recursive: true, force: false, errorOnExist: true });
-  for (const [name, owner] of [['desktop', desktopRoot], ['zhiyu', zhiyuRoot]]) {
-    const resource = path.join(runtimeRoot, 'resources/nimi-apps', name); await mkdir(resource, { recursive: true });
-    await cp(path.join(owner, 'nimi.app.yaml'), path.join(resource, 'nimi.app.yaml'));
-  }
+  const resource = path.join(runtimeRoot, 'resources/nimi-apps/desktop');
+  await mkdir(resource, { recursive: true });
+  await cp(path.join(desktopRoot, 'nimi.app.yaml'), path.join(resource, 'nimi.app.yaml'));
   const overlaySource = path.join(transactionRoot, 'product-policy.go');
   await writeFile(overlaySource, `package productrelease\nconst PublicKey = ${JSON.stringify(PRODUCT_UPDATE_POLICY.publicKey)}\n`);
   const overlayPath = path.join(transactionRoot, 'go-overlay.json');
@@ -375,12 +356,15 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   await verifyWindowsUnsignedInstaller(installer);
   if (runLayoutCommand('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).stdout.trim() !== sourceRevision
     || runLayoutCommand('git', ['status', '--porcelain=v1'], { cwd: repoRoot }).stdout.trim()) throw new Error('UPDATE_SOURCE_CHANGED_DURING_BUILD');
-  const formalOutput = path.join(desktopRoot, 'dist/windows/product');
-  await mkdir(formalOutput, { recursive: true });
-  const destination = path.join(formalOutput, name); await rename(installer, destination);
+  const candidate = path.join(transactionRoot, 'candidate-output');
+  await mkdir(candidate);
+  const destination = path.join(formalOutput, name);
   const identity = { schema: 'nimi-product-build/v2', version, target: 'windows-amd64', sourceRevision, dirtyInput: [],
-    minimumOsVersion: '10.0.19041', components, asset: { name, size: (await stat(destination)).size, sha256: await hashProductFile(destination) } };
-  await writeFile(path.join(formalOutput, `${name}.identity.json`), `${JSON.stringify(identity,null,2)}\n`, { flag: 'wx' });
-  await cp(path.join(packagedRoot,'nimi-product-identity.json'), path.join(formalOutput,'nimi-installed-windows-amd64.json'), { errorOnExist: true, force: false });
+    minimumOsVersion: '10.0.19041', components, asset: { name, size: (await stat(installer)).size, sha256: await hashProductFile(installer) } };
+  await rename(installer, path.join(candidate, name));
+  await writeFile(path.join(candidate, `${name}.identity.json`), `${JSON.stringify(identity,null,2)}\n`, { flag: 'wx' });
+  await cp(path.join(packagedRoot,'nimi-product-identity.json'), path.join(candidate,'nimi-installed-windows-amd64.json'));
+  await mkdir(path.dirname(formalOutput), { recursive: true });
+  await rename(candidate, formalOutput);
   process.stdout.write(`${JSON.stringify({ status: 'built', installerPath: destination, identityPath: `${destination}.identity.json`, releaseId: admission.identity.releaseId, target: 'windows-amd64', posture: 'unsigned-beta' })}\n`);
 }

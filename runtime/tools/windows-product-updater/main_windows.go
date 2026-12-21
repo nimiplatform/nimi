@@ -66,14 +66,14 @@ func main() {
 	case len(args) == 2 && args[0] == "--apply":
 		err = apply(args[1])
 	case len(args) == 4 && args[0] == "--prepare":
-		err = prepareWithBudget(args[1], args[2], args[3])
+		err = prepareWithBudget(args[1], args[2], args[3], true)
 	case len(args) == 6 && args[0] == "--prepare":
 		if err = verifyAuthorizedUpdate(args[1], args[4], args[5], nil); err == nil {
-			err = prepareWithBudget(args[1], args[2], args[3])
+			err = prepareWithBudget(args[1], args[2], args[3], false)
 		}
 	case len(args) == 2 && args[0] == "--install":
 		err = install(args[1], "", "")
-	case len(args) == 4 && args[0] == "--install":
+	case len(args) == 4 && args[0] == "--install" && args[2] != "":
 		err = install(args[1], args[2], args[3])
 	default:
 		err = fmt.Errorf("UPDATE_REQUEST_REJECTED")
@@ -446,7 +446,7 @@ func elevated() error {
 	}
 	return nil
 }
-func prepare(version string, payloadBytes, payloadEntries uint64) error {
+func prepare(version string, payloadBytes, payloadEntries uint64, standalone bool) error {
 	if err := elevated(); err != nil {
 		return err
 	}
@@ -502,7 +502,7 @@ func prepare(version string, payloadBytes, payloadEntries uint64) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	use, err := candidateUse(root, expected)
+	use, err := candidateUse(root, expected, standalone)
 	if err != nil {
 		return err
 	}
@@ -583,6 +583,16 @@ func install(version, jobPath, requestHash string) error {
 		if err := verifyAuthorizedUpdate(version, jobPath, requestHash, &identity); err != nil {
 			return err
 		}
+	} else {
+		// Recheck the standalone installer's own signed bootstrap before SCM
+		// handoff. A staged destination alone is not a manual installer.
+		bootstrap, _, err := bootstrapIdentity(version)
+		if err != nil {
+			return err
+		}
+		if !productrelease.SameCandidate(bootstrap, identity) {
+			return fmt.Errorf("UPDATE_COHORT_INVALID")
+		}
 	}
 	manager, err := mgr.Connect()
 	if err != nil {
@@ -597,34 +607,15 @@ func install(version, jobPath, requestHash string) error {
 	config := mgr.Config{ServiceType: windows.SERVICE_WIN32_OWN_PROCESS, StartType: mgr.StartManual, ErrorControl: mgr.ErrorNormal, DisplayName: "Nimi Runtime", ServiceStartName: "LocalSystem", BinaryPathName: binaryPath}
 	if err == nil {
 		defer func() { _ = service.Close() }()
-		prior, err := service.Config()
+		prior, err := inspectExistingService(service, identity, jobPath == "")
 		if err != nil {
-			return err
-		}
-		priorPath, err := runtimeServiceExecutable(prior.BinaryPathName)
-		if err != nil {
-			return err
-		}
-		if prior.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(prior.ServiceStartName, "LocalSystem") {
-			return fmt.Errorf("unadmitted existing service")
-		}
-		priorIdentity, err := productrelease.ReadServiceDefinitionForForwardRepair(priorPath, productrelease.PublicKey)
-		if err != nil {
-			return err
-		}
-		completion, err := productrelease.CompleteExistingService(identity, priorIdentity, strings.EqualFold(priorPath, filepath.Join(root, "runtime", "nimi.exe")))
-		if err != nil {
-			return err
-		}
-		var sidType, required uint32
-		if err := windows.QueryServiceConfig2(service.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&sidType)), 4, &required); err != nil {
 			return err
 		}
 		status, err := service.Query()
 		if err != nil {
 			return err
 		}
-		if status.State != svc.Stopped && (!completion || sidType != windows.SERVICE_SID_TYPE_RESTRICTED) {
+		if status.State != svc.Stopped && (!prior.completion || !prior.restricted) {
 			if _, err := service.Control(svc.Stop); err != nil {
 				return err
 			}
@@ -640,7 +631,7 @@ func install(version, jobPath, requestHash string) error {
 				}
 			}
 		}
-		if !completion || prior.StartType != mgr.StartManual {
+		if !prior.completion || !prior.manualStart {
 			if err := service.UpdateConfig(config); err != nil {
 				return err
 			}
