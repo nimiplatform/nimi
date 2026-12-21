@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -326,5 +327,154 @@ func TestRetentionActualPartialFailureKeepsIdentityAndCanResume(t *testing.T) {
 	retried := DeleteRetainedVersion(target, key, retentionTestBoundary(root), func() error { return nil })
 	if !retried.Removed {
 		t.Fatalf("partial retry: %+v", retried)
+	}
+}
+
+func TestUninstallVersionRejectsUntrustedOrLockedTreeBeforeCallback(t *testing.T) {
+	for _, change := range []string{"wrong-signature", "missing-envelope", "late-unknown-file", "unknown-directory", "changed-partial", "locked"} {
+		t.Run(change, func(t *testing.T) {
+			root, key := retentionFixture(t, "0.4.0")
+			target := filepath.Join(root, "0.4.0")
+			runtime := filepath.Join(target, "runtime", "nimi.exe")
+			boundary := retentionTestBoundary(root)
+			validate := boundary
+			switch change {
+			case "wrong-signature":
+				_, key = retentionFixture(t)
+			case "missing-envelope":
+				// Remove the envelope between signature verification and enumeration.
+				inspected := false
+				validate = func(name string) error {
+					if name == target && inspected {
+						if err := os.Remove(filepath.Join(target, IdentityFile)); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if name == target {
+						inspected = true
+					}
+					return boundary(name)
+				}
+			case "late-unknown-file":
+				// The root listing is already cached when we enter runtime/.
+				validate = func(name string) error {
+					if name == runtime {
+						if err := os.WriteFile(filepath.Join(target, "user.db"), []byte("user data"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return boundary(name)
+				}
+			case "unknown-directory":
+				if err := os.Mkdir(filepath.Join(target, "unknown"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			case "changed-partial":
+				if err := os.Remove(filepath.Join(target, "NimiProductUpdater.exe")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(runtime, []byte("engineering runtime/nimu.exe"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "locked":
+				file, err := os.Open(runtime)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = file.Close() }()
+			}
+			err := UninstallVersion(target, key, validate, func() error {
+				t.Fatal("callback invoked for rejected tree")
+				return nil
+			})
+			if err == nil {
+				t.Fatal("uninstall succeeded")
+			}
+			for _, name := range []string{"Nimi.exe", IdentityFile} {
+				if name == IdentityFile && change == "missing-envelope" {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(target, name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestUninstallVersionCallbackRunsWithVerifiedFilesLocked(t *testing.T) {
+	root, key := retentionFixture(t, "0.4.0")
+	target := filepath.Join(root, "0.4.0")
+	raw, err := os.ReadFile(filepath.Join(target, IdentityFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := VerifyIdentity(raw, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := errors.New("service busy")
+	calls := 0
+	err = UninstallVersion(target, key, retentionTestBoundary(root), func() error {
+		calls++
+		names := []string{IdentityFile}
+		for name := range expected.Files {
+			names = append(names, name)
+		}
+		for _, name := range names {
+			file, err := os.Open(filepath.Join(target, name))
+			if err == nil {
+				_ = file.Close()
+			}
+			if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+				t.Fatalf("expected exclusive lock on %s: %v", name, err)
+			}
+		}
+		return busy
+	})
+	if err != busy || calls != 1 {
+		t.Fatalf("callback error %v after %d calls", err, calls)
+	}
+	if err := VerifyInventory(target, expected); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(filepath.Join(target, IdentityFile)); err != nil || string(after) != string(raw) {
+		t.Fatalf("identity changed after callback refusal: %v", err)
+	}
+}
+
+func TestUninstallVersionRemovesOnlySelectedVersion(t *testing.T) {
+	for _, state := range []string{"complete", "partial"} {
+		t.Run(state, func(t *testing.T) {
+			root, key := retentionFixture(t, "0.3.0", "0.4.0")
+			target := filepath.Join(root, "0.4.0")
+			data := filepath.Join(root, "user.db")
+			if err := os.WriteFile(data, []byte("user data"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if state == "partial" {
+				if err := os.Remove(filepath.Join(target, "Nimi.exe")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			validate := retentionTestBoundary(root)
+			err := UninstallVersion(target, key, validate, func() error {
+				calls++
+				return nil
+			})
+			if err != nil || calls != 1 {
+				t.Fatalf("uninstall error %v after %d callbacks", err, calls)
+			}
+			if _, err := os.Stat(target); !os.IsNotExist(err) {
+				t.Fatalf("version still present: %v", err)
+			}
+			if content, err := os.ReadFile(data); err != nil || string(content) != "user data" {
+				t.Fatalf("user data changed: %v", err)
+			}
+			if sibling, err := inspectRetentionTree(filepath.Join(root, "0.3.0"), key, validate, true); err != nil || !sibling.complete {
+				t.Fatalf("other version changed: %v", err)
+			}
+		})
 	}
 }

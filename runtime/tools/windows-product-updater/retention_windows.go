@@ -41,7 +41,7 @@ func previewProductRetention(selected map[string]bool) (productrelease.Retention
 	if err != nil {
 		return productrelease.RetentionPreview{}, err
 	}
-	references, err := runningProductVersions(productRoot)
+	references, err := runningProductVersions(productRoot, 0)
 	if err != nil {
 		return productrelease.RetentionPreview{}, err
 	}
@@ -53,7 +53,7 @@ func previewProductRetention(selected map[string]bool) (productrelease.Retention
 
 // Enumerate actual process images, not PID receipts. Inability to resolve a
 // potential Nimi code owner is unresolved, not evidence that it is inactive.
-func runningProductVersions(root string) (map[string]string, error) {
+func runningProductVersions(root string, servicePID uint32) (map[string]string, error) {
 	result := map[string]string{}
 	names := map[string]bool{"nimi.exe": true, "nimiproductupdater.exe": true}
 	directories, err := os.ReadDir(root)
@@ -98,7 +98,7 @@ func runningProductVersions(root string) (map[string]string, error) {
 	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
 	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
 		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
-		if !names[name] {
+		if !names[name] || entry.ProcessID == servicePID {
 			continue
 		}
 		process, openErr := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID)
@@ -341,7 +341,7 @@ func executeProductCleanup(pipe, expectedHash string) error {
 				if err := verifyCurrentService(root, identity); err != nil {
 					return err
 				}
-				references, err := runningProductVersions(productRoot)
+				references, err := runningProductVersions(productRoot, 0)
 				if err != nil {
 					return err
 				}

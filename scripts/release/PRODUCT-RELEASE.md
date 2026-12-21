@@ -70,6 +70,15 @@ This inventory has no update expiry. The EXE digest is computed after NSIS
 finishes. The builder writes all three files to
 `.nimi/local/windows-product/<version>` and refuses to overwrite a prior build.
 
+For Windows reinstall acceptance, quit Home and its Apps first. Use the Nimi
+entry in **Installed apps**. If that entry is missing, run the verified full
+installer for the installed version with `/Uninstall` as its only argument.
+Confirm removal and wait for it to finish before running setup again. This
+removes the active program version and fixed service, preserving other version
+directories and all user and Runtime data. A different build with the same
+version cannot overwrite an existing installation. After reinstalling, check
+the installed identity and reopen Home and an existing App as the same user.
+
 The Mac builder signs and notarizes the app, helpers and final PKG, staples the
 tickets and validates the final bytes. Leave `realm_target=local-acceptance`
 for local testing only. Those artifacts cannot be promoted. The Mac builder

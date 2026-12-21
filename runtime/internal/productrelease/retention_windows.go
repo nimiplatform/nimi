@@ -98,6 +98,41 @@ func DeleteRetainedVersion(approved RetentionEntry, publicKey string, validatePa
 	if tree.digest != approved.IdentitySHA256 || tree.bytes != approved.LogicalBytes {
 		return fail(fmt.Errorf("UPDATE_RETENTION_PREVIEW_CHANGED"))
 	}
+	result.DeletedBytes, err = deleteRetentionTree(approved.Path, approved.DirectoryID, tree, func() error {
+		if err := references(); err != nil {
+			return err
+		}
+		return validateLockedRetentionNames(approved.Path, tree)
+	})
+	if err != nil {
+		return fail(err)
+	}
+	result.Removed = true
+	return result
+}
+
+// UninstallVersion removes one fixed product version under the installer mutex.
+// A partial removal can resume while the signed identity and all remaining
+// bytes still match. beforeRemove runs with every file locked.
+func UninstallVersion(root, publicKey string, validatePath func(string) error, beforeRemove func() error) error {
+	directoryID, err := RetentionDirectoryID(root)
+	if err != nil {
+		return err
+	}
+	tree, err := inspectRetentionTree(root, publicKey, validatePath, false)
+	if err != nil {
+		return err
+	}
+	_, err = deleteRetentionTree(root, directoryID, tree, func() error {
+		if err := validateLockedRetentionNames(root, tree); err != nil {
+			return err
+		}
+		return beforeRemove()
+	})
+	return err
+}
+
+func deleteRetentionTree(root, directoryID string, tree retentionTree, confirmLocked func() error) (int64, error) {
 	dirs, files := []retainedHandle{}, []retainedHandle{}
 	defer func() {
 		for _, item := range files {
@@ -116,90 +151,90 @@ func DeleteRetainedVersion(approved RetentionEntry, publicKey string, validatePa
 	for _, name := range tree.dirs {
 		file, err := openRetentionHandle(name, true)
 		if err != nil {
-			return fail(err)
+			return 0, err
 		}
 		dirs = append(dirs, retainedHandle{name: name, file: file})
-		if name == approved.Path {
+		if name == root {
 			actual, err := retentionHandleID(windows.Handle(file.Fd()), true)
-			if err != nil || actual != approved.DirectoryID {
-				return fail(fmt.Errorf("UPDATE_RETENTION_DIRECTORY_CHANGED"))
+			if err != nil || actual != directoryID {
+				return 0, fmt.Errorf("UPDATE_RETENTION_DIRECTORY_CHANGED")
 			}
 		}
 	}
+	identityPath := filepath.Join(root, IdentityFile)
 	sort.Slice(tree.files, func(i, j int) bool {
-		if tree.files[i] == filepath.Join(approved.Path, IdentityFile) {
+		if tree.files[i] == identityPath {
 			return false
 		}
-		if tree.files[j] == filepath.Join(approved.Path, IdentityFile) {
+		if tree.files[j] == identityPath {
 			return true
 		}
 		return tree.files[i] < tree.files[j]
 	})
+	// The envelope read before the directory walk must itself be pinned.
+	if len(tree.files) == 0 || tree.files[len(tree.files)-1] != identityPath {
+		return 0, fmt.Errorf("UPDATE_RETENTION_IDENTITY_INVALID")
+	}
 	for _, name := range tree.files {
 		file, err := openRetentionHandle(name, false)
 		if err != nil {
-			return fail(err)
+			return 0, err
 		}
 		info, err := file.Stat()
 		files = append(files, retainedHandle{name: name, file: file})
 		if err != nil {
-			return fail(err)
+			return 0, err
 		}
 		files[len(files)-1].size = info.Size()
 		hash := sha256.New()
 		if _, err := io.Copy(hash, file); err != nil {
-			return fail(err)
+			return 0, err
 		}
-		relative, _ := filepath.Rel(approved.Path, name)
+		relative, _ := filepath.Rel(root, name)
 		expected := tree.identity.Files[filepath.ToSlash(relative)]
 		if relative == IdentityFile {
-			expected = approved.IdentitySHA256
+			expected = tree.digest
 		}
 		if hex.EncodeToString(hash.Sum(nil)) != expected {
-			return fail(fmt.Errorf("UPDATE_RETENTION_CONTENT_CHANGED"))
+			return 0, fmt.Errorf("UPDATE_RETENTION_CONTENT_CHANGED")
 		}
 	}
-	if err := references(); err != nil {
-		return fail(err)
+	if err := confirmLocked(); err != nil {
+		return 0, err
 	}
-	// Re-enumerate names under the pinned directories before the first
-	// deletion. Unknown content arriving after preview is never selected.
-	if err := validateLockedRetentionNames(approved.Path, tree); err != nil {
-		return fail(err)
-	}
+	var deleted int64
 	for index := range files {
 		item := &files[index]
-		if item.name == filepath.Join(approved.Path, IdentityFile) {
+		if item.name == identityPath {
 			// Preserve the signed identity when a payload directory cannot be
 			// removed, so a later confirmed preview can resume partial cleanup.
 			for dir := len(dirs) - 1; dir > 0; dir-- {
 				if err := markRetentionDelete(dirs[dir].file); err != nil {
-					return fail(err)
+					return deleted, err
 				}
 				if err := dirs[dir].file.Close(); err != nil {
-					return fail(err)
+					return deleted, err
 				}
 				dirs[dir].file = nil
 			}
 		}
 		if err := markRetentionDelete(item.file); err != nil {
-			return fail(err)
+			return deleted, err
 		}
 		if err := item.file.Close(); err != nil {
-			return fail(err)
+			return deleted, err
 		}
 		item.file = nil
-		result.DeletedBytes += item.size
+		deleted += item.size
 	}
 	if err := markRetentionDelete(dirs[0].file); err != nil {
-		return fail(err)
+		return deleted, err
 	}
 	if err := dirs[0].file.Close(); err != nil {
-		return fail(err)
+		return deleted, err
 	}
 	dirs[0].file = nil
-	result.Removed = true
-	return result
+	return deleted, nil
 }
 
 func validateLockedRetentionNames(root string, tree retentionTree) error {

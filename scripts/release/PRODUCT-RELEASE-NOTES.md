@@ -37,6 +37,14 @@ daily routines going even without Utopia installed.
    data and ask for recovery help before trying again.
 3. Reopen Home as the same user and check your partners, artwork and projects.
 
+## Uninstalling on Windows
+
+Finish active tasks, close Nimi Apps and choose **File → Quit Nimi Home**.
+In Windows Settings, go to **Apps → Installed apps → Nimi → Uninstall**.
+This removes the current program and its local service. Your accounts, models,
+installed Apps and their data stay on this computer. To use them again,
+reinstall Nimi and open Home as the same Windows user.
+
 ## If installation stops or Home won't open
 
 Reopen the current version if available. If it cannot start, use an approved

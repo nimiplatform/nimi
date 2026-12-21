@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createWindowsProductIdentity, verifyWindowsUnsignedInstaller, windowsNsisScript } from './windows-product-release.mjs';
@@ -65,4 +66,51 @@ test('each generated attempt has its own bootstrap and every exit reaches bounde
   assert.ok(extractBlock.includes('CopyFiles /SILENT'));
   assert.ok(extractBlock.includes('IfErrors fail'));
   assert.ok(!extractBlock.includes('IfErrors installfail'));
+});
+
+test('installer exposes a confirmed, version-bound removal and keeps shortcuts in the installed product', () => {
+  const script = windowsNsisScript({ root: 'C:\\payload', output: 'C:\\Nimi.exe', version: '0.4.0-rc.1', extraction: { logicalBytes: 4096, entries: 8 } });
+  assert.match(script, /StrCmpS\s+\S+\s+"\/Uninstall"/u);
+  assert.match(script, /MB_OKCANCEL.*MB_DEFBUTTON2.*IDOK/u);
+  assert.ok(script.includes(`"$0\\NimiProductUpdater.exe" --uninstall 0.4.0-rc.1'`));
+  assert.ok(script.slice(0, script.indexOf('--prepare')).includes('WriteUninstaller "$0\\Uninstall.exe"'));
+  const create = script.indexOf('CreateShortcut "');
+  assert.ok(create > script.indexOf('--install'));
+  const beforeCreate = script.slice(script.indexOf('--install'), create);
+  assert.ok(beforeCreate.includes('IShellLink::GetPath') && beforeCreate.includes('IShellLink::GetArguments'));
+  assert.ok(beforeCreate.includes('SetOutPath "$PROGRAMFILES64\\Nimi\\Product\\0.4.0-rc.1"'));
+  assert.doesNotMatch(script, /\$INSTDIR|\/REBOOTOK|RMDir \/r/iu);
+});
+
+test('NSIS embeds a standalone uninstaller with only the protected bootstrap payload', { skip: process.platform !== 'win32' }, async t => {
+  for (const [tool, arg] of [['makensis', '/VERSION'], ['7z', 'i']]) {
+    if (spawnSync(tool, [arg], { windowsHide: true }).error?.code === 'ENOENT') return t.skip(`${tool} unavailable`);
+  }
+  const local = path.resolve('.nimi/local');
+  await mkdir(local, { recursive: true });
+  const dir = await mkdtemp(path.join(local, 'nsis-test-'));
+  try {
+    const root = path.join(dir, 'payload'), version = '0.4.0-rc.1';
+    const output = path.join(dir, `Nimi-${version}-windows-amd64.exe`), script = path.join(dir, 'product.nsi');
+    await mkdir(root);
+    for (const name of ['Nimi.exe', 'NimiAppHost.exe', 'NimiProductUpdater.exe', 'nimi-product-identity.json']) {
+      await writeFile(path.join(root, name), `fixture ${name}`);
+    }
+    // 7-Zip cannot list the nested WriteUninstaller image in every NSIS version.
+    // Inspect it during compilation without ever executing either installer.
+    const inspect = `!uninstfinalize '7z l -slt -ba "%1" > uninstaller.txt' = 0\n`;
+    await writeFile(script, inspect + windowsNsisScript({ root, output, version, extraction: { logicalBytes: 4096, entries: 8 } }));
+    const options = { cwd: dir, windowsHide: true, env: { ...process.env, TEMP: dir, TMP: dir } };
+    execFileSync('makensis', ['/NOCONFIG', '/INPUTCHARSET', 'UTF8', '/WX', '/V2', script], options);
+    await verifyWindowsUnsignedInstaller(output);
+    const entries = text => [...text.matchAll(/^Path = (.+)$/gmu)].map(match => match[1]).sort();
+    assert.deepEqual(entries(await readFile(path.join(dir, 'uninstaller.txt'), 'utf8')), [
+      '$0\\NimiProductUpdater.exe', '$0\\nimi-product-identity.json', '$PLUGINSDIR\\System.dll',
+    ]);
+    const setup = entries(execFileSync('7z', ['l', '-slt', '-ba', output], options).toString());
+    const product = setup.filter(name => name.includes('\\Product\\'));
+    assert.deepEqual(product.map(name => path.basename(name)), ['Nimi.exe', 'NimiProductUpdater.exe', 'nimi-product-identity.json']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

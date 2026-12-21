@@ -75,6 +75,8 @@ func main() {
 		err = install(args[1], "", "")
 	case len(args) == 4 && args[0] == "--install" && args[2] != "":
 		err = install(args[1], args[2], args[3])
+	case len(args) == 2 && args[0] == "--uninstall":
+		err = uninstall(args[1])
 	default:
 		err = fmt.Errorf("UPDATE_REQUEST_REJECTED")
 	}
@@ -94,6 +96,9 @@ func main() {
 		}
 		if strings.Contains(err.Error(), "UPDATE_DISK_SPACE_INSUFFICIENT") {
 			os.Exit(33)
+		}
+		if errors.Is(err, errUninstallBusy) {
+			os.Exit(34)
 		}
 		os.Exit(5)
 	}
@@ -148,21 +153,29 @@ func verifyCurrentService(root string, identity productrelease.Identity) error {
 	}
 	service := &mgr.Service{Name: protectedlocal.WindowsProductionServiceName, Handle: serviceHandle}
 	defer func() { _ = service.Close() }()
+	if identity.ReleaseID == "" {
+		return fmt.Errorf("UPDATE_COHORT_INVALID")
+	}
+	return verifyFixedService(service, root)
+}
+
+func verifyFixedService(service *mgr.Service, root string) error {
 	config, err := service.Config()
 	if err != nil {
 		return err
-	}
-	executable, err := runtimeServiceExecutable(config.BinaryPathName)
-	if err != nil || config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") || !strings.EqualFold(executable, filepath.Join(root, "runtime", "nimi.exe")) {
-		return fmt.Errorf("unadmitted fixed service definition")
 	}
 	var size uint32
 	var info uint32
 	if err := windows.QueryServiceConfig2(service.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&info)), 4, &size); err != nil || info != windows.SERVICE_SID_TYPE_RESTRICTED {
 		return fmt.Errorf("unadmitted fixed service SID type")
 	}
-	if identity.ReleaseID == "" {
-		return fmt.Errorf("UPDATE_COHORT_INVALID")
+	return checkFixedServiceConfig(config, root)
+}
+
+func checkFixedServiceConfig(config mgr.Config, root string) error {
+	executable, err := runtimeServiceExecutable(config.BinaryPathName)
+	if err != nil || config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") || !strings.EqualFold(executable, filepath.Join(root, "runtime", "nimi.exe")) {
+		return fmt.Errorf("unadmitted fixed service definition")
 	}
 	return nil
 }
@@ -539,6 +552,27 @@ func prepare(version string, payloadBytes, payloadEntries uint64, standalone boo
 
 var errCompleteCurrentOwner = errors.New("complete current installer owner without code extraction")
 
+func stopRuntimeService(service *mgr.Service, status svc.Status) error {
+	if status.State != svc.StopPending {
+		if _, err := service.Control(svc.Stop); err != nil {
+			return fmt.Errorf("UPDATE_SERVICE_STOP_FAILED: %w", err)
+		}
+	}
+	deadline := time.Now().Add(40 * time.Second)
+	for status.State != svc.Stopped {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("UPDATE_SERVICE_STOP_FAILED")
+		}
+		time.Sleep(100 * time.Millisecond)
+		var err error
+		status, err = service.Query()
+		if err != nil {
+			return fmt.Errorf("UPDATE_SERVICE_STOP_FAILED: %w", err)
+		}
+	}
+	return nil
+}
+
 func install(version, jobPath, requestHash string) error {
 	if err := elevated(); err != nil {
 		return err
@@ -616,19 +650,8 @@ func install(version, jobPath, requestHash string) error {
 			return err
 		}
 		if status.State != svc.Stopped && (!prior.completion || !prior.restricted) {
-			if _, err := service.Control(svc.Stop); err != nil {
+			if err := stopRuntimeService(service, status); err != nil {
 				return err
-			}
-			deadline := time.Now().Add(40 * time.Second)
-			for status.State != svc.Stopped {
-				if time.Now().After(deadline) {
-					return fmt.Errorf("UPDATE_SERVICE_STOP_FAILED")
-				}
-				time.Sleep(100 * time.Millisecond)
-				status, err = service.Query()
-				if err != nil {
-					return err
-				}
 			}
 		}
 		if !prior.completion || !prior.manualStart {

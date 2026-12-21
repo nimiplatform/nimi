@@ -352,7 +352,7 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   const name = `Nimi-${version}-windows-amd64.exe`, installer = path.join(transactionRoot, name);
   const script = path.join(transactionRoot, 'product.nsi');
   await writeFile(script, windowsNsisScript({ root: packagedRoot, output: installer, version, extraction: admission.extraction }));
-  runLayoutCommand('makensis', ['/NOCONFIG', '/V2', script], { cwd: repoRoot, inherit: true });
+  runLayoutCommand('makensis', ['/NOCONFIG', '/INPUTCHARSET', 'UTF8', '/V2', script], { cwd: repoRoot, inherit: true });
   await verifyWindowsUnsignedInstaller(installer);
   if (runLayoutCommand('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).stdout.trim() !== sourceRevision
     || runLayoutCommand('git', ['status', '--porcelain=v1'], { cwd: repoRoot }).stdout.trim()) throw new Error('UPDATE_SOURCE_CHANGED_DURING_BUILD');

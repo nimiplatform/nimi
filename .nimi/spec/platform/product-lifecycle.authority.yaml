@@ -1460,6 +1460,18 @@ units:
         target: definition.nimi.platform.product-lifecycle.home-surface
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.release-bundle
+  - id: rule.nimi.platform.product-lifecycle.p-supd-014
+    kind: rule
+    title: Windows product uninstall preserves user and service data
+    modality: must
+    statement: A successful Windows installation registers Nimi in Installed apps. That entry and explicit removal from the matching version of the full installer use the same confirmed, elevated uninstall operation under the installer mutex. The signed bootstrap authenticates the remover. The installed signed inventory independently identifies the version directory and authorizes only its verified program files. Uninstall requires Home and Apps to exit. Only the matching fixed service may be stopped and removed. Other versions, protected Runtime state, Product Control, accounts, models, App registrations and user data remain intact. Reinstall uses ordinary installation checks, including exact identity for existing same-version programs.
+    condition: When installing or uninstalling the Windows product.
+    failure: Refuse mismatched service ownership or unknown, altered or in-use program files. Preserve the uninstall entry on incomplete removal and report the actual result. Never infer removal consent from an installation failure.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.product-process-lifecycle
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.release-bundle
   - id: definition.nimi.platform.product-lifecycle.product-process-lifecycle
     kind: definition
     title: Nimi installed product process lifecycle
