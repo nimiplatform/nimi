@@ -505,6 +505,7 @@ func TestDownloadManagedModelFileRetriesMidStreamDrop(t *testing.T) {
 		targetPath,
 		0,
 		int64(len(modelBytes)),
+		int64(len(modelBytes)),
 		true,
 	)
 	if err != nil {
@@ -825,6 +826,60 @@ func TestResumeRestoredDynamicHFDownloadUsesDurableTransferSpec(t *testing.T) {
 	}
 	if len(restored.modelAssets) != 1 {
 		t.Fatalf("dynamic resumed ModelAsset inventory count = %d, want 1", len(restored.modelAssets))
+	}
+}
+
+func TestManagedModelResumeVerifiesCompleteStagingBeforePublish(t *testing.T) {
+	for _, files := range [][]string{{"a.bin"}, {"a.bin", "b.bin"}} {
+		t.Run(strings.Join(files, "+"), func(t *testing.T) {
+			svc := newTestService(t)
+			payloads := map[string][]byte{"a.bin": []byte("complete model weights"), "b.bin": []byte("other data")}
+			spec := managedDownloadedModelSpec{
+				modelID: "local.test.resume", capabilities: []string{"audio.synthesize"},
+				entry: files[0], files: files, repo: "test/resume", revision: "main",
+				hashes: make(map[string]string),
+			}
+			for _, name := range files {
+				spec.totalSizeBytes += int64(len(payloads[name]))
+				spec.hashes[name] = fmt.Sprintf("sha256:%x", sha256.Sum256(payloads[name]))
+			}
+			transfer, err := svc.newManagedModelDownloadTransfer(localTransferMutation{
+				ModelID: spec.modelID, Phase: "download", State: localTransferStateRunning,
+			}, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := transfer.GetInstallSessionId()
+			dir := managedModelDownloadStageDir(svc.resolvedLocalModelsPath(), id)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range files {
+				if err := os.WriteFile(filepath.Join(dir, name+".download"), payloads[name], 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if len(files) == 1 || filepath.Base(r.URL.Path) != "a.bin" || r.Header.Get("Range") != fmt.Sprintf("bytes=%d-", len(payloads["a.bin"])) {
+					t.Errorf("unexpected request for retained bytes: %s %s", r.URL.Path, r.Header.Get("Range"))
+				}
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			}))
+			defer server.Close()
+			svc.hfDownloadBaseURL = server.URL
+			record, _, err := svc.installManagedDownloadedModelWithTransfer(t.Context(), spec, id)
+			if err != nil || len(record.GetFiles()) != len(files) || requests.Load() != int32(len(files)-1) {
+				t.Fatalf("resume: %v files=%d requests=%d", err, len(record.GetFiles()), requests.Load())
+			}
+			for _, name := range files {
+				data, err := os.ReadFile(filepath.Join(svc.modelAssetDirectories[record.GetModelAssetId()], name))
+				if err != nil || !bytes.Equal(data, payloads[name]) {
+					t.Fatalf("published content mismatch for %q: %v", name, err)
+				}
+			}
+		})
 	}
 }
 

@@ -116,6 +116,59 @@ func TestDownloadCompleteRetainedPartialVerifiesWithoutRangeRequest(t *testing.T
 	}
 }
 
+func TestDownloadUnknownSize416RequiresCompleteMatchingDigest(t *testing.T) {
+	payload := []byte("assembled")
+	for _, tc := range []struct {
+		name, retained, digest string
+		maxBytes               int64
+		want                   error
+	}{
+		{"complete", string(payload), hashHex(payload), 0, nil},
+		{"partial", "asse", hashHex(payload), 0, ErrHashMismatch},
+		{"corrupt", "assemblEd", hashHex(payload), 0, ErrHashMismatch},
+		{"no digest", string(payload), "", 0, ErrHTTPStatus},
+		{"oversize", string(payload), hashHex(payload), 3, ErrMaxBodyExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if r.Header.Get("Range") == "" {
+					t.Error("expected a Range request")
+				}
+				w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			}))
+			defer server.Close()
+			dest := filepath.Join(t.TempDir(), "model.bin")
+			if err := os.WriteFile(dest+".download", []byte(tc.retained), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			previous := []byte("previously published")
+			if tc.want != nil {
+				if err := os.WriteFile(dest, previous, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			result, err := Download(t.Context(), Options{
+				URL: server.URL, Client: server.Client(), DestPath: dest,
+				ExpectedSHA256: tc.digest, MaxBodyBytes: tc.maxBytes, MaxAttempts: 2,
+			})
+			if !errors.Is(err, tc.want) || requests.Load() != 1 {
+				t.Fatalf("got %v requests=%d", err, requests.Load())
+			}
+			assertNoPartial(t, dest)
+			if tc.want != nil {
+				assertFileContents(t, dest, previous)
+				return
+			}
+			if !result.Resumed || result.BytesTotal != int64(len(payload)) || result.SHA256 != tc.digest {
+				t.Fatalf("incomplete recovery: %+v", result)
+			}
+			assertFileContents(t, dest, payload)
+		})
+	}
+}
+
 func TestDownloadExactSizeDoesNotAcceptShortCompletedResponse(t *testing.T) {
 	payload := []byte("short")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -23,6 +23,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"golang.org/x/net/http2"
 	"google.golang.org/grpc/codes"
 )
 
@@ -352,6 +353,8 @@ func TestNewRedirectSafeDownloadClient_RejectsNonHTTPSAndUnsafeRedirects(t *test
 			http.Redirect(w, r, insecureTarget.URL+"/plain.png", http.StatusFound)
 		case "/to-metadata":
 			http.Redirect(w, r, "https://169.254.169.254/latest/meta-data", http.StatusFound)
+		case "/off-host":
+			http.Redirect(w, r, "https://storage.example/result.png", http.StatusFound)
 		case "/to-lan":
 			http.Redirect(w, r, "https://192.168.1.20/private.png", http.StatusFound)
 		case "/to-301":
@@ -376,7 +379,7 @@ func TestNewRedirectSafeDownloadClient_RejectsNonHTTPSAndUnsafeRedirects(t *test
 		t.Fatalf("NewRedirectSafeDownloadClientWithOptions: %v", err)
 	}
 
-	for _, path := range []string{"/to-http", "/to-metadata", "/to-lan", "/to-301"} {
+	for _, path := range []string{"/to-http", "/to-metadata", "/to-lan", "/off-host", "/to-301"} {
 		t.Run(path, func(t *testing.T) {
 			resp, err := client.Get(originSrv.URL + path)
 			if resp != nil {
@@ -428,11 +431,11 @@ func TestAccessWithdrawalStopsNextRequestOnAnOpenClient(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hits.Add(1); w.WriteHeader(http.StatusNoContent) }))
 	defer server.Close()
 	allowed := true
-	ctx := WithOutboundCheck(context.Background(), func() error {
+	ctx := WithOutboundGate(context.Background(), func(_ context.Context, handoff func() error) error {
 		if !allowed {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 		}
-		return nil
+		return handoff()
 	})
 	client, err := NewPinnedClientWithOptions(ctx, LocalitySameHost, server.URL, time.Second, ClientOptions{})
 	if err != nil {
@@ -450,6 +453,139 @@ func TestAccessWithdrawalStopsNextRequestOnAnOpenClient(t *testing.T) {
 	allowed = false
 	if _, err := client.Do(req); err == nil || hits.Load() != 1 {
 		t.Fatalf("access withdrawal allowed another poll: hits=%d err=%v", hits.Load(), err)
+	}
+}
+
+func TestPooledHTTP2RefusedStreamCannotReplayAfterWithdrawal(t *testing.T) {
+	var connections, streams atomic.Int32
+	var withdrawn atomic.Bool
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("HTTP/2 unexpectedly downgraded")
+	}))
+	server.EnableHTTP2 = true
+	server.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(_ *http.Server, conn *tls.Conn, _ http.Handler) {
+			connections.Add(1)
+			defer func() { _ = conn.Close() }()
+			preface := make([]byte, len(http2.ClientPreface))
+			if _, err := io.ReadFull(conn, preface); err != nil || string(preface) != http2.ClientPreface {
+				t.Errorf("HTTP/2 preface: %v", err)
+				return
+			}
+			framer := http2.NewFramer(conn, conn)
+			if err := framer.WriteSettings(); err != nil {
+				t.Error(err)
+				return
+			}
+			for {
+				frame, err := framer.ReadFrame()
+				if err != nil {
+					return
+				}
+				switch f := frame.(type) {
+				case *http2.SettingsFrame:
+					if !f.IsAck() {
+						err = framer.WriteSettingsAck()
+					}
+				case *http2.HeadersFrame:
+					if streams.Add(1) == 2 {
+						withdrawn.Store(true)
+						err = framer.WriteRSTStream(f.StreamID, http2.ErrCodeRefusedStream)
+					} else {
+						// HPACK static table entry 9 is :status 204.
+						err = framer.WriteHeaders(http2.HeadersFrameParam{
+							StreamID: f.StreamID, BlockFragment: []byte{0x89}, EndHeaders: true, EndStream: true,
+						})
+					}
+				}
+				if err != nil {
+					return
+				}
+			}
+		},
+	}
+	server.StartTLS()
+	defer server.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+	denied := errors.New("withdrawn")
+	ctx := WithOutboundGate(t.Context(), func(_ context.Context, handoff func() error) error {
+		if withdrawn.Load() {
+			return denied
+		}
+		return handoff()
+	})
+	client, err := NewPinnedClientWithOptions(ctx, LocalitySameHost, server.URL, 2*time.Second, ClientOptions{RootCAs: pool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	get := func() error {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+		resp, err := client.Do(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+			if resp.ProtoMajor != 2 {
+				t.Fatalf("negotiated %s", resp.Proto)
+			}
+		}
+		return err
+	}
+	if err := get(); err != nil {
+		t.Fatal(err)
+	}
+	if err := get(); err == nil || !withdrawn.Load() || streams.Load() != 2 || connections.Load() != 1 {
+		t.Fatalf("HTTP/2 implicit replay: streams=%d sockets=%d err=%v", streams.Load(), connections.Load(), err)
+	}
+	if err := get(); !errors.Is(err, denied) || streams.Load() != 2 {
+		t.Fatalf("another request passed the guard: streams=%d err=%v", streams.Load(), err)
+	}
+	ctx = WithOutboundGate(t.Context(), func(_ context.Context, handoff func() error) error { return handoff() })
+	if err := get(); err != nil || streams.Load() != 3 || connections.Load() != 1 {
+		t.Fatalf("fresh admission did not reuse HTTP/2: streams=%d sockets=%d err=%v", streams.Load(), connections.Load(), err)
+	}
+}
+
+func TestPooledRequestCannotReplayAfterWithdrawal(t *testing.T) {
+	var queries atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/prime" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		queries.Add(1)
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = conn.Close()
+	}))
+	defer server.Close()
+	denied := errors.New("withdrawn")
+	ctx := WithOutboundGate(t.Context(), func(_ context.Context, handoff func() error) error {
+		if queries.Load() != 0 {
+			return denied
+		}
+		return handoff()
+	})
+	client, err := NewPinnedClient(ctx, LocalitySameHost, server.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	prime, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/prime", nil)
+	resp, err := client.Do(prime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	query, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/query", nil)
+	if _, err := client.Do(query); err == nil || queries.Load() != 1 {
+		t.Fatalf("read failure caused implicit replay: queries=%d err=%v", queries.Load(), err)
+	}
+	if _, err := client.Do(query); !errors.Is(err, denied) || queries.Load() != 1 {
+		t.Fatalf("withdrawal did not block the next read: queries=%d err=%v", queries.Load(), err)
 	}
 }
 

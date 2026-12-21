@@ -1759,6 +1759,11 @@ func sanitizeTransportError(err error, operation string) (codes.Code, runtimev1.
 		}
 		err = urlErr.Err
 	}
+	if denied := externalexec.OutboundDenial(err); denied != nil {
+		if reason, ok := grpcerr.ExtractReasonCode(denied); ok {
+			return codes.PermissionDenied, reason, "external execution access withdrawn", err
+		}
+	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
 		switch reason {
 		case runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND:

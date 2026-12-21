@@ -175,7 +175,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 		ResolvedOrigin:     rec.BaseURL,
 		AuthKind:           rec.AuthKind,
 	}
-	_, jobCredRef, err := store.CaptureJobCredential("acct-1", rec.ExecutorID, "job-1")
+	_, jobCredRef, err := store.CaptureJobCredential("acct-1", rec.ExecutorID, "job-1", rec.Generation)
 	if err != nil || jobCredRef == "" {
 		t.Fatalf("CaptureJobCredential: ref=%q err=%v", jobCredRef, err)
 	}
@@ -195,10 +195,9 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 		t.Fatalf("expected AI_CONNECTOR_INVALID on generation mismatch, got %v", reason)
 	}
 
-	// OpenCredentialForCapture STILL succeeds while active and never mutates captured ResolvedOrigin!
-	opened, err := store.OpenCredentialForCapture("acct-1", capture.ExecutorID, capture.AuthKind)
-	if err != nil || opened != "token-v1" {
-		t.Fatalf("OpenCredentialForCapture after base_url change = (%q, %v), want (token-v1, nil)", opened, err)
+	// A stale capture must never seal the credential of a replacement generation.
+	if _, ref, err := store.CaptureJobCredential("acct-1", rec.ExecutorID, "job-2", capture.ExecutorGeneration); err == nil || ref != "" {
+		t.Fatalf("stale credential capture: ref=%q err=%v", ref, err)
 	}
 	if capture.ResolvedOrigin != "http://127.0.0.1:8188" {
 		t.Fatalf("captured resolved_origin mutated: %q", capture.ResolvedOrigin)
@@ -222,7 +221,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 		t.Fatalf("auth_kind->NONE: gen=%d hasCred=%v err=%v", rec.Generation, rec.HasCredential, err)
 	}
 
-	// Disabling executor does NOT increment generation, and IMMEDIATELY blocks OpenCredentialForCapture,
+	// Disabling executor does NOT increment generation, and IMMEDIATELY blocks
 	// OpenJobCredential, CheckExecutionAccess, and BeginJobOutbound!
 	disabled := externalexec.StatusDisabled
 	rec, err = store.UpdateExecutor("acct-1", rec.ExecutorID, ExecutorMutations{Status: &disabled})
@@ -231,16 +230,12 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 	}
 
 	for name, checkErr := range map[string]error{
-		"OpenCredentialForCapture": func() error {
-			_, e := store.OpenCredentialForCapture("acct-1", rec.ExecutorID, externalexec.AuthNone)
-			return e
-		}(),
 		"OpenJobCredential": func() error {
 			_, e := store.OpenJobCredential("acct-1", rec.ExecutorID, "job-1", jobCredRef, externalexec.AuthBearerToken)
 			return e
 		}(),
 		"CheckExecutionAccess": func() error { _, e := store.CheckExecutionAccess("acct-1", rec.ExecutorID, 0); return e }(),
-		"BeginJobOutbound":     store.BeginJobOutbound(context.Background(), "acct-1", rec.ExecutorID, 0, func() error { return nil }),
+		"BeginJobOutbound":     store.BeginJobOutbound(context.Background(), "acct-1", rec.ExecutorID, rec.Generation, func() error { return nil }),
 	} {
 		reason, ok := grpcerr.ExtractReasonCode(checkErr)
 		if !ok || reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
@@ -249,7 +244,7 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 	}
 
 	// Cross-account access always blocked with AI_CONNECTOR_NOT_FOUND.
-	if _, err := store.OpenCredentialForCapture("acct-other", rec.ExecutorID, externalexec.AuthNone); err == nil {
+	if _, err := store.CheckExecutionAccess("acct-other", rec.ExecutorID, rec.Generation); err == nil {
 		t.Fatalf("expected foreign account rejection")
 	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND {
 		t.Fatalf("expected AI_CONNECTOR_NOT_FOUND for foreign account, got %v", reason)
@@ -257,6 +252,29 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 
 	if err := store.ReleaseJobCredential("job-1", jobCredRef); err != nil {
 		t.Fatalf("ReleaseJobCredential: %v", err)
+	}
+}
+
+func TestStoreLocalityChangeFencesOriginalEndpoint(t *testing.T) {
+	store := NewStoreWithMemorySecrets(t.TempDir())
+	original, err := store.CreateExecutor(ExecutorRecord{
+		OwnerAccountID: "acct", DisplayName: "External", AdapterKind: externalexec.AdapterOllama,
+		BaseURL: "https://executor.example", Locality: externalexec.LocalityLAN, AuthKind: externalexec.AuthNone,
+	}, "", 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloud := externalexec.LocalityCloud
+	updated, err := store.UpdateExecutor("acct", original.ExecutorID, ExecutorMutations{Locality: &cloud})
+	if err != nil || updated.Generation != original.Generation+1 {
+		t.Fatalf("locality update: generation=%d err=%v", updated.Generation, err)
+	}
+	err = store.BeginJobOutbound(t.Context(), "acct", original.ExecutorID, original.Generation, func() error {
+		t.Fatal("previous network policy was still admitted")
+		return nil
+	})
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID {
+		t.Fatalf("stale generation: %v", err)
 	}
 }
 

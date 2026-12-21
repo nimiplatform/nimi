@@ -208,13 +208,14 @@ func ValidateAndStreamMediaArtifact(
 	if maxBytes <= 0 {
 		maxBytes = effectiveMaxArtifactBytes(0, contract)
 	}
-	if sizeHint > maxBytes {
+	tooLarge := func() (externalexec.CollectedArtifact, error) {
 		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
+			codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE, ErrArtifactTooLarge,
 			grpcerr.ReasonOptions{Message: "downloaded media artifact exceeds maximum allowed byte budget"},
 		)
+	}
+	if sizeHint > maxBytes {
+		return tooLarge()
 	}
 
 	sniffLen := mediaMagicSniffBytes
@@ -230,14 +231,6 @@ func ValidateAndStreamMediaArtifact(
 	header := headerBuf[:n]
 	if len(header) == 0 {
 		return externalexec.CollectedArtifact{}, wrapMediaInvalid(codes.Internal, "downloaded media artifact is empty", nil)
-	}
-	if int64(len(header)) > maxBytes {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded media artifact exceeds maximum allowed byte budget"},
-		)
 	}
 
 	detectedMime, err := SniffMediaMagic(contract, header)
@@ -304,24 +297,11 @@ func ValidateAndStreamMediaArtifact(
 	if verifyErr := <-verified; verifyErr != nil && (putErr == nil || errors.Is(verifyErr, ErrInvalidMediaArtifact) || errors.Is(verifyErr, ErrInvalidImageArtifact) || errors.Is(verifyErr, ErrInvalidVideoArtifact)) {
 		putErr = verifyErr
 	}
-	if putErr != nil {
-		if errors.Is(putErr, ErrArtifactTooLarge) || budgeted.exceeded {
-			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-				codes.ResourceExhausted,
-				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				ErrArtifactTooLarge,
-				grpcerr.ReasonOptions{Message: "downloaded media artifact exceeded maximum allowed byte budget"},
-			)
-		}
-		return externalexec.CollectedArtifact{}, putErr
+	if errors.Is(putErr, ErrArtifactTooLarge) || budgeted.exceeded {
+		return tooLarge()
 	}
-	if budgeted.exceeded {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded media artifact exceeded maximum allowed byte budget"},
-		)
+	if putErr != nil {
+		return externalexec.CollectedArtifact{}, putErr
 	}
 	if budgeted.readBytes <= 0 && artifact.SizeBytes <= 0 {
 		return externalexec.CollectedArtifact{}, wrapMediaInvalid(codes.Internal, "collected media artifact is empty", nil)

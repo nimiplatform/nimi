@@ -323,17 +323,25 @@ func streamAttempt(ctx context.Context, opts Options, partialPath string, resume
 		resumeFrom = 0
 		total = resp.ContentLength
 	case http.StatusPartialContent:
-		if resumeFrom <= 0 {
-			// We did not ask for a range but got 206: treat defensively as a
-			// full body from 0.
-			resumeFrom = 0
-		} else {
-			resumed = true
+		total, err = resumeRangeTotal(resp.Header.Get("Content-Range"), resumeFrom, resp.ContentLength)
+		if err != nil {
+			return 0, 0, false, &nonTransientError{err: err}
 		}
-		total = contentRangeTotal(resp.Header.Get("Content-Range"))
-		if total <= 0 && resp.ContentLength > 0 {
-			total = resumeFrom + resp.ContentLength
+		resumed = resumeFrom > 0
+	case http.StatusRequestedRangeNotSatisfiable:
+		// An interrupted verification may leave every byte on disk. A 416
+		// alone proves nothing: only the caller's original digest can admit
+		// this candidate through Download's normal verification and rename.
+		if resumeFrom <= 0 || opts.ExpectedSize != 0 || strings.TrimSpace(opts.ExpectedSHA256) == "" {
+			return 0, 0, false, &nonTransientError{err: fmt.Errorf("%w %d", ErrHTTPStatus, resp.StatusCode)}
 		}
+		if opts.MaxBodyBytes > 0 && resumeFrom > opts.MaxBodyBytes {
+			return 0, 0, false, &nonTransientError{err: ErrMaxBodyExceeded}
+		}
+		if opts.Progress != nil {
+			opts.Progress(resumeFrom, resumeFrom)
+		}
+		return resumeFrom, resumeFrom, true, nil
 	case http.StatusTooManyRequests:
 		// 429 rate-limit: do not burn quota with immediate sub-second retries.
 		// Surface the typed window so callers retain any partial bytes and wait.
@@ -381,6 +389,9 @@ func streamAttempt(ctx context.Context, opts Options, partialPath string, resume
 	}
 	if closeErr != nil {
 		return assembled, total, resumed, &nonTransientError{err: fmt.Errorf("close partial: %w", closeErr)}
+	}
+	if resp.StatusCode == http.StatusPartialContent && assembled != total {
+		return assembled, total, resumed, fmt.Errorf("%w: received=%d expected=%d", ErrSizeMismatch, assembled, total)
 	}
 	return assembled, total, resumed, nil
 }
@@ -493,21 +504,24 @@ func sha256File(path string) (string, error) {
 	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
-// contentRangeTotal parses the total size out of a `Content-Range:
-// bytes A-B/C` header, returning 0 when C is absent or `*`.
-func contentRangeTotal(header string) int64 {
-	trimmed := strings.TrimSpace(header)
-	slash := strings.LastIndex(trimmed, "/")
-	if slash < 0 || slash == len(trimmed)-1 {
-		return 0
+// The only Range request we issue is bytes=N-. Verify the returned interval
+// before opening the partial file, including when the server omits its size.
+func resumeRangeTotal(header string, offset, length int64) (int64, error) {
+	unit, interval, _ := strings.Cut(strings.TrimSpace(header), " ")
+	span, size, _ := strings.Cut(interval, "/")
+	first, last, _ := strings.Cut(span, "-")
+	start, startErr := strconv.ParseInt(first, 10, 64)
+	end, endErr := strconv.ParseInt(last, 10, 64)
+	if !strings.EqualFold(unit, "bytes") || startErr != nil || endErr != nil || start != offset ||
+		end < start || end+1 <= 0 || (length >= 0 && length != end-start+1) {
+		return 0, fmt.Errorf("%w: invalid Content-Range for offset %d", ErrHTTPStatus, offset)
 	}
-	totalToken := strings.TrimSpace(trimmed[slash+1:])
-	if totalToken == "" || totalToken == "*" {
-		return 0
+	if size == "*" {
+		return end + 1, nil
 	}
-	total, err := strconv.ParseInt(totalToken, 10, 64)
-	if err != nil || total < 0 {
-		return 0
+	total, err := strconv.ParseInt(size, 10, 64)
+	if err != nil || total != end+1 {
+		return 0, fmt.Errorf("%w: incomplete Content-Range for offset %d", ErrHTTPStatus, offset)
 	}
-	return total
+	return total, nil
 }

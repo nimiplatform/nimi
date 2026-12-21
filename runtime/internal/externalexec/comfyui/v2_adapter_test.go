@@ -578,6 +578,10 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 			switch r.URL.Path {
 			case "/api/v2/jobs/job-ok/cancel":
 				_, _ = w.Write([]byte(`{"id":"job-ok","status":"canceled"}`))
+			case "/api/v2/jobs/job-cancelled/cancel":
+				_, _ = w.Write([]byte(`{"id":"job-cancelled","status":"cancelled"}`))
+			case "/api/v2/jobs/job-unknown/cancel":
+				w.WriteHeader(http.StatusNoContent)
 			case "/api/v2/jobs/job-stopping/cancel":
 				_, _ = w.Write([]byte(`{"id":"job-stopping","status":"canceling"}`))
 			case "/api/v2/jobs/job-done/cancel":
@@ -596,6 +600,14 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 			t.Fatalf("cancel confirmed: out=%+v err=%v", outOK, err)
 		}
 
+		alternate, err := adapter.CancelMediaJob(t.Context(), ep, nil, externalexec.ExternalJobReceipt{RemoteJobID: "job-cancelled"})
+		if err != nil || alternate.StopOutcome != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED {
+			t.Fatalf("alternate cancel spelling: %+v, %v", alternate, err)
+		}
+		empty, err := adapter.CancelMediaJob(t.Context(), ep, nil, externalexec.ExternalJobReceipt{RemoteJobID: "job-unknown"})
+		if err != nil || empty.StopOutcome != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED {
+			t.Fatalf("no status is not evidence of cancellation: %+v, %v", empty, err)
+		}
 		stopping, err := adapter.CancelMediaJob(context.Background(), ep, nil, externalexec.ExternalJobReceipt{RemoteJobID: "job-stopping"})
 		if err != nil || stopping.StopOutcome != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED {
 			t.Fatalf("canceling is not stopped: %+v, %v", stopping, err)

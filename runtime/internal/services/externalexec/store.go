@@ -310,7 +310,7 @@ func (s *Store) ListExecutors(accountID string) ([]ExecutorRecord, error) {
 }
 
 // UpdateExecutor applies validated mutations to an account-owned ExternalExecutor,
-// monotonically incrementing Generation whenever base_url, auth_kind, or credential changes.
+// monotonically incrementing Generation whenever locality, base_url, auth_kind, or credential changes.
 func (s *Store) UpdateExecutor(accountID, executorID string, mut ExecutorMutations) (ExecutorRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -363,6 +363,7 @@ func (s *Store) UpdateExecutor(accountID, executorID string, mut ExecutorMutatio
 			return ExecutorRecord{}, fmt.Errorf("update external executor: invalid locality %q", *mut.Locality)
 		}
 		rec.Locality = *mut.Locality
+		bumpGeneration = true
 		clearHealth = true
 	}
 	if mut.BaseURL != nil && *mut.BaseURL != rec.BaseURL {
@@ -744,49 +745,6 @@ func (s *Store) CheckExecutionAccess(accountID, executorID string, expectedGener
 	return s.checkExecutionAccessLocked(accountID, executorID, expectedGeneration)
 }
 
-// OpenCredentialForCapture verifies that executorID is still owned by accountID
-// and active (not disabled or deleted) and resolves its credential for an in-flight
-// ExternalExecutionCapture WITHOUT mutating or rejecting the captured resolved_origin.
-// When authKind == AuthNone, no SecretStore read is performed.
-func (s *Store) OpenCredentialForCapture(accountID, executorID string, authKind externalexec.AuthKind) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	rec, found, err := s.getExecutorLocked(accountID, executorID)
-	if err != nil {
-		return "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
-	}
-	if !found {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
-	}
-	if rec.Status != externalexec.StatusActive {
-		return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
-	}
-	switch authKind {
-	case externalexec.AuthNone:
-		return "", nil
-	case externalexec.AuthBearerToken:
-		if rec.AuthKind != externalexec.AuthBearerToken || !rec.HasCredential {
-			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
-		}
-		secret, ok, readErr := s.readExecutorSecretLocked(rec.ExecutorID)
-		if readErr != nil {
-			return "", grpcerr.WrapWithReasonCode(
-				codes.FailedPrecondition,
-				runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING,
-				readErr,
-				grpcerr.ReasonOptions{Message: "external executor credential custody unavailable"},
-			)
-		}
-		if !ok || strings.TrimSpace(secret) == "" {
-			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_CREDENTIAL_MISSING)
-		}
-		return secret, nil
-	default:
-		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
-	}
-}
-
 // @nimi-authority: rule.nimi.runtime.service-operations.r041
 // BeginJobOutbound linearizes one outbound handoff against ExternalExecutor mutations
 // under the store lock. The handoff callback must be fast and must not re-enter Store.
@@ -799,7 +757,7 @@ func (s *Store) BeginJobOutbound(
 	if s == nil || handoff == nil {
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_NOT_FOUND)
 	}
-	if ctx == nil {
+	if ctx == nil || expectedGeneration == 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
 	}
 	if err := ctx.Err(); err != nil {
@@ -810,17 +768,23 @@ func (s *Store) BeginJobOutbound(
 	if _, err := s.checkExecutionAccessLocked(accountID, executorID, expectedGeneration); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return handoff()
 }
 
 // CaptureJobCredential seals the executor's current Bearer token under a job-scoped
 // custody reference for async ScenarioJob recovery. For auth_kind == NONE, no
 // SecretStore write is performed and an empty reference is returned.
-func (s *Store) CaptureJobCredential(accountID, executorID, jobID string) (ExecutorRecord, string, error) {
+func (s *Store) CaptureJobCredential(accountID, executorID, jobID string, expectedGeneration uint64) (ExecutorRecord, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	rec, err := s.checkExecutionAccessLocked(accountID, executorID, 0)
+	if expectedGeneration == 0 {
+		return ExecutorRecord{}, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+	}
+	rec, err := s.checkExecutionAccessLocked(accountID, executorID, expectedGeneration)
 	if err != nil {
 		return ExecutorRecord{}, "", err
 	}

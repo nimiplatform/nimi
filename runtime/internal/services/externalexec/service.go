@@ -591,7 +591,7 @@ func (s *Service) TestExternalExecutor(
 	probeCtx, cancel := context.WithTimeout(ctx, executorProbeTimeout)
 	defer cancel()
 	started := time.Now()
-	health, probeErr := inspector.CheckEndpoint(probeCtx, ep)
+	health, probeErr := inspector.CheckEndpoint(s.inspectionContext(probeCtx, accountID, ep), ep)
 	elapsedMs := time.Since(started).Milliseconds()
 	if probeErr != nil {
 		reason := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -574,15 +575,7 @@ func (a *ServerAdapter) SubmitMediaJob(
 	}
 	a.storeSession(clientID, session)
 
-	// 6. Durably record possible-dispatch intent immediately before POST /prompt.
-	if cap.OnDispatchPossible != nil {
-		if err := cap.OnDispatchPossible(); err != nil {
-			a.dropSession(clientID)
-			return notDispatched, err
-		}
-	}
-
-	// 7. Send POST /prompt with snake_case client_id and raw frozen JSON graph
+	// 6. Prepare POST /prompt with snake_case client_id and raw frozen JSON graph
 	// (preserving exact 64-bit integer precision over the wire).
 	promptURL, err := joinOriginPath(ep.BaseURL, "/prompt")
 	if err != nil {
@@ -620,9 +613,13 @@ func (a *ServerAdapter) SubmitMediaJob(
 		return notDispatched, err
 	}
 
-	resp, doErr := client.Do(req)
+	// 7. Persist intent inside the create handoff, after final admission.
+	resp, doErr := client.Do(externalexec.WithDispatchIntent(req, cap.OnDispatchPossible))
 	if doErr != nil {
 		a.dropSession(clientID)
+		if denied := externalexec.OutboundDenial(doErr); denied != nil {
+			return notDispatched, denied
+		}
 		grpcCode, reason, detail, _ := sanitizeTransportError(doErr, "comfyui_server /prompt submission")
 		unknownReceipt := externalexec.ExternalJobReceipt{
 			ClientID:          clientID,
@@ -754,8 +751,8 @@ func (a *ServerAdapter) SubmitMediaJob(
 		impacted, impactErr := ImpactedRequiredNodeErrors(effectivePromptJSON, cap.OutputBindings, parsed.NodeErrors)
 		if impactErr != nil || len(impacted) > 0 {
 			a.dropSession(clientID)
-			// Cancel atomically so the remote GPU does not keep rendering a broken job.
-			cancelCtx, cancelFn := context.WithTimeout(context.Background(), a.cancelTimeout)
+			// This is a new request even though the prompt was already accepted.
+			cancelCtx, cancelFn := context.WithTimeout(context.WithoutCancel(ctx), a.cancelTimeout)
 			_, _ = a.CancelMediaJob(cancelCtx, ep, cap, receipt)
 			cancelFn()
 
@@ -1429,9 +1426,6 @@ func formatComfyLoadImageRef(subfolder, name string) string {
 }
 
 func (a *ServerAdapter) dialWebSocket(ctx context.Context, ep externalexec.ResolvedEndpoint, clientID string) (*wsSession, error) {
-	if err := externalexec.CheckOutbound(ctx); err != nil {
-		return nil, err
-	}
 	wsURL, err := buildComfyWSURL(ep.BaseURL, clientID)
 	if err != nil {
 		return nil, err
@@ -1444,12 +1438,21 @@ func (a *ServerAdapter) dialWebSocket(ctx context.Context, ep externalexec.Resol
 	if err != nil {
 		return nil, err
 	}
-	dialer := websocket.Dialer{
-		NetDialContext:   dialFn,
-		TLSClientConfig:  tlsCfg,
-		HandshakeTimeout: a.wsHandshakeTimeout,
+	var conn *websocket.Conn
+	var resp *http.Response
+	if denied := externalexec.DispatchOutbound(ctx, func(handoff func()) {
+		dialer := websocket.Dialer{
+			NetDialContext: func(step context.Context, network, addr string) (net.Conn, error) {
+				handoff()
+				return dialFn(step, network, addr)
+			},
+			TLSClientConfig:  tlsCfg,
+			HandshakeTimeout: a.wsHandshakeTimeout,
+		}
+		conn, resp, err = dialer.DialContext(ctx, wsURL, headers)
+	}); denied != nil {
+		return nil, denied
 	}
-	conn, resp, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
 		if resp != nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBodyBytes))
@@ -1857,6 +1860,9 @@ func drainBufferedWSEvents(promptID string, session *wsSession, a *ServerAdapter
 func isFatalObserveError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if externalexec.OutboundDenial(err) != nil {
+		return true
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return true

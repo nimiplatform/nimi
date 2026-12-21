@@ -78,7 +78,7 @@ type ViduVisualSession struct {
 	generation, sequence, wireSequence uint64
 	closed                             bool
 	done                               chan struct{}
-	once                               sync.Once
+	accounted                          chan struct{}
 	bill                               VisualAccounting
 	endReason                          runtimev1.VisualSessionEndReason
 	closeErr                           error
@@ -366,79 +366,93 @@ func (s *ViduVisualSession) Close(ctx context.Context) (VisualAccounting, error)
 }
 
 func (s *ViduVisualSession) end(parent context.Context, reason runtimev1.VisualSessionEndReason) (VisualAccounting, error) {
-	s.once.Do(func() {
-		ctx, cancel := context.WithTimeout(parent, 40*time.Second)
-		defer cancel()
-		s.mu.Lock()
-		s.closed = true
-		s.endReason = reason
-		close(s.done)
-		sent := false
-		hangup := map[string]any{"hangup": map[string]string{"hangup_reason": "client_hangup"}}
-		if s.conn != nil {
-			sent = s.control(5, hangup) == nil
-			_ = s.transport.Close()
-		}
+	s.mu.Lock()
+	if s.closed {
+		accounted := s.accounted
 		s.mu.Unlock()
-		// A closed socket cannot carry hangup. Confirm state first, then reclaim
-		// control once if the room is still billable.
-		reclaimed := false
-		sentAt := time.Now()
-		for ctx.Err() == nil {
-			var result struct {
-				Live viduLive `json:"live"`
-			}
-			_, _, err := doDialectJSONRequest(ctx, s.dialect, s.target, http.MethodGet, JoinURL(s.target.Endpoint, "/live/v1/lives/"+url.PathEscape(s.liveID)), "", nil, &result)
-			if err == nil && result.Live.Status == "ended" {
-				bill := VisualAccounting{Ended: true}
-				if result.Live.Seconds != nil {
-					v, e := strconv.ParseUint(result.Live.Seconds.String(), 10, 64)
-					if e == nil {
-						bill.BilledSeconds = &v
-					} else {
-						s.closeErr = errors.New("invalid provider billed seconds")
-					}
-				}
-				if result.Live.Credits != nil {
-					v, e := result.Live.Credits.Float64()
-					if e == nil {
-						bill.CreditsCost = &v
-					} else {
-						s.closeErr = errors.Join(s.closeErr, errors.New("invalid provider credits"))
-					}
-				}
-				s.bill = bill
-				break
-			}
-			if !reclaimed && err == nil && result.Live.Status != "ending" && (!sent || time.Since(sentAt) >= 5*time.Second) {
-				reclaimed = true
-				s.connID++
-				s.wireSequence = 0
-				if s.connect(ctx) == nil {
-					_ = s.control(5, hangup)
-				}
-				if s.transport != nil {
-					_ = s.transport.Close()
-				}
-			}
-			select {
-			case <-ctx.Done():
-			case <-time.After(500 * time.Millisecond):
-			}
+		select {
+		case <-accounted:
+			return s.bill, s.closeErr
+		case <-parent.Done():
+			return VisualAccounting{}, parent.Err()
 		}
-		if !s.bill.Ended && s.closeErr == nil {
-			s.closeErr = errors.New("remote end unconfirmed")
-		}
-		if s.ownedAvatar != "" {
-			if err := releaseViduAvatar(parent, s.dialect, s.target, s.ownedAvatar); err != nil {
-				s.closeErr = errors.Join(s.closeErr, err)
-			}
-			s.ownedAvatar = ""
-		}
-		s.target = DialectTarget{}
-		s.clientSecret = ""
+	}
+	s.accounted = make(chan struct{})
+	defer close(s.accounted)
+	ctx, cancel := context.WithTimeout(parent, 40*time.Second)
+	defer cancel()
+	s.closed = true
+	s.endReason = reason
+	close(s.done)
+	sent := false
+	hangup := map[string]any{"hangup": map[string]string{"hangup_reason": "client_hangup"}}
+	if s.conn != nil {
+		sent = s.control(5, hangup) == nil
+		_ = s.transport.Close()
 		s.conn = nil
 		s.transport = nil
-	})
+	}
+	s.mu.Unlock()
+	// A closed socket cannot carry hangup. Confirm state first, then reclaim
+	// control once if the room is still billable.
+	reclaimed := false
+	sentAt := time.Now()
+	for ctx.Err() == nil {
+		var result struct {
+			Live viduLive `json:"live"`
+		}
+		_, _, err := doDialectJSONRequest(ctx, s.dialect, s.target, http.MethodGet, JoinURL(s.target.Endpoint, "/live/v1/lives/"+url.PathEscape(s.liveID)), "", nil, &result)
+		if err == nil && result.Live.Status == "ended" {
+			bill := VisualAccounting{Ended: true}
+			if result.Live.Seconds != nil {
+				v, e := strconv.ParseUint(result.Live.Seconds.String(), 10, 64)
+				if e == nil {
+					bill.BilledSeconds = &v
+				} else {
+					s.closeErr = errors.New("invalid provider billed seconds")
+				}
+			}
+			if result.Live.Credits != nil {
+				v, e := result.Live.Credits.Float64()
+				if e == nil {
+					bill.CreditsCost = &v
+				} else {
+					s.closeErr = errors.Join(s.closeErr, errors.New("invalid provider credits"))
+				}
+			}
+			s.bill = bill
+			break
+		}
+		if !reclaimed && err == nil && result.Live.Status != "ending" && (!sent || time.Since(sentAt) >= 5*time.Second) {
+			reclaimed = true
+			// The replacement socket belongs only to this hangup. Never
+			// publish it to the original reader or command handlers.
+			recovery := ViduVisualSession{
+				liveID: s.liveID, form: s.form, clientSecret: s.clientSecret,
+				target: s.target, connID: s.connID + 1,
+			}
+			if recovery.connect(ctx) == nil {
+				_ = recovery.control(5, hangup)
+			}
+			if recovery.transport != nil {
+				_ = recovery.transport.Close()
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	if !s.bill.Ended && s.closeErr == nil {
+		s.closeErr = errors.New("remote end unconfirmed")
+	}
+	if s.ownedAvatar != "" {
+		if err := releaseViduAvatar(parent, s.dialect, s.target, s.ownedAvatar); err != nil {
+			s.closeErr = errors.Join(s.closeErr, err)
+		}
+		s.ownedAvatar = ""
+	}
+	s.target = DialectTarget{}
+	s.clientSecret = ""
 	return s.bill, s.closeErr
 }

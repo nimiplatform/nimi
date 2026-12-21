@@ -3,6 +3,7 @@ package nimillm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -229,6 +230,139 @@ func TestViduVisualDisconnectSignalsBeforeRemoteAccountingAndAllowsAnotherSessio
 		t.Fatalf("replacement session did not close: %+v %v", result, err)
 	}
 	t.Log("terminal event arrived immediately and another session opened while first provider accounting was unavailable")
+}
+
+func TestViduCloseSeparatesEndAccountingAndAvatarRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply                     string
+		releaseFails, ended, diagnostic bool
+	}{
+		{"unconfirmed", `{"status":"ending"}`, false, false, true},
+		{"missing billing", `{"status":"ended"}`, false, true, false},
+		{"invalid seconds", `{"status":"ended","billed_seconds":-1,"credits_cost":2}`, false, true, true},
+		{"release failed", `{"status":"ended","billed_seconds":7,"credits_cost":2}`, true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reads, releases atomic.Int32
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /live/v1/lives/one", func(w http.ResponseWriter, _ *http.Request) {
+				reads.Add(1)
+				_, _ = fmt.Fprintf(w, `{"live":%s}`, tc.reply)
+				if !tc.ended {
+					cancel()
+				}
+			})
+			mux.HandleFunc("DELETE /live/v1/avatars/owned", func(w http.ResponseWriter, _ *http.Request) {
+				releases.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			session := &ViduVisualSession{
+				dialect: NewViduPortraitDialect(), liveID: "one", done: make(chan struct{}),
+				target: DialectTarget{Endpoint: server.URL, APIKey: "fixture", AuthKind: AuthKindToken, AllowLoopback: true},
+			}
+			if tc.releaseFails {
+				session.ownedAvatar = "owned"
+			}
+			for range 2 {
+				bill, err := session.Close(ctx)
+				if bill.Ended != tc.ended || (err != nil) != tc.diagnostic {
+					t.Fatalf("close: %+v diagnostic=%v", bill, err)
+				}
+				if tc.releaseFails {
+					if bill.BilledSeconds == nil || *bill.BilledSeconds != 7 || bill.CreditsCost == nil || *bill.CreditsCost != 2 || releases.Load() != 1 {
+						t.Fatalf("release changed valid accounting: %+v releases=%d", bill, releases.Load())
+					}
+				} else if bill.BilledSeconds != nil || (bill.CreditsCost != nil) != (tc.name == "invalid seconds") {
+					t.Fatalf("incorrect projection of absent billing: %+v", bill)
+				}
+			}
+			select {
+			case <-session.Done():
+				if session.EndReason() != runtimev1.VisualSessionEndReason_VISUAL_SESSION_END_REASON_CLOSED || reads.Load() != 1 {
+					t.Fatalf("reason=%v reads=%d", session.EndReason(), reads.Load())
+				}
+			default:
+				t.Fatal("local terminal signal was not delivered")
+			}
+		})
+	}
+}
+
+func TestViduConcurrentCloseDuringReclaimHonorsWaitingContext(t *testing.T) {
+	init := make(chan struct{})
+	resume := make(chan struct{})
+	var polls, hangups atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /live/v1/lives/one", func(w http.ResponseWriter, r *http.Request) {
+		if polls.Add(1) == 1 {
+			_, _ = w.Write([]byte(`{"live":{"status":"running"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"live":{"status":"ended","billed_seconds":7}}`))
+	})
+	mux.HandleFunc("GET /live/v1/external-lives/one/stream", func(w http.ResponseWriter, r *http.Request) {
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if _, _, err := conn.ReadMessage(); err != nil {
+			return
+		}
+		close(init)
+		<-resume
+		if err := conn.WriteJSON(map[string]any{"type": 2, "payload": map[string]any{"conn_init_ack": map[string]any{"success": true}}}); err != nil {
+			return
+		}
+		var command struct{ Type int }
+		if conn.ReadJSON(&command) == nil && command.Type == 5 {
+			hangups.Add(1)
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	session := &ViduVisualSession{
+		dialect: NewViduPortraitDialect(), liveID: "one", form: "component", done: make(chan struct{}),
+		target: DialectTarget{Endpoint: server.URL, APIKey: "fixture", AuthKind: AuthKindToken, AllowLoopback: true},
+	}
+	first := make(chan error, 1)
+	go func() { _, err := session.Close(ctx); first <- err }()
+	select {
+	case <-init:
+	case <-ctx.Done():
+		close(resume)
+		t.Fatal("reclaim not attempted")
+	}
+	waiter, stop := context.WithCancel(ctx)
+	stop()
+	waited := make(chan error, 1)
+	go func() { _, err := session.Close(waiter); waited <- err }()
+	select {
+	case err := <-waited:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled waiter: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Error("canceled waiter blocked on the original close")
+	}
+	if _, err := session.Interrupt(ctx, 1); err == nil {
+		t.Error("closed session admitted a new command")
+	}
+	close(resume)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	bill, err := session.Close(ctx)
+	if err != nil || !bill.Ended || bill.BilledSeconds == nil || *bill.BilledSeconds != 7 || hangups.Load() != 1 || polls.Load() != 2 {
+		t.Fatalf("bill=%+v err=%v hangups=%d polls=%d", bill, err, hangups.Load(), polls.Load())
+	}
 }
 
 func TestViduVisualHandshakeUsesTargetAuthKind(t *testing.T) {

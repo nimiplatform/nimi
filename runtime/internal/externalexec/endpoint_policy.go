@@ -6,8 +6,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -305,7 +307,7 @@ func NewPinnedClientWithOptions(ctx context.Context, locality Locality, rawURL s
 		Timeout: timeout,
 		Transport: &originConfinedTransport{
 			origin:    parsed,
-			transport: transport,
+			transport: guardTransportAttempts(transport),
 		},
 		CheckRedirect: refuseAPIRedirect,
 	}, nil
@@ -325,7 +327,7 @@ type pooledTransportEntry struct {
 // PinnedClientPool caches bounded origin-confined http.RoundTripper instances
 // keyed by (locality, canonical origin) so repeated API requests reuse keep-alive
 // connections without recreating Transports or redoing DNS lookups per call.
-// Every request still enforces CheckOutbound, Host-header matching, origin
+// Every request still enforces outbound admission, Host-header matching, origin
 // confinement, and redirect refusal.
 type PinnedClientPool struct {
 	mu         sync.Mutex
@@ -404,7 +406,7 @@ func (p *PinnedClientPool) Client(ctx context.Context, locality Locality, rawURL
 	}
 	rt := &originConfinedTransport{
 		origin:    parsed,
-		transport: transport,
+		transport: guardTransportAttempts(transport),
 	}
 
 	var toClose []*originConfinedTransport
@@ -530,7 +532,7 @@ func NewRedirectSafeDownloadClientWithOptions(ctx context.Context, locality Loca
 			if redirErr != nil {
 				return redirErr
 			}
-			redirProxy, proxyErr := proxyResolver.ProxyURLForTarget(req.Context(), parsedRedir)
+			redirProxy, proxyErr := rt.downloadProxy(req.Context(), parsedRedir)
 			if proxyErr != nil {
 				return wrapRedirectPolicyError(proxyErr)
 			}
@@ -547,20 +549,153 @@ func NewRedirectSafeDownloadClientWithOptions(ctx context.Context, locality Loca
 	}, nil
 }
 
-type outboundCheckKey struct{}
+type outboundGateKey struct{}
+type requestAttemptKey struct{}
+type OutboundGate func(context.Context, func() error) error
 
-// WithOutboundCheck carries the current owner's admission check across polling,
-// keep-alive requests and download redirects without holding locks during IO.
-func WithOutboundCheck(ctx context.Context, check func() error) context.Context {
-	return context.WithValue(ctx, outboundCheckKey{}, check)
+// WithOutboundGate binds each transport invocation to the original owner's
+// admission guard. The gate either rejects the request or runs handoff once.
+func WithOutboundGate(ctx context.Context, gate OutboundGate) context.Context {
+	return context.WithValue(ctx, outboundGateKey{}, gate)
 }
 
-func CheckOutbound(ctx context.Context) error {
-	check, _ := ctx.Value(outboundCheckKey{}).(func() error)
-	if check != nil {
-		return check()
+// WithDispatchIntent records possible dispatch only for the create request,
+// after the owner admitted it and immediately before the transport handoff.
+func WithDispatchIntent(req *http.Request, mark func() error) *http.Request {
+	if mark == nil {
+		return req
+	}
+	gate, _ := req.Context().Value(outboundGateKey{}).(OutboundGate)
+	return req.WithContext(WithOutboundGate(req.Context(), func(ctx context.Context, handoff func() error) error {
+		begin := func() error {
+			if err := mark(); err != nil {
+				return err
+			}
+			return handoff()
+		}
+		if gate == nil {
+			return begin()
+		}
+		return gate(ctx, begin)
+	}))
+}
+
+// DispatchOutbound enters the actual transport under the guard. The transport
+// signals handoff before dial or connection reuse and waits for guard release.
+// Early transport errors also release the guard. No network IO holds it.
+func DispatchOutbound(ctx context.Context, send func(handoff func())) error {
+	gate, _ := ctx.Value(outboundGateKey{}).(OutboundGate)
+	if gate == nil {
+		send(func() {})
+		return nil
+	}
+	handed, released, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	err := gate(ctx, func() error {
+		var once sync.Once
+		go func() {
+			defer close(done)
+			send(func() {
+				once.Do(func() { close(handed) })
+				<-released
+			})
+		}()
+		select {
+		case <-handed:
+		case <-done:
+		}
+		return nil
+	})
+	close(released)
+	if err != nil {
+		return err
+	}
+	<-done
+	return nil
+}
+
+type outboundDenial struct{ error }
+
+func (e *outboundDenial) Unwrap() error { return e.error }
+
+// OutboundDenial distinguishes local refusal before transport handoff from a
+// lost response after a possible dispatch. Never expose http.Client's URL.
+func OutboundDenial(err error) error {
+	var denied *outboundDenial
+	if errors.As(err, &denied) {
+		return denied.error
 	}
 	return nil
+}
+
+// net/http consults Proxy on HTTP/1 retries and on a fresh dial after a
+// cached HTTP/2 connection fails. No such retry inherits the first admission.
+func guardTransportAttempts(transport *http.Transport) *http.Transport {
+	proxy := transport.Proxy
+	transport.Proxy = func(req *http.Request) (*url.URL, error) {
+		if attempts, ok := req.Context().Value(requestAttemptKey{}).(*atomic.Int32); ok && attempts.Load() > 0 {
+			return nil, errors.New("external executor request requires new admission")
+		}
+		if proxy != nil {
+			return proxy(req)
+		}
+		return nil, nil
+	}
+	return transport
+}
+
+type guardedResponseBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (body *guardedResponseBody) Close() error {
+	defer body.cancel()
+	return body.ReadCloser.Close()
+}
+
+func dispatchHTTP(transport *http.Transport, req *http.Request) (*http.Response, error) {
+	if _, guarded := req.Context().Value(outboundGateKey{}).(OutboundGate); !guarded {
+		return transport.RoundTrip(req)
+	}
+	var attempts atomic.Int32
+	ctx, cancel := context.WithCancel(context.WithValue(req.Context(), requestAttemptKey{}, &attempts))
+	var resp *http.Response
+	var sendErr error
+	err := DispatchOutbound(ctx, func(handoff func()) {
+		trace := &httptrace.ClientTrace{GetConn: func(string) {
+			// HTTP/2 can retry a refused stream entirely inside its pool,
+			// bypassing Proxy. Cancel only this request before new headers
+			// are written, keeping the shared connection available.
+			if attempts.Add(1) != 1 {
+				cancel()
+				return
+			}
+			handoff()
+		}}
+		resp, sendErr = transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	})
+	if err != nil {
+		cancel()
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, &outboundDenial{err}
+	}
+	if attempts.Load() > 1 {
+		cancel()
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		// The first attempt may have reached the server. This is neither
+		// caller cancellation nor a definitive pre-dispatch rejection.
+		return nil, errors.New("external executor request requires new admission")
+	}
+	if resp == nil || resp.Body == http.NoBody {
+		cancel()
+	} else {
+		resp.Body = &guardedResponseBody{ReadCloser: resp.Body, cancel: cancel}
+	}
+	return resp, sendErr
 }
 
 type redirectedDownloadContextKey struct{}
@@ -575,16 +710,13 @@ func (t *originConfinedTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if req == nil || req.URL == nil {
 		return nil, wrapEndpointPolicyError(errors.New("request URL is required"))
 	}
-	if err := CheckOutbound(req.Context()); err != nil {
-		return nil, err
-	}
 	if req.Host != "" && !strings.EqualFold(req.Host, req.URL.Host) {
 		return nil, wrapEndpointPolicyError(errors.New("request Host header differs from validated destination"))
 	}
 	if !sameHTTPOrigin(req.URL, t.origin) {
 		return nil, wrapEndpointPolicyError(errors.New("request destination differs from executor origin"))
 	}
-	return t.transport.RoundTrip(req)
+	return dispatchHTTP(t.transport, req)
 }
 
 func (t *originConfinedTransport) CloseIdleConnections() {
@@ -678,18 +810,22 @@ func newRedirectSafeTransport(
 		initialOrigin:   initialOrigin,
 		opts:            opts,
 		proxyResolver:   proxyResolver,
-		directInitial:   directInitial,
-		directRedirect:  directRedirect,
-		proxied:         proxied,
+		directInitial:   guardTransportAttempts(directInitial),
+		directRedirect:  guardTransportAttempts(directRedirect),
+		proxied:         guardTransportAttempts(proxied),
 	}
+}
+
+func (t *redirectSafeTransport) downloadProxy(ctx context.Context, target *url.URL) (*url.URL, error) {
+	if t.initialLocality == LocalitySameHost {
+		return nil, nil
+	}
+	return t.proxyResolver.ProxyURLForTarget(ctx, target)
 }
 
 func (t *redirectSafeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.URL == nil {
 		return nil, wrapEndpointPolicyError(errors.New("download request URL is required"))
-	}
-	if err := CheckOutbound(req.Context()); err != nil {
-		return nil, err
 	}
 	if req.Host != "" && !strings.EqualFold(req.Host, req.URL.Host) {
 		return nil, wrapEndpointPolicyError(errors.New("download request Host header differs from destination"))
@@ -700,17 +836,15 @@ func (t *redirectSafeTransport) RoundTrip(req *http.Request) (*http.Response, er
 		if err != nil {
 			return nil, err
 		}
-		if t.initialLocality != LocalitySameHost {
-			proxyURL, proxyErr := t.proxyResolver.ProxyURLForTarget(req.Context(), parsed)
-			if proxyErr != nil {
-				return nil, wrapEndpointPolicyError(proxyErr)
-			}
-			if proxyURL != nil {
-				ctx := context.WithValue(req.Context(), resolvedDownloadProxyCtxKey{}, proxyURL)
-				return t.proxied.RoundTrip(req.WithContext(ctx))
-			}
+		proxyURL, proxyErr := t.downloadProxy(req.Context(), parsed)
+		if proxyErr != nil {
+			return nil, wrapEndpointPolicyError(proxyErr)
 		}
-		return t.directInitial.RoundTrip(req)
+		if proxyURL != nil {
+			ctx := context.WithValue(req.Context(), resolvedDownloadProxyCtxKey{}, proxyURL)
+			return dispatchHTTP(t.proxied, req.WithContext(ctx))
+		}
+		return dispatchHTTP(t.directInitial, req)
 	}
 
 	if !strings.EqualFold(req.URL.Scheme, "https") {
@@ -722,15 +856,15 @@ func (t *redirectSafeTransport) RoundTrip(req *http.Request) (*http.Response, er
 	}
 	next := req.Clone(req.Context())
 	stripSensitiveRedirectHeaders(next.Header)
-	proxyURL, proxyErr := t.proxyResolver.ProxyURLForTarget(next.Context(), parsedRedir)
+	proxyURL, proxyErr := t.downloadProxy(next.Context(), parsedRedir)
 	if proxyErr != nil {
 		return nil, wrapRedirectPolicyError(proxyErr)
 	}
 	if proxyURL != nil {
 		ctx := context.WithValue(next.Context(), resolvedDownloadProxyCtxKey{}, proxyURL)
-		return t.proxied.RoundTrip(next.WithContext(ctx))
+		return dispatchHTTP(t.proxied, next.WithContext(ctx))
 	}
-	return t.directRedirect.RoundTrip(next)
+	return dispatchHTTP(t.directRedirect, next)
 }
 
 func (t *redirectSafeTransport) CloseIdleConnections() {
@@ -884,9 +1018,6 @@ func buildProxiedDialFunc(
 	}
 	targetAuthority := net.JoinHostPort(parsed.Hostname(), defaultPortForURL(parsed))
 	return func(ctx context.Context, network, _ string) (net.Conn, error) {
-		if err := CheckOutbound(ctx); err != nil {
-			return nil, err
-		}
 		conn, dialErr := tunnelDial(ctx, network, targetAuthority)
 		if dialErr != nil {
 			if errors.Is(dialErr, endpointsec.ErrEndpointPolicy) {
@@ -975,6 +1106,9 @@ func validateRedirectURLOffline(initialLocality Locality, rawURL string) (*url.U
 	host := parsed.Hostname()
 	if endpointsec.IsBlockedMetadataHost(host) {
 		return nil, wrapRedirectPolicyError(fmt.Errorf("cloud metadata host %q is forbidden", host))
+	}
+	if initialLocality == LocalitySameHost && !isSameHostAllowedHostname(host) {
+		return nil, wrapRedirectPolicyError(errors.New("same_host download redirects require a loopback host"))
 	}
 	if initialLocality != LocalitySameHost && isLocalhostName(host) {
 		return nil, wrapRedirectPolicyError(fmt.Errorf("redirect to localhost %q is forbidden for %s locality", host, initialLocality))
@@ -1291,7 +1425,7 @@ func checkIPForDownloadRedirect(initialLocality Locality, addr netip.Addr) error
 		}
 		return errors.New("lan download redirect destination address is forbidden")
 	case LocalitySameHost:
-		if isPublicCloudAddr(addr) || addr.IsLoopback() {
+		if addr.IsLoopback() {
 			return nil
 		}
 		return errors.New("same_host download redirect destination address is forbidden")

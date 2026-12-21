@@ -484,6 +484,20 @@ func (s *Service) ResolveForCapabilityExecution(
 		}, nil
 	}
 
+	return s.resolveDiscoveredTarget(ctx, rec, ep, targetID, capabilityContract)
+}
+
+// RefreshCapturedTarget verifies a changed embedding digest against the same
+// endpoint and credential generation that produced the response.
+func (s *Service) RefreshCapturedTarget(ctx context.Context, resolved *ResolvedExecution) (*ResolvedExecution, error) {
+	rec, ep := resolved.Executor, resolved.Endpoint
+	if _, err := s.CheckExecutionAccess(rec.OwnerAccountID, ep.ExecutorID, ep.Generation); err != nil {
+		return nil, err
+	}
+	return s.resolveDiscoveredTarget(ctx, rec, ep, resolved.Discovered.TargetID, resolved.Discovered.CapabilityContract)
+}
+
+func (s *Service) resolveDiscoveredTarget(ctx context.Context, rec ExecutorRecord, ep externalexec.ResolvedEndpoint, targetID, capabilityContract string) (*ResolvedExecution, error) {
 	discovered, _, fromCache, err := s.discoverTargetsWithEndpoint(ctx, rec, ep, false)
 	if err != nil {
 		return nil, err
@@ -560,13 +574,6 @@ func (s *Service) InvalidateDiscoveryCache(executorID string) {
 // optional generation match for in-flight revocation / generation checks.
 func (s *Service) CheckExecutionAccess(accountID, executorID string, expectedGeneration uint64) (ExecutorRecord, error) {
 	return s.store.CheckExecutionAccess(accountID, executorID, expectedGeneration)
-}
-
-// OpenCredentialForCapture checks that executorID is still owned by accountID
-// and active (not disabled or deleted) and resolves its credential without
-// mutating the captured resolved_origin of an in-flight ExternalExecutionCapture.
-func (s *Service) OpenCredentialForCapture(accountID, executorID string, authKind externalexec.AuthKind) (string, error) {
-	return s.store.OpenCredentialForCapture(accountID, executorID, authKind)
 }
 
 // BeginJobOutbound linearizes one outbound handoff against ExternalExecutor mutations.
@@ -651,6 +658,12 @@ func (s *Service) discoverTargetsWithEndpoint(
 	return cloneDiscoveredTargets(targets), discoveredAt, false, nil
 }
 
+func (s *Service) inspectionContext(ctx context.Context, accountID string, ep externalexec.ResolvedEndpoint) context.Context {
+	return externalexec.WithOutboundGate(ctx, func(step context.Context, handoff func() error) error {
+		return s.BeginJobOutbound(step, accountID, ep.ExecutorID, ep.Generation, handoff)
+	})
+}
+
 // inspectTargets bypasses the picker cache when capturing a specific model.
 func (s *Service) inspectTargets(ctx context.Context, accountID string, ep externalexec.ResolvedEndpoint, targetID string) ([]externalexec.DiscoveredTarget, error) {
 	inspector, ok := s.registry.Inspector(ep.AdapterKind)
@@ -661,7 +674,7 @@ func (s *Service) inspectTargets(ctx context.Context, accountID string, ep exter
 	probeCtx, cancel := context.WithTimeout(ctx, executorProbeTimeout)
 	defer cancel()
 
-	probeCtx = externalexec.WithOutboundCheck(probeCtx, func() error { _, err := s.CheckExecutionAccess(accountID, ep.ExecutorID, 0); return err })
+	probeCtx = s.inspectionContext(probeCtx, accountID, ep)
 	observedAt := s.store.now().UTC()
 	targets, err := inspector.DiscoverTargets(probeCtx, ep, targetID)
 	if err != nil {

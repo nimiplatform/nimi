@@ -746,6 +746,28 @@ func TestServerAdapter_V03_PromptNodeErrors_PersistsReceiptFirst(t *testing.T) {
 		if !reflect.DeepEqual(gotEvents, wantEvents) {
 			t.Fatalf("CRITICAL order violation: events = %v, want %v", gotEvents, wantEvents)
 		}
+
+		var withdrawn atomic.Bool
+		cap.OnReceiptAccepted = func(r externalexec.ExternalJobReceipt) error {
+			record("receipt_persisted:" + r.RemoteJobID)
+			withdrawn.Store(true)
+			return nil
+		}
+		ctx := externalexec.WithOutboundGate(t.Context(), func(_ context.Context, begin func() error) error {
+			if withdrawn.Load() {
+				return errors.New("execution permission withdrawn")
+			}
+			return begin()
+		})
+		receipt, err = adapter.SubmitMediaJob(ctx, testSameHostServerEndpoint(srv.URL, 1), cap)
+		if err == nil || receipt.RemoteJobID != "pid-req-err" {
+			t.Fatalf("lost accepted receipt after withdrawal: %+v %v", receipt, err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !reflect.DeepEqual(events, append(wantEvents, "receipt_persisted:pid-req-err")) {
+			t.Fatalf("automatic cancel escaped the original authorization: %v", events)
+		}
 	})
 }
 
@@ -1187,6 +1209,37 @@ func TestServerAdapter_V04_WSDisconnectFallbackEmptyOutputAndErrorOutput(t *test
 
 type stubLANResolver struct {
 	ips []string
+}
+
+type wsAdmissionResolver struct{ resolved bool }
+
+func (r *wsAdmissionResolver) LookupHost(context.Context, string) ([]string, error) {
+	r.resolved = true
+	return []string{"127.0.0.1"}, nil
+}
+
+func TestServerWebSocketAdmissionAfterResolution(t *testing.T) {
+	var dials atomic.Int32
+	resolver := new(wsAdmissionResolver)
+	adapter := NewServerAdapterWithOptions(ServerOptions{ClientOptions: externalexec.ClientOptions{
+		Resolver: resolver,
+		DialFn: func(context.Context, string, string) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("unexpected dial")
+		},
+	}})
+	defer adapter.Close()
+	denied := errors.New("executor changed while resolving")
+	ctx := externalexec.WithOutboundGate(t.Context(), func(_ context.Context, handoff func() error) error {
+		if resolver.resolved {
+			return denied
+		}
+		return handoff()
+	})
+	_, err := adapter.dialWebSocket(ctx, testSameHostServerEndpoint("http://localhost:8188", 1), "client")
+	if !errors.Is(err, denied) || dials.Load() != 0 {
+		t.Fatalf("stale WebSocket admission: err=%v dials=%d", err, dials.Load())
+	}
 }
 
 func (r stubLANResolver) LookupHost(context.Context, string) ([]string, error) {

@@ -161,6 +161,38 @@ func TestDownloadResumesFromExistingPartial(t *testing.T) {
 	assertNoPartial(t, destPath)
 }
 
+func TestDownloadChecksRangeBeforeAppending(t *testing.T) {
+	for _, header := range []string{"", "bytes 0-2/6", "bytes 4-6/7", "bytes 3-5/8", "bytes 3-4/5", "bytes 3-5/*"} {
+		t.Run(header, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Range", header)
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write([]byte("def"))
+			}))
+			defer server.Close()
+			dest := filepath.Join(t.TempDir(), "asset")
+			if err := os.WriteFile(dest+".download", []byte("abc"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Download(t.Context(), Options{
+				URL: server.URL, Client: server.Client(), DestPath: dest,
+				PreservePartialOnError: func(error) bool { return true },
+			})
+			if header == "bytes 3-5/*" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertFileContents(t, dest, []byte("abcdef"))
+				return
+			}
+			if !errors.Is(err, ErrHTTPStatus) {
+				t.Fatalf("wrong interval should fail before append: %v", err)
+			}
+			assertFileContents(t, dest+".download", []byte("abc"))
+		})
+	}
+}
+
 // TestDownloadFullFallbackWhenServerIgnoresRange covers scenario (c): a
 // `<dest>.download` partial exists, the core sends a Range request, but the
 // server returns 200 OK (ignored Range) — the core must restart from byte 0

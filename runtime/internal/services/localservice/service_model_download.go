@@ -453,7 +453,14 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		}
 		size := completedSize
 		if !completed {
-			_, err = s.downloadManagedModelFile(ctx, transferID, spec, relativeFile, targetPath, received, bundleTotal, index == len(files)-1)
+			// The admitted bundle total gives an exact size only for the
+			// last file, after all other files (including reuse) are verified.
+			last := index == len(files)-1
+			var expectedSize int64
+			if last && spec.totalSizeBytes > received+reusedBytes {
+				expectedSize = spec.totalSizeBytes - received - reusedBytes
+			}
+			_, err = s.downloadManagedModelFile(ctx, transferID, spec, relativeFile, targetPath, received, bundleTotal, expectedSize, last)
 			if err != nil {
 				switch {
 				case errors.Is(err, errLocalTransferCancelled):
@@ -951,6 +958,7 @@ func (s *Service) downloadManagedModelFile(
 	targetPath string,
 	completedBytes int64,
 	bundleTotal int64,
+	expectedSize int64,
 	isLastFile bool,
 ) (string, error) {
 	sourceFile := relativeFile
@@ -1009,7 +1017,7 @@ func (s *Service) downloadManagedModelFile(
 		maxBodyBytes,
 		header,
 		timeout,
-		0,
+		expectedSize,
 		redirect,
 	)
 	if err != nil {

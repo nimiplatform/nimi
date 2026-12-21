@@ -456,8 +456,8 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 		if !errors.Is(err, ErrArtifactTooLarge) {
 			t.Fatalf("expected ErrArtifactTooLarge, got %v", err)
 		}
-		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
-			t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_TOO_LARGE {
+			t.Fatalf("reason = %v (ok=%v), want ARTIFACT_TOO_LARGE", reason, ok)
 		}
 	})
 }
@@ -937,8 +937,8 @@ func TestVideoArtifactValidation_SniffMagicAndStream(t *testing.T) {
 		if !errors.Is(err, ErrArtifactTooLarge) {
 			t.Fatalf("expected ErrArtifactTooLarge, got %v", err)
 		}
-		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
-			t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_TOO_LARGE {
+			t.Fatalf("reason = %v (ok=%v), want ARTIFACT_TOO_LARGE", reason, ok)
 		}
 	})
 

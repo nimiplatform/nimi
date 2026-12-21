@@ -359,17 +359,12 @@ func (a *V2Adapter) SubmitMediaJob(
 		return notDispatched, err
 	}
 
-	// 5. Durably record possible-dispatch intent IMMEDIATELY BEFORE transmitting
-	// POST /api/v2/jobs so lost receipts never cause silent replay.
-	if cap.OnDispatchPossible != nil {
-		if err := cap.OnDispatchPossible(); err != nil {
-			return notDispatched, err
-		}
-	}
-
-	// 6. Transmit POST /api/v2/jobs ONCE — never retry or regenerate Idempotency-Key.
-	resp, doErr := client.Do(req)
+	// 5. Persist intent inside the create handoff, without replay or key regeneration.
+	resp, doErr := client.Do(externalexec.WithDispatchIntent(req, cap.OnDispatchPossible))
 	if doErr != nil {
+		if denied := externalexec.OutboundDenial(doErr); denied != nil {
+			return notDispatched, denied
+		}
 		grpcCode, reason, detail, _ := sanitizeTransportError(doErr, "comfy_api_v2 /api/v2/jobs submission")
 		return a.buildUnknownSubmissionResult(idempotencyKey, grpcCode, reason, false, detail)
 	}
@@ -600,8 +595,11 @@ func (a *V2Adapter) CancelMediaJob(
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusAccepted, http.StatusNoContent:
 		var job v2JobStatusResponse
-		if json.Unmarshal(bodyBytes, &job) == nil && job.ID == jobID && job.Status == "canceled" {
-			return externalexec.ExternalCancelOutcome{StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, Detail: "Comfy API v2 job canceled"}, nil
+		if len(bodyBytes) > 0 && json.Unmarshal(bodyBytes, &job) == nil && job.ID == jobID {
+			switch strings.ToLower(strings.TrimSpace(job.Status)) {
+			case "canceled", "cancelled":
+				return externalexec.ExternalCancelOutcome{StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, Detail: "Comfy API v2 job canceled"}, nil
+			}
 		}
 		return externalexec.ExternalCancelOutcome{StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED, ReasonCode: runtimev1.ReasonCode_AI_MEDIA_JOB_NOT_CANCELLABLE, Detail: "Comfy API v2 job stop is not confirmed"}, nil
 
