@@ -100,6 +100,7 @@ export const accountCenterCopy = {
   runtimeNoMigration: ['The previous binding will end. Old configuration and data are not migrated; you must configure this PC again. An offline old PC cannot be stopped instantly.', '旧绑定将失效。旧配置与本地数据不会迁移，需要在新主机重新配置；无法保证离线旧主机立即停止。'],
   runtimeConfirmed: ['Binding recorded. Return to Nimi Home to check the current state and configure your PC.', '绑定已记录。请返回 Nimi Home 查看当前状态并配置主机。'],
   runtimeActivationTime: ['Remote access becomes eligible from', '远程接入最早生效时间'],
+  runtimeActivationPending: ['Connect after activation', '等待生效后连接'],
   runtimeActivationWait: ['Remote access on the new PC may take up to one minute to activate after confirmation.', '确认后，新主机的远程接入最多约一分钟后生效。'],
   runtimeVerify: ['Sign in again to verify ownership, then confirm this request.', '请重新登录验证账号所有权，再确认本次请求。'],
   runtimeSignInAgain: ['Verify my account', '重新验证账号'],

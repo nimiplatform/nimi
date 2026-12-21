@@ -409,8 +409,8 @@ function HomeStorefrontDetail({
         </div>
         <div className="flex items-center gap-2">
           {product.web?.client_id && manager.primary && !manager.connection && manager.ready ? (
-            <Button size="sm" tone="primary" disabled={manager.busy} onClick={() => void manager.connect()}>
-              {c('appsConnectPrimary')}
+            <Button size="sm" tone="primary" disabled={manager.busy || manager.activationPending} onClick={() => void manager.connect()}>
+              {c(manager.activationPending ? 'runtimeActivationPending' : 'appsConnectPrimary')}
             </Button>
           ) : null}
           <Button

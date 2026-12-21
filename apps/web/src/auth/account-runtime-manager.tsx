@@ -24,6 +24,7 @@ import {
 import { validateAIConfigSlotId, type NimiAIConfigOverwriteInput, type NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import { ModelConfigAIConfigSurface, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
 import { AccountFeedback } from './account-center-layout.js';
+import { accountCopyForLocale } from './account-center-copy.js';
 import type { RuntimeLivePhase, RuntimeLiveSummary } from './account-runtime.js';
 import {
   useAccountManager,
@@ -71,6 +72,7 @@ export function deriveLivePhase(connected: boolean, state: ManagerState): Runtim
 export type AccountRuntimeManagerViewProps = {
   locale?: 'zh' | 'en';
   ready: boolean;
+  activationPending?: boolean;
   connected: boolean;
   busy: boolean;
   state: ManagerState;
@@ -97,6 +99,7 @@ export type AccountRuntimeManagerViewProps = {
 export function AccountRuntimeManagerView({
   locale = 'zh',
   ready,
+  activationPending = false,
   connected,
   busy,
   state,
@@ -183,10 +186,12 @@ export function AccountRuntimeManagerView({
             <button
               type="button"
               className="ac-button ac-button--pill"
-              disabled={busy}
+              disabled={busy || activationPending}
               onClick={onConnect}
             >
-              <span>{busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to primary PC')}</span>
+              <span>{activationPending
+                ? accountCopyForLocale(locale)('runtimeActivationPending')
+                : busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to primary PC')}</span>
               {busy ? (
                 <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
               ) : (
@@ -196,7 +201,7 @@ export function AccountRuntimeManagerView({
           ) : null}
         </div>
 
-        <AccountFeedback error={error} message={!isConnecting ? labels[state] : null} />
+        <AccountFeedback error={error} message={isConnecting || (state === 'closed' && error) ? null : labels[state]} />
 
         {isConnecting ? (
           <div
@@ -770,6 +775,7 @@ export function AccountRuntimeManager({
     <AccountRuntimeManagerView
       locale={locale}
       ready={manager.ready}
+      activationPending={manager.activationPending}
       connected={manager.connected}
       busy={manager.busy}
       state={manager.state}

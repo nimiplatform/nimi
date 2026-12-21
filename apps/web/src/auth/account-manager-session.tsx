@@ -36,6 +36,11 @@ export type PrimarySnapshot = Awaited<
 >;
 export type PrimaryPresence = 'unknown' | 'offline' | 'recently_online';
 
+function activationDelay(snapshot: PrimarySnapshot) {
+  const validAfter = snapshot.binding?.validAfter;
+  return validAfter ? Date.parse(validAfter) - Date.now() : 0;
+}
+
 export type OwnerAuthorizationRequest = {
   readonly realmBaseUrl: string;
   readonly expectedAccountId: string;
@@ -124,6 +129,7 @@ function useManagerController(accountId: string) {
   const [primaryStatus, setPrimaryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [primarySnapshot, setPrimarySnapshot] = useState<PrimarySnapshot | null>(null);
   const [primaryError, setPrimaryError] = useState<string | null>(null);
+  const [activationPending, setActivationPending] = useState(false);
   const [presence, setPresence] = useState<PrimaryPresence>('unknown');
   const [connection, setConnection] = useState<ManagerConnection | null>(null);
   const [access, setAccess] = useState<GetRemoteAccessStateResponse | null>(null);
@@ -144,6 +150,7 @@ function useManagerController(accountId: string) {
   const accessRead = useRef(0);
   const releaseIdentityWatch = useRef<(() => void) | undefined>(undefined);
   const presenceExpires = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const activationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const observePresence = useCallback((value: PrimaryPresence) => {
     clearTimeout(presenceExpires.current);
@@ -194,6 +201,14 @@ function useManagerController(accountId: string) {
     setPrimarySnapshot(snapshot);
     setPrimaryStatus('ready');
     setPrimaryError(null);
+    // Expiry only enables the user's next connection request. Realm still
+    // decides whether that request and the current binding are eligible.
+    clearTimeout(activationTimer.current);
+    const delay = activationDelay(snapshot);
+    setActivationPending(delay > 0);
+    if (delay > 0) {
+      activationTimer.current = setTimeout(() => setActivationPending(false), delay);
+    }
     observePresence(snapshot.binding?.presence ?? 'unknown');
   }, [disconnect, observePresence]);
 
@@ -254,6 +269,12 @@ function useManagerController(accountId: string) {
     } catch (cause) {
       if (mounted.current) {
         const { reasonCode } = extractNimiErrorFields(cause);
+        if (reasonCode === 'PRIMARY_RUNTIME_ACTIVATION_PENDING') {
+          setError(zh
+            ? '上次连接时主电脑的远程接入尚未生效。请稍后重试，无需重新绑定。'
+            : 'Remote access was still activating when you tried to connect. Try again shortly. You don’t need to bind this PC again.');
+          return;
+        }
         const message = cause instanceof Error ? cause.message : String(cause);
         setError(reasonCode ? `${message} (${reasonCode})` : message);
       }
@@ -321,13 +342,13 @@ function useManagerController(accountId: string) {
   }
 
   async function connect() {
-    if (!ready || peer.current) return;
+    if (!ready || peer.current || activationPending) return;
     const revision = epoch.current;
     const isCurrent = () => mounted.current && epoch.current === revision;
     await verifyOwner();
     if (!isCurrent()) return;
     const primaryResult = await refreshPrimary();
-    if (!primaryResult?.binding || !isCurrent()) return;
+    if (!primaryResult?.binding || !isCurrent() || activationDelay(primaryResult) > 0) return;
     const redirectUri = new URL('/account/runtime', window.location.origin).href;
     const currentUserContext = () => (isCurrent() ? owner.current : null);
     if (!session.current?.active) {
@@ -460,6 +481,7 @@ function useManagerController(accountId: string) {
       mounted.current = false;
       reading.current += 1;
       clearTimeout(presenceExpires.current);
+      clearTimeout(activationTimer.current);
       disconnect();
       stopForeground();
     };
@@ -544,6 +566,7 @@ function useManagerController(accountId: string) {
     primarySnapshot,
     primary,
     primaryError,
+    activationPending,
     presence,
     connection,
     connected,

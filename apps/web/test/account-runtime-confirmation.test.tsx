@@ -8,6 +8,7 @@ import { RemoteSourceAccessState, RuntimeServiceMode } from '@nimiplatform/sdk/r
 import { AccountManagerProvider, useAccountManager, type AccountManagerValue } from '../src/auth/account-manager-session.js';
 
 const api = vi.hoisted(() => ({
+  language: 'en',
   getMyPrimaryRuntime: vi.fn(),
   getMyPrimaryRuntimeIntent: vi.fn(),
   confirmMyPrimaryRuntime: vi.fn(),
@@ -38,7 +39,7 @@ vi.mock('@nimiplatform/sdk/realm/runtime-client', () => ({
     end: async () => {},
   }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: api.language } }) }));
 
 const accountId = 'account-1';
 const expiredSignIn = 'Your sign-in has expired. Sign in again before continuing.';
@@ -68,6 +69,7 @@ async function focusWindow() {
 }
 
 beforeEach(async () => {
+  api.language = 'en';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubEnv('VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID', 'manager');
   vi.stubEnv('VITE_NIMI_REALM_ENVIRONMENT_ID', 'realm');
@@ -95,6 +97,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.useRealTimers();
   host.remove();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -143,7 +146,7 @@ function accessSnapshot(id: string, paused: boolean, bindingId = 'Previous PC') 
   };
 }
 
-async function connectManager(capabilities: string[] = []) {
+async function prepareManager(capabilities: string[] = []) {
   if (buttons().length > 0) {
     api.confirmMyPrimaryRuntime.mockResolvedValueOnce(snapshot('Previous PC'));
     await act(async () => buttons()[0]!.click());
@@ -180,7 +183,12 @@ async function connectManager(capabilities: string[] = []) {
   await act(async () => vi.dynamicImportSettled());
   const connect = host.querySelector<HTMLButtonElement>('[data-manager-mode="standby"] button');
   expect(connect, host.textContent ?? 'manager missing').toBeTruthy();
-  await act(async () => connect!.click());
+  return { connect: connect!, management, close };
+}
+
+async function connectManager(capabilities: string[] = []) {
+  const { connect, management, close } = await prepareManager(capabilities);
+  await act(async () => connect.click());
   expect(manager.connected, manager.error ?? location.href).toBe(true);
   const change = async (id: string, pause: boolean) => {
     const row = [...host.querySelectorAll('.ac-host-source-item')].find(item => item.querySelector('strong')?.textContent === id)!;
@@ -193,6 +201,75 @@ async function connectManager(capabilities: string[] = []) {
   };
   return { management, close, change };
 }
+
+it('enables a newly bound PC at validAfter without reloading or connecting automatically', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  const pc = snapshot('Previous PC');
+  api.confirmMyPrimaryRuntime.mockResolvedValueOnce({
+    ...pc, binding: { ...pc.binding, validAfter: new Date(Date.now() + 60_000).toISOString() },
+  });
+  const { connect } = await prepareManager();
+  expect(connect.textContent).toContain('Connect after activation');
+  expect(connect.disabled).toBe(true);
+  await act(async () => connect.click());
+  act(() => vi.advanceTimersByTime(59_999));
+  expect(connect.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(host.textContent).toContain('Remote access eligible since');
+  expect(connect.disabled).toBe(false);
+  expect(api.getRuntimeClientSource).not.toHaveBeenCalled();
+  expect(api.connect).not.toHaveBeenCalled();
+  await act(async () => connect.click());
+  expect(api.connect).toHaveBeenCalledTimes(1);
+  expect(manager.connected).toBe(true);
+});
+
+it('honors a later validAfter returned by the pre-connection read before requesting authorization', async () => {
+  api.language = 'zh';
+  const { connect } = await prepareManager();
+  const pc = snapshot('Previous PC');
+  api.getMyPrimaryRuntime.mockResolvedValueOnce({
+    ...pc, binding: { ...pc.binding, validAfter: new Date(Date.now() + 60_000).toISOString() },
+  });
+  await act(async () => connect.click());
+  expect(connect.disabled).toBe(true);
+  expect(connect.textContent).toContain('等待生效后连接');
+  expect(api.getRuntimeClientSource).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(api.connect).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['zh', '请稍后重试，无需重新绑定', '连接已断开'],
+  ['en', 'Try again shortly', 'Connection closed'],
+])('explains activation refusal in %s and allows an explicit retry', async (language, retry, closed) => {
+  api.language = language;
+  const { connect } = await prepareManager();
+  api.connect.mockImplementationOnce(async (_session, options) => {
+    options.onState('closed');
+    throw Object.assign(new Error('Realm operation createRuntimeConnection failed with HTTP 409.'), {
+      reasonCode: 'PRIMARY_RUNTIME_ACTIVATION_PENDING',
+    });
+  });
+  await act(async () => connect.click());
+  expect(host.textContent).toContain(retry);
+  expect(host.textContent).not.toContain(closed);
+  expect(host.textContent).not.toMatch(/HTTP 409|PRIMARY_RUNTIME_ACTIVATION_PENDING/);
+  expect(api.connect).toHaveBeenCalledTimes(1);
+  expect(manager.connected).toBe(false);
+  await act(async () => connect.click());
+  expect(api.connect).toHaveBeenCalledTimes(2);
+  expect(manager.connected).toBe(true);
+  expect(host.textContent).not.toContain(retry);
+});
+
+it('keeps unrelated connection failures distinct even if they also use HTTP 409', async () => {
+  const { connect } = await prepareManager();
+  api.connect.mockRejectedValueOnce(Object.assign(new Error('HTTP 409'), { reasonCode: 'PRIMARY_RUNTIME_BINDING_CHANGED' }));
+  await act(async () => connect.click());
+  expect(manager.error).toContain('PRIMARY_RUNTIME_BINDING_CHANGED');
+  expect(manager.connected).toBe(false);
+});
 
 async function openModels() {
   const { management, close } = await connectManager(['text.generate']);
