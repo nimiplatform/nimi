@@ -142,7 +142,7 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 			return nil, captureErr
 		}
 	case capabilitydriver.AudioSynthesizeContract:
-		spec, err := normalizeLocalSpeechSynthesizeRequest(request.GetSpec().GetSpeechSynthesize(), intent.Defaults)
+		spec, err := normalizeLocalSpeechSynthesizeRequest(request.GetSpec().GetSpeechSynthesize(), intent)
 		if err != nil {
 			return nil, err
 		}
@@ -715,13 +715,17 @@ func cloneLocalCapabilityRequirements(values []*capabilitydriver.LocalCapability
 	return capabilitydriver.CloneLocalCapabilityRequirements(values)
 }
 
-func normalizeLocalSpeechSynthesizeRequest(spec *runtimev1.SpeechSynthesizeScenarioSpec, defaults *structpb.Struct) (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
+func normalizeLocalSpeechSynthesizeRequest(spec *runtimev1.SpeechSynthesizeScenarioSpec, intent executionintent.Intent) (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
 	request, _ := proto.Clone(spec).(*runtimev1.SpeechSynthesizeScenarioSpec)
 	if request == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	for key, value := range defaults.GetFields() {
+	for key, value := range intent.Defaults.GetFields() {
 		switch key {
+		case "voiceId":
+			if err := applyAppSpeechPreset(request, intent.ConfigOwner, value); err != nil {
+				return nil, err
+			}
 		case "language":
 			if request.GetLanguage() == "" {
 				text, ok := localImageDefaultString(value)

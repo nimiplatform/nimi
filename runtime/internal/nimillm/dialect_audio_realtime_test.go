@@ -563,9 +563,10 @@ func TestCloudAudioTTSAllRemainingDialects(t *testing.T) {
 		defer srv.Close()
 		d := NewOpenAIChatAudioDialect()
 		art, err := d.Synthesize(ctx, DialectTarget{ModelID: "mimo-v2.5-tts", Endpoint: srv.URL, APIKey: "k", AllowLoopback: true}, &SpeechRequest{
-			Text:        "hello",
-			AudioFormat: "wav",
-			VoiceRef:    encodeMimoProviderVoiceRef("text_description", "warm radio host"),
+			Text:         "hello",
+			AudioFormat:  "wav",
+			VoiceRefKind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF,
+			VoiceRef:     encodeMimoProviderVoiceRef("text_description", "warm radio host"),
 		}, nil)
 		if err != nil || art.MIMEType != "audio/wav" || art.Usage == nil || art.Usage.InputTokens != 5 {
 			t.Fatalf("openai.chat_audio failed: art=%+v err=%v", art, err)
@@ -710,6 +711,12 @@ func TestCloudAudioTTSAllRemainingDialects(t *testing.T) {
 			t.Fatal("dashscope.tts must support native stream")
 		}
 		target := DialectTarget{ModelID: "qwen3-tts-flash", Endpoint: srv.URL + "/compatible-mode/v1", APIKey: "ds-secret", AllowLoopback: true}
+		for _, timing := range []string{"word", "char"} {
+			_, err := d.Synthesize(ctx, target, &SpeechRequest{Text: "你好", VoiceRef: "Cherry", TimingMode: timing}, nil)
+			if diag, ok := aidiagnostic.FromError(err); !ok || diag.ReasonCode != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || len(seenPaths) != 0 {
+				t.Fatalf("Qwen %s timing must be rejected before sending: err=%v paths=%v", timing, err, seenPaths)
+			}
+		}
 		art, err := d.Synthesize(ctx, target, &SpeechRequest{Text: "你好", VoiceRef: "Cherry", AudioFormat: "wav"}, nil)
 		if err != nil || !bytes.Equal(art.Bytes, wav24k) || cdnAuthSeen.Load() || art.Usage == nil || art.Usage.OutputTokens != 9 {
 			t.Fatalf("dashscope.tts sync failed: err=%v cdnAuth=%v art=%+v", err, cdnAuthSeen.Load(), art)
@@ -731,7 +738,7 @@ func TestCloudAudioTTSAllRemainingDialects(t *testing.T) {
 		resolvedURL, _, _, err := d.buildPayloadAndURL(DialectTarget{
 			ModelID:  "qwen3-tts-flash",
 			Endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-		}, &SpeechRequest{Text: "你好", VoiceRef: "Cherry", AudioFormat: "wav"}, "你好")
+		}, &SpeechRequest{Text: "你好", VoiceRef: "Cherry", AudioFormat: "wav"}, nil)
 		if err != nil || resolvedURL != "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation" {
 			t.Fatalf("dashscope.tts canonical URL mismatch: url=%q err=%v", resolvedURL, err)
 		}

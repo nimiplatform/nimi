@@ -99,8 +99,8 @@ export function normalizeLocalAppSpeechInput(body: unknown): NormalizedLocalAppS
     );
   }
   const input = requireBodyText(body.input, 'audio.speech.input');
-  const rawVoice = normalizeOptionalText(body.voice);
-  const voice = rawVoice && rawVoice.toLowerCase() !== 'default' ? rawVoice : undefined;
+  const rawVoice = body.voice === undefined ? undefined : requireBodyText(body.voice, 'audio.speech.voice');
+  const voice = rawVoice?.toLowerCase() === 'default' ? undefined : rawVoice;
   const responseFormat = (normalizeOptionalText(body.response_format) || 'mp3').toLowerCase();
   const speed = optionalNumber(body.speed, 'audio.speech.speed');
   return {

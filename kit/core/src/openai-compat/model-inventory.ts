@@ -194,48 +194,18 @@ export type LocalAppResolvedVoiceRef = {
 export function extractAudioSynthesizeDefaultVoice(
   snapshot: LocalAppAIConfigSlotSnapshotLike | null | undefined,
 ): LocalAppResolvedVoiceRef | null {
-  const capabilities = snapshot?.config?.capabilities;
-  if (!Array.isArray(capabilities)) return null;
-  const audioCap = capabilities.find(
-    (entry) => normalizeText(entry?.capabilityContract) === AUDIO_SYNTHESIZE_CAPABILITY,
-  );
-  const rawDefaults = unwrapStructLike(audioCap?.defaults);
-  if (!isRecord(rawDefaults)) return null;
+  const defaults = snapshot?.config?.capabilities?.find(
+    (entry) => entry.capabilityContract === AUDIO_SYNTHESIZE_CAPABILITY,
+  )?.defaults;
+  if (!isRecord(defaults)) return null;
 
-  const voiceRefObj = unwrapStructLike(rawDefaults.voiceRef ?? rawDefaults.voice_ref);
-  if (isRecord(voiceRefObj)) {
-    const id = normalizeOptionalText(
-      voiceRefObj.id ?? voiceRefObj.presetVoiceId ?? voiceRefObj.preset_voice_id ?? voiceRefObj.voiceAssetId ?? voiceRefObj.voice_asset_id,
-    );
-    if (id) {
-      const kind = normalizeText(voiceRefObj.type ?? voiceRefObj.kind).toLowerCase();
-      const isVoiceAsset = kind === 'voice-asset'
-        || kind === 'voice_asset'
-        || Boolean(voiceRefObj.voiceAssetId ?? voiceRefObj.voice_asset_id);
-      return { type: isVoiceAsset ? 'voice-asset' : 'preset', id };
-    }
+  let id = defaults.voiceId;
+  if (isRecord(defaults.fields) && Object.keys(defaults).length === 1) {
+    const voiceId = defaults.fields.voiceId;
+    const kind = isRecord(voiceId) ? voiceId.kind : undefined;
+    id = isRecord(kind) && kind.oneofKind === 'stringValue' ? kind.stringValue : undefined;
   }
-
-  const assetId = normalizeOptionalText(rawDefaults.voiceAssetId ?? rawDefaults.voice_asset_id);
-  if (assetId) {
-    return { type: 'voice-asset', id: assetId };
-  }
-
-  const presetId = normalizeOptionalText(
-    rawDefaults.presetVoiceId
-    ?? rawDefaults.preset_voice_id
-    ?? rawDefaults.voiceId
-    ?? rawDefaults.voice_id
-    ?? rawDefaults.voice,
-  );
-  if (presetId && presetId.toLowerCase() !== 'default') {
-    if (presetId.startsWith('voice-asset:')) {
-      const stripped = presetId.slice('voice-asset:'.length).trim();
-      return stripped ? { type: 'voice-asset', id: stripped } : null;
-    }
-    return { type: 'preset', id: presetId };
-  }
-  return null;
+  return typeof id === 'string' && id.trim() ? { type: 'preset', id } : null;
 }
 
 function extractSelectionModelLabel(
@@ -260,38 +230,4 @@ function positiveIntegerOrUndefined(value: unknown): number | undefined {
     return value;
   }
   return undefined;
-}
-
-function unwrapStructLike(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  if (isRecord(value.fields) && Object.keys(value).length === 1) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value.fields)) {
-      out[k] = unwrapProtobufValue(v);
-    }
-    return out;
-  }
-  return value;
-}
-
-function unwrapProtobufValue(value: unknown): unknown {
-  if (!isRecord(value)) return value;
-  const kind = value.kind;
-  if (isRecord(kind) && typeof kind.oneofKind === 'string') {
-    switch (kind.oneofKind) {
-      case 'stringValue': return kind.stringValue;
-      case 'numberValue': return kind.numberValue;
-      case 'boolValue': return kind.boolValue;
-      case 'nullValue': return null;
-      case 'structValue': return unwrapStructLike(kind.structValue);
-      case 'listValue': {
-        const list = isRecord(kind.listValue) && Array.isArray(kind.listValue.values)
-          ? kind.listValue.values
-          : [];
-        return list.map(unwrapProtobufValue);
-      }
-      default: return undefined;
-    }
-  }
-  return unwrapStructLike(value);
 }

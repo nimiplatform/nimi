@@ -13,7 +13,6 @@ import {
   buildRerankResponse,
   chatUsage,
   decodeBase64Bytes,
-  extractAudioSynthesizeDefaultVoice,
   formatOpenAISseData,
   formatTranscriptionResponse,
   inferAudioUploadMimeType,
@@ -39,6 +38,7 @@ import {
   parseDataUri,
   partitionEmbeddingInputsByUtf8Budget,
   projectLocalAppSlotModels,
+  requireBodyText,
   type LocalAppSlotModelProjectionInput,
   type OpenAIChatOutputItem,
 } from '@nimiplatform/kit/core/openai-compat';
@@ -1118,21 +1118,11 @@ async function handleAudioSpeech(input: {
   const { selection } = input;
 
   let voiceRef: { readonly type: 'preset' | 'voice-asset'; readonly id: string } | null = null;
-  if (normalized.voice) {
-    if (normalized.voice.startsWith('voice-asset:')) {
-      const id = normalized.voice.slice('voice-asset:'.length).trim();
-      voiceRef = id ? { type: 'voice-asset', id } : null;
-    } else {
-      voiceRef = { type: 'preset', id: normalized.voice };
-    }
-  } else {
-    // Only resolve slot default voice when caller omits voice or passes "default".
-    try {
-      const snapshot = await input.services.aiConfig.get(selection);
-      voiceRef = extractAudioSynthesizeDefaultVoice(snapshot);
-    } catch {
-      voiceRef = null;
-    }
+  if (normalized.voice?.startsWith('voice-asset:')) {
+    const id = requireBodyText(normalized.voice.slice('voice-asset:'.length), 'audio.speech.voice asset ID');
+    voiceRef = { type: 'voice-asset', id };
+  } else if (normalized.voice) {
+    voiceRef = { type: 'preset', id: normalized.voice };
   }
 
   const completed = await submitAndObserveJob({

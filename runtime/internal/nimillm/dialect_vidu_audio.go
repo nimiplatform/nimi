@@ -64,7 +64,11 @@ func (d *viduSpeechDialect) Synthesize(ctx context.Context, target DialectTarget
 	if strings.HasPrefix(r.VoiceRef, "vidu-s3:") {
 		return nil, visualSurfaceError(d.ID(), "voice_ref", "the selected voice is bound to realtime presentation")
 	}
-	payload := map[string]any{"text": r.Text, "voice_setting_voice_id": strings.TrimPrefix(r.VoiceRef, "vidu-offline:")}
+	voice, offline := strings.CutPrefix(r.VoiceRef, "vidu-offline:")
+	if offline && (r.VoiceRefKind != runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF || voice == "") {
+		return nil, dialectSurfaceError(d.ID(), "voice_ref", runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID, "invalid offline provider voice reference")
+	}
+	payload := map[string]any{"text": r.Text, "voice_setting_voice_id": voice}
 	if r.Speed != nil {
 		if *r.Speed < .5 || *r.Speed > 2 {
 			return nil, visualSurfaceError(d.ID(), "speed", "speed must be between 0.5 and 2")

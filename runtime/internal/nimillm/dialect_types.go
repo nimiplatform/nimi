@@ -1018,6 +1018,7 @@ type MediaResult struct {
 type SpeechRequest struct {
 	Text         string
 	VoiceRef     string
+	VoiceRefKind runtimev1.VoiceReferenceKind
 	Language     string
 	AudioFormat  string
 	SampleRateHz int32

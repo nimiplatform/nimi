@@ -23,6 +23,37 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 )
 
+func TestCloudSpeechPresetsCannotSupplyProviderReferences(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("private voice encoded as a preset reached the provider")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	for _, tc := range []struct{ dialect, model, preset string }{
+		{nimillm.DialectOpenAIChatAudio, "mimo-v2.5-tts", "mimo:text_description:" + base64.RawURLEncoding.EncodeToString([]byte("quiet"))},
+		{nimillm.ViduTTSDialectID, "audio-tts", "vidu-offline:fixture"},
+	} {
+		t.Run(tc.dialect, func(t *testing.T) {
+			dialect, err := connector.CloudDialectRegistry().ResolveSpeech(tc.dialect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := buildCloudSpeechDialectRequest(&runtimev1.SpeechSynthesizeScenarioSpec{
+				Text: "Hello",
+				VoiceRef: &runtimev1.VoiceReference{
+					Kind:      runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET,
+					Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: tc.preset},
+				},
+			}, nil)
+			target := nimillm.DialectTarget{ModelID: tc.model, Endpoint: server.URL, AllowLoopback: true, APIKey: "fixture"}
+			_, err = dialect.Synthesize(t.Context(), target, request, nil)
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID {
+				t.Fatalf("expected invalid voice input, got %v", err)
+			}
+		})
+	}
+}
+
 func TestCloudSpeechWithoutAlignmentDoesNotRequireTimingSupport(t *testing.T) {
 	surface := nimillm.WireSurface{}
 	spec := &runtimev1.SpeechSynthesizeScenarioSpec{TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_NONE}

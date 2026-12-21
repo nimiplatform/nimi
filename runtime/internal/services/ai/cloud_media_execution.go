@@ -415,6 +415,9 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		if capabilitydriver.SpeechSpecIdentityInput(speechSpec) != nil || capabilitydriver.SpeechSpecPerformanceInput(speechSpec) != nil {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
+		if err := applyAppSpeechPreset(speechSpec, intent.ConfigOwner, intent.Defaults.GetFields()["voiceId"]); err != nil {
+			return nil, err
+		}
 		if err := validateCloudSpeechSpecAgainstSurface(wireDialect, surface, speechSpec, effectiveRequest.GetExtensions()); err != nil {
 			return nil, err
 		}
@@ -1174,6 +1177,7 @@ func buildCloudSpeechDialectRequest(spec *runtimev1.SpeechSynthesizeScenarioSpec
 		Volume:       spec.Volume,
 	}
 	if vr := spec.GetVoiceRef(); vr != nil {
+		req.VoiceRefKind = vr.GetKind()
 		switch vr.GetKind() {
 		case runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET:
 			req.VoiceRef = vr.GetPresetVoiceId()

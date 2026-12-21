@@ -652,10 +652,12 @@ units:
     kind: rule
     title: TTS primary entry is typed voice_ref
     modality: must
-    statement: The TTS v2 synthesis primary entry is the strongly typed voice_ref with no fallback to a free-string voice field.
+    statement: Speech synthesis accepts an explicit typed voice_ref or supported speaker identity input. When both are absent, Runtime resolves an App's saved audio.synthesize defaults.voiceId from the captured AIConfig slot as a preset VoiceReference before Local or Cloud execution. That setting cannot identify a VoiceAsset, supply a provider handle or select a partner's voice. The primary contract accepts no free-string voice field.
     condition: Whenever a TTS synthesis request is accepted.
-    failure: Reject free-string voice input on the primary contract.
+    failure: Reject free-string voice input. An invalid selected preset fails explicitly without substitution.
     relations:
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.ai-config
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
   - id: rule.nimi.runtime.ai-provider.r068

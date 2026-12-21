@@ -324,7 +324,8 @@ export function CapabilityDefaultsEditor(props: CapabilityDefaultsEditorProps) {
         <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] p-3">
           <p className="m-0 text-[length:var(--nimi-type-overline-size)] leading-relaxed text-[var(--nimi-text-muted)]">{props.copy.hint}</p>
           <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
-            {fields.filter((field) => field.key !== 'reasoning').map((field) => (
+          {/* The App's voice picker owns preset selection and explicit clearing. */}
+          {fields.filter((field) => field.key !== 'reasoning' && field.key !== 'voiceId').map((field) => (
               <DefaultFieldControl
                 key={field.key}
                 field={field}

@@ -232,16 +232,20 @@ test('the recovery panel keeps the Job failure visible after the recovery entry 
 });
 
 test('a rejected submit checks the original id before removing an unacknowledged action', async () => {
-  const { assets } = createCasAssetFixture();
-  const id = await mod.beginStudioJobRecovery(assets, 'video.generate');
-  const rejected = { reasonCode: 'AI_MEDIA_OPTION_UNSUPPORTED' };
-  const reconcile = async (lookupSubmission) => mod.reconcileStudioSubmitRejection(
-    { storage: { assets }, ai: { scenarioJobs: { lookupSubmission } } }, 'video.generate', id, rejected,
-  );
-  await reconcile(async () => { throw new Error('transport unavailable'); });
-  assert.equal((await mod.readStudioJobRecovery(assets, 'video.generate')).length, 1);
-  await reconcile(async selector => { assert.equal(selector, id); throw { reasonCode: 'AI_MEDIA_JOB_NOT_FOUND' }; });
-  assert.deepEqual(await mod.readStudioJobRecovery(assets, 'video.generate'), []);
+  for (const [capability, reasonCode] of [
+    ['video.generate', 'AI_MEDIA_OPTION_UNSUPPORTED'],
+    ['audio.synthesize', 'AI_CONFIG_INVALID'],
+  ]) {
+    const { assets } = createCasAssetFixture();
+    const id = await mod.beginStudioJobRecovery(assets, capability);
+    const reconcile = async (lookupSubmission) => mod.reconcileStudioSubmitRejection(
+      { storage: { assets }, ai: { scenarioJobs: { lookupSubmission } } }, capability, id, { reasonCode },
+    );
+    await reconcile(async () => { throw new Error('transport unavailable'); });
+    assert.equal((await mod.readStudioJobRecovery(assets, capability)).length, 1);
+    await reconcile(async selector => { assert.equal(selector, id); throw { reasonCode: 'AI_MEDIA_JOB_NOT_FOUND' }; });
+    assert.deepEqual(await mod.readStudioJobRecovery(assets, capability), []);
+  }
 });
 
 test('two-phase CAS interleaving 1: concurrent jobId acknowledgement blocks pending->rejected deletion and preserves inputs', async () => {

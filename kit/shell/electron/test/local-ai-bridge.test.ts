@@ -637,30 +637,32 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     });
     expect(editUrlRejected.status).toBe(400);
 
-    // 3) /v1/audio/speech resolves slot default voice for "default"/omitted, preserves explicit voice
-    const ttsDefault = await fetch(`${env.NIMI_AI_BASE_URL}/audio/speech`, {
+    // 3) Runtime applies the default from the same selection as the speech job.
+    const configReads = vi.spyOn(services.aiConfig, 'get');
+    const speech = (voice?: unknown) => fetch(`${env.NIMI_AI_BASE_URL}/audio/speech`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'main', input: 'hello', voice: 'default' }),
+      body: JSON.stringify({ model: 'main', input: 'hello', voice }),
     });
+    const ttsDefault = await speech('default');
     expect(ttsDefault.status).toBe(200);
     expect(ttsDefault.headers.get('content-type')).toBe('audio/mpeg');
     expect(new Uint8Array(await ttsDefault.arrayBuffer())).toEqual(Uint8Array.from([10, 20, 30]));
-    expect((submittedSpecs[submittedSpecs.length - 1] as { voiceRef: unknown }).voiceRef).toEqual({
-      type: 'preset',
-      id: 'serena-slot-default',
-    });
-
-    const ttsExplicit = await fetch(`${env.NIMI_AI_BASE_URL}/audio/speech`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'main', input: 'hello', voice: 'alloy' }),
-    });
-    expect(ttsExplicit.status).toBe(200);
-    expect((submittedSpecs[submittedSpecs.length - 1] as { voiceRef: unknown }).voiceRef).toEqual({
-      type: 'preset',
-      id: 'alloy',
-    });
+    expect(submittedSpecs.at(-1)).toMatchObject({ voiceRef: null });
+    expect((await speech()).status).toBe(200);
+    expect(submittedSpecs.at(-1)).toMatchObject({ voiceRef: null });
+    expect((await speech('alloy')).status).toBe(200);
+    expect(submittedSpecs.at(-1)).toMatchObject({ voiceRef: { type: 'preset', id: 'alloy' } });
+    expect((await speech('voice-asset:asset-1')).status).toBe(200);
+    expect(submittedSpecs.at(-1)).toMatchObject({ voiceRef: { type: 'voice-asset', id: 'asset-1' } });
+    const submitted = submittedSpecs.length;
+    for (const invalid of ['', '  ', null, 42, { id: 'alloy' }, 'voice-asset:  ']) {
+      const response = await speech(invalid);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('NIMI_GATEWAY_REQUEST_INVALID');
+    }
+    expect(submittedSpecs).toHaveLength(submitted);
+    expect(configReads).not.toHaveBeenCalled();
 
     // 4) /v1/audio/transcriptions multipart
     const sttForm = new FormData();

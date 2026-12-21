@@ -522,8 +522,8 @@ func TestQwen3TTSAudioCppSpeechWAVValidationIsCapabilitySpecific(t *testing.T) {
 	}
 }
 
-func TestQwen3TTSAudioCppScenarioJobUsesSpeechWaistAndRuntimeCustody(t *testing.T) {
-	svc := newTestService(nil)
+func installQwen3TTSAudioCppForTest(t *testing.T, svc *Service) *localSpeechHostStub {
+	t.Helper()
 	svc.localSpeechStagingRoot = t.TempDir()
 	selected := selectedQwen3TTSAudioCppExecutionForTest(t)
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
@@ -538,6 +538,12 @@ func TestQwen3TTSAudioCppScenarioJobUsesSpeechWaistAndRuntimeCustody(t *testing.
 		return localexecution.SpeechSynthesisResult{StagingWAVPath: exact.StagingWAVPath(), SizeBytes: 48044, MIMEType: "audio/wav", ComputeMS: 17}, nil
 	}}
 	svc.SetLocalSpeechExecutionHost(host)
+	return host
+}
+
+func TestQwen3TTSAudioCppScenarioJobUsesSpeechWaistAndRuntimeCustody(t *testing.T) {
+	svc := newTestService(nil)
+	host := installQwen3TTSAudioCppForTest(t, svc)
 	ctx := executionintent.WithIntent(scenarioJobUserContext("app.local", "anonymous"), executionintent.Intent{CapabilityContract: capabilitydriver.AudioSynthesizeContract, LocalLoadoutRef: "test-loadout:audio.synthesize", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
 	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello from the audio.cpp reference.", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: capabilitydriver.Qwen3TTSAudioCppPresetVoiceVivian}}, Language: "en", AudioFormat: "wav"}}}})
 	if err != nil {

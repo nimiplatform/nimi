@@ -283,7 +283,7 @@ describe('@nimiplatform/kit/core/openai-compat pure codecs', () => {
     ]);
   });
 
-  it('projects frozen slot models with context_window and nimi_config_revision, and extracts audio.synthesize default voice', () => {
+  it('projects frozen slot models with context_window and nimi_config_revision', () => {
     const projected = projectLocalAppSlotModels(
       [
         {
@@ -332,24 +332,32 @@ describe('@nimiplatform/kit/core/openai-compat pure codecs', () => {
     expect(Object.isFrozen(model.nimi)).toBe(true);
     expect(model.nimi?.slot_id).toBe('main');
     expect(model.nimi?.context_window).toBe(128_000);
+  });
 
-    const voice = extractAudioSynthesizeDefaultVoice({
+  it('projects only the audio.synthesize voiceId as a preset from a Struct or JSON snapshot', () => {
+    const project = (defaults: unknown) => extractAudioSynthesizeDefaultVoice({
       revision: '7',
       effectiveSelections: [],
       config: {
         capabilities: [
-          {
-            capabilityContract: 'audio.synthesize',
-            defaults: {
-              fields: {
-                voiceId: { kind: { oneofKind: 'stringValue', stringValue: 'serena' } },
-              },
-            },
-          },
+          { capabilityContract: 'text.generate', defaults: { voiceId: 'other' } },
+          { capabilityContract: 'audio.synthesize', defaults },
         ],
       },
     });
-    expect(voice).toEqual({ type: 'preset', id: 'serena' });
+    expect(project({
+      fields: { voiceId: { kind: { oneofKind: 'stringValue', stringValue: 'serena' } } },
+    })).toEqual({ type: 'preset', id: 'serena' });
+    const aliases = {
+      voice: 'one', presetVoiceId: 'two', voice_id: 'three', voiceAssetId: 'four',
+      voiceRef: { type: 'voice-asset', id: 'five' },
+    };
+    expect(project(aliases)).toBeNull();
+    expect(project({ voiceId: 52 })).toBeNull();
+    expect(project({ voiceId: '' })).toBeNull();
+    for (const id of ['default', 'voice-asset:abc', 'serena']) {
+      expect(project({ ...aliases, voiceId: id })).toEqual({ type: 'preset', id });
+    }
   });
 
   it('enforces b64_json-only images, handles speech defaults, rerank, and runtime error mapping', () => {

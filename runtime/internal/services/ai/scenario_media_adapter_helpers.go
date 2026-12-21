@@ -14,6 +14,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 )
@@ -234,6 +235,24 @@ func resolveScenarioVoiceRef(spec *runtimev1.SpeechSynthesizeScenarioSpec) strin
 	default:
 		return ""
 	}
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.r067
+// The selected slot supplies only a preset. Explicit speaker inputs and
+// partner presentation choices keep their own resolution and ownership.
+func applyAppSpeechPreset(spec *runtimev1.SpeechSynthesizeScenarioSpec, owner *runtimev1.AIConfigOwner, value *structpb.Value) error {
+	if value == nil || owner.GetApp() == nil || spec.GetVoiceRef() != nil || capabilitydriver.SpeechSpecIdentityInput(spec) != nil {
+		return nil
+	}
+	id := value.GetStringValue()
+	if !validAppAIConfigPresetVoiceText(id, appAIConfigPresetVoiceIDMaxRunes) {
+		return invalidAppAIConfigError()
+	}
+	spec.VoiceRef = &runtimev1.VoiceReference{
+		Kind:      runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET,
+		Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: id},
+	}
+	return nil
 }
 
 func (s *Service) resolveSynthesizeSpeechSpecVoiceRefForTarget(

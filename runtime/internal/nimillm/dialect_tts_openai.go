@@ -575,13 +575,17 @@ func (d *OpenAIChatAudioDialect) Synthesize(
 		}
 		audioCfg["voice"] = dataURI
 	} else if voiceRef := strings.TrimSpace(req.VoiceRef); voiceRef != "" {
-		if workflow, payload, ok := decodeMimoProviderVoiceRef(voiceRef); ok {
-			switch workflow {
-			case "reference_audio":
-				audioCfg["voice"] = payload
-			case "text_description":
+		if strings.HasPrefix(strings.ToLower(voiceRef), mimoVoiceRefPrefix) {
+			if req.VoiceRefKind != runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF {
+				return nil, dialectSurfaceError(d.ID(), "voice_ref", runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID, "a preset cannot identify a provider voice")
+			}
+			workflow, payload, ok := decodeMimoProviderVoiceRef(voiceRef)
+			if !ok {
+				return nil, dialectSurfaceError(d.ID(), "voice_ref", runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID, "invalid provider voice reference")
+			}
+			if workflow == "text_description" {
 				instruction = payload
-			default:
+			} else {
 				audioCfg["voice"] = payload
 			}
 		} else {

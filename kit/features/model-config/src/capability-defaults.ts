@@ -59,6 +59,7 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
     ])),
   ]),
   'audio.synthesize': Object.freeze([
+    string('voiceId'),
     string('language'),
     string('audio_format'),
     integer('sample_rate_hz'),

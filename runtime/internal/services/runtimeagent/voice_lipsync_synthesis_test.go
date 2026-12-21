@@ -122,7 +122,7 @@ func TestAIBackedConversationVoiceSynthesizerProjectsArtifactWithoutMouthState(t
 		t.Fatalf("private route binding = %+v", out.VoiceRouteBinding)
 	}
 	intent, ok := executionintent.FromContext(ai.submitCtx)
-	if !ok || !intent.IsLocal() || intent.CapabilityContract != "audio.synthesize" {
+	if !ok || !intent.IsLocal() || intent.CapabilityContract != "audio.synthesize" || intent.ConfigOwner.GetRuntimeLocalAgentSubsystem() == nil {
 		t.Fatalf("private speech intent = %+v, ok=%v", intent, ok)
 	}
 }

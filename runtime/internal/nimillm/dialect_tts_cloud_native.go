@@ -770,7 +770,7 @@ func (d *DashScopeTTSDialect) ID() string                 { return DialectDashSc
 func (d *DashScopeTTSDialect) Capability() string         { return aicapabilities.AudioSynthesize }
 func (d *DashScopeTTSDialect) SupportsNativeStream() bool { return true }
 
-func (d *DashScopeTTSDialect) Surface(_ *DialectQuirks) WireSurface {
+func (d *DashScopeTTSDialect) Surface(quirks *DialectQuirks) WireSurface {
 	return WireSurface{
 		SupportedFields: map[string]bool{
 			"text":           true,
@@ -783,7 +783,7 @@ func (d *DashScopeTTSDialect) Surface(_ *DialectQuirks) WireSurface {
 			"speed":          true,
 			"pitch":          true,
 			"volume":         true,
-			"timing_mode":    true,
+			"timing_mode":    d.isCosyVoiceContract(quirks),
 		},
 		SupportsStreaming:         true,
 		SupportsNativeAudioStream: true,
@@ -815,8 +815,16 @@ func (d *DashScopeTTSDialect) isCosyVoiceContract(quirks *DialectQuirks) bool {
 func (d *DashScopeTTSDialect) buildPayloadAndURL(
 	target DialectTarget,
 	req *SpeechRequest,
-	text string,
+	media mediacustody.ResolvedMedia,
 ) (string, map[string]any, string, error) {
+	surface := d.Surface(target.Quirks)
+	text, err := validateSpeechDialectInput(d.ID(), target, req, surface, media)
+	if err != nil {
+		return "", nil, "", err
+	}
+	if err := rejectUnsupportedSpeechSurfaceFields(d.ID(), surface, req); err != nil {
+		return "", nil, "", err
+	}
 	format := strings.ToLower(strings.TrimSpace(req.AudioFormat))
 	if format == "" {
 		format = strings.ToLower(strings.TrimSpace(FirstNonEmpty(dialectQuirkValue(target.Quirks, QuirkValueAudioDefaultFormat), "wav")))
@@ -968,12 +976,7 @@ func (d *DashScopeTTSDialect) Synthesize(
 	req *SpeechRequest,
 	media mediacustody.ResolvedMedia,
 ) (*SpeechArtifact, error) {
-	surface := d.Surface(target.Quirks)
-	text, err := validateSpeechDialectInput(d.ID(), target, req, surface, media)
-	if err != nil {
-		return nil, err
-	}
-	targetURL, payload, format, err := d.buildPayloadAndURL(target, req, text)
+	targetURL, payload, format, err := d.buildPayloadAndURL(target, req, media)
 	if err != nil {
 		return nil, err
 	}
@@ -1190,12 +1193,7 @@ func (d *DashScopeTTSDialect) SynthesizeStream(
 	if emit == nil {
 		return dialectInputError(d.ID(), "emit", "audio chunk emitter is required", nil)
 	}
-	surface := d.Surface(target.Quirks)
-	text, err := validateSpeechDialectInput(d.ID(), target, req, surface, media)
-	if err != nil {
-		return err
-	}
-	targetURL, payload, format, err := d.buildPayloadAndURL(target, req, text)
+	targetURL, payload, format, err := d.buildPayloadAndURL(target, req, media)
 	if err != nil {
 		return err
 	}
