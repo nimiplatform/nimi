@@ -1,9 +1,0 @@
-dist-web/
-dist/
-dist-electron/
-node_modules/
-.tmp/
-.local/
-.env*.local
-dist-mobile/
-dist-mobile-release/
