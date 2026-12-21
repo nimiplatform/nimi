@@ -395,7 +395,6 @@ func normalizeCloudProviderRuntimeMetadata(in *CloudProviderRuntimeMetadata) *Cl
 	if in.Auth != nil {
 		out.Auth = &CloudProviderAuthMetadata{
 			APIKeySupported: in.Auth.APIKeySupported,
-			OAuthProfiles:   normalizeStringSlice(in.Auth.OAuthProfiles),
 		}
 	}
 	if in.ConnectorFeatures != nil {

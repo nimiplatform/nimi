@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -11,19 +12,58 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/providerregistry"
 )
 
+func TestManagedConnectorProbeCoverage(t *testing.T) {
+	p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+	for _, id := range providerregistry.RemoteProviders {
+		record, ok := providerregistry.Lookup(id)
+		if !ok || !record.ManagedConnectorSupported {
+			continue
+		}
+		t.Run(id, func(t *testing.T) {
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				hits.Add(1)
+				if req.Method != http.MethodGet && !(id == "minimax" && req.Method == http.MethodPost && req.URL.Path == "/v1/get_voice") {
+					t.Errorf("unexpected probe request: %s %s", req.Method, req.URL.Path)
+				}
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer server.Close()
+			key := "test-key"
+			var err error
+			switch id {
+			case "openai_chatgpt_plan":
+				err = p.ProbeChatGPTPlanConnector(t.Context(), &RemoteTarget{ProviderType: id, Endpoint: server.URL, APIKey: key})
+			case "aws_polly", "azure_speech", "elevenlabs", "fish_audio", "flux", "google_cloud_tts", "ideogram", "luma", "perplexity", "stability", "volcengine_openspeech":
+				err = p.ProbeConnector(t.Context(), id, server.URL, key, nil)
+				reason, _ := grpcerr.ExtractReasonCode(err)
+				metadata, _ := grpcerr.ExtractReasonMetadata(err)
+				if reason != runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED || metadata["action_hint"] == "" || hits.Load() != 0 {
+					t.Fatalf("unsupported check: %v hits=%d", err, hits.Load())
+				}
+				return
+			default:
+				if id == "mubert" || id == "kling" {
+					key = "fixture-id::fixture-key"
+				}
+				err = p.ProbeConnector(t.Context(), id, server.URL, key, nil)
+			}
+			reason, typed := grpcerr.ExtractReasonCode(err)
+			if !typed || (reason != runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED && reason != runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING) || hits.Load() != 1 {
+				t.Fatalf("expected one authentication failure, got %v hits=%d", err, hits.Load())
+			}
+		})
+	}
+}
+
 func TestNormalizeTokenProviderIDCanonicalOnly(t *testing.T) {
-	validCases := map[string]string{"": "nimillm"}
-	admitted, err := admittedTokenProbeProviderSet()
-	if err != nil {
-		t.Fatalf("load admitted provider authority: %v", err)
+	validCases := map[string]string{
+		"": "nimillm", "cloud-dashscope": "dashscope", "cloud-volcengine-openspeech": "volcengine_openspeech",
+		"cloud-groq": "groq", "fireworks": "fireworks", "qianfan": "qianfan",
 	}
-	for providerID := range admitted {
-		validCases[providerID] = providerID
-	}
-	validCases["cloud-dashscope"] = "dashscope"
-	validCases["cloud-volcengine-openspeech"] = "volcengine_openspeech"
 	for raw, want := range validCases {
 		got, err := NormalizeTokenProviderID(raw)
 		if err != nil {

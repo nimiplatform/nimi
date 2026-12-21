@@ -184,24 +184,6 @@ var RemoteProviders = []string{
 	"xai",
 }
 
-var TokenProbeProviders = []string{
-	"anthropic",
-	"dashscope",
-	"deepseek",
-	"gemini",
-	"glm",
-	"kimi",
-	"mimo",
-	"minimax",
-	"nimillm",
-	"openai",
-	"openai_compatible",
-	"openrouter",
-	"typesafe",
-	"volcengine",
-	"volcengine_openspeech",
-}
-
 var Records = map[string]ProviderRecord{
 	"anthropic": {
 		ID:                           "anthropic",

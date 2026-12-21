@@ -78,23 +78,16 @@ func (s *Service) revokeChatGPTPlanBeforeDelete(ctx context.Context, record Conn
 func (s *Service) testChatGPTPlanConnector(ctx context.Context, record ConnectorRecord) (runtimev1.ReasonCode, string) {
 	accessToken, err := s.store.OpenChatGPTPlanAccessToken(ctx, record.ConnectorID)
 	if err != nil {
-		return chatGPTPlanReasonOf(err), chatGPTPlanActionHintOf(err)
+		return connectorCheckFailure(err)
 	}
 	cloud := s.store.cloudProvider()
 	if cloud == nil {
 		return runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, ""
 	}
-	if _, err := cloud.DiscoverChatGPTPlanModels(ctx, chatGPTPlanTarget(record, accessToken)); err != nil {
-		return chatGPTPlanReasonOf(err), chatGPTPlanActionHintOf(err)
+	if err := cloud.ProbeChatGPTPlanConnector(ctx, chatGPTPlanTarget(record, accessToken)); err != nil {
+		return connectorCheckFailure(err)
 	}
 	return runtimev1.ReasonCode_ACTION_EXECUTED, ""
-}
-
-func chatGPTPlanActionHintOf(err error) string {
-	if metadata, ok := grpcerr.ExtractReasonMetadata(err); ok {
-		return metadata["action_hint"]
-	}
-	return ""
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r024
@@ -171,13 +164,6 @@ func chatGPTPlanTarget(record ConnectorRecord, accessToken string) *nimillm.Remo
 		endpoint = ChatGPTPlanEndpoint
 	}
 	return &nimillm.RemoteTarget{ProviderType: ChatGPTPlanProvider, Endpoint: endpoint, APIKey: accessToken}
-}
-
-func chatGPTPlanReasonOf(err error) runtimev1.ReasonCode {
-	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
-		return reason
-	}
-	return runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
 }
 
 // ChatGPTPlanRevocationOutcome is what deletion may report about the provider

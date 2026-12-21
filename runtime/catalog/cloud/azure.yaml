@@ -9,7 +9,6 @@ runtime:
   requires_explicit_endpoint: true
   auth:
     api_key_supported: true
-    oauth_profiles: []
   connector_features:
     svg_author: false
     azure_deployments: true

@@ -34,10 +34,7 @@ type ChatGPTPlanModel struct {
 	DisplayName string
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.chatgpt-plan-connector-route
-// DiscoverChatGPTPlanModels reads the selected account's official SIWC model
-// list with the same request-scoped bearer token that inference will consume.
-func (p *CloudProvider) DiscoverChatGPTPlanModels(ctx context.Context, target *RemoteTarget) ([]ChatGPTPlanModel, error) {
+func (p *CloudProvider) openChatGPTPlanModelResponse(ctx context.Context, target *RemoteTarget) (*http.Response, error) {
 	if target == nil || target.ProviderType != "openai_chatgpt_plan" || !chatGPTPlanTargetEndpointAllowed(target, p.allowLoopbackEndpoint) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
@@ -57,11 +54,37 @@ func (p *CloudProvider) DiscoverChatGPTPlanModels(ctx context.Context, target *R
 	if err != nil {
 		return nil, MapProviderRequestError(err)
 	}
-	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, chatGPTPlanErrorBodyLimit))
+		_ = response.Body.Close()
 		return nil, chatGPTPlanHTTPError(response.StatusCode, body)
 	}
+	return response, nil
+}
+
+// ProbeChatGPTPlanConnector checks authentication without resolving, caching,
+// or validating the account's model inventory.
+func (p *CloudProvider) ProbeChatGPTPlanConnector(ctx context.Context, target *RemoteTarget) error {
+	response, err := p.openChatGPTPlanModelResponse(ctx, target)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if _, err := io.Copy(io.Discard, io.LimitReader(response.Body, chatGPTPlanModelListLimit)); err != nil {
+		return MapProviderRequestError(err)
+	}
+	return nil
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.chatgpt-plan-connector-route
+// DiscoverChatGPTPlanModels reads the selected account's official SIWC model
+// list with the same request-scoped bearer token that inference will consume.
+func (p *CloudProvider) DiscoverChatGPTPlanModels(ctx context.Context, target *RemoteTarget) ([]ChatGPTPlanModel, error) {
+	response, err := p.openChatGPTPlanModelResponse(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(response.Body, chatGPTPlanModelListLimit+1))
 	if err != nil {
 		return nil, MapProviderRequestError(err)

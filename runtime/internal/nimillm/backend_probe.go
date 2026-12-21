@@ -165,30 +165,24 @@ func (b *Backend) ProbeConnector(ctx context.Context) error {
 	if b == nil {
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "kling" {
+	switch provider := normalizeProbeProviderToken(b.Name); provider {
+	case "kling":
 		return b.probeKlingConnector(ctx)
-	}
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "pika" {
+	case "pika":
 		return b.probePikaConnector(ctx)
-	}
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "runway" {
+	case "runway":
 		return b.probeRunwayConnector(ctx)
-	}
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "qianfan" {
+	case "qianfan":
 		return b.probeQianfanConnector(ctx)
-	}
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "spark_maas" {
+	case "spark_maas":
 		return b.probeGET(ctx, resolveNativeV2Path(b.baseURL, "/models"))
-	}
-	if provider := normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")); provider == "spark" || provider == "spark_reasoning" {
+	case "spark", "spark_reasoning":
 		path, err := sparkAPIPath(provider, b.baseURL, "/models")
 		if err != nil {
 			return err
 		}
 		return b.probeGET(ctx, path)
-	}
-
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "fireworks" {
+	case "fireworks":
 		modelsBaseURL, err := fireworksModelsBaseURL(b.baseURL)
 		if err != nil {
 			return fireworksModelDiscoveryError(err)
@@ -204,7 +198,7 @@ func (b *Backend) ProbeConnector(ctx context.Context) error {
 	}
 
 	paths := []string{"/v1/models", "/models"}
-	if b.azureOpenAI {
+	if b.azureOpenAI || b.groqOpenAI {
 		paths = []string{b.compatiblePath("/models")}
 	}
 	var lastErr error

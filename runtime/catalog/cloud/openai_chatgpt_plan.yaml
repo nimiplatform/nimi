@@ -9,8 +9,6 @@ runtime:
   requires_explicit_endpoint: false
   auth:
     api_key_supported: false
-    oauth_profiles:
-      - chatgpt_plan_siwc
   connector_features:
     svg_author: false
     azure_deployments: false

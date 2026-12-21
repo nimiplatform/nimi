@@ -100,9 +100,14 @@ func TestUpdateChatGPTPlanConnectorBindsReauthorizationTyped(t *testing.T) {
 func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *testing.T) {
 	var modelRequests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		modelRequests.Add(1)
+		n := modelRequests.Add(1)
 		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") == "" {
 			t.Errorf("unexpected account inventory request %s auth=%q", r.URL.Path, r.Header.Get("Authorization"))
+		}
+		if n == 2 {
+			// The explicit credential check needs no model inventory.
+			w.WriteHeader(http.StatusNoContent)
+			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"models":[{"slug":"gpt-6-luna","display_name":"GPT-6 Luna","visibility":"list"},{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","visibility":"hidden"},{"slug":"remote-only","display_name":"Remote","visibility":"list"}]}`))

@@ -21,6 +21,7 @@ import {
   type NimiConnectorModelListMode,
 } from '../core/ai/capability-profile.js';
 import { createNimiError } from '../types';
+import { isNimiBrowserManagedConnectorProfile } from './connector-auth-acquisition-client.js';
 import {
   CONNECTOR_AUTH_PROFILES,
   type ConnectorAuthProfileSpec,
@@ -334,12 +335,15 @@ export function listNimiRuntimeConnectorAuthOptionsForProvider(
   catalog?: readonly ConnectorAuthCatalogEntry[],
 ): NimiRuntimeConnectorAuthOption[] {
   const normalizedProvider = normalizeLower(provider);
-  const profileOptions = listNimiRuntimeConnectorAuthProfiles(normalizedProvider).map((profile) => ({
-    value: `oauth:${profile.id}`,
-    label: authOptionLabelForProfile(profile),
-    authMode: 'oauth_managed' as const,
-    providerAuthProfile: profile.id,
-  }));
+  // Existing credentials can be used without an interactive acquisition flow.
+  const profileOptions = listNimiRuntimeConnectorAuthProfiles(normalizedProvider)
+    .filter((profile) => isNimiBrowserManagedConnectorProfile(profile.id))
+    .map((profile) => ({
+      value: `oauth:${profile.id}`,
+      label: authOptionLabelForProfile(profile),
+      authMode: 'oauth_managed' as const,
+      providerAuthProfile: profile.id,
+    }));
   if (!providerSupportsInlineCredential(normalizedProvider, catalog)) {
     return profileOptions;
   }

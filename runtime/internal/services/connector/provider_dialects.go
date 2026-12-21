@@ -96,7 +96,6 @@ func buildProviderDialectPolicies() map[string]ProviderDialectPolicy {
 		if meta.Auth != nil {
 			auth = aicatalog.CloudProviderAuthMetadata{
 				APIKeySupported: meta.Auth.APIKeySupported,
-				OAuthProfiles:   append([]string(nil), meta.Auth.OAuthProfiles...),
 			}
 		}
 		var features aicatalog.CloudProviderConnectorFeatures

@@ -127,8 +127,7 @@ type CloudProviderDialectSpec struct {
 // CloudProviderAuthMetadata captures authentication capabilities declared in
 // a Cloud provider snapshot's runtime block.
 type CloudProviderAuthMetadata struct {
-	APIKeySupported bool     `yaml:"api_key_supported" json:"api_key_supported"`
-	OAuthProfiles   []string `yaml:"oauth_profiles,omitempty" json:"oauth_profiles,omitempty"`
+	APIKeySupported bool `yaml:"api_key_supported" json:"api_key_supported"`
 }
 
 // CloudProviderConnectorFeatures captures optional Connector-level features

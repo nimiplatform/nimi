@@ -3,7 +3,6 @@ package nimillm
 import (
 	"context"
 	"strings"
-	"sync"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -14,41 +13,25 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/providerregistry"
 )
 
-var admittedTokenProbeProviderSet = sync.OnceValues(loadAdmittedTokenProbeProviders)
-
-func loadAdmittedTokenProbeProviders() (map[string]struct{}, error) {
-	out := make(map[string]struct{})
-	for _, rawProviderID := range providerregistry.TokenProbeProviders {
-		providerID := strings.TrimSpace(rawProviderID)
-		if providerID == "" {
-			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID)
-		}
-		record, ok := providerregistry.Lookup(providerID)
-		if !ok || record.RuntimePlane != "remote" {
-			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID)
-		}
-		out[providerID] = struct{}{}
-	}
-	if _, ok := out["nimillm"]; !ok || len(out) == 0 {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID)
-	}
-	return out, nil
-}
-
-// NormalizeTokenProviderID canonicalizes public token provider identifiers.
+// NormalizeTokenProviderID admits managed token backends from the Runtime
+// provider registry. Native media and account-specific checks are separate.
 func NormalizeTokenProviderID(raw string) (string, error) {
-	token := normalizeProbeProviderToken(raw)
-	admitted, err := admittedTokenProbeProviderSet()
-	if err != nil {
-		return "", err
+	id := normalizeProbeProviderToken(raw)
+	if id == "" {
+		id = "nimillm"
 	}
-	if token == "" {
-		return "nimillm", nil
+	record, ok := providerregistry.Lookup(id)
+	if !ok || record.RuntimePlane != "remote" || !record.ManagedConnectorSupported {
+		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	if _, ok := admitted[token]; ok {
-		return token, nil
+	if id == "openai_chatgpt_plan" || id == "bedrock" || id == "perplexity" ||
+		(!record.SupportsText && !record.SupportsDecide && id != "volcengine_openspeech") {
+		return "", grpcerr.WithReasonCodeOptions(codes.Unimplemented, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, grpcerr.ReasonOptions{
+			Message:    "This provider has no supported read-only connection check.",
+			ActionHint: "verify_credentials_in_provider_console",
+		})
 	}
-	return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	return id, nil
 }
 
 // ProbeConnector resolves the provider's exact read-only credential check.
@@ -58,34 +41,27 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	ctx = WithOutboundTransportProvider(ctx, p)
-	if strings.TrimSpace(providerID) == "vidu" {
+	id := normalizeProbeProviderToken(providerID)
+	switch id {
+	case "vidu":
 		return p.probeViduConnector(ctx, endpoint, apiKey)
-	}
-	if strings.TrimSpace(providerID) == "spaitial" {
+	case "spaitial":
 		return p.probeSpaitialConnector(ctx, endpoint, apiKey)
-	}
-	if strings.TrimSpace(providerID) == "worldlabs" {
+	case "worldlabs":
 		return p.probeWorldLabsConnector(ctx, endpoint, apiKey, headers)
-	}
-	if strings.TrimSpace(providerID) == "azure" {
+	case "azure":
 		return p.probeAzureConnector(ctx, endpoint, apiKey, headers)
-	}
-	if strings.TrimSpace(providerID) == "bedrock" {
+	case "bedrock":
 		return p.probeBedrockConnector(ctx, endpoint, apiKey)
-	}
-	if strings.TrimSpace(providerID) == "loudly" {
+	case "loudly":
 		return p.probeLoudlyConnector(ctx, endpoint, apiKey, headers)
-	}
-	if strings.TrimSpace(providerID) == "mubert" {
+	case "mubert":
 		return p.probeMubertConnector(ctx, endpoint, apiKey, headers)
-	}
-	if strings.TrimSpace(providerID) == "soundverse" {
+	case "soundverse":
 		return p.probeSoundverseConnector(ctx, endpoint, apiKey, headers)
-	}
-	if strings.TrimSpace(providerID) == "minimax" {
+	case "minimax":
 		return p.probeMiniMaxConnector(ctx, endpoint, apiKey, headers)
-	}
-	if id := strings.TrimSpace(providerID); id == "kling" || id == "pika" || id == "runway" {
+	case "kling", "pika", "runway":
 		effectiveEndpoint := strings.TrimSpace(endpoint)
 		if effectiveEndpoint == "" {
 			if rec, ok := providerregistry.Lookup(id); ok {
@@ -98,11 +74,10 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 		}
 		return backend.ProbeConnector(ctx)
-	}
-	if strings.TrimSpace(providerID) == "volcengine_openspeech" {
+	case "volcengine_openspeech":
 		return grpcerr.WithReasonCodeOptions(codes.Unimplemented, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, grpcerr.ReasonOptions{Message: "OpenSpeech does not document a read-only connection check for its speech API Key. Verify the key with an explicitly requested speech task; IAM control APIs use separate credentials", ActionHint: "verify_openspeech_with_explicit_speech_task"})
 	}
-	backend, _, err := p.ResolveProbeBackend(providerID, endpoint, apiKey, headers)
+	backend, _, err := p.ResolveProbeBackend(id, endpoint, apiKey, headers)
 	if err != nil {
 		return err
 	}

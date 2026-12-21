@@ -649,7 +649,6 @@ export function normalizeCloudRuntime(rawRuntime, provider) {
   if (rawRuntime.auth && typeof rawRuntime.auth === 'object' && !Array.isArray(rawRuntime.auth)) {
     out.auth = {
       api_key_supported: Boolean(rawRuntime.auth.api_key_supported),
-      oauth_profiles: normalizeStringArray(rawRuntime.auth.oauth_profiles),
     };
   }
 

@@ -22,6 +22,15 @@ const (
 	defaultLiveDiscoveryCacheTTL = 5 * time.Minute
 )
 
+func connectorCheckFailure(err error) (runtimev1.ReasonCode, string) {
+	reason, ok := grpcerr.ExtractReasonCode(err)
+	if !ok {
+		reason = runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
+	}
+	metadata, _ := grpcerr.ExtractReasonMetadata(err)
+	return reason, metadata["action_hint"]
+}
+
 // @nimi-authority: rule.nimi.runtime.ai-provider.r025
 func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnectorRequest) (*runtimev1.TestConnectorResponse, error) {
 	connectorID := strings.TrimSpace(req.GetConnectorId())
@@ -91,8 +100,7 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 	}
 	resolvedCredential, err := ResolveCredential(rec, secretPayload)
 	if err != nil {
-		reason, _ := grpcerr.ExtractReasonCode(err)
-		return finish(reason, "")
+		return finish(connectorCheckFailure(err))
 	}
 	if resolvedCredential.APIKey == "" {
 		return finish(runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING, "")
@@ -104,12 +112,9 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 	}
 	probeErr := cloud.ProbeConnector(probeCtx, rec.Provider, rec.Endpoint, resolvedCredential.APIKey, nil)
 	if probeErr != nil {
-		s.logger.Warn("connector test probe failed", "connector_id", connectorID, "error", probeErr)
-		reasonCode := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
-		if extracted, ok := grpcerr.ExtractReasonCode(probeErr); ok {
-			reasonCode = extracted
-		}
-		return finish(reasonCode, "")
+		reason, hint := connectorCheckFailure(probeErr)
+		s.logger.Warn("connector test probe failed", "connector_id", connectorID, "reason_code", reason)
+		return finish(reason, hint)
 	}
 
 	return finish(runtimev1.ReasonCode_ACTION_EXECUTED, "")
