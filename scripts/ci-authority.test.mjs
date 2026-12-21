@@ -107,11 +107,20 @@ test('CI selects immutable event baselines and exports the same SHA for authorit
   assert.equal(pr.sdk_conformance_changed, true);
   assert.equal(pr.native_runtime_changed, false);
   assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'pull_request', baseSha: base, headSha: head }), /merge commit/u);
-  for (const baseSha of [undefined, '0'.repeat(40), 'main', head]) {
+  for (const baseSha of [undefined, 'main', head]) {
     assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'push', baseSha, headSha: head }), /comparison base/u);
   }
   assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'push', baseSha: base, headSha: 'main' }), /comparison head/u);
-  assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'push', baseSha: 'f'.repeat(40), headSha: head }));
+  for (const baseSha of ['0'.repeat(40), 'f'.repeat(40)]) {
+    const scope = detectCiScope({ repoRoot: root, eventName: 'push', baseSha, headSha: head });
+    assert.equal(scope.comparison_base_sha, '');
+    assert.equal(scope.changed_files_base_sha, '');
+    assert.equal(scope.authority_changed, true);
+    assert.equal(scope.runtime_changed, true);
+    assert.equal(scope.docs_changed, true);
+    assert.ok(scope.workspace_filters.includes('*'));
+    assert.equal(scope.web_changed, false);
+  }
   assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'workflow_dispatch', headSha: base }));
 
   execFileSync(process.execPath, [path.join(repoRoot, 'scripts/detect-ci-scope.mjs')], {
@@ -139,7 +148,8 @@ test('authority review is wired into the selected CI job with available Git hist
   const review = core.steps.find((step) => step.name === 'authority.history-review');
   assert.equal(review.if, "needs.changes.outputs.authority_changed == 'true'");
   assert.equal(review.env.AUTHORITY_BASE_SHA, '${{ needs.changes.outputs.comparison_base_sha }}');
-  assert.equal(review.run, 'pnpm spec:authority:review --base "$AUTHORITY_BASE_SHA"');
+  assert.match(review.run, /spec:authority:review --base "\$AUTHORITY_BASE_SHA"/u);
+  assert.match(review.run, /::error::.*history review/u);
   assert.equal(core.steps.find((step) => step.name === 'authority.canonical.check').run, 'pnpm spec:authority:check');
 });
 

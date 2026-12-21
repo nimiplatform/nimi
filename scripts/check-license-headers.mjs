@@ -7,7 +7,7 @@
  * Structure:
  *   runtime/, nimi-cognition/, sdks/typescript/, proto/, app-tools/, npm-packages/ -> Apache-2.0
  *   apps/, kit/                         -> MIT
- *   app-tools/templates/default-starter/, app-tools/templates/app-source/ -> MIT
+ *   app-tools/templates/default-starter/, packages/app-shell/ -> MIT
  *   docs/                              -> CC-BY-4.0
  *   .nimi/spec/                        -> CC-BY-4.0 declared by root LICENSE (authority input stays closed)
  */
@@ -44,7 +44,7 @@ const LICENSE_MAP = [
       'apps/install-gateway',
       'apps/lab',
       'apps/web',
-      'apps/zhiyu',
+      'packages/app-shell',
       'kit',
       'kit/shell/protected-local',
       'kit/shell/protected-local-node/npm/darwin-arm64',

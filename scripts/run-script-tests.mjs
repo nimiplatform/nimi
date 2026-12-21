@@ -27,11 +27,13 @@ export function discoverScriptTests(root = scriptDir) {
 
 export function buildScriptTestCommands({ nodeTests, pythonTests }) {
   if (nodeTests.length === 0) throw new Error('no scripts/**/*.test.mjs files discovered');
-  if (pythonTests.length === 0) throw new Error('no scripts Python test files discovered');
-  return [
+  const commands = [
     [process.execPath, ['--test', '--test-concurrency=1', ...nodeTests]],
-    [resolveSystemPythonCommand(), ['-m', 'unittest', ...pythonTests]],
   ];
+  if (pythonTests.length > 0) {
+    commands.push([resolveSystemPythonCommand(), ['-m', 'unittest', ...pythonTests]]);
+  }
+  return commands;
 }
 
 export function runScriptTests() {

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSyncCommand } from './lib/command-runner.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -89,38 +90,99 @@ test('SDK dist lock runner does not use deprecated shell args on Windows', () =>
   assert.equal(result.stdout, 'locked');
 });
 
-test('root build holds the workspace surface lock across consumer builds', () => {
-  const packageJson = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+function buildFixture(t) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-build-fixture-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (file, value) => {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, value);
+  };
+  const copy = file => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    copyFileSync(path.join(repoRoot, file), path.join(root, file));
+  };
+  for (const file of ['sdk-dist-lock', 'workspace-surfaces', 'command-runner', 'build-output-publisher']) {
+    copy(`scripts/lib/${file}.mjs`);
+  }
+  const lockDir = path.join(root, 'lock');
+  const env = sdkDistLockEnv(lockDir);
+  delete env.NIMI_WORKSPACE_SURFACES_PREPARED;
+  delete env.NIMI_SDK_DIST_PREPARED;
+  return { root, write, copy, lockDir, env };
+}
 
-  assert.equal(
-    packageJson.scripts.build,
-    'node scripts/with-workspace-surfaces.mjs -- pnpm run build:prepared',
-  );
-  assert.equal(
-    packageJson.scripts['build:prepared'],
-    'pnpm build:install-gateway && pnpm --filter @nimiplatform/desktop build && pnpm --filter @nimiplatform/web build && pnpm --filter @nimiplatform/lab build',
-  );
-  assert.equal(
-    packageJson.scripts['build:all'],
-    'node scripts/with-workspace-surfaces.mjs -- pnpm --recursive --filter=!@nimiplatform/sdk --filter=!@nimiplatform/kit build',
-  );
+test('root and adapter builds prepare each shared package once and keep one lock through consumers', t => {
+  const { root, write, copy, lockDir, env } = buildFixture(t);
+  copy('scripts/with-workspace-surfaces.mjs');
+  const { name, scripts } = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  write('package.json', JSON.stringify({ name, private: true, scripts }));
+  write('pnpm-workspace.yaml', 'packages:\n  - packages/*\n  - sdks/typescript/adapters/*\nverifyDepsBeforeRun: false\n');
+  const surfaces = ['sdk', 'kit', 'app-shell'];
+  const consumers = ['install-gateway', 'desktop', 'web', 'lab'];
+  const adapter = 'sdk-adapter-vercel-ai';
+  const log = path.join(root, 'builds.log');
+  const record = `
+    import { readFileSync, appendFileSync } from 'node:fs';
+    const env = process.env;
+    const owner = JSON.parse(readFileSync(env.NIMI_SDK_DIST_LOCK_DIR + '/owner.json'));
+    if (!owner.token || owner.token !== env.NIMI_SDK_DIST_LOCK_TOKEN) throw Error('missing build lock');
+    const name = JSON.parse(readFileSync('package.json')).name.split('/').at(-1);
+    appendFileSync(env.BUILD_LOG, JSON.stringify({ name, token: owner.token, prepared: env.NIMI_WORKSPACE_SURFACES_PREPARED }) + '\\n');
+  `;
+  for (const pkg of [...surfaces, ...consumers]) {
+    write(`packages/${pkg}/package.json`, JSON.stringify({ name: '@nimiplatform/' + pkg, scripts: { build: 'node record.mjs' } }));
+    write(`packages/${pkg}/record.mjs`, record);
+  }
+  // Exercise the adapter's actual nested workspace runner, stopping at its compiler boundary.
+  copy('sdks/typescript/adapters/vercel-ai/package.json');
+  write('scripts/build-typescript-package.mjs', record);
+  for (const [args, expected] of [
+    [['run', 'build'], consumers],
+    [['run', 'build:all'], [...consumers, adapter]],
+    [['--filter', '@nimiplatform/' + adapter, 'build'], [adapter]],
+  ]) {
+    writeFileSync(log, '');
+    assertSuccessful(spawnSyncCommand('pnpm', args, {
+      cwd: root, env: { ...env, BUILD_LOG: log, COREPACK_ENABLE_NETWORK: '0' }, encoding: 'utf8',
+    }));
+    const events = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(events.slice(0, 3).map(row => row.name), surfaces);
+    assert.deepEqual(events.slice(3).map(row => row.name).sort(), [...expected].sort());
+    assert.ok(events.slice(3).every(row => row.prepared === '1'));
+    assert.equal(new Set(events.map(row => row.token)).size, 1);
+    assert.equal(existsSync(lockDir), false);
+  }
 });
 
-test('SDK adapter builds consume one prepared workspace surface', () => {
-  for (const adapter of ['vercel-ai']) {
-    const packageJson = JSON.parse(readFileSync(
-      path.join(repoRoot, 'sdks', 'typescript', 'adapters', adapter, 'package.json'),
-      'utf8',
-    ));
-    assert.equal(
-      packageJson.scripts.build,
-      'node ../../../../scripts/with-workspace-surfaces.mjs -- pnpm run build:prepared',
-    );
-    assert.equal(
-      packageJson.scripts['build:prepared'],
-      'node ../../../../scripts/build-typescript-package.mjs --tsconfig tsconfig.build.json --out-dir dist',
-    );
+test('App Shell validates staged files before replacing the last usable build', async t => {
+  const { root, write, copy, lockDir, env } = buildFixture(t);
+  const pkg = 'packages/app-shell';
+  const cwd = path.join(root, pkg);
+  copy(`${pkg}/scripts/build.mjs`);
+  copy(`${pkg}/package.json`);
+  symlinkSync(path.join(repoRoot, pkg, 'node_modules'), path.join(cwd, 'node_modules'), 'junction');
+  write('kit/scripts/embedded-agent-center-css.mjs', 'export const embeddedAgentCenterCss = () => "";');
+  write(`${pkg}/tsconfig.build.json`, JSON.stringify({
+    compilerOptions: { rootDir: 'src', target: 'ES2022', module: 'ESNext', declaration: true, types: [] },
+    include: ['src/**/*.ts'],
+  }));
+  for (const entry of ['runtime', 'mobile', 'core/renderer-bridge', 'browser/shell-entry', 'browser/preload-entry']) {
+    write(`${pkg}/src/${entry}.ts`, 'export const ready = true;');
   }
+  write(`${pkg}/scripts/agent-center-entry.mjs`, 'export const mount = () => {};');
+  const build = () => spawnSync(process.execPath, ['scripts/build.mjs'], { cwd, env, encoding: 'utf8' });
+  write(`${pkg}/src/index.ts`, 'export const value = "working";');
+  assertSuccessful(build());
+  const manifest = readFileSync(path.join(cwd, 'dist/browser/manifest.json'), 'utf8');
+  write(`${pkg}/src/index.ts`, `export const value = "${'x'.repeat(2100)}";`);
+  const failure = build();
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /exceeded 2 KB budget/);
+  assert.equal((await import(pathToFileURL(path.join(cwd, 'dist/index.js')).href)).value, 'working');
+  assert.equal(readFileSync(path.join(cwd, 'dist/browser/manifest.json'), 'utf8'), manifest);
+  assert.ok(!readdirSync(cwd).some(name => name.startsWith('.dist.')));
+  assert.equal(existsSync(lockDir), false);
 });
 
 test('SDK dist lock immediately reclaims a fresh lock owned by a dead process', () => {

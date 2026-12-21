@@ -39,22 +39,27 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const scripts = touches(/^scripts\//u);
   const runtimeCheckerScripts = /^scripts\/(?:check-runtime-(?:import-boundary|catalog-drift)|generate-managed-image-backend-packages(?:\.test)?)\.mjs$/u;
   const sdkCheckerScripts = /^scripts\/check-(?:sdk-vnext-public-surface-smoke|platform-catalog-drift)\.mjs$/u;
+  const authGenerators = /^scripts\/generate-(?:runtime-connector-auth-profiles|sdk-connector-auth-acquisition-profiles)\.mjs$/u;
+  const connectorAuth = shared || touches(authGenerators)
+    || touches(/^(?:config\/(?:runtime-connector-auth-profiles|sdks-connector-auth-acquisition-profiles)\.yaml|runtime\/internal\/services\/connector\/auth_profiles\.generated\.go|sdks\/typescript\/runtime\/connector-auth-(?:acquisition-)?profiles\.generated\.ts)$/u);
   const kitCheckerScripts = /^scripts\/(?:check-(?:nimi-kit|kit-feature-adapter-boundary|kit-ui-consistency|kit-package-dist|canonical-capability-catalog)|generate-nimi-design-md)\.mjs$/u;
   const docsCheckerScripts = /^scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u;
   const checkerOnly = (file) => runtimeCheckerScripts.test(file)
+    || authGenerators.test(file)
     || sdkCheckerScripts.test(file)
     || kitCheckerScripts.test(file)
     || docsCheckerScripts.test(file)
     || /^(?:scripts\/(?:source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|no-public-runtime-account-token|no-app-realm-rest-bypass|app-identity-surfaces|no-private-repo-topology|license-headers|actionlint)|generate-runtime-realm-broker-policy|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|first-party-protected-runtime-profile-compiler)\.mjs)$/u.test(file);
   const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly(file));
-  const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/protectedlocal\/(?:first_party_profiles_generated|bundled_app_profiles_generated)\.go|kit\/shell\/protected-local\/src\/(?:first_party_profiles_generated|bundled_app_profiles_generated)\.rs|kit\/shell\/electron\/src\/main\/(?:first-party-protected-runtime-profiles|bundled-app-profiles)\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
+  const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/protectedlocal\/first_party_profiles_generated\.go|kit\/shell\/protected-local\/src\/first_party_profiles_generated\.rs|kit\/shell\/electron\/src\/main\/first-party-protected-runtime-profiles\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
   const publicAccountToken = shared || touches(/^(?:proto\/runtime\/v1\/account\.proto$|runtime\/(?:gen\/runtime\/v1\/|internal\/(?:services\/account\/|grpcserver\/))|sdks\/typescript\/(?:core-generated\/|runtime\/)|kit\/|apps\/|scripts\/check-no-public-runtime-account-token\.mjs$)/u);
   const sourceBoundaryChecks = shared || touches(/^scripts\/(?:check-no-app-realm-rest-bypass|source-boundary-checks\.test)\.mjs$/u);
   const productAuthority = full || codePaths.some((file) => file.startsWith('.nimi/')
     && !file.startsWith('.nimi/methodology/')
     && file !== '.nimi/config/authority-verifiers.yaml'
     && /^(?:\.nimi\/(?:spec|config)\/)/u.test(file));
-  const config = touches(/^config\//u);
+  const installerSnapshot = 'config/published-installers.json';
+  const config = full || codePaths.some(file => file.startsWith('config/') && file !== installerSnapshot);
   const authority = touches(/^\.nimi\/(?:spec\/|config\/|methodology\/)/u);
   const proto = shared || touches(/^(?:proto\/|runtime\/(?:gen|proto)\/|scripts\/(?:proto-breaking|proto-baseline|check-proto-drift|run-buf)[^/]*\.mjs$|scripts\/lib\/proto-wire-baseline\.mjs$)/u);
   const sdk = shared || config || proto || touches(/^(?:sdks\/|\.nimi\/spec\/sdks\/|tsconfig\.json$)/u);
@@ -92,6 +97,10 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   // pnpm resolves transitive workspace consumers; only source-copy dependencies
   // that are not package dependencies need an explicit edge here.
   if (shared || productScripts || config || productAuthority) filters.add('*');
+  if (paths.includes(installerSnapshot)) {
+    filters.add('./apps/web');
+    filters.add('./apps/hosted-web');
+  }
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
   else {
@@ -128,10 +137,11 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     remote_clients_changed: remoteClients,
     docs_changed: full || remoteClients || docsSourceChecks || docsReviewTargets.length > 0
       || paths.some((file) => /^(?:docs\/|examples\/)|\.(?:md|mdx)$/u.test(file)),
-    core_changed: shared || scripts || config || authority || productWorkspaces
+    core_changed: shared || scripts || config || authority || productWorkspaces || connectorAuth
       || firstPartyProtectedProfiles || publicAccountToken || sourceBoundaryChecks
       || touches(/^(?:\.github\/|licenses\/|LICENSE$|\.gitignore$|\.gitattributes$|\.editorconfig$)/u),
     first_party_protected_profiles_changed: firstPartyProtectedProfiles,
+    connector_auth_changed: connectorAuth,
     public_account_token_changed: publicAccountToken,
     source_boundary_checks_changed: sourceBoundaryChecks,
     workspace_changed: filters.size > 0,
@@ -140,7 +150,6 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     authority_changed: authority || shared,
     kit_changed: kit || touches(kitCheckerScripts),
     sdk_changed: sdk || touches(sdkCheckerScripts),
-    sdk_adapter_upstream_changed: shared || touches(/^sdks\/typescript\//u),
     sdk_conformance_changed: config || proto || touches(/^(?:sdks\/(?:conformance|generators)\/|\.nimi\/spec\/sdks\/)/u),
     proto_changed: proto,
     runtime_changed: runtime || touches(runtimeCheckerScripts),

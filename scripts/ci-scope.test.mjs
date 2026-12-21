@@ -15,6 +15,54 @@ test('Runtime-only changes retain Linux checks without building unrelated Apps',
   assert.equal(scope.authority_changed, false);
 });
 
+test('published installers select both storefront consumers without expanding unrelated lanes', () => {
+  const snapshot = 'config/published-installers.json';
+  const scope = selectCiScope([snapshot]);
+  assert.deepEqual(scope.workspace_filters, ['./apps/web', './apps/hosted-web']);
+  assert.equal(scope.web_changed, true);
+  for (const flag of ['kit_changed', 'sdk_changed', 'runtime_changed', 'remote_clients_changed',
+    'desktop_changed', 'native_runtime_changed', 'windows_runtime_changed', 'connector_auth_changed']) {
+    assert.equal(scope[flag], false, flag);
+  }
+  const mixed = selectCiScope([snapshot, 'runtime/go.mod', 'apps/harness/src/main.tsx']);
+  assert.equal(mixed.runtime_changed, true);
+  assert.deepEqual(mixed.workspace_filters, ['./apps/web', './apps/hosted-web', './apps/harness']);
+  assert.ok(selectCiScope([snapshot, 'config/unknown-surface.json']).workspace_filters.includes('*'));
+});
+
+test('connector auth inputs, generators and both language projections select the installed drift gates', () => {
+  for (const path of [
+    'config/runtime-connector-auth-profiles.yaml',
+    'config/sdks-connector-auth-acquisition-profiles.yaml',
+    'scripts/generate-runtime-connector-auth-profiles.mjs',
+    'scripts/generate-sdk-connector-auth-acquisition-profiles.mjs',
+    'runtime/internal/services/connector/auth_profiles.generated.go',
+    'sdks/typescript/runtime/connector-auth-profiles.generated.ts',
+    'sdks/typescript/runtime/connector-auth-acquisition-profiles.generated.ts',
+  ]) {
+    const scope = selectCiScope([path]);
+    assert.equal(scope.core_changed && scope.connector_auth_changed, true, path);
+    if (path.startsWith('scripts/')) assert.deepEqual(scope.workspace_filters, [], path);
+  }
+  assert.equal(selectCiScope([], { full: true }).connector_auth_changed, true);
+  const { jobs } = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  assert.equal(jobs.changes.outputs.connector_auth_changed, '${{ steps.detect.outputs.connector_auth_changed }}');
+  const gates = jobs['core-static'].steps.filter(step => step.if?.includes('connector_auth_changed')).map(step => step.run).join('\n');
+  assert.match(gates, /pnpm check:runtime-connector-auth-profile-drift/u);
+  assert.match(gates, /pnpm check:sdk-connector-auth-acquisition-profile-drift/u);
+});
+
+test('SDK changes exercise adapter upstream compatibility once in workspace regression', () => {
+  const adapter = JSON.parse(readFileSync(new URL('../sdks/typescript/adapters/vercel-ai/package.json', import.meta.url), 'utf8'));
+  assert.equal(adapter.devDependencies['@nimiplatform/sdk'], 'workspace:*');
+  assert.match(adapter.scripts.test, /\bvercel-ai\.upstream-compat\.test\.ts\b/u);
+  for (const file of ['sdks/typescript/runtime/index.ts', 'sdks/typescript/adapters/vercel-ai/index.ts', 'pnpm-lock.yaml']) {
+    assert.ok(selectCiScope([file]).workspace_filters.includes('...@nimiplatform/sdk'), file);
+  }
+  const { jobs } = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  assert.equal(jobs['sdk-quality'].steps.some(step => step.run?.includes('test:sdks-adapters:upstream')), false);
+});
+
 test('App source selects its own workspace while documentation does not select code', () => {
   const app = selectCiScope(['apps/desktop/src-electron/main.ts']);
   assert.deepEqual(app.workspace_filters, ['./apps/desktop']);
@@ -98,7 +146,7 @@ test('native jobs follow their owners; portable Electron host checks follow the 
   for (const file of ['apps/web/src/view.tsx', 'apps/harness/src/product/conversations.tsx', 'apps/desktop/AGENTS.md']) {
     assert.equal(macJobs([file]), false, file);
   }
-  for (const app of ['utopia', 'harness', 'lab']) {
+  for (const app of ['harness', 'lab']) {
     const files = [`apps/${app}/src-electron/main.ts`];
     assert.ok(selectCiScope(files).workspace_filters.includes(`./apps/${app}`));
     assert.equal(macJobs(files), false);
@@ -339,11 +387,8 @@ test('first-party protected profiles and public account token gates match real i
     'scripts/generate-first-party-protected-runtime-profiles.test.mjs',
     'scripts/lib/first-party-protected-runtime-profile-compiler.mjs',
     'runtime/internal/protectedlocal/first_party_profiles_generated.go',
-    'runtime/internal/protectedlocal/bundled_app_profiles_generated.go',
     'kit/shell/protected-local/src/first_party_profiles_generated.rs',
-    'kit/shell/protected-local/src/bundled_app_profiles_generated.rs',
     'kit/shell/electron/src/main/first-party-protected-runtime-profiles.generated.ts',
-    'kit/shell/electron/src/main/bundled-app-profiles.generated.ts',
     'sdks/typescript/runtime/first-party-protected-runtime-profiles.generated.ts',
   ]) {
     const scope = selectCiScope([file]);

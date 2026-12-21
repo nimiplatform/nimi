@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,20 @@ export function detectCiScope({ repoRoot = process.cwd(), eventName, baseSha, he
   }
   if (!isCommitOid(headSha)) throw new Error('CI comparison head is unavailable');
   const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
+  // After a rewritten push the previous tip can be absent even in a full
+  // checkout. Run all checks independent of history, without inventing a base
+  // or promoting a Web deployment on the basis of an unknown diff.
+  if (eventName === 'push' && (baseSha === '0'.repeat(40) ||
+    (isCommitOid(baseSha) && spawnSync('git', ['cat-file', '-e', `${baseSha}^{commit}`], { cwd: repoRoot }).status !== 0))) {
+    git(['rev-parse', '--verify', `${headSha}^{commit}`]);
+    return {
+      ...selectCiScope([], { full: true }),
+      comparison_base_sha: '',
+      changed_files_base_sha: '',
+      docs_review_targets: [],
+      web_changed: false,
+    };
+  }
   const full = eventName === 'workflow_dispatch';
   // Manual full runs compare the selected commit with its first parent, never
   // with a moving branch name or with the selected commit itself.
