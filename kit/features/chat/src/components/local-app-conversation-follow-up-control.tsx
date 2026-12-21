@@ -7,6 +7,7 @@ import type { NimiLocalAppAgentHandle, NimiLocalAppConversationClient, NimiLocal
 
 // @nimi-authority: rule.nimi.runtime.agent-participation.proactive-controls
 export function LocalAppConversationFollowUpControl(props: {
+  locale?: string;
   translate: (key: string, values?: Record<string, string | number>) => string;
   agentHandle: string;
   conversationAnchorId: string;
@@ -35,7 +36,7 @@ export function LocalAppConversationFollowUpControl(props: {
     {task ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p role="status" className="flex min-w-0 flex-1 items-center gap-2">
         <Clock3 size={16} className="shrink-0" aria-hidden="true" />
-        {t('Chat.followUpPending', { time: new Date(Number(task.scheduledFor.seconds) * 1000).toLocaleString() })}
+        {t('Chat.followUpPending', { time: new Date(Number(task.scheduledFor.seconds) * 1000).toLocaleString(props.locale) })}
       </p>
       <Button tone="ghost" size="sm" disabled={busy} onClick={() => { void cancel(); }}>{t('Chat.followUpCancel')}</Button>
     </div> : null}

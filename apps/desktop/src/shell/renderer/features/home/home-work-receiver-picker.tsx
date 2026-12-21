@@ -1,16 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId } from 'react';
-import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
+import { useId } from 'react';
 import { Button, InlineAlert, SelectField } from '@nimiplatform/kit/ui';
 import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import { useTranslation } from 'react-i18next';
-import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../../../shared/local-development-events.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { resolvePcWorkReceiverEntry } from './use-home-session-overview.js';
 
 // SelectField reserves the empty string for its placeholder.
 const NO_RECEIVER = '__no_receiver__';
+const UNAVAILABLE_RECEIVER = '__unavailable_receiver__';
 
 export function receiverInventoryKey(entries: readonly DesktopAppsEntry[]): string {
   return JSON.stringify(entries.filter(entry => entry.localDevelopment || entry.committedRelease).map(entry =>
@@ -47,13 +46,6 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
       client.setQueryData<typeof query.data>(queryKey, (data) => data && { ...data, selected: result.selected });
     },
   });
-  useEffect(() => {
-    if (!hasElectronInvoke()) return;
-    const subscription = listenShell(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, () => {
-      void client.invalidateQueries({ queryKey: ['desktop', 'apps-overview'] });
-    });
-    return () => { void subscription.then(stop => stop()); };
-  }, [client]);
   if (query.isError) {
     return (
       <InlineAlert tone="danger" action={
@@ -94,6 +86,56 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
         }}
       />
       {choose.isError && <span role="alert">{t('runtimeConfig.overview.workReceiverError')}</span>}
+    </div>
+  );
+}
+
+export function PartnerChatReceiverPicker({ accountKey, entries }: { accountKey: string; entries: readonly DesktopAppsEntry[] }) {
+  const fieldId = useId();
+  const { t } = useTranslation();
+  const sdk = useDesktopRendererSdk();
+  const client = useQueryClient();
+  const queryKey = ['home-partner-chat-receiver', accountKey, receiverInventoryKey(entries)] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => sdk.accountProduct().sessions.getPartnerChatReceiver({}, { signal }),
+    retry: false,
+  });
+  const choose = useMutation({
+    mutationFn: (sourceRef: string) => sdk.accountProduct().sessions.setPartnerChatReceiver({ sourceRef }),
+    onSuccess: ({ selected }) => {
+      client.setQueryData<typeof query.data>(queryKey, data => data && { ...data, selected, selectionUnavailable: false });
+    },
+  });
+  const candidates = query.data?.candidates ?? [];
+  const unavailable = query.data?.selectionUnavailable;
+  const empty = query.isPending ? t('Common.loading')
+    : query.isError ? t('Chat.receiverError')
+    : candidates.length || unavailable ? t('Chat.receiverNone') : t('Chat.receiverNotInstalled');
+  return (
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
+      <label htmlFor={fieldId}>{t('Chat.defaultReceiver')}</label>
+      <SelectField
+        id={fieldId}
+        className="w-auto min-w-0 max-w-60"
+        disabled={choose.isPending || (!unavailable && candidates.length === 0)}
+        value={unavailable ? UNAVAILABLE_RECEIVER : query.data?.selected?.sourceRef ?? NO_RECEIVER}
+        options={[
+          ...(unavailable ? [{ value: UNAVAILABLE_RECEIVER, label: t('Chat.receiverSelectionUnavailable'), disabled: true }] : []),
+          { value: NO_RECEIVER, label: empty },
+          ...candidates.map(item => ({
+            value: item.sourceRef,
+            label: candidates.some(other => other !== item && item.displayName === other.displayName)
+              ? [item.displayName, item.appId, t(item.sourceClass === 'local_development'
+                ? 'Apps.sourceBadge.localDevelopment'
+                : item.sourceClass === 'verified' ? 'Apps.sourceBadge.verified' : 'Apps.sourceBadge.userImported')].join(' · ')
+              : item.displayName,
+          })),
+        ]}
+        onValueChange={value => choose.mutate(value === NO_RECEIVER ? '' : value)}
+      />
+      {choose.isError && <span role="alert">{t('Chat.receiverError')}</span>}
+      {query.isError && <Button size="sm" onClick={() => { void query.refetch(); }}>{t('Common.retry')}</Button>}
     </div>
   );
 }

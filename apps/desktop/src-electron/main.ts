@@ -1,12 +1,10 @@
 import { SOURCE_DATA_ROOT_RESTART_REQUIRED } from './data-root-operation-gate.js';
 import { DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT } from '../src/shell/shared/formal-session.js';
-import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../src/shell/shared/local-development-events.js';
-import { parseZhiyuConversationOpenTarget, zhiyuAppVersion } from '@nimiplatform/zhiyu/home';
+import { APP_INVENTORY_CHANGED_EVENT } from '../src/shell/shared/app-inventory-events.js';
 import { createDesktopExecutionNoticesHost } from './execution-notices-host.js';
 import { writeDesktopStderr } from './stderr-log.js';
 import { showSourceDataRootRepair } from './source-data-root-repair.js';
 import desktopPackage from '../package.json' with { type: 'json' };
-import { createDesktopBundledZhiyuHost } from './bundled-zhiyu-host.js';
 import { getRuntimeWireCodec } from '@nimiplatform/sdk/runtime/generated';
 import { createDesktopFinalExit } from './desktop-final-exit.js';
 import { createDesktopHomeCommandPolicy } from './home-host-policy.js';
@@ -70,7 +68,6 @@ import {
   createDesktopElectronOpenIntentHost,
   type DesktopElectronOpenIntentHost,
 } from './desktop-open-intent-host.js';
-import { requestRunningZhiyuResourcePackPlacement } from './zhiyu-resource-pack-placement.js';
 import { createDesktopAppActivitySourceLaunch } from './app-activity-source-launch-host.js';
 import {
   assertMacOSElectronSecurity,
@@ -173,7 +170,6 @@ const systemNotices = new Set<Notification>();
 let localDevelopmentHost: DesktopElectronLocalDevelopmentHost | undefined;
 let installedAppHost: DesktopInstalledAppHost | undefined;
 let desktopOpenIntentHost: DesktopElectronOpenIntentHost | undefined;
-let bundledZhiyuHost: ReturnType<typeof createDesktopBundledZhiyuHost> | undefined;
 let systemEntryHost: DesktopSystemEntryHost | undefined;
 let systemEntryAdmission: ReturnType<typeof createSystemEntryAdmission> | undefined;
 let systemEntryActionRelay: ReturnType<typeof createSystemEntryActionRelay> | undefined;
@@ -265,7 +261,6 @@ const desktopShutdown = createDesktopShutdownController({
     clearInstalledAppHost: (expected) => { if (installedAppHost === expected) installedAppHost = undefined; },
     getDesktopOpenIntentHost: () => desktopOpenIntentHost,
     clearDesktopOpenIntentHost: (expected) => { if (desktopOpenIntentHost === expected) desktopOpenIntentHost = undefined; },
-    getBundledZhiyuHost: () => bundledZhiyuHost,
     getSystemEntryHost: () => systemEntryHost,
     clearSystemEntryHost: (expected) => { if (systemEntryHost === expected) systemEntryHost = undefined; },
     getConnectorAuthAcquisitionHost: () => connectorAuthAcquisitionHost,
@@ -358,7 +353,6 @@ const systemEntryBridge = createDesktopSystemEntryBridge({
   getSystemEntryActionRelay: () => systemEntryActionRelay,
   getInstalledAppHost: () => installedAppHost,
   getLocalDevelopmentHost: () => localDevelopmentHost,
-  getBundledZhiyuHost: () => bundledZhiyuHost,
   getLocale: () => systemEntryLocale,
   onLocalePublished: async (nextLocale) => {
     systemEntryLocale = nextLocale;
@@ -599,12 +593,13 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       return () => { assertCurrent(); claim(); };
     };
     const developerModeStatusProbe = createNimiElectronDeveloperModeStatusProbe();
+    const notifyAppInventoryChanged = () => mainWindowController.sendRuntimeEvent(APP_INVENTORY_CHANGED_EVENT, null);
     localDevelopmentHost = await createDesktopElectronLocalDevelopmentHost({
       homeDirectory: app.getPath('home'),
       authorizeSystemEntryFocus,
       operationGate: appLaunchGate,
       onExecutorChanged: executionNotices.observe,
-      onRegistrationsChanged: () => mainWindowController.sendRuntimeEvent(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, null),
+      onRegistrationsChanged: notifyAppInventoryChanged,
       localAssetProtocolHost,
       webHost: {
         readDeveloperModeStatus: () => developerModeStatusProbe.probe(),
@@ -618,7 +613,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         },
       },
     });
-    installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus);
+    installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus, notifyAppInventoryChanged);
     const runtimeDeploymentProfile = resolveElectronRuntimeDeploymentProfile({
       electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
     });
@@ -713,7 +708,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         systemEntryAdmission?.invalidate();
         await localDevelopmentHost?.quiesceDataRoot();
         await installedAppHost?.shutdown();
-        await bundledZhiyuHost?.close();
         await registeredRuntimeBridge?.quiesceFormalAppResources?.();
         await localAssetProtocolHost.quiesceDataRootReadableGrants();
       },
@@ -816,15 +810,13 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       normalWorkAllowed: () => normalHomeWorkAllowed()
         && !['stopping', 'committed', 'system-ending'].includes(desktopQuitCoordinator.phase())
         && !desktopShutdown.isOwnerQuitRequested() && !desktopShutdown.hasQuitCleanup() && !desktopShutdown.isSystemSessionEnding(),
-      onInvalidated: () => {
-        void bundledZhiyuHost?.close().catch((error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
+      onInvalidated: (cause) => {
         executionNotices.disableNotifications();
         systemEntryBridge.clearHumanChatNotices();
         systemEntryHost?.invalidate();
         systemEntryActionRelay?.invalidate();
       },
       onScopeChanged: (previous) => {
-        if (previous.state === 'ready') void bundledZhiyuHost?.close().catch((error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
         if (previous.state === 'ready') executionNotices.disableNotifications();
         if (previous.state === 'ready') systemEntryBridge.clearHumanChatNotices();
         systemEntryActionRelay?.invalidate();
@@ -855,33 +847,20 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       launchInstalled: () => installedAppHost?.launchSelector,
       startLocalDevelopment: () => localDevelopmentHost?.startRegistrationHandle,
     });
-    bundledZhiyuHost = createDesktopBundledZhiyuHost({
-      activityLaunch: appActivitySourceLaunch,
-      rendererIndexPath: ELECTRON_DEVELOPMENT_BUILD
-        ? path.resolve(appRoot, '../zhiyu/dist/index.html')
-        : path.join(appRoot, 'zhiyu/dist/index.html'),
-      preloadPath: path.join(currentDir, 'zhiyu-preload.cjs'),
-      version: zhiyuAppVersion,
-      canOpen: () => normalHomeWorkAllowed() && !desktopQuitCoordinator.isLaunchBlocked(),
-      onFocus: systemEntryBridge.clearPartnerChatNotices,
-      reportError: (error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`),
-    });
+    const openPartnerConversation = async (target: { conversationAnchorId: string; text?: string; messageId?: string; showResourcePack?: boolean }) => {
+      const open = registeredRuntimeBridge?.openPartnerConversation;
+      if (!open || !normalHomeWorkAllowed() || desktopQuitCoordinator.isLaunchBlocked()) {
+        throw new Error('partner-chat-unavailable');
+      }
+      await open(target);
+    };
     desktopOpenIntentHost = await createDesktopElectronOpenIntentHost({
       homeDirectory: app.getPath('home'),
       focusMainWindow: mainWindowController.focusDesktopMainWindow,
       emitIntent: mainWindowController.emitDesktopOpenIntent,
       canReceiveIntent: mainWindowController.canReceiveIntent,
       appActivitySourceLaunch,
-      openPartnerConversation: async (target) => {
-        if (!bundledZhiyuHost) throw new Error('bundled-zhiyu-host-unavailable');
-        await bundledZhiyuHost.openConversation(parseZhiyuConversationOpenTarget(target));
-      },
-      zhiyuResourcePackPlacement: (request) => requestRunningZhiyuResourcePackPlacement({
-        homeDirectory: app.getPath('home'),
-        request,
-        expectedPid: process.pid,
-        startExactZhiyu: async () => { await bundledZhiyuHost!.open(); return true; },
-      }),
+      openPartnerConversation,
     });
     mainWindowController.subscribeSenderInvalidation(desktopOpenIntentHost.invalidateRenderer);
     // @nimi-authority: definition.nimi.desktop.bridge-ipc.command-registration-plane
@@ -948,14 +927,14 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         },
         ...systemEntryBridge.createCommandHandlers(),
         ...productUpdate.createCommandHandlers(),
-        // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
-        bundled_zhiyu_open: async ({ payload, event }) => {
-          if (!mainWindowController.authorizeDesktopRendererSender(event) || Object.keys(payload).some((key) => key !== 'target')) {
-            throw new Error('bundled-zhiyu-home-request-required');
-          }
-          if (!bundledZhiyuHost) throw new Error('bundled-zhiyu-host-unavailable');
-          if (payload.target === undefined) await bundledZhiyuHost.open();
-          else await bundledZhiyuHost.openConversation(parseZhiyuConversationOpenTarget(payload.target));
+        partner_conversation_open: async ({ payload, event }) => {
+          if (!mainWindowController.authorizeDesktopRendererSender(event)) throw new Error('Desktop sender is required.');
+          const target = payload.target;
+          if (!target || typeof target !== 'object') throw new Error('Choose a conversation.');
+          const { conversationAnchorId, text, messageId } = target as Record<string, unknown>;
+          if (typeof conversationAnchorId !== 'string' || (text !== undefined && typeof text !== 'string')
+              || (messageId !== undefined && typeof messageId !== 'string')) throw new Error('Invalid conversation target.');
+          await openPartnerConversation({ conversationAnchorId, text, messageId });
           return { opened: true };
         },
         // @nimi-authority: rule.nimi.runtime.agent-participation.r197
@@ -1036,7 +1015,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         focusMainWindow: mainWindowController.focusDesktopMainWindow,
         appActivitySourceLaunch,
         agentCenterResourcePackPlacement: (payload) => (
-          desktopOpenIntentHost?.requestZhiyuResourcePackPlacement({
+          desktopOpenIntentHost?.requestResourcePackPlacement({
             conversationAnchorId: payload.conversationAnchorId,
           }) ?? Promise.resolve({
             status: 'unavailable',
@@ -1046,8 +1025,8 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         ),
       },
     });
-    systemEntryAccountUnsubscribe = registeredRuntimeBridge.subscribeDesktopAccountSessionProjection?.((projection) => {
-      systemEntryAdmission?.observeAccount(projection);
+    systemEntryAccountUnsubscribe = registeredRuntimeBridge.subscribeDesktopAccountSessionProjection?.((projection, cause) => {
+      systemEntryAdmission?.observeAccount(projection, cause);
       localDevelopmentHost?.observeAccountProjection(projection);
     });
     systemEntryBridge.attachPowerMonitor();

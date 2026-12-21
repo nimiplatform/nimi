@@ -140,7 +140,7 @@ test('HomeOmniComposer normalizes @ handle prefixes and renders empty-state popo
             onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => {}}
             onOpenHumanChatDraft={() => {}}
-            onOpenPartnerZhiyu={() => {}}
+            onOpenPartnerChat={() => {}}
             onExplorePartners={() => { exploreCalls += 1; }}
           />
         </DesktopRendererBindingProvider>,
@@ -392,7 +392,7 @@ test('HomeOmniComposer shows outbound privacy warnings for LAN/cloud External ta
             onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => { switchCalls += 1; }}
             onOpenHumanChatDraft={() => {}}
-            onOpenPartnerZhiyu={() => {}}
+            onOpenPartnerChat={() => {}}
           />
         </DesktopRendererBindingProvider>,
       );

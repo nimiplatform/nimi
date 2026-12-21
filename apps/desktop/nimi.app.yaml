@@ -20,8 +20,7 @@ app_access:
   - agent.local
   - agent.session.manage
   - agent.configure
-  - agent.utopia.read
-  - agent.utopia.manage
+  - agent.life.read
   - app.activity
   - integration.consume
   - integration.manage

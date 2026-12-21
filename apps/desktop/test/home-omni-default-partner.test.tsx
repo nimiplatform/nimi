@@ -91,6 +91,7 @@ test('HomeOmniComposer hides idle top pill, folds single partner into placeholde
   const partnerA = makePartner('agent-laurent', '洛朗·德·瓦尔蒙');
   const partnerB = makePartner('agent-lin', '林知夏');
 
+  const drafts: Array<[string, string | undefined]> = [];
   let openedAllCount = 0;
   let exploredCount = 0;
 
@@ -105,7 +106,7 @@ test('HomeOmniComposer hides idle top pill, folds single partner into placeholde
             onOpenWorkReceiver={() => {}}
             onOpenModelSwitch={() => {}}
             onOpenHumanChatDraft={() => {}}
-            onOpenPartnerZhiyu={() => {}}
+            onOpenPartnerChat={(ref, text) => { drafts.push([ref, text]); }}
             onOpenAllPartners={() => { openedAllCount += 1; }}
             onExplorePartners={() => { exploredCount += 1; }}
           />
@@ -196,6 +197,16 @@ test('HomeOmniComposer hides idle top pill, folds single partner into placeholde
     assert.ok(doc.querySelector('[data-testid="home-omni-context-pills"]'));
     assert.ok(doc.querySelector('[data-testid="home-omni-target-pill:partner"]'));
     assert.equal(doc.querySelector('[data-testid="home-omni-default-partner-bar"]'), null);
+
+    const chatToggle = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-partner-mode-toggle"]')!;
+    await act(async () => chatToggle.click());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '聊聊新计划');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await act(async () => submit.click());
+    assert.deepEqual(drafts, [['agent-laurent', '聊聊新计划']]);
+    assert.equal(calls.length, 1, 'opening a companion draft does not submit a work task');
 
     const clearTargetBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-target-pill:partner"] button[aria-label="清除目标"]')!;
     await act(async () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NimiElectronShellHostError } from '@nimiplatform/kit/shell/electron/main';
 import { createSystemEntryAdmission } from '../src-electron/system-entry-admission.js';
 import { createSystemEntryActionRelay } from '../src-electron/system-entry-action-relay.js';
 import type { SystemEntryActionDispatch } from '../src/shell/shared/system-entry-types.js';
@@ -32,6 +33,63 @@ test('owner invalidation fences a late gate read and rotates the display generat
   const result = await pending;
   assert.notEqual(result.generation, old);
   assert.equal(result.state, 'unknown');
+});
+
+test('a temporary observation loss fences work and a matching account snapshot does not signal logout', async () => {
+  const interruption = { reasonCode: 'runtime-service-unavailable', retryable: true };
+  const invalidations: unknown[] = [];
+  const changed: boolean[] = [];
+  let observed = account;
+  const gate = createSystemEntryAdmission({
+    readProduct: async () => ready, readAccount: async () => observed, normalWorkAllowed: () => true,
+    onInvalidated: cause => invalidations.push(cause),
+    onScopeChanged: (_, accountChanged) => changed.push(accountChanged),
+  });
+  const before = await gate.read();
+  const assertCurrent = await gate.authorizeFocus(before.generation);
+  gate.observeAccount(null, interruption);
+  assert.throws(assertCurrent, /stale/);
+  gate.observeAccount(account);
+  assert.equal(gate.snapshot().state, 'unknown');
+  assert.deepEqual(invalidations, [interruption]);
+  assert.equal((await gate.read()).state, 'ready');
+  assert.deepEqual(changed, [false, false]);
+  gate.observeAccount(null, interruption);
+  observed = { ...account, accountProjection: { ...account.accountProjection, accountId: 'b' } };
+  await gate.read();
+  assert.equal(changed.at(-1), true, 'a fresh read can catch account replacement before the observer');
+  gate.observeAccount(null, interruption);
+  gate.observeAccount(account);
+  gate.observeAccount({ state: 'logging-out' });
+  gate.observeAccount(null);
+  assert.deepEqual(invalidations, [interruption, interruption, interruption, undefined, undefined, undefined]);
+});
+
+test('only a typed retryable outage from a fresh admission read signals an interruption', async () => {
+  const invalidations: unknown[] = [];
+  const interruption = { reasonCode: 'runtime-service-unavailable', retryable: true };
+  const gate = createSystemEntryAdmission({
+    normalWorkAllowed: () => true, readProduct: async () => ready,
+    readAccount: async () => { throw failure; },
+    onInvalidated: cause => invalidations.push(cause),
+  });
+  let failure: Error = new NimiElectronShellHostError({
+    code: 'runtime-service-unavailable', reasonCode: interruption.reasonCode, message: 'offline',
+    actionHint: 'retry', details: { retryable: true },
+  });
+  await assert.rejects(gate.read(), /offline/);
+  failure = Object.assign(new Error('unclassified'), interruption);
+  await assert.rejects(gate.read(), /unclassified/);
+  const productGate = createSystemEntryAdmission({
+    normalWorkAllowed: () => true, readAccount: async () => account,
+    readProduct: async () => { throw failure; },
+    onInvalidated: cause => invalidations.push(cause),
+  });
+  failure = Object.assign(new Error('service lost'), interruption);
+  await assert.rejects(productGate.read(), /service lost/);
+  failure = Object.assign(new Error('refused'), interruption, { retryable: false });
+  await assert.rejects(productGate.read(), /refused/);
+  assert.deepEqual(invalidations, [interruption, undefined, interruption, undefined]);
 });
 
 test('focus admission rechecks the formal owner and its final synchronous fence rejects later invalidation', async () => {

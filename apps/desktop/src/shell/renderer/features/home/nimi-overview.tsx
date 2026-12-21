@@ -1,4 +1,4 @@
-import { HomeWorkReceiverPicker } from './home-work-receiver-picker.js';
+import { HomeWorkReceiverPicker, PartnerChatReceiverPicker } from './home-work-receiver-picker.js';
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
 import { openHomeIntegrationPermissions } from '../../app-shell/providers/home-navigation.js';
 import { useQuery } from '@tanstack/react-query';
@@ -6,10 +6,8 @@ import { Search } from 'lucide-react';
 import { lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
-import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { hasAvailableCatalogUpdate } from '../apps/apps-card-actions.js';
 import { appIconUrlsForEntries } from '../apps/apps-entry-groups.js';
 import { useAppsOverview } from '../apps/use-apps-overview.js';
@@ -49,7 +47,7 @@ import {
   selectInstalledAppEntries,
 } from './home-overview-attention.js';
 import { buildHomeQuickJumpItems, HomeQuickJumpModal } from './home-quick-jump-modal.js';
-import { BUNDLED_ZHIYU_RECENT_KEY, recordHomeRecentAppOpen } from './home-recent-apps-model.js';
+import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 import { useHomeOmniContext } from './use-home-omni-context.js';
 import { useHomeSessionOverview } from './use-home-session-overview.js';
 
@@ -280,7 +278,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
       },
     });
   };
-  const openPartnerZhiyu = (localAgentRef: string, draftText?: string) => {
+  const openPartnerChat = (localAgentRef: string, draftText?: string) => {
     void navigation.push({
       id: 'contacts',
       partnerChat: {
@@ -292,15 +290,6 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   const openMessageSettings = () => {
     void openHomeSettings(navigation, 'notifications');
   };
-  const openZhiyu = () => {
-    recordHomeRecentAppOpen(messagesAccountKey, BUNDLED_ZHIYU_RECENT_KEY);
-    void invokeChecked('bundled_zhiyu_open', {}, (value) => {
-      if (!value || typeof value !== 'object' || !('opened' in value) || value.opened !== true) {
-        throw new Error('bundled-zhiyu-open-invalid');
-      }
-      return value;
-    }).catch(() => emitFeedbackToast({ kind: 'error', message: t('Apps.bundled.openFailed') }));
-  };
 
   const quickJumpItems = useMemo(
     () => isOverviewActive ? buildHomeQuickJumpItems({
@@ -310,7 +299,6 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
         partners: agents.data ?? [],
         capabilities: inventory.capabilities,
         actions: {
-          onOpenZhiyu: openZhiyu,
           onOpenApp: openApp,
           onOpenPartner: (localAgentRef) => void navigation.push({ id: 'contacts', partnerChat: { localAgentRef } }),
           onOpenCapability: (capabilityContract) =>
@@ -493,7 +481,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
             })}
             cloudModelLabel={committedTextRoute.modelLabel}
             onOpenHumanChatDraft={openHumanChatDraft}
-            onOpenPartnerZhiyu={openPartnerZhiyu}
+            onOpenPartnerChat={openPartnerChat}
             onOpenWorkReceiver={openWork}
             onOpenModelSwitch={() =>
               void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings', capabilityContract: 'text.generate' } })
@@ -514,6 +502,13 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
               onOpenApp={openApp}
               onAppsMutated={() => void apps.refetch()}
             />
+            {messagesAccountKey && (
+              <PartnerChatReceiverPicker
+                key={`partner-chat:${messagesAccountKey}`}
+                accountKey={messagesAccountKey}
+                entries={entries}
+              />
+            )}
             {messagesAccountKey && (
               <HomeWorkReceiverPicker
                 key={messagesAccountKey}

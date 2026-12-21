@@ -17,7 +17,6 @@ const { readHomePartner } = await load('features/agents/partner-navigation.ts');
 const { captureAccountActionScope } = await load('app-shell/providers/account-action-scope.ts');
 const { localAgentListQueryKey } = await load('features/agents/local-agent-list-model.ts');
 const { characterSourceRefKey, characterSourceMaterializationMessage, characterSourceMaterializationFailureMessage } = await load('features/explore/character-source-materialization.ts');
-const { launchAgentConversationFromDisplay } = await load('features/chat/agent-conversation-launcher.ts');
 const { createHomeNavigation, captureHomeNavigationScope } = await load('app-shell/providers/home-navigation.ts');
 
 function loadHandler(file, names, env) {
@@ -115,7 +114,7 @@ async function run(surface, posture = 'missing', action = 'open') {
     bindings: { sdk }, queryClient: { invalidateQueries: async () => {} },
     ensureCharacterSourceMaterialized, CharacterSourceConfirmationPendingError, localAgentListQueryKey,
     characterSourceMaterializationMessage, characterSourceMaterializationFailureMessage,
-    readHomePartner, AgentLifecycleStatus, captureAccountActionScope, captureHomeNavigationScope, characterSourceRefKey, launchAgentConversationFromDisplay,
+    readHomePartner, AgentLifecycleStatus, captureAccountActionScope, captureHomeNavigationScope, characterSourceRefKey,
     logRendererEvent: () => {},
     setFeedback: (feedback) => events.push(`feedback:${feedback.kind}`),
   };
@@ -124,10 +123,10 @@ async function run(surface, posture = 'missing', action = 'open') {
     : loadHandler(path.join(renderer, 'features/world/world-detail.tsx'), ['savePeopleQuery', 'handleViewCharacter'], env);
   const previous = [globalThis.window, globalThis.__NIMI_ELECTRON_RUNTIME__];
   globalThis.window = { __NIMI_HTML_BOOT_ID__: 'source-detail-test' };
-  globalThis.__NIMI_ELECTRON_RUNTIME__ = { invoke: async (command, payload) => {
+  globalThis.__NIMI_ELECTRON_RUNTIME__ = { invoke: async (command) => {
     if (command === 'log_renderer_event') return {};
-    assert.equal(command, 'bundled_zhiyu_open');
-    events.push(`ZHIYU:${payload.target.conversationAnchorId}`); return { opened: true };
+    events.push('unexpected-host-command:' + command);
+    throw new Error('Source detail must keep the conversation in Home.');
   } };
   try {
     if (surface === 'source-detail' && action === 'select') await handler(undefined, 'local-agent:second');
@@ -153,7 +152,7 @@ test('Source Detail Open uses the sole current target without creation', async (
   assert.equal(result.materialized, false);
   assert.equal(result.opened, false);
   assert.equal(result.events.includes('feedback:error'), false);
-  assert.equal(result.events.includes('ZHIYU:anchor-new'), false);
+  assert.equal(result.events.some(event => event.startsWith('unexpected-host-command:')), false);
   assert.deepEqual(result.navigation.getSnapshot().current.destination, { id: 'contacts', partnerChat: { localAgentRef: 'local-agent:new-empty-partner' } });
 });
 test('conflicting partner records cannot open an arbitrarily selected instance', async () => {

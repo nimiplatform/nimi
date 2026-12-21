@@ -15,7 +15,7 @@ Local models run on your PC. Cloud providers receive the data needed for each re
 
 Use the Home command bar for a quick question. Type `~` to address a companion or `#` to return to a task. With `@`, you can carry a draft to a person's chat and decide when to send it.
 
-In **Chats & Contacts → Partners**, open a profile to adjust settings, view App activity or choose **Open in Zhiyu** to continue the same conversation. For companions with autonomous life enabled, you can also check on their day and open NimiUtopia if available.
+In **Chats & Contacts → Partners**, open a profile to adjust settings, view app activity or chat in Home. If you chose a default chat app on the Home page, you can continue the same conversation there. For companions with autonomous life enabled, you can also check on their day.
 
 To work on files, drop in read-only material or explicitly authorize a workspace. Select an eligible PC work App to handle the task. Watch for progress and approval requests in Home.
 

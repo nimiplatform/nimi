@@ -40,7 +40,6 @@ export type DesktopShutdownHosts = {
   clearInstalledAppHost(expected: unknown): void;
   getDesktopOpenIntentHost(): { shutdown(): Promise<void> } | undefined;
   clearDesktopOpenIntentHost(expected: unknown): void;
-  getBundledZhiyuHost(): { shutdown(mode?: 'process-exit'): Promise<void>; resumeAfterFailedShutdown?(): void } | undefined;
   getSystemEntryHost(): { setQuitPhase(phase: 'idle' | 'confirming' | 'stopping' | 'system-ending'): void; dispose(): void | Promise<void> } | undefined;
   clearSystemEntryHost(expected: unknown): void;
   getConnectorAuthAcquisitionHost(): { shutdown(): Promise<void> } | undefined;
@@ -115,7 +114,6 @@ export function createDesktopShutdownController(deps: {
                 : 'quit-after-process-exit',
             )),
       },
-      { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => deps.hosts.getBundledZhiyuHost()?.shutdown(formalShutdownMode) },
       { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: deps.formalResourceShutdownTimeoutMs, run: () => runtimeBridge?.disposeFormalAppResources?.(formalShutdownMode) },
       { operation: 'system-entry-observation', critical: false, timeoutMs: 5_000, run: () => deps.hosts.cleanupSystemEntryObservation() },
       { operation: 'open-intent', critical: false, timeoutMs: 5_000, run: () => openIntentHost?.shutdown() },
@@ -222,7 +220,6 @@ export function createDesktopShutdownController(deps: {
       deps.writeDesktopStderr(`[desktop-quit] work-recovery:${desktopBootstrapFailureCode(recoveryError)}\n`);
     }
     deps.hosts.getSystemEntryHost()?.setQuitPhase('idle');
-    deps.hosts.getBundledZhiyuHost()?.resumeAfterFailedShutdown?.();
     deps.hosts.getInstalledAppHost()?.resume();
     try {
       await deps.hosts.getLocalDevelopmentHost()?.resumeAfterFailedShutdown?.();

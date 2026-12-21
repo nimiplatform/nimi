@@ -124,7 +124,7 @@ Run the regression fixtures in `kit/features/chat/test/conversation-shell-ui.tes
 
 ## Current Consumers
 
-- **`zhiyu` LocalAgent Chat**: Uses the shared `observeLocalAppConversation`, canonical reducer, scoped draft/pending-request persistence, explicit same-request reconciliation, voice playback/retry, and follow-up controls. Runtime remains the only durable Conversation owner; App view mapping, navigation, partner selection, and host mechanics remain local. Home opens the exact conversation in Zhiyu and retains partner management, bounded summaries and shortcut drafts.
+- **`zhiyu` LocalAgent Chat**: Uses the shared `observeLocalAppConversation`, canonical reducer, scoped draft/pending-request persistence, explicit same-request reconciliation, voice playback/retry, and follow-up controls. Runtime remains the only durable Conversation owner; App view mapping, navigation, partner selection, and host mechanics remain local. Home supports lightweight chat and can explicitly open the same conversation in the default chat app selected by the user.
 - **`desktop`**: Uses `chat/headless`, `chat/realm`, and `chat/ui` for human chat composer wiring, confirmed-message cache projection, timeline rendering, stream status, and thread shell.
 - **`lab`**: Uses `AppConversationEntry` in its registered `agent-conversation` workspace, along with `chat/headless` composer and attachment helpers and `chat/realm`. Its `chat.stream` capability page runs through Lab's own SDK capability host rather than `chat/runtime`.
 

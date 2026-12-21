@@ -12,7 +12,6 @@ import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-
 (globalThis as { React?: typeof React }).React = React;
 
 const NOOP_ACTIONS: HomeQuickJumpActions = {
-  onOpenZhiyu: () => {},
   onOpenApp: () => {},
   onOpenPartner: () => {},
   onOpenCapability: () => {},
@@ -60,7 +59,7 @@ test('quick jump builds read-only navigation items across apps, partners, capabi
     actions: NOOP_ACTIONS,
   });
 
-  assert.ok(items.some((item) => item.id === 'app:zhiyu'));
+  assert.equal(items.filter((item) => item.group === 'apps').length, 1);
   assert.ok(items.some((item) => item.id === 'app:storybook'));
   assert.ok(items.some((item) => item.id === 'partner:agent:wenhe'));
   assert.ok(items.some((item) => item.id === 'page:ai-activity'));
@@ -76,12 +75,12 @@ test('quick jump builds read-only navigation items across apps, partners, capabi
   assert.equal(byStory[0]?.id, 'app:storybook');
 });
 
-test('quick jump selects the bundled and local-development Zhiyu entries independently', async () => {
+test('quick jump opens the registered local source even when the App used to ship with Home', async () => {
   await initI18n();
   const t = i18n.t.bind(i18n);
   const selected: string[] = [];
   const localEntry = {
-    identity: { entryKey: 'local:zhiyu', appId: 'nimi.zhiyu', displayName: t('Apps.bundled.zhiyu') },
+    identity: { entryKey: 'local:zhiyu', appId: 'nimi.zhiyu', displayName: 'Zhiyu' },
     localDevelopment: { selector: 'local-zhiyu' },
   } as unknown as DesktopAppsEntry;
   const items = buildHomeQuickJumpItems({
@@ -90,15 +89,13 @@ test('quick jump selects the bundled and local-development Zhiyu entries indepen
     partners: [],
     actions: {
       ...NOOP_ACTIONS,
-      onOpenZhiyu: () => selected.push('bundled'),
       onOpenApp: (id, key) => selected.push(`${id}/${key}`),
     },
   });
 
-  const [bundled, local] = filterHomeQuickJumpItems(items, 'nimi.zhiyu');
-  assert.equal(bundled?.badge, t('runtimeConfig.overview.appsWorkbench.builtInBadge'));
+  const [local] = filterHomeQuickJumpItems(items, 'nimi.zhiyu');
+  assert.equal(items.filter((item) => item.group === 'apps').length, 1);
   assert.equal(local?.badge, t('Apps.sourceBadge.devTag'));
-  bundled.onSelect();
   local.onSelect();
-  assert.deepEqual(selected, ['bundled', 'nimi.zhiyu/local:zhiyu']);
+  assert.deepEqual(selected, ['nimi.zhiyu/local:zhiyu']);
 });

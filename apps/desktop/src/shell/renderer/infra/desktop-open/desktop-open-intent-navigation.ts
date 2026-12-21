@@ -94,7 +94,7 @@ export function applyDesktopOpenIntentToAppStore(
       return openHomeContacts(store);
     }
     case 'open-partner-conversation': {
-      // Dispatched directly to bundled Zhiyu by ElectronDesktopOpenIntentHost.
+      // Dispatched directly to the selected conversation app by ElectronDesktopOpenIntentHost.
       return;
     }
   }

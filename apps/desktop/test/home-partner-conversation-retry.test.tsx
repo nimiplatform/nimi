@@ -7,6 +7,7 @@ import type { NimiDisplayRequest, NimiDisplaySelection, NimiLocalAppConversation
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import { createNimiError } from '@nimiplatform/sdk/types';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
+import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -29,6 +30,7 @@ async function flushUi(cycles = 6) {
 }
 
 type Transcription = { signal?: AbortSignal; finish: (text: string) => void };
+type SendGates = { save?: () => Promise<void>; receipt?: () => Promise<void> };
 
 async function withHomePartnerConversation(
   t: TestContext,
@@ -37,9 +39,11 @@ async function withHomePartnerConversation(
     dom: JSDOM;
     doc: Document;
     sentCalls: Array<Record<string, unknown>>;
+    gates: SendGates;
     transcriptions: Transcription[];
     changeAccess: () => void;
     switchPartner: () => Promise<void>;
+    showApps: (entries: DesktopAppsEntry[]) => Promise<void>;
     reopen: (view?: React.ReactElement) => Promise<void>;
     failNextSend: (reason: unknown) => void;
   }) => Promise<void>,
@@ -114,6 +118,7 @@ async function withHomePartnerConversation(
 
   const storageMap = new Map<string, unknown>();
   const sentCalls: Array<Record<string, unknown>> = [];
+  const gates: SendGates = {};
   const transcriptions: Transcription[] = [];
   let failSendWith: unknown = null;
 
@@ -154,6 +159,7 @@ async function withHomePartnerConversation(
     }),
     send: async (request: Record<string, unknown>) => {
       sentCalls.push(request);
+      if (gates.receipt) await gates.receipt();
       if (failSendWith) {
         const error = failSendWith;
         failSendWith = null;
@@ -208,7 +214,8 @@ async function withHomePartnerConversation(
             }
             return { value: storageMap.get(path) };
           },
-          writeJson: async (path: string, value: unknown) => {
+          writeJson: async (path: string, value: { submission?: unknown }) => {
+            if (gates.save && value.submission) await gates.save();
             storageMap.set(path, value);
           },
         },
@@ -263,7 +270,11 @@ async function withHomePartnerConversation(
   try {
     await reopen();
     await inspect({
-      dom, doc, sentCalls, transcriptions, reopen,
+      dom, doc, sentCalls, gates, transcriptions, reopen,
+      showApps: async entries => {
+        act(() => { queryClient.setQueryData(['desktop', 'apps-overview'], { status: 'loaded', entries }); });
+        await flushUi();
+      },
       changeAccess: () => store.setState({ auth: { ...store.getState().auth, authorizationRevision: 'rev-2' } }),
       switchPartner: async () => {
         localAgentRef = 'local-agent:22222222-2222-4222-8222-222222222222';
@@ -406,6 +417,57 @@ test('the chat shortcut recalls the current app or asks consent before a one-tim
   });
 });
 
+test('a window hidden during handoff can be recalled without a timeout or a second transfer', async t => {
+  const selection = displaySelection();
+  const calls: NimiDisplayRequest[] = [];
+  let activated = false;
+  let visible = false;
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    act(() => choice('Other').click());
+    await flushUi();
+    act(() => choice('Show on desktop').click());
+    await flushUi(95);
+    assert.match(choice('Other').textContent!, /Window hidden.*Bring to front/);
+    assert.equal(choice('Other').disabled, false);
+    assert.equal(doc.querySelector('[role=dialog] [role=alert]'), null);
+    act(() => choice('Other').click());
+    await flushUi(35);
+    assert.equal(doc.querySelector('[role=dialog]'), null);
+    assert.deepEqual(calls.filter(c => !['list', 'status'].includes(c.action)).map(c => c.action),
+      ['prepare', 'confirm', 'recall']);
+    assert.equal(calls.find(c => c.action === 'recall')?.receiverRef, 'receiver-1');
+  }, async input => {
+    calls.push(input);
+    if (input.action === 'prepare') return { ...selection, state: 'confirmation', requestId: 'opening' };
+    if (input.action === 'confirm') return { ...selection, state: 'pending', requestId: 'opening' };
+    if (input.action === 'status') activated = true;
+    if (input.action === 'recall') visible = true;
+    return {
+      ...selection, currentReceiver: activated ? 'receiver-1' : 'receiver-0',
+      state: input.action === 'status' ? 'active' : visible ? 'visible' : 'idle',
+    };
+  });
+});
+
+test('a hide that supersedes recall leaves the window available without an error or a second recall', async t => {
+  const selection = displaySelection();
+  const calls: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    act(() => choice('Window hidden').click());
+    await flushUi(42);
+    assert.equal(choice('Window hidden').disabled, false);
+    assert.equal(doc.querySelector('[role=dialog] [role=alert]'), null);
+    assert.deepEqual(calls.filter(c => c.action !== 'list').map(c => c.action), ['recall']);
+  }, async input => {
+    calls.push(input);
+    return { ...selection, state: input.action === 'recall' ? 'recalling' : 'idle' };
+  });
+});
+
 test('Appearance can clear incompatible preferences without switching the one-time display', async t => {
   const initial = displaySelection();
   let selection: NimiDisplaySelection = {
@@ -490,6 +552,103 @@ test('closing and reopening the shortcut cancels only the late first confirmatio
       return { ...selection, state: 'confirmation', receiverRef: input.receiverRef!, requestId: delayed ? 'request-0' : 'request-1' };
     }
     return { ...selection, state: input.action === 'cancel' ? 'cancelled' : 'visible' };
+  });
+});
+
+test('the only compatible development app is visible without saving or choosing it', async t => {
+  const app = { displayName: 'Studio', appId: 'example.studio', interactive: false };
+  const installed = { ...app, source: 'user_imported', formats: ['vrm'], receiverRef: 'installed' };
+  const development = { ...app, source: 'local_development', formats: ['vrm', 'vrma'], receiverRef: 'source' };
+  const selection = { ...displaySelection(), currentReceiver: '', receiverRef: '', defaultReceiver: '',
+    receivers: [installed, development] };
+  const changes: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    await open();
+    assert.ok(choice('Local import').disabled);
+    assert.equal(choice('Display only').disabled, false);
+    assert.doesNotMatch(doc.querySelector('[role=dialog]')!.textContent!, /Hide development apps/);
+    assert.equal(changes.length, 0);
+    act(() => choice('Display only').click());
+    await flushUi();
+    assert.deepEqual(changes.map(c => [c.action, c.receiverRef]), [['prepare', 'source']]);
+  }, async input => {
+    if (input.action !== 'list') changes.push(input);
+    if (input.action === 'prepare') return { ...selection, state: 'confirmation', receiverRef: 'source', requestId: 'pending' };
+    return selection;
+  });
+});
+
+test('the shortcut explains a missing effective default without offering to clear settings', async t => {
+  let selection = { ...displaySelection(), currentReceiver: '', defaultReceiver: 'gone', receiverRef: 'gone' };
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc }) => {
+    const { open, choice } = displayShortcut(doc);
+    const dialog = () => doc.querySelector('[role=dialog]')?.textContent ?? '';
+    await open();
+    assert.match(dialog(), /The default app is unavailable/);
+    assert.doesNotMatch(dialog(), /Remove computer default/);
+    selection = { ...selection, agentReceiver: 'receiver-0', receiverRef: 'receiver-0' };
+    act(() => choice('Refresh apps').click());
+    await flushUi();
+    assert.match(dialog(), /Pinned for Lin/);
+    assert.doesNotMatch(dialog(), /The default app is unavailable/);
+    selection = { ...selection, agentReceiver: '', receiverRef: 'gone', currentReceiver: 'receiver-0' };
+    act(() => choice('Refresh apps').click());
+    await flushUi();
+    assert.ok(choice('Bring to front'));
+    assert.doesNotMatch(dialog(), /The default app is unavailable/);
+  }, async input => {
+    assert.equal(input.action, 'list');
+    return selection;
+  });
+});
+
+test('only matching development artwork is shared across registrations of one project', async t => {
+  const app = { appId: 'example.viewer', displayName: 'Viewer' };
+  const selection: NimiDisplaySelection = {
+    ...displaySelection(), currentReceiver: '', defaultReceiver: '', receiverRef: '',
+    receivers: ['abcd0123', 'efgh4567'].map(id => ({ ...app, source: 'local_development', receiverRef: 'dev-' + id,
+      interactive: true, formats: ['vrm', 'vrma'] })),
+  };
+  const iconUrl = 'data:image/png;base64,dmlld2Vy';
+  const project = { ...app, canonicalProjectRoot: '/viewer', shell: 'electron' as const, sourceGeneration: 1,
+    declarationGeneration: 1, registeredAtUnixMs: 1, updatedAtUnixMs: 1, capabilityContractRefs: [], appAccess: [] };
+  const row = (selector: string): DesktopAppsEntry => ({
+    identity: { ...app, sourceClass: 'local_development', entryKey: selector, updatedAtUnixMs: 1 },
+    localDevelopment: { ...project, selector }, iconUrl, catalogTarget: null, committedRelease: null,
+    packageJob: null, run: null, aiConfigSummary: null, summary: null,
+  });
+  const one = row('one'), two = row('two');
+  const installed = { ...one, identity: { ...one.identity, entryKey: 'release', sourceClass: 'user_imported' as const },
+    localDevelopment: null, iconUrl: 'data:image/png;base64,b3RoZXI=' };
+  const requests: NimiDisplayRequest[] = [];
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ doc, showApps }) => {
+    const { open, choice } = displayShortcut(doc);
+    await showApps([one, two, installed]);
+    await open();
+    const image = (ref: string) => choice(ref).querySelector('img')?.getAttribute('src');
+    assert.equal(image('abcd0123'), iconUrl);
+    assert.equal(image('efgh4567'), iconUrl);
+    for (const differing of [
+      { ...two, iconUrl: installed.iconUrl }, { ...two, iconUrl: null },
+      ...[{ canonicalProjectRoot: '/other' }, { sourceGeneration: 2 }, { declarationGeneration: 2 }]
+        .map(change => ({ ...two, localDevelopment: { ...two.localDevelopment!, ...change } })),
+    ]) {
+      await showApps([one, differing, installed]);
+      assert.equal(image('abcd0123'), undefined);
+      assert.equal(image('efgh4567'), undefined);
+    }
+    await showApps([installed]);
+    assert.equal(image('abcd0123'), undefined);
+    await showApps([one, two]);
+    assert.equal(image('efgh4567'), iconUrl);
+    act(() => choice('efgh4567').click());
+    await flushUi();
+    assert.deepEqual(requests.map(c => [c.action, c.receiverRef]), [['prepare', 'dev-efgh4567']]);
+  }, async input => {
+    if (input.action !== 'list') requests.push(input);
+    if (input.action === 'prepare') return { ...selection, state: 'confirmation', receiverRef: input.receiverRef!, requestId: 'pending' };
+    return selection;
   });
 });
 
@@ -646,6 +805,54 @@ test('Home retires transcription on authorization change and partner switch', as
   });
 });
 
+for (const phase of ['save', 'receipt'] as const) {
+  test('Home keeps recovery actions out of an in-flight ' + phase, async t => {
+    const turns: Array<NimiLocalAppConversationSnapshot['turns'][number]> = [];
+    await withHomePartnerConversation(t, { messages: [], turns }, async ({ dom, doc, sentCalls, gates, reopen }) => {
+      let fail!: (error: Error) => void;
+      const pending = new Promise<void>((_, reject) => { fail = reject; });
+      const blocked = t.mock.fn(() => pending);
+      gates[phase] = blocked;
+      const button = (name: string) => [...doc.querySelectorAll('button')].find(b => b.textContent === name);
+      const type = async (value: string) => act(async () => {
+        const field = doc.querySelector('textarea')!;
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      await type('你好');
+      await act(async () => doc.querySelector<HTMLButtonElement>('[data-chat-composer-send]')!.click());
+      assert.equal(blocked.mock.callCount(), 1);
+      await type('');
+      await type('你好');
+      const actions = ['Check status', 'Details', 'Continue last send', 'Return text to the input box'];
+      const offered = actions.filter(button);
+      if (button('Details')) {
+        await act(async () => button('Details')!.click());
+        await act(async () => button('Continue last send')!.click());
+      }
+      delete gates[phase];
+      await act(async () => fail(new Error(phase === 'save' ? 'Disk full' : 'Disconnected')));
+      await flushUi();
+      assert.equal(sentCalls.length, phase === 'save' ? 0 : 1);
+      assert.deepEqual(offered, []);
+      assert.equal(doc.querySelector('textarea')!.value, '你好');
+      if (phase === 'save') {
+        assert.equal(button('Check status'), undefined);
+        return;
+      }
+      assert.ok(button('Check status'));
+      await reopen();
+      turns.push({ ...turn('accepted', 'completed', 'stop'), requestId: sentCalls[0]!.requestId as string });
+      await act(async () => button('Check status')!.click());
+      await flushUi();
+      assert.equal(button('Check status'), undefined);
+      assert.equal(sentCalls.length, 1);
+      await reopen();
+      assert.equal(doc.querySelector('textarea')!.value, '你好');
+    });
+  });
+}
+
 test('Home keeps the original request across restart when busy is only diagnostic or the outcome is uncertain', async t => {
   for (const failure of [
     new Error('AGENT_BUSY: transport ended before admission was confirmed'),
@@ -771,6 +978,24 @@ const turn = (turnId: string, status: NimiLocalAppConversationSnapshot['turns'][
 const text = (id: string, value: string, partial = true) => ({
   turnId: id, messageId: id, partial, role: 'assistant' as const, quote: null,
   parts: [{ kind: 'text' as const, text: value }],
+});
+
+test('Home follows the current language while waiting for the first reply and offering to stop it', async t => {
+  await withHomePartnerConversation(t, {
+    turns: [turn('waiting', 'active')], messages: [],
+  }, async ({ doc, sentCalls }) => {
+    const { changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+    const checkPending = (label: string, text: string, action: string) => {
+      const status = doc.querySelector(`[role="status"][aria-label="${label}"]`);
+      assert.ok(status, label);
+      assert.equal(status.textContent?.trim(), text);
+      assert.ok(status.querySelector(`button[aria-label="${action}"]`), action);
+    };
+    checkPending('Assistant pending', 'Thinking…', 'Stop generating');
+    await act(async () => changeLocale('zh'));
+    checkPending('助手正在回复', '正在思考…', '停止生成');
+    assert.equal(sentCalls.length, 0);
+  });
 });
 
 test('Home restores a reader in history but keeps following the latest reply across partner settings', async t => {

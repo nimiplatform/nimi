@@ -5,28 +5,17 @@ import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 
 export const HOME_RECENT_APPS_LIMIT = 8;
 export const HOME_SPOTLIGHT_APPS_LIMIT = 3;
-export const BUNDLED_ZHIYU_RECENT_KEY = 'bundled:zhiyu';
-export const BUNDLED_ZHIYU_APP_ID = 'nimi.zhiyu';
 const MAX_STORED_RECENT_KEYS = 50;
 
-export type HomeRecentAppItem =
-  | Readonly<{
-      kind: 'bundled-zhiyu';
-      key: typeof BUNDLED_ZHIYU_RECENT_KEY;
-      active: false;
-      lastOpenedAtMs: number;
-      updatedAtUnixMs: number;
-    }>
-  | Readonly<{
-      kind: 'app-group';
-      key: string;
-      group: DesktopAppGroup;
-      active: boolean;
-      lastOpenedAtMs: number;
-      updatedAtUnixMs: number;
-      hasUpdate: boolean;
-      disambiguator: string | null;
-    }>;
+export type HomeRecentAppItem = Readonly<{
+  key: string;
+  group: DesktopAppGroup;
+  active: boolean;
+  lastOpenedAtMs: number;
+  updatedAtUnixMs: number;
+  hasUpdate: boolean;
+  disambiguator: string | null;
+}>;
 
 function storageKeyForAccount(accountKey: string | null | undefined): string {
   const scope = accountKey && accountKey.trim() ? accountKey.trim() : 'device';
@@ -84,7 +73,6 @@ function shortAppIdSuffix(appId: string): string {
 export function buildHomeRecentAppsDock(input: {
   entries: readonly DesktopAppsEntry[];
   timestamps: Readonly<Record<string, number>>;
-  bundledZhiyuName?: string;
   limit?: number;
 }): {
   readonly items: readonly HomeRecentAppItem[];
@@ -97,45 +85,26 @@ export function buildHomeRecentAppsDock(input: {
   const groups = groupAppsEntries(localEntries);
 
   const nameCounts = new Map<string, number>();
-  if (input.bundledZhiyuName) {
-    const zhiyuNorm = input.bundledZhiyuName.trim().toLocaleLowerCase();
-    if (zhiyuNorm) nameCounts.set(zhiyuNorm, 1);
-  }
   for (const group of groups) {
     const norm = group.displayName.trim().toLocaleLowerCase();
     nameCounts.set(norm, (nameCounts.get(norm) ?? 0) + 1);
   }
 
-  const candidates: HomeRecentAppItem[] = [
-    {
-      kind: 'bundled-zhiyu',
-      key: BUNDLED_ZHIYU_RECENT_KEY,
-      active: false,
-      lastOpenedAtMs: input.timestamps[BUNDLED_ZHIYU_RECENT_KEY] ?? 0,
-      updatedAtUnixMs: Number.MAX_SAFE_INTEGER,
-    },
-    ...groups.map((group): HomeRecentAppItem => {
-      const norm = group.displayName.trim().toLocaleLowerCase();
-      const isDuplicateName = (nameCounts.get(norm) ?? 0) > 1;
-      const isBundledZhiyuId = group.appId === BUNDLED_ZHIYU_APP_ID;
-      const isLocalDevOnly = group.entries.some((entry) => entry.localDevelopment !== null)
-        && !group.entries.some((entry) => entry.committedRelease !== null);
-      return {
-        kind: 'app-group',
-        key: group.appId,
-        group,
-        active: group.active,
-        lastOpenedAtMs: input.timestamps[group.appId] ?? 0,
-        updatedAtUnixMs: group.updatedAtUnixMs,
-        hasUpdate: group.entries.some(hasAvailableCatalogUpdate),
-        disambiguator: isBundledZhiyuId
-          ? (isLocalDevOnly ? 'DEV' : shortAppIdSuffix(group.appId))
-          : isDuplicateName
-            ? (isLocalDevOnly ? 'DEV' : shortAppIdSuffix(group.appId))
-            : null,
-      };
-    }),
-  ];
+  const candidates = groups.map((group): HomeRecentAppItem => {
+    const norm = group.displayName.trim().toLocaleLowerCase();
+    const isDuplicateName = (nameCounts.get(norm) ?? 0) > 1;
+    const isLocalDevOnly = group.entries.some((entry) => entry.localDevelopment !== null)
+      && !group.entries.some((entry) => entry.committedRelease !== null);
+    return {
+      key: group.appId,
+      group,
+      active: group.active,
+      lastOpenedAtMs: input.timestamps[group.appId] ?? 0,
+      updatedAtUnixMs: group.updatedAtUnixMs,
+      hasUpdate: group.entries.some(hasAvailableCatalogUpdate),
+      disambiguator: isDuplicateName ? (isLocalDevOnly ? 'DEV' : shortAppIdSuffix(group.appId)) : null,
+    };
+  });
 
   candidates.sort((left, right) => {
     if (left.active !== right.active) {

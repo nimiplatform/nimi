@@ -23,7 +23,6 @@ import {
   type SystemEntryActionContext,
   type SystemEntryActionDispatch,
 } from '../src/shell/shared/system-entry-types.js';
-import type { createDesktopBundledZhiyuHost } from './bundled-zhiyu-host.js';
 import { desktopBootstrapFailureCode } from './desktop-bootstrap-failure.js';
 import { createHumanChatNoticeRegistry } from './human-chat-notice-registry.js';
 import type { DesktopInstalledAppHost } from './installed-app-host.js';
@@ -47,7 +46,6 @@ export function createDesktopSystemEntryBridge(deps: {
   readonly getSystemEntryActionRelay: () => ReturnType<typeof createSystemEntryActionRelay> | undefined;
   readonly getInstalledAppHost: () => DesktopInstalledAppHost | undefined;
   readonly getLocalDevelopmentHost: () => DesktopElectronLocalDevelopmentHost | undefined;
-  readonly getBundledZhiyuHost: () => ReturnType<typeof createDesktopBundledZhiyuHost> | undefined;
   readonly getLocale: () => 'en' | 'zh';
   readonly onLocalePublished: (nextLocale: 'en' | 'zh') => Promise<void>;
   readonly onSystemSessionEnd: () => void;
@@ -130,7 +128,7 @@ export function createDesktopSystemEntryBridge(deps: {
     const { sender, ...target } = partnerChatNoticeRequest.parse(payload.payload);
     const window = deps.getMainWindow();
     const admission = deps.getSystemEntryAdmission();
-    if (!window || window.isDestroyed() || window.isFocused() || deps.getBundledZhiyuHost()?.isFocused()
+    if (!window || window.isDestroyed() || window.isFocused()
       || !admission || !deps.Notification.isSupported()) {
       return { requested: false };
     }
@@ -139,7 +137,7 @@ export function createDesktopSystemEntryBridge(deps: {
     assertCurrent();
     assertSystemEntryHomeRequest(payload, event, true);
     if (window !== deps.getMainWindow() || window.isDestroyed() || window.isFocused()
-      || deps.getBundledZhiyuHost()?.isFocused() || partnerChatNotices.hasTarget(target.activityId)
+      || partnerChatNotices.hasTarget(target.activityId)
       || view?.projection?.generation !== target.generation || view.projection.notificationsPausedUntil > Date.now()) {
       return { requested: false };
     }

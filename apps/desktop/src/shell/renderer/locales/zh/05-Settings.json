@@ -144,8 +144,8 @@
     "domains": {
       "agent_session_manage": "管理伙伴会话",
       "agent_companion": "与伙伴互动",
-      "agent_utopia_read": "查看伙伴空间",
-      "agent_utopia_manage": "管理伙伴空间",
+      "agent_life_read": "查看伙伴空间",
+      "agent_life_manage": "管理伙伴空间",
       "agent_body_app": "在此应用内执行任务",
       "agent_body_pc": "在本机执行任务",
       "runtime_consume": "使用 AI 与配置本应用 AI",

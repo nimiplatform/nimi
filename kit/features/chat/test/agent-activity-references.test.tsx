@@ -85,12 +85,18 @@ describe('Agent chat published Activity references', () => {
     const props = { records, loading: false, unavailable: false, incomplete: false, openingId: null, openFailed: false, open, retry,
       copy: { title: 'App references', loading: 'Loading', unavailable: 'Read unavailable', incomplete: 'Partial records', open: 'View in App', opening: 'Opening', openFailed: 'Open failed', retry: 'Retry', more: 'More' } };
     const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
-    const render = async (navigationKey?: string, unavailable = false) => { await act(async () => root.render(<AgentActivityReferences {...props} navigationKey={navigationKey} unavailable={unavailable} />)); };
+    const render = async (navigationKey?: string, unavailable = false, locale?: string) => { await act(async () => root.render(<AgentActivityReferences {...props} locale={locale} navigationKey={navigationKey} unavailable={unavailable} />)); };
     try {
       await render('agent:1');
       const details = container.querySelector<HTMLDetailsElement>('[data-nimi-app-activity-references]')!;
       const summary = details.querySelector('summary')!;
       expect(details.open).toBe(false);
+      for (const locale of ['zh-CN', 'en', undefined]) {
+        await render('agent:1', false, locale);
+        const time = details.querySelector('time')!;
+        expect(time.dateTime).toBe(records[0]!.occurredAt);
+        expect(time.textContent).toBe(new Date(time.dateTime).toLocaleString(locale));
+      }
       expect(summary.textContent).toBe('App references');
       expect(container.textContent?.match(/App references/g)).toHaveLength(1);
       summary.focus(); expect(document.activeElement).toBe(summary);

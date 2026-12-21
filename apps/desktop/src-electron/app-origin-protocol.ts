@@ -3,12 +3,10 @@ import { readFile, realpath } from 'node:fs/promises';
 import type { Protocol } from 'electron';
 import {
   DESKTOP_APP_CONTENT_SECURITY_POLICY,
-  ZHIYU_APP_CONTENT_SECURITY_POLICY,
 } from './app-origin-csp.js';
 
 const CONTENT_SECURITY_POLICY: Readonly<Record<AppHost, string>> = {
   desktop: DESKTOP_APP_CONTENT_SECURITY_POLICY,
-  zhiyu: ZHIYU_APP_CONTENT_SECURITY_POLICY,
 };
 
 export const NIMI_DESKTOP_APP_PROTOCOL_SCHEME = 'nimi-app';
@@ -28,7 +26,7 @@ export function desktopRendererOrigin(rendererUrl: string): string {
     : parsed.origin;
 }
 
-type AppHost = 'desktop' | 'zhiyu';
+type AppHost = 'desktop';
 
 export function createDesktopAppOriginProtocol(input: {
   readonly protocol: Pick<Protocol, 'handle'>;

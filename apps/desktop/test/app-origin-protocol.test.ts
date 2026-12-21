@@ -47,6 +47,7 @@ test('packaged Desktop protocol rejects former bundled renderer origins', async 
   const handle = capture.handler();
   assert.equal(await (await handle(new Request('nimi-app://desktop/'))).text(), '<main>desktop</main>');
   assert.equal((await handle(new Request('nimi-app://avatar/'))).status, 404);
+  assert.equal((await handle(new Request('nimi-app://zhiyu/'))).status, 404);
   assert.equal((await handle(new Request('nimi-app://other/'))).status, 404);
   assert.equal((await handle(new Request('nimi-app://desktop/%2e%2e%2fsecret'))).status, 404);
 });
@@ -64,19 +65,6 @@ test('installed Home pages carry their content policy; other assets do not', asy
   assert.doesNotMatch(desktop, /127\.0\.0\.1|localhost|ws:/, 'an installed Home page reaches no loopback port');
   assert.equal(script.headers.get('content-security-policy'), null);
   assert.equal(script.headers.get('x-content-type-options'), 'nosniff');
-});
-
-test('bundled Zhiyu admits HTTPS introduction media alongside protected conversation assets', async () => {
-  const roots = await fixture();
-  const capture = protocolCapture();
-  createDesktopAppOriginProtocol({ protocol: capture.protocol as never, roots: { zhiyu: roots.desktop } }).register();
-  const response = await capture.handler()(new Request('nimi-app://zhiyu/index.html'));
-  assert.equal(response.status, 200);
-  const policy = response.headers.get('content-security-policy') ?? '';
-  const media = policy.split(';').map(directive => directive.trim().split(/\s+/)).find(directive => directive[0] === 'media-src')!;
-  assert.ok(media.includes('https:'), 'the actual HTML response must admit the introduction voice URL');
-  assert.ok(media.includes('nimi-app-asset:'), 'private conversation playback keeps its protected carrier');
-  assert.ok(!media.includes('http:') && !media.includes('*') && !media.includes('file:'));
-  assert.match(policy, /object-src 'none'/);
-  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(desktop, /object-src 'none'/);
+  assert.match(desktop, /frame-ancestors 'none'/);
 });

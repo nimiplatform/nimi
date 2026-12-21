@@ -48,7 +48,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
   let localDevelopmentHost: { shutdown(): Promise<void>; resumeAfterFailedShutdown?(): Promise<void> } | undefined = { shutdown: stopLocal };
   let installedAppHost: { detach(): Promise<void>; shutdown(mode?: 'required' | 'quit-after-process-exit'): Promise<void>; resume(): void } | undefined;
   let desktopOpenIntentHost: { shutdown(): Promise<void> } | undefined;
-  let bundledZhiyuHost: { shutdown(mode?: 'process-exit'): Promise<void>; resumeAfterFailedShutdown?(): void } | undefined;
   let systemEntryHost: { setQuitPhase(phase: 'idle' | 'confirming' | 'stopping' | 'system-ending'): void; dispose(): void | Promise<void> } | undefined;
   let connectorAuthAcquisitionHost: { shutdown(): Promise<void> } | undefined;
   let stopProductRuntime: (() => Promise<void>) | undefined = async () => {};
@@ -108,7 +107,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
       clearInstalledAppHost: (expected) => { if (installedAppHost === expected) installedAppHost = undefined; },
       getDesktopOpenIntentHost: () => desktopOpenIntentHost,
       clearDesktopOpenIntentHost: (expected) => { if (desktopOpenIntentHost === expected) desktopOpenIntentHost = undefined; },
-      getBundledZhiyuHost: () => bundledZhiyuHost,
       getSystemEntryHost: () => systemEntryHost,
       clearSystemEntryHost: (expected) => { if (systemEntryHost === expected) systemEntryHost = undefined; },
       getConnectorAuthAcquisitionHost: () => connectorAuthAcquisitionHost,
@@ -150,7 +148,6 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
     exits,
     launcher,
     getRegisteredRuntimeBridge: () => registeredRuntimeBridge,
-    setBundledZhiyuHost: (value: typeof bundledZhiyuHost) => { bundledZhiyuHost = value; },
     setInstalledAppHost: (value: typeof installedAppHost) => { installedAppHost = value; },
     setStopProductRuntime: (value: typeof stopProductRuntime) => { stopProductRuntime = value; },
     setMainWindow: (value: typeof mainWindow) => { mainWindow = value; },
@@ -202,25 +199,27 @@ test('only final Home or product quit permits an offline realtime session releas
     const modes: Array<'process-exit' | undefined> = [];
     const shutdown = async (mode?: 'process-exit') => { modes.push(mode); };
     fixture.bridge.disposeFormalAppResources = shutdown;
-    fixture.setBundledZhiyuHost({ shutdown });
     fixture.controller.setExitHomeOnly(action === 'home-only');
     fixture.setHomeRelaunchRequested(action === 'profile-relaunch');
     fixture.setMaintenanceRelaunchRequested(action === 'maintenance-relaunch');
     if (action === 'update' || action === 'handoff') await fixture.shutdown(action);
     else await fixture.prepareQuit();
     const mode = action === 'quit' || action === 'home-only' ? 'process-exit' : undefined;
-    assert.deepEqual(modes, [mode, mode], action);
+    assert.deepEqual(modes, [mode], action);
   }
 });
 
-test('Home waits for bundled Zhiyu cleanup before disposing its formal bridge', async () => {
+test('Home waits for installed app cleanup before disposing its formal bridge', async () => {
   const fixture = shutdownFixture();
   let entered!: () => void;
   let release!: () => void;
   let closed = false;
   const started = new Promise<void>((resolve) => { entered = resolve; });
   const pending = new Promise<void>((resolve) => { release = resolve; });
-  fixture.setBundledZhiyuHost({ shutdown: async () => { entered(); await pending; closed = true; } });
+  fixture.setInstalledAppHost({
+    detach: async () => {}, resume() {},
+    shutdown: async () => { entered(); await pending; closed = true; },
+  });
   fixture.bridge.disposeFormalAppResources = async () => { assert.equal(closed, true); };
   const stopping = fixture.shutdown();
   await started;

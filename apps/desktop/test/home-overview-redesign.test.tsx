@@ -45,7 +45,7 @@ function makeUsageAI(overrides: Partial<DesktopAIUsageSummary> = {}): SystemEntr
   };
 }
 
-test('Home human chat preserves an unsent draft and Quick Jump lists registered Apps alongside bundled Zhiyu', async () => {
+test('Home human chat preserves an unsent draft and Quick Jump lists registered Apps only', async () => {
   await initI18n();
   await changeLocale('zh');
 
@@ -84,7 +84,6 @@ test('Home human chat preserves an unsent draft and Quick Jump lists registered 
     ] as never,
     partners: [],
     actions: {
-      onOpenZhiyu: noop,
       onOpenApp: noop,
       onOpenPartner: noop,
       onOpenCapability: noop,
@@ -102,7 +101,7 @@ test('Home human chat preserves an unsent draft and Quick Jump lists registered 
     },
   });
   const appGroupIds = items.filter((item) => item.group === 'apps').map((item) => item.id);
-  assert.deepEqual(appGroupIds, ['app:zhiyu', 'app:nimi.harness', 'app:nimi.zhiyu', 'app:example.custom']);
+  assert.deepEqual(appGroupIds, ['app:nimi.harness', 'app:nimi.zhiyu', 'app:example.custom']);
 });
 
 test('HomeAttentionStrip collapses to empty markup when idle and enforces caps of 3 attention and 3 active work items', async () => {

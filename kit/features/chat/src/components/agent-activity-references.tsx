@@ -4,6 +4,7 @@ import type { NimiAppActivityRecord } from '@nimiplatform/kit/core/sdk-contract'
 import { useLayoutEffect, useRef } from 'react';
 
 export type AgentActivityReferencesProps = {
+  readonly locale?: string;
   readonly records: readonly NimiAppActivityRecord[];
   readonly loading: boolean;
   readonly unavailable: boolean;
@@ -66,7 +67,7 @@ export function AgentActivityReferences(props: AgentActivityReferencesProps) {
 function Reference({ record, ...props }: AgentActivityReferencesProps & { readonly record: NimiAppActivityRecord }) {
   const sourceLabel = record.source.displayName || record.source.appId;
   return <article data-activity-id={record.activityId} className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
-    <div className="flex items-center justify-between gap-3 text-xs text-[var(--nimi-text-muted)]"><span>{sourceLabel || props.copy.sourceUnavailable || props.copy.unavailable}</span><time dateTime={record.occurredAt}>{new Date(record.occurredAt).toLocaleString()}</time></div>
+    <div className="flex items-center justify-between gap-3 text-xs text-[var(--nimi-text-muted)]"><span>{sourceLabel || props.copy.sourceUnavailable || props.copy.unavailable}</span><time dateTime={record.occurredAt}>{new Date(record.occurredAt).toLocaleString(props.locale)}</time></div>
     {record.agent ? <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">{record.agent.displayName}</p> : null}
     <p className="mt-1 font-medium">{record.title}</p>
     {record.kind === 'todo' && record.todoState && props.copy.todoStates ? <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">{props.copy.todoStates[record.todoState]}</p> : null}

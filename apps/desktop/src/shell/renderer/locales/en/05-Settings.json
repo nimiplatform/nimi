@@ -144,8 +144,8 @@
     "domains": {
       "agent_session_manage": "Manage partner conversations",
       "agent_companion": "Interact with your partner",
-      "agent_utopia_read": "View your partner’s space",
-      "agent_utopia_manage": "Manage your partner’s space",
+      "agent_life_read": "View your partner’s space",
+      "agent_life_manage": "Manage your partner’s space",
       "agent_body_app": "Perform tasks in this app",
       "agent_body_pc": "Perform tasks on this PC",
       "runtime_consume": "AI use and this application’s AI settings",

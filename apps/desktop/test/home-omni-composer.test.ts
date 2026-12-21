@@ -80,7 +80,7 @@ test('A3 read-only attachments vs writable workspace split and partner mode auto
     kind: 'partner',
     agentHandle: 'agent_xiaoman',
     displayName: '小满',
-    mode: 'zhiyu',
+    mode: 'companion',
   };
 
   // Without files, Tab toggles companion <-> harness freely.
@@ -89,14 +89,14 @@ test('A3 read-only attachments vs writable workspace split and partner mode auto
   assert.equal(toggled.mode, 'work');
   const toggledBack = toggleOmniPartnerMode(toggled, EMPTY_OMNI_ATTACHMENTS);
   assert.equal(toggledBack.kind, 'partner');
-  assert.equal(toggledBack.mode, 'zhiyu');
+  assert.equal(toggledBack.mode, 'companion');
 
   // Adding a read-only attachment does NOT set workspaceWritable and locks mode to harness.
   const withReadOnly = addReadOnlyAttachmentPaths(EMPTY_OMNI_ATTACHMENTS, ['D:\\notes\\spec.pdf']);
   assert.equal(withReadOnly.workspaceWritable, false);
   assert.equal(withReadOnly.workspaceRoot, null);
   assert.deepEqual(withReadOnly.attachmentPaths, ['D:\\notes\\spec.pdf']);
-  assert.equal(resolveEffectivePartnerMode('zhiyu', withReadOnly), 'work');
+  assert.equal(resolveEffectivePartnerMode('companion', withReadOnly), 'work');
   const lockedToggle = toggleOmniPartnerMode(partner, withReadOnly);
   assert.equal(lockedToggle.kind, 'partner');
   assert.equal(lockedToggle.mode, 'work');

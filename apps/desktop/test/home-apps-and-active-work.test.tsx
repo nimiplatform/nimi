@@ -10,7 +10,6 @@ import { analyzeIconArtworkPixels } from '@nimiplatform/kit/ui/icon-frame';
 import { focusRunningDesktopApp } from '../src/shell/renderer/features/home/home-active-work-card.js';
 import { HOME_FOCUS_APP_WINDOW, parseHomeAppFocusRequest } from '../src/shell/shared/system-entry-types.js';
 import {
-  BUNDLED_ZHIYU_RECENT_KEY,
   buildHomeRecentAppsDock,
   HOME_RECENT_APPS_LIMIT,
 } from '../src/shell/renderer/features/home/home-recent-apps-model.js';
@@ -77,9 +76,7 @@ test('apps dock renders pure icons without visible names for all apps and remove
       onOpenApp={() => {}}
     />,
   );
-  assert.match(html, /data-testid="bundled-zhiyu"/);
-  assert.match(html, /aria-label="打开织羽"/);
-  assert.doesNotMatch(html, />织羽</, 'familiar bundled Zhiyu icon renders without a visible caption below');
+  assert.equal(html.match(/data-testid="home-app:/g)?.length, 2);
   assert.match(html, /data-testid="home-app:nimi\.lab"/);
   assert.match(html, /aria-label="Nimi Lab · 运行中 · 聚焦窗口"/);
   assert.doesNotMatch(html, />Nimi Lab</, 'familiar app with custom icon omits visible text label');
@@ -260,19 +257,18 @@ test('recent apps dock caps at 8 slots with overflow tile, prioritizes running t
     entries: manyInstalled,
     timestamps: {
       'nimi.app-7': 500_000,
-      [BUNDLED_ZHIYU_RECENT_KEY]: 400_000,
+      'nimi.app-14': 400_000,
       'nimi.app-2': 300_000,
     },
-    bundledZhiyuName: '织羽',
   });
 
   assert.equal(HOME_RECENT_APPS_LIMIT, 8);
   assert.equal(dock.items.length, HOME_RECENT_APPS_LIMIT - 1, 'reserves the 8th slot for the +N overflow tile');
-  assert.equal(dock.overflowCount, 18, '25 total - 7 shown = 18 hidden');
-  assert.equal(dock.totalCount, 25, '24 unique installed app groups + 1 bundled Zhiyu');
+  assert.equal(dock.overflowCount, 17, '24 total - 7 shown = 17 hidden');
+  assert.equal(dock.totalCount, 24, 'only the 24 unique installed app groups');
   assert.equal(dock.items[0]?.key, 'nimi.app-20', 'running app takes slot 1');
   assert.equal(dock.items[1]?.key, 'nimi.app-7', 'most recently opened app takes slot 2');
-  assert.equal(dock.items[2]?.key, BUNDLED_ZHIYU_RECENT_KEY, 'second most recently opened item takes slot 3');
+  assert.equal(dock.items[2]?.key, 'nimi.app-14', 'second most recently opened item takes slot 3');
   assert.equal(dock.items[3]?.key, 'nimi.app-2', 'third most recently opened app takes slot 4');
 
   const html = renderToStaticMarkup(
@@ -287,17 +283,16 @@ test('recent apps dock caps at 8 slots with overflow tile, prioritizes running t
     />,
   );
   assert.match(html, /data-testid="home-apps-overflow-tile"/);
-  assert.match(html, /data-overflow-count="18"/);
-  assert.match(html, /\+18/);
-  assert.match(html, /aria-label="还有 18 款应用，查看全部应用"/);
+  assert.match(html, /data-overflow-count="17"/);
+  assert.match(html, /\+17/);
+  assert.match(html, /aria-label="还有 17 款应用，查看全部应用"/);
   assert.doesNotMatch(html, /data-testid="home-apps-more-tile"/);
-  assert.doesNotMatch(html, /最近打开|共 25 款/);
+  assert.doesNotMatch(html, /最近打开|共 24 款/);
 
-  const exactFit = manyInstalled.slice(0, 7);
+  const exactFit = manyInstalled.slice(0, 8);
   const exactDock = buildHomeRecentAppsDock({
     entries: exactFit,
     timestamps: {},
-    bundledZhiyuName: '织羽',
   });
   assert.equal(exactDock.items.length, 8);
   assert.equal(exactDock.overflowCount, 0);

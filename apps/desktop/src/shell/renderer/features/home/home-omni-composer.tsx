@@ -106,7 +106,7 @@ export type HomeOmniComposerProps = Readonly<{
   cloudRouteStatus?: HomeOmniRouteStatus;
   cloudModelLabel?: string | null;
   onOpenHumanChatDraft: (contactId: string, draftText: string) => void;
-  onOpenPartnerZhiyu: (localAgentRef: string, draftText?: string) => void;
+  onOpenPartnerChat: (localAgentRef: string, draftText?: string) => void;
   onOpenWorkReceiver: (workSessionRef?: string, committed?: PcWorkHandoffReceiver) => void;
   onOpenModelSwitch: () => void;
   onOpenAllPartners?: () => void;
@@ -150,7 +150,7 @@ export function HomeOmniComposer({
   cloudRouteStatus,
   cloudModelLabel = null,
   onOpenHumanChatDraft,
-  onOpenPartnerZhiyu,
+  onOpenPartnerChat,
   onOpenWorkReceiver,
   onOpenModelSwitch,
   onOpenAllPartners,
@@ -514,11 +514,11 @@ export function HomeOmniComposer({
         return;
       }
 
-      // ~Partner in Zhiyu companion mode (only when no files/workspace attached).
-      if (target.kind === 'partner' && resolveEffectivePartnerMode(target.mode, attachments) === 'zhiyu') {
+      // ~Partner in companion mode (only when no files/workspace attached).
+      if (target.kind === 'partner' && resolveEffectivePartnerMode(target.mode, attachments) === 'companion') {
         setDraft('');
         setCaretIndex(0);
-        onOpenPartnerZhiyu(target.agentHandle, trimmed);
+        onOpenPartnerChat(target.agentHandle, trimmed);
         return;
       }
 
@@ -605,7 +605,7 @@ export function HomeOmniComposer({
       handleRouteResponse,
       lightQa,
       onOpenHumanChatDraft,
-      onOpenPartnerZhiyu,
+      onOpenPartnerChat,
       partners,
       sdk,
       t,
@@ -797,8 +797,8 @@ export function HomeOmniComposer({
       onOpenHumanChatDraft(target.contactId, '');
       return;
     }
-    if (target.kind === 'partner' && resolveEffectivePartnerMode(target.mode, attachments) === 'zhiyu') {
-      onOpenPartnerZhiyu(target.agentHandle, '');
+    if (target.kind === 'partner' && resolveEffectivePartnerMode(target.mode, attachments) === 'companion') {
+      onOpenPartnerChat(target.agentHandle, '');
       return;
     }
     if (target.kind === 'session') {
@@ -1017,7 +1017,7 @@ export function HomeOmniComposer({
                   >
                     {effectivePartnerMode === 'work'
                       ? t('runtimeConfig.overview.omni.modeWork')
-                      : t('runtimeConfig.overview.omni.modeZhiyu')}
+                      : t('runtimeConfig.overview.omni.modeCompanion')}
                   </button>
                   <button
                     type="button"
@@ -1394,7 +1394,7 @@ export function HomeOmniComposer({
                   </kbd>
                   <span>
                     {effectivePartnerMode === 'work'
-                      ? t('runtimeConfig.overview.omni.tabSwitchToZhiyu')
+                      ? t('runtimeConfig.overview.omni.tabSwitchToCompanion')
                       : t('runtimeConfig.overview.omni.tabSwitchToWork')}
                   </span>
                 </button>

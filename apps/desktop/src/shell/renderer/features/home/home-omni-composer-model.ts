@@ -40,7 +40,7 @@ export type OmniTriggerMatch = Readonly<{
   query: string;
 }>;
 
-export type OmniPartnerMode = 'work' | 'zhiyu';
+export type OmniPartnerMode = 'work' | 'companion';
 
 export type OmniTargetSelection =
   | Readonly<{ kind: 'auto' }>
@@ -176,7 +176,7 @@ export function hasOmniFileContext(attachments: OmniAttachmentState): boolean {
 
 /**
  * Enforces v2.1 §2.1 rule: when files or a workspace are attached, partner mode is locked to
- * `harness` (work) and cannot toggle back to `zhiyu` (pure companion).
+ * `harness` (work) and cannot toggle back to `companion` (pure companion).
  */
 export function resolveEffectivePartnerMode(
   mode: OmniPartnerMode,
@@ -195,7 +195,7 @@ export function toggleOmniPartnerMode(
   }
   return {
     ...target,
-    mode: target.mode === 'work' ? 'zhiyu' : 'work',
+    mode: target.mode === 'work' ? 'companion' : 'work',
   };
 }
 

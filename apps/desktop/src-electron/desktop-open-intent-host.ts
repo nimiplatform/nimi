@@ -14,18 +14,15 @@ import {
   type NimiElectronAgentCenterResourcePackPlacementResult,
   type NimiElectronAppActivitySourceLaunchResult,
 } from '@nimiplatform/kit/shell/electron/main';
-import type { DesktopZhiyuResourcePackPlacementDispatch } from './zhiyu-resource-pack-placement.js';
 import { writeOwnerPrivateAtomicJson } from './owner-private-atomic-json.js';
 
 export const DESKTOP_OPEN_INTENT_EVENT = 'desktop-open://open-intent';
 
 const DESKTOP_OPEN_INTENT_PATH = '/v1/open-intent';
-export const DESKTOP_RESOURCE_PACK_REDEEM_PATH = '/v1/resource-pack-placement/redeem';
 export const DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH = '/v1/app-activity-source-launch';
 const PRESENCE_HEARTBEAT_INTERVAL_MS = 3_000;
 const MAX_REQUEST_BYTES = 32 * 1024;
 const READY_COMMAND = 'desktop_open_intent_set_ready';
-const ZHIYU_PLACEMENT_CORRELATION_TTL_MS = 15_000;
 
 type DesktopOpenIntentResponse = Readonly<Record<string, unknown>>;
 
@@ -46,7 +43,7 @@ export type DesktopElectronOpenIntentHost = {
     readonly payload: Readonly<Record<string, unknown>>;
   }) => void>>;
   readonly invalidateRenderer: () => void;
-  readonly requestZhiyuResourcePackPlacement: (input: {
+  readonly requestResourcePackPlacement: (input: {
     readonly conversationAnchorId: string;
   }) => Promise<NimiElectronAgentCenterResourcePackPlacementResult>;
   readonly shutdown: () => Promise<void>;
@@ -57,12 +54,10 @@ export async function createDesktopElectronOpenIntentHost(input: {
   readonly homeDirectory: string;
   readonly focusMainWindow: () => Promise<void>;
   readonly emitIntent: (envelope: NimiDesktopOpenIntentEnvelope) => void;
-  readonly zhiyuResourcePackPlacement?: (
-    request: DesktopZhiyuResourcePackPlacementDispatch,
-    ) => Promise<NimiElectronAgentCenterResourcePackPlacementResult>;
   readonly openPartnerConversation?: (target: {
     readonly conversationAnchorId: string;
     readonly text?: string;
+    readonly showResourcePack?: boolean;
   }) => Promise<void>;
   readonly appActivitySourceLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivitySourceLaunchResult>;
   readonly now?: () => number;
@@ -77,7 +72,7 @@ export async function createDesktopElectronOpenIntentHost(input: {
     commandHandlers: {
       [READY_COMMAND]: ({ payload }) => host.setRendererReady(payload),
     },
-    requestZhiyuResourcePackPlacement: (placement) => host.requestZhiyuResourcePackPlacement(placement),
+    requestResourcePackPlacement: (placement) => host.requestResourcePackPlacement(placement),
     shutdown: () => host.shutdown(),
   };
 }
@@ -95,21 +90,15 @@ class ElectronDesktopOpenIntentHost {
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private heartbeatWrite: Promise<void> = Promise.resolve();
   private stopped = false;
-  private readonly zhiyuPlacementCorrelations = new Map<string, {
-    readonly conversationAnchorId: string;
-    readonly expiresAt: number;
-  }>();
 
   constructor(private readonly input: {
     readonly homeDirectory: string;
     readonly focusMainWindow: () => Promise<void>;
     readonly emitIntent: (envelope: NimiDesktopOpenIntentEnvelope) => void;
-    readonly zhiyuResourcePackPlacement?: (
-      request: DesktopZhiyuResourcePackPlacementDispatch,
-    ) => Promise<NimiElectronAgentCenterResourcePackPlacementResult>;
     readonly openPartnerConversation?: (target: {
       readonly conversationAnchorId: string;
       readonly text?: string;
+    readonly showResourcePack?: boolean;
     }) => Promise<void>;
     readonly appActivitySourceLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivitySourceLaunchResult>;
     readonly now?: () => number;
@@ -173,32 +162,24 @@ class ElectronDesktopOpenIntentHost {
     this.ready = payload.ready;
   }
 
-  async requestZhiyuResourcePackPlacement(input: {
+  async requestResourcePackPlacement(input: {
     readonly conversationAnchorId: string;
   }): Promise<NimiElectronAgentCenterResourcePackPlacementResult> {
     const conversationAnchorId = boundedPlacementText(input.conversationAnchorId, 'conversation-anchor');
-    if (!this.input.zhiyuResourcePackPlacement) {
+    if (!this.input.openPartnerConversation) {
       return placementUnavailable('operation-unavailable', 'retry_resource_pack_placement');
     }
-    this.removeExpiredZhiyuPlacementCorrelations();
-    const correlationRef = `pack-placement-${randomBytes(24).toString('base64url')}`;
-    this.zhiyuPlacementCorrelations.set(correlationRef, {
-      conversationAnchorId,
-      expiresAt: this.now() + ZHIYU_PLACEMENT_CORRELATION_TTL_MS,
-    });
     try {
-      return await this.input.zhiyuResourcePackPlacement({ schemaVersion: 1, correlationRef });
+      await this.input.openPartnerConversation({ conversationAnchorId, showResourcePack: true });
+      return { status: 'ready', reasonCode: 'resource-pack-placement-ready' };
     } catch {
-      return placementFailed('launch-failed');
-    } finally {
-      this.zhiyuPlacementCorrelations.delete(correlationRef);
+      return placementUnavailable('target-app-unavailable', 'open_conversation_app_and_retry');
     }
   }
 
   async shutdown(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
-    this.zhiyuPlacementCorrelations.clear();
     if (this.heartbeatTimer !== undefined) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = undefined;
@@ -242,7 +223,6 @@ class ElectronDesktopOpenIntentHost {
     if (request.method !== 'POST'
       || (request.url !== DESKTOP_OPEN_INTENT_PATH
         && request.url !== DESKTOP_AGENT_CENTER_RESOURCE_PACK_PLACEMENT_PATH
-        && request.url !== DESKTOP_RESOURCE_PACK_REDEEM_PATH
         && request.url !== DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH)) {
       writeJson(response, 404, {
         status: 'rejected',
@@ -273,20 +253,10 @@ class ElectronDesktopOpenIntentHost {
       writeJson(response, 200, { bridgeId: this.bridgeId, ...result });
       return;
     }
-    if (request.url === DESKTOP_RESOURCE_PACK_REDEEM_PATH) {
-      const redeemed = this.redeemZhiyuPlacementCorrelation(raw);
-      writeJson(response, redeemed ? 200 : 404, {
-        bridgeId: this.bridgeId,
-        ...(redeemed
-          ? { status: 'redeemed', conversationAnchorId: redeemed.conversationAnchorId }
-          : { status: 'unavailable', reasonCode: 'correlation-unavailable' }),
-      });
-      return;
-    }
     if (request.url === DESKTOP_AGENT_CENTER_RESOURCE_PACK_PLACEMENT_PATH) {
       try {
         const conversationAnchorId = parsePlacementRequest(raw);
-        const result = await this.requestZhiyuResourcePackPlacement({ conversationAnchorId });
+        const result = await this.requestResourcePackPlacement({ conversationAnchorId });
         writeJson(response, 200, { bridgeId: this.bridgeId, ...result });
       } catch {
         writeJson(response, 400, { bridgeId: this.bridgeId, ...placementFailed('agent-resolution-failed') });
@@ -366,24 +336,6 @@ class ElectronDesktopOpenIntentHost {
     });
   }
 
-  private redeemZhiyuPlacementCorrelation(value: unknown): {
-    readonly conversationAnchorId: string;
-  } | null {
-    const correlationRef = parsePlacementCorrelationRedemption(value);
-    if (!correlationRef) return null;
-    const correlation = this.zhiyuPlacementCorrelations.get(correlationRef);
-    this.zhiyuPlacementCorrelations.delete(correlationRef);
-    if (!correlation || correlation.expiresAt < this.now()) return null;
-    return { conversationAnchorId: correlation.conversationAnchorId };
-  }
-
-  private removeExpiredZhiyuPlacementCorrelations(): void {
-    const now = this.now();
-    for (const [ref, correlation] of this.zhiyuPlacementCorrelations) {
-      if (correlation.expiresAt < now) this.zhiyuPlacementCorrelations.delete(ref);
-    }
-  }
-
   private isRendererReady(): boolean {
     if (!this.ready || this.input.canReceiveIntent?.() === false) {
       this.reportReadinessRejection('renderer-not-ready');
@@ -425,18 +377,6 @@ function parseAppActivitySourceLaunchRequest(value: unknown): string | null {
   if (Object.keys(record).sort().join(',') !== 'openRequestId,schemaVersion' || record.schemaVersion !== 1) return null;
   return typeof record.openRequestId === 'string' && /^(?:aor|dpr)_[A-Za-z0-9_-]{32}$/u.test(record.openRequestId)
     ? record.openRequestId
-    : null;
-}
-
-function parsePlacementCorrelationRedemption(value: unknown): string | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).sort().join(',') !== 'correlationRef,schemaVersion' || record.schemaVersion !== 1) return null;
-  const correlationRef = typeof record.correlationRef === 'string' ? record.correlationRef.trim() : '';
-  return correlationRef === record.correlationRef
-    && correlationRef.length <= 160
-    && /^pack-placement-[A-Za-z0-9_-]+$/u.test(correlationRef)
-    ? correlationRef
     : null;
 }
 

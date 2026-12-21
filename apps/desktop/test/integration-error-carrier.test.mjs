@@ -29,11 +29,6 @@ test('formal Home setup rejection reaches the SDK consumer through actual IPC an
     desktopAccountProductStreamOpen: unused,
     desktopFirstPartyProductStreamNext: unused,
     desktopFirstPartyProductStreamClose: unused,
-    desktopBundledAppUnary: unused,
-    desktopBundledAppClientStream: unused,
-    desktopBundledAppStreamOpen: unused,
-    desktopBundledAppStreamNext: unused,
-    desktopBundledAppStreamClose: unused,
     desktopAccountProductUnary: async ({ methodId, requestBytes }) => {
       if (methodId.endsWith('/OpenLocalAppSession')) return { status: 'ok', value: session };
       assert.equal(methodId, '/nimi.runtime.v1.RuntimeIntegrationService/StartIntegrationConnectionSetup');
@@ -49,7 +44,7 @@ test('formal Home setup rejection reaches the SDK consumer through actual IPC an
     desktopFirstPartyProductUnaryRelease: async () => ({ status: 'ok', value: { released: true } }),
     desktopFirstPartyProductUnaryCancel: async () => { throw new Error('unexpected cancellation'); },
   });
-  const owner = createNimiElectronFormalAppLocalHostOwner({ profile: 'desktop', appId: 'nimi.desktop', control });
+  const owner = createNimiElectronFormalAppLocalHostOwner({ appId: 'nimi.desktop', control });
   try {
     await owner.host.sessionStatus();
     installNimiElectronRuntimeBridge({
@@ -73,7 +68,7 @@ test('formal Home setup rejection reaches the SDK consumer through actual IPC an
       config: { onebotV11: { listener: '127.0.0.1:0', selfId: 'invalid-account' } },
     }).then(() => assert.fail('owner rejection became success'), error => error);
     assert.equal(calls, 1, `setup did not reach the native boundary: ${error.reasonCode} ${error.message}`);
-    assert.equal(error.reasonCode, 'local-app-operation-unavailable');
+    assert.equal(error.reasonCode, 'LOCAL_APP_OPERATION_UNAVAILABLE');
     assert.equal(integrationErrorCode(error), 'INTEGRATION_CONFIGURATION_INVALID');
     assert.equal(error.details.reasonMetadata.integration_reason, 'INTEGRATION_CONFIGURATION_INVALID');
   } finally {

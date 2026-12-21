@@ -102,7 +102,19 @@ export function createAgentComposerPersistence(input: {
     if (current()) input.onState(status);
   };
 
-  const dirty = () => input.draft.current !== savedText || (input.quoteDraft?.current || null) !== savedQuote || submission !== savedSubmission;
+  // The pending request owns only the revisions captured on send. Compare
+  // what belongs on disk so an identical next sentence is still a new draft.
+  const draftToSave = () => {
+    const text = input.draft.current;
+    return submission && !submission.retryOfTurnId && input.draft.revision === preparedDraftRevision
+      && text.trim() === submission.text ? '' : text;
+  };
+  const quoteToSave = () => {
+    const quote = input.quoteDraft?.current ?? null;
+    return submission && !submission.retryOfTurnId && input.quoteDraft?.revision === preparedQuoteRevision
+      && sameQuote(quote?.input, submission.quote) ? null : quote;
+  };
+  const dirty = () => draftToSave() !== savedText || quoteToSave() !== savedQuote || submission !== savedSubmission;
   const flush = (): Promise<boolean> => {
     if (!current() || !loaded) return Promise.resolve(false);
     // The preceding write may have finished its loop before its promise
@@ -111,17 +123,14 @@ export function createAgentComposerPersistence(input: {
     const write = async (): Promise<boolean> => {
       try {
         while (current() && dirty()) {
-          const text = input.draft.current;
-          const quoteDraft = input.quoteDraft?.current || null;
-          notify('saving');
+          const text = draftToSave();
+          const quoteDraft = quoteToSave();
           const nextSubmission = submission;
+          notify('saving');
           await input.storage.writeJson(path, {
             version: 1,
-            // The pending request already owns this text. Keep only a distinct
-            // next draft; recovery reads the original from submission.text.
-            draft: nextSubmission && !nextSubmission.retryOfTurnId && input.draft.revision === preparedDraftRevision && text.trim() === nextSubmission.text
-              ? '' : text,
-            quoteDraft: nextSubmission && !nextSubmission.retryOfTurnId && input.quoteDraft?.revision === preparedQuoteRevision && sameQuote(quoteDraft?.input, nextSubmission.quote) ? null : quoteDraft,
+            draft: text,
+            quoteDraft,
             submission: nextSubmission,
           });
           if (nextSubmission) persistedSubmissionRequestId = nextSubmission.requestId;

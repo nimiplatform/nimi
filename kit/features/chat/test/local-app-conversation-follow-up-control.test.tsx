@@ -15,7 +15,7 @@ const pending: NimiLocalAppConversationState = {
   ...idle, freeContactEnabled: true,
   pendingFollowUp: { taskId: 'task-a', revision: '3', sourceTurnId: 'turn-a', scheduledFor: { seconds: '1793001600', nanos: 0 } },
 };
-async function render(state: NimiLocalAppConversationState | null, cancelFollowUp = vi.fn(), refresh = vi.fn(), agentHandle = 'agent-a') {
+async function render(state: NimiLocalAppConversationState | null, cancelFollowUp = vi.fn(), refresh = vi.fn(), agentHandle = 'agent-a', locale?: string) {
   if (!root) {
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -23,7 +23,7 @@ async function render(state: NimiLocalAppConversationState | null, cancelFollowU
   }
   await act(async () => {
     root!.render(<LocalAppConversationFollowUpControl agentHandle={agentHandle} conversationAnchorId="anchor"
-      state={state} translate={key => key} refresh={refresh}
+      state={state} locale={locale} translate={(key, values) => values?.time ? `${key} ${values.time}` : key} refresh={refresh}
       conversation={() => ({ cancelFollowUp }) as unknown as NimiLocalAppConversationClient} />);
     await flush();
   });
@@ -44,6 +44,14 @@ afterEach(async () => {
 });
 
 describe('contextual Conversation follow-up control', () => {
+  it('formats a pending time in the current interface language', async () => {
+    const time = new Date(Number(pending.pendingFollowUp!.scheduledFor.seconds) * 1000);
+    for (const locale of ['zh-CN', 'en', undefined]) {
+      await render(pending, undefined, undefined, 'agent-a', locale);
+      expect(container.querySelector('[role="status"]')?.textContent).toContain(time.toLocaleString(locale));
+    }
+  });
+
   it('occupies no space when no follow-up is pending, regardless of contact permission', async () => {
     await render(idle);
     expect(container.childElementCount).toBe(0);

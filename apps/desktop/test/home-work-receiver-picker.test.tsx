@@ -42,7 +42,7 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
         <DesktopRendererBindingProvider bindings={bindings}>
           <HomeOmniComposer accountKey="account" recentSessions={[]}
             partners={[{ localAgentRef: 'partner', displayName: 'Partner' } as LocalAgentListItem]}
-            onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerZhiyu={() => {}} />
+            onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerChat={() => {}} />
           <HomeWorkReceiverPicker accountKey="account" entries={[]} />
         </DesktopRendererBindingProvider>
       </QueryClientProvider>,

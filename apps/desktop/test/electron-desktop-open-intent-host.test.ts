@@ -19,15 +19,14 @@ import {
   createDesktopElectronOpenIntentHost,
   DESKTOP_APP_ACTIVITY_SOURCE_LAUNCH_PATH,
   DESKTOP_OPEN_INTENT_EVENT,
-  DESKTOP_RESOURCE_PACK_REDEEM_PATH,
 } from '../src-electron/desktop-open-intent-host';
 import { writeOwnerPrivateAtomicJson } from '../src-electron/owner-private-atomic-json';
 
 const envelope: NimiDesktopOpenIntentEnvelope = {
   schemaVersion: 2,
-  sourceApp: 'nimi.zhiyu',
+  sourceApp: 'example.notes',
   sourceHost: 'desktop-electron-local-app-host',
-  requestId: 'desktop-open-zhiyu-test-1',
+  requestId: 'desktop-open-notes-test-1',
   intent: {
     kind: 'open-partners',
   },
@@ -64,41 +63,7 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
     writeStderr: (line) => { diagnostics.push(line); },
     focusMainWindow: async () => { focusCount += 1; },
     emitIntent: (value) => emitted.push(value),
-    zhiyuResourcePackPlacement: async (request) => {
-      placementRequests.push(request);
-      assert.ok(descriptor);
-      assert.deepEqual(Object.keys(request).sort(), ['correlationRef', 'schemaVersion']);
-      const mismatched = await post(
-        descriptor.endpoint,
-        descriptor.token,
-        { schemaVersion: 1, correlationRef: 'pack-placement-mismatch' },
-        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
-      );
-      assert.equal(mismatched.status, 404);
-      const redeemed = await post(
-        descriptor.endpoint,
-        descriptor.token,
-        request,
-        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
-      );
-      assert.equal(redeemed.status, 200);
-      assert.deepEqual(await redeemed.json(), {
-        bridgeId: descriptor.bridgeId,
-        status: 'redeemed',
-        conversationAnchorId: 'conversation-anchor-1',
-      });
-      const reused = await post(
-        descriptor.endpoint,
-        descriptor.token,
-        request,
-        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
-      );
-      assert.equal(reused.status, 404);
-      return {
-        status: 'ready',
-        reasonCode: 'resource-pack-placement-ready',
-      };
-    },
+    openPartnerConversation: async (target) => { placementRequests.push(target); },
   });
   try {
     descriptor = JSON.parse(await readFile(descriptorPath, 'utf8')) as typeof descriptor;
@@ -152,8 +117,15 @@ test('Electron Desktop Open host enforces auth/readiness and emits an exact admi
       status: 'ready',
       reasonCode: 'resource-pack-placement-ready',
     });
-    assert.equal(placementRequests.length, 1);
-    assert.deepEqual(Object.keys(placementRequests[0] as object).sort(), ['correlationRef', 'schemaVersion']);
+    const forged = await post(descriptor.endpoint, descriptor.token, {
+      schemaVersion: 1, conversationAnchorId: 'conversation-anchor-1', candidateBytes: 'private',
+    }, DESKTOP_AGENT_CENTER_RESOURCE_PACK_PLACEMENT_PATH);
+    assert.equal(forged.status, 400);
+    const unauthorizedPlacement = await post(descriptor.endpoint, 'wrong-token', {
+      schemaVersion: 1, conversationAnchorId: 'conversation-anchor-1',
+    }, DESKTOP_AGENT_CENTER_RESOURCE_PACK_PLACEMENT_PATH);
+    assert.equal(unauthorizedPlacement.status, 401);
+    assert.deepEqual(placementRequests, [{ conversationAnchorId: 'conversation-anchor-1', showResourcePack: true }]);
     assert.equal(focusCount, 0);
     assert.deepEqual(emitted, []);
 
@@ -240,7 +212,7 @@ test('Desktop Open dispatch failure remains rejected and records only finite own
     assert.deepEqual(JSON.parse(diagnostics[0]!.slice('[desktop-open] '.length)), {
       stage: 'desktop-dispatch-failed', ready: true,
     });
-    assert.doesNotMatch(diagnostics.join(''), /PRIVATE_FOCUS_ERROR|nimi\.zhiyu|desktop-open-zhiyu-test-1|open-explore/);
+    assert.doesNotMatch(diagnostics.join(''), /PRIVATE_FOCUS_ERROR|example\.notes|desktop-open-notes-test-1|open-explore/);
     const next = await post(descriptor.endpoint, descriptor.token, envelope);
     assert.equal((await next.json()).reasonCode, 'desktop-open-desktop-not-ready');
     assert.equal(JSON.parse(diagnostics[1]!.slice('[desktop-open] '.length)).stage, 'renderer-not-ready');
@@ -276,49 +248,28 @@ test('Electron Desktop Open event keeps the admitted cross-shell event identity'
   assert.equal(DESKTOP_OPEN_INTENT_EVENT, 'desktop-open://open-intent');
 });
 
-test('Zhiyu placement correlation expires before redemption and never exposes source context', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-electron-placement-expiry-')));
-  let now = Date.parse('2026-08-30T01:00:00.000Z');
-  let descriptor: { endpoint: string; token: string } | undefined;
-  const host = await createDesktopElectronOpenIntentHost({
-    homeDirectory: home,
-    now: () => now,
-    heartbeatIntervalMs: 60_000,
-    focusMainWindow: async () => undefined,
-    emitIntent: () => undefined,
-    zhiyuResourcePackPlacement: async (request) => {
-      assert.ok(descriptor);
-      now += 15_001;
-      const stale = await post(
-        descriptor.endpoint,
-        descriptor.token,
-        request,
-        DESKTOP_RESOURCE_PACK_REDEEM_PATH,
-      );
-      assert.equal(stale.status, 404);
-      assert.doesNotMatch(JSON.stringify(request), /agent_ref|conversation-anchor|candidateBytes/u);
-      return {
-        status: 'failed',
-        reasonCode: 'agent-resolution-failed',
-        actionHint: 'retry_resource_pack_placement',
-      };
-    },
-  });
-  try {
-    descriptor = JSON.parse(await readFile(path.join(
-      home, '.nimi', 'run', 'desktop', 'open-intent', 'presence.v1.json',
-    ), 'utf8')) as typeof descriptor;
-    const result = await host.requestZhiyuResourcePackPlacement({
-      conversationAnchorId: 'conversation-anchor-expiring',
+test('resource pack requests report unavailable without a receiver or when the conversation cannot open', async () => {
+  for (const hasReceiver of [false, true]) {
+    const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-electron-placement-')));
+    const host = await createDesktopElectronOpenIntentHost({
+      homeDirectory: home,
+      heartbeatIntervalMs: 60_000,
+      focusMainWindow: async () => assert.fail('unexpected focus'),
+      emitIntent: () => assert.fail('unexpected navigation'),
+      ...(hasReceiver ? { openPartnerConversation: async () => { throw Error('private receiver failure'); } } : {}),
     });
-    assert.deepEqual(result, {
-      status: 'failed',
-      reasonCode: 'agent-resolution-failed',
-      actionHint: 'retry_resource_pack_placement',
-    });
-  } finally {
-    await host.shutdown();
-    await rm(home, { recursive: true, force: true });
+    try {
+      await assert.rejects(host.requestResourcePackPlacement({ conversationAnchorId: ' ' }), /conversation-anchor-invalid/);
+      const result = await host.requestResourcePackPlacement({ conversationAnchorId: 'conversation-anchor' });
+      assert.deepEqual(result, {
+        status: 'unavailable',
+        reasonCode: hasReceiver ? 'target-app-unavailable' : 'operation-unavailable',
+        actionHint: hasReceiver ? 'open_conversation_app_and_retry' : 'retry_resource_pack_placement',
+      });
+    } finally {
+      await host.shutdown();
+      await rm(home, { recursive: true, force: true });
+    }
   }
 });
 
@@ -415,13 +366,13 @@ test('Desktop launches only the Runtime-resolved exact source and reports launch
   assert.deepEqual(await noRuntime('aor_request'), { status: 'unavailable', reason: 'host-unavailable' });
 });
 
-test('open-partner-conversation dispatches directly to bundled Zhiyu without focusing Home and keeps renderer ready on unreached handoff', async () => {
-  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-electron-zhiyu-handoff-')));
+test('open-partner-conversation dispatches to the conversation handler without focusing Home and keeps renderer ready on unreached handoff', async () => {
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-electron-conversation-handoff-')));
   const descriptorPath = path.join(home, '.nimi', 'run', 'desktop', 'open-intent', 'presence.v1.json');
   let focusCount = 0;
   const emitted: NimiDesktopOpenIntentEnvelope[] = [];
   const handoffs: { conversationAnchorId: string; text?: string }[] = [];
-  let shouldFailZhiyu = false;
+  let shouldFailHandoff = false;
 
   const host = await createDesktopElectronOpenIntentHost({
     homeDirectory: home,
@@ -431,7 +382,7 @@ test('open-partner-conversation dispatches directly to bundled Zhiyu without foc
     emitIntent: (value) => emitted.push(value),
     openPartnerConversation: async (target) => {
       handoffs.push(target);
-      if (shouldFailZhiyu) throw new Error('zhiyu-target-not-reached');
+      if (shouldFailHandoff) throw new Error('conversation-target-not-reached');
     },
   });
 
@@ -465,15 +416,15 @@ test('open-partner-conversation dispatches directly to bundled Zhiyu without foc
       requestId: 'desktop-open-utopia-chat-ok',
       appliedTarget: 'open-partner-conversation',
     });
-    assert.equal(focusCount, 0, 'Home main window must not steal focus over bundled Zhiyu');
+    assert.equal(focusCount, 0, 'Home must leave focus with the conversation handler');
     assert.equal(emitted.length, 0, 'Home renderer navigation must not be mutated');
     assert.deepEqual(handoffs, [{
       conversationAnchorId: 'anchor_utopia_1',
       text: '海风正好，一起聊聊？',
     }]);
 
-    // When Zhiyu rejects arrival, handoff returns rejected without marking Home renderer unready
-    shouldFailZhiyu = true;
+    // When the conversation handler rejects arrival, handoff returns rejected without marking Home renderer unready
+    shouldFailHandoff = true;
     const failedHandoff = await post(descriptor.endpoint, descriptor.token, {
       schemaVersion: 2,
       sourceApp: 'nimi.utopia',
@@ -563,7 +514,7 @@ test('Desktop Open periodic liveness presence skips fsync while preserving defau
         // Kit consumer stale endpoint expiration check rejects stale presence without calling fetch.
         let staleFetchCalled = false;
         const staleResult = await openElectronDesktopIntent({
-          appId: 'nimi.zhiyu',
+          appId: 'example.notes',
           command: NIMI_STANDARD_SHELL_COMMANDS['desktop-open.openIntent'],
           payload: {
             requestId: 'desktop-open-stale-presence',
@@ -602,7 +553,7 @@ test('Desktop Open periodic liveness presence skips fsync while preserving defau
 
         // Renderer readiness check still rejects before ready without revealing hidden Home.
         const notReadyResult = await openElectronDesktopIntent({
-          appId: 'nimi.zhiyu',
+          appId: 'example.notes',
           command: NIMI_STANDARD_SHELL_COMMANDS['desktop-open.openIntent'],
           payload: {
             requestId: envelope.requestId,
@@ -630,7 +581,7 @@ test('Desktop Open periodic liveness presence skips fsync while preserving defau
           payload: { ready: true },
         });
         const acceptedResult = await openElectronDesktopIntent({
-          appId: 'nimi.zhiyu',
+          appId: 'example.notes',
           command: NIMI_STANDARD_SHELL_COMMANDS['desktop-open.openIntent'],
           payload: {
             requestId: envelope.requestId,

@@ -9,7 +9,7 @@ type AgentConversationLauncherInput = {
 
 export type AgentInteractionLaunchResult = {
   interaction: 'chat';
-  routedSurface: 'zhiyu';
+  routedSurface: 'partner-chat';
 };
 
 export async function launchAgentConversationFromDisplay(
@@ -19,15 +19,15 @@ export async function launchAgentConversationFromDisplay(
   if (!input.target.agentHandle || !conversationAnchorId) throw new Error('Canonical Agent target requires agentHandle and Conversation anchor.');
 
   const text = input.initialComposerText ?? '';
-  await invokeChecked('bundled_zhiyu_open', { target: {
+  await invokeChecked('partner_conversation_open', { target: {
     conversationAnchorId, ...(input.messageId ? { messageId: input.messageId } : {}), ...(text ? { text } : {}),
   } }, value => {
-    if (!value || typeof value !== 'object' || (value as { opened?: unknown }).opened !== true) throw new Error('Zhiyu did not open this conversation.');
+    if (!value || typeof value !== 'object' || (value as { opened?: unknown }).opened !== true) throw new Error('The selected app did not open this conversation.');
     return value;
   });
 
   return {
     interaction: 'chat',
-    routedSurface: 'zhiyu',
+    routedSurface: 'partner-chat',
   };
 }

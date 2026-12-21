@@ -227,14 +227,17 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     finishPrefill();
   }, [prefill, consumedPrefill, persistence.status, draftConflict, takePrefill, accountId, store, finishPrefill]);
 
+  const targetMessageId = target.messageId ?? (target.turnId
+    ? projection?.messages.find(message => message.turnId === target.turnId && isPrimaryReply(message))?.messageId
+    : undefined);
   const positioned = useRef<string | null>(null);
   useEffect(() => {
-    const id = target.messageId ?? projection?.messages.find(message => message.turnId === target.turnId && isPrimaryReply(message))?.messageId;
+    const id = targetMessageId;
     if (id && projection && positioned.current !== id) {
       positioned.current = id;
       void history.locate(id);
     }
-  }, [target.messageId, target.turnId, projection, history.locate]);
+  }, [targetMessageId, projection, history.locate]);
 
   const recordRow = useMemo(() => createConversationRowProjector<ReturnType<typeof materializeCanonicalConversationBundle>['messages'][number]>(), [identity]);
   const displayRow = useMemo(() => createConversationRowProjector<ConversationCanonicalMessage>(), [identity]);
@@ -347,12 +350,17 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     setLastFailedSend(null);
     void observer.current?.refresh();
   };
-  const openZhiyu = (initialComposerText?: string) => run(async () => {
-    await launchAgentConversationFromDisplay({
-      initialComposerText,
-      target: { ...identity, displayName: reference.displayName, avatarUrl: reference.avatarUrl, handle: '',
-        worldId: null, worldName: null, bio: null, ownershipType: null, greeting: null, builtinDocsContext: null },
-    });
+  const openPartnerChat = (initialComposerText?: string) => run(async () => {
+    try {
+      await launchAgentConversationFromDisplay({
+        initialComposerText,
+        messageId: targetMessageId,
+        target: { ...identity, displayName: reference.displayName, avatarUrl: reference.avatarUrl, handle: '',
+          worldId: null, worldName: null, bio: null, ownershipType: null, greeting: null, builtinDocsContext: null },
+      });
+    } catch {
+      if (current.current) setError({ message: t('Chat.receiverUnavailable'), configuration: false, canManualRetry: false, isOutcomeUncertain: false });
+    }
   });
   const regenerate = [...(projection?.turns ?? [])].reverse().find(turn => turn.canRegenerate);
   const located = target.turnId ? projection?.messages.some(message => message.turnId === target.turnId && isPrimaryReply(message)) : true;
@@ -465,6 +473,9 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
           composer.current?.querySelector('textarea')?.focus();
         }} />}
       pendingFirstBeat={Boolean(projection?.state.textTurnId) && history.status !== 'history'}
+      pendingAgentRoleLabel={t('Chat.assistantPending')}
+      pendingThinkingLabel={t('Chat.thinking')}
+      pendingStopLabel={t('Chat.stopGenerating')}
       onStopGenerating={() => { const expectedTurnId = projection?.state.textTurnId; if (expectedTurnId) void run(async () => { await conversation().interruptTurn({ ...identity, expectedTurnId }); }); }}
       positionRequest={readPosition.positionRequest} onPositionChange={readPosition.onPositionChange}
       onNearBottomChange={readPosition.onNearBottomChange} onUserNavigate={readPosition.onUserNavigate}
@@ -491,7 +502,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
           <Button size="sm" onClick={persistence.retry}>{t('Common.retry')}</Button>}
       </div>}>{t('Chat.contactsIncomingDraft')}</InlineAlert> : null}
       {persistence.status === 'unsaved' && !prefill ? <InlineAlert tone="warning" action={<Button size="sm" onClick={persistence.retry}>{t('Common.retry')}</Button>}>{t('Chat.contactsDraftUnsaved')}</InlineAlert> : null}
-      {pending && pending.conversationAnchorId === anchor && !unavailable ? <AgentSubmissionRecovery
+      {pending && !working && pending.conversationAnchorId === anchor && !unavailable ? <AgentSubmissionRecovery
         submission={pending} agentHandle={identity.agentHandle} conversation={conversation} acknowledge={persistence.acknowledge}
         onResolved={refresh} onRestore={value => {
           if (value && draft.current !== value) updateDraft(draft.current ? draft.current + '\n\n' + value : value);
@@ -519,8 +530,8 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
               onClick={() => openProfile('overview')} />
           </Tooltip>
           <RelationshipActionsMenu label={t('Chat.partnerCard.more')} items={[
-            { id: 'open-zhiyu', label: t('Chat.contactsOpenZhiyu'), onSelect: () => { void openZhiyu(); } },
-            ...(text.trim() ? [{ id: 'draft-zhiyu', label: t('Chat.contactsOpenDraftZhiyu'), onSelect: () => { void openZhiyu(text); } }] : []),
+            { id: 'open-partner-chat', label: t('Chat.contactsOpenPartnerChat'), onSelect: () => { void openPartnerChat(); } },
+            ...(text.trim() ? [{ id: 'draft-partner-chat', label: t('Chat.contactsOpenDraftPartnerChat'), onSelect: () => { void openPartnerChat(text); } }] : []),
           ]} />
         </div>} />
     </div>} />

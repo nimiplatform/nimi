@@ -1,9 +1,7 @@
-import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import { InlineAlert, LoadingSkeleton, Tooltip } from '@nimiplatform/kit/ui';
 import { ArrowUp, LoaderCircle, Plus, Settings } from 'lucide-react';
 import { useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { actionPlanForEntry } from '../apps/apps-card-actions.js';
 import { appArtworkFor, deriveIconGlyph } from '../apps/apps-card-fields.js';
@@ -13,7 +11,6 @@ import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { focusRunningDesktopApp } from './home-active-work-card.js';
 import { useDockIconFrame } from '@nimiplatform/kit/ui/icon-frame';
 import {
-  BUNDLED_ZHIYU_RECENT_KEY,
   buildHomeRecentAppsDock,
   HOME_RECENT_APPS_LIMIT,
   readHomeRecentAppTimestamps,
@@ -127,45 +124,23 @@ export function HomeAppsWorkbench({
   onAppsMutated,
 }: HomeAppsWorkbenchProps) {
   const { t } = useTranslation();
-  const [zhiyuBusy, setZhiyuBusy] = useState(false);
-  const [zhiyuFailed, setZhiyuFailed] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [timestamps, setTimestamps] = useState<Readonly<Record<string, number>>>(() =>
     readHomeRecentAppTimestamps(accountKey),
   );
 
-  const bundledZhiyuName = t('Apps.bundled.zhiyu');
   const dock = useMemo(
     () =>
       buildHomeRecentAppsDock({
         entries,
         timestamps,
-        bundledZhiyuName,
         limit: HOME_RECENT_APPS_LIMIT,
       }),
-    [entries, timestamps, bundledZhiyuName],
+    [entries, timestamps],
   );
 
   const markOpened = (appKey: string) => {
     setTimestamps(recordHomeRecentAppOpen(accountKey, appKey));
-  };
-
-  const openZhiyu = async () => {
-    markOpened(BUNDLED_ZHIYU_RECENT_KEY);
-    setZhiyuBusy(true);
-    setZhiyuFailed(false);
-    try {
-      await invokeChecked('bundled_zhiyu_open', {}, (value) => {
-        if (!value || typeof value !== 'object' || !('opened' in value) || value.opened !== true) {
-          throw new Error('bundled-zhiyu-open-invalid');
-        }
-        return value;
-      });
-    } catch {
-      setZhiyuFailed(true);
-    } finally {
-      setZhiyuBusy(false);
-    }
   };
 
   const handleOpenAppDetail = (appId: string, entryKey: string) => {
@@ -237,9 +212,6 @@ export function HomeAppsWorkbench({
       {unavailable ? (
         <InlineAlert tone="warning">{t('runtimeConfig.overview.appsUnavailable')}</InlineAlert>
       ) : null}
-      {zhiyuFailed ? (
-        <InlineAlert tone="warning">{t('Apps.bundled.openFailed')}</InlineAlert>
-      ) : null}
       {loading ? <LoadingSkeleton lines={1} label={t('Common.loading')} /> : null}
 
       <div
@@ -252,39 +224,6 @@ export function HomeAppsWorkbench({
         <span className="mx-1 h-4.5 w-px bg-[var(--nimi-border-subtle)]" aria-hidden="true" />
 
         {dock.items.map((item) => {
-          if (item.kind === 'bundled-zhiyu') {
-            return (
-              <div
-                key={item.key}
-                data-testid="bundled-zhiyu"
-                className="group/tile relative flex flex-col items-center"
-              >
-                <Tooltip content={bundledZhiyuName} placement="top">
-                  <button
-                    type="button"
-                    disabled={zhiyuBusy}
-                    onClick={() => void openZhiyu()}
-                    aria-label={t('Apps.bundled.openZhiyu')}
-                    className="relative flex size-9 items-center justify-center rounded-[10px] pb-0.5 transition-[transform,opacity,background-color,box-shadow] duration-150 hover:bg-[var(--nimi-home-whisper-surface-hover)] hover:shadow-[var(--nimi-elevation-base)] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:opacity-60"
-                  >
-                    <span className="flex size-7 items-center justify-center">
-                      <HomeDockArtwork
-                        appId="nimi.zhiyu"
-                        displayName={bundledZhiyuName}
-                        iconUrl={zhiyuIcon}
-                      />
-                    </span>
-                    {zhiyuBusy ? (
-                      <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
-                        <LoaderCircle size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                      </span>
-                    ) : null}
-                  </button>
-                </Tooltip>
-              </div>
-            );
-          }
-
           const { group, hasUpdate, disambiguator } = item;
           const entry = group.entries.find((candidate) => candidate.run?.state === 'running') ?? group.primary;
           const running = group.running;

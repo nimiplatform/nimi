@@ -44,7 +44,7 @@ test('Home consumes accepted and queued App submissions once and keeps an unconf
   try {
     await act(async () => root.render(<DesktopRendererBindingProvider bindings={bindings}>
       <HomeOmniComposer accountKey="account" partners={[]} recentSessions={recentSessions}
-        onOpenWorkReceiver={openHarness} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerZhiyu={() => {}} />
+        onOpenWorkReceiver={openHarness} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerChat={() => {}} />
     </DesktopRendererBindingProvider>));
     const input = doc.querySelector('textarea')!;
     const type = async (value: string) => {
@@ -161,7 +161,7 @@ test('HomeOmniComposer renders uncertain-outcome retry button reusing requestId 
           onOpenWorkReceiver={() => {}}
           onOpenModelSwitch={() => {}}
           onOpenHumanChatDraft={() => {}}
-          onOpenPartnerZhiyu={() => {}}
+          onOpenPartnerChat={() => {}}
         />
       </DesktopRendererBindingProvider>,
     ));

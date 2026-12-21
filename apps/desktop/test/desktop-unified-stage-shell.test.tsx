@@ -378,7 +378,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.ok(searchInput, 'Apps search input renders inside open compact popover');
     assert.equal(doc.querySelector('[data-testid="apps-sidebar"] :is(input, button)'), searchInput, 'search is the first sidebar control');
     const resultCount = doc.querySelector('[data-testid="apps-sidebar-search"] [role="status"]');
-    assert.equal(resultCount?.textContent, '匹配的应用 3');
+    assert.equal(resultCount?.textContent, '匹配的应用 2');
     const filters = doc.querySelector<HTMLButtonElement>('[data-testid="apps-filter-menu"]')!;
     assert.equal(doc.querySelector('[data-testid="apps-rail-genre-filter"]'), null);
     await act(async () => filters.click());
@@ -400,7 +400,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(resultCount?.textContent, '匹配的应用 2', 'clearing status keeps the genre');
     await chooseFilter('全部分类');
     await chooseFilter('已安装');
-    assert.equal(resultCount?.textContent, '匹配的应用 1', 'bundled apps count as installed');
+    assert.equal(resultCount?.textContent, '匹配的应用 0', 'catalog entries are not installed');
     await chooseFilter('本地开发');
     assert.equal(resultCount?.textContent, '匹配的应用 0');
     assert.equal(doc.querySelector('[aria-label="平台筛选"]'), null);
@@ -410,7 +410,8 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     await act(async () => filters.click());
     assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'closing filters preserves the compact sidebar');
     assert.equal(filters.getAttribute('aria-label'), '筛选');
-    assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'));
+    assert.equal(resultCount?.textContent, '匹配的应用 2');
+    assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
     const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
     await act(async () => {
       setInputValue.call(searchInput, '奇物');

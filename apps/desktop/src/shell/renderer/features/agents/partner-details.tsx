@@ -12,7 +12,7 @@ import { resolveCurrentPartnerSource } from '../source-detail/data/realm-source-
 import { fetchSourceDisplayDetail, sourceDisplayDetailQueryKey } from '../source-detail/source-detail-queries.js';
 import { SourceDetailSkeleton } from '../source-detail/source-detail-skeleton.js';
 import { CharacterSourceDetailPage } from '../source-detail/source-detail-world-character-view.js';
-import { getRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
+import { useRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
 import { openRuntimeSetupTaskFromEntry } from '../runtime-config/runtime-setup-task-open.js';
 import { projectPartnerRecord } from './partner-directory-model.js';
 import { usePartnerChat } from './use-partner-chat.js';
@@ -20,7 +20,7 @@ import { PartnerStatus } from './partner-status.js';
 import { PartnerActivity } from './partner-activity.js';
 import { PartnerDisplay } from './partner-display.js';
 import { PartnerProfileLoading } from './partner-profile-loading.js';
-import { PartnerUtopiaPresence } from './partner-utopia-presence.js';
+import { PartnerLifeSpacePresence } from './partner-life-space-presence.js';
 
 const P = 'runtimeConfig.partners';
 
@@ -55,12 +55,14 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   const [actionError, setActionError] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const chat = usePartnerChat(accountId);
+  const chatError = chat.failed === 'partner-chat' ? t('Chat.receiverUnavailable') : chat.failed ? t(`${P}.actionFailed`) : null;
+  const setupStore = useRuntimeSetupTaskStore();
   const copy = useMemo<AgentCenterI18n>(() => ({ language: i18n.resolvedLanguage || i18n.language,
     exists: key => key === 'AgentCenter.chrome.title' || i18n.exists(key),
     t: (key, values) => key === 'AgentCenter.chrome.title' ? t(`${P}.settings`) : t(key, values) as string,
   }), [i18n, t]);
   const openSetup = (capabilityContract: string, creation = false) => {
-    void openRuntimeSetupTaskFromEntry(getRuntimeSetupTaskStore(), {
+    void openRuntimeSetupTaskFromEntry(setupStore, {
       navigation, capabilityContract, loadSource: async origin => ({ kind: creation ? 'app' : 'local-agent',
         ...(creation ? { ownerAppId: bindings.sdk.appId() } : {}), accountId,
         returnFocus: 'home:' + encodeURIComponent(JSON.stringify(origin)) }),
@@ -96,11 +98,11 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       },
     },
     {
-      id: 'zhiyu',
-      label: t('Chat.contactsOpenZhiyu'),
+      id: 'partner-chat',
+      label: t('Chat.contactsOpenPartnerChat'),
       icon: <Sparkles size={15} />,
       disabled: !active || Boolean(chat.openingRef),
-      onSelect: () => { void chat.openChat(partner, 'zhiyu'); },
+      onSelect: () => { void chat.openChat(partner, 'partner-chat'); },
     },
   ];
   const actions = <div className="flex flex-wrap items-center justify-end gap-2 max-[760px]:justify-start">
@@ -131,8 +133,8 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         </div>
       ) : null}
       {session ? <PartnerStatus session={session} layout={layout} onManage={section => { void navigation.push({ ...destination, partner: { localAgentRef, settingsSection: section } }); }} /> : null}
-      {session && active ? <PartnerUtopiaPresence session={session} agentHandle={!reference.isError ? reference.data?.reference?.agentHandle : null} accountId={accountId} scopeKey={scopeKey} /> : null}
-      {reference.isError || actionError || chat.failed ? <InlineAlert tone="warning">{actionError || t(chat.failed ? `${P}.actionFailed` : `${P}.managerUnavailable`)}</InlineAlert> : null}
+      {session && active ? <PartnerLifeSpacePresence session={session} agentHandle={!reference.isError ? reference.data?.reference?.agentHandle : null} accountId={accountId} scopeKey={scopeKey} /> : null}
+      {reference.isError || actionError || chatError ? <InlineAlert tone="warning">{actionError || chatError || t(`${P}.managerUnavailable`)}</InlineAlert> : null}
     </div>
   );
   const publicProfile = !source.isError && !profile.isError ? profile.data?.source ?? null : null;
@@ -204,7 +206,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         {actions}
       </div>
       {!active ? <p className="mt-4 text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.lifecycle.${partner.lifecycle}`, { defaultValue: t(`${P}.lifecycle.0`) })}</p> : null}
-      {settings && (reference.isError || actionError || chat.failed) ? <InlineAlert tone="warning" className="mt-4">{actionError || t(chat.failed ? `${P}.actionFailed` : `${P}.managerUnavailable`)}</InlineAlert> : null}
+      {settings && (reference.isError || actionError || chatError) ? <InlineAlert tone="warning" className="mt-4">{actionError || chatError || t(`${P}.managerUnavailable`)}</InlineAlert> : null}
       {(() => {
         const inlineAlertShownBelow = !settings && !showActivity && !publicProfile && !isLoadingPublicProfile && isProfileFailed;
         const showSourceLink = Boolean(source.data && !source.isError);

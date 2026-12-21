@@ -49,6 +49,33 @@ function composer() {
 }
 
 describe('partner draft and request persistence', () => {
+  it.each(['while saving', 'after saving'])('persists identical text typed again %s the original request', async timing => {
+    const { persistence, writes, edit } = composer();
+    await persistence.ready;
+    const saved = persistence.prepare(request);
+    if (timing === 'after saving') await saved;
+    edit(request.text);
+    await saved;
+    await persistence.flush();
+    expect(writes.at(-2)).toMatchObject({ draft: '', submission: request });
+    expect(writes.at(-1)).toMatchObject({ draft: request.text, submission: request });
+    await persistence.acknowledge(request.requestId);
+    expect(writes.at(-1)).toMatchObject({ draft: request.text, submission: null });
+    persistence.close();
+  });
+
+  it('does not rewrite the pending request when clearing only its submitted text', async () => {
+    const { persistence, writes, edit } = composer();
+    await persistence.ready;
+    await persistence.prepare(request);
+    const count = writes.length;
+    edit('');
+    await persistence.flush();
+    expect(writes).toHaveLength(count);
+    expect(writes.at(-1)).toMatchObject({ draft: '', submission: request });
+    persistence.close();
+  });
+
   it('saves a request prepared just as a previous draft write completes', async () => {
     const { persistence, writes, edit } = composer();
     await persistence.ready;
