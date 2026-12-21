@@ -372,6 +372,12 @@ async function buildReleaseInputs({
   });
   await chmod(runtimeOutput, 0o755);
   verifyMacOSMachOMinOS(runtimeOutput, minimumMacOSVersion, { exact: true });
+  const directoryHelper = path.join(sourceRoot, 'nimi-runtime-directory');
+  runReleaseCommand('/usr/bin/clang', [
+    '-target', `arm64-apple-macosx${minimumMacOSVersion}`, '-O2', '-Wall', '-Wextra', '-Werror',
+    path.join(desktopRoot, 'macos', 'runtime-directory.c'), '-o', directoryHelper,
+  ], { env: nativeBuildEnvironment });
+  verifyMacOSMachOMinOS(directoryHelper, minimumMacOSVersion, { exact: true });
   await stageMacOSBuiltInputs({
     sourceRoot,
     desktopRoot,
@@ -600,14 +606,15 @@ async function stageDesktopNativeAssets(desktopApp, sourceRoot) {
     mkdir(launchServices, { recursive: true, mode: 0o755 }),
     mkdir(launchDaemons, { recursive: true, mode: 0o755 }),
   ]);
-  await cp(path.join(sourceRoot, 'nimi-runtime'), path.join(launchServices, 'nimi-runtime'), { force: false });
-  await chmod(path.join(launchServices, 'nimi-runtime'), 0o755);
-  await cp(
-    path.join(desktopRoot, 'macos', 'LaunchDaemons', 'ai.nimi.runtime.plist'),
-    path.join(launchDaemons, 'ai.nimi.runtime.plist'),
-    { force: false },
-  );
-  await chmod(path.join(launchDaemons, 'ai.nimi.runtime.plist'), 0o644);
+  for (const [name, plist] of [
+    ['nimi-runtime', 'ai.nimi.runtime.plist'],
+    ['nimi-runtime-directory', 'ai.nimi.runtime-directory.plist'],
+  ]) {
+    await cp(path.join(sourceRoot, name), path.join(launchServices, name), { force: false });
+    await chmod(path.join(launchServices, name), 0o755);
+    await cp(path.join(desktopRoot, 'macos', 'LaunchDaemons', plist), path.join(launchDaemons, plist), { force: false });
+    await chmod(path.join(launchDaemons, plist), 0o644);
+  }
 }
 
 // The final Home and its embedded Local App Host must still carry the fuse
@@ -626,6 +633,7 @@ async function signMacOSApplication(appPath, releaseInput, options) {
   const localAppCaptureEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'electron-local-app-capture.plist');
   const runtimeEntitlements = path.join(desktopRoot, 'macos', 'entitlements', 'runtime.plist');
   const runtimePath = path.join(appPath, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime');
+  const directoryPath = path.join(appPath, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime-directory');
   const updaterPath = path.join(appPath, 'Contents', 'Helpers', 'Nimi Product Updater');
   await sign({
     app: appPath,
@@ -656,9 +664,9 @@ async function signMacOSApplication(appPath, releaseInput, options) {
       }
       if (candidate === updaterPath) return { additionalArguments: ['--identifier', 'ai.nimi.product-update'], entitlements: runtimeEntitlements,
         hardenedRuntime: true, signatureFlags: 'runtime' };
-      if (candidate === runtimePath) {
+      if (candidate === runtimePath || candidate === directoryPath) {
         return {
-          additionalArguments: ['--identifier', 'ai.nimi.runtime'],
+          additionalArguments: ['--identifier', candidate === runtimePath ? 'ai.nimi.runtime' : 'ai.nimi.runtime-directory'],
           entitlements: runtimeEntitlements,
           hardenedRuntime: true,
           signatureFlags: 'runtime',
@@ -749,6 +757,7 @@ function resolveRolePaths(desktopApp) {
     nimi_desktop: path.join(desktopApp, 'Contents', 'MacOS', 'Nimi'),
     nimi_local_app_host: localHostExecutable(path.join(desktopApp, 'Contents', 'Frameworks', 'Nimi Local App Host.app')),
     nimi_runtime_service: path.join(desktopApp, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime'),
+    nimi_runtime_directory: path.join(desktopApp, 'Contents', 'Library', 'LaunchServices', 'nimi-runtime-directory'),
     nimi_product_updater: path.join(desktopApp, 'Contents', 'Helpers', 'Nimi Product Updater'),
   });
 }
@@ -801,6 +810,7 @@ function productionSigningIdentifier(role) {
     nimi_desktop: 'ai.nimi.apps.nimi.desktop',
     nimi_local_app_host: 'ai.nimi.apps.nimi.local-app-host',
     nimi_runtime_service: 'ai.nimi.runtime',
+    nimi_runtime_directory: 'ai.nimi.runtime-directory',
     nimi_product_updater: 'ai.nimi.product-update',
   };
   const identifier = identifiers[role];

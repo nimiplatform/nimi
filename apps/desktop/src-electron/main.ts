@@ -10,7 +10,7 @@ import { createDesktopFinalExit } from './desktop-final-exit.js';
 import { createDesktopHomeCommandPolicy } from './home-host-policy.js';
 import { installDesktopPermissionPolicy } from './desktop-permission-policy.js';
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
@@ -625,7 +625,12 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     const macOSProductionService = process.platform === 'darwin' && runtimeDeploymentProfile === 'production'
       ? createDesktopMacOSRuntimeServiceHost(fixedRuntimeLifecycleHost, {
           runtimeEndpoint: PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF,
-          socketExists: () => existsSync('/private/var/run/nimi/runtime-desktop.sock'),
+          directoryReady: () => {
+            const entry = lstatSync('/private/var/run/nimi', { throwIfNoEntry: false });
+            return !!entry?.isDirectory() && entry.uid === 0 && entry.gid === 0 && (entry.mode & 0o7777) === 0o755;
+          },
+          socketsReady: () => ['runtime-desktop.sock', 'runtime-local-app.sock'].every((name) =>
+            lstatSync(`/private/var/run/nimi/${name}`, { throwIfNoEntry: false })?.isSocket() === true),
           registration: async (operation) => {
             const native = createRequire(import.meta.url)(path.join(
               process.resourcesPath, 'nimi-native', 'protected-local', 'index.cjs',
@@ -642,7 +647,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
             type: 'info',
             title: systemEntryLocale === 'zh' ? '批准 Nimi 本地 AI 服务' : 'Approve Nimi Runtime',
             message: systemEntryLocale === 'zh' ? 'Nimi 本地 AI 服务需要批准才能在后台运行。' : 'Nimi Runtime needs approval to run in the background.',
-            detail: systemEntryLocale === 'zh' ? '请在“系统设置 → 登录项与扩展”中允许 Nimi 在后台运行。等待批准期间 Nimi 会先关闭，允许后重新打开 Nimi 即可。只需 Mac 管理员批准一次，日常使用无需管理员权限。这不会让 Nimi 在登录时自动打开：本地 AI 服务会随 Nimi Home 一同运行（即使窗口已隐藏），并在你选择“退出 Nimi”时停止。' : 'Allow Nimi in System Settings → Login Items & Extensions. Nimi will close while waiting for approval—once allowed, open Nimi again. A Mac administrator only needs to approve this once, and daily use requires no administrator privileges. This does not set Nimi to launch at login: the local AI service runs alongside Nimi Home (even when its window is hidden) and stops when you choose Quit Nimi.',
+            detail: systemEntryLocale === 'zh' ? '请让 Mac 管理员在“系统设置 → 登录项与扩展”中允许 Nimi 的后台项目。开机时，辅助程序只会准备本地连接目录，然后退出。Home 不会自动打开。批准后请重新打开 Nimi。选择“退出 Nimi”可停止本地 AI 服务。' : 'Ask a Mac administrator to allow the Nimi background items in System Settings → Login Items & Extensions. At startup a helper prepares the local connection directory and exits. Home does not open automatically. Reopen Nimi after approval. Choose Quit Nimi to stop the local AI service.',
             buttons: systemEntryLocale === 'zh' ? ['打开系统设置', '稍后'] : ['Open System Settings', 'Later'],
             defaultId: 0,
             cancelId: 1,

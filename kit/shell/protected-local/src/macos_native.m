@@ -1158,12 +1158,17 @@ int nimi_macos_verify_per_user_runtime_peer(int socket_fd, const char *expected_
     return 0;
 }
 
-int nimi_macos_runtime_service_status(void) {
+static SMAppService *nimi_macos_embedded_service(bool directory) {
+    return [SMAppService daemonServiceWithPlistName:directory
+        ? @"ai.nimi.runtime-directory.plist" : @"ai.nimi.runtime.plist"];
+}
+
+int nimi_macos_runtime_service_status(bool directory) {
     @autoreleasepool {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-        SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
+        SMAppService *service = nimi_macos_embedded_service(directory);
         return (int)service.status;
     }
 }
@@ -1273,22 +1278,22 @@ int nimi_macos_verify_outer_bundle(const char *expected_path,
     return status == errSecSuccess ? 0 : (int)status;
 }
 
-int nimi_macos_register_runtime_service(void) {
+int nimi_macos_register_runtime_service(bool directory) {
     @autoreleasepool {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-        SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
+        SMAppService *service = nimi_macos_embedded_service(directory);
         return nimi_macos_register_service(service);
     }
 }
 
-int nimi_macos_unregister_runtime_service(void) {
+int nimi_macos_unregister_runtime_service(bool directory) {
     @autoreleasepool {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-        SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
+        SMAppService *service = nimi_macos_embedded_service(directory);
         if (service.status == SMAppServiceStatusNotRegistered) return 0;
         dispatch_semaphore_t completion = dispatch_semaphore_create(0);
         __block BOOL unregister_failed = NO;
@@ -1306,8 +1311,8 @@ int nimi_macos_unregister_runtime_service(void) {
 }
 
 int nimi_macos_reregister_runtime_service(void) {
-    int result = nimi_macos_unregister_runtime_service();
-    return result == 0 ? nimi_macos_register_runtime_service() : result;
+    int result = nimi_macos_unregister_runtime_service(false);
+    return result == 0 ? nimi_macos_register_runtime_service(false) : result;
 }
 
 int nimi_macos_open_runtime_service_settings(void) {

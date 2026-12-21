@@ -1,10 +1,64 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import path from 'node:path';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync,
+  rmdirSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import { macOSUpdaterBuildPublicKey } from '../scripts/build-macos-product-updater.mjs';
 import { isMacOSMachO, macOSAudioCaptureRole, macOSLocalAppCaptureRole, macOSReleaseRealmBaseURL, macOSPublicProductRelease, requireMacOSProductUpdateTrust, stageMacOSBuiltInputs } from '../scripts/lib/macos-release-process.mjs';
+
+test('the boot helper creates only its socket directory and refuses unsafe paths', {
+  skip: process.platform !== 'darwin',
+}, (t) => {
+  // /private/tmp normally has a different group from the test user, just
+  // as /private/var/run can have a different group from the launchd job.
+  const cwd = mkdtempSync('/private/tmp/nimi-runtime-directory-');
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const binary = path.join(cwd, 'prepare');
+  // Exercise the production syscalls as the test user against an isolated run directory.
+  execFileSync('/usr/bin/clang', [
+    '-I', path.resolve(import.meta.dirname, '../macos'), '-Wall', '-Wextra', '-Werror', '-x', 'c', '-', '-o', binary,
+  ], { input: `
+    #define main launchd_main
+    #include "runtime-directory.c"
+    #undef main
+    int main(void) { return prepare_runtime_directory("run"); }
+  ` });
+  const prepare = () => spawnSync(binary, [], { cwd }).status;
+  const run = path.join(cwd, 'run');
+  const directory = path.join(run, 'nimi');
+  mkdirSync(run, { mode: 0o755 });
+  const inheritedGroup = statSync(run).gid;
+  if (inheritedGroup !== process.getegid()) {
+    mkdirSync(directory);
+    chmodSync(directory, 0o755);
+    assert.equal(prepare(), 77);
+    assert.equal(statSync(directory).gid, inheritedGroup);
+    rmdirSync(directory);
+  }
+  assert.equal(prepare(), 0);
+  const created = statSync(directory);
+  assert.equal(created.uid, process.geteuid());
+  assert.equal(created.gid, process.getegid());
+  assert.equal(created.mode & 0o7777, 0o755);
+  assert.equal(prepare(), 0);
+  assert.equal(statSync(directory).ino, created.ino);
+
+  chmodSync(directory, 0o777);
+  assert.equal(prepare(), 77);
+  assert.equal(statSync(directory).mode & 0o7777, 0o777);
+  chmodSync(directory, 0o755);
+  renameSync(directory, path.join(run, 'other'));
+  symlinkSync('other', directory);
+  assert.equal(prepare(), 77);
+  assert.equal(statSync(directory).ino, created.ino);
+  renameSync(run, path.join(cwd, 'original'));
+  symlinkSync('original', run);
+  assert.equal(prepare(), 66);
+});
 
 test('packaging inputs survive a subsequent build replacing the shared outputs', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nimi-build-inputs-'));

@@ -1,12 +1,14 @@
 import { runtimeStatusIsMaintenance } from './runtime-maintenance.js';
 
-type RegistrationOperation = 'status' | 'register' | 'reregister' | 'unregister' | 'open-settings';
+type ServicePrefix = '' | 'directory-';
+type RegistrationOperation = `${ServicePrefix}${'status' | 'register' | 'unregister'}` | 'open-settings';
 type CommandNames = { readonly status: string; readonly start: string; readonly restart: string };
 type LifecycleHost = { stop(): Promise<void>; invoke(command: string, names: CommandNames): Promise<unknown> };
 
 export type MacOSRuntimeServicePorts = {
   readonly registration: (operation: RegistrationOperation) => Promise<number>;
-  readonly socketExists: () => boolean;
+  readonly directoryReady: () => boolean;
+  readonly socketsReady: () => boolean;
   readonly showApproval: () => Promise<boolean>;
   readonly runtimeEndpoint: string;
 };
@@ -17,18 +19,18 @@ export type MacOSRuntimeServicePorts = {
 export function createDesktopMacOSRuntimeServiceHost(base: LifecycleHost, ports: MacOSRuntimeServicePorts) {
   let registrationInFlight: Promise<number> | undefined;
   let startRequested = false;
-  const registerAfterUnregister = async () => {
-    await ports.registration('unregister');
+  const registerAfterUnregister = async (prefix: ServicePrefix) => {
+    if (await ports.registration(`${prefix}unregister`) !== 0) throw new Error('runtime-service-unavailable');
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await ports.registration('register');
+        return await ports.registration(`${prefix}register`);
       } catch (error) {
         // BTM can report NotRegistered before its cached disposition accepts
         // re-registration. Retry only this observed post-unregister state;
         // approval requirements and persistent failures still reach the UI.
         if (attempt >= 9 || !(error instanceof Error)
           || error.message !== 'runtime-service-unavailable'
-          || await ports.registration('status') !== 0) throw error;
+          || await ports.registration(`${prefix}status`) !== 0) throw error;
         await new Promise<void>((resolve) => setTimeout(resolve, 500));
       }
     }
@@ -36,11 +38,31 @@ export function createDesktopMacOSRuntimeServiceHost(base: LifecycleHost, ports:
   const prepare = () => {
     registrationInFlight ??= (async () => {
       const before = await ports.registration('status');
+      const repair = before === 1 && !ports.socketsReady();
+      // macOS clears /var/run on boot. launchd has no ordering guarantee
+      // between the one-shot directory job and the socket-activated Runtime.
+      let directory = await ports.registration('directory-status');
+      if (directory === 0 || directory === 3) directory = await ports.registration('directory-register');
+      else if (directory === 1 && (repair || !ports.directoryReady())) {
+        directory = await registerAfterUnregister('directory-');
+      }
+      if (directory === 2) {
+        // On first install the PKG has already provisioned the directory.
+        // Submit both jobs for approval before opening System Settings.
+        if ((before === 0 || before === 3) && ports.directoryReady()) await ports.registration('register');
+        return directory;
+      }
+      if (directory !== 1) return directory;
+      const deadline = Date.now() + 5_000;
+      while (!ports.directoryReady()) {
+        if (Date.now() >= deadline) throw new Error('runtime-service-repair-required');
+        await new Promise<void>((resolve) => setTimeout(resolve, 100));
+      }
       // A fresh bundle can have no Background Task Management record yet.
       // Let registration validate the fixed embedded service for either
       // absent state; status alone must not strand first installation.
       if (before === 0 || before === 3) return ports.registration('register');
-      if (before === 1 && !ports.socketExists()) return registerAfterUnregister();
+      if (repair) return registerAfterUnregister('');
       return before;
     })().finally(() => { registrationInFlight = undefined; });
     return registrationInFlight;
@@ -97,8 +119,8 @@ export function createDesktopMacOSRuntimeServiceHost(base: LifecycleHost, ports:
       if (startRequested) await base.stop();
     },
     async unregister(): Promise<void> {
-      if (await ports.registration('unregister') !== 0) {
-        throw new Error('Nimi Runtime could not be unregistered. The application was retained.');
+      if (await ports.registration('unregister') !== 0 || await ports.registration('directory-unregister') !== 0) {
+        throw new Error('Nimi background services could not be unregistered. The application was retained.');
       }
     },
     async invoke(command: string, names: CommandNames): Promise<unknown> {

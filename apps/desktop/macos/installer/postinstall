@@ -92,7 +92,8 @@ ensure_directory() {
 ensure_directory '/Library/Application Support/Nimi' 0 0 755
 ensure_directory '/Library/Application Support/Nimi/Runtime' 0 0 755
 ensure_directory '/Library/Application Support/Nimi/Runtime/state' "$service_id" "$service_id" 700
-ensure_directory /private/var/run/nimi 0 0 755
+# The same signed, fixed-path helper recreates this directory on later boots.
+'/Applications/Nimi.app/Contents/Library/LaunchServices/nimi-runtime-directory'
 
 '/Applications/Nimi.app/Contents/Library/LaunchServices/nimi-runtime' macos-protected-state-provision
 print -- "Nimi is installed. Open Nimi and approve Nimi Runtime in System Settings when requested."

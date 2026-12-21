@@ -37,6 +37,20 @@ daily routines going even without Utopia installed.
    data and ask for recovery help before trying again.
 3. Reopen Home as the same user and check your partners, artwork and projects.
 
+## Uninstalling on Mac
+
+1. Save your work. Right-click the Nimi icon in the menu bar and choose
+   **Quit Nimi**. If you already quit Home, reopen it to use this menu.
+2. In Finder, open **Applications**, Control-click **Nimi** and choose
+   **Show Package Contents**. Open **Contents → Resources** and double-click
+   **Uninstall Nimi.command**.
+3. In Terminal, type `y` and press Return. Enter your Mac administrator
+   password when asked. Wait for the message confirming removal.
+
+This removes the program and its background items. Your account, models,
+installed Apps and their data stay on this Mac. To use them again, reinstall
+Nimi as the same Mac user and approve its background items if prompted.
+
 ## Uninstalling on Windows
 
 Finish active tasks, close Nimi Apps and choose **File → Quit Nimi Home**.

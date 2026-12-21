@@ -8,32 +8,33 @@ if [[ "$(/usr/bin/id -u)" != "0" || "$(/usr/bin/id -ru)" != "0" ]]; then
   exit 70
 fi
 
-service_target="system/ai.nimi.runtime"
-if /usr/bin/pgrep -f '^/Applications/Nimi.app/Contents/MacOS/Nimi( |$)' >/dev/null; then
-  print -u2 -- "Quit Nimi before installing this update, then run the installer again"
+if /usr/bin/pgrep -f '^/Applications/Nimi\.app/Contents/(MacOS/Nimi|Helpers/nimi-app-supervisor|Frameworks/Nimi Local App Host\.app/Contents/MacOS/Nimi Local App Host)( |$)' >/dev/null; then
+  print -u2 -- "Choose Quit Nimi from the menu bar icon to close all Nimi Apps, then run the installer again"
   exit 71
 fi
-if /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
-  if ! /bin/launchctl bootout "${service_target}"; then
-    print -u2 -- "NIMI_UPDATE_RUNTIME_HANDOFF_FAILED: Nimi Runtime service could not stop"
+for service_target in system/ai.nimi.runtime system/ai.nimi.runtime-directory; do
+  if /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
+    if ! /bin/launchctl bootout "${service_target}"; then
+      print -u2 -- "NIMI_UPDATE_RUNTIME_HANDOFF_FAILED: ${service_target} could not stop"
+      exit 71
+    fi
+  fi
+
+  # The embedded service has a 20-second ExitTimeOut. Removal can still be in
+  # progress when bootout returns; wait for it before replacing code or sockets.
+  for wait_tick in {1..25}; do
+    if ! /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
+      break
+    fi
+    /bin/sleep 1
+  done
+  if /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
+    print -u2 -- "NIMI_UPDATE_RUNTIME_HANDOFF_FAILED: ${service_target} did not stop within 25 seconds before update"
+    /bin/launchctl print "${service_target}" | /usr/bin/awk \
+      '/^[[:space:]]*(state|pid|active count|last exit code)[[:space:]]*=/' >&2
     exit 71
   fi
-fi
-
-# The embedded service has a 20-second ExitTimeOut. Removal can still be in
-# progress when bootout returns; wait for it before replacing code or sockets.
-for wait_tick in {1..25}; do
-  if ! /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
-    break
-  fi
-  /bin/sleep 1
 done
-if /bin/launchctl print "${service_target}" >/dev/null 2>&1; then
-  print -u2 -- "NIMI_UPDATE_RUNTIME_HANDOFF_FAILED: Nimi Runtime service did not stop within 25 seconds before update"
-  /bin/launchctl print "${service_target}" | /usr/bin/awk \
-    '/^[[:space:]]*(state|pid|active count|last exit code)[[:space:]]*=/' >&2
-  exit 71
-fi
 
 for socket_path in /private/var/run/nimi/runtime-desktop.sock /private/var/run/nimi/runtime-local-app.sock; do
   if [[ -e "$socket_path" ]]; then

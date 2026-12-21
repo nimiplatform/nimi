@@ -10,13 +10,13 @@ test('a newly installed service without a BTM record attempts native registratio
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {},
     invoke: async () => { throw new Error('service is not approved yet'); },
   }, {
-    registration: async (operation) => { operations.push(operation); return operation === 'status' ? 3 : 2; },
-    socketExists: () => false,
+    registration: async (operation) => { operations.push(operation); return operation.endsWith('status') ? 3 : 2; },
+    directoryReady: () => true, socketsReady: () => false,
     showApproval: async () => false,
     runtimeEndpoint: 'protected-desktop-control',
   });
   assert.equal(await host.prepare(names), 'approval-pending');
-  assert.deepEqual(operations, ['status', 'register']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'directory-register', 'register']);
 });
 
 test('opening settings stops bootstrap until the native approval state changes', async () => {
@@ -30,12 +30,12 @@ test('opening settings stops bootstrap until the native approval state changes',
     },
   }, {
     registration: async (operation) => { operations.push(operation); return registrationStatus; },
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => { prompts += 1; return true; },
     runtimeEndpoint: 'protected-desktop-control',
   });
   assert.equal(await host.prepare(names), 'approval-pending');
-  assert.deepEqual(operations, ['status', 'open-settings']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'open-settings']);
   registrationStatus = 1;
   assert.equal(await host.prepare(names), 'ready');
   assert.equal(prompts, 1);
@@ -49,10 +49,11 @@ test('pending administrator approval remains unavailable and does not repeatedly
   }, {
     registration: async (operation) => {
       operations.push(operation);
+      if (operation === 'directory-status') return 1;
       if (operation === 'register') registrationStatus = 2;
       return registrationStatus;
     },
-    socketExists: () => false,
+    directoryReady: () => true, socketsReady: () => false,
     showApproval: async () => false,
     runtimeEndpoint: 'protected-desktop-control',
   });
@@ -62,7 +63,7 @@ test('pending administrator approval remains unavailable and does not repeatedly
     grpcAddr: 'protected-desktop-control', lastError: 'runtime-service-approval-required',
   });
   await host.invoke('start', names);
-  assert.deepEqual(operations, ['status', 'register', 'status', 'status']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'register', 'status', 'status', 'directory-status']);
 });
 
 test('an explicit start repairs an enabled registration whose update removed the socket', async () => {
@@ -71,13 +72,13 @@ test('an explicit start repairs an enabled registration whose update removed the
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {},
     invoke: async (command) => { operations.push(`runtime:${command}`); return ownerResult; },
   }, {
-    registration: async (operation) => { operations.push(operation); return operation === 'unregister' ? 0 : 1; },
-    socketExists: () => false,
+    registration: async (operation) => { operations.push(operation); return operation.endsWith('unregister') ? 0 : 1; },
+    directoryReady: () => true, socketsReady: () => false,
     showApproval: async () => { throw new Error('already approved'); },
     runtimeEndpoint: 'protected-desktop-control',
   });
   assert.equal(await host.invoke('start', names), ownerResult);
-  assert.deepEqual(operations, ['status', 'unregister', 'register', 'runtime:start']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'directory-unregister', 'directory-register', 'unregister', 'register', 'runtime:start']);
 });
 
 test('an update retries the temporary disabled BTM disposition after successful unregister', async () => {
@@ -87,6 +88,7 @@ test('an update retries the temporary disabled BTM disposition after successful 
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {}, invoke: async () => ({ running: true }) }, {
     registration: async (operation) => {
       operations.push(operation);
+      if (operation === 'directory-unregister') return 0;
       if (operation === 'unregister') status = 0;
       if (operation === 'register') {
         if (attempts++ === 0) throw new Error('runtime-service-unavailable');
@@ -94,12 +96,12 @@ test('an update retries the temporary disabled BTM disposition after successful 
       }
       return status;
     },
-    socketExists: () => false,
+    directoryReady: () => true, socketsReady: () => false,
     showApproval: async () => { throw new Error('existing approval remains valid'); },
     runtimeEndpoint: 'protected-desktop-control',
   });
   assert.equal(await host.prepare(names), 'ready');
-  assert.deepEqual(operations, ['status', 'unregister', 'register', 'status', 'register']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'directory-unregister', 'directory-register', 'unregister', 'register', 'status', 'register']);
 });
 
 test('an update does not retry a trust failure as temporary registration state', async () => {
@@ -108,14 +110,14 @@ test('an update does not retry a trust failure as temporary registration state',
     registration: async (operation) => {
       operations.push(operation);
       if (operation === 'register') throw new Error('runtime-service-untrusted');
-      return operation === 'unregister' ? 0 : 1;
+      return operation.endsWith('unregister') ? 0 : 1;
     },
-    socketExists: () => false,
+    directoryReady: () => true, socketsReady: () => false,
     showApproval: async () => false,
     runtimeEndpoint: 'protected-desktop-control',
   });
   await assert.rejects(host.prepare(names), /runtime-service-untrusted/);
-  assert.deepEqual(operations, ['status', 'unregister', 'register']);
+  assert.deepEqual(operations, ['status', 'directory-status', 'directory-unregister', 'directory-register', 'unregister', 'register']);
 });
 
 test('bootstrap waits for protected Runtime running after registration', async () => {
@@ -127,7 +129,7 @@ test('bootstrap waits for protected Runtime running after registration', async (
     },
   }, {
     registration: async () => 1,
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => { throw new Error('already approved'); },
     runtimeEndpoint: 'protected-desktop-control',
   });
@@ -140,7 +142,7 @@ test('bootstrap propagates a protected Runtime failure instead of admitting the 
     invoke: async () => { throw new Error('runtime-service-untrusted'); },
   }, {
     registration: async () => 1,
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => false,
     runtimeEndpoint: 'protected-desktop-control',
   });
@@ -163,7 +165,7 @@ test('bootstrap retries unavailable status from the formal lifecycle adapter', a
   }, 'protected-desktop-control');
   const host = createDesktopMacOSRuntimeServiceHost(base, {
     registration: async () => 1,
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => { throw new Error('already approved'); },
     runtimeEndpoint: 'protected-desktop-control',
   });
@@ -188,7 +190,7 @@ test('bootstrap preserves non-retryable lifecycle failures', async () => {
       fixedRuntimeServiceRestart: failure,
     }, 'protected-desktop-control'), {
       registration: async () => 1,
-      socketExists: () => true,
+      directoryReady: () => true, socketsReady: () => true,
       showApproval: async () => false,
       runtimeEndpoint: 'protected-desktop-control',
     });
@@ -201,12 +203,12 @@ test('a running installation is not reregistered and uninstall errors propagate'
   const operations: string[] = [];
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {}, invoke: async () => ({ running: true }) }, {
     registration: async (operation) => { operations.push(operation); return 1; },
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => false,
     runtimeEndpoint: 'protected-desktop-control',
   });
   await host.prepare(names);
-  assert.deepEqual(operations, ['status']);
+  assert.deepEqual(operations, ['status', 'directory-status']);
   await assert.rejects(host.unregister(), /could not be unregistered/);
 });
 
@@ -219,7 +221,7 @@ test('a Runtime that refused its stored data lets Home continue to recovery inst
     },
   }, {
     registration: async () => 1,
-    socketExists: () => true,
+    directoryReady: () => true, socketsReady: () => true,
     showApproval: async () => { throw new Error('already approved'); },
     runtimeEndpoint: 'protected-desktop-control',
   });
@@ -232,7 +234,7 @@ test('an unknown startup failure leaves the same owner available for an explicit
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {}, invoke: async () => {
     if (failed) throw new Error('unclassified storage error');
     return { running: true };
-  } }, { registration: async () => 1, socketExists: () => true, showApproval: async () => false, runtimeEndpoint: 'protected-desktop-control' });
+  } }, { registration: async () => 1, directoryReady: () => true, socketsReady: () => true, showApproval: async () => false, runtimeEndpoint: 'protected-desktop-control' });
   await assert.rejects(host.prepare(names), /unclassified storage error/);
   failed = false;
   assert.equal(await host.prepare(names), 'ready');
@@ -246,10 +248,105 @@ test('product quit stops the registered service without unregistering it and pro
     stop: async () => { calls.push('stop'); throw new Error('runtime-service-unavailable'); },
   }, {
     registration: async (operation) => { calls.push(operation); return 1; },
-    socketExists: () => true, showApproval: async () => false, runtimeEndpoint: 'protected-desktop-control',
+    directoryReady: () => true, socketsReady: () => true, showApproval: async () => false, runtimeEndpoint: 'protected-desktop-control',
   });
   await host.prepare(names);
   calls.length = 0;
   await assert.rejects(host.stop(), /runtime-service-unavailable/);
   assert.deepEqual(calls, ['stop']);
+});
+
+test('after reboot the directory job must publish its directory before launchd can repair the Runtime sockets', async () => {
+  let directory = false;
+  let sockets = false;
+  const operations: string[] = [];
+  const host = createDesktopMacOSRuntimeServiceHost({
+    stop: async () => {},
+    invoke: async () => {
+      assert.equal(sockets, true);
+      return { running: true };
+    },
+  }, {
+    registration: async (operation) => {
+      operations.push(operation);
+      if (operation === 'directory-register') setImmediate(() => { directory = true; });
+      if (operation === 'register') {
+        assert.equal(directory, true);
+        sockets = true;
+      }
+      return operation.endsWith('unregister') ? 0 : 1;
+    },
+    directoryReady: () => directory,
+    socketsReady: () => sockets,
+    showApproval: async () => { throw new Error('already approved'); },
+    runtimeEndpoint: 'protected-desktop-control',
+  });
+  assert.equal(await host.prepare(names), 'ready');
+  assert.deepEqual(operations, [
+    'status', 'directory-status', 'directory-unregister', 'directory-register', 'unregister', 'register',
+  ]);
+  operations.length = 0;
+  assert.equal(await host.prepare(names), 'ready');
+  assert.deepEqual(operations, ['status', 'directory-status']);
+});
+
+test('a pending directory approval never starts Runtime or reports it ready', async () => {
+  const operations: string[] = [];
+  const host = createDesktopMacOSRuntimeServiceHost({
+    stop: async () => { throw new Error('nothing was started'); },
+    invoke: async () => { throw new Error('directory approval required'); },
+  }, {
+    registration: async (operation) => {
+      operations.push(operation);
+      return operation === 'directory-status' ? 2 : 1;
+    },
+    directoryReady: () => false,
+    socketsReady: () => false,
+    showApproval: async () => true,
+    runtimeEndpoint: 'protected-desktop-control',
+  });
+  assert.equal(await host.prepare(names), 'approval-pending');
+  await host.stop();
+  assert.deepEqual(operations, ['status', 'directory-status', 'open-settings']);
+});
+
+test('a registered helper without a valid directory blocks launch and leaves the install repairable', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const host = createDesktopMacOSRuntimeServiceHost({
+    stop: async () => {},
+    invoke: async () => { throw new Error('must not enter Runtime'); },
+  }, {
+    registration: async (operation) => {
+      if (operation === 'status' || operation === 'directory-status') return 0;
+      if (operation === 'directory-register') return 1;
+      throw new Error('unexpected ' + operation);
+    },
+    directoryReady: () => { t.mock.timers.tick(6000); return false; },
+    socketsReady: () => false,
+    showApproval: async () => false,
+    runtimeEndpoint: 'protected-desktop-control',
+  });
+  await assert.rejects(host.prepare(names), /runtime-service-repair-required/);
+});
+
+test('uninstall requires both SMAppService removals even when only the directory job remains', async () => {
+  for (const directoryStatus of [0, 1]) {
+    const operations: string[] = [];
+    const host = createDesktopMacOSRuntimeServiceHost({
+      stop: async () => {},
+      invoke: async () => { throw new Error('uninstall must not start Runtime'); },
+    }, {
+      registration: async (operation) => {
+        operations.push(operation);
+        return operation === 'unregister' ? 0 : directoryStatus;
+      },
+      directoryReady: () => false,
+      socketsReady: () => false,
+      showApproval: async () => false,
+      runtimeEndpoint: 'protected-desktop-control',
+    });
+    if (directoryStatus === 0) await host.unregister();
+    else await assert.rejects(host.unregister(), /could not be unregistered/);
+    assert.deepEqual(operations, ['unregister', 'directory-unregister']);
+  }
 });

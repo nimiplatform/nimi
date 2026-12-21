@@ -51,23 +51,26 @@ const SERVICE_NOT_FOUND: i32 = 3;
 type ControlFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 unsafe extern "C" {
-    fn nimi_macos_runtime_service_status() -> i32;
-    fn nimi_macos_register_runtime_service() -> i32;
+    fn nimi_macos_runtime_service_status(directory: bool) -> i32;
+    fn nimi_macos_register_runtime_service(directory: bool) -> i32;
     fn nimi_macos_reregister_runtime_service() -> i32;
-    fn nimi_macos_unregister_runtime_service() -> i32;
+    fn nimi_macos_unregister_runtime_service(directory: bool) -> i32;
     fn nimi_macos_open_runtime_service_settings() -> i32;
 }
 
 /// Thin native adapter. The installed Home host chooses lifecycle policy.
 pub fn macos_runtime_service_registration(operation: &str) -> Result<i32, ProtectedCarrierError> {
     // SAFETY: every native operation is restricted to the fixed main bundle
-    // and embedded plist. No caller-selected service, path, or credential passes.
+    // and its two embedded plists. No caller-supplied path or label passes.
     let status = unsafe {
         match operation {
-            "status" => nimi_macos_runtime_service_status(),
-            "register" => nimi_macos_register_runtime_service(),
+            "status" => nimi_macos_runtime_service_status(false),
+            "register" => nimi_macos_register_runtime_service(false),
             "reregister" => nimi_macos_reregister_runtime_service(),
-            "unregister" => nimi_macos_unregister_runtime_service(),
+            "unregister" => nimi_macos_unregister_runtime_service(false),
+            "directory-status" => nimi_macos_runtime_service_status(true),
+            "directory-register" => nimi_macos_register_runtime_service(true),
+            "directory-unregister" => nimi_macos_unregister_runtime_service(true),
             "open-settings" => nimi_macos_open_runtime_service_settings(),
             _ => return Err(untrusted()),
         }
@@ -1044,7 +1047,7 @@ async fn request_runtime_restart_on_channel(
 fn macos_service_status() -> Result<i32, ProtectedCarrierError> {
     // SAFETY: this read-only call returns only SMAppService's closed status
     // enum for the fixed embedded plist and fixed main bundle path.
-    let status = unsafe { nimi_macos_runtime_service_status() };
+    let status = unsafe { nimi_macos_runtime_service_status(false) };
     match status {
         SERVICE_NOT_REGISTERED
         | SERVICE_ENABLED
