@@ -220,6 +220,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 		viewHits        atomic.Int32
 		historyGate     = make(chan struct{})
 		pendingHistory  atomic.Bool
+		historyHits     atomic.Int32
 		pendingPolls    atomic.Int32
 		historyEntered  = make(chan struct{}, 1)
 		promptReceived  = make(chan struct{}, 4)
@@ -269,16 +270,17 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"prompt_id":"e2e-freeze-p1","number":1,"node_errors":{}}`))
 		case strings.HasPrefix(r.URL.Path, "/history/"):
+			historyHits.Add(1)
 			mu.Lock()
 			gate := historyGate
 			mu.Unlock()
 			waiting := pendingHistory.Load()
 			if waiting {
 				pendingPolls.Add(1)
-				select {
-				case historyEntered <- struct{}{}:
-				default:
-				}
+			}
+			select {
+			case historyEntered <- struct{}{}:
+			default:
 			}
 			select {
 			case <-gate:
@@ -462,7 +464,12 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for POST /prompt")
 	}
-	// Edit base_url (bumps generation) + update AIConfig to Local while job is in flight.
+	select {
+	case <-historyEntered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first external poll did not arrive")
+	}
+	// The accepted /history may finish. Neither endpoint may receive /view.
 	if _, err := stack.extSvc.UpdateExternalExecutor(desktopCtx, &runtimev1.UpdateExternalExecutorRequest{
 		ExecutorId: execID,
 		BaseUrl:    proto.String(comfySrv2.URL),
@@ -477,12 +484,9 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 		t.Fatalf("OverwriteAppAIConfig(switch to local mid-flight): %v", err)
 	}
 	close(historyGate)
-	freezeDone := waitForScenarioJobStatus(t, stack.aiSvc, ownerCtx, subFreeze.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
-	if server2Hits.Load() != 0 {
-		t.Fatalf("in-flight job hit mutated base_url server2 %d times, want 0", server2Hits.Load())
-	}
-	if len(freezeDone.GetJob().GetArtifacts()) != 1 {
-		t.Fatalf("expected 1 artifact from frozen origin, got %+v", freezeDone.GetJob().GetArtifacts())
+	waitForExternalObservationIssue(t, stack.aiSvc, ownerCtx, subFreeze.GetJob().GetJobId(), "e2e-freeze-p1", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+	if server2Hits.Load() != 0 || viewHits.Load() != 0 || historyHits.Load() != 1 {
+		t.Fatalf("unexpected requests after mutation: replacement=%d downloads=%d polls=%d", server2Hits.Load(), viewHits.Load(), historyHits.Load())
 	}
 	mu.Lock()
 	frozenBody := lastPromptBody
@@ -538,14 +542,10 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 		t.Fatalf("disable executor: %v", err)
 	}
 	close(historyGate)
-	disabledDone := waitForScenarioJobStatus(t, stack.aiSvc, ownerCtx, subDisable.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
-	if reason := disabledDone.GetJob().GetReasonCode(); reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
-		t.Fatalf("disabled executor failure reason = %v", reason)
+	waitForExternalObservationIssue(t, stack.aiSvc, ownerCtx, subDisable.GetJob().GetJobId(), "e2e-freeze-p1", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED)
+	if viewHits.Load() != viewHitsBefore {
+		t.Fatalf("disabled executor allowed %d downloads", viewHits.Load()-viewHitsBefore)
 	}
-	if viewHits.Load() != viewHitsBefore || len(disabledDone.GetJob().GetArtifacts()) != 0 {
-		t.Fatalf("disabled executor allowed /view or published artifacts: viewHits=%d artifacts=%v", viewHits.Load()-viewHitsBefore, disabledDone.GetJob().GetArtifacts())
-	}
-
 	if polls := pendingPolls.Load(); polls != 1 {
 		t.Fatalf("executor was polled after disable: %d", polls)
 	}
@@ -2087,6 +2087,324 @@ func TestExternalE2E_V07_ComfyAPIV2RealAdapterRedirectAntiReplayAndRestartRecove
 	}
 }
 
+func TestExternalE2E_V2MutationAcrossDownloadHandoffs(t *testing.T) {
+	for _, moment := range []string{"before-create", "before-poll", "before-redirect", "during-final-download"} {
+		t.Run(moment, func(t *testing.T) {
+			var creates, polls, downloads, redirects, stops atomic.Int32
+			arrived, resume := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(resume) })
+			hold := func(ctx context.Context) {
+				close(arrived)
+				select {
+				case <-resume:
+				case <-ctx.Done():
+				}
+			}
+			storage := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				redirects.Add(1)
+				if r.Header.Get("Authorization") != "" {
+					t.Error("credential sent to redirect destination")
+				}
+				if moment == "during-final-download" {
+					hold(r.Context())
+				}
+				w.Header().Set("Content-Type", "image/png")
+				_, _ = w.Write(e2ePNGBytes)
+			}))
+			defer storage.Close()
+			origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer original" {
+					t.Error("replacement credential used on original Job")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/v2/jobs":
+					creates.Add(1)
+					if moment == "before-poll" {
+						hold(r.Context())
+					}
+					w.WriteHeader(http.StatusCreated)
+					_, _ = io.WriteString(w, `{"id":"original-job","status":"pending"}`)
+				case "/api/v2/jobs/original-job":
+					if r.Method != http.MethodGet {
+						stops.Add(1)
+						return
+					}
+					polls.Add(1)
+					_, _ = io.WriteString(w, `{"id":"original-job","status":"succeeded","outputs":[{"node_id":"9","type":"image","name":"res.png","url":"/api/v2/outputs/1"}]}`)
+				case "/api/v2/outputs/1":
+					downloads.Add(1)
+					if moment == "before-redirect" {
+						hold(r.Context())
+					}
+					http.Redirect(w, r, storage.URL+"/result.png", http.StatusFound)
+				default:
+					stops.Add(1)
+					http.NotFound(w, r)
+				}
+			}))
+			defer origin.Close()
+			defer release()
+			pool := x509.NewCertPool()
+			pool.AddCert(origin.Certificate())
+			pool.AddCert(storage.Certificate())
+			stack := newE2EStack(t, pool)
+			if moment == "before-create" {
+				// Pause after the endpoint was opened and before Client.Do.
+				stack.aiSvc.scenarioJobs.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {
+					if attempt.Operation == scenarioJobPersistTransition && attempt.Status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING {
+						hold(t.Context())
+					}
+					return nil
+				}
+			}
+			desktop := e2eDesktopPrincipalContext("acct-v2")
+			owner := scenarioJobUserContext("app.v2", "acct-v2")
+			created, err := stack.extSvc.CreateExternalExecutor(desktop, &runtimev1.CreateExternalExecutorRequest{
+				DisplayName: "V2 admission", AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFY_API_V2,
+				Locality: runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST, BaseUrl: origin.URL,
+				AuthKind: runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_BEARER_TOKEN, BearerToken: "original",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			execID := created.GetExecutor().GetExecutorId()
+			ctx := executionintent.WithIntent(owner, executionintent.Intent{
+				CapabilityContract: aicapabilities.ImageGenerate, Route: runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+				ExternalExecutorRef: execID, ExternalTargetRef: e2eSaveBasicComfyTarget(t, stack.extSvc, desktop, execID),
+			})
+			sub, err := stack.aiSvc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+				Head:         &runtimev1.ScenarioRequestHead{AppId: "app.v2", SubjectUserId: "acct-v2"},
+				ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+					ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "admission"},
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := sub.GetJob().GetJobId()
+			select {
+			case <-arrived:
+			case <-time.After(5 * time.Second):
+				t.Fatal("request did not reach the expected handoff")
+			}
+			mutation := externalexecservice.ExecutorMutations{BearerToken: proto.String("replacement")}
+			if moment == "during-final-download" {
+				disabled := externalexec.StatusDisabled
+				mutation = externalexecservice.ExecutorMutations{Status: &disabled}
+			}
+			mutated := make(chan error, 1)
+			go func() {
+				_, updateErr := stack.extStore.UpdateExecutor("acct-v2", execID, mutation)
+				mutated <- updateErr
+			}()
+			select {
+			case err := <-mutated:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("executor guard held while waiting for a network response")
+			}
+			release()
+
+			if moment == "before-create" {
+				failed := waitForScenarioJobStatus(t, stack.aiSvc, owner, id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+				if failed.GetJob().GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED ||
+					failed.GetJob().GetReasonCode() != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID || creates.Load() != 0 {
+					t.Fatalf("local rejection before create: %v creates=%d", failed, creates.Load())
+				}
+				return
+			}
+			var wantPoll, wantRedirect int32
+			if moment != "before-poll" {
+				wantPoll = 1
+			}
+			if moment == "during-final-download" {
+				wantRedirect = 1
+				done := waitForScenarioJobStatus(t, stack.aiSvc, owner, id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+				if len(done.GetJob().GetArtifacts()) != 1 {
+					t.Fatal("missing result of admitted download")
+				}
+				artifact, ok := stack.aiSvc.runtimeArtifacts.Get(done.GetJob().GetArtifacts()[0].GetArtifactId())
+				if !ok || !bytes.Equal(artifact.Bytes, e2ePNGBytes) {
+					t.Fatal("downloaded artifact was not committed intact")
+				}
+			} else {
+				waitForExternalObservationIssue(t, stack.aiSvc, owner, id, "original-job", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+				if err := stack.aiSvc.DrainRuntimeJobs(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				restarted, err := New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, config.Config{LocalStatePath: stack.localStatePath})
+				if err != nil {
+					t.Fatal(err)
+				}
+				restarted.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+				restarted.SetExternalExecutorRegistry(stack.reg)
+				restarted.SetExternalExecutorService(stack.extSvc)
+				waitForExternalObservationIssue(t, restarted, owner, id, "original-job", runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID)
+				canceled, err := restarted.CancelScenarioJob(owner, &runtimev1.CancelScenarioJobRequest{JobId: id})
+				if err != nil || canceled.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED ||
+					canceled.GetJob().GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED {
+					t.Fatalf("local cancel after restart: %v %v", canceled, err)
+				}
+				observed, err := restarted.GetScenarioJob(owner, &runtimev1.GetScenarioJobRequest{JobId: id})
+				if err != nil || observed.GetObservationIssue().GetReasonCode() != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_INVALID ||
+					observed.GetJob().GetProviderJobId() != "original-job" {
+					t.Fatalf("stop reconciliation after mutation: %v %v", observed, err)
+				}
+			}
+			if creates.Load() != 1 || polls.Load() != wantPoll || downloads.Load() != wantPoll || redirects.Load() != wantRedirect || stops.Load() != 0 {
+				t.Fatalf("creates=%d polls=%d downloads=%d redirects=%d stops=%d", creates.Load(), polls.Load(), downloads.Load(), redirects.Load(), stops.Load())
+			}
+		})
+	}
+}
+
+type externalJobTestPolicy struct {
+	restricted atomic.Bool
+	unreadable atomic.Bool
+	beforeRead func()
+}
+
+func (p *externalJobTestPolicy) SlotMinimumRoutePolicy(ctx context.Context, app, slot string) (runtimev1.RoutePolicyConstraint, bool) {
+	if p.beforeRead != nil {
+		p.beforeRead()
+	}
+	d, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+	if !ok || d.AppID != app || d.RegisteredAppSubject != "principal-1" || p.unreadable.Load() {
+		return 0, false
+	}
+	if slot == "render" && p.restricted.Load() {
+		return runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY, true
+	}
+	return 0, true
+}
+
+func TestExternalE2E_OriginalSlotAndFreshCancelPermit(t *testing.T) {
+	const app = "nimi.realm-persona-studio"
+	submit := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
+	get := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobGet, localappop.AppOperationIDScenarioJobGet)
+	cancel := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobCancel, localappop.AppOperationIDScenarioJobCancel)
+	for _, action := range []string{"tightened", "unreadable", "tightened-before-download", "stop", "revoke-before-stop", "revoke-after-stop", "stop-without-restart"} {
+		t.Run(action, func(t *testing.T) {
+			var creates, polls, downloads, stops atomic.Int32
+			policy := &externalJobTestPolicy{}
+			auth := newNativeMediaWorkAuthorizer("account-1", app, "principal-1")
+			polled := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/v2/jobs":
+					creates.Add(1)
+					w.WriteHeader(http.StatusCreated)
+					_, _ = io.WriteString(w, `{"id":"original","status":"pending"}`)
+				case "/api/v2/jobs/original":
+					if polls.Add(1) == 1 {
+						close(polled)
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					policy.restricted.Store(true)
+					_, _ = io.WriteString(w, `{"id":"original","status":"succeeded","outputs":[{"node_id":"9","type":"image","name":"res.png","url":"/api/v2/outputs/1"}]}`)
+				case "/api/v2/jobs/original/cancel":
+					stops.Add(1)
+					if action == "revoke-after-stop" {
+						auth.revoke()
+					}
+					_, _ = io.WriteString(w, `{"id":"original","status":"canceled"}`)
+				default:
+					downloads.Add(1)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			stack := newE2EStack(t, nil)
+			desktop := e2eDesktopPrincipalContext("account-1")
+			created, err := stack.extSvc.CreateExternalExecutor(desktop, &runtimev1.CreateExternalExecutorRequest{
+				DisplayName: "Recovery", AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFY_API_V2,
+				Locality: runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST, BaseUrl: server.URL,
+				AuthKind: runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_NONE,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := created.GetExecutor().GetExecutorId()
+			target := e2eSaveBasicComfyTarget(t, stack.extSvc, desktop, id)
+			svc := stack.aiSvc
+			_, err = svc.OverwriteAppAIConfig(protectedAppAIConfigPrincipalContext("account-1", app), &runtimev1.OverwriteAppAIConfigRequest{
+				ExpectedRevision: "0", SlotId: proto.String("render"),
+				Config: appAIConfig(app, &runtimev1.AIConfigCapabilityIntent{
+					CapabilityContract: aicapabilities.ImageGenerate,
+					Route:              &runtimev1.AIConfigCapabilityIntent_External{External: &runtimev1.AIConfigExternalIntent{ExecutorRef: id, TargetRef: target}},
+				}),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.jobWorkAuthorizer, svc.requireJobWorkAuthority = auth, true
+			svc.SetAppSlotRoutePolicyResolver(policy)
+			sub, err := svc.SubmitLocalAppScenarioJob(submit, &runtimev1.SubmitLocalAppScenarioJobRequest{
+				Selection: &runtimev1.AppAIConfigSelection{SlotId: "render"},
+				Spec:      &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "render"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			jobID := sub.GetJob().GetJobId()
+			select {
+			case <-polled:
+			case <-time.After(3 * time.Second):
+				t.Fatalf("no original poll: %+v", svc.scenarioJobs.currentObservationIssue(jobID))
+			}
+			svc.scenarioJobs.runtimeWorkers.Wait()
+			if action != "stop-without-restart" {
+				svc, err = New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, config.Config{LocalStatePath: stack.localStatePath})
+				if err != nil {
+					t.Fatal(err)
+				}
+				svc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+				svc.SetExternalExecutorRegistry(stack.reg)
+				svc.SetExternalExecutorService(stack.extSvc)
+				svc.jobWorkAuthorizer, svc.requireJobWorkAuthority = auth, true
+				svc.SetAppSlotRoutePolicyResolver(policy)
+			}
+			wantPolls, wantStops := int32(1), int32(0)
+			wantOutcome := runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED
+			switch action {
+			case "tightened", "unreadable", "tightened-before-download":
+				policy.restricted.Store(action == "tightened")
+				policy.unreadable.Store(action == "unreadable")
+				if action == "tightened-before-download" {
+					wantPolls++
+				}
+				resp, err := svc.GetLocalAppScenarioJob(get, &runtimev1.GetLocalAppScenarioJobRequest{JobId: jobID})
+				if err != nil || resp.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING ||
+					resp.GetObservationIssue().GetReasonCode() != runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED {
+					t.Fatalf("denied recovery: %v %v", resp, err)
+				}
+			case "stop", "stop-without-restart":
+				wantOutcome = runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED
+				wantStops++
+			case "revoke-before-stop":
+				policy.beforeRead = auth.revoke
+			case "revoke-after-stop":
+				wantStops++
+			}
+			resp, err := svc.CancelLocalAppScenarioJob(cancel, &runtimev1.CancelLocalAppScenarioJobRequest{JobId: jobID})
+			job, _ := svc.scenarioJobs.get(jobID)
+			if err != nil || resp.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED ||
+				job.GetStopOutcome() != wantOutcome || job.GetProviderJobId() != "original" {
+				t.Fatalf("cancel: %v %v", job, err)
+			}
+			if creates.Load() != 1 || polls.Load() != wantPolls || downloads.Load() != 0 || stops.Load() != wantStops {
+				t.Fatalf("creates=%d polls=%d downloads=%d stops=%d", creates.Load(), polls.Load(), downloads.Load(), stops.Load())
+			}
+		})
+	}
+}
+
 func TestExternalE2E_ProtectedLocalAppWorkPermitAdoptionAndRevocation(t *testing.T) {
 	var holdHistory atomic.Bool
 	historyArrived := make(chan struct{}, 2)
@@ -2517,6 +2835,7 @@ func TestExternalE2E_OllamaConsecutiveNoIDToolCalls(t *testing.T) {
 
 func TestE2EOllamaExecuteScenarioPreservesTypedExecutionDiagnosticWithoutLeakingOriginOrSecret(t *testing.T) {
 	const secretToken = "ollama-diag-secret-tok-771"
+	var calls atomic.Int32
 	ollamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/tags":
@@ -2527,6 +2846,10 @@ func TestE2EOllamaExecuteScenarioPreservesTypedExecutionDiagnosticWithoutLeaking
 			_, _ = w.Write([]byte(`{"capabilities":["completion"]}`))
 		case "/api/chat":
 			w.Header().Set("Content-Type", "application/json")
+			if calls.Add(1) == 2 {
+				_, _ = w.Write([]byte(`{"message":{"role":"assistant","content":"private rejected text"},"done":true,"done_reason":"stop","prompt_eval_count":19,"eval_count":7}`))
+				return
+			}
 			// Malformed JSON response triggers Ollama wireDecodeError(execute_text_sync.decode).
 			_, _ = w.Write([]byte(`{"model":"bad-json:latest","message":`))
 		default:
@@ -2603,6 +2926,19 @@ func TestE2EOllamaExecuteScenarioPreservesTypedExecutionDiagnosticWithoutLeaking
 		if strings.Contains(surface, ollamaSrv.URL) || strings.Contains(surface, "127.0.0.1") || strings.Contains(surface, secretToken) {
 			t.Fatalf("sanitized error leaked origin or token in %q", surface)
 		}
+	}
+
+	out, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama.diag", SubjectUserId: "acct-ollama-diag"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+			Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "return JSON"}},
+			ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT},
+		}}},
+	})
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || calls.Load() != 2 ||
+		out.GetUsage().GetInputTokens() != 19 || out.GetUsage().GetOutputTokens() != 7 || out.GetOutput() != nil || out.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+		t.Fatalf("rejected structure: response=%v calls=%d err=%v", out, calls.Load(), err)
 	}
 
 	// Verify sanitizeExternalExecError scrubs sensitive UpstreamMessage while keeping structured diagnostic fields.

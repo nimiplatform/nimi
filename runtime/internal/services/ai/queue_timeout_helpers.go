@@ -76,8 +76,25 @@ func (s *Service) logQueueWait(operation string, appID string, result scheduler.
 	s.logger.Debug("scheduler queue wait", "operation", operation, "app_id", appID, "queue_wait_ms", waitMs)
 }
 
-func (s *Service) acquireAsyncScenarioJobLease(ctx context.Context, appID string, operation string) (func(), error) {
-	release, result, err := s.scheduler.Acquire(ctx, appID)
+func (a *localResolvedAssembly) endpointKey() string {
+	return "local:" + strings.TrimSpace(a.LoadoutID)
+}
+
+func (a *cloudResolvedAssembly) endpointKey() string {
+	return "cloud:" + strings.TrimSpace(a.Connector.ConnectorID)
+}
+
+func (s *Service) acquireScenarioEndpoint(ctx context.Context, appID, endpointKey string) (func(), scheduler.AcquireResult, error) {
+	admission, _ := scheduler.ExecutionAdmissionFromContext(ctx)
+	return s.scheduler.AcquireForEndpoint(ctx, appID, endpointKey, admission.Priority, admission.Preempt)
+}
+
+func (s *Service) acquireAsyncScenarioJobLease(ctx context.Context, appID, endpointKey, operation string) (func(), error) {
+	admission, ok := scheduler.ExecutionAdmissionFromContext(ctx)
+	if !ok {
+		admission.Priority = scheduler.PriorityP1Interactive
+	}
+	release, result, err := s.scheduler.AcquireForEndpoint(ctx, appID, endpointKey, admission.Priority, admission.Preempt)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, grpcerr.WrapWithReasonCode(

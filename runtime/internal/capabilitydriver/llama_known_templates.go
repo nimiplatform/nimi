@@ -531,10 +531,10 @@ func serializeLlamaOpenAIChatRequest(spec *runtimev1.TextGenerateScenarioSpec, s
 func LlamaOpenAIChatNonStreamParser(payload []byte, spec *runtimev1.TextGenerateScenarioSpec) (textbehavior.NormalizedResult, error) {
 	result, err := LlamaTextBehaviorNonStreamParser(payload, spec)
 	if err != nil {
-		return textbehavior.NormalizedResult{}, err
+		return result, err
 	}
 	if err := validateLlamaToolChoiceContract(spec, result.Items); err != nil {
-		return textbehavior.NormalizedResult{}, err
+		return textbehavior.NormalizedResult{Usage: result.Usage, ComputeMS: result.ComputeMS}, err
 	}
 	return result, nil
 }

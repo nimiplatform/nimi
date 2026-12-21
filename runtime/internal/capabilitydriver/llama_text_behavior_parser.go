@@ -280,21 +280,22 @@ func LlamaTextBehaviorNonStreamParser(payload []byte, spec *runtimev1.TextGenera
 	if err != nil {
 		return textbehavior.NormalizedResult{}, llamaOutputInvalid()
 	}
+	result := textbehavior.NormalizedResult{Usage: LlamaTextTokenUsage(root["usage"]), ComputeMS: LlamaTextComputeMS(root)}
 	choices, ok := root["choices"].([]any)
 	if !ok || len(choices) != 1 {
-		return textbehavior.NormalizedResult{}, llamaOutputInvalid()
+		return result, llamaOutputInvalid()
 	}
 	choice, ok := choices[0].(map[string]any)
 	if !ok {
-		return textbehavior.NormalizedResult{}, llamaOutputInvalid()
+		return result, llamaOutputInvalid()
 	}
 	finish, err := llamaFinishReason(llamaString(choice["finish_reason"]))
 	if err != nil {
-		return textbehavior.NormalizedResult{}, err
+		return result, err
 	}
 	message, ok := choice["message"].(map[string]any)
 	if !ok {
-		return textbehavior.NormalizedResult{}, llamaOutputInvalid()
+		return result, llamaOutputInvalid()
 	}
 	items := make([]textbehavior.OrderedItem, 0, 1)
 	if content := llamaTextContent(message["content"]); content != "" {
@@ -302,20 +303,19 @@ func LlamaTextBehaviorNonStreamParser(payload []byte, spec *runtimev1.TextGenera
 	}
 	toolCalls, err := llamaParseToolCalls(message["tool_calls"], spec)
 	if err != nil {
-		return textbehavior.NormalizedResult{}, err
+		return result, err
 	}
 	for _, call := range toolCalls {
 		items = append(items, textbehavior.OrderedItem{Kind: textbehavior.OrderedItemToolCall, ToolCall: call})
 	}
 	if len(toolCalls) > 0 && finish != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
-		return textbehavior.NormalizedResult{}, llamaOutputInvalid()
+		return result, llamaOutputInvalid()
 	}
 	if err := llamaValidateStructuredItems(spec, items); err != nil {
-		return textbehavior.NormalizedResult{}, err
+		return result, err
 	}
-	return textbehavior.NormalizedResult{
-		Items: items, FinishReason: finish, Usage: LlamaTextTokenUsage(root["usage"]), ComputeMS: LlamaTextComputeMS(root),
-	}, nil
+	result.Items, result.FinishReason = items, finish
+	return result, nil
 }
 
 func llamaParseToolCalls(value any, spec *runtimev1.TextGenerateScenarioSpec) ([]*runtimev1.ToolCall, error) {

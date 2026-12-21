@@ -64,6 +64,32 @@ func TestGeminiGenerateStreamCountsOnlyCompleteTerminalUsage(t *testing.T) {
 	}
 }
 
+func TestGeminiGenerateSyncEarlyRejectionKeepsOnlyMeasuredUsage(t *testing.T) {
+	const counts = `"promptTokenCount":19,"totalTokenCount":26`
+	const blocked = `"candidates":[{"finishReason":"SAFETY","content":{"parts":[{"text":"private","thoughtSignature":"private-signature"}]}}]`
+	measured := &TextResponse{Usage: &runtimev1.UsageStats{InputTokens: 19, OutputTokens: 7}}
+	for _, tc := range []struct {
+		name, result, usage string
+		reason              runtimev1.ReasonCode
+		want                *TextResponse
+	}{
+		{"blocked candidate", blocked, counts, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, measured},
+		{"blocked prompt", `"promptFeedback":{"blockReason":"SAFETY"}`, counts, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, measured},
+		{"no candidates", `"candidates":[]`, counts, runtimev1.ReasonCode_AI_OUTPUT_INVALID, measured},
+		{"invalid finish", `"candidates":[{"finishReason":"OTHER"}]`, counts, runtimev1.ReasonCode_AI_OUTPUT_INVALID, measured},
+		{"only total", blocked, `"totalTokenCount":26`, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, nil},
+		{"negative count", blocked, `"promptTokenCount":19,"candidatesTokenCount":-1`, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{` + tc.result + `,"usageMetadata":{` + tc.usage + `}}`
+			out, err := NewGeminiGenerateContentDialect().decodeSyncResponse([]byte(body), &TextRequest{}, nil)
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != tc.reason || !reflect.DeepEqual(out, tc.want) {
+				t.Fatalf("rejected response=%+v error=%v", out, err)
+			}
+		})
+	}
+}
+
 func TestGeminiGenerateRejectedContentReturnsOnlyUsage(t *testing.T) {
 	const body = `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"[]","thoughtSignature":"private-signature"}]}}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":4}}`
 	for _, tc := range []struct {

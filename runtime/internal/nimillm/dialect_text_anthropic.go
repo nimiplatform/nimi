@@ -156,7 +156,7 @@ func (d *AnthropicMessagesDialect) GenerateSync(
 	}
 	out, err := d.decodeSyncResponse(rawResp, req, declaredTools)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	out.TraceID = dialectTraceID(resp.Header)
 	return out, nil
@@ -870,9 +870,11 @@ func (d *AnthropicMessagesDialect) decodeSyncResponse(
 	if err := json.Unmarshal(rawResp, &msg); err != nil {
 		return nil, dialectWireDecodeError(d.ID(), "response", "Anthropic response is not valid JSON", err)
 	}
+	usage, usageErr := msg.Usage.toStats(d.ID())
+	rejected := rejectedTextResponse(usage)
 	finish := mapAnthropicStopReason(msg.StopReason)
 	if finish == runtimev1.FinishReason_FINISH_REASON_CONTENT_FILTER {
-		return nil, dialectContentBlockedError(d.ID(), msg.StopReason, "Anthropic refused response")
+		return rejected, dialectContentBlockedError(d.ID(), msg.StopReason, "Anthropic refused response")
 	}
 
 	var textBuf strings.Builder
@@ -909,10 +911,10 @@ func (d *AnthropicMessagesDialect) decodeSyncResponse(
 			id := strings.TrimSpace(blk.ID)
 			name := strings.TrimSpace(blk.Name)
 			if id == "" || name == "" {
-				return nil, dialectWireDecodeError(d.ID(), "tool_calls", "Anthropic tool_use missing id or name", nil)
+				return rejected, dialectWireDecodeError(d.ID(), "tool_calls", "Anthropic tool_use missing id or name", nil)
 			}
 			if _, dup := seenIDs[id]; dup {
-				return nil, dialectWireDecodeError(d.ID(), "tool_calls", fmt.Sprintf("duplicate Anthropic tool_use id %q", id), nil)
+				return rejected, dialectWireDecodeError(d.ID(), "tool_calls", fmt.Sprintf("duplicate Anthropic tool_use id %q", id), nil)
 			}
 			seenIDs[id] = struct{}{}
 			args := "{}"
@@ -920,7 +922,7 @@ func (d *AnthropicMessagesDialect) decodeSyncResponse(
 				args = string(trimmed)
 			}
 			if err := validateStrictToolCallArguments(d.ID(), name, args, declaredTools); err != nil {
-				return nil, err
+				return rejected, err
 			}
 			tc := TextToolCall{
 				ID:            id,
@@ -933,16 +935,15 @@ func (d *AnthropicMessagesDialect) decodeSyncResponse(
 	}
 
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 	if len(toolCalls) == 0 && req.StructuredOutput != nil {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, textBuf.String()); err != nil {
-			return nil, err
+			return rejected, err
 		}
 	}
-	usage, err := msg.Usage.toStats(d.ID())
-	if err != nil {
-		return nil, err
+	if usageErr != nil {
+		return nil, usageErr
 	}
 	return &TextResponse{
 		Text:               textBuf.String(),

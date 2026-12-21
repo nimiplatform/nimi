@@ -124,6 +124,38 @@ func TestCloudImmediateTrustworthySuccessAnd4xxRejectionAreNotOutcomeUncertain(t
 	}
 }
 
+func TestCloudSyncRejectedStructureReturnsOnlyMeasuredUsage(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		usage string
+	}{
+		{"known", `,"usage":{"prompt_tokens":19,"completion_tokens":7}`},
+		{"absent", ""},
+		{"invalid", `,"usage":{"prompt_tokens":19,"completion_tokens":-1}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			f, req, _, _ := setupManagedCloudTextOutcomeFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"private rejected text"},"finish_reason":"stop"}]` + tc.usage + `}`))
+			})
+			req.GetSpec().GetTextGenerate().ResponseFormat = &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT}
+			out, err := f.service.ExecuteScenario(scenarioJobUserContext("app.cloud.outcome", "user-001"), req)
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || calls.Load() != 1 || out.GetOutput() != nil || out.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+				t.Fatalf("response=%v calls=%d err=%v", out, calls.Load(), err)
+			}
+			if tc.name == "known" {
+				if out.GetUsage().GetInputTokens() != 19 || out.GetUsage().GetOutputTokens() != 7 {
+					t.Fatalf("measurement lost: %v", out.GetUsage())
+				}
+			} else if out != nil {
+				t.Fatalf("unmeasured response: %v", out)
+			}
+		})
+	}
+}
+
 func TestCloudImmediateDialFailureHasNoBillingUncertainty(t *testing.T) {
 	fixture, execReq, streamReq, provider := setupManagedCloudTextOutcomeFixture(t, http.NotFound)
 	provider.Close()

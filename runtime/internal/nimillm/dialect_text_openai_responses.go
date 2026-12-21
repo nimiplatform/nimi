@@ -875,6 +875,8 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 		return nil, d.upstreamStreamError(env.Error, rawResp)
 	}
 
+	usage, usageErr := decodeOpenAIResponsesUsage(d.ID(), env.Usage)
+	rejected := rejectedTextResponse(usage)
 	var (
 		textBuf         strings.Builder
 		reasoningBuf    strings.Builder
@@ -894,7 +896,7 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 					msgText.WriteString(part.Text)
 					textBuf.WriteString(part.Text)
 				case "refusal":
-					return nil, dialectContentBlockedError(d.ID(), "refusal", FirstNonEmpty(part.Refusal, part.Text, "output refused"))
+					return rejected, dialectContentBlockedError(d.ID(), "refusal", FirstNonEmpty(part.Refusal, part.Text, "output refused"))
 				}
 			}
 			if msgText.Len() > 0 {
@@ -903,14 +905,14 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 		case "function_call":
 			callID := strings.TrimSpace(item.CallID)
 			if callID == "" {
-				return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("output[%d].call_id", idx), "function_call missing call_id", nil)
+				return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("output[%d].call_id", idx), "function_call missing call_id", nil)
 			}
 			if _, dup := seenCallIDs[callID]; dup {
-				return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("output[%d].call_id", idx), "duplicate function_call call_id", nil)
+				return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("output[%d].call_id", idx), "duplicate function_call call_id", nil)
 			}
 			seenCallIDs[callID] = struct{}{}
 			if err := validateStrictToolCallArguments(d.ID(), item.Name, item.Arguments, declaredTools); err != nil {
-				return nil, err
+				return rejected, err
 			}
 			tc := TextToolCall{
 				ID:            callID,
@@ -943,25 +945,25 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 	}
 
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 
 	finishReason, err := resolveResponsesFinishReason(d.ID(), env.Status, env.IncompleteDetails, len(toolCalls))
 	if err != nil {
-		return nil, err
+		return rejected, err
 	}
 
 	text := textBuf.String()
 	if text == "" && len(toolCalls) == 0 && reasoningBuf.Len() == 0 {
 		if len(reasoningBlocks) > 0 {
-			return nil, aidiagnostic.New(
+			return rejected, aidiagnostic.New(
 				codes.ResourceExhausted,
 				runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE,
 				aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Dialect: d.ID(), Field: "output"},
 				"Responses API returned reasoning continuity without visible output or tool calls",
 			)
 		}
-		return nil, dialectWireDecodeError(d.ID(), "output", "Responses API returned empty output", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "output", "Responses API returned empty output", nil)
 	}
 
 	isStructured := req.StructuredOutput != nil && len(toolCalls) == 0 &&
@@ -969,9 +971,9 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 			strings.EqualFold(strings.TrimSpace(req.StructuredOutput.Mode), "json_schema"))
 	if finishReason == runtimev1.FinishReason_FINISH_REASON_LENGTH {
 		if isStructured {
-			return nil, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
+			return rejected, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
 		}
-		return nil, aidiagnostic.New(
+		return rejected, aidiagnostic.New(
 			codes.ResourceExhausted,
 			runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE,
 			aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Dialect: d.ID(), Field: "incomplete_details"},
@@ -980,13 +982,12 @@ func (d *OpenAIResponsesDialect) decodeResponsesJSON(
 	}
 	if isStructured {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, text); err != nil {
-			return nil, err
+			return rejected, err
 		}
 	}
 
-	usage, err := decodeOpenAIResponsesUsage(d.ID(), env.Usage)
-	if err != nil {
-		return nil, err
+	if usageErr != nil {
+		return nil, usageErr
 	}
 
 	return &TextResponse{
@@ -1031,7 +1032,8 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		callsByItemID   = map[string]*responsesStreamCallState{}
 		orderedCalls    []*responsesStreamCallState
 		completed       bool
-		completedEnv    openAIResponsesWireEnvelope
+		usage           *runtimev1.UsageStats
+		usageErr        error
 		incomplete      bool
 		incompleteCause string
 	)
@@ -1146,7 +1148,7 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		case "response.incomplete":
 			incomplete = true
 			if ev.Response != nil {
-				completedEnv = *ev.Response
+				usage, usageErr = decodeOpenAIResponsesUsage(d.ID(), ev.Response.Usage)
 				if ev.Response.IncompleteDetails != nil {
 					incompleteCause = ev.Response.IncompleteDetails.Reason
 				}
@@ -1360,7 +1362,7 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 				return dialectWireDecodeError(d.ID(), "response.completed", fmt.Sprintf("response.completed had unexpected status %q", ev.Response.Status), nil)
 			}
 			completed = true
-			completedEnv = *ev.Response
+			usage, usageErr = decodeOpenAIResponsesUsage(d.ID(), ev.Response.Usage)
 			if len(orderedCalls) == 0 && fullText.Len() == 0 && len(reasoningBlocks) == 0 && len(ev.Response.Output) > 0 {
 				// Fallback if server only placed items on response.completed.
 				for i, item := range ev.Response.Output {
@@ -1466,7 +1468,7 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		line := strings.TrimSuffix(scanner.Text(), "\r")
 		if line == "" {
 			if err := consumeEvent(); err != nil {
-				return nil, err
+				return rejectedTextResponse(usage), err
 			}
 			continue
 		}
@@ -1481,7 +1483,7 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		return nil, dialectTransportError(ctx, d.ID(), err)
 	}
 	if err := consumeEvent(); err != nil {
-		return nil, err
+		return rejectedTextResponse(usage), err
 	}
 
 	if !completed && !incomplete {
@@ -1493,20 +1495,21 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		)
 	}
 
+	rejected := rejectedTextResponse(usage)
 	toolCalls := make([]TextToolCall, 0, len(orderedCalls))
 	seenCallIDs := make(map[string]struct{}, len(orderedCalls))
 	for idx, st := range orderedCalls {
 		callID := strings.TrimSpace(st.callID)
 		if callID == "" {
-			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].call_id", idx), "streamed function_call missing call_id", nil)
+			return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].call_id", idx), "streamed function_call missing call_id", nil)
 		}
 		if _, dup := seenCallIDs[callID]; dup {
-			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].call_id", idx), "duplicate streamed function_call call_id", nil)
+			return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].call_id", idx), "duplicate streamed function_call call_id", nil)
 		}
 		seenCallIDs[callID] = struct{}{}
 		args := st.args.String()
 		if err := validateStrictToolCallArguments(d.ID(), st.name, args, declaredTools); err != nil {
-			return nil, err
+			return rejected, err
 		}
 		toolCalls = append(toolCalls, TextToolCall{
 			ID:            callID,
@@ -1515,7 +1518,7 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		})
 	}
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 
 	text := fullText.String()
@@ -1527,19 +1530,19 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 	if incomplete {
 		switch strings.ToLower(strings.TrimSpace(incompleteCause)) {
 		case "content_filter":
-			return nil, dialectContentBlockedError(d.ID(), "content_filter", "Responses stream blocked by content filter")
+			return rejected, dialectContentBlockedError(d.ID(), "content_filter", "Responses stream blocked by content filter")
 		case "max_output_tokens":
 			if isStructured {
-				return nil, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
+				return rejected, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
 			}
-			return nil, aidiagnostic.New(
+			return rejected, aidiagnostic.New(
 				codes.ResourceExhausted,
 				runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE,
 				aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Dialect: d.ID(), Field: "response.incomplete"},
 				"Responses stream incomplete: max_output_tokens",
 			)
 		default:
-			return nil, dialectWireDecodeError(d.ID(), "response.incomplete", fmt.Sprintf("Responses stream incomplete: %s", incompleteCause), nil)
+			return rejected, dialectWireDecodeError(d.ID(), "response.incomplete", fmt.Sprintf("Responses stream incomplete: %s", incompleteCause), nil)
 		}
 	} else if len(toolCalls) > 0 {
 		finishReason = runtimev1.FinishReason_FINISH_REASON_TOOL_CALL
@@ -1549,25 +1552,24 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 
 	if text == "" && len(toolCalls) == 0 && fullReasoning.Len() == 0 {
 		if len(reasoningBlocks) > 0 {
-			return nil, aidiagnostic.New(
+			return rejected, aidiagnostic.New(
 				codes.ResourceExhausted,
 				runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE,
 				aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Dialect: d.ID(), Field: "output"},
 				"Responses stream returned reasoning continuity without visible output or tool calls",
 			)
 		}
-		return nil, dialectWireDecodeError(d.ID(), "output", "Responses stream returned empty output", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "output", "Responses stream returned empty output", nil)
 	}
 
 	if isStructured {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, text); err != nil {
-			return nil, err
+			return rejected, err
 		}
 	}
 
-	usage, err := decodeOpenAIResponsesUsage(d.ID(), completedEnv.Usage)
-	if err != nil {
-		return nil, err
+	if usageErr != nil {
+		return nil, usageErr
 	}
 
 	if len(reasoningBlocks) == 0 && fullReasoning.Len() > 0 {

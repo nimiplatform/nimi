@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"strings"
+	"sync"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -20,12 +21,28 @@ type visualSessionRecord struct {
 	owner            appAIConfigCaller
 	technicalSession accountservice.LocalAppSessionID
 	control          nimillm.VisualControl
+	closeOnce        sync.Once
+	accounted        chan struct{}
+	accounting       nimillm.VisualAccounting
+	closeErr         error
+}
+
+// Start the provider's bounded cleanup once. Each RPC owns only its wait,
+// including calls that race before the provider signals local termination.
+func (r *visualSessionRecord) startClose() <-chan struct{} {
+	r.closeOnce.Do(func() {
+		r.accounted = make(chan struct{})
+		go func() {
+			r.accounting, r.closeErr = r.control.Close(context.Background())
+			close(r.accounted)
+		}()
+	})
+	return r.accounted
 }
 
 func (s *Service) RevokeVisualSession(id string) {
 	if value, ok := s.visualSessions.LoadAndDelete(id); ok {
-		control := value.(*visualSessionRecord).control
-		go func() { _, _ = control.Close(context.Background()) }()
+		value.(*visualSessionRecord).startClose()
 	}
 }
 
@@ -105,15 +122,12 @@ func (s *Service) OpenVisualSession(ctx context.Context, req *runtimev1.OpenVisu
 	if err != nil {
 		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		_, closeErr := control.Close(context.Background())
-		if closeErr != nil {
-			return nil, closeErr
-		}
-		return nil, err
-	}
 	id := ulid.Make().String()
 	record := &visualSessionRecord{control: control, owner: caller}
+	if err := ctx.Err(); err != nil {
+		go s.finishVisualSession(id, record)
+		return nil, err
+	}
 	var invalidated <-chan struct{}
 	if decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok {
 		record.technicalSession = decision.SessionID
@@ -127,22 +141,27 @@ func (s *Service) OpenVisualSession(ctx context.Context, req *runtimev1.OpenVisu
 		case <-control.Done():
 			time.AfterFunc(5*time.Minute, func() { s.visualSessions.Delete(id) })
 		}
-		accounting, closeErr := control.Close(context.Background())
-		if s.logger != nil {
-			attrs := []any{"session_id", id, "ended", accounting.Ended}
-			if accounting.BilledSeconds != nil {
-				attrs = append(attrs, "billed_seconds", *accounting.BilledSeconds)
-			}
-			if accounting.CreditsCost != nil {
-				attrs = append(attrs, "credits_cost", *accounting.CreditsCost)
-			}
-			s.logger.Info("visual session provider accounting", attrs...)
-			if closeErr != nil {
-				s.logger.Warn("visual session provider accounting incomplete", "session_id", id)
-			}
-		}
+		s.finishVisualSession(id, record)
 	}()
 	return &runtimev1.OpenVisualSessionResponse{VisualSessionId: id, Generation: 1, Presentation: presentation, InputAudio: control.InputAudio()}, nil
+}
+
+func (s *Service) finishVisualSession(id string, record *visualSessionRecord) {
+	<-record.startClose()
+	accounting, closeErr := record.accounting, record.closeErr
+	if s.logger != nil {
+		attrs := []any{"session_id", id, "ended", accounting.Ended}
+		if accounting.BilledSeconds != nil {
+			attrs = append(attrs, "billed_seconds", *accounting.BilledSeconds)
+		}
+		if accounting.CreditsCost != nil {
+			attrs = append(attrs, "credits_cost", *accounting.CreditsCost)
+		}
+		s.logger.Info("visual session provider accounting", attrs...)
+		if closeErr != nil {
+			s.logger.Warn("visual session provider accounting incomplete", "session_id", id)
+		}
+	}
 }
 
 func (s *Service) visualImageURI(ctx context.Context, head *runtimev1.ScenarioRequestHead, id string) (string, error) {
@@ -170,7 +189,7 @@ func (s *Service) cameraEditImages(ctx context.Context, head *runtimev1.Scenario
 	return images, nil
 }
 
-func (s *Service) visualControl(ctx context.Context, id string) (nimillm.VisualControl, error) {
+func (s *Service) visualSession(ctx context.Context, id string) (*visualSessionRecord, error) {
 	caller, err := realtimeAppCaller(ctx)
 	if err != nil {
 		return nil, err
@@ -183,14 +202,15 @@ func (s *Service) visualControl(ctx context.Context, id string) (nimillm.VisualC
 	if record.owner.appID != caller.appID || record.owner.accountNamespace != caller.accountNamespace || !sameLiveRealtimeOwner(ctx, record.technicalSession) {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
-	return record.control, nil
+	return record, nil
 }
 
 func (s *Service) AppendVisualSessionInput(ctx context.Context, req *runtimev1.AppendVisualSessionInputRequest) (*runtimev1.AppendVisualSessionInputResponse, error) {
-	control, err := s.visualControl(ctx, req.GetVisualSessionId())
+	record, err := s.visualSession(ctx, req.GetVisualSessionId())
 	if err != nil {
 		return nil, err
 	}
+	control := record.control
 	if req.GetScene() != nil || req.GetCameraEdit() != nil {
 		caller, err := realtimeAppCaller(ctx)
 		if err != nil {
@@ -220,11 +240,11 @@ func (s *Service) AppendVisualSessionInput(ctx context.Context, req *runtimev1.A
 }
 
 func (s *Service) InterruptVisualSession(ctx context.Context, req *runtimev1.InterruptVisualSessionRequest) (*runtimev1.InterruptVisualSessionResponse, error) {
-	control, err := s.visualControl(ctx, req.GetVisualSessionId())
+	record, err := s.visualSession(ctx, req.GetVisualSessionId())
 	if err != nil {
 		return nil, err
 	}
-	generation, err := control.Interrupt(ctx, req.Generation)
+	generation, err := record.control.Interrupt(ctx, req.Generation)
 	if err != nil {
 		return nil, err
 	}
@@ -232,23 +252,30 @@ func (s *Service) InterruptVisualSession(ctx context.Context, req *runtimev1.Int
 }
 
 func (s *Service) CloseVisualSession(ctx context.Context, req *runtimev1.CloseVisualSessionRequest) (*runtimev1.CloseVisualSessionResponse, error) {
-	control, err := s.visualControl(ctx, req.GetVisualSessionId())
+	record, err := s.visualSession(ctx, req.GetVisualSessionId())
 	if err != nil {
 		return nil, err
 	}
-	accounting, _ := control.Close(context.Background())
-	return &runtimev1.CloseVisualSessionResponse{Ended: accounting.Ended}, nil
+	select {
+	case <-record.startClose():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return &runtimev1.CloseVisualSessionResponse{Ended: record.accounting.Ended}, nil
 }
 
 func (s *Service) ReadVisualSessionEvents(req *runtimev1.ReadVisualSessionEventsRequest, stream runtimev1.RuntimeAiVisualSessionService_ReadVisualSessionEventsServer) error {
-	control, err := s.visualControl(stream.Context(), req.GetVisualSessionId())
+	record, err := s.visualSession(stream.Context(), req.GetVisualSessionId())
 	if err != nil {
 		return err
 	}
 	select {
 	case <-stream.Context().Done():
 		return stream.Context().Err()
-	case <-control.Done():
-		return stream.Send(&runtimev1.VisualSessionEvent{EndReason: control.EndReason()})
+	case <-record.control.Done():
+		return stream.Send(&runtimev1.VisualSessionEvent{EndReason: record.control.EndReason()})
 	}
 }

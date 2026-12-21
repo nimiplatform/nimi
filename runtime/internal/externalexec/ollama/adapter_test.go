@@ -1861,12 +1861,12 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		var outboundAllowed atomic.Bool
 		outboundAllowed.Store(true)
 		var outboundChecks atomic.Int32
-		ctx := externalexec.WithOutboundCheck(context.Background(), func() error {
+		ctx := externalexec.WithOutboundGate(context.Background(), func(_ context.Context, handoff func() error) error {
 			outboundChecks.Add(1)
 			if !outboundAllowed.Load() {
 				return grpcerr.WithReasonCode(0, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 			}
-			return nil
+			return handoff()
 		})
 
 		if health, err := adapter.CheckEndpoint(ctx, ep); err != nil || !health.OK {
@@ -1884,7 +1884,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			t.Fatalf("expected pooled transport to reuse single TCP connection (dialCount=1), got %d", gotDials)
 		}
 		if gotChecks := outboundChecks.Load(); gotChecks != 4 {
-			t.Fatalf("expected CheckOutbound on every pooled request (4), got %d", gotChecks)
+			t.Fatalf("expected admission on every pooled request (4), got %d", gotChecks)
 		}
 
 		// Revoking outbound check must block subsequent calls on the already-pooled transport!

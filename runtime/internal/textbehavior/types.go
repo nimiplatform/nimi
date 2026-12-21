@@ -220,10 +220,7 @@ func (invocation *Invocation) ParseNonStream(payload []byte) (NormalizedResult, 
 		return NormalizedResult{}, fmt.Errorf("text behavior adapter invocation is incomplete")
 	}
 	result, err := invocation.adapter.parseNonStream(append([]byte(nil), payload...), cloneSpec(invocation.spec))
-	if err != nil {
-		return NormalizedResult{}, err
-	}
-	return validateAndCloneNormalizedResult(result, invocation.spec)
+	return finishNormalizedResult(result, invocation.spec, err)
 }
 
 func (invocation *Invocation) NewStreamAssembler() (StreamFragmentAssembler, error) {
@@ -286,9 +283,13 @@ func (assembler *validatingStreamAssembler) Append(payload []byte) ([]OrderedDel
 
 func (assembler *validatingStreamAssembler) Finish() (NormalizedResult, error) {
 	result, err := assembler.inner.Finish()
+	return finishNormalizedResult(result, assembler.spec, err)
+}
+
+func finishNormalizedResult(result NormalizedResult, spec *runtimev1.TextGenerateScenarioSpec, err error) (NormalizedResult, error) {
 	if err == nil {
 		var validated NormalizedResult
-		validated, err = validateAndCloneNormalizedResult(result, assembler.spec)
+		validated, err = validateAndCloneNormalizedResult(result, spec)
 		if err == nil {
 			return validated, nil
 		}

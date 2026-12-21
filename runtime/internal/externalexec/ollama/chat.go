@@ -144,8 +144,10 @@ func (a *Adapter) ExecuteTextSync(
 	if !parsed.Done {
 		return externalexec.TextOutcome{}, invalidOutputError("execute_text_sync.incomplete", "ollama sync chat response missing done=true", nil)
 	}
+	usage, usageErr := buildChatUsageStats(parsed.PromptEvalCount, parsed.EvalCount, parsed.TotalDuration)
+	rejected := externalexec.TextOutcome{Usage: usage}
 	if parsed.Message == nil {
-		return externalexec.TextOutcome{}, invalidOutputError("execute_text_sync.message", "ollama chat response missing assistant message", nil)
+		return rejected, invalidOutputError("execute_text_sync.message", "ollama chat response missing assistant message", nil)
 	}
 
 	usedIDs := cloneStringSet(prep.priorToolCallIDs)
@@ -153,26 +155,25 @@ func (a *Adapter) ExecuteTextSync(
 	nextToolIdx := 0
 	toolCalls, err := decodeWireToolCalls(parsed.Message.ToolCalls, prep, &nextToolIdx, usedIDs, turnSeenUpstreamIDs)
 	if err != nil {
-		return externalexec.TextOutcome{}, err
+		return rejected, err
 	}
 
 	finishReason, rawDoneReason, err := mapDoneReason(parsed.DoneReason, false)
 	if err != nil {
-		return externalexec.TextOutcome{}, err
+		return rejected, err
 	}
 	finishReason, err = reconcileToolCallFinishReason(finishReason, len(toolCalls))
 	if err != nil {
-		return externalexec.TextOutcome{}, err
+		return rejected, err
 	}
 
 	if len(toolCalls) == 0 {
 		if err := validateStructuredOutput(prep, parsed.Message.Content); err != nil {
-			return externalexec.TextOutcome{}, err
+			return rejected, err
 		}
 	}
-	usage, err := buildChatUsageStats(parsed.PromptEvalCount, parsed.EvalCount, parsed.TotalDuration)
-	if err != nil {
-		return externalexec.TextOutcome{}, err
+	if usageErr != nil {
+		return externalexec.TextOutcome{}, usageErr
 	}
 
 	modelResolved := strings.TrimSpace(parsed.Model)

@@ -175,7 +175,7 @@ func (h *ExecutionHost) ExecuteEmbed(
 	queuedAt := time.Now()
 	select {
 	case <-ctx.Done():
-		return localexecution.EmbedResult{}, executionFailure(localexecution.FailureCanceled, ctx.Err())
+		return localexecution.EmbedResult{}, embedContextFailure(ctx.Err())
 	case <-h.lease:
 	}
 	acquiredAt := time.Now()
@@ -202,8 +202,8 @@ func (h *ExecutionHost) ExecuteEmbed(
 			"event", "engine.llama.invocation_load_failed",
 			"detail", boundedExecutionDiagnostic(err),
 		)
-		if ctx.Err() != nil {
-			return localexecution.EmbedResult{}, executionFailure(localexecution.FailureCanceled, ctx.Err())
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return localexecution.EmbedResult{}, embedContextFailure(ctxErr)
 		}
 		if localexecution.FailureKindOf(err) == localexecution.FailureContentMismatch {
 			return localexecution.EmbedResult{}, err
@@ -271,9 +271,16 @@ func (h *ExecutionHost) ExecuteEmbed(
 	return localexecution.EmbedResult{Vectors: vectors, InputTokens: payload.Usage.PromptTokens}, nil
 }
 
+func embedContextFailure(ctxErr error) error {
+	if ctxErr == context.DeadlineExceeded {
+		return executionFailure(localexecution.FailureTimeout, ctxErr)
+	}
+	return executionFailure(localexecution.FailureCanceled, ctxErr)
+}
+
 func (h *ExecutionHost) embedInferenceFailure(ctx context.Context, err error) error {
-	if ctx != nil && ctx.Err() != nil {
-		return executionFailure(localexecution.FailureCanceled, ctx.Err())
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return embedContextFailure(ctxErr)
 	}
 	return classifiedExecutionFailure(localexecution.FailureInference, err, executionFailureDiagnostic(h.substrate))
 }
@@ -492,7 +499,7 @@ func (h *ExecutionHost) consumeTextBehaviorResponse(
 	}
 	normalized, err := plan.ParseTextBehaviorResponse(payload)
 	if err != nil {
-		return localexecution.TextResult{}, h.textBehaviorInferenceFailure(ctx, err)
+		return localexecution.TextResult{TokenUsage: normalized.Usage}, h.textBehaviorInferenceFailure(ctx, err)
 	}
 	return textBehaviorExecutionResult(normalized), nil
 }

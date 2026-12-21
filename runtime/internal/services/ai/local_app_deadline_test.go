@@ -92,15 +92,19 @@ func TestLocalAppDeadlineIncludesAdmissionAndPreservesEarlierCancellation(t *tes
 func TestExtendedAppToolStreamAbsoluteAndIdleLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
+		budgetMs int32
 		first    time.Duration
 		beats    int
 		spacing  time.Duration
 		want     time.Duration
 		complete bool
 	}{
-		{"long reasoning", 131, 3, 23, 200, true},
-		{"total even with tool progress", 135, 10, 25, 300, false},
-		{"stalled tool", 125, 2, 45, 155, false},
+		{"ordinary 90 seconds", 90000, 65, 0, 0, 60, false},
+		{"ordinary 120 seconds", 120000, 65, 0, 0, 60, false},
+		{"extended above two minutes", 120001, 65, 0, 0, 65, true},
+		{"long reasoning", 300000, 131, 3, 23, 200, true},
+		{"total even with tool progress", 300000, 135, 10, 25, 300, false},
+		{"stalled tool", 300000, 125, 2, 45, 155, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newTestService(nil)
@@ -140,7 +144,7 @@ func TestExtendedAppToolStreamAbsoluteAndIdleLimits(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
 				sink := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
-				err := svc.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input, TimeoutMs: 300000}, sink)
+				err := svc.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input, TimeoutMs: tc.budgetMs}, sink)
 				if got := time.Since(start); got != tc.want*time.Second {
 					t.Fatalf("finished after %v, want %v, err=%v events=%v", got, tc.want*time.Second, err, sink.events)
 				}

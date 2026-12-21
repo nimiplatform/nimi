@@ -610,28 +610,23 @@ func (d *GeminiGenerateContentDialect) decodeSyncResponse(
 	if err := json.Unmarshal(rawResp, &chunk); err != nil {
 		return nil, dialectWireDecodeError(d.ID(), "response", "Gemini response is not valid JSON", err)
 	}
+	usage, usageErr := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
+	rejected := rejectedTextResponse(usage)
 	if chunk.PromptFeedback != nil && chunk.PromptFeedback.BlockReason != "" && chunk.PromptFeedback.BlockReason != "BLOCK_REASON_UNSPECIFIED" {
-		return nil, dialectContentBlockedError(d.ID(), chunk.PromptFeedback.BlockReason, "Gemini blocked prompt: "+chunk.PromptFeedback.BlockReason)
+		return rejected, dialectContentBlockedError(d.ID(), chunk.PromptFeedback.BlockReason, "Gemini blocked prompt: "+chunk.PromptFeedback.BlockReason)
 	}
 	if len(chunk.Candidates) == 0 {
-		return nil, dialectWireDecodeError(d.ID(), "candidates", "Gemini response contained no candidates", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "candidates", "Gemini response contained no candidates", nil)
 	}
 	cand := chunk.Candidates[0]
 	finish, blocked := mapGeminiTextFinishReason(cand.FinishReason)
 	if finish == runtimev1.FinishReason_FINISH_REASON_ERROR {
-		return nil, dialectWireDecodeError(d.ID(), "finishReason", "Gemini did not confirm a valid completion", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "finishReason", "Gemini did not confirm a valid completion", nil)
 	}
 	if blocked {
-		return nil, dialectContentBlockedError(d.ID(), cand.FinishReason, "Gemini blocked candidate: "+cand.FinishReason)
+		return rejected, dialectContentBlockedError(d.ID(), cand.FinishReason, "Gemini blocked candidate: "+cand.FinishReason)
 	}
 
-	// The provider can report usage even when the returned proposal is
-	// invalid. In that case only the measurement goes back to the host.
-	usage, usageErr := decodeGeminiTextUsage(d.ID(), chunk.UsageMetadata)
-	var rejected *TextResponse
-	if usage != nil {
-		rejected = &TextResponse{Usage: usage}
-	}
 	var textBuf strings.Builder
 	var reasoningBuf strings.Builder
 	var reasoningBlocks []TextReasoningBlock
@@ -659,6 +654,9 @@ func (d *GeminiGenerateContentDialect) decodeSyncResponse(
 			blk := TextReasoningBlock{
 				Text:      p.Text,
 				Signature: p.ThoughtSignature,
+			}
+			if req.Reasoning != nil && req.Reasoning.IncludeSummary && p.Text != "" {
+				blk.SummaryParts = []string{p.Text}
 			}
 			reasoningBlocks = append(reasoningBlocks, blk)
 			orderedParts = append(orderedParts, TextContentPart{
@@ -1053,7 +1051,7 @@ func (d *GeminiInteractionsDialect) GenerateSync(
 	}
 	out, err := d.decodeSyncResponse(rawResp, req, declaredTools)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	out.TraceID = dialectTraceID(resp.Header)
 	return out, nil
@@ -1394,6 +1392,8 @@ func (d *GeminiInteractionsDialect) decodeSyncResponse(
 		return nil, dialectWireDecodeError(d.ID(), "object", fmt.Sprintf("unexpected interaction object %q", env.Object), nil)
 	}
 
+	usage, usageErr := decodeGeminiInteractionUsage(d.ID(), env.Usage)
+	rejected := rejectedTextResponse(usage)
 	var textBuf, reasoningBuf strings.Builder
 	var reasoningBlocks []TextReasoningBlock
 	var toolCalls []TextToolCall
@@ -1437,7 +1437,7 @@ func (d *GeminiInteractionsDialect) decodeSyncResponse(
 				args = string(trimmed)
 			}
 			if err := validateStrictToolCallArguments(d.ID(), step.Name, args, declaredTools); err != nil {
-				return nil, err
+				return rejected, err
 			}
 			tc := TextToolCall{
 				ID:            strings.TrimSpace(step.ID),
@@ -1451,19 +1451,18 @@ func (d *GeminiInteractionsDialect) decodeSyncResponse(
 
 	finish, err := mapGeminiInteractionStatus(d.ID(), env.Status, len(toolCalls) > 0)
 	if err != nil {
-		return nil, err
+		return rejected, err
 	}
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 	if len(toolCalls) == 0 && req.StructuredOutput != nil {
 		if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, textBuf.String()); err != nil {
-			return nil, err
+			return rejected, err
 		}
 	}
-	usage, err := decodeGeminiInteractionUsage(d.ID(), env.Usage)
-	if err != nil {
-		return nil, err
+	if usageErr != nil {
+		return nil, usageErr
 	}
 	return &TextResponse{
 		Text:               textBuf.String(),

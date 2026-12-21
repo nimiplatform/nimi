@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -20,6 +21,64 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 )
+
+func TestSyncTextDialectsRejectInvalidStructureAndKeepUsage(t *testing.T) {
+	const responses = `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"{}"}]}],"usage":{"input_tokens":19,"output_tokens":7}}`
+	for _, tc := range []struct {
+		name           string
+		dialect        TextDialect
+		provider, body string
+	}{
+		{"chat", NewOpenAIChatCompletionsDialect(), "openai", `{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":19,"completion_tokens":7}}`},
+		{"responses", NewOpenAIResponsesDialect(), "openai", responses},
+		{"responses-sse", NewOpenAIResponsesDialect(), "openai", `data: {"type":"response.completed","response":` + responses + "}\n\n"},
+		{"messages", NewAnthropicMessagesDialect(), "anthropic", `{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","usage":{"input_tokens":19,"output_tokens":7}}`},
+		{"interactions", NewGeminiInteractionsDialect(), "gemini", `{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{}"}]}],"usage":{"total_input_tokens":19,"total_tokens":26}}`},
+		{"generate-content", NewGeminiGenerateContentDialect(), "gemini", `{"candidates":[{"content":{"parts":[{"text":"{}"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":19,"candidatesTokenCount":7,"totalTokenCount":26}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.HasPrefix(tc.body, "data:") {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			out, err := tc.dialect.GenerateSync(cloudLoopbackCtx(), DialectTarget{Provider: tc.provider, ModelID: "test", Endpoint: server.URL, APIKey: "test"}, &TextRequest{
+				Messages:         []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "Choose"}}}},
+				StructuredOutput: &TextStructuredOutput{Mode: "json_schema", Strict: true, SchemaName: "choice", JSONSchema: json.RawMessage(`{"type":"object","properties":{"choice":{"type":"integer"}},"required":["choice"],"additionalProperties":false}`)},
+			}, nil)
+			diag, ok := aidiagnostic.Extract(err)
+			if !ok || diag.Layer != aidiagnostic.WireDecode || !strings.HasPrefix(diag.Field, "structured_output") ||
+				out == nil || out.Usage.GetInputTokens() != 19 || out.Usage.GetOutputTokens() != 7 || out.Text != "" ||
+				len(out.OrderedParts) != 0 || out.FinishReason != runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+				t.Fatalf("rejected response=%+v diagnostic=%v err=%v", out, diag, err)
+			}
+		})
+	}
+}
+
+func TestSyncResponsesSSERefusalKeepsOnlyReceivedTerminalUsage(t *testing.T) {
+	const terminal = `data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"declined"}]}],"usage":{"input_tokens":19,"output_tokens":7}}}`
+	measured := &TextResponse{Usage: &runtimev1.UsageStats{InputTokens: 19, OutputTokens: 7}}
+	for _, tc := range []struct {
+		name, body string
+		want       *TextResponse
+	}{
+		{"complete event", terminal + "\n\n", measured},
+		{"final event at EOF", terminal, measured},
+		{"prior refusal", `data: {"type":"response.refusal.delta","delta":"declined"}` + "\n\n" + terminal, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{Body: io.NopCloser(strings.NewReader(tc.body))}
+			out, err := NewOpenAIResponsesDialect().collectResponsesSSE(t.Context(), resp, &TextRequest{}, nil, nil)
+			if diag, ok := aidiagnostic.Extract(err); !ok || diag.UpstreamCode != "refusal" || !reflect.DeepEqual(out, tc.want) {
+				t.Fatalf("refusal response=%+v error=%v", out, err)
+			}
+		})
+	}
+}
 
 func encodeBedrockEventStreamFrame(t *testing.T, msgType, eventType string, payload []byte) []byte {
 	t.Helper()

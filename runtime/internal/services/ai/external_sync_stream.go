@@ -359,12 +359,8 @@ func (s *Service) buildExternalTextMessages(
 							ArgumentsJSON: v.ToolCall.GetArgumentsJson(),
 						})
 					case *runtimev1.TextOutputItem_ReasoningContinuity:
-						if !supportsReasoning {
-							return nil, externalDialectSurfaceError(nil, "reasoning", "selected external target does not support reasoning continuity replay")
-						}
-						if v.ReasoningContinuity != nil && len(v.ReasoningContinuity.GetPayload()) > 0 {
-							thinkBuf.WriteString(string(v.ReasoningContinuity.GetPayload()))
-						}
+						// Ollama's thinking controls do not define a native replay carrier.
+						return nil, externalDialectSurfaceError(nil, "reasoning", "selected external target does not support reasoning continuity replay")
 					default:
 						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 					}
@@ -660,8 +656,7 @@ func executeExternalTextGenerateScenario(
 	}
 
 	endpointKey := scheduler.ExternalEndpointKey(string(resolvedExec.capture.Locality), resolvedExec.capture.ExecutorID)
-	admission, _ := scheduler.ExecutionAdmissionFromContext(ctx)
-	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(ctx, endpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(ctx, req.GetHead().GetAppId(), endpointKey)
 	if acquireErr != nil {
 		return nil, schedulerAcquireError(acquireErr)
 	}
@@ -676,30 +671,29 @@ func executeExternalTextGenerateScenario(
 	defer cancel()
 
 	// V02: verify executor is still active immediately before outbound dispatch.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, 0); err != nil {
+	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, resolvedExec.capture.ExecutorGeneration); err != nil {
 		return nil, sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint)
 	}
 
 	markImmediateCloudExecution(requestCtx)
 	markImmediateCloudDispatchPossible(requestCtx)
 
-	outcome, err := resolvedExec.executor.ExecuteTextSync(s.externalIOContext(requestCtx, resolvedExec.accountID, resolvedExec.capture.ExecutorID, ""), resolvedExec.resolved.Endpoint, resolvedExec.capture.Text)
+	outcome, err := resolvedExec.executor.ExecuteTextSync(s.externalIOContext(requestCtx, resolvedExec.accountID, resolvedExec.capture, ""), resolvedExec.resolved.Endpoint, resolvedExec.capture.Text)
 	if err != nil {
-		return nil, sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint)
+		return rejectedTextGeneration(outcome.Usage, sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint))
 	}
 
-	// V02: disabling executor while in flight blocks result publication.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, 0); err != nil {
-		return nil, sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint)
+	if err := requestCtx.Err(); err != nil {
+		return rejectedTextGeneration(outcome.Usage, sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint))
 	}
 
 	if err := validateExternalReturnedToolCalls(outcome.ToolCalls, resolvedExec.declaredTools); err != nil {
-		return nil, err
+		return rejectedTextGeneration(outcome.Usage, err)
 	}
 
 	items := orderedItemsFromExternalTextOutcome(outcome)
 	if err := s.checkTextResultRiskForScope(externalTextRiskScope(resolvedExec.capture.Locality), outcome.Text, items, req.GetSpec().GetTextGenerate().GetResponseFormat()); err != nil {
-		return nil, err
+		return rejectedTextGeneration(outcome.Usage, err)
 	}
 
 	finishReason := outcome.FinishReason
@@ -741,8 +735,7 @@ func streamExternalTextGenerateScenario(
 	}
 
 	endpointKey := scheduler.ExternalEndpointKey(string(resolvedExec.capture.Locality), resolvedExec.capture.ExecutorID)
-	admission, _ := scheduler.ExecutionAdmissionFromContext(ctx)
-	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(ctx, endpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(ctx, req.GetHead().GetAppId(), endpointKey)
 	if acquireErr != nil {
 		return schedulerAcquireError(acquireErr)
 	}
@@ -757,7 +750,7 @@ func streamExternalTextGenerateScenario(
 	}
 
 	// V02: check active status before opening outbound stream.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, 0); err != nil {
+	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, resolvedExec.capture.ExecutorGeneration); err != nil {
 		return sanitizeExternalExecError(err, resolvedExec.resolved.Endpoint)
 	}
 
@@ -961,8 +954,7 @@ func streamExternalTextGenerateScenario(
 		if streamEmitErr != nil {
 			return streamEmitErr
 		}
-		// V02: block further streamed output immediately if executor was disabled or deleted.
-		if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, 0); err != nil {
+		if err := backendCtx.Err(); err != nil {
 			streamEmitErr = err
 			backendCancel()
 			return err
@@ -1078,7 +1070,7 @@ func streamExternalTextGenerateScenario(
 		return nil
 	}
 
-	outcome, execErr := resolvedExec.executor.ExecuteTextStream(s.externalIOContext(backendCtx, resolvedExec.accountID, resolvedExec.capture.ExecutorID, ""), resolvedExec.resolved.Endpoint, resolvedExec.capture.Text, emit)
+	outcome, execErr := resolvedExec.executor.ExecuteTextStream(s.externalIOContext(backendCtx, resolvedExec.accountID, resolvedExec.capture, ""), resolvedExec.resolved.Endpoint, resolvedExec.capture.Text, emit)
 	if outcome.Usage != nil {
 		usage = outcome.Usage
 	}
@@ -1089,8 +1081,7 @@ func streamExternalTextGenerateScenario(
 		return failAndStop(execErr)
 	}
 
-	// V02: re-check executor access right before committing completion.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(resolvedExec.accountID, resolvedExec.capture.ExecutorID, 0); err != nil {
+	if err := backendCtx.Err(); err != nil {
 		return failAndStop(err)
 	}
 
@@ -1239,8 +1230,7 @@ func executeExternalTextEmbedScenario(
 	}
 
 	endpointKey := scheduler.ExternalEndpointKey(string(capture.Locality), capture.ExecutorID)
-	admission, _ := scheduler.ExecutionAdmissionFromContext(ctx)
-	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(ctx, endpointKey, admission.Priority, admission.Preempt)
+	release, acquireResult, acquireErr := s.acquireScenarioEndpoint(ctx, req.GetHead().GetAppId(), endpointKey)
 	if acquireErr != nil {
 		return nil, schedulerAcquireError(acquireErr)
 	}
@@ -1255,14 +1245,14 @@ func executeExternalTextEmbedScenario(
 	defer cancel()
 
 	// V02: verify executor is still active immediately before outbound dispatch.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(caller.accountNamespace, capture.ExecutorID, 0); err != nil {
+	if _, err := s.externalExecSvc.CheckExecutionAccess(caller.accountNamespace, capture.ExecutorID, capture.ExecutorGeneration); err != nil {
 		return nil, sanitizeExternalExecError(err, resolved.Endpoint)
 	}
 
 	markImmediateCloudExecution(requestCtx)
 	markImmediateCloudDispatchPossible(requestCtx)
 
-	outcome, err := exec.ExecuteEmbed(s.externalIOContext(requestCtx, caller.accountNamespace, capture.ExecutorID, ""), resolved.Endpoint, embedCapture)
+	outcome, err := exec.ExecuteEmbed(s.externalIOContext(requestCtx, caller.accountNamespace, capture, ""), resolved.Endpoint, embedCapture)
 	if err != nil {
 		if resolved.FromCache {
 			if reason, ok := grpcerr.ExtractReasonCode(err); ok &&
@@ -1273,8 +1263,7 @@ func executeExternalTextEmbedScenario(
 		return nil, sanitizeExternalExecError(err, resolved.Endpoint)
 	}
 
-	// V02: disabling executor while in flight blocks result publication.
-	if _, err := s.externalExecSvc.CheckExecutionAccess(caller.accountNamespace, capture.ExecutorID, 0); err != nil {
+	if err := requestCtx.Err(); err != nil {
 		return nil, sanitizeExternalExecError(err, resolved.Endpoint)
 	}
 
@@ -1283,13 +1272,7 @@ func executeExternalTextEmbedScenario(
 		if !resolved.FromCache {
 			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{Message: "embedding model changed during execution"})
 		}
-		liveResolved, refreshErr := s.externalExecSvc.ResolveForCapabilityExecution(
-			requestCtx,
-			caller.accountNamespace,
-			intent.ExternalExecutorRef,
-			intent.ExternalTargetRef,
-			aicapabilities.TextEmbed,
-		)
+		liveResolved, refreshErr := s.externalExecSvc.RefreshCapturedTarget(requestCtx, resolved)
 		if refreshErr != nil {
 			s.externalExecSvc.InvalidateDiscoveryCache(capture.ExecutorID)
 			return nil, sanitizeExternalExecError(refreshErr, resolved.Endpoint)

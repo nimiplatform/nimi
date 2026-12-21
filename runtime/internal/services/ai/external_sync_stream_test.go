@@ -18,6 +18,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
+	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec/ollama"
@@ -161,6 +162,23 @@ func newExternalSyncTestFixture(t *testing.T, adapter *stubExternalTextEmbedAdap
 	return svc, extSvc, rec.ExecutorID
 }
 
+func TestExternalOllamaThinkingDoesNotAcceptOpaqueReplay(t *testing.T) {
+	message := &runtimev1.ChatMessage{
+		Role: "assistant",
+		TurnItems: []*runtimev1.TextTurnItem{
+			{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+				Item: &runtimev1.TextOutputItem_ReasoningContinuity{ReasoningContinuity: &runtimev1.ReasoningContinuityCarrier{
+					Kind: "foreign.adapter", Version: 1, Payload: []byte("opaque"),
+				}},
+			}}},
+		},
+	}
+	messages, err := (&Service{}).buildExternalTextMessages(t.Context(), nil, []*runtimev1.ChatMessage{message}, nil, true, true)
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || len(messages) != 0 {
+		t.Fatalf("expected rejection before sending to Ollama, got %d messages, err=%v", len(messages), err)
+	}
+}
+
 func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 	ctxLen := uint64(8192)
 	adapter := &stubExternalTextEmbedAdapter{
@@ -181,6 +199,7 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 		},
 	}
 	svc, extSvc, execID := newExternalSyncTestFixture(t, adapter)
+	svc.audit = auditlog.New(16)
 	baseCtx := scenarioJobUserContext("app.ext", "acct-ext-1")
 	textIntent := executionintent.Intent{
 		CapabilityContract:  aicapabilities.TextGenerate,
@@ -226,6 +245,16 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 	}
 	if got := resp.GetOutput().GetTextGenerate().GetReasoningSummary(); got != "" {
 		t.Fatalf("unexpected reasoning summary: %q", got)
+	}
+
+	events, err := svc.audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events.GetEvents() {
+		if event.GetOperation() == "SpendDisclosure" {
+			t.Fatal("external execution recorded a disclosure that was never presented")
+		}
 	}
 
 	// 2. Secret & base_url redaction in errors (NEVER leak IP/URL/Bearer token).
@@ -275,6 +304,10 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 	// 4. Streaming happy path + mid-stream disconnect failure (NEVER emits COMPLETED on broken stream).
 	adapter.streamFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.TextCapture, emit externalexec.TextDeltaFunc) (externalexec.TextOutcome, error) {
 		if err := emit(externalexec.TextDelta{Text: "chunk-1 "}); err != nil {
+			return externalexec.TextOutcome{}, err
+		}
+		token := "replacement"
+		if _, err := extSvc.Store().UpdateExecutor("acct-ext-1", execID, externalexecservice.ExecutorMutations{BearerToken: &token}); err != nil {
 			return externalexec.TextOutcome{}, err
 		}
 		if err := emit(externalexec.TextDelta{Text: "chunk-2"}); err != nil {
@@ -363,7 +396,7 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 		}
 	}
 
-	// 5. V02: Disabling executor mid-flight blocks returning sync output and blocks streaming completion.
+	// Disabling the executor cannot revoke an already admitted response.
 	disabledStatus := externalexec.StatusDisabled
 	adapter.syncFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.TextCapture) (externalexec.TextOutcome, error) {
 		if _, err := extSvc.Store().UpdateExecutor("acct-ext-1", execID, externalexecservice.ExecutorMutations{
@@ -371,9 +404,9 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("disable executor mid-flight: %v", err)
 		}
-		return externalexec.TextOutcome{Text: "should never be published"}, nil
+		return externalexec.TextOutcome{Text: "admitted response"}, nil
 	}
-	_, err = svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+	resp, err = svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
@@ -382,8 +415,8 @@ func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
 			},
 		}},
 	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_EXTERNAL_EXECUTOR_DISABLED {
-		t.Fatalf("expected AI_CONNECTOR_DISABLED on mid-flight disable, got err=%v", err)
+	if err != nil || resp.GetOutput().GetTextGenerate().GetText() != "admitted response" {
+		t.Fatalf("lost admitted response after disable: %v, %v", resp, err)
 	}
 }
 

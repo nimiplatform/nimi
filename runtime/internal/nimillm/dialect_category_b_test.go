@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -818,8 +819,9 @@ func TestCloudCategoryBBedrockAnthropicThinkingReplayAndStructuredOutputValidati
 		Messages:         []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "Return 42."}}}},
 		StructuredOutput: &TextStructuredOutput{Mode: "json_schema", JSONSchema: schema, Strict: true},
 	}, nil)
-	if err == nil || out != nil {
-		t.Fatalf("invalid structured output admitted on Bedrock Anthropic: out=%+v", out)
+	want := &TextResponse{Usage: &runtimev1.UsageStats{InputTokens: 10, OutputTokens: 12}}
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || !reflect.DeepEqual(out, want) {
+		t.Fatalf("Bedrock Anthropic schema rejection must return only measured usage: out=%+v err=%v", out, err)
 	}
 	assertDiagnosticLayer(t, err, aidiagnostic.WireDecode, "structured_output")
 	if !strings.Contains(err.Error(), "JSON Schema") {

@@ -786,6 +786,15 @@ func buildCustodyBudgetFromSurface(surface WireSurface, maxTotalBytes int64) med
 	return budget
 }
 
+// A provider can report usage even when its proposal fails validation.
+// Preserve only that measurement alongside the rejection.
+func rejectedTextResponse(usage *runtimev1.UsageStats) *TextResponse {
+	if usage == nil {
+		return nil
+	}
+	return &TextResponse{Usage: usage}
+}
+
 // validateStrictStructuredOutput enforces L2 wire-honesty for json_object and
 // json_schema responses, returning REJECTION_LAYER_WIRE_DECODE on malformed
 // JSON or schema violations.

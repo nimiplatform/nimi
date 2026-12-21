@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -566,6 +567,31 @@ func (assembler *syntheticTextBehaviorStreamAssembler) Finish() (textbehavior.No
 	}, nil
 }
 
+func TestExecutionHostKeepsReportedUsageOnInvalidStructuredOutput(t *testing.T) {
+	schema, err := structpb.NewStruct(map[string]any{
+		"type": "object", "additionalProperties": false, "required": []any{"duration_minutes"},
+		"properties": map[string]any{"duration_minutes": map[string]any{"type": "number", "minimum": 20}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := llamaTextBehaviorPlanForRequest(t, "invalid-duration", false, nil, &runtimev1.TextGenerateScenarioSpec{
+		Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "Plan an activity."}},
+		ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA, SchemaName: "activity", JsonSchema: schema, Strict: true},
+	})
+	for _, usage := range []string{"null", `{"prompt_tokens":19,"completion_tokens":7}`} {
+		payload := fmt.Sprintf(`{"choices":[{"message":{"content":"{\"duration_minutes\":1}"},"finish_reason":"stop"}],"usage":%s}`, usage)
+		host := newExecutionHostWithSubstrate(&fakeLlamaInvocationSubstrate{}, nil)
+		result, err := host.consumeTextBehaviorResponse(t.Context(), plan, strings.NewReader(payload))
+		if localexecution.FailureKindOf(err) != localexecution.FailureTextOutputInvalid || result.Text != "" || len(result.Items) != 0 {
+			t.Fatalf("rejected output crossed the adapter boundary: %+v, %v", result, err)
+		}
+		if usage == "null" && result.MeasuredUsage() != nil || usage != "null" && (result.TokenUsage.GetInputTokens() != 19 || result.TokenUsage.GetOutputTokens() != 7) {
+			t.Fatalf("reported usage %s became %+v", usage, result.MeasuredUsage())
+		}
+	}
+}
+
 func TestExecutionHostRunsResolvedTextBehaviorHooksAndOrderedOutput(t *testing.T) {
 	var syncRequestBody []byte
 	syncServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -744,6 +770,54 @@ func TestExecutionHostExecutesCapturedEmbeddingPlan(t *testing.T) {
 	}
 	if substrate.starts != 1 || !containsString(substrate.args[0], "--embedding") {
 		t.Fatalf("embedding substrate starts=%d args=%v", substrate.starts, substrate.args)
+	}
+}
+
+type waitingEmbeddingTransport struct{}
+
+func (waitingEmbeddingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestExecutionHostEmbeddingContextFailure(t *testing.T) {
+	plan := llamaEmbedInvocationPlanForHostTest(t, "embedding-context")
+	for _, stage := range []string{"queue", "load", "inference"} {
+		for _, tc := range []struct {
+			kind  localexecution.FailureKind
+			cause error
+		}{
+			{localexecution.FailureTimeout, context.DeadlineExceeded},
+			{localexecution.FailureCanceled, context.Canceled},
+		} {
+			t.Run(stage+"/"+string(tc.kind), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					substrate := &fakeLlamaInvocationSubstrate{}
+					host := newExecutionHostWithSubstrate(substrate, nil)
+					switch stage {
+					case "queue":
+						<-host.lease
+					case "load":
+						host.modelContentValidator = func(ctx context.Context, _ []capabilitydriver.InvocationExactBinding) error {
+							<-ctx.Done()
+							return ctx.Err()
+						}
+					case "inference":
+						substrate.endpoint = "http://localhost"
+						host.client.Transport = waitingEmbeddingTransport{}
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+					defer cancel()
+					if tc.cause == context.Canceled {
+						time.AfterFunc(time.Second, cancel)
+					}
+					_, err := host.ExecuteEmbed(ctx, plan, nil)
+					if kind := localexecution.FailureKindOf(err); kind != tc.kind || !errors.Is(err, tc.cause) {
+						t.Fatalf("ExecuteEmbed = %v (%q), want %v (%q)", err, kind, tc.cause, tc.kind)
+					}
+				})
+			})
+		}
 	}
 }
 
@@ -1076,6 +1150,22 @@ func syntheticExecutionTextBehaviorAdapter(t *testing.T) *textbehavior.Adapter {
 
 func llamaTextBehaviorInvocationPlanForHostTest(t *testing.T, name string, stream bool, adapter *textbehavior.Adapter) *capabilitydriver.TextInvocationPlan {
 	t.Helper()
+	return llamaTextBehaviorPlanForRequest(t, name, stream, adapter, &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "use tools"}},
+		Reasoning: &runtimev1.ReasoningConfig{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
+			Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW},
+		},
+		Tools: []*runtimev1.ToolSpec{
+			{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup"},
+			{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "weather"},
+		},
+	})
+}
+
+func llamaTextBehaviorPlanForRequest(t *testing.T, name string, stream bool, adapter *textbehavior.Adapter, request *runtimev1.TextGenerateScenarioSpec) *capabilitydriver.TextInvocationPlan {
+	t.Helper()
 	modelBytes := []byte("captured behavior model bytes for " + name)
 	digest := sha256.Sum256(modelBytes)
 	digestHex := fmt.Sprintf("%x", digest[:])
@@ -1097,19 +1187,8 @@ func llamaTextBehaviorInvocationPlanForHostTest(t *testing.T, name string, strea
 			TemplateIdentity: templateIdentity,
 		},
 		BehaviorAdapter: adapter,
-		Request: &runtimev1.TextGenerateScenarioSpec{
-			Input: []*runtimev1.ChatMessage{{Role: "user", Content: "use tools"}},
-			Reasoning: &runtimev1.ReasoningConfig{
-				Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
-				Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
-				Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_LOW},
-			},
-			Tools: []*runtimev1.ToolSpec{
-				{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup"},
-				{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "weather"},
-			},
-		},
-		Stream: stream,
+		Request:         request,
+		Stream:          stream,
 	})
 	if err != nil {
 		t.Fatal(err)

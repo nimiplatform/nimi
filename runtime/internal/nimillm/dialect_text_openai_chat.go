@@ -973,21 +973,23 @@ func (d *OpenAIChatCompletionsDialect) decodeSyncResponse(
 	if len(bytes.TrimSpace(env.Error)) > 0 && string(bytes.TrimSpace(env.Error)) != "null" {
 		return nil, d.NormalizeError(http.StatusBadGateway, rawResp, nil)
 	}
+	usage, usageErr := decodeOpenAIChatUsage(d.ID(), env.effectiveUsage())
+	rejected := rejectedTextResponse(usage)
 	if len(env.Choices) == 0 || env.Choices[0].Message == nil {
-		return nil, dialectWireDecodeError(d.ID(), "choices", "chat completion response contained no choices", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "choices", "chat completion response contained no choices", nil)
 	}
 	choice := env.Choices[0]
 	msg := choice.Message
 	if strings.TrimSpace(msg.Refusal) != "" {
-		return nil, dialectContentBlockedError(d.ID(), "refusal", msg.Refusal)
+		return rejected, dialectContentBlockedError(d.ID(), "refusal", msg.Refusal)
 	}
 	if choice.FinishReason != nil && strings.EqualFold(strings.TrimSpace(*choice.FinishReason), "content_filter") {
-		return nil, dialectContentBlockedError(d.ID(), "content_filter", "chat completion blocked by content filter")
+		return rejected, dialectContentBlockedError(d.ID(), "content_filter", "chat completion blocked by content filter")
 	}
 
 	text, contentThinking, err := decodeOpenAIChatContentParts(d.ID(), msg.Content)
 	if err != nil {
-		return nil, err
+		return rejected, err
 	}
 
 	reasoningText := msg.ReasoningContent
@@ -1017,18 +1019,18 @@ func (d *OpenAIChatCompletionsDialect) decodeSyncResponse(
 	seenCallIDs := make(map[string]struct{}, len(msg.ToolCalls))
 	for i, tc := range msg.ToolCalls {
 		if tc.Function == nil {
-			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d]", i), "tool call missing function payload", nil)
+			return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d]", i), "tool call missing function payload", nil)
 		}
 		callID := strings.TrimSpace(tc.ID)
 		if callID == "" {
-			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].id", i), "tool call missing id", nil)
+			return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].id", i), "tool call missing id", nil)
 		}
 		if _, dup := seenCallIDs[callID]; dup {
-			return nil, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].id", i), "duplicate tool call id", nil)
+			return rejected, dialectWireDecodeError(d.ID(), fmt.Sprintf("tool_calls[%d].id", i), "duplicate tool call id", nil)
 		}
 		seenCallIDs[callID] = struct{}{}
 		if err := validateStrictToolCallArguments(d.ID(), tc.Function.Name, tc.Function.Arguments, declaredTools); err != nil {
-			return nil, err
+			return rejected, err
 		}
 		sig := ""
 		if tc.ExtraContent != nil && tc.ExtraContent.Google != nil {
@@ -1042,7 +1044,7 @@ func (d *OpenAIChatCompletionsDialect) decodeSyncResponse(
 		})
 	}
 	if err := validateReturnedToolChoice(d.ID(), req.ToolChoice, toolCalls); err != nil {
-		return nil, err
+		return rejected, err
 	}
 
 	finishReason := runtimev1.FinishReason_FINISH_REASON_STOP
@@ -1053,24 +1055,23 @@ func (d *OpenAIChatCompletionsDialect) decodeSyncResponse(
 	}
 
 	if text == "" && len(toolCalls) == 0 && reasoningText == "" && len(reasoningBlocks) == 0 {
-		return nil, dialectWireDecodeError(d.ID(), "choices[0].message", "chat completion returned empty content and no tool calls", nil)
+		return rejected, dialectWireDecodeError(d.ID(), "choices[0].message", "chat completion returned empty content and no tool calls", nil)
 	}
 
 	if req.StructuredOutput != nil && len(toolCalls) == 0 {
 		mode := strings.ToLower(strings.TrimSpace(req.StructuredOutput.Mode))
 		if mode == "json_object" || mode == "json_schema" {
 			if finishReason == runtimev1.FinishReason_FINISH_REASON_LENGTH {
-				return nil, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
+				return rejected, dialectWireDecodeError(d.ID(), "structured_output", "structured output truncated at token limit", nil)
 			}
 			if err := validateStrictStructuredOutput(d.ID(), req.StructuredOutput, text); err != nil {
-				return nil, err
+				return rejected, err
 			}
 		}
 	}
 
-	usage, err := decodeOpenAIChatUsage(d.ID(), env.effectiveUsage())
-	if err != nil {
-		return nil, err
+	if usageErr != nil {
+		return nil, usageErr
 	}
 
 	var ordered []TextContentPart

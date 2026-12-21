@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
@@ -83,10 +82,6 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
 	svc.SetLocalSpeechExecutionHost(host)
 
-	records, ok := svc.aiConfigStore.(aiconfig.RecordStore)
-	if !ok {
-		t.Fatal("test aiConfigStore must implement RecordStore")
-	}
 	// Default ("main") has ONLY text.generate — no audio.transcribe.
 	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "account-1",
 		appAIConfig("nimi.realm-persona-studio", localAppAIConfigIntent("text.generate"))); err != nil {
@@ -94,7 +89,7 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	}
 	// Named slot "voice" carries audio.transcribe.
 	namedConfig := appAIConfig("nimi.realm-persona-studio", localAppAIConfigIntent(capabilitydriver.AudioTranscribeContract))
-	created, committed, err := records.OverwriteSlot(context.Background(), "account-1", "voice", "0", namedConfig)
+	created, committed, err := svc.aiConfigStore.OverwriteSlot(context.Background(), "account-1", "voice", "0", namedConfig)
 	if err != nil || !committed {
 		t.Fatalf("OverwriteSlot: committed=%v err=%v", committed, err)
 	}
@@ -160,7 +155,7 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	})
 	assertLocalAppTextCandidateError(t, err, codes.AlreadyExists, runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT)
 
-	if _, committed, err := records.DeleteSlot(context.Background(), "account-1", appAIConfig("nimi.realm-persona-studio").GetOwner(), namedSlot, created.Revision()); err != nil || !committed {
+	if _, committed, err := svc.aiConfigStore.DeleteSlot(context.Background(), "account-1", appAIConfig("nimi.realm-persona-studio").GetOwner(), namedSlot, created.Revision()); err != nil || !committed {
 		t.Fatalf("delete named slot: committed=%v err=%v", committed, err)
 	}
 	replayed, err := svc.SubmitLocalAppScenarioJob(ctx, request)
