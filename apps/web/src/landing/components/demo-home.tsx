@@ -78,7 +78,7 @@ export function DemoHomeSurface({
   const pending = messages.filter(item => item.pending).length;
   const ready = c.capabilities.filter(item => item.ready).length;
   const connections = c.integrations.reduce((sum, item) => sum + item.connections, 0);
-  const dockIds = new Set(['nimi.zhiyu', ...recentApps, ...demo.apps.items.map(item => item.id)]);
+  const dockIds = new Set([...recentApps, ...demo.apps.items.map(item => item.id)]);
   const dock = [...dockIds].slice(0, 7).map(id => demo.apps.items.find(item => item.id === id)!);
   const receivers = demo.apps.items.filter(app => app.access.some(access => access === 'agent.body.pc'));
 

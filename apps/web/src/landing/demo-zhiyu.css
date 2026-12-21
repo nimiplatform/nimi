@@ -1,4 +1,4 @@
-/* Web-owned port of apps/zhiyu/src/shell/app/home-surface.css. No renderer imports. */
+/* Web-owned Zhiyu preview styles. */
 @scope (.nimi-ui-module--zhiyu) {
 
 .zhiyu-agent-chat {
@@ -1224,9 +1224,7 @@
 /* Demo host                                                               */
 /* ---------------------------------------------------------------------- */
 
-/* Root sizing and the container the Zhiyu shell queries against; mirrors
- * apps/zhiyu/src/renderer/styles.css. Its current blue action palette is
- * scoped to this preview; the public page keeps its own root theme. */
+/* Scope the blue action palette to the preview so the page keeps its own theme. */
 .nimi-ui-module--zhiyu[data-demo-zhiyu-root="true"] {
   display: block;
   width: 100%;

@@ -25,9 +25,7 @@ import type { DomainId } from './platform-interactive-sections.js';
 // @nimi-authority: rule.nimi.cognition.memory.r008
 // @nimi-authority: rule.nimi.runtime.agent-participation.r001
 // @nimi-authority: rule.nimi.desktop.agent-projection.r001
-// @nimi-authority: rule.nimi.runtime.delegation.r007
-// @nimi-authority: rule.nimi.runtime.delegation.r012
-// @nimi-authority: rule.nimi.runtime.agent-life.utopia-settings
+// @nimi-authority: rule.nimi.runtime.agent-life.life-space-settings
 // @nimi-authority: rule.nimi.runtime.agent-life.shared-activity
 
 export type MindPillarId = 'context' | 'projection' | 'memory' | 'delegation' | 'utopia';
@@ -108,7 +106,7 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
         headline: '换个窗口，接着聊',
         premise: '伙伴结合自己的设定、对话摘要和已授权的记忆理解你说的话。',
         activeDomains: ['runtime', 'cognition'],
-        todayPath: '在 Home 和织羽中继续同一段伙伴对话。',
+        todayPath: '在 Home 或获准的聊天应用里接续伙伴对话。',
         futureHorizon: '让更多已授权的设备也能接上这段对话。',
       },
       {
@@ -147,12 +145,12 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
       {
         id: 'utopia',
         num: '05',
-        tabTitle: 'Utopia 伙伴日常',
+        tabTitle: '伙伴日常',
         tabSub: '关窗后仍在生活',
-        headline: '合上窗口后，伙伴在本地海岛有自己的日常',
-        premise: '伙伴拥有独立作息与海岛偶遇，开口即刻让路，也可随时切回独处。',
+        headline: '关掉聊天窗口后，伙伴仍可以继续自己的日常',
+        premise: '开启自主生活后，电脑上的 Nimi 会安排伙伴的作息与相遇。你开始交谈时，伙伴会先回应你。',
         activeDomains: ['runtime', 'realm'],
-        todayPath: '在 NimiUtopia 里看望伙伴，也可以为伙伴安排独处。',
+        todayPath: '在 Utopia 的交互预览中看看伙伴怎样度过一天。',
         futureHorizon: '探索不同作者创造的世界之间怎样建立联系。',
       },
     ],
@@ -175,7 +173,7 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
         headline: 'Keep talking in another window',
         premise: 'A companion uses its profile, summaries and permitted memories to follow a conversation.',
         activeDomains: ['runtime', 'cognition'],
-        todayPath: 'Continue the same companion conversation in Home or Zhiyu.',
+        todayPath: 'Continue the same companion conversation in Home or an authorized chat app.',
         futureHorizon: 'Continue the same conversation on more authorized devices.',
       },
       {
@@ -214,12 +212,12 @@ const MIND_COPY: Readonly<Record<LandingLocale, {
       {
         id: 'utopia',
         num: '05',
-        tabTitle: 'Utopia Companion Life',
+        tabTitle: 'Companion life',
         tabSub: 'Quiet local habitat',
         headline: 'Companions keep a quiet daily life when you close chat',
-        premise: 'Companions keep routines and island hangouts on your PC, yielding when you speak or switching to solitude.',
+        premise: 'With autonomous life enabled, Nimi on your PC keeps track of routines and time together. Your conversation takes priority when you speak.',
         activeDomains: ['runtime', 'realm'],
-        todayPath: 'Visit a companion in NimiUtopia or give them time alone.',
+        todayPath: 'Explore a companion’s day in the interactive Utopia preview.',
         futureHorizon: 'Explore connections between worlds built by different authors.',
       },
     ],

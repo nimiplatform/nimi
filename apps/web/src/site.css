@@ -3332,12 +3332,6 @@
   line-height: 1.62;
 }
 
-.public-app-badge.is-posture[data-posture="first-party-companion"] {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-color: #bfdbfe;
-}
-
 .public-app-badge.is-posture[data-posture="catalog-admitted"] {
   background: #ecfeff;
   color: #0e7490;
@@ -5342,7 +5336,6 @@
 }
 
 .public-site-shell .public-app-badge,
-.public-site-shell .public-app-badge.is-posture[data-posture="first-party-companion"],
 .public-site-shell .public-app-badge.is-posture[data-posture="catalog-admitted"],
 .public-site-shell .public-app-badge.is-posture[data-posture="interactive-preview"] {
   border: 0;

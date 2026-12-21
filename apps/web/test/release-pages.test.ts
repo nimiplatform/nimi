@@ -85,6 +85,7 @@ test('public routes retain crawlable metadata and sitemap entries', () => {
   assert.match(router, /path="\/download\.html"/);
   assert.match(sitemap, /https:\/\/nimi\.ai\/download/);
   assert.match(sitemap, /https:\/\/nimi\.ai\/code-signing/);
+  assert.doesNotMatch(sitemap, /\/apps\/(?:zhiyu|utopia)</, 'preview apps need a current directory listing');
   assert.match(downloadHtml, /rel="canonical" href="https:\/\/nimi\.ai\/download"/);
   assert.match(policyHtml, /rel="canonical" href="https:\/\/nimi\.ai\/code-signing"/);
   assert.match(homeHtml, /rel="canonical" href="https:\/\/nimi\.ai\/home"/);

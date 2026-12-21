@@ -322,7 +322,7 @@ export const INFORMATIONAL_CONTENT: Record<InformationalLocale, InformationalCon
       metaTitle: '在 Nimi Home 认识伙伴与世界',
       title: '在电脑上认识一位 AI 伙伴',
       intro:
-        '从一段声音、一个故事开始。在 Home 认识伙伴，打开织羽继续聊天，也可以在桌面上看到伙伴的形象。',
+        '从一段声音、一个故事开始。在 Home 认识伙伴，直接接着聊，或选择获准的聊天应用继续对话。',
       worldsTitle: '把喜欢的角色带到电脑上',
       worldsBody:
         '看看角色来自怎样的世界，再决定想邀请谁。',
@@ -344,7 +344,7 @@ export const INFORMATIONAL_CONTENT: Record<InformationalLocale, InformationalCon
       metaTitle: 'Meet companions in Nimi Home',
       title: 'Meet an AI companion on your computer',
       intro:
-        'Listen to a voice sample, explore a story and meet a companion in Home. Keep talking in Zhiyu or bring the character onto your desktop.',
+        'Listen to a voice sample, explore a story and meet a companion in Home. Continue chatting in Home or choose an authorized companion chat app.',
       worldsTitle: 'Bring a character home',
       worldsBody:
         'Explore a character’s world before deciding who to invite.',

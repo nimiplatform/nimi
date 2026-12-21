@@ -51,7 +51,7 @@ export function DemoAppOverview({ item, locale, launchLabel, onLaunch, versionLa
       <div><dt>{zh ? '应用分类' : 'Category'}</dt><dd>{item.tags[0]}</dd></div>
       {item.formats.length ? (
         <div>
-          <dt>{zh ? '支持平台' : 'Platforms'}</dt>
+          <dt>{zh ? '预览平台' : 'Preview platforms'}</dt>
           <dd>{item.formats.map(format => {
             const [Icon, label] = platforms[format];
             return <span key={format}><Icon size={15} aria-hidden="true" />{label}</span>;
@@ -62,13 +62,15 @@ export function DemoAppOverview({ item, locale, launchLabel, onLaunch, versionLa
     </dl>
   );
 
-  if (!art) {
+  const posters = art?.showcase.filter(poster => poster.target_carrier !== 'bundled');
+  if (!art || !posters?.length) {
     return (
       <StorefrontOverview
         gallery={(
           <button type="button" className="demo-screen-preview" onClick={() => onLaunch(item.id)}
             aria-label={`${launchLabel} · ${item.name}`}>
-            <img src={demoScreen(item.id, locale)} alt="" />
+            {art ? <StoreImage slot={art.showcase[0] ?? art.capsule_wide} language={locale} defaultLocale="en" sizes="(max-width: 720px) 100vw, 640px" />
+              : <img src={demoScreen(item.id, locale)} alt="" />}
           </button>
         )}
         artwork={<img src={demoCover(item.id)} alt="" width="640" height="360" />}
@@ -79,7 +81,7 @@ export function DemoAppOverview({ item, locale, launchLabel, onLaunch, versionLa
   }
 
   return (
-    <ExperienceGallery posters={art.showcase} language={locale} defaultLocale="en" selection={selection}
+    <ExperienceGallery posters={posters} language={locale} defaultLocale="en" selection={selection}
       artwork={<StoreImage slot={art.hero_banner ?? art.capsule_wide} language={locale}
         defaultLocale="en" sizes="(max-width: 720px) 100vw, 450px" priority contain />}>
       {facts}

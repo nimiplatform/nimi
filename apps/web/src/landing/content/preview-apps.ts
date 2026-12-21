@@ -18,16 +18,16 @@ export const previewGenres = {
 export const previewApps = [
   {
     id: 'nimi.zhiyu', icon: 'zhiyu', genre: 'companions-chat', version: '0.1.0', preview: 'individual',
-    zh: ['织羽', '从 Nimi Home 打开织羽，发现角色、了解他们的世界，再把喜欢的角色加为伙伴。下次见面，从同一个对话接着聊。'],
-    en: ['Zhiyu', 'Open Zhiyu from Nimi Home to discover characters, visit their worlds and become companions. Come back to the same conversation the next time you meet.'],
-    formats: ['pc', 'web', 'mobile'], access: ['agent.local', 'agent.companion', 'agent.acquire', 'agent.configure', 'app.activity'],
+    zh: ['织羽', '预览独立聊天应用织羽。认识示例角色，了解他们的世界，试试和同一位伙伴接着聊。'],
+    en: ['Zhiyu', 'Preview Zhiyu, an independent chat app. Meet sample characters, explore their worlds and pick up a conversation with the same companion.'],
+    formats: ['pc', 'web'], access: ['agent.local', 'agent.companion', 'agent.acquire', 'agent.configure', 'app.activity'],
     capabilities: [],
   },
   {
     id: 'nimi.utopia', icon: 'utopia', genre: 'companions-chat', version: '0.1.0', preview: 'individual',
-    zh: ['NimiUtopia 洞天', '探访伙伴的日常，留一句问候，调整天气与风物，或一起迁入新的洞天。'],
-    en: ['NimiUtopia', 'A living scroll where your autonomous Nimi companions spend their days.'],
-    formats: ['pc'], access: ['agent.utopia.read', 'agent.utopia.manage', 'agent.local', 'runtime.consume'],
+    zh: ['NimiUtopia 洞天', '在开发预览里探访示例伙伴，留一句问候，调节天气，或换一处洞天。'],
+    en: ['NimiUtopia', 'Visit sample companions in this development preview. Leave a note, change the weather or explore a new habitat.'],
+    formats: ['pc'], access: ['agent.life.read', 'agent.life.manage', 'agent.local', 'runtime.consume'],
     capabilities: ['text.generate'],
   },
   {
@@ -67,9 +67,9 @@ export const previewApps = [
   },
   {
     id: 'nimi.lab', icon: 'lab', genre: 'productivity', version: '0.1.0', preview: 'workspace',
-    zh: ['Nimi Lab', '用自己的输入试运行 Nimi 的模型与伙伴能力，查看任务结果与运行记录。'],
-    en: ['Nimi Lab', 'Try models and companion capabilities in a developer workspace and inspect each run.'],
-    formats: ['pc', 'web'], access: ['realm.data', 'runtime.consume', 'agent.local', 'agent.configure', 'agent.utopia.read', 'app.activity', 'integration.consume'],
+    zh: ['Nimi Lab', '在本地开发工作台里试用模型和伙伴能力，查看任务结果与运行记录。'],
+    en: ['Nimi Lab', 'Try models and companion capabilities in the local development workspace and inspect each run.'],
+    formats: ['pc', 'web'], access: ['realm.data', 'runtime.consume', 'agent.local', 'agent.configure', 'agent.life.read', 'app.activity', 'integration.consume'],
     capabilities: [],
   },
   {

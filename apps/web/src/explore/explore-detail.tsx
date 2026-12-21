@@ -202,8 +202,8 @@ export function CharacterAction({
           <span>
             {relation === 'connected'
               ? zh
-                ? '在电脑端织羽查看'
-                : 'View in Zhiyu on PC'
+                ? '在电脑端 Home 查看'
+                : 'View in Home on PC'
               : zh
                 ? '在电脑端添加为伙伴'
                 : 'Add companion on PC'}
@@ -226,17 +226,17 @@ export function CharacterAction({
             </li>
             <li>
               {zh
-                ? '从主导航打开内置应用「织羽」。'
-                : 'Open the bundled Zhiyu app from the main navigation.'}
+                ? '打开「探索」，找到这个世界和角色。'
+                : 'Open Explore and find this world and character.'}
             </li>
             <li>
               {relation === 'connected'
                 ? zh
-                  ? '在织羽的伙伴列表中找到此角色，继续你们的对话。'
-                  : 'Find this character among your companions in Zhiyu to continue your conversation.'
+                  ? '选择「打开伙伴」，继续你们的对话。'
+                  : 'Open the companion to continue your conversation.'
                 : zh
-                  ? '在织羽的探索页找到该世界与角色，核对档案后选择添加为伙伴。'
-                  : 'Find this world and character in Zhiyu, review their profile, and add them as a companion.'}
+                  ? '核对角色档案后，选择「添加为伙伴」。'
+                  : 'Review the profile and add the character as a companion.'}
             </li>
           </ol>
           <Link

@@ -63,15 +63,15 @@ const accessInfo: Record<AccessDomain, AccessInfo> = {
     zh: ['伙伴工作与交付', '通过 Nimi 协调伙伴任务、工作流程和成果交付。'],
     en: ['Partner work & deliverables', 'Coordinate partner tasks, workflows and deliverables through Nimi.'],
   },
-  'agent.utopia.read': {
+  'agent.life.read': {
     icon: Compass,
-    zh: ['读取洞天与伙伴近况', '查看伙伴的洞天场景、在线状态和共享手记。'],
-    en: ['Read partner habitat state', 'View habitat scenes, partner presence and shared journals.'],
+    zh: ['查看生活空间与伙伴近况', '查看伙伴的生活空间、活动和共同安排。'],
+    en: ['View partner life', 'View a partner’s life space, activities and shared plans.'],
   },
-  'agent.utopia.manage': {
+  'agent.life.manage': {
     icon: MapPin,
-    zh: ['管理伙伴洞天', '调整洞天场景、居住安排和环境。'],
-    en: ['Manage partner habitats', 'Adjust habitat scenes, living arrangements and surroundings.'],
+    zh: ['管理伙伴生活空间', '调整生活空间、参与方式与环境设置。'],
+    en: ['Manage partner life spaces', 'Change the life space, participation and environment settings.'],
   },
   'realm.data': {
     icon: Database,

@@ -62,6 +62,24 @@ it('opens only the requested dictionary, keeps the guided route, and switches lo
   expect(host.querySelector('[lang="zh-CN"] nav [aria-label="成长随记"]')).toBeTruthy();
 });
 
+it.each(['en', 'zh'] as const)('keeps Utopia scenery edits and pack checks visibly inside the %s preview', async locale => {
+  open('nimi.utopia', locale);
+  await act(() => vi.dynamicImportSettled());
+  const zh = locale === 'zh';
+  expect(host.textContent).toContain(zh ? '开发预览' : 'Development preview');
+  const tuner = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    .find(tab => tab.textContent === (zh ? '营造与画卷包' : 'Tuner & Packs'));
+  act(() => tuner!.click());
+  const apply = host.querySelector<HTMLButtonElement>('.demo-utopia-diff-box button')!;
+  expect(apply.textContent).toContain(zh ? '应用到预览' : 'Apply to preview');
+  act(() => apply.click());
+  expect(apply.textContent).toContain(zh ? '已更新预览' : 'Preview updated');
+  const sample = host.querySelector<HTMLButtonElement>('.demo-utopia-pack-card button')!;
+  expect(sample.textContent).toMatch(zh ? /示例/ : /sample/);
+  act(() => sample.click());
+  expect(sample.textContent).toContain(zh ? '未检查本地文件' : 'No local files checked');
+});
+
 it('shows an unavailable preview when its copy fails, then opens a different app', async () => {
   open('nimi.storybook', 'zh');
   await act(() => vi.dynamicImportSettled());

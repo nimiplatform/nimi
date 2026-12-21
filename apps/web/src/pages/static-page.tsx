@@ -83,12 +83,12 @@ const HOME_WORKSPACE_PILLS: Readonly<Record<LandingLocale, ReadonlyArray<{
 }>>> = {
   zh: [
     { Icon: Cpu, label: '模型配一次，多款应用可复用' },
-    { Icon: Layers3, label: '在 Home 与织羽之间接着聊' },
+    { Icon: Layers3, label: '在 Home 和获准的聊天应用中接着聊' },
     { Icon: ShieldCheck, label: '长期记忆默认保存在你的电脑上' },
   ],
   en: [
     { Icon: Cpu, label: 'Configure a model once, reuse across apps' },
-    { Icon: Layers3, label: 'Continue the same chat across Home & Zhiyu' },
+    { Icon: Layers3, label: 'Continue a chat in Home or an authorized app' },
     { Icon: ShieldCheck, label: 'Long-term memory stays on your PC by default' },
   ],
 };

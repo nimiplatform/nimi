@@ -8,7 +8,6 @@ export type AppOrigin = 'nimi-official' | 'open-source-adapted' | 'community';
 
 export type AppAvailabilityPosture =
   | 'catalog-admitted'
-  | 'first-party-companion'
   | 'interactive-preview';
 
 export type EcosystemAppEntry = {
@@ -93,11 +92,7 @@ export function getEcosystemApps(locale: LandingLocale): ReadonlyArray<Ecosystem
     const demoItem = demoById.get(id)!;
     const catalog = CATALOG_BY_ID.get(id);
     const origin = resolveAppOrigin(id);
-    const posture: AppAvailabilityPosture = id === 'nimi.zhiyu'
-      ? 'first-party-companion'
-      : catalog
-        ? 'catalog-admitted'
-        : 'interactive-preview';
+    const posture: AppAvailabilityPosture = catalog ? 'catalog-admitted' : 'interactive-preview';
 
     return {
       id,

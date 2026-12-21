@@ -63,7 +63,6 @@ async function verify(origin, directory) {
     '/',
     '/home',
     '/apps',
-    '/apps/zhiyu',
     '/apps/parentos',
     '/platform',
     '/developers',

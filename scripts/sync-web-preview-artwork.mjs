@@ -12,7 +12,7 @@ const sharp = createRequire(new URL('../apps/desktop/package.json', import.meta.
 const web = path.resolve(import.meta.dirname, '../apps/web');
 const apps = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '../../nimi-apps'));
 const demoOnly = new Set(['nimi.utopia', 'nimi.harness', 'ai.nimi.desktop-avatar', 'nimi.lab', 'langcore-live2d-studio']);
-const roots = new Map([['nimi.zhiyu', path.resolve(web, '../zhiyu')]]);
+const roots = new Map();
 const patterns = ['nimiapp-*/nimi.app.yaml', 'third-party/*/nimi.app.yaml', 'third-party/*/nimi-app/nimi.app.yaml'];
 for await (const file of glob(patterns, { cwd: apps })) {
   const { app_id: id } = parse(await readFile(path.join(apps, file), 'utf8'));

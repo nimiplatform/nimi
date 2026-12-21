@@ -13,7 +13,8 @@ import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-ses
 import { resolveLandingLinks, resolveLocalizedLinks, withLocaleQuery } from '../src/landing/config/landing-links.js';
 import { createDemoZhiyuAgentClient, createDemoZhiyuAgentCenterSession } from '../src/landing/components/demo-zhiyu-agent-center.js';
 import { DEMO_PREVIEW_APP_IDS } from '../src/landing/components/demo-app-preview.js';
-import { discoveryMedia } from '../src/landing/components/demo-app-media.js';
+import { DemoAppOverview, discoveryMedia } from '../src/landing/components/demo-app-media.js';
+import { getEcosystemApps } from '../src/pages/app-ecosystem-data.js';
 import { previewArtwork } from '../src/landing/generated/preview-artwork.js';
 import { storefrontImage } from '@nimiplatform/storefront-ui/core';
 import { PUBLIC_SITE_NAV_ITEMS } from '../src/pages/public-site-shell.js';
@@ -36,6 +37,23 @@ test('gallery selection wraps in either direction and drag direction follows the
   assert.equal(galleryDragSelection(4, 320, 1200, 8), 3);
   assert.equal(galleryDragSelection(0, 100, 390, 8), 7);
   assert.equal(galleryDragSelection(3, 4, 1200, 8), 3);
+});
+
+test('companion previews do not advertise installation or a bundled app', () => {
+  for (const locale of ['en', 'zh'] as const) {
+    const demo = createCoreHeroDemo(locale);
+    const ecosystem = getEcosystemApps(locale);
+    for (const id of ['nimi.zhiyu', 'nimi.utopia']) {
+      assert.equal(ecosystem.find(app => app.id === id)?.posture, 'interactive-preview');
+      const item = demo.apps.items.find(app => app.id === id)!;
+      assert.deepEqual(item.formats, id === 'nimi.utopia' ? ['pc'] : ['pc', 'web']);
+      const html = renderToStaticMarkup(createElement(DemoAppOverview, {
+        item, locale, launchLabel: demo.apps.launchLabel, versionLabel: demo.apps.versionLabel, selection: [0, () => {}], onLaunch() {},
+      }));
+      assert.ok(html.includes('/story/app-artwork/' + id + '/'));
+      assert.doesNotMatch(html, /随 Nimi 预装|Included with Nimi|bundled app|预装版/);
+    }
+  }
 });
 
 test('all demo cards have independent covers and every selected storefront image ships with Web', async () => {
@@ -120,7 +138,7 @@ test('the overview homepage centers on the personal AI foundation, cross-app con
     assert.match(runtime, /<div class="story-home-slot"><div class="story-home-companions" aria-hidden="true">/);
     assert.ok(runtime.includes('class="story-home-phone"'));
     assert.ok(runtime.includes('class="story-home-web"'));
-    assert.ok(runtime.includes('zhiyu.app · Nimi Remote'));
+    assert.ok(runtime.includes(demo.appPreview.zhiyu.appName + ' · ' + (locale === 'zh' ? '网页版预览' : 'Web preview')));
     assert.ok(!runtime.includes('>nimi.ai<'));
     for (const frame of ['story-home-laptop', 'story-home-laptop-base', 'story-home-phone-speaker', 'story-home-web-screen', 'story-home-mac-menu', 'story-home-mac-dock', 'story-home-mac-app']) {
       assert.ok(runtime.includes(`class="${frame}"`), frame);

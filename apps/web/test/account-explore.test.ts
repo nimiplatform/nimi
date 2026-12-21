@@ -39,19 +39,9 @@ function makeZhiyuProduct(overrides: Partial<StorefrontDetail> = {}): Storefront
     default_locale: 'zh',
     origin: 'nimi-official',
     upstream: null,
-    distribution_modes: ['bundled', 'hosted-web'],
-    bundled_target: {
-      bundled_in: 'nimi-home-desktop',
-      min_host_version: '0.2.4',
-      installers: [
-        {
-          target: 'windows-amd64',
-          version: '0.2.5-rc.16',
-          url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.2.5-rc.16/Nimi-0.2.5-rc.16-windows-amd64.exe',
-        },
-      ],
-    },
-    pc_targets: ['desktop-universal'],
+    distribution_modes: ['hosted-web'],
+    bundled_target: null,
+    pc_targets: [],
     pc_target_releases: {},
     displayed_version: '0.4.0',
     web: { url: OFFICIAL_ZHIYU_WEB_URL, version: '0.4.0', client_id: 'nimi.zhiyu.web' },
@@ -66,7 +56,7 @@ function makeZhiyuProduct(overrides: Partial<StorefrontDetail> = {}): Storefront
     blocked: false,
     media: null,
     license: 'MIT',
-    repository: 'https://github.com/nimiplatform/nimi',
+    repository: null,
     safety_summary: null,
     storefront: null,
     technical: null,
@@ -87,7 +77,7 @@ test('publishedCharacterHandoff dynamically gates on live directory without CI v
   assert.equal(publishedCharacterHandoff(makeZhiyuProduct({ blocked: true }), sampleRef, 'zh'), null);
   assert.equal(publishedCharacterHandoff(makeZhiyuProduct({ web: null }), sampleRef, 'zh'), null);
   assert.equal(
-    publishedCharacterHandoff(makeZhiyuProduct({ distribution_modes: ['bundled'] }), sampleRef, 'zh'),
+    publishedCharacterHandoff(makeZhiyuProduct({ distribution_modes: ['desktop'] }), sampleRef, 'zh'),
     null,
   );
   assert.equal(

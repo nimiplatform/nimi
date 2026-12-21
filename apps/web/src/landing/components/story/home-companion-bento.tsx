@@ -52,13 +52,13 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
           <article className="public-domain-card home-bento-card" data-agent-mechanism="utopia">
             <div className="home-bento-card-head">
               <span className="public-domain-badge">
-                {isZh ? 'Utopia 海岛日常 · 免打扰开关' : 'Utopia Island Life · Quiet Controls'}
+                {isZh ? 'Utopia 预览 · 免打扰开关' : 'Utopia preview · Quiet controls'}
               </span>
               <h3>{isZh ? '闲时各自安居，默认不主动打扰' : 'Lives quietly when you are busy'}</h3>
               <p className="public-domain-summary">
                 {isZh
-                  ? '内置本地海岛空间，伙伴有自己的小屋与散步去处；主动问候默认关闭。'
-                  : 'Companions have private quarters and shared hangouts in Utopia, with outreach off by default.'}
+                  ? '在独立应用 Utopia 的海岛预览里，伙伴有自己的小屋和散步去处。主动问候默认关闭。'
+                  : 'Explore private quarters and shared spaces in this preview of the independent Utopia app. Companion outreach is off by default.'}
               </p>
             </div>
 
@@ -239,7 +239,7 @@ export function HomeCompanionBento({ locale }: { locale: LandingLocale }) {
                   <div className="home-bento-lane-top">
                     <img src="/logo.svg" alt="" width={24} height={24} />
                     <img src="/demo/zhiyu-icon.png" alt="" width={24} height={24} />
-                    <strong>{isZh ? '在 Home 与织羽陪你聊' : 'In Nimi Home & Zhiyu'}</strong>
+                    <strong>{isZh ? 'Home 与织羽对话预览' : 'Home and Zhiyu chat preview'}</strong>
                   </div>
                   <ul>
                     <li><Check size={14} aria-hidden="true" /><span>{isZh ? '延续同一条长久对话与共同回忆' : 'Continues one shared conversation and memory'}</span></li>

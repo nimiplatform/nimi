@@ -276,7 +276,7 @@ const EN_COPY: PublicPageCopy = {
     system: {
       title: 'System changes',
       paragraphs: [
-        "The Windows x86_64 and macOS arm64 installers install Nimi Home, Runtime, Zhiyu and required services in protected locations, including Program Files on Windows. Version 0.3.0 also includes Avatar. The new stand-alone display apps require a compatible Home release.",
+        "The Windows x86_64 and macOS arm64 installers install Nimi Home, Runtime and required services in protected locations, including Program Files on Windows. Version 0.3.0 also includes Zhiyu and the original Avatar. The new stand-alone display apps require a compatible Home release.",
         "Windows Beta verification: The Windows Beta establishes protected-local trust using Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files permissions. It never installs a development self-signed certificate into LocalMachine Root or TrustedPublisher and never requires disabling OS security controls.",
         "User data separation: Models, dependencies, environments, app/account data, and scoped caches are stored under the user-selected nimi_data folder, separate from installed program files. Protected Runtime writes standard logs to stdout and best-effort failure events to the OS log (such as Windows Event Log).",
         "Historical preview/dev builds: Earlier withdrawn portable ZIPs and a retired Windows local-development service prototype used separate paths (%ProgramFiles%\\Nimi\\Runtime, %ProgramData%\\Nimi\\Runtime\\Protected, and a local-dev self-signed certificate). Those paths and certificates apply only to retired development builds and never to public releases.",
@@ -454,7 +454,7 @@ const ZH_COPY: PublicPageCopy = {
     system: {
       title: '系统变更与目录说明',
       paragraphs: [
-        "Windows x86_64 与 macOS arm64 安装包将 Nimi Home、Runtime、织羽及所需系统服务安装到受保护的系统位置，包括 Windows 的 Program Files。0.3.0 版还包含 Avatar。独立桌面形象应用需要支持它的 Home 版本。",
+        "Windows x86_64 与 macOS arm64 安装包将 Nimi Home、Runtime 及所需系统服务安装到受保护的系统位置，包括 Windows 的 Program Files。0.3.0 版还包含织羽和原版 Avatar。独立桌面形象应用需要支持它的 Home 版本。",
         "Windows Beta 校验机制：Windows Beta 通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单以及受保护 Program Files 目录权限建立受保护本地信任。它绝不会向 LocalMachine Root 或 TrustedPublisher 导入任何本地开发自签证书，也不要求关闭系统安全防护。",
         "用户数据分离：模型、依赖、运行环境、应用/账号数据及范围缓存均存放在用户选定的 nimi_data 文件夹下，与已安装的程序文件分离。受保护的 Runtime 将常规日志输出到标准输出，并尽力将失败事件写入系统日志（如 Windows Event Log）。",
         "历史预览与开发原型说明：早期已撤回的便携式解压包与退役的 Windows 本地开发服务原型曾使用单独路径（%ProgramFiles%\\Nimi\\Runtime、%ProgramData%\\Nimi\\Runtime\\Protected 及本地开发自签证书）。这些路径与证书仅适用于历史开发原型，绝不出现在公开版本中。",

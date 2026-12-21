@@ -259,8 +259,8 @@ export function StoryCompanionShowcase({
                       <Moon size={12.5} aria-hidden="true" />
                       <span>
                         {locale === 'zh'
-                          ? '23:00–08:00 免打扰 · 支持自定义场景'
-                          : 'Quiet 11 PM–8 AM · Custom habitats'}
+                          ? '预览 · 23:00–08:00 免打扰'
+                          : 'Preview · Quiet 11 PM–8 AM'}
                       </span>
                     </span>
 
@@ -271,7 +271,7 @@ export function StoryCompanionShowcase({
                         onClick={() => session.openPreview('nimi.utopia')}
                       >
                         <img loading="lazy" src="/demo/utopia-icon.png" alt="" width={16} height={16} />
-                        <span>{locale === 'zh' ? '展卷试玩 NimiUtopia' : 'Try NimiUtopia'}</span>
+                        <span>{locale === 'zh' ? '预览 Utopia' : 'Preview Utopia'}</span>
                         <ArrowUpRight size={13} aria-hidden="true" />
                       </button>
                     ) : null}
@@ -308,8 +308,8 @@ export function StoryCompanionShowcase({
                     </strong>
                     <small>
                       {locale === 'zh'
-                        ? '可以先留一句短便签，想长聊再打开织羽继续'
-                        : 'Leave a short note, or open Zhiyu for a longer chat'}
+                        ? '试试在洞天留个便签，或到织羽预览对话'
+                        : 'Try a note in Utopia or preview a chat in Zhiyu'}
                     </small>
                   </div>
                   <div className="story-utopia-control-actions">
@@ -338,7 +338,7 @@ export function StoryCompanionShowcase({
                         onClick={() => session.openPreview('nimi.zhiyu', 'companion', DEFAULT_STORY_AGENT)}
                       >
                         <img src="/demo/zhiyu-icon.png" alt="" width={15} height={15} />
-                        <span>{locale === 'zh' ? '去织羽深聊' : 'Chat in Zhiyu'}</span>
+                        <span>{locale === 'zh' ? '预览织羽对话' : 'Preview Zhiyu chat'}</span>
                       </button>
                     ) : null}
                   </div>
@@ -414,9 +414,8 @@ export function StoryCompanionShowcase({
                   <div className="story-split-lane">
                     <div className="story-split-lane-head">
                       <img src="/demo/zhiyu-icon.png" alt="" width={28} height={28} />
-                      <img src="/demo/utopia-icon.png" alt="" width={28} height={28} />
                       <img src="/logo.svg" alt="" width={28} height={28} />
-                      <span>{locale === 'zh' ? '在织羽、洞天与 Home 中接着聊' : 'Together Across Zhiyu, Utopia & Home'}</span>
+                      <span>{locale === 'zh' ? '在织羽和 Home 中接着聊' : 'Conversations in Zhiyu and Home'}</span>
                     </div>
                     <div className="story-split-bubble">
                       <img src="/demo/explore/emberware-court-character-0.png" alt="" width={34} height={34} />

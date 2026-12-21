@@ -45,7 +45,6 @@
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
-  <url><loc>https://nimi.ai/apps/zhiyu</loc></url>
   <url><loc>https://nimi.ai/apps/parentos</loc></url>
   <url><loc>https://nimi.ai/apps/overtone</loc></url>
   <url><loc>https://nimi.ai/apps/storybook</loc></url>

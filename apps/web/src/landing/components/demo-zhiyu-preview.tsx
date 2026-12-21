@@ -64,7 +64,7 @@ const DemoAgentPanel = lazy(async () => ({
 }));
 
 /**
- * Interactive replica of the Zhiyu shell (apps/zhiyu/src/shell/agent-chat).
+ * Interactive Web preview of the independent Zhiyu app.
  *
  * It composes the same kit surfaces the app composes — canonical transcript,
  * canonical composer, stream status, and the kit Agent Center — under the
