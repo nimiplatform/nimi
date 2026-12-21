@@ -18,6 +18,7 @@ test('a provider batch separates read and write operations and reports a receipt
   const completed = [];
   const admitted = [];
   const sessions = {
+    async assertProviderAccess() {},
     async stopInput(id, key) { assert.equal(id, sessionId); assert.equal(key, requestId); return 'requested'; },
     async submit(...args) { admitted.push(args); },
     async inputStatus(id, key) { assert.equal(id, sessionId); assert.equal(key, requestId); return 'placed'; },
@@ -48,7 +49,7 @@ test('a provider batch separates read and write operations and reports a receipt
         operation: row.operation, targetRef: row.targetRef ?? targetRef, callId: String(i), inputJson: JSON.stringify(row.input),
       })) };
     },
-    async completeProvider(result) { completed.push(result); },
+    async completeProvider(result) { completed.push(result); return { accepted: true }; },
   };
   await serveSessions(integration, async () => sessions, account.signal);
   assert.deepEqual(admitted, [[sessionId, 'Summarize', requestId]]);
@@ -80,9 +81,12 @@ test('a later stop is handled while Runtime is still completing an attachment', 
     async completeProvider(result) {
       if (result.callId === 'session.importAttachment') { copying.resolve(); await release.promise; }
       if (result.callId === 'session.stopInput') stopped.resolve(JSON.parse(result.resultJson));
+      return { accepted: true };
     },
   };
   const done = serveSessions(integration, async () => ({
+    async assertProviderAccess() {},
+    assertProviderFileWrite() {},
     incomingFile: () => ({ fileId, relativePath: 'sessions/main/in/' + fileId }),
     stopInput: async () => 'requested',
   }), account.signal);
@@ -107,6 +111,7 @@ test('nimi.harness.session.v1 handles getHistory, listFiles, feedback resolveDec
   const resolvedArgs = [];
 
   const sessions = {
+    async assertProviderAccess() {},
     listDetailed: () => ({
       sessions: [{ id: 'main', title: 'Main', status: 'waiting', hasPendingDecision: true, workspaceLabel: 'demo', updatedAt: 1000 }],
       nextOffset: null,
@@ -126,6 +131,8 @@ test('nimi.harness.session.v1 handles getHistory, listFiles, feedback resolveDec
       diffPreview: { kind: 'edit', path: 'report.md', replacements: [{ oldText: 'a', newText: 'b' }] },
     }),
     resolveDecision: async (...args) => { resolvedArgs.push(args); return 'recorded'; },
+    assertProviderFileWrite() {},
+    async releaseProviderCopy(path) { assert.equal(path, `sessions/main/out/${fileId}`); },
     outgoingWorkspaceFile: async (id, ref) => ({
       fileId, name: 'report.md', relativePath: `sessions/${id}/out/${fileId}`,
       source: { mediaType: 'text/markdown', sizeBytes: 128, sha256: 'sha256:abc' },
@@ -156,6 +163,7 @@ test('nimi.harness.session.v1 handles getHistory, listFiles, feedback resolveDec
     async completeProvider(result) {
       completed.push(result);
       if (result.callId === 'c6') downloadDone.resolve();
+      return { accepted: true };
     },
     async unregisterProvider() { unregistered++; },
   };
@@ -200,7 +208,7 @@ test('serveSessions registers versioned ai.nimi.harness.sessions.v1, retries tra
       }
       throw Object.assign(new Error('session ended'), { reasonCode: 'session-invalid' });
     },
-    async completeProvider(result) { completed.push(result); },
+    async completeProvider(result) { completed.push(result); return { accepted: true }; },
     async unregisterProvider() { unregistered++; },
   };
 

@@ -1094,7 +1094,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
    * Handle-level secure read helper exposed for workspace search tools (grep) so
    * reading candidate files never falls back to racy path-based realpath + open.
    */
-  async createImportedFile(path: string, bytes: Uint8Array): Promise<void> {
+  async createImportedFile(path: string, bytes: Uint8Array, authorize?: () => void): Promise<void> {
     const { absolutePath, relativePosix } = this.resolveGuardedPath(path);
     if (bytes.byteLength > 32 * 1024 * 1024 || isControlPlanePath(relativePosix, this.workspaceRoot)) {
       throw new FileError('permission_denied', 'Attachment exceeds the size limit or targets a protected file.', path);
@@ -1102,11 +1102,13 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     const native = this.requireNativeHostOrFailClosed('createImportedFile');
     await this.coordinator.withWriteLock(this.workspaceRoot, async () => {
       if (native) {
+        authorize?.();
         await native.secureWriteFile({ workspaceRoot: this.workspaceRoot, relativePath: relativePosix, content: bytes,
           allowCreate: true, mustNotExist: true });
         return;
       }
       await mkdir(dirname(absolutePath), { recursive: true, mode: 0o700 });
+      authorize?.();
       await writeFile(absolutePath, bytes, { flag: 'wx', mode: 0o600 });
     });
   }
@@ -1192,10 +1194,10 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
       const afterSha = sha256Bytes(bytes);
 
       await this.coordinator.withWriteLock(this.workspaceRoot, async () => {
+        await mkdir(this.snapshotDir, { recursive: true, mode: 0o700 });
         if (this.authorizeSideEffect) {
           await this.authorizeSideEffect({ actionKind: 'file_write', relativePath: relativePosix, payloadHash: afterSha });
         }
-        await mkdir(this.snapshotDir, { recursive: true, mode: 0o700 });
         const snapshotId = randomUUID();
         const snapshotPath = join(this.snapshotDir, `${snapshotId}.bak`);
         let existedBefore = false;
@@ -1752,18 +1754,6 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     });
 
     const commandSummary = isStringShell ? command : command.join(' ');
-    if (this.authorizeSideEffect) {
-      try {
-        await this.authorizeSideEffect({
-          actionKind: 'shell_exec',
-          relativePath: relative(this.workspaceRoot, execCwd) || '.',
-          payloadHash: sha256Bytes(Buffer.from(commandSummary, 'utf8')),
-        });
-      } catch (error) {
-        return err(new ExecutionError('spawn_error', error instanceof Error ? error.message : String(error)));
-      }
-    }
-
     // Gate 4 Layer 3: Extract bounded workspace-root / cwd-ancestry .env* canary secrets in memory; wipe in finally!
     const canarySecrets = await extractWorkspaceEnvCanarySecrets(this.workspaceRoot, execCwd);
     // pi-durable ShellExecOptions.timeout is specified in SECONDS (convert to ms cleanly!).
@@ -1787,6 +1777,17 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           args: ['git', 'git.exe'].includes(command[0]?.toLowerCase() ?? '') ? safeGitArgs(command.slice(1)) : command.slice(1),
         };
 
+      if (this.authorizeSideEffect) {
+        try {
+          await this.authorizeSideEffect({
+            actionKind: 'shell_exec',
+            relativePath: relative(this.workspaceRoot, execCwd) || '.',
+            payloadHash: sha256Bytes(Buffer.from(commandSummary, 'utf8')),
+          });
+        } catch (error) {
+          return err(new ExecutionError('spawn_error', error instanceof Error ? error.message : String(error)));
+        }
+      }
       if (native) {
         let spawned;
         try {

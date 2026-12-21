@@ -113,7 +113,7 @@ func retainProviderGrants(ctx context.Context, tx *sql.Tx, t target) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	changes := make(map[string]string)
 	for rows.Next() {
 		var subject, raw string

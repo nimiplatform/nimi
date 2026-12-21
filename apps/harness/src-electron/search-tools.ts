@@ -1032,9 +1032,11 @@ async function proxiedHttpGet(
   signal: AbortSignal,
   dnsLookupFn?: DnsLookupFn,
   tlsCa?: string | Buffer | readonly (string | Buffer)[],
+  beforeFetch?: () => void,
 ): Promise<PinnedHttpResponse> {
   signal.throwIfAborted();
   const proxyPinned = await resolvePinnedProxyTarget(proxyUrl, dnsLookupFn);
+  beforeFetch?.();
   const isHttps = parsed.protocol === 'https:';
   const defaultPort = isHttps ? 443 : 80;
   const targetPort = parsed.port ? Number(parsed.port) : defaultPort;
@@ -1096,6 +1098,7 @@ async function proxiedHttpGet(
       rejectPromise(signal.reason instanceof Error ? signal.reason : new Error('Request aborted.'));
       return;
     }
+    try { beforeFetch?.(); } catch (error) { tunnelSocket.destroy(); throw error; }
     const connSocket: net.Socket = isHttps
       ? tls.connect({
           socket: tunnelSocket,
@@ -1207,6 +1210,7 @@ export type SearchToolsOptions = {
     request: LocalPrivateFetchAuthorizationRequest,
     signal: AbortSignal,
   ) => Promise<boolean> | boolean;
+  beforeFetch?: () => void;
   fetchImpl?: typeof fetch;
   dnsLookupImpl?: DnsLookupFn;
   /** Optional env override for proxy resolution (defaults to process.env). */
@@ -1527,6 +1531,7 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
             for (let hop = 0; hop <= 5; hop++) {
               await resolvePinnedFetchTarget(currentUrl, policyForHop(hop > 0), testDns);
               hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+              options.beforeFetch?.();
               response = await fetchFn(currentUrl.toString(), {
                 method: 'GET',
                 redirect: 'manual',
@@ -1588,10 +1593,11 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
               if (proxyUrl) {
                 await enforceClassificationPolicy(hostClass, currentUrl, literalIP, hopPolicy);
                 const hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
-                pinnedRes = await proxiedHttpGet(currentUrl, proxyUrl, byteLimit, hopSignal, options.dnsLookupImpl, options.tlsCa);
+                pinnedRes = await proxiedHttpGet(currentUrl, proxyUrl, byteLimit, hopSignal, options.dnsLookupImpl, options.tlsCa, options.beforeFetch);
               } else {
                 const pinned = await resolvePinnedFetchTarget(currentUrl, hopPolicy, options.dnsLookupImpl);
                 const hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+                options.beforeFetch?.();
                 pinnedRes = await pinnedHttpGet(currentUrl, pinned, byteLimit, hopSignal, options.tlsCa);
               }
               if (pinnedRes.status >= 300 && pinnedRes.status < 400) {

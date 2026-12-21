@@ -1,16 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { resolveObjectURL } from 'node:buffer';
 import { integrationTools } from '../dist-electron/integration-tools.js';
 import {
   ambiguousTarget,
   loadDeliveries,
+  loadReceipts,
   loadPendingDeliveries,
   observeCall,
   receiptChoices,
   requireReceipt,
   runOperation,
   saveDelivery,
+  savePendingDelivery,
   settlePendingDelivery,
 } from '../dist-electron/shared/transfer.js';
 import {
@@ -77,7 +80,8 @@ test('draft folder change detaches relative paths but leaves text and the origin
     'main',
     'file.ZIP',
     signal,
-    async () => Uint8Array.of(1)
+    async () => Uint8Array.of(1),
+    () => {}
   );
   assert.equal(zip.source.mediaType, 'application/zip');
 });
@@ -100,19 +104,34 @@ function sample() {
   };
   const calls = [],
     records = new Map();
+  const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   const assets = {
-    async write({ relativePath, body, mediaType }) {
+    async write({ relativePath, body, mediaType, overwrite, expectedSha256 }) {
       const bytes = [];
       for await (const part of body) bytes.push(...part);
+      const previous = records.get(relativePath);
+      if (expectedSha256 !== undefined) {
+        assert.ok(!overwrite);
+        if (!previous || expectedSha256 !== digest(previous.bytes))
+          throw Object.assign(Error('Changed asset.'), { code: 'content-conflict' });
+      } else if (previous && !overwrite) throw Error('ALREADY_EXISTS');
       records.set(relativePath, { bytes: Uint8Array.from(bytes), mediaType });
-      return { sha256: 'sha256:' + 'a'.repeat(64), sizeBytes: bytes.length, mediaType };
+      return this.stat(relativePath);
+    },
+    async move({ from, to }) {
+      if (records.has(to)) throw Error('ALREADY_EXISTS');
+      if (!records.has(from)) throw Object.assign(Error('Missing asset.'), { code: 'not-found' });
+      records.set(to, records.get(from));
+      records.delete(from);
+      return this.stat(to);
     },
     async remove(path) {
       records.delete(path);
     },
     async stat(path) {
+      if (!records.has(path)) throw Object.assign(Error('Missing asset.'), { code: 'not-found' });
       const { bytes, mediaType } = records.get(path);
-      return { mediaType, sizeBytes: bytes.length };
+      return { mediaType, sizeBytes: bytes.length, sha256: digest(bytes) };
     },
     async list({ prefix }) {
       return {
@@ -123,7 +142,8 @@ function sample() {
       };
     },
     async read({ relativePath }) {
-      return { asset: await this.stat(relativePath), body: [records.get(relativePath).bytes] };
+      const record = records.get(relativePath);
+      return { asset: await this.stat(relativePath), body: [record.bytes] };
     },
   };
   const client = {
@@ -153,7 +173,7 @@ function sample() {
     bytes: Uint8Array.of(i),
     mediaType: 'text/csv',
   }));
-  const run = () => runOperation(client, assets, 'main', target, op, {}, files, signal, () => {});
+  const run = () => runOperation(client, assets, 'main', target, op, {}, files, signal, () => {}, () => {});
   return { client, assets, records, calls, run, files, op, target };
 }
 
@@ -323,14 +343,14 @@ test('zero-input no-output file-contract operations omit files instead of sendin
       };
     },
   };
-  const { call, entry } = await runOperation(client, assets, 'main', target, op, {}, [], signal, () => {});
+  const { call, entry } = await runOperation(client, assets, 'main', target, op, {}, [], signal, () => {}, () => {});
   assert.equal(calls.length, 1);
   assert.equal(call.status, 'completed');
-  const saved = await saveDelivery(assets, 'main', entry, call);
+  const { delivery: saved } = await saveDelivery(assets, 'main', entry, call);
   assert.equal(saved.operation, op.name);
 });
 
-test('pending deliveries survive observer abort, settle idempotently into immutable receipts, and clear on terminal failure', async () => {
+test('pending deliveries survive observer abort, settle idempotently, and clear on terminal failure', async () => {
   const { assets, records, files, target, op } = sample();
   let outputPath = '';
   let status = 'accepted';
@@ -369,7 +389,7 @@ test('pending deliveries survive observer abort, settle idempotently into immuta
   await assert.rejects(
     runOperation(client, assets, 'main', target, op, {}, files, observer.signal, (entry) => {
       admittedEntry = entry;
-    }),
+    }, () => {}),
     { name: 'AbortError' }
   );
   assert.ok(admittedEntry);
@@ -390,17 +410,8 @@ test('pending deliveries survive observer abort, settle idempotently into immuta
   assert.equal(savedRows.length, 1);
   assert.equal(savedRows[0].callId, callId);
 
-  // Concurrent saveDelivery against the same already-persisted immutable receipt is idempotent.
-  const strictAssets = {
-    ...assets,
-    async write(req) {
-      if (req.overwrite === false && records.has(req.relativePath)) {
-        throw Error('ALREADY_EXISTS');
-      }
-      return assets.write(req);
-    },
-  };
-  const replay = await saveDelivery(strictAssets, 'main', pendingBefore[0], settled.call);
+  // Repeating the same observation after settlement is idempotent.
+  const { delivery: replay } = await saveDelivery(assets, 'main', pendingBefore[0], settled.call);
   assert.equal(replay.id, settled.delivery.id);
 
   // Terminal failure clears its persisted pending entry without leaving stale records.
@@ -484,10 +495,11 @@ test('reopened work session recovers a pending file delivery via read_nimi_recei
   );
 
   // In the issuing session (verified by transcript issuedCall), read_nimi_receipt hydrates the pending record and saves the delivery.
+  const issuedCall = id => id === callId && { targetRef: target.targetRef, operation: op.name };
   const reopenedTools = integrationTools(client, signal, undefined, {
     id: 'main',
     assets,
-    issuedCall: (id) => id === callId,
+    issuedCall,
   }).tools;
   const recovered = await reopenedTools
     .find((t) => t.name === 'read_nimi_receipt')
@@ -504,7 +516,7 @@ test('reopened work session recovers a pending file delivery via read_nimi_recei
   const secondReopen = integrationTools(client, signal, undefined, {
     id: 'main',
     assets,
-    issuedCall: (id) => id === callId,
+    issuedCall,
   }).tools;
   const again = await secondReopen
     .find((t) => t.name === 'read_nimi_receipt')
@@ -512,7 +524,7 @@ test('reopened work session recovers a pending file delivery via read_nimi_recei
   assert.equal(JSON.parse(again.output[0].text).attachmentId, payload.attachmentId);
 });
 
-test('unmounting OperationPanel preserves pending call in DeliveryHistory and recovers delivered file', async () => {
+async function withExchangePanel(run) {
   const { JSDOM } = await import('jsdom');
   const { register } = await import('tsx/esm/api');
   const { fileURLToPath } = await import('node:url');
@@ -530,6 +542,20 @@ test('unmounting OperationPanel preserves pending call in DeliveryHistory and re
     const { act, createElement: h } = await import('react');
     const { createRoot } = await import('react-dom/client');
     const { DeliveryHistory, OperationPanel } = await import('../src/product/file-exchange-panel.tsx');
+    await run({ dom, act, h, createRoot, DeliveryHistory, OperationPanel });
+  } finally {
+    unregister();
+    globalThis.IS_REACT_ACT_ENVIRONMENT = prevAct;
+    for (const key of globals) {
+      if (prev[key]) Object.defineProperty(globalThis, key, prev[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    dom.window.close();
+  }
+}
+
+test('unmounting OperationPanel preserves pending call in DeliveryHistory and recovers delivered file', async () => {
+  await withExchangePanel(async ({ dom, act, h, createRoot, DeliveryHistory, OperationPanel }) => {
     const { assets, records } = sample();
     const op = {
       name: 'export_pdf',
@@ -551,6 +577,7 @@ test('unmounting OperationPanel preserves pending call in DeliveryHistory and re
     const callId = randomUUID();
     let outputPath = '';
     let completed = false;
+    let invocations = 0;
     const scope = {
       signal: new AbortController().signal,
       client: {
@@ -558,6 +585,7 @@ test('unmounting OperationPanel preserves pending call in DeliveryHistory and re
         integration: {
           listCatalog: async () => [target],
           async invoke(request) {
+            invocations++;
             outputPath = request.files.outputPath;
             return { callId, targetRef: target.targetRef, operation: op.name, status: 'accepted', receivedInputs: 0, resultJson: '' };
           },
@@ -637,18 +665,490 @@ test('unmounting OperationPanel preserves pending call in DeliveryHistory and re
       assert.match(dom.window.document.getElementById('root').textContent, /View delivered file/u);
       assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
       assert.equal((await loadDeliveries(assets, 'main', signal)).length, 1);
+      const id = randomUUID();
+      const damaged = {
+        id, callId: randomUUID(), targetRef: target.targetRef, source: target.displayName,
+        title: 'Earlier export', operation: op.name, media: 'application/pdf', files: ['compare.csv'],
+        receivedAt: 1, result: '{"broken":',
+      };
+      const file = Uint8Array.of(37, 80, 68, 70, 45);
+      records.set(`sessions/main/in/${id}`, { bytes: file, mediaType: 'application/pdf' });
+      records.set(`sessions/main/receipts/${id}`, {
+        bytes: new TextEncoder().encode(JSON.stringify(damaged)), mediaType: 'application/json',
+      });
+      revision++;
+      await renderTree(false);
+      const damagedRow = [...dom.window.document.querySelectorAll('details')].find(
+        (row) => row.querySelector(':scope > summary')?.textContent.includes('Earlier export')
+      );
+      assert.match(damagedRow.textContent, /saved result is damaged/u);
+      assert.match(damagedRow.textContent, /compare.csv/u);
+      assert.match(dom.window.document.getElementById('root').textContent, /PDF ready/u);
+      await act(async () => { damagedRow.querySelector('button').click(); });
+      const attachment = resolveObjectURL(damagedRow.querySelector('a[download]').href);
+      assert.deepEqual(new Uint8Array(await attachment.arrayBuffer()), file);
+      assert.equal(invocations, 1, 'reopening a damaged receipt must not repeat the operation');
     } finally {
       await act(async () => root.unmount());
     }
-  } finally {
-    unregister();
-    globalThis.IS_REACT_ACT_ENVIRONMENT = prevAct;
-    for (const key of globals) {
-      if (prev[key]) Object.defineProperty(globalThis, key, prev[key]);
-      else Reflect.deleteProperty(globalThis, key);
+  });
+});
+
+test('focus and manual recovery identify original receipts and preserve each disclosed prefix without resubmitting', async () => {
+  await withExchangePanel(async ({ dom, act, h, createRoot, DeliveryHistory }) => {
+    const { I18nProvider, LOCALE_STORAGE_KEY } = await import('../src/i18n.ts');
+    const { assets, client, calls, run } = sample();
+    const success = await run();
+    await saveDelivery(assets, 'main', success.entry, success.call);
+    const outcomes = new Map();
+    const pending = async (status, receivedInputs) => {
+      const entry = { ...success.entry, id: randomUUID(), callId: randomUUID() };
+      await savePendingDelivery(assets, 'main', entry);
+      outcomes.set(entry.callId, {
+        ...success.call, callId: entry.callId, status, receivedInputs, errorCode: 'INTEGRATION_SCOPE_ENDED', resultJson: '',
+      });
+      return entry;
+    };
+    const failed = await pending('failed', 1);
+    const canceled = await pending('canceled', 0);
+    const unknown = await pending('unconfirmed', undefined);
+    const queries = [];
+    let online = false;
+    client.getCall = async ({ callId }) => {
+      queries.push(callId);
+      if (!online) throw Error('offline');
+      return outcomes.get(callId);
+    };
+    const scope = { signal, client: { storage: { assets }, integration: client } };
+    const container = dom.window.document.getElementById('root');
+    const root = createRoot(container);
+    const render = (locale) => act(async () => {
+      dom.window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+      root.render(h(I18nProvider, { key: locale, hostLocaleSource: null },
+        h(DeliveryHistory, { scope, session: 'main', revision: 0 })));
+    });
+    const row = (entry) => [...container.querySelectorAll('p[role="status"]')]
+      .find((p) => p.parentElement.textContent.includes(entry.callId));
+    const focus = () => act(async () => { dom.window.dispatchEvent(new dom.window.Event('focus')); });
+    try {
+      await render('en');
+      assert.match(row(failed).textContent, /Receipt unavailable.*unknown.*\?\/2/u);
+      assert.equal((await loadPendingDeliveries(assets, 'main', signal)).length, 3);
+      online = true;
+      await act(async () => { row(canceled).parentElement.querySelector('button').click(); });
+      assert.equal(queries.at(-1), canceled.callId);
+      assert.match(row(canceled).textContent, /Analysis.*compute.*Operation canceled.*Received 0\/2/u);
+      await focus();
+      assert.match(row(failed).textContent, /Analysis.*compute.*Operation failed.*Received 1\/2.*#2 same.csv/u);
+      assert.doesNotMatch(row(failed).textContent, /#1 same.csv/u);
+      assert.match(row(unknown).textContent, /Outcome unconfirmed.*unknown.*\?\/2/u);
+      assert.equal(container.querySelectorAll('button').length, 1);
+      assert.match(container.querySelector('button').textContent, /View delivered file/u);
+      assert.equal((await loadDeliveries(assets, 'main', signal)).length, 1);
+      assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+      const checked = queries.length;
+      await focus();
+      await render('zh');
+      assert.match(row(failed).textContent, /操作失败.*已确认收到 1\/2.*#2 same.csv/u);
+      assert.match(row(canceled).textContent, /操作已取消.*已确认收到 0\/2/u);
+      assert.match(row(unknown).textContent, /结果未确认.*接收数量未知/u);
+      assert.equal(queries.length, checked);
+      assert.equal(calls.length, 1);
+    } finally {
+      await act(async () => root.unmount());
     }
-    dom.window.close();
+  });
+});
+
+test('OperationPanel checks the original file call after disconnect and ignores foreign or impossible counts', async () => {
+  await withExchangePanel(async ({ dom, act, h, createRoot, OperationPanel }) => {
+    const { assets, client, calls, run, target, op } = sample();
+    const original = { callId: randomUUID(), targetRef: target.targetRef, operation: op.name, resultJson: '', errorCode: '' };
+    client.invoke = async (request) => {
+      calls.push(request);
+      return { ...original, status: 'accepted' };
+    };
+    client.getCall = async () => { throw Error('offline'); };
+    assert.equal((await run()).unavailable, true);
+    const scope = { signal, client: { storage: { assets }, integration: client } };
+    const container = dom.window.document.getElementById('root');
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(h(OperationPanel, { scope, session: 'main', target, readOnly: false, onSaved: assert.fail }));
+      });
+      const queries = [];
+      const check = async (response) => {
+        client.getCall = async ({ callId }) => {
+          queries.push(callId);
+          return { ...original, ...response };
+        };
+        const button = container.querySelector('.harness-exchange-primary');
+        assert.equal(button.textContent, 'Check receipt');
+        await act(async () => { button.click(); });
+        return container.querySelector('p[role="status"]').textContent;
+      };
+      assert.match(await check({ status: 'accepted', targetRef: 'other', receivedInputs: 2 }), /Receipt unavailable/u);
+      assert.match(await check({ status: 'failed', receivedInputs: 3 }), /Receipt unavailable/u);
+      assert.equal((await loadPendingDeliveries(assets, 'main', signal))[0].callId, original.callId);
+      assert.match(await check({ status: 'accepted', receivedInputs: 1 }), /Accepted.*Received 1\/2.*#2 same.csv/u);
+      assert.match(await check({ status: 'unconfirmed', receivedInputs: 1 }), /Outcome unconfirmed.*Received 1\/2/u);
+      assert.deepEqual(queries, Array(4).fill(original.callId));
+      assert.deepEqual(await loadDeliveries(assets, 'main', signal), []);
+      assert.equal(calls.length, 1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+});
+
+async function interruptedTransfer() {
+  const { assets, calls, client, run, target, op } = sample();
+  const call = {
+    callId: randomUUID(), targetRef: target.targetRef, operation: op.name,
+    status: 'accepted', receivedInputs: 0, errorCode: '', resultJson: '',
+  };
+  client.invoke = async request => {
+    calls.push(request);
+    return call;
+  };
+  client.getCall = async () => { throw Error('offline'); };
+  assert.equal((await run()).unavailable, true);
+  const [history] = await loadPendingDeliveries(assets, 'main', signal);
+  const [panel] = await loadPendingDeliveries(assets, 'main', signal);
+  return { assets, calls, client, call, history, panel };
+}
+
+// Let the other observer settle between the first observer's read and its CAS.
+function settleDuringWrite(assets, entry, delayed, first) {
+  const observer = {
+    ...assets,
+    async write(request) {
+      observer.write = assets.write;
+      await saveDelivery(assets, 'main', { ...entry }, first, signal);
+      return assets.write(request);
+    },
+  };
+  return saveDelivery(observer, 'main', entry, delayed, signal);
+}
+
+test('a delayed confirmed prefix survives an unconfirmed settlement without reopening the call', async () => {
+  const { assets, calls, call, history } = await interruptedTransfer();
+  const checked = await settleDuringWrite(assets, history, { ...call, receivedInputs: 1 }, {
+    ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: undefined,
+  });
+  assert.equal(checked.pending, false);
+  assert.equal(checked.call.status, 'unconfirmed');
+  assert.equal(checked.call.receivedInputs, 1);
+  const receipts = await loadReceipts(assets, 'main', signal);
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].receivedInputs, 1);
+  assert.deepEqual(receipts[0].outcome, { status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: 1 });
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('a partner rechecking the original call sees a file prefix merged after its first lookup', async () => {
+  const { assets, calls, client, call, panel } = await interruptedTransfer();
+  client.getCall = async () => ({ ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: undefined });
+  const read = integrationTools(client, signal, undefined, {
+    id: 'main', assets, issuedCall: id => id === call.callId && call,
+  }).tools.find(tool => tool.name === 'read_nimi_receipt');
+  const check = async () => (await read.execute({ callId: call.callId }, {}, {})).details;
+  assert.equal((await check()).receivedInputs, 0);
+  await saveDelivery(assets, 'main', panel, { ...call, receivedInputs: 1 }, signal);
+  assert.deepEqual(await check(), { callId: call.callId, status: 'unconfirmed', receivedInputs: 1 });
+  client.getCall = async () => ({ ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: 2 });
+  assert.equal((await check()).receivedInputs, 2);
+  assert.equal((await loadReceipts(assets, 'main', signal))[0].outcome.receivedInputs, 2);
+  assert.equal(calls.length, 1);
+});
+
+for (const expiredFirst of [true, false]) {
+  test(`a completed receipt keeps its verified result and input count when expiry arrives ${expiredFirst ? 'first' : 'last'}`, async () => {
+    const { assets, calls, run } = sample();
+    const { entry, call } = await run();
+    const expired = { ...call, receivedInputs: undefined, resultJson: '', errorCode: 'INTEGRATION_RESULT_EXPIRED' };
+    const checked = await settleDuringWrite(assets, entry, expiredFirst ? call : expired, expiredFirst ? expired : call);
+    assert.equal(checked.pending, false);
+    assert.equal(checked.call.status, 'completed');
+    assert.equal(checked.call.receivedInputs, 2);
+    assert.equal(checked.call.resultJson, call.resultJson);
+    assert.equal(checked.call.errorCode, '');
+    const receipts = await loadReceipts(assets, 'main', signal);
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0].receivedInputs, 2);
+    assert.deepEqual(receipts[0].body, { status: 'available', value: { ok: true } });
+    assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+    assert.equal(calls.length, 1);
+  });
+}
+
+test('a completed observation can finish an interrupted move without returning an expired body on a fresh lookup', async () => {
+  const { assets, calls, client, run } = sample();
+  const { entry, call } = await run();
+  const expired = { ...call, receivedInputs: undefined, resultJson: '', errorCode: 'INTEGRATION_RESULT_EXPIRED' };
+  const stalled = { ...assets, async move() { throw Error('offline'); } };
+  await assert.rejects(saveDelivery(stalled, 'main', entry, expired, signal), /offline/);
+  const checked = await saveDelivery(assets, 'main', entry, call, signal);
+  assert.deepEqual(checked.delivery.body, { status: 'available', value: { ok: true } });
+  client.getCall = async () => expired;
+  const read = integrationTools(client, signal, undefined, {
+    id: 'main', assets, issuedCall: id => id === call.callId && call,
+  }).tools.find(tool => tool.name === 'read_nimi_receipt');
+  const result = await read.execute({ callId: call.callId }, {}, {});
+  assert.deepEqual(JSON.parse(result.output[0].text), {
+    callId: call.callId, status: 'completed', receivedInputs: 2, errorCode: expired.errorCode,
+  });
+  assert.equal((await loadReceipts(assets, 'main', signal)).length, 1);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('a completed response cannot supersede a failure or replace another verified result', async () => {
+  for (const failed of [true, false]) {
+    const { assets, calls, run } = sample();
+    const { entry, call } = await run();
+    const first = failed
+      ? { ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1, resultJson: '' }
+      : { ...call, resultJson: '{"original":true}' };
+    const checked = await settleDuringWrite(assets, entry, call, first);
+    assert.equal(checked.call.status, first.status);
+    assert.equal(checked.call.resultJson, first.resultJson);
+    const [receipt] = await loadReceipts(assets, 'main', signal);
+    assert.equal(receipt.result, first.resultJson);
+    assert.equal(calls.length, 1);
   }
+});
+
+test('expired receipts ignore unauthorized bodies and merge concurrent prefixes only for the same call', async () => {
+  const { assets, calls, run } = sample();
+  const { entry, call } = await run();
+  const expired = { ...call, receivedInputs: undefined, errorCode: 'INTEGRATION_RESULT_EXPIRED' };
+  await saveDelivery(assets, 'main', entry, expired, signal);
+  const progress = { ...call, status: 'accepted', resultJson: '' };
+  const checked = await settleDuringWrite(assets, entry, progress, { ...progress, receivedInputs: 1 });
+  assert.equal(checked.call.receivedInputs, 2);
+  assert.equal(checked.delivery.body.status, 'expired');
+  const other = { ...entry, callId: randomUUID() };
+  await assert.rejects(saveDelivery(assets, 'main', other, { ...call, callId: other.callId }), /mismatch/);
+  await saveDelivery(assets, 'main', entry, { ...call, resultJson: '{' }, signal);
+  const [receipt] = await loadReceipts(assets, 'main', signal);
+  assert.equal(receipt.body.status, 'expired');
+  assert.equal(receipt.result, '');
+  assert.equal(receipt.receivedInputs, 2);
+  assert.equal(calls.length, 1);
+});
+
+test('a stale panel preserves the file count confirmed by delivery history before a restart', async () => {
+  const { assets, calls, client, call, history, panel } = await interruptedTransfer();
+  client.getCall = async () => ({ ...call, receivedInputs: 1 });
+  await settlePendingDelivery(client, assets, 'main', history, signal);
+  client.getCall = async () => ({ ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: undefined });
+  await settlePendingDelivery(client, assets, 'main', panel, signal);
+  const [receipt] = await loadReceipts(assets, 'main', signal);
+  assert.equal(receipt.outcome.receivedInputs, 1);
+  assert.equal(panel.receivedInputs, 1);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('a late accepted observation cannot reopen the receipt already settled by the panel', async () => {
+  const { assets, calls, client, call, history, panel } = await interruptedTransfer();
+  const late = Promise.withResolvers();
+  client.getCall = () => late.promise;
+  const check = settlePendingDelivery(client, assets, 'main', history, signal);
+  client.getCall = async () => ({ ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1 });
+  await settlePendingDelivery(client, assets, 'main', panel, signal);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  late.resolve({ ...call, receivedInputs: 1 });
+  const outcome = await check;
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(outcome.pending, false);
+  assert.equal(outcome.call.status, 'failed');
+  assert.equal((await loadReceipts(assets, 'main', signal)).length, 1);
+  assert.equal(calls.length, 1);
+});
+
+test('a late history check reports the completed PDF for an output-only operation', async () => {
+  const { assets, records, run, op, files, calls, client, target } = sample();
+  op.files.minInputs = op.files.maxInputs = 0;
+  op.files.inputMediaType = '';
+  files.length = 0;
+  const call = { callId: randomUUID(), targetRef: target.targetRef, operation: op.name, status: 'accepted', receivedInputs: 0 };
+  client.invoke = async request => { calls.push(request); return call; };
+  client.getCall = async () => { throw Error('offline'); };
+  const { entry } = await run();
+  const [history] = await loadPendingDeliveries(assets, 'main', signal);
+  const late = Promise.withResolvers();
+  client.getCall = () => late.promise;
+  const check = settlePendingDelivery(client, assets, 'main', history, signal);
+  records.set(calls[0].files.outputPath, { bytes: Uint8Array.of(37, 80, 68, 70), mediaType: 'application/pdf' });
+  await saveDelivery(assets, 'main', entry, { ...call, status: 'completed', resultJson: '{"summary":"PDF ready"}' });
+  late.resolve(call);
+  const checked = await check;
+  assert.equal(checked.pending, false);
+  assert.equal(checked.call.status, 'completed');
+  assert.equal(checked.delivery.body.value.summary, 'PDF ready');
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('a partner checking a pending receipt reports the panel settlement before a late accepted reply', async () => {
+  const { assets, calls, client, call, panel } = await interruptedTransfer();
+  const started = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  client.getCall = () => { started.resolve(); return late.promise; };
+  const read = integrationTools(client, signal, undefined, {
+    id: 'main', assets, issuedCall: id => id === call.callId && call,
+  }).tools.find(tool => tool.name === 'read_nimi_receipt');
+  const check = () => read.execute({ callId: call.callId }, {}, {});
+  const result = check();
+  await started.promise;
+  client.getCall = async () => ({ ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1 });
+  await settlePendingDelivery(client, assets, 'main', panel, signal);
+  late.resolve(call);
+  assert.deepEqual(JSON.parse((await result).output[0].text), {
+    callId: call.callId, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1,
+  });
+  client.getCall = async () => ({ ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: undefined });
+  assert.deepEqual(JSON.parse((await check()).output[0].text), {
+    callId: call.callId, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: 1,
+  });
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('a submitting OperationPanel shows an existing final receipt when polling disconnects', async () => {
+  await withExchangePanel(async ({ dom, act, h, createRoot, OperationPanel }) => {
+    const { assets, calls, client, target, op } = sample();
+    const call = { callId: randomUUID(), targetRef: target.targetRef, operation: op.name, status: 'accepted', receivedInputs: 0 };
+    const settled = Promise.withResolvers();
+    client.invoke = async request => { calls.push(request); return call; };
+    client.getCall = async () => {
+      const [history] = await loadPendingDeliveries(assets, 'main', signal);
+      await saveDelivery(assets, 'main', history, { ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1 });
+      settled.resolve();
+      throw Error('offline');
+    };
+    const scope = { signal, client: { storage: { assets }, integration: client } };
+    const container = dom.window.document.getElementById('root');
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(h(OperationPanel, { scope, session: 'main', target, readOnly: false, onSaved: assert.fail }));
+      });
+      await act(async () => {
+        const select = container.querySelector('select');
+        select.value = op.name;
+        select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      });
+      await act(async () => {
+        const input = container.querySelector('input[type=file]');
+        const files = ['A.csv', 'B.csv'].map(name => new File(['content'], name, { type: 'text/csv' }));
+        Object.defineProperty(input, 'files', { value: files });
+        input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      });
+      await act(async () => {
+        container.querySelector('.harness-exchange-primary').click();
+        await settled.promise;
+      });
+      assert.match(container.querySelector('p[role="status"]').textContent, /Operation failed.*Received 1\/2.*PROVIDER_FAILED/u);
+      assert.doesNotMatch(container.textContent, /Check receipt/u);
+      assert.equal(calls.length, 1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+});
+
+test('partner settlement includes a concurrent panel update committed after its read', async () => {
+  const { assets, calls, client, call, panel } = await interruptedTransfer();
+  const partnerAssets = {
+    ...assets,
+    async write(request) {
+      // The panel records progress while the partner's settlement is in flight.
+      partnerAssets.write = assets.write;
+      await saveDelivery(assets, 'main', panel, { ...call, receivedInputs: 1 });
+      return assets.write(request);
+    },
+  };
+  client.getCall = async () => ({ ...call, status: 'unconfirmed', errorCode: 'RESTARTED', receivedInputs: undefined });
+  const read = integrationTools(client, signal, undefined, {
+    id: 'main', assets: partnerAssets, issuedCall: id => id === call.callId && call,
+  }).tools.find(tool => tool.name === 'read_nimi_receipt');
+  const result = await read.execute({ callId: call.callId }, {}, {});
+  assert.equal(result.details.receivedInputs, 1);
+  assert.equal((await loadReceipts(assets, 'main', signal))[0].outcome.receivedInputs, 1);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal(calls.length, 1);
+});
+
+test('an in-flight progress write cannot recreate a moved receipt or update a different call', async () => {
+  const { assets, calls, call, history, panel } = await interruptedTransfer();
+  const foreign = { ...history, callId: randomUUID() };
+  await assert.rejects(saveDelivery(assets, 'main', foreign, { ...call, callId: foreign.callId, receivedInputs: 2 }), /mismatch/);
+  const historyAssets = {
+    ...assets,
+    async write(request) {
+      await saveDelivery(assets, 'main', panel, { ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1 });
+      return assets.write(request);
+    },
+  };
+  await saveDelivery(historyAssets, 'main', history, { ...call, receivedInputs: 1 });
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  const [receipt] = await loadReceipts(assets, 'main', signal);
+  assert.equal(receipt.callId, call.callId);
+  assert.equal(receipt.outcome.status, 'failed');
+  assert.equal(receipt.outcome.receivedInputs, 1);
+  assert.equal(calls.length, 1);
+});
+
+test('an interrupted move finishes from the stored final receipt without a Runtime lookup', async () => {
+  const { assets, calls, client, panel, call } = await interruptedTransfer();
+  const failed = { ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1, resultJson: '' };
+  const interrupted = { ...assets, async move() { throw Error('offline'); } };
+  await assert.rejects(saveDelivery(interrupted, 'main', panel, failed), /offline/);
+  const [pending] = await loadPendingDeliveries(assets, 'main', signal);
+  assert.equal(pending.receivedInputs, 1);
+  assert.equal(pending.outcome.receivedInputs, pending.receivedInputs);
+  client.getCall = async () => assert.fail('A settled call no longer needs Runtime.');
+  const checked = await settlePendingDelivery(client, assets, 'main', pending, signal);
+  assert.equal(checked.call.status, 'failed');
+  assert.equal(checked.call.receivedInputs, 1);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  assert.equal((await loadReceipts(assets, 'main', signal)).length, 1);
+  assert.equal(calls.length, 1);
+});
+
+test('failed file receipts keep their pending identity until safely stored, then support scoped partner lookup', async () => {
+  const { assets, client, calls, run } = sample();
+  const { entry, call } = await run();
+  const failed = { ...call, status: 'failed', errorCode: 'PROVIDER_FAILED', receivedInputs: 1, resultJson: '' };
+  client.getCall = async () => failed;
+  const full = { ...assets, async write() { throw Error('storage full'); } };
+  await assert.rejects(settlePendingDelivery(client, full, 'main', entry, signal), /storage full/u);
+  assert.equal((await loadPendingDeliveries(assets, 'main', signal))[0].callId, call.callId);
+  const read = (issuedCall) => integrationTools(client, signal, undefined, { id: 'main', assets, issuedCall })
+    .tools.find((t) => t.name === 'read_nimi_receipt').execute({ callId: call.callId }, {}, {});
+  const issuer = (id) => id === call.callId && { targetRef: entry.targetRef, operation: entry.operation };
+  await read(issuer);
+  assert.deepEqual(await loadPendingDeliveries(assets, 'main', signal), []);
+  const [receipt] = await loadReceipts(assets, 'main', signal);
+  assert.equal(receipt.targetRef, entry.targetRef);
+  assert.equal(receipt.callId, entry.callId);
+  assert.equal(receipt.outcome.receivedInputs, 1);
+  assert.deepEqual(await loadDeliveries(assets, 'main', signal), []);
+  await assert.rejects(read(() => false), /session/u);
+  const reopened = JSON.parse((await read(issuer)).output[0].text);
+  assert.deepEqual(reopened, { callId: call.callId, status: 'failed', receivedInputs: 1, errorCode: 'PROVIDER_FAILED' });
+  client.getCall = async () => ({ ...failed, status: 'unconfirmed', receivedInputs: undefined, errorCode: 'RESTARTED' });
+  const unknown = JSON.parse((await read(issuer)).output[0].text);
+  assert.equal(unknown.status, 'unconfirmed');
+  assert.equal(unknown.receivedInputs, 1);
+  client.getCall = async () => ({ ...failed, targetRef: 'other' });
+  await assert.rejects(read(issuer), /mismatch/u);
+  assert.equal(calls.length, 1);
 });
 
 test('shared media-type helpers normalize Windows CSV/MD inputs and raster/audio output extensions', () => {
@@ -750,8 +1250,16 @@ test('settlePendingDelivery preserves delivered file receipt when completed resu
     receivedInputs: 1,
     resultJson: '{"receiptId":"rcpt-valid-1"}',
   });
+  const damagedId = randomUUID();
+  const damaged = { ...entry, id: damagedId, callId: randomUUID(), result: '{"receiptId":"rcpt-broken"' };
+  records.set(`sessions/main/receipts/${damagedId}`, {
+    bytes: new TextEncoder().encode(JSON.stringify(damaged)), mediaType: 'application/json',
+  });
   const mixed = await loadDeliveries(assets, 'main', signal);
-  assert.equal(mixed.length, 2);
+  assert.equal(mixed.length, 3);
+  assert.equal(mixed.find(item => item.id === id).body.status, 'expired');
+  assert.equal(mixed.find(item => item.id === damagedId).body.status, 'damaged');
+  assert.equal(mixed.find(item => item.id === validId).body.status, 'available');
   const choices = receiptChoices(mixed, target.targetRef, { field: 'receiptId', from: op.name });
   assert.equal(choices.length, 1);
   assert.equal(choices[0].value, 'rcpt-valid-1');
@@ -764,6 +1272,7 @@ test('settlePendingDelivery preserves delivered file receipt when completed resu
     }),
   };
   await requireReceipt(assets, 'main', target.targetRef, downstreamOp, { receiptId: 'rcpt-valid-1' }, signal);
+  await assert.rejects(requireReceipt(assets, 'main', target.targetRef, downstreamOp, { receiptId: 'rcpt-broken' }, signal), /work session/u);
 });
 
 test('ambiguousTarget scopes conflicts by kind and rejects duplicate same-kind targets before staging files', async () => {
@@ -787,8 +1296,8 @@ test('ambiguousTarget scopes conflicts by kind and rejects duplicate same-kind t
       listCatalog: async () => [appTarget, appSameName],
     },
     signal,
-    { id: 'main', assets: guardedAssets, picks: localAttachments(() => assert.fail('must not read workspace')) },
-    () => {}
+    () => {},
+    { id: 'main', assets: guardedAssets, picks: localAttachments(() => assert.fail('must not read workspace')) }
   );
   const findTool = tools.tools.find((tool) => tool.name === 'find_nimi_integrations');
   const invokeTool = tools.tools.find((tool) => tool.name === 'invoke_nimi_integration');
@@ -799,4 +1308,94 @@ test('ambiguousTarget scopes conflicts by kind and rejects duplicate same-kind t
     /Matching recipient names are authorized/
   );
   assert.equal(wroteAsset, false);
+});
+
+test('Plan Only blocks a staged write and lost admission cannot be queried or blindly resent', async () => {
+  await withExchangePanel(async ({ dom, act, h, createRoot, OperationPanel, DeliveryHistory }) => {
+    const { assets, client, calls, records, target, op } = sample();
+    const scope = { signal, client: { storage: {assets}, integration: client } };
+    const container = dom.window.document.getElementById('root');
+    const root = createRoot(container);
+    const gate = Promise.withResolvers();
+    client.listCatalog = () => gate.promise;
+    client.invoke = async request => { calls.push(request); throw Error('connection closed'); };
+    client.getCall = () => assert.fail('Cannot query an unverified ID.');
+    const render = readOnly => act(async () => {
+      root.render(h(OperationPanel, {scope, session: 'main', target, readOnly, onSaved: assert.fail}));
+    });
+    const run = () => act(async () => { container.querySelector('.harness-exchange-primary').click(); });
+    try {
+      await render(false);
+      await act(async () => {
+        const select = container.querySelector('select');
+        select.value = op.name;
+        select.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+      });
+      await act(async () => {
+        const input = container.querySelector('input[type=file]');
+        const files = ['A.csv','B.csv'].map(name => new File(['content'], name, {type: 'text/csv'}));
+        Object.defineProperty(input, 'files', { value: files });
+        input.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+      });
+      await run();
+      assert.equal(records.size, 2);
+      await render(true);
+      await act(async () => { gate.resolve([target]); });
+      assert.equal(calls.length, 0);
+      assert.equal(records.size, 0);
+      assert.match(container.textContent, /Not sent/);
+      await render(false);
+      await run();
+      assert.equal(calls.length, 1);
+      assert.match(container.textContent, /Outcome unconfirmed.*No receipt ID/);
+      assert.doesNotMatch(container.textContent, /Run with|Check receipt/);
+      await act(async () => {
+        root.render(h(DeliveryHistory, {scope, session: 'main', revision: 0}));
+      });
+      assert.match(container.textContent, /Outcome unconfirmed.*No receipt ID/);
+      assert.doesNotMatch(container.textContent, /Check receipt/);
+      assert.equal((await loadPendingDeliveries(assets, 'main', signal)).length, 0);
+      assert.equal(calls.length, 1);
+    } finally { await act(async () => root.unmount()); }
+  });
+});
+
+test('nonfile partner results become selectable on the next panel revision', async () => {
+  await withExchangePanel(async ({dom, act, h, createRoot, OperationPanel}) => {
+    const { assets, client, calls, target, op } = sample();
+    delete op.files;
+    const lookup = {
+      name: 'lookup', effect: 'read', inputSchemaJson: JSON.stringify({
+        type: 'object', properties: {handle: {type: 'string', 'x-receipt-from': op.name}},
+      }),
+    };
+    target.operations.push(lookup);
+    target.permittedOperations.push(lookup.name);
+    const scope = { signal, client: {storage:{assets},integration:client} };
+    const container = dom.window.document.getElementById('root');
+    const root = createRoot(container);
+    const render = revision => act(async () => {
+      root.render(h(OperationPanel, {scope, session: 'main', target, revision, readOnly: false, onSaved: assert.fail}));
+    });
+    try {
+      await render(0);
+      await act(async () => {
+        const select = container.querySelector('select');
+        select.value = lookup.name;
+        select.dispatchEvent(new dom.window.Event('change', {bubbles:true}));
+      });
+      assert.match(container.textContent, /No matching delivery/);
+      client.invoke = async request => {
+        calls.push(request);
+        return { callId: randomUUID(), targetRef: target.targetRef, operation: op.name,
+          status: 'completed', resultJson: '{"handle":"selected"}' };
+      };
+      const tool = integrationTools(client, signal, () => {}, {id: 'main',assets}).tools
+        .find(t => t.name === 'invoke_nimi_integration');
+      await tool.execute({targetRef:target.targetRef,operation:op.name,input:{}}, {callId:'approval'}, {});
+      await render(1);
+      assert.equal(container.querySelectorAll('[aria-label="Source delivery"] option').length, 2);
+      assert.equal(calls.length, 1);
+    } finally { await act(async () => root.unmount()); }
+  });
 });

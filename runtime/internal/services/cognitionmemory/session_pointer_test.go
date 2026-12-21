@@ -499,6 +499,35 @@ func TestSessionPointerContentFreeAndSlotKeyFilterFacadeRecall(t *testing.T) {
 		t.Fatalf("commit legacy-priv-1: %v", err)
 	}
 
+	// An already committed summary must respect today's restrictions on inspection.
+	checkInspection := func(checker SessionRestrictionChecker, ordinaryTopic string) {
+		t.Helper()
+		facade.SetSessionRestrictionChecker(checker)
+		page, err := facade.Inspect(ctx, InspectIntent{LocalAgentRef: agentRef})
+		if err != nil || page.CurrentCount != 3 || len(page.Items) != 3 {
+			t.Fatalf("inspect session pointers: page=%+v err=%v", page, err)
+		}
+		for _, item := range page.Items {
+			want := ""
+			if item.SlotKey == "session_ref:ws_norm_1" {
+				want = ordinaryTopic
+			}
+			if item.Content != want {
+				t.Errorf("inspected %q topic = %q, want %q", item.SlotKey, item.Content, want)
+			}
+		}
+	}
+	checkInspection(nil, "")
+	checkInspection(func(context.Context, string, string) (bool, error) {
+		return false, errors.New("session lookup unavailable")
+	}, "")
+	checkInspection(func(_ context.Context, agent, session string) (bool, error) {
+		if agent != agentRef || session == "ws_named_1" {
+			t.Fatalf("unexpected session check for %q / %q", agent, session)
+		}
+		return session == "ws_legacy_priv", nil
+	}, "春季发布清单审核")
+
 	// Private word filtered out via AllowedSlotKeys returns OutcomeNoHits.
 	privRes, err := facade.Recall(ctx, RecallIntent{
 		NoModelWork:     true,

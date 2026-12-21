@@ -2,6 +2,7 @@ package runtimeagent
 
 import (
 	"context"
+	"errors"
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -19,6 +20,13 @@ func projectAgentMemory(input cognitionmemory.Projection) *runtimev1.AgentMemory
 		NextPageToken: input.NextPageToken,
 	}
 	for _, item := range input.Items {
+		if item.ScopeTag == memoryv1.ScopeTagSessionPointer {
+			item.SourceExplanation = "Work session"
+			if item.Content == "" {
+				item.Content = "A work session is linked to this companion."
+				item.SourceExplanation = "Work session link"
+			}
+		}
 		projection.Items = append(projection.Items, &runtimev1.AgentMemoryItem{
 			MemoryId: item.MemoryRef, Content: item.Content, EpistemicStatus: projectEpistemicStatus(item.EpistemicStatus), Lifecycle: projectMemoryLifecycle(item.Lifecycle),
 			OccurredAt: timestamppb.New(item.OccurredAt), UpdatedAt: timestamppb.New(item.UpdatedAt), SourceExplanation: item.SourceExplanation,
@@ -126,6 +134,9 @@ func (s *Service) CorrectLocalAppAgentMemory(ctx context.Context, req *runtimev1
 		return nil, err
 	}
 	result, err := s.cognitionMemoryFacade.Correct(ctx, resolved.identity.LocalAgentRef, req.GetMemoryId(), req.GetCorrectedContent(), &s.cognitionMemoryOwnerLifecycleMu)
+	if errors.Is(err, cognitionmemory.ErrMemoryCorrectionDenied) {
+		return nil, localAppAgentAccessDenied()
+	}
 	if err == nil && result.Outcome == memoryv1.OutcomeAdmitted {
 		s.cognitionMemoryOwnerLifecycleMu.Lock()
 		err = s.invalidateLifeMemorySources(resolved.identity.LocalAgentRef, map[string]bool{req.GetMemoryId(): true}, false)

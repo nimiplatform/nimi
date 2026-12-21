@@ -365,7 +365,7 @@ func TestReceiveOrderedInputsThenDeliverResult(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				first.Body.Close()
+				_ = first.Body.Close()
 				if _, err := f.assets.store.Open(context.Background(), f.receive, "in/b"); err == nil {
 					t.Fatal("second file published")
 				}
@@ -383,7 +383,7 @@ func TestReceiveOrderedInputsThenDeliverResult(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got.Body.Close()
+				_ = got.Body.Close()
 				if got.Record.SHA256 != files.Inputs[idx].Source.Sha256 {
 					t.Fatal("input order changed")
 				}
@@ -405,11 +405,49 @@ func TestReceiveOrderedInputsThenDeliverResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got.Body.Close()
+			_ = got.Body.Close()
 			if got.Record.SHA256 != output.Source.Sha256 {
 				t.Fatal("output mismatch")
 			}
 		})
+	}
+}
+
+func TestInputReceiptSurvivesCancellationAndHistoryDoesNotInventAZeroAfterRestart(t *testing.T) {
+	f := assetFixture(t, assetToProvider)
+	close(f.assets.release)
+	id := f.offer(t)
+	receipt, err := f.s.CompleteIntegrationProvider(testContext(f.p, localappop.OperationIntegrationProviderComplete),
+		&runtimev1.CompleteIntegrationProviderRequest{CallId: id, ReceiveInputs: &runtimev1.IntegrationInputReceipt{Destinations: []string{"in/a"}}})
+	if err != nil || !receipt.GetAccepted() {
+		t.Fatalf("input receipt: %v %v", receipt, err)
+	}
+	if _, err := f.s.CancelIntegrationCall(testContext(f.c, localappop.OperationIntegrationCallCancel), &runtimev1.CancelIntegrationCallRequest{CallId: id}); err != nil {
+		t.Fatal(err)
+	}
+	fact := waitTestCall(t, f.s, f.c, id)
+	if fact.GetReceivedInputs() != 1 || fact.Status != "unconfirmed" || fact.ResultJson != "" {
+		t.Fatalf("cancellation changed a confirmed disclosure: %v", fact)
+	}
+	if err := f.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := New(Options{Backend: f.s.backend, Audit: f.s.audit, Revalidator: f.s.revalidator})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fresh.Close() }()
+	result, err := fresh.GetIntegrationCall(testContext(f.c, localappop.OperationIntegrationCallGet), &runtimev1.GetIntegrationCallRequest{CallId: id})
+	if err != nil || result.Call.Status != "unconfirmed" || result.Call.ReceivedInputs != nil || result.Call.ResultJson != "" {
+		t.Fatalf("history must preserve uncertainty without replay: %v %v", result, err)
+	}
+	copy, err := f.assets.store.Open(t.Context(), f.receive, "in/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = copy.Body.Close() }()
+	if copy.Record.SHA256 != f.endpoint.Source.Sha256 {
+		t.Fatal("the previously disclosed input changed")
 	}
 }
 

@@ -32,9 +32,9 @@ units:
     kind: rule
     title: Harness provides Tasks and Deliverables and Project Workspace fixed views
     modality: must
-    statement: Harness exposes two top-level fixed views sharing one underlying session and receipt model—Tasks & Deliverables (default view for daily deliverables, approvals, receipts, and one-click typed pre-write file restore) and Project Workspace (pinned repositories, file tree, line-level diff review, terminal output, Follow-Up, Withdraw, and Stop)—alongside cross-Agent sidebar filtering, intake of general_inbox promotion handoff_history, and intake of user-editable Zhiyu handoff briefs.
-    condition: Whenever a user operates Harness or hands off work from Home or Zhiyu.
-    failure: Never claim automatic undo for Shell commands or sent external messages, and never silently ingest unapproved Zhiyu private companion transcripts.
+    statement: Harness exposes two top-level fixed views sharing one underlying session and receipt model—Tasks & Deliverables (default view for daily deliverables, approvals, receipts, and one-click typed pre-write file restore) and Project Workspace (pinned repositories, file tree, line-level diff review, terminal output, Follow-Up, Withdraw, and Stop)—alongside cross-Agent sidebar filtering, intake of general_inbox promotion handoff_history, and intake of user-editable companion handoff briefs.
+    condition: Whenever a user operates Harness or hands off work from Home or the chat App.
+    failure: Never claim automatic undo for Shell commands or sent external messages, and never silently ingest private companion transcripts without approval.
     relations:
       - type: applies_to
         target: definition.nimi.harness.assistant.core-app
@@ -105,6 +105,16 @@ units:
     statement: Redirect temporary spill to <nimi-data>/spill/ under bounded capacity and LRU retention eviction. Enforce bounded control frame sizes and use a single-instance lock with an isolated utilityProcess.
     condition: When the Harness worker starts, stores spill data or receives control frames.
     failure: Reject an oversized frame or a conflicting worker and enforce the spill limits.
+    relations:
+      - type: applies_to
+        target: definition.nimi.harness.assistant.core-app
+  - id: rule.nimi.harness.assistant.public-task-status
+    kind: rule
+    title: Public task activity exposes status only
+    modality: must
+    statement: Harness publishes neutral task status and non-authorizing navigation only. Session titles, brief text, tool and file names, derived content and private fields stay within the authorized task. Stored activity and replay cannot re-expose restricted content. A stop is not successful completion. A prepared write must still be authorized by the current session mode, grant and applicable lease at dispatch.
+    condition: When exposing work status or dispatching an action from a task.
+    failure: Suppress content-bearing projections and refuse undispatched writes whose authorization has lapsed.
     relations:
       - type: applies_to
         target: definition.nimi.harness.assistant.core-app

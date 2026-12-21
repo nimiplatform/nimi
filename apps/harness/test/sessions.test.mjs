@@ -7,6 +7,7 @@ import test from 'node:test';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
 import { openHarness, purgeSessionStorage, resumeUploadCleanup } from '../dist-electron/harness.js';
 import { openSession } from '../dist-electron/harness-session.js';
+import { serveSessions } from '../dist-electron/session-provider.js';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
 import { createInMemoryStorage, waitFor } from './worker-fixture.mjs';
 
@@ -401,4 +402,161 @@ test('reopening and running another session preserves a parked write', async () 
     await harness?.close();
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('named brief stays in its original session across stop, provider reads and restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-brief-'));
+  const storage = createInMemoryStorage();
+  const activities = [], projections = [];
+  const controller = new AbortController();
+  const marker = 'private-brief';
+  const old = randomUUID(), normal = randomUUID();
+  await storage.writeJson('harness-sessions.json', {
+    selected: 'main',
+    sessions: [
+      { id: 'main', title: 'New session' },
+      { id: old, title: marker + '-old', workSessionRef: 'ws-old' },
+      { id: normal, title: 'Home task', workSessionRef: 'ws-home' },
+    ],
+  });
+  const services = {
+    storage,
+    activity: { async put(record) { activities.push(record); } },
+    agents: { async listReferences() { return [{agentBinding: 'partner', agentHandle: 'partner'}]; } },
+    agentSession: {
+      async getSession({workSessionRef}) {
+        assert.notEqual(workSessionRef, 'ws-brief');
+        return { workSessionRecord: { workSessionRef, title: 'Visible to partner',
+          ...(workSessionRef === 'ws-old' && { handoffReceiver: {appId: 'nimi.harness'} }) } };
+      },
+    },
+  };
+  const symbiosis = {
+    isRunning: () => true,
+    isReadyForProjections: () => true,
+    getEffectiveContextBudgetTokens: () => 8192,
+    reportProjection: async projection => { projections.push(projection); },
+    async *streamInferenceStep(input, signal) {
+      assert.match(latestBodyInput(input).prompt, /private-brief/);
+      yield { kind: 'textDelta', textDelta: marker + '-response' };
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    },
+  };
+  const open = () => openHarness(services, controller.signal, undefined, {
+    symbiosis, dataRoot: root, allowInsecureTestFallback: true,
+  });
+  let harness = await open();
+  t.after(async () => {
+    controller.abort();
+    await harness.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await harness.handleBodyNewIntent({
+    agentBinding: 'partner', workSessionRef: 'ws-brief', outboxId: randomUUID(),
+    payloadJson: JSON.stringify({ text: marker + '-goal', handoffBriefText: marker + '-notes', bodyInputText: marker + '-body' }),
+  });
+  await waitFor(() => activities.some(a => a.summary === 'Task in progress'));
+  const {sessionId} = await harness.snapshot();
+  await harness.stop(sessionId);
+  await waitFor(() => activities.some(a => a.summary === 'Task stopped'));
+  assert.ok(activities.every(a => a.title === 'Nimi Harness' && a.type === 'nimi.harness.status.v1'
+    && a.objectRef === 'work-session:ws-brief' && a.summary !== 'Reply ready'));
+  assert.doesNotMatch(JSON.stringify(activities), /private-brief/);
+  assert.equal(projections.some(p => p.milestoneRef), false);
+  assert.equal(harness.listBodyProjectionsForReconcile().some(p => p.milestoneRef), false);
+  assert.ok((await storage.readJson('harness-sessions.json')).value.sessions.find(s => s.id === sessionId).contentRestricted);
+  await harness.close();
+  harness = await open();
+  assert.equal(await harness.selectByWorkSessionRef('ws-brief'), true);
+  assert.match(JSON.stringify(await harness.getHistory(sessionId)), /private-brief-body/);
+  await harness.setPermissionMode('main', 'plan-readonly');
+  const completed = [];
+  const input = [
+    ['session.list', {}], ['session.downloadResult', {sessionId:'main',ref:'test.txt'}],
+    ['session.getHistory', {sessionId}], ['session.getHistory', {sessionId: old}],
+    ['session.listFiles', {sessionId}], ['session.reviewDecision', {sessionId}],
+    ['session.observeProgress', {sessionId}], ['session.submit', {sessionId, requestId: randomUUID(), text: 'no'}],
+  ];
+  let polled = false;
+  await serveSessions({
+    async registerProvider() { return { targetRef: 'provider' }; },
+    async pollProvider() {
+      if (polled) {
+        await waitFor(() => completed.length === input.length);
+        throw Object.assign(Error('closed'), {reasonCode: 'session-invalid'});
+      }
+      polled = true;
+      return { canceledCallIds: [], calls: input.map(([operation, args], i) => ({
+        callId: String(i), operation, inputJson: JSON.stringify(args), targetRef: 'provider', afterSnapshot: '',
+      })) };
+    },
+    async completeProvider(result) { completed.push(result); return {accepted: true}; },
+  }, async () => harness, controller.signal);
+  assert.deepEqual(JSON.parse(completed[0].resultJson).sessions.map(s => s.id), ['main', normal]);
+  assert.ok(completed.slice(1).every(r => r.errorCode && !r.resultJson));
+  assert.doesNotMatch(JSON.stringify(completed), /private-brief/);
+});
+
+test('open_attachment cannot create a file when its body lease changes during the read', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-attachment-'));
+  const storage = createInMemoryStorage();
+  const attachment = randomUUID();
+  const controller = new AbortController();
+  const readStarted = Promise.withResolvers();
+  const finishRead = Promise.withResolvers();
+  const authorized = [];
+  let epoch = 1;
+  storage.assets.read = async ({ relativePath }) => {
+    assert.ok(relativePath.endsWith('/in/' + attachment));
+    readStarted.resolve();
+    await finishRead.promise;
+    return { asset: {mediaType: 'text/plain'}, body: [Buffer.from('test file')] };
+  };
+  const symbiosis = {
+    isRunning: () => true,
+    isReadyForProjections: () => true,
+    getLeaseEpoch: () => epoch,
+    authorizeSideEffect: async request => { authorized.push(request); },
+    getEffectiveContextBudgetTokens: () => 8192,
+    async reportProjection() {},
+    async *streamInferenceStep(input) {
+      const { results } = latestBodyInput(input);
+      if (!results.length) {
+        yield toolCall('open_attachment', {id:attachment}, 'open-test');
+        yield done('tool-calls');
+      } else {
+        yield { kind: 'textDelta', textDelta: 'Read complete.' };
+        yield done();
+      }
+    },
+  };
+  const harness = await openHarness({
+    storage, agents: { async listReferences() { return [{agentBinding:'partner',agentHandle:'partner'}]; } },
+  }, controller.signal, undefined, {symbiosis, dataRoot:root, allowInsecureTestFallback:true});
+  t.after(async () => {
+    finishRead.resolve();
+    controller.abort();
+    await harness.close();
+    await rm(root, {recursive:true,force:true});
+  });
+  await harness.handleBodyNewIntent({
+    agentBinding:'partner', workSessionRef:'ws-attachment', outboxId: randomUUID(),
+    payloadJson:JSON.stringify({text: 'copy my attachment', permissionMode:'strict'}),
+  });
+  const {sessionId, decisions} = await waitFor(async () => {
+    const view = await harness.snapshot();
+    return view.decisions.length && view;
+  });
+  const decision = decisions[0];
+  await harness.decide(sessionId, decision.id, true, undefined, false, decision.revision);
+  await readStarted.promise;
+  epoch++;
+  finishRead.resolve();
+  await waitFor(async () => !(await harness.snapshot()).running);
+  assert.equal(authorized.length, 1);
+  assert.equal(authorized[0].toolName, 'open_attachment');
+  const snapshot = await harness.snapshot();
+  assert.match(JSON.stringify(snapshot.entries), /authorization is no longer valid/);
+  const { items } = await harness.listFiles(sessionId, '', 0);
+  assert.equal(items.some(file => file.name.startsWith('attachment-')), false);
 });

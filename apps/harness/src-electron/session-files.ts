@@ -10,7 +10,7 @@ type Assets = NimiElectronAppBusinessServices['storage']['assets'];
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const limit = 32 * 1024 * 1024;
 
-export function sessionFilePath(sessionId: string, direction: 'in' | 'out', id: string) {
+export function sessionFilePath(sessionId: string, direction: 'in' | 'out' | 'sending', id: string) {
   if ((sessionId !== 'main' && !idPattern.test(sessionId)) || !idPattern.test(id)) throw new Error('Invalid session file reference.');
   return `sessions/${sessionId}/${direction}/${id}`;
 }
@@ -54,21 +54,22 @@ export function localAttachments(read: ReadWorkspace) {
   };
 }
 
-export async function publishWorkspaceFile(assets: Assets, sessionId: string, ref: string, signal: AbortSignal, read: ReadWorkspace) {
+export async function publishWorkspaceFile(assets: Assets, sessionId: string, ref: string, signal: AbortSignal, read: ReadWorkspace, authorize: () => void, destination: 'out' | 'sending' = 'out') {
   signal.throwIfAborted();
   const bytes = await read(ref, limit);
   signal.throwIfAborted();
   if (!bytes.length || bytes.length > limit) throw new Error('Choose a nonempty file up to 32 MiB.');
   const fileId = randomUUID();
-  const relativePath = sessionFilePath(sessionId, 'out', fileId);
+  const relativePath = sessionFilePath(sessionId, destination, fileId);
   const mediaType = mediaTypeForFileName(ref);
+  authorize();
   const record = await assets.write({ relativePath, mediaType, body: (async function* () { yield bytes; })() });
   return { fileId, name: basename(ref), relativePath, source: {
     mediaType: record.mediaType ?? mediaType, sizeBytes: record.sizeBytes ?? bytes.length, sha256: record.sha256,
   } };
 }
 
-export function sessionFileTools(assets: Assets, sessionId: string, account: AbortSignal, createExclusive: (ref: string, data: Uint8Array) => Promise<void>, readWorkspace: ReadWorkspace) {
+export function sessionFileTools(assets: Assets, sessionId: string, account: AbortSignal, createExclusive: (ref: string, data: Uint8Array) => Promise<void>, readWorkspace: ReadWorkspace, authorizeShare: () => void) {
   return defineExtension({ name: 'nimi-harness.session-files', tools: [
     defineTool({
       name: 'open_attachment',
@@ -104,7 +105,7 @@ export function sessionFileTools(assets: Assets, sessionId: string, account: Abo
           throw new Error('Choose one file in the top level of this session’s workspace.');
         }
         validateRawWorkspacePathInput(filename);
-        const result = await publishWorkspaceFile(assets, sessionId, filename, signal, readWorkspace);
+        const result = await publishWorkspaceFile(assets, sessionId, filename, signal, readWorkspace, authorizeShare);
         return { output: [{ type: 'text', text: 'Download ID: ' + result.fileId }], details: { id: result.fileId, sha256: result.source.sha256 } };
       },
     }),

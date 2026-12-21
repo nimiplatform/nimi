@@ -1,15 +1,11 @@
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { nimiToast } from '@nimiplatform/kit/ui';
-import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
+import { isNimiStorageNotFoundError } from '@nimiplatform/sdk/app';
+import { isJsonObject } from '@nimiplatform/sdk/types';
 
 export const INSTRUCTION_PRESETS_KEY = 'instruction-presets-v1.json';
 
 export type InstructionPreset = { id: string; name: string; text: string };
-
-function isNotFound(error: unknown): boolean {
-  const code = extractNimiErrorFields(error).reasonCode;
-  return code === 'APP_STORAGE_ENTRY_NOT_FOUND' || code === 'not-found';
-}
 
 async function readInstructionPresets(scope: NimiAppScope): Promise<InstructionPreset[]> {
   try {
@@ -20,7 +16,7 @@ async function readInstructionPresets(scope: NimiAppScope): Promise<InstructionP
     )) throw new Error('Invalid instruction presets.');
     return value;
   } catch (error) {
-    if (!isNotFound(error)) throw error;
+    if (!isNimiStorageNotFoundError(error)) throw error;
     return [];
   }
 }

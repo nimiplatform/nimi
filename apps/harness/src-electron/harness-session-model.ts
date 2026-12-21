@@ -10,7 +10,7 @@ import { isPermissionMode } from './harness-extensions.js';
 
 export const namespaceFile = 'harness-namespace.json';
 export const sessionsFile = 'harness-sessions.json';
-export const sessionActivityType = 'nimi.harness.session.v1';
+export const sessionActivityType = 'nimi.harness.status.v1';
 export const DEFAULT_FIRST_SESSION_TITLE = 'First session';
 export const DEFAULT_NEW_SESSION_TITLE = 'New session';
 export const LOCALIZED_DEFAULT_SESSION_TITLES = new Set([
@@ -59,6 +59,7 @@ export type SessionRecord = {
   pendingMilestones?: PendingMilestone[];
   initialMilestoneQueued?: boolean;
   initialRequestId?: string;
+  contentRestricted?: boolean;
   id: string;
   title: string;
   workSessionRef?: string;
@@ -77,6 +78,7 @@ export type SessionCatalog = { selected: string; sessions: SessionRecord[] };
 export type SessionRuntimeMeta = {
   status: SessionStatus;
   hasPendingDecision: boolean;
+  stopped?: boolean;
   activeTool?: string;
 };
 
@@ -157,6 +159,7 @@ export async function loadSessionCatalog(
       return {
         id: item.id,
         title: item.title,
+        ...(item.contentRestricted === true ? { contentRestricted: true } : {}),
         pendingMilestones: readPendingMilestones(item.pendingMilestones),
         initialMilestoneQueued: item.initialMilestoneQueued === true,
         ...(typeof item.initialRequestId === 'string' ? { initialRequestId: item.initialRequestId } : {}),

@@ -1942,3 +1942,29 @@ test(
     }
   },
 );
+
+test('late Tool approvals cannot create grants on a replaced lease', async () => {
+  for (const [name, args] of [
+    ['open_attachment', { id: crypto.randomUUID() }],
+    ['share_result_file', { filename: 'report.txt' }],
+    ['web_fetch', { url: 'https://example.org/' }],
+  ]) {
+    const grants = new Map();
+    let epoch = 1;
+    const symbiosis = {
+      getLeaseEpoch: () => epoch,
+      isReadyForProjections: () => true,
+      async authorizeSideEffect() { epoch++; },
+    };
+    const extension = createApprovalsExtension({
+      getWorkspace: tmpdir, getWorkSessionRef: () => 'ws', getPermissionMode: () => 'strict',
+      sessionAllowlist: new Set(), authorizedGrants: grants, getSymbiosis: () => symbiosis,
+    });
+    const { beforeTool } = extension.hooks.find(hook => hook.handlers.beforeTool).handlers;
+    const result = await beforeTool({ name, id: name, arguments: args }, {
+      readSignal: async () => ({ value: {allow: true} }),
+    }, context);
+    assert.match(result.block, /connection changed/);
+    assert.equal(grants.size, 0);
+  }
+});

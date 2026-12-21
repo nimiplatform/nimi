@@ -36,6 +36,7 @@ type OwnerPort interface {
 	PendingEmbeddingRebuilds(context.Context, string) ([]memoryv1.PendingEmbeddingRebuild, error)
 	NeedsEmbeddingRebuild(context.Context, string, memoryv1.CapabilitySnapshot) (bool, error)
 	QualifyMemoryRefs(context.Context, string, string, string, []string) (map[string]bool, error)
+	QualifyCorrectionTarget(context.Context, string, string, string, string) (memoryv1.CorrectionTarget, error)
 	FindMemoryRefsBySource(context.Context, string, string, string, string) ([]string, error)
 	RejectDamagedHandoff(context.Context, memoryv1.DamagedHandoff) (memoryv1.CommitResult, error)
 	ReceiveNoOpCutoff(context.Context, string, string, string, string, string, uint64) (memoryv1.CommitResult, error)
@@ -50,6 +51,13 @@ func (a *OwnerAdapter) QualifyMemoryRefs(ctx context.Context, bindingRef, bankRe
 		return nil, err
 	}
 	return a.core.QualifyMemoryRefs(ctx, bindingRef, bankRef, lifecycleRef, refs)
+}
+
+func (a *OwnerAdapter) QualifyCorrectionTarget(ctx context.Context, bindingRef, bankRef, lifecycleRef, memoryRef string) (memoryv1.CorrectionTarget, error) {
+	if _, err := a.ownerBinding(ctx, bindingRef, bankRef); err != nil {
+		return memoryv1.CorrectionTarget{}, err
+	}
+	return a.core.QualifyCorrectionTarget(ctx, bindingRef, bankRef, lifecycleRef, memoryRef)
 }
 
 func (a *OwnerAdapter) FindMemoryRefsBySource(ctx context.Context, bindingRef, bankRef, sourceKind, sourceValue string) ([]string, error) {

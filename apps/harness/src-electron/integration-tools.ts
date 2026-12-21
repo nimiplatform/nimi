@@ -2,13 +2,18 @@ import { type localAttachments } from './session-files.js';
 import { textPreview } from './text-preview.js';
 import {
   ambiguousTarget,
-  loadDeliveries,
+  loadReceipts,
   loadPendingDeliveries,
-  requireReceipt,
-  observeCall,
+  refreshReceiptInputs,
+  UnconfirmedSubmission,
+  type Operation,
+  type Target,
+  type Material,
   runOperation,
   saveDelivery,
+  settlePendingDelivery,
   verifyReceipt,
+  type Call,
   type Delivery,
 } from './shared/transfer.js';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
@@ -16,15 +21,13 @@ import { arr, map, obj, opt, str, unknown } from '@earendil-works/pi-schema';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 
 type Client = NimiElectronAppBusinessServices['integration'];
-type Call = Awaited<ReturnType<Client['getCall']>>;
 type Session = {
   id: string;
   assets: NimiElectronAppBusinessServices['storage']['assets'];
   picks?: ReturnType<typeof localAttachments>;
-  storage?: Pick<NimiElectronAppBusinessServices['storage'], 'readJson' | 'writeJson'>;
-  issuedCall?: (id: string) => boolean;
+  issuedCall?: (id: string) => Pick<Call, 'targetRef' | 'operation'> | undefined;
 };
-type Admission = { targetRef: string; operation: string; delivery?: Delivery; saved?: boolean };
+type Admission = { delivery: Delivery; saved?: boolean };
 
 export type GrantedIntegrationSummary = {
   targetRef: string;
@@ -39,11 +42,13 @@ export type GrantedIntegrationSummary = {
   }[];
 };
 
-function receipt(call: Call, delivery?: Delivery) {
+function receipt(call: Call, delivery?: Delivery, unavailable = false) {
+  const { receivedInputs } = call;
   const details = {
     callId: call.callId,
     status: call.status,
-    ...(call.receivedInputs !== undefined && { receivedInputs: call.receivedInputs }),
+    ...(receivedInputs !== undefined && { receivedInputs }),
+    ...(unavailable && { observation: 'unavailable' }),
   };
   if (call.status !== 'completed' || call.errorCode || !call.resultJson) {
     const text = JSON.stringify({ ...details, ...(call.errorCode ? { errorCode: call.errorCode } : {}) });
@@ -139,43 +144,47 @@ export async function lookupIntegrationOperation(
 export function integrationTools(
   client: Client,
   account: AbortSignal,
-  authorizeWrite?: (callId: string, args: object) => void,
-  session?: Session
+  authorizeWrite: ((callId: string, args: object) => void) | undefined,
+  session: Session
 ) {
-  // Each open work session installs its own tools. Runtime consumerRef identifies
-  // the app, so accepting a call ID or a provider reference alone is insufficient.
+  // Runtime consumerRef identifies the app. Scope each receipt to the actual
+  // operation admitted in this conversation, including after a restart.
   const admitted = new Map<string, Admission>();
-  async function observe(call: Call) {
-    const entry = admitted.get(call.callId);
+  async function observe(callId: string, signal: AbortSignal, submitted?: { call: Call; unavailable: boolean }) {
+    const entry = admitted.get(callId);
     if (!entry) throw Error('Receipt unavailable in this work session.');
-    verifyReceipt(call, { ...entry, callId: call.callId });
-    if (entry.delivery && !entry.saved && session && call.status !== 'accepted') {
-      entry.saved = !!(await saveDelivery(session.assets, session.id, entry.delivery, call));
+    if (entry.saved) {
+      // A new lookup after settlement reports Runtime's current view, including expiry.
+      const call = await client.getCall({ callId });
+      signal.throwIfAborted();
+      const receivedInputs = await refreshReceiptInputs(session.assets, session.id, entry.delivery, call, signal);
+      entry.delivery.receivedInputs = receivedInputs;
+      return receipt({ ...call, receivedInputs }, entry.delivery);
     }
-    return receipt(call, entry.delivery);
+    const checked = submitted
+      ? await saveDelivery(session.assets, session.id, entry.delivery, submitted.call, signal)
+      : await settlePendingDelivery(client, session.assets, session.id, entry.delivery, signal);
+    entry.saved = !checked.pending;
+    entry.delivery.receivedInputs = checked.call.receivedInputs;
+    return receipt(checked.call, entry.delivery, submitted?.unavailable && checked.pending);
   }
 
   async function dispatchAndObserve(
-    targetRef: string,
-    operation: string,
-    input: Record<string, unknown>,
-    signal: AbortSignal
+    target: Target, op: Operation, input: Record<string, unknown>, materials: Material[],
+    signal: AbortSignal, authorize: () => void
   ) {
-    const first = await client.invoke({ targetRef, operation, inputJson: JSON.stringify(input) });
-    admitted.set(first.callId, { targetRef, operation });
-    const { call, unavailable } = await observeCall(client, first, signal, 5000);
-    if (unavailable)
-      return {
-        ...receipt(call),
-        output: [
-          {
-            type: 'text' as const,
-            text: JSON.stringify({ callId: first.callId, status: 'accepted', observation: 'unavailable' }),
-          },
-        ],
-      };
-    signal.throwIfAborted();
-    return observe(call);
+    try {
+      const { call, unavailable } = await runOperation(
+        client, session.assets, session.id, target, op, input, materials, signal,
+        delivery => admitted.set(delivery.callId, { delivery }),
+        authorize
+      );
+      return observe(call.callId, signal, { call, unavailable });
+    } catch (error) {
+      if (!(error instanceof UnconfirmedSubmission)) throw error;
+      const details = { status: 'unconfirmed', message: error.message };
+      return { output: [{ type: 'text' as const, text: JSON.stringify(details) }], details };
+    }
   }
   return defineExtension({
     name: 'nimi-harness.integration-reads',
@@ -241,23 +250,11 @@ export function integrationTools(
           const target = catalog.find(
             (t) => t.targetRef === targetRef && t.available && !isOwnHarnessSessionProvider(t.integrationId)
           );
-          if (
-            !target?.permittedOperations.includes(operation) ||
-            !target.operations.some((op) => op.name === operation && op.effect === 'read' && !op.snapshotRead)
-          ) {
+          const op = target?.operations.find(item => item.name === operation);
+          if (!target?.permittedOperations.includes(operation) || op?.effect !== 'read' || op.snapshotRead) {
             throw new Error('This read operation is unavailable or is not granted to Harness in Home.');
           }
-          signal.throwIfAborted();
-          await requireReceipt(
-            session?.assets,
-            session?.id,
-            targetRef,
-            target.operations.find((op) => op.name === operation)!,
-            input,
-            signal
-          );
-          signal.throwIfAborted();
-          return dispatchAndObserve(targetRef, operation, input, signal);
+          return dispatchAndObserve(target, op, input, [], signal, () => {});
         },
       }),
       defineTool({
@@ -306,7 +303,7 @@ export function integrationTools(
                 searchableNotes.toLowerCase().includes(search);
               for (const op of target.operations) {
                 const granted = target.permittedOperations.includes(op.name);
-                const supported = supportsInvocation(op) && (!op.files || !!(session && authorizeWrite));
+                const supported = supportsInvocation(op) && (!op.files || !!authorizeWrite);
                 if ((target.available && granted && supported) !== callable) continue;
                 if (op.effect !== 'read' && op.effect !== 'write') continue;
                 if (effectFilter && op.effect !== effectFilter) continue;
@@ -399,17 +396,12 @@ export function integrationTools(
             throw new Error('Matching recipient names are authorized. Review the recipient in Home before invoking.');
           }
           const args = { targetRef, operation, input, ...(attachmentIds !== undefined && { attachmentIds }) };
-          if (!op.files) {
-            await requireReceipt(session?.assets, session?.id, targetRef, op, input, signal);
-            signal.throwIfAborted();
-            if (attachmentIds !== undefined) throw Error('This operation does not accept attachments.');
-            if (op.effect === 'write') authorizeWrite?.(api.callId, args);
-            return dispatchAndObserve(targetRef, operation, input, signal);
-          }
-          if (!session || !authorizeWrite || op.effect !== 'write')
-            throw Error('A file operation needs an authorized work session.');
+          if (op.effect === 'write' && !authorizeWrite)
+            throw Error('A write operation needs an authorized work session.');
+          if (op.files && op.effect !== 'write') throw Error('A file operation needs an authorized work session.');
+          if (!op.files && attachmentIds !== undefined) throw Error('This operation does not accept attachments.');
           const ids = attachmentIds ?? [];
-          if (ids.length > op.files.maxInputs || new Set(ids).size !== ids.length)
+          if (ids.length > (op.files?.maxInputs ?? 0) || new Set(ids).size !== ids.length)
             throw Error('Select the exact files in the requested order.');
           const materials = [];
           for (const id of ids) {
@@ -417,19 +409,9 @@ export function integrationTools(
             if (!label || !session.picks) throw Error('Select files in this session before sending.');
             materials.push({ label, ...(await session.picks.snapshot(id)) });
           }
-          const { call } = await runOperation(
-            client,
-            session.assets,
-            session.id,
-            target,
-            op,
-            input,
-            materials,
-            signal,
-            (delivery) => admitted.set(delivery.callId, { targetRef, operation, delivery }),
-            () => authorizeWrite(api.callId, args)
-          );
-          return observe(call);
+          return dispatchAndObserve(target, op, input, materials, signal, () => {
+            if (op.effect === 'write') authorizeWrite!(api.callId, args);
+          });
         },
       }),
       defineTool({
@@ -443,57 +425,31 @@ export function integrationTools(
           signal.throwIfAborted();
           if (!admitted.has(callId)) {
             // Recover receipts only from actual prior tool results of this session.
-            if (!session?.issuedCall?.(callId)) throw Error('Receipt unavailable in this work session.');
-            if (session.assets) {
-              const pending = (await loadPendingDeliveries(session.assets, session.id, signal)).find(
-                (item) => item.callId === callId
-              );
-              if (pending) {
-                const call = await client.getCall({ callId });
-                signal.throwIfAborted();
-                if (call.callId !== callId) throw Error('Receipt mismatch.');
-                admitted.set(callId, {
-                  targetRef: pending.targetRef,
-                  operation: pending.operation,
-                  delivery: pending,
-                  saved: false,
-                });
-                return observe(call);
+            const issued = session.issuedCall?.(callId);
+            if (!issued) throw Error('Receipt unavailable in this work session.');
+            const saved = (await loadReceipts(session.assets, session.id, signal)).find(item => item.callId === callId);
+            const delivery = saved ?? (await loadPendingDeliveries(session.assets, session.id, signal))
+              .find(item => item.callId === callId);
+            if (delivery) {
+              verifyReceipt(delivery, { ...issued, callId });
+              if (saved && 'outcome' in saved) delivery.receivedInputs = saved.outcome.receivedInputs;
+              admitted.set(callId, { delivery, saved: Boolean(saved) });
+            } else {
+              // Earlier non-file calls have a transcript but no local delivery.
+              const target = (await client.listCatalog()).find(t => t.targetRef === issued.targetRef);
+              const op = target?.operations.find(o => o.name === issued.operation);
+              if (!target || isOwnHarnessSessionProvider(target.integrationId) || !op || op.files || op.snapshotRead
+                || !target.permittedOperations.includes(op.name)) {
+                throw Error('Receipt unavailable in this work session.');
               }
-              const completed = (await loadDeliveries(session.assets, session.id, signal)).find(
-                (item) => item.callId === callId
-              );
-              if (completed) {
-                const call = await client.getCall({ callId });
-                signal.throwIfAborted();
-                if (call.callId !== callId) throw Error('Receipt mismatch.');
-                admitted.set(callId, {
-                  targetRef: completed.targetRef,
-                  operation: completed.operation,
-                  delivery: completed,
-                  saved: true,
-                });
-                return observe(call);
-              }
+              signal.throwIfAborted();
+              const call = await client.getCall({ callId });
+              signal.throwIfAborted();
+              verifyReceipt(call, { ...issued, callId });
+              return receipt(call);
             }
-            const call = await client.getCall({ callId });
-            const target = (await client.listCatalog()).find((t) => t.targetRef === call.targetRef);
-            const op = target?.operations.find((o) => o.name === call.operation);
-            if (
-              call.callId !== callId ||
-              !target ||
-              !op ||
-              op.files ||
-              op.snapshotRead ||
-              !target.permittedOperations.includes(op.name)
-            )
-              throw Error('Receipt unavailable in this work session.');
-            return receipt(call);
           }
-          const call = await client.getCall({ callId });
-          signal.throwIfAborted();
-          if (call.callId !== callId) throw Error('Receipt mismatch.');
-          return observe(call);
+          return observe(callId, signal);
         },
       }),
     ],

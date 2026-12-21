@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { integrationTools } from '../dist-electron/integration-tools.js';
 import { progressText, textPreview } from '../dist-electron/text-preview.js';
 
-function setup() {
+const assets = {
+  async write() {},
+  async read() { throw Object.assign(Error('Missing asset.'), { code: 'not-found' }); },
+  async remove() {},
+  async list() { return { assets: [], nextCursor: '' }; },
+};
+
+function setup(authorizeWrite) {
   const source = { available: true, integrationId: 'mcp', targetRef: 'approved', displayName: 'Documents',
     permittedOperations: ['document.read', 'document.update'], operations: [
       { name: 'document.read', effect: 'read', description: 'Read a document', inputSchemaJson: '{"type":"object"}' },
@@ -15,7 +22,7 @@ function setup() {
     async invoke(input) { calls.push(input); return { targetRef:input.targetRef,operation:input.operation,callId: 'a', status: 'accepted', resultJson: '' }; },
     async getCall() { return { targetRef:'approved',operation:calls.at(-1).operation,callId: 'a', status: 'completed', resultJson: '{"text":"ok"}' }; },
   };
-  const tools = integrationTools(client, new AbortController().signal).tools;
+  const tools = integrationTools(client, new AbortController().signal, authorizeWrite, { id: 'main', assets }).tools;
   const run = (name, input) => tools.find(tool => tool.name === name).execute(input, {}, {});
   return { source, client, calls, run };
 }
@@ -73,10 +80,15 @@ test('offline catalog rows cannot displace callable operations or inject notes a
 test('ordinary receipts survive reopening only in the issuing session and never resubmit', async () => {
   const {client,source,calls}=setup();
   client.getCall=async ({callId})=>({callId,targetRef:source.targetRef,operation:'document.read',status:'completed',resultJson:'{}'});
-  const get=integrationTools(client,new AbortController().signal,undefined,{id:'main',issuedCall:id=>id==='original'})
+  const get=integrationTools(client,new AbortController().signal,undefined,{id:'main', assets, issuedCall:id=>id==='original' && {targetRef:source.targetRef,operation:'document.read'}})
     .tools.find(tool=>tool.name==='read_nimi_receipt');
   await assert.rejects(get.execute({callId:'foreign'},{},{}),/session/);
   assert.equal((await get.execute({callId:'original'},{},{})).details.status,'completed');
+  client.getCall=async ({callId})=>({callId,targetRef:source.targetRef,operation:'document.update',status:'completed',resultJson:'{}'});
+  await assert.rejects(get.execute({callId:'original'},{},{}),/mismatch/);
+  source.integrationId='ai.nimi.harness.sessions.v1';
+  await assert.rejects(get.execute({callId:'original'},{},{}),/session/);
+  source.integrationId='mcp';
   source.permittedOperations=[];
   await assert.rejects(get.execute({callId:'original'},{},{}),/session/);
   assert.equal(calls.length,0);
@@ -90,7 +102,7 @@ test('a full progress preview continues moving and preserves complete Unicode ch
 });
 
 test('find_nimi_integrations and invoke_nimi_integration support granted writes with honest uncertain receipts', async () => {
-  const { source, client, calls, run } = setup();
+  const { source, client, calls, run } = setup(() => {});
   const allFound = await run('find_nimi_integrations', {});
   const items = JSON.parse(allFound.output[0].text).items;
   assert.deepEqual(items.map(op => [op.operation, op.effect]), [

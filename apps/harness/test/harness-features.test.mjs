@@ -253,6 +253,8 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   // Automatic Home Activity must have fired with attention: true!
   const objectRef = 'work-session:' + cpDecision.sessions.find(session => session.id === 'main').workSessionRef;
   assert.ok(activities.some(a => a.attention === true && a.objectRef === objectRef));
+  assert.ok(activities.every(a => a.title === 'Nimi Harness' && a.type === 'nimi.harness.status.v1'));
+  assert.doesNotMatch(JSON.stringify(activities), /package\.json|write|plan-share|plan-open|Finished/);
   await harness.decide('main', cpDecision.decisions[0].id, false, 'Keep package.json scripts untouched', false, cpDecision.decisions[0].revision);
   await waitFor(harness, v => !v.running && v.entries.some(e => e.text === 'Finished write-control-plane'));
   assert.ok(activities.some(a => a.attention === false && a.objectRef === objectRef));
@@ -308,7 +310,7 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   assert.ok(page2.entries.length > 0);
   assert.equal(page2.nextCursor, null);
 
-  const detailed = harness.listDetailed(0);
+  const detailed = await harness.listDetailed(0);
   assert.equal(detailed.sessions[0].id, 'main');
   assert.equal(detailed.sessions[0].status, 'idle');
 

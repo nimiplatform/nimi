@@ -30,7 +30,7 @@ test('import and share preserve bytes, require a session reference, and refuse a
     async name => {
       assert.ok((await lstat(join(workspace, name))).isFile(), 'Choose a regular file.');
       return readFile(join(workspace, name));
-    }).tools;
+    }, () => {}).tools;
   const run = (name, input) => tools.find(t => t.name === name).execute(input, {}, {});
   const input = await run('open_attachment', { id });
   const name = input.output[0].text;

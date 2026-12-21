@@ -1,5 +1,6 @@
 import type { NimiAppScope } from '@nimiplatform/app-shell';
-import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
+import { isNimiStorageNotFoundError } from '@nimiplatform/sdk/app';
+import { isJsonObject } from '@nimiplatform/sdk/types';
 
 export type Material = { name: string; ref: string; attachmentId?: string; number?: number; transferOnly?: boolean };
 export type TaskDraft = { text: string; files: Material[]; requestId: string };
@@ -37,7 +38,7 @@ export function createSessionDrafts(scope: Pick<NimiAppScope, 'client' | 'signal
         });
         draft = { text: value.text, requestId: value.requestId, files };
       } catch (err) {
-        if (!['APP_STORAGE_ENTRY_NOT_FOUND', 'not-found'].includes(extractNimiErrorFields(err).reasonCode ?? '')) throw err;
+        if (!isNimiStorageNotFoundError(err)) throw err;
       }
       scope.signal.throwIfAborted();
       const current = drafts.get(id);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getNimiToastSnapshot, nimiToast } from '@nimiplatform/kit/ui';
+import { createSessionDrafts } from '../src/product/session-drafts.ts';
 import {
   deleteInstructionPresetOptimistically,
   INSTRUCTION_PRESETS_KEY,
@@ -10,6 +11,30 @@ import {
 const reviewer = { id: 'a', name: 'Code Reviewer', text: 'Review carefully' };
 const concise = { id: 'b', name: 'Concise', text: 'Keep answers short' };
 const writer = { id: 'c', name: 'Writer', text: 'Write a draft' };
+
+test('drafts and presets distinguish missing storage from denied or unavailable storage', async () => {
+  for (const error of [
+    { reasonCode: 'APP_STORAGE_ENTRY_NOT_FOUND' }, { code: 'not-found' }, { details: { grpcCode: 5 } },
+    { reasonCode: 'APP_SCOPE_FORBIDDEN', grpcCode: 5 }, { code: 'deadline-exceeded' },
+  ]) {
+    const scope = {
+      signal: new AbortController().signal,
+      client: { storage: { async readJson() { throw error; } } },
+    };
+    const drafts = createSessionDrafts(scope);
+    const presets = presetsForScope(scope);
+    if (error.reasonCode === 'APP_SCOPE_FORBIDDEN' || error.code === 'deadline-exceeded') {
+      await assert.rejects(drafts.load('main'), e => e === error);
+      await assert.rejects(presets.load(), e => e === error);
+      assert.equal(drafts.current('main'), undefined);
+      assert.equal(presets.getSnapshot(), null);
+      continue;
+    }
+    assert.equal((await drafts.load('main')).text, '');
+    await presets.load();
+    assert.deepEqual(presets.getSnapshot(), []);
+  }
+});
 
 function deferred() {
   let resolve;

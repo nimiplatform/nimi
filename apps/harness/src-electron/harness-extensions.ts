@@ -135,7 +135,7 @@ export function createApprovalsExtension(options: {
   return defineExtension({
     name: 'nimi-harness.approvals',
     wraps: [
-      ...['write', 'edit', process.platform === 'win32' ? 'powershell' : 'bash'].map((name) => ({
+      ...['write', 'edit', 'open_attachment', 'share_result_file', 'web_fetch', process.platform === 'win32' ? 'powershell' : 'bash'].map((name) => ({
         kind: 'tool' as const,
         tool: name,
         wrap: (tool: ToolRegistration): ToolRegistration => ({
@@ -149,16 +149,6 @@ export function createApprovalsExtension(options: {
           },
         }),
       })),
-      {
-        kind: 'tool',
-        tool: 'web_fetch',
-        wrap: (tool: ToolRegistration): ToolRegistration => ({
-          ...tool,
-          execute(args, api, ctx) {
-            return options.activeTool.run(api.callId, () => tool.execute(args, api, ctx));
-          },
-        }),
-      },
     ],
     hooks: [hook(ToolTask, {
       async beforeTool(call, api, ctx) {
@@ -257,9 +247,8 @@ export function createApprovalsExtension(options: {
           }
         }
 
-        // Synchronous fail-closed AuthorizeBodySideEffect fence before starting any high-risk side effect.
-        // Runtime consumes each (workSessionRef, callId) once-only; we record a matching single-use
-        // lease-epoch-bound in-memory execution grant ONLY for workspace env tools (never wildcard grants).
+        // Runtime consumes (workSessionRef, callId) once. Keep the grant only for this
+        // invocation so the final dispatch can verify its arguments and current lease.
         if (PLAN_BLOCKED_MUTATING_TOOLS.has(call.name) || isWriteIntegration || isOutboundNetwork) {
           const activeSymbiosis = options.getSymbiosis();
           const actionKind = isFreeShell
@@ -274,23 +263,26 @@ export function createApprovalsExtension(options: {
           }
           try {
             const leaseEpoch = activeSymbiosis.getLeaseEpoch();
+            const argsHash = hashOutboxPayload(canonicalJsonStringify(args));
             await activeSymbiosis.authorizeSideEffect({
               workSessionRef: options.getWorkSessionRef(),
               callId: call.id,
               toolName: call.name,
               actionKind,
-              payloadHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
+              payloadHash: argsHash,
             });
-            if (isFreeShell || isWriteIntegration || normalizedTargetRel) {
-              options.authorizedGrants.set(call.id, {
-                callId: call.id,
-                toolName: call.name,
-                argsHash: hashOutboxPayload(canonicalJsonStringify(call.arguments ?? {})),
-                actionKind,
-                targetPath: normalizedTargetRel,
-                leaseEpoch,
-              });
+            if (options.getSymbiosis() !== activeSymbiosis || !activeSymbiosis.isReadyForProjections()
+              || activeSymbiosis.getLeaseEpoch() !== leaseEpoch || options.getPermissionMode() !== mode) {
+              return { block: 'Permission or connection changed. Review the action again.' };
             }
+            options.authorizedGrants.set(call.id, {
+              callId: call.id,
+              toolName: call.name,
+              argsHash,
+              actionKind,
+              targetPath: normalizedTargetRel,
+              leaseEpoch,
+            });
           } catch (error) {
             return { block: error instanceof Error ? error.message : 'Side effect authorization denied by Runtime.' };
           }

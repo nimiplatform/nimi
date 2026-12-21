@@ -14,6 +14,8 @@ import { HarnessBodySymbiosisClient } from './body-symbiosis.js';
 import { HarnessSubmissionError, openHarness } from './harness.js';
 import { serveSessions } from './session-provider.js';
 
+type AssetWrite = Parameters<NimiElectronAppBusinessServices['storage']['assets']['write']>[0];
+
 export type EngineWorkerRequest =
   | { id: string; kind: 'verify-sqlite-durability'; dbPath: string }
   | { id: string; kind: 'hash-file'; filePath: string }
@@ -395,14 +397,9 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
       move: (input: unknown) => runtimeCall(generation, 'storage.assets.move', [input]),
       reveal: (relativePath: string) => runtimeCall(generation, 'storage.assets.reveal', [relativePath]),
       adoptArtifact: (input: unknown) => runtimeCall(generation, 'storage.assets.adoptArtifact', [input]),
-      write: async (input: { relativePath: string; mediaType?: string; overwrite?: boolean; body: unknown }) => {
-        const bytes = await collectAssetBodyBytes(input.body);
-        return runtimeCall(generation, 'storage.assets.write', [{
-          relativePath: input.relativePath,
-          ...(input.mediaType !== undefined ? { mediaType: input.mediaType } : {}),
-          ...(input.overwrite !== undefined ? { overwrite: input.overwrite } : {}),
-          bytes,
-        }]);
+      write: async ({ body, ...metadata }: AssetWrite) => {
+        const bytes = await collectAssetBodyBytes(body);
+        return runtimeCall(generation, 'storage.assets.write', [{ ...metadata, bytes }]);
       },
       read: async (input: unknown) => {
         const result = await runtimeCall<{ asset: unknown; range: unknown; bytes: Uint8Array }>(generation, 'storage.assets.read', [input]);
@@ -892,13 +889,8 @@ export class HarnessEngineWorkerClient {
         const input = msg.args[0] as Omit<NimiLocalAppArtifactStreamInput, 'signal'>;
         result = await services.ai.artifacts.uploadStream({ ...input, signal: upload.signal });
       } else if (msg.path === 'storage.assets.write') {
-        const input = msg.args[0] as { relativePath: string; mediaType?: string; overwrite?: boolean; bytes: Uint8Array };
-        result = await services.storage.assets.write({
-          relativePath: input.relativePath,
-          ...(input.mediaType !== undefined ? { mediaType: input.mediaType } : {}),
-          ...(input.overwrite !== undefined ? { overwrite: input.overwrite } : {}),
-          body: input.bytes,
-        });
+        const { bytes, ...metadata } = msg.args[0] as Omit<AssetWrite, 'body'> & { bytes: Uint8Array };
+        result = await services.storage.assets.write({ ...metadata, body: bytes });
       } else if (msg.path === 'storage.assets.read') {
         const opened = await services.storage.assets.read(msg.args[0] as Parameters<typeof services.storage.assets.read>[0]);
         const bytes = await collectAssetBodyBytes(opened.body);

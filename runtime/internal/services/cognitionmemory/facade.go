@@ -397,10 +397,16 @@ func (f *Facade) Inspect(ctx context.Context, intent InspectIntent) (Projection,
 	if err != nil {
 		return Projection{Outcome: memoryv1.OutcomeUnavailable, Enabled: binding.Enabled, AdoptionRequired: binding.AdoptionRequired}, err
 	}
+	checkSession := f.bridge.getSessionRestrictionChecker()
 	for _, hit := range inspectResponse.GetMemories() {
 		item, mapErr := ownerMemoryFromProto(hit)
 		if mapErr != nil {
 			return Projection{Outcome: memoryv1.OutcomeFailed, Enabled: binding.Enabled, AdoptionRequired: binding.AdoptionRequired}, mapErr
+		}
+		// A stored topic can predate the session's current restriction. Keep
+		// the link inspectable and forgettable even when the topic is private.
+		if item.ScopeTag == memoryv1.ScopeTagSessionPointer && item.Content != "" && !canInspectSessionTopic(ctx, checkSession, intent.LocalAgentRef, sessionSource(item.Sources)) {
+			item.Content = ""
 		}
 		projection.Items = append(projection.Items, item)
 	}
@@ -416,6 +422,25 @@ func (f *Facade) Inspect(ctx context.Context, intent InspectIntent) (Projection,
 	return projection, nil
 }
 
+func sessionSource(sources []memoryv1.TypedRef) string {
+	for _, source := range sources {
+		if source.Kind == "session" {
+			return source.Value
+		}
+	}
+	return ""
+}
+
+func canInspectSessionTopic(ctx context.Context, check SessionRestrictionChecker, agent, session string) bool {
+	if check == nil || session == "" {
+		return false
+	}
+	restricted, err := check(ctx, agent, session)
+	return err == nil && !restricted
+}
+
+var ErrMemoryCorrectionDenied = errors.New("memory correction target is not accessible")
+
 func (f *Facade) Correct(ctx context.Context, localAgentRef, memoryRef, correctedContent string, admission sync.Locker) (MutationOutcome, error) {
 	if f == nil || f.bridge == nil || !validRef(memoryRef) || strings.TrimSpace(correctedContent) == "" {
 		return MutationOutcome{Outcome: memoryv1.OutcomeInvalid}, fmt.Errorf("correct cognition memory: invalid intent")
@@ -429,6 +454,18 @@ func (f *Facade) Correct(ctx context.Context, localAgentRef, memoryRef, correcte
 	}
 	if err := f.authorize(ctx, binding); err != nil {
 		return MutationOutcome{Outcome: memoryv1.OutcomeInvalid}, err
+	}
+	// Check the original session before a correction can enter durable custody.
+	target, err := f.owner.QualifyCorrectionTarget(ctx, binding.BindingRef, binding.BankRef, binding.LifecycleRef, memoryRef)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MutationOutcome{}, ErrMemoryCorrectionDenied
+	}
+	if err != nil {
+		return MutationOutcome{}, err
+	}
+	if target.ScopeTag == memoryv1.ScopeTagSessionPointer && (!target.HasContent ||
+		!canInspectSessionTopic(ctx, f.bridge.getSessionRestrictionChecker(), localAgentRef, target.SessionRef)) {
+		return MutationOutcome{}, ErrMemoryCorrectionDenied
 	}
 	eventRef := "cmevt_" + ulid.Make().String()
 	operationID := "cmop_" + ulid.Make().String()

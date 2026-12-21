@@ -215,7 +215,7 @@ export async function openHarness(
   const opening = new Map<string, ReturnType<typeof openSession>>();
   const opened = new Map<string, ReturnType<typeof openSession>>();
   const sessionMeta = new Map<string, SessionRuntimeMeta>();
-  const lastActivity = new Map<string, { marker: string; revision: number; wasRunning: boolean }>();
+  const lastActivity = new Map<string, { marker: string; revision: number; status: SessionStatus; summary: string }>();
   let mutations = Promise.resolve();
   const mutate = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = mutations.then(() => { signal.throwIfAborted(); return operation(); });
@@ -234,6 +234,23 @@ export async function openHarness(
     const item = catalog.sessions.find((record) => record.id === id);
     if (!item) throw new Error('Unknown Harness session.');
     return item;
+  };
+  // The session provider's general grants never substitute for a named brief recipient.
+  // Older imported records predate the local restriction flag. Only expose one if
+  // Runtime still returns the original, readable session without a named receiver.
+  const providerCanAccess = async (item: SessionRecord) => {
+    if (item.contentRestricted) return false;
+    if (!item.workSessionRef || item.initialRequestId) return true;
+    try {
+      const { workSessionRecord } = await services.agentSession.getSession({
+        workSessionRef: item.workSessionRef, includeRecentEvents: false, maxEvents: 0,
+      }, { signal });
+      return workSessionRecord?.workSessionRef === item.workSessionRef
+        && Boolean(workSessionRecord.title.trim()) && !workSessionRecord.handoffReceiver;
+    } catch {
+      signal.throwIfAborted();
+      return false;
+    }
   };
   const workspaceOf = (id: string) => {
     const item = recordOf(id);
@@ -294,65 +311,34 @@ export async function openHarness(
     }
     if (!services.activity?.put || signal.aborted) return;
     const prev = lastActivity.get(id);
-    const catalogItem = catalog.sessions.find((item) => item.id === id);
-    const title = (catalogItem?.title ?? 'Nimi Harness').replace(/\s+/gu, ' ').trim();
+    const ref = catalog.sessions.find((item) => item.id === id)?.workSessionRef;
+    if (!ref && meta.status !== 'waiting') return;
     const key = `session:${id}`;
-    const objectRef = catalogItem?.workSessionRef ? `work-session:${catalogItem.workSessionRef}` : key;
-    if (meta.status === 'waiting') {
-      const marker = `waiting:${latestTaskId ?? meta.activeTool ?? 'tool'}`;
-      if (prev?.marker === marker) return;
-      const revision = Math.max(Date.now(), (prev?.revision ?? 0) + 1);
-      lastActivity.set(id, { marker, revision, wasRunning: true });
-      void services.activity.put({
-        key,
-        revision,
-        kind: 'activity',
-        attention: true,
-        title: `Approval needed: ${title}`,
-        summary: meta.activeTool ? `Waiting for approval to run ${meta.activeTool}` : 'Waiting for tool approval',
-        type: sessionActivityType,
-        objectRef,
-        occurredAt: new Date(),
-      }).catch(() => {});
-      return;
-    }
-    if (meta.status === 'running' || (!prev && catalogItem?.workSessionRef)) {
-      const marker = 'open:' + objectRef;
-      if (prev?.marker === marker || !catalogItem?.workSessionRef) return;
-      const revision = Math.max(Date.now(), (prev?.revision ?? 0) + 1);
-      lastActivity.set(id, { marker, revision, wasRunning: meta.status === 'running' });
-      void services.activity.put({
-        key,
-        revision,
-        kind: 'activity',
-        attention: false,
-        title,
-        summary: title,
-        type: sessionActivityType,
-        objectRef,
-        occurredAt: new Date(),
-      }).catch(() => {
-        if (lastActivity.get(id)?.revision === revision) lastActivity.delete(id);
-      });
-      return;
-    }
-    if (prev?.wasRunning) {
-      const marker = `${meta.status}:${lastStepAt ?? latestTaskId ?? Date.now()}`;
-      if (prev.marker === marker) return;
-      const revision = Math.max(Date.now(), (prev.revision ?? 0) + 1);
-      lastActivity.set(id, { marker, revision, wasRunning: false });
-      void services.activity.put({
-        key,
-        revision,
-        kind: 'activity',
-        attention: false,
-        title,
-        summary: meta.status === 'error' ? 'Task ended with an error' : 'Reply ready',
-        type: sessionActivityType,
-        objectRef,
-        occurredAt: new Date(lastStepAt ?? Date.now()),
-      }).catch(() => {});
-    }
+    const objectRef = ref ? `work-session:${ref}` : key;
+    // All same-account Activity readers see these fields, including retained revisions.
+    const summary = meta.status === 'waiting' ? 'Approval needed'
+      : meta.status === 'running' ? 'Task in progress'
+      : meta.status === 'error' ? 'Task failed'
+      : meta.stopped ? 'Task stopped'
+      : prev?.status === 'running' || prev?.status === 'waiting' ? 'Reply ready'
+      : prev?.status === 'idle' ? prev.summary : 'Task idle';
+    const marker = `${objectRef}:${summary}:${meta.status === 'waiting' ? latestTaskId ?? '' : ''}`;
+    if (prev?.marker === marker) return;
+    const revision = Math.max(Date.now(), (prev?.revision ?? 0) + 1);
+    lastActivity.set(id, { marker, revision, status: meta.status, summary });
+    void services.activity.put({
+      key,
+      revision,
+      kind: 'activity',
+      attention: meta.status === 'waiting',
+      title: 'Nimi Harness',
+      summary,
+      type: sessionActivityType,
+      objectRef,
+      occurredAt: new Date(meta.status === 'idle' && !meta.stopped ? lastStepAt ?? Date.now() : Date.now()),
+    }).catch(() => {
+      if (lastActivity.get(id)?.revision === revision) lastActivity.delete(id);
+    });
   }
 
   const session = (id: string) => {
@@ -391,7 +377,7 @@ export async function openHarness(
                   : meta.status === 'error'
                     ? 'error'
                     : 'idle';
-              const turnJustCompleted = prevStatus === 'running' && meta.status === 'idle';
+              const turnJustCompleted = prevStatus === 'running' && meta.status === 'idle' && !meta.stopped;
               void (async () => {
                 let pendingAttention:
                   | {
@@ -533,9 +519,14 @@ export async function openHarness(
       const next = offset + sessions.length;
       return { sessions, nextOffset: next < catalog.sessions.length ? next : null };
     },
-    listDetailed(offset: number) {
+    async assertProviderAccess(id: string) {
+      if (!await providerCanAccess(recordOf(id))) throw Error('Session unavailable.');
+    },
+    async listDetailed(offset: number) {
       signal.throwIfAborted();
-      const sessions = catalog.sessions.slice(offset, offset + 32).map((item) => {
+      const page = catalog.sessions.slice(offset, offset + 32);
+      const visible = await Promise.all(page.map(providerCanAccess));
+      const sessions = page.filter((_, i) => visible[i]).map((item) => {
         const meta = sessionMeta.get(item.id);
         const workspaceLabel = workspaceLabelOf(item.workspaceDir);
         return {
@@ -547,7 +538,7 @@ export async function openHarness(
           ...(item.updatedAt !== undefined ? { updatedAt: item.updatedAt } : {}),
         };
       });
-      const next = offset + sessions.length;
+      const next = offset + page.length;
       return { sessions, nextOffset: next < catalog.sessions.length ? next : null };
     },
     async getHistory(id: string, cursor = 0, limit = 30) {
@@ -640,6 +631,11 @@ export async function openHarness(
       }
       return dir;
     },
+    assertProviderFileWrite(id: string) {
+      const item = recordOf(id);
+      if (item.contentRestricted || item.permissionMode === 'plan-readonly') throw Error('Transfer unavailable.');
+    },
+    releaseProviderCopy: (path: string, uncertain: boolean) => releaseSource(services.storage.assets, path, uncertain),
     incomingFile(id: string) {
       signal.throwIfAborted();
       if (!catalog.sessions.some((item) => item.id === id)) throw new Error('Unknown Harness session.');
@@ -702,6 +698,7 @@ export async function openHarness(
             : 'idle';
       sessionMeta.set(selected, {
         status: selectedStatus,
+        stopped: activeSnapshot.stopped,
         hasPendingDecision: activeSnapshot.decisions.length > 0,
         activeTool: activeSnapshot.activeTools.find((slot) => slot.status === 'sleeping' || slot.status === 'running')?.name,
       });
@@ -1021,6 +1018,7 @@ export async function openHarness(
             id: newId,
             title,
             workSessionRef: targetRef || newId,
+            ...(parsed.handoffBriefText?.trim() ? { contentRestricted: true } : {}),
             ...(env.agentBinding ? { agentBinding: env.agentBinding } : {}),
             ...(validatedWorkspace ? { workspaceDir: validatedWorkspace } : {}),
             permissionMode: perm,
@@ -1039,7 +1037,8 @@ export async function openHarness(
             ? incomingPerm
             : currentPerm;
           const incomingBinding = !existing.agentBinding && env.agentBinding;
-          if (downgradedPerm === currentPerm && !incomingBinding) return;
+          const restrictContent = !existing.contentRestricted && Boolean(parsed.handoffBriefText?.trim());
+          if (downgradedPerm === currentPerm && !incomingBinding && !restrictContent) return;
           const active = await opened.get(existing.id);
           if (downgradedPerm !== currentPerm) active?.setPermissionMode(downgradedPerm);
           if (incomingBinding) {
@@ -1051,6 +1050,7 @@ export async function openHarness(
             sessions: catalog.sessions.map((item) => item.id === existing.id ? {
               ...item,
               permissionMode: downgradedPerm,
+              ...(restrictContent ? { contentRestricted: true } : {}),
               ...(incomingBinding ? { agentBinding: incomingBinding } : {}),
               updatedAt: Date.now(),
             } : item),

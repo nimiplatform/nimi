@@ -632,3 +632,38 @@ func TestRevokedSubscriptionTermination(t *testing.T) {
 		}
 	}
 }
+
+func TestRetiredSessionActivityDoesNotReplayBriefContent(t *testing.T) {
+	h := newHarness(t)
+	h.registrations.set("subject-a", SourceFacts{AppID: "nimi.harness", Active: true})
+	in := &runtimev1.PutAppActivityRequest{
+		Kind: runtimev1.AppActivityKind_APP_ACTIVITY_KIND_ACTIVITY, Key: "session:abc", Revision: 1,
+		Title: "private brief", Summary: "private goal", DataJson: `{"file":"private"}`,
+		ObjectRef: "work-session:ref", ActivityType: "nimi.harness.session.v1", OccurredAt: timestamppb.New(h.clock()),
+	}
+	put := h.put("acct-1", "subject-a", in)
+	check := func(row *runtimev1.AppActivityRecord) {
+		t.Helper()
+		if row.GetTitle() != "Nimi Harness" || row.GetSummary() != "" || row.GetDataJson() != "" || row.GetObjectRef() != in.ObjectRef {
+			t.Fatalf("exposed retired activity or lost navigation: %+v", row)
+		}
+	}
+	check(put.GetRecord())
+	h.registrations.set("subject-a", SourceFacts{})
+	ctx := h.ctx(localappop.OperationAppActivityList, "acct-1", "subject-b", 3)
+	list, err := h.service.ListAppActivities(ctx, &runtimev1.ListAppActivitiesRequest{})
+	if err != nil || len(list.GetRecords()) != 1 {
+		t.Fatalf("list: %v %v", list, err)
+	}
+	check(list.Records[0])
+	in.Revision = 2
+	in.ActivityType = "nimi.harness.status.v1"
+	in.Title, in.Summary, in.DataJson = "Nimi Harness", "Reply ready", ""
+	checkStatus := h.put("acct-1", "subject-a", in)
+	if checkStatus.Record.Summary != in.Summary {
+		t.Fatal("current status lost")
+	}
+	stream, cancel, done := h.subscribe("acct-1", 0)
+	defer func() { cancel(); <-done }()
+	check(stream.waitFor(t, 2)[0].GetRecord())
+}

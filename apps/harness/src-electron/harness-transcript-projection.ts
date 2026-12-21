@@ -152,18 +152,29 @@ type LiveSnapshotValue = Readonly<{
   }>;
 }> | undefined;
 
-export function issuedIntegrationCall(entries: readonly StoredEntry[], callId: string): boolean {
-  return entries.some(entry => ToolResultEntry.is(entry) && entry.model?.some(message => {
-    if (message.role !== 'toolResult' || message.isError ||
-      !['invoke_nimi_integration', 'read_nimi_integration'].includes(message.toolName ?? '')) return false;
-    const content = message.content;
-    if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== 'text') return false;
-    try {
-      return JSON.parse(content[0].text)?.callId === callId;
-    } catch {
-      return false;
+export function issuedIntegrationCall(entries: readonly StoredEntry[], callId: string) {
+  const calls = new Map<string, ToolCall>();
+  for (const entry of entries) {
+    for (const message of entry.model ?? []) {
+      if (message.role === 'assistant' && Array.isArray(message.content)) {
+        for (const part of message.content) {
+          if (part.type === 'toolCall') calls.set(part.id, part);
+        }
+        continue;
+      }
+      if (!ToolResultEntry.is(entry) || message.role !== 'toolResult' || message.isError
+        || !['invoke_nimi_integration', 'read_nimi_integration'].includes(message.toolName ?? '')) continue;
+      const call = calls.get(message.toolCallId ?? '');
+      if (!call || call.name !== message.toolName) continue;
+      const content = message.content;
+      if (!Array.isArray(content) || content.length !== 1 || content[0]?.type !== 'text') continue;
+      try {
+        if (JSON.parse(content[0].text)?.callId !== callId) continue;
+      } catch { continue; }
+      const { targetRef, operation } = call.arguments;
+      if (typeof targetRef === 'string' && typeof operation === 'string') return { targetRef, operation };
     }
-  }));
+  }
 }
 
 export function projectSessionTranscriptEntries(input: {

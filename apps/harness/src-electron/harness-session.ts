@@ -111,6 +111,18 @@ export async function openSession(opts: OpenSessionOptions) {
   const activeTool = new AsyncLocalStorage<string>();
   const authorizedGrants = new Map<string, AuthorizedSideEffectGrant>();
   const approvedInitialLocalPrivateFetch = new Map<string, ApprovedInitialLocalPrivateFetch>();
+  function requireWriteMode() {
+    signal.throwIfAborted();
+    if (currentPermissionMode === 'plan-readonly') throw Error('Plan Only blocks writes and network requests.');
+  }
+  function currentGrant(callId = activeTool.getStore()) {
+    requireWriteMode();
+    const grant = callId && authorizedGrants.get(callId);
+    if (!grant || !activeSymbiosis?.isReadyForProjections() || grant.leaseEpoch !== activeSymbiosis.getLeaseEpoch()) {
+      throw Error('The tool authorization is no longer valid. Review this action again.');
+    }
+    return grant;
+  }
   type PendingFetchAuthorization = {
     id: number;
     callId: string;
@@ -235,15 +247,8 @@ export async function openSession(opts: OpenSessionOptions) {
     allowSourceLocalDev: opts.allowSourceLocalDev,
     allowInsecureTestFallback: opts.allowInsecureTestFallback,
     authorizeSideEffect: async ({ actionKind, relativePath }) => {
-      if (!activeSymbiosis?.isReadyForProjections()) {
-        throw new Error('Harness cannot authorize this action while its Runtime connection is offline.');
-      }
-      // Verify that beforeTool already synchronously authorized this exact side effect
-      // on the CURRENT active leaseEpoch with Runtime's once-only AuthorizeBodySideEffect.
-      const currentEpoch = activeSymbiosis.getLeaseEpoch();
-      const callId = activeTool.getStore();
-      const grant = callId ? authorizedGrants.get(callId) : undefined;
-      if (grant && grant.leaseEpoch === currentEpoch && actionKind === grant.actionKind
+      const grant = currentGrant();
+      if (actionKind === grant.actionKind
         && (actionKind === 'shell_exec' || grant.targetPath === relativePath)) {
         authorizedGrants.delete(grant.callId);
         return;
@@ -266,24 +271,25 @@ export async function openSession(opts: OpenSessionOptions) {
     directoryHost: () => secureEnv.workspaceBrowsingHost(),
     readWorkspaceFile: (rel, maxBytes) => secureEnv.readWorkspaceFileSecure(rel, maxBytes),
     authorizeLocalOrPrivateFetch,
+    beforeFetch: () => currentGrant(),
   }));
   registry.install(sessionFileTools(
     services.storage.assets,
     sessionId,
     signal,
-    (ref, bytes) => secureEnv.createImportedFile(ref, bytes),
+    (ref, bytes) => secureEnv.createImportedFile(ref, bytes, currentGrant),
     (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit),
+    currentGrant,
   ));
   registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal));
-  let issuedCall = (_id: string) => false;
+  let issuedCall: (id: string) => ReturnType<typeof issuedIntegrationCall>;
   registry.install(integrationTools(services.integration, signal, (callId, args) => {
-    const grant = authorizedGrants.get(callId);
-    if (!activeSymbiosis?.isReadyForProjections() || !grant || grant.leaseEpoch !== activeSymbiosis.getLeaseEpoch()
-      || grant.actionKind !== 'integration_write' || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args))) {
+    const grant = currentGrant(callId);
+    if (grant.actionKind !== 'integration_write' || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args))) {
       throw new Error('Integration write requires a matching active tool authorization.');
     }
     authorizedGrants.delete(callId);
-  }, {id:sessionId, assets:services.storage.assets, storage:services.storage, picks, issuedCall: id => issuedCall(id)}));
+  }, { id: sessionId, assets: services.storage.assets, picks, issuedCall: id => issuedCall(id) }));
   registry.install(createApprovalsExtension({
     getPermissionMode: () => currentPermissionMode,
     getWorkspace: () => currentWorkspace,
@@ -344,6 +350,7 @@ export async function openSession(opts: OpenSessionOptions) {
 
     let bound: { modelId: string; confirmation: string; contextWindowTokens?: number } | null = null;
     const applySymbiosisProvider = async (nextSymbiosis: HarnessBodySymbiosisClient) => {
+      if (activeSymbiosis !== nextSymbiosis) authorizedGrants.clear();
       activeSymbiosis = nextSymbiosis;
       const resolvedBinding = effectiveAgentBinding ?? effectiveAgentHandle;
       if (!resolvedBinding) {
@@ -404,7 +411,7 @@ export async function openSession(opts: OpenSessionOptions) {
               : 'idle';
         const lastMessage = watch.value.entries.flatMap((entry) => entry.model ?? []).reverse().find((message) => message.role === 'assistant');
         onStatus(
-          { status, hasPendingDecision, activeTool: waitingSlot?.name ?? (pendingFetch ? 'web_fetch' : runningSlot?.name) },
+          { status, stopped: !live?.run && live?.runFailure?.reason === 'aborted', hasPendingDecision, activeTool: waitingSlot?.name ?? (pendingFetch ? 'web_fetch' : runningSlot?.name) },
           waitingSlot?.taskId ?? pendingFetch?.id ?? live?.run?.taskId ?? live?.runFailure?.taskId,
           lastMessage?.timestamp,
         );
@@ -436,6 +443,7 @@ export async function openSession(opts: OpenSessionOptions) {
         }
       },
       setPermissionMode(mode: PermissionMode) {
+        if (currentPermissionMode !== mode) authorizedGrants.clear();
         currentPermissionMode = mode;
         if (mode !== 'workspace-edit') {
           sessionAllowlist.clear();
@@ -461,7 +469,7 @@ export async function openSession(opts: OpenSessionOptions) {
       },
       listWorkspace: (folderName: string, offset: number) => listWorkspace(currentWorkspace, folderName, offset, signal, secureEnv.workspaceBrowsingHost()),
       previewFile: (ref: string, page?: number) => previewWorkspaceFile(currentWorkspace, ref, signal, page, secureEnv.workspaceBrowsingHost()),
-      publishFile: (ref: string) => publishWorkspaceFile(services.storage.assets, sessionId, ref, signal, (path, limit) => secureEnv.readWorkspaceFileSecure(path, limit)),
+      publishFile: (ref: string) => publishWorkspaceFile(services.storage.assets, sessionId, ref, signal, (path, limit) => secureEnv.readWorkspaceFileSecure(path, limit), requireWriteMode, 'sending'),
       async importMaterial(name: string, data: Uint8Array, transferOnly = false) {
         if (transferOnly) {
           signal.throwIfAborted();
@@ -889,6 +897,7 @@ export async function openSession(opts: OpenSessionOptions) {
       },
       async stop() {
         signal.throwIfAborted();
+        authorizedGrants.clear();
         for (const pending of [...pendingFetchAuthorizations.values()]) {
           pending.abort(new Error('Task stopped by user.'));
         }

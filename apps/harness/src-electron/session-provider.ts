@@ -403,7 +403,9 @@ export async function serveSessions(
             try {
               if (observations.size >= 64) throw new Error('Observation capacity reached.');
               const sessions = await getSessions();
-              const json = await sessions.readProgress(JSON.parse(call.inputJson).sessionId, cursor, observing);
+              const { sessionId } = JSON.parse(call.inputJson);
+              await sessions.assertProviderAccess(sessionId);
+              const json = await sessions.readProgress(sessionId, cursor, observing);
               if (!observing.aborted) await complete({ callId: call.callId, resultJson: json, errorCode: '' });
             } catch {
               if (!observing.aborted) await complete({ callId: call.callId, resultJson: '', errorCode: 'HARNESS_PROGRESS_UNAVAILABLE' });
@@ -415,43 +417,63 @@ export async function serveSessions(
           continue;
         }
         let errorCode = '', resultJson = '';
-        let output: Completion['output'];
         if (call.targetRef !== target.targetRef) errorCode = 'HARNESS_OPERATION_UNAVAILABLE';
         else {
           try {
             // Runtime validated input against the schema for this exact operation.
             const input = JSON.parse(call.inputJson);
             const sessions = await getSessions();
+            if (call.operation !== 'session.create' && call.operation !== 'session.list') {
+              await sessions.assertProviderAccess(input.sessionId);
+            }
             switch (call.operation) {
-              case 'session.importAttachment': {
-                if (call.inputAssets.length !== 1) throw new Error('Missing attached file.');
-                const file = sessions.incomingFile(input.sessionId);
+              case 'session.importAttachment':
+              case 'session.downloadResult': {
                 transfers = transfers.then(async () => {
-                  const accepted = await complete({ callId: call.callId, resultJson: '', errorCode: '',
-                    receiveInputs: { destinations: [file.relativePath] } });
-                  if (accepted) await complete({ callId: call.callId, errorCode: '', resultJson: JSON.stringify({ fileId: file.fileId }) });
+                  if (signal.aborted || scopeInvalidated) return;
+                  let temporary: string | undefined;
+                  let uncertain = false;
+                  try {
+                    const id = input.sessionId;
+                    sessions.assertProviderFileWrite(id);
+                    if (call.operation === 'session.importAttachment') {
+                      if (call.inputAssets.length !== 1) throw Error('Missing attached file.');
+                      const file = sessions.incomingFile(id);
+                      const accepted = await complete({ callId: call.callId, resultJson: '', errorCode: '',
+                        receiveInputs: { destinations: [file.relativePath] } });
+                      if (accepted) await complete({ callId: call.callId, errorCode: '', resultJson: JSON.stringify({ fileId: file.fileId }) });
+                      return;
+                    }
+                    let fileId = input.fileId;
+                    let name: string | undefined;
+                    let output: Completion['output'];
+                    if (fileId) {
+                      output = await sessions.outgoingFile(id, fileId);
+                    } else if (input.ref) {
+                      const published = await sessions.outgoingWorkspaceFile(id, input.ref);
+                      temporary = published.relativePath;
+                      output = { relativePath: temporary, source: published.source };
+                      fileId = published.fileId;
+                      name = published.name;
+                    } else {
+                      await complete({ callId: call.callId, resultJson: '', errorCode: 'HARNESS_INPUT_INVALID' });
+                      return;
+                    }
+                    if (signal.aborted || scopeInvalidated) return;
+                    sessions.assertProviderFileWrite(id);
+                    uncertain = await complete({
+                      callId: call.callId, errorCode: '', resultJson: JSON.stringify({fileId, name}), output,
+                    }) === undefined;
+                  } catch {
+                    await complete({ callId: call.callId, resultJson: '', errorCode: 'HARNESS_SESSIONS_UNAVAILABLE' });
+                  } finally {
+                    if (temporary) await sessions.releaseProviderCopy(temporary, uncertain);
+                  }
                 });
                 continue;
               }
-              case 'session.downloadResult': {
-                if (typeof input.fileId === 'string' && input.fileId) {
-                  output = await sessions.outgoingFile(input.sessionId, input.fileId);
-                  resultJson = JSON.stringify({ fileId: input.fileId });
-                } else if (typeof input.ref === 'string' && input.ref) {
-                  const published = await sessions.outgoingWorkspaceFile(input.sessionId, input.ref);
-                  output = { relativePath: published.relativePath, source: published.source };
-                  resultJson = JSON.stringify({ fileId: published.fileId, name: published.name });
-                } else {
-                  errorCode = 'HARNESS_INPUT_INVALID';
-                }
-                break;
-              }
               case 'session.list':
-                resultJson = JSON.stringify(
-                  typeof sessions.listDetailed === 'function'
-                    ? sessions.listDetailed(input.offset ?? 0)
-                    : sessions.list(input.offset ?? 0),
-                );
+                resultJson = JSON.stringify(await sessions.listDetailed(input.offset ?? 0));
                 break;
               case 'session.getHistory':
                 resultJson = JSON.stringify(await sessions.getHistory(input.sessionId, input.cursor ?? 0, input.limit ?? 30));
@@ -501,11 +523,7 @@ export async function serveSessions(
           }
         }
         if (signal.aborted) return;
-        const result = { callId: call.callId, resultJson, errorCode };
-        if (output && !errorCode) {
-          const transfer = { ...result, output };
-          transfers = transfers.then(async () => { await complete(transfer); });
-        } else await complete(result);
+        await complete({ callId: call.callId, resultJson, errorCode });
       }
     }
   } finally {
