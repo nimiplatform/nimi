@@ -41,13 +41,13 @@ export async function resolveProductManifest(releases, channel, target, fetchImp
     catch { throw new ProductUpdateError('UPDATE_METADATA_INVALID'); }
     const identity = await authenticateProductEnvelope(envelope, publicKey);
     if (!identity || typeof identity !== 'object' || Array.isArray(identity)
-      || identity.schema !== 'nimi-product-release/v2' || !PRODUCT_CHANNELS.includes(identity.channel)) throw new ProductUpdateError('UPDATE_METADATA_INVALID');
+      || !['nimi-product-release/v1', 'nimi-product-release/v2'].includes(identity.schema) || !PRODUCT_CHANNELS.includes(identity.channel)) throw new ProductUpdateError('UPDATE_METADATA_INVALID');
     if (identity.releaseId !== release.tag_name || identity.version !== version) throw new ProductUpdateError('UPDATE_COHORT_INVALID');
     if (identity.target !== target) throw new ProductUpdateError('UPDATE_TARGET_MISMATCH');
-    // Only an authenticated publisher identity can exclude another channel.
+    // An authenticated predecessor or another channel is outside this feed.
     // Its expiry does not govern this feed. Once this channel is selected,
     // any freshness/signature/asset failure stops; never try an older version.
-    if (identity.channel !== channel) continue;
+    if (identity.schema === 'nimi-product-release/v1' || identity.channel !== channel) continue;
     const candidate = validateProductRelease(identity);
     const assets = release.assets.filter((asset) => asset.name === candidate.asset.name);
     if (assets.length !== 1 || assets[0].state !== 'uploaded'

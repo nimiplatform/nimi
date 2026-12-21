@@ -11,6 +11,26 @@ function installCache(t, cache) {
   });
 }
 
+test('retired product feeds ignore cached v1 releases before lookup', async (t) => {
+  let reads = 0;
+  installCache(t, {
+    async match() {
+      reads++;
+      return new Response('cached v1 release', { headers: { expires: new Date(Date.now() + 60_000).toUTCString() } });
+    },
+  });
+  for (const path of ['beta/macos-arm64', 'stable/windows-amd64']) {
+    const response = await handleInstallGatewayRequest(
+      new Request(`https://install.nimi.ai/nimi/${path}/latest.json`), {}, {},
+      { fetchImpl: () => assert.fail('retired clients must not trigger discovery') },
+    );
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'UPDATE_RELEASE_NOT_FOUND' });
+  }
+  assert.equal(reads, 0);
+});
+
 for (const cacheHit of [false, true]) {
   test(`non-GET methods cannot use a ${cacheHit ? 'populated' : 'cold'} cache`, async (t) => {
     let cacheReads = 0;
@@ -81,7 +101,7 @@ test('an expired cached response releases its body before refetch', async t => {
   installCache(t, { match: async () => new Response(new ReadableStream({
     cancel() { cancelled = true; },
   }), { headers: { expires: new Date(0).toUTCString() } }) });
-  const res = await handleInstallGatewayRequest(new Request('https://install.nimi.ai/nimi/beta/macos-arm64/latest.json'), {}, {}, {
+  const res = await handleInstallGatewayRequest(new Request('https://install.nimi.ai/nimi/v2/beta/macos-arm64/latest.json'), {}, {}, {
     fetchImpl: async () => { assert.equal(cancelled, true); return new Response('[]'); },
   });
   assert.equal(res.status, 404);
@@ -95,7 +115,7 @@ test('signed manifests remain fresh for at most their remaining lifetime on both
   const response = productManifestResponse({ envelope, expiresAt }, 300);
   assert.equal(response.headers.get('cache-control'), 'public, max-age=30');
   installCache(t, { async match() { return response.clone(); } });
-  const route = 'https://install.nimi.ai/nimi/beta/macos-arm64/latest.json';
+  const route = 'https://install.nimi.ai/nimi/v2/beta/macos-arm64/latest.json';
   Date.now.mock.mockImplementation(() => now + 20_000);
   const hit = await handleInstallGatewayRequest(new Request(route), {}, {});
   assert.equal(hit.headers.get('cache-control'), 'public, max-age=10');

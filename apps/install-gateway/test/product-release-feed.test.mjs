@@ -59,7 +59,7 @@ test('tampered payload, wrong signing key, final asset digest and identity fail 
 });
 test('gateway separates empty product source, unconfigured trust and upstream failure; retired endpoint stays retired', async () => {
   const request = (url, fetchImpl) => handleInstallGatewayRequest(new Request(`https://install.nimi.ai${url}`), {}, { waitUntil() {} }, { fetchImpl });
-  const route = '/nimi/beta/macos-arm64/latest.json';
+  const route = '/nimi/v2/beta/macos-arm64/latest.json';
   const empty = await request(route, async () => new Response('[]'));
   assert.equal(empty.status, 404); assert.deepEqual(await empty.json(), { error: 'UPDATE_RELEASE_NOT_FOUND' });
   const fixture = signedProductFixture();
@@ -69,7 +69,7 @@ test('gateway separates empty product source, unconfigured trust and upstream fa
   const upstream = await request(route, async () => new Response('', { status: 503 }));
   assert.equal(upstream.status, 502);
   assert.equal((await request('/desktop/latest.json', async () => { throw new Error('must not fetch'); })).status, 404);
-  assert.equal((await request('/nimi/other/macos-arm64/latest.json', async () => { throw new Error('must not fetch'); })).status, 404);
+  assert.equal((await request('/nimi/v2/other/macos-arm64/latest.json', async () => { throw new Error('must not fetch'); })).status, 404);
 });
 
 test('latest target candidate wins in any source order without reading expired or invalid older history', async () => {
@@ -130,10 +130,27 @@ test('selected latest failure stays failure and never falls back to an older val
   }
 });
 
+test('only authenticated predecessors are excluded from v2 discovery', async () => {
+  const components = signedProductFixture().candidate.components;
+  const prior = signedProductFixture({
+    schema: 'nimi-product-release/v1', version: '0.3.0', components: { ...components, avatar: components.desktop },
+    expiresAt: new Date(Date.now() - 30_000).toISOString(),
+  });
+  const current = signedProductFixture({ version: '0.4.0-beta.1' }, undefined, prior.privateKey);
+  const discover = (history, key = prior.key) => resolveProductManifest(history.map(f => f.release), 'beta', 'macos-arm64',
+    async (url) => new Response(history.find(f => f.release.assets[0].browser_download_url === url).manifestBytes), key);
+  await assert.rejects(discover([prior]), /UPDATE_RELEASE_NOT_FOUND/u);
+  await assert.rejects(discover([prior], signedProductFixture().key), /UPDATE_SIGNATURE_INVALID/u);
+  await assert.rejects(verifyProductEnvelope(prior.envelope, prior.key), /UPDATE_METADATA_INVALID/u);
+  assert.deepEqual((await discover([prior, current])).envelope, current.envelope);
+  const otherChannel = signedProductFixture({ version: '0.4.1', channel: 'stable' }, undefined, prior.privateKey);
+  await assert.rejects(discover([otherChannel, prior]), /UPDATE_RELEASE_NOT_FOUND/u);
+});
+
 test('signed candidates require exactly the current product schema and component set', async () => {
   const { desktop, runtime } = signedProductFixture().candidate.components;
   for (const patch of [
-    { schema: 'nimi-product-release/v1' },
+    { schema: 'nimi-product-release/v3' },
     { components: { desktop, runtime, avatar: desktop } },
     { components: { desktop } },
     { components: { runtime } },

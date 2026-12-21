@@ -1,7 +1,7 @@
 // Platform-owned build input. No environment, renderer or App overrides.
 export const PRODUCT_UPDATE_POLICY = Object.freeze({
   channel: 'beta',
-  endpoint: 'https://install.nimi.ai/nimi',
+  endpoint: 'https://install.nimi.ai/nimi/v2',
   repository: 'nimiplatform/nimi',
   // Platform-approved raw Ed25519 release signing public key.
   publicKey: 'hcbaPfpofg03H/qVizlO0n2N3owg2VyDj+dD83IuWQI=', // pragma: allowlist secret (public verification key)

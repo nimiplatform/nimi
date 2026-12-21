@@ -106,7 +106,14 @@ test('automatic and explicit checks use same source; no release differs from sam
       fetchImpl: async () => new Response(JSON.stringify({ error: code === 404 ? 'UPDATE_RELEASE_NOT_FOUND' : code === 503 ? 'UPDATE_TRUST_NOT_CONFIGURED' : 'GITHUB_RELEASE_FETCH_FAILED' }), { status: code }), verifyInstaller: async () => undefined });
     await failure.check(); assert.equal(failure.status().phase, code === 404 ? 'unavailable' : 'failed'); await failure.stop();
   }
-  const missingRoute = createProductUpdateTestHost({ currentVersion: '0.2.0', target: 'macos-arm64', osVersion: '15.0', cacheRoot: '/unused',
-    fetchImpl: async () => new Response('{"error":"NOT_FOUND"}', { status: 404 }), verifyInstaller: async () => undefined });
-  await missingRoute.check(); assert.equal(missingRoute.status().phase, 'failed'); assert.equal(missingRoute.status().reason, 'UPDATE_UPSTREAM_UNAVAILABLE'); await missingRoute.stop();
+  for (const body of ['{"error":"NOT_FOUND"}', '<html>Not found</html>']) {
+    let url = '';
+    const missingRoute = createProductUpdateTestHost({ currentVersion: '0.2.0', target: 'macos-arm64', osVersion: '26.0', cacheRoot: '/unused',
+      fetchImpl: async (input) => { url = String(input); return new Response(body, { status: 404 }); }, verifyInstaller: async () => undefined });
+    await missingRoute.check();
+    assert.equal(url, `https://install.nimi.ai/nimi/v2/${PRODUCT_UPDATE_POLICY.channel}/macos-arm64/latest.json`);
+    assert.equal(missingRoute.status().phase, 'failed');
+    assert.equal(missingRoute.status().reason, 'UPDATE_UPSTREAM_UNAVAILABLE');
+    await missingRoute.stop();
+  }
 });

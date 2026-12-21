@@ -6,7 +6,7 @@ import {
 } from './release-feed.mjs';
 import { resolveProductManifest } from './product-release-feed.mjs';
 
-const PRODUCT_FEED = /^\/nimi\/(stable|beta)\/(macos-arm64|windows-amd64)\/latest\.json$/u;
+const PRODUCT_FEED = /^\/nimi\/(?:(v2)\/)?(stable|beta)\/(macos-arm64|windows-amd64)\/latest\.json$/u;
 
 function jsonResponse(payload, maxAgeSeconds, expiresAt) {
   return new Response(JSON.stringify(payload, null, 2), {
@@ -67,7 +67,7 @@ async function fetchInstallScriptAsset(request, env, maxAgeSeconds) {
   return textResponse(await assetResponse.text(), maxAgeSeconds);
 }
 
-async function buildRouteResponse(request, env, fetchImpl) {
+async function buildRouteResponse(request, env, fetchImpl, productFeed) {
   const maxAgeSeconds = cacheMaxAgeSeconds(env);
   const url = new URL(request.url);
   if (url.pathname === '/' || url.pathname === '/install.sh') {
@@ -78,10 +78,9 @@ async function buildRouteResponse(request, env, fetchImpl) {
     return jsonResponse({ ok: true }, maxAgeSeconds);
   }
 
-  const productFeed = PRODUCT_FEED.exec(url.pathname);
   if (productFeed) {
     const releases = await fetchRepositoryReleases(env, fetchImpl, (release) => typeof release?.tag_name === 'string' && release.tag_name.startsWith('nimi/v'));
-    const manifest = await resolveProductManifest(releases, productFeed[1], productFeed[2], fetchImpl);
+    const manifest = await resolveProductManifest(releases, productFeed[2], productFeed[3], fetchImpl);
     return productManifestResponse(manifest, maxAgeSeconds);
   }
 
@@ -100,12 +99,14 @@ export async function handleInstallGatewayRequest(request, env, ctx, options = {
 
   const cache = globalThis.caches?.default;
   const url = new URL(request.url);
+  const productFeed = PRODUCT_FEED.exec(url.pathname);
+  if (productFeed && !productFeed[1]) return errorResponse('UPDATE_RELEASE_NOT_FOUND', 404);
   // Every supported representation is selected by its path.
   const cacheKey = url.origin + url.pathname;
   if (cache) {
     const cached = await cache.match(cacheKey);
     if (cached) {
-      if (!PRODUCT_FEED.test(url.pathname)) return cached;
+      if (!productFeed) return cached;
       const remaining = Date.parse(cached.headers.get('expires') ?? '') - Date.now();
       if (remaining > 0) {
         const response = new Response(cached.body, cached);
@@ -118,7 +119,7 @@ export async function handleInstallGatewayRequest(request, env, ctx, options = {
   }
 
   try {
-    const response = await buildRouteResponse(request, env, options.fetchImpl || fetch);
+    const response = await buildRouteResponse(request, env, options.fetchImpl || fetch, productFeed);
     if (cache && response.ok && response.headers.get('cache-control') !== 'public, max-age=0') {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
     }
