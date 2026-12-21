@@ -431,6 +431,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _centerPrompt: NimiCenterPrompt | null = null;
   private _centerPromptKind: 'auth' | 'slot' | null = null;
   private _headerPopover: 'none' | 'connection' | 'access' = 'none';
+  private _openConnectionsFailed = false;
   private _pendingConfirm: 'disconnect' | 'sign-out' | null = null;
   private _checkingConnection = false;
   private _toastMessage: string | null = null;
@@ -2891,6 +2892,30 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
   }
 
+  private homeConnectionsAction(): HTMLElement {
+    const doc = this.ownerDocument;
+    const copy = getShellCopy(this._locale);
+    if (this._openConnectionsFailed) {
+      const notice = createEl(doc, 'p', 'subtitle', copy.openConnectionsFailed);
+      notice.setAttribute('role', 'alert');
+      return notice;
+    }
+    const popover = this._headerPopover;
+    const button = createEl(doc, 'button', popover === 'connection' ? 'center-conn-action' : 'summary-action');
+    button.type = 'button';
+    if (popover === 'connection') button.append(centerIcon(doc, 'shield'));
+    button.append(copy.manageConnectionsInHome, centerIcon(doc, 'external'));
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const result = await openDesktopIntent({ intent: { kind: 'open-connections' } }).catch(() => null);
+      if (this._headerPopover !== popover) return;
+      if (result?.status === 'accepted') this._headerPopover = 'none';
+      else this._openConnectionsFailed = true;
+      this.render();
+    });
+    return button;
+  }
+
   private centerHeader(
     appName: string,
     pcName: string,
@@ -3062,6 +3087,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       connBtn.addEventListener('click', (event) => {
         event.stopPropagation();
         this._headerPopover = this._headerPopover === 'connection' ? 'none' : 'connection';
+        this._openConnectionsFailed = false;
         this.render();
       });
       connWrap.append(connBtn);
@@ -3087,15 +3113,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
         // Carrier-truthful actions
         if (isDesktop) {
-          const manageBtn = createEl(doc, 'button', 'center-conn-action');
-          manageBtn.type = 'button';
-          manageBtn.append(centerIcon(doc, 'shield'), copy.manageConnectionsInHome, centerIcon(doc, 'external'));
-          manageBtn.addEventListener('click', () => {
-            this._headerPopover = 'none';
-            this.render();
-            this.triggerOpenAccountOwner();
-          });
-          popover.append(manageBtn);
+          popover.append(this.homeConnectionsAction());
         } else {
           const deviceUrl = this.getOfficialUrl('/account/runtime');
           if (deviceUrl) {
@@ -3192,6 +3210,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     accessBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       this._headerPopover = this._headerPopover === 'access' ? 'none' : 'access';
+      this._openConnectionsFailed = false;
       this.render();
     });
     accessWrap.append(accessBtn);
@@ -3226,15 +3245,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
       const links = createEl(doc, 'div', 'center-access-links');
       if (isDesktop) {
-        const manageBtn = createEl(doc, 'button', 'summary-action');
-        manageBtn.type = 'button';
-        manageBtn.append(copy.manageConnectionsInHome, centerIcon(doc, 'external'));
-        manageBtn.addEventListener('click', () => {
-          this._headerPopover = 'none';
-          this.render();
-          this.triggerOpenAccountOwner();
-        });
-        links.append(manageBtn);
+        links.append(this.homeConnectionsAction());
       } else {
         const runtimeUrl = this.getOfficialUrl('/account/runtime');
         if (runtimeUrl) {

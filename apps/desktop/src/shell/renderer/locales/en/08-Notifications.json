@@ -1,4 +1,6 @@
 {
+  "pageOpenBlocked": "Could not open the requested page. Finish the current operation, then try again.",
+  "pageOpenCancelled": "Page change cancelled. You’re still on the current page.",
   "chatOpenBlocked": "Could not open Contacts & Conversations. Finish the current operation, then try again.",
   "chatOpenCancelled": "Opening Contacts & Conversations was cancelled. You can try again when ready.",
   "execution": {

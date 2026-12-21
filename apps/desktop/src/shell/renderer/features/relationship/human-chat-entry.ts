@@ -1,12 +1,5 @@
 import type { NimiNavigationResult } from '@nimiplatform/kit/core/navigation';
 import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
-import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
-
-export function reportHumanChatOpenResult(result: NimiNavigationResult, translate: (key: string) => string): void {
-  if (result.status === 'committed' || result.status === 'unchanged' || result.status === 'invalidated' || result.status === 'disposed') return;
-  emitFeedbackToast({ kind: 'warning', message: translate(result.status === 'cancelled'
-    ? 'Notifications.chatOpenCancelled' : 'Notifications.chatOpenBlocked') });
-}
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.human-chat-notice
 export async function openHumanChatNotice(input: {

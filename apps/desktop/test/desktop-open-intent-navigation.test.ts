@@ -46,6 +46,7 @@ const DESKTOP_OPEN_TARGETS: readonly DesktopOpenTarget[] = [
   { rowId: 'target.app-ai-models', intent: { kind: 'open-apps', appId: 'nimi.example', section: 'ai-models' }, expected: { activeTab: 'apps', appId: 'nimi.example', appsSection: 'ai-models' } },
 
   { rowId: 'target.settings-profile', intent: { kind: 'open-settings', section: 'profile' }, expected: { activeTab: 'settings', section: 'profile' } },
+  { rowId: 'target.connections', intent: { kind: 'open-connections' }, expected: { activeTab: 'connections' } },
   { rowId: 'target.integrations', intent: { kind: 'open-integrations' }, expected: { activeTab: 'home', section: 'integrations' } },
 ];
 
@@ -268,16 +269,20 @@ test('Desktop Open rejects the deferred activity feed before changing navigation
 });
 
 
-test('Contacts returns a blocked navigation result for Home to present', async () => {
+test('Desktop Open respects pending edits and returns the navigation result to Home', async () => {
   const { createHomeNavigation } = await import('../src/shell/renderer/app-shell/providers/home-navigation.js');
   const navigation = createHomeNavigation();
   await navigation.push({ id: 'settings', settingsSection: 'profile' });
-  const unguard = navigation.registerLeaveGuard(() => 'busy');
+  const unguard = navigation.registerLeaveGuard(({ to }) => to.id === 'connections' ? 'cancel' : 'busy');
   try {
     const result = await applyDesktopOpenIntent({ kind: 'open-contacts' }, {
       store: navigation, runtimeConfigNavigation: {} as DesktopRendererRuntimeConfigNavigationPort,
     });
     assert.equal(result?.status, 'busy');
+    const cancelled = await applyDesktopOpenIntent({ kind: 'open-connections' }, {
+      store: navigation, runtimeConfigNavigation: {} as DesktopRendererRuntimeConfigNavigationPort,
+    });
+    assert.equal(cancelled?.status, 'cancelled');
     assert.equal(navigation.getSnapshot().current.destination.id, 'settings');
   } finally { unguard(); navigation.dispose(); }
 });

@@ -233,6 +233,31 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     expect(open).toHaveBeenCalledWith({ agentHandle: 'session-a' });
   });
 
+  it.each([
+    ['connection-menu', 'connection-popover'],
+    ['access-scope', 'access-popover'],
+  ])('opens Connections & access from the desktop %s without choosing a source', async (action, panel) => {
+    const send = vi.spyOn(bridge, 'openDesktopIntent').mockResolvedValue({
+      status: 'accepted', confirmation: 'desktop-accepted', bridgeId: 'home', requestId: 'test', appliedTarget: 'open-connections',
+    });
+    const { shell, shadow } = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false }, true);
+    shell.openCenter();
+    shadow.querySelector<HTMLButtonElement>(`[data-shell-action="${action}"]`)!.click();
+    const popover = shadow.querySelector<HTMLElement>(`[data-shell-part="${panel}"]`)!;
+    Array.from(popover.querySelectorAll('button')).find(button => button.textContent?.includes('Manage access in Nimi Home'))!.click();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ intent: { kind: 'open-connections' } });
+    await vi.waitFor(() => expect(shadow.querySelector(`[data-shell-part="${panel}"]`)).toBeNull());
+  });
+
+  it('gives the manual destination when Home cannot open Connections & access', async () => {
+    vi.spyOn(bridge, 'openDesktopIntent').mockRejectedValue(new Error('Home unavailable'));
+    const { shell, shadow } = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false }, true);
+    shell.openCenter();
+    shadow.querySelector<HTMLButtonElement>('[data-shell-action="access-scope"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('[data-shell-part="access-popover"] button.summary-action')!.click();
+    await vi.waitFor(() => expect(shadow.querySelector('[role="alert"]')?.textContent).toContain('Connections & access'));
+  });
+
   it('keeps connection and access scope popovers actionable without a redundant Overview tab in a single-slot AI-only view', () => {
     const { shell, shadow } = mountWithFeatures({ modelSettings: true, localAgents: false, agentManagement: false });
     shell.openCenter();

@@ -84,6 +84,8 @@ export function applyDesktopOpenIntentToAppStore(
       void openHomeSettings(store, intent.section);
       return;
     }
+    case 'open-connections':
+      return store.push({ id: 'connections' });
     case 'open-integrations': {
       void store.push({ id: 'home', homeSection: 'integrations' });
       return;

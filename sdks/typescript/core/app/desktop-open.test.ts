@@ -123,6 +123,13 @@ const acceptedVectors: readonly NimiDesktopOpenIntentEnvelope[] = [
     schemaVersion: 2,
     sourceApp: 'nimi.lab',
     sourceHost: 'desktop-electron-local-app-host',
+    requestId: 'desktop-open-lab-connections',
+    intent: { kind: 'open-connections' },
+  },
+  {
+    schemaVersion: 2,
+    sourceApp: 'nimi.lab',
+    sourceHost: 'desktop-electron-local-app-host',
     requestId: 'desktop-open-lab-contacts',
     intent: { kind: 'open-contacts' },
   },
@@ -161,6 +168,13 @@ describe('Desktop Open Intent SDK parser', () => {
     for (const vector of acceptedVectors) {
       assert.deepEqual(parseNimiDesktopOpenIntentEnvelope(vector), vector);
     }
+  });
+
+  it('does not let an App select a source when opening Connections & access', () => {
+    assertRejectsRendererRequest(
+      { intent: { kind: 'open-connections', connectionSourceId: 'device-1' } },
+      'desktop-open-intent-invalid',
+    );
   });
 
   it('uses the canonical Nimi app id grammar for sourceApp and appId', () => {

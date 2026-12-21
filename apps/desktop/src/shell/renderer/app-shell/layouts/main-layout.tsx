@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { reportHumanChatOpenResult } from '../../features/relationship/human-chat-entry.js';
+import { reportNavigationResult } from '../../ui/feedback/emit-feedback-toast.js';
 import { useLayoutEffect } from 'react';
 import { homeShellPresence } from '../providers/home-shell-presence.js';
 import { CurrentUserProfileObserver } from '../../features/profile/current-user-profile.js';
@@ -95,7 +95,7 @@ export function MainLayout() {
   }, [bindings]);
 
   useEffect(
-    () => bindings.app.events.connectDesktopOpenIntents(appStore.navigation, result => reportHumanChatOpenResult(result, t)),
+    () => bindings.app.events.connectDesktopOpenIntents(appStore.navigation, result => reportNavigationResult(result, t, 'page')),
     [appStore, bindings, t],
   );
 

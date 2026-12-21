@@ -30,6 +30,7 @@ export interface NimiShellCopy {
   readonly currentAppLabel: string;
   readonly openNimiHomeDesktop: string;
   readonly manageConnectionsInHome: string;
+  readonly openConnectionsFailed: string;
   readonly connectionOptionsAriaLabel: (device: string, status: string) => string;
   readonly checkConnection: string;
   readonly checkingConnection: string;
@@ -248,6 +249,7 @@ const EN_COPY: NimiShellCopy = {
   currentAppLabel: 'Current App',
   openNimiHomeDesktop: 'Open Nimi Home',
   manageConnectionsInHome: 'Manage access in Nimi Home',
+  openConnectionsFailed: 'Could not open this page. Select Connections & access in Nimi Home.',
   connectionOptionsAriaLabel: (device, status) => `${device}, ${status}, connection options`,
   checkConnection: 'Check connection',
   checkingConnection: 'Checking…',
@@ -491,6 +493,7 @@ const ZH_COPY: NimiShellCopy = {
   currentAppLabel: '当前应用',
   openNimiHomeDesktop: '打开 Nimi Home',
   manageConnectionsInHome: '在 Home 管理连接与访问',
+  openConnectionsFailed: '未能打开此页。请在 Nimi Home 中选择“连接与接入”。',
   connectionOptionsAriaLabel: (device, status) => `${device}，${status}，连接选项`,
   checkConnection: '检查连接',
   checkingConnection: '检查中…',

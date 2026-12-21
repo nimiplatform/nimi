@@ -171,6 +171,14 @@ accepted:
       intent:
         kind: open-settings
         section: profile
+  - id: connections
+    envelope:
+      schemaVersion: 2
+      sourceApp: nimi.lab
+      sourceHost: desktop-electron-local-app-host
+      requestId: desktop-open-lab-connections
+      intent:
+        kind: open-connections
   - id: contacts
     envelope:
       schemaVersion: 2

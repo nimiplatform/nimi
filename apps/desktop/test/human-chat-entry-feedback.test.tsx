@@ -14,14 +14,20 @@ test('blocked and cancelled entry results expose localized visible feedback', as
   const { NimiToaster, nimiToast } = await import('@nimiplatform/kit/ui');
   const { createDesktopI18n } = await import('../src/shell/renderer/i18n/desktop-i18n.js');
   const resource = createDesktopI18n({ initialLocale: 'en', development: false, now: Date.now });
-  const { reportHumanChatOpenResult } = await import('../src/shell/renderer/features/relationship/human-chat-entry.js');
+  const { reportNavigationResult } = await import('../src/shell/renderer/ui/feedback/emit-feedback-toast.js');
   const root = createRoot(dom.window.document.getElementById('root')!);
   try {
     await resource.init();
     await React.act(async () => { root.render(React.createElement(NimiToaster)); });
-    await React.act(async () => { reportHumanChatOpenResult({ status: 'busy' }, key => resource.instance.t(key)); });
+    const translate = (key: string) => resource.instance.t(key);
+    await React.act(async () => { reportNavigationResult({ status: 'busy' }, translate, 'page'); });
+    assert.match(dom.window.document.body.textContent ?? '', /Could not open the requested page/);
+    await React.act(async () => { reportNavigationResult({ status: 'cancelled' }, translate, 'page'); });
+    assert.match(dom.window.document.body.textContent ?? '', /Page change cancelled/);
+    assert.doesNotMatch(dom.window.document.body.textContent ?? '', /Contacts/);
+    await React.act(async () => { reportNavigationResult({ status: 'busy' }, translate, 'chat'); });
     assert.match(dom.window.document.body.textContent ?? '', /Could not open Contacts & Conversations/);
-    await React.act(async () => { reportHumanChatOpenResult({ status: 'cancelled' }, key => resource.instance.t(key)); });
+    await React.act(async () => { reportNavigationResult({ status: 'cancelled' }, translate, 'chat'); });
     assert.match(dom.window.document.body.textContent ?? '', /Opening Contacts & Conversations was cancelled/);
   } finally {
     await React.act(async () => { nimiToast.clear(); root.unmount(); });

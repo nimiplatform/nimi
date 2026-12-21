@@ -1,4 +1,6 @@
 {
+  "pageOpenBlocked": "暂时无法打开目标页面。请先完成当前操作，再重试。",
+  "pageOpenCancelled": "已取消跳转，仍停留在当前页面。",
   "chatOpenBlocked": "暂时无法打开聊天与联系人。请先完成当前操作，再重试。",
   "chatOpenCancelled": "已取消打开聊天与联系人，准备好后可重试。",
   "execution": {

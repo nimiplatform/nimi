@@ -11,7 +11,8 @@ import {
   type SystemEntryProjection,
 } from '../../../shared/system-entry-types.js';
 import { OPEN_PARTNER_CHAT_NOTICE, partnerChatNoticeTarget, OPEN_HUMAN_CHAT_NOTICE, FOCUS_HUMAN_CHAT_NOTICE, humanChatNoticeTarget } from '../../../shared/human-chat-notice.js';
-import { openHumanChatNotice, reportHumanChatOpenResult } from '../relationship/human-chat-entry.js';
+import { openHumanChatNotice } from '../relationship/human-chat-entry.js';
+import { reportNavigationResult } from '../../ui/feedback/emit-feedback-toast.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useAppStore, useAppStoreApi, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -285,12 +286,12 @@ export function SystemEntryProvider({ children, notifications, reading, timeZone
       void openHumanChatNotice({
         navigation, chatId: target.data.chatId,
         isCurrent: () => active && scope.isCurrent() && publisher.currentContext()?.generation === target.data.generation,
-        report: result => reportHumanChatOpenResult(result, t),
+        report: result => reportNavigationResult(result, t, 'chat'),
         focus: async () => {
           await invokeChecked(FOCUS_HUMAN_CHAT_NOTICE, { payload: { generation: target.data.generation } }, value => value);
         },
       }).catch(() => {
-        if (scope.isCurrent()) reportHumanChatOpenResult({ status: 'busy' }, t);
+        if (scope.isCurrent()) reportNavigationResult({ status: 'busy' }, t, 'chat');
       }).finally(() => scope.dispose());
     }));
     const partnerNoticeListener = Promise.resolve(listenShell(OPEN_PARTNER_CHAT_NOTICE, event => {
@@ -309,9 +310,9 @@ export function SystemEntryProvider({ children, notifications, reading, timeZone
         const result = await navigation.push({ id: 'contacts', partnerChat: { localAgentRef: target.data.localAgentRef,
           turnId: target.data.turnId, messageId: target.data.messageId } });
         if (!current()) return;
-        reportHumanChatOpenResult(result, t);
+        reportNavigationResult(result, t, 'chat');
         if (result.status === 'committed' || result.status === 'unchanged') await focus();
-      })().catch(() => { if (current()) reportHumanChatOpenResult({ status: 'busy' }, t); }).finally(() => scope.dispose());
+      })().catch(() => { if (current()) reportNavigationResult({ status: 'busy' }, t, 'chat'); }).finally(() => scope.dispose());
     }));
     void partnerNoticeListener.catch(() => undefined);
     void actionListener.catch(() => undefined); void visibilityListener.catch(() => undefined); void noticeListener.catch(() => undefined);
