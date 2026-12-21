@@ -19,7 +19,7 @@ Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 R
   +-------------------------------------------------------------------+
   |  Runtime（RuntimeAgentService + AgentSessionService）             |
   |  - LocalAgent 身份、句柄、AppAccess 鉴权与共享 AIConfig            |
-  |  - 大脑上下文通道、持久对话锚点、Utopia 自主生活循环                |
+  |  - 大脑上下文通道、持久对话锚点、伙伴自主生活循环                |
   |  - agent.work 工具协作流与仅含元数据的形象表现流                    |
   +--------------------------------+----------------------------------+
                                    |  进程内强类型 Runtime-Bridge
@@ -39,7 +39,7 @@ Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 R
 - **每个 LocalAgent 拥有唯一持久对话：** 同一 LocalAgent 在所有已授权 App 间共享单个持久对话锚点（`conversationAnchorId`），在织羽或其他伙伴 App 中继续交流都会衔接同一条上下文。App 只能持有作用域限定在当前连接内的不透明 `agentHandle`，不会跨信任边界接触原始内部 Agent ID。
 - **确定性上下文通道：** 每一轮推理前，Runtime 按固定通道编排提示词预算（例如 `runtime_policy`、`source_identity`、`source_behavior`、`world_context`、`relationship_context`、`canonical_memory`、`cognition_source`、`conversation_summary`、`conversation_history`、`app_work`、`life_context` 与 `current_user_turn` 等），并通过 `agentConfigure.manager.snapshot` 输出各通道占用与截断原因。
 - **账号级共享 LocalAgent `AIConfig`：** 同一账号下所有 LocalAgent 共用一份由 Runtime 管理的 `AIConfig`（`client.agentConfigure.sharedAIConfig`），无需为每个角色重复配置模型厂商。
-- **Utopia 自主生活：** 经由 `RuntimeAgentService`（`EnableAutonomy`、`UpdateLocalAppAgentAutonomy`、`GetLocalAppAgentUtopiaSnapshot`），LocalAgent 可在每日令牌预算、单次后台输出上限（`maxBackgroundOutputTokens`）、免打扰时段与 `mode`（`'off' | 'low' | 'medium' | 'high'`）约束下自主运行生活节奏。
+- **伙伴自主生活**。启用后，Runtime 按每日令牌预算、单次后台输出上限（`maxBackgroundOutputTokens`）、免打扰时段和 `mode` 安排活动。关闭或卸载 Utopia 不会停止伙伴生活。获准的本机 App 可通过 `client.lifeSpace.snapshot()` 查看住地与共同活动。仅预览不会提交。用户确认后，应用通过 `client.lifeSpace.update()` 提交原快照的版本和修改意图。发生冲突时须刷新并重新确认。
 
 ### 示例：列出已授权 Agent 并流式发起一轮对话
 
@@ -61,7 +61,7 @@ Runtime 负责运行 LocalAgent 并组织每一轮的上下文。Cognition 在 R
 
 以下接口需要配套开发版本的 Home、Runtime、SDK 与 Kit。接入前先确定需要发起展示、接收展示，还是配置正式作品。
 
-- **发起展示**。具有 `agent.local` 的本机应用使用 `client.embodiment.request` 查询合格应用。织羽使用 Kit 的 `requestDesktopDisplay` 发起一次展示，确认前说明伙伴、接收应用、材料范围和可能替换的窗口。只有接收方确认可见后才显示成功。
+- **发起展示**。具有 `agent.local` 的本机应用使用 `client.embodiment.request` 查询合格应用。可通过 Kit 的 `requestDesktopDisplay` 发起一次展示，确认前说明伙伴、接收应用、材料范围和可能替换的窗口。只有接收方确认可见后才显示成功。
 - **接收展示**。应用声明 `agent.embodiment` 与 `embodiment_formats`，使用 `client.embodiment.receive` 查询分配、分段读取指定的 `body` 和 `motion`，准备成功后才激活并报告可见。撤权、替换或过期后立即停止读取和播放。只展示的应用不需要聊天和配置权限。详见[接入示例](/zh/avatar/)。
 - **更换作品**。配置入口使用 `agent.configure`。Runtime 在 `AgentPresentationProfile` 中分别记录身体和关联动作的引用，并用 `workRevision` 标识整件作品的修订。更改动作时即使身体相同，也应按新的作品修订重载。恢复作品时保留声音、背景与播报偏好。
 
@@ -205,4 +205,3 @@ export async function clearAgentMemory(
 - [`runtime/internal/services/runtimeagent/local_app_work_memory_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work_memory_test.go)
 - [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)
 - [`kit/features/avatar/src/desktop-display.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/desktop-display.ts)
-- [`apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts)

@@ -2,7 +2,47 @@
 
 # Changelog
 
+## Unreleased — 0.27 native hosts
+
+For speech synthesis, save an App's preset in the selected slot's
+`audio.synthesize` defaults as `voiceId`. `extractAudioSynthesizeDefaultVoice`
+reads only that preset. Remove alternate default keys and pass personal
+voice assets explicitly for each request. In the local OpenAI-compatible
+bridge, omit `voice` or pass `"default"` to use the slot selected by Runtime.
+An empty voice, a non-string value or `"voice-asset:"` without an ID now
+returns HTTP 400. An explicit preset or `"voice-asset:<id>"` still takes
+precedence for that request.
+
+Native companion apps now use the standard protected App bridge and their own installed or development identity. Remove calls to `createNimiElectronBundledAppLocalHostOwner` and the retired `desktopBundledApp*` methods. Declare chat reception in the App manifest and handle the private request through `services.activity.onOpenRequest`. Confirm the conversation in the renderer before returning `opened`. Kit exports the shared `conversationResourcePack` target from the Agent Center headless entry.
+
+Rebuild hosts that submit PC work briefs with the matching SDK and native
+binding. Senders can read the selected receiver under `agent.local`.
+Only the management surface can list candidates or change the selection.
+Briefs created by an older client without a confirmed receiver are refused.
+
+Electron App hosts now receive `{ reasonCode, retryable }` in
+`onSessionInvalidated`. Existing callbacks can ignore the argument.
+Unregistering reports `session-invalid` with `retryable: false`. Desktop
+account observers receive an optional second argument only for an explicit
+retryable Runtime outage. In all cases, retire the old session immediately.
+
+Replace the native `utopia` namespace with `lifeSpace`. Hosts now expose
+`local-app.agentLifeSpaceSnapshot` and `local-app.agentLifeSpaceUpdate`.
+Use `NimiLifeSpaceSnapshot`, `NimiLifeSpaceSettingsUpdate` and the
+corresponding `NimiLocalAppLifeSpaceShell` types. Rebuild the renderer,
+preload and host together. Apps request `agent.life.read` and
+`agent.life.manage` independently through a new declaration and session.
+An existing registration never gains either grant just by upgrading.
+
+Match Kit 0.27.0 with the 0.27.0 native package for the target OS and
+`nimi-shell-protected-local` 0.15.0. Electron hosts on the supported 45 line
+need at least 45.8.2. Use SDK storage predicates for missing entries and
+conflicts. When Runtime supplies a specific reason, it takes priority over
+the general transport classification.
+
 ## Unreleased — 0.27 targeted desktop display
+
+Breaking change for hosts using `@nimiplatform/kit/auth/particle-background`. This entry has moved to the private Home workspace. Remove the import and omit the optional `background` prop, or pass your own background renderer. Desktop Home and Home Web now import `AuthParticleBackground` from `@nimiplatform/home-shell-ui/particle-background`. Kit no longer needs the `three` and `simplex-noise` peers.
 
 The Avatar audio pipeline rejects non-audio material on both playback paths. The synthetic lipsync MIME constant was removed. Supply playable audio for playback and keep timing information separate. A text-only reply needs no playback request.
 

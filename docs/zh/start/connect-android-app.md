@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
 
 # 从 Android 应用连接用户的电脑
 
@@ -109,7 +109,7 @@ await session.start();
 
 运行时 `NimiAppAccess` 会校验实际安装包的包名、签名证书摘要与回调载体。
 
-如需对照在桌面、Web 与 Android 之间共享同一 React 渲染层的完整 Capacitor 工程，可参考主仓库中的 [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)——特别是 [`apps/zhiyu/mobile-config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/mobile-config.ts)、[`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)、[`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx) 与 [`apps/zhiyu/src/production/remote-entry.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/production/remote-entry.tsx)。
+可参考[移动端接入示例](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-mobile)，核对应用注册信息和连接主电脑所需的条件。
 
 ## 4. 移动端生命周期与真机测试
 
@@ -133,12 +133,8 @@ await session.start();
 
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/platform/ui-design-system.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/ui-design-system.authority.yaml)
-- [`.nimi/spec/zhiyu/local-partner-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/zhiyu/local-partner-surface.authority.yaml)
 - [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
 - [`packages/app-shell/android`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/android)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
-- [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx)
-- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)
 - [`examples/remote-runtime-mobile/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-mobile/README.md)

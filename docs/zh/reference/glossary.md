@@ -17,7 +17,7 @@
 | **Cognition** | 通过进程内桥接嵌入 Runtime 的独立 Go 模块（`nimi-cognition/`），负责 `LocalAgent` 长期 **Memory** 与快照绑定的类型化 **Agent Source** 索引。 |
 | **主 Runtime（Primary Runtime）** | 绑定到用户账号的单一 PC Runtime，同时服务本机桌面 App 以及已准入的远程网页端和 Android 客户端。 |
 | **桌面形象应用** | 经独立授权的桌面应用。只展示伙伴时，应用只能接收指定作品和获准的展示信息。 |
-| **织羽（Zhiyu）** | 多载体伙伴参考应用（`apps/zhiyu`），在桌面端、网页端和 Android Capacitor 上复用同一套 React 界面。 |
+| **织羽（Zhiyu）** | 独立开发的伙伴聊天应用。使用受支持版本的 Home 时，可以选择已安装并获准的聊天应用继续对话。 |
 | **Harness** | 参考 PC 工作区执行体应用（`apps/harness`，声明 `agent.body.pc`），负责受监督的本地工作区步骤执行，并同时消费与提供应用集成能力。 |
 
 ## App 架构与 Carrier

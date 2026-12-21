@@ -32,7 +32,7 @@
 | **多模态 AI** | 29 项统一规范能力，覆盖文本、图像、文档、视觉、视频、语音、音乐与实时交互 |
 | **执行路径** | 本机托管引擎（Local）、外部执行器（External）与内置 49 种云端服务配置（Cloud）自由路由 |
 | **开放集成** | 集成外部工具与消息生态（如 MCP、微信、QQ 机器人、Telegram、飞书、OneBot 等）及生态内应用互调 |
-| **生态实践** | 54 款核心与开源适配应用（含 15 款声明双向提供与消费能力的跨应用协作实践） |
+| **生态实践** | 54 个项目，其中 15 个同时声明了向其他应用提供服务和调用其他应用的能力 |
 
 > 想了解背后的核心原则与长期构想？请阅读 [Nimi 的哲学](docs/zh/philosophy.md) 与 [Nimi 的愿景](VISION.zh-CN.md)。
 
@@ -76,7 +76,7 @@ Nimi Runtime 并不是单一的 LLM 对话代理，而是面向个人电脑与�
 </p>
 
 - **不经 AI 即可确定性互调**：同一个应用可以同时提供能力（`integration.provide`）与消费能力（`integration.consume`），无需经过模型即可执行稳定、可验证的跨应用操作——例如 [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) 桌面端开放本机书库供[授权网页端](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts)直连读取，[**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) 向其他授权应用开放论文双语翻译，[**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) 既发现并调用授权工具，也[向授权客户端开放任务会话与进度](apps/harness/src-electron/session-provider.ts)。
-- **持续伙伴与独立长期记忆**。Runtime 保存伙伴和对话，Cognition 按伙伴隔离长期记忆。在 Nimi Home 和织羽中可以接续对话。桌面形象应用独立安装，需要兼容的 Home。
+- **持续伙伴与独立长期记忆**。Runtime 保存伙伴和对话，Cognition 按伙伴隔离长期记忆。在 Nimi Home 和获准的聊天应用中可以接续对话。桌面形象应用独立安装，需要兼容的 Home。
 - **角色创作与桌面展示**。独立开发的 Nimi 2D Studio 和 Nimi Avatar 分别负责编辑作品和在桌面展示。请查看[桌面形象接入说明](docs/zh/avatar/index.md)了解兼容性和权限。
 
 ---
@@ -134,7 +134,7 @@ const { text } = await model.generateText({
 
 ## 安装体验与环境要求
 
-- **安装 Nimi Home**：公开 Beta 已发布至 **[`v0.3.0`](https://github.com/nimiplatform/nimi/releases)**（前往 [nimi.ai/download](https://nimi.ai/download) 下载），支持 Apple Silicon Mac（macOS `26.0+`）与 Windows x64（`10.0.19041+`）。该版本已直接满足 v2 桌面应用本地调试要求（`Home 0.3.0-rc.1+`），无需另行从源码编译桌面端。 该版本仍包含旧版 Avatar。本仓当前构建仅捆绑织羽，新的桌面形象应用单独安装。
+- **[下载 Nimi](https://nimi.ai/download)**，支持 Apple Silicon Mac（macOS `26.0+`）和 Windows x64（`10.0.19041+`）。公开测试版 [v0.3.0](https://github.com/nimiplatform/nimi/releases) 包含 Home、织羽和原版 Avatar。该版本支持本地调试 v2 桌面应用（`Home 0.3.0-rc.1+`），无需从源码编译桌面端。当前主仓构建保留 Home 中的伙伴聊天。织羽和新版 Nimi Avatar 正在独立开发。
 - **首次运行前提**：在浏览器登录 Nimi 账号后，在 Home 的 **AI 能力** 中准备本地模型、登记外部执行器或添加云端连接器。选用云端服务商时仅发送该次请求所需上下文，可能产生服务商费用。
 - **参与本仓源码开发**：需要 Node.js `>=24.24.0 <25.0.0` 与 pnpm `10.34.9`，详见 [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md)。
 
@@ -150,7 +150,7 @@ const { text } = await model.generateText({
 | [`packages/`](packages/) | [`@nimiplatform/app-shell`](packages/app-shell/README.md)（Nimi Center 与模型控制）及共享包 |
 | [`kit/`](kit/) | 共享 React 19 UI 原语、功能模块与 Electron 原生桥接（`@nimiplatform/kit`） |
 | [`app-tools/`](app-tools/) | CLI、Vite 插件、打包与发布工具链（`@nimiplatform/app-tools`） |
-| [`apps/`](apps/) | 第一方应用（Home `desktop`、`zhiyu`、`harness`、`utopia`、`lab`、`web` 等） |
+| [`apps/`](apps/) | 桌面版 Home、Harness、Nimi Lab、官网和边缘服务 |
 | [`examples/`](examples/) | 可运行的 v2 应用模板、SDK 示例与自托管网页/移动端参考实现 |
 | [`proto/`](proto/) · [`.nimi/spec/`](.nimi/spec/) | 传输协议契约（`proto/runtime/v1`）与规范权威定义根目录 |
 | [`docs/`](docs/) | [docs.nimi.ai](https://docs.nimi.ai/zh/) 文档源码，含 [Nimi 的哲学](docs/zh/philosophy.md) |
@@ -160,14 +160,16 @@ const { text } = await model.generateText({
 
 ---
 
-## 生态应用清单（54 款核心与开源适配应用）
+## 生态实践
 
-目前 Nimi 生态已覆盖 **5 款主仓核心应用**、**9 款 Nimi 原生生态应用** 与 **40 款开源第三方适配应用**（共 **54 款**），横跨音视频与角色创作、伙伴对话、知识研究、编程工作台、设计图表与效率生活，其中 **15 款应用已在清单中声明双向提供与消费能力**。浏览与安装请前往 **[nimi.ai/apps](https://nimi.ai/apps)**，所有应用均可直接查阅源码作为接入参考：
+下表收录了 **3 个主仓项目**、**11 款独立开发的 Nimi 应用**和 **40 个开源适配项目**，包括开发预览和本地工具。
 
-| 领域 | 数量 | 应用（点击直达源码仓库） |
+要使用已审核上架的版本，请查看[应用目录](https://nimi.ai/apps)。有适合当前系统的桌面安装包时，可在 Home 中安装。已发布网页版的应用可通过目录中的网页入口打开。
+
+| 领域 | 数量 | 应用与源码 |
 | --- | ---: | --- |
-| **主仓核心应用** | 5 | [Nimi Home](apps/desktop/) · [织羽 Zhiyu](apps/zhiyu/) · [Nimi Harness](apps/harness/) · [Utopia](apps/utopia/) · [Nimi Lab](apps/lab/) |
-| **Nimi 原生生态应用** | 9 | [Persona Studio](https://github.com/nimiplatform/nimiapp-realm-persona-studio) · [World Studio](https://github.com/nimiplatform/nimiapp-realm-world-studio) · [Overtone](https://github.com/nimiplatform/nimiapp-overtone) · [Storybook](https://github.com/nimiplatform/nimiapp-storybook) · [奇物局](https://github.com/nimiplatform/nimiapp-odd-bureau) · [Inscape](https://github.com/nimiplatform/nimiapp-inscape) · [ParentOS](https://github.com/nimiplatform/nimiapp-parentos) · [PolyAgent](https://github.com/nimiplatform/nimiapp-polyagent) · [时镜](https://github.com/nimiplatform/nimiapp-shijing) |
+| **主仓项目** | 3 | [Nimi Home](apps/desktop/) · [Nimi Harness](apps/harness/) · [Nimi Lab](apps/lab/)（仅限本地开发） |
+| **独立 Nimi 应用** | 11 | 织羽（开发预览） · [Utopia](https://github.com/nimiplatform/nimiapp-utopia)（开发预览） · [Persona Studio](https://github.com/nimiplatform/nimiapp-realm-persona-studio) · [World Studio](https://github.com/nimiplatform/nimiapp-realm-world-studio) · [Overtone](https://github.com/nimiplatform/nimiapp-overtone) · [Storybook](https://github.com/nimiplatform/nimiapp-storybook) · [奇物局](https://github.com/nimiplatform/nimiapp-odd-bureau) · [Inscape](https://github.com/nimiplatform/nimiapp-inscape) · [ParentOS](https://github.com/nimiplatform/nimiapp-parentos) · [PolyAgent](https://github.com/nimiplatform/nimiapp-polyagent) · [时镜](https://github.com/nimiplatform/nimiapp-shijing) |
 | **视频、音频与角色创作** | 8 | [OpenCut](https://github.com/nimiplatform/OpenCut) · [OpenMontage](https://github.com/nimiplatform/OpenMontage) · [MoneyPrinterTurbo](https://github.com/nimiplatform/MoneyPrinterTurbo) · [VideoLingo](https://github.com/nimiplatform/VideoLingo) · [Toonflow](https://github.com/nimiplatform/Toonflow-app) · [VoiceStudio](https://github.com/nimiplatform/VoiceStudio) · [语核酱 Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio) · [Pose & Character Atlas](https://github.com/nimiplatform/ai-pose-gallery-zh) |
 | **角色陪伴与对话客户端** | 5 | [airi](https://github.com/nimiplatform/airi) · [SillyTavern](https://github.com/nimiplatform/SillyTavern) · [Chatbox](https://github.com/nimiplatform/chatbox) · [NextChat](https://github.com/nimiplatform/NextChat) · [Prompt Optimizer](https://github.com/nimiplatform/prompt-optimizer) |
 | **知识库、研究与阅读翻译** | 10 | [Readest](https://github.com/nimiplatform/readest) · [PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate) · [Open Notebook](https://github.com/nimiplatform/open-notebook) · [DeepTutor](https://github.com/nimiplatform/DeepTutor) · [Vane](https://github.com/nimiplatform/Vane) · [WeKnora](https://github.com/nimiplatform/WeKnora) · [AnythingLLM](https://github.com/nimiplatform/anything-llm) · [NoteGen](https://github.com/nimiplatform/note-gen) · [Paperless-AI](https://github.com/nimiplatform/paperless-ai) · [Everyone Can Use English](https://github.com/nimiplatform/everyone-can-use-english) |
@@ -176,20 +178,20 @@ const { text } = await model.generateText({
 | **数据、会议、简历与生活** | 6 | [Data Formulator](https://github.com/nimiplatform/data-formulator) · [Meetily](https://github.com/nimiplatform/meetily) · [OpenWhispr](https://github.com/nimiplatform/openwhispr) · [Reactive Resume](https://github.com/nimiplatform/reactive-resume) · [Resume Matcher](https://github.com/nimiplatform/Resume-Matcher) · [Mealie](https://github.com/nimiplatform/mealie) |
 
 <details>
-<summary><strong>展开查看全部 54 款应用逐项说明与集成角色索引</strong></summary>
+<summary><strong>展开查看 54 个项目的用途与集成方式</strong></summary>
 
-#### 主仓核心应用（5）
+#### 主仓项目（3）
 | 应用 | 集成/角色 | 简介 |
 | --- | --- | --- |
 | [Nimi Home](apps/desktop/) | 宿主入口 | 桌面主控台：29 项 AI 能力配置、模型库、推理引擎、连接授权与应用入口 |
-| [织羽（Zhiyu）](apps/zhiyu/) | 伙伴对话 | 内置个人 AI 伙伴对话与确认简报任务交接应用 |
 | [Nimi Harness](apps/harness/) | 双向互调 · 工作台 | 独立工作台与跨应用工具编排应用，消费外部工具并开放受保护任务会话 |
-| [Utopia](apps/utopia/) | 自主栖息地 | 智能体自主栖息地体验 |
-| [Nimi Lab](apps/lab/) | 能力调试 | 多模态 AI 能力交互调试与验证工作台 |
+| [Nimi Lab](apps/lab/) | 能力调试 | 在本地开发环境中调试和验证多模态 AI 能力 |
 
-#### Nimi 原生生态应用（9）
+#### 独立 Nimi 应用（11）
 | 应用 | 集成/角色 | 简介 |
 | --- | --- | --- |
+| 织羽（Zhiyu） | 伙伴对话 | 开发预览，在独立聊天应用中接着和同一位伙伴交流 |
+| [Utopia](https://github.com/nimiplatform/nimiapp-utopia) | 伙伴日常 | 开发预览，看看伙伴怎样度过一天 |
 | [Persona Studio](https://github.com/nimiplatform/nimiapp-realm-persona-studio) | Realm 数据 · AI | 创建与管理 Realm Persona 角色设定、资料与创作草稿 |
 | [World Studio](https://github.com/nimiplatform/nimiapp-realm-world-studio) | Realm 数据 · AI | 与 AI 共创 Realm 世界观设定、角色构想并发布整理世界 |
 | [Overtone](https://github.com/nimiplatform/nimiapp-overtone) | 多模态 AI | 本地优先 AI 音乐工坊：词曲编排、乐谱编辑、分轨、扒谱与参考录音换声 |

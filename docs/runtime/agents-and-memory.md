@@ -19,7 +19,7 @@ Runtime runs each LocalAgent and builds the context for each turn. Cognition man
   +-------------------------------------------------------------------+
   |  Runtime (RuntimeAgentService + AgentSessionService)              |
   |  - LocalAgent identity, handles, AppAccess & shared AIConfig      |
-  |  - Brain context lanes, Conversation anchors, Utopia autonomy     |
+  |  - Brain context lanes, Conversation anchors, autonomous life     |
   |  - agent.work tool executions & Presentation metadata stream      |
   +--------------------------------+----------------------------------+
                                    |  In-process typed Runtime-Bridge
@@ -39,7 +39,7 @@ Runtime runs each LocalAgent and builds the context for each turn. Cognition man
 - **Single Persistent Conversation per LocalAgent:** Each LocalAgent has one persistent conversation anchor (`conversationAnchorId`) shared across authorized Apps, so opening a chat in Zhiyu or another companion App continues the same thread. Agent handles (`agentHandle`) are peer-scoped opaque handles—Apps never manipulate raw internal Agent IDs across trust boundaries.
 - **Deterministic Context Lanes:** On each turn, Runtime composes bounded prompt lanes (such as `runtime_policy`, `source_identity`, `source_behavior`, `world_context`, `relationship_context`, `canonical_memory`, `cognition_source`, `conversation_summary`, `conversation_history`, `app_work`, `life_context`, and `current_user_turn`) and reports lane usage and truncation reasons through `agentConfigure.manager.snapshot`.
 - **Shared LocalAgent `AIConfig`:** All LocalAgents under one Account share a single Runtime-owned AI configuration (`client.agentConfigure.sharedAIConfig`), avoiding per-character duplicate provider setup.
-- **Utopia Autonomous Life:** Under `RuntimeAgentService` (`EnableAutonomy`, `UpdateLocalAppAgentAutonomy`, `GetLocalAppAgentUtopiaSnapshot`), LocalAgents can run bounded background life routines constrained by daily token budgets, `maxBackgroundOutputTokens`, quiet hours, and `mode` (`'off' | 'low' | 'medium' | 'high'`).
+- **Autonomous life**. Runtime schedules activities within the daily token budget, `maxBackgroundOutputTokens`, quiet hours and the chosen `mode`. Closing or uninstalling Utopia leaves the companion’s routine active. Authorized native Apps can read the current space and shared activities with `client.lifeSpace.snapshot()`. Preview without writing. After confirmation, send the original revision and the requested change with `client.lifeSpace.update()`. If the revision conflicts, refresh and ask the user to confirm the new preview.
 
 ### Example: listing authorized Agents and streaming a conversation turn
 
@@ -61,7 +61,7 @@ For PC workspace tasks, an eligible receiver such as Harness declares `agent.bod
 
 These interfaces require matching development builds of Home, Runtime, SDK and Kit. Choose the role your app needs.
 
-- **Request a display.** A local app with `agent.local` can list eligible receivers through `client.embodiment.request`. Zhiyu calls Kit’s `requestDesktopDisplay` for a one-time choice. Show the recipient, partner, materials and replacement effects before consent. Only a visible acknowledgement confirms that the partner appeared.
+- **Request a display.** A local app with `agent.local` can list eligible receivers through `client.embodiment.request`. Use Kit’s `requestDesktopDisplay` for a one-time choice. Show the recipient, partner, materials and replacement effects before consent. Only a visible acknowledgement confirms that the partner appeared.
 - **Receive a display.** Declare `agent.embodiment` and `embodiment_formats`. Poll `client.embodiment.receive`, read the assigned `body` and `motion` in chunks, then activate and acknowledge visibility. Stop reading and playing when the assignment expires or is replaced or revoked. A display-only app needs no chat or configuration access. See the [receiver example](/avatar/).
 - **Change a work.** Configuration requires `agent.configure`. Runtime records body and motion references separately in `AgentPresentationProfile`. Use `workRevision` to reload the whole work when only the motion changes. Restoring a previous work preserves the voice, background and automatic playback settings.
 
@@ -205,4 +205,3 @@ export async function clearAgentMemory(
 - [`runtime/internal/services/runtimeagent/local_app_work_memory_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/runtimeagent/local_app_work_memory_test.go)
 - [`sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts`](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts)
 - [`kit/features/avatar/src/desktop-display.ts`](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/src/desktop-display.ts)
-- [`apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/shell/avatar/avatar-launch-handoff.ts)

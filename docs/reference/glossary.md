@@ -17,7 +17,7 @@
 | **Cognition** | Independent Go module (`nimi-cognition/`) embedded in-process behind Runtime's typed bridge, owning `LocalAgent` long-term **Memory** and snapshot-bound typed **Agent Source** indexing. |
 | **Primary Runtime** | The single account-bound PC Runtime that serves local Desktop Apps and admitted remote Web/Android clients for that account. |
 | **Desktop display app** | An independently authorized desktop app. A display-only receiver gets the selected work and permitted signals for one partner. |
-| **Zhiyu (`织羽`)** | Reference multi-carrier companion App sharing one React renderer across Desktop, Web, and Android Capacitor (`apps/zhiyu`). |
+| **Zhiyu (织羽)** | An independently developed companion chat app. Compatible versions of Home let you choose an installed, authorized chat app to continue a conversation. |
 | **Harness** | Reference PC workspace execution body (`apps/harness`, declaring `agent.body.pc`) that runs supervised file/terminal/tool steps and both consumes and provides Integrations. |
 
 ## App architecture and carriers

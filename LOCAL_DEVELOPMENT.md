@@ -17,7 +17,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 
 | Module | Directory | Stack | Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Runtime** | `runtime/` | Go | Local PC AI daemon (`nimi`) and CLI: local/cloud AI execution, provider connectors, machine Loadouts, slot-addressed `AIConfig`, `LocalAgent` lifecycle/Brain/Conversation/Utopia, App-private storage, protected local sessions, and direct WebRTC remote access. |
+| **Runtime** | `runtime/` | Go | Local PC AI daemon (`nimi`) and CLI for local/cloud AI execution, provider connectors, machine Loadouts, slot-addressed `AIConfig`, `LocalAgent` lifecycle, conversations and autonomous life, App-private storage, protected local sessions, and direct WebRTC remote access. |
 | **Cognition** | `nimi-cognition/` | Go | In-process library embedded behind Runtime's typed bridge; sole canonical owner of `LocalAgent` long-term Memory and snapshot-bound typed Agent Source retrieval (Knowledge is inactive in V1). |
 | **Proto** | `proto/` | Protocol Buffers | Canonical gRPC/Protobuf wire contracts (`proto/runtime/v1/*.proto`). |
 | **TypeScript SDK** | `sdks/typescript/` | TypeScript | Sole maintained public SDK (`@nimiplatform/sdk`) and Vercel AI SDK 7 adapter (`@nimiplatform/sdk-adapter-vercel-ai`). |
@@ -36,13 +36,13 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | Application | Directory | Carriers / Target | Role |
 | :--- | :--- | :--- | :--- |
 | **Desktop Home** | `apps/desktop/` | Electron (macOS arm64, Windows x64) | Installed PC Nimi Home host, shared `managed-web` App carrier host, and local native App supervisor. |
-| **Zhiyu (织羽)** | `apps/zhiyu/` | `native`, `web`, `mobile` | Bundled first-party character discovery and persistent companion conversation App. |
 | **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Standalone replaceable PC workspace execution and approval console (`agent.body.pc`; never bundled inside Desktop). |
-| **NimiUtopia** | `apps/utopia/` | `native` (Electron) | Standalone living-scroll habitat for autonomous companions. |
-| **Nimi Lab** | `apps/lab/` | `native`, `web` (dev-only) | Local-development-only capability and multimodal workbench (never publicly packaged or bundled). |
+| **Nimi Lab** | `apps/lab/` | `native`, `web` | Local development workbench for testing multimodal capabilities. |
 | **Web Portal & Home Web** | `apps/web/` | Cloudflare Pages (`nimi.ai`) | Official site, downloads, OAuth/browser confirmation, and bounded authenticated Nimi Home Web (`/account`). |
 | **Hosted Web** | `apps/hosted-web/` | Cloudflare Worker (`*.nimi.xyz`) | Immutable ZIP32 Hosted Web App delivery, HTMLRewriter shell injection, preview sandbox (`sandbox.nimi.xyz`), and storefront media (`media.nimi.ai`). |
 | **Install Gateway** | `apps/install-gateway/` | Cloudflare Worker (`install.nimi.ai`) | Signed update feeds and installer distribution gateway. |
+
+Zhiyu (织羽) and [Utopia](https://github.com/nimiplatform/nimiapp-utopia) are independent projects for companion chat and daily life. Run each project's development and test commands from its own checkout. Home can open companion conversations on its own.
 
 ---
 
@@ -121,22 +121,24 @@ Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime
 | `pnpm dev:desktop` | Launch Desktop Home + source Runtime against official Realm | Equivalent to `pnpm dev:desktop -- --realm official` on a fresh workspace. |
 | `pnpm dev:desktop -- --realm local` | Launch Desktop Home + source Runtime against local Realm | Reuses or starts local API (`3002`), Realtime (`3003`), and Web (`3000`). |
 | `pnpm dev:runtime` | Run Go Runtime supervisor in the foreground | Useful for reading Go logs directly; start Home with the matching `--realm` to reuse it. |
-| `pnpm dev:zhiyu` | Launch Zhiyu supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
 | `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
 | `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
-| `pnpm --filter @nimiplatform/utopia dev` | Launch NimiUtopia supervised by active Desktop Home | Renderer listens on port `1455`; requires a running, signed-in Desktop Home. |
 | `pnpm dev:web` | Launch `apps/web` (public portal & Nimi Home Web) | Serves at `http://127.0.0.1:3000`. |
 | `pnpm docs:dev` | Launch VitePress documentation server (`docs/`) | Live preview of `docs.nimi.ai`. |
 | `pnpm kit:preview` | Launch `@nimiplatform/kit` component preview | Visual inspection for shared React 19 UI primitives. |
 | `pnpm dev` (inside an external App repo) | Launch a third-party `managed-web` or `native` App | Requires a matching signed-in Nimi Home with **Developer Mode** enabled. |
 
-On first launch of a source Desktop Home, pick a `dataRoot` directory and complete browser sign-in. To resume an existing developer App registration with its stored data, run `pnpm dev -- --list-registrations` inside the App project and then `pnpm dev -- --resume <selector>`.
+On first launch of a source Desktop Home, pick a `dataRoot` directory and complete browser sign-in. To reopen the original Electron project with its stored data, run `pnpm exec nimi-app dev --list-registrations` in that checkout and then `pnpm exec nimi-app dev --resume <selector>`. Refresh the selector after Home restarts.
+
+Each environment allows one active development project per App. If you intend to switch directories, check the previous project and any data you need to keep. In Home, select that development entry and confirm **Remove registration** before starting the new project. This stops the old run and leaves its project files in place. The new registration gets its own identity and access grants. A matching App ID does not transfer access to earlier saves.
+
+Installed packages have a separate lifecycle. To switch between a verified package and a local import, uninstall the current package first. Updates from the same source can proceed in place. Uninstalling an App leaves the development registration alone.
 
 ### Web & Mobile Remote Clients
 
 The Electron supervisor and CDP flags apply only to desktop carriers. Browser and Android clients connect directly to an account-bound primary PC Runtime over WebRTC without a local Runtime on the client device:
 
-- **Web carrier (`web`)**: Use `nimi-app dev --platform web` (same-machine HTTP/WebRTC) or `--platform web --realm official|local` (HTTPS with `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT`), documented in [app-tools/README.md](app-tools/README.md).
+- For **Web** (`web`), use `pnpm exec nimi-app dev --platform web` for same-machine HTTP/WebRTC. For a Realm-backed HTTPS run, add `--realm official` or `--realm local`. Check that the selected environment admits the exact origin, redirect URI and client ID from the App manifest. Supply the matching trusted certificate and key as described in [App Tools](app-tools/README.md). Sign in and confirm the source in Home on the primary PC.
 - **Hosted Web & Install Gateway**: See [apps/hosted-web/README.md](apps/hosted-web/README.md) and [apps/install-gateway/README.md](apps/install-gateway/README.md).
 - **Android carrier (`mobile`)**: Uses `@nimiplatform/app-shell/mobile` (`NimiAppAccessPlugin.java`) and `nimi-app dev --platform mobile`. Do not reuse Desktop registration selectors to spoof a native session.
 
@@ -149,7 +151,6 @@ Root `pnpm dev:*` launchers enable Chrome DevTools Protocol (CDP) bound strictly
 | App | Default CDP Port |
 | :--- | :---: |
 | **Desktop Home** (`pnpm dev:desktop`) | `9333` |
-| **Zhiyu** (`pnpm dev:zhiyu`) | `9334` |
 | **Nimi Lab** (`pnpm dev:lab`) | `9335` |
 | **Harness** (`pnpm dev:harness`) | `9337` |
 
@@ -265,6 +266,14 @@ See [TESTING.md](TESTING.md) for the complete component verification matrix.
 
 ### Common Issues
 
+- **One native App reports `runtime-service-untrusted` before sign-in during source development.**
+  If Home and other Apps work, check the App's installed Kit against the source native binding.
+  Kit 0.26 checks for retired Utopia methods even in Apps that never used them.
+  For the 0.27 binding, align the App's SDK, Kit and App Shell across all importers,
+  install the matching dependencies, then rebuild the host, preload and renderer together.
+  Run `pnpm exec nimi-app check`, then use `pnpm exec nimi-app dev --list-registrations`
+  and `pnpm exec nimi-app dev --resume <selector>` to reopen the original project.
+  A new registration cannot fix a binding mismatch. Keep the existing data and trust checks.
 - **Runtime config or Go edits did not take effect**: Runtime runs as a persistent process; restart `pnpm dev:runtime` or `pnpm dev:desktop` to load new binaries or configuration.
 - **Credential or connection errors on AI calls**: Verify Home sign-in, confirm the Connector (cloud) or Loadout/engine dependencies (local) are ready in Nimi Home, and confirm the target slot is configured in Nimi Center.
 - **Using `nimi health` / `nimi doctor` via `pnpm runtime:cmd`**:
@@ -275,8 +284,4 @@ See [TESTING.md](TESTING.md) for the complete component verification matrix.
   Service-control health checks target installed fixed system services (currently Windows service builds). They do not inspect the source `dev:runtime` supervisor and fail closed on systems without a fixed service controller (including macOS).
 - **Pre-release local SQLite schema drift**:
   - `unsupported canonical_registration … constraint`: Stop Runtime and preview the affected registration DB with `pnpm runtime:repair-app-source-schema --db <absolute-db-path>`.
-  - `no such column: is_default` when opening a pre-release `memory.db`: Stop Runtime and run the offline App AIConfig migration from the repository root (supplying a new, non-existent backup path):
-    ```bash
-    python3 scripts/migrate-app-aiconfig-records.py "<absolute-memory-db-path>" "<new-backup-file-path>"
-    ```
-    Restart Runtime after the script reports `preserved … owner records` or `already current`.
+  - If an older `memory.db` reports a missing AIConfig column, stop Runtime and keep the original data root intact. Check the failing schema against the target Runtime before any repair. The old pre-slot conversion cannot produce current per-slot records. Do not run it on the database.

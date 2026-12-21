@@ -74,7 +74,7 @@ When shipping an Android 12+ Capacitor App using `@nimiplatform/app-shell/mobile
 1. **Use `android-app-link` exclusively**: Production and public builds must use an OS-verified HTTPS App Link backed by `/.well-known/assetlinks.json` containing your **release** signing certificate fingerprint. Never ship `android-dev-scheme` (rejected by official Realm and the public Registry).
 2. **Register the production Android source**: Admit your exact release package name, release signing certificate digest, HTTPS callback URI, and client ID in the Registry.
 3. **Keep bridge logging off**: Leave `loggingBehavior: 'none'` in `capacitor.config.ts` so OAuth callback parameters never enter Android logs.
-4. **Build and sign with your own Gradle pipeline**: See `build:android:release` in [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md#release-apk-build) for a reference env-var and keystore setup.
+4. **Build and sign** with your app’s Gradle release pipeline. Check that the signed package’s certificate digest matches your registration.
 5. **Verify on a physical device**: Validate official-Realm App Link sign-in/callback, direct WebRTC peer connection over real networks, a live capability round-trip, background/foreground lifecycle recovery, and PC Home pause/revoke before releasing.
 
 ## Source Basis
@@ -83,6 +83,5 @@ When shipping an Android 12+ Capacitor App using `@nimiplatform/app-shell/mobile
 - [`app-tools/lib/hosted-web-release.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/hosted-web-release.mjs)
 - [`apps/hosted-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/hosted-web/README.md)
 - [`examples/remote-runtime-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-web/README.md)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`.nimi/spec/platform/hosted-web.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/hosted-web.authority.yaml)
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)

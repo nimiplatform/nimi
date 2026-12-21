@@ -52,7 +52,7 @@ aside: false
 | 运行环境 | 入口方式 | 客户端类型 | 适用场景 |
 | --- | --- | --- | --- |
 | 桌面、网页和 Android 应用 | `@nimiplatform/app-shell` 的 `waitForNimiShell()` → `shell.scope.client` | `NimiAppRuntimeClient` | 跨端通用的应用操作。使用可选方法时，请先检查当前客户端是否提供。 |
-| 桌面端原生宿主初始化 | `@nimiplatform/sdk` 的 `createNimiClient({ localApp: { standardShell } })` | `NimiLocalAppClient` | 由受管桌面端预加载壳层注入标准桥接后构造，在跨端能力子集基础上补充桌面原生专属能力（`integration` 提供方接口 `registerProvider`/`pollProvider`/`completeProvider`/`unregisterProvider`、`ai.videoSessions`、`storage.assets.reveal`、`realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`、`auth.status`、`currentUser.get`、`host.getLocale`）。 |
+| 桌面端原生宿主初始化 | `@nimiplatform/sdk` 的 `createNimiClient({ localApp: { standardShell } })` | `NimiLocalAppClient` | 由受管桌面端预加载壳层注入标准桥接后构造，在跨端能力子集基础上补充桌面原生专属能力（`integration` 提供方接口 `registerProvider`/`pollProvider`/`completeProvider`/`unregisterProvider`、`ai.videoSessions`、`storage.assets.reveal`、`realm.chat`、`realm.realtime`、`agentRealtime`、`lifeSpace`、`auth.status`、`currentUser.get`、`host.getLocale`）。 |
 | 独立授权的 Node.js 脚本与后端服务 | `@nimiplatform/sdk/runtime` 的 `createRuntime()`、`@nimiplatform/sdk/realm` 的 `createRealm()` | `Runtime`、`Realm` | 在 App 壳层之外自行管理授权传输或 Realm 登录态的 CLI 工具、后台服务与宿主管理工具。 |
 
 ### 普通 Nimi App（`@nimiplatform/app-shell`）

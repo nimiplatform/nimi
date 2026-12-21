@@ -1,10 +1,23 @@
 # Edit model settings
 
-Most Apps can use the model picker already in Nimi Center. Use `@nimiplatform/kit/features/model-config` when building an editor that needs to load, review and save a configuration.
+## Open model settings from an App
 
-Choose one target for each editor. A change to the current App's slot applies to that slot. A shared LocalAgent model can affect multiple partners. A machine Loadout belongs to the first-party management UI. To collect a draft selection without saving it, use [Model Picker](../model-picker/README.md).
+Ordinary Apps with `runtime.consume` use [Nimi Center in App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md#opening-nimi-center) to edit their declared model slots. Mount `<nimi-shell></nimi-shell>` beside the App root. To open a slot from Settings, use its `slot_id` from `nimi.app.yaml`.
 
-## Public Surfaces
+```ts
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+
+const shell = await waitForNimiShell();
+shell.openCenter({ section: 'models', slotId: 'main' });
+```
+
+Omit `slotId` to open the models section. For an inline shortcut in Settings or an existing model picker, use `<nimi-model-pill slot-id="main"></nimi-model-pill>` with a declared ID.
+
+## Kit editor for management views
+
+Home uses `ModelConfigAIConfigSurface` to manage model settings. [Agent Center](../agent-center/README.md) uses it for shared LocalAgent settings that can affect multiple partners. Do not import this editor directly in ordinary App code.
+
+### Public Surfaces
 
 - `@nimiplatform/kit/features/model-config`
 - `@nimiplatform/kit/features/model-config/headless`
@@ -14,7 +27,7 @@ Choose one target for each editor. A change to the current App's slot applies to
 
 Import Kit's Tailwind 4 stylesheet and a foundation theme in the same CSS compilation entry as `@import 'tailwindcss'` (see the [CSS example](../../README.md#2-theming--styling-setup)). Importing Kit CSS through a separate JavaScript entry can leave model-picker layout utilities uncompiled even when ordinary App styles work.
 
-## Connect the editor
+### Connect the editor
 
 Supply current data, allowed options and a whole-object write operation. Kit handles display and draft interaction. Keep storage and execution checks with the client managing the configuration. A saved model choice still needs a successful request to demonstrate that it can run.
 
@@ -34,22 +47,9 @@ Pass `allowedRoutes={['local']}` to offer only models on this device. The App's 
 
 ### Current-Machine Local Action
 
-The React surface provides this action when the owner supports Local and its configuration has been read. Other renderers can import `runModelConfigCurrentMachineLocalAction` and `resolveModelConfigCurrentMachineLocalActionCopy` from `@nimiplatform/kit/features/model-config/headless`. The copy resolver supplies the same English and Chinese action labels and outcome messages.
+The React surface provides this action when the owner supports Local and its configuration has been read. Management views using another renderer can import `runModelConfigCurrentMachineLocalAction` and `resolveModelConfigCurrentMachineLocalActionCopy` from `@nimiplatform/kit/features/model-config/headless`. The copy resolver supplies the same English and Chinese action labels and outcome messages.
 
-For an App with `runtime.consume`, use the connected App session's own AIConfig manager. Pass the complete snapshot returned by `get` for the slot the user is editing, together with the App's explicit capability contracts. In this example, `currentSnapshot` is the snapshot currently displayed by the editor.
-
-```ts
-const snapshot = currentSnapshot;
-const manager = scope.client.aiConfig;
-const result = await runModelConfigCurrentMachineLocalAction({
-  capabilityContracts,
-  capabilities: snapshot.config?.capabilities ?? [],
-  revision: snapshot.revision,
-  listOptions: (query) => manager.listOptions(query),
-  onOverwrite: (input) => manager.overwrite(slotId ? { ...input, slotId } : input),
-  isCurrent: () => !scope.signal.aborted && currentSnapshot === snapshot,
-});
-```
+Pass the current owner's complete slot intents, revision and explicit capability contracts to the action. Bind option reads and the overwrite to that same owner and slot.
 
 On `committed`, refresh the owner snapshot and effective selection. On `conflict`, retain `result.draftCapabilities` and present the returned current config and revision for review. `no-selection` and `no-change` complete without a write.
 

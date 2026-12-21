@@ -30,7 +30,7 @@ For your first implementation, [send a request from an App](/sdk/first-ai-call).
 |                                                                             |
 |  [Identity & Security]   Account / Protected Sessions / JWT / Remote Access |
 |  [AI Execution Plane]    L1 Media Custody -> ResolvedAssembly -> L2 Dialect |
-|  [LocalAgent & Brain]    Conversation / Utopia Life / agent.work / Sessions |
+|  [LocalAgent & Brain]    Conversation / Agent life / agent.work / Sessions |
 |  [App Carrier Surface]   Packages / Private Storage / Activity / Dev Mode   |
 |  [Ecosystem & Ops]       Integrations (App/MCP/Msg) / Audit / Health / Ctrl |
 +------------------+-----------------------------------+----------------------+
@@ -65,7 +65,7 @@ All Runtime wire contracts live under `proto/runtime/v1/*.proto`. Ordinary third
 | **Identity & Sessions** | `RuntimeAccountService` (10 RPCs) | `account.proto` | Loopback OAuth login/logout, account switching, offline continuity, Realm unary brokering, primary Runtime preparation |
 | **Identity & Sessions** | `RuntimeAuthService` (5 RPCs) | `auth.proto` | Protected Desktop and Local App session opening, renewal, process rebinding, and end-of-session wait |
 | **Identity & Sessions** | `RuntimeRemoteAccessService` (12 RPCs) | `remote_access.proto` | Direct WebRTC peers (`nimi-runtime-v1`), Tier-1/Tier-2 source admission, PC App Tunnel (`nimi-app-tunnel-v1`), per-install remote wake |
-| **LocalAgents** | `RuntimeAgentService` (74 RPCs) | `agent_service.proto` | LocalAgent materialization, Conversations, Utopia autonomy, `agent.work`, realtime voice, embodiment, shared `AIConfig`, and Cognition memory controls |
+| **LocalAgents** | `RuntimeAgentService` (74 RPCs) | `agent_service.proto` | LocalAgent materialization, Conversations, autonomous life, `agent.work`, realtime voice, embodiment, shared `AIConfig`, and Cognition memory controls |
 | **LocalAgents** | `AgentSessionService` (19 RPCs) | `agent_session.proto` | Cross-body session routing, PC work handoff receiver (`agent.body.pc`), body carrier heartbeats, outbox delivery, side-effect authorization |
 | **App Carrier** | `RuntimeAppService` (21 RPCs) | `app.proto` | Protected App launch/bind, App-private JSON and binary asset storage, artifact adoption, inter-app messaging (`SendAppMessage`, `SubscribeAppMessages`) |
 | **App Carrier** | `RuntimeAppPackageService` (17 RPCs) | `app.proto` | Approved catalog and local package install, repair, update, uninstall, and job queue controls |

@@ -17,7 +17,7 @@ For a tutorial, follow the published steps from a clean project. For an app, rec
 | **Kit (UI & Shell)** | `pnpm --filter @nimiplatform/kit test` | `pnpm check:nimi-kit`, `pnpm test:kit:native` (Rust/NAPI crates) |
 | **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
 | **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `pnpm --filter @nimiplatform/desktop typecheck` |
-| **First-Party Apps (`zhiyu`, `harness`, `lab`, `utopia`)** | `pnpm --filter @nimiplatform/<app> test` | `pnpm --filter @nimiplatform/<app> typecheck` & `build` |
+| **Workspace Apps (`zhiyu`, `harness`, `lab`)** | `pnpm --filter @nimiplatform/<app> test` | `pnpm --filter @nimiplatform/<app> typecheck` & `build` |
 | **Official Web Site (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
 | **Hosted Web (`apps/hosted-web`)** | `pnpm --filter @nimiplatform/hosted-web test` | Review Cloudflare Worker policy and bundle validation |
 | **Install Gateway (`apps/install-gateway`)** | `pnpm --filter @nimiplatform/install-gateway test` | `pnpm build:install-gateway` |

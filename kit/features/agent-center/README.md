@@ -1,6 +1,19 @@
 # Agent Center
 
-Use `AppAgentCenterEntry` from `@nimiplatform/kit/features/agent-center` to let someone choose a companion, review memories, change appearance or manage background activity. For ordinary account and model controls in an App, use the [Nimi Center in App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md).
+## Open partner settings from an App
+
+Mount `<nimi-shell></nimi-shell>` beside the App root. When the user chooses **Partners**, open [Nimi Center in App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md#opening-nimi-center).
+
+```ts
+import { waitForNimiShell } from '@nimiplatform/app-shell';
+
+const shell = await waitForNimiShell();
+shell.openCenter({ section: 'agents' });
+```
+
+The current session needs `agent.local` to list partners. With `agent.configure` as well, App Shell opens the shared manager for memory, appearance and background activity. To select a specific partner, pass the current session's `agentHandle` alongside `section: 'agents'`.
+
+App Shell loads the manager on demand. Do not import `mountEmbeddedAgentCenter` or `AppAgentCenterEntry` directly in ordinary App code.
 
 ## Choose the change
 
@@ -12,9 +25,9 @@ Use `AppAgentCenterEntry` from `@nimiplatform/kit/features/agent-center` to let 
 | Change the text model | Shared LocalAgent settings can affect other partners. Voice binding and appearance have their own revisions. |
 | Limit background use | Set the output limit per generation separately from the daily usage window. Zero has a different meaning for each setting. |
 
-## Connect one manager session
+## Host integration
 
-Kit assembles the views and displays loading, partial availability and errors. Use the factory below to create an `AgentCenterSession` from the protected App client. Runtime controls model settings, memory and lifecycle. Keep App-specific tools, credentials and navigation in the host. Do not pass raw Agent identity or supply your own initial state to the React view.
+App Shell calls `mountEmbeddedAgentCenter` from `@nimiplatform/kit/features/agent-center` to render `AppAgentCenterEntry`. The entry creates an `AgentCenterSession` from the protected App client. Kit assembles the views and displays loading, partial availability and errors. Runtime controls model settings, memory and lifecycle. Keep App-specific tools, credentials and navigation in the host. Do not pass raw Agent identity or supply your own initial state to the React view.
 
 ## Entry and Appearance Flows
 

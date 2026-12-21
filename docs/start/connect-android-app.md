@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.zhiyu.local-partner-surface.android-entry","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","apps/zhiyu/src/mobile/main.tsx","apps/zhiyu/capacitor.config.ts","apps/zhiyu/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.remote-clients.android-registration","rule.nimi.platform.remote-clients.android-development","rule.nimi.platform.ui-design-system.android-app-session","rule.nimi.platform.app-ecosystem.mobile-development-entry"],"sources":["packages/app-shell/src/mobile.ts","packages/app-shell/android","app-tools/lib/mobile-development.mjs","examples/remote-runtime-mobile/README.md"]} -->
 
 # Connect an Android app to the user's PC
 
@@ -109,7 +109,7 @@ Sign-in and the PC connection may still be pending when the session starts. Chec
 
 At runtime, `NimiAppAccess` verifies the installed package name, signing certificate digest, and configured callback carrier.
 
-For a complete multi-carrier Capacitor reference sharing one React renderer across Desktop, Web, and Android, inspect [`apps/zhiyu`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md) in the monorepo—specifically [`apps/zhiyu/mobile-config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/mobile-config.ts), [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts), [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx), and [`apps/zhiyu/src/production/remote-entry.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/production/remote-entry.tsx).
+Use the [mobile integration example](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-mobile) to check registration details and the prerequisites for connecting to the primary PC.
 
 ## 4. Mobile lifecycle and device testing
 
@@ -133,12 +133,8 @@ Unlike `@nimiplatform/app-shell/mobile`, this adapter is a low-level transport b
 
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)
 - [`.nimi/spec/platform/ui-design-system.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/ui-design-system.authority.yaml)
-- [`.nimi/spec/zhiyu/local-partner-surface.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/zhiyu/local-partner-surface.authority.yaml)
 - [`packages/app-shell/README.md`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md)
 - [`packages/app-shell/src/mobile.ts`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/src/mobile.ts)
 - [`packages/app-shell/android`](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/android)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
-- [`apps/zhiyu/src/mobile/main.tsx`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/src/mobile/main.tsx)
-- [`apps/zhiyu/capacitor.config.ts`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/capacitor.config.ts)
 - [`app-tools/lib/mobile-development.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/mobile-development.mjs)
 - [`examples/remote-runtime-mobile/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-mobile/README.md)

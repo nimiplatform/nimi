@@ -2,6 +2,46 @@
 
 # SDK migration notes
 
+## Unreleased — 0.27 execution and client scope
+
+Native chat receivers handle `request.partnerConversation` in `activity.onOpenRequest`. Check for this alternative before reading an activity ID or object reference. Resolve the conversation anchor with the receiver's own session. Treat text as an unsent draft and a resource-pack request as navigation only. Return `object-unavailable` for an explicit refusal. Ordinary activity opens still carry their published object reference. Only the current account management surface can list or set the default chat receiver.
+
+Before sending a PC work brief, call `getSelectedPcWorkHandoffReceiver({})`
+on the native Agent Session client. Show the selected receiver and the
+final text. Pass its `activitySourceRef` as `confirmedHandoffReceiverRef`
+to `routeAndSubmitInput`. A missing or changed receiver is refused with
+`AGENT_SESSION_CONFLICT`. Ask the user to confirm the updated destination.
+For an uncertain submission, keep the original request ID, text and
+receiver. After a reconnect, restore an in-memory draft only for the same
+`senderScopeRef` and conversation. Neither reference grants access.
+
+Use the native client for desktop display requests and receiving a display.
+Portable clients can read and subscribe to display snapshots. Check the
+carrier before accessing local-only methods.
+
+`createNimiLocalAppTextModel` and the 0.11 Vercel AI adapter accept
+`timeoutMs` per Runtime call. A turn declaring function tools may request up
+to 300 seconds. Other turns retain their 120-second limit. A previous tool
+result alone does not extend that limit.
+
+When managing an App's models, read `allowedRoutes` for the requested slot
+even before its first save. An empty list means the declaration could not
+be verified. Keep edits disabled until the App source can be checked.
+A saved chat receiver with `selectionUnavailable` can be cleared even when
+no other receiver is available.
+
+Use the current effective selection for each slot. A stored Cloud or
+External choice can remain saved but blocked after the App starts requiring
+local execution. A connector without a read-only probe reports that the
+check is unsupported. An existing managed credential can still be used
+when the current host has no sign-in flow to acquire a new one.
+
+## Unreleased — 0.27 agent life spaces
+
+Native apps observe the active life space with `client.lifeSpace.snapshot()` and request a change with `client.lifeSpace.update()`. Replace `agent.utopia.read` and `agent.utopia.manage` with `agent.life.read` and `agent.life.manage` only where needed. Register the new manifest and obtain a new session. Read access and management remain separate. The Runtime advances life even when no viewing app is installed.
+
+Rebuild the SDK, native host and app together. The two `RuntimeAgentService` methods are now `GetLocalAppAgentLifeSpaceSnapshot` and `UpdateLocalAppAgentLifeSpaceSettings`. Their request, result and related `LocalAppLifeSpace*` messages replace the former Utopia names. Use `NimiLifeSpace*` for the corresponding SDK types. Rename the conflict reason to `AGENT_LIFE_SPACE_REVISION_CONFLICT`. Its wire value remains 777. The editor owns the set of place archetypes and supplies a bounded slug. Existing saved habitats stay under their original account and data root.
+
 ## Unreleased — 0.27 targeted desktop display
 
 Rebuild native Apps with the matching SDK, Kit and App Shell. Register each desktop receiver independently with `agent.embodiment` and its `embodiment_formats`. Use `client.embodiment.request` for user selection and `receive` for the receiving session. The bundled account mode, private target RPCs, launch port and privileged preview are removed. Replace `backendKind` with `contentFormat` and include `motionAssetRef` and `workRevision` in work projections. Reimport retained originals explicitly in a clean installation. A voice selection alone no longer requests synthesis.

@@ -62,7 +62,7 @@ App 在 `nimi.app.yaml` 中按最小权限原则声明 `app_access` 域，Runtim
 | `agent.work` | 发起、查询、取消、订阅受限的 `LocalAgent` 工作流任务，并回传工具执行结果（`client.agentWork`）。 | 业务流程归 App 自身负责，工具调用与普通对话历史隔离。 |
 | `agent.body.pc` | 注册并运行可替换的 PC 工作区执行体（注册、心跳、Outbox 订阅与确认、副作用授权、步骤流与状态回报），例如 **Harness** 所使用的权限。 | 若清单声明 `accepts_pc_work_handoff: true`，必须同时具备可安装的桌面载体（`native` 或 `managed-web`）。 |
 
-其余细分域——包括 `agent.body.app`（App 级执行体）、`agent.utopia.read` / `agent.utopia.manage`（自主栖息地），以及扩展 `agent.local` 可见性的补充域 `agent.session.manage` 和 `agent.companion`——详见完整的 [App 权限参考](/zh/reference/app-access)。
+其余细分域——包括 `agent.body.app`（App 级执行体）、`agent.life.read` / `agent.life.manage`（自主栖息地），以及扩展 `agent.local` 可见性的补充域 `agent.session.manage` 和 `agent.companion`——详见完整的 [App 权限参考](/zh/reference/app-access)。
 
 ## Source Basis
 

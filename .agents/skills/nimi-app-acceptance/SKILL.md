@@ -9,7 +9,7 @@ Identify the requested user action, product, platform and observable result. Use
 
 - [Home and Electron Apps](references/desktop.md) covers Desktop, `managed-web` and `native`, including registration reuse, CDP targets, native sizing and shell integration.
 - [Web Apps](references/web.md) covers `web`, Hosted Web and `pc-app-tunnel`, including origin selection and PC Home approval.
-- **Android** (`mobile`) uses the documented mobile entry (`nimi-app dev --platform mobile` or Android Gradle build) with `@nimiplatform/app-shell/mobile` and `NimiAppAccessPlugin.java`. Exercise the action on the device. For official Realm, verify the system browser returns through the registered HTTPS App Link. The private-use scheme is only for explicitly selected local Realm development. See the [Zhiyu Android guide](../../../apps/zhiyu/README.md#android-development--release).
+- **Android** (`mobile`) uses the documented mobile entry (`nimi-app dev --platform mobile` or Android Gradle build) with `@nimiplatform/app-shell/mobile` and `NimiAppAccessPlugin.java`. Exercise the action on the device. For official Realm, verify the system browser returns through the registered HTTPS App Link. The private-use scheme is only for explicitly selected local Realm development. See the [Android integration guide](../../../docs/start/connect-android-app.md).
 
 ## Verify the result
 

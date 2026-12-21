@@ -60,7 +60,7 @@ const savedAsset = await client.storage.assets.adoptArtifact({
 | `app.activity` | 向 Nimi Home 发布结构化应用动态 / 待办卡片 |
 | `remote.tunnel` | 通过 WebRTC DC2（`pc-app-tunnel`）访问本机白名单 `/api/*` 路由与远端唤醒状态 *（会触发 Tier-2 PC Home 确认）* |
 | `agent.local`、`agent.acquire`、`agent.configure`、`agent.work`、`agent.session.manage`、`agent.companion` | LocalAgent 发现、伙伴对话、记忆配置、委派任务与会话管理 |
-| `agent.utopia.read`、`agent.utopia.manage` | 读取与管理伙伴自主生活场景状态 |
+| `agent.life.read`、`agent.life.manage` | 在本机读取或调整伙伴的生活空间 |
 | `agent.body.pc`、`agent.body.app` | 作为可替换的 PC 或应用执行体承接 LocalAgent 工作 |
 | `integration.consume` | 发现可用目标，并在用户授予相应操作权限后调用。 |
 | `integration.provide` | 通过受保护的本机宿主注册操作，接收请求并返回结果。普通远程客户端只能消费。处理每个来电请求时，应按 Runtime 签发的 `consumerRef` 隔离不同调用方的业务对象。 |

@@ -112,6 +112,26 @@ Desktop reaches Runtime through its verified native transport.
   files and generated snapshots are support/projection inputs, not standalone
   product truth.
 
+## Appearance files from Nimi 0.3.0 Beta
+
+Before replacing your Beta installation, check that you still have the original
+files for each companion's appearance. If a file exists only in the Beta
+installation, **keep that installation and its data root intact and postpone
+the upgrade**. There is no supported export from the protected database.
+Do not copy protected directories or edit their contents.
+
+If you have the originals, sign in as the same owner and select the same
+companion in an authorized appearance editor. Import a supported model or
+image, review it and save. Runtime validates the files before replacing the
+selection. An incompatible or damaged file needs a valid original. The old
+rendering settings and recovery point may not carry over.
+
+Runtime leaves Beta appearance bytes in place during startup and ordinary
+edits. They are not automatically converted or available for playback. Ending
+the companion or deleting its account also removes its identifiable appearance
+materials from Runtime's managed recovery copies. Keep any originals you
+want to reuse before taking either action.
+
 ## Tests
 
 From the repository root:

@@ -34,8 +34,8 @@ Runtime supports **16 operation-owning domains** plus **2 supplemental scope-wid
 | `agent.work` | **Tier-2** | 8 | Scoped LocalAgent work runs (`reference.list`, `start`, `get`, `status.get`, `tool-calls.list`, `tool-result.submit`, `cancel`, `events.subscribe`). |
 | `agent.body.pc` | **Tier-2** | 8 | Replaceable PC workspace body lifecycle (`register`, `heartbeat`, `unregister`, `outbox.subscribe`, `outbox.ack`, `side-effect.authorize`, `step.stream`, `projection.report`). Required for `accepts_pc_work_handoff: true`. |
 | `agent.body.app` | **Tier-2** | 8 | Replaceable App-scoped body lifecycle (same 8 operations scoped to an App body). |
-| `agent.utopia.read` | **Tier-2** | 1 | Read LocalAgent autonomous habitat snapshot (`utopia.snapshot.get`). |
-| `agent.utopia.manage` | **Tier-2** | 1 | Update autonomous habitat settings (`utopia.settings.update`). |
+| `agent.life.read` | Desktop only | 1 | Read the current life space with `client.lifeSpace.snapshot()` in a native App. |
+| `agent.life.manage` | Desktop only | 1 | Change life space settings with `client.lifeSpace.update()` in a native App. This grant alone does not allow reading snapshots. |
 | `integration.consume` | **Tier-2** | 7 | Discover and invoke integrations (`catalog.list`, `connection.list`, `call.invoke`, `call.get`, `call.list`, `call.cancel`). `snapshots.subscribe` is available to eligible remote consumers. |
 | `integration.provide` | **Tier-2** | 4 | Serve operations while the local PC host session is active (`provider.register`, `provider.unregister`, `provider.poll`, `provider.complete`). |
 | `integration.manage` | **Tier-2** | 8 | Desktop Home only. Manage connections, permissions and setup (`management.get`, `connection.put`, `connection.remove`, `permission.set`, `connection.setup.*`). |

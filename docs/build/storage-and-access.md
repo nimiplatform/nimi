@@ -60,7 +60,7 @@ Declare only the exact domains your App actually uses under `app_access` in `nim
 | `app.activity` | Publish structured App activity / todo cards to Nimi Home |
 | `remote.tunnel` | Allowlisted PC `/api/*` routes over WebRTC DC2 (`pc-app-tunnel`) and remote wake status *(triggers Tier-2 PC Home confirmation)* |
 | `agent.local`, `agent.acquire`, `agent.configure`, `agent.work`, `agent.session.manage`, `agent.companion` | LocalAgent discovery, conversations, memory configuration, delegated work, and session management |
-| `agent.utopia.read`, `agent.utopia.manage` | Reading and managing companion autonomous life habitat state |
+| `agent.life.read`, `agent.life.manage` | Reading and changing the active life space on a native device |
 | `agent.body.pc`, `agent.body.app` | Acting as a replaceable PC or App execution body for LocalAgents |
 | `integration.consume` | Discover targets and call operations the user grants. |
 | `integration.provide` | Register operations, receive requests and return results from a protected local host. Ordinary remote clients can only consume. Isolate caller-owned objects using the Runtime-issued `consumerRef` on each incoming call. |

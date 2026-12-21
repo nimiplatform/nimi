@@ -68,7 +68,8 @@
 
 - `storage.assets.reveal`（打开电脑文件管理器需要原生桌面宿主）
 - `integration` 提供方方法（`registerProvider`、`pollProvider`、`completeProvider`、`unregisterProvider` 仅在本地 PC 宿主可用；远程客户端通过 `listCatalog`、`invoke`、`getCall`、`listCalls`、`cancelCall` 与可选 `subscribeSnapshots` 消费集成）
-- `ai.videoSessions` 及桌面原生专属的 `realm.chat`、`realm.realtime`、`agentRealtime`、`utopia`
+- 远程 App 可通过 `embodiment.snapshot` 和 `embodiment.subscribe` 观察展示状态。发送或接收桌面展示需要本机客户端。
+- `ai.videoSessions` 及桌面原生专属的 `realm.chat`、`realm.realtime`、`agentRealtime`、`lifeSpace`
 - 远程拉起桌面 App 与宿主管理操作（`official_manager` 属于独立审批的官方管理来源角色，普通 App 无法自行声明）
 
 若已注册的 App 来源包含 `remote.tunnel` 权限，`connectRemoteRuntime` 还可开启第二条隧道数据通道（`enableTunnel`）用于受控的本地 HTTP/WebSocket 转发，参见[网页端与移动端发布](/zh/ship/web-and-mobile)。

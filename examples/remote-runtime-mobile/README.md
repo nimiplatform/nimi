@@ -2,7 +2,7 @@
 
 Use this adapter if your React Native application already handles sign-in and needs a WebRTC connection to a user's PC. It supplies a peer for `@nimiplatform/sdk/runtime/remote`. Your App supplies the UI, account flow and native callbacks.
 
-**Building an Android App with Capacitor?** Start with [Connect an Android App](../../docs/start/connect-android-app.md). [Zhiyu's Android build](../../apps/zhiyu/README.md#android-development--release) uses `@nimiplatform/app-shell/mobile` and the `NimiAppAccess` plugin.
+**Building an Android App with Capacitor?** Start with [Connect an Android App](../../docs/start/connect-android-app.md). The Android integration uses `@nimiplatform/app-shell/mobile` and the `NimiAppAccess` plugin.
 
 ## Connect the adapter
 

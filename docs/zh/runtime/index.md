@@ -30,7 +30,7 @@
 |                                                                             |
 |  [身份与安全]   账号登录 / 受保护会话 / JWT 校验 / 远程直连与隧道             |
 |  [AI 执行面]    L1 媒体托管 -> 不可变 ResolvedAssembly -> L2 协议方言        |
-|  [LocalAgent]   会话锚点 / Utopia 自主生活 / agent.work / 跨载体编排          |
+|  [LocalAgent]   会话锚点 / 伙伴自主生活 / agent.work / 跨载体编排          |
 |  [App 载体面]   应用包管理 / 私有存储 / 活动流 / 开发者模式                   |
 |  [生态与运维]   应用互调 / MCP / 消息集成 / 本地审计 / 健康观测 / 服务控制    |
 +------------------+-----------------------------------+----------------------+
@@ -65,7 +65,7 @@ Realm 仅负责账号身份、世界、角色与 WebRTC 信令——AI 提示词
 | **身份与会话** | `RuntimeAccountService`（10 RPC） | `account.proto` | 回环 OAuth 登录/登出、账号切换、离线延续、Realm 代理调用与主 Runtime 绑定准备 |
 | **身份与会话** | `RuntimeAuthService`（5 RPC） | `auth.proto` | 受保护桌面端与本地 App 会话开启、续期、进程重绑与会话结束等待 |
 | **身份与会话** | `RuntimeRemoteAccessService`（12 RPC） | `remote_access.proto` | WebRTC 直连通道（`nimi-runtime-v1`）、两级来源准入、PC App 隧道（`nimi-app-tunnel-v1`）与按安装实例控制的远程唤醒 |
-| **LocalAgent** | `RuntimeAgentService`（74 RPC） | `agent_service.proto` | LocalAgent 实例化、持久对话、Utopia 自主生活、`agent.work`、实时语音、形象表现、共享 `AIConfig` 与 Cognition 记忆管理 |
+| **LocalAgent** | `RuntimeAgentService`（74 RPC） | `agent_service.proto` | LocalAgent 实例化、持久对话、伙伴自主生活、`agent.work`、实时语音、形象表现、共享 `AIConfig` 与 Cognition 记忆管理 |
 | **LocalAgent** | `AgentSessionService`（19 RPC） | `agent_session.proto` | 跨载体（Body）会话路由、PC 工作移交接收端（`agent.body.pc`）、载体心跳、发件箱投递与副作用授权 |
 | **App 载体** | `RuntimeAppService`（21 RPC） | `app.proto` | 受保护 App 启动与进程绑定、App 私有 JSON 与二进制资产存储、产物保存、跨 App 消息（`SendAppMessage` / `SubscribeAppMessages`） |
 | **App 载体** | `RuntimeAppPackageService`（17 RPC） | `app.proto` | 官方目录与本地应用包的安装、修复、更新、卸载及任务队列控制 |

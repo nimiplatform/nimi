@@ -74,7 +74,7 @@ App Tools 不提供 APK 打包或应用商店上架流水线，Android 的构建
 1. **仅使用 `android-app-link`**：生产与公开分发构建必须使用经系统校验的 HTTPS App Link，并在域名下发布包含**正式发布签名证书指纹**的 `/.well-known/assetlinks.json`。禁止在正式包中使用 `android-dev-scheme`（会被官方 Realm 与公共 Registry 拒绝）。
 2. **注册生产 Android 来源**：在 Registry 中准入正式发布包名、正式签名证书摘要、HTTPS 回调 URI 与 client ID。
 3. **保持关闭桥接日志**：在 `capacitor.config.ts` 中固定 `loggingBehavior: 'none'`，防止 OAuth 回调参数写入 Android 系统日志。
-4. **使用自有 Gradle 签名流水线**：可参考 [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md#release-apk-build) 中 `build:android:release` 的环境变量与 keystore 签名实践。
+4. **构建并签名**。使用应用自己的 Gradle 发布流程签名，确认最终安装包的签名证书摘要与注册信息一致。
 5. **真机端到端验收**：发版前务必在 Android 12+ 真机上完成官方 Realm App Link 登录回调、真实网络下的 WebRTC 直连、实际能力调用、前后台切换恢复以及在 PC Home 中暂停/撤销来源的完整验证。
 
 ## Source Basis
@@ -83,6 +83,5 @@ App Tools 不提供 APK 打包或应用商店上架流水线，Android 的构建
 - [`app-tools/lib/hosted-web-release.mjs`](https://github.com/nimiplatform/nimi/blob/main/app-tools/lib/hosted-web-release.mjs)
 - [`apps/hosted-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/hosted-web/README.md)
 - [`examples/remote-runtime-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/examples/remote-runtime-web/README.md)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`.nimi/spec/platform/hosted-web.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/hosted-web.authority.yaml)
 - [`.nimi/spec/platform/remote-clients.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/remote-clients.authority.yaml)

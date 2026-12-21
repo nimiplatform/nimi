@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/zhiyu/README.md","apps/harness/README.md","apps/utopia/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.platform.core-protocol.p-arch-001a","rule.nimi.platform.app-ecosystem.p-napp-035a"],"sources":["examples/apps/hello-nimi-app/nimi.app.yaml","examples/apps/pc-app-tunnel/nimi.app.yaml","apps/harness/README.md","apps/lab/README.md","apps/hosted-web/README.md","examples/remote-runtime-web/README.md","apps/harness/src-electron/integration-tools.ts","apps/harness/src-electron/session-provider.ts"]} -->
 
 # Find an example by task
 
@@ -14,17 +14,13 @@ Pick the smallest example that exercises the behavior you need. Most apps can st
 
 ## Learn from larger projects
 
-### Share a UI across devices
-
-[Zhiyu](https://github.com/nimiplatform/nimi/tree/main/apps/zhiyu) uses one React UI with a desktop host, a web entry and an Android Capacitor session. Compare sign-in, connection recovery and opening an existing companion conversation. The desktop edition ships with Nimi. The other entries are development references.
-
 ### Make one app useful to another
 
 [Harness](https://github.com/nimiplatform/nimi/tree/main/apps/harness) is a separate PC workspace app. Compare [how it discovers authorized tools](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/integration-tools.ts) with [the session operations it offers](https://github.com/nimiplatform/nimi/tree/main/apps/harness/src-electron/session-provider.ts). Look at how it presents pending approvals, keeps pre-edit file snapshots and protects task results. [Learn how integrations work](/runtime/integrations).
 
 ### Learn from adapted open-source & ecosystem apps
 
-Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/orgs/nimiplatform/repositories) hosts 49 public native and adapted open-source app repositories (full indexed catalog in the main [README](https://github.com/nimiplatform/nimi/blob/main/README.md); published directory at [nimi.ai/apps](https://nimi.ai/apps)):
+Browse the [project index](https://github.com/nimiplatform/nimi/blob/main/README.md#ecosystem-examples) for independent Nimi apps and open-source adaptations. For reviewed releases, supported desktop platforms and published Web apps, check the [app directory](https://nimi.ai/apps).
 
 - **[Readest](https://github.com/nimiplatform/readest)**: Ebook reader whose desktop host exposes your local library via [`library-provider.ts`](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) for direct consumption by the [web client](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts).
 - **[PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate)**: Bilingual scientific PDF translation exposed to peer apps via [`document-provider.ts`](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) with `consumerRef` caller isolation.
@@ -34,7 +30,8 @@ Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/o
 ### Choose a specialized reference
 
 - [Desktop display apps](/avatar/) use their own sessions to show a selected partner.
-- [NimiUtopia](https://github.com/nimiplatform/nimi/tree/main/apps/utopia) is a separate Chinese-language app for companion habitats. It uses a dedicated text slot to preview scenery changes.
+- Zhiyu is an independent companion chat app in development preview. See [companion conversations](/platform/agents) for the shared conversation contract.
+- [Utopia](https://github.com/nimiplatform/nimiapp-utopia) is an independent development preview. Its companion habitats illustrate how to preview a scenery change before applying it.
 - [Nimi Lab](/start/use-nimi-lab) is a monorepo-only workbench. Compare image, audio, video and multiple model slots against the same Runtime build.
 - [Hosted Web](https://github.com/nimiplatform/nimi/tree/main/apps/hosted-web) serves approved releases, injects App Shell and isolates previews. For your own site, start with [Web deployment](/ship/web-and-mobile).
 
@@ -43,9 +40,7 @@ Beyond the monorepo references, [`github.com/nimiplatform`](https://github.com/o
 - [`examples/apps/hello-nimi-app/nimi.app.yaml`](https://github.com/nimiplatform/nimi/blob/main/examples/apps/hello-nimi-app/nimi.app.yaml)
 - [`examples/apps/pc-app-tunnel/nimi.app.yaml`](https://github.com/nimiplatform/nimi/blob/main/examples/apps/pc-app-tunnel/nimi.app.yaml)
 - [`apps/lab/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/lab/README.md)
-- [`apps/zhiyu/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/zhiyu/README.md)
 - [`apps/harness/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/harness/README.md)
-- [`apps/utopia/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/utopia/README.md)
 - [`apps/hosted-web/README.md`](https://github.com/nimiplatform/nimi/blob/main/apps/hosted-web/README.md)
 - [`.nimi/spec/platform/core-protocol.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/core-protocol.authority.yaml)
 - [`.nimi/spec/platform/app-ecosystem.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/platform/app-ecosystem.authority.yaml)

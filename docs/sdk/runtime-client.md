@@ -68,7 +68,8 @@ A standard remote App (`connection.role === 'app'`) shares the portable `NimiApp
 
 - `storage.assets.reveal` (opening the PC file explorer requires a native Host)
 - `integration` provider methods (`registerProvider`, `pollProvider`, `completeProvider`, `unregisterProvider` run on the local PC host only; remote clients consume integrations via `listCatalog`, `invoke`, `getCall`, `listCalls`, `cancelCall`, and optional `subscribeSnapshots`)
-- `ai.videoSessions` and native-only `realm.chat` / `realm.realtime` / `agentRealtime` / `utopia`
+- Remote Apps can observe display state through `embodiment.snapshot` and `embodiment.subscribe`. Requesting or receiving desktop displays requires the native client.
+- `ai.videoSessions` and native-only `realm.chat` / `realm.realtime` / `agentRealtime` / `lifeSpace`
 - Remote PC App launching and host management operations (`official_manager` is a separately admitted source role and cannot be requested by an ordinary App)
 
 If the registered App source includes `remote.tunnel`, `connectRemoteRuntime` can also open the secondary tunnel channel (`enableTunnel`) for admitted local HTTP/WebSocket forwarding; see [Web & Mobile Shipping](/ship/web-and-mobile).

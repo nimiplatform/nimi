@@ -67,16 +67,18 @@ Compare [handing off work](src/shell/renderer/features/home/home-omni-composer.t
 
 ## Packaging & Local Service
 
-For package testing, use the layout and release commands for the target OS from the repository root.
+For local testing, build a development layout from the repository root.
 
 ```bash
 # macOS (Apple Silicon)
 pnpm build:macos:electron:layout
-pnpm build:macos:release
 
 # Windows (x64)
 pnpm build:windows:electron:layout
-pnpm build:windows:product
 ```
+
+For signed macOS packages or the Windows installer and its signed identity,
+follow the [product release instructions](../../scripts/release/PRODUCT-RELEASE.md).
+The Windows build writes the complete candidate to `.nimi/local/windows-product/<version>/`.
 
 To verify installation and the local service on macOS, build a signed package with `pnpm build:macos:release`, quit running Nimi instances, and test through the standard installer and uninstaller for the same installation slot.

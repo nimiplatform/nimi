@@ -34,8 +34,8 @@ Runtime 共支持 **16 个操作归属域** 以及 **2 个补充扩展域**（`a
 | `agent.work` | **Tier-2** | 8 | 受限的 LocalAgent 工作流任务（`reference.list`、`start`、`get`、`status.get`、`tool-calls.list`、`tool-result.submit`、`cancel`、`events.subscribe`）。 |
 | `agent.body.pc` | **Tier-2** | 8 | 可替换 PC 工作区执行体（`register`、`heartbeat`、`unregister`、`outbox.subscribe`、`outbox.ack`、`side-effect.authorize`、`step.stream`、`projection.report`）；声明 `accepts_pc_work_handoff: true` 时必填。 |
 | `agent.body.app` | **Tier-2** | 8 | 可替换 App 级执行体（同上 8 项操作，限定在 App 域内）。 |
-| `agent.utopia.read` | **Tier-2** | 1 | 读取 LocalAgent 自主栖息地快照（`utopia.snapshot.get`）。 |
-| `agent.utopia.manage` | **Tier-2** | 1 | 更新自主栖息地配置（`utopia.settings.update`）。 |
+| `agent.life.read` | 仅本机桌面 | 1 | 本机 App 通过 `client.lifeSpace.snapshot()` 查看当前生活空间。 |
+| `agent.life.manage` | 仅本机桌面 | 1 | 本机 App 通过 `client.lifeSpace.update()` 更新空间设置。此权限不包含读取快照。 |
 | `integration.consume` | **Tier-2** | 7 | 查找和调用集成（`catalog.list`、`connection.list`、`call.invoke`、`call.get`、`call.list`、`call.cancel`）。`snapshots.subscribe` 供符合条件的远程客户端使用。 |
 | `integration.provide` | **Tier-2** | 4 | 在有效的本机 PC 宿主会话中提供操作（`provider.register`、`provider.unregister`、`provider.poll`、`provider.complete`）。 |
 | `integration.manage` | **Tier-2** | 8 | 仅限桌面端 Home，管理连接、权限与设置流程（`management.get`、`connection.put`、`connection.remove`、`permission.set`、`connection.setup.*`）。 |

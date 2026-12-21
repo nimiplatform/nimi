@@ -8,6 +8,32 @@ The format follows Keep a Changelog and Semantic Versioning.
 
 ## [Unreleased]
 
+### Preparing the 0.4.0 Beta
+
+- You can chat with partners directly in Home. To continue in another App,
+  choose an eligible chat App as the default on this computer. You can clear
+  that choice at any time. Zhiyu is a separate, optional chat App in development.
+- Desktop Home uses Electron 45.8.2 with Node.js 24.24.0.
+- Runtime owns companion routines and shared activities. Utopia is an
+  independent project for viewing and editing a life space. A checkout in
+  a different directory needs its own development registration.
+- Check the receiving app before sending a PC work brief. If the selection
+  in Home changes, confirm the new destination before sending. Update both
+  sides of a file transfer together, review their permissions in Home and
+  check any pending receipt before sending again.
+- The v2 update feed is separate from the 0.3.0 Beta. Users moving from that
+  Beta will need the full installer. If your only copy of an artwork is in
+  the old database, keep the installation and data until you can retrieve it.
+  See [the upgrade and recovery steps](scripts/release/PRODUCT-RELEASE-NOTES.md#moving-from-the-030-beta).
+- App Shell 0.27.0 waits for a current model selection after reconnecting.
+  Use a declared slot with `requireNimiRuntime`. After a hosted update,
+  save drafts before explicitly reloading a page whose partner controls
+  could not load.
+- App Tools 0.18.0 preserves custom Vite configuration, ignore rules and
+  receiver declarations. Run `nimi-app sync --dry-run` to review an older
+  scaffold before applying the ownership handover. For Android, use an
+  App-owned Capacitor project.
+
 ### Added
 
 - **Offline signed-in continuity & Home re-authentication**: Runtime now separates trusted local sign-in custody from short-lived online Realm access and refresh tokens so a signed-in device can cold-start Home and keep using prepared local models, local App data, and `LocalAgent` conversations when offline or after the online access token expires. Ambiguous or possibly rotated refresh outcomes immediately clear and fence potentially rotated online tokens while preserving local sign-in identity, and Home surfaces inline online re-authentication for online Realm and Remote Access recovery. Explicit logout, account switching, revocation, ban, and deletion continue to invalidate both online and local identity immediately. Remote Access also sleeps cleanly while idle instead of polling unnecessarily.

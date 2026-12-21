@@ -62,7 +62,7 @@ Apps declare only the narrow `app_access` domains they need in `nimi.app.yaml`. 
 | `agent.work` | Start, inspect, cancel, subscribe to, and submit tool results for scoped `LocalAgent` work runs (`client.agentWork`). | App owns its business workflow; work tool calls stay isolated from ordinary chat history. |
 | `agent.body.pc` | Register and operate as a replaceable PC workspace execution body (register, heartbeat, outbox subscribe/ack, side-effect authorization, step stream, status reporting)—used by Apps such as **Harness**. | Requires an installable desktop carrier (`native` or `managed-web`) if `accepts_pc_work_handoff: true` is declared. |
 
-Additional specialized scopes—`agent.body.app` (App-scoped body), `agent.utopia.read` / `agent.utopia.manage` (autonomous habitat), plus supplemental `agent.session.manage` and `agent.companion` modifiers on `agent.local`—are documented in the complete [App Access Reference](/reference/app-access).
+Additional specialized scopes—`agent.body.app` (App-scoped body), `agent.life.read` / `agent.life.manage` (autonomous habitat), plus supplemental `agent.session.manage` and `agent.companion` modifiers on `agent.local`—are documented in the complete [App Access Reference](/reference/app-access).
 
 ## Source Basis
 

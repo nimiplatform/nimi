@@ -1,6 +1,6 @@
 # Pick a model
 
-Use Model Picker for a searchable list of candidates. The component returns a draft choice. If the screen needs to update a saved configuration, use [Model Config](../model-config/README.md) or the App Shell controls in Nimi Center.
+Use Model Picker for a searchable list of candidates. The component returns a draft choice. To edit a saved App slot, open [Nimi Center in App Shell](../model-config/README.md#open-model-settings-from-an-app). Home and Agent Center use [Model Config](../model-config/README.md#kit-editor-for-management-views) for their management views.
 
 ## Build the selection flow
 
