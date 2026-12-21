@@ -5,22 +5,20 @@ import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
 import { createInstance } from 'i18next';
-import { ReasonCode } from '@nimiplatform/sdk/runtime/wire-types';
-import type { NimiUtopiaSnapshot } from '@nimiplatform/sdk/app';
+import type { NimiLifeSpaceSnapshot } from '@nimiplatform/sdk/app';
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
 import {
-  PartnerUtopiaPresence,
-  openOrFocusUtopiaFromHome,
-  projectPartnerUtopiaPresence,
-} from '../src/shell/renderer/features/agents/partner-utopia-presence.js';
+  PartnerLifeSpacePresence,
+  projectPartnerLifeSpacePresence,
+} from '../src/shell/renderer/features/agents/partner-life-space-presence.js';
 import { sessionFor, TEST_AGENT_HANDLE } from '../../../kit/features/agent-center/test/session-fixture.js';
 
-const PEER_HANDLE = 'agent_peer_handle_002' as NimiUtopiaSnapshot['residents'][number]['agentHandle'];
+const PEER_HANDLE = 'agent_peer_handle_002' as NimiLifeSpaceSnapshot['residents'][number]['agentHandle'];
 
-function makeUtopiaSnapshot(overrides: Partial<NimiUtopiaSnapshot> = {}): NimiUtopiaSnapshot {
+function makeLifeSpaceSnapshot(overrides: Partial<NimiLifeSpaceSnapshot> = {}): NimiLifeSpaceSnapshot {
   return {
     revision: 'rev-1',
     observedAt: { seconds: String(Math.floor(Date.parse('2026-11-16T02:00:00Z') / 1000)), nanos: 0 },
@@ -103,12 +101,12 @@ function makeUtopiaSnapshot(overrides: Partial<NimiUtopiaSnapshot> = {}): NimiUt
       presetEvents: [],
     },
     ...overrides,
-  } as NimiUtopiaSnapshot;
+  } as NimiLifeSpaceSnapshot;
 }
 
-test('projectPartnerUtopiaPresence projects shared, located, interacting, resting, and absent states accurately', () => {
-  const sharedSnap = makeUtopiaSnapshot();
-  assert.deepEqual(projectPartnerUtopiaPresence(sharedSnap, TEST_AGENT_HANDLE), {
+test('projectPartnerLifeSpacePresence projects shared, located, interacting, resting, and absent states accurately', () => {
+  const sharedSnap = makeLifeSpaceSnapshot();
+  assert.deepEqual(projectPartnerLifeSpacePresence(sharedSnap, TEST_AGENT_HANDLE), {
     kind: 'shared',
     habitatTitle: '海风渔岛',
     placeLabel: '潮声茶棚',
@@ -116,7 +114,7 @@ test('projectPartnerUtopiaPresence projects shared, located, interacting, restin
     partnerName: '阿禾',
   });
 
-  const locatedSnap = makeUtopiaSnapshot({
+  const locatedSnap = makeLifeSpaceSnapshot({
     sharedActivities: [],
     residents: [
       {
@@ -131,7 +129,7 @@ test('projectPartnerUtopiaPresence projects shared, located, interacting, restin
       },
     ],
   });
-  assert.deepEqual(projectPartnerUtopiaPresence(locatedSnap, TEST_AGENT_HANDLE), {
+  assert.deepEqual(projectPartnerLifeSpacePresence(locatedSnap, TEST_AGENT_HANDLE), {
     kind: 'located',
     habitatTitle: '海风渔岛',
     placeLabel: '听涛木屋',
@@ -139,7 +137,18 @@ test('projectPartnerUtopiaPresence projects shared, located, interacting, restin
     solitary: true,
   });
 
-  const staleActivationSnap = makeUtopiaSnapshot({
+  const unplaced = makeLifeSpaceSnapshot({
+    sharedActivities: [],
+    residents: [{
+      ...sharedSnap.residents[0]!,
+      current: { ...sharedSnap.residents[0]!.current!, habitatActivationId: '', placeId: '', placeLabel: '', title: 'Reading' },
+    }],
+  });
+  const active = projectPartnerLifeSpacePresence(unplaced, TEST_AGENT_HANDLE);
+  assert.equal(active?.kind, 'located');
+  if (active?.kind === 'located') assert.equal(active.activityTitle, 'Reading');
+
+  const staleActivationSnap = makeLifeSpaceSnapshot({
     sharedActivities: [],
     residents: [
       {
@@ -151,174 +160,16 @@ test('projectPartnerUtopiaPresence projects shared, located, interacting, restin
       },
     ],
   });
-  assert.deepEqual(projectPartnerUtopiaPresence(staleActivationSnap, TEST_AGENT_HANDLE), {
+  assert.deepEqual(projectPartnerLifeSpacePresence(staleActivationSnap, TEST_AGENT_HANDLE), {
     kind: 'resting',
     habitatTitle: '海风渔岛',
     solitary: false,
   });
 
-  assert.equal(projectPartnerUtopiaPresence(sharedSnap, 'unknown_handle'), null);
+  assert.equal(projectPartnerLifeSpacePresence(sharedSnap, 'unknown_handle'), null);
 });
 
-test('openOrFocusUtopiaFromHome launches local-dev or installed nimi.utopia and opens Apps when absent', async () => {
-  const devStarted: string[] = [];
-  const installedLaunched: Uint8Array[] = [];
-  const pushedDestinations: unknown[] = [];
-
-  // 1. Local-development registration takes precedence when present
-  const devOutcome = await openOrFocusUtopiaFromHome({
-    sdk: {
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, releases: [] }),
-        },
-      }),
-    } as never,
-    commands: {
-      listLocalDevelopmentRegistrations: async () => [
-        { selector: 'sel-utopia-dev', appId: 'nimi.utopia' } as never,
-      ],
-      startLocalDevelopmentRegistration: async (sel) => {
-        devStarted.push(sel);
-        return { state: 'running', message: '' } as never;
-      },
-    },
-    navigation: { push: async (dest) => { pushedDestinations.push(dest); return {} as never; } },
-    isCurrent: () => true,
-  });
-  assert.equal(devOutcome, 'launched-dev');
-  assert.deepEqual(devStarted, ['sel-utopia-dev']);
-
-  // 2. Committed installed release launches via launchInstalled
-  const selectorBytes = new Uint8Array([9, 8, 7]);
-  const installedOutcome = await openOrFocusUtopiaFromHome({
-    sdk: {
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({
-            reasonCode: ReasonCode.ACTION_EXECUTED,
-            releases: [{ appId: 'nimi.utopia', launchSelector: selectorBytes }],
-          }),
-        },
-      }),
-    } as never,
-    commands: {
-      listLocalDevelopmentRegistrations: async () => [],
-      startLocalDevelopmentRegistration: async () => ({ state: 'stopped', message: '' } as never),
-    },
-    navigation: { push: async (dest) => { pushedDestinations.push(dest); return {} as never; } },
-    launchInstalled: async (sel) => {
-      installedLaunched.push(sel);
-      return { launchSelector: [...sel], state: 'running', accessAvailable: true, accessReasonCode: '', message: '' };
-    },
-    isCurrent: () => true,
-  });
-  assert.equal(installedOutcome, 'launched-installed');
-  assert.deepEqual([...installedLaunched[0]!], [9, 8, 7]);
-
-  // 3. Neither registered nor installed -> navigates to Apps for nimi.utopia
-  const fallbackOutcome = await openOrFocusUtopiaFromHome({
-    sdk: {
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, releases: [] }),
-        },
-      }),
-    } as never,
-    commands: {
-      listLocalDevelopmentRegistrations: async () => [],
-      startLocalDevelopmentRegistration: async () => ({ state: 'stopped', message: '' } as never),
-    },
-    navigation: { push: async (dest) => { pushedDestinations.push(dest); return {} as never; } },
-    isCurrent: () => true,
-  });
-  assert.equal(fallbackOutcome, 'opened-apps');
-  assert.deepEqual(pushedDestinations, [{ id: 'apps', appId: 'nimi.utopia' }]);
-
-  // 4. Multiple candidate registrations (or dev + installed) open Apps for disambiguation without guessing
-  const ambiguousOutcome = await openOrFocusUtopiaFromHome({
-    sdk: {
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({
-            reasonCode: ReasonCode.ACTION_EXECUTED,
-            releases: [{ appId: 'nimi.utopia', launchSelector: new Uint8Array([1, 2]) }],
-          }),
-        },
-      }),
-    } as never,
-    commands: {
-      listLocalDevelopmentRegistrations: async () => [
-        { selector: 'sel-utopia-dev-a', appId: 'nimi.utopia' } as never,
-      ],
-      startLocalDevelopmentRegistration: async () => {
-        throw new Error('must not auto-launch ambiguous candidate');
-      },
-    },
-    navigation: { push: async (dest) => { pushedDestinations.push(dest); return {} as never; } },
-    launchInstalled: async () => {
-      throw new Error('must not auto-launch ambiguous installed candidate');
-    },
-    isCurrent: () => true,
-  });
-  assert.equal(ambiguousOutcome, 'opened-apps-ambiguous');
-  assert.equal(pushedDestinations.length, 2);
-
-  // 5. Departed scope while listing candidates aborts without launching or navigating
-  let scopeAlive = true;
-  let staleStartCalls = 0;
-  let stalePushCalls = 0;
-  const abortedOutcome = await openOrFocusUtopiaFromHome({
-    sdk: {
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, releases: [] }),
-        },
-      }),
-    } as never,
-    commands: {
-      listLocalDevelopmentRegistrations: async () => {
-        scopeAlive = false;
-        return [{ selector: 'sel-utopia-stale', appId: 'nimi.utopia' } as never];
-      },
-      startLocalDevelopmentRegistration: async () => {
-        staleStartCalls += 1;
-        return { state: 'running', message: '' } as never;
-      },
-    },
-    navigation: { push: async () => { stalePushCalls += 1; return {} as never; } },
-    isCurrent: () => scopeAlive,
-  });
-  assert.equal(abortedOutcome, 'aborted');
-  assert.equal(staleStartCalls, 0, 'departed scope must not start Utopia');
-  assert.equal(stalePushCalls, 0, 'departed scope must not navigate');
-
-  // 6. Host `denied` / `stopped` / `build-failed` run states reject rather than reporting `launched-dev`
-  for (const badState of ['denied', 'stopped', 'build-failed'] as const) {
-    await assert.rejects(
-      openOrFocusUtopiaFromHome({
-        sdk: {
-          machineProduct: () => ({
-            apps: {
-              listCommittedAppReleases: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, releases: [] }),
-            },
-          }),
-        } as never,
-        commands: {
-          listLocalDevelopmentRegistrations: async () => [
-            { selector: 'sel-utopia-denied', appId: 'nimi.utopia' } as never,
-          ],
-          startLocalDevelopmentRegistration: async () => ({ state: badState, message: `run-${badState}` } as never),
-        },
-        navigation: { push: async () => ({} as never) },
-        isCurrent: () => true,
-      }),
-      new RegExp(`run-${badState}`),
-    );
-  }
-});
-
-test('PartnerUtopiaPresence stays hidden when life is off and renders habitat summary when life is enabled', async () => {
+test('PartnerLifeSpacePresence stays hidden when life is off and renders habitat summary when life is enabled', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
   const values = {
     window: dom.window,
@@ -350,10 +201,9 @@ test('PartnerUtopiaPresence stays hidden when life is off and renders habitat su
         translation: {
           runtimeConfig: {
             partners: {
-              utopia: {
+              lifeSpace: {
                 habitat: '当前栖居 · {{habitat}}',
                 sharedWith: '在{{place}}与{{partner}}{{activity}}',
-                visit: '去洞天看望',
                 observedAt: '观测于 {{time}}',
                 staleNotice: '刷新未成功，当前显示上次记录',
                 retryRefresh: '刷新',
@@ -371,27 +221,16 @@ test('PartnerUtopiaPresence stays hidden when life is off and renders habitat su
   const bindings = {
     sdk: {
       appProduct: () => ({
-        utopia: {
+        lifeSpace: {
           snapshot: async () => {
             snapshotReads += 1;
             if (failSubsequentReads) {
               throw new Error('runtime-temporarily-unreachable');
             }
-            return makeUtopiaSnapshot();
+            return makeLifeSpaceSnapshot();
           },
         },
       }),
-      machineProduct: () => ({
-        apps: {
-          listCommittedAppReleases: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, releases: [] }),
-        },
-      }),
-    },
-    app: {
-      commands: {
-        listLocalDevelopmentRegistrations: async () => [],
-        startLocalDevelopmentRegistration: async () => ({ state: 'stopped', message: '' }),
-      },
     },
   } as unknown as DesktopCanonicalRendererBindings;
 
@@ -400,7 +239,7 @@ test('PartnerUtopiaPresence stays hidden when life is off and renders habitat su
       <I18nextProvider i18n={i18n}>
         <AppStoreProvider store={store}>
           <DesktopRendererBindingProvider bindings={bindings}>
-            <PartnerUtopiaPresence
+            <PartnerLifeSpacePresence
               session={session}
               agentHandle={TEST_AGENT_HANDLE}
               accountId="account-a"
@@ -414,23 +253,22 @@ test('PartnerUtopiaPresence stays hidden when life is off and renders habitat su
 
   try {
     await act(async () => { render(lifeOffSession); });
-    assert.equal(snapshotReads, 0, 'life-disabled partner must not poll utopia.snapshot');
-    assert.equal(document.querySelector('[data-testid="partner-utopia-presence"]'), null);
+    assert.equal(snapshotReads, 0, 'life-disabled partner must not poll lifeSpace.snapshot');
+    assert.equal(document.querySelector('[data-testid="partner-life-space-presence"]'), null);
 
     await act(async () => { render(lifeOnSession); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
     assert.equal(snapshotReads, 1);
-    const card = document.querySelector('[data-testid="partner-utopia-presence"]');
+    const card = document.querySelector('[data-testid="partner-life-space-presence"]');
     assert.ok(card);
     assert.match(card.textContent ?? '', /当前栖居 · 海风渔岛/);
     assert.match(card.textContent ?? '', /观测于/);
     assert.match(card.textContent ?? '', /在潮声茶棚与阿禾听潮煮茶/);
-    assert.match(card.textContent ?? '', /去洞天看望/);
 
     // Failed background refetch keeps last observed state visible with an explicit stale notice + retry trigger
     failSubsequentReads = true;
     await act(async () => {
-      await queryClient.refetchQueries({ queryKey: ['home-utopia-snapshot', 'account-a', 'scope-1'] });
+      await queryClient.refetchQueries({ queryKey: ['home-life-space-snapshot', 'account-a', 'scope-1'] });
       await new Promise(resolve => setTimeout(resolve, 15));
     });
     assert.equal(snapshotReads, 2);

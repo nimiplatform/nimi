@@ -16,7 +16,7 @@ func TestLifePlanningFillsGapBeforeReservedFuture(t *testing.T) {
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
 	reservedAt := now.Add(24 * time.Hour)
-	ai := &fakeLifeTurnAI{response: &runtimev1.ExecuteScenarioResponse{FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"past":[],"future":[{"title":"Walk by the lake","kind":"routine","duration_minutes":10,"end_progress":100,"completes_activity":true}],"next_check_minutes":60}`}}}}}
+	ai := &fakeLifeTurnAI{response: &runtimev1.ExecuteScenarioResponse{FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"past":[],"future":[{"title":"Walk by the lake","kind":"routine","schedule":{"duration_minutes":10,"place":"","space_activity":""},"end_progress":100,"completes_activity":true}],"next_check_minutes":60}`}}}}}
 	svc.aiBridge.lifeFrameAI = ai
 	var reserved lifeFrame
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {

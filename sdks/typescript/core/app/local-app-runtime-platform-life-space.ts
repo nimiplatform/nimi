@@ -12,15 +12,6 @@ import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 
 export type HabitatDaypart = 'morning' | 'day' | 'dusk' | 'night';
 
-export type HabitatPlaceArchetype =
-  | 'lookout'
-  | 'workshop'
-  | 'garden'
-  | 'waterside'
-  | 'hearth'
-  | 'library'
-  | 'courtyard'
-  | 'shelter';
 
 export type HabitatSocialMode = 'solo' | 'co_present' | 'shared_invite';
 
@@ -51,7 +42,7 @@ export type HabitatPersonalQuarterSpec = Readonly<{
 export type HabitatPlaceSpec = Readonly<{
   readonly id: string;
   readonly name: string;
-  readonly archetype: HabitatPlaceArchetype;
+  readonly archetype: string;
   readonly indoor: boolean;
   readonly sensoryTraits: string;
   readonly openWhen: readonly HabitatParameterCondition[];
@@ -91,20 +82,20 @@ export type HabitatSpecV1 = Readonly<{
   readonly eventPresets: readonly HabitatEventPresetSpec[];
 }>;
 
-export type NimiUtopiaTime = Readonly<{ seconds: string; nanos: number }>;
+export type NimiLifeSpaceTime = Readonly<{ seconds: string; nanos: number }>;
 
-export type NimiUtopiaActiveEvent = Readonly<{
+export type NimiLifeSpaceActiveEvent = Readonly<{
   readonly eventId: string;
   readonly slot: 'preset' | 'custom';
   readonly sceneryKind: string;
   readonly label: string;
   readonly description: string;
   readonly placeId: string | null;
-  readonly startsAt: NimiUtopiaTime;
-  readonly expiresAt: NimiUtopiaTime;
+  readonly startsAt: NimiLifeSpaceTime;
+  readonly expiresAt: NimiLifeSpaceTime;
 }>;
 
-export type NimiUtopiaFrame = Readonly<{
+export type NimiLifeSpaceFrame = Readonly<{
   readonly activityId: string;
   readonly title: string;
   readonly habitatActivationId: string;
@@ -112,26 +103,26 @@ export type NimiUtopiaFrame = Readonly<{
   readonly habitatTitle: string;
   readonly placeId: string;
   readonly placeLabel: string;
-  readonly startsAt: NimiUtopiaTime;
-  readonly endsAt: NimiUtopiaTime | null;
+  readonly startsAt: NimiLifeSpaceTime;
+  readonly endsAt: NimiLifeSpaceTime | null;
   readonly interaction: boolean;
 }>;
 
-export type NimiUtopiaResident = Readonly<{
+export type NimiLifeSpaceResident = Readonly<{
   readonly agentHandle: NimiLocalAppAgentHandle;
   readonly displayName: string;
   readonly solitary: boolean;
-  readonly current: NimiUtopiaFrame | null;
-  readonly recent: NimiUtopiaFrame | null;
-  readonly next: NimiUtopiaFrame | null;
+  readonly current: NimiLifeSpaceFrame | null;
+  readonly recent: NimiLifeSpaceFrame | null;
+  readonly next: NimiLifeSpaceFrame | null;
 }>;
 
-export type NimiUtopiaPlaceOccupancy = Readonly<{
+export type NimiLifeSpacePlaceOccupancy = Readonly<{
   readonly placeId: string;
   readonly agentHandles: readonly string[];
 }>;
 
-export type NimiUtopiaSharedState =
+export type NimiLifeSpaceSharedState =
   | 'invited'
   | 'accepted'
   | 'active'
@@ -146,7 +137,7 @@ export type NimiUtopiaSharedState =
   | 'unanswered'
   | 'unavailable';
 
-export type NimiUtopiaSharedActivity = Readonly<{
+export type NimiLifeSpaceSharedActivity = Readonly<{
   readonly activityRef: string;
   readonly habitatActivationId: string;
   readonly habitatId: string;
@@ -157,23 +148,23 @@ export type NimiUtopiaSharedActivity = Readonly<{
   readonly placeLabel: string;
   readonly activityId: string;
   readonly activityLabel: string;
-  readonly state: NimiUtopiaSharedState;
-  readonly startsAt: NimiUtopiaTime | null;
-  readonly endsAt: NimiUtopiaTime | null;
-  readonly acceptedAt: NimiUtopiaTime | null;
+  readonly state: NimiLifeSpaceSharedState;
+  readonly startsAt: NimiLifeSpaceTime | null;
+  readonly endsAt: NimiLifeSpaceTime | null;
+  readonly acceptedAt: NimiLifeSpaceTime | null;
 }>;
 
-export type NimiUtopiaRelocationSummary = Readonly<{
+export type NimiLifeSpaceRelocationSummary = Readonly<{
   readonly fromHabitatId: string;
   readonly fromHabitatTitle: string;
   readonly toHabitatId: string;
   readonly toHabitatTitle: string;
-  readonly relocatedAt: NimiUtopiaTime;
+  readonly relocatedAt: NimiLifeSpaceTime;
 }>;
 
-export type NimiUtopiaSnapshot = Readonly<{
+export type NimiLifeSpaceSnapshot = Readonly<{
   readonly revision: string;
-  readonly observedAt: NimiUtopiaTime;
+  readonly observedAt: NimiLifeSpaceTime;
   readonly habitatActivationId: string;
   readonly contentDigest: string;
   readonly timezone: string;
@@ -181,14 +172,14 @@ export type NimiUtopiaSnapshot = Readonly<{
   readonly habitat: HabitatSpecV1;
   readonly parameterValues: Readonly<Record<string, string>>;
   readonly openPlaceIds: readonly string[];
-  readonly activeEvents: readonly NimiUtopiaActiveEvent[];
-  readonly lastRelocation: NimiUtopiaRelocationSummary | null;
-  readonly residents: readonly NimiUtopiaResident[];
-  readonly occupancy: readonly NimiUtopiaPlaceOccupancy[];
-  readonly sharedActivities: readonly NimiUtopiaSharedActivity[];
+  readonly activeEvents: readonly NimiLifeSpaceActiveEvent[];
+  readonly lastRelocation: NimiLifeSpaceRelocationSummary | null;
+  readonly residents: readonly NimiLifeSpaceResident[];
+  readonly occupancy: readonly NimiLifeSpacePlaceOccupancy[];
+  readonly sharedActivities: readonly NimiLifeSpaceSharedActivity[];
 }>;
 
-export type NimiUtopiaEventMutation =
+export type NimiLifeSpaceEventMutation =
   | { readonly kind: 'trigger-preset'; readonly presetId: string; readonly durationMinutes?: number }
   | {
       readonly kind: 'put-custom';
@@ -200,7 +191,7 @@ export type NimiUtopiaEventMutation =
     }
   | { readonly kind: 'clear-event'; readonly eventId: string };
 
-export type NimiUtopiaUpdateIntent =
+export type NimiLifeSpaceUpdateIntent =
   | {
       readonly kind: 'activate-habitat';
       readonly habitat: HabitatSpecV1;
@@ -210,18 +201,18 @@ export type NimiUtopiaUpdateIntent =
   | {
       readonly kind: 'apply-tuning';
       readonly parameters?: Readonly<Record<string, string>>;
-      readonly event?: NimiUtopiaEventMutation;
+      readonly event?: NimiLifeSpaceEventMutation;
     }
   | { readonly kind: 'set-public-participation'; readonly enabled: boolean }
   | { readonly kind: 'set-solitude'; readonly agentHandle: string; readonly solitary: boolean }
   | { readonly kind: 'set-timezone'; readonly timezone: string };
 
-export type NimiUtopiaSettingsUpdate = Readonly<{
+export type NimiLifeSpaceSettingsUpdate = Readonly<{
   readonly expectedRevision: string;
-  readonly intent: NimiUtopiaUpdateIntent;
+  readonly intent: NimiLifeSpaceUpdateIntent;
 }>;
 
-export type NimiUtopiaMutationAck = Readonly<{
+export type NimiLifeSpaceMutationAck = Readonly<{
   readonly revision: string;
   readonly habitatActivationId: string;
   readonly habitatId: string;
@@ -231,28 +222,24 @@ export type NimiUtopiaMutationAck = Readonly<{
   readonly publicParticipation: boolean;
   readonly parameterValues: Readonly<Record<string, string>>;
   readonly openPlaceIds: readonly string[];
-  readonly activeEvents: readonly NimiUtopiaActiveEvent[];
+  readonly activeEvents: readonly NimiLifeSpaceActiveEvent[];
 }>;
 
-export type NimiLocalAppUtopiaShell = Readonly<{
+export type NimiLocalAppLifeSpaceShell = Readonly<{
   snapshot: () => Promise<unknown>;
-  update: (input: NimiUtopiaSettingsUpdate) => Promise<unknown>;
+  update: (input: NimiLifeSpaceSettingsUpdate) => Promise<unknown>;
 }>;
 
-export type NimiLocalAppUtopiaClient = Readonly<{
-  snapshot: () => Promise<NimiUtopiaSnapshot>;
-  update: (input: NimiUtopiaSettingsUpdate) => Promise<NimiUtopiaMutationAck>;
+export type NimiLocalAppLifeSpaceClient = Readonly<{
+  snapshot: () => Promise<NimiLifeSpaceSnapshot>;
+  update: (input: NimiLifeSpaceSettingsUpdate) => Promise<NimiLifeSpaceMutationAck>;
 }>;
 
 const utf8Encoder = new TextEncoder();
 
 const HABITAT_DAYPARTS = new Set<HabitatDaypart>(['morning', 'day', 'dusk', 'night']);
-const HABITAT_ARCHETYPES = new Set<HabitatPlaceArchetype>([
-  'lookout', 'workshop', 'garden', 'waterside',
-  'hearth', 'library', 'courtyard', 'shelter',
-]);
 const HABITAT_SOCIAL_MODES = new Set<HabitatSocialMode>(['solo', 'co_present', 'shared_invite']);
-const UTOPIA_SHARED_STATES = new Set<NimiUtopiaSharedState>([
+const LIFE_SPACE_SHARED_STATES = new Set<NimiLifeSpaceSharedState>([
   'invited', 'accepted', 'active', 'completed',
   'declined', 'expired', 'invalidated',
   'relocated', 'relocated_partial',
@@ -268,7 +255,7 @@ const AGENT_HANDLE_RE = /^agent_ref_[\w-]{43}$/u;
 
 function failMode(isInput: boolean, field: string): never {
   if (isInput) {
-    localAppError(`Invalid Utopia input field: ${field}.`, 'SDK_LOCAL_APP_INPUT_INVALID', 'fix_utopia_input');
+    localAppError(`Invalid LifeSpace input field: ${field}.`, 'SDK_LOCAL_APP_INPUT_INVALID', 'fix_life_space_input');
   }
   return localAppProjectionError(field);
 }
@@ -284,9 +271,9 @@ function utf8Bytes(value: string): number {
 function checkRevision(value: unknown, isInput: boolean): string {
   if (typeof value !== 'string' || !/^[1-9]\d*$/u.test(value) || value.length > 20
     || (value.length === 20 && value > '18446744073709551615')) {
-    failMode(isInput, 'Utopia revision');
+    failMode(isInput, 'LifeSpace revision');
   }
-  return decimalCursor(value, 'Utopia revision');
+  return decimalCursor(value, 'LifeSpace revision');
 }
 
 function checkBoolean(value: unknown, field: string, isInput: boolean): boolean {
@@ -407,8 +394,8 @@ function checkConditions(
   });
 }
 
-// @nimi-authority: rule.nimi.runtime.agent-life.utopia-settings
-// @nimi-authority: rule.nimi.sdks.feature-clients.utopia
+// @nimi-authority: rule.nimi.runtime.agent-life.life-space-settings
+// @nimi-authority: rule.nimi.sdks.feature-clients.life-space
 export function validateHabitatSpecV1(value: unknown, isInput = true): HabitatSpecV1 {
   const root = checkExactObject(
     value,
@@ -472,7 +459,7 @@ export function validateHabitatSpecV1(value: unknown, isInput = true): HabitatSp
     return Object.freeze({
       id,
       name: checkShortNounLabel(rec.name, 'HabitatPlaceSpec.name', isInput),
-      archetype: checkEnum(rec.archetype, HABITAT_ARCHETYPES, 'HabitatPlaceSpec.archetype', isInput),
+      archetype: checkLocalSlug(rec.archetype, 'HabitatPlaceSpec.archetype', isInput),
       indoor: checkBoolean(rec.indoor, 'HabitatPlaceSpec.indoor', isInput),
       sensoryTraits: checkDisplaySummary(rec.sensoryTraits, 'HabitatPlaceSpec.sensoryTraits', isInput),
       openWhen: checkConditions(rec.openWhen, paramOptions, 'HabitatPlaceSpec.openWhen', isInput),
@@ -579,7 +566,7 @@ export function validateHabitatSpecV1(value: unknown, isInput = true): HabitatSp
   });
 }
 
-function projectTimestampRequired(value: unknown, field: string): NimiUtopiaTime {
+function projectTimestampRequired(value: unknown, field: string): NimiLifeSpaceTime {
   const result = projectTimestamp(value, field);
   if (!result) localAppProjectionError(field);
   return Object.freeze(result);
@@ -610,26 +597,26 @@ function checkParameterRecord(
   return Object.freeze(out);
 }
 
-function projectActiveEvent(value: unknown): NimiUtopiaActiveEvent {
+function projectActiveEvent(value: unknown): NimiLifeSpaceActiveEvent {
   assertExactProjectionKeys(
     value,
     ['eventId', 'slot', 'sceneryKind', 'label', 'description', 'placeId', 'startsAt', 'expiresAt'],
-    'Utopia active event',
+    'LifeSpace active event',
   );
-  if (value.slot !== 'preset' && value.slot !== 'custom') localAppProjectionError('Utopia active event slot');
+  if (value.slot !== 'preset' && value.slot !== 'custom') localAppProjectionError('LifeSpace active event slot');
   return Object.freeze({
-    eventId: projectBoundedText(value.eventId, 'Utopia eventId', false, 64),
+    eventId: projectBoundedText(value.eventId, 'LifeSpace eventId', false, 64),
     slot: value.slot,
-    sceneryKind: checkLocalSlug(value.sceneryKind, 'Utopia sceneryKind', false),
-    label: checkShortNounLabel(value.label, 'Utopia event label', false),
-    description: checkDisplaySummary(value.description, 'Utopia event description', false),
-    placeId: value.placeId === null ? null : checkLocalSlug(value.placeId, 'Utopia event placeId', false),
-    startsAt: projectTimestampRequired(value.startsAt, 'Utopia event startsAt'),
-    expiresAt: projectTimestampRequired(value.expiresAt, 'Utopia event expiresAt'),
+    sceneryKind: checkLocalSlug(value.sceneryKind, 'LifeSpace sceneryKind', false),
+    label: checkShortNounLabel(value.label, 'LifeSpace event label', false),
+    description: checkDisplaySummary(value.description, 'LifeSpace event description', false),
+    placeId: value.placeId === null ? null : checkLocalSlug(value.placeId, 'LifeSpace event placeId', false),
+    startsAt: projectTimestampRequired(value.startsAt, 'LifeSpace event startsAt'),
+    expiresAt: projectTimestampRequired(value.expiresAt, 'LifeSpace event expiresAt'),
   });
 }
 
-function projectFrame(value: unknown): NimiUtopiaFrame | null {
+function projectFrame(value: unknown): NimiLifeSpaceFrame | null {
   if (value === null) return null;
   assertExactProjectionKeys(
     value,
@@ -637,47 +624,47 @@ function projectFrame(value: unknown): NimiUtopiaFrame | null {
       'activityId', 'title', 'habitatActivationId', 'habitatId', 'habitatTitle',
       'placeId', 'placeLabel', 'startsAt', 'endsAt', 'interaction',
     ],
-    'Utopia frame',
+    'LifeSpace frame',
   );
   return Object.freeze({
-    activityId: projectBoundedText(value.activityId, 'Utopia frame activityId', true, 64),
-    title: projectBoundedText(value.title, 'Utopia frame title', false, 64),
-    habitatActivationId: projectBoundedText(value.habitatActivationId, 'Utopia frame habitatActivationId', true, 64),
-    habitatId: projectBoundedText(value.habitatId, 'Utopia frame habitatId', true, 64),
-    habitatTitle: projectBoundedText(value.habitatTitle, 'Utopia frame habitatTitle', true, 64),
-    placeId: projectBoundedText(value.placeId, 'Utopia frame placeId', true, 64),
-    placeLabel: projectBoundedText(value.placeLabel, 'Utopia frame placeLabel', true, 64),
-    startsAt: projectTimestampRequired(value.startsAt, 'Utopia frame startsAt'),
-    endsAt: value.endsAt === null ? null : projectTimestampRequired(value.endsAt, 'Utopia frame endsAt'),
-    interaction: checkBoolean(value.interaction, 'Utopia frame interaction', false),
+    activityId: projectBoundedText(value.activityId, 'LifeSpace frame activityId', true, 64),
+    title: projectBoundedText(value.title, 'LifeSpace frame title', false, 64),
+    habitatActivationId: projectBoundedText(value.habitatActivationId, 'LifeSpace frame habitatActivationId', true, 64),
+    habitatId: projectBoundedText(value.habitatId, 'LifeSpace frame habitatId', true, 64),
+    habitatTitle: projectBoundedText(value.habitatTitle, 'LifeSpace frame habitatTitle', true, 64),
+    placeId: projectBoundedText(value.placeId, 'LifeSpace frame placeId', true, 64),
+    placeLabel: projectBoundedText(value.placeLabel, 'LifeSpace frame placeLabel', true, 64),
+    startsAt: projectTimestampRequired(value.startsAt, 'LifeSpace frame startsAt'),
+    endsAt: value.endsAt === null ? null : projectTimestampRequired(value.endsAt, 'LifeSpace frame endsAt'),
+    interaction: checkBoolean(value.interaction, 'LifeSpace frame interaction', false),
   });
 }
 
-function projectRelocation(value: unknown): NimiUtopiaRelocationSummary | null {
+function projectRelocation(value: unknown): NimiLifeSpaceRelocationSummary | null {
   if (value === null) return null;
   assertExactProjectionKeys(
     value,
     ['fromHabitatId', 'fromHabitatTitle', 'toHabitatId', 'toHabitatTitle', 'relocatedAt'],
-    'Utopia relocation summary',
+    'LifeSpace relocation summary',
   );
   return Object.freeze({
-    fromHabitatId: projectBoundedText(value.fromHabitatId, 'Utopia fromHabitatId', false, 64),
-    fromHabitatTitle: projectBoundedText(value.fromHabitatTitle, 'Utopia fromHabitatTitle', false, 64),
-    toHabitatId: projectBoundedText(value.toHabitatId, 'Utopia toHabitatId', false, 64),
-    toHabitatTitle: projectBoundedText(value.toHabitatTitle, 'Utopia toHabitatTitle', false, 64),
-    relocatedAt: projectTimestampRequired(value.relocatedAt, 'Utopia relocatedAt'),
+    fromHabitatId: projectBoundedText(value.fromHabitatId, 'LifeSpace fromHabitatId', false, 64),
+    fromHabitatTitle: projectBoundedText(value.fromHabitatTitle, 'LifeSpace fromHabitatTitle', false, 64),
+    toHabitatId: projectBoundedText(value.toHabitatId, 'LifeSpace toHabitatId', false, 64),
+    toHabitatTitle: projectBoundedText(value.toHabitatTitle, 'LifeSpace toHabitatTitle', false, 64),
+    relocatedAt: projectTimestampRequired(value.relocatedAt, 'LifeSpace relocatedAt'),
   });
 }
 
 function projectOpenPlaceIds(raw: unknown): readonly string[] {
-  return checkArray(raw, 0, 8, 'Utopia openPlaceIds', false, (id) => {
-    const slug = checkLocalSlug(id, 'Utopia openPlaceId', false);
-    if (slug === 'personal-quarter') localAppProjectionError('Utopia openPlaceId personal-quarter');
+  return checkArray(raw, 0, 8, 'LifeSpace openPlaceIds', false, (id) => {
+    const slug = checkLocalSlug(id, 'LifeSpace openPlaceId', false);
+    if (slug === 'personal-quarter') localAppProjectionError('LifeSpace openPlaceId personal-quarter');
     return slug;
   });
 }
 
-function projectSnapshot(value: unknown): NimiUtopiaSnapshot {
+function projectSnapshot(value: unknown): NimiLifeSpaceSnapshot {
   assertExactProjectionKeys(
     value,
     [
@@ -685,10 +672,10 @@ function projectSnapshot(value: unknown): NimiUtopiaSnapshot {
       'publicParticipation', 'habitat', 'parameterValues', 'openPlaceIds',
       'activeEvents', 'lastRelocation', 'residents', 'occupancy', 'sharedActivities',
     ],
-    'Utopia snapshot',
+    'LifeSpace snapshot',
   );
-  const contentDigest = projectBoundedText(value.contentDigest, 'Utopia contentDigest', false, 72);
-  if (!/^sha256:[0-9a-f]{64}$/u.test(contentDigest)) localAppProjectionError('Utopia contentDigest');
+  const contentDigest = projectBoundedText(value.contentDigest, 'LifeSpace contentDigest', false, 72);
+  if (!/^sha256:[0-9a-f]{64}$/u.test(contentDigest)) localAppProjectionError('LifeSpace contentDigest');
 
   const seenResidentHandles = new Set<string>();
   const seenOccupancyPlaces = new Set<string>();
@@ -696,53 +683,53 @@ function projectSnapshot(value: unknown): NimiUtopiaSnapshot {
 
   return Object.freeze({
     revision: checkRevision(value.revision, false),
-    observedAt: projectTimestampRequired(value.observedAt, 'Utopia observedAt'),
-    habitatActivationId: projectBoundedText(value.habitatActivationId, 'Utopia habitatActivationId', false, 64),
+    observedAt: projectTimestampRequired(value.observedAt, 'LifeSpace observedAt'),
+    habitatActivationId: projectBoundedText(value.habitatActivationId, 'LifeSpace habitatActivationId', false, 64),
     contentDigest,
-    timezone: checkTimezone(value.timezone, 'Utopia timezone', false),
-    publicParticipation: checkBoolean(value.publicParticipation, 'Utopia publicParticipation', false),
+    timezone: checkTimezone(value.timezone, 'LifeSpace timezone', false),
+    publicParticipation: checkBoolean(value.publicParticipation, 'LifeSpace publicParticipation', false),
     habitat: validateHabitatSpecV1(value.habitat, false),
-    parameterValues: checkParameterRecord(value.parameterValues, 'Utopia parameterValues', false, 4),
+    parameterValues: checkParameterRecord(value.parameterValues, 'LifeSpace parameterValues', false, 4),
     openPlaceIds: projectOpenPlaceIds(value.openPlaceIds),
-    activeEvents: checkArray(value.activeEvents, 0, 2, 'Utopia activeEvents', false, projectActiveEvent),
+    activeEvents: checkArray(value.activeEvents, 0, 2, 'LifeSpace activeEvents', false, projectActiveEvent),
     lastRelocation: projectRelocation(value.lastRelocation),
-    residents: checkArray(value.residents, 0, Number.MAX_SAFE_INTEGER, 'Utopia residents', false, (row) => {
-      assertExactProjectionKeys(row, ['agentHandle', 'displayName', 'solitary', 'current', 'recent', 'next'], 'Utopia resident');
-      const handle = projectBoundedText(row.agentHandle, 'Utopia Agent handle', false, 64);
+    residents: checkArray(value.residents, 0, Number.MAX_SAFE_INTEGER, 'LifeSpace residents', false, (row) => {
+      assertExactProjectionKeys(row, ['agentHandle', 'displayName', 'solitary', 'current', 'recent', 'next'], 'LifeSpace resident');
+      const handle = projectBoundedText(row.agentHandle, 'LifeSpace Agent handle', false, 64);
       if (!AGENT_HANDLE_RE.test(handle) || seenResidentHandles.has(handle)) {
-        localAppProjectionError('Utopia Agent handle');
+        localAppProjectionError('LifeSpace Agent handle');
       }
       seenResidentHandles.add(handle);
       return Object.freeze({
         agentHandle: handle as NimiLocalAppAgentHandle,
-        displayName: projectBoundedText(row.displayName, 'Utopia display name', false, 256),
-        solitary: checkBoolean(row.solitary, 'Utopia solitude', false),
+        displayName: projectBoundedText(row.displayName, 'LifeSpace display name', false, 256),
+        solitary: checkBoolean(row.solitary, 'LifeSpace solitude', false),
         current: projectFrame(row.current),
         recent: projectFrame(row.recent),
         next: projectFrame(row.next),
       });
     }),
-    occupancy: checkArray(value.occupancy, 0, 8, 'Utopia occupancy', false, (row) => {
-      assertExactProjectionKeys(row, ['placeId', 'agentHandles'], 'Utopia occupancy');
-      const placeId = checkLocalSlug(row.placeId, 'Utopia occupancy placeId', false);
+    occupancy: checkArray(value.occupancy, 0, 8, 'LifeSpace occupancy', false, (row) => {
+      assertExactProjectionKeys(row, ['placeId', 'agentHandles'], 'LifeSpace occupancy');
+      const placeId = checkLocalSlug(row.placeId, 'LifeSpace occupancy placeId', false);
       if (placeId === 'personal-quarter' || seenOccupancyPlaces.has(placeId)) {
-        localAppProjectionError('Utopia occupancy placeId');
+        localAppProjectionError('LifeSpace occupancy placeId');
       }
       seenOccupancyPlaces.add(placeId);
       const seenOccupantHandles = new Set<string>();
       return Object.freeze({
         placeId,
-        agentHandles: checkArray(row.agentHandles, 1, Number.MAX_SAFE_INTEGER, 'Utopia occupants', false, (rawHandle) => {
-          const handle = projectBoundedText(rawHandle, 'Utopia occupant handle', false, 64);
+        agentHandles: checkArray(row.agentHandles, 1, Number.MAX_SAFE_INTEGER, 'LifeSpace occupants', false, (rawHandle) => {
+          const handle = projectBoundedText(rawHandle, 'LifeSpace occupant handle', false, 64);
           if (!AGENT_HANDLE_RE.test(handle) || seenOccupantHandles.has(handle)) {
-            localAppProjectionError('Utopia occupant handle');
+            localAppProjectionError('LifeSpace occupant handle');
           }
           seenOccupantHandles.add(handle);
           return handle;
         }),
       });
     }),
-    sharedActivities: checkArray(value.sharedActivities, 0, Number.MAX_SAFE_INTEGER, 'Utopia sharedActivities', false, (row) => {
+    sharedActivities: checkArray(value.sharedActivities, 0, Number.MAX_SAFE_INTEGER, 'LifeSpace sharedActivities', false, (row) => {
       assertExactProjectionKeys(
         row,
         [
@@ -750,111 +737,111 @@ function projectSnapshot(value: unknown): NimiUtopiaSnapshot {
           'initiatorHandle', 'recipientHandle', 'placeId', 'placeLabel',
           'activityId', 'activityLabel', 'state', 'startsAt', 'endsAt', 'acceptedAt',
         ],
-        'Utopia shared activity',
+        'LifeSpace shared activity',
       );
-      const activityRef = projectBoundedText(row.activityRef, 'Utopia activityRef', false, 64);
-      if (seenSharedRefs.has(activityRef)) localAppProjectionError('Utopia activityRef');
+      const activityRef = projectBoundedText(row.activityRef, 'LifeSpace activityRef', false, 64);
+      if (seenSharedRefs.has(activityRef)) localAppProjectionError('LifeSpace activityRef');
       seenSharedRefs.add(activityRef);
-      const initiatorHandle = projectBoundedText(row.initiatorHandle, 'Utopia initiatorHandle', true, 64);
-      const recipientHandle = projectBoundedText(row.recipientHandle, 'Utopia recipientHandle', true, 64);
+      const initiatorHandle = projectBoundedText(row.initiatorHandle, 'LifeSpace initiatorHandle', true, 64);
+      const recipientHandle = projectBoundedText(row.recipientHandle, 'LifeSpace recipientHandle', true, 64);
       if ((initiatorHandle && !AGENT_HANDLE_RE.test(initiatorHandle))
         || (recipientHandle && !AGENT_HANDLE_RE.test(recipientHandle))) {
-        localAppProjectionError('Utopia shared handle');
+        localAppProjectionError('LifeSpace shared handle');
       }
       return Object.freeze({
         activityRef,
-        habitatActivationId: projectBoundedText(row.habitatActivationId, 'Utopia shared habitatActivationId', true, 64),
-        habitatId: projectBoundedText(row.habitatId, 'Utopia shared habitatId', true, 64),
-        habitatTitle: projectBoundedText(row.habitatTitle, 'Utopia shared habitatTitle', true, 64),
+        habitatActivationId: projectBoundedText(row.habitatActivationId, 'LifeSpace shared habitatActivationId', true, 64),
+        habitatId: projectBoundedText(row.habitatId, 'LifeSpace shared habitatId', true, 64),
+        habitatTitle: projectBoundedText(row.habitatTitle, 'LifeSpace shared habitatTitle', true, 64),
         initiatorHandle,
         recipientHandle,
-        placeId: projectBoundedText(row.placeId, 'Utopia shared placeId', false, 64),
-        placeLabel: projectBoundedText(row.placeLabel, 'Utopia shared placeLabel', false, 64),
-        activityId: projectBoundedText(row.activityId, 'Utopia shared activityId', false, 64),
-        activityLabel: projectBoundedText(row.activityLabel, 'Utopia shared activityLabel', false, 64),
-        state: checkEnum(row.state, UTOPIA_SHARED_STATES, 'Utopia shared state', false),
-        startsAt: row.startsAt === null ? null : projectTimestampRequired(row.startsAt, 'Utopia shared startsAt'),
-        endsAt: row.endsAt === null ? null : projectTimestampRequired(row.endsAt, 'Utopia shared endsAt'),
-        acceptedAt: row.acceptedAt === null ? null : projectTimestampRequired(row.acceptedAt, 'Utopia shared acceptedAt'),
+        placeId: projectBoundedText(row.placeId, 'LifeSpace shared placeId', false, 64),
+        placeLabel: projectBoundedText(row.placeLabel, 'LifeSpace shared placeLabel', false, 64),
+        activityId: projectBoundedText(row.activityId, 'LifeSpace shared activityId', false, 64),
+        activityLabel: projectBoundedText(row.activityLabel, 'LifeSpace shared activityLabel', false, 64),
+        state: checkEnum(row.state, LIFE_SPACE_SHARED_STATES, 'LifeSpace shared state', false),
+        startsAt: row.startsAt === null ? null : projectTimestampRequired(row.startsAt, 'LifeSpace shared startsAt'),
+        endsAt: row.endsAt === null ? null : projectTimestampRequired(row.endsAt, 'LifeSpace shared endsAt'),
+        acceptedAt: row.acceptedAt === null ? null : projectTimestampRequired(row.acceptedAt, 'LifeSpace shared acceptedAt'),
       });
     }),
   });
 }
 
-function projectMutationAck(value: unknown): NimiUtopiaMutationAck {
+function projectMutationAck(value: unknown): NimiLifeSpaceMutationAck {
   assertExactProjectionKeys(
     value,
     [
       'revision', 'habitatActivationId', 'habitatId', 'habitatTitle', 'contentDigest',
       'timezone', 'publicParticipation', 'parameterValues', 'openPlaceIds', 'activeEvents',
     ],
-    'Utopia mutation ack',
+    'LifeSpace mutation ack',
   );
-  const contentDigest = projectBoundedText(value.contentDigest, 'Utopia contentDigest', false, 72);
-  if (!/^sha256:[0-9a-f]{64}$/u.test(contentDigest)) localAppProjectionError('Utopia contentDigest');
+  const contentDigest = projectBoundedText(value.contentDigest, 'LifeSpace contentDigest', false, 72);
+  if (!/^sha256:[0-9a-f]{64}$/u.test(contentDigest)) localAppProjectionError('LifeSpace contentDigest');
 
   return Object.freeze({
     revision: checkRevision(value.revision, false),
-    habitatActivationId: projectBoundedText(value.habitatActivationId, 'Utopia habitatActivationId', false, 64),
-    habitatId: checkNamespacedId(value.habitatId, 'Utopia habitatId', false),
-    habitatTitle: checkShortNounLabel(value.habitatTitle, 'Utopia habitatTitle', false),
+    habitatActivationId: projectBoundedText(value.habitatActivationId, 'LifeSpace habitatActivationId', false, 64),
+    habitatId: checkNamespacedId(value.habitatId, 'LifeSpace habitatId', false),
+    habitatTitle: checkShortNounLabel(value.habitatTitle, 'LifeSpace habitatTitle', false),
     contentDigest,
-    timezone: checkTimezone(value.timezone, 'Utopia timezone', false),
-    publicParticipation: checkBoolean(value.publicParticipation, 'Utopia publicParticipation', false),
-    parameterValues: checkParameterRecord(value.parameterValues, 'Utopia parameterValues', false, 4),
+    timezone: checkTimezone(value.timezone, 'LifeSpace timezone', false),
+    publicParticipation: checkBoolean(value.publicParticipation, 'LifeSpace publicParticipation', false),
+    parameterValues: checkParameterRecord(value.parameterValues, 'LifeSpace parameterValues', false, 4),
     openPlaceIds: projectOpenPlaceIds(value.openPlaceIds),
-    activeEvents: checkArray(value.activeEvents, 0, 2, 'Utopia activeEvents', false, projectActiveEvent),
+    activeEvents: checkArray(value.activeEvents, 0, 2, 'LifeSpace activeEvents', false, projectActiveEvent),
   });
 }
 
-function normalizeEventMutationInput(value: unknown): NimiUtopiaEventMutation {
+function normalizeEventMutationInput(value: unknown): NimiLifeSpaceEventMutation {
   const rec = asRecord(value);
-  if (!rec || typeof rec.kind !== 'string') failMode(true, 'Utopia event mutation');
+  if (!rec || typeof rec.kind !== 'string') failMode(true, 'LifeSpace event mutation');
   switch (rec.kind) {
     case 'trigger-preset': {
-      assertExactKeys(rec, ['kind', 'presetId', 'durationMinutes'], 'Utopia trigger-preset event');
-      const presetId = checkLocalSlug(rec.presetId, 'Utopia event.presetId', true);
+      assertExactKeys(rec, ['kind', 'presetId', 'durationMinutes'], 'LifeSpace trigger-preset event');
+      const presetId = checkLocalSlug(rec.presetId, 'LifeSpace event.presetId', true);
       if (rec.durationMinutes === undefined) {
         return { kind: 'trigger-preset', presetId };
       }
       return {
         kind: 'trigger-preset',
         presetId,
-        durationMinutes: checkIntRange(rec.durationMinutes, 30, 720, 'Utopia event.durationMinutes', true),
+        durationMinutes: checkIntRange(rec.durationMinutes, 30, 720, 'LifeSpace event.durationMinutes', true),
       };
     }
     case 'put-custom': {
-      assertExactKeys(rec, ['kind', 'sceneryKind', 'label', 'description', 'placeId', 'durationMinutes'], 'Utopia put-custom event');
-      const sceneryKind = checkLocalSlug(rec.sceneryKind, 'Utopia event.sceneryKind', true);
-      const label = checkShortNounLabel(rec.label, 'Utopia event.label', true);
-      const description = checkDisplaySummary(rec.description, 'Utopia event.description', true);
-      const durationMinutes = checkIntRange(rec.durationMinutes, 30, 720, 'Utopia event.durationMinutes', true);
+      assertExactKeys(rec, ['kind', 'sceneryKind', 'label', 'description', 'placeId', 'durationMinutes'], 'LifeSpace put-custom event');
+      const sceneryKind = checkLocalSlug(rec.sceneryKind, 'LifeSpace event.sceneryKind', true);
+      const label = checkShortNounLabel(rec.label, 'LifeSpace event.label', true);
+      const description = checkDisplaySummary(rec.description, 'LifeSpace event.description', true);
+      const durationMinutes = checkIntRange(rec.durationMinutes, 30, 720, 'LifeSpace event.durationMinutes', true);
       if (rec.placeId === undefined || rec.placeId === null) {
         return { kind: 'put-custom', sceneryKind, label, description, durationMinutes };
       }
-      const placeId = checkLocalSlug(rec.placeId, 'Utopia event.placeId', true);
-      if (placeId === 'personal-quarter') failMode(true, 'Utopia event.placeId');
+      const placeId = checkLocalSlug(rec.placeId, 'LifeSpace event.placeId', true);
+      if (placeId === 'personal-quarter') failMode(true, 'LifeSpace event.placeId');
       return { kind: 'put-custom', sceneryKind, label, description, placeId, durationMinutes };
     }
     case 'clear-event': {
-      assertExactKeys(rec, ['kind', 'eventId'], 'Utopia clear-event');
+      assertExactKeys(rec, ['kind', 'eventId'], 'LifeSpace clear-event');
       const eventId = typeof rec.eventId === 'string' && rec.eventId.trim() === rec.eventId
         && rec.eventId.length >= 1 && rec.eventId.length <= 64 && !rec.eventId.includes('\0')
         ? rec.eventId
-        : failMode(true, 'Utopia event.eventId');
+        : failMode(true, 'LifeSpace event.eventId');
       return { kind: 'clear-event', eventId };
     }
     default:
-      return failMode(true, 'Utopia event mutation kind');
+      return failMode(true, 'LifeSpace event mutation kind');
   }
 }
 
-function normalizeUpdateIntentInput(value: unknown): NimiUtopiaUpdateIntent {
+function normalizeUpdateIntentInput(value: unknown): NimiLifeSpaceUpdateIntent {
   const rec = asRecord(value);
-  if (!rec || typeof rec.kind !== 'string') failMode(true, 'Utopia update intent');
+  if (!rec || typeof rec.kind !== 'string') failMode(true, 'LifeSpace update intent');
   switch (rec.kind) {
     case 'activate-habitat': {
-      assertExactKeys(rec, ['kind', 'habitat', 'initialParameters', 'timezone'], 'Utopia activate-habitat');
+      assertExactKeys(rec, ['kind', 'habitat', 'initialParameters', 'timezone'], 'LifeSpace activate-habitat');
       const habitat = validateHabitatSpecV1(rec.habitat, true);
       const out: {
         kind: 'activate-habitat';
@@ -863,21 +850,21 @@ function normalizeUpdateIntentInput(value: unknown): NimiUtopiaUpdateIntent {
         timezone?: string;
       } = { kind: 'activate-habitat', habitat };
       if (rec.initialParameters !== undefined) {
-        out.initialParameters = checkParameterRecord(rec.initialParameters, 'Utopia initialParameters', true, 4);
+        out.initialParameters = checkParameterRecord(rec.initialParameters, 'LifeSpace initialParameters', true, 4);
       }
       if (rec.timezone !== undefined) {
-        out.timezone = checkTimezone(rec.timezone, 'Utopia timezone', true);
+        out.timezone = checkTimezone(rec.timezone, 'LifeSpace timezone', true);
       }
       return out;
     }
     case 'apply-tuning': {
-      assertExactKeys(rec, ['kind', 'parameters', 'event'], 'Utopia apply-tuning');
+      assertExactKeys(rec, ['kind', 'parameters', 'event'], 'LifeSpace apply-tuning');
       const parameters = rec.parameters === undefined
         ? undefined
-        : checkParameterRecord(rec.parameters, 'Utopia tuning parameters', true, 4);
+        : checkParameterRecord(rec.parameters, 'LifeSpace tuning parameters', true, 4);
       const event = rec.event === undefined ? undefined : normalizeEventMutationInput(rec.event);
       const hasParams = parameters !== undefined && Object.keys(parameters).length > 0;
-      if (!hasParams && !event) failMode(true, 'Utopia empty apply-tuning');
+      if (!hasParams && !event) failMode(true, 'LifeSpace empty apply-tuning');
       return {
         kind: 'apply-tuning',
         ...(parameters !== undefined ? { parameters } : {}),
@@ -885,41 +872,41 @@ function normalizeUpdateIntentInput(value: unknown): NimiUtopiaUpdateIntent {
       };
     }
     case 'set-public-participation': {
-      assertExactKeys(rec, ['kind', 'enabled'], 'Utopia set-public-participation');
+      assertExactKeys(rec, ['kind', 'enabled'], 'LifeSpace set-public-participation');
       return {
         kind: 'set-public-participation',
-        enabled: checkBoolean(rec.enabled, 'Utopia enabled', true),
+        enabled: checkBoolean(rec.enabled, 'LifeSpace enabled', true),
       };
     }
     case 'set-solitude': {
-      assertExactKeys(rec, ['kind', 'agentHandle', 'solitary'], 'Utopia set-solitude');
+      assertExactKeys(rec, ['kind', 'agentHandle', 'solitary'], 'LifeSpace set-solitude');
       const agentHandle = typeof rec.agentHandle === 'string' && AGENT_HANDLE_RE.test(rec.agentHandle)
         ? rec.agentHandle
-        : failMode(true, 'Utopia agentHandle');
+        : failMode(true, 'LifeSpace agentHandle');
       return {
         kind: 'set-solitude',
         agentHandle,
-        solitary: checkBoolean(rec.solitary, 'Utopia solitary', true),
+        solitary: checkBoolean(rec.solitary, 'LifeSpace solitary', true),
       };
     }
     case 'set-timezone': {
-      assertExactKeys(rec, ['kind', 'timezone'], 'Utopia set-timezone');
+      assertExactKeys(rec, ['kind', 'timezone'], 'LifeSpace set-timezone');
       return {
         kind: 'set-timezone',
-        timezone: checkTimezone(rec.timezone, 'Utopia timezone', true),
+        timezone: checkTimezone(rec.timezone, 'LifeSpace timezone', true),
       };
     }
     default:
-      return failMode(true, 'Utopia update intent kind');
+      return failMode(true, 'LifeSpace update intent kind');
   }
 }
 
-// @nimi-authority: rule.nimi.sdks.feature-clients.utopia
-export function createNimiLocalAppUtopiaClient(shell: NimiLocalAppUtopiaShell): NimiLocalAppUtopiaClient {
+// @nimi-authority: rule.nimi.sdks.feature-clients.life-space
+export function createNimiLocalAppLifeSpaceClient(shell: NimiLocalAppLifeSpaceShell): NimiLocalAppLifeSpaceClient {
   return Object.freeze({
     snapshot: async () => projectSnapshot(await shell.snapshot()),
-    async update(input: NimiUtopiaSettingsUpdate): Promise<NimiUtopiaMutationAck> {
-      assertExactKeys(input, ['expectedRevision', 'intent'], 'Utopia settings update');
+    async update(input: NimiLifeSpaceSettingsUpdate): Promise<NimiLifeSpaceMutationAck> {
+      assertExactKeys(input, ['expectedRevision', 'intent'], 'LifeSpace settings update');
       const expectedRevision = checkRevision(input.expectedRevision, true);
       const intent = normalizeUpdateIntentInput(input.intent);
       return projectMutationAck(await shell.update({ expectedRevision, intent }));

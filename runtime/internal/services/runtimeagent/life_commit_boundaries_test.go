@@ -44,7 +44,7 @@ func TestLifeAccountReplacementRejectsOldPlanningResultEvenAfterRelogin(t *testi
 		FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP,
 		Usage:        &runtimev1.UsageStats{InputTokens: 30, OutputTokens: 4},
 		Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{
-			TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"past":[],"future":[{"title":"Old account result","kind":"routine","duration_minutes":15,"end_progress":100,"completes_activity":true}],"next_check_minutes":60}`},
+			TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"past":[],"future":[{"title":"Old account result","kind":"routine","schedule":{"duration_minutes":15,"place":"","space_activity":""},"end_progress":100,"completes_activity":true}],"next_check_minutes":60}`},
 		}},
 	}}
 	svc.aiBridge.lifeFrameAI = lifeAIAccountReplacementExecutor{next: ai, owner: owner}

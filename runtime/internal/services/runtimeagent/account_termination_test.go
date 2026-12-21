@@ -281,6 +281,64 @@ func TestRealmAccountDeletionDuplicateIsIdempotentAndConflictingReplayFails(t *t
 	}
 }
 
+func TestRealmAccountDeletionWithoutAgentsClearsAccountData(t *testing.T) {
+	svc, _ := newRuntimeAgentHardDeleteTestService(t)
+	ctx := t.Context()
+	zone := "Asia/Shanghai"
+	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+	for _, account := range []string{"deleted", "retained"} {
+		if _, err := svc.updateLifeSpace(ctx, account, 1, lifeSpaceChange{Timezone: &zone}, commit); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.backend.DB().Exec(`INSERT INTO runtime_app_activity_account(account_id, last_change_seq, replay_floor_seq) VALUES(?, 0, 0)`, account); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := observedRealmAccountDeletedResult(t, "deleted", "delete-empty", time.Now().UTC())
+	if err := svc.ConsumeRealmAccountDeletedResult(ctx, result); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"runtime_agent_utopia_settings", "runtime_app_activity_account"} {
+		if runtimeAgentRowCount(t, svc, table, "account_id", "deleted") != 0 || runtimeAgentRowCount(t, svc, table, "account_id", "retained") != 1 {
+			t.Errorf("%s: cleanup must remove only the deleted account", table)
+		}
+	}
+	if _, err := svc.updateLifeSpace(ctx, "deleted", 1, lifeSpaceChange{Timezone: &zone}, commit); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("deleted account could reopen its life space: %v", err)
+	}
+}
+
+func TestRealmAccountDeletionResumesBeforeRestoringSharedLife(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "local-state.json")
+	func() {
+		svc, closeFirst := openRuntimeAgentTestComposition(t, path)
+		defer closeFirst()
+		for _, phase := range []string{"fenced", "completed"} {
+			result := observedRealmAccountDeletedResult(t, phase, "delete-"+phase, time.Now().UTC())
+			if _, err := svc.custodyObservedRealmAccountDeletedResult(t.Context(), result); err != nil {
+				t.Fatal(err)
+			}
+			// Earlier builds could mark an account complete before clearing its last records.
+			if _, err := svc.backend.DB().Exec(`UPDATE runtime_realm_account_termination SET phase = ? WHERE account_id = ?`, phase, phase); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.backend.DB().Exec(`INSERT INTO runtime_agent_utopia_shared(account_id,activity_ref,record_json) VALUES(?, 'obsolete', '{}')`, phase); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}()
+	reopened, closeSecond := openRuntimeAgentTestComposition(t, path)
+	defer closeSecond()
+	if runtimeAgentRowCount(t, reopened, "runtime_realm_account_termination", "phase", "completed") != 2 {
+		t.Fatal("startup did not preserve both terminal fences")
+	}
+	for _, account := range []string{"fenced", "completed"} {
+		if runtimeAgentRowCount(t, reopened, "runtime_agent_utopia_shared", "account_id", account) != 0 {
+			t.Fatalf("obsolete shared life survived for %s", account)
+		}
+	}
+}
+
 func TestRealmAccountDeletionStartupResumesPendingChildrenAndKeepsPermanentFence(t *testing.T) {
 	localStatePath := filepath.Join(t.TempDir(), "local-state.json")
 	svc, _, closeFirst := openRuntimeAgentTestCompositionWithOwner(t, localStatePath)

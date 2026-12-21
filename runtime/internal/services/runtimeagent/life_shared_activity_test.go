@@ -39,11 +39,11 @@ func prepareSharedLifeTest(t *testing.T) (*Service, string, string, time.Time) {
 	}
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	polarSpec := builtinPolarStationSpec()
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polarSpec}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polarSpec}, commit); err != nil {
 		t.Fatal(err)
 	}
 	enabled := true
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{Public: &enabled}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 2, lifeSpaceChange{Public: &enabled}, commit); err != nil {
 		t.Fatal(err)
 	}
 	a, b := testRuntimeAgentLocalRef("agent-alpha"), testRuntimeAgentLocalRef("agent-beta")
@@ -78,6 +78,158 @@ func onlySharedLifeTestRecord(t *testing.T, svc *Service) lifeSharedRecord {
 	return records[0]
 }
 
+func TestSharedLifeDisableEndsPendingInvitationInAutonomyTransaction(t *testing.T) {
+	for _, tc := range []string{"initiator-with-reply-in-flight", "recipient", "write-failure"} {
+		t.Run(tc, func(t *testing.T) {
+			svc, a, b, now := prepareSharedLifeTest(t)
+			ctx := t.Context()
+			svc.aiBridge.lifeFrameAI = &sharedDecisionTestExecutor{}
+			work := svc.claimAgentBackgroundFor(ctx, a, lifePublicPurpose)
+			svc.runPublicLifeChoice(work, a, now)
+			svc.releaseAgentBackground(a, work)
+			invitation := onlySharedLifeTestRecord(t, svc)
+			if invitation.State != "invited" || invitation.Recipient != b {
+				t.Fatalf("expected pending invitation: %+v", invitation)
+			}
+			if err := svc.backend.WriteTx(ctx, func(tx *sql.Tx) error {
+				if err := persistSharedLifeTx(tx, "other-account", invitation); err != nil {
+					return err
+				}
+				if tc == "write-failure" {
+					_, err := tx.Exec(`CREATE TRIGGER fail_invitation_close BEFORE UPDATE ON runtime_agent_utopia_shared WHEN NEW.closed_at_ns IS NOT NULL BEGIN SELECT RAISE(ABORT,'invitation close failed'); END`)
+					return err
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			ref := b
+			var commitReply func()
+			if tc == "initiator-with-reply-in-flight" {
+				ref = a
+				settings, err := svc.readLifeSpaceSettings(ctx, "user-1")
+				if err != nil {
+					t.Fatal(err)
+				}
+				space, err := settings.effectiveAt(now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, scope, _ := svc.currentLifeAccount(ctx)
+				reply := svc.claimAgentBackgroundFor(ctx, b, lifeSharedResponsePurpose)
+				defer svc.releaseAgentBackground(b, reply)
+				recipient, _ := svc.agentByID(b)
+				input := lifePublicInput{LifeSpace: space, account: scope, Now: now, responseRef: invitation.Ref, Options: []lifePublicOption{{Action: "accept"}}}
+				choice, usage, dispatched, err := svc.executePublicLifeChoice(reply, recipient, input)
+				if err != nil || !dispatched || choice != 1 {
+					t.Fatalf("reply dispatched=%v choice=%d err=%v", dispatched, choice, err)
+				}
+				commitReply = func() { svc.commitPublicLifeChoice(reply, recipient, input, choice, usage, nil) }
+			}
+			entry, _ := svc.agentByID(ref)
+			identity, err := validateLocalAgentIdentity(entry.Agent.GetOwnerUserId(), entry.Agent.GetRuntimeSourceRef(), ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			enabled := false
+			state, err := svc.updateAgentAutonomyCAS(identity, entry.Agent.GetAutonomy().GetRevision(), agentAutonomyMutationIntent{enabled: &enabled})
+			if tc == "write-failure" {
+				current, _ := svc.agentByID(ref)
+				if err == nil || !lifeEnabled(current) || current.Agent.GetAutonomy().GetRevision() != entry.Agent.GetAutonomy().GetRevision() || onlySharedLifeTestRecord(t, svc) != invitation {
+					t.Fatalf("failed write was not atomic: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			closed := onlySharedLifeTestRecord(t, svc)
+			if closed.State != "invalidated" || closed.ClosedAt.IsZero() || closed.Ref != invitation.Ref {
+				t.Fatalf("invitation remained pending: %+v", closed)
+			}
+			enabled = true
+			if _, err := svc.updateAgentAutonomyCAS(identity, state.GetRevision(), agentAutonomyMutationIntent{enabled: &enabled}); err != nil {
+				t.Fatal(err)
+			}
+			if commitReply != nil {
+				commitReply()
+				recipient, _ := svc.agentByID(b)
+				if recipient.Agent.GetAutonomy().GetUsedTokensInWindow() != 26 || len(recipient.Life.Future) != 1 || recipient.Life.Current == nil {
+					t.Fatal("late reply changed personal plans or lost reported usage")
+				}
+			}
+			other, err := svc.readLifeSharedRecords(ctx, "other-account")
+			if err != nil || len(other) != 1 || other[0] != invitation || onlySharedLifeTestRecord(t, svc) != closed {
+				t.Fatalf("invitation revived or another account was changed: %v %v", other, err)
+			}
+		})
+	}
+}
+
+func TestPublicLifeEligibilityChangeFencesDispatchAndLateInvitations(t *testing.T) {
+	svc, ref, recipient, now := prepareSharedLifeTest(t)
+	ctx := t.Context()
+	settings, err := svc.readLifeSpaceSettings(ctx, "user-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	space, err := settings.effectiveAt(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, scope, _ := svc.currentLifeAccount(ctx)
+	entry, _ := svc.agentByID(ref)
+	work := svc.claimAgentBackgroundFor(ctx, ref, lifePublicPurpose)
+	defer svc.releaseAgentBackground(ref, work)
+	svc.mu.RLock()
+	options := svc.sharedLifeInvitationOptionsLocked("user-1", ref, settings, space, nil, now)
+	svc.mu.RUnlock()
+	if len(options) == 0 || options[0].recipient != recipient {
+		t.Fatal("missing eligible partner")
+	}
+	input := lifePublicInput{LifeSpace: space, Options: options, Now: now, account: scope}
+	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+	solitary := true
+	settings, err = svc.updateLifeSpace(ctx, "user-1", settings.Revision, lifeSpaceChange{AgentRef: recipient, Solitary: &solitary}, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ai := &fakeLifeTurnAI{response: &runtimev1.ExecuteScenarioResponse{
+		FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Usage: &runtimev1.UsageStats{InputTokens: 23, OutputTokens: 3},
+		Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"choice":1}`}}},
+	}}
+	svc.aiBridge.lifeFrameAI = ai
+	if _, _, dispatched, err := svc.executePublicLifeChoice(work, entry, input); err == nil || dispatched || len(ai.requests) != 0 {
+		t.Fatalf("stale partner was disclosed: dispatched=%v err=%v", dispatched, err)
+	}
+	solitary = false
+	settings, err = svc.updateLifeSpace(ctx, "user-1", settings.Revision, lifeSpaceChange{AgentRef: recipient, Solitary: &solitary}, commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.LifeSpace, err = settings.effectiveAt(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choice, usage, dispatched, err := svc.executePublicLifeChoice(work, entry, input)
+	if !dispatched || err != nil || choice != 1 || len(ai.requests) != 1 {
+		t.Fatalf("fresh invitation: dispatched=%v choice=%d err=%v", dispatched, choice, err)
+	}
+	testRemoteLifeSchema(t, ai.requests[0].GetSpec().GetTextGenerate())
+	for _, public := range []bool{false, true} {
+		settings, err = svc.updateLifeSpace(ctx, "user-1", settings.Revision, lifeSpaceChange{Public: &public}, commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc.commitPublicLifeChoice(work, entry, input, choice, usage, nil)
+	records, err := svc.readLifeSharedRecords(ctx, "user-1")
+	after, _ := svc.agentByID(ref)
+	if err != nil || len(records) != 0 || after.Agent.GetAutonomy().GetUsedTokensInWindow() != 26 {
+		t.Fatalf("revoked decision created an invitation or miscounted usage: %+v %v, tokens=%d", records, err, after.Agent.GetAutonomy().GetUsedTokensInWindow())
+	}
+}
+
 func TestSharedLifeConflictingInvitationConsumesPublicOpportunity(t *testing.T) {
 	svc, winner, recipient, now := prepareSharedLifeTest(t)
 	ctx := context.Background()
@@ -110,15 +262,15 @@ func TestSharedLifeConflictingInvitationConsumesPublicOpportunity(t *testing.T) 
 	if !ready {
 		t.Fatal("missing active account")
 	}
-	settings, err := svc.readLifeUtopiaSettings(ctx, "user-1")
+	settings, err := svc.readLifeSpaceSettings(ctx, "user-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	utopia, err := settings.effective()
+	lifeSpace, err := settings.effective()
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := lifePublicInput{Utopia: utopia, Options: []lifePublicOption{option}, account: account}
+	input := lifePublicInput{LifeSpace: lifeSpace, Options: []lifePublicOption{option}, account: account}
 	winActor, err := svc.agentByID(winner)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +309,7 @@ func TestSharedLifeConflictingInvitationConsumesPublicOpportunity(t *testing.T) 
 		t.Fatal("a lost invitation can retry as soon as the minimum attempt interval passes")
 	}
 	svc.mu.RLock()
-	choose, _ := svc.publicLifeOpportunityLocked(after, "user-1", settings, utopia, []lifeSharedRecord{record}, retryAt, false)
+	choose, _ := svc.publicLifeOpportunityLocked(after, "user-1", settings, lifeSpace, []lifeSharedRecord{record}, retryAt, false)
 	svc.mu.RUnlock()
 	if choose {
 		t.Fatal("the scan offered another public decision during cooldown")
@@ -232,7 +384,7 @@ func TestSharedLifeSettlementSkipsIdleWriter(t *testing.T) {
 	svc, a, b, now := prepareSharedLifeTest(t)
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	enabled := false
-	if _, err := svc.updateLifeUtopia(context.Background(), "user-1", 3, lifeUtopiaChange{Public: &enabled}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(context.Background(), "user-1", 3, lifeSpaceChange{Public: &enabled}, commit); err != nil {
 		t.Fatal(err)
 	}
 	closed := lifeSharedRecord{
@@ -257,7 +409,7 @@ func TestSharedLifeSettlementSkipsIdleWriter(t *testing.T) {
 	<-held
 	sweep := make(chan error, 1)
 	go func() {
-		_, _, _, _, err := svc.maintainCurrentUtopia(context.Background(), now.Add(time.Second))
+		_, _, _, _, err := svc.maintainCurrentLifeSpace(context.Background(), now.Add(time.Second))
 		sweep <- err
 	}()
 	var sweepErr error
@@ -320,7 +472,7 @@ func TestSharedLifeClockDoesNotSettleAcrossAccountInactivity(t *testing.T) {
 	if err := svc.backend.WriteTx(ctx, func(tx *sql.Tx) error { return persistSharedLifeTx(tx, "user-1", accepted) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.StartsAt); err != nil {
+	if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, accepted.StartsAt); err != nil {
 		t.Fatal(err)
 	}
 	active := onlySharedLifeTestRecord(t, svc)
@@ -332,11 +484,11 @@ func TestSharedLifeClockDoesNotSettleAcrossAccountInactivity(t *testing.T) {
 	owner.generation++
 	owner.invalid = make(chan struct{})
 	owner.mu.Unlock()
-	decision := accountservice.LocalAppCallerDecision{AppID: "nimi.test-utopia", AccountID: "user-1", AccountGeneration: 2, RegisteredAppSubject: "utopia-subject",
-		Operation: localappop.OperationAgentUtopiaSnapshotGet, OperationCapability: "agent.utopia.read", AuthorityClass: localappop.AuthorityClassAppAccess}
+	decision := accountservice.LocalAppCallerDecision{AppID: "nimi.test-lifeSpace", AccountID: "user-1", AccountGeneration: 2, RegisteredAppSubject: "lifeSpace-subject",
+		Operation: localappop.OperationAgentLifeSpaceSnapshotGet, OperationCapability: "agent.life.read", AuthorityClass: localappop.AuthorityClassAppAccess}
 	decision.SessionID[0] = 1
 	readCtx := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision)
-	snapshot, err := svc.GetLocalAppAgentUtopiaSnapshot(readCtx, &runtimev1.GetLocalAppAgentUtopiaSnapshotRequest{})
+	snapshot, err := svc.GetLocalAppAgentLifeSpaceSnapshot(readCtx, &runtimev1.GetLocalAppAgentLifeSpaceSnapshotRequest{})
 	if err != nil || len(snapshot.GetOccupancy()) != 0 || len(snapshot.GetSharedActivities()) != 0 {
 		t.Fatalf("an old account generation leaked live activity into the new projection: %v", err)
 	}
@@ -345,7 +497,7 @@ func TestSharedLifeClockDoesNotSettleAcrossAccountInactivity(t *testing.T) {
 			t.Fatal("new account generation saw an old shared frame as current")
 		}
 	}
-	if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.EndsAt); err != nil {
+	if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, accepted.EndsAt); err != nil {
 		t.Fatal(err)
 	}
 	if record := onlySharedLifeTestRecord(t, svc); record.State != "interrupted" || !record.OccurredTo.IsZero() {
@@ -423,7 +575,7 @@ func TestSharedLifeInvitationAndIndependentResponseDuringPersonalLife(t *testing
 			}
 			if interruption == "environment" {
 				home := defaultLifeSpaceSpec()
-				if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{ActivateHabitat: &home}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+				if _, err := svc.updateLifeSpace(ctx, "user-1", 3, lifeSpaceChange{ActivateHabitat: &home}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 					t.Fatal(err)
 				}
 				if record := onlySharedLifeTestRecord(t, svc); record.State != "relocated" || !record.OccurredFrom.IsZero() || record.HabitatTitle != "极地科考站" {
@@ -439,7 +591,7 @@ func TestSharedLifeInvitationAndIndependentResponseDuringPersonalLife(t *testing
 			}
 			if interruption == "same-habitat-closure" {
 				solitary := true
-				if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{AgentRef: b, Solitary: &solitary}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+				if _, err := svc.updateLifeSpace(ctx, "user-1", 3, lifeSpaceChange{AgentRef: b, Solitary: &solitary}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 					t.Fatal(err)
 				}
 				if record := onlySharedLifeTestRecord(t, svc); record.State != "invalidated" || !record.OccurredFrom.IsZero() {
@@ -487,11 +639,11 @@ func verifySharedRecordExpiry(t *testing.T, svc *Service, settled lifeSharedReco
 	if err := svc.backend.WriteTx(ctx, func(tx *sql.Tx) error { return persistSharedLifeTx(tx, "user-1", settled) }); err != nil {
 		t.Fatal(err)
 	}
-	decision := accountservice.LocalAppCallerDecision{AppID: "nimi.test-utopia", AccountID: "user-1", RegisteredAppSubject: "utopia-subject",
-		Operation: localappop.OperationAgentUtopiaSnapshotGet, OperationCapability: "agent.utopia.read", AuthorityClass: localappop.AuthorityClassAppAccess}
+	decision := accountservice.LocalAppCallerDecision{AppID: "nimi.test-lifeSpace", AccountID: "user-1", RegisteredAppSubject: "lifeSpace-subject",
+		Operation: localappop.OperationAgentLifeSpaceSnapshotGet, OperationCapability: "agent.life.read", AuthorityClass: localappop.AuthorityClassAppAccess}
 	decision.SessionID[0] = 1
 	readCtx := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision)
-	snapshot, err := svc.GetLocalAppAgentUtopiaSnapshot(readCtx, &runtimev1.GetLocalAppAgentUtopiaSnapshotRequest{})
+	snapshot, err := svc.GetLocalAppAgentLifeSpaceSnapshot(readCtx, &runtimev1.GetLocalAppAgentLifeSpaceSnapshotRequest{})
 	if err != nil || len(snapshot.GetSharedActivities()) != 0 {
 		t.Fatalf("expired activity was readable: %+v, %v", snapshot, err)
 	}
@@ -501,13 +653,13 @@ func verifySharedRecordExpiry(t *testing.T, svc *Service, settled lifeSharedReco
 		t.Fatal(err)
 	}
 	expiry := settled.ClosedAt.Add(lifeSharedRetention)
-	if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, expiry.Add(-time.Nanosecond)); err != nil {
+	if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, expiry.Add(-time.Nanosecond)); err != nil {
 		t.Fatal(err)
 	}
 	if record := onlySharedLifeTestRecord(t, svc); record.Ref != settled.Ref {
 		t.Fatal("maintenance did not preserve the record before its deadline")
 	}
-	if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, expiry); err != nil {
+	if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, expiry); err != nil {
 		t.Fatal(err)
 	}
 	records, err := svc.readLifeSharedRecords(ctx, "user-1")
@@ -532,7 +684,7 @@ func sweepSharedLifeTestWindow(t *testing.T, svc *Service, a, b string, accepted
 			t.Fatal(err)
 		}
 	}
-	if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.StartsAt); err != nil {
+	if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, accepted.StartsAt); err != nil {
 		t.Fatal(err)
 	}
 	if interruption == "foreground" {
@@ -551,7 +703,7 @@ func sweepSharedLifeTestWindow(t *testing.T, svc *Service, a, b string, accepted
 		if err := svc.recoverSharedLife(ctx, accepted.StartsAt.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-	} else if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.EndsAt); err != nil {
+	} else if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, accepted.EndsAt); err != nil {
 		t.Fatal(err)
 	}
 }

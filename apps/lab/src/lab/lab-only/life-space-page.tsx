@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button, InlineAlert, Surface } from '@nimiplatform/kit/ui';
-import type { NimiUtopiaSnapshot, NimiLocalAppUtopiaClient } from '@nimiplatform/sdk/app';
+import type { NimiLifeSpaceSnapshot, NimiLocalAppLifeSpaceClient } from '@nimiplatform/sdk/app';
 import { useTranslation } from '../../shell/i18n/index.js';
 
-export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) {
+export function LabLifeSpacePage({ client }: { client: NimiLocalAppLifeSpaceClient }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState<NimiUtopiaSnapshot | null>(null);
+  const [value, setValue] = useState<NimiLifeSpaceSnapshot | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'warning'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -16,7 +16,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
       setValue(await client.snapshot());
     } catch {
       setValue(null);
-      setNotice({ tone: 'warning', text: t('Workbench.utopia.readFailed') });
+      setNotice({ tone: 'warning', text: t('Workbench.lifeSpace.readFailed') });
     } finally {
       setLoading(false);
     }
@@ -31,14 +31,14 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
         expectedRevision: value.revision,
         intent: { kind: 'set-public-participation', enabled: value.publicParticipation },
       });
-      setNotice({ tone: 'warning', text: t('Workbench.utopia.writeUnexpected') });
+      setNotice({ tone: 'warning', text: t('Workbench.lifeSpace.writeUnexpected') });
     } catch (failure) {
       const reason = failure && typeof failure === 'object' && 'reasonCode' in failure ? String(failure.reasonCode) : '';
       const code = reason.toLowerCase().replaceAll('_', '-');
       const denied = /access-denied|permission-denied|local-app-operation-unavailable/u.test(code);
       setNotice({
         tone: denied ? 'info' : 'warning',
-        text: denied ? t('Workbench.utopia.denied') : t('Workbench.utopia.writeFailed'),
+        text: denied ? t('Workbench.lifeSpace.denied') : t('Workbench.lifeSpace.writeFailed'),
       });
     } finally {
       setLoading(false);
@@ -48,10 +48,10 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
   return (
     <div className="lab-workspace-route">
       <section className="mx-auto grid max-w-5xl gap-3" aria-busy={loading}>
-        <h1 className="m-0 text-xl font-semibold text-[var(--nimi-text-primary)]">{t('Workbench.utopia.title')}</h1>
+        <h1 className="m-0 text-xl font-semibold text-[var(--nimi-text-primary)]">{t('Workbench.lifeSpace.title')}</h1>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={loading} onClick={() => void observe()}>{t('Workbench.utopia.read')}</Button>
-          <Button size="sm" tone="secondary" disabled={loading || !value} onClick={() => void verifyWriteDenied()}>{t('Workbench.utopia.checkWrite')}</Button>
+          <Button size="sm" disabled={loading} onClick={() => void observe()}>{t('Workbench.lifeSpace.read')}</Button>
+          <Button size="sm" tone="secondary" disabled={loading || !value} onClick={() => void verifyWriteDenied()}>{t('Workbench.lifeSpace.checkWrite')}</Button>
         </div>
         {notice && <InlineAlert tone={notice.tone}>{notice.text}</InlineAlert>}
         {value && (
@@ -67,7 +67,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
             </Surface>
             <div className="grid gap-3 md:grid-cols-2">
               <Surface tone="card" padding="sm" className="text-sm">
-                <h2 className="m-0 text-sm font-medium">{t('Workbench.utopia.places')}</h2>
+                <h2 className="m-0 text-sm font-medium">{t('Workbench.lifeSpace.places')}</h2>
                 <ul className="mt-1 grid gap-1">
                   {value.habitat.places.map((place) => (
                     <li key={place.id}>
@@ -80,7 +80,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
                 </ul>
               </Surface>
               <Surface tone="card" padding="sm" className="text-sm">
-                <h2 className="m-0 text-sm font-medium">{t('Workbench.utopia.parameters')}</h2>
+                <h2 className="m-0 text-sm font-medium">{t('Workbench.lifeSpace.parameters')}</h2>
                 <ul className="mt-1 grid gap-1">
                   {value.habitat.parameters.map((param) => (
                     <li key={param.key}>
@@ -91,7 +91,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
                 </ul>
                 {value.activeEvents.length > 0 && (
                   <div className="mt-2">
-                    <h3 className="m-0 text-sm font-medium">{t('Workbench.utopia.activeEvents')}</h3>
+                    <h3 className="m-0 text-sm font-medium">{t('Workbench.lifeSpace.activeEvents')}</h3>
                     <ul className="mt-1 grid gap-1">
                       {value.activeEvents.map((ev) => (
                         <li key={ev.eventId}>{ev.label} ({ev.sceneryKind})</li>
@@ -103,7 +103,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
             </div>
             {value.residents.length > 0 && (
               <Surface tone="card" padding="sm" className="text-sm">
-                <h2 className="m-0 text-sm font-medium">{t('Workbench.utopia.residents')}</h2>
+                <h2 className="m-0 text-sm font-medium">{t('Workbench.lifeSpace.residents')}</h2>
                 <ul className="mt-1 grid gap-1">
                   {value.residents.map((resident) => (
                     <li key={resident.agentHandle}>
@@ -116,7 +116,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
             )}
             {value.sharedActivities.length > 0 && (
               <Surface tone="card" padding="sm" className="text-sm">
-                <h2 className="m-0 text-sm font-medium">{t('Workbench.utopia.sharedActivities')}</h2>
+                <h2 className="m-0 text-sm font-medium">{t('Workbench.lifeSpace.sharedActivities')}</h2>
                 <ul className="mt-1 grid gap-1">
                   {value.sharedActivities.map((act) => (
                     <li key={act.activityRef}>
@@ -128,7 +128,7 @@ export function LabUtopiaPage({ client }: { client: NimiLocalAppUtopiaClient }) 
             )}
             <Surface tone="card" padding="sm" className="text-xs">
               <details>
-                <summary className="cursor-pointer font-medium text-[var(--nimi-text-secondary)]">{t('Workbench.utopia.rawSnapshot')}</summary>
+                <summary className="cursor-pointer font-medium text-[var(--nimi-text-secondary)]">{t('Workbench.lifeSpace.rawSnapshot')}</summary>
                 <pre className="mt-2 max-h-[50vh] overflow-auto text-[var(--nimi-text-secondary)]">{JSON.stringify(value, null, 2)}</pre>
               </details>
             </Surface>

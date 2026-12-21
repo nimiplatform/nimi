@@ -24,16 +24,6 @@ var (
 )
 
 var (
-	validHabitatPlaceArchetypes = map[string]bool{
-		"lookout":   true,
-		"workshop":  true,
-		"garden":    true,
-		"waterside": true,
-		"hearth":    true,
-		"library":   true,
-		"courtyard": true,
-		"shelter":   true,
-	}
 	validHabitatSocialModes = map[string]bool{
 		"solo":          true,
 		"co_present":    true,
@@ -102,7 +92,7 @@ type lifeHabitatEventPreset struct {
 	DefaultDurationMinutes int     `json:"defaultDurationMinutes"`
 }
 
-// @nimi-authority: definition.nimi.runtime.agent-life.utopia
+// @nimi-authority: definition.nimi.runtime.agent-life.life-space
 type lifeHabitatSpec struct {
 	SchemaVersion   string                     `json:"schemaVersion"`
 	HabitatID       string                     `json:"habitatId"`
@@ -240,7 +230,7 @@ func normalizeSlicesInHabitatSpec(spec lifeHabitatSpec) lifeHabitatSpec {
 	return out
 }
 
-// @nimi-authority: rule.nimi.runtime.agent-life.utopia-settings
+// @nimi-authority: rule.nimi.runtime.agent-life.life-space-settings
 func validateAndDigestHabitatSpec(spec lifeHabitatSpec) (lifeHabitatSpec, string, error) {
 	normalized := normalizeSlicesInHabitatSpec(spec)
 	rawJSON, err := json.Marshal(normalized)
@@ -313,7 +303,7 @@ func validateAndDigestHabitatSpec(spec lifeHabitatSpec) (lifeHabitatSpec, string
 	publicPlaces := make(map[string]bool, len(normalized.Places))
 	for _, place := range normalized.Places {
 		if !validLocalSlug(place.ID) || place.ID == habitatPersonalQuarterID || publicPlaces[place.ID] ||
-			!validShortNounLabel(place.Name) || !validHabitatPlaceArchetypes[place.Archetype] || !validDisplaySummary(place.SensoryTraits) {
+			!validShortNounLabel(place.Name) || !validLocalSlug(place.Archetype) || !validDisplaySummary(place.SensoryTraits) {
 			return lifeHabitatSpec{}, "", fmt.Errorf("invalid habitat place %q", place.ID)
 		}
 		if err := validateConditions(place.OpenWhen); err != nil {
@@ -500,14 +490,14 @@ func (spec lifeHabitatSpec) eventPresetByID(presetID string) (lifeHabitatEventPr
 	return lifeHabitatEventPreset{}, false
 }
 
-func habitatSpecFromProto(pb *runtimev1.LocalAppUtopiaHabitatSpec) (lifeHabitatSpec, error) {
+func habitatSpecFromProto(pb *runtimev1.LocalAppLifeSpaceHabitatSpec) (lifeHabitatSpec, error) {
 	if pb == nil || len(pb.ProtoReflect().GetUnknown()) != 0 {
 		return lifeHabitatSpec{}, fmt.Errorf("habitat spec is required")
 	}
 	if pb.PersonalQuarter == nil || len(pb.PersonalQuarter.ProtoReflect().GetUnknown()) != 0 {
 		return lifeHabitatSpec{}, fmt.Errorf("personalQuarter is required")
 	}
-	convertConds := func(items []*runtimev1.LocalAppUtopiaParameterCondition) ([]lifeHabitatCondition, error) {
+	convertConds := func(items []*runtimev1.LocalAppLifeSpaceParameterCondition) ([]lifeHabitatCondition, error) {
 		out := make([]lifeHabitatCondition, 0, len(items))
 		for _, item := range items {
 			if item == nil || len(item.ProtoReflect().GetUnknown()) != 0 {
@@ -619,20 +609,20 @@ func habitatSpecFromProto(pb *runtimev1.LocalAppUtopiaHabitatSpec) (lifeHabitatS
 	}, nil
 }
 
-func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppUtopiaHabitatSpec {
-	convertConds := func(conds []lifeHabitatCondition) []*runtimev1.LocalAppUtopiaParameterCondition {
-		out := make([]*runtimev1.LocalAppUtopiaParameterCondition, 0, len(conds))
+func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppLifeSpaceHabitatSpec {
+	convertConds := func(conds []lifeHabitatCondition) []*runtimev1.LocalAppLifeSpaceParameterCondition {
+		out := make([]*runtimev1.LocalAppLifeSpaceParameterCondition, 0, len(conds))
 		for _, c := range conds {
-			out = append(out, &runtimev1.LocalAppUtopiaParameterCondition{
+			out = append(out, &runtimev1.LocalAppLifeSpaceParameterCondition{
 				ParameterKey:  c.ParameterKey,
 				AllowedValues: append([]string(nil), c.AllowedValues...),
 			})
 		}
 		return out
 	}
-	places := make([]*runtimev1.LocalAppUtopiaPlaceSpec, 0, len(spec.Places))
+	places := make([]*runtimev1.LocalAppLifeSpacePlaceSpec, 0, len(spec.Places))
 	for _, p := range spec.Places {
-		places = append(places, &runtimev1.LocalAppUtopiaPlaceSpec{
+		places = append(places, &runtimev1.LocalAppLifeSpacePlaceSpec{
 			Id:            p.ID,
 			Name:          p.Name,
 			Archetype:     p.Archetype,
@@ -641,9 +631,9 @@ func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppUtopiaHabitatSpec {
 			OpenWhen:      convertConds(p.OpenWhen),
 		})
 	}
-	activities := make([]*runtimev1.LocalAppUtopiaActivitySpec, 0, len(spec.Activities))
+	activities := make([]*runtimev1.LocalAppLifeSpaceActivitySpec, 0, len(spec.Activities))
 	for _, a := range spec.Activities {
-		activities = append(activities, &runtimev1.LocalAppUtopiaActivitySpec{
+		activities = append(activities, &runtimev1.LocalAppLifeSpaceActivitySpec{
 			Id:                 a.ID,
 			Name:               a.Name,
 			PlaceIds:           append([]string(nil), a.PlaceIDs...),
@@ -655,26 +645,26 @@ func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppUtopiaHabitatSpec {
 			SceneHint:          a.SceneHint,
 		})
 	}
-	params := make([]*runtimev1.LocalAppUtopiaParameterSpec, 0, len(spec.Parameters))
+	params := make([]*runtimev1.LocalAppLifeSpaceParameterSpec, 0, len(spec.Parameters))
 	for _, param := range spec.Parameters {
-		opts := make([]*runtimev1.LocalAppUtopiaParameterOption, 0, len(param.Options))
+		opts := make([]*runtimev1.LocalAppLifeSpaceParameterOption, 0, len(param.Options))
 		for _, o := range param.Options {
-			opts = append(opts, &runtimev1.LocalAppUtopiaParameterOption{
+			opts = append(opts, &runtimev1.LocalAppLifeSpaceParameterOption{
 				Value:   o.Value,
 				Label:   o.Label,
 				Summary: o.Summary,
 			})
 		}
-		params = append(params, &runtimev1.LocalAppUtopiaParameterSpec{
+		params = append(params, &runtimev1.LocalAppLifeSpaceParameterSpec{
 			Key:          param.Key,
 			Label:        param.Label,
 			DefaultValue: param.DefaultValue,
 			Options:      opts,
 		})
 	}
-	presets := make([]*runtimev1.LocalAppUtopiaEventPresetSpec, 0, len(spec.EventPresets))
+	presets := make([]*runtimev1.LocalAppLifeSpaceEventPresetSpec, 0, len(spec.EventPresets))
 	for _, ep := range spec.EventPresets {
-		item := &runtimev1.LocalAppUtopiaEventPresetSpec{
+		item := &runtimev1.LocalAppLifeSpaceEventPresetSpec{
 			Id:                     ep.ID,
 			SceneryKind:            ep.SceneryKind,
 			Label:                  ep.Label,
@@ -687,13 +677,13 @@ func (spec lifeHabitatSpec) toProto() *runtimev1.LocalAppUtopiaHabitatSpec {
 		}
 		presets = append(presets, item)
 	}
-	return &runtimev1.LocalAppUtopiaHabitatSpec{
+	return &runtimev1.LocalAppLifeSpaceHabitatSpec{
 		SchemaVersion:   spec.SchemaVersion,
 		HabitatId:       spec.HabitatID,
 		Title:           spec.Title,
 		ThemeTag:        spec.ThemeTag,
 		BackdropSummary: spec.BackdropSummary,
-		PersonalQuarter: &runtimev1.LocalAppUtopiaPersonalQuarterSpec{
+		PersonalQuarter: &runtimev1.LocalAppLifeSpacePersonalQuarterSpec{
 			Id:            spec.PersonalQuarter.ID,
 			Name:          spec.PersonalQuarter.Name,
 			SensoryTraits: spec.PersonalQuarter.SensoryTraits,
@@ -712,19 +702,19 @@ func defaultLifeSpaceSpec() lifeHabitatSpec {
 	return lifeHabitatSpec{
 		SchemaVersion:   habitatSchemaVersionV1,
 		HabitatID:       "nimi.life.home",
-		Title:           "住地",
+		Title:           "Home",
 		ThemeTag:        "shelter",
-		BackdropSummary: "一处可独处或与伙伴相聚的住地。",
-		PersonalQuarter: lifeHabitatPersonalQuarter{ID: habitatPersonalQuarterID, Name: "私人休息室"},
+		BackdropSummary: "A place for time alone or with companions.",
+		PersonalQuarter: lifeHabitatPersonalQuarter{ID: habitatPersonalQuarterID, Name: "Private room"},
 		Places: []lifeHabitatPlace{
-			{ID: "commons", Name: "公共起居室", Archetype: "shelter", Indoor: true},
+			{ID: "commons", Name: "Common room", Archetype: "shelter", Indoor: true},
 		},
 		Activities: []lifeHabitatActivity{
-			{ID: "rest", Name: "休息", PlaceIDs: []string{habitatPersonalQuarterID}, SocialMode: "solo",
+			{ID: "rest", Name: "Rest", PlaceIDs: []string{habitatPersonalQuarterID}, SocialMode: "solo",
 				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 20, MaxDurationMinutes: 120},
-			{ID: "spend-time", Name: "消磨时间", PlaceIDs: []string{"commons"}, SocialMode: "co_present",
+			{ID: "spend-time", Name: "Free time", PlaceIDs: []string{"commons"}, SocialMode: "co_present",
 				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 15, MaxDurationMinutes: 120},
-			{ID: "meet", Name: "相聚", PlaceIDs: []string{"commons"}, SocialMode: "shared_invite",
+			{ID: "meet", Name: "Meet", PlaceIDs: []string{"commons"}, SocialMode: "shared_invite",
 				AllowedDayparts: allHabitatDayparts, MinDurationMinutes: 15, MaxDurationMinutes: 120},
 		},
 	}

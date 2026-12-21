@@ -226,11 +226,8 @@ func (s *Service) custodyObservedRealmAccountDeletedResult(ctx context.Context, 
 			return rows.Err()
 		}
 
-		phase := "fenced"
-		if len(targets) == 0 {
-			phase = "completed"
-		}
-		if _, err := tx.Exec(`INSERT INTO runtime_realm_account_termination(account_id, operation_id, deleted_at, phase, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)`, accountID, operationID, deletedAt, phase, now, now); err != nil {
+		// LifeSpace and App activity belong to the account even when it has no Agents.
+		if _, err := tx.Exec(`INSERT INTO runtime_realm_account_termination(account_id, operation_id, deleted_at, phase, created_at, updated_at) VALUES(?, ?, ?, 'fenced', ?, ?)`, accountID, operationID, deletedAt, now, now); err != nil {
 			return err
 		}
 		for _, target := range targets {
@@ -325,12 +322,12 @@ func (s *Service) resumeRealmAccountTerminationItems(ctx context.Context, termin
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_agent_utopia_settings WHERE account_id=?`, termination.AccountID); err != nil {
-			return fmt.Errorf("remove account Utopia settings: %w", err)
+			return fmt.Errorf("remove account LifeSpace settings: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_agent_utopia_shared WHERE account_id=?`, termination.AccountID); err != nil {
-			return fmt.Errorf("remove account Utopia activities: %w", err)
+			return fmt.Errorf("remove account LifeSpace activities: %w", err)
 		}
-		updated, err := tx.Exec(`UPDATE runtime_realm_account_termination SET phase = 'completed', updated_at = ? WHERE account_id = ? AND operation_id = ? AND phase = 'fenced'`, time.Now().UTC().Format(time.RFC3339Nano), termination.AccountID, termination.OperationID)
+		updated, err := tx.Exec(`UPDATE runtime_realm_account_termination SET phase = 'completed', updated_at = ? WHERE account_id = ? AND operation_id = ? AND phase = ?`, time.Now().UTC().Format(time.RFC3339Nano), termination.AccountID, termination.OperationID, termination.Phase)
 		if err != nil {
 			return err
 		}
@@ -343,16 +340,24 @@ func (s *Service) resumeRealmAccountTerminationItems(ctx context.Context, termin
 }
 
 func (s *Service) terminateRealmAccountOwnedAgent(ctx context.Context, item realmAccountTerminationItemRow) (string, error) {
+	identity, err := validateLocalAgentIdentity(item.OwnerAccountID, item.RuntimeSourceRef, item.LocalAgentRef)
+	if err != nil || identity.LocalAgentRef != item.LocalAgentRef || identity.RuntimeSourceRef != item.RuntimeSourceRef || identity.OwnerUserID != item.OwnerAccountID {
+		return "", ErrRealmAccountTerminationConflict
+	}
 	s.mu.RLock()
 	entry := cloneAgentEntry(s.agents[item.LocalAgentRef])
 	s.mu.RUnlock()
 	if entry == nil || entry.Agent == nil {
+		// A pending child can resume after an earlier version already removed
+		// the Agent row. Only the durable Account fence proves this ownership.
+		if err := s.commitAgentProjectionDeletion(ctx, identity, nil); err != nil {
+			return "", fmt.Errorf("finish terminated Agent presentation cleanup: %w", err)
+		}
 		return string(memoryv1.OutcomeAlreadyAbsent), nil
 	}
-	if strings.TrimSpace(entry.Agent.GetOwnerUserId()) != item.OwnerAccountID || strings.TrimSpace(entry.Agent.GetRuntimeSourceRef()) != item.RuntimeSourceRef || strings.TrimSpace(entry.Agent.GetLocalAgentRef()) != item.LocalAgentRef {
+	if err := validateLocalAgentRecordIdentity(entry.Agent, identity); err != nil {
 		return "", ErrRealmAccountTerminationConflict
 	}
-	identity := localAgentIdentity{OwnerUserID: item.OwnerAccountID, RuntimeSourceRef: item.RuntimeSourceRef, LocalAgentRef: item.LocalAgentRef}
 	if _, err := s.agentAdminRuntime().terminateOwned(ctx, identity, item.ChildOperationID, memoryv1.DeleteReasonAccountTermination, "Realm Account terminal deletion"); err != nil {
 		return "", fmt.Errorf("terminate Realm Account LocalAgent %s: %w", item.LocalAgentRef, err)
 	}
@@ -401,7 +406,19 @@ func (s *Service) accountTerminationFencedLocked(accountID string) bool {
 }
 
 func (s *Service) listFencedRealmAccountTerminations(ctx context.Context) (terminations []realmAccountTerminationRow, resultErr error) {
-	rows, err := s.backend.DB().QueryContext(ctx, `SELECT account_id, operation_id, deleted_at, phase FROM runtime_realm_account_termination WHERE phase = 'fenced' ORDER BY deleted_at, operation_id`)
+	// Earlier zero-Agent operations could complete without clearing their account
+	// partitions. Resume those exact fences only while data is still present.
+	rows, err := s.backend.DB().QueryContext(ctx, `
+		SELECT account_id, operation_id, deleted_at, phase FROM runtime_realm_account_termination AS t
+		WHERE phase = 'fenced' OR (
+			NOT EXISTS (SELECT 1 FROM runtime_realm_account_termination_item WHERE operation_id = t.operation_id)
+			AND (
+				EXISTS (SELECT 1 FROM runtime_agent_utopia_settings WHERE account_id = t.account_id)
+				OR EXISTS (SELECT 1 FROM runtime_agent_utopia_shared WHERE account_id = t.account_id)
+				OR EXISTS (SELECT 1 FROM runtime_app_activity_account WHERE account_id = t.account_id)
+			)
+		)
+		ORDER BY deleted_at, operation_id`)
 	if err != nil {
 		return nil, err
 	}

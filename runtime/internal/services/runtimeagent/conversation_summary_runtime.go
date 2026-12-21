@@ -10,6 +10,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -340,6 +341,7 @@ func (s *Service) runPublicChatConversationSummaryAttemptAtTarget(ctx context.Co
 	defer func() { execution.release() }()
 	attemptCtx, attemptCancel := context.WithTimeout(ctx, 45*time.Second)
 	defer attemptCancel()
+	attemptCtx = scheduler.WithExecutionAdmission(attemptCtx, scheduler.PriorityP2Background, attemptCancel)
 	s.chatSurfaceMu.Lock()
 	anchor := s.chatAnchors[strings.TrimSpace(anchorID)]
 	if anchor == nil {
@@ -385,6 +387,9 @@ func (s *Service) runPublicChatConversationSummaryAttemptAtTarget(ctx context.Co
 	attemptCtx = withLocalAgentAIObservation(attemptCtx, identity.AgentID, "agent-conversation-summary",
 		fmt.Sprintf("%s:%d:%d", anchorID, targetEnd, revision), true)
 	summaryText, err := s.executePublicChatConversationSummaryWithExecution(attemptCtx, identity, execution)
+	if err == nil {
+		err = attemptCtx.Err()
+	}
 	if err != nil {
 		attemptStatus := publicChatConversationSummaryAttemptStatusForError(err)
 		if attemptErr := s.commitPublicChatConversationSummaryAttemptForJob(job, anchorID, targetEnd, attemptStatus); attemptErr != nil {

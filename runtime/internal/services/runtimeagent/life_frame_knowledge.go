@@ -13,14 +13,14 @@ func constrainLifePastKnowledge(input *lifeFrameExecutionInput) error {
 		return nil
 	}
 	from := maxTime(input.Entry.Life.SettledAt, input.Source.KnownAt)
-	if input.Context.Utopia != nil {
-		if err := input.Context.ensureUtopiaModelProjection(input.Now); err != nil {
+	if input.Context.LifeSpace != nil {
+		if err := input.Context.ensureLifeSpaceModelProjection(input.Now); err != nil {
 			return err
 		}
-		if !input.Context.Utopia.ActivatedAt.IsZero() {
-			from = maxTime(from, input.Context.Utopia.ActivatedAt)
+		if !input.Context.LifeSpace.ActivatedAt.IsZero() {
+			from = maxTime(from, input.Context.LifeSpace.ActivatedAt)
 		}
-		for _, ev := range input.Context.UtopiaRead.Events {
+		for _, ev := range input.Context.LifeSpaceRead.Events {
 			if !ev.StartsAt.IsZero() {
 				from = maxTime(from, ev.StartsAt)
 			}

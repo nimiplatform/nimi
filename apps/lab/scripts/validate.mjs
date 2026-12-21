@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 
-const EXPECTED_APP_ACCESS = ['realm.data', 'runtime.consume', 'agent.local', 'agent.configure', 'agent.utopia.read', 'app.activity', 'integration.consume'];
+const EXPECTED_APP_ACCESS = ['realm.data', 'runtime.consume', 'agent.local', 'agent.configure', 'agent.life.read', 'app.activity', 'integration.consume'];
 const RETIRED_FIELDS = [
   'permissions',
   'reason',

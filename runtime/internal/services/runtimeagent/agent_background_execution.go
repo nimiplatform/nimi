@@ -4,17 +4,20 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 )
 
 type agentBackgroundExecution struct {
-	memoryRefs       []string // actual selected input; protected by chatSurfaceMu
-	source           string
-	conversationRead *lifeConversationRead
-	ctx              context.Context
-	cancel           context.CancelFunc
-	done             chan struct{}
-	invalidated      bool // protected by chatSurfaceMu
-	transferred      bool // occupancy handed to a canonical background turn
+	memoryRefs          []string // actual selected input; protected by chatSurfaceMu
+	source              string
+	planningCapacityKey string // set by the planning worker before Recall
+	conversationRead    *lifeConversationRead
+	ctx                 context.Context
+	cancel              context.CancelFunc
+	done                chan struct{}
+	invalidated         bool // protected by chatSurfaceMu
+	transferred         bool // occupancy handed to a canonical background turn
 }
 
 // @nimi-authority: rule.nimi.runtime.agent-participation.shared-execution-admission
@@ -32,6 +35,7 @@ func (s *Service) claimAgentBackgroundFor(ctx context.Context, ref, source strin
 		s.backgroundByAgent = map[string]*agentBackgroundExecution{}
 	}
 	execCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	execCtx = scheduler.WithExecutionAdmission(execCtx, scheduler.PriorityP2Background, cancel)
 	work := &agentBackgroundExecution{source: source, ctx: execCtx, cancel: cancel, done: make(chan struct{})}
 	s.backgroundByAgent[ref] = work
 	return work

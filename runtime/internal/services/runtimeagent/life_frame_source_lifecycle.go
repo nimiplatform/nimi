@@ -124,12 +124,12 @@ func (s *Service) chatLifeContext(ctx context.Context, session publicChatAnchorS
 	selection := &lifeConversationRead{AnchorID: session.ConversationAnchorID, Revision: conversationContextRevision(session.ConversationContext), FirstSequence: session.ConversationContext.FirstTurnSequence}
 	projected := projectLifeContext(entry.Life, false, session.ConversationContext.OmitSupplementalContext, selection, now)
 	if projected != nil && entry.Agent != nil && entry.Agent.GetOwnerUserId() != "" {
-		if settings, uErr := s.readLifeUtopiaSettings(ctx, entry.Agent.GetOwnerUserId()); uErr == nil {
-			if utopia, effErr := settings.effectiveAt(now); effErr == nil {
-				if posture, pErr := utopia.compileMinimalPostureJSON(entry.Life, now); pErr == nil {
-					projected.Utopia = &utopia
-					projected.UtopiaModelJSON = posture.JSON
-					projected.UtopiaRead = posture.Read
+		if settings, uErr := s.readLifeSpaceSettings(ctx, entry.Agent.GetOwnerUserId()); uErr == nil {
+			if lifeSpace, effErr := settings.effectiveAt(now); effErr == nil {
+				if posture, pErr := lifeSpace.compileMinimalPostureJSON(entry.Life, now); pErr == nil {
+					projected.LifeSpace = &lifeSpace
+					projected.LifeSpaceModelJSON = posture.JSON
+					projected.LifeSpaceRead = posture.Read
 				}
 			}
 		}

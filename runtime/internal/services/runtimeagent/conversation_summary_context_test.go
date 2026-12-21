@@ -9,6 +9,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 )
 
 func TestConversationSummaryIsOptionalWholeItemBeforeRecentTranscript(t *testing.T) {
@@ -633,6 +634,76 @@ func TestConversationSummaryCoalescesAdvancedTargetWhileAttemptRuns(t *testing.T
 	svc.chatSurfaceMu.Unlock()
 	if summary == nil || summary.LastValid == nil || summary.LastValid.CoveredSequenceEnd != 1 || summary.LastValid.Text != "summary target one" || summary.LastAttempt.TargetSequenceEnd != 1 {
 		t.Fatalf("coalesced summary state = %#v", summary)
+	}
+}
+
+func TestConversationSummaryYieldsSharedEndpointToForeground(t *testing.T) {
+	svc := newRuntimeAgentServiceForPublicChatTest(t)
+	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
+	svc.chatSurfaceMu.Lock()
+	svc.chatAnchors[anchorID].CommittedTranscript = testPublicChatCommittedTranscript(
+		[2]string{"u0", "a0"}, [2]string{"u1", "a1"}, [2]string{"u2", "a2"}, [2]string{"u3", "a3"},
+		[2]string{"u4", "a4"}, [2]string{"u5", "a5"}, [2]string{"u6", "a6"},
+	)
+	svc.chatSurfaceMu.Unlock()
+	queue := scheduler.New(scheduler.Config{})
+	const endpoint = "local:shared"
+	entered := make(chan context.Context, 1)
+	resume := make(chan struct{})
+	finish := sync.OnceFunc(func() { close(resume) })
+	defer finish()
+	svc.SetPublicChatTurnExecutor(stubPublicChatTurnExecutor{stream: func(ctx context.Context, req *PublicChatTurnExecutionRequest, emit func(*runtimev1.StreamScenarioEvent) error) error {
+		admission, _ := scheduler.ExecutionAdmissionFromContext(ctx)
+		release, _, err := queue.AcquireForEndpoint(ctx, req.AppID, endpoint, admission.Priority, admission.Preempt)
+		if err != nil {
+			return err
+		}
+		defer release()
+		entered <- ctx
+		<-resume
+		// Even a complete result arriving after cancellation cannot win.
+		if err := emit(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Delta{Delta: runtimeAgentTextStreamDelta(`<message intent="reply" id="conversation-summary">late</message>`)}}); err != nil {
+			return err
+		}
+		return emit(&runtimev1.StreamScenarioEvent{Payload: &runtimev1.StreamScenarioEvent_Completed{Completed: &runtimev1.ScenarioStreamCompleted{FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}}})
+	}})
+	if !svc.schedulePublicChatConversationSummary(anchorID) {
+		t.Fatal("summary attempt was not scheduled")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var summary context.Context
+	select {
+	case summary = <-entered:
+	case <-ctx.Done():
+		t.Fatal("summary did not acquire endpoint")
+	}
+	foreground := make(chan error, 1)
+	go func() {
+		release, _, err := queue.AcquireForEndpoint(ctx, "foreground", endpoint, scheduler.PriorityP0Foreground, nil)
+		if err == nil {
+			release()
+		}
+		foreground <- err
+	}()
+	select {
+	case <-summary.Done():
+	case <-ctx.Done():
+		t.Fatal("foreground request did not preempt summary")
+	}
+	if state := queue.EndpointSnapshot(endpoint); state.Used != 1 || state.Queued != 1 {
+		t.Fatalf("endpoint released before provider returned: %+v", state)
+	}
+	finish()
+	if err := <-foreground; err != nil {
+		t.Fatal(err)
+	}
+	waitForPublicChatAsyncDrain(t, svc)
+	svc.chatSurfaceMu.Lock()
+	state := clonePublicChatConversationSummary(svc.chatAnchors[anchorID].ConversationSummary)
+	svc.chatSurfaceMu.Unlock()
+	if state == nil || state.LastValid != nil || state.LastAttempt.Status != "unavailable" {
+		t.Fatalf("canceled summary was published: %+v", state)
 	}
 }
 

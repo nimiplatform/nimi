@@ -113,8 +113,13 @@ func (s *Service) updateAgentAutonomyCAS(
 			next.Life.ContactBudgetWaiting = false
 		}
 	}
-	var completionHook runtimeAgentStateTxHook
+	var completionHook, invitationHook runtimeAgentStateTxHook
 	if lifeEnabled(current) && !lifeEnabled(next) {
+		var err error
+		invitationHook, err = s.endPendingSharedInvitationLocked(identity, now)
+		if err != nil {
+			return nil, err
+		}
 		source, found := s.turnSourceViews[identity.LocalAgentRef]
 		if found && source.WorldTimeDecodeFailure == "" {
 			completed, err := next.Life.advance(now)
@@ -166,7 +171,7 @@ func (s *Service) updateAgentAutonomyCAS(
 	}
 	next.Agent.UpdatedAt = timestamppb.New(time.Now().UTC())
 	var err error
-	after, err = s.commitAutonomyAndConversationControls(current, next, completionHook)
+	after, err = s.commitAutonomyAndConversationControls(current, next, chainRuntimeAgentStateTxHooks(completionHook, invitationHook))
 	if err != nil {
 		return nil, err
 	}

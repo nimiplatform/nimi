@@ -97,8 +97,8 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 	if err != nil || entry.Agent.GetOwnerUserId() != projection.GetAccountId() || !validLifeProactiveClaim(entry, &intent, time.Now().UTC()) {
 		return
 	}
-	if intent.UtopiaRead != nil {
-		settings, err := s.readLifeUtopiaSettings(work.ctx, entry.Agent.GetOwnerUserId())
+	if intent.LifeSpaceRead != nil {
+		settings, err := s.readLifeSpaceSettings(work.ctx, entry.Agent.GetOwnerUserId())
 		if err != nil {
 			return
 		}
@@ -106,7 +106,7 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 		if err != nil {
 			return
 		}
-		if !u.acceptsRead(intent.UtopiaRead, time.Now().UTC()) {
+		if !u.acceptsRead(intent.LifeSpaceRead, time.Now().UTC()) {
 			s.retireLifeProactiveIntent(ref, intent.ID)
 			return
 		}
@@ -161,7 +161,7 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 	ctx := executionintent.WithRuntimeAccountSubject(work.ctx, identity.OwnerUserID)
 	if intent.Source == "contact" {
 		err = s.commitGeneratedContact(ctx, identity, anchorID, work, intent, read)
-		if errors.Is(err, errLifeUtopiaReadChanged) {
+		if errors.Is(err, errLifeSpaceReadChanged) {
 			s.retireLifeProactiveIntent(ref, intent.ID)
 		}
 		if err != nil && s.logger != nil {
@@ -179,7 +179,7 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 	}
 
 	_, err = s.publicChatRuntime().handleTurnRequestWithID(ctx, &runtimev1.AppMessageEvent{SubjectUserId: identity.OwnerUserID, MessageId: intent.ID}, publicChatTurnRequestPayload{backgroundAdmission: work, LocalAgentRef: ref, OwnerUserID: identity.OwnerUserID, RuntimeSourceRef: identity.RuntimeSourceRef, ConversationAnchorID: anchorID, RequestID: intent.ID, Messages: publicChatFollowUpInstructionInput(instruction), MaxOutputTokens: int32(cap), proactiveClaim: &intent, proactiveMemoryReadSet: read, proactiveConversationRead: projectConversationRead(intent.ConversationRead, selection)})
-	if errors.Is(err, errLifeUtopiaReadChanged) {
+	if errors.Is(err, errLifeSpaceReadChanged) {
 		s.retireLifeProactiveIntent(ref, intent.ID)
 	}
 	if err != nil && s.logger != nil {
@@ -278,14 +278,14 @@ func (s *Service) prepareProactiveMessageCommit(ctx context.Context, entry *agen
 	}
 	next := cloneAgentEntry(entry)
 	if claim := turn.ProactiveIntent; claim != nil {
-		if claim.UtopiaRead != nil {
-			settings, err := s.readLifeUtopiaSettings(ctx, entry.Agent.GetOwnerUserId())
+		if claim.LifeSpaceRead != nil {
+			settings, err := s.readLifeSpaceSettings(ctx, entry.Agent.GetOwnerUserId())
 			if err != nil {
 				return nil, nil, err
 			}
-			utopia, err := settings.effectiveAt(now)
-			if err != nil || !utopia.acceptsRead(claim.UtopiaRead, now) {
-				return nil, nil, errLifeUtopiaReadChanged
+			lifeSpace, err := settings.effectiveAt(now)
+			if err != nil || !lifeSpace.acceptsRead(claim.LifeSpaceRead, now) {
+				return nil, nil, errLifeSpaceReadChanged
 			}
 		}
 		if !validLifeProactiveClaim(next, claim, now) {
@@ -315,7 +315,7 @@ func (s *Service) prepareProactiveMessageCommit(ctx context.Context, entry *agen
 	}
 	return next, func(tx *sql.Tx) error {
 		if claim := turn.ProactiveIntent; claim != nil {
-			if err := claim.UtopiaRead.checkCommitTime(); err != nil {
+			if err := claim.LifeSpaceRead.checkCommitTime(); err != nil {
 				return err
 			}
 		}

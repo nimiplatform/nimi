@@ -20,7 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func extractUtopiaSectionFromPrompt(prompt string) string {
+func extractLifeSpaceSectionFromPrompt(prompt string) string {
 	for _, line := range strings.Split(prompt, "\n") {
 		encoded, found := strings.CutPrefix(line, "content_json_string=")
 		if !found {
@@ -30,11 +30,11 @@ func extractUtopiaSectionFromPrompt(prompt string) string {
 		if err != nil {
 			continue
 		}
-		if _, tail, ok := strings.Cut(section, "\nutopia="); ok {
+		if _, tail, ok := strings.Cut(section, "\nspace="); ok {
 			val, _ := strconv.Unquote(tail)
 			return val
 		}
-		if after, ok := strings.CutPrefix(section, "utopia="); ok {
+		if after, ok := strings.CutPrefix(section, "space="); ok {
 			val, _ := strconv.Unquote(after)
 			return val
 		}
@@ -42,10 +42,10 @@ func extractUtopiaSectionFromPrompt(prompt string) string {
 	return ""
 }
 
-func TestUtopiaActivationKeepsOneAccountRevision(t *testing.T) {
+func TestLifeSpaceActivationKeepsOneAccountRevision(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
-	initial, err := svc.readLifeUtopiaSettings(ctx, "user-1")
+	initial, err := svc.readLifeSpaceSettings(ctx, "user-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,30 +59,30 @@ func TestUtopiaActivationKeepsOneAccountRevision(t *testing.T) {
 	}
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	polarSpec := builtinPolarStationSpec()
-	polar, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polarSpec}, commit)
+	polar, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polarSpec}, commit)
 	if err != nil || polar.Revision != 2 || polar.Habitat.HabitatID != builtinHabitatPolarStation {
 		t.Fatalf("select polar station: %+v, %v", polar, err)
 	}
 	supplied := builtinSeasideIslandSpec()
-	restored, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{ActivateHabitat: &supplied}, commit)
+	restored, err := svc.updateLifeSpace(ctx, "user-1", 2, lifeSpaceChange{ActivateHabitat: &supplied}, commit)
 	if err != nil || restored.Revision != 3 || restored.Habitat.HabitatID != builtinHabitatSeasideIsland {
 		t.Fatalf("restored default: %+v, %v", restored, err)
 	}
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polarSpec}, commit); !errors.Is(err, errLifeUtopiaRevision) {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polarSpec}, commit); !errors.Is(err, errLifeSpaceRevision) {
 		t.Fatalf("stale initial revision was accepted after restoring default: %v", err)
 	}
-	other, err := svc.readLifeUtopiaSettings(ctx, "user-2")
+	other, err := svc.readLifeSpaceSettings(ctx, "user-2")
 	if err != nil || other.Revision != 1 || other.Habitat.HabitatID != defaultLifeSpaceSpec().HabitatID {
 		t.Fatalf("other account inherited settings: %+v, %v", other, err)
 	}
 }
 
-func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t *testing.T) {
+func TestLifeSpaceClosingLocationPreservesEstablishedActivityAndIndependentFuture(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	polarSpec := builtinPolarStationSpec()
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polarSpec}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polarSpec}, commit); err != nil {
 		t.Fatal(err)
 	}
 	ref := testRuntimeAgentLocalRef("agent-alpha")
@@ -91,8 +91,8 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.StartedAt, e.Life.SettledAt = start, start
 		if err := e.Life.acceptFuture([]lifeFrameProposal{
-			{Title: "Read wind outside", Kind: "routine", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true, Place: "weather-deck", UtopiaActivity: "wind-reading"},
-			{Title: "Review logs inside", Kind: "routine", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true, Place: "common-lab", UtopiaActivity: "log-review"},
+			{Title: "Read wind outside", Kind: "routine", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true, Place: "weather-deck", LifeSpaceActivity: "wind-reading"},
+			{Title: "Review logs inside", Kind: "routine", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true, Place: "common-lab", LifeSpaceActivity: "log-review"},
 		}, start, nil, false); err != nil {
 			return nil, nil, err
 		}
@@ -101,7 +101,7 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Shift timestamps near real now so updateLifeUtopia's time.Now().UTC() falls inside Current.
+	// Shift timestamps near real now so updateLifeSpace's time.Now().UTC() falls inside Current.
 	now := time.Now().UTC()
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Current.StartsAt = now.Add(-time.Minute)
@@ -115,14 +115,14 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	before, _ := svc.agentByID(ref)
 	failed := errors.New("commit denied")
 	closeWeather := map[string]string{"weather": "blizzard"}
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{ApplyParameters: closeWeather}, func(context.Context, func(context.Context) error) error { return failed }); !errors.Is(err, failed) {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 2, lifeSpaceChange{ApplyParameters: closeWeather}, func(context.Context, func(context.Context) error) error { return failed }); !errors.Is(err, failed) {
 		t.Fatalf("unexpected write failure: %v", err)
 	}
 	unchanged, _ := svc.agentByID(ref)
 	if !lifeStateEqual(unchanged.Life, before.Life) {
 		t.Fatal("a failed settings commit changed activity")
 	}
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{ApplyParameters: closeWeather}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 2, lifeSpaceChange{ApplyParameters: closeWeather}, commit); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := svc.agentByID(ref)
@@ -136,12 +136,12 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	}
 }
 
-func TestUtopiaClosingLocationRetiresDependentFutureAndKeepsIndependentWork(t *testing.T) {
+func TestLifeSpaceClosingLocationRetiresDependentFutureAndKeepsIndependentWork(t *testing.T) {
 	polarSpec, digest, err := validateAndDigestHabitatSpec(builtinPolarStationSpec())
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := lifeUtopiaSettings{
+	settings := lifeSpaceSettings{
 		SchemaVersion:       2,
 		Revision:            1,
 		ConditionsRevision:  1,
@@ -152,7 +152,7 @@ func TestUtopiaClosingLocationRetiresDependentFutureAndKeepsIndependentWork(t *t
 		ParameterValues:     map[string]string{"weather": "blizzard", "sky-phenomenon": "quiet-sky"},
 	}
 	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
-	utopia, err := settings.effectiveAt(now)
+	lifeSpace, err := settings.effectiveAt(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,22 +160,22 @@ func TestUtopiaClosingLocationRetiresDependentFutureAndKeepsIndependentWork(t *t
 	ref := "snow-study"
 	life.Activities[ref] = &lifeActivity{Ref: ref, Title: "Snow study", Kind: "project", Phase: lifePlanned}
 	if err := life.acceptFuture([]lifeFrameProposal{
-		{ActivityRef: ref, Title: "Collect references", Kind: "project", Place: "weather-deck", UtopiaActivity: "wind-reading", DurationMinutes: 15, EndProgress: 50},
-		{ActivityRef: ref, Title: "Review from references", Kind: "project", Place: "common-lab", UtopiaActivity: "log-review", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true},
-		{Title: "Read in bunk", Kind: "routine", Place: habitatPersonalQuarterID, UtopiaActivity: "bunk-quiet-rest", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true},
+		{ActivityRef: ref, Title: "Collect references", Kind: "project", Place: "weather-deck", LifeSpaceActivity: "wind-reading", DurationMinutes: 15, EndProgress: 50},
+		{ActivityRef: ref, Title: "Review from references", Kind: "project", Place: "common-lab", LifeSpaceActivity: "log-review", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true},
+		{Title: "Read in bunk", Kind: "routine", Place: habitatPersonalQuarterID, LifeSpaceActivity: "bunk-quiet-rest", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true},
 	}, now.Add(time.Minute), nil, false); err != nil {
 		t.Fatal(err)
 	}
 	independent := life.Future[2]
-	if changed, err := life.revalidateUtopia(utopia, false, false, now); err != nil || !changed {
-		t.Fatalf("close Utopia location: changed=%t, err=%v", changed, err)
+	if changed, err := life.revalidateLifeSpace(lifeSpace, false, false, now); err != nil || !changed {
+		t.Fatalf("close LifeSpace location: changed=%t, err=%v", changed, err)
 	}
 	if len(life.Future) != 1 || life.Future[0].ID != independent.ID || life.Future[0].StartsAt != independent.StartsAt || life.Activities[ref].Progress != 0 {
 		t.Fatalf("kept invalid progress or lost the independent frame: %+v", life.Future)
 	}
 }
 
-func TestNextPersonalPlanReadsChangedUtopiaOnce(t *testing.T) {
+func TestNextPersonalPlanReadsChangedLifeSpaceOnce(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	ref := testRuntimeAgentLocalRef("agent-alpha")
@@ -199,7 +199,7 @@ func TestNextPersonalPlanReadsChangedUtopiaOnce(t *testing.T) {
 	polarSpec := builtinPolarStationSpec()
 	for pass := 0; pass < 3; pass++ {
 		if pass == 1 {
-			if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polarSpec}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+			if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polarSpec}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -218,10 +218,10 @@ func TestNextPersonalPlanReadsChangedUtopiaOnce(t *testing.T) {
 			t.Fatalf("pass %d dispatched %d model calls", pass, len(ai.requests))
 		}
 		prompt := ai.requests[pass].GetSpec().GetTextGenerate().GetInput()[0].GetContent()
-		value := extractUtopiaSectionFromPrompt(prompt)
-		var modelUtopia utopiaPlanningModelView
-		if err := json.Unmarshal([]byte(value), &modelUtopia); err != nil {
-			t.Fatalf("missing Utopia context on pass %d: %v (%q)", pass, err, value)
+		value := extractLifeSpaceSectionFromPrompt(prompt)
+		var modelLifeSpace lifeSpacePlanningModelView
+		if err := json.Unmarshal([]byte(value), &modelLifeSpace); err != nil {
+			t.Fatalf("missing LifeSpace context on pass %d: %v (%q)", pass, err, value)
 		}
 		wantTitle, wantReloc := defaultLifeSpaceSpec().Title, ""
 		if pass > 0 {
@@ -230,8 +230,8 @@ func TestNextPersonalPlanReadsChangedUtopiaOnce(t *testing.T) {
 		if pass == 1 {
 			wantReloc = defaultLifeSpaceSpec().Title
 		}
-		if modelUtopia.Habitat["title"] != wantTitle || modelUtopia.RelocatedFrom != wantReloc {
-			t.Fatalf("wrong Utopia context on pass %d: got title=%q relocatedFrom=%q", pass, modelUtopia.Habitat["title"], modelUtopia.RelocatedFrom)
+		if modelLifeSpace.Habitat["title"] != wantTitle || modelLifeSpace.RelocatedFrom != wantReloc {
+			t.Fatalf("wrong LifeSpace context on pass %d: got title=%q relocatedFrom=%q", pass, modelLifeSpace.Habitat["title"], modelLifeSpace.RelocatedFrom)
 		}
 	}
 	var saved string
@@ -245,7 +245,7 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 	ctx := context.Background()
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	enabled := true
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{Public: &enabled}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{Public: &enabled}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -282,10 +282,10 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 	if strings.Contains(msg, "private-intention-canary") || !strings.Contains(msg, "character_brief") || result.Agent.Autonomy.UsedTokensInWindow != 104 {
 		t.Fatalf("public input or usage exceeded its boundary: usage=%d msg=%s", result.Agent.Autonomy.UsedTokensInWindow, msg)
 	}
-	settings, _ := svc.readLifeUtopiaSettings(ctx, "user-1")
-	utopia, _ := settings.effective()
+	settings, _ := svc.readLifeSpaceSettings(ctx, "user-1")
+	lifeSpace, _ := settings.effective()
 	svc.mu.RLock()
-	before := svc.currentPublicLifeLocked("user-1", settings, utopia, nil, now)
+	before := svc.currentPublicLifeLocked("user-1", settings, lifeSpace, nil, now)
 	svc.mu.RUnlock()
 	if len(before) != 0 {
 		t.Fatal("tentative public activity was presented as current presence")
@@ -298,7 +298,7 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.mu.RLock()
-	present := svc.currentPublicLifeLocked("user-1", settings, utopia, nil, confirmedAt)
+	present := svc.currentPublicLifeLocked("user-1", settings, lifeSpace, nil, confirmedAt)
 	svc.mu.RUnlock()
 	if len(present) != 1 || present[0].Place != "commons" || len(present[0].AgentRefs) != 1 || present[0].AgentRefs[0] != ref {
 		t.Fatalf("current occupancy: %+v", present)
@@ -337,15 +337,15 @@ func TestPolarTownWithoutPublicOptionsDoesNotSuppressDueContact(t *testing.T) {
 	if len(model.requests) != 1 || model.requests[0].GetSpec().GetTextGenerate().GetResponseFormat().GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT {
 		t.Fatalf("empty public options suppressed a due contact judgment: %d model calls", len(model.requests))
 	}
-	// ContactOnly must also receive minimal Utopia posture so proactive outreach never goes OOC.
+	// ContactOnly must also receive minimal LifeSpace posture so proactive outreach never goes OOC.
 	contactPrompt := model.requests[0].GetSpec().GetTextGenerate().GetInput()[0].GetContent()
-	posture := extractUtopiaSectionFromPrompt(contactPrompt)
-	if !strings.Contains(posture, "极地科考站") || len(posture) > utopiaPostureMaxUTF8Bytes {
+	posture := extractLifeSpaceSectionFromPrompt(contactPrompt)
+	if !strings.Contains(posture, "极地科考站") || len(posture) > lifeSpacePostureMaxUTF8Bytes {
 		t.Fatalf("ContactOnly missing bounded habitat posture: len=%d posture=%q", len(posture), posture)
 	}
 }
 
-func TestUtopiaReadsCorruptStateAsUnavailable(t *testing.T) {
+func TestLifeSpaceReadsCorruptStateAsUnavailable(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	if err := svc.backend.WriteTx(ctx, func(tx *sql.Tx) error {
@@ -354,7 +354,7 @@ func TestUtopiaReadsCorruptStateAsUnavailable(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.readLifeUtopiaSettings(ctx, "user-1"); err == nil {
+	if _, err := svc.readLifeSpaceSettings(ctx, "user-1"); err == nil {
 		t.Fatal("invalid stored settings were treated as missing")
 	}
 }
@@ -479,20 +479,20 @@ func TestHabitatSpecValidator_InvariantsAndBounds(t *testing.T) {
 	}
 }
 
-func TestUtopiaRejectsRetiredPresetOnlySettings(t *testing.T) {
+func TestLifeSpaceRejectsRetiredPresetOnlySettings(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	if _, err := svc.backend.DB().ExecContext(ctx, `INSERT INTO runtime_agent_utopia_settings(account_id, settings_json)
 		VALUES ('user-1', '{"revision":4,"preset":"island"}')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.readLifeUtopiaSettings(ctx, "user-1"); err == nil {
+	if _, err := svc.readLifeSpaceSettings(ctx, "user-1"); err == nil {
 		t.Fatal("accepted settings without an activated habitat document")
 	}
 }
 
 // --- H1 Suite 3: Cross-Habitat Relocation State Machine & Per-Agent Awareness ---
-func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
+func TestLifeSpaceRelocationStateMachine_AllStates(t *testing.T) {
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 	t.Run("invited_transitions_to_relocated", func(t *testing.T) {
@@ -506,7 +506,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 			t.Fatalf("expected invited, got %s", r.State)
 		}
 		bamboo := builtinCloudBambooAbodeSpec()
-		if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{ActivateHabitat: &bamboo}, commit); err != nil {
+		if _, err := svc.updateLifeSpace(ctx, "user-1", 3, lifeSpaceChange{ActivateHabitat: &bamboo}, commit); err != nil {
 			t.Fatal(err)
 		}
 		r := onlySharedLifeTestRecord(t, svc)
@@ -546,7 +546,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		_ = svc.backend.WriteTx(ctx, func(tx *sql.Tx) error { return persistSharedLifeTx(tx, "user-1", accepted) })
 
 		bamboo := builtinCloudBambooAbodeSpec()
-		if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{ActivateHabitat: &bamboo}, commit); err != nil {
+		if _, err := svc.updateLifeSpace(ctx, "user-1", 3, lifeSpaceChange{ActivateHabitat: &bamboo}, commit); err != nil {
 			t.Fatal(err)
 		}
 		r := onlySharedLifeTestRecord(t, svc)
@@ -585,24 +585,24 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 			})
 		}
 		_ = svc.backend.WriteTx(ctx, func(tx *sql.Tx) error { return persistSharedLifeTx(tx, "user-1", accepted) })
-		if _, _, _, _, err := svc.maintainCurrentUtopia(ctx, accepted.StartsAt); err != nil {
+		if _, _, _, _, err := svc.maintainCurrentLifeSpace(ctx, accepted.StartsAt); err != nil {
 			t.Fatal(err)
 		}
 		if active := onlySharedLifeTestRecord(t, svc); active.State != "active" {
 			t.Fatalf("expected active before relocation, got %s", active.State)
 		}
-		firstPolarSettings, _ := svc.readLifeUtopiaSettings(ctx, "user-1")
+		firstPolarSettings, _ := svc.readLifeSpaceSettings(ctx, "user-1")
 		firstPolarActivation := firstPolarSettings.HabitatActivationID
 
 		// Relocate Polar -> Bamboo while active (3 minutes elapsed).
 		bamboo := builtinCloudBambooAbodeSpec()
 		manageDec := accountservice.LocalAppCallerDecision{
-			AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "utopia-sub",
-			Operation: localappop.OperationAgentUtopiaSettingsUpdate, OperationCapability: "agent.utopia.manage", AuthorityClass: localappop.AuthorityClassAppAccess,
+			AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "lifeSpace-sub",
+			Operation: localappop.OperationAgentLifeSpaceSettingsUpdate, OperationCapability: "agent.life.manage", AuthorityClass: localappop.AuthorityClassAppAccess,
 		}
 		manageDec.SessionID[0] = 9
 		manageCtx := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, manageDec)
-		if _, err := svc.updateLifeUtopia(manageCtx, "user-1", 3, lifeUtopiaChange{ActivateHabitat: &bamboo}, commit); err != nil {
+		if _, err := svc.updateLifeSpace(manageCtx, "user-1", 3, lifeSpaceChange{ActivateHabitat: &bamboo}, commit); err != nil {
 			t.Fatal(err)
 		}
 		partial := onlySharedLifeTestRecord(t, svc)
@@ -618,7 +618,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 
 		// Round-trip back to Polar Station (A -> B -> A): must mint a NEW habitatActivationId!
 		polarAgain := builtinPolarStationSpec()
-		roundTripSettings, err := svc.updateLifeUtopia(manageCtx, "user-1", 4, lifeUtopiaChange{ActivateHabitat: &polarAgain}, commit)
+		roundTripSettings, err := svc.updateLifeSpace(manageCtx, "user-1", 4, lifeSpaceChange{ActivateHabitat: &polarAgain}, commit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -659,7 +659,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 
 		// Relocate to Habitat B (Polar Station), suspend B so only A wakes in Polar Station.
 		polar := builtinPolarStationSpec()
-		if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polar}, commit); err != nil {
+		if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &polar}, commit); err != nil {
 			t.Fatal(err)
 		}
 		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
@@ -675,43 +675,43 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 
 		// Relocate to Habitat C (Cloud Bamboo Abode) and wake BOTH A and B!
 		bamboo := builtinCloudBambooAbodeSpec()
-		if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{ActivateHabitat: &bamboo}, commit); err != nil {
+		if _, err := svc.updateLifeSpace(ctx, "user-1", 2, lifeSpaceChange{ActivateHabitat: &bamboo}, commit); err != nil {
 			t.Fatal(err)
 		}
 		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Agent.Autonomy.SuspendedUntil = nil
 			return nil, nil, nil
 		})
-		settingsC, _ := svc.readLifeUtopiaSettings(ctx, "user-1")
-		utopiaC, _ := settingsC.effectiveAt(t1.Add(10 * time.Minute))
+		settingsC, _ := svc.readLifeSpaceSettings(ctx, "user-1")
+		lifeSpaceC, _ := settingsC.effectiveAt(t1.Add(10 * time.Minute))
 		afterA, _ := svc.agentByID(a)
 		afterB, _ := svc.agentByID(b)
 		// Agent A last observed Polar Station ("极地科考站"), while Agent B last observed the starter space.
-		if gotA := afterA.Life.relocatedFromForUtopia(utopiaC, t1.Add(10*time.Minute)); gotA != "极地科考站" {
+		if gotA := afterA.Life.relocatedFromForLifeSpace(lifeSpaceC, t1.Add(10*time.Minute)); gotA != "极地科考站" {
 			t.Fatalf("Agent A relocatedFrom = %q, want 极地科考站", gotA)
 		}
-		if gotB := afterB.Life.relocatedFromForUtopia(utopiaC, t1.Add(10*time.Minute)); gotB != defaultLifeSpaceSpec().Title {
+		if gotB := afterB.Life.relocatedFromForLifeSpace(lifeSpaceC, t1.Add(10*time.Minute)); gotB != defaultLifeSpaceSpec().Title {
 			t.Fatalf("Agent B relocatedFrom = %q, want %q", gotB, defaultLifeSpaceSpec().Title)
 		}
 	})
 }
 
 // --- H1 Suite 4: Atomic Tuning, Timezone Dayparts, Prefix Truncation & Solitude Interrupt ---
-func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
+func TestLifeSpaceAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	manageDec := accountservice.LocalAppCallerDecision{
-		AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "utopia-sub",
-		Operation: localappop.OperationAgentUtopiaSettingsUpdate, OperationCapability: "agent.utopia.manage", AuthorityClass: localappop.AuthorityClassAppAccess,
+		AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "lifeSpace-sub",
+		Operation: localappop.OperationAgentLifeSpaceSettingsUpdate, OperationCapability: "agent.life.manage", AuthorityClass: localappop.AuthorityClassAppAccess,
 	}
 	manageDec.SessionID[0] = 3
 	manageCtx := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, manageDec)
 
 	seaside := builtinSeasideIslandSpec()
-	_, err := svc.UpdateLocalAppAgentUtopiaSettings(manageCtx, &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest{
+	_, err := svc.UpdateLocalAppAgentLifeSpaceSettings(manageCtx, &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest{
 		ExpectedRevision: 1,
-		Change: &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest_ActivateHabitat{
-			ActivateHabitat: &runtimev1.LocalAppUtopiaActivateHabitatChange{Habitat: seaside.toProto()},
+		Change: &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest_ActivateHabitat{
+			ActivateHabitat: &runtimev1.LocalAppLifeSpaceActivateHabitatChange{Habitat: seaside.toProto()},
 		},
 	})
 	if err != nil {
@@ -719,14 +719,14 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	}
 
 	// 1. Atomic apply-tuning rollback: invalid parameter must NOT leave event mutation committed.
-	_, err = svc.UpdateLocalAppAgentUtopiaSettings(manageCtx, &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest{
+	_, err = svc.UpdateLocalAppAgentLifeSpaceSettings(manageCtx, &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest{
 		ExpectedRevision: 2,
-		Change: &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning{
-			ApplyTuning: &runtimev1.LocalAppUtopiaApplyTuningChange{
-				Parameters: []*runtimev1.LocalAppUtopiaParameterEntry{{Key: "weather", Value: "illegal-typhoon"}},
-				EventMutation: &runtimev1.LocalAppUtopiaEventMutation{
-					Action: &runtimev1.LocalAppUtopiaEventMutation_TriggerPreset{
-						TriggerPreset: &runtimev1.LocalAppUtopiaPresetEventTrigger{PresetId: "sea-glass"},
+		Change: &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest_ApplyTuning{
+			ApplyTuning: &runtimev1.LocalAppLifeSpaceApplyTuningChange{
+				Parameters: []*runtimev1.LocalAppLifeSpaceParameterEntry{{Key: "weather", Value: "illegal-typhoon"}},
+				EventMutation: &runtimev1.LocalAppLifeSpaceEventMutation{
+					Action: &runtimev1.LocalAppLifeSpaceEventMutation_TriggerPreset{
+						TriggerPreset: &runtimev1.LocalAppLifeSpacePresetEventTrigger{PresetId: "sea-glass"},
 					},
 				},
 			},
@@ -735,20 +735,20 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected InvalidArgument on bad parameter, got %v", err)
 	}
-	stored, err := svc.readLifeUtopiaSettings(ctx, "user-1")
+	stored, err := svc.readLifeSpaceSettings(ctx, "user-1")
 	if err != nil || stored.Revision != 2 || len(stored.ActiveEvents) != 0 {
 		t.Fatalf("failed apply-tuning mutated state: %+v, %v", stored, err)
 	}
 
 	// 2. Valid atomic apply-tuning commits parameter + preset event in one revision bump.
-	ack, err := svc.UpdateLocalAppAgentUtopiaSettings(manageCtx, &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest{
+	ack, err := svc.UpdateLocalAppAgentLifeSpaceSettings(manageCtx, &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest{
 		ExpectedRevision: 2,
-		Change: &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest_ApplyTuning{
-			ApplyTuning: &runtimev1.LocalAppUtopiaApplyTuningChange{
-				Parameters: []*runtimev1.LocalAppUtopiaParameterEntry{{Key: "weather", Value: "sea-mist"}},
-				EventMutation: &runtimev1.LocalAppUtopiaEventMutation{
-					Action: &runtimev1.LocalAppUtopiaEventMutation_TriggerPreset{
-						TriggerPreset: &runtimev1.LocalAppUtopiaPresetEventTrigger{PresetId: "sea-glass"},
+		Change: &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest_ApplyTuning{
+			ApplyTuning: &runtimev1.LocalAppLifeSpaceApplyTuningChange{
+				Parameters: []*runtimev1.LocalAppLifeSpaceParameterEntry{{Key: "weather", Value: "sea-mist"}},
+				EventMutation: &runtimev1.LocalAppLifeSpaceEventMutation{
+					Action: &runtimev1.LocalAppLifeSpaceEventMutation_TriggerPreset{
+						TriggerPreset: &runtimev1.LocalAppLifeSpacePresetEventTrigger{PresetId: "sea-glass"},
 					},
 				},
 			},
@@ -787,7 +787,7 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	}
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	enabled := true
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 3, lifeUtopiaChange{Public: &enabled, Timezone: &duskTZ}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 3, lifeSpaceChange{Public: &enabled, Timezone: &duskTZ}, commit); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
@@ -805,8 +805,8 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 			TextGenerate: &runtimev1.TextGenerateOutput{Text: `{
 				"past":[],
 				"future":[
-					{"title":"Pick shells at dusk","kind":"routine","duration_minutes":65,"end_progress":100,"completes_activity":true,"place":"tidal-reef","utopia_activity":"reef-combing"},
-					{"title":"Pick shells at night","kind":"routine","duration_minutes":30,"end_progress":100,"completes_activity":true,"place":"tidal-reef","utopia_activity":"reef-combing"}
+					{"title":"Pick shells at dusk","kind":"routine","end_progress":100,"completes_activity":true,"schedule":{"duration_minutes":65,"place":"tidal-reef","space_activity":"reef-combing"}},
+					{"title":"Pick shells at night","kind":"routine","end_progress":100,"completes_activity":true,"schedule":{"duration_minutes":30,"place":"tidal-reef","space_activity":"reef-combing"}}
 				],
 				"next_check_minutes":60
 			}`},
@@ -818,13 +818,13 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	}
 	svc.lifeFrameWG.Wait()
 	entry, _ := svc.agentByID(ref)
-	if entry.Life.Current == nil || entry.Life.Current.UtopiaActivity != "reef-combing" || len(entry.Life.Future) != 0 {
+	if entry.Life.Current == nil || entry.Life.Current.LifeSpaceActivity != "reef-combing" || len(entry.Life.Future) != 0 {
 		t.Fatalf("expected valid dusk prefix committed as Current and night tail truncated: current=%+v future=%+v", entry.Life.Current, entry.Life.Future)
 	}
 
 	// 5. Turning on solitary:true immediately interrupts an active public/shared-mode activity on a public place!
 	sol := true
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 4, lifeUtopiaChange{AgentRef: ref, Solitary: &sol}, commit); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 4, lifeSpaceChange{AgentRef: ref, Solitary: &sol}, commit); err != nil {
 		t.Fatal(err)
 	}
 	afterSol, _ := svc.agentByID(ref)
@@ -834,7 +834,7 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 }
 
 // --- H1 Suite 5: Zero-Prose Fence, Snapshot Privacy, Retrospective Clamp, Read-Side Expiry & Custom Scenery Memory Fence ---
-func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
+func TestLifeSpacePrivacyAndInjectionFence(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
@@ -845,10 +845,10 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 	dur := 60
 	place := "cloud-terrace"
 	enabled := true
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{
 		ActivateHabitat: &bamboo,
 		Public:          &enabled,
-		EventMutation: &lifeUtopiaEventMutation{
+		EventMutation: &lifeSpaceEventMutation{
 			Kind:            "put-custom",
 			SceneryKind:     "meteor-shower",
 			Label:           "观云坪流萤星雨",
@@ -861,23 +861,23 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	settings, err := svc.readLifeUtopiaSettings(ctx, "user-1")
+	settings, err := svc.readLifeSpaceSettings(ctx, "user-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	utopia, err := settings.effectiveAt(now)
+	lifeSpace, err := settings.effectiveAt(now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// 1. Zero-prose check & <= 900B budget on life.utopia!
-	modelView, err := utopia.compilePlanningModelJSON(false, "海风渔岛", now)
+	// 1. Zero-prose check & <= 900B budget on life.space!
+	modelView, err := lifeSpace.compilePlanningModelJSON(false, "海风渔岛", now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	modelJSON := modelView.JSON
-	if len(modelJSON) > utopiaPlanningMaxUTF8Bytes || len(modelView.Places) == 0 || len(modelView.Activities) == 0 {
-		t.Fatalf("life.utopia budget exceeded or empty: bytes=%d", len(modelJSON))
+	if len(modelJSON) > lifeSpacePlanningMaxUTF8Bytes || len(modelView.Activities) == 0 || len(modelView.Activities[0].Places) == 0 {
+		t.Fatalf("life.space budget exceeded or empty: bytes=%d", len(modelJSON))
 	}
 	for _, forbidden := range []string{
 		bamboo.BackdropSummary,
@@ -887,17 +887,17 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 		"PROSE_LEAK_CANARY_EVENT_DESC",
 	} {
 		if strings.Contains(modelJSON, forbidden) {
-			t.Fatalf("prose leaked into life.utopia: %q in %s", forbidden, modelJSON)
+			t.Fatalf("prose leaked into life.space: %q in %s", forbidden, modelJSON)
 		}
 	}
 
-	// 2. chatLifeContext posture check (<= 250B, zero prose) & local_app_work_context zero Utopia injection!
+	// 2. chatLifeContext posture check (<= 250B, zero prose) & local_app_work_context zero LifeSpace injection!
 	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
 	svc.chatSurfaceMu.Lock()
 	anchorState := *svc.chatAnchors[anchorID]
 	svc.chatSurfaceMu.Unlock()
 	chatCtx := svc.chatLifeContext(ctx, anchorState)
-	if chatCtx == nil || !strings.Contains(chatCtx.UtopiaModelJSON, "云水山居") || len(chatCtx.UtopiaModelJSON) > utopiaPostureMaxUTF8Bytes || strings.Contains(chatCtx.UtopiaModelJSON, "PROSE_LEAK_CANARY_EVENT_DESC") {
+	if chatCtx == nil || !strings.Contains(chatCtx.LifeSpaceModelJSON, "云水山居") || len(chatCtx.LifeSpaceModelJSON) > lifeSpacePostureMaxUTF8Bytes || strings.Contains(chatCtx.LifeSpaceModelJSON, "PROSE_LEAK_CANARY_EVENT_DESC") {
 		t.Fatalf("chatLifeContext posture invalid: %+v", chatCtx)
 	}
 	workLanes := make(map[agentTurnContextLaneID][]agentTurnContextItem)
@@ -911,7 +911,7 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(workLanes[agentTurnContextLaneLifeContext]) != 0 {
-		t.Fatalf("agent.work unexpectedly injected Utopia life context: %+v", workLanes[agentTurnContextLaneLifeContext])
+		t.Fatalf("agent.work unexpectedly injected LifeSpace life context: %+v", workLanes[agentTurnContextLaneLifeContext])
 	}
 
 	// 3. Snapshot Privacy Iron Rule: private frame.Title & personal-quarter occupancy must NEVER leak!
@@ -919,14 +919,14 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Life.StartedAt, e.Life.SettledAt = now.Add(-10*time.Minute), now.Add(-10*time.Minute)
-		p := utopia.enrichProposal(lifeFrameProposal{
+		p := lifeSpace.enrichProposal(lifeFrameProposal{
 			Title:             "SECRET_PRIVATE_DIARY_ABOUT_USER_999",
 			Kind:              "routine",
 			DurationMinutes:   30,
 			EndProgress:       100,
 			CompletesActivity: true,
 			Place:             habitatPersonalQuarterID,
-			UtopiaActivity:    "quiet-reading",
+			LifeSpaceActivity: "quiet-reading",
 			Description:       &lifeSelfDescription{Action: "read notes", Object: "scroll", Outcome: "calm", Result: "routine"},
 		})
 		if err := e.Life.acceptFuture([]lifeFrameProposal{p}, now.Add(-time.Minute), nil, false); err != nil {
@@ -940,17 +940,17 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	readDec := accountservice.LocalAppCallerDecision{
-		AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "utopia-sub",
-		Operation: localappop.OperationAgentUtopiaSnapshotGet, OperationCapability: "agent.utopia.read", AuthorityClass: localappop.AuthorityClassAppAccess,
+		AppID: "nimi.utopia", AccountID: "user-1", AccountGeneration: 1, RegisteredAppSubject: "lifeSpace-sub",
+		Operation: localappop.OperationAgentLifeSpaceSnapshotGet, OperationCapability: "agent.life.read", AuthorityClass: localappop.AuthorityClassAppAccess,
 	}
 	readDec.SessionID[0] = 5
-	snap, err := svc.GetLocalAppAgentUtopiaSnapshot(accountservice.ContextWithAuthorizedLocalAppDecision(ctx, readDec), &runtimev1.GetLocalAppAgentUtopiaSnapshotRequest{})
+	snap, err := svc.GetLocalAppAgentLifeSpaceSnapshot(accountservice.ContextWithAuthorizedLocalAppDecision(ctx, readDec), &runtimev1.GetLocalAppAgentLifeSpaceSnapshotRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rawSnapJSON, _ := json.Marshal(snap)
 	if strings.Contains(string(rawSnapJSON), "SECRET_PRIVATE_DIARY_ABOUT_USER_999") {
-		t.Fatalf("SECRET frame.Title leaked in GetLocalAppAgentUtopiaSnapshot: %s", string(rawSnapJSON))
+		t.Fatalf("SECRET frame.Title leaked in GetLocalAppAgentLifeSpaceSnapshot: %s", string(rawSnapJSON))
 	}
 	if len(snap.GetResidents()) != 1 || snap.GetResidents()[0].GetCurrent().GetTitle() != "静室读书调息" {
 		t.Fatalf("expected neutral activity label on resident current frame, got %+v", snap.GetResidents())
@@ -971,17 +971,17 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 
 	// 5. Retrospective catch-up clamp: constrainLifePastKnowledge clamps window start to ActivatedAt!
 	entryForCatchup := cloneAgentEntry(entry)
-	entryForCatchup.Life.SettledAt = utopia.ActivatedAt.Add(-3 * time.Hour)
+	entryForCatchup.Life.SettledAt = lifeSpace.ActivatedAt.Add(-3 * time.Hour)
 	execInput := &lifeFrameExecutionInput{
 		Entry:   entryForCatchup,
-		Context: &agentTurnLifeContextInput{Core: `{"past_window":{}}`, Utopia: &utopia},
-		Now:     utopia.ActivatedAt.Add(30 * time.Minute),
+		Context: &agentTurnLifeContextInput{Core: `{"past_window":{}}`, LifeSpace: &lifeSpace},
+		Now:     lifeSpace.ActivatedAt.Add(30 * time.Minute),
 	}
 	if err := constrainLifePastKnowledge(execInput); err != nil {
 		t.Fatal(err)
 	}
-	if execInput.PastFrom.Before(utopia.ActivatedAt) {
-		t.Fatalf("retrospective catch-up crossed before habitat ActivatedAt: start=%v activatedAt=%v", execInput.PastFrom, utopia.ActivatedAt)
+	if execInput.PastFrom.Before(lifeSpace.ActivatedAt) {
+		t.Fatalf("retrospective catch-up crossed before habitat ActivatedAt: start=%v activatedAt=%v", execInput.PastFrom, lifeSpace.ActivatedAt)
 	}
 
 	// 6. Read-side logical expiry ignores expired event immediately without grabbing a DB write lock!
@@ -1022,14 +1022,14 @@ func (b *blockingLifeFrameAI) ExecuteScenario(_ context.Context, _ *runtimev1.Ex
 		Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{
 			TextGenerate: &runtimev1.TextGenerateOutput{Text: `{
 				"past":[],
-				"future":[{"title":"Old island birdwatch","kind":"routine","duration_minutes":30,"end_progress":100,"completes_activity":true,"place":"bird-hide","utopia_activity":"watch-birds"}],
+				"future":[{"title":"Old island birdwatch","kind":"routine","end_progress":100,"completes_activity":true,"schedule":{"duration_minutes":30,"place":"bird-hide","space_activity":"watch-birds"}}],
 				"next_check_minutes":60
 			}`},
 		}},
 	}, nil
 }
 
-func TestUtopiaConcurrentRelocationAndInFlightPlanning_Race(t *testing.T) {
+func TestLifeSpaceConcurrentRelocationAndInFlightPlanning_Race(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ctx := context.Background()
 	ref := testRuntimeAgentLocalRef("agent-alpha")
@@ -1052,7 +1052,7 @@ func TestUtopiaConcurrentRelocationAndInFlightPlanning_Race(t *testing.T) {
 
 	// While personal planning under Seaside Island is in-flight, relocate to Cloud Bamboo Abode!
 	bamboo := builtinCloudBambooAbodeSpec()
-	if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &bamboo}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
+	if _, err := svc.updateLifeSpace(ctx, "user-1", 1, lifeSpaceChange{ActivateHabitat: &bamboo}, func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }); err != nil {
 		t.Fatal(err)
 	}
 

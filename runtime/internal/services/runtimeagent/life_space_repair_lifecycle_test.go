@@ -12,7 +12,7 @@ import (
 )
 
 // Hold the real owner lock or serialized SQLite writer, not a substituted commit.
-func holdUtopiaCommit(t *testing.T, svc *Service, boundary string) func() {
+func holdLifeSpaceCommit(t *testing.T, svc *Service, boundary string) func() {
 	t.Helper()
 	if boundary == "agent-lock" {
 		svc.mu.Lock()
@@ -39,7 +39,7 @@ func holdUtopiaCommit(t *testing.T, svc *Service, boundary string) func() {
 	return unlock
 }
 
-func waitUtopiaExpiry(t *testing.T, expiry time.Time, done <-chan error) {
+func waitLifeSpaceExpiry(t *testing.T, expiry time.Time, done <-chan error) {
 	t.Helper()
 	select {
 	case err := <-done:
@@ -48,7 +48,7 @@ func waitUtopiaExpiry(t *testing.T, expiry time.Time, done <-chan error) {
 	}
 }
 
-func TestUtopiaRepairExpiryDuringCommitWait(t *testing.T) {
+func TestLifeSpaceRepairExpiryDuringCommitWait(t *testing.T) {
 	for _, boundary := range []string{"uncontended", "agent-lock", "sqlite-writer"} {
 		for _, purpose := range []string{"private", "contact", "public", "shared"} {
 			t.Run(boundary+"/"+purpose, func(t *testing.T) {
@@ -72,12 +72,12 @@ func TestUtopiaRepairExpiryDuringCommitWait(t *testing.T) {
 				expiry := time.Now().UTC().Add(500 * time.Millisecond)
 				seedRepairScenery(t, svc, expiry.Add(-30*time.Minute), expiry)
 				attachRepairHabitat(t, svc, &input, time.Now().UTC())
-				if !input.Context.UtopiaRead.customScenery() {
+				if !input.Context.LifeSpaceRead.customScenery() {
 					t.Fatal("event was not consumed")
 				}
-				public.Utopia, public.habitatRead, public.account = *input.Context.Utopia, input.Context.UtopiaRead, input.Account
+				public.LifeSpace, public.habitatRead, public.account = *input.Context.LifeSpace, input.Context.LifeSpaceRead, input.Account
 				if purpose == "public" {
-					public.Options = lifePublicOptionsAt(input.Entry.Life, public.Utopia, input.Now)
+					public.Options = lifePublicOptionsAt(input.Entry.Life, public.LifeSpace, input.Now)
 					if len(public.Options) == 0 {
 						t.Fatal("missing valid public action")
 					}
@@ -85,7 +85,7 @@ func TestUtopiaRepairExpiryDuringCommitWait(t *testing.T) {
 				beforeCurrent, beforeFuture := input.Entry.Life.Current, len(input.Entry.Life.Future)
 				release := func() {}
 				if boundary != "uncontended" {
-					release = holdUtopiaCommit(t, svc, boundary)
+					release = holdLifeSpaceCommit(t, svc, boundary)
 				}
 				done := make(chan error, 1)
 				go func() {
@@ -103,7 +103,7 @@ func TestUtopiaRepairExpiryDuringCommitWait(t *testing.T) {
 					done <- nil
 				}()
 				if boundary != "uncontended" {
-					waitUtopiaExpiry(t, expiry, done)
+					waitLifeSpaceExpiry(t, expiry, done)
 				}
 				release()
 				select {
@@ -142,13 +142,13 @@ func TestUtopiaRepairExpiryDuringCommitWait(t *testing.T) {
 	}
 }
 
-func TestUtopiaRepairProactiveExpiryDuringWriterWait(t *testing.T) {
+func TestLifeSpaceRepairProactiveExpiryDuringWriterWait(t *testing.T) {
 	svc, input := repairPlanningFixture(t)
 	expiry := time.Now().UTC().Add(500 * time.Millisecond)
 	seedRepairScenery(t, svc, expiry.Add(-30*time.Minute), expiry)
 	attachRepairHabitat(t, svc, &input, time.Now().UTC())
 	ref := input.Entry.Agent.GetLocalAgentRef()
-	intent := lifeProactiveIntent{ID: "waiting-contact", Source: "contact", Text: "Meteor shower", DueAt: input.Now, ExpiresAt: input.Now.Add(time.Hour), UtopiaRead: input.Context.UtopiaRead}
+	intent := lifeProactiveIntent{ID: "waiting-contact", Source: "contact", Text: "Meteor shower", DueAt: input.Now, ExpiresAt: input.Now.Add(time.Hour), LifeSpaceRead: input.Context.LifeSpaceRead}
 	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Intents = []lifeProactiveIntent{intent}
 		return nil, nil, nil
@@ -165,7 +165,7 @@ func TestUtopiaRepairProactiveExpiryDuringWriterWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer runtime.finishTurnReservation(session, turn.TurnID)
-	release := holdUtopiaCommit(t, svc, "sqlite-writer")
+	release := holdLifeSpaceCommit(t, svc, "sqlite-writer")
 	defer release()
 	done := make(chan error, 1)
 	go func() {
@@ -173,7 +173,7 @@ func TestUtopiaRepairProactiveExpiryDuringWriterWait(t *testing.T) {
 			p.Status, p.MessageID, p.AssistantText = publicChatTurnStatusCommitted, "wait-contact-reply", intent.Text
 		})
 	}()
-	waitUtopiaExpiry(t, expiry, done)
+	waitLifeSpaceExpiry(t, expiry, done)
 	release()
 	if err := <-done; err == nil {
 		t.Fatal("expired contact transcript committed")
@@ -189,7 +189,7 @@ func TestUtopiaRepairProactiveExpiryDuringWriterWait(t *testing.T) {
 	}
 }
 
-func TestUtopiaRepairCustomProvenanceAcrossPlanningRounds(t *testing.T) {
+func TestLifeSpaceRepairCustomProvenanceAcrossPlanningRounds(t *testing.T) {
 	for _, source := range []string{"explanation", "recent", "activity"} {
 		t.Run(source, func(t *testing.T) {
 			svc, input := repairPlanningFixture(t)
@@ -238,7 +238,7 @@ func TestUtopiaRepairCustomProvenanceAcrossPlanningRounds(t *testing.T) {
 			if _, err := compileSelectedLifeFrameContext(&input, input.Context.Core); err != nil {
 				t.Fatal(err)
 			}
-			if input.Context.UtopiaRead.customScenery() || !input.Context.customSceneryRead() {
+			if input.Context.LifeSpaceRead.customScenery() || !input.Context.customSceneryRead() {
 				t.Fatalf("%s provenance disappeared after expiry", source)
 			}
 			next := &lifeFrameResult{NextCheckMinutes: 60, Explanation: "Continued meteor study", Future: []lifeFrameProposal{{Title: "A new drawing", Kind: "routine", DurationMinutes: 1, EndProgress: 100, CompletesActivity: true, Description: &lifeSelfDescription{Action: "create", Object: "drawing", Outcome: "Finished a drawing", Result: "completed"}}}}
@@ -261,7 +261,7 @@ func TestUtopiaRepairCustomProvenanceAcrossPlanningRounds(t *testing.T) {
 	}
 }
 
-func TestUtopiaRepairCustomContinuationAndOptionalPruning(t *testing.T) {
+func TestLifeSpaceRepairCustomContinuationAndOptionalPruning(t *testing.T) {
 	l := newAgentLifeState()
 	now := time.Now().UTC()
 	if err := l.acceptFuture([]lifeFrameProposal{{Title: "Study", Kind: "project", DurationMinutes: 1, EndProgress: 10, CustomSceneryActive: true}}, now, nil, false); err != nil {
@@ -309,7 +309,7 @@ func TestUtopiaRepairCustomContinuationAndOptionalPruning(t *testing.T) {
 	}
 }
 
-func TestUtopiaRepairConversationIntentionPreservesCustomSource(t *testing.T) {
+func TestLifeSpaceRepairConversationIntentionPreservesCustomSource(t *testing.T) {
 	for _, custom := range []bool{false, true} {
 		t.Run(fmt.Sprint(custom), func(t *testing.T) {
 			svc := newRuntimeAgentServiceForPublicChatTest(t)

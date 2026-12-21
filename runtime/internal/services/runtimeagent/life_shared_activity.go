@@ -63,7 +63,7 @@ func (record lifeSharedRecord) validState() bool {
 func (s *Service) readLifeSharedRecords(ctx context.Context, accountID string) ([]lifeSharedRecord, error) {
 	rows, err := s.backend.DB().QueryContext(ctx, `SELECT activity_ref,record_json FROM runtime_agent_utopia_shared WHERE account_id=?`, accountID)
 	if err != nil {
-		return nil, fmt.Errorf("read shared Utopia activities: %w", err)
+		return nil, fmt.Errorf("read shared LifeSpace activities: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var records []lifeSharedRecord
@@ -126,11 +126,11 @@ func sharedRecordFor(records []lifeSharedRecord, ref string) *lifeSharedRecord {
 
 // Only the start is daypart-gated. Already established participation keeps its
 // original start, while unstarted agreements must fit the current timezone.
-func sharedLifeConditionsAllowed(utopia lifeUtopia, record lifeSharedRecord) bool {
+func sharedLifeConditionsAllowed(lifeSpace lifeSpace, record lifeSharedRecord) bool {
 	if record.State == "active" {
-		return utopia.allowsShared(record.PlaceID, record.ActivityID)
+		return lifeSpace.allowsShared(record.PlaceID, record.ActivityID)
 	}
-	return utopia.allowsSharedAt(record.PlaceID, record.ActivityID, record.StartsAt)
+	return lifeSpace.allowsSharedAt(record.PlaceID, record.ActivityID, record.StartsAt)
 }
 
 func invalidateSharedLife(record lifeSharedRecord, now time.Time) lifeSharedRecord {
@@ -144,6 +144,40 @@ func invalidateSharedLife(record lifeSharedRecord, now time.Time) lifeSharedReco
 	}
 	record.ClosedAt = now
 	return record
+}
+
+func settleSharedInvitation(record lifeSharedRecord, now time.Time) (lifeSharedRecord, bool) {
+	if now.Before(record.Deadline) {
+		return record, false
+	}
+	record.State, record.ClosedAt = "expired", now
+	if record.ReplyStarted {
+		record.State = "unavailable"
+	}
+	return record, true
+}
+
+// The Agent lock covers the read through the autonomy commit. An invitation
+// reserves no frames, so ending it only changes the shared record.
+func (s *Service) endPendingSharedInvitationLocked(identity localAgentIdentity, now time.Time) (runtimeAgentStateTxHook, error) {
+	records, err := s.readLifeSharedRecords(context.Background(), identity.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	pending := sharedRecordFor(records, identity.LocalAgentRef)
+	if pending == nil || pending.State != "invited" {
+		return nil, nil
+	}
+	closed, expired := settleSharedInvitation(*pending, now)
+	if !expired {
+		closed = invalidateSharedLife(*pending, now)
+	}
+	return func(tx *sql.Tx) error {
+		if err := persistSharedLifeTx(tx, identity.OwnerUserID, closed); err != nil {
+			return err
+		}
+		return pruneClosedSharedLifeTx(tx, identity.OwnerUserID)
+	}, nil
 }
 
 func relocateSharedLife(record lifeSharedRecord, now time.Time, unknownTail bool) lifeSharedRecord {
@@ -168,14 +202,14 @@ func (s *Service) validSharedParticipantLocked(accountID, ref string) bool {
 	return entry != nil && entry.Agent.GetOwnerUserId() == accountID && found && view.WorldTimeDecodeFailure == ""
 }
 
-func (s *Service) eligibleSharedAgentLocked(accountID, ref string, settings lifeUtopiaSettings) bool {
+func (s *Service) eligibleSharedAgentLocked(accountID, ref string, settings lifeSpaceSettings) bool {
 	return s.validSharedParticipantLocked(accountID, ref) && lifeEnabled(s.agents[ref]) && settings.publicFor(ref)
 }
 
-func (s *Service) sharedLifeVisibleNowLocked(accountID string, scope uint64, settings lifeUtopiaSettings, utopia lifeUtopia, record lifeSharedRecord, now time.Time) bool {
-	sameActivation := record.HabitatActivationID == utopia.HabitatActivationID
+func (s *Service) sharedLifeVisibleNowLocked(accountID string, scope uint64, settings lifeSpaceSettings, lifeSpace lifeSpace, record lifeSharedRecord, now time.Time) bool {
+	sameActivation := record.HabitatActivationID == lifeSpace.HabitatActivationID
 	return record.State == "active" && record.ActiveAccountGeneration == scope && sameActivation &&
-		!now.Before(record.OccurredFrom) && now.Before(record.EndsAt) && utopia.allowsShared(record.PlaceID, record.ActivityID) &&
+		!now.Before(record.OccurredFrom) && now.Before(record.EndsAt) && lifeSpace.allowsShared(record.PlaceID, record.ActivityID) &&
 		s.eligibleSharedAgentLocked(accountID, record.Initiator, settings) && s.eligibleSharedAgentLocked(accountID, record.Recipient, settings) &&
 		s.agents[record.Initiator].Life.sharedLifeCurrent(record.Ref) && s.agents[record.Recipient].Life.sharedLifeCurrent(record.Ref)
 }
@@ -215,7 +249,7 @@ func (l *agentLifeState) reserveSharedLife(record lifeSharedRecord) error {
 		HabitatTitle:        record.HabitatTitle,
 		Place:               record.PlaceID,
 		PlaceLabel:          record.PlaceLabel,
-		UtopiaActivity:      record.ActivityID,
+		LifeSpaceActivity:   record.ActivityID,
 		ActivityLabel:       record.ActivityLabel,
 		Public:              true,
 		SharedRef:           record.Ref,
@@ -339,18 +373,12 @@ func (s *Service) commitSharedLifeLocked(ctx context.Context, account string, re
 
 // settleNaturalSharedLifeAtLocked settles records whose deadline or scheduled
 // window already elapsed (or whose active frame already ended/broke) at or
-// before `now` under `settings` and `utopia`, before an environment change or
+// before `now` under `settings` and `lifeSpace`, before an environment change or
 // invalidation branch can overwrite an already-finished outcome.
-func (s *Service) settleNaturalSharedLifeAtLocked(account string, settings lifeUtopiaSettings, utopia lifeUtopia, r lifeSharedRecord, now time.Time, unknownTail bool) (lifeSharedRecord, bool) {
+func (s *Service) settleNaturalSharedLifeAtLocked(account string, settings lifeSpaceSettings, lifeSpace lifeSpace, r lifeSharedRecord, now time.Time, unknownTail bool) (lifeSharedRecord, bool) {
 	switch r.State {
 	case "invited":
-		if !now.Before(r.Deadline) {
-			r.State, r.ClosedAt = "expired", now
-			if r.ReplyStarted {
-				r.State = "unavailable"
-			}
-			return r, true
-		}
+		return settleSharedInvitation(r, now)
 	case "accepted":
 		if !now.Before(r.EndsAt) {
 			r.State, r.ClosedAt = "missed", now
@@ -361,16 +389,16 @@ func (s *Service) settleNaturalSharedLifeAtLocked(account string, settings lifeU
 		bothCurrent := a != nil && b != nil && a.Life.sharedLifeCurrent(r.Ref) && b.Life.sharedLifeCurrent(r.Ref)
 		bothCompletedWindow := a != nil && b != nil && a.Life.sharedLifeEstablishedUntil(r.Ref, r.EndsAt) && b.Life.sharedLifeEstablishedUntil(r.Ref, r.EndsAt)
 		if !unknownTail && !now.Before(r.EndsAt) && bothCompletedWindow {
-			sameActivation := r.HabitatActivationID == utopia.HabitatActivationID
+			sameActivation := r.HabitatActivationID == lifeSpace.HabitatActivationID
 			endAt := r.EndsAt
 			if r.EndsAt.After(r.OccurredFrom) {
 				endAt = r.EndsAt.Add(-time.Nanosecond)
 			}
-			utopiaAtEnd, err := settings.effectiveAt(endAt)
+			lifeSpaceAtEnd, err := settings.effectiveAt(endAt)
 			validAtCompletion := err == nil && sameActivation &&
 				s.validSharedParticipantLocked(account, r.Initiator) &&
 				s.validSharedParticipantLocked(account, r.Recipient) &&
-				sharedLifeConditionsAllowed(utopiaAtEnd, r)
+				sharedLifeConditionsAllowed(lifeSpaceAtEnd, r)
 			if validAtCompletion {
 				r.State, r.ClosedAt = "completed", now
 				return r, true
@@ -385,7 +413,7 @@ func (s *Service) settleNaturalSharedLifeAtLocked(account string, settings lifeU
 }
 
 // @nimi-authority: rule.nimi.runtime.agent-life.shared-activity
-func (s *Service) maintainSharedLifeLocked(ctx context.Context, account string, scope lifeAccountScope, settings lifeUtopiaSettings, utopia lifeUtopia, records []lifeSharedRecord, now time.Time, recovery bool) error {
+func (s *Service) maintainSharedLifeLocked(ctx context.Context, account string, scope lifeAccountScope, settings lifeSpaceSettings, lifeSpace lifeSpace, records []lifeSharedRecord, now time.Time, recovery bool) error {
 	publish := func(commit func(context.Context) error) error {
 		if recovery {
 			return commit(ctx)
@@ -402,11 +430,11 @@ func (s *Service) maintainSharedLifeLocked(ctx context.Context, account string, 
 			}
 			continue
 		}
-		sameActivation := r.HabitatActivationID == utopia.HabitatActivationID
-		eligible := sameActivation && s.eligibleSharedAgentLocked(account, r.Initiator, settings) && s.eligibleSharedAgentLocked(account, r.Recipient, settings) && sharedLifeConditionsAllowed(utopia, r)
+		sameActivation := r.HabitatActivationID == lifeSpace.HabitatActivationID
+		eligible := sameActivation && s.eligibleSharedAgentLocked(account, r.Initiator, settings) && s.eligibleSharedAgentLocked(account, r.Recipient, settings) && sharedLifeConditionsAllowed(lifeSpace, r)
 		unknownTail := r.State == "active" && (recovery || r.ActiveAccountGeneration != scope.generation)
 		var updates []*agentEntry
-		if settled, ok := s.settleNaturalSharedLifeAtLocked(account, settings, utopia, r, now, unknownTail); ok {
+		if settled, ok := s.settleNaturalSharedLifeAtLocked(account, settings, lifeSpace, r, now, unknownTail); ok {
 			r = settled
 		} else {
 			switch {
@@ -422,7 +450,7 @@ func (s *Service) maintainSharedLifeLocked(ctx context.Context, account string, 
 					r.State, r.ClosedAt = "missed", now
 					break
 				}
-				if !utopia.allowsSharedAt(r.PlaceID, r.ActivityID, now) {
+				if !lifeSpace.allowsSharedAt(r.PlaceID, r.ActivityID, now) {
 					r.State, r.ClosedAt = "invalidated", now
 				} else if lifeInteractionBlocks(a.Life.Interaction, now) || lifeInteractionBlocks(b.Life.Interaction, now) ||
 					s.lifeInteractionBusy(r.Initiator) || s.lifeInteractionBusy(r.Recipient) {
@@ -527,13 +555,13 @@ func (l *agentLifeState) sharedLifeEstablishedUntil(ref string, targetEnd time.T
 	return false
 }
 
-func (s *Service) maintainCurrentUtopia(ctx context.Context, now time.Time) (string, lifeUtopiaSettings, lifeUtopia, []lifeSharedRecord, error) {
+func (s *Service) maintainCurrentLifeSpace(ctx context.Context, now time.Time) (string, lifeSpaceSettings, lifeSpace, []lifeSharedRecord, error) {
 	if s.runtimeAccountProjection == nil || s.isClosed() {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, nil
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, nil
 	}
 	projection, scope, ready := s.currentLifeAccount(ctx)
 	if !ready || projection.GetAccountId() == "" {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, nil
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, nil
 	}
 	accountID := projection.GetAccountId()
 	s.cognitionMemoryOwnerLifecycleMu.Lock()
@@ -541,27 +569,27 @@ func (s *Service) maintainCurrentUtopia(ctx context.Context, now time.Time) (str
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.accountTerminationFencedLocked(accountID) {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, nil
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, nil
 	}
-	settings, err := s.readLifeUtopiaSettings(ctx, accountID)
+	settings, err := s.readLifeSpaceSettings(ctx, accountID)
 	if err != nil {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, err
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, err
 	}
-	utopia, err := settings.effectiveAt(now)
+	space, err := settings.effectiveAt(now)
 	if err != nil {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, err
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, err
 	}
 	records, err := s.readLifeSharedRecords(ctx, accountID)
 	if err != nil {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, err
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, err
 	}
 	if len(records) == 0 {
-		return accountID, settings, utopia, nil, nil
+		return accountID, settings, space, nil, nil
 	}
-	if err := s.maintainSharedLifeLocked(ctx, accountID, scope, settings, utopia, records, now, false); err != nil {
-		return "", lifeUtopiaSettings{}, lifeUtopia{}, nil, err
+	if err := s.maintainSharedLifeLocked(ctx, accountID, scope, settings, space, records, now, false); err != nil {
+		return "", lifeSpaceSettings{}, lifeSpace{}, nil, err
 	}
-	return accountID, settings, utopia, records, nil
+	return accountID, settings, space, records, nil
 }
 
 func (s *Service) recoverSharedLife(ctx context.Context, now time.Time) error {
@@ -582,11 +610,14 @@ func (s *Service) recoverSharedLife(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, account := range accounts {
-		settings, err := s.readLifeUtopiaSettings(ctx, account)
+		if s.accountTerminationFencedLocked(account) {
+			continue
+		}
+		settings, err := s.readLifeSpaceSettings(ctx, account)
 		if err != nil {
 			return err
 		}
-		utopia, err := settings.effectiveAt(now)
+		lifeSpace, err := settings.effectiveAt(now)
 		if err != nil {
 			return err
 		}
@@ -594,29 +625,29 @@ func (s *Service) recoverSharedLife(ctx context.Context, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		if err := s.maintainSharedLifeLocked(ctx, account, lifeAccountScope{}, settings, utopia, records, now, true); err != nil {
+		if err := s.maintainSharedLifeLocked(ctx, account, lifeAccountScope{}, settings, lifeSpace, records, now, true); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func newSharedLifeRecord(ref, recipient string, utopia lifeUtopia, option lifePublicOption) lifeSharedRecord {
+func newSharedLifeRecord(ref, recipient string, lifeSpace lifeSpace, option lifePublicOption) lifeSharedRecord {
 	placeLabel := option.PlaceLabel
 	if placeLabel == "" {
-		placeLabel = utopia.Spec.placeLabel(option.Place)
+		placeLabel = lifeSpace.Spec.placeLabel(option.Place)
 	}
 	actLabel := option.ActivityLabel
 	if actLabel == "" {
-		if act, ok := utopia.Spec.activityByID(option.Activity); ok {
+		if act, ok := lifeSpace.Spec.activityByID(option.Activity); ok {
 			actLabel = act.Name
 		}
 	}
 	return lifeSharedRecord{
 		Ref:                 "shared_" + ulid.Make().String(),
-		HabitatActivationID: utopia.HabitatActivationID,
-		HabitatID:           utopia.Spec.HabitatID,
-		HabitatTitle:        utopia.Spec.Title,
+		HabitatActivationID: lifeSpace.HabitatActivationID,
+		HabitatID:           lifeSpace.Spec.HabitatID,
+		HabitatTitle:        lifeSpace.Spec.Title,
 		PlaceID:             option.Place,
 		PlaceLabel:          placeLabel,
 		ActivityID:          option.Activity,
@@ -630,7 +661,7 @@ func newSharedLifeRecord(ref, recipient string, utopia lifeUtopia, option lifePu
 	}
 }
 
-func (s *Service) sharedLifeInvitationOptionsLocked(accountID, ref string, settings lifeUtopiaSettings, utopia lifeUtopia, records []lifeSharedRecord, now time.Time) []lifePublicOption {
+func (s *Service) sharedLifeInvitationOptionsLocked(accountID, ref string, settings lifeSpaceSettings, lifeSpace lifeSpace, records []lifeSharedRecord, now time.Time) []lifePublicOption {
 	if sharedRecordFor(records, ref) != nil {
 		return nil
 	}
@@ -658,9 +689,9 @@ func (s *Service) sharedLifeInvitationOptionsLocked(accountID, ref string, setti
 		if !canReserveSharedLife(initiator.Life, start) || !canReserveSharedLife(partner.Life, start) {
 			continue
 		}
-		startDaypart := evalHabitatDaypart(start, utopia.Timezone)
-		for _, act := range utopia.Spec.Activities {
-			if act.SocialMode != "shared_invite" || !slices.Contains(act.AllowedDayparts, startDaypart) || !evalHabitatConditions(act.When, utopia.ParameterValues) {
+		startDaypart := evalHabitatDaypart(start, lifeSpace.Timezone)
+		for _, act := range lifeSpace.Spec.Activities {
+			if act.SocialMode != "shared_invite" || !slices.Contains(act.AllowedDayparts, startDaypart) || !evalHabitatConditions(act.When, lifeSpace.ParameterValues) {
 				continue
 			}
 			dur := time.Duration(act.MinDurationMinutes) * time.Minute
@@ -669,12 +700,12 @@ func (s *Service) sharedLifeInvitationOptionsLocked(accountID, ref string, setti
 				continue
 			}
 			for _, pid := range act.PlaceIDs {
-				if pid == habitatPersonalQuarterID || !utopia.isPlaceOpen(pid) {
+				if pid == habitatPersonalQuarterID || !lifeSpace.isPlaceOpen(pid) {
 					continue
 				}
 				options = append(options, lifePublicOption{
 					Place:           pid,
-					PlaceLabel:      utopia.Spec.placeLabel(pid),
+					PlaceLabel:      lifeSpace.Spec.placeLabel(pid),
 					Activity:        act.ID,
 					ActivityLabel:   act.Name,
 					DurationMinutes: act.MinDurationMinutes,
@@ -721,15 +752,15 @@ func (s *Service) applySharedLifeDecision(work *agentBackgroundExecution, attemp
 	if work.ctx.Err() != nil || work.invalidated || s.backgroundByAgent[ref] != work || s.isClosed() || s.accountTerminationFencedLocked(accountID) || s.agentTerminationFencedLocked(ref) {
 		return fmt.Errorf("shared life lost execution scope")
 	}
-	settings, err := s.readLifeUtopiaSettings(work.ctx, accountID)
+	settings, err := s.readLifeSpaceSettings(work.ctx, accountID)
 	if err != nil {
 		return err
 	}
-	utopia, err := settings.effectiveAt(now)
+	lifeSpace, err := settings.effectiveAt(now)
 	if err != nil {
 		return err
 	}
-	if !s.eligibleSharedAgentLocked(accountID, ref, settings) || !input.Utopia.sameConditions(utopia) || !utopia.acceptsRead(input.habitatRead, now) {
+	if !s.eligibleSharedAgentLocked(accountID, ref, settings) || !input.current(lifeSpace, now) {
 		return fmt.Errorf("shared life conditions changed")
 	}
 	records, err := s.readLifeSharedRecords(work.ctx, accountID)
@@ -755,8 +786,8 @@ func (s *Service) applySharedLifeDecision(work *agentBackgroundExecution, attemp
 		if pending == nil || pending.Ref != input.responseRef || pending.State != "invited" || pending.Recipient != ref || !pending.ReplyStarted || !now.Before(pending.Deadline) {
 			return fmt.Errorf("shared invitation expired or changed")
 		}
-		sameActivation := pending.HabitatActivationID == utopia.HabitatActivationID
-		if !sameActivation || !sharedLifeConditionsAllowed(utopia, *pending) {
+		sameActivation := pending.HabitatActivationID == lifeSpace.HabitatActivationID
+		if !sameActivation || !sharedLifeConditionsAllowed(lifeSpace, *pending) {
 			return fmt.Errorf("shared invitation activity is no longer available")
 		}
 		record = *pending
@@ -784,7 +815,7 @@ func (s *Service) applySharedLifeDecision(work *agentBackgroundExecution, attemp
 		}
 	} else {
 		option := input.Options[choice-1]
-		if !utopia.allowsSharedAt(option.Place, option.Activity, option.StartsAt) {
+		if !lifeSpace.allowsSharedAt(option.Place, option.Activity, option.StartsAt) {
 			return commit(nil)
 		}
 		if sharedRecordFor(records, ref) != nil || sharedRecordFor(records, option.recipient) != nil || !now.Before(option.Deadline) || !s.eligibleSharedAgentLocked(accountID, option.recipient, settings) || s.agentTerminationFencedLocked(option.recipient) {
@@ -794,7 +825,7 @@ func (s *Service) applySharedLifeDecision(work *agentBackgroundExecution, attemp
 		if sharedLifeDue(other, now).Add(time.Second).After(option.Deadline) || !canReserveSharedLife(actor.Life, option.StartsAt) || !canReserveSharedLife(other.Life, option.StartsAt) {
 			return commit(nil)
 		}
-		record = newSharedLifeRecord(ref, option.recipient, utopia, option)
+		record = newSharedLifeRecord(ref, option.recipient, lifeSpace, option)
 	}
 	return commit(&record)
 }

@@ -61,7 +61,7 @@ func pacedLifePlanningInterval(entry *agentEntry, now time.Time) time.Duration {
 // @nimi-authority: rule.nimi.runtime.agent-life.timeline
 // Sweeps do bounded owner work; inference never blocks other Agents.
 func (s *Service) runLifeFrameSweep(ctx context.Context, now time.Time) error {
-	publicAccount, settings, utopia, shared, utopiaErr := s.maintainCurrentUtopia(ctx, now)
+	publicAccount, settings, lifeSpace, shared, lifeSpaceErr := s.maintainCurrentLifeSpace(ctx, now)
 	s.mu.RLock()
 	refs := make([]string, 0, len(s.agents))
 	for ref := range s.agents {
@@ -70,8 +70,8 @@ func (s *Service) runLifeFrameSweep(ctx context.Context, now time.Time) error {
 	s.mu.RUnlock()
 	sort.Strings(refs)
 	var sweepErrors []error
-	if utopiaErr != nil {
-		sweepErrors = append(sweepErrors, utopiaErr)
+	if lifeSpaceErr != nil {
+		sweepErrors = append(sweepErrors, lifeSpaceErr)
 	}
 	for _, ref := range refs {
 		if err := ctx.Err(); err != nil {
@@ -143,12 +143,12 @@ func (s *Service) runLifeFrameSweep(ctx context.Context, now time.Time) error {
 				l.WaitReason = "suspended"
 				return nil, hook, nil
 			}
-			if !l.LifeBudgetWaiting && !l.ContactBudgetWaiting && l.WaitReason != "planning_unavailable" {
+			if !l.LifeBudgetWaiting && !l.ContactBudgetWaiting && l.WaitReason != "planning_unavailable" && l.WaitReason != "context_insufficient" {
 				l.WaitReason = ""
 			}
 			if !now.Before(l.LastLifeAttempt.Add(lifeMinimumAttemptInterval(entry))) {
 				shouldPlan = l.canPlanAt(now)
-				shouldChoosePublic, shouldRespond = s.publicLifeOpportunityLocked(entry, publicAccount, settings, utopia, shared, now, shouldPlan)
+				shouldChoosePublic, shouldRespond = s.publicLifeOpportunityLocked(entry, publicAccount, settings, lifeSpace, shared, now, shouldPlan)
 			}
 			return nil, hook, nil
 		})
@@ -272,41 +272,53 @@ func (s *Service) runLifeFramePlanning(work *agentBackgroundExecution, ref strin
 	input.Context = projectLifeContext(entry.Life, !input.ContactOnly, omitSupplemental, input.TranscriptRead, now)
 	input.Context.Planning = true
 	if input.ContactOnly {
-		if settings, sErr := s.readLifeUtopiaSettings(ctx, projection.GetAccountId()); sErr == nil {
-			if utopia, uErr := settings.effectiveAt(now); uErr == nil {
-				if posture, pErr := utopia.compileMinimalPostureJSON(entry.Life, now); pErr == nil {
-					input.Context.Utopia = &utopia
-					input.Context.UtopiaModelJSON = posture.JSON
-					input.Context.UtopiaRead = posture.Read
+		if settings, sErr := s.readLifeSpaceSettings(ctx, projection.GetAccountId()); sErr == nil {
+			if lifeSpace, uErr := settings.effectiveAt(now); uErr == nil {
+				if posture, pErr := lifeSpace.compileMinimalPostureJSON(entry.Life, now); pErr == nil {
+					input.Context.LifeSpace = &lifeSpace
+					input.Context.LifeSpaceModelJSON = posture.JSON
+					input.Context.LifeSpaceRead = posture.Read
 				}
 			}
 		}
 	} else {
-		settings, err := s.readLifeUtopiaSettings(ctx, projection.GetAccountId())
+		settings, err := s.readLifeSpaceSettings(ctx, projection.GetAccountId())
 		if err != nil {
 			s.recordLifePlanningFailure(work, entry, err, 0)
 			return
 		}
-		utopia, err := settings.effectiveAt(now)
+		lifeSpace, err := settings.effectiveAt(now)
 		if err != nil {
 			s.recordLifePlanningFailure(work, entry, err, 0)
 			return
 		}
-		relocatedFrom := entry.Life.relocatedFromForUtopia(utopia, now)
-		habitatProjection, err := utopia.compilePlanningModelJSON(settings.Solitary[ref], relocatedFrom, now)
-		if err != nil {
+		relocatedFrom := entry.Life.relocatedFromForLifeSpace(lifeSpace, now)
+		input.Context.LifeSpace = &lifeSpace
+		input.Context.LifeSpaceSolitary = settings.Solitary[ref]
+		input.Context.LifeSpaceRelocatedFrom = relocatedFrom
+		if err := input.Context.ensureLifeSpaceModelProjection(now); err != nil {
 			s.recordLifePlanningFailure(work, entry, err, 0)
 			return
 		}
-		input.Context.Utopia = &utopia
-		input.Context.UtopiaSolitary = settings.Solitary[ref]
-		input.Context.UtopiaRelocatedFrom = relocatedFrom
-		input.Context.UtopiaModelJSON = habitatProjection.JSON
-		input.Context.UtopiaRead = habitatProjection.Read
-		input.Context.UtopiaAdmittedPlaces = habitatProjection.Places
-		input.Context.UtopiaAdmittedActivities = habitatProjection.Activities
-		if previous := entry.Life.LastPlannedUtopia; previous != nil && *previous != utopia.planningConditions() {
-			input.Context.PreviousUtopia = previous
+		if previous := entry.Life.LastPlannedLifeSpace; previous != nil && *previous != lifeSpace.planningConditions() {
+			input.Context.PreviousLifeSpace = previous
+		}
+		// Reconsider a rejected minimum input on the normal planning cadence.
+		// Stable inputs need no further Recall or generation until the model,
+		// its window, the output cap, source or required life state changes.
+		work.planningCapacityKey = sha256HexBytes([]byte(fmt.Sprintf("%s/%d/%d/%s/%d/%s",
+			binding.RouteDigest, binding.ContextWindowTokens, outputCap, source.SnapshotHash, entry.Life.Revision, input.Context.LifeSpaceModelJSON)))
+		if entry.Life.BlockedPlanningContext == work.planningCapacityKey {
+			if err := s.mutateAgent(ref, func(current *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
+				if current.Life.Revision == entry.Life.Revision && lifeEnabled(current) && work.ctx.Err() == nil {
+					current.Life.NextCheckAt = now.Add(lifePlanningInterval(current))
+					current.Life.WaitReason = "context_insufficient"
+				}
+				return nil, nil, nil
+			}); err != nil && s.logger != nil {
+				s.logger.Warn("defer life planning until context changes", "error", err)
+			}
+			return
 		}
 	}
 	if s.cognitionMemoryFacade != nil && !omitSupplemental {
@@ -366,9 +378,9 @@ func (s *Service) runLifeFramePlanning(work *agentBackgroundExecution, ref strin
 
 func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input lifeFrameExecutionInput, result *lifeFrameResult, usage int64) error {
 	ref := input.Entry.Agent.GetLocalAgentRef()
-	var habitatRead *lifeUtopiaRead
+	var habitatRead *lifeSpaceRead
 	if input.Context != nil {
-		habitatRead = input.Context.UtopiaRead
+		habitatRead = input.Context.LifeSpaceRead
 	}
 	return s.mutateAgentWithPersistence(ref, func(current *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
@@ -385,31 +397,27 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 			return budgetEvents, nil, nil
 		}
 		l := current.Life
-		var committedUtopia *lifeUtopia
-		if input.Context != nil && input.Context.Utopia != nil {
-			settings, err := s.readLifeUtopiaSettings(work.ctx, current.Agent.GetOwnerUserId())
+		var committedLifeSpace *lifeSpace
+		if input.Context != nil && input.Context.LifeSpace != nil {
+			settings, err := s.readLifeSpaceSettings(work.ctx, current.Agent.GetOwnerUserId())
 			if err != nil {
 				if input.ContactOnly {
 					return budgetEvents, nil, nil
 				}
 				return nil, nil, err
 			}
-			utopia, err := settings.effectiveAt(now)
+			lifeSpace, err := settings.effectiveAt(now)
 			if err != nil {
 				if input.ContactOnly {
 					return budgetEvents, nil, nil
 				}
 				return nil, nil, err
 			}
-			if input.ContactOnly {
-				if !input.Context.Utopia.sameConditions(utopia) || !utopia.acceptsRead(input.Context.UtopiaRead, now) {
-					return budgetEvents, nil, nil
-				}
-			} else {
-				if !input.Context.Utopia.sameConditions(utopia) || !utopia.acceptsRead(input.Context.UtopiaRead, now) {
-					return budgetEvents, nil, nil
-				}
-				committedUtopia = &utopia
+			if !input.Context.LifeSpace.sameConditions(lifeSpace) || !lifeSpace.acceptsRead(input.Context.LifeSpaceRead, now) {
+				return budgetEvents, nil, nil
+			}
+			if !input.ContactOnly {
+				committedLifeSpace = &lifeSpace
 				solitary := settings.Solitary[ref]
 				segStart := now
 				if l.SettledAt.After(segStart) {
@@ -417,27 +425,26 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 				}
 				for i := 0; i < len(result.Future); i++ {
 					frame := result.Future[i]
-					frame.CustomSceneryActive = input.Context.customSceneryRead()
-					if (frame.Place == "") != (frame.UtopiaActivity == "") {
-						return nil, nil, fmt.Errorf("life proposal must specify both place and utopia_activity or neither")
+					if (frame.Place == "") != (frame.LifeSpaceActivity == "") {
+						return nil, nil, fmt.Errorf("life proposal must specify both place and space_activity or neither")
 					}
 					if frame.Place != "" {
-						if !utopia.allowsPlaceAndParameters(frame.Place, frame.UtopiaActivity) {
-							return nil, nil, fmt.Errorf("life proposal used an unavailable Utopia activity")
+						if !lifeSpace.allowsPlaceAndParameters(frame.Place, frame.LifeSpaceActivity) {
+							return nil, nil, fmt.Errorf("life proposal used an unavailable LifeSpace activity")
 						}
-						act, _ := utopia.Spec.activityByID(frame.UtopiaActivity)
+						act, _ := lifeSpace.Spec.activityByID(frame.LifeSpaceActivity)
 						if solitary && frame.Place != habitatPersonalQuarterID {
-							return nil, nil, fmt.Errorf("life proposal used a public Utopia place while solitary")
+							return nil, nil, fmt.Errorf("life proposal used a public LifeSpace place while solitary")
 						}
 						if act.MinDurationMinutes > 0 && (frame.DurationMinutes < float64(act.MinDurationMinutes) || frame.DurationMinutes > float64(act.MaxDurationMinutes)) {
 							return nil, nil, fmt.Errorf("life proposal duration is outside habitat activity bounds")
 						}
-						if !utopia.allowsAt(frame.Place, frame.UtopiaActivity, segStart, solitary) {
+						if !lifeSpace.allowsAt(frame.Place, frame.LifeSpaceActivity, segStart, solitary) {
 							if i == 0 {
-								if evalHabitatDaypart(segStart, utopia.Timezone) != input.Context.Utopia.Daypart {
+								if evalHabitatDaypart(segStart, lifeSpace.Timezone) != input.Context.LifeSpace.Daypart {
 									return budgetEvents, nil, nil
 								}
-								return nil, nil, fmt.Errorf("life proposal used an unavailable Utopia activity for daypart")
+								return nil, nil, fmt.Errorf("life proposal used an unavailable LifeSpace activity for daypart")
 							}
 							// Multi-segment proposal crossed into an ineligible daypart: keep valid prefix 0..i-1.
 							copied := *result
@@ -446,7 +453,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 							break
 						}
 					}
-					result.Future[i] = utopia.enrichProposal(frame)
+					result.Future[i] = lifeSpace.enrichProposal(frame)
 					if frame.DurationMinutes > 0 {
 						segStart = segStart.Add(time.Duration(float64(time.Minute) * frame.DurationMinutes))
 					}
@@ -462,7 +469,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 			l.ContactConsideredAt = input.Now
 			l.ContactNextAt = now.Add(6 * time.Hour)
 			if result.Contact != "" {
-				l.Intents = append(l.Intents, lifeProactiveIntent{ID: "intent_" + ulid.Make().String(), Source: "contact", UtopiaRead: habitatRead, DueAt: now, ExpiresAt: now.Add(30 * time.Minute), Text: result.Contact, MemoryRefs: append([]string(nil), input.ReadSet.Refs...), ConversationRead: input.ConversationRead})
+				l.Intents = append(l.Intents, lifeProactiveIntent{ID: "intent_" + ulid.Make().String(), Source: "contact", LifeSpaceRead: habitatRead, DueAt: now, ExpiresAt: now.Add(30 * time.Minute), Text: result.Contact, MemoryRefs: append([]string(nil), input.ReadSet.Refs...), ConversationRead: input.ConversationRead})
 				stored, err := unionStoredMemoryReadSets(l.MemoryReadSet, input.ReadSet)
 				if err != nil {
 					return nil, nil, err
@@ -532,12 +539,12 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 		if _, err := l.advance(now); err != nil {
 			return nil, nil, err
 		}
-		if committedUtopia != nil {
-			conditions := committedUtopia.planningConditions()
-			l.LastPlannedUtopia = &conditions
-			l.LastObservedHabitatActivationID = committedUtopia.HabitatActivationID
-			l.LastObservedHabitatID = committedUtopia.Spec.HabitatID
-			l.LastObservedHabitatTitle = committedUtopia.Spec.Title
+		if committedLifeSpace != nil {
+			conditions := committedLifeSpace.planningConditions()
+			l.LastPlannedLifeSpace = &conditions
+			l.LastObservedHabitatActivationID = committedLifeSpace.HabitatActivationID
+			l.LastObservedHabitatID = committedLifeSpace.Spec.HabitatID
+			l.LastObservedHabitatTitle = committedLifeSpace.Spec.Title
 		}
 		oldFrames := map[string]bool{}
 		for _, f := range input.Entry.Life.frames() {
@@ -569,6 +576,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 			l.NextCheckAt = now
 		}
 		l.WaitReason = ""
+		l.BlockedPlanningContext = ""
 		if result.Contact != "" && current.Life.ContactEpoch == input.Entry.Life.ContactEpoch && lifeContactAllowed(current, now) {
 			activityRef := ""
 			if l.Current != nil {
@@ -582,7 +590,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 			}
 			if activityRef != "" {
 				l.cancelFreeIntents("life")
-				l.Intents = append(l.Intents, lifeProactiveIntent{ID: "intent_" + ulid.Make().String(), Source: "life", ActivityRef: activityRef, UtopiaRead: habitatRead, DueAt: now, Purpose: result.Contact, ExpiresAt: now.Add(lifePlanningInterval(current)), MemoryRefs: append([]string(nil), input.ReadSet.Refs...), ConversationRead: input.ConversationRead})
+				l.Intents = append(l.Intents, lifeProactiveIntent{ID: "intent_" + ulid.Make().String(), Source: "life", ActivityRef: activityRef, LifeSpaceRead: habitatRead, DueAt: now, Purpose: result.Contact, ExpiresAt: now.Add(lifePlanningInterval(current)), MemoryRefs: append([]string(nil), input.ReadSet.Refs...), ConversationRead: input.ConversationRead})
 			}
 		}
 		if err := l.changed(); err != nil {
@@ -658,17 +666,26 @@ func (s *Service) recordLifePlanningFailure(work *agentBackgroundExecution, atte
 			if allowance.minimum {
 				entry.Life.WaitReason = "budget_insufficient"
 			}
-			return optionalEvents(budgetEventForTransition(ref, before, entry.Agent.GetAutonomy(), now)), nil, nil
+			return budgetEvents, nil, nil
 		}
-		if work.source == "contact_judgment" {
+		var capacity *agentTurnContextCapacityExceededError
+		if errors.As(cause, &capacity) || reasonCodeFromError(cause) == runtimev1.ReasonCode_AI_INPUT_LIMIT_EXCEEDED {
+			entry.Life.WaitReason = "context_insufficient"
+			if contact {
+				entry.Life.ContactNextAt = now.Add(30 * time.Minute)
+			} else {
+				entry.Life.NextCheckAt = now.Add(lifePlanningInterval(entry))
+				entry.Life.BlockedPlanningContext = work.planningCapacityKey
+			}
+			return budgetEvents, nil, nil
+		}
+		if contact {
 			entry.Life.ContactNextAt = maxTime(entry.Life.ContactNextAt, now.Add(30*time.Minute))
-			return optionalEvents(budgetEventForTransition(ref, before, entry.Agent.GetAutonomy(), now)), nil, nil
+			return budgetEvents, nil, nil
 		}
-		if work.ctx.Err() != context.Canceled && entry.Life.Revision == revision && lifeEnabled(entry) {
-			entry.Life.NextCheckAt = now.Add(pacedLifePlanningInterval(entry, now))
-			entry.Life.WaitReason = "planning_unavailable"
-		}
-		return optionalEvents(budgetEventForTransition(ref, before, entry.Agent.GetAutonomy(), now)), nil, nil
+		entry.Life.NextCheckAt = now.Add(pacedLifePlanningInterval(entry, now))
+		entry.Life.WaitReason = "planning_unavailable"
+		return budgetEvents, nil, nil
 	})
 	if s.logger != nil && cause != nil && (work.ctx.Err() != context.Canceled || err != nil) {
 		s.logger.Warn("life planning unavailable", "local_agent_ref", ref, "error", cause, "accounting_error", err)

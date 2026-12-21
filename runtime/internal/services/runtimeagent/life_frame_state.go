@@ -50,7 +50,7 @@ type lifeFrame struct {
 	HabitatTitle        string                `json:"habitatTitle,omitempty"`
 	Place               string                `json:"place,omitempty"`
 	PlaceLabel          string                `json:"placeLabel,omitempty"`
-	UtopiaActivity      string                `json:"utopiaActivity,omitempty"`
+	LifeSpaceActivity   string                `json:"utopiaActivity,omitempty"`
 	ActivityLabel       string                `json:"activityLabel,omitempty"`
 	CustomSceneryActive bool                  `json:"customSceneryActive,omitempty"`
 	Public              bool                  `json:"public,omitempty"`
@@ -88,7 +88,7 @@ type lifeConversationRead struct {
 }
 
 type lifeProactiveIntent struct {
-	UtopiaRead *lifeUtopiaRead `json:"utopiaRead,omitempty"`
+	LifeSpaceRead *lifeSpaceRead `json:"utopiaRead,omitempty"`
 	// Contact-only generation already produced this public text. Life intents
 	// instead carry Purpose for their later expression generation.
 	Text             string                `json:"text,omitempty"`
@@ -126,11 +126,12 @@ type agentLifeState struct {
 	NextCheckAt                     time.Time                     `json:"nextCheckAt,omitempty"`
 	NextPublicAt                    time.Time                     `json:"nextPublicAt,omitempty"`
 	WaitReason                      string                        `json:"waitReason,omitempty"`
+	BlockedPlanningContext          string                        `json:"blockedPlanningContext,omitempty"`
 	Intents                         []lifeProactiveIntent         `json:"intents,omitempty"`
 	ContactTimes                    []time.Time                   `json:"contactTimes,omitempty"`
 	MemoryReadSet                   cognitionmemory.MemoryReadSet `json:"memoryReadSet,omitempty"`
 	LastPlanningTokens              int64                         `json:"lastPlanningTokens,omitempty"`
-	LastPlannedUtopia               *lifeUtopiaPlanningConditions `json:"lastPlannedUtopia,omitempty"`
+	LastPlannedLifeSpace            *lifeSpacePlanningConditions  `json:"lastPlannedUtopia,omitempty"`
 	LastObservedHabitatActivationID string                        `json:"lastObservedHabitatActivationId,omitempty"`
 	LastObservedHabitatID           string                        `json:"lastObservedHabitatId,omitempty"`
 	LastObservedHabitatTitle        string                        `json:"lastObservedHabitatTitle,omitempty"`
@@ -145,9 +146,9 @@ func cloneAgentLifeState(input *agentLifeState) *agentLifeState {
 		return newAgentLifeState()
 	}
 	out := *input
-	if input.LastPlannedUtopia != nil {
-		conditions := *input.LastPlannedUtopia
-		out.LastPlannedUtopia = &conditions
+	if input.LastPlannedLifeSpace != nil {
+		conditions := *input.LastPlannedLifeSpace
+		out.LastPlannedLifeSpace = &conditions
 	}
 	if input.Interaction != nil {
 		value := *input.Interaction
@@ -414,16 +415,16 @@ type lifeFrameProposal struct {
 	HabitatActivationID string               `json:"-"`
 	HabitatID           string               `json:"-"`
 	HabitatTitle        string               `json:"-"`
-	Place               string               `json:"place,omitempty"`
+	Place               string               `json:"-"`
 	PlaceLabel          string               `json:"-"`
-	UtopiaActivity      string               `json:"utopia_activity,omitempty"`
+	LifeSpaceActivity   string               `json:"-"`
 	ActivityLabel       string               `json:"-"`
 	CustomSceneryActive bool                 `json:"-"`
 	Description         *lifeSelfDescription `json:"description,omitempty"`
 	ActivityRef         string               `json:"activity_ref,omitempty"`
 	Title               string               `json:"title"`
 	Kind                string               `json:"kind"`
-	DurationMinutes     float64              `json:"duration_minutes"`
+	DurationMinutes     float64              `json:"-"`
 	EndProgress         int                  `json:"end_progress"`
 	CompletesActivity   bool                 `json:"completes_activity"`
 }

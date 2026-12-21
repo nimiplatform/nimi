@@ -88,7 +88,7 @@ func (u futureFrameUpdater) propose(proposals []lifeFrameProposal, from time.Tim
 			HabitatTitle:        p.HabitatTitle,
 			Place:               p.Place,
 			PlaceLabel:          p.PlaceLabel,
-			UtopiaActivity:      p.UtopiaActivity,
+			LifeSpaceActivity:   p.LifeSpaceActivity,
 			ActivityLabel:       p.ActivityLabel,
 			CustomSceneryActive: a.CustomSceneryDerived,
 			Description:         p.Description,

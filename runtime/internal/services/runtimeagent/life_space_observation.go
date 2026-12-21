@@ -5,14 +5,14 @@ import (
 	"database/sql"
 )
 
-// @nimi-authority: rule.nimi.runtime.agent-life.utopia-settings
+// @nimi-authority: rule.nimi.runtime.agent-life.life-space-settings
 // Caller holds the Agent/Conversation commit locks. The receipt is the habitat
 // actually included in this turn, never a newly read habitat substituted for it.
-func (s *Service) prepareHabitatObservationCommit(ctx context.Context, entry *agentEntry, read *lifeUtopiaRead) (*agentEntry, runtimeAgentStateTxHook, error) {
+func (s *Service) prepareHabitatObservationCommit(ctx context.Context, entry *agentEntry, read *lifeSpaceRead) (*agentEntry, runtimeAgentStateTxHook, error) {
 	if entry == nil || read == nil || entry.Life.LastObservedHabitatActivationID == read.ActivationID {
 		return nil, nil, nil
 	}
-	settings, err := s.readLifeUtopiaSettings(ctx, entry.Agent.GetOwnerUserId())
+	settings, err := s.readLifeSpaceSettings(ctx, entry.Agent.GetOwnerUserId())
 	if err != nil || settings.HabitatActivationID != read.ActivationID {
 		// Optional habitat availability never blocks an otherwise valid chat.
 		// A late old turn must not consume the current relocation.

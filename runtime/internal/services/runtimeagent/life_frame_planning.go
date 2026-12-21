@@ -50,10 +50,12 @@ func (l *agentLifeState) acceptPast(proposals []lifePastProposal, until time.Tim
 		return nil, fmt.Errorf("life catch-up has no uncovered interval")
 	}
 	from := l.SettledAt
+	// Remote dialects may omit maxItems. Keep the same minimum uncovered
+	// window that the context projection makes available to the model.
+	if len(proposals) > 0 && (from.IsZero() || until.Sub(from) < time.Minute) {
+		return nil, fmt.Errorf("life catch-up has no uncovered interval")
+	}
 	if !until.After(from) {
-		if len(proposals) > 0 {
-			return nil, fmt.Errorf("life catch-up has no uncovered interval")
-		}
 		return nil, nil
 	}
 	next := cloneAgentLifeState(l)
