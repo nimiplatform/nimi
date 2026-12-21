@@ -708,6 +708,7 @@ test('local web dev serves isolated preview sandbox at /__nimi/sandbox/frame and
     assert.equal(directProjected.description, 'Test viewer');
     assert.equal(directProjected.tagline, undefined);
     assert.equal(directProjected.highlights, undefined);
+    assert.equal(Object.hasOwn(directProjected, 'locales'), false);
   } finally {
     rmSync(webRoot, { recursive: true, force: true });
     rmSync(nativeRoot, { recursive: true, force: true });
@@ -725,6 +726,9 @@ test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safel
     public_slug: 'landing',
     locales: {
       en: { display_name: 'Landing Studio', summary: 'Studio summary' },
+      zh: { display_name: '创作室', summary: '在电脑上创作' },
+      'zh-CN': { display_name: '地区名称', summary: '地区简介' },
+      fr: { display_name: 'Atelier', summary: 'Un atelier' },
     },
     access_mode: 'auth-required',
     app_access: ['runtime.consume'],
@@ -741,6 +745,13 @@ test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safel
               { id: 'h2', title: 'XSS </script> Safe' },
             ],
           },
+          zh: {
+            tagline: '从草稿开始',
+            highlights: [
+              { id: 'h1', title: '本地优先', description: '数据保留在电脑上', showcase_id: 'pc' },
+              { id: 'h2', title: '安全 </script> 显示' },
+            ],
+          },
         },
       },
     },
@@ -753,11 +764,21 @@ test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safel
     officialWebBaseUrl: 'https://nimi.ai',
     realmEnvironmentId: 'production',
   });
+  assert.equal(projected.displayName, 'Landing Studio');
+  assert.equal(projected.description, 'Studio summary');
   assert.equal(projected.tagline, xssTagline);
   assert.deepEqual(projected.highlights, [
     { title: 'Local First', description: 'Data stays on your PC' },
     { title: 'XSS </script> Safe' },
   ]);
+  assert.deepEqual(projected.locales, {
+    zh: {
+      displayName: '创作室',
+      description: '在电脑上创作',
+      tagline: '从草稿开始',
+      highlights: [{ title: '本地优先', description: '数据保留在电脑上' }, { title: '安全 </script> 显示' }],
+    },
+  });
 
   const normalized = JSON.parse(
     normalizeReleaseShellBootstrap(
@@ -771,6 +792,7 @@ test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safel
   );
   assert.equal(normalized.tagline, xssTagline);
   assert.deepEqual(normalized.highlights, projected.highlights);
+  assert.deepEqual(normalized.locales, projected.locales);
   const safeJson = serializeSafeJsonForScript(normalized);
   assert.equal(safeJson.includes('</script>'), false);
   assert.equal(safeJson.includes('<img'), false);
@@ -793,6 +815,29 @@ test('projectShellBootstrapFromManifest and normalizeReleaseShellBootstrap safel
       /Invalid hosted Web shell_bootstrap\.(?:tagline|highlights)/u,
       `expected failure for ${label}`,
     );
+  }
+});
+
+test('Chinese regional manifest copy uses the matching storefront without inheriting English fields', () => {
+  for (const lang of ['zh-CN', 'zh-cn']) {
+    const manifest = parseAppManifestV2({
+      schema_version: 2,
+      app_id: 'acme.viewer',
+      carriers: ['native', 'mobile'],
+      locales: {
+        en: { display_name: 'Viewer', summary: 'View documents' },
+        [lang]: { display_name: '阅读器', summary: '' },
+      },
+      app_access: ['runtime.consume'],
+      storage_policy: { kind: 'nimi-mediated-default' },
+      metadata: { storefront: { schema_version: 2, locales: { [lang]: { tagline: '随时阅读' } } } },
+    });
+    const projected = projectShellBootstrapFromManifest(manifest, {
+      description: 'English override',
+      tagline: 'Start reading',
+      highlights: [{ title: 'First document' }],
+    });
+    assert.deepEqual(projected.locales, { zh: { displayName: '阅读器', tagline: '随时阅读' } });
   }
 });
 

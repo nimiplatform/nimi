@@ -221,13 +221,13 @@ function normalizeAiSlots(raw) {
   });
 }
 
-function normalizeBootstrapHighlights(raw) {
+function normalizeBootstrapHighlights(raw, field) {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 4) {
-    throw new Error('Invalid hosted Web shell_bootstrap.highlights');
+    throw new Error('Invalid hosted Web ' + field);
   }
   const allowedKeys = new Set(['title', 'description']);
   return raw.map((item, index) => {
-    const prefix = `shell_bootstrap.highlights[${index}]`;
+    const prefix = `${field}[${index}]`;
     if (!isPlainObject(item)) {
       throw new Error('Invalid hosted Web ' + prefix);
     }
@@ -244,6 +244,32 @@ function normalizeBootstrapHighlights(raw) {
         : { description: normalizeSingleLineText(item.description, `${prefix}.description`, 200) }),
     };
   });
+}
+
+function normalizeBootstrapDetails(source, prefix) {
+  return {
+    ...(source.tagline === undefined ? {} : { tagline: normalizeSingleLineText(source.tagline, `${prefix}.tagline`, 120) }),
+    ...(source.description === undefined ? {} : { description: normalizeSingleLineText(source.description, `${prefix}.description`, 280) }),
+    ...(source.highlights === undefined ? {} : { highlights: normalizeBootstrapHighlights(source.highlights, `${prefix}.highlights`) }),
+  };
+}
+
+function normalizeBootstrapLocales(raw) {
+  if (!isPlainObject(raw) || Object.keys(raw).some((lang) => lang !== 'zh') || !isPlainObject(raw.zh)) {
+    throw new Error('Invalid hosted Web shell_bootstrap.locales');
+  }
+  const allowedKeys = new Set(['displayName', 'tagline', 'description', 'highlights']);
+  for (const key of Object.keys(raw.zh)) {
+    if (!allowedKeys.has(key)) {
+      throw new Error('Invalid hosted Web shell_bootstrap.locales.zh: unsupported field ' + key);
+    }
+  }
+  return {
+    zh: {
+      displayName: normalizeSingleLineText(raw.zh.displayName, 'shell_bootstrap.locales.zh.displayName', 120),
+      ...normalizeBootstrapDetails(raw.zh, 'shell_bootstrap.locales.zh'),
+    },
+  };
 }
 
 export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, officialRealm }) {
@@ -308,9 +334,8 @@ export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, offic
     appId: product.app_id,
     slug: product.slug,
     displayName,
-    ...(source.tagline === undefined ? {} : { tagline: normalizeSingleLineText(source.tagline, 'shell_bootstrap.tagline', 120) }),
-    ...(source.description === undefined ? {} : { description: normalizeSingleLineText(source.description, 'shell_bootstrap.description', 280) }),
-    ...(source.highlights === undefined ? {} : { highlights: normalizeBootstrapHighlights(source.highlights) }),
+    ...normalizeBootstrapDetails(source, 'shell_bootstrap'),
+    ...(source.locales === undefined ? {} : { locales: normalizeBootstrapLocales(source.locales) }),
     ...(iconUrl ? { iconUrl } : {}),
     ...(source.introductionUrl ? { introductionUrl } : {}),
     clientId: web.client_id,

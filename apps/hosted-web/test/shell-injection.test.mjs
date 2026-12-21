@@ -241,6 +241,94 @@ function extractBootstrapScriptContent(html) {
   return match[1];
 }
 
+// Installed before per-release isolation. In a partially upgraded database this
+// trigger still writes the default 0 even when products records an isolated App.
+const legacyActivation = `CREATE TRIGGER activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode, active_shell_bootstrap_json ON products
+WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode OR OLD.active_shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json) BEGIN
+  SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (
+    SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode OR shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json));
+  INSERT INTO releases(app_id,version,source_revision,digest,routing_mode,shell_bootstrap_json)
+    SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode,NEW.active_shell_bootstrap_json
+    WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version);
+END;`;
+
+for (const installed of ['legacy', 'products only', 'releases only', 'both columns with legacy trigger', 'fresh']) {
+  test(`D1 isolation activation and immutable history from ${installed}`, async (t) => {
+    const env = await setupMiniflareHostedWeb(t);
+    const { db } = env;
+    const origin = 'https://upgrade.nimi.xyz';
+    const bundle = await createShellBundleDir(env.root, '1.0.0');
+    await publishPlatformShell(bundle.dir, '1.0.0', env.store);
+    const original = await env.stageProduct('upgrade', '1.0.0');
+    await env.commitAndReconcile('ordinary release');
+    await env.publishSlug('upgrade');
+    const previous = await db.prepare('SELECT * FROM releases').first();
+
+    if (installed !== 'fresh') {
+      await db.prepare('DROP TRIGGER activate_release').run();
+      if (installed === 'legacy' || installed === 'releases only') {
+        await db.prepare('ALTER TABLE products DROP COLUMN active_cross_origin_isolation').run();
+      }
+      if (installed === 'legacy' || installed === 'products only') {
+        await db.prepare('ALTER TABLE releases DROP COLUMN cross_origin_isolation').run();
+      }
+      await db.prepare(legacyActivation).run();
+      const sql = await readFile(path.join(here, 'migrate-cross-origin-isolation.sql'), 'utf8');
+      const statements = sql.trim().split(/\n(?=ALTER TABLE |DROP TRIGGER |CREATE TRIGGER )/u);
+      // Select only missing ADDs as in the runbook. Keep the complete trigger
+      // as a single statement, including both statements in its body.
+      const migration = [];
+      for (const statement of statements) {
+        const add = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/u.exec(statement);
+        if (add) {
+          const columns = await db.prepare(`PRAGMA table_info(${add[1]})`).all();
+          if (columns.results.some(({ name }) => name === add[2])) continue;
+        }
+        migration.push(db.prepare(statement));
+      }
+      await db.batch(migration);
+    }
+
+    assert.deepEqual(await db.prepare('SELECT * FROM releases').first(), previous);
+    assert.equal((await env.row('upgrade')).active_digest, original.digest);
+    assert.equal((await env.row('upgrade')).active_cross_origin_isolation, 0);
+    const home = await env.get(origin + '/');
+    assert.equal(home.status, 200);
+    assert.equal(home.headers.get('Cross-Origin-Opener-Policy'), null);
+    assert.equal((await env.get(origin + '/_releases/1.0.0/assets/app.js')).status, 200);
+
+    await env.stageProduct('upgrade', '2.0.0', {
+      crossOriginIsolation: true,
+      files: [
+        { name: 'index.html', bytes: '<html><head></head><body>isolated</body></html>' },
+        { name: 'ordinary.js', bytes: 'export const isolated = true;' },
+        { name: '_releases/2.0.0/assets/app.js', bytes: 'export const version = 2;' },
+      ],
+    });
+    await env.commitAndReconcile('isolated release');
+    await env.publishSlug('upgrade');
+    assert.equal((await env.row('upgrade')).active_cross_origin_isolation, 1);
+    const releases = await db.prepare('SELECT * FROM releases ORDER BY version').all();
+    assert.deepEqual(releases.results[0], previous);
+    assert.equal(releases.results[1].cross_origin_isolation, 1);
+    for (const asset of ['/', '/ordinary.js', '/_releases/2.0.0/assets/app.js', '/__nimi/shell/1.0.0/shell.js']) {
+      const result = await env.get(origin + asset);
+      assert.equal(result.status, 200, asset);
+      assert.equal(result.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+      assert.equal(result.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+      assert.equal(result.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+    }
+    const retained = await env.get(origin + '/_releases/1.0.0/assets/app.js');
+    assert.equal(retained.status, 200);
+    assert.equal(retained.headers.get('Cross-Origin-Embedder-Policy'), null);
+    await assert.rejects(
+      db.prepare("UPDATE products SET active_cross_origin_isolation=0 WHERE slug='upgrade'").run(),
+      /Conflicting immutable Web release/u,
+    );
+    assert.equal((await env.row('upgrade')).active_cross_origin_isolation, 1);
+  });
+}
+
 test('D1 upgrade preserves existing pointers and serves only complete shell versions', async (t) => {
   const env = await setupMiniflareHostedWeb(t);
   const bundle = await createShellBundleDir(env.root, '2.0.0');
@@ -502,14 +590,25 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   assert.ok(betaCanaryHtml.includes('/__nimi/shell/2.0.0/shell.js'));
   assert.equal(JSON.parse(extractBootstrapScriptContent(betaCanaryHtml)).shellVersion, '2.0.0');
   assert.equal((await env.get('https://beta.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 200);
+  assert.equal((await env.get('https://beta.nimi.xyz/__nimi/shell/2.0.0/agent-center.js')).status, 200);
 
   const alphaStillV1 = await env.get('https://alpha.nimi.xyz/');
   assert.equal(alphaStillV1.headers.get('X-Nimi-Shell-Version'), '1.0.0');
   assert.equal(alphaStillV1.headers.get('ETag'), v1Etag);
   assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 404);
+  assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/agent-center.js')).status, 404);
 
   // 5. Promote canary v2 -> active_version: unchanged immutable App ZIP32 immediately loads v2 with new weak ETag!
   await promoteCanaryPlatformShell(env.store, { expectedVersion: '2.0.0' });
+  // An old beta tab opens partner management for the first time. The asset is
+  // retained in R2, but neither its cold request nor alpha's warm one is admitted.
+  assert.ok(await env.store.get('platform-shell/1.0.0/agent-center.js'));
+  for (const slug of ['alpha', 'beta']) {
+    const old = await env.get(`https://${slug}.nimi.xyz/__nimi/shell/1.0.0/agent-center.js`);
+    assert.equal(old.status, 404);
+    assert.equal(old.headers.get('Cache-Control'), 'no-store');
+    assert.equal((await env.get(`https://${slug}.nimi.xyz/__nimi/shell/2.0.0/agent-center.js`)).status, 200);
+  }
 
   const alphaUpgraded = await env.get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': v1Etag } });
   assert.equal(alphaUpgraded.status, 200, 'old v1 ETag must miss cache and return 200 for upgraded v2');
@@ -534,11 +633,14 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
   const alphaRolledBackHtml = await alphaRolledBack.text();
   assert.ok(alphaRolledBackHtml.includes('<script type="module" src="/__nimi/shell/1.0.0/shell.js"></script>'));
   assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 404);
+  assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/agent-center.js')).status, 404);
+  assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/agent-center.js')).status, 200);
 
   // Verify clearCanaryPlatformShell clears staged canary cleanly.
   await publishPlatformShell(v2.dir, '2.0.0', env.store, { canary: true, canarySlugs: ['beta'] });
   await clearCanaryPlatformShell(env.store);
   assert.equal((await env.get('https://beta.nimi.xyz/')).headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  assert.equal((await env.get('https://beta.nimi.xyz/__nimi/shell/2.0.0/agent-center.js')).status, 404);
 });
 
 test('pc-app-tunnel release injects blocking shell-preload.js + module shell.js (NO tunnel-sw.js); direct release injects only shell.js', async (t) => {
@@ -767,6 +869,7 @@ test('suspended or disabled product returns 403 on /__nimi/shell/* BEFORE caches
   for (const url of [
     'https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js',
     'https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell-preload.js',
+    'https://alpha.nimi.xyz/__nimi/shell/1.0.0/agent-center.js',
   ]) {
     const res = await serveHostedWeb(new Request(url), mockEnv, ctx);
     assert.equal(res.status, 403);
@@ -1130,6 +1233,7 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
   assert.equal(parsed.accessMode, 'auth-required');
   assert.equal(parsed.aiSlots.length, 2);
   assert.equal(parsed.remoteAccess.routes.length, 5);
+  assert.equal(Object.hasOwn(parsed, 'locales'), false);
 
   const withoutField = (field) => {
     const copy = { ...validBase };
@@ -1374,7 +1478,43 @@ test('normalizeReleaseShellBootstrap accepts mid-segment colons like /api/items:
   }
 });
 
-test('optional tagline and highlights flow safely through hosted-web publish and XSS-escaped HTML bootstrap injection', async (t) => {
+test('hosted Web only accepts bounded Chinese display copy within the 64 KiB release bootstrap', () => {
+  const ctx = {
+    product: { app_id: 'test.landing', slug: 'landing' },
+    web: { client_id: 'test.landing.web', source_revision: 1 },
+    officialRealm: { webOrigin: 'https://nimi.ai', environmentId: 'production' },
+  };
+  const normalize = (locales, aiSlots = []) => normalizeReleaseShellBootstrap({
+    shell_bootstrap: {
+      appId: 'test.landing', slug: 'landing', clientId: 'test.landing.web',
+      displayName: 'Landing App', accessMode: 'auth-required', surfaceTone: 'auto',
+      remoteAccess: { mode: 'direct' }, aiSlots, locales,
+    },
+  }, ctx);
+  const zh = { displayName: '创作室' };
+  assert.deepEqual(JSON.parse(normalize({ zh })).locales, { zh });
+  for (const invalid of [
+    null, [], {}, { en: zh, zh }, { 'zh-CN': zh }, { zh: {} }, { zh: null },
+    { zh: { displayName: '字'.repeat(121) } },
+    { zh: { ...zh, description: '字'.repeat(281) } },
+    { zh: { ...zh, tagline: '字'.repeat(121) } },
+    { zh: { ...zh, tagline: '首行\n第二行' } },
+    { zh: { ...zh, highlights: Array(5).fill({ title: '亮点' }) } },
+    { zh: { ...zh, highlights: [{ title: '亮点', iconUrl: '/app-icon.png' }] } },
+    ...['appId', 'clientId', 'accessMode', 'remoteAccess', 'introductionUrl', 'sourceRevision', 'aiSlots']
+      .map((key) => ({ zh: { ...zh, [key]: 'unexpected' } })),
+  ]) {
+    assert.throws(() => normalize(invalid), /Invalid hosted Web shell_bootstrap\.locales/u);
+  }
+  const aiSlots = [{
+    slotId: 'chat', capabilityContract: 'text.generate',
+    requiredFeatures: Array.from({ length: 272 }, (_, i) => String(i).padEnd(80, '字')),
+  }];
+  assert.ok(Buffer.byteLength(normalize(undefined, aiSlots)) < 64 * 1024);
+  assert.throws(() => normalize({ zh: { ...zh, description: '字'.repeat(280) } }, aiSlots), /exceeds maximum size/u);
+});
+
+test('localized tagline and highlights flow safely through hosted-web publish and XSS-escaped HTML bootstrap injection', async (t) => {
   const env = await setupMiniflareHostedWeb(t);
   const v1 = await createShellBundleDir(env.root, '1.0.0');
   await publishPlatformShell(v1.dir, '1.0.0', env.store);
@@ -1384,6 +1524,12 @@ test('optional tagline and highlights flow safely through hosted-web publish and
     { title: 'Zero lock-in', description: 'Run on your own PC & cloud models' },
     { title: '</script>Safe', description: 'Escaped <b>text</b>' },
   ];
+  const locales = { zh: {
+    displayName: '创作室',
+    description: '连接电脑工作区。',
+    tagline: '开始创作 </script><script>alert(1)</script>&\u2028\u2029',
+    highlights: [{ title: '本地优先', description: '数据保留在电脑上' }],
+  } };
   await env.stageProduct('landing', '1.0.0', {
     displayName: 'Landing App',
     shellBootstrap: {
@@ -1394,6 +1540,7 @@ test('optional tagline and highlights flow safely through hosted-web publish and
       tagline: xssTagline,
       description: 'Connect to your PC workspace.',
       highlights,
+      locales,
       accessMode: 'auth-required',
       surfaceTone: 'auto',
       aiSlots: [],
@@ -1416,6 +1563,7 @@ test('optional tagline and highlights flow safely through hosted-web publish and
   const parsed = JSON.parse(rawJson);
   assert.equal(parsed.tagline, xssTagline);
   assert.deepEqual(parsed.highlights, highlights);
+  assert.deepEqual(parsed.locales, locales);
   assert.equal(parsed.accessMode, 'auth-required');
   assert.equal(parsed.remoteAccess.mode, 'pc-app-tunnel');
 });
