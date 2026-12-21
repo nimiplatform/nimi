@@ -23,6 +23,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/appactivity"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -55,6 +56,7 @@ type Options struct {
 	QualifyMemory          MemoryQualifier
 	BodyNamespaceOwner     func(context.Context, string) (string, error)
 	PCWorkReceivers        PCWorkReceivers
+	PartnerChatReceivers   PartnerChatReceivers
 	PCWorkOwner            func(context.Context) (string, bool)
 	Logger                 *slog.Logger
 	Now                    func() time.Time
@@ -100,6 +102,7 @@ func (sub *outboxSubscriber) close() {
 }
 
 type overviewSubscriber struct {
+	ctx             context.Context
 	includeArchived bool
 	overflow        chan struct{}
 	accountID       string
@@ -121,13 +124,14 @@ type brainEventNotice struct {
 }
 
 type Service struct {
-	qualifyMemory      MemoryQualifier
-	stepCancels        map[uint64]context.CancelFunc
-	stepSeq            uint64
-	stepWG             sync.WaitGroup
-	bodyNamespaceOwner func(context.Context, string) (string, error)
-	pcWorkReceivers    PCWorkReceivers
-	pcWorkOwner        func(context.Context) (string, bool)
+	qualifyMemory        MemoryQualifier
+	stepCancels          map[uint64]context.CancelFunc
+	stepSeq              uint64
+	stepWG               sync.WaitGroup
+	bodyNamespaceOwner   func(context.Context, string) (string, error)
+	pcWorkReceivers      PCWorkReceivers
+	partnerChatReceivers PartnerChatReceivers
+	pcWorkOwner          func(context.Context) (string, bool)
 	runtimev1.UnimplementedAgentSessionServiceServer
 
 	logger              *slog.Logger
@@ -240,6 +244,7 @@ func Open(opts Options) (*Service, error) {
 		brainTurnExecutor:      opts.BrainTurnExecutor,
 		bodyNamespaceOwner:     opts.BodyNamespaceOwner,
 		pcWorkReceivers:        opts.PCWorkReceivers,
+		partnerChatReceivers:   opts.PartnerChatReceivers,
 		pcWorkOwner:            opts.PCWorkOwner,
 		agentTerminatedChecker: opts.AgentTerminatedChecker,
 		outboxSubscribers:      make(map[string]map[*outboxSubscriber]struct{}),
@@ -390,7 +395,7 @@ func (s *Service) projectSessionForReader(ctx context.Context, decision accounts
 	contentAllowed := s.readerCanAccessSessionContent(ctx, decision, row)
 	if row.HandoffRecipientSubject != "" {
 		owner := false
-		if !contentAllowed && s.pcWorkOwner != nil {
+		if s.pcWorkOwner != nil {
 			ownerAccount, ok := s.pcWorkOwner(ctx)
 			owner = ok && ownerAccount == decision.AccountID
 		}
@@ -398,8 +403,14 @@ func (s *Service) projectSessionForReader(ctx context.Context, decision accounts
 			receiver, err := s.installedPCWorkReceiver(ctx, decision.AccountID, row.HandoffRecipientSubject)
 			if err == nil && receiver.Projection.GetAppId() == row.HandoffRecipientAppID {
 				cloned.HandoffReceiver = receiver.Projection
+				if !owner {
+					cloned.HandoffReceiver = handoffReceiverForApp(receiver.Projection)
+				}
 			} else {
-				cloned.HandoffReceiver = &runtimev1.PcWorkHandoffReceiver{AppId: row.HandoffRecipientAppID}
+				cloned.HandoffReceiver = &runtimev1.PcWorkHandoffReceiver{
+					AppId:             row.HandoffRecipientAppID,
+					ActivitySourceRef: appactivity.AppSourceRef(row.AccountID, row.HandoffRecipientSubject),
+				}
 			}
 		}
 	}
@@ -1393,7 +1404,7 @@ func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.W
 				if rec.GetArchivedAt() != "" && !sub.includeArchived {
 					visibleRemoved = append(visibleRemoved, rec.GetWorkSessionRef())
 				} else {
-					visibleSessions = append(visibleSessions, s.projectSessionForReader(context.Background(), sub.decision, row))
+					visibleSessions = append(visibleSessions, s.projectSessionForReader(sub.ctx, sub.decision, row))
 				}
 			}
 		}

@@ -30,6 +30,7 @@ const MaxAppInfoBytes = 1024 * 1024
 type AppInfo struct {
 	EmbodimentFormats      []string              `json:"embodiment_formats,omitempty"`
 	AcceptsPCWorkHandoff   bool                  `json:"accepts_pc_work_handoff,omitempty"`
+	AcceptsPartnerChat     bool                  `json:"accepts_partner_chat,omitempty"`
 	Format                 string                `json:"format"`
 	AppID                  string                `json:"app_id"`
 	Version                string                `json:"version"`
@@ -102,7 +103,8 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	// A missing capability flag is false. A supplied non-boolean is a malformed package.
 	document := struct {
 		*AppInfo
-		Receiver json.RawMessage `json:"accepts_pc_work_handoff"`
+		Receiver     json.RawMessage `json:"accepts_pc_work_handoff"`
+		ChatReceiver json.RawMessage `json:"accepts_partner_chat"`
 	}{AppInfo: &info}
 	if len(raw) == 0 || len(raw) > MaxAppInfoBytes || !utf8.Valid(raw) || jsonstrict.Decode(raw, &document) != nil {
 		return invalid("document")
@@ -113,6 +115,13 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 		info.AcceptsPCWorkHandoff = true
 	default:
 		return invalid("accepts_pc_work_handoff")
+	}
+	switch string(document.ChatReceiver) {
+	case "", "false":
+	case "true":
+		info.AcceptsPartnerChat = true
+	default:
+		return invalid("accepts_partner_chat")
 	}
 	if info.Format != "nimi.app-info/v1" || !appidentity.Valid(info.AppID) || !infoText(info.Version, 200) || !infoText(info.TargetID, 200) {
 		return invalid("identity or format")
@@ -140,6 +149,9 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 		return invalid("App Access declaration")
 	}
 	if err := validateEmbodimentFormats(info.EmbodimentFormats, info.AppAccess, info.Carriers); err != nil {
+		return AppInfo{}, err
+	}
+	if err := validatePartnerChatDeclaration(info.AcceptsPartnerChat, info.AppAccess, info.Carriers); err != nil {
 		return AppInfo{}, err
 	}
 	if err := validatePCWorkHandoffDeclaration(info.AcceptsPCWorkHandoff, info.AppAccess, info.Carriers); err != nil {
@@ -313,6 +325,7 @@ func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte)
 	var declaration struct {
 		EmbodimentFormats    []string `yaml:"embodiment_formats"`
 		AcceptsPCWorkHandoff bool     `yaml:"accepts_pc_work_handoff"`
+		AcceptsPartnerChat   bool     `yaml:"accepts_partner_chat"`
 		DisplayName          string   `yaml:"display_name"`
 		Locales              map[string]struct {
 			DisplayName string `yaml:"display_name"`
@@ -337,7 +350,7 @@ func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte)
 	if declCaps == nil {
 		declCaps = deriveCapabilityContractRefs(declaration.AISlots)
 	}
-	if !equalStrings(declaration.EmbodimentFormats, info.EmbodimentFormats) || declDisplayName != info.DisplayName || declaration.AcceptsPCWorkHandoff != info.AcceptsPCWorkHandoff ||
+	if !equalStrings(declaration.EmbodimentFormats, info.EmbodimentFormats) || declDisplayName != info.DisplayName || declaration.AcceptsPCWorkHandoff != info.AcceptsPCWorkHandoff || declaration.AcceptsPartnerChat != info.AcceptsPartnerChat ||
 		!equalStrings(declCaps, info.CapabilityContractRefs) ||
 		!reflect.DeepEqual(declaration.StoragePolicy, info.StoragePolicy) ||
 		!appsafety.Equal(declaration.SafetyProfile, info.SafetyProfile) ||

@@ -12,6 +12,7 @@ import { translateAgentCenter } from '../i18n.js';
 import { agentCenterEnCatalog, getAgentCenterCatalogRecord } from '../locales/index.js';
 import type {
   AgentCenterI18n,
+  AgentCenterMemoryItem,
   AgentCenterPlacementActions,
   AgentCenterSession,
   AgentCenterSnapshot,
@@ -40,7 +41,13 @@ const MEMORY_SOURCE_KEYS: Readonly<Record<string, keyof typeof agentCenterEnCata
   'Committed user message': 'AgentCenter.cognition.memory.source.message',
   'Committed user correction': 'AgentCenter.cognition.memory.source.correction',
   'Committed relationship event': 'AgentCenter.cognition.memory.source.relationship',
+  'Work session': 'AgentCenter.cognition.memory.source.workSession',
+  'Work session link': 'AgentCenter.cognition.memory.source.workSession',
 };
+
+function memorySummary(item: AgentCenterMemoryItem) {
+  return item.sourceExplanation === 'Work session link' ? null : item.content;
+}
 
 function memorySourceLabel(explanation: string, i18n?: AgentCenterI18n) {
   const key = MEMORY_SOURCE_KEYS[explanation];
@@ -98,6 +105,8 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const text = (key: keyof typeof agentCenterEnCatalog, values?: Record<string, string>) =>
     translateAgentCenter(i18n, key, agentCenterEnCatalog[key], values);
+  const memoryLabel = (item: AgentCenterMemoryItem) =>
+    memorySummary(item) ?? text('AgentCenter.cognition.memory.workSessionLink');
   const memoryEnabled = Boolean(memory?.enabled && !memory.adoptionRequired);
   const forgetMemory = memory?.items.find((item) => item.memoryId === forgetMemoryId);
   const emptyMemoryLabel = cognition.memoryState === 'empty'
@@ -255,7 +264,7 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                     </div>
                     <time className="shrink-0 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]" dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleDateString(i18n?.language)}</time>
                   </div>
-                  <p className="m-0 whitespace-pre-wrap break-words text-[length:var(--nimi-type-body-sm-size)] leading-[1.55] text-[var(--nimi-text-primary)]">{item.content}</p>
+                  <p className="m-0 whitespace-pre-wrap break-words text-[length:var(--nimi-type-body-sm-size)] leading-[1.55] text-[var(--nimi-text-primary)]">{memoryLabel(item)}</p>
                   <p className="m-0 break-words text-[length:var(--nimi-type-caption-size)] leading-[1.4] text-[var(--nimi-text-muted)]">{memorySourceLabel(item.sourceExplanation, i18n)}</p>
                   {editingMemoryId === item.memoryId ? (
                     <div className="grid gap-2">
@@ -284,7 +293,14 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                     </div>
                   ) : item.lifecycle === 'current' ? (
                     <div className="flex justify-end gap-2">
-                      <Button disabled={snapshot.availability.correctMemory.state !== 'available' || pendingAction !== null} onClick={() => { setEditingMemoryId(item.memoryId); setCorrection(item.content); setCorrectionError(null); }} size="sm" tone="secondary">{translateAgentCenter(i18n, 'AgentCenter.cognition.memory.correct', 'Correct')}</Button>
+                      {memorySummary(item) !== null ? (
+                        <Button
+                          disabled={snapshot.availability.correctMemory.state !== 'available' || pendingAction !== null}
+                          onClick={() => { setEditingMemoryId(item.memoryId); setCorrection(item.content); setCorrectionError(null); }}
+                          size="sm"
+                          tone="secondary"
+                        >{translateAgentCenter(i18n, 'AgentCenter.cognition.memory.correct', 'Correct')}</Button>
+                      ) : null}
                       <Button disabled={snapshot.availability.forgetMemory.state !== 'available' || pendingAction !== null} onClick={() => { setDialogError(null); setForgetMemoryId(item.memoryId); }} size="sm" tone="danger">{translateAgentCenter(i18n, 'AgentCenter.cognition.memory.forget', 'Forget')}</Button>
                     </div>
                   ) : null}
@@ -340,7 +356,7 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
         loading={pendingAction === 'forget'}
         message={<div className="grid min-w-0 gap-3">
           <p className="m-0">{text('AgentCenter.cognition.memory.forgetWarning')}</p>
-          {forgetMemory ? <blockquote className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-3 text-[length:var(--nimi-type-body-sm-size)]">{forgetMemory.content}</blockquote> : null}
+          {forgetMemory ? <blockquote className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-3 text-[length:var(--nimi-type-body-sm-size)]">{memoryLabel(forgetMemory)}</blockquote> : null}
           {dialogError ? <InlineAlert tone="danger">{dialogError}</InlineAlert> : null}
         </div>}
         onClose={() => { setForgetMemoryId(null); setDialogError(null); }}

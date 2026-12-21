@@ -1,13 +1,13 @@
-export const ZHIYU_RESOURCE_PACK_SCHEMA_VERSION = 1 as const;
-export const ZHIYU_RESOURCE_PACK_TARGET_ID = 'zhiyu-experience-surface' as const;
-export const ZHIYU_RESOURCE_PACK_TARGET_VERSION = 1 as const;
-export const ZHIYU_RESOURCE_PACK_MANIFEST_PATH = 'manifest.json' as const;
+export const RESOURCE_PACK_SCHEMA_VERSION = 1 as const;
+export const RESOURCE_PACK_TARGET_ID = 'zhiyu-experience-surface' as const;
+export const RESOURCE_PACK_TARGET_VERSION = 1 as const;
+export const RESOURCE_PACK_MANIFEST_PATH = 'manifest.json' as const;
 
-export const ZHIYU_RESOURCE_PACK_ZONES = [
+export const RESOURCE_PACK_ZONES = [
   'surface',
 ] as const;
 
-export const ZHIYU_RESOURCE_PACK_LIMITS = Object.freeze({
+export const RESOURCE_PACK_LIMITS = Object.freeze({
   archiveBytes: 2 * 1024 * 1024,
   expandedBytes: 8 * 1024 * 1024,
   entryCount: 32,

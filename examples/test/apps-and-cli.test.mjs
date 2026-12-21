@@ -119,7 +119,8 @@ function createHelloAppHarness(initialScope, initialSlot) {
       super();
       this.scope = scope;
       this.slot = slot;
-      this.openedCenters = [];
+      this.refreshedSlots = [];
+      this.requests = [];
       this.snapshot = {
         identity: scope
           ? { status: 'signed-in', user: null, viewKey: scope.viewKey, signal: scope.signal }
@@ -136,8 +137,13 @@ function createHelloAppHarness(initialScope, initialSlot) {
       return slotId === 'main' ? this.slot : null;
     }
 
-    openCenter(target) {
-      this.openedCenters.push(target);
+    async refreshSlot(slotId) {
+      this.refreshedSlots.push(slotId);
+    }
+
+    requireRuntime(request) {
+      this.requests.push(request);
+      return this.gateResult ?? { ok: true, scope: this.scope };
     }
 
     emit(type, detail) {
@@ -318,7 +324,7 @@ test('hello-nimi-app: isSlotConfigured accepts real SDK postures and rejects bog
 });
 
 test('hello-nimi-app main.ts: rejects bogus ready posture, supports Cancel, and blocks stale scope/account async overwrites', async () => {
-  // 1. Bogus 'ready' posture must open Nimi Center instead of streaming
+  // 1. Refresh unrecognized posture and respect a refusal from Nimi Center.
   {
     let streamCalls = 0;
     const scopeCtrl = new AbortController();
@@ -345,12 +351,14 @@ test('hello-nimi-app main.ts: rejects bogus ready posture, supports Cancel, and 
     };
 
     const harness = createHelloAppHarness(scope, { slotId: 'main', source: 'local', posture: 'ready' });
+    harness.shell.gateResult = { ok: false, prompted: true };
     await mountHelloNimiApp(harness.doc, harness.shell);
     assert.equal(harness.summarizeButton.textContent, 'Summarize');
     harness.input.value = 'My note';
     harness.form.submit();
     await flushMicrotasks();
-    assert.deepEqual(harness.shell.openedCenters, [{ section: 'models', slotId: 'main' }]);
+    assert.deepEqual(harness.shell.refreshedSlots, ['main']);
+    assert.deepEqual(harness.shell.requests, [{ feature: 'Summarize note', action: 'ai', slotId: 'main' }]);
     assert.equal(streamCalls, 0);
   }
 
@@ -1166,6 +1174,9 @@ case "\${1:-}" in
   version)
     echo "nimi v0.0.0-stub"
     ;;
+  status|health|doctor)
+    echo "stub $1"
+    ;;
   config)
     if [ "\${2:-}" = "validate" ]; then
       if [ "\${STUB_CONFIG_VALID:-0}" = "1" ]; then
@@ -1190,12 +1201,12 @@ esac
   chmodSync(stubBin, 0o755);
 
   try {
-    const baseEnv = { ...process.env, PATH: `${stubDir}:${process.env.PATH ?? ''}` };
+    const baseEnv = { ...process.env, PATH: `${stubDir}${path.delimiter}${process.env.PATH ?? ''}` };
     delete baseEnv.NIMI_RUNTIME_CONFIG_PATH;
 
     // 1. Unset NIMI_RUNTIME_CONFIG_PATH: prints version & skip note without running config validate
     const unsetRun = spawnSync('bash', [scriptPath], { env: baseEnv, encoding: 'utf8' });
-    assert.equal(unsetRun.status, 0);
+    assert.equal(unsetRun.status, 0, unsetRun.stderr);
     assert.match(unsetRun.stdout, /nimi v0\.0\.0-stub/);
     assert.match(unsetRun.stdout, /NIMI_RUNTIME_CONFIG_PATH is unset/);
     assert.match(unsetRun.stdout, /does not verify Runtime configuration or health/);

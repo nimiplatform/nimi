@@ -131,8 +131,8 @@ func TestServerCompositionOpensCanonicalOwnersUnderActiveDataRoot(t *testing.T) 
 	}
 	cfg := config.Config{
 		ShutdownTimeout: 2 * time.Second,
-		LocalStatePath: filepath.Join(t.TempDir(), "service-state", "runtime", "local-state.json"),
-		DataRootRef:    dataRoot, LocalModelsPath: filepath.Join(dataRoot, "models"),
+		LocalStatePath:  filepath.Join(t.TempDir(), "service-state", "runtime", "local-state.json"),
+		DataRootRef:     dataRoot, LocalModelsPath: filepath.Join(dataRoot, "models"),
 		ManagedRoots: config.ManagedRootsConfig{
 			Models: filepath.Join(dataRoot, "models"), Dependencies: filepath.Join(dataRoot, "dependencies"),
 			Environments: filepath.Join(dataRoot, "environments"), Apps: filepath.Join(dataRoot, "apps"),
@@ -272,14 +272,14 @@ func TestProtectedServiceUsesOnlyVerifiedSecurityBindings(t *testing.T) {
 		t.Fatalf("write untrusted connector registry: %v", err)
 	}
 	cfg := config.Config{
-		ShutdownTimeout:         2 * time.Second,
-		LocalStatePath:          filepath.Join(userStateRoot, "local-state.json"),
-		AccountRealmBaseURL:     "https://user-config.invalid",
-		AccountAuthorizationURL: "https://user-config.invalid/oauth/authorize",
-		AccountTokenURL:         "https://user-config.invalid/oauth/token",
-		AppBundledArtifactsRoot: filepath.Join(userStateRoot, "untrusted-bundled-apps"),
-		AuditRingBufferSize:     64,
-		IdempotencyCapacity:     32,
+		ShutdownTimeout:          2 * time.Second,
+		LocalStatePath:           filepath.Join(userStateRoot, "local-state.json"),
+		AccountRealmBaseURL:      "https://user-config.invalid",
+		AccountAuthorizationURL:  "https://user-config.invalid/oauth/authorize",
+		AccountTokenURL:          "https://user-config.invalid/oauth/token",
+		PlatformAppResourcesRoot: filepath.Join(userStateRoot, "untrusted-platform-apps"),
+		AuditRingBufferSize:      64,
+		IdempotencyCapacity:      32,
 	}
 	authorities := newProtectedAuthoritiesForServerTest(t)
 	server, err := NewProtectedService(
@@ -332,7 +332,7 @@ func TestProtectedServiceUsesOnlyVerifiedSecurityBindings(t *testing.T) {
 	}
 }
 
-func TestProtectedServiceRejectsRelativeBundledAppsRoot(t *testing.T) {
+func TestProtectedServiceRejectsRelativePlatformAppResourcesRoot(t *testing.T) {
 	authorities := newProtectedAuthoritiesForServerTest(t)
 	_, err := NewProtectedService(
 		&config.Config{},
@@ -345,7 +345,7 @@ func TestProtectedServiceRejectsRelativeBundledAppsRoot(t *testing.T) {
 			RuntimeServiceSID:                protectedlocal.WindowsProductionServiceSID,
 			RuntimeServiceUID:                450,
 			LocalDevelopmentConsentStorePath: filepath.Join(t.TempDir(), "local-development.db"),
-			PlatformBundledAppsRoot:          "relative/bundled-apps",
+			PlatformAppResourcesRoot:         "relative/platform-apps",
 			AccountCustody:                   emptyProtectedAccountCustody{},
 			AccountPartition:                 "verified-user-and-logon-session",
 			LocalOSUserIdentity:              verifiedServerTestIdentity(t),
@@ -356,8 +356,8 @@ func TestProtectedServiceRejectsRelativeBundledAppsRoot(t *testing.T) {
 			RuntimeRestartRequester:          func() bool { return true },
 		},
 	)
-	if err == nil || !strings.Contains(err.Error(), "Platform bundled apps root must be an absolute non-root path") {
-		t.Fatalf("relative protected bundled-apps binding err = %v", err)
+	if err == nil || !strings.Contains(err.Error(), "Platform App resources root must be an absolute non-root path") {
+		t.Fatalf("relative protected platform-apps binding err = %v", err)
 	}
 }
 

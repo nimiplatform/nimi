@@ -147,6 +147,8 @@ export function buildAgentCenterState(input: AgentCenterStateInput): AgentCenter
       revision: autonomyRevision,
       enabled: autonomyProjection?.enabled ?? null,
       mode: autonomyProjection?.mode ?? null,
+      minPlanningInterval: autonomyProjection?.minPlanningInterval,
+      suspendUntil: autonomyProjection?.suspendUntil,
       usedTokensInWindow: autonomyProjection?.usedTokensInWindow ?? null,
       dailyTokenBudget: autonomyProjection?.dailyTokenBudget ?? null,
       maxBackgroundOutputTokens: autonomyProjection?.maxBackgroundOutputTokens ?? null,

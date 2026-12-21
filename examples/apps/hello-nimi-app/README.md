@@ -8,6 +8,8 @@ Use Node.js `>=24.24.0 <25`, pnpm `10.34.9`, and a compatible [Nimi development 
 
 Copy this directory outside the Nimi monorepo. From that copy, adopt the existing project to keep the custom Vite configuration. The [blank starter](../../../docs/start/create-an-app.md) uses a different initialization command.
 
+This revision uses the SDK storage error helpers and App Shell session events introduced after 0.26. Check the [dependency ranges](package.json) before installing. If the candidate versions are unavailable on the registry, use [matching local package archives](../../../app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md#local-tarball-iteration-vs-public-release) for development or use the example from your installed release.
+
 ```bash
 pnpm install
 pnpm exec nimi-app init --adopt

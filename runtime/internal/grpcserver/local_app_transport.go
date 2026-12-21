@@ -87,8 +87,8 @@ const (
 	protectedOverwriteSharedAIConfigMethod        = "/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig"
 	protectedListSharedAIConfigOptionsMethod      = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppSharedLocalAgentAIConfigOptions"
 	protectedAgentManagerSnapshotMethod           = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot"
-	protectedAgentUtopiaSnapshotMethod            = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot"
-	protectedAgentUtopiaUpdateMethod              = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings"
+	protectedAgentLifeSpaceSnapshotMethod         = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot"
+	protectedAgentLifeSpaceUpdateMethod           = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings"
 	protectedAutonomySnapshotMethod               = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentAutonomySnapshot"
 	protectedUpdateAutonomyMethod                 = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy"
 	protectedConversationFollowUpMethod           = "/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp"
@@ -156,6 +156,7 @@ const (
 	protectedSubscribeAppActivityOpenRequests     = "/nimi.runtime.v1.RuntimeAppActivityService/SubscribeAppActivityOpenRequests"
 	protectedCompleteAppActivityOpenRequest       = "/nimi.runtime.v1.RuntimeAppActivityService/CompleteAppActivityOpenRequest"
 	protectedResolveAppActivityOpenLaunch         = "/nimi.runtime.v1.RuntimeAppActivityService/ResolveAppActivityOpenLaunch"
+	protectedAgentSessionHandoffReceiverGetMethod = "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver"
 	protectedAgentSessionRouteSubmitMethod        = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
 	protectedAgentSessionSplitRedirectMethod      = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
 	protectedAgentSessionGetMethod                = "/nimi.runtime.v1.AgentSessionService/GetSession"
@@ -249,8 +250,8 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedOverwriteSharedAIConfigMethod:        localAppSessionMethodPolicy(),
 	protectedListSharedAIConfigOptionsMethod:      localAppSessionMethodPolicy(),
 	protectedAgentManagerSnapshotMethod:           localAppSessionMethodPolicy(),
-	protectedAgentUtopiaSnapshotMethod:            localAppSessionMethodPolicy(),
-	protectedAgentUtopiaUpdateMethod:              localAppSessionMethodPolicy(),
+	protectedAgentLifeSpaceSnapshotMethod:         localAppSessionMethodPolicy(),
+	protectedAgentLifeSpaceUpdateMethod:           localAppSessionMethodPolicy(),
 	protectedAutonomySnapshotMethod:               localAppSessionMethodPolicy(),
 	protectedUpdateAutonomyMethod:                 localAppSessionMethodPolicy(),
 	protectedConversationFollowUpMethod:           localAppSessionMethodPolicy(),
@@ -303,6 +304,7 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedMarkAppActivityReadMethod:            localAppSessionMethodPolicy(),
 	protectedCompleteAppActivityOpenRequest:       localAppSessionMethodPolicy(),
 	protectedResolveAppActivityOpenLaunch:         localAppSessionMethodPolicy(),
+	protectedAgentSessionHandoffReceiverGetMethod: localAppSessionMethodPolicy(),
 	protectedAgentSessionRouteSubmitMethod:        localAppSessionMethodPolicy(),
 	protectedAgentSessionSplitRedirectMethod:      localAppSessionMethodPolicy(),
 	protectedAgentSessionGetMethod:                localAppSessionMethodPolicy(),
@@ -625,6 +627,8 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressAgentWorkToolResultSubmit
 	case protectedAgentWorkCancelMethod:
 		return localappop.IngressAgentWorkCancel
+	case protectedAgentSessionHandoffReceiverGetMethod:
+		return localappop.IngressAgentSessionHandoffReceiverGet
 	case protectedAgentSessionRouteSubmitMethod:
 		return localappop.IngressAgentSessionRouteSubmit
 	case protectedAgentSessionSplitRedirectMethod:
@@ -887,10 +891,10 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressAgentAIConfigOptionsList
 	case protectedAgentManagerSnapshotMethod:
 		return localappop.IngressAgentManagerSnapshotGet
-	case protectedAgentUtopiaSnapshotMethod:
-		return localappop.IngressAgentUtopiaSnapshotGet
-	case protectedAgentUtopiaUpdateMethod:
-		return localappop.IngressAgentUtopiaSettingsUpdate
+	case protectedAgentLifeSpaceSnapshotMethod:
+		return localappop.IngressAgentLifeSpaceSnapshotGet
+	case protectedAgentLifeSpaceUpdateMethod:
+		return localappop.IngressAgentLifeSpaceSettingsUpdate
 	case protectedAutonomySnapshotMethod:
 		return localappop.IngressAgentAutonomySnapshotGet
 	case protectedUpdateAutonomyMethod:
@@ -953,7 +957,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedInterruptConversationTurnMethod, protectedConversationSnapshotMethod, protectedConversationMessageReadMethod,
 		protectedEmbodimentSnapshotMethod,
 		protectedGetSharedAIConfigMethod, protectedOverwriteSharedAIConfigMethod, protectedListSharedAIConfigOptionsMethod,
-		protectedAgentManagerSnapshotMethod, protectedAgentUtopiaSnapshotMethod, protectedAgentUtopiaUpdateMethod,
+		protectedAgentManagerSnapshotMethod, protectedAgentLifeSpaceSnapshotMethod, protectedAgentLifeSpaceUpdateMethod,
 		protectedAutonomySnapshotMethod, protectedUpdateAutonomyMethod, protectedUpdateConversationContextMethod,
 		protectedConversationFollowUpMethod,
 		protectedPresentationSnapshotMethod,
@@ -964,7 +968,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedMarkAppActivityReadMethod, protectedCompleteAppActivityOpenRequest,
 		protectedResolveAppActivityOpenLaunch:
 		return true
-	case protectedAgentSessionRouteSubmitMethod, protectedAgentSessionSplitRedirectMethod,
+	case protectedAgentSessionHandoffReceiverGetMethod, protectedAgentSessionRouteSubmitMethod, protectedAgentSessionSplitRedirectMethod,
 		protectedAgentSessionGetMethod, protectedAgentSessionListMethod,
 		protectedAgentSessionUpdateMethod, protectedAgentSessionDeleteMethod,
 		protectedAgentSessionBrainTurnStopMethod,

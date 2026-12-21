@@ -181,7 +181,7 @@ func (s *Service) preferences(ctx context.Context, accountID, agent string) (def
 	if err != nil {
 		return "", "", false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var a, ref string
 		var q bool

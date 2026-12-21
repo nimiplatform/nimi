@@ -311,21 +311,14 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 				return handler(protectedlocal.ContextWithDesktopConnection(ctx, auth.connection), req)
 			}
 		}
-		bundledProfile, bundled, bundledErr := resolveProtectedBundledAppProfile(ctx, info.FullMethod, protectedlocal.FirstPartyMethodUnary)
-		if bundledErr != nil {
-			return nil, bundledErr
-		}
 		firstPartyProfile, firstParty, firstPartyErr := resolveProtectedFirstPartyProfile(ctx, info.FullMethod, protectedlocal.FirstPartyMethodUnary)
-		if firstPartyErr != nil || (bundled && firstParty) {
-			if firstPartyErr != nil {
-				return nil, firstPartyErr
-			}
+		if firstPartyErr != nil {
+			return nil, firstPartyErr
+		}
+		if !firstParty && protectedDesktopProductProfileMethod(info.FullMethod) {
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
 		}
-		if !bundled && !firstParty && protectedDesktopProductProfileMethod(info.FullMethod) {
-			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
-		}
-		if !bundled && !firstParty && !protectedDesktopUnaryMethodAllowed(info.FullMethod) {
+		if !firstParty && !protectedDesktopUnaryMethodAllowed(info.FullMethod) {
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
 		}
 		connection, err := protectedDesktopConnectionFromPeer(ctx)
@@ -333,20 +326,16 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 			return nil, err
 		}
 		protectedContext := protectedlocal.ContextWithDesktopConnection(ctx, connection)
-		if err := authorizeProtectedDesktopMethodForProfile(protectedContext, info.FullMethod, desktopSessions, bundled, firstPartyProfile, firstParty); err != nil {
+		if err := authorizeProtectedDesktopMethodForProfile(protectedContext, info.FullMethod, desktopSessions, firstPartyProfile, firstParty); err != nil {
 			return nil, err
 		}
-		protectedContext, err = withProtectedConnectionOwnerDecision(protectedContext)
+		protectedContext, err = withProtectedConnectionOwnerDecision(protectedContext, firstPartyProfile)
 		if err != nil {
 			return nil, err
 		}
-		if bundled || firstPartyProfile.account {
+		if firstPartyProfile.account {
 			appID := envelope.ProtectedDesktopAppID
 			bindingSlot := firstPartyProfile.profileID
-			if bundled {
-				appID = bundledProfile.AppID
-				bindingSlot = bundledProfile.ProfileID
-			}
 			formalContext, authorized, formalErr := authorizeProtectedFormalAppOperation(
 				protectedContext, info.FullMethod, req, appID, bindingSlot,
 				desktopSessions, formalAdmission, false,
@@ -378,16 +367,12 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 				return response, nil
 			}
 		}
-		if formalAppSessionMethod(info.FullMethod) && (bundled || firstPartyProfile.account) {
+		if formalAppSessionMethod(info.FullMethod) && firstPartyProfile.account {
 			if formalAdmission == nil || desktopSessions == nil {
 				return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 			}
 			appID := envelope.ProtectedDesktopAppID
 			bindingSlot := firstPartyProfile.profileID
-			if bundled {
-				appID = bundledProfile.AppID
-				bindingSlot = bundledProfile.ProfileID
-			}
 			formalContext, release, bindErr := formalAdmission.BindFormalAppSession(
 				protectedContext, appID, bindingSlot, desktopSessions.OperationSessionID(),
 			)
@@ -398,9 +383,6 @@ func newUnaryProtectedDesktopTransportInterceptor(desktopSessions *protectedloca
 			return handler(formalContext, req)
 		}
 		var cancel context.CancelFunc
-		if bundled {
-			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
-		}
 		if firstPartyProfile.account {
 			principal, err := bindDesktopAccountProductPrincipal(protectedContext, firstPartyProfile.profileID, desktopSessions, accountPrincipalProvider)
 			if err != nil {
@@ -534,10 +516,20 @@ func withProtectedDesktopAuthorizationDecision(ctx context.Context, method strin
 	)
 }
 
-func withProtectedConnectionOwnerDecision(ctx context.Context) (context.Context, error) {
+type desktopAccountHostKey struct{}
+
+func isDesktopAccountHost(ctx context.Context) bool {
+	_, live := protectedlocal.VerifiedDesktopConnectionIDFromContext(ctx)
+	return live && ctx.Value(desktopAccountHostKey{}) == true
+}
+
+func withProtectedConnectionOwnerDecision(ctx context.Context, profile protectedFirstPartyProfile) (context.Context, error) {
 	connectionID, ok := protectedlocal.VerifiedDesktopConnectionIDFromContext(ctx)
 	if !ok {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
+	}
+	if profile.account {
+		ctx = context.WithValue(ctx, desktopAccountHostKey{}, true)
 	}
 	return rpcctx.WithProtectedConnectionOwnerToken(ctx, rpcctx.ProtectedConnectionOwnerToken(connectionID)), nil
 }
@@ -579,21 +571,14 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 		if info.IsClientStream && !info.IsServerStream {
 			kind = protectedlocal.FirstPartyMethodClientStream
 		}
-		bundledProfile, bundled, bundledErr := resolveProtectedBundledAppProfile(stream.Context(), info.FullMethod, kind)
-		if bundledErr != nil {
-			return bundledErr
-		}
 		firstPartyProfile, firstParty, firstPartyErr := resolveProtectedFirstPartyProfile(stream.Context(), info.FullMethod, kind)
-		if firstPartyErr != nil || (bundled && firstParty) {
-			if firstPartyErr != nil {
-				return firstPartyErr
-			}
+		if firstPartyErr != nil {
+			return firstPartyErr
+		}
+		if !firstParty && protectedDesktopProductProfileMethod(info.FullMethod) {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
 		}
-		if !bundled && !firstParty && protectedDesktopProductProfileMethod(info.FullMethod) {
-			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
-		}
-		if !bundled && !firstParty && !protectedDesktopStreamMethodAllowed(info.FullMethod) {
+		if !firstParty && !protectedDesktopStreamMethodAllowed(info.FullMethod) {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
 		}
 		connection, err := protectedDesktopConnectionFromPeer(stream.Context())
@@ -601,20 +586,16 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 			return err
 		}
 		protectedContext := protectedlocal.ContextWithDesktopConnection(stream.Context(), connection)
-		if err := authorizeProtectedDesktopMethodForProfile(protectedContext, info.FullMethod, desktopSessions, bundled, firstPartyProfile, firstParty); err != nil {
+		if err := authorizeProtectedDesktopMethodForProfile(protectedContext, info.FullMethod, desktopSessions, firstPartyProfile, firstParty); err != nil {
 			return err
 		}
-		protectedContext, err = withProtectedConnectionOwnerDecision(protectedContext)
+		protectedContext, err = withProtectedConnectionOwnerDecision(protectedContext, firstPartyProfile)
 		if err != nil {
 			return err
 		}
-		if bundled || firstPartyProfile.account {
+		if firstPartyProfile.account {
 			appID := envelope.ProtectedDesktopAppID
 			bindingSlot := firstPartyProfile.profileID
-			if bundled {
-				appID = bundledProfile.AppID
-				bindingSlot = bundledProfile.ProfileID
-			}
 			formalContext, authorized, formalErr := authorizeProtectedFormalAppOperation(
 				protectedContext, info.FullMethod, nil, appID, bindingSlot,
 				desktopSessions, formalAdmission, true,
@@ -628,9 +609,6 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 		}
 		var principal *protectedprincipal.Principal
 		var cancel context.CancelFunc
-		if bundled {
-			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
-		}
 		if firstPartyProfile.account || info.FullMethod == protectedUploadArtifactMethod {
 			profileID := firstPartyProfile.profileID
 			if info.FullMethod == protectedUploadArtifactMethod {
@@ -778,6 +756,9 @@ func bindDesktopAccountHandlerIdentity(ctx context.Context, principal protectedp
 
 func resolveProtectedFirstPartyProfile(ctx context.Context, method string, expectedKind protectedlocal.FirstPartyMethodKind) (protectedFirstPartyProfile, bool, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
+	if len(md.Get(protectedBundledProfileMetadata)) != 0 {
+		return protectedFirstPartyProfile{}, false, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
+	}
 	if !ok || len(md.Get(protectedFirstPartyProfileMetadata)) == 0 {
 		return protectedFirstPartyProfile{}, false, nil
 	}
@@ -805,42 +786,13 @@ func resolveProtectedFirstPartyProfile(ctx context.Context, method string, expec
 	return profile, true, nil
 }
 
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
-// The profile selects transport mechanics; formal registration owns App Access.
-func resolveProtectedBundledAppProfile(ctx context.Context, method string, expectedKind protectedlocal.FirstPartyMethodKind) (protectedlocal.BundledAppMethodProfile, bool, error) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok || len(md.Get(protectedBundledProfileMetadata)) == 0 {
-		return protectedlocal.BundledAppMethodProfile{}, false, nil
-	}
-	profiles := md.Get(protectedBundledProfileMetadata)
-	appIDs := md.Get("x-nimi-app-id")
-	if len(profiles) != 1 || len(appIDs) != 1 {
-		return protectedlocal.BundledAppMethodProfile{}, false, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
-	}
-	profile, admitted := protectedlocal.BundledAppMethod(appIDs[0], profiles[0], method)
-	if !admitted || profile.Kind != expectedKind {
-		return protectedlocal.BundledAppMethodProfile{}, false, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH)
-	}
-	return profile, true, nil
-}
-
 func authorizeProtectedDesktopMethodForProfile(
 	ctx context.Context,
 	method string,
 	desktopSessions *protectedlocal.DesktopSessionManager,
-	bundledApp bool,
 	firstParty protectedFirstPartyProfile,
 	hasFirstParty bool,
 ) error {
-	if bundledApp {
-		if desktopSessions == nil {
-			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_PROTECTED_LOCAL_LEDGER_UNAVAILABLE)
-		}
-		if err := desktopSessions.AuthorizeContext(ctx, protectedlocal.RoleBundledAppHost); err != nil {
-			return protectedDesktopSessionAuthorizationError(err)
-		}
-		return nil
-	}
 	if hasFirstParty {
 		if desktopSessions == nil {
 			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_PROTECTED_LOCAL_LEDGER_UNAVAILABLE)

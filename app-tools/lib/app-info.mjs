@@ -18,6 +18,7 @@ import {
   validateRemoteAccess,
   validateEmbodimentFormats,
   validatePcWorkHandoffReceiver,
+  validatePartnerChatReceiver,
 } from './app-manifest-v2.mjs';
 import { readAppResource as resource } from './app-resources.mjs';
 import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
@@ -43,6 +44,7 @@ export const APP_INFO_FIELDS = Object.freeze([
   'access_mode',
   'app_access',
   'accepts_pc_work_handoff',
+  'accepts_partner_chat',
   'embodiment_formats',
   'ai_slots',
   'capability_contract_refs',
@@ -64,6 +66,7 @@ export const APP_INFO_DECLARATION_FIELDS = Object.freeze([
   'access_mode',
   'app_access',
   'accepts_pc_work_handoff',
+  'accepts_partner_chat',
   'embodiment_formats',
   'ai_slots',
   'capability_contract_refs',
@@ -236,6 +239,7 @@ export function validateAppInfo(info) {
   normalizeAppAccessItems(info.app_access);
   validateEmbodimentFormats(info.embodiment_formats, info.app_access, info.carriers);
   validatePcWorkHandoffReceiver(info.accepts_pc_work_handoff, info.app_access, info.carriers);
+  validatePartnerChatReceiver(info.accepts_partner_chat, info.app_access, info.carriers);
   const slots = validateAiSlots(info.ai_slots);
   const derivedCaps = deriveCapabilityContractRefs(slots);
   const capRefs = refs(info.capability_contract_refs, 'capability_contract_refs');
@@ -317,6 +321,7 @@ export function readAppInfo(root, targetId) {
     app_access: [...manifest.app_access],
     ...(manifest.embodiment_formats ? { embodiment_formats: [...manifest.embodiment_formats] } : {}),
     ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
+    ...(manifest.accepts_partner_chat ? { accepts_partner_chat: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,
       capability_contract: slot.capability_contract,

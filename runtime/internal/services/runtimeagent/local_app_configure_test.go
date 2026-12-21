@@ -7,6 +7,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -197,9 +198,12 @@ func TestLocalAppSharedAIConfigListsPresetVoicesFromSharedOwner(t *testing.T) {
 		t.Fatalf("OverwriteLocalAppSharedLocalAgentAIConfig: %v", err)
 	}
 	svc.SetSharedLocalAgentPresetVoiceResolver(sharedPresetVoiceResolverStub{onCall: func(
-		_ context.Context,
+		ctx context.Context,
 		req *runtimev1.ListPresetVoicesRequest,
 	) (*runtimev1.ListPresetVoicesResponse, error) {
+		if intent, ok := executionintent.FromContext(ctx); !ok || intent.ConfigOwner.GetRuntimeLocalAgentSubsystem() == nil {
+			t.Fatal("preset lookup did not capture the shared LocalAgent configuration owner")
+		}
 		if req.GetAppId() != "nimi.thirdparty.configure" || req.GetSubjectUserId() != accountID {
 			t.Fatalf("protected preset request = %+v", req)
 		}

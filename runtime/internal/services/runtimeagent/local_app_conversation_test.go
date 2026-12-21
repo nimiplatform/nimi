@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedprincipal"
@@ -882,6 +883,9 @@ func TestLocalAppConversationVoiceTranscriptionReturnsTextOnly(t *testing.T) {
 		t.Fatalf("protected transcription response exposed execution identity: %+v", response)
 	}
 	firstSubmit := proto.Clone(executor.submit).(*runtimev1.SubmitScenarioJobRequest)
+	if intent, ok := executionintent.FromContext(executor.context); !ok || intent.ConfigOwner.GetRuntimeLocalAgentSubsystem() == nil {
+		t.Fatal("voice input did not capture the shared LocalAgent configuration owner")
+	}
 	if executor.uploadedMeta.GetAppId() != decision.AppID || firstSubmit.GetHead().GetAppId() != runtimeAgentVoiceInputAppID {
 		t.Fatal("the recording must belong to the requesting App while the transcription Job belongs to the agent")
 	}

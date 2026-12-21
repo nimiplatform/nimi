@@ -96,7 +96,7 @@ function AgentCenterResourcePackCard({
   const placementAvailability = appearance.resourcePackPlacementAvailability;
   const actionAvailable = snapshot.availability.replaceAppearance.state === 'available';
   const [pending, setPending] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<ReturnType<typeof message> | null>(null);
   const statusRef = useRef<HTMLDivElement | null>(null);
   const activeSessionRef = useRef(session);
   activeSessionRef.current = session;
@@ -148,7 +148,7 @@ function AgentCenterResourcePackCard({
       await task();
     } catch (error) {
       if (activeSessionRef.current === operationSession) setLocalError(message(error, translateAgentCenter(i18n,
-        'AgentCenter.appearance.autoSave.resourceLimit', AUTOSAVE_COPY_DEFAULTS.resourceLimit)).message);
+        'AgentCenter.appearance.autoSave.resourceLimit', AUTOSAVE_COPY_DEFAULTS.resourceLimit)));
     } finally {
       if (activeSessionRef.current === operationSession) {
         setPending(false);
@@ -157,6 +157,11 @@ function AgentCenterResourcePackCard({
     }
   };
   const persistentNotice = target?.mismatchReason ?? target?.error ?? null;
+  const fileIssue = localError?.reasonCode === 'style'
+    ? 'AgentCenter.appearance.resourcePack.unsupportedStyle'
+    : localError && ['archive', 'resource', 'manifest'].includes(localError.reasonCode)
+      ? 'AgentCenter.appearance.resourcePack.invalidFile'
+      : null;
   const status = mutationPending === 'apply'
     ? copy.applyOutcomeUnknown
     : mutationPending === 'clear'
@@ -305,7 +310,17 @@ function AgentCenterResourcePackCard({
         </span>
       ) : null}
       {persistentNotice ? <InlineAlert tone="warning">{persistentNotice}</InlineAlert> : null}
-      {localError && localError !== persistentNotice ? <InlineAlert tone="warning">{localError}</InlineAlert> : null}
+      {localError && localError.message !== persistentNotice ? (
+        <InlineAlert tone="warning">
+          {fileIssue ? <>
+            {translateAgentCenter(i18n, fileIssue, agentCenterEnCatalog[fileIssue])}
+            <details className="mt-1 break-words text-xs">
+              <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+              {localError.message}
+            </details>
+          </> : localError.message}
+        </InlineAlert>
+      ) : null}
       </div>
     </section>
   );

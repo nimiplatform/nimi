@@ -250,6 +250,9 @@ func openProductionAgentSessionService(
 			return kernel.Registrations().BodyNamespaceOwner(ctx, ns)
 		},
 		PCWorkOwner: pcWorkOwner,
+		PartnerChatReceivers: func(ctx context.Context, accountID, subject string) ([]agentsession.PartnerChatCandidate, error) {
+			return partnerChatReceivers(ctx, kernel, accountID, subject)
+		},
 		PCWorkReceivers: func(ctx context.Context, accountID, subject string) ([]agentsession.InstalledPCWorkReceiver, error) {
 			if kernel == nil {
 				return nil, agentsession.ErrNamedRecipientUnavailable
@@ -287,6 +290,85 @@ func openProductionAgentSessionService(
 		})
 	}
 	return svc, nil
+}
+
+func partnerChatReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string) ([]agentsession.PartnerChatCandidate, error) {
+	if kernel == nil {
+		return nil, agentsession.ErrNamedRecipientUnavailable
+	}
+	store := kernel.Registrations()
+	var registrations []localappkernel.Registration
+	if subject != "" {
+		reg, err := store.GetBySubject(ctx, subject)
+		if errors.Is(err, localappkernel.ErrNotFound) || errors.Is(err, localappkernel.ErrRegistrationUnavailable) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		registrations = append(registrations, reg)
+	} else {
+		statuses, err := store.ListStatuses(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, status := range statuses {
+			if !status.Available || status.SourceClass == localappkernel.SourceClassRemote {
+				continue
+			}
+			reg, err := store.GetActiveByHandle(ctx, status.RegistrationHandle)
+			if err == nil {
+				registrations = append(registrations, reg)
+			}
+		}
+	}
+	var items []agentsession.PartnerChatCandidate
+	for _, reg := range registrations {
+		if reg.State != localappkernel.RegistrationStateActive ||
+			!slices.Contains(reg.ActivatedDomains, agentsession.DomainAgentLocal) ||
+			!slices.Contains(reg.ActivatedDomains, agentsession.DomainAgentCompanion) ||
+			!slices.Contains(reg.ActivatedDomains, "app.activity") {
+			continue
+		}
+		var name string
+		switch reg.SourceClass {
+		case localappkernel.SourceClassLocalDevelopment:
+			if reg.ShellKind != int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON) {
+				continue
+			}
+			release, err := appservice.ReadDevelopmentDisplayRelease(reg.ProjectRoot, reg.ManifestPath)
+			if err != nil || release.SourceRef != reg.SourceRef || !release.AcceptsPartnerChat ||
+				release.AppID != reg.AppID || !slices.Equal(release.Declaration, reg.RawDeclaration) {
+				continue
+			}
+			name = release.DisplayName
+		case localappkernel.SourceClassVerified, localappkernel.SourceClassUserImported:
+			packages := kernel.PackageLifecycle()
+			release, err := packages.GetCommittedRelease(ctx, reg.AppID, reg.SourceClass)
+			if err != nil || release.RegistrationHandle != reg.RegistrationHandle || release.PayloadRootDigest != reg.PayloadRootDigest {
+				continue
+			}
+			raw, err := packages.ReadAppInfo(ctx, reg.RegistrationHandle, release.ReleaseRef)
+			if err != nil {
+				continue
+			}
+			info, err := nimiapppackage.ParseAppInfo(raw)
+			if err != nil || !info.AcceptsPartnerChat || info.AppID != reg.AppID || !slices.Equal(info.AppAccess, reg.RawDeclaration) {
+				continue
+			}
+			name = info.DisplayName
+		default:
+			continue
+		}
+		items = append(items, agentsession.PartnerChatCandidate{
+			Subject: reg.RegisteredAppSubject,
+			Projection: &runtimev1.PartnerChatReceiver{
+				AppId: reg.AppID, DisplayName: name, SourceRef: appactivity.AppSourceRef(accountID, reg.RegisteredAppSubject),
+				SourceClass: string(reg.SourceClass),
+			},
+		})
+	}
+	return items, ctx.Err()
 }
 
 func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string, logger *slog.Logger) ([]agentsession.InstalledPCWorkReceiver, error) {

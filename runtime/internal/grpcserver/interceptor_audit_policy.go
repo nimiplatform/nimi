@@ -139,7 +139,7 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction":                {},
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences":                 {},
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources":                {},
-	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot":              {},
+	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot":           {},
 	"/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference":                {},
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkReferences":             {},
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWorkStatus":                  {},
@@ -156,9 +156,11 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentPresentationSnapshot":        {},
 
 	// Ordinary agent session display and liveness heartbeat reads
-	"/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver": {},
-	"/nimi.runtime.v1.AgentSessionService/ListSessions":             {},
-	"/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier":     {},
+	"/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver": {},
+	"/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver":         {},
+	"/nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver":           {},
+	"/nimi.runtime.v1.AgentSessionService/ListSessions":                     {},
+	"/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier":             {},
 
 	// Ordinary app, activity, package, development, integration, and realm display reads
 	"/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset":                         {},

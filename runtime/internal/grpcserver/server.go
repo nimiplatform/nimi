@@ -178,7 +178,7 @@ type ProtectedServiceBindings struct {
 	PerUserRuntime                   bool
 	SourceLocalDevelopment           bool
 	LocalDevelopmentConsentStorePath string
-	PlatformBundledAppsRoot          string
+	PlatformAppResourcesRoot         string
 	AccountCustody                   accountservice.Custody
 	AccountPartition                 string
 	LocalOSUserIdentity              localappkernel.VerifiedLocalOSUserIdentity
@@ -268,7 +268,7 @@ func NewProtectedService(cfg *config.Config, state *health.State, logger *slog.L
 	if err != nil {
 		return nil, err
 	}
-	bundledAppsRoot, err := normalizeOptionalProtectedResourcePath("Platform bundled apps root", bindings.PlatformBundledAppsRoot)
+	platformRoot, err := normalizeOptionalProtectedResourcePath("Platform App resources root", bindings.PlatformAppResourcesRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -278,9 +278,9 @@ func NewProtectedService(cfg *config.Config, state *health.State, logger *slog.L
 	bindings.ServiceStateRoot = stateRoot
 	bindings.ProductControlRoot = productControlRoot
 	bindings.LocalDevelopmentConsentStorePath = consentStorePath
-	bindings.PlatformBundledAppsRoot = bundledAppsRoot
+	bindings.PlatformAppResourcesRoot = platformRoot
 	cfg.LocalStatePath = filepath.Join(stateRoot, "runtime", "local-state.json")
-	cfg.AppBundledArtifactsRoot = bundledAppsRoot
+	cfg.PlatformAppResourcesRoot = platformRoot
 	serviceConfigPath, err := config.ServiceOwnedConfigPath(cfg.LocalStatePath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve protected Runtime derived config path: %w", err)
@@ -996,7 +996,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		// restricted named handoffs BEFORE ConfigureCognitionMemory starts draining.
 		var sessionErr error
 		agentSessionSvc, sessionErr = openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, localAppKernel, func(ctx context.Context) (string, bool) {
-			if _, ok := protectedlocal.VerifiedDesktopConnectionIDFromContext(ctx); !ok || accountSvc == nil {
+			if !isDesktopAccountHost(ctx) {
 				return "", false
 			}
 			projection, _, ok := accountSvc.AuthenticatedRuntimeSecurityContext(ctx)
@@ -1048,15 +1048,15 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			appOptions = append(appOptions, appservice.WithManagedWebCarrierResolver(protected.ManagedWebCarrierResolver))
 		}
 	}
-	if bundledRoot := strings.TrimSpace(cfg.AppBundledArtifactsRoot); bundledRoot != "" {
+	if platformRoot := strings.TrimSpace(cfg.PlatformAppResourcesRoot); platformRoot != "" {
 		loadStarted := time.Now()
 		var formalAppReleases appservice.FormalAppReleaseResolver
 		var releaseErr error
 		sourceDevelopment := protected != nil && protected.SourceLocalDevelopment
 		if sourceDevelopment {
-			formalAppReleases, releaseErr = appservice.NewSourceDevelopmentAppResolver(bundledRoot)
+			formalAppReleases, releaseErr = appservice.NewSourceDevelopmentAppResolver(platformRoot)
 		} else {
-			formalAppReleases, releaseErr = appservice.NewManifestFormalAppReleaseResolver(bundledRoot)
+			formalAppReleases, releaseErr = appservice.NewManifestFormalAppReleaseResolver(platformRoot)
 		}
 		if releaseErr != nil {
 			return nil, fmt.Errorf("load formal App registered releases: %w", releaseErr)
@@ -1103,9 +1103,15 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		activityRegistrations = kernelActivityRegistrations{registrations: localAppKernel.Registrations()}
 		agentSvc.SetDisplayInventory(displayReceivers(localAppKernel))
 	}
+	var chatReceiver func(context.Context, string) (string, error)
+	if agentSessionSvc != nil {
+		chatReceiver = agentSessionSvc.SelectedPartnerChatSubject
+	}
 	activitySvc := appactivity.New(appactivity.Options{
-		DisplayLaunch: agentSvc.ResolveDisplayLaunch,
-		Backend:       backend, Registrations: activityRegistrations, Agents: agentSvc, Revalidator: appSvc, Logger: logger,
+		SelectedPartnerChat:        chatReceiver,
+		CanOpenPartnerConversation: agentSvc.CanOpenPartnerConversation,
+		DisplayLaunch:              agentSvc.ResolveDisplayLaunch,
+		Backend:                    backend, Registrations: activityRegistrations, Agents: agentSvc, Revalidator: appSvc, Logger: logger,
 	})
 	s.appActivityService = activitySvc
 	agentSvc.SetAppActivityNotifier(activitySvc)

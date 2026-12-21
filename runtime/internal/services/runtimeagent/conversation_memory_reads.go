@@ -61,7 +61,7 @@ func (s *Service) recordConversationMemoryReads(turnID string, compiled *agentTu
 			if !item.Included {
 				continue
 			}
-			if lane.LaneID == agentTurnContextLaneLifeContext && item.StableID == "life.utopia" {
+			if lane.LaneID == agentTurnContextLaneLifeContext && item.StableID == "life.space" {
 				habitatIncluded = true
 			}
 			if lane.LaneID == agentTurnContextLaneCanonicalMemory {
@@ -120,9 +120,9 @@ func (s *Service) recordConversationMemoryReads(turnID string, compiled *agentTu
 	if turn := s.chatTurns[turnID]; turn != nil {
 		if life != nil {
 			turn.LifeReadRevision = life.Revision
-			turn.LifeCustomSceneryRead = life.CoreCustomScenery || explanation && life.ExplanationCustomScenery || habitatIncluded && life.UtopiaRead.customScenery()
+			turn.LifeCustomSceneryRead = life.CoreCustomScenery || explanation && life.ExplanationCustomScenery || habitatIncluded && life.LifeSpaceRead.customScenery()
 			if habitatIncluded {
-				turn.UtopiaRead = life.UtopiaRead
+				turn.LifeSpaceRead = life.LifeSpaceRead
 			}
 		}
 		var contextErr error

@@ -26,14 +26,16 @@ function Harness({ session }: { session: AgentCenterSession }) {
   />;
 }
 
-async function renderMemory() {
+async function renderMemory(entries = [
+  { content: '茶饮偏好：乌龙茶', sourceExplanation: 'Committed user correction' },
+  { content: '测试项目：青竹', sourceExplanation: 'Committed user message' },
+]) {
   session = await sessionFor({ cognitionMemory: {
     outcome: 'ready', enabled: true, adoptionRequired: false,
-    currentCount: 2, supersededCount: 0, forgottenCount: 0, nextPageToken: null,
-    items: ['茶饮偏好：乌龙茶', '测试项目：青竹'].map((content, index) => ({
-      memoryId: `memory-${index}`, content, epistemicStatus: 'explicit', lifecycle: 'current',
+    currentCount: entries.length, supersededCount: 0, forgottenCount: 0, nextPageToken: null,
+    items: entries.map((entry, index) => ({
+      memoryId: `memory-${index}`, ...entry, epistemicStatus: 'explicit', lifecycle: 'current',
       occurredAt: '2026-10-27T00:00:00Z', updatedAt: '2026-10-27T00:00:00Z',
-      sourceExplanation: index === 0 ? 'Committed user correction' : 'Committed user message',
     })),
   } });
   const container = document.createElement('div');
@@ -62,6 +64,22 @@ it('names the exact Memory in the localized confirmation and cancels without mut
   await act(async () => button('取消', dialog).click());
   expect(forget).not.toHaveBeenCalled();
   expect(owner.getSnapshot().state.cognition.memory?.currentCount).toBe(2);
+});
+
+it('allows forgetting a work link without offering to correct private content', async () => {
+  await renderMemory([
+    { content: 'A work session is linked to this companion.', sourceExplanation: 'Work session link' },
+    { content: '讨论装订方式', sourceExplanation: 'Work session' },
+  ]);
+  const link = document.querySelector('[data-agent-center-memory-id="memory-0"]')!;
+  expect(link.textContent).toContain('已关联工作会话');
+  expect(document.body.textContent).toContain('讨论装订方式');
+  expect(document.body.textContent).not.toContain('Work session');
+  expect(link.textContent).not.toContain('纠正');
+  const topic = document.querySelector('[data-agent-center-memory-id="memory-1"]')!;
+  expect(button('纠正', topic).disabled).toBe(false);
+  await act(async () => button('忘记', link).click());
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('已关联工作会话');
 });
 
 it.each([

@@ -5,9 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"google.golang.org/grpc/codes"
 )
 
@@ -86,6 +88,35 @@ func (s *Service) receiverOwner(ctx context.Context) (string, error) {
 		}
 	}
 	return "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+}
+
+func handoffReceiverForApp(receiver *runtimev1.PcWorkHandoffReceiver) *runtimev1.PcWorkHandoffReceiver {
+	return &runtimev1.PcWorkHandoffReceiver{
+		AppId: receiver.GetAppId(), DisplayName: receiver.GetDisplayName(),
+		ActivitySourceRef: receiver.GetActivitySourceRef(),
+	}
+}
+
+func (s *Service) GetSelectedPcWorkHandoffReceiver(ctx context.Context, _ *runtimev1.GetSelectedPcWorkHandoffReceiverRequest) (*runtimev1.GetSelectedPcWorkHandoffReceiverResponse, error) {
+	decision, err := s.authorize(ctx, localappop.OperationAgentSessionHandoffReceiverGet)
+	if err != nil {
+		return nil, err
+	}
+	// A renewed connection keeps the draft only within the same verified
+	// account, registration and admission. The receiver may change separately.
+	scope := sha256HexString(fmt.Sprintf("pc-brief/%x/%q/%q/%d/%q/%d/%d",
+		decision.RuntimeBootEpoch, decision.RealmEnvironmentID, decision.AccountID, decision.AccountGeneration,
+		decision.RegisteredAppSubject, decision.SourceGeneration, decision.DeclarationGeneration))
+	response := &runtimev1.GetSelectedPcWorkHandoffReceiverResponse{SenderScopeRef: scope}
+	receiver, err := s.currentPCWorkReceiver(ctx, decision.AccountID)
+	if errors.Is(err, ErrNamedRecipientUnavailable) {
+		return response, nil
+	}
+	if err != nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	response.Selected = handoffReceiverForApp(receiver.Projection)
+	return response, nil
 }
 
 func (s *Service) GetPcWorkHandoffReceiver(ctx context.Context, _ *runtimev1.GetPcWorkHandoffReceiverRequest) (*runtimev1.GetPcWorkHandoffReceiverResponse, error) {

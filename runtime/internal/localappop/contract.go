@@ -242,8 +242,8 @@ const (
 	IngressAppActivityOpen
 	IngressAppActivityOpenRequestSubscribe
 	IngressAppActivityOpenRequestComplete
-	IngressAgentUtopiaSnapshotGet
-	IngressAgentUtopiaSettingsUpdate
+	IngressAgentLifeSpaceSnapshotGet
+	IngressAgentLifeSpaceSettingsUpdate
 	IngressAgentSessionRouteSubmit
 	IngressAgentSessionSplitRedirect
 	IngressAgentSessionGet
@@ -278,6 +278,7 @@ const (
 	IngressVisualSessionClose
 	IngressVisualSessionEventsRead
 	IngressArtifactUploadStream
+	IngressAgentSessionHandoffReceiverGet
 )
 
 const (
@@ -417,8 +418,8 @@ const (
 	OperationAppActivityOpen
 	OperationAppActivityOpenRequestSubscribe
 	OperationAppActivityOpenRequestComplete
-	OperationAgentUtopiaSnapshotGet
-	OperationAgentUtopiaSettingsUpdate
+	OperationAgentLifeSpaceSnapshotGet
+	OperationAgentLifeSpaceSettingsUpdate
 	OperationAgentSessionRouteSubmit
 	OperationAgentSessionSplitRedirect
 	OperationAgentSessionGet
@@ -453,6 +454,7 @@ const (
 	OperationVisualSessionClose
 	OperationVisualSessionEventsRead
 	OperationArtifactUploadStream
+	OperationAgentSessionHandoffReceiverGet
 )
 
 const (
@@ -483,6 +485,7 @@ const (
 	AppOperationIDIntegrationConnectionSetupGet    = "runtime.integration.connection.setup.get"
 	AppOperationIDIntegrationConnectionSetupSubmit = "runtime.integration.connection.setup.submit"
 	AppOperationIDIntegrationConnectionSetupCancel = "runtime.integration.connection.setup.cancel"
+	AppOperationIDAgentSessionHandoffReceiverGet   = "runtime.agent.session.handoff-receiver.get"
 	AppOperationIDAgentSessionRouteSubmit          = "runtime.agent.session.route-submit"
 	AppOperationIDAgentSessionSplitRedirect        = "runtime.agent.session.split-redirect"
 	AppOperationIDAgentSessionGet                  = "runtime.agent.session.get"
@@ -662,8 +665,8 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAgentMemoryForget, OperationAgentMemoryForget, "runtime.agent.memory.forget", AuthorityClassAppAccess, "agent.configure"},
 	{IngressAgentMemorySwitch, OperationAgentMemorySwitch, "runtime.agent.memory.switch", AuthorityClassAppAccess, "agent.configure"},
 	{IngressAgentMemoryDelete, OperationAgentMemoryDelete, "runtime.agent.memory.delete", AuthorityClassAppAccess, "agent.configure"},
-	{IngressAgentUtopiaSnapshotGet, OperationAgentUtopiaSnapshotGet, "runtime.agent.utopia.snapshot.get", AuthorityClassAppAccess, "agent.utopia.read"},
-	{IngressAgentUtopiaSettingsUpdate, OperationAgentUtopiaSettingsUpdate, "runtime.agent.utopia.settings.update", AuthorityClassAppAccess, "agent.utopia.manage"},
+	{IngressAgentLifeSpaceSnapshotGet, OperationAgentLifeSpaceSnapshotGet, "runtime.agent.life.snapshot.get", AuthorityClassAppAccess, "agent.life.read"},
+	{IngressAgentLifeSpaceSettingsUpdate, OperationAgentLifeSpaceSettingsUpdate, "runtime.agent.life.settings.update", AuthorityClassAppAccess, "agent.life.manage"},
 	{IngressAppActivityPut, OperationAppActivityPut, AppOperationIDAppActivityPut, AuthorityClassAppAccess, "app.activity"},
 	{IngressAppActivityList, OperationAppActivityList, AppOperationIDAppActivityList, AuthorityClassAppAccess, "app.activity"},
 	{IngressAppActivitySubscribe, OperationAppActivitySubscribe, AppOperationIDAppActivitySubscribe, AuthorityClassAppAccess, "app.activity"},
@@ -671,6 +674,7 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAppActivityOpen, OperationAppActivityOpen, AppOperationIDAppActivityOpen, AuthorityClassAppAccess, "app.activity"},
 	{IngressAppActivityOpenRequestSubscribe, OperationAppActivityOpenRequestSubscribe, AppOperationIDAppActivityOpenRequestSubscribe, AuthorityClassAppAccess, "app.activity"},
 	{IngressAppActivityOpenRequestComplete, OperationAppActivityOpenRequestComplete, AppOperationIDAppActivityOpenRequestComplete, AuthorityClassAppAccess, "app.activity"},
+	{IngressAgentSessionHandoffReceiverGet, OperationAgentSessionHandoffReceiverGet, AppOperationIDAgentSessionHandoffReceiverGet, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionRouteSubmit, OperationAgentSessionRouteSubmit, AppOperationIDAgentSessionRouteSubmit, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionSplitRedirect, OperationAgentSessionSplitRedirect, AppOperationIDAgentSessionSplitRedirect, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionGet, OperationAgentSessionGet, AppOperationIDAgentSessionGet, AuthorityClassAppAccess, "agent.local"},

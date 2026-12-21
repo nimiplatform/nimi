@@ -493,7 +493,7 @@ export type NimiLocalAppStandardShell = {
   readonly embodiment: NimiLocalAppEmbodimentShell;
   readonly agentRealtime: NimiAgentRealtimeShell;
   readonly agentConfigure: NimiLocalAppAgentConfigureShell;
-  readonly utopia: NimiLocalAppUtopiaShell;
+  readonly lifeSpace: NimiLocalAppLifeSpaceShell;
   readonly activity: NimiLocalAppActivityShell;
   readonly host?: NimiHostLocaleSource;
 };
@@ -549,7 +549,7 @@ export type NimiLocalAppClient = {
   };
   readonly agents: NimiLocalAppAgentReferencesClient & NimiLocalAppAgentIntroductionClient & NimiAppCharacterDiscoveryClient;
   readonly agentConfigure: NimiLocalAppAgentConfigureClient;
-  readonly utopia: NimiLocalAppUtopiaClient;
+  readonly lifeSpace: NimiLocalAppLifeSpaceClient;
   readonly integration: NimiLocalAppIntegrationClient;
   readonly agentWork: NimiLocalAppAgentWorkClient;
   readonly conversation: NimiLocalAppConversationClient;
@@ -568,7 +568,7 @@ export function createNimiLocalAppClient(
   assertExactKeys(input, ['standardShell'], 'SDK local-app client input');
   const standardShell = input.standardShell;
   const shellRecord = asRecord(standardShell);
-  const expectedNamespaces = ['session', 'ai', 'aiConfig', 'storage', 'realm', 'agents', 'conversation', 'embodiment', 'agentRealtime', 'agentConfigure', 'activity', 'agentWork', 'integration', 'utopia'] as const;
+  const expectedNamespaces = ['session', 'ai', 'aiConfig', 'storage', 'realm', 'agents', 'conversation', 'embodiment', 'agentRealtime', 'agentConfigure', 'activity', 'agentWork', 'integration', 'lifeSpace'] as const;
   const allowedNamespaces = new Set<string>([...expectedNamespaces, 'host']);
   if (!shellRecord
     || expectedNamespaces.some((key) => !Object.hasOwn(shellRecord, key))
@@ -585,7 +585,7 @@ export function createNimiLocalAppClient(
   }
   const getHostLocale = hostShell ? hostShell.getLocale : null;
   assertExactMethodNamespace(standardShell.session, ['status'], 'session');
-  assertExactMethodNamespace(standardShell.utopia, ['snapshot', 'update'], 'utopia');
+  assertExactMethodNamespace(standardShell.lifeSpace, ['snapshot', 'update'], 'lifeSpace');
   const ai = asRecord(standardShell.ai);
   const aiNamespaces = ['text', 'scenario', 'scenarioJobs', 'artifacts', 'voiceAssets', 'realtime', 'videoSessions', 'visualSessions'] as const;
   if (!ai || Object.keys(ai).sort().join('|') !== [...aiNamespaces].sort().join('|')) {
@@ -687,7 +687,7 @@ export function createNimiLocalAppClient(
     embodiment: createNimiLocalAppEmbodimentClient(standardShell.embodiment),
     agentRealtime: createNimiAgentRealtimeClient(standardShell.agentRealtime),
     agentConfigure: createNimiLocalAppAgentConfigureClient(standardShell.agentConfigure),
-    utopia: createNimiLocalAppUtopiaClient(standardShell.utopia),
+    lifeSpace: createNimiLocalAppLifeSpaceClient(standardShell.lifeSpace),
     activity: createNimiLocalAppActivityClient(standardShell.activity),
   });
 }
@@ -1030,4 +1030,4 @@ function localAppSessionActionHint(state: NimiAppLocalSessionState | 'unavailabl
 
 export { validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGeneration } from './local-app-music.js';
 export type { NimiLocalAppMusicGenerateSpec, NimiLocalAppMusicGeneration } from './local-app-music.js';
-import { createNimiLocalAppUtopiaClient, type NimiLocalAppUtopiaClient, type NimiLocalAppUtopiaShell } from './local-app-runtime-platform-utopia.js';
+import { createNimiLocalAppLifeSpaceClient, type NimiLocalAppLifeSpaceClient, type NimiLocalAppLifeSpaceShell } from './local-app-runtime-platform-life-space.js';

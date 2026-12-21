@@ -30,6 +30,7 @@ type openRequest struct {
 	consumerCtx         context.Context
 	consumerExpiresAt   time.Time
 	consumerInvalidated <-chan struct{}
+	partnerConversation *runtimev1.PartnerConversationOpen
 	sourceSubject       string
 	source              SourceFacts
 	activityID          string
@@ -285,6 +286,13 @@ func (s *Service) openRequestFailure(ctx context.Context, request *openRequest) 
 	if err != nil || !source.Active {
 		return openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_SOURCE_UNAVAILABLE)
 	}
+	if request.partnerConversation != nil {
+		selected, err := s.selectedPartnerChat(ctx, request.accountID)
+		if err != nil || selected != request.sourceSubject || !s.canOpenPartnerConversation(request.accountID, request.partnerConversation.ConversationAnchorId) {
+			return openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_SOURCE_UNAVAILABLE)
+		}
+		return nil
+	}
 	record, err := loadRecordByID(ctx, s.backend.DB(), request.accountID, request.activityID)
 	if err != nil || record.PublisherKind != publisherKindApp || record.PublisherRef != request.sourceSubject ||
 		record.ObjectRef != request.objectRef || record.ActivityType != request.activityType {
@@ -309,20 +317,43 @@ func (s *Service) OpenAppActivity(req *runtimev1.OpenAppActivityRequest, stream 
 	if err != nil {
 		return err
 	}
-	if req == nil || !validActivityID(req.GetActivityId()) {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_ACTIVITY_INPUT_INVALID)
+	// A private conversation open shares the existing one-shot delivery and
+	// acknowledgement, but is never published, persisted or listed as activity.
+	target := req.GetPartnerConversation()
+	var subject, activityID, objectRef, activityType string
+	if target != nil {
+		if decision.TrustClass != accountservice.LocalAppTrustClassBuiltIn || !decision.HasActivatedDomain("agent.session.manage") || !decision.HasActivatedDomain("agent.local") {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+		}
+		if req.ActivityId != "" || (target.ShowResourcePack && (target.Text != "" || target.MessageId != "")) || !boundedLine(target.ConversationAnchorId, 256) ||
+			(target.MessageId != "" && !boundedLine(target.MessageId, 256)) || (target.Text != "" && (len(target.Text) > 65536 || strings.ContainsRune(target.Text, 0))) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_ACTIVITY_INPUT_INVALID)
+		}
+		if s.selectedPartnerChat == nil || s.canOpenPartnerConversation == nil {
+			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_ACTIVITY_UNAVAILABLE)
+		}
+		subject, err = s.selectedPartnerChat(ctx, decision.AccountID)
+		if err != nil || subject == "" || !s.canOpenPartnerConversation(decision.AccountID, target.ConversationAnchorId) {
+			return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_SOURCE_UNAVAILABLE))
+		}
+	} else {
+		if req == nil || !validActivityID(req.GetActivityId()) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_ACTIVITY_INPUT_INVALID)
+		}
+		record, err := loadRecordByID(ctx, s.backend.DB(), decision.AccountID, req.GetActivityId())
+		if errors.Is(err, ErrNotFound) {
+			return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_ACTIVITY_UNAVAILABLE))
+		}
+		if err != nil {
+			return publicError(err)
+		}
+		if record.PublisherKind != publisherKindApp || record.ObjectRef == "" {
+			return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_NOT_OPENABLE))
+		}
+
+		subject, activityID, objectRef, activityType = record.PublisherRef, record.ActivityID, record.ObjectRef, record.ActivityType
 	}
-	record, err := loadRecordByID(ctx, s.backend.DB(), decision.AccountID, req.GetActivityId())
-	if errors.Is(err, ErrNotFound) {
-		return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_ACTIVITY_UNAVAILABLE))
-	}
-	if err != nil {
-		return publicError(err)
-	}
-	if record.PublisherKind != publisherKindApp || record.ObjectRef == "" {
-		return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_NOT_OPENABLE))
-	}
-	source, err := s.registrations.ActivitySource(ctx, record.PublisherRef)
+	source, err := s.registrations.ActivitySource(ctx, subject)
 	if err != nil || !source.Active || (!launchableSourceClass(source.SourceClass) && source.SourceClass != SourceClassRemote) {
 		return sendOpenResult(stream, openResult(runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE, runtimev1.AppActivityOpenReason_APP_ACTIVITY_OPEN_REASON_SOURCE_UNAVAILABLE))
 	}
@@ -333,8 +364,8 @@ func (s *Service) OpenAppActivity(req *runtimev1.OpenAppActivityRequest, stream 
 	request := &openRequest{
 		accountID: decision.AccountID, consumerSession: sessionKey(decision),
 		consumerCtx: ctx, consumerExpiresAt: decision.ExpiresAt, consumerInvalidated: decision.SessionInvalidated,
-		sourceSubject: record.PublisherRef, source: source, activityID: record.ActivityID, objectRef: record.ObjectRef,
-		activityType: record.ActivityType, deadline: s.now().Add(OpenRequestTimeout),
+		partnerConversation: target, sourceSubject: subject, source: source, activityID: activityID, objectRef: objectRef,
+		activityType: activityType, deadline: s.now().Add(OpenRequestTimeout),
 		onlineOnly: onlineOnly,
 	}
 	if err := s.opens.create(request); err != nil {
@@ -431,7 +462,7 @@ func (s *Service) SubscribeAppActivityOpenRequests(req *runtimev1.SubscribeAppAc
 				continue
 			}
 			if err := stream.Send(&runtimev1.SubscribeAppActivityOpenRequestsResponse{
-				DeliveryId: deliveryID, ActivityId: request.activityID, ObjectRef: request.objectRef, ActivityType: request.activityType,
+				PartnerConversation: request.partnerConversation, DeliveryId: deliveryID, ActivityId: request.activityID, ObjectRef: request.objectRef, ActivityType: request.activityType,
 			}); err != nil {
 				return err
 			}

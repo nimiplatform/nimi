@@ -400,3 +400,71 @@ func TestOpenConfirmationRevalidatesTheRecord(t *testing.T) {
 		t.Fatalf("open stream must end quietly: %v", err)
 	}
 }
+
+func TestPrivatePartnerOpenBoundToSelectedRecipient(t *testing.T) {
+	h := newHarness(t)
+	selected := "subject-a"
+	h.service.canOpenPartnerConversation = func(account, anchor string) bool { return account == "acct-1" && anchor == "conversation" }
+	h.service.selectedPartnerChat = func(_ context.Context, account string) (string, error) {
+		if account != "acct-1" {
+			return "", ErrUnavailable
+		}
+		return selected, nil
+	}
+	target := &runtimev1.PartnerConversationOpen{ConversationAnchorId: "conversation", MessageId: "message", Text: "  private draft  "}
+	input := &runtimev1.OpenAppActivityRequest{PartnerConversation: target}
+	denied := &fakeOpenStream{ctx: h.ctx(localappop.OperationAppActivityOpen, "acct-1", "subject-b", 1)}
+	if err := h.service.OpenAppActivity(input, denied); reasonOf(err) != codes.PermissionDenied {
+		t.Fatalf("ordinary app opened chat: %v", err)
+	}
+	decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(desktopCtx(h, "acct-1"))
+	decision.ActivatedDomains = "agent.session.manage,agent.local,app.activity"
+	start := func() (*fakeOpenStream, chan error) {
+		ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision)
+		stream := &fakeOpenStream{ctx: ctx, events: make(chan *runtimev1.OpenAppActivityResponse, 3)}
+		done := make(chan error, 1)
+		go func() { done <- h.service.OpenAppActivity(input, stream) }()
+		return stream, done
+	}
+	consumer, done := start()
+	if receive(t, consumer.events).GetOpenRequestId() == "" {
+		t.Fatal("missing launch request")
+	}
+	source, stop := h.sourceSubscribe("acct-1", 5)
+	defer stop()
+	delivery := receive(t, source.deliveries)
+	if delivery.GetPartnerConversation().GetText() != target.Text || delivery.ActivityId != "" || delivery.ObjectRef != "" {
+		t.Fatalf("unexpected delivery: %v", delivery)
+	}
+	if !h.complete(delivery.DeliveryId, "acct-1", 5, runtimev1.AppActivityOpenCompletion_APP_ACTIVITY_OPEN_COMPLETION_OPENED) {
+		t.Fatal("receiver could not confirm")
+	}
+	if err := receive(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if result := receive(t, consumer.events).GetResult(); result.GetOutcome() != runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_OPENED {
+		t.Fatal(result)
+	}
+	ctx := h.ctx(localappop.OperationAppActivityList, "acct-1", "subject-b", 2)
+	list, err := h.service.ListAppActivities(ctx, &runtimev1.ListAppActivitiesRequest{})
+	if err != nil || len(list.Records) > 0 {
+		t.Fatalf("private open published: %v, %v", list, err)
+	}
+	target.ConversationAnchorId = "foreign"
+	consumer, done = start()
+	if err := receive(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if result := receive(t, consumer.events).GetResult(); result.GetOutcome() != runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE {
+		t.Fatal("foreign anchor was dispatched", result)
+	}
+	target.ConversationAnchorId = "conversation"
+	selected = ""
+	consumer, done = start()
+	if err := receive(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if result := receive(t, consumer.events).GetResult(); result.GetOutcome() != runtimev1.AppActivityOpenOutcome_APP_ACTIVITY_OPEN_OUTCOME_UNAVAILABLE {
+		t.Fatal(result)
+	}
+}

@@ -177,3 +177,13 @@ func chainRuntimeAgentStateTxHooks(hooks ...runtimeAgentStateTxHook) runtimeAgen
 		return nil
 	}
 }
+
+// Check the source account before private draft text can leave Runtime.
+// The receiving App must still resolve the conversation with its own handle.
+func (s *Service) CanOpenPartnerConversation(accountID, anchorID string) bool {
+	s.chatSurfaceMu.Lock()
+	defer s.chatSurfaceMu.Unlock()
+	anchor := s.chatAnchors[anchorID]
+	return anchor != nil && anchor.OwnerUserID == accountID && anchor.SubjectUserID == accountID &&
+		anchor.LocalAgentRef != "" && anchor.AgentID == anchor.LocalAgentRef && conversationAnchorIsResumable(anchor.Status)
+}

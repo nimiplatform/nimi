@@ -2,17 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  ZHIYU_RESOURCE_PACK_LIMITS as limits,
-  ZHIYU_RESOURCE_PACK_MANIFEST_PATH as manifestPath,
-  ZHIYU_RESOURCE_PACK_SCHEMA_VERSION as schemaVersion,
-  ZHIYU_RESOURCE_PACK_TARGET_ID as targetId,
-  ZHIYU_RESOURCE_PACK_TARGET_VERSION as targetVersion,
-  ZHIYU_RESOURCE_PACK_ZONES as zones,
+  RESOURCE_PACK_LIMITS as limits,
+  RESOURCE_PACK_MANIFEST_PATH as manifestPath,
+  RESOURCE_PACK_SCHEMA_VERSION as schemaVersion,
+  RESOURCE_PACK_TARGET_ID as targetId,
+  RESOURCE_PACK_TARGET_VERSION as targetVersion,
+  RESOURCE_PACK_ZONES as zones,
   alignmentValues, forbiddenValueFragments, layoutProperties, visualProperties,
-} from '../src/resource-pack/target-support.ts';
+} from '../kit/features/agent-center/src/resource-pack-support.ts';
 
-const root = new URL('../../../', import.meta.url);
-const header = '// Generated from the Zhiyu resource pack target support table.\n';
+const root = new URL('../', import.meta.url);
+const header = '// Generated from the Conversation resource pack target support table.\n';
 const quote = JSON.stringify;
 function goSet(name, values) {
   const entries = values.map((value) => '    ' + quote(value) + ': {},');

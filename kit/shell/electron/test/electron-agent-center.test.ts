@@ -228,7 +228,10 @@ describe('Electron standard Agent Center host', () => {
     });
   });
 
-  it('returns one bounded .nimipack byte snapshot without parsing or retaining candidate state', async () => {
+  it.each([
+    ['en', 'Select Nimi Resource Pack', 'Nimi Resource Pack'],
+    ['zh', '选择 Nimi 资源包', 'Nimi 资源包'],
+  ] as const)('selects one bounded .nimipack in the host language (%s)', async (locale, title, filterName) => {
     await withTempDir('agent-center-resource-pack-selection', async (root) => {
       const sourcePath = path.join(root, 'technical-pack-a.nimipack');
       const sourceBytes = Buffer.from('PK\u0003\u0004w1-resource-pack-archive');
@@ -236,6 +239,7 @@ describe('Electron standard Agent Center host', () => {
       const dialogCalls: unknown[] = [];
       const ipcMain = registerAgentCenterBridge({
         allowResourcePackImport: true,
+        readHostLocale: () => locale,
         openFileDialog: (input) => {
           dialogCalls.push(input);
           return { canceled: false, paths: [sourcePath] };
@@ -260,8 +264,8 @@ describe('Electron standard Agent Center host', () => {
       ]);
       expect(dialogCalls).toEqual([{
         kind: 'file',
-        title: 'Select Nimi Resource Pack',
-        filters: [{ name: 'Nimi Resource Pack', extensions: ['nimipack'] }],
+        title,
+        filters: [{ name: filterName, extensions: ['nimipack'] }],
         multiple: false,
       }]);
     });

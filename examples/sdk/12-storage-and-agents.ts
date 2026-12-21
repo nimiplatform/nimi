@@ -12,20 +12,11 @@ import type {
   NimiLocalAppConversationMessage,
   NimiLocalAppConversationQuoteInput,
 } from '@nimiplatform/sdk/app';
-import { createNimiClientId, extractNimiErrorFields, type JsonValue } from '@nimiplatform/sdk/types';
+import { isNimiStorageNotFoundError } from '@nimiplatform/sdk/app';
+import { createNimiClientId, type JsonValue } from '@nimiplatform/sdk/types';
 
 // #region storage-json
-export function isStorageEntryNotFound(error: unknown): boolean {
-  const fields = extractNimiErrorFields(error);
-  if (
-    fields.reasonCode === 'APP_STORAGE_ENTRY_NOT_FOUND'
-    || fields.reasonCode === 'not-found'
-    || fields.reasonCode === 'electron-standard-storage-json-not-found'
-  ) {
-    return true;
-  }
-  return fields.code === 'not-found' && (!fields.reasonCode || fields.reasonCode === 'NOT_FOUND');
-}
+export { isNimiStorageNotFoundError as isStorageEntryNotFound };
 
 export async function saveJsonDocument(
   client: NimiAppRuntimeClient,
@@ -45,7 +36,7 @@ export async function readJsonDocumentOrDefault<T extends JsonValue>(
     const document = await client.storage.readJson(relativePath);
     return document.value as T;
   } catch (error) {
-    if (isStorageEntryNotFound(error)) {
+    if (isNimiStorageNotFoundError(error)) {
       return fallback;
     }
     throw error;

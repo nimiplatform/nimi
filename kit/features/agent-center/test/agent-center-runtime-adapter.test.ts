@@ -1083,6 +1083,55 @@ describe('AgentCenterSession', () => {
     ]);
   });
 
+  it('preserves the exact planning interval and suspension from each accepted autonomy revision', async () => {
+    const calls: unknown[] = [];
+    const base = appClient(calls);
+    const initial = {
+      minPlanningInterval: { seconds: '900', nanos: 123456789 },
+      suspendUntil: { seconds: '2012345678', nanos: 987654321 },
+    };
+    const committed = { minPlanningInterval: { seconds: '1200', nanos: 123 } };
+    const client: NimiLocalAppAgentConfigureClient = {
+      ...base,
+      autonomy: {
+        async snapshot(input) {
+          const projection = await base.autonomy.snapshot(input);
+          return {
+            ...projection,
+            config: { ...projection.config!, ...initial },
+            suspendedUntil: { seconds: '2012345680', nanos: 0 },
+          };
+        },
+        async update(input) {
+          const projection = await base.autonomy.update(input);
+          const { suspendUntil, ...config } = projection.config!;
+          return { ...projection, config: { ...config, ...committed } };
+        },
+      },
+    };
+    const session = createAppAgentCenterSession({ handle: HANDLE, client });
+    await session.refresh();
+    const edits = {
+      mode: 'medium', dailyTokenBudget: 2048, maxBackgroundOutputTokens: 256,
+      freeContactEnabled: true, quietHours: null, maxFreeContactsPerDay: 4,
+    } as const;
+    await session.updateAutonomy({ expectedRevision: '1', enabled: true, ...edits });
+    await expect(session.updateAutonomy({ expectedRevision: '1', enabled: false, ...edits }))
+      .rejects.toMatchObject({ reasonCode: 'AGENT_AUTONOMY_REVISION_CONFLICT' });
+    await session.updateAutonomy({ expectedRevision: '2', enabled: false, ...edits });
+    expect(calls.filter(call => Array.isArray(call) && call[0] === 'autonomy.snapshot')).toHaveLength(1);
+    expect(calls.filter(call => Array.isArray(call) && call[0] === 'autonomy.update')).toStrictEqual([
+      ['autonomy.update', {
+        agentHandle: HANDLE, expectedAutonomyRevision: '1',
+        intent: { enabled: true, config: { ...edits, ...initial } },
+      }],
+      ['autonomy.update', {
+        agentHandle: HANDLE, expectedAutonomyRevision: '2',
+        intent: { enabled: false, config: { ...edits, ...committed } },
+      }],
+    ]);
+  });
+
   it('commits App autonomy from the canonical mutation response without unrelated follow-up reads', async () => {
     const calls: unknown[] = [];
     const base = appClient(calls);

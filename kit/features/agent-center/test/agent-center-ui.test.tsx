@@ -143,6 +143,30 @@ describe('AgentCenter UI session contract', () => {
     expect(node.textContent).not.toContain('Settings were updated elsewhere.');
   });
 
+  it('preserves off mode and quiet hours on contact edits until life is explicitly enabled', async () => {
+    const quietHours = { timezone: 'Asia/Shanghai', startMinute: 1321, endMinute: 17 };
+    const session = await sessionFor({ autonomy: {
+      revision: '1', enabled: false, mode: 'off', freeContactEnabled: true, quietHours,
+      maxFreeContactsPerDay: 3, budgetExhausted: false, usedTokensInWindow: 0,
+      dailyTokenBudget: 100, maxBackgroundOutputTokens: 10, windowStartedAt: null, suspendedUntil: null,
+    } });
+    const node = render(<AgentCenter defaultSection="behavior" session={session} />);
+    await flush();
+    act(() => { switchControl(node, 'Reach out to me').click(); });
+    await act(async () => { textButton(node, 'Save changes').click(); });
+    await flush();
+    expect(session.getSnapshot().state.autonomy).toMatchObject({
+      enabled: false, mode: 'off', freeContactEnabled: false, quietHours,
+    });
+    act(() => { switchControl(node, 'Autonomous life').click(); });
+    await act(async () => { textButton(node, 'Save changes').click(); });
+    await flush();
+    expect(session.getSnapshot().state.autonomy).toMatchObject({
+      enabled: true, mode: 'low', freeContactEnabled: false, quietHours,
+    });
+    act(() => { session.dispose(); });
+  });
+
   it('distinguishes committed state from drafts and saves independent companionship settings', async () => {
     const session = await sessionFor({ autonomy: { freeContactEnabled:false, quietHours:null, maxFreeContactsPerDay:3,
       revision:'a1', enabled:true, mode:'low', budgetExhausted:false, usedTokensInWindow:0, dailyTokenBudget:100,
@@ -853,6 +877,24 @@ describe('AgentCenter UI session contract', () => {
     expect(placements).toBe(1);
     const feedback = [...card.querySelectorAll('[role="status"]')];
     expect(feedback.some((notice) => /conversation app/i.test(notice.textContent ?? ''))).toBe(true);
+  });
+
+  it('keeps an unsupported style out of preview and makes the diagnostic optional', async () => {
+    const controller = new TestResourcePackTargetController();
+    const session = await sessionFor({}, {
+      async selectResourcePack() {
+        throw Object.assign(new Error('style.css: Property position is not allowed.'), { category: 'style' });
+      },
+    }, undefined, controller);
+    const node = render(<AgentCenter showResourcePack activeSection="appearance" session={session}
+      i18n={{ language: 'zh', t: key => key }} />);
+    await flush();
+    const card = node.querySelector<HTMLElement>('[data-agent-center-resource-pack-card]')!;
+    await act(async () => { card.querySelector<HTMLButtonElement>('[data-agent-center-resource-pack-action="select"]')!.click(); });
+    await flush();
+    expect(card.textContent).toContain('不支持的样式');
+    expect(card.querySelector('details')?.textContent).toContain('style.css');
+    expect(card.querySelector('[data-agent-center-resource-pack-action="apply"]')).toBeNull();
   });
 
   it('shows Apply only for a current target preview and cancels that review when Appearance unmounts', async () => {

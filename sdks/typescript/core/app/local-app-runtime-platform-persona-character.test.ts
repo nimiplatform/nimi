@@ -83,6 +83,23 @@ function shell(overrides: Partial<NimiLocalAppPersonaCharacterShell> = {}): Nimi
   };
 }
 
+test('native Runtime ErrorInfo preserves the closed PersonaCharacter failure vocabulary', async () => {
+  for (const [reasonCode, expected] of [
+    ['LOCAL_APP_ACCESS_DENIED', 'access-denied'],
+    ['APP_SCOPE_FORBIDDEN', 'access-denied'],
+    ['LOCAL_APP_SESSION_REVOKED', 'session-invalid'],
+    ['LOCAL_APP_ACCOUNT_CHANGED', 'session-invalid'],
+    ['LOCAL_APP_OPERATION_UNAVAILABLE', 'capability-unavailable'],
+    ['LOCAL_APP_OWNER_UNAVAILABLE', 'owner-authority-missing'],
+    ['REALM_CONFLICT', 'content-conflict'],
+  ]) {
+    const client = createNimiLocalAppPersonaCharacterClient(shell({
+      getOwned: async () => { throw Object.assign(new Error('not a reason'), { reasonCode }); },
+    }));
+    await assert.rejects(client.getOwned('persona-1'), { reasonCode: expected });
+  }
+});
+
 test('PersonaCharacter owner client projects and freezes the exact safe DTO', async () => {
   const client = createNimiLocalAppPersonaCharacterClient(shell());
   const listed = await client.listOwned({ worldId: 'world-1', visibility: 'private', take: 1 });

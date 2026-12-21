@@ -268,7 +268,7 @@ func TestProtectedLocalAppManagerSnapshotDispatchesAfterAdmission(t *testing.T) 
 	}
 }
 
-func TestProtectedUtopiaUsesExactNativeIngress(t *testing.T) {
+func TestProtectedLifeSpaceUsesExactNativeIngress(t *testing.T) {
 	connection := newGRPCLocalAppConnection(t, 0x5a)
 	if err := connection.BindSession(protectedlocal.LocalAppSessionHandle{SessionID: grpcLocalAppIdentifier(0x5b), SessionProof: grpcLocalAppIdentifier(0x5c)}); err != nil {
 		t.Fatal(err)
@@ -279,8 +279,8 @@ func TestProtectedUtopiaUsesExactNativeIngress(t *testing.T) {
 		request any
 		ingress localappop.Ingress
 	}{
-		{protectedAgentUtopiaSnapshotMethod, &runtimev1.GetLocalAppAgentUtopiaSnapshotRequest{}, localappop.IngressAgentUtopiaSnapshotGet},
-		{protectedAgentUtopiaUpdateMethod, &runtimev1.UpdateLocalAppAgentUtopiaSettingsRequest{}, localappop.IngressAgentUtopiaSettingsUpdate},
+		{protectedAgentLifeSpaceSnapshotMethod, &runtimev1.GetLocalAppAgentLifeSpaceSnapshotRequest{}, localappop.IngressAgentLifeSpaceSnapshotGet},
+		{protectedAgentLifeSpaceUpdateMethod, &runtimev1.UpdateLocalAppAgentLifeSpaceSettingsRequest{}, localappop.IngressAgentLifeSpaceSettingsUpdate},
 	} {
 		admission := &localAppAdmissionStub{}
 		called := false

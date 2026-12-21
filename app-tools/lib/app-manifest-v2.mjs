@@ -46,12 +46,7 @@ const RETIRED_TOP_LEVEL_FIELD_ERRORS = Object.freeze({
   ai_config_ui: 'nimi.app.yaml ai_config_ui is retired in schema_version 2; declare allowed_routes on ai_slots entries instead',
 });
 
-const ALLOWED_TOP_LEVEL_FIELDS = new Set([
-  'schema_version',
-  'app_id',
-  'profile',
-  'manifest_role',
-  'carriers',
+export const APP_AUTHOR_DECLARATION_FIELDS = Object.freeze([
   'locales',
   'surface_tone',
   'access_mode',
@@ -60,6 +55,7 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'cross_origin_isolation',
   'app_access',
   'accepts_pc_work_handoff',
+  'accepts_partner_chat',
   'embodiment_formats',
   'ai_slots',
   'remote_access',
@@ -68,6 +64,15 @@ const ALLOWED_TOP_LEVEL_FIELDS = new Set([
   'desktop',
   'metadata',
   SAFETY_PROFILE_FIELD,
+]);
+
+const ALLOWED_TOP_LEVEL_FIELDS = new Set([
+  'schema_version',
+  'app_id',
+  'profile',
+  'manifest_role',
+  'carriers',
+  ...APP_AUTHOR_DECLARATION_FIELDS,
   'local_development',
 ]);
 
@@ -433,6 +438,14 @@ export function validateEmbodimentFormats(value, appAccess, carriers) {
   }
 }
 
+export function validatePartnerChatReceiver(value, appAccess, carriers) {
+  if (value === undefined) return;
+  if (typeof value !== 'boolean') throw new Error('accepts_partner_chat must be a boolean');
+  if (value && (!carriers.includes('native') || !['agent.local', 'agent.companion', 'app.activity'].every(domain => appAccess.includes(domain)))) {
+    throw new Error('A partner chat receiver requires native, agent.local, agent.companion and app.activity');
+  }
+}
+
 export function validatePcWorkHandoffReceiver(value, appAccess, carriers) {
   if (value === undefined) return;
   if (typeof value !== 'boolean') throw new Error('accepts_pc_work_handoff must be a boolean');
@@ -632,6 +645,7 @@ export function parseAppManifestV2(source, options = {}) {
   const appAccess = Object.freeze(normalizeAppAccessItems(document.app_access));
   validateEmbodimentFormats(document.embodiment_formats, appAccess, carriers);
   validatePcWorkHandoffReceiver(document.accepts_pc_work_handoff, appAccess, carriers);
+  validatePartnerChatReceiver(document.accepts_partner_chat, appAccess, carriers);
   const aiSlots = validateAiSlots(document.ai_slots);
   const capabilityContractRefs = deriveCapabilityContractRefs(aiSlots);
   const remoteAccess = validateRemoteAccess(document.remote_access, appAccess);
@@ -676,6 +690,7 @@ export function parseAppManifestV2(source, options = {}) {
     app_access: appAccess,
     ...(document.embodiment_formats ? { embodiment_formats: Object.freeze([...document.embodiment_formats]) } : {}),
     ...(document.accepts_pc_work_handoff === true ? { accepts_pc_work_handoff: true } : {}),
+    ...(document.accepts_partner_chat === true ? { accepts_partner_chat: true } : {}),
     ai_slots: aiSlots,
     capability_contract_refs: capabilityContractRefs,
     remote_access: remoteAccess,
@@ -812,19 +827,27 @@ function extractOptionalBootstrapHighlights(raw) {
   return out.length > 0 ? out : undefined;
 }
 
-export function projectShellBootstrapFromManifest(manifest, extras = {}) {
-  const storefrontEn = manifest.metadata?.storefront?.locales?.en;
-  const tagline = extractOptionalBootstrapText(extras.tagline ?? storefrontEn?.tagline, 120);
+function projectBootstrapDisplay(entry, storefront, extras = {}) {
+  const tagline = extractOptionalBootstrapText(extras.tagline ?? storefront?.tagline, 120);
   const description = extras.description
-    ?? (typeof manifest.summary === 'string' && manifest.summary.trim() ? manifest.summary : undefined);
-  const highlights = extractOptionalBootstrapHighlights(extras.highlights ?? storefrontEn?.highlights);
+    ?? (typeof entry.summary === 'string' && entry.summary.trim() ? entry.summary : undefined);
+  const highlights = extractOptionalBootstrapHighlights(extras.highlights ?? storefront?.highlights);
   return {
-    appId: manifest.app_id,
-    ...(extras.slug ?? manifest.public_slug ? { slug: extras.slug ?? manifest.public_slug } : {}),
-    displayName: manifest.display_name,
+    displayName: entry.display_name,
     ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
     ...(highlights ? { highlights } : {}),
+  };
+}
+
+export function projectShellBootstrapFromManifest(manifest, extras = {}) {
+  const storefront = manifest.metadata?.storefront?.locales;
+  const zhKey = manifest.locales?.zh ? 'zh' : Object.keys(manifest.locales ?? {}).find((key) => key.toLowerCase() === 'zh-cn');
+  return {
+    appId: manifest.app_id,
+    ...(extras.slug ?? manifest.public_slug ? { slug: extras.slug ?? manifest.public_slug } : {}),
+    ...projectBootstrapDisplay(manifest, storefront?.en, extras),
+    ...(zhKey ? { locales: { zh: projectBootstrapDisplay(manifest.locales[zhKey], storefront?.[zhKey]) } } : {}),
     ...(extras.iconUrl ? { iconUrl: extras.iconUrl } : {}),
     ...(extras.introductionUrl ? { introductionUrl: extras.introductionUrl } : {}),
     ...(extras.clientId ? { clientId: extras.clientId } : {}),
@@ -864,6 +887,7 @@ export function projectPackagedRuntimeDeclaration(manifest, version) {
     app_access: [...manifest.app_access],
     ...(manifest.embodiment_formats ? { embodiment_formats: [...manifest.embodiment_formats] } : {}),
     ...(manifest.accepts_pc_work_handoff ? { accepts_pc_work_handoff: true } : {}),
+    ...(manifest.accepts_partner_chat ? { accepts_partner_chat: true } : {}),
     ai_slots: manifest.ai_slots.map((slot) => ({
       slot_id: slot.slot_id,
       capability_contract: slot.capability_contract,

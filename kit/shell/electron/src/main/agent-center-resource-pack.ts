@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { buffer } from 'node:stream/consumers';
 import { createElectronCapabilityUnavailableError } from './errors.js';
+import { resolveElectronHostLocale } from './host-locale.js';
 import { canonicalElectronPathCandidate } from './paths.js';
 import {
   MAX_RESOURCE_PACK_BYTES,
@@ -61,10 +62,11 @@ async function selectResourcePackMaterial(
 ): Promise<string | null> {
   const openFileDialog = host?.openFileDialog;
   if (!openFileDialog) throw createElectronCapabilityUnavailableError(command);
+  const zh = (await resolveElectronHostLocale(host)).locale === 'zh';
   const result = await openFileDialog({
     kind: 'file',
-    title: 'Select Nimi Resource Pack',
-    filters: [{ name: 'Nimi Resource Pack', extensions: ['nimipack'] }],
+    title: zh ? '选择 Nimi 资源包' : 'Select Nimi Resource Pack',
+    filters: [{ name: zh ? 'Nimi 资源包' : 'Nimi Resource Pack', extensions: ['nimipack'] }],
     multiple: false,
   });
   if (result.canceled || result.paths.length === 0) return null;

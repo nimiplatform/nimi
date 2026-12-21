@@ -50,6 +50,17 @@ func (s *Service) canRouteToSession(ctx context.Context, decision accountservice
 		(!row.ContentRestricted || s.readerCanAccessSessionContent(ctx, decision, row))
 }
 
+func (s *Service) authorizeFork(ctx context.Context, decision accountservice.LocalAppCallerDecision, source *sessionRow) error {
+	if !s.canRouteToSession(ctx, decision, source) {
+		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+	}
+	// Consent to a named brief covers only that task, including its title.
+	if source.ContentRestricted {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+	}
+	return nil
+}
+
 func (s *Service) visibilityForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision) readerVisibilityFilter {
 	readerSub := strings.TrimSpace(decision.RegisteredAppSubject)
 	recipientAuthorized := false
@@ -171,6 +182,7 @@ func computeSubmissionPayloadHash(agentBinding string, req *runtimev1.RouteAndSu
 		CardSourceSessionRef   string   `json:"cardSourceSessionRef"`
 		CardSourceMaxSeq       int64    `json:"cardSourceMaxSeq"`
 		HandoffBriefText       string   `json:"handoffBriefText"`
+		ConfirmedReceiverRef   string   `json:"confirmedHandoffReceiverRef,omitempty"`
 		ReplyToMessageRef      string   `json:"replyToMessageRef"`
 		DelegationObjectID     string   `json:"delegationObjectId"`
 	}{
@@ -186,6 +198,7 @@ func computeSubmissionPayloadHash(agentBinding string, req *runtimev1.RouteAndSu
 		CardSourceSessionRef:   strings.TrimSpace(req.GetCardSourceSessionRef()),
 		CardSourceMaxSeq:       req.GetCardSourceMaxSeq(),
 		HandoffBriefText:       req.GetHandoffBriefText(),
+		ConfirmedReceiverRef:   req.GetConfirmedHandoffReceiverRef(),
 		ReplyToMessageRef:      strings.TrimSpace(req.GetReplyToMessageRef()),
 		DelegationObjectID:     strings.TrimSpace(req.GetDelegationObjectId()),
 	})
@@ -397,8 +410,8 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
-		if !s.canRouteToSession(ctx, decision, src) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+		if err := s.authorizeFork(ctx, decision, src); err != nil {
+			return nil, err
 		}
 		// Never promote untrusted/external channel sessions into a trusted PC workspace!
 		if src.Record.GetTrustTier() != "trusted" || src.Record.GetSessionKind() == "channel_external" {
@@ -445,8 +458,11 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 		}
 		receiver, rErr := s.currentPCWorkReceiver(ctx, decision.AccountID)
-		if rErr != nil {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+		if rErr != nil && !errors.Is(rErr, ErrNamedRecipientUnavailable) {
+			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		if rErr != nil || req.GetConfirmedHandoffReceiverRef() == "" || req.GetConfirmedHandoffReceiverRef() != receiver.Projection.GetActivitySourceRef() {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
 		}
 		permMode := "plan-readonly"
 		if req.GetWorkspaceWritable() && strings.TrimSpace(req.GetWorkspaceRoot()) != "" && hasSessionManage(decision) {
@@ -723,12 +739,12 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		if targetRow.ContentRestricted || targetRow.HandoffRecipientSubject != "" {
 			targetSub := strings.TrimSpace(targetRow.HandoffRecipientSubject)
 			targetApp := targetRow.HandoffRecipientAppID
-			if targetSub == "" {
-				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-			}
 			ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, targetApp)
-			if vErr != nil || !ok {
-				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+			if vErr != nil {
+				return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+			}
+			if !ok {
+				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
 			}
 			deviceID, online, err = s.store.FindActiveCarrierForSubject(ctx, decision.AccountID, ns, targetSub, now)
 			commitIn.OutboxRecipientSubject = targetSub
@@ -861,8 +877,8 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	if !s.canRouteToSession(ctx, decision, src) {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+	if err := s.authorizeFork(ctx, decision, src); err != nil {
+		return nil, err
 	}
 	targetKind := strings.ToLower(strings.TrimSpace(req.GetTargetSessionKind()))
 	if targetKind == "" {
@@ -1314,6 +1330,7 @@ func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewReques
 		agentFilter = resolved
 	}
 	sub := &overviewSubscriber{
+		ctx:             ctx,
 		includeArchived: req.GetIncludeArchived(),
 		accountID:       decision.AccountID,
 		decision:        decision,

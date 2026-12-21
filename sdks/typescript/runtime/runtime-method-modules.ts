@@ -188,6 +188,7 @@ export const RUNTIME_ARTIFACT_METHODS = [
 ] as const satisfies readonly RuntimeTypedMethodName[];
 
 export const RUNTIME_AGENT_SESSION_METHODS = [
+  'getSelectedPcWorkHandoffReceiver',
   'routeAndSubmitInput',
   'splitOrRedirectInput',
   'getSession',

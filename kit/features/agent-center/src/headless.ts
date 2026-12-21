@@ -7,3 +7,4 @@ export * from './locales/index.js';
 export * from './source-context-projection.js';
 export * from './appearance-render-readiness.js';
 export * from './shell-appearance-adapter.js';
+export * as conversationResourcePack from './resource-pack-support.js';

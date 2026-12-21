@@ -121,6 +121,7 @@ type DeclaredLocaleText struct {
 type ParsedDeclaration struct {
 	EmbodimentFormats    []string                      `yaml:"embodiment_formats"`
 	AcceptsPCWorkHandoff bool                          `yaml:"accepts_pc_work_handoff"`
+	AcceptsPartnerChat   bool                          `yaml:"accepts_partner_chat"`
 	CrossOriginIsolation bool                          `yaml:"cross_origin_isolation"`
 	SchemaVersion        int                           `yaml:"schema_version"`
 	AppID                string                        `yaml:"app_id"`
@@ -147,6 +148,14 @@ func validateEmbodimentFormats(formats, access, carriers []string) error {
 		if slices.Contains(formats[:i], f) || !slices.Contains([]string{"vrm", "live2d", "vrma", "image", "glb", "self"}, f) || (f == "vrma" && !slices.Contains(formats, "vrm")) {
 			return fmt.Errorf("invalid embodiment format: %w", ErrInvalidPackage)
 		}
+	}
+	return nil
+}
+
+func validatePartnerChatDeclaration(accepts bool, access, carriers []string) error {
+	if accepts && (!slices.Contains(carriers, "native") || !slices.Contains(access, "agent.local") ||
+		!slices.Contains(access, "agent.companion") || !slices.Contains(access, "app.activity")) {
+		return fmt.Errorf("partner chat requires native, agent.local, agent.companion and app.activity: %w", ErrInvalidPackage)
 	}
 	return nil
 }
@@ -226,10 +235,10 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 			if root.Content[index+1].Kind != yaml.SequenceNode {
 				return ParsedDeclaration{}, nil, fmt.Errorf("invalid embodiment_formats: %w", ErrInvalidPackage)
 			}
-		case "accepts_pc_work_handoff":
+		case "accepts_pc_work_handoff", "accepts_partner_chat":
 			flag := root.Content[index+1]
 			if flag.Kind != yaml.ScalarNode || flag.Tag != "!!bool" {
-				return ParsedDeclaration{}, nil, fmt.Errorf("accepts_pc_work_handoff must be boolean: %w", ErrInvalidPackage)
+				return ParsedDeclaration{}, nil, fmt.Errorf("%s must be boolean: %w", root.Content[index].Value, ErrInvalidPackage)
 			}
 		case "cross_origin_isolation":
 			flag := root.Content[index+1]
@@ -271,6 +280,9 @@ func ParseDeclarationDocument(raw []byte) (ParsedDeclaration, *yaml.Node, error)
 		return ParsedDeclaration{}, nil, fmt.Errorf("validate nimiapp declaration app_access: %w", ErrInvalidPackage)
 	}
 	if err := validateEmbodimentFormats(parsed.EmbodimentFormats, resolvedAppAccess, parsed.Carriers); err != nil {
+		return ParsedDeclaration{}, nil, err
+	}
+	if err := validatePartnerChatDeclaration(parsed.AcceptsPartnerChat, resolvedAppAccess, parsed.Carriers); err != nil {
 		return ParsedDeclaration{}, nil, err
 	}
 	if err := validatePCWorkHandoffDeclaration(parsed.AcceptsPCWorkHandoff, resolvedAppAccess, parsed.Carriers); err != nil {

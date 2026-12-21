@@ -3,14 +3,13 @@
  * Carrier-neutral error predicates for Runtime-managed App JSON and asset
  * storage (`storage.json` and `storage.assets`).
  *
- * Protected Electron carriers surface hyphenated BridgeError codes (`not-found`,
- * `already-exists`, `content-conflict`), whereas remote and gRPC transports
- * surface `APP_STORAGE_*` reason codes or gRPC status codes (5 = NotFound,
- * 6 = AlreadyExists, 10 = Aborted).
+ * A Runtime reason identifies the operation. Generic shell classifications
+ * and gRPC statuses are used only when the finer reason is unavailable.
  */
 
 const NOT_FOUND_TOKENS = new Set([
   'APP_STORAGE_ENTRY_NOT_FOUND',
+  'ELECTRON_STANDARD_STORAGE_JSON_NOT_FOUND',
   'NOT_FOUND',
   'RUNTIME_GRPC_NOT_FOUND',
 ]);
@@ -36,6 +35,7 @@ function collectErrorCandidates(error: unknown): {
   readonly grpcCodes: Set<number>;
 } {
   const tokens = new Set<string>();
+  let reason: string | undefined;
   const grpcCodes = new Set<number>();
   if (!error || typeof error !== 'object') {
     return { tokens, grpcCodes };
@@ -45,12 +45,8 @@ function collectErrorCandidates(error: unknown): {
     if (!value || typeof value !== 'object' || depth > 3 || visited.has(value)) return;
     visited.add(value);
     const record = value as Record<string, unknown>;
-    for (const key of ['reasonCode', 'code'] as const) {
-      const field = record[key];
-      if (typeof field === 'string' && field.trim()) {
-        tokens.add(normalizeErrorToken(field));
-      }
-    }
+    if (typeof record.reasonCode === 'string' && record.reasonCode.trim()) reason ??= normalizeErrorToken(record.reasonCode);
+    if (typeof record.code === 'string' && record.code.trim()) tokens.add(normalizeErrorToken(record.code));
     if (typeof record.grpcCode === 'number' && Number.isInteger(record.grpcCode)) {
       grpcCodes.add(record.grpcCode);
     }
@@ -62,7 +58,7 @@ function collectErrorCandidates(error: unknown): {
     }
   };
   visit(error, 0);
-  return { tokens, grpcCodes };
+  return { tokens: reason ? new Set([reason]) : tokens, grpcCodes };
 }
 
 function matchesStorageError(

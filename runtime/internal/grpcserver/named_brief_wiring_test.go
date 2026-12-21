@@ -142,15 +142,26 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 	if _, err := svc.SetPcWorkHandoffReceiver(ctx, &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: []byte(origHarness.RegistrationHandle)}); err != nil {
 		t.Fatal(err)
 	}
+	previewCtx, err := zhiyuApp.AuthorizeLocalAppIngress(ctx, localappop.IngressAgentSessionHandoffReceiverGet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := svc.GetSelectedPcWorkHandoffReceiver(previewCtx, &runtimev1.GetSelectedPcWorkHandoffReceiverRequest{})
+	if err != nil || preview.GetSelected().GetAppId() != "nimi.harness" || preview.GetSelected().GetActivitySourceRef() == "" || len(preview.GetSelected().GetLaunchSelector()) != 0 {
+		t.Fatalf("selected receiver for confirmation: %v, %v", preview, err)
+	}
+	confirmedRef := preview.GetSelected().GetActivitySourceRef()
 
-	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
-		AgentHandle:      "agent-xiaoman",
-		RequestId:        "prod-req-bound",
-		Text:             "整理文档",
-		HandoffBriefText: "目标：整理春季机密简报",
-		EntrySurface:     "pc_work_handoff",
-		TrustTierHint:    "trusted",
-	})
+	confirmedRequest := &runtimev1.RouteAndSubmitInputRequest{
+		ConfirmedHandoffReceiverRef: &confirmedRef,
+		AgentHandle:                 "agent-xiaoman",
+		RequestId:                   "prod-req-bound",
+		Text:                        "整理文档",
+		HandoffBriefText:            "目标：整理春季机密简报",
+		EntrySurface:                "pc_work_handoff",
+		TrustTierHint:               "trusted",
+	}
+	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, confirmedRequest)
 	if err != nil {
 		t.Fatalf("named brief submission with unique active Harness failed: %v", err)
 	}
@@ -173,12 +184,13 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 		t.Fatal(err)
 	}
 	if _, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
-		AgentHandle:      "agent-xiaoman",
-		RequestId:        "prod-req-ambig",
-		Text:             "第二份文档",
-		HandoffBriefText: "目标：第二份简报",
-		EntrySurface:     "pc_work_handoff",
-		TrustTierHint:    "trusted",
+		AgentHandle:                 "agent-xiaoman",
+		RequestId:                   "prod-req-ambig",
+		ConfirmedHandoffReceiverRef: &confirmedRef,
+		Text:                        "第二份文档",
+		HandoffBriefText:            "目标：第二份简报",
+		EntrySurface:                "pc_work_handoff",
+		TrustTierHint:               "trusted",
 	}); err != nil {
 		t.Fatalf("second registration changed the selected installation: %v", err)
 	}
@@ -188,6 +200,11 @@ func TestProductionNamedBriefWiringResolutionAmbiguityReregisterAndRevocation(t 
 	//    - Tombstoned original Harness subject MUST ALSO NOT receive the original brief!
 	if err := kernel.Registrations().Tombstone(ctx, origHarness.RegistrationHandle); err != nil {
 		t.Fatal(err)
+	}
+	replay, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, confirmedRequest)
+	if err != nil || !replay.GetDeduplicated() || replay.GetResolvedWorkSessionRef() != handoffResp.GetResolvedWorkSessionRef() ||
+		replay.GetHandoffReceiver().GetActivitySourceRef() != confirmedRef || len(replay.GetHandoffReceiver().GetLaunchSelector()) != 0 {
+		t.Fatalf("original receipt after recipient removal: %v, %v", replay, err)
 	}
 
 	secondApp := smokeLocalAppAppService{

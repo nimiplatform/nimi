@@ -413,7 +413,7 @@ test('image face replacement uses owned artifact Job input and rejects extra sel
   assert.equal(captured.length, 2);
 });
 
-test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically, and rejects private owner fields', async () => {
+test('LifeSpace uses Habitat Protocol v2 operations, validates specs symmetrically, and rejects private owner fields', async () => {
   const base = standardShell([]);
   const handleA = `agent_ref_${'a'.repeat(43)}`;
   const handleB = `agent_ref_${'b'.repeat(43)}`;
@@ -516,7 +516,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
   const client = createNimiLocalAppClient({
     standardShell: {
       ...base,
-      utopia: {
+      lifeSpace: {
         async snapshot() {
           return {
             revision: '4',
@@ -586,7 +586,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
     },
   });
 
-  const snap = await client.utopia.snapshot();
+  const snap = await client.lifeSpace.snapshot();
   assert.equal(snap.revision, '4');
   assert.equal(snap.habitat.title, '海风渔岛');
   assert.equal(snap.sharedActivities[0]?.state, 'relocated_partial');
@@ -600,11 +600,11 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
   ]) {
     const invalidHabitat = structuredClone(habitat);
     mutate(invalidHabitat);
-    await assert.rejects(client.utopia.update({ expectedRevision: '4', intent: { kind: 'activate-habitat', habitat: invalidHabitat } }));
+    await assert.rejects(client.lifeSpace.update({ expectedRevision: '4', intent: { kind: 'activate-habitat', habitat: invalidHabitat } }));
     const reader = createNimiLocalAppClient({ standardShell: { ...base,
-      utopia: { async snapshot() { return { ...snap, habitat: invalidHabitat }; }, async update() { return baseAck; } },
+      lifeSpace: { async snapshot() { return { ...snap, habitat: invalidHabitat }; }, async update() { return baseAck; } },
     } });
-    await assert.rejects(reader.utopia.snapshot());
+    await assert.rejects(reader.lifeSpace.snapshot());
   }
 
 
@@ -621,7 +621,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
     { kind: 'set-timezone' as const, timezone: 'Asia/Shanghai' },
   ];
   for (const intent of intents) {
-    const ack = await client.utopia.update({ expectedRevision: '4', intent });
+    const ack = await client.lifeSpace.update({ expectedRevision: '4', intent });
     assert.equal(ack.revision, '5');
     assert.equal(ack.parameterValues.weather, 'storm');
   }
@@ -642,40 +642,40 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
       },
     },
   ]) {
-    await assert.rejects(() => client.utopia.update({ expectedRevision: '4', intent: badIntent as never }));
+    await assert.rejects(() => client.lifeSpace.update({ expectedRevision: '4', intent: badIntent as never }));
   }
   assert.equal(seen.length, intents.length);
 
   // Reject extra owner fields or personal-quarter occupancy / openPlaceIds in snapshot projection,
   // while allowing 0 open public places when all outdoor places are closed.
   const invalidOwner = createNimiLocalAppClient({
-    standardShell: { ...base, utopia: { ...base.utopia, async snapshot() { return { accountId: 'private' }; } } },
+    standardShell: { ...base, lifeSpace: { ...base.lifeSpace, async snapshot() { return { accountId: 'private' }; } } },
   });
-  await assert.rejects(() => invalidOwner.utopia.snapshot());
+  await assert.rejects(() => invalidOwner.lifeSpace.snapshot());
 
   const zeroOpenClient = createNimiLocalAppClient({
     standardShell: {
       ...base,
-      utopia: {
+      lifeSpace: {
         async snapshot() { return { ...snap, openPlaceIds: [] }; },
         async update() { return { ...baseAck, openPlaceIds: [] }; },
       },
     },
   });
-  const zeroOpenSnap = await zeroOpenClient.utopia.snapshot();
+  const zeroOpenSnap = await zeroOpenClient.lifeSpace.snapshot();
   assert.deepEqual(zeroOpenSnap.openPlaceIds, []);
 
   const privateInOpenClient = createNimiLocalAppClient({
     standardShell: {
       ...base,
-      utopia: {
+      lifeSpace: {
         async snapshot() { return { ...snap, openPlaceIds: ['personal-quarter'] }; },
         async update() { return { ...baseAck, openPlaceIds: ['personal-quarter'] }; },
       },
     },
   });
-  await assert.rejects(() => privateInOpenClient.utopia.snapshot());
-  await assert.rejects(() => privateInOpenClient.utopia.update({ expectedRevision: '4', intent: { kind: 'set-timezone', timezone: 'UTC' } }));
+  await assert.rejects(() => privateInOpenClient.lifeSpace.snapshot());
+  await assert.rejects(() => privateInOpenClient.lifeSpace.update({ expectedRevision: '4', intent: { kind: 'set-timezone', timezone: 'UTC' } }));
 
   const bulkHandles = Array.from({ length: 260 }, (_, idx) =>
     `agent_ref_${String(idx).padStart(43, '0')}` as NimiLocalAppAgentHandle,
@@ -683,7 +683,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
   const bulkClient = createNimiLocalAppClient({
     standardShell: {
       ...base,
-      utopia: {
+      lifeSpace: {
         async snapshot() {
           return {
             ...snap,
@@ -708,7 +708,7 @@ test('Utopia uses Habitat Protocol v2 operations, validates specs symmetrically,
       },
     },
   });
-  const bulkSnap = await bulkClient.utopia.snapshot();
+  const bulkSnap = await bulkClient.lifeSpace.snapshot();
   assert.equal(bulkSnap.residents.length, 260);
   assert.equal(bulkSnap.occupancy[0]?.agentHandles.length, 260);
   assert.equal(bulkSnap.sharedActivities.length, 70);
@@ -723,7 +723,7 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
     });
   };
   return {
-    utopia: { snapshot: touched('utopia.snapshot'), update: touched('utopia.update') },
+    lifeSpace: { snapshot: touched('lifeSpace.snapshot'), update: touched('lifeSpace.update') },
     session: {
       async status() {
         return {
@@ -997,7 +997,7 @@ test('generated local-app session wire projection is posture-only', () => {
 test('local-app client hard-cuts the access workflow namespace', () => {
   const client = createNimiLocalAppClient({ standardShell: standardShell([]) });
   assert.deepEqual(Object.keys(client).sort(), [
-    'activity', 'agentConfigure', 'agentRealtime', 'agentWork', 'agents', 'ai', 'aiConfig', 'auth', 'conversation', 'currentUser', 'embodiment', 'host', 'integration', 'realm', 'storage', 'utopia',
+    'activity', 'agentConfigure', 'agentRealtime', 'agentWork', 'agents', 'ai', 'aiConfig', 'auth', 'conversation', 'currentUser', 'embodiment', 'host', 'integration', 'lifeSpace', 'realm', 'storage',
   ]);
   assert.deepEqual(Object.keys(client.host), ['getLocale']);
   assert.deepEqual(Object.keys(client.activity).sort(), ['list', 'markRead', 'onOpenRequest', 'open', 'put', 'subscribe']);

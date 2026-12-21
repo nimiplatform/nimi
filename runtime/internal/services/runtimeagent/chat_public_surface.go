@@ -239,7 +239,7 @@ type publicChatConversationSummaryAttemptState struct {
 	AttemptedAt       time.Time `json:"attemptedAt"`
 }
 type publicChatTurnState struct {
-	UtopiaRead            *lifeUtopiaRead
+	LifeSpaceRead         *lifeSpaceRead
 	LifeReadRevision      uint64
 	LifeCustomSceneryRead bool
 	ConversationRead      *lifeConversationRead

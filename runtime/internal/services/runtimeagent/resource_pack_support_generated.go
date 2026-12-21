@@ -1,4 +1,4 @@
-// Generated from the Zhiyu resource pack target support table.
+// Generated from the Conversation resource pack target support table.
 
 package runtimeagent
 

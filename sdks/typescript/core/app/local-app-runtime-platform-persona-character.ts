@@ -341,8 +341,31 @@ function normalizeFailureReason(error: unknown): NimiLocalAppPersonaCharacterFai
   if (reason === 'local-app-owner-unavailable') return 'owner-authority-missing';
   if (reason === 'runtime-service-untrusted' || reason === 'SDK_LOCAL_APP_PROJECTION_INVALID') return 'contract-invalid';
   if (reason === 'resource-exhausted') return 'response-too-large';
-  if (reason === 'app-message-payload-too-large' || reason === 'APP_MESSAGE_PAYLOAD_TOO_LARGE') return 'request-too-large';
-  return null;
+  if (reason === 'app-message-payload-too-large') return 'request-too-large';
+  return localAppRealmFailureReason(reason);
+}
+
+// Native ErrorInfo and direct remote failures share the same closed Realm
+// resource contract. Neither route exposes the broker's response body.
+export function localAppRealmFailureReason(value: string, oversizedResponse = false): NimiLocalAppPersonaCharacterFailureReason {
+  switch (value) {
+    case 'LOCAL_APP_OPERATION_UNAVAILABLE': case 'LOCAL_APP_OPERATION_UNSUPPORTED': case 'SDK_RUNTIME_REMOTE_UNAVAILABLE': return 'capability-unavailable';
+    case 'PROTOCOL_ENVELOPE_INVALID': case 'REALM_REQUEST_REJECTED': return 'invalid-input';
+    case 'PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH': case 'PROTECTED_LOCAL_RUNTIME_PRINCIPAL_REQUIRED':
+    case 'LOCAL_APP_LAUNCH_LEASE_REQUIRED': case 'LOCAL_APP_LAUNCH_LEASE_MISMATCH': case 'LOCAL_APP_LAUNCH_LEASE_REPLAY':
+    case 'AUTH_TOKEN_INVALID': case 'LOCAL_APP_PROCESS_MISMATCH': case 'LOCAL_APP_SESSION_REVOKED': case 'LOCAL_APP_ACCOUNT_CHANGED':
+    case 'LOCAL_APP_SNAPSHOT_UNAVAILABLE': case 'SDK_RUNTIME_CLIENT_CONTEXT_INVALID': return 'session-invalid';
+    case 'PRINCIPAL_UNAUTHORIZED': case 'APP_SCOPE_FORBIDDEN': case 'LOCAL_APP_ACCESS_DENIED': return 'access-denied';
+    case 'LOCAL_APP_OWNER_UNAVAILABLE': return 'owner-authority-missing';
+    case 'REALM_NOT_FOUND': return 'not-found';
+    case 'REALM_CONFLICT': return 'content-conflict';
+    case 'REALM_RATE_LIMITED': return 'rate-limited';
+    case 'REALM_UNAVAILABLE': return 'realm-unavailable';
+    case 'REALM_OPERATION_FAILED': return 'upstream-failed';
+    case 'APP_MESSAGE_PAYLOAD_TOO_LARGE': return 'request-too-large';
+    case 'REALM_CONTRACT_INVALID': return oversizedResponse ? 'response-too-large' : 'contract-invalid';
+    default: return 'contract-invalid';
+  }
 }
 
 export function validateNimiLocalAppPersonaCharacterWriteInput(

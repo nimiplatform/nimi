@@ -212,7 +212,7 @@ interface SessionTransport {
   readSharedAIConfig(): Promise<SharedAIConfigRead>;
   overwriteSharedAIConfig(input: AgentCenterAIConfigMutation): Promise<NimiSharedLocalAgentAIConfigOverwriteResult>;
   listSharedAIConfigOptions(input: NimiSharedLocalAgentAIConfigOptionsQuery): Promise<NimiSharedLocalAgentAIConfigOptionsResult>;
-  updateAutonomy(input: AgentCenterAutonomyMutation): Promise<AgentCenterAutonomyProjection>;
+  updateAutonomy(input: AgentCenterAutonomyMutation, current: AgentCenterState['autonomy']): Promise<AgentCenterAutonomyProjection>;
   updateConversationContext(input: AgentCenterConversationContextMutation): Promise<NimiLocalAppAgentConversationContextProjection>;
   correctMemory(input: { readonly memoryId: string; readonly correctedContent: string }): Promise<AgentCenterMemoryMutationResult>;
   forgetMemory(input: { readonly memoryIds: readonly string[]; readonly confirmed: true }): Promise<AgentCenterMemoryMutationResult>;
@@ -672,7 +672,11 @@ class ManagerSession {
 
   async updateAutonomy(input: AgentCenterAutonomyMutation): Promise<void> {
     this.#requireAvailable('updateAutonomy');
-    const mutation = await this.#runMutation('updateAutonomy', () => this.transport.updateAutonomy(input));
+    const current = this.#snapshot.state.autonomy;
+    if (input.expectedRevision !== current.revision) {
+      throw Object.assign(new Error('Agent autonomy revision conflict.'), { reasonCode: 'AGENT_AUTONOMY_REVISION_CONFLICT' });
+    }
+    const mutation = await this.#runMutation('updateAutonomy', () => this.transport.updateAutonomy(input, current));
     const autonomy = mutation.result;
     if (!mutation.adopt) return;
     const availability = this.#snapshot.availability.updateAutonomy;
@@ -686,6 +690,8 @@ class ManagerSession {
           revision: autonomy.revision,
           enabled: autonomy.enabled,
           mode: autonomy.mode,
+          minPlanningInterval: autonomy.minPlanningInterval,
+          suspendUntil: autonomy.suspendUntil,
           usedTokensInWindow: autonomy.usedTokensInWindow,
           dailyTokenBudget: autonomy.dailyTokenBudget,
           maxBackgroundOutputTokens: autonomy.maxBackgroundOutputTokens,
@@ -1875,13 +1881,16 @@ export function createAppAgentCenterSession(
       return input.client.sharedAIConfig.listOptions(query);
     },
     async updateConversationContext(mutation) { return input.client.conversationContext.update({ agentHandle: handle, ...mutation }); },
-    async updateAutonomy(mutation) {
+    async updateAutonomy(mutation, current) {
       const autonomy = await input.client.autonomy.update({
         agentHandle: handle,
         expectedAutonomyRevision: mutation.expectedRevision,
         intent: {
           ...(mutation.enabled === undefined ? {} : { enabled: mutation.enabled }),
           config: {
+            // Runtime replaces the entire config. Carry the unedited SDK values at full precision.
+            ...(current.minPlanningInterval ? { minPlanningInterval: current.minPlanningInterval } : {}),
+            ...(current.suspendUntil ? { suspendUntil: current.suspendUntil } : {}),
             mode: mutation.mode,
             dailyTokenBudget: mutation.dailyTokenBudget,
             maxBackgroundOutputTokens: mutation.maxBackgroundOutputTokens,
@@ -1981,6 +1990,8 @@ function projectAppAutonomy(
   return Object.freeze({
     revision: projection.autonomyRevision,
     mode: projection.config?.mode ?? null,
+    minPlanningInterval: projection.config?.minPlanningInterval,
+    suspendUntil: projection.config?.suspendUntil,
     enabled: projection.enabled,
     budgetExhausted: projection.budgetExhausted,
     usedTokensInWindow: projection.usedTokensInWindow,

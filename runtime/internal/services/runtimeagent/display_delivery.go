@@ -331,7 +331,28 @@ func (s *Service) ReceiveLocalAppDisplay(ctx context.Context, req *runtimev1.Rec
 			if req.VoiceId == "" || req.VoiceId != out.VoiceId {
 				return nil, localAppAgentAccessDenied()
 			}
-			artifact, err := s.readConversationArtifact(r.agent, r.anchor, r.speech.artifact)
+			// Artifact and transcript reads can block. A switch, mute or
+			// revocation during that wait must win before disclosure.
+			ticket := r.speech
+			agent, anchor, artifactID := r.agent, r.anchor, ticket.artifact
+			d.mu.Unlock()
+			artifact, err := s.readConversationArtifact(agent, anchor, artifactID)
+			d.mu.Lock()
+			d.expire()
+			if s.isClosed() || !displaySessionLive(caller) || d.lookup(caller, req.DisplayId) != r ||
+				!r.canPlay() || r.speech != ticket || ticket.artifact != artifactID || r.agent != agent || r.anchor != anchor {
+				return nil, localAppAgentAccessDenied()
+			}
+			s.mu.RLock()
+			current := s.displayWorkCurrentLocked(r)
+			if current {
+				profile := s.agents[agent].Agent.PresentationProfile
+				current = profile.GetAvatarAutoplay() && profile.GetDefaultVoiceReference() == ticket.voice
+			}
+			s.mu.RUnlock()
+			if !current {
+				return nil, localAppAgentAccessDenied()
+			}
 			if err != nil {
 				return nil, err
 			}

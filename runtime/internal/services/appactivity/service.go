@@ -69,25 +69,29 @@ type IngressRevalidator interface {
 }
 
 type Options struct {
-	DisplayLaunch func(context.Context, string, string) (string, error)
-	Backend       Backend
-	Registrations RegistrationResolver
-	Agents        AgentResolver
-	Revalidator   IngressRevalidator
-	Logger        *slog.Logger
-	Now           func() time.Time
+	CanOpenPartnerConversation func(string, string) bool
+	SelectedPartnerChat        func(context.Context, string) (string, error)
+	DisplayLaunch              func(context.Context, string, string) (string, error)
+	Backend                    Backend
+	Registrations              RegistrationResolver
+	Agents                     AgentResolver
+	Revalidator                IngressRevalidator
+	Logger                     *slog.Logger
+	Now                        func() time.Time
 }
 
 // @nimi-authority: definition.nimi.runtime.app-surface.app-activity-plane
 // Service is the Runtime App activity owner.
 type Service struct {
-	displayLaunch func(context.Context, string, string) (string, error)
-	backend       Backend
-	registrations RegistrationResolver
-	agents        AgentResolver
-	revalidator   IngressRevalidator
-	logger        *slog.Logger
-	now           func() time.Time
+	canOpenPartnerConversation func(string, string) bool
+	selectedPartnerChat        func(context.Context, string) (string, error)
+	displayLaunch              func(context.Context, string, string) (string, error)
+	backend                    Backend
+	registrations              RegistrationResolver
+	agents                     AgentResolver
+	revalidator                IngressRevalidator
+	logger                     *slog.Logger
+	now                        func() time.Time
 
 	mu     sync.Mutex
 	closed bool
@@ -112,8 +116,10 @@ func New(options Options) *Service {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	service := &Service{
-		displayLaunch: options.DisplayLaunch,
-		backend:       options.Backend, registrations: options.Registrations, agents: options.Agents,
+		canOpenPartnerConversation: options.CanOpenPartnerConversation,
+		selectedPartnerChat:        options.SelectedPartnerChat,
+		displayLaunch:              options.DisplayLaunch,
+		backend:                    options.Backend, registrations: options.Registrations, agents: options.Agents,
 		revalidator: options.Revalidator, logger: logger, now: now,
 		wakers: make(map[string]chan struct{}), lifecycleCtx: ctx, lifecycleCancel: cancel,
 	}
@@ -565,6 +571,12 @@ func (s *Service) project(ctx context.Context, accountID string, image recordIma
 		source.Available = true
 	default:
 		return nil, ErrUnavailable
+	}
+	// Retired session publications copied brief text into the title and
+	// summary. Change snapshots outlive both the latest row and its publisher.
+	if image.PublisherKind == publisherKindApp && image.ActivityType == "nimi.harness.session.v1" &&
+		strings.HasPrefix(image.Key, "session:") && (source.AppId == "nimi.harness" || source.AppId == "") {
+		image.Title, image.Summary, image.DataJSON = "Nimi Harness", "", ""
 	}
 	record := &runtimev1.AppActivityRecord{
 		ActivityId: image.ActivityID, Source: source, Key: image.Key, Revision: image.Revision,

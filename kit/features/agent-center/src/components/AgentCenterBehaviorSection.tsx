@@ -4,7 +4,7 @@ import { Button, InlineAlert, SelectField, Toggle } from '@nimiplatform/kit/ui';
 import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { translateAgentCenter } from '../i18n.js';
 import { getAgentCenterMessage } from '../locales/index.js';
-import type { AgentCenterAutonomyMutationInput, AgentCenterAutonomyState, AgentCenterI18n, AgentCenterPlacementActions, AgentCenterSession, AgentCenterSnapshot } from '../types.js';
+import type { AgentCenterAutonomyState, AgentCenterI18n, AgentCenterPlacementActions, AgentCenterSession, AgentCenterSnapshot } from '../types.js';
 import { Card, SectionHeader, SectionShell, agentCenterInputClassName, cnAgentCenter } from './AgentCenterPrimitives.js';
 import { AgentCenterProductActionNotice } from './AgentCenterProductActionNotice.js';
 import { AgentCenterLifePanel } from './AgentCenterLifePanel.js';
@@ -24,7 +24,7 @@ function clock(minutes: number): string { return `${String(Math.floor(minutes / 
 function minutes(value: string): number { const [hour, minute] = value.split(':').map(Number); return hour! * 60 + minute!; }
 function nonNegativeInteger(value: string): boolean { return /^\d+$/u.test(value) && Number.isSafeInteger(Number(value)); }
 function draftOf(value: AgentCenterAutonomyState) {
-  return { enabled: value.enabled === true, mode: (value.mode && value.mode !== 'off' ? value.mode : 'low') as AgentCenterAutonomyMutationInput['mode'],
+  return { enabled: value.enabled === true, mode: value.mode ?? 'low',
     daily: value.dailyTokenBudget === null ? '' : String(value.dailyTokenBudget), output: value.maxBackgroundOutputTokens === null ? '' : String(value.maxBackgroundOutputTokens),
     freeContact: value.freeContactEnabled === true, limit: String(value.maxFreeContactsPerDay ?? 3), quiet: value.quietHours !== null,
     timezone: value.quietHours?.timezone ?? deviceTimezone(), start: clock(value.quietHours?.startMinute ?? 1320), end: clock(value.quietHours?.endMinute ?? 480) };
@@ -34,6 +34,7 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
   const autonomy = snapshot.state.autonomy;
   const frequencyId = useId();
   const [draft, setDraft] = useState(() => draftOf(autonomy));
+  const mode = draft.enabled && draft.mode === 'off' ? 'low' : draft.mode;
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<'saved' | 'failed' | null>(null);
   const [validationError, setValidationError] = useState<ValidationError>(null);
@@ -90,7 +91,7 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
     }
     setSaving(true); setNotice(null); setValidationError(null);
     try {
-      await session.updateAutonomy({ expectedRevision: base.current.revision, enabled: draft.enabled, mode: draft.mode,
+      await session.updateAutonomy({ expectedRevision: base.current.revision, enabled: draft.enabled, mode,
         dailyTokenBudget: Number(draft.daily), maxBackgroundOutputTokens: Number(draft.output), freeContactEnabled: draft.freeContact,
         maxFreeContactsPerDay: Number(draft.limit), quietHours: draft.quiet ? { timezone: draft.timezone.trim(), startMinute: minutes(draft.start), endMinute: minutes(draft.end) } : null });
       if (current.current === session) {
@@ -171,7 +172,7 @@ export function AgentCenterBehaviorSection({ session, snapshot, i18n, placementA
                 id={frequencyId}
                 aria-label={text('frequency')}
                 disabled={!available || saving}
-                value={draft.mode}
+                value={mode}
                 options={['low', 'medium', 'high'].map(value => ({ value, label: text(value) }))}
                 onValueChange={value => change('mode', value as typeof draft.mode)}
               />

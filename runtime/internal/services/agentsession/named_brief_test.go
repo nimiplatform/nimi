@@ -10,6 +10,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc"
@@ -55,8 +56,8 @@ func TestPCWorkHandoffSelectionIsAccountScopedAndCheckedAtCommit(t *testing.T) {
 	owner := func(id string) context.Context { return context.WithValue(context.Background(), ownerKey{}, id) }
 	operator := owner("acct-1")
 	captured, release := make(chan struct{}), make(chan struct{})
-	a := InstalledPCWorkReceiver{Subject: "installed-a", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.one", LaunchSelector: []byte("launch-a")}}
-	b := InstalledPCWorkReceiver{Subject: "installed-b", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.two", LaunchSelector: []byte("launch-b")}}
+	a := InstalledPCWorkReceiver{Subject: "installed-a", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.one", DisplayName: "Work", ActivitySourceRef: "src_a", LaunchSelector: []byte("launch-a")}}
+	b := InstalledPCWorkReceiver{Subject: "installed-b", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "example.one", DisplayName: "Work", ActivitySourceRef: "src_b", LaunchSelector: []byte("launch-b")}}
 	var block sync.Once
 	svc := newStage2Service(t, Options{
 		PCWorkOwner: func(ctx context.Context) (string, bool) { id, ok := ctx.Value(ownerKey{}).(string); return id, ok },
@@ -91,7 +92,7 @@ func TestPCWorkHandoffSelectionIsAccountScopedAndCheckedAtCommit(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	go func() {
-		_, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-a", RequestId: "while-changing", EntrySurface: "pc_work_handoff", HandoffBriefText: "Review the draft."})
+		_, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent-a", RequestId: "while-changing", EntrySurface: "pc_work_handoff", HandoffBriefText: "Review the draft.", ConfirmedHandoffReceiverRef: proto.String("src_a")})
 		result <- err
 	}()
 	select {
@@ -108,12 +109,122 @@ func TestPCWorkHandoffSelectionIsAccountScopedAndCheckedAtCommit(t *testing.T) {
 	if err := <-result; status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("route committed after its receiver changed: %v", err)
 	}
+	// The two installations have the same app ID and display name. Changing
+	// the selection before the request starts must also invalidate consent.
+	read := testCallerCtx("nimi.zhiyu", "sender", DomainAgentLocal, localappop.OperationAgentSessionHandoffReceiverGet)
+	preview, err := svc.GetSelectedPcWorkHandoffReceiver(read, &runtimev1.GetSelectedPcWorkHandoffReceiverRequest{})
+	if err != nil || preview.GetSelected().GetDisplayName() != "Work" || preview.GetSelected().GetActivitySourceRef() != "src_b" || len(preview.GetSelected().GetLaunchSelector()) != 0 {
+		t.Fatalf("sender preview: %v, %v", preview, err)
+	}
+	if _, err := svc.GetPcWorkHandoffReceiver(read, &runtimev1.GetPcWorkHandoffReceiverRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("sender requested management candidates: %v", err)
+	}
+	// A general inbox can also promote into PC work without an editable brief.
+	var promoted *runtimev1.RouteAndSubmitInputResponse
+	for _, id := range []string{"one", "two", "three", "four"} {
+		promoted, err = svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{
+			AgentHandle: "agent-inbox", RequestId: id, Text: "Question " + id,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if promoted.GetSessionKind() != "pc_work" || promoted.GetHandoffReceiver().GetActivitySourceRef() != "src_b" || len(promoted.GetHandoffReceiver().GetLaunchSelector()) != 0 {
+		t.Fatalf("promotion returned the wrong receiver or management access: %v", promoted)
+	}
+	for _, ref := range []string{"", "src_a"} {
+		_, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{
+			AgentHandle: "agent-a", RequestId: "not-confirmed", EntrySurface: "pc_work_handoff",
+			HandoffBriefText: "Review the draft.", ConfirmedHandoffReceiverRef: proto.String(ref),
+		})
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AGENT_SESSION_CONFLICT {
+			t.Fatalf("unconfirmed installation accepted for %q: %v", ref, err)
+		}
+	}
 	if err := set(operator, nil); err != nil {
 		t.Fatal(err)
+	}
+	senderScope := preview.GetSenderScopeRef()
+	preview, err = svc.GetSelectedPcWorkHandoffReceiver(read, &runtimev1.GetSelectedPcWorkHandoffReceiverRequest{})
+	if err != nil || preview.GetSelected() != nil || senderScope == "" || preview.GetSenderScopeRef() != senderScope {
+		t.Fatalf("cleared receiver still offered for confirmation: %v, %v", preview, err)
 	}
 	current, err := svc.GetPcWorkHandoffReceiver(operator, &runtimev1.GetPcWorkHandoffReceiverRequest{})
 	if err != nil || current.Selected != nil {
 		t.Fatalf("clearing selection: %v, %v", current, err)
+	}
+}
+
+func TestReceiverLossDuringSubmitDoesNotRevokeSender(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want runtimev1.ReasonCode
+	}{
+		{"removed", nil, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT},
+		{"unavailable", errors.New("read failed"), runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			receiver := InstalledPCWorkReceiver{Subject: "receiver", Projection: &runtimev1.PcWorkHandoffReceiver{
+				AppId: "app.work", ActivitySourceRef: "src_receiver", LaunchSelector: []byte("launch"),
+			}}
+			checked := false
+			svc := newStage2Service(t, Options{
+				PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+				PCWorkReceivers: func(_ context.Context, _, exact string) ([]InstalledPCWorkReceiver, error) {
+					if exact != "" {
+						if checked {
+							return nil, tc.err
+						}
+						checked = true
+					}
+					return []InstalledPCWorkReceiver{receiver}, nil
+				},
+			})
+			if _, err := svc.SetPcWorkHandoffReceiver(t.Context(), &runtimev1.SetPcWorkHandoffReceiverRequest{LaunchSelector: receiver.Projection.LaunchSelector}); err != nil {
+				t.Fatal(err)
+			}
+			caller := testCallerCtx("app.writer", "sender", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
+			_, err := svc.RouteAndSubmitInput(caller, &runtimev1.RouteAndSubmitInputRequest{
+				AgentHandle: "agent", RequestId: "brief", HandoffBriefText: "Review this draft.",
+				ConfirmedHandoffReceiverRef: proto.String(receiver.Projection.ActivitySourceRef),
+			})
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != tc.want {
+				t.Fatalf("receiver loss: got %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandoffDraftScopeSurvivesRenewalOnlyWithinTheSameAdmission(t *testing.T) {
+	svc := newStage2Service(t, Options{})
+	decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(testCallerCtx("app.writer", "sender", DomainAgentLocal, localappop.OperationAgentSessionHandoffReceiverGet))
+	scope := func(d accountservice.LocalAppCallerDecision) string {
+		ctx := accountservice.ContextWithAuthorizedLocalAppDecision(t.Context(), d)
+		res, err := svc.GetSelectedPcWorkHandoffReceiver(ctx, &runtimev1.GetSelectedPcWorkHandoffReceiverRequest{})
+		if err != nil || res.GetSenderScopeRef() == "" {
+			t.Fatalf("draft scope unavailable: %v", err)
+		}
+		return res.GetSenderScopeRef()
+	}
+	original := scope(decision)
+	decision.ExpiresAt = decision.ExpiresAt.Add(time.Hour)
+	if scope(decision) != original {
+		t.Fatal("renewal lost draft")
+	}
+	for _, change := range []func(*accountservice.LocalAppCallerDecision){
+		func(d *accountservice.LocalAppCallerDecision) { d.AccountID = "other-account" },
+		func(d *accountservice.LocalAppCallerDecision) { d.AccountGeneration++ },
+		func(d *accountservice.LocalAppCallerDecision) { d.RegisteredAppSubject = "other-install" },
+		func(d *accountservice.LocalAppCallerDecision) { d.DeclarationGeneration++ },
+		func(d *accountservice.LocalAppCallerDecision) { d.SourceGeneration++ },
+		func(d *accountservice.LocalAppCallerDecision) { d.RuntimeBootEpoch[0]++ },
+	} {
+		other := decision
+		change(&other)
+		if scope(other) == original {
+			t.Fatal("draft visible to a different admission")
+		}
 	}
 }
 
@@ -127,7 +238,10 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 	var milestoneMu sync.Mutex
 
 	svc := newStage2Service(t, Options{
-		PCWorkOwner: func(context.Context) (string, bool) { return "acct-1", true },
+		PCWorkOwner: func(ctx context.Context) (string, bool) {
+			_, sender := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+			return "acct-1", !sender
+		},
 		PCWorkReceivers: func(_ context.Context, _, exact string) ([]InstalledPCWorkReceiver, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -138,7 +252,7 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 					if subject == "subj-other-install" {
 						appID = "example.work-receiver"
 					}
-					result = append(result, InstalledPCWorkReceiver{Subject: subject, Projection: &runtimev1.PcWorkHandoffReceiver{AppId: appID, LaunchSelector: []byte(subject)}})
+					result = append(result, InstalledPCWorkReceiver{Subject: subject, Projection: &runtimev1.PcWorkHandoffReceiver{AppId: appID, ActivitySourceRef: "src_" + subject, LaunchSelector: []byte(subject)}})
 				}
 			}
 			return result, nil
@@ -227,12 +341,13 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 	privateTerm := "苍穹玉兰密钥"
 	confirmedBrief := "目标：整理春季发布会桌面文档\n核心要点：\n- 私密代号：" + privateTerm
 	originalInput := &runtimev1.RouteAndSubmitInputRequest{
-		AgentHandle:      "agent-xiaoman",
-		RequestId:        "req-named-brief-1",
-		Text:             "整理春季发布会桌面文档 " + privateTerm,
-		HandoffBriefText: confirmedBrief,
-		EntrySurface:     "pc_work_handoff",
-		TrustTierHint:    "trusted",
+		AgentHandle:                 "agent-xiaoman",
+		RequestId:                   "req-named-brief-1",
+		Text:                        "整理春季发布会桌面文档 " + privateTerm,
+		HandoffBriefText:            confirmedBrief,
+		ConfirmedHandoffReceiverRef: proto.String("src_subj-harness-orig"),
+		EntrySurface:                "pc_work_handoff",
+		TrustTierHint:               "trusted",
 	}
 	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, originalInput)
 	if err != nil {
@@ -254,13 +369,17 @@ func TestNamedBriefResolutionRefusalAndExactRecipientDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	nextInput := proto.Clone(originalInput).(*runtimev1.RouteAndSubmitInputRequest)
+	nextInput.ConfirmedHandoffReceiverRef = proto.String("src_subj-other-install")
+	if _, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, nextInput); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("reused request ID with a different recipient: %v", err)
+	}
 	nextInput.RequestId = "different-receiver"
 	next, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, nextInput)
 	if err != nil || next.GetHandoffReceiver().GetAppId() != "example.work-receiver" {
 		t.Fatalf("new selection: %v, %v", next, err)
 	}
 	replayed, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, originalInput)
-	if err != nil || !replayed.GetDeduplicated() || replayed.GetResolvedWorkSessionRef() != handoffRef || string(replayed.GetHandoffReceiver().GetLaunchSelector()) != "subj-harness-orig" {
+	if err != nil || !replayed.GetDeduplicated() || replayed.GetResolvedWorkSessionRef() != handoffRef || replayed.GetHandoffReceiver().GetActivitySourceRef() != "src_subj-harness-orig" || len(replayed.GetHandoffReceiver().GetLaunchSelector()) != 0 {
 		t.Fatalf("replayed submission changed recipient: %v, %v", replayed, err)
 	}
 	// Verify other PC Body app gets 0 intents on SubscribeBodyOutbox, cannot ACK, BodyStep, or ReportProjection!
@@ -466,7 +585,7 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 			if exact != "" && exact != "subj-harness-1" {
 				return nil, nil
 			}
-			return []InstalledPCWorkReceiver{{Subject: "subj-harness-1", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "nimi.harness", LaunchSelector: []byte("installed-1")}}}, nil
+			return []InstalledPCWorkReceiver{{Subject: "subj-harness-1", Projection: &runtimev1.PcWorkHandoffReceiver{AppId: "nimi.harness", ActivitySourceRef: "src_one", LaunchSelector: []byte("installed-1")}}}, nil
 		},
 	})
 
@@ -501,17 +620,32 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 	privateWord := "碧玺密语"
 	zhiyuRouteCtx := testCallerCtx("nimi.zhiyu", "subj-zhiyu", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
 	handoffResp, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
-		AgentHandle:      "agent-xiaoman",
-		RequestId:        "req-handoff-priv-1",
-		Text:             "私密方案 " + privateWord,
-		HandoffBriefText: "目标：整理 " + privateWord + " 私密方案文档",
-		EntrySurface:     "pc_work_handoff",
-		TrustTierHint:    "trusted",
+		AgentHandle:                 "agent-xiaoman",
+		RequestId:                   "req-handoff-priv-1",
+		ConfirmedHandoffReceiverRef: proto.String("src_one"),
+		Text:                        "私密方案 " + privateWord,
+		HandoffBriefText:            "目标：整理 " + privateWord + " 私密方案文档",
+		EntrySurface:                "pc_work_handoff",
+		TrustTierHint:               "trusted",
 	})
 	if err != nil {
 		t.Fatalf("handoff route: %v", err)
 	}
 	handoffRef := handoffResp.GetResolvedWorkSessionRef()
+
+	// Even the sender must confirm a new task instead of silently carrying
+	// the original title or history into an unrestricted session.
+	splitCtx := testCallerCtx("nimi.zhiyu", "subj-zhiyu", DomainAgentLocal, localappop.OperationAgentSessionSplitRedirect)
+	if _, err := svc.SplitOrRedirectInput(splitCtx, &runtimev1.SplitOrRedirectInputRequest{
+		SourceWorkSessionRef: handoffRef, RequestId: "split-private", TargetSessionKind: "general_inbox",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("split a restricted brief: %v", err)
+	}
+	if _, err := svc.RouteAndSubmitInput(zhiyuRouteCtx, &runtimev1.RouteAndSubmitInputRequest{
+		AgentHandle: "agent-xiaoman", RequestId: "promote-private", CardSourceSessionRef: handoffRef, Text: "New task",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("promoted a restricted brief: %v", err)
+	}
 
 	updateCtx := testCallerCtxWithDomains("com.third.overview", "subj-overview", DomainAgentLocal, localappop.OperationAgentSessionUpdate, DomainAgentSessionManage, DomainAgentLocal)
 	title := "relabel restricted work"
@@ -685,6 +819,31 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 	if len(refs) != 1 || refs[0] != normRef {
 		t.Fatalf("expected only normal session ref recalled, got %v", refs)
 	}
+
+	t.Run("memory restriction requires a matching live session", func(t *testing.T) {
+		const agent = "agent-xiaoman"
+		check := func(binding, ref string, wantRestricted bool, wantErr error) {
+			t.Helper()
+			restricted, err := svc.IsSessionContentRestricted(ctx, binding, ref)
+			if restricted != wantRestricted || !errors.Is(err, wantErr) {
+				t.Errorf("session restriction for %q / %q = %v, %v, want %v, %v", binding, ref, restricted, err, wantRestricted, wantErr)
+			}
+		}
+		check(agent, normRef, false, nil)
+		check(agent, handoffRef, true, nil)
+		check(agent, "missing", false, errSessionNotFound)
+		check("other-agent", normRef, false, errSessionNotFound)
+		check(" ", normRef, false, errSessionNotFound)
+		check(agent, "", false, errSessionNotFound)
+		if _, err := svc.Store().MarkSessionDeleting(ctx, "acct-1", normRef, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		check(agent, normRef, false, errSessionNotFound)
+		if _, _, err := svc.Store().MarkSessionDeletedAndEnqueuePurge(ctx, "acct-1", normRef, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		check(agent, normRef, false, errSessionNotFound)
+	})
 }
 
 func TestPcWorkHandoffReceiverFailsClosedWithoutProvider(t *testing.T) {

@@ -515,10 +515,9 @@ export type { NimiLocalAppConversationState, NimiLocalAppConversationFollowUpCan
 export type { NimiLocalAppAgentLifePhase, NimiLocalAppAgentLifeFrame, NimiLocalAppAgentLifeActivity, NimiLocalAppAgentLife } from './local-app-runtime-platform-life.js';
 export { createNimiVisualSessionRuntimeShell, type NimiVisualSessionShell, type NimiVisualSessionClient, type NimiVisualSessionOpened } from './visual-session.js';
 export { getLocalIntegrationProvider, type NimiAppIntegrationProvider, type NimiAppRuntimeClient } from './portable-client.js';
-export { validateHabitatSpecV1 } from './local-app-runtime-platform-utopia.js';
+export { validateHabitatSpecV1 } from './local-app-runtime-platform-life-space.js';
 export type {
   HabitatDaypart,
-  HabitatPlaceArchetype,
   HabitatSocialMode,
   HabitatParameterCondition,
   HabitatParameterOption,
@@ -528,22 +527,22 @@ export type {
   HabitatActivitySpec,
   HabitatEventPresetSpec,
   HabitatSpecV1,
-  NimiUtopiaTime,
-  NimiUtopiaActiveEvent,
-  NimiUtopiaFrame,
-  NimiUtopiaResident,
-  NimiUtopiaPlaceOccupancy,
-  NimiUtopiaSharedState,
-  NimiUtopiaSharedActivity,
-  NimiUtopiaRelocationSummary,
-  NimiUtopiaSnapshot,
-  NimiUtopiaEventMutation,
-  NimiUtopiaUpdateIntent,
-  NimiUtopiaSettingsUpdate,
-  NimiUtopiaMutationAck,
-  NimiLocalAppUtopiaShell,
-  NimiLocalAppUtopiaClient,
-} from './local-app-runtime-platform-utopia.js';
+  NimiLifeSpaceTime,
+  NimiLifeSpaceActiveEvent,
+  NimiLifeSpaceFrame,
+  NimiLifeSpaceResident,
+  NimiLifeSpacePlaceOccupancy,
+  NimiLifeSpaceSharedState,
+  NimiLifeSpaceSharedActivity,
+  NimiLifeSpaceRelocationSummary,
+  NimiLifeSpaceSnapshot,
+  NimiLifeSpaceEventMutation,
+  NimiLifeSpaceUpdateIntent,
+  NimiLifeSpaceSettingsUpdate,
+  NimiLifeSpaceMutationAck,
+  NimiLocalAppLifeSpaceShell,
+  NimiLocalAppLifeSpaceClient,
+} from './local-app-runtime-platform-life-space.js';
 
 export { createNimiAppCharacterDiscoveryClient, createNimiAppCharacterDiscoveryRuntimeClient, parseNimiAppCharacterSourceRef, validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from './local-app-character-discovery.js';
 export type { NimiAppCharacterSourceRef, NimiAppCharacterSource, NimiAppCharacterQuery, NimiAppCharacterConnectInput, NimiAppCharacterDiscoveryClient, NimiAppCharacterDiscoveryShell } from './local-app-character-discovery.js';

@@ -168,9 +168,15 @@ export type NimiAppActivityOpenResult = Readonly<{
 }>;
 
 export type NimiAppActivityOpenRequest = Readonly<{
+  partnerConversation?: never;
   activityId: string;
   objectRef: string;
   type: string;
+}> | Readonly<{
+  type: 'partner-conversation';
+  activityId?: never;
+  objectRef?: never;
+  partnerConversation: Readonly<{ conversationAnchorId: string; messageId: string; text: string; showResourcePack: boolean }>;
 }>;
 
 /**
@@ -625,6 +631,19 @@ function projectOpenResult(value: unknown): NimiAppActivityOpenResult {
 function projectOpenRequest(value: unknown): { readonly deliveryId: string; readonly request: NimiAppActivityOpenRequest } {
   assertSafeProjection(value);
   const record = asRecord(value);
+  if (record?.partnerConversation !== undefined) {
+    assertExactProjectionKeys(record, ['deliveryId', 'partnerConversation'], 'Partner conversation delivery');
+    const target = asRecord(record.partnerConversation);
+    assertExactProjectionKeys(target, ['conversationAnchorId', 'messageId', 'text', 'showResourcePack'], 'Partner conversation');
+    const { conversationAnchorId, messageId, text, showResourcePack } = target;
+    if (typeof conversationAnchorId !== 'string' || !conversationAnchorId || typeof messageId !== 'string' || typeof text !== 'string' || typeof showResourcePack !== 'boolean') {
+      return localAppProjectionError('Partner conversation');
+    }
+    return {
+      deliveryId: projectionPrefixedRef(record.deliveryId, 'aod_', 'Partner conversation delivery'),
+      request: Object.freeze({ type: 'partner-conversation', partnerConversation: { conversationAnchorId, messageId, text, showResourcePack } }),
+    };
+  }
   assertExactProjectionKeys(record, ['deliveryId', 'activityId', 'objectRef', 'type'], 'App activity open request');
   return {
     deliveryId: projectionPrefixedRef(record.deliveryId, 'aod_', 'App activity delivery'),
@@ -751,7 +770,9 @@ export function createNimiLocalAppActivityRuntimeShell(
         return {
           events: (async function* () {
             for await (const request of source) {
-              yield {
+              yield request.partnerConversation ? {
+                deliveryId: request.deliveryId, partnerConversation: request.partnerConversation,
+              } : {
                 deliveryId: request.deliveryId, activityId: request.activityId,
                 objectRef: request.objectRef, type: request.activityType,
               };
@@ -788,11 +809,11 @@ export const NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS = 5_000;
 export async function runNimiLocalAppActivityOpen(
   runtime: Pick<NimiLocalAppActivityRuntime, 'openAppActivity'>,
   launch: NimiLocalAppActivityHostLaunch | undefined,
-  activityIdValue: string,
+  target: string | NonNullable<OpenAppActivityRequest['partnerConversation']>,
   launchFailureGraceMs = NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
 ): Promise<{ readonly outcome: string; readonly reason: string }> {
   const controller = new AbortController();
-  const iterator = runtime.openAppActivity({ activityId: activityIdValue }, { signal: controller.signal })[Symbol.asyncIterator]();
+  const iterator = runtime.openAppActivity(typeof target === 'string' ? { activityId: target } : { activityId: '', partnerConversation: target }, { signal: controller.signal })[Symbol.asyncIterator]();
   let launchFailure: { readonly outcome: string; readonly reason: string } | undefined;
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let graceElapsed: Promise<{ kind: 'grace' }> | undefined;

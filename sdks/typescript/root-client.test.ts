@@ -15,7 +15,7 @@ function stubStandardShell(): NimiLocalAppStandardShell {
     });
   };
   return {
-    utopia: { snapshot: unavailable, update: unavailable },
+    lifeSpace: { snapshot: unavailable, update: unavailable },
     session: {
       async status() {
         return {

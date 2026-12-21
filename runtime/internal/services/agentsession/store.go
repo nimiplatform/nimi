@@ -190,6 +190,7 @@ func verifyAndInitStore(db *sql.DB) error {
 
 	ddl := []string{
 		`CREATE TABLE IF NOT EXISTS pc_work_handoff_selection (account_id TEXT PRIMARY KEY, subject TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS partner_chat_selection (account_id TEXT PRIMARY KEY, subject TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS runtime_session (
 			work_session_ref TEXT PRIMARY KEY,
 			account_id TEXT NOT NULL,
@@ -3453,8 +3454,8 @@ type RestrictedSessionRef struct {
 	WorkSessionRef string
 }
 
-// IsSessionContentRestricted reports whether (agentBinding, workSessionRef) is
-// marked content_restricted in sessions.db.
+// IsSessionContentRestricted requires a live session. A missing session must
+// neither authorize a topic nor cause replay to discard a pending payload.
 func (st *Store) IsSessionContentRestricted(ctx context.Context, agentBinding, workSessionRef string) (bool, error) {
 	if st == nil || st.readDB == nil {
 		return false, fmt.Errorf("agent session store unavailable")
@@ -3462,17 +3463,18 @@ func (st *Store) IsSessionContentRestricted(ctx context.Context, agentBinding, w
 	agent := strings.TrimSpace(agentBinding)
 	ref := strings.TrimSpace(workSessionRef)
 	if agent == "" || ref == "" {
-		return false, nil
+		return false, errSessionNotFound
 	}
 	var restricted int
-	if err := st.readDB.QueryRowContext(
-		ctx,
-		`SELECT COALESCE(MAX(content_restricted), 0) FROM runtime_session WHERE agent_binding = ? AND work_session_ref = ?`,
+	err := st.readDB.QueryRowContext(ctx,
+		`SELECT content_restricted FROM runtime_session WHERE agent_binding = ? AND work_session_ref = ?
+		 AND deleted_at = '' AND status NOT IN ('deleting', 'deleted')`,
 		agent, ref,
-	).Scan(&restricted); err != nil {
-		return false, err
+	).Scan(&restricted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, errSessionNotFound
 	}
-	return restricted != 0, nil
+	return restricted != 0, err
 }
 
 // ListRestrictedSessions returns all content_restricted sessions in sessions.db.

@@ -853,10 +853,13 @@ test('12-storage-and-agents: readJsonDocumentOrDefault handles bridge not-found 
     },
   };
   assert.deepEqual(await readJsonDocumentOrDefault(electronNotFoundClient, 'notes/missing.json', []), []);
+  const missingByStatus = { storage: { async readJson() { throw { details: { grpcCode: 5 } }; } } };
+  assert.deepEqual(await readJsonDocumentOrDefault(missingByStatus, 'notes/missing.json', []), []);
 
   for (const error of [
     createNimiError({ message: 'Bogus legacy code', reasonCode: 'STORAGE_NOT_FOUND', source: 'runtime' }),
     createNimiError({ message: 'Denied', reasonCode: 'PRINCIPAL_UNAUTHORIZED', source: 'runtime' }),
+    Object.assign(new Error('Denied'), { code: 'not-found', reasonCode: 'ACCESS_DENIED', details: { grpcCode: 5 } }),
     Object.assign(new Error('Denied'), { code: 'runtime-permission-denied', reasonCode: 'runtime-permission-denied' }),
     createNimiError({ message: 'Corrupt', reasonCode: 'PROTOCOL_ENVELOPE_INVALID', source: 'runtime' }),
     createNimiError({ message: 'Unavailable', reasonCode: 'APP_STORAGE_UNAVAILABLE', source: 'runtime' }),

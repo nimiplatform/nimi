@@ -209,7 +209,9 @@ export type AgentCenterActionAvailabilityProjection = Readonly<
   Record<AgentCenterProductAction, AgentCenterActionAvailability>
 >;
 
-export interface AgentCenterAutonomyProjection extends NimiRuntimeAgentAutonomySnapshot {
+type AutonomyTiming = Pick<NimiLocalAppAgentAutonomyConfig, 'minPlanningInterval' | 'suspendUntil'>;
+
+export interface AgentCenterAutonomyProjection extends NimiRuntimeAgentAutonomySnapshot, AutonomyTiming {
   readonly revision: string | null;
   readonly freeContactEnabled: boolean | null;
   readonly quietHours: NimiLocalAppAgentAutonomyConfig['quietHours'];
@@ -666,7 +668,7 @@ export interface AgentCenterCapabilityState {
   readonly summary: string;
 }
 
-export interface AgentCenterAutonomyState {
+export interface AgentCenterAutonomyState extends AutonomyTiming {
   readonly freeContactEnabled: boolean | null;
   readonly quietHours: NimiLocalAppAgentAutonomyConfig['quietHours'];
   readonly maxFreeContactsPerDay: number | null;

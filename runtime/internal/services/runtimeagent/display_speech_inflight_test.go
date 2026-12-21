@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -32,8 +33,28 @@ func (j *displayVoiceJob) GetScenarioJob(ctx context.Context, req *runtimev1.Get
 	return j.fakeVoiceLipsyncScenarioExecutor.GetScenarioJob(ctx, req)
 }
 
+type pausedDisplayVoiceRead struct {
+	runtimeartifact.Store
+	entered, resume chan struct{}
+}
+
+func (s pausedDisplayVoiceRead) Get(id string) (runtimeartifact.ArtifactRecord, bool) {
+	record, ok := s.Store.Get(id)
+	if id == "inflight-reply" {
+		select {
+		case s.entered <- struct{}{}:
+			select {
+			case <-s.resume:
+			case <-time.After(3 * time.Second):
+			}
+		default:
+		}
+	}
+	return record, ok
+}
+
 func TestDisplaySpeechAdmissionAndLateJobOwnership(t *testing.T) {
-	for _, action := range []string{"same", "switch", "revoke", "quiet", "hide-before-submit"} {
+	for _, action := range []string{"same", "switch", "switch-during-read", "revoke", "quiet", "hide-before-submit"} {
 		t.Run(action, func(t *testing.T) {
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			upsertPublicChatTestAgentAIConfig(t, svc, publicChatTestAudioSynthesizeBinding())
@@ -67,6 +88,9 @@ func TestDisplaySpeechAdmissionAndLateJobOwnership(t *testing.T) {
 				t.Fatal("visible receiver had no automatic demand at commit")
 			}
 			audio := make([]byte, 960) // One silent 20 ms frame, mono PCM16.
+			if action == "switch-during-read" {
+				audio = make([]byte, 960*1200) // 24 seconds, spans two display chunks.
+			}
 			const mediaType = "audio/pcm;rate=24000"
 			const artifact = "inflight-reply"
 			if err := svc.runtimeArtifacts.Put(artifact, runtimeartifact.ArtifactRecord{Bytes: audio, SizeBytes: int64(len(audio)), MimeType: mediaType}); err != nil {
@@ -128,6 +152,55 @@ func TestDisplaySpeechAdmissionAndLateJobOwnership(t *testing.T) {
 			poll := f.receive(t, "poll")
 			if !poll.CanPlay {
 				t.Fatal("future speech remained blocked")
+			}
+			if action == "switch-during-read" {
+				if data, err := read(&original); err != nil || len(data) != presentationAssetStreamChunkBytes {
+					t.Fatalf("first authorized audio chunk: %d bytes, %v", len(data), err)
+				}
+				gate := pausedDisplayVoiceRead{Store: svc.runtimeArtifacts, entered: make(chan struct{}, 1), resume: make(chan struct{})}
+				svc.SetRuntimeArtifactStore(gate)
+				result := make(chan error, 1)
+				go func() {
+					response, err := svc.ReceiveLocalAppDisplay(original.receiver, &runtimev1.ReceiveLocalAppDisplayRequest{
+						Action: "read", DisplayId: original.id, Material: "voice", VoiceId: ticket.id, Offset: presentationAssetStreamChunkBytes,
+					})
+					if response != nil {
+						t.Errorf("old display received %d bytes after handoff", len(response.Data))
+					}
+					result <- err
+				}()
+				select {
+				case <-gate.entered:
+				case <-time.After(2 * time.Second):
+					t.Fatal("voice read did not start")
+				}
+				f.show(t, "other")
+				close(gate.resume)
+				if err := <-result; err == nil {
+					t.Fatal("blocked voice read delayed the display switch or leaked the next chunk")
+				}
+				audit, err := svc.auditStore.ListEvents(&runtimev1.ListAuditEventsRequest{Domain: displayAuditDomain, PageSize: 200})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var delivered, denied int
+				for _, event := range audit.GetEvents() {
+					if event.Operation != "display.receive.read" {
+						continue
+					}
+					if event.ReasonCode == runtimev1.ReasonCode_ACTION_EXECUTED {
+						delivered++
+						if event.Payload.GetFields()["chunk_bytes"].GetNumberValue() != presentationAssetStreamChunkBytes {
+							t.Fatal("audit did not match the authorized audio chunk")
+						}
+					} else {
+						denied++
+					}
+				}
+				if delivered != 1 || denied != 1 {
+					t.Fatalf("voice read audit: delivered=%d denied=%d", delivered, denied)
+				}
+				original.receive(t, "release")
 			}
 			if action == "same" {
 				if poll.VoiceId != ticket.id || poll.VoiceTurnRef != turnID {

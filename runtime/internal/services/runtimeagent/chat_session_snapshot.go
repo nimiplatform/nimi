@@ -397,7 +397,7 @@ func (s *Service) commitPublicChatTranscriptTurn(
 		if base == nil {
 			base = s.agents[session.LocalAgentRef]
 		}
-		observed, hook, observationErr := s.prepareHabitatObservationCommit(commitContext, base, turn.UtopiaRead)
+		observed, hook, observationErr := s.prepareHabitatObservationCommit(commitContext, base, turn.LifeSpaceRead)
 		if observationErr != nil {
 			rollback()
 			return observationErr

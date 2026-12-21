@@ -2,12 +2,12 @@ export { parseRealmMediaDelivery } from '@nimiplatform/sdk/realm';
 export { NIMI_PRESENTATION_ASSET_MAX_BYTES } from '@nimiplatform/sdk/app';
 export type {
   HabitatSpecV1,
-  NimiLocalAppUtopiaShell,
-  NimiUtopiaEventMutation,
-  NimiUtopiaMutationAck,
-  NimiUtopiaSettingsUpdate,
-  NimiUtopiaSnapshot,
-  NimiUtopiaUpdateIntent,
+  NimiLocalAppLifeSpaceShell,
+  NimiLifeSpaceEventMutation,
+  NimiLifeSpaceMutationAck,
+  NimiLifeSpaceSettingsUpdate,
+  NimiLifeSpaceSnapshot,
+  NimiLifeSpaceUpdateIntent,
 } from '@nimiplatform/sdk/app';
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-kit-030
 /**
@@ -403,6 +403,7 @@ export {
   createNimiLocalAppConversationRuntimeClient,
   createNimiLocalAppEmbodimentRuntimeClient,
   createNimiLocalAppActivityRuntimeShell,
+  runNimiLocalAppActivityOpen,
   NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
   createNimiAppActivityView,
   createNimiLocalAppVoiceAssetsRuntimeClient,
