@@ -235,7 +235,6 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
       userConfirmedUpload: true,
     });
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Secret draft for A');
-    fixture.store.getState().setProfileDetailOverlayOpen(true);
     fixture.queryClient.setQueryData(['account-a-cache'], { secret: 'from-a' });
 
     // Direct authenticated switch A -> B through applyRuntimeAccountProjection.
@@ -258,7 +257,6 @@ test('A -> B Runtime projection handover clears queryClient and resets all un-sc
     assert.deepEqual(next.viewModeBySourceTarget, {});
     assert.deepEqual(next.runtimeFields, INITIAL_RUNTIME_FIELDS);
     assert.deepEqual(next.homePartnerDrafts, {});
-    assert.equal(next.profileDetailOverlayOpen, false);
 
     // Global fields stay intact.
     assert.equal(next.bootstrapReady, true);
@@ -291,7 +289,6 @@ test('transition to anonymous, switching, and reauth-required resets all un-scop
     store.getState().setChatViewMode('human', 'peer-a', 'chat');
     store.getState().setRuntimeField('targetAccountId', 'account-a-target');
     store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Secret draft');
-    store.getState().setProfileDetailOverlayOpen(true);
 
     store.getState().applyRuntimeAccountProjection({
       status: terminalStatus,
@@ -306,7 +303,6 @@ test('transition to anonymous, switching, and reauth-required resets all un-scop
     assert.deepEqual(state.viewModeBySourceTarget, {}, terminalStatus);
     assert.deepEqual(state.runtimeFields, INITIAL_RUNTIME_FIELDS, terminalStatus);
     assert.deepEqual(state.homePartnerDrafts, {}, terminalStatus);
-    assert.equal(state.profileDetailOverlayOpen, false, terminalStatus);
     assert.equal(state.bootstrapReady, true, terminalStatus);
     assert.equal(state.offlineTier, 'L1', terminalStatus);
     assert.equal(state.primaryRailVisible, false, terminalStatus);

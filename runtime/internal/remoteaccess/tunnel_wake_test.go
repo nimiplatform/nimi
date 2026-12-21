@@ -57,19 +57,18 @@ func TestTier1AutoConfirmAndNonTerminalOfferStatus(t *testing.T) {
 		t.Fatal("non-terminal offer status check mismatch")
 	}
 
-	h := newRemoteAccessTestHarness(t)
-	h.login(t)
 	const bindingID = "14e92c91-d872-4a0e-9d72-4ea05bbea918"
-	h.prepareAndPromotePrimaryBinding(t, bindingID)
+	h, run := newApplySyncTestHarness(t, bindingID)
 	ctx := h.desktopPrincipalCtx(t)
-	if _, err := h.remoteSvc.SetRemoteAccessEnabled(ctx, &runtimev1.SetRemoteAccessEnabledRequest{ExpectedBindingId: bindingID, Enabled: true}); err != nil {
-		t.Fatal(err)
+	scope := run.scope
+	confirm := func(client *realmv1.RuntimeClientContextDto, ownerBinding string) error {
+		client.Primary = &realmv1.RuntimeClientPrimaryDto{BindingId: bindingID}
+		client.OwnerApprovedBindingId = ownerBinding
+		pending := pendingOffer{offer: realmv1.RuntimeConnectionOfferDto{ConnectionId: "offer", Context: client}, deadline: time.Now().Add(time.Minute)}
+		run.pending["offer"] = pending
+		_, err := h.remoteSvc.tryAutoConfirmTier1Source(run, pending)
+		return err
 	}
-	p, err := h.remoteSvc.caller(ctx, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	scope := localappkernel.RemoteAccessScope{RealmEnvironmentID: p.RealmEnvironment, AccountID: p.AccountID, BindingID: bindingID}
 	tier1Client := &realmv1.RuntimeClientContextDto{
 		AccountId:          scope.AccountID,
 		RealmEnvironmentId: scope.RealmEnvironmentID,
@@ -88,7 +87,7 @@ func TestTier1AutoConfirmAndNonTerminalOfferStatus(t *testing.T) {
 	}
 
 	// Empty or mismatched ownerApprovedBindingID fails closed.
-	if err := h.remoteSvc.TryAutoConfirmTier1Source(ctx, scope, tier1Client, ""); !errors.Is(err, localappkernel.ErrStateConflict) {
+	if err := confirm(tier1Client, ""); err == nil {
 		t.Fatalf("empty ownerApprovedBindingID admitted: %v", err)
 	}
 	// Tier-2 domain (remote.tunnel) fails closed even with matching ownerApprovedBindingID.
@@ -108,12 +107,12 @@ func TestTier1AutoConfirmAndNonTerminalOfferStatus(t *testing.T) {
 			AppAccess:      []string{"runtime.consume", "remote.tunnel"},
 		},
 	}
-	if err := h.remoteSvc.TryAutoConfirmTier1Source(ctx, scope, tier2Client, bindingID); !errors.Is(err, localappkernel.ErrStateConflict) {
+	if err := confirm(tier2Client, bindingID); err == nil {
 		t.Fatalf("Tier-2 remote.tunnel source was auto-confirmed: %v", err)
 	}
 
 	// Valid Tier-1 source auto-confirms with AutoApproved=true.
-	if err := h.remoteSvc.TryAutoConfirmTier1Source(ctx, scope, tier1Client, bindingID); err != nil {
+	if err := confirm(tier1Client, bindingID); err != nil {
 		t.Fatalf("valid Tier-1 auto-confirm: %v", err)
 	}
 	// Pausing on PC vetoes subsequent Tier-1 auto-confirm atomically.
@@ -123,7 +122,7 @@ func TestTier1AutoConfirmAndNonTerminalOfferStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	tier1Client.Source.SourceRevision = 2
-	if err := h.remoteSvc.TryAutoConfirmTier1Source(ctx, scope, tier1Client, bindingID); !errors.Is(err, localappkernel.ErrStateConflict) {
+	if err := confirm(tier1Client, bindingID); err == nil {
 		t.Fatalf("paused Tier-1 source bypassed veto: %v", err)
 	}
 }
@@ -226,9 +225,11 @@ func TestRemoteWakeLifecycleAndHomeOnlySelectors(t *testing.T) {
 	nonTunnelReqID := "pending-nontunnel-reader"
 	h.remoteSvc.mu.Lock()
 	h.remoteSvc.run = &hostRun{
-		ctx:    runCtx,
-		cancel: cancelRun,
-		scope:  scope,
+		ctx:               runCtx,
+		cancel:            cancelRun,
+		scope:             scope,
+		accountGeneration: p.AccountGeneration,
+		primaryHostEpoch:  h.accountSvc.PrimaryHostIdentityEpoch(),
 		pending: map[string]pendingOffer{
 			tunnelReqID: {
 				deadline: time.Now().Add(time.Minute),
@@ -573,6 +574,7 @@ type fakeTunnelDataChannel struct {
 	mu       sync.Mutex
 	buffered uint64
 	state    webrtc.DataChannelState
+	onOpen   func()
 	onLow    func()
 	sent     chan *runtimev1.RemoteTunnelFrame
 }
@@ -581,6 +583,57 @@ func (f *fakeTunnelDataChannel) ReadyState() webrtc.DataChannelState {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.state
+}
+
+func (f *fakeTunnelDataChannel) OnOpen(fn func()) {
+	f.mu.Lock()
+	f.onOpen = fn
+	f.mu.Unlock()
+}
+
+func TestTunnelConnectingRetainsFramesAndBoundsBacklog(t *testing.T) {
+	mgr := newTunnelManager()
+	defer mgr.Close()
+	channel := &fakeTunnelDataChannel{state: webrtc.DataChannelStateConnecting, sent: make(chan *runtimev1.RemoteTunnelFrame, 2)}
+	bridge := newPeerTunnelBridge(mgr, nil, channel, tunnelHostKey{})
+	defer bridge.closeChannelOnly()
+	data := &runtimev1.RemoteTunnelFrame{StreamId: 1, Kind: runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_DATA, Payload: []byte("body")}
+	control := &runtimev1.RemoteTunnelFrame{StreamId: 2, Kind: runtimev1.RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_CREDIT, WindowBytes: 1024}
+	bridge.enqueue(data)
+	bridge.enqueue(control)
+	select {
+	case <-channel.sent:
+		t.Fatal("sent before the channel opened")
+	case <-time.After(30 * time.Millisecond):
+	}
+	channel.mu.Lock()
+	channel.state = webrtc.DataChannelStateOpen
+	opened := channel.onOpen
+	channel.mu.Unlock()
+	opened()
+	for _, want := range []*runtimev1.RemoteTunnelFrame{control, data} {
+		select {
+		case got := <-channel.sent:
+			if !proto.Equal(got, want) {
+				t.Fatalf("received %v, want %v", got, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("opening the tunnel lost queued data or control")
+		}
+	}
+	for _, frame := range []*runtimev1.RemoteTunnelFrame{control, data} {
+		slow := &fakeTunnelDataChannel{state: webrtc.DataChannelStateConnecting, sent: make(chan *runtimev1.RemoteTunnelFrame, 1)}
+		stalled := newPeerTunnelBridge(mgr, nil, slow, tunnelHostKey{})
+		for i := 0; i <= maxQueuedTunnelFrames; i++ {
+			stalled.enqueue(frame)
+		}
+		if slow.ReadyState() != webrtc.DataChannelStateClosed || stalled.ctx.Err() == nil {
+			t.Fatal("stalled tunnel accepted unbounded input")
+		}
+		if channel.ReadyState() != webrtc.DataChannelStateOpen {
+			t.Fatal("a stalled tunnel closed another bridge")
+		}
+	}
 }
 
 func (f *fakeTunnelDataChannel) BufferedAmount() uint64 {

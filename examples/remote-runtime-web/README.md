@@ -6,7 +6,7 @@ For a new App hosted at `<slug>.nimi.xyz`, use [App Tools and Hosted Web](../../
 
 ## What you need for a live request
 
-- Node.js `>=24.24.0 <25`, pnpm `10.34.9` and matching SDK and App Shell builds. This package uses workspace dependencies. A standalone copy can use `@nimiplatform/sdk@0.26.0` and `@nimiplatform/app-shell@0.26.0`.
+- Node.js `>=24.24.0 <25`, pnpm `10.34.9` and matching SDK and App Shell builds. This package uses workspace dependencies. For a standalone copy, replace both `workspace:*` entries with the matching versions from the same release.
 - A Registry-approved `app` source for the exact App ID, client ID, origin and HTTPS callback. The website and PC must use the same Realm environment.
 - A browser-trusted certificate for this origin. Keep certificate verification enabled.
 - A signed-in primary PC with remote access enabled and a network that permits direct WebRTC connections. Follow the approval prompt if Home requests confirmation. See [Connect a Web App](../../docs/start/connect-web-app.md).
@@ -40,6 +40,7 @@ The registered callback must be `<REFERENCE_ORIGIN>/nimi/callback`. Start the se
 ## Adapt the reference
 
 - The page mounts `<nimi-shell>` and a model picker for each slot. Open Nimi Center at the window edge to check the PC connection. This self-hosted client imports `@nimiplatform/app-shell/runtime` directly. Projects built with `nimi-app` for `managed-web` or `web` rely on shell injection and must omit that import.
+- Deploy `agent-center.js` alongside `client.js` from the same build. Nimi Center loads it on demand when the connection allows partner management. Serving the script does not grant that access.
 - Website passwords use salted scrypt. SQLite stores users and associations. Website and Nimi sessions live in server memory, so restarting requires a fresh sign-in. Nimi context tokens stay on the server. If Realm revocation fails, retry it explicitly without reopening the previous local context.
 - This development server omits production features such as account recovery and deployment automation. See the [English](NIMI_APP.md) and [Chinese](NIMI_APP.zh.md) user guides for the data and connection choices.
 - To test a pre-release SDK in an isolated copy, use a complete local package archive via [pnpm overrides](../../app-tools/README.md#local-development-packages), reinstall and run the checks again. Use released packages for production.

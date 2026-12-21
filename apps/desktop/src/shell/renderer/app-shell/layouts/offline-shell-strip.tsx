@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nimiplatform/kit/ui';
 import { performDesktopBrowserAuth } from '@nimiplatform/kit/auth/shell';
-import { AccountReasonCode } from '@nimiplatform/kit/core/sdk-contract';
+import { AccountReasonCode, extractNimiErrorFields } from '@nimiplatform/kit/core/sdk-contract';
 import { useAppStore } from '../providers/app-store';
 import { useDesktopRendererBindings } from '../../renderer/binding-context';
 import { E2E_IDS } from '../../testability/e2e-ids';
@@ -17,24 +17,9 @@ function isWaitEndedError(error: unknown): boolean {
 }
 
 function classifyOnlineReauthErrorKey(error: unknown): OnlineReauthErrorKey {
-  const raw = (
-    error instanceof Error
-      ? error.message
-      : typeof error === 'string'
-        ? error
-        : ''
-  ).toLowerCase();
-  if (raw.includes('timeout') || raw.includes('timed out') || raw.includes('超时')) {
-    return 'OfflineShell.onlineReauthTimeout';
-  }
-  if (
-    raw.includes('无法打开系统默认浏览器')
-    || raw.includes('无法打开系统浏览器')
-    || raw.includes('open external')
-    || raw.includes('open browser')
-  ) {
-    return 'OfflineShell.onlineReauthOpenFailed';
-  }
+  const { reasonCode } = extractNimiErrorFields(error);
+  if (reasonCode === 'electron-oauth-callback-timeout') return 'OfflineShell.onlineReauthTimeout';
+  if (reasonCode === 'desktop-browser-open-failed') return 'OfflineShell.onlineReauthOpenFailed';
   return 'OfflineShell.onlineReauthFailed';
 }
 

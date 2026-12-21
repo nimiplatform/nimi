@@ -93,6 +93,17 @@ func (s *Service) OpenLocalAppSessionProjection(ctx context.Context) (authservic
 	if err != nil {
 		return authservice.LocalAppSessionProjection{}, localAppSessionEstablishmentError(err)
 	}
+	if connection.TrustClass() == protectedlocal.LocalAppTrustLocalDevelopment {
+		s.localDevelopment.admissionMu.RLock()
+		defer s.localDevelopment.admissionMu.RUnlock()
+		// Direct launches retain their revocation signal through BindSession.
+		// A promoted pipe instead relies on its in-memory launch ticket.
+		if _, direct := connection.DirectLaunch(); !direct {
+			if _, err := s.localDevelopment.SessionLaunch(ctx, connection.LaunchID(), connection.Process()); err != nil {
+				return authservice.LocalAppSessionProjection{}, localAppSessionEstablishmentError(err)
+			}
+		}
+	}
 	if err := connection.BindSession(next.handle); err != nil {
 		return authservice.LocalAppSessionProjection{}, localDevelopmentFailureFromCause(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED, err)
 	}
@@ -295,6 +306,9 @@ func (s *Service) initialLocalAppSessionRegistration(ctx context.Context, connec
 		return localAppSessionLaunchBinding{}, errLocalDevelopmentSessionRevoked
 	}
 	if launch, direct := connection.DirectLaunch(); direct {
+		if connection.TrustClass() == protectedlocal.LocalAppTrustLocalDevelopment && s.localDevelopment == nil {
+			return localAppSessionLaunchBinding{}, errLocalDevelopmentSessionRevoked
+		}
 		if launch.RegistrationHandle == (protectedlocal.Identifier{}) || launch.LaunchID == (protectedlocal.Identifier{}) {
 			return localAppSessionLaunchBinding{}, errLocalDevelopmentLaunchMismatch
 		}
@@ -341,6 +355,9 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 	}
 	if registration.State != localappkernel.RegistrationStateActive {
 		return localAppRuntimeSession{}, localappkernel.ErrRegistrationTombstoned
+	}
+	if connection.TrustClass() == protectedlocal.LocalAppTrustLocalDevelopment && registration.SourceClass != localappkernel.SourceClassLocalDevelopment {
+		return localAppRuntimeSession{}, errLocalDevelopmentSessionRevoked
 	}
 	var runStopped <-chan struct{}
 	if installedHandle, installed := connection.InstalledRegistrationHandle(); installed {
@@ -549,7 +566,7 @@ func (s *Service) authorizedLocalAppContext(ctx context.Context, admission local
 		SessionInvalidated:   sessionInvalidated,
 		RunStopped:           session.runStopped,
 	}
-	return accountservice.ContextWithAuthorizedLocalAppDecision(bindLocalAppSessionInvalidation(ctx, sessionInvalidated), decision), nil
+	return s.authorizedAppDecisionContext(bindLocalAppSessionInvalidation(ctx, sessionInvalidated), decision), nil
 }
 
 type localAppSessionInvalidationKey struct{}
@@ -634,9 +651,9 @@ type localAppCommitScope struct {
 	domain     localappop.Domain
 }
 
-func (scope localAppCommitScope) commitSession(commit func() error) error {
+func (s *Service) commitAppSession(scope localAppCommitScope, commit func() error) error {
 	if scope.remotePeer != nil {
-		return scope.remotePeer.Commit(scope.authorized, scope.decision.SessionID, commit)
+		return s.commitRemoteSession(scope.authorized, scope.remotePeer, scope.decision.SessionID, commit)
 	}
 	return scope.connection.CommitSession(scope.decision.SessionID, commit)
 }
@@ -687,10 +704,10 @@ func (s *Service) commitLocalAppScopes(consumer localAppCommitScope, provider *l
 			entered = true
 			// All App publication pins enter under this same canonical mutex,
 			// serializing pairs even when their consumer/provider roles reverse.
-			return consumer.commitSession(func() error {
+			return s.commitAppSession(consumer, func() error {
 				if provider != nil {
 					if provider.connection != consumer.connection || provider.remotePeer != consumer.remotePeer {
-						return provider.commitSession(publish)
+						return s.commitAppSession(*provider, publish)
 					}
 					if provider.decision.SessionID != decision.SessionID {
 						return localDevelopmentFailure(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
@@ -1000,8 +1017,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		localappop.OperationAgentEmbodimentSnapshotGet,
 		localappop.OperationAgentEmbodimentEventsSubscribe,
 		localappop.OperationAgentManagerSnapshotGet,
-		localappop.OperationAgentUtopiaSnapshotGet,
-		localappop.OperationAgentUtopiaSettingsUpdate,
+		localappop.OperationAgentLifeSpaceSnapshotGet,
+		localappop.OperationAgentLifeSpaceSettingsUpdate,
 		localappop.OperationAgentAIConfigGet,
 		localappop.OperationAgentAIConfigOverwrite,
 		localappop.OperationAgentAIConfigOptionsList,
@@ -1032,7 +1049,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		localappop.OperationAppActivityOpenRequestComplete:
 		capability = string(admission.Domain)
 	// @nimi-authority: rule.nimi.platform.core-protocol.agent-session-operations
-	case localappop.OperationAgentSessionRouteSubmit,
+	case localappop.OperationAgentSessionHandoffReceiverGet,
+		localappop.OperationAgentSessionRouteSubmit,
 		localappop.OperationAgentSessionSplitRedirect,
 		localappop.OperationAgentSessionGet,
 		localappop.OperationAgentSessionList,

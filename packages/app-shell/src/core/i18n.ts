@@ -87,6 +87,7 @@ export interface NimiShellCopy {
   readonly partnersUnavailable: string;
   readonly agentsLoading: string;
   readonly agentLoadFailed: string;
+  readonly reloadApp: string;
   readonly agentReadFailed: string;
   readonly sectionUnavailable: string;
   readonly partnerScope: string;
@@ -198,6 +199,7 @@ export interface NimiShellCopy {
   readonly currentMachineLocalHint: string;
   readonly voiceSectionLabel: string;
   readonly defaultVoiceOption: string;
+  readonly savedVoiceOption: (voiceId: string) => string;
   readonly applyAccountDefaultsCta: string;
   readonly applyingAccountDefaults: string;
   readonly accountDefaultsApplied: string;
@@ -302,7 +304,8 @@ const EN_COPY: NimiShellCopy = {
   noPartners: 'No partners are available on this PC.',
   partnersUnavailable: 'Partner selection is unavailable for this connection.',
   agentsLoading: 'Loading partners…',
-  agentLoadFailed: 'Could not load partner settings. Refresh the App to try again.',
+  agentLoadFailed: 'Could not load partner settings. Return to the App to save your work before reloading.',
+  reloadApp: 'Reload App',
   agentReadFailed: 'Could not load partners. Check your PC connection.',
   sectionUnavailable: 'This setting is unavailable in the current session.',
   partnerScope: 'Manage partners on your PC in Nimi Home.',
@@ -311,8 +314,8 @@ const EN_COPY: NimiShellCopy = {
   onboardingStep3: (appName) => `3. Use ${appName}`,
   gateTunnelBadge: 'Runs on your Nimi PC',
   gateHighlightsHeading: 'What you can do',
-  gateDirectValueProp: "Uses your own local or cloud AI models. This App cannot read your API keys or other Apps' data.",
-  gateTunnelValueProp: 'Connects directly to your PC over an encrypted channel. Your data and API keys stay with you.',
+  gateDirectValueProp: "Use your local or cloud models. API keys stay private. Apps share data only through authorized actions.",
+  gateTunnelValueProp: 'Connect directly to your PC over an encrypted channel. Cloud features send the inputs they need to the selected service.',
   promptSignInFeature: (feature) => `Sign in and connect your Nimi PC to use "${feature}".`,
   promptSignInModelFeature: (feature) => `Sign in and connect your Nimi PC to choose a model for "${feature}".`,
   promptSignInAction: {
@@ -434,6 +437,7 @@ const EN_COPY: NimiShellCopy = {
   currentMachineLocalHint: 'Runs directly on your Nimi PC without changing your PC model settings.',
   voiceSectionLabel: 'Voice',
   defaultVoiceOption: 'Default voice',
+  savedVoiceOption: (voiceId) => `${voiceId} (saved, not listed)`,
   applyAccountDefaultsCta: 'Use account defaults',
   applyingAccountDefaults: 'Applying…',
   accountDefaultsApplied: 'Applied account default models to empty slots.',
@@ -543,7 +547,8 @@ const ZH_COPY: NimiShellCopy = {
   noPartners: '这台电脑上还没有可用伙伴。',
   partnersUnavailable: '当前连接下无法选择伙伴。',
   agentsLoading: '正在加载伙伴…',
-  agentLoadFailed: '未能载入伙伴设置，请刷新应用后重试。',
+  agentLoadFailed: '未能加载伙伴设置。请先返回应用保存当前工作，再重新加载应用。',
+  reloadApp: '重新加载应用',
   agentReadFailed: '未能加载伙伴，请检查电脑连接。',
   sectionUnavailable: '当前会话无法使用此设置。',
   partnerScope: '前往电脑端 Nimi Home 管理伙伴。',
@@ -552,8 +557,8 @@ const ZH_COPY: NimiShellCopy = {
   onboardingStep3: (appName) => `3. 使用 ${appName}`,
   gateTunnelBadge: '运行在你的 Nimi 电脑',
   gateHighlightsHeading: '核心能力',
-  gateDirectValueProp: '使用你自己的本地或云端 AI 模型，此应用无法读取你的 API 密钥或其他应用数据。',
-  gateTunnelValueProp: '通过加密通道直连你的电脑，你的数据与 API 密钥完全留在本地。',
+  gateDirectValueProp: '使用你选择的本地或云端模型。API 密钥不向应用公开，应用间共享数据需要授权。',
+  gateTunnelValueProp: '通过加密通道直连你的电脑。使用云端功能时，所需输入会发送给你选择的服务。',
   promptSignInFeature: (feature) => `使用「${feature}」需要先登录并连接你的 Nimi 电脑。`,
   promptSignInModelFeature: (feature) => `为「${feature}」选择模型需要先登录并连接你的 Nimi 电脑。`,
   promptSignInAction: {
@@ -675,6 +680,7 @@ const ZH_COPY: NimiShellCopy = {
   currentMachineLocalHint: '直接使用你的 Nimi 电脑本地模型，不会修改电脑端全局模型配置。',
   voiceSectionLabel: '音色',
   defaultVoiceOption: '默认音色',
+  savedVoiceOption: (voiceId) => `${voiceId}（已保存，当前列表未显示）`,
   applyAccountDefaultsCta: '补齐默认模型',
   applyingAccountDefaults: '正在补齐…',
   accountDefaultsApplied: '已为未配置槽位应用账号默认模型。',

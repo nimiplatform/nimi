@@ -9,7 +9,7 @@ import { connectRemoteRuntime, type RemoteRuntimeConnection } from '@nimiplatfor
 import type { RuntimeClientSession, RuntimeClientIdentity } from '@nimiplatform/sdk/realm/runtime-client';
 import { createNimiClientId, extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import type { NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
-import { isLocalOnlySlotReady, isWriteSlotReady } from './slot-readiness.ts';
+import { workspaceReadiness } from './slot-readiness.ts';
 
 type SiteState = {
   user: { id: string; username: string; nimiAccountId: string | null } | null;
@@ -111,8 +111,9 @@ function updateWorkspaceControls(): void {
   const shell = getNimiShell();
   const writeSlot = shell?.getSlotState('write') ?? null;
   const annotateSlot = shell?.getSlotState('annotate') ?? null;
-  const writeReady = available && isWriteSlotReady(writeSlot);
-  const annotateReady = available && isLocalOnlySlotReady(annotateSlot);
+  const ready = workspaceReadiness(writeSlot, annotateSlot);
+  const writeReady = available && ready.write;
+  const annotateReady = available && ready.annotate;
 
   const disable = (id: string, unavailable: boolean) => {
     const button = element<HTMLButtonElement>(id);

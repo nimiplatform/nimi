@@ -6,6 +6,7 @@
   },
   "include": [
     "core/testing/host-harness.typecheck.ts",
+    "runtime/remote-app.typecheck.ts",
     "realm/auth.test.ts",
     "realm/fetch-transport.test.ts",
     "realm/notifications.test.ts",

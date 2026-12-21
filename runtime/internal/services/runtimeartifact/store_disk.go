@@ -221,6 +221,13 @@ func (s *DiskStore) PutStream(ctx context.Context, artifactID string, record Art
 		CanonicalAudio:         normalized.CanonicalAudio,
 		Owner:                  diskArtifactOwnerFromRecord(normalized.Owner),
 	}
+	return publishArtifactStream(ctx, func() error {
+		return s.publishDiskStream(ctx, candidatePath, diskRecord, normalized)
+	})
+}
+
+func (s *DiskStore) publishDiskStream(ctx context.Context, candidatePath string, diskRecord diskArtifactRecord, normalized ArtifactRecord) error {
+	artifactID, payloadFile := diskRecord.ArtifactID, diskRecord.PayloadFile
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {

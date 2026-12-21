@@ -117,11 +117,30 @@ describe('Desktop main account observation', () => {
     pending.shift()!(eventOutcome());
     await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(2));
     pending.shift()!({ status: 'error', reasonCode: 'runtime-service-unavailable', retryable: true });
-    await vi.waitFor(() => expect(listener).toHaveBeenLastCalledWith(null));
+    await vi.waitFor(() => expect(listener).toHaveBeenLastCalledWith(null, { reasonCode: 'runtime-service-unavailable', retryable: true }));
     expect(listener).toHaveBeenCalledTimes(3);
     host.close();
+    expect(listener).toHaveBeenLastCalledWith(null);
     resolveClose({ status: 'ok', value: { closed: true } });
     await expect(host.readSessionStatus()).rejects.toMatchObject({ reasonCode: 'protected-carrier-required' });
+  });
+
+  it.each([
+    { status: 'ok', value: { completed: true } },
+    { status: 'error', reasonCode: 'runtime-service-unavailable', retryable: false },
+    { status: 'error', reasonCode: 'revoked', retryable: true },
+    { status: 'error', reasonCode: 'runtime-service-unavailable', retryable: 'true' },
+  ] as const)('does not mark an unconfirmed stream end as temporary: %j', async outcome => {
+    const host = createNimiElectronDesktopAccountHostForBinding(binding({
+      desktopAccountSessionEventsOpen: async () => ({ status: 'ok', value: { streamId: 'account' } }),
+      desktopAccountSessionEventsNext: async () => outcome,
+    }));
+    const listener = vi.fn();
+    try {
+      host.subscribeSessionProjection(listener);
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(2));
+      expect(listener).toHaveBeenLastCalledWith(null);
+    } finally { host.close(); }
   });
 
   it('exposes only exact main ports for Desktop and closes them on unregister', async () => {

@@ -24,6 +24,7 @@ import { createNimiIntegrationConsumerRuntimeClient } from '../core/app/local-ap
 // supplies the verified peer; no Native Host, process or session proof is made up.
 export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId: string) {
   const ai = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const { snapshot, subscribe } = createNimiLocalAppEmbodimentRuntimeClient(runtime);
   return Object.freeze({
     ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime), visualSessions: createNimiVisualSessionClient(createNimiVisualSessionRuntimeShell(runtime)) }),
     aiConfig: createNimiLocalAppAIConfigRuntimeClient({ appId, runtime }),
@@ -31,7 +32,7 @@ export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId
     agentWork: createNimiLocalAppAgentWorkRuntimeClient(runtime),
     agents: Object.freeze({ ...createNimiLocalAppAgentReferencesRuntimeClient(runtime), ...createNimiLocalAppAgentIntroductionRuntimeClient(runtime), ...createNimiAppCharacterDiscoveryRuntimeClient(runtime) }),
     conversation: createNimiLocalAppConversationRuntimeClient(runtime),
-    embodiment: createNimiLocalAppEmbodimentRuntimeClient(runtime),
+    embodiment: Object.freeze({ snapshot, subscribe }),
     activity: createRemoteActivity(runtime),
     integration: createNimiIntegrationConsumerRuntimeClient(runtime),
     realm: createRemoteAppRealmClients(runtime),

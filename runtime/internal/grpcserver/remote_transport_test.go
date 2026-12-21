@@ -20,6 +20,8 @@ func TestRemoteStreamOwnersUseTheNativeStreamAdmissionBoundary(t *testing.T) {
 		{protectedSubscribeConversationMethod, &runtimev1.SubscribeLocalAppConversationEventsRequest{}, localappop.IngressConversationEventsSubscribe},
 		{protectedReadLocalAppAssetMethod, &runtimev1.ReadLocalAppAssetRequest{}, localappop.IngressStorageAssetRead},
 		{protectedWriteLocalAppAssetMethod, &runtimev1.WriteLocalAppAssetRequest{}, localappop.IngressStorageAssetWrite},
+		{protectedUploadLocalAppArtifactStreamMethod, &runtimev1.UploadLocalAppArtifactStreamRequest{}, localappop.IngressArtifactUploadStream},
+		{protectedCommitPresentationMethod, &runtimev1.CommitLocalAppAgentPresentationRequest{}, localappop.IngressAgentPresentationCommit},
 		{protectedAgentBodyOutboxSubscribeMethod, &runtimev1.SubscribeBodyOutboxRequest{CapabilityNamespace: "app.example.execute"}, localappop.IngressAgentBodyAppOutboxSubscribe},
 		{protectedAgentBodyStepStreamMethod, &runtimev1.StreamLocalAgentBodyStepRequest{CapabilityNamespace: "app.example.execute"}, localappop.IngressAgentBodyAppStepStream},
 		{protectedIntegrationSnapshotsMethod, &runtimev1.SubscribeIntegrationSnapshotsRequest{}, localappop.IngressIntegrationSnapshotsSubscribe},
@@ -35,6 +37,34 @@ func TestRemoteStreamOwnersUseTheNativeStreamAdmissionBoundary(t *testing.T) {
 	}
 	if _, enabled := remoteAppIngress("/unknown/stream", &runtimev1.StreamLocalAppTextTurnRequest{}, true); enabled {
 		t.Fatal("unknown stream owner was admitted")
+	}
+}
+
+func TestRemoteStreamInputRejectsUnknownFieldsBeforeOwnerDelivery(t *testing.T) {
+	media := &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Chunk{
+		Chunk: &runtimev1.UploadArtifactChunk{Sequence: 1, Bytes: []byte("media")},
+	}}
+	asset := &runtimev1.WriteLocalAppAssetRequest{Frame: &runtimev1.WriteLocalAppAssetRequest_BodyChunk{BodyChunk: []byte("data")}}
+	for _, frame := range []proto.Message{asset, media} {
+		raw, err := proto.Marshal(frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		received := frame.ProtoReflect().New().Interface()
+		if err := decodeRemoteStreamInput(raw, received); err != nil || !proto.Equal(received, frame) {
+			t.Fatalf("valid frame rejected: %v", err)
+		}
+		if err := decodeRemoteStreamInput(append(raw, 0xf8, 0x07, 1), received); err == nil {
+			t.Fatal("unknown outer field reached the owner")
+		}
+	}
+	media.GetChunk().ProtoReflect().SetUnknown([]byte{0xf8, 0x07, 1})
+	raw, err := proto.Marshal(media)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decodeRemoteStreamInput(raw, &runtimev1.UploadLocalAppArtifactStreamRequest{}); err == nil {
+		t.Fatal("unknown chunk field reached the owner")
 	}
 }
 

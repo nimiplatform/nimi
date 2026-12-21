@@ -2,49 +2,28 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { embeddedAgentCenterCss } from '../../../kit/scripts/embedded-agent-center-css.mjs';
+import { publishBuildOutput, temporaryOutputPath } from '../../../scripts/lib/build-output-publisher.mjs';
+import { withSdkDistLock } from '../../../scripts/lib/sdk-dist-lock.mjs';
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(pkgRoot, '../..');
-const distDir = path.join(pkgRoot, 'dist');
+const outputDir = path.join(pkgRoot, 'dist');
+const distDir = temporaryOutputPath(outputDir, 'staging');
 const browserDir = path.join(distDir, 'browser');
 const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
 
-function resolveTscBin() {
-  const candidates = [
-    path.join(pkgRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc'),
-    path.join(repoRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc'),
-    path.join(pkgRoot, 'node_modules', 'typescript', 'bin', 'tsc'),
-    path.join(repoRoot, 'node_modules', 'typescript', 'bin', 'tsc'),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  throw new Error('Could not locate TypeScript compiler (tsc).');
-}
-
 function runTsc() {
-  const tscBin = resolveTscBin();
-  if (tscBin.endsWith('.cmd')) {
-    execFileSync('cmd.exe', ['/c', tscBin, '-p', 'tsconfig.build.json'], {
-      cwd: pkgRoot,
-      stdio: 'inherit',
-    });
-  } else if (tscBin.endsWith('tsc') && !tscBin.includes('.bin')) {
-    execFileSync(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], {
-      cwd: pkgRoot,
-      stdio: 'inherit',
-    });
-  } else {
-    execFileSync(tscBin, ['-p', 'tsconfig.build.json'], {
-      cwd: pkgRoot,
-      stdio: 'inherit',
-    });
-  }
+  const tscBin = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+  execFileSync(process.execPath, [tscBin, '-p', 'tsconfig.build.json', '--outDir', distDir], {
+    cwd: pkgRoot,
+    stdio: 'inherit',
+  });
 }
 
 function hashFile(filePath) {
@@ -226,29 +205,36 @@ function verifyBuildInvariants() {
   return rootBytes;
 }
 
-fs.rmSync(distDir, { recursive: true, force: true });
-runTsc();
-await esbuild.build({
-  entryPoints: [path.join(pkgRoot, 'src/index.ts')],
-  outfile: path.join(distDir, 'index.js'),
-  bundle: false,
-  format: 'esm',
-  platform: 'browser',
-  target: 'es2022',
-  minify: true,
-  legalComments: 'none',
+const { shellInfo, preloadInfo, agentInfo, rootBytes } = await withSdkDistLock('App Shell build', async () => {
+  try {
+    runTsc();
+    await esbuild.build({
+      entryPoints: [path.join(pkgRoot, 'src/index.ts')],
+      outfile: path.join(distDir, 'index.js'),
+      bundle: false,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      minify: true,
+      legalComments: 'none',
+    });
+    await esbuild.build({
+      entryPoints: [path.join(pkgRoot, 'src/core/renderer-bridge.ts')],
+      outfile: path.join(distDir, 'core/renderer-bridge.js'),
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      external: ['@nimiplatform/sdk', '@nimiplatform/sdk/*'],
+    });
+    const bundles = await buildBrowserBundles();
+    const rootBytes = verifyBuildInvariants();
+    publishBuildOutput(distDir, outputDir);
+    return { ...bundles, rootBytes };
+  } finally {
+    fs.rmSync(distDir, { recursive: true, force: true });
+  }
 });
-await esbuild.build({
-  entryPoints: [path.join(pkgRoot, 'src/core/renderer-bridge.ts')],
-  outfile: path.join(distDir, 'core/renderer-bridge.js'),
-  bundle: true,
-  format: 'esm',
-  platform: 'browser',
-  target: 'es2022',
-  external: ['@nimiplatform/sdk', '@nimiplatform/sdk/*'],
-});
-const { shellInfo, preloadInfo, agentInfo } = await buildBrowserBundles();
-const rootBytes = verifyBuildInvariants();
 
 process.stdout.write(
   `[app-shell] built successfully:\n`

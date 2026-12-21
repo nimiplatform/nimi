@@ -52,7 +52,6 @@ test('Runtime bootstrap clears the previous account view before admitting a diff
   const a = { ...projection('authenticated', 'account-a'), user: { id: 'account-a', realmEnvironmentId: 'realm-a' } };
   app.getState().applyRuntimeAccountProjection(a);
   app.getState().setHomePartnerDraft('account-a', 'partner-a', 'Draft for A');
-  app.getState().setProfileDetailOverlayOpen(true);
 
   app.getState().applyRuntimeAccountProjection(projection('unavailable'));
   app.getState().setAuthBootstrapping();
@@ -67,6 +66,5 @@ test('Runtime bootstrap clears the previous account view before admitting a diff
     authorizationRevision: 'authorization-b',
   });
   assert.deepEqual(app.getState().homePartnerDrafts, {});
-  assert.equal(app.getState().profileDetailOverlayOpen, false);
   app.navigation.dispose();
 });

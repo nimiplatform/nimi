@@ -65,8 +65,25 @@ func (a *remoteSessionTestAccount) CommitAuthenticatedRuntimeGeneration(ctx cont
 	return true, work()
 }
 
+// Schedule the management write after ingress revalidation, before the App
+// enters the same Account generation fence. Leave the peer connected.
+type remoteControlWinsCommit struct {
+	*remoteSessionTestAccount
+	control func() error
+}
+
+func (a *remoteControlWinsCommit) CommitAuthenticatedRuntimeGeneration(ctx context.Context, account, realm string, generation uint64, work func() error) (bool, error) {
+	if action := a.control; action != nil {
+		a.control = nil
+		if ok, err := a.remoteSessionTestAccount.CommitAuthenticatedRuntimeGeneration(ctx, account, realm, generation, action); err != nil || !ok {
+			return ok, err
+		}
+	}
+	return a.remoteSessionTestAccount.CommitAuthenticatedRuntimeGeneration(ctx, account, realm, generation, work)
+}
+
 func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T) {
-	for _, invalidation := range []string{"pause", "account", "binding", "peer", "declaration"} {
+	for _, invalidation := range []string{"pause", "account", "binding", "peer", "declaration", "pause-before-commit", "disable-before-commit", "replace-binding-before-commit"} {
 		t.Run(invalidation, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -188,6 +205,16 @@ func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T
 				t.Fatal(err)
 			}
 			writeAssetThroughService(t, service, assetCtx, "original.bin", []byte("original"), false)
+			artifactCtx, err := service.AuthorizeLocalAppIngress(admitted, localappop.IngressArtifactUploadStream)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertArtifactPublication(t, artifactCtx, true)
+			unaryCtx, err := service.AuthorizeLocalAppIngress(admitted, localappop.IngressArtifactUpload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertArtifactPublication(t, unaryCtx, true)
 			upload := &localAppAssetWriteTestStream{
 				ctx: assetCtx,
 				requests: []*runtimev1.WriteLocalAppAssetRequest{
@@ -196,6 +223,18 @@ func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T
 				},
 				onEOF: func() {
 					switch invalidation {
+					case "pause-before-commit", "disable-before-commit", "replace-binding-before-commit":
+						WithRuntimeAccountProjectionProvider(&remoteControlWinsCommit{account, func() error {
+							switch invalidation {
+							case "pause-before-commit":
+								return kernel.RemoteAccess().SetPaused(ctx, scope, input.ClientID, true)
+							case "disable-before-commit":
+								return kernel.RemoteAccess().SetEnabled(ctx, scope, false)
+							default:
+								scope.BindingID = "binding-2"
+								return kernel.RemoteAccess().SetEnabled(ctx, scope, true)
+							}
+						}})(service)
 					case "pause":
 						err = kernel.RemoteAccess().SetPaused(ctx, scope, input.ClientID, true)
 					case "account":
@@ -219,6 +258,8 @@ func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T
 			if err := service.WriteLocalAppAsset(upload); err == nil || upload.response != nil {
 				t.Fatal("stale upload committed", err)
 			}
+			assertArtifactPublication(t, artifactCtx, false)
+			assertArtifactPublication(t, unaryCtx, false)
 			store, err := service.localAppAssets()
 			if err != nil {
 				t.Fatal(err)

@@ -5,6 +5,7 @@ import {
 } from '@nimiplatform/sdk/realm/runtime-client';
 import {
   createNimiAppSession,
+  createRuntimeLifecycle,
   type NimiRemoteAppPlatform,
   type WebAppContextChange,
   type WebAppRevisit,
@@ -265,7 +266,8 @@ export function createWebNimiAppSession(
   });
 
   let disposed = false;
-  let reconnectOnReturn = false;
+  const lifecycle = createRuntimeLifecycle(session, Boolean(web));
+  let inPageCache = false;
   let lastForegroundCheckAt = 0;
   let deferredForegroundTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingForegroundRecheck = false;
@@ -286,16 +288,14 @@ export function createWebNimiAppSession(
       dispose();
       return;
     }
-    const status = session.getSnapshot().runtime.status;
-    if (status === 'connected' || status === 'connecting' || status === 'recovering') {
-      reconnectOnReturn = Boolean(web);
-      session.suspendRuntime();
-    }
+    inPageCache = true;
+    lifecycle.suspend();
   };
 
   let checkingForeground = false;
   const resume = async (force = false) => {
-    if (disposed || document.visibilityState !== 'visible') {
+    if (disposed || inPageCache || document.visibilityState !== 'visible') {
+      if (lifecycle.pending) lifecycle.suspend();
       clearDeferredForeground();
       pendingForegroundRecheck = false;
       pendingForegroundForce = false;
@@ -311,7 +311,7 @@ export function createWebNimiAppSession(
     if (
       !force
       && !forceNextForegroundCheck
-      && !reconnectOnReturn
+      && !lifecycle.pending
       && lastForegroundCheckAt > 0
       && elapsed >= 0
       && elapsed < FOREGROUND_RECHECK_COOLDOWN_MS
@@ -329,15 +329,7 @@ export function createWebNimiAppSession(
     forceNextForegroundCheck = false;
     lastForegroundCheckAt = now;
     try {
-      await session.recheck();
-      if (
-        reconnectOnReturn
-        && session.getSnapshot().identity.status === 'signed-in'
-        && session.getSnapshot().runtime.status === 'disconnected'
-      ) {
-        reconnectOnReturn = false;
-        await session.connectRuntime();
-      }
+      await lifecycle.resume();
     } finally {
       checkingForeground = false;
       if (pendingForegroundRecheck) {
@@ -357,6 +349,7 @@ export function createWebNimiAppSession(
     void resume(true);
   };
   const show = (event: PageTransitionEvent) => {
+    inPageCache = false;
     if (event.persisted) session.cancelSignIn();
     void resume(event.persisted);
   };

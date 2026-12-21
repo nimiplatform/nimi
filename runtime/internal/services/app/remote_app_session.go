@@ -107,21 +107,27 @@ func (s *Service) currentRemotePeer(ctx context.Context, peer remoteAppPeer) (re
 		}
 		return info, account, invalidated, nil
 	}
-	settings, err := s.localAppKernel.RemoteAccess().Settings(ctx, info.Scope.RealmEnvironmentID, info.Scope.AccountID)
-	if err != nil || !settings.Enabled || settings.BindingID != info.Scope.BindingID {
+	if !s.remoteSourceEnabled(ctx, info) {
 		return info, nil, nil, remoteAdmissionDenied()
 	}
-	access, err := s.localAppKernel.RemoteAccess().Source(ctx, info.Scope, info.Source.ClientID)
-	if err != nil || access.Paused || access.ApprovedRevision != info.Source.SourceRevision || access.RegistrationHandle != info.Registration.RegistrationHandle {
-		return info, nil, nil, remoteAdmissionDenied()
-	}
-	registration, err := s.localAppKernel.Registrations().GetActiveByHandle(ctx, access.RegistrationHandle)
+	registration, err := s.localAppKernel.Registrations().GetActiveByHandle(ctx, info.Registration.RegistrationHandle)
 	if err != nil || registration.SourceClass != localappkernel.SourceClassRemote || registration.AppID != info.Registration.AppID ||
 		registration.RegisteredAppSubject != info.Registration.RegisteredAppSubject || registration.SourceGeneration != info.Registration.SourceGeneration ||
 		registration.DeclarationGeneration != info.Registration.DeclarationGeneration {
 		return info, nil, nil, remoteAdmissionDenied()
 	}
 	return info, account, invalidated, nil
+}
+
+func (s *Service) remoteSourceEnabled(ctx context.Context, info remoteaccess.PeerInfo) bool {
+	store := s.localAppKernel.RemoteAccess()
+	settings, err := store.Settings(ctx, info.Scope.RealmEnvironmentID, info.Scope.AccountID)
+	if err != nil || !settings.Enabled || settings.BindingID != info.Scope.BindingID {
+		return false
+	}
+	access, err := store.Source(ctx, info.Scope, info.Source.ClientID)
+	return err == nil && !access.Paused && access.ApprovedRevision == info.Source.SourceRevision &&
+		access.RegistrationHandle == info.Registration.RegistrationHandle
 }
 
 // @nimi-authority: rule.nimi.runtime.remote-access.source-admission
@@ -191,7 +197,7 @@ func (s *Service) authorizeRemoteAppIngress(ctx context.Context, peer remoteAppP
 	if remoteAppPeerFromContext(ctx) != peer {
 		ctx = context.WithValue(bindLocalAppSessionInvalidation(ctx, peer.Done()), remoteAppPeerContextKey{}, peer)
 	}
-	return accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision), nil
+	return s.authorizedAppDecisionContext(ctx, decision), nil
 }
 
 // @nimi-authority: rule.nimi.runtime.remote-access.source-admission
@@ -210,13 +216,29 @@ func (s *Service) commitRemoteAppIngress(ctx context.Context, peer remoteAppPeer
 	}
 	accepted, err := account.CommitAuthenticatedRuntimeGeneration(ctx, decision.AccountID, decision.RealmEnvironmentID, decision.AccountGeneration, func() error {
 		return s.localAppKernel.Registrations().WithRegistrationAuthority(ctx, decision.RegisteredAppSubject, decision.SourceGeneration, decision.DeclarationGeneration, string(classification.Domain), func() error {
-			return peer.Commit(ctx, decision.SessionID, func() error { return commit(authorized) })
+			return s.commitRemoteSession(ctx, peer, decision.SessionID, func() error { return commit(authorized) })
 		})
 	})
 	if !accepted && err == nil {
 		return remoteAdmissionDenied()
 	}
 	return err
+}
+
+// Pause and disable commit under the same Account generation lock. They
+// can win after admission but before we acquire that lock, with peer closure
+// still pending. Only the persisted source relation needs a fresh read here.
+func (s *Service) commitRemoteSession(ctx context.Context, peer remoteAppPeer, sessionID protectedlocal.Identifier, commit func() error) error {
+	info, live := peer.Snapshot()
+	if !live {
+		return remoteAdmissionDenied()
+	}
+	return peer.Commit(ctx, sessionID, func() error {
+		if !info.DevLocal && !s.remoteSourceEnabled(ctx, info) {
+			return remoteAdmissionDenied()
+		}
+		return commit()
+	})
 }
 
 func remoteSnapshotBinding(info remoteaccess.PeerInfo) localappop.SnapshotBinding {

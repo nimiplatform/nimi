@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -563,7 +564,7 @@ func (s *Service) applySync(run *hostRun, poll *accountservice.PrimaryRuntimeSyn
 	for _, pending := range toTry {
 		registration, source, boundWakeSelector, err := s.confirmedSource(run.ctx, run.scope, pending.offer.Context)
 		if err != nil && pending.offer.Context.OwnerApprovedBindingId != "" {
-			if autoErr := s.TryAutoConfirmTier1Source(run.ctx, run.scope, pending.offer.Context, pending.offer.Context.OwnerApprovedBindingId); autoErr == nil {
+			if _, autoErr := s.tryAutoConfirmTier1Source(run, pending); autoErr == nil {
 				registration, source, boundWakeSelector, err = s.confirmedSource(run.ctx, run.scope, pending.offer.Context)
 			}
 		}
@@ -709,43 +710,18 @@ func (s *Service) confirmedSource(ctx context.Context, scope localappkernel.Remo
 	return registration, source, access.BoundWakeLaunchSelector, nil
 }
 
-// TryAutoConfirmTier1Source enforces AD-03 closed-whitelist Tier-1 auto-admit
-// with the atomic SQLite Paused veto. It requires a non-empty ownerApprovedBindingID
-// matching scope.BindingID, role == "app", and app_access ⊆ {runtime.consume,
-// realm.data, app.activity}. If the source is paused on PC, it fails closed.
-func (s *Service) TryAutoConfirmTier1Source(
-	ctx context.Context,
-	scope localappkernel.RemoteAccessScope,
-	client *realmv1.RuntimeClientContextDto,
-	ownerApprovedBindingID string,
-) error {
-	if s == nil || s.kernel == nil || client == nil || client.Source == nil {
-		return localappkernel.ErrInvalidArgument
+// The synchronized consent belongs to the Realm owner and the exact host run
+// that received it. A background poll has no Desktop caller.
+func (s *Service) tryAutoConfirmTier1Source(run *hostRun, pending pendingOffer) (*runtimev1.ErrorInfo, error) {
+	client := pending.offer.Context
+	if client.OwnerApprovedBindingId == "" || client.OwnerApprovedBindingId != run.scope.BindingID ||
+		client.Primary == nil || client.Primary.BindingId != run.scope.BindingID ||
+		!localappkernel.IsTier1AutoApprovalEligible(client.Source.Role, client.Source.AppAccess) {
+		return nil, denied()
 	}
-	if ownerApprovedBindingID == "" || ownerApprovedBindingID != scope.BindingID {
-		return localappkernel.ErrStateConflict
-	}
-	if client.AccountId != scope.AccountID || client.RealmEnvironmentId != scope.RealmEnvironmentID {
-		return localappkernel.ErrStateConflict
-	}
-	if !localappkernel.IsTier1AutoApprovalEligible(client.Source.Role, client.Source.AppAccess) {
-		return localappkernel.ErrStateConflict
-	}
-	return s.kernel.RemoteAccess().ConfirmRegistrationWithOptions(ctx, scope, localappkernel.RegisterRemoteInput{
-		AppID:                  client.Source.AppId,
-		DisplayName:            client.Source.DisplayName,
-		RealmEnvironmentID:     scope.RealmEnvironmentID,
-		ClientID:               client.Source.ClientId,
-		Origin:                 client.Source.Origin,
-		RedirectURI:            client.Source.RedirectUri,
-		Role:                   client.Source.Role,
-		SourceRevision:         uint64(client.Source.SourceRevision),
-		RawDeclaration:         client.Source.AppAccess,
-		CapabilityContractRefs: client.Source.CapabilityContractRefs,
-	}, localappkernel.ConfirmRegistrationOptions{
-		AutoApproved: true,
-		RejectPaused: true,
-	})
+	actor := managementActor{accountID: run.scope.AccountID, realmID: run.scope.RealmEnvironmentID,
+		generation: run.accountGeneration, role: "realm-owner"}
+	return s.confirmSource(run.ctx, actor, run, pending, localappkernel.ConfirmRegistrationOptions{AutoApproved: true, RejectPaused: true})
 }
 
 func isNonTerminalOfferStatus(offerStatus string) bool {
@@ -1002,22 +978,44 @@ func (s *Service) takeConnection(scope localappkernel.RemoteAccessScope, generat
 	return peer, nil
 }
 
-func (s *Service) commit(ctx context.Context, p protectedprincipal.Principal, operation string, fields map[string]any, action func() error) (*runtimev1.ErrorInfo, error) {
+type managementActor struct {
+	appID, accountID, realmID, role string
+	generation                      uint64
+	primaryHostEpoch                *uint64
+}
+
+func principalActor(p protectedprincipal.Principal) managementActor {
+	role := "remote-manager"
+	if p.IsDesktopAccountProduct() {
+		role = "host-home"
+	}
+	return managementActor{appID: p.AppID, accountID: p.AccountID, realmID: p.RealmEnvironment, generation: p.AccountGeneration, role: role}
+}
+
+func (s *Service) commit(ctx context.Context, actor managementActor, operation string, fields map[string]any, action func() error) (*runtimev1.ErrorInfo, error) {
 	if s.audit == nil {
 		return nil, unavailable()
 	}
-	fields["actor_role"] = "remote-manager"
-	if p.IsDesktopAccountProduct() {
-		fields["actor_role"] = "host-home"
+	fields["actor_role"] = actor.role
+	fields["realm_environment_id"] = actor.realmID
+	fields["account_generation"] = strconv.FormatUint(actor.generation, 10)
+	if actor.primaryHostEpoch != nil {
+		fields["primary_host_epoch"] = strconv.FormatUint(*actor.primaryHostEpoch, 10)
 	}
 	payload, err := structpb.NewStruct(fields)
 	if err != nil {
 		return nil, unavailable()
 	}
-	event := &runtimev1.AuditEventRecord{AppId: p.AppID, SubjectUserId: p.AccountID, Domain: "runtime.remote-access", Operation: operation,
+	event := &runtimev1.AuditEventRecord{AppId: actor.appID, SubjectUserId: actor.accountID, Domain: "runtime.remote-access", Operation: operation,
 		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, Timestamp: timestamppb.New(time.Now().UTC()), Payload: payload}
 	committed, err := s.audit.CommitRecorded(event, func() error {
-		accepted, effectErr := s.account.CommitAuthenticatedRuntimeGeneration(ctx, p.AccountID, p.RealmEnvironment, p.AccountGeneration, action)
+		var accepted bool
+		var effectErr error
+		if actor.primaryHostEpoch != nil {
+			accepted, effectErr = s.account.CommitAuthenticatedPrimaryHost(ctx, actor.accountID, actor.realmID, actor.generation, *actor.primaryHostEpoch, action)
+		} else {
+			accepted, effectErr = s.account.CommitAuthenticatedRuntimeGeneration(ctx, actor.accountID, actor.realmID, actor.generation, action)
+		}
 		if effectErr != nil {
 			return effectErr
 		}
@@ -1033,6 +1031,9 @@ func (s *Service) commit(ctx context.Context, p protectedprincipal.Principal, op
 			}
 		}
 		return nil, unavailable()
+	}
+	if err != nil {
+		s.audit.ReportUnrecorded(event.Domain, event.Operation, err)
 	}
 	return auditlog.CommittedDiagnostic(err), nil
 }
@@ -1061,7 +1062,7 @@ func (s *Service) SetRemoteAccessEnabled(ctx context.Context, request *runtimev1
 			return nil, denied()
 		}
 	}
-	diagnostic, err := s.commit(ctx, p, "remote_access.set", map[string]any{"binding_id": scope.BindingID, "enabled": request.Enabled}, func() error { return s.kernel.RemoteAccess().SetEnabled(ctx, scope, request.Enabled) })
+	diagnostic, err := s.commit(ctx, principalActor(p), "remote_access.set", map[string]any{"binding_id": scope.BindingID, "enabled": request.Enabled}, func() error { return s.kernel.RemoteAccess().SetEnabled(ctx, scope, request.Enabled) })
 	if err != nil {
 		return nil, err
 	}
@@ -1078,7 +1079,7 @@ func (s *Service) pending(p protectedprincipal.Principal, bindingID, id string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	run := s.run
-	if run == nil || run.scope.AccountID != p.AccountID || run.scope.RealmEnvironmentID != p.RealmEnvironment || run.scope.BindingID != bindingID {
+	if run == nil || run.accountGeneration != p.AccountGeneration || run.scope.AccountID != p.AccountID || run.scope.RealmEnvironmentID != p.RealmEnvironment || run.scope.BindingID != bindingID {
 		return nil, pendingOffer{}, denied()
 	}
 	item, exists := run.pending[id]
@@ -1100,30 +1101,51 @@ func (s *Service) ConfirmRemoteSource(ctx context.Context, request *runtimev1.Co
 	if err != nil {
 		return nil, err
 	}
-	source := pending.offer.Context.Source
-	boundSelector := request.GetBoundWakeLaunchSelector()
-	diagnostic, err := s.commit(ctx, p, "remote_source.confirm", map[string]any{"binding_id": run.scope.BindingID, "client_id": source.ClientId, "source_revision": source.SourceRevision}, func() error {
-		confirmErr := s.kernel.RemoteAccess().ConfirmRegistrationWithOptions(ctx, run.scope, localappkernel.RegisterRemoteInput{
-			AppID: source.AppId, DisplayName: source.DisplayName, RealmEnvironmentID: p.RealmEnvironment, ClientID: source.ClientId, Origin: source.Origin, RedirectURI: source.RedirectUri,
-			Role: source.Role, SourceRevision: uint64(source.SourceRevision), RawDeclaration: source.AppAccess, CapabilityContractRefs: source.CapabilityContractRefs,
-		}, localappkernel.ConfirmRegistrationOptions{
-			BoundWakeLaunchSelector: boundSelector,
-		})
-		if errors.Is(confirmErr, localappkernel.ErrInvalidArgument) {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-		}
-		return confirmErr
+	diagnostic, err := s.confirmSource(ctx, principalActor(p), run, pending, localappkernel.ConfirmRegistrationOptions{
+		BoundWakeLaunchSelector: request.GetBoundWakeLaunchSelector(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.invalidateSource(run.scope, source.ClientId)
+	s.invalidateSource(run.scope, pending.offer.Context.ClientId)
 	s.changed()
 	state, err := s.state(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	return &runtimev1.ConfirmRemoteSourceResponse{State: state, AuditDiagnostic: diagnostic}, nil
+}
+
+func (s *Service) confirmSource(ctx context.Context, actor managementActor, run *hostRun, pending pendingOffer, options localappkernel.ConfirmRegistrationOptions) (*runtimev1.ErrorInfo, error) {
+	client := pending.offer.Context
+	source := client.Source
+	if client.AccountId != run.scope.AccountID || client.RealmEnvironmentId != run.scope.RealmEnvironmentID ||
+		client.ClientId != source.ClientId || client.AppId != source.AppId {
+		return nil, denied()
+	}
+	fields := map[string]any{"binding_id": run.scope.BindingID, "client_id": source.ClientId, "source_app_id": source.AppId,
+		"source_revision": source.SourceRevision, "auto_approved": options.AutoApproved}
+	actor.primaryHostEpoch = &run.primaryHostEpoch
+	return s.commit(ctx, actor, "remote_source.confirm", fields, func() error {
+		s.mu.Lock()
+		current := s.run == run && run.ctx.Err() == nil && run.pending[pending.offer.ConnectionId].offer.Context == client
+		s.mu.Unlock()
+		if !current || !accountservice.PrimaryRuntimeDeadlineLive(pending.deadline) {
+			return denied()
+		}
+		settings, err := s.kernel.RemoteAccess().Settings(ctx, actor.realmID, actor.accountID)
+		if err != nil || !settings.Enabled || settings.BindingID != run.scope.BindingID {
+			return denied()
+		}
+		confirmErr := s.kernel.RemoteAccess().ConfirmRegistrationWithOptions(ctx, run.scope, localappkernel.RegisterRemoteInput{
+			AppID: source.AppId, DisplayName: source.DisplayName, RealmEnvironmentID: actor.realmID, ClientID: source.ClientId, Origin: source.Origin, RedirectURI: source.RedirectUri,
+			Role: source.Role, SourceRevision: uint64(source.SourceRevision), RawDeclaration: source.AppAccess, CapabilityContractRefs: source.CapabilityContractRefs,
+		}, options)
+		if errors.Is(confirmErr, localappkernel.ErrInvalidArgument) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+		return confirmErr
+	})
 }
 
 func (s *Service) RejectRemoteSource(ctx context.Context, request *runtimev1.RejectRemoteSourceRequest) (*runtimev1.RejectRemoteSourceResponse, error) {
@@ -1167,7 +1189,13 @@ func (s *Service) SetRemoteSourcePaused(ctx context.Context, request *runtimev1.
 		return nil, denied()
 	}
 	scope := localappkernel.RemoteAccessScope{RealmEnvironmentID: p.RealmEnvironment, AccountID: p.AccountID, BindingID: request.ExpectedBindingId}
-	diagnostic, err := s.commit(ctx, p, "remote_source.pause", map[string]any{"binding_id": scope.BindingID, "client_id": request.ClientId, "paused": request.Paused}, func() error { return s.kernel.RemoteAccess().SetPaused(ctx, scope, request.ClientId, request.Paused) })
+	diagnostic, err := s.commit(ctx, principalActor(p), "remote_source.pause", map[string]any{"binding_id": scope.BindingID, "client_id": request.ClientId, "paused": request.Paused}, func() error {
+		settings, readErr := s.kernel.RemoteAccess().Settings(ctx, scope.RealmEnvironmentID, scope.AccountID)
+		if readErr != nil || settings.BindingID != scope.BindingID {
+			return denied()
+		}
+		return s.kernel.RemoteAccess().SetPaused(ctx, scope, request.ClientId, request.Paused)
+	})
 	if err != nil {
 		return nil, err
 	}

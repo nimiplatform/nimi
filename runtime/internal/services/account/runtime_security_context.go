@@ -37,6 +37,16 @@ func (s *Service) BindAuthenticatedRuntimeGeneration(context.Context) (*runtimev
 // waiting for an App session watcher to observe its invalidation signal. The
 // callback is a short final publication; it must not call back into Account.
 func (s *Service) CommitAuthenticatedRuntimeGeneration(ctx context.Context, accountID, realmID string, generation uint64, commit func() error) (bool, error) {
+	return s.commitAuthenticatedRuntimeGeneration(ctx, accountID, realmID, generation, nil, commit)
+}
+
+// CommitAuthenticatedPrimaryHost also fences a change of primary key during
+// the same login. Zero is a valid initial host epoch.
+func (s *Service) CommitAuthenticatedPrimaryHost(ctx context.Context, accountID, realmID string, generation, hostEpoch uint64, commit func() error) (bool, error) {
+	return s.commitAuthenticatedRuntimeGeneration(ctx, accountID, realmID, generation, &hostEpoch, commit)
+}
+
+func (s *Service) commitAuthenticatedRuntimeGeneration(ctx context.Context, accountID, realmID string, generation uint64, hostEpoch *uint64, commit func() error) (bool, error) {
 	if s == nil || !s.isActivated() || commit == nil {
 		return false, nil
 	}
@@ -46,7 +56,8 @@ func (s *Service) CommitAuthenticatedRuntimeGeneration(ctx context.Context, acco
 		return false, err
 	}
 	projection, current, _, live := s.authenticatedRuntimeGenerationLocked()
-	if !live || generation == 0 || current != generation || projection.GetAccountId() != accountID || projection.GetRealmEnvironmentId() != realmID {
+	if !live || generation == 0 || current != generation || projection.GetAccountId() != accountID || projection.GetRealmEnvironmentId() != realmID ||
+		(hostEpoch != nil && *hostEpoch != s.primaryHostEpoch) {
 		return false, nil
 	}
 	return true, commit()

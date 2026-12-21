@@ -2,15 +2,16 @@ package ai
 
 import (
 	"context"
-	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r109
@@ -20,6 +21,9 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	decision, err := localAppScenarioDecision(ctx, accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
 	if err != nil {
 		return nil, err
+	}
+	if !runtimeartifact.HasAppUploadCommit(ctx) {
+		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 	}
 	if req != nil && (req.GetAudioPreparation() != nil || req.GetSourceArtifactId() != "") {
 		return s.prepareLocalAppAudioArtifact(ctx, decision, req)
@@ -56,11 +60,21 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
 }
 
+func localAppMusicImportError(err error) error {
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+	return canonicalAudioInternalError(err)
+}
+
 func (s *Service) UploadLocalAppArtifactStream(stream runtimev1.RuntimeAiService_UploadLocalAppArtifactStreamServer) error {
 	ctx := stream.Context()
 	decision, err := localAppScenarioDecision(ctx, localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream)
 	if err != nil {
 		return err
+	}
+	if !runtimeartifact.HasAppUploadCommit(ctx) {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 	}
 	first, err := stream.Recv()
 	if err != nil && !isGRPCEOF(err) {

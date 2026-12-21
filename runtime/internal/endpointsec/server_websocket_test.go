@@ -37,12 +37,11 @@ func TestServerWebSocketProxyFailurePhases(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			client, peer := net.Pipe()
-			defer client.Close()
-			defer peer.Close()
+			defer func() { _ = client.Close() }()
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				defer peer.Close()
+				defer func() { _ = peer.Close() }()
 				req, err := http.ReadRequest(bufio.NewReader(peer))
 				if err != nil || req.Method != http.MethodConnect || req.Host != target+":443" {
 					t.Error("expected CONNECT to upstream")
@@ -57,6 +56,11 @@ func TestServerWebSocketProxyFailurePhases(t *testing.T) {
 				}
 				_, _ = io.WriteString(peer, "HTTP/1.1 200 Connection Established\r\n\r\n")
 				if tc.name == "tls-eof" {
+					// Wait for the ClientHello so the tunnel has completed CONNECT.
+					var firstByte [1]byte
+					if _, err := io.ReadFull(peer, firstByte[:]); err != nil {
+						t.Errorf("waiting for TLS handshake: %v", err)
+					}
 					return
 				}
 				server := tls.Server(peer, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})

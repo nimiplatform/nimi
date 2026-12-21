@@ -15,6 +15,52 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+func TestRealmHTTPAndSocketUseRuntimeProxy(t *testing.T) {
+	connects := make(chan string, 4)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || r.Header.Get("Authorization") != "" {
+			t.Error("expected an unauthenticated CONNECT to the Realm")
+		}
+		connects <- r.Host
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer proxy.Close()
+	t.Setenv("NIMI_RUNTIME_HTTPS_PROXY", proxy.URL)
+	t.Setenv("NIMI_RUNTIME_NO_PROXY", "localhost")
+	t.Setenv("NO_PROXY", "localhost")
+	t.Setenv("no_proxy", "localhost")
+	const origin = "https://realm.example.invalid"
+	client := New(nil, nil).httpClient
+	if res, err := client.Get(origin); err == nil {
+		_ = res.Body.Close()
+		t.Fatal("HTTP request did not fail at the proxy")
+	}
+	if _, err := dialSocketIO(t.Context(), origin, "test-token"); err == nil {
+		t.Fatal("Socket.IO request did not fail at the proxy")
+	}
+	if len(connects) != 2 || <-connects != "realm.example.invalid:443" || <-connects != "realm.example.invalid:443" {
+		t.Fatal("HTTP and Socket.IO must both use the configured proxy")
+	}
+}
+
+func TestRealmChatsDoesNotFollowRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/human/chats" {
+			t.Error("forwarded authenticated request to a redirected path")
+		}
+		http.Redirect(w, r, "/unrelated", http.StatusFound)
+	}))
+	defer server.Close()
+	service := New(nil, realmListAccountProvider{lease: accountservice.RealmRealtimeAccountLease{
+		AccountID: "account-1", Generation: 1, Invalidated: make(chan struct{}),
+		AccessToken: "test-token", RealmBaseURL: server.URL, RealmRealtimeURL: server.URL,
+	}})
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-nimi-app-id", "app.test", "x-nimi-session-id", "session-1"))
+	if _, err := service.ListRealmChats(ctx, &runtimev1.ListRealmChatsRequest{Limit: 1}); err == nil {
+		t.Fatal("redirect was accepted as a chat list")
+	}
+}
+
 func TestListRealmChatsUsesCurrentCredentialAndProjectsBoundedOwnerRows(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/api/human/chats" || request.URL.Query().Get("cursor") != "chat-before" || request.URL.Query().Get("limit") != "7" {

@@ -46,7 +46,9 @@ func (b *Backend) DisposeRecoveryPayloads(ctx context.Context, owner string, app
 }
 
 func (b *Backend) rewriteSnapshots(ctx context.Context, owner string, apply func(*sql.Tx) (bool, bool, error)) error {
-	return b.runSerialized(ctx, func(ctx context.Context) error {
+	// An owner may already hold the writer to exclude BackupNow between
+	// disposing its snapshots and committing its live deletion.
+	return b.WithSerializedWriter(ctx, func(ctx context.Context) error {
 		candidates, err := listBackupCandidates(b.backupDir)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

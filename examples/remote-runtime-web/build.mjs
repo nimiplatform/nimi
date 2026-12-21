@@ -13,3 +13,6 @@ await build({
 });
 await copyFile('index.html', 'dist/index.html');
 await copyFile('src/styles.css', 'dist/styles.css');
+// The bundled runtime resolves the partner panel relative to client.js.
+const runtime = import.meta.resolve('@nimiplatform/app-shell/runtime');
+await copyFile(new URL('./browser/agent-center.js', runtime), 'dist/agent-center.js');

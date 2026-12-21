@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import http, { type ClientRequest, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import type { Duplex, Readable, Transform } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
+import { isRuntimeFailureReason } from './errors.js';
 import {
   RemoteTunnelFrame as GeneratedRemoteTunnelFrame,
   RemoteTunnelFrameKind as GeneratedRemoteTunnelFrameKind,
@@ -241,6 +242,7 @@ export type NimiProtectedLocalNapiTunnelOutcome<T = unknown> =
   | {
       readonly status: 'error';
       readonly reasonCode: string;
+      readonly runtimeReasonCode?: string;
       readonly retryable?: boolean;
       readonly reasonMetadata?: unknown;
       readonly diagnostic?: unknown;
@@ -280,7 +282,7 @@ function createNativeTunnelError(
   return Object.assign(
     new Error(`Local app tunnel ${operation} failed (${outcome.reasonCode || 'unknown'})`),
     {
-      reasonCode: outcome.reasonCode,
+      reasonCode: isRuntimeFailureReason(outcome.runtimeReasonCode) ? outcome.runtimeReasonCode : outcome.reasonCode,
       retryable: Boolean(outcome.retryable),
       ...(outcome.reasonMetadata !== undefined ? { reasonMetadata: outcome.reasonMetadata } : {}),
       ...(outcome.diagnostic !== undefined ? { diagnostic: outcome.diagnostic } : {}),

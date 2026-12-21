@@ -227,7 +227,8 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
 
       const nextState: SlotRecordState = {
         revision: nextRev,
-        capabilities: [...input.capabilities],
+        // The native carrier returns plain Struct fields, without the SDK's protobuf prototypes.
+        capabilities: structuredClone(input.capabilities),
         effectiveSelections: nextSelections,
       };
       slotStore.set(slotId, nextState);
@@ -525,6 +526,62 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     await pending;
     expect(shell.getSlotState('chat')?.source).toBe('local');
     expect(events).toEqual(['unset', 'local']);
+  });
+
+  it('keeps voiceId reads and writes scoped to speech synthesis', async () => {
+    const ai = createRealValidatedAiConfigHost({ chat: {
+      ...cloudSlot('4'), capabilities: [reasoningIntent({ voiceId: 'voice-aria' })],
+    } });
+    const shell = mountSlots(ai.client, ['chat']);
+    await shell.refreshSlots();
+    expect(shell.getSlotState('chat')?.voiceId).toBeUndefined();
+    await shell.selectSlotVoice('chat', 'voice-aria');
+    expect(ai.overwriteCalls).toHaveLength(0);
+  });
+
+  it('retains an unlisted preset after a model change and lets the user clear just voiceId', async () => {
+    const ai = createRealValidatedAiConfigHost({ tts: {
+      revision: '4',
+      capabilities: [{
+        capabilityContract: 'audio.synthesize', route: { oneofKind: 'local', local: {} }, requiredFeatures: [],
+        defaults: { fields: {
+          voice: { kind: { oneofKind: 'stringValue', stringValue: 'voice-aria' } },
+          presetVoiceId: { kind: { oneofKind: 'stringValue', stringValue: 'voice-xiaoxiao' } },
+          speed: { kind: { oneofKind: 'numberValue', numberValue: 1.25 } },
+        } },
+      }],
+      effectiveSelections: [makeLocalSelection('audio.synthesize', 'Kokoro 82M')],
+    } });
+    const listOptions = vi.fn(ai.client.aiConfig.listOptions);
+    const shell = mountSlots({ ...ai.client, aiConfig: { ...ai.client.aiConfig, listOptions } }, ['tts'], 'audio.synthesize');
+    shell.openCenter({ section: 'models', slotId: 'tts' });
+    await vi.waitFor(() => expect(clearAction(shell)?.disabled).toBe(false));
+    const voice = () => shell.shadowRoot!.querySelector<HTMLSelectElement>('.voice-section select')!;
+    expect(voice().value).toBe('');
+    await shell.selectSlotVoice('tts', 'voice-aria');
+    expect(voice().selectedOptions[0]?.text).toBe('Aria');
+
+    listOptions.mockResolvedValueOnce({
+      kind: 'preset-voices', truncated: true,
+      options: [{ voiceId: 'other', name: 'Other', supportedLangs: ['en'] }],
+    });
+    await shell.selectSlotCandidate('tts', 'cloud:conn-openai:gpt-4.1');
+    expect(shell.getSlotState('tts')?.source).toBe('cloud');
+    expect(voice().value).toBe('voice-aria');
+    expect(voice().selectedOptions[0]?.disabled).toBe(true);
+    expect(voice().selectedOptions[0]?.text).toContain('voice-aria');
+    expect(voice().querySelector('[value="other"]')).toBeTruthy();
+
+    listOptions.mockRejectedValueOnce(new Error('Voice list unavailable'));
+    await shell.refreshSlot('tts');
+    expect(voice().value).toBe('voice-aria');
+    expect(voice().querySelector('[value="other"]')).toBeNull();
+    voice().value = '';
+    voice().dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(shell.getSlotState('tts')?.voiceId).toBeUndefined());
+    expect(runtimeAIConfigStructToJson(ai.overwriteCalls.at(-1)!.capabilities[0]!.defaults)).toEqual({
+      voice: 'voice-aria', presetVoiceId: 'voice-xiaoxiao', speed: 1.25,
+    });
   });
 
   it('drops audio presets on local or remote clear and ignores a late voice list from the previous selection', async () => {
@@ -1320,6 +1377,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
 
     // Reconnect and start an in-flight slow refreshSlots() BEFORE sign-out
+    expect(shell.getSlotState('chat')?.ready).toBe(false);
+    blockNextGet = true;
     setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
       runtime: { status: 'connected', scope, displayName: 'Alice PC' },
@@ -1328,7 +1387,12 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       pendingRevocation: false,
       webView: { viewKey: 'web-1', scope },
     });
+    expect(shell.requireRuntime({ slotId: 'chat', silent: true })).toMatchObject({ ok: false, reason: 'connecting' });
+    const initial = deferredResolvers.shift()!;
+    initial({ revision: '0', config: null, effectiveSelections: [] });
+    await vi.waitFor(() => expect(shell.requireRuntime({ slotId: 'chat', silent: true })).toMatchObject({ ok: false, reason: 'slot-unconfigured' }));
     await shell.refreshSlots();
+    expect(shell.requireRuntime({ slotId: 'chat', silent: true })).toMatchObject({ ok: true });
     blockNextGet = true;
     const staleRefreshPromise = shell.refreshSlots();
 
@@ -2238,6 +2302,46 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
 
     hub.dispatchEvent(new Event('cancel', { cancelable: true }));
     expect(shell.shadowRoot!.querySelector('dialog')).toBeNull();
+  });
+
+  it('picks up a slot created outside the App when reopening the Center overview', async () => {
+    const localSlot = (capabilityContract: string, label: string): SlotRecordState => ({
+      revision: '1',
+      capabilities: [{ capabilityContract, requiredFeatures: [], route: { oneofKind: 'local', local: {} } }],
+      effectiveSelections: [makeLocalSelection(capabilityContract, label)],
+    });
+    const ai = createRealValidatedAiConfigHost({
+      main: cloudSlot('1'),
+      embed: localSlot('text.embed', 'Embedding'),
+    });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.setDeclaredSlots([
+      { slotId: 'main', capabilityContract: 'text.generate' },
+      { slotId: 'embed', capabilityContract: 'text.embed' },
+      { slotId: 'speech', capabilityContract: 'audio.synthesize' },
+    ]);
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.append(shell);
+    const shadow = shell.shadowRoot!;
+    const count = () => shadow.querySelector('.overview-count')?.textContent;
+    shell.openCenter();
+    await vi.waitFor(() => expect(count()).toBe('2/3'));
+    expect(ai.getQueries).toHaveLength(3);
+    shell.closeCenter();
+
+    ai.slotStore.set('speech', localSlot('audio.synthesize', 'Kokoro'));
+    const changes: string[] = [];
+    shell.addEventListener('nimi:slot-change', ({ detail }) => changes.push(detail.slotId));
+    shell.openCenter();
+    await vi.waitFor(() => expect(count()).toBe('3/3'));
+    expect(shadow.querySelector('[data-slot-id="speech"]')?.textContent).toContain('Kokoro');
+    expect(changes).toEqual(['speech']);
+    shell.openCenter({ section: 'overview' });
+    shell.closeCenter();
+    shell.openCenter({ section: 'account' });
+    expect(ai.getQueries).toHaveLength(6);
+    expect(ai.seedCalls).toHaveLength(0);
+    expect(ai.overwriteCalls).toHaveLength(0);
   });
 
   it('renders task-first Overview tri-state postures (Ready / Blocked / Unset), blocked repair jump, and Cloud privacy/cost notice in AI Models', async () => {

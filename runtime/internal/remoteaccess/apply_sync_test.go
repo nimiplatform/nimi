@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -295,8 +296,10 @@ func newApplySyncTestHarness(t *testing.T, bindingID string) (*applySyncTestHarn
 	runCtx, runCancel := context.WithCancel(h.remoteSvc.ctx)
 	t.Cleanup(runCancel)
 	run := &hostRun{
-		ctx:    runCtx,
-		cancel: runCancel,
+		ctx:               runCtx,
+		cancel:            runCancel,
+		accountGeneration: control.State().AccountGeneration,
+		primaryHostEpoch:  h.accountSvc.PrimaryHostIdentityEpoch(),
 		scope: localappkernel.RemoteAccessScope{
 			RealmEnvironmentID: "realm-local",
 			AccountID:          "acct-1",
@@ -336,6 +339,21 @@ func (h *applySyncTestHarness) recordedAnswerCalls() []realmv1.RuntimeConnection
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]realmv1.RuntimeConnectionAnswerDto(nil), h.answerCalls...)
+}
+
+func (h *applySyncTestHarness) confirmations(t *testing.T) []*runtimev1.AuditEventRecord {
+	t.Helper()
+	result, err := h.remoteSvc.audit.ListEvents(&runtimev1.ListAuditEventsRequest{Domain: "runtime.remote-access"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []*runtimev1.AuditEventRecord
+	for _, event := range result.Events {
+		if event.Operation == "remote_source.confirm" {
+			events = append(events, event)
+		}
+	}
+	return events
 }
 
 func makeRealWebRTCOfferSDP(t *testing.T) string {
@@ -463,6 +481,20 @@ func TestApplySyncAutoAdmitsTier1OfferWhenOwnerApprovedBindingMatchesAndNotPause
 	if !access.AutoApproved || access.Paused || access.ApprovedRevision != 1 {
 		t.Fatalf("unexpected auto-admitted source state: %+v", access)
 	}
+	h.remoteSvc.applySync(run, poll)
+	events := h.confirmations(t)
+	if len(events) != 1 {
+		t.Fatalf("repeated poll recorded %d grants, want 1", len(events))
+	}
+	fields := events[0].Payload.AsMap()
+	if events[0].SubjectUserId != run.scope.AccountID || events[0].AppId != "" ||
+		fields["actor_role"] != "realm-owner" || fields["auto_approved"] != true ||
+		fields["realm_environment_id"] != run.scope.RealmEnvironmentID ||
+		fields["account_generation"] != strconv.FormatUint(run.accountGeneration, 10) ||
+		fields["client_id"] != access.ClientID || fields["source_app_id"] != "publisher.tier1" ||
+		fields["source_revision"] != float64(1) || fields["binding_id"] != bindingID {
+		t.Fatalf("auto approval attributed to wrong owner: %v", events[0])
+	}
 }
 
 func TestApplySyncRefusesAutoAdmitWhenPausedAndRejectsOffer(t *testing.T) {
@@ -523,6 +555,9 @@ func TestApplySyncRefusesAutoAdmitWhenPausedAndRejectsOffer(t *testing.T) {
 	}
 	if !access.Paused || access.ApprovedRevision != 1 {
 		t.Fatalf("paused veto was bypassed: %+v", access)
+	}
+	if events := h.confirmations(t); len(events) != 0 {
+		t.Fatalf("paused veto recorded a grant: %v", events)
 	}
 	h.remoteSvc.mu.Lock()
 	_, stillPending := run.pending[connectionID]
@@ -598,6 +633,9 @@ func TestApplySyncRefusesAutoAdmitAndReportsAwaitingPCApproval(t *testing.T) {
 
 			if _, err := h.kernel.RemoteAccess().Source(context.Background(), run.scope, tc.clientID); !errors.Is(err, localappkernel.ErrNotFound) {
 				t.Fatalf("expected source NOT to be auto-admitted, got err=%v", err)
+			}
+			if events := h.confirmations(t); len(events) != 0 {
+				t.Fatalf("denied auto approval recorded a grant: %v", events)
 			}
 			if answers := h.recordedAnswerCalls(); len(answers) != 0 {
 				t.Fatalf("pending non-auto-admitted offer must not be answered/rejected, got %+v", answers)

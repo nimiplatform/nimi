@@ -25,6 +25,7 @@ import (
 	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/jsonstrict"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -145,6 +146,21 @@ func newProductionPresenceVerifier(cfg ProductionConfig) PresenceVerifier {
 	)
 }
 
+// NewRealmHTTPClient keeps authenticated requests on the approved Realm
+// origin and uses the same proxy selection as the realtime transport.
+func NewRealmHTTPClient(timeout time.Duration) *http.Client {
+	transport := http.DefaultTransport
+	if base, ok := transport.(*http.Transport); ok {
+		tr := base.Clone()
+		tr.Proxy = endpointsec.NewProxyResolver(endpointsec.ProxyConfig{}).ProxyURL
+		transport = tr
+	}
+	return &http.Client{
+		Timeout: timeout, Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 func resolveProductionConfig(cfg ProductionConfig) ProductionConfig {
 	realmBaseURL := trimURL(cfg.RealmBaseURL)
 	realmRealtimeURL := trimURL(cfg.RealmRealtimeURL)
@@ -169,21 +185,23 @@ func resolveProductionConfig(cfg ProductionConfig) ProductionConfig {
 	custodyPartition := strings.TrimSpace(cfg.CustodyPartition)
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 20 * time.Second}
+		httpClient = NewRealmHTTPClient(20 * time.Second)
 	}
 	return ProductionConfig{
-		PrimarySecrets:   cfg.PrimarySecrets,
-		PrimaryKeyScope:  strings.TrimSpace(cfg.PrimaryKeyScope),
-		RealmBaseURL:     realmBaseURL,
-		RealmRealtimeURL: realmRealtimeURL,
-		AuthorizationURL: normalizeOAuthAuthorizeEndpoint(authorizationURL),
-		TokenURL:         normalizeRealmOperationEndpoint(tokenURL, realmv1.OauthTokenOperation),
-		ClientID:         strings.TrimSpace(clientID),
-		RedirectURI:      strings.TrimSpace(redirectURI),
-		CustodyPartition: strings.TrimSpace(custodyPartition),
-		Custody:          cfg.Custody,
-		HTTPClient:       httpClient,
-		AuditStore:       cfg.AuditStore,
+		PrimarySecrets:             cfg.PrimarySecrets,
+		PrimaryKeyScope:            strings.TrimSpace(cfg.PrimaryKeyScope),
+		RealmBaseURL:               realmBaseURL,
+		RealmRealtimeURL:           realmRealtimeURL,
+		AIInputRelayEnvironment:    cfg.AIInputRelayEnvironment,
+		AIInputRelayDownloadOrigin: cfg.AIInputRelayDownloadOrigin,
+		AuthorizationURL:           normalizeOAuthAuthorizeEndpoint(authorizationURL),
+		TokenURL:                   normalizeRealmOperationEndpoint(tokenURL, realmv1.OauthTokenOperation),
+		ClientID:                   strings.TrimSpace(clientID),
+		RedirectURI:                strings.TrimSpace(redirectURI),
+		CustodyPartition:           strings.TrimSpace(custodyPartition),
+		Custody:                    cfg.Custody,
+		HTTPClient:                 httpClient,
+		AuditStore:                 cfg.AuditStore,
 	}
 }
 

@@ -19,10 +19,12 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func localAppArtifactUploadContext() context.Context {
-	return localAppScenarioDecisionContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
+	ctx := localAppScenarioDecisionContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
+	return runtimeartifact.WithAppUploadCommit(ctx, func(_ context.Context, publish func() error) error { return publish() })
 }
 
 func localAppMediaUploadContext() context.Context {
@@ -33,10 +35,14 @@ type testMediaUpload struct {
 	artifactUploadTestServerStream
 	frames   []*runtimev1.UploadLocalAppArtifactStreamRequest
 	response *runtimev1.UploadLocalAppArtifactStreamResponse
+	inputErr error
 }
 
 func (s *testMediaUpload) Recv() (*runtimev1.UploadLocalAppArtifactStreamRequest, error) {
 	if len(s.frames) == 0 {
+		if s.inputErr != nil {
+			return nil, s.inputErr
+		}
 		return nil, io.EOF
 	}
 	frame := s.frames[0]
@@ -50,6 +56,9 @@ func (s *testMediaUpload) SendAndClose(response *runtimev1.UploadLocalAppArtifac
 }
 
 func streamTestMedia(svc *Service, ctx context.Context, mime string, data []byte) (*runtimev1.UploadLocalAppArtifactStreamResponse, error) {
+	if !runtimeartifact.HasAppUploadCommit(ctx) {
+		ctx = runtimeartifact.WithAppUploadCommit(ctx, func(_ context.Context, publish func() error) error { return publish() })
+	}
 	stream := &testMediaUpload{artifactUploadTestServerStream: artifactUploadTestServerStream{ctx: ctx}}
 	stream.frames = append(stream.frames, &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Metadata{
 		Metadata: &runtimev1.UploadLocalAppArtifactStreamMetadata{MimeType: mime},
@@ -90,6 +99,94 @@ func TestUploadLocalAppArtifactStoresSessionOwnerCustody(t *testing.T) {
 	})
 	_, err = svc.ReadLocalAppArtifact(wrongOwner, &runtimev1.ReadLocalAppArtifactRequest{ArtifactId: response.GetArtifactId()})
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+}
+
+func TestAppArtifactStreamNeedsCompleteInputAndPublicationAuthority(t *testing.T) {
+	svc := newTestService(nil)
+	store, err := runtimeartifact.NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetRuntimeArtifactStore(store)
+	body := l1CarrierPNGBytes(t)
+	metadata := &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Metadata{
+		Metadata: &runtimev1.UploadLocalAppArtifactStreamMetadata{MimeType: "image/png"},
+	}}
+	data := &runtimev1.UploadLocalAppArtifactStreamRequest{Payload: &runtimev1.UploadLocalAppArtifactStreamRequest_Chunk{
+		Chunk: &runtimev1.UploadArtifactChunk{Bytes: body},
+	}}
+	attempts := 0
+	ctx := runtimeartifact.WithAppUploadCommit(localAppMediaUploadContext(), func(context.Context, func() error) error {
+		attempts++
+		return status.Error(codes.PermissionDenied, "session ended")
+	})
+	for _, test := range []struct {
+		ctx       context.Context
+		interrupt error
+		extra     bool
+		want      codes.Code
+	}{
+		{localAppMediaUploadContext(), nil, false, codes.PermissionDenied},
+		{ctx, io.ErrUnexpectedEOF, false, codes.Unknown},
+		{ctx, nil, true, codes.InvalidArgument},
+		{ctx, nil, false, codes.PermissionDenied},
+	} {
+		stream := &testMediaUpload{artifactUploadTestServerStream: artifactUploadTestServerStream{ctx: test.ctx},
+			frames: []*runtimev1.UploadLocalAppArtifactStreamRequest{metadata, data}, inputErr: test.interrupt}
+		if test.extra {
+			stream.frames = append(stream.frames, metadata)
+		}
+		if err := svc.UploadLocalAppArtifactStream(stream); status.Code(err) != test.want || stream.response != nil || store.Len() != 0 {
+			t.Fatalf("rejected upload published data or changed the rejection: %v", err)
+		}
+	}
+	if attempts != 1 {
+		t.Fatalf("final publication attempted %d times", attempts)
+	}
+}
+
+func TestUnaryAppImportsRequireFinalPublicationAuthority(t *testing.T) {
+	svc := canonicalCopyTestService(t)
+	root := t.TempDir()
+	store, err := runtimeartifact.NewDiskStore(filepath.Join(root, "runtime-artifacts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetRuntimeArtifactStore(store)
+	assets, err := appstorage.NewAssetStore(root, appstorage.AssetPolicy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetLocalAppAssetSource(assets.Open)
+	owner := appstorage.ManagedOwner{AccountID: "account-1", RegisteredAppSubject: "principal-1"}
+	if _, err := assets.Write(t.Context(), owner, "selected/image.png", "image/png", false, io.NopCloser(bytes.NewReader(l1CarrierPNGBytes(t)))); err != nil {
+		t.Fatal(err)
+	}
+	audio := stageTestAudio(t, svc, canonicalUploadFixture(t), "audio/wav")
+	for name, req := range map[string]*runtimev1.UploadLocalAppArtifactRequest{
+		"asset": {AppAssetRelativePath: "selected/image.png", MimeType: "image/png"},
+		"audio": {SourceArtifactId: audio, MimeType: "audio/wav", AudioPreparation: &runtimev1.LocalAppCanonicalAudioPreparation{}},
+		"score": {MimeType: "text/vnd.abc", Bytes: []byte("X:1\nM:4/4\nL:1/4\nK:C\nC D E F|\n")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := localAppScenarioDecisionContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
+			if result, err := svc.UploadLocalAppArtifact(ctx, req); status.Code(err) != codes.PermissionDenied || result != nil {
+				t.Fatalf("missing publication gate: result=%v err=%v", result, err)
+			}
+			attempts := 0
+			ctx = runtimeartifact.WithAppUploadCommit(ctx, func(context.Context, func() error) error {
+				attempts++
+				return status.Error(codes.PermissionDenied, "session ended")
+			})
+			result, err := svc.UploadLocalAppArtifact(ctx, req)
+			if status.Code(err) != codes.PermissionDenied || result != nil || attempts != 1 || store.Len() != 1 {
+				t.Fatalf("revoked upload: result=%v err=%v attempts=%d stored=%d", result, err, attempts, store.Len())
+			}
+			if _, ok := store.Stat(audio); !ok {
+				t.Fatal("rejection removed the original audio")
+			}
+		})
+	}
 }
 
 func TestUnaryUploadRejectsOrdinaryMedia(t *testing.T) {
@@ -168,6 +265,7 @@ func TestProtectedPDFStreamsAndImportsFromAppAssets(t *testing.T) {
 	server := grpc.NewServer(grpc.StreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(localAppScenarioDecisionContext(localappop.OperationArtifactUploadStream, localappop.AppOperationIDArtifactUploadStream))
 		ctx := accountservice.ContextWithAuthorizedLocalAppDecision(stream.Context(), decision)
+		ctx = runtimeartifact.WithAppUploadCommit(ctx, func(_ context.Context, publish func() error) error { return publish() })
 		return handler(srv, artifactUploadTestServerStream{ServerStream: stream, ctx: ctx})
 	}))
 	runtimev1.RegisterRuntimeAiServiceServer(server, svc)

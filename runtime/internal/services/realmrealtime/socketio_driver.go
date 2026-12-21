@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"golang.org/x/net/websocket"
 )
 
@@ -59,7 +60,7 @@ func dialSocketIOWithLifetime(openingCtx, lifetimeCtx context.Context, origin st
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid Realm realtime websocket config", errSocketProtocol)
 	}
-	conn, err := config.DialContext(ctx)
+	conn, _, err := endpointsec.DialWebSocket(ctx, config, config.Location.Scheme == "ws")
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

@@ -298,13 +298,15 @@ func (store *RemoteAccessStore) ConfirmRegistrationWithOptions(
 		}
 	}
 	var existingPaused bool
-	err = tx.QueryRowContext(ctx, `SELECT registration_handle, paused FROM remote_source_access WHERE host_install_id=? AND local_os_user_scope=?
+	var approvedRevision uint64
+	err = tx.QueryRowContext(ctx, `SELECT registration_handle, paused, approved_revision FROM remote_source_access WHERE host_install_id=? AND local_os_user_scope=?
 		AND realm_environment_id=? AND account_id=? AND binding_id=? AND client_id=?`, store.kernel.hostInstallID, store.kernel.anchor,
-		scope.RealmEnvironmentID, scope.AccountID, scope.BindingID, input.ClientID).Scan(&input.ExistingRegistrationHandle, &existingPaused)
+		scope.RealmEnvironmentID, scope.AccountID, scope.BindingID, input.ClientID).Scan(&input.ExistingRegistrationHandle, &existingPaused, &approvedRevision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read confirmed remote subject: %w", err)
 	}
-	if err == nil && opts.RejectPaused && existingPaused {
+	// A repeated poll must not replace a manual approval or record a second grant.
+	if err == nil && ((opts.RejectPaused && existingPaused) || (opts.AutoApproved && approvedRevision >= input.SourceRevision)) {
 		return ErrStateConflict
 	}
 	registration, err := store.kernel.registrations.registerRemoteTx(ctx, tx, input)

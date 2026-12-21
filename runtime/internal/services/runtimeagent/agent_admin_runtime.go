@@ -2,6 +2,7 @@ package runtimeagent
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -242,7 +243,9 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 	}
 	projectionHook, err := agentAtomicProjectionDeletionHook(r.svc, localAgentRef, chatSnapshot, removedAnchorIDs)
 	if err == nil {
-		err = r.svc.stateRepo.persistSnapshot(persistedAgentState, projectionHook)
+		err = r.svc.commitAgentProjectionDeletion(ctx, identity, func(tx *sql.Tx) error {
+			return r.svc.stateRepo.persistSnapshotTx(tx, persistedAgentState, projectionHook)
+		})
 	}
 	if err != nil {
 		r.svc.restoreAgentChatSurfaceDeletionLocked(chatRollback)

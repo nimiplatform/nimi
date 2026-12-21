@@ -109,7 +109,7 @@ func New(logger *slog.Logger, accounts AccountProvider) *Service {
 	lifetime, cancel := context.WithCancel(context.Background())
 	return &Service{
 		logger: logger, accounts: accounts,
-		httpClient: &http.Client{Timeout: 15 * time.Second},
+		httpClient: accountservice.NewRealmHTTPClient(15 * time.Second),
 		channels:   make(map[string]*realmChannel),
 		lifetime:   lifetime, cancel: cancel, opening: make(chan struct{}, 1),
 	}

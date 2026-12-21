@@ -3,6 +3,7 @@ package audit
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"sync"
@@ -380,6 +381,39 @@ func TestExportAuditEventsUsesZeroLengthChunkForEmptyPayload(t *testing.T) {
 	}
 	if len(stream.chunks[0].GetChunk()) != 0 {
 		t.Fatalf("expected zero-length chunk, got %d bytes", len(stream.chunks[0].GetChunk()))
+	}
+}
+
+func TestExportCompleteAppSnapshotBeyondListPage(t *testing.T) {
+	store := auditlog.New(300)
+	for i := 0; i < 232; i++ {
+		app := "mine"
+		if i%10 == 0 {
+			app = "other"
+		}
+		store.AppendEvent(&runtimev1.AuditEventRecord{AppId: app, Domain: "runtime.test", Operation: "test"})
+	}
+	svc := New(health.NewState(), slog.Default(), store)
+	req := &runtimev1.ExportAuditEventsRequest{AppId: "mine", Format: "json"}
+	if status.Code(svc.ExportAuditEvents(req, &exportStreamCollector{ctx: auditContext("")})) != codes.Unauthenticated {
+		t.Fatal("the requested App cannot supply caller identity")
+	}
+	stream := &exportStreamCollector{ctx: auditContext("mine")}
+	if err := svc.ExportAuditEvents(req, stream); err != nil {
+		t.Fatal(err)
+	}
+	var data bytes.Buffer
+	for _, chunk := range stream.chunks {
+		data.Write(chunk.GetChunk())
+	}
+	var events []*runtimev1.AuditEventRecord
+	if err := json.Unmarshal(data.Bytes(), &events); err != nil || len(events) != 208 {
+		t.Fatalf("exported %d events, want 208: %v", len(events), err)
+	}
+	for _, event := range events {
+		if event.AppId != "mine" {
+			t.Fatal("another App's event was exported")
+		}
 	}
 }
 

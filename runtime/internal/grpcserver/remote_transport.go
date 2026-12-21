@@ -228,8 +228,8 @@ func (d *remoteDispatcher) dispatch(ctx context.Context, peer *remoteaccess.Peer
 			if err != nil {
 				return err
 			}
-			if err := proto.Unmarshal(payload, message); err != nil {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+			if err := decodeRemoteStreamInput(payload, message); err != nil {
+				return err
 			}
 		}
 		received++
@@ -272,6 +272,19 @@ func (d *remoteDispatcher) dispatch(ctx context.Context, peer *remoteaccess.Peer
 		err = grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	return reply, serverStreaming, err
+}
+
+// The first message already fixed the operation and subject. Subsequent
+// frames have the same wire boundary as native inputs, including nested
+// unknown fields. The operation owner validates the frame order and sizes.
+func decodeRemoteStreamInput(payload []byte, message proto.Message) error {
+	if err := proto.Unmarshal(payload, message); err != nil {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	if protectedLocalAppMessageHasCallerAssertion(message.ProtoReflect(), false, false, false) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+	}
+	return nil
 }
 
 // Native unary and stream transports use different owner dispatch gates. Keep

@@ -234,6 +234,35 @@ func TestLocalAppSessionRenewalUsesCurrentExpiryAndStillExpires(t *testing.T) {
 	}
 }
 
+type modeSwitchingAccount struct {
+	*localAppSessionTestAccount
+	switchMode func()
+}
+
+func (a modeSwitchingAccount) CurrentUserDisplay(ctx context.Context) (accountservice.CurrentUserDisplay, error) {
+	a.switchMode()
+	return a.localAppSessionTestAccount.CurrentUserDisplay(ctx)
+}
+
+func TestFirstDevelopmentSessionCannotOutliveModeChangeDuringAccountRead(t *testing.T) {
+	f, _, _ := runAccessFixture(t)
+	switched := false
+	WithRuntimeAccountProjectionProvider(modeSwitchingAccount{f.account, func() {
+		switched = true
+		for _, enabled := range []bool{false, true} {
+			if _, err := f.store.SetDeveloperMode(f.context, enabled); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}})(f.service)
+	if _, err := f.service.OpenLocalAppSessionProjection(f.context); err == nil || !switched {
+		t.Fatalf("first session across mode change: switched=%v err=%v", switched, err)
+	}
+	if _, bound := f.connection.Session(); bound {
+		t.Fatal("stale launch bound a first session")
+	}
+}
+
 func TestLocalAppSessionSameHostRebindAcrossConsecutiveRuntimeLosses(t *testing.T) {
 	fixture := newLocalAppSessionFixture(t, nil)
 	if _, err := fixture.service.OpenLocalAppSessionProjection(fixture.context); err != nil {
@@ -477,14 +506,14 @@ func TestLocalAppSessionAgentConfigureRequiresIndependentDeclarationDomain(t *te
 	)
 }
 
-func TestLocalAppUtopiaDeclarationsSeparateReadWriteAndConversation(t *testing.T) {
+func TestLocalAppLifeSpaceDeclarationsSeparateReadWriteAndConversation(t *testing.T) {
 	for _, test := range []struct {
 		domain  string
 		allowed localappop.Ingress
 		denied  localappop.Ingress
 	}{
-		{"agent.utopia.read", localappop.IngressAgentUtopiaSnapshotGet, localappop.IngressAgentUtopiaSettingsUpdate},
-		{"agent.utopia.manage", localappop.IngressAgentUtopiaSettingsUpdate, localappop.IngressAgentUtopiaSnapshotGet},
+		{"agent.life.read", localappop.IngressAgentLifeSpaceSnapshotGet, localappop.IngressAgentLifeSpaceSettingsUpdate},
+		{"agent.life.manage", localappop.IngressAgentLifeSpaceSettingsUpdate, localappop.IngressAgentLifeSpaceSnapshotGet},
 	} {
 		t.Run(test.domain, func(t *testing.T) {
 			fixture := newLocalAppSessionFixture(t, []string{test.domain})

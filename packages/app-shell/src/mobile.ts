@@ -8,7 +8,7 @@ import {
 } from '@nimiplatform/sdk/realm/runtime-client';
 import { createNimiError } from '@nimiplatform/sdk/types';
 import { installNimiShellPreload } from './browser/preload-bridge.js';
-import { createNimiAppSession } from './core/app-session.js';
+import { createNimiAppSession, createRuntimeLifecycle } from './core/app-session.js';
 import type { NimiAppSession, NimiRemoteAppConfig } from './core/types.js';
 import { ensureNimiShellMounted, registerNimiShellElements } from './elements/register.js';
 import {
@@ -189,7 +189,7 @@ export function createMobileNimiAppSession(
   });
 
   let disposed = false;
-  let reconnectOnResume = false;
+  const runtime = createRuntimeLifecycle(session);
   const callback = async (url: string) => {
     if (!disposed && (await session.acceptCallback(url))) await Browser.close();
   };
@@ -198,17 +198,8 @@ export function createMobileNimiAppSession(
   });
   const lifecycle = App.addListener('appStateChange', (event) => {
     if (disposed) return;
-    if (!event.isActive) {
-      const state = session.getSnapshot();
-      reconnectOnResume = state.runtime.status === 'connected' || state.runtime.status === 'connecting';
-      if (reconnectOnResume) session.disconnectRuntime();
-    } else {
-      const reconnect = reconnectOnResume;
-      reconnectOnResume = false;
-      void session.recheck().then(async () => {
-        if (!disposed && reconnect) await session.connectRuntime();
-      });
-    }
+    if (event.isActive) void runtime.resume();
+    else runtime.suspend();
   });
   let started: Promise<void> | undefined;
   return Object.freeze({

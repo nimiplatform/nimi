@@ -69,29 +69,23 @@ func appIDFromContext(ctx context.Context) string {
 func (s *Service) ExportAuditEvents(req *runtimev1.ExportAuditEventsRequest, stream grpc.ServerStreamingServer[runtimev1.AuditExportChunk]) error {
 	requestAppID := strings.TrimSpace(req.GetAppId())
 	contextAppID := appIDFromContext(stream.Context())
-	if requestAppID != "" && contextAppID != "" && requestAppID != contextAppID {
-		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
-	}
-	filterAppId := requestAppID
-	if filterAppId == "" {
-		filterAppId = contextAppID
-	}
-	if filterAppId == "" {
+	if contextAppID == "" {
 		return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
 	}
-	listResp, err := s.ListAuditEvents(stream.Context(), &runtimev1.ListAuditEventsRequest{
-		AppId:         filterAppId,
-		SubjectUserId: req.GetSubjectUserId(),
-		FromTime:      req.GetFromTime(),
-		ToTime:        req.GetToTime(),
-		PageSize:      500,
-	})
-	if err != nil {
-		return err
+	if requestAppID != "" && requestAppID != contextAppID {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
+	}
+	var events []*runtimev1.AuditEventRecord
+	if s.store != nil {
+		var err error
+		events, err = s.store.ExportEvents(contextAppID, req)
+		if err != nil {
+			return err
+		}
 	}
 
 	exportID := ulid.Make().String()
-	payload, err := marshalAuditPayload(req.GetFormat(), listResp.GetEvents())
+	payload, err := marshalAuditPayload(req.GetFormat(), events)
 	if err != nil {
 		return err
 	}

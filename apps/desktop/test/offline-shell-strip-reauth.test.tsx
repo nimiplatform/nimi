@@ -336,18 +336,34 @@ test('cancel / end-wait aborts the OAuth listener, keeps local Account A work in
   }
 });
 
+test('a browser launch failure uses the failing step even when the OS error message mentions timeout', async () => {
+  const fixture = await setupStripHarness({
+    openExternalUrl: async () => { throw new Error('shell timeout'); },
+  });
+  try {
+    await act(async () => {
+      fixture.query<HTMLButtonElement>('[data-testid="offline-strip-reauth-button"]')!.click();
+    });
+    await fixture.settle();
+    assert.match(fixture.query('[data-testid="offline-strip-reauth-error"]')?.textContent ?? '', /Couldn't open your browser/);
+    assert.equal(fixture.completeCalls, 0);
+  } finally {
+    await fixture.close();
+  }
+});
+
 test('browser timeout and Realm exchange failure keep local user A authenticated with inline retry feedback', async () => {
   let attempt = 0;
   const fixture = await setupStripHarness({
     listen: async (payload) => {
       attempt += 1;
       if (attempt === 1) {
-        throw new Error('等待 OAuth 回调超时');
+        throw Object.assign(new Error('No callback received'), { reasonCode: 'electron-oauth-callback-timeout' });
       }
       return { code: 'code-2', state: payload.expectedState };
     },
     complete: async () => {
-      throw new Error('Runtime account login could not complete: REALM_UNREACHABLE');
+      throw new Error('Realm exchange timed out');
     },
   });
   try {
@@ -505,7 +521,6 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
       userConfirmedUpload: true,
     });
     fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Private draft from A');
-    fixture.store.getState().setProfileDetailOverlayOpen(true);
 
     switchToAccountB = () => {
       fixture.store.getState().applyRuntimeAccountProjection({
@@ -536,7 +551,6 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
     assert.deepEqual(stateForB.viewModeBySourceTarget, {});
     assert.deepEqual(stateForB.runtimeFields, INITIAL_RUNTIME_FIELDS);
     assert.deepEqual(stateForB.homePartnerDrafts, {});
-    assert.equal(stateForB.profileDetailOverlayOpen, false);
 
     // Global fields stay intact.
     assert.equal(stateForB.bootstrapReady, true);

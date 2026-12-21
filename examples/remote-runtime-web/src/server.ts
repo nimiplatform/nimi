@@ -172,7 +172,12 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     }
     assertUnchanged(session, context); json(res, 200, result); return;
   }
-  const files: Record<string, [string, string]> = { '/': ['index.html', 'text/html'], '/client.js': ['client.js', 'text/javascript'], '/styles.css': ['styles.css', 'text/css'] };
+  const files: Record<string, [string, string]> = {
+    '/': ['index.html', 'text/html'],
+    '/client.js': ['client.js', 'text/javascript'],
+    '/agent-center.js': ['agent-center.js', 'text/javascript'],
+    '/styles.css': ['styles.css', 'text/css'],
+  };
   const file = files[url.pathname];
   if (req.method === 'GET' && file) { const content = await readFile(new URL('../dist/' + file[0], import.meta.url)); res.writeHead(200, { 'content-type': file[1] + '; charset=utf-8' }); res.end(content); return; }
   throw new HttpError(404, '此路径不可用。');

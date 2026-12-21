@@ -11,6 +11,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -121,6 +122,22 @@ func (s *Service) resolveSaveOwner(ctx context.Context, caller appstorage.Manage
 		return appstorage.ManagedOwner{}, err
 	}
 	return appstorage.ManagedOwner{AccountID: caller.AccountID, RegisteredAppSubject: key}, nil
+}
+
+func (s *Service) authorizedAppDecisionContext(ctx context.Context, decision accountservice.LocalAppCallerDecision) context.Context {
+	ctx = accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision)
+	var ingress localappop.Ingress
+	switch decision.Operation {
+	case localappop.OperationArtifactUpload:
+		ingress = localappop.IngressArtifactUpload
+	case localappop.OperationArtifactUploadStream:
+		ingress = localappop.IngressArtifactUploadStream
+	default:
+		return ctx
+	}
+	return runtimeartifact.WithAppUploadCommit(ctx, func(current context.Context, publish func() error) error {
+		return s.commitLocalAppStorage(current, ingress, decision, publish)
+	})
 }
 
 // The owner was captured before preparation/queueing. Fresh admission must

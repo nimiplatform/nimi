@@ -10,7 +10,6 @@ type UiSlice = Pick<AppStoreState,
   | 'runtimeMaintenance'
   | 'viewModeBySourceTarget'
   | 'homePartnerDrafts'
-  | 'profileDetailOverlayOpen'
   | 'primaryRailVisible'
   | 'setPrimaryRailVisible'
   | 'offlineTier'
@@ -20,7 +19,6 @@ type UiSlice = Pick<AppStoreState,
   | 'setRuntimeMaintenance'
   | 'setChatViewMode'
   | 'setHomePartnerDraft'
-  | 'setProfileDetailOverlayOpen'
   | 'setStatusBanner'
 >;
 
@@ -31,7 +29,6 @@ export function createUiSlice(set: AppStoreSet): UiSlice {
     runtimeMaintenance: null,
     viewModeBySourceTarget: { ...DEFAULT_VIEW_MODE_BY_SOURCE_TARGET },
     homePartnerDrafts: {},
-    profileDetailOverlayOpen: false,
     primaryRailVisible: true,
     setPrimaryRailVisible: (visible) => set({ primaryRailVisible: visible }),
     offlineTier: 'L0' as OfflineTier,
@@ -53,7 +50,6 @@ export function createUiSlice(set: AppStoreSet): UiSlice {
         const { [key]: _previous, ...rest } = state.homePartnerDrafts;
         return { homePartnerDrafts: text ? { ...rest, [key]: text } : rest };
       }),
-    setProfileDetailOverlayOpen: (open) => set({ profileDetailOverlayOpen: open }),
     setStatusBanner: (banner) => emitFeedbackToast(banner),
   };
 }

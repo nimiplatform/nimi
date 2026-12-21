@@ -527,6 +527,22 @@ func boundedPageSize(requested int32, maximum int) int {
 }
 
 func (s *Store) ListEvents(req *runtimev1.ListAuditEventsRequest) (*runtimev1.ListAuditEventsResponse, error) {
+	return s.readEvents(req, boundedPageSize(req.GetPageSize(), 200))
+}
+
+// ExportEvents reads a single retained snapshot. Paging by offset while new
+// records arrive can duplicate events or omit older ones.
+func (s *Store) ExportEvents(appID string, req *runtimev1.ExportAuditEventsRequest) ([]*runtimev1.AuditEventRecord, error) {
+	page, err := s.readEvents(&runtimev1.ListAuditEventsRequest{
+		AppId: appID, SubjectUserId: req.GetSubjectUserId(), FromTime: req.GetFromTime(), ToTime: req.GetToTime(),
+	}, s.maxEvents)
+	if err != nil {
+		return nil, err
+	}
+	return page.Events, nil
+}
+
+func (s *Store) readEvents(req *runtimev1.ListAuditEventsRequest, pageSize int) (*runtimev1.ListAuditEventsResponse, error) {
 	filterDigest := eventFilterDigest(req)
 	start, err := parsePageToken(req.GetPageToken(), filterDigest)
 	if err != nil {
@@ -554,7 +570,7 @@ func (s *Store) ListEvents(req *runtimev1.ListAuditEventsRequest) (*runtimev1.Li
 	query.timeBounds(req.GetFromTime(), req.GetToTime())
 
 	events := make([]*runtimev1.AuditEventRecord, 0)
-	end, hasMore, err := s.page(query, "record", start, boundedPageSize(req.GetPageSize(), 200), func(rows *sql.Rows) error {
+	end, hasMore, err := s.page(query, "record", start, pageSize, func(rows *sql.Rows) error {
 		var encoded []byte
 		if err := rows.Scan(&encoded); err != nil {
 			return err

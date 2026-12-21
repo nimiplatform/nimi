@@ -15,6 +15,8 @@ func TestWindowsProductionRuntimeConfigUsesOnlyServiceOwnedRootAndFixedAuthority
 	t.Setenv("NIMI_RUNTIME_GRPC_ADDR", "127.0.0.1:59999")
 	t.Setenv("NIMI_RUNTIME_ACCOUNT_REALM_BASE_URL", "https://attacker.invalid")
 	t.Setenv("NIMI_RUNTIME_AUTH_JWT_ISSUER", "https://attacker.invalid")
+	t.Setenv("NIMI_AI_RELAY_ENVIRONMENT", "preview")
+	t.Setenv("NIMI_AI_RELAY_DOWNLOAD_ORIGIN", "https://attacker.invalid")
 
 	root := t.TempDir()
 	first, err := loadWindowsProtectedRuntimeConfig(root)
@@ -28,7 +30,8 @@ func TestWindowsProductionRuntimeConfigUsesOnlyServiceOwnedRootAndFixedAuthority
 	if first.RuntimeID == "" || second.RuntimeID != first.RuntimeID {
 		t.Fatalf("service-owned RuntimeID is not stable: first=%q second=%q", first.RuntimeID, second.RuntimeID)
 	}
-	if first.AccountRealmBaseURL != windowsProductionRealmBaseURL || first.AuthJWTIssuer != windowsProductionRealmBaseURL {
+	if first.AccountRealmBaseURL != windowsProductionRealmBaseURL || first.AuthJWTIssuer != windowsProductionRealmBaseURL ||
+		first.AIInputRelayEnvironment != "production" || first.AIInputRelayDownloadOrigin != "" {
 		t.Fatalf("caller environment altered production config: %+v", first)
 	}
 	wantState := filepath.Join(root, "runtime", windowsProductionInstallStateFile)
@@ -62,7 +65,8 @@ func TestWindowsProtectedRuntimeConfigAdmitsOnlyServiceOwnedLocalDevelopmentProf
 	if err != nil {
 		t.Fatalf("load local-development config: %v", err)
 	}
-	if cfg.AccountRealmBaseURL != windowsLocalDevelopmentRealmBaseURL || cfg.AuthJWTIssuer != windowsLocalDevelopmentRealmBaseURL {
+	if cfg.AccountRealmBaseURL != windowsLocalDevelopmentRealmBaseURL || cfg.AuthJWTIssuer != windowsLocalDevelopmentRealmBaseURL ||
+		cfg.AIInputRelayEnvironment != "preview" {
 		t.Fatalf("local-development authority was not selected from service-owned state: %+v", cfg)
 	}
 }

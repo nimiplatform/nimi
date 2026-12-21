@@ -9,6 +9,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -119,12 +121,20 @@ func (s *Service) commitAgentPresentation(
 			asset.contentFormat = runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_IMAGE
 		}
 	}
-	previousEntry := current
-	s.agents[identity.LocalAgentRef] = next
-	if err := s.stateRepo.saveStateLockedWithTxHook(s, presentationAssetCommitHook(identity.LocalAgentRef, imported, next)); err != nil {
-		s.agents[identity.LocalAgentRef] = previousEntry
+	// Validation and asset decoding may outlive the stream's original admission.
+	// Hold current account and registration authority through the SQLite commit.
+	persist := func(writer context.Context) error {
+		return s.stateRepo.persistAgentDeltaContext(writer, next, nil, s.sequence, presentationAssetCommitHook(identity.LocalAgentRef, imported, next))
+	}
+	if decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok {
+		err = s.commitLocalAppOwnerMutation(ctx, localappop.IngressAgentPresentationCommit, decision, persist)
+	} else {
+		err = persist(ctx)
+	}
+	if err != nil {
 		return nil, nil, nil, 0, err
 	}
+	s.agents[identity.LocalAgentRef] = next
 	for _, r := range s.displays.requests {
 		if r.agent != identity.LocalAgentRef || r.state != "active" {
 			continue

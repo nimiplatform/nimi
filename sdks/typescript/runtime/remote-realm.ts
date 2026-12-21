@@ -1,6 +1,6 @@
 import { AccountReasonCode, ReasonCode, type RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import { createNimiLocalAppWorldCoreClient } from '../core/app/local-app-runtime-platform.js';
-import { createNimiLocalAppPersonaCharacterClient } from '../core/app/local-app-runtime-platform-persona-character.js';
+import { createNimiLocalAppPersonaCharacterClient, localAppRealmFailureReason } from '../core/app/local-app-runtime-platform-persona-character.js';
 import { createNimiError, extractNimiErrorFields } from '../types/index.js';
 
 type Method = 'WorldCoreController_listWorldCores' | 'WorldCoreController_getWorldCore'
@@ -21,9 +21,9 @@ export function createRemoteAppRealmClients(runtime: Pick<RuntimeTypedClient, 'i
     try { response = await runtime.invokeRealmUnary({ methodId, realmBaseUrl: '', requestJson: JSON.stringify(request), timeoutMs: 30_000 }); }
     catch (error) {
       const fields = extractNimiErrorFields(error);
-      throw failure(reason(fields.reasonCode || fields.code || ''), fields.actionHint);
+      throw failure(localAppRealmFailureReason(fields.reasonCode || fields.code || ''), fields.actionHint);
     }
-    if (!response.accepted) throw failure(reason(ReasonCode[response.reasonCode], response.accountReasonCode));
+    if (!response.accepted) throw failure(localAppRealmFailureReason(ReasonCode[response.reasonCode], response.accountReasonCode === AccountReasonCode.BROKER_RESPONSE_TOO_LARGE));
     if (response.reasonCode !== ReasonCode.ACTION_EXECUTED || response.accountReasonCode !== AccountReasonCode.ACTION_EXECUTED
       || response.productionInert || response.httpStatus < 200 || response.httpStatus >= 300 || response.errorMessage) throw failure('contract-invalid');
     try { return JSON.parse(response.responseJson); }
@@ -59,22 +59,4 @@ export function createRemoteAppRealmClients(runtime: Pick<RuntimeTypedClient, 'i
 function failure(reasonCode: string, actionHint?: string) {
   return createNimiError({ message: `Realm resource operation failed: ${reasonCode}.`, reasonCode,
     actionHint: typeof actionHint === 'string' ? actionHint : 'handle_realm_resource_failure', source: 'runtime' });
-}
-function reason(value: string, accountReason?: AccountReasonCode): string {
-  switch (value) {
-    case 'LOCAL_APP_OPERATION_UNAVAILABLE': case 'LOCAL_APP_OPERATION_UNSUPPORTED': case 'SDK_RUNTIME_REMOTE_UNAVAILABLE': return 'capability-unavailable';
-    case 'PROTOCOL_ENVELOPE_INVALID': case 'REALM_REQUEST_REJECTED': return 'invalid-input';
-    case 'AUTH_TOKEN_INVALID': case 'LOCAL_APP_PROCESS_MISMATCH': case 'LOCAL_APP_SESSION_REVOKED': case 'LOCAL_APP_ACCOUNT_CHANGED':
-    case 'LOCAL_APP_SNAPSHOT_UNAVAILABLE': case 'SDK_RUNTIME_CLIENT_CONTEXT_INVALID': return 'session-invalid';
-    case 'PRINCIPAL_UNAUTHORIZED': case 'APP_SCOPE_FORBIDDEN': case 'LOCAL_APP_ACCESS_DENIED': return 'access-denied';
-    case 'LOCAL_APP_OWNER_UNAVAILABLE': return 'owner-authority-missing';
-    case 'REALM_NOT_FOUND': return 'not-found';
-    case 'REALM_CONFLICT': return 'content-conflict';
-    case 'REALM_RATE_LIMITED': return 'rate-limited';
-    case 'REALM_UNAVAILABLE': return 'realm-unavailable';
-    case 'REALM_OPERATION_FAILED': return 'upstream-failed';
-    case 'APP_MESSAGE_PAYLOAD_TOO_LARGE': return 'request-too-large';
-    case 'REALM_CONTRACT_INVALID': return accountReason === AccountReasonCode.BROKER_RESPONSE_TOO_LARGE ? 'response-too-large' : 'contract-invalid';
-    default: return 'contract-invalid';
-  }
 }

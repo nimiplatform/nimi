@@ -31,6 +31,8 @@ const (
 	defaultWakeRequestTimeout = 15 * time.Second
 	maxTunnelFrameBytes       = 1 << 20
 	maxActivePeerStreams      = 128
+	maxQueuedTunnelBytes      = maxActivePeerStreams * tunnelMaxBufferedBytes
+	maxQueuedTunnelFrames     = maxQueuedTunnelBytes / chunkBytes
 	maxTunnelRoutes           = 128
 )
 
@@ -47,6 +49,7 @@ type tunnelHostKey struct {
 
 type tunnelDataChannel interface {
 	ReadyState() webrtc.DataChannelState
+	OnOpen(func())
 	BufferedAmount() uint64
 	Send([]byte) error
 	Close() error
@@ -122,6 +125,7 @@ type peerTunnelBridge struct {
 	lastStreamID   uint32
 	controlQueue   []*runtimev1.RemoteTunnelFrame
 	dataQueue      []*runtimev1.RemoteTunnelFrame
+	queuedBytes    int
 	notifyWrite    chan struct{}
 	bufferLow      chan struct{}
 }
@@ -182,6 +186,7 @@ func newPeerTunnelBridgeWithResolver(
 		bufferLow:      make(chan struct{}, 1),
 	}
 	if channel != nil {
+		channel.OnOpen(b.wakeWriter)
 		channel.OnBufferedAmountLow(func() {
 			select {
 			case b.bufferLow <- struct{}{}:
@@ -197,13 +202,26 @@ func (b *peerTunnelBridge) enqueue(frame *runtimev1.RemoteTunnelFrame) {
 	if b == nil || frame == nil || b.ctx.Err() != nil {
 		return
 	}
+	size := proto.Size(frame)
 	b.mu.Lock()
+	if size > maxTunnelFrameBytes || b.queuedBytes+size > maxQueuedTunnelBytes ||
+		len(b.controlQueue)+len(b.dataQueue) >= maxQueuedTunnelFrames {
+		b.mu.Unlock()
+		// Never discard a frame and continue the stream as if it were intact.
+		b.manager.detachBridge(b, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED)
+		return
+	}
+	b.queuedBytes += size
 	if isTunnelControlFrame(frame) {
 		b.controlQueue = append(b.controlQueue, frame)
 	} else {
 		b.dataQueue = append(b.dataQueue, frame)
 	}
 	b.mu.Unlock()
+	b.wakeWriter()
+}
+
+func (b *peerTunnelBridge) wakeWriter() {
 	select {
 	case b.notifyWrite <- struct{}{}:
 	default:
@@ -218,12 +236,14 @@ func (b *peerTunnelBridge) nextFrame(allowData bool) (*runtimev1.RemoteTunnelFra
 		frame := b.controlQueue[0]
 		b.controlQueue[0] = nil
 		b.controlQueue = b.controlQueue[1:]
+		b.queuedBytes -= proto.Size(frame)
 		return frame, true
 	}
 	if allowData && len(b.dataQueue) > 0 {
 		frame := b.dataQueue[0]
 		b.dataQueue[0] = nil
 		b.dataQueue = b.dataQueue[1:]
+		b.queuedBytes -= proto.Size(frame)
 		return frame, true
 	}
 	return nil, false
@@ -231,8 +251,25 @@ func (b *peerTunnelBridge) nextFrame(allowData bool) (*runtimev1.RemoteTunnelFra
 
 func (b *peerTunnelBridge) writeLoop() {
 	for {
-		if b.ctx.Err() != nil {
+		if b.ctx.Err() != nil || b.channel == nil {
 			return
+		}
+		if b.channel.ReadyState() != webrtc.DataChannelStateOpen {
+			select {
+			case <-b.ctx.Done():
+				return
+			case <-b.notifyWrite:
+				continue
+			}
+		}
+		// Controls can preempt stalled DATA, up to one extra frame budget.
+		if b.channel.BufferedAmount() > tunnelMaxBufferedBytes+maxTunnelFrameBytes {
+			select {
+			case <-b.ctx.Done():
+				return
+			case <-b.bufferLow:
+				continue
+			}
 		}
 		// Always drain control frames (RESET, GOAWAY, CREDIT) immediately,
 		// even when DATA transmission is backpressured.
@@ -240,8 +277,7 @@ func (b *peerTunnelBridge) writeLoop() {
 		if !ok {
 			// Check backpressure BEFORE popping DATA so newly queued control
 			// frames preempt immediately instead of stalling behind DATA.
-			if b.channel != nil && b.channel.ReadyState() == webrtc.DataChannelStateOpen &&
-				b.channel.BufferedAmount() > tunnelMaxBufferedBytes {
+			if b.channel.BufferedAmount() > tunnelMaxBufferedBytes {
 				select {
 				case <-b.ctx.Done():
 					return
@@ -261,14 +297,11 @@ func (b *peerTunnelBridge) writeLoop() {
 				}
 			}
 		}
-		if b.channel == nil || b.channel.ReadyState() != webrtc.DataChannelStateOpen {
-			continue
-		}
 		payload, err := proto.Marshal(frame)
-		if err != nil || len(payload) > maxTunnelFrameBytes {
-			continue
+		if err != nil || b.channel.Send(payload) != nil {
+			b.manager.detachBridge(b, runtimev1.RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED)
+			return
 		}
-		_ = b.channel.Send(payload)
 	}
 }
 
@@ -1034,7 +1067,7 @@ func (s *Service) SetInstalledAppRemoteWakePolicy(
 		AccountID:          p.AccountID,
 		BindingID:          req.GetExpectedBindingId(),
 	}
-	diagnostic, err := s.commit(ctx, p, "remote_wake_policy.set", map[string]any{
+	diagnostic, err := s.commit(ctx, principalActor(p), "remote_wake_policy.set", map[string]any{
 		"binding_id":        scope.BindingID,
 		"allow_remote_wake": req.GetAllowRemoteWake(),
 	}, func() error {

@@ -165,8 +165,14 @@ export async function performDesktopBrowserAuth(
     // this wait as soon as either operation fails.
     const opened = async () => {
       if (signal?.aborted) throw new DesktopBrowserAuthWaitEndedError();
-      const result = await bridge.openExternalUrl(launchUrl);
-      if (!result.opened) throw new Error(authMessage('desktopBrowserOpenFailed'));
+      try {
+        const result = await bridge.openExternalUrl(launchUrl);
+        if (!result.opened) throw new Error('Browser did not open');
+      } catch (cause) {
+        throw Object.assign(new Error(authMessage('desktopBrowserOpenFailed'), { cause }), {
+          reasonCode: 'desktop-browser-open-failed',
+        });
+      }
       if (listener.signal.aborted) return;
       options.onOpened?.();
       options.onBrowserOpened?.(async () => !listener.signal.aborted && (await bridge.openExternalUrl(launchUrl)).opened);

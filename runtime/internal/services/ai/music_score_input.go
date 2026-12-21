@@ -42,7 +42,7 @@ func (s *Service) uploadLocalAppMusicScore(ctx context.Context, decision account
 	defer release()
 	until := time.Now().UTC().Add(musicRecoveryRetention)
 	if err := s.runtimeArtifacts.PutStream(ctx, id, runtimeartifact.ArtifactRecord{MimeType: "text/vnd.abc", SizeBytes: int64(len(req.GetBytes())), MusicRecoveryUntil: until, Owner: &runtimeartifact.ArtifactOwner{SubjectUserID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject, AppID: decision.AppID}}, io.NopCloser(bytes.NewReader(req.GetBytes()))); err != nil {
-		return nil, canonicalAudioInternalError(err)
+		return nil, localAppMusicImportError(err)
 	}
 	return &runtimev1.UploadLocalAppArtifactResponse{ArtifactId: id, MimeType: "text/vnd.abc", SizeBytes: int64(len(req.GetBytes())), ExpiresAt: timestamppb.New(until)}, nil
 }

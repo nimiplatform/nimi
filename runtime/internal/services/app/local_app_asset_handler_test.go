@@ -15,6 +15,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -235,6 +236,63 @@ func TestAssetUploadCannotCommitAfterNativeSessionRevocation(t *testing.T) {
 	}
 }
 
+func TestAssetUploadRejectsRepeatedMetadataAndInterruptedInput(t *testing.T) {
+	f, admit := newLocalAppAssetFixture(t)
+	store, err := f.service.localAppAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := appstorage.ManagedOwner{AccountID: "account-1", RegisteredAppSubject: f.registration.RegisteredAppSubject}
+	meta := &runtimev1.WriteLocalAppAssetRequest{Frame: &runtimev1.WriteLocalAppAssetRequest_Metadata{
+		Metadata: &runtimev1.WriteLocalAppAssetMetadata{RelativePath: "partial.bin"},
+	}}
+	data := &runtimev1.WriteLocalAppAssetRequest{Frame: &runtimev1.WriteLocalAppAssetRequest_BodyChunk{BodyChunk: []byte("partial")}}
+	for _, stream := range []*localAppAssetWriteTestStream{
+		{requests: []*runtimev1.WriteLocalAppAssetRequest{meta, data, meta}},
+		{requests: []*runtimev1.WriteLocalAppAssetRequest{meta, data}, inputErr: io.ErrUnexpectedEOF},
+	} {
+		stream.ctx = admit(localappop.IngressStorageAssetWrite)
+		if err := f.service.WriteLocalAppAsset(stream); err == nil || stream.response != nil {
+			t.Fatal("incomplete upload accepted")
+		}
+		if _, err := store.Stat(t.Context(), owner, "partial.bin"); err != appstorage.ErrAssetNotFound {
+			t.Fatal("partial asset published", err)
+		}
+	}
+}
+
+func assertArtifactPublication(t *testing.T, admitted context.Context, allowed bool) {
+	t.Helper()
+	store, err := runtimeartifact.NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(admitted)
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject, AppID: decision.AppID}
+	// Bypass only the asynchronous cancellation notification. The synchronous
+	// final check must consult the original session, registration and account.
+	record, err := runtimeartifact.CommitUploadedStream(context.WithoutCancel(admitted), store,
+		runtimeartifact.ArtifactRecord{MimeType: "application/pdf", SizeBytes: 4, Owner: owner}, bytes.NewReader([]byte("body")))
+	if allowed {
+		if err != nil || record == nil || store.Len() != 1 {
+			t.Fatalf("live upload rejected: %v", err)
+		}
+	} else if err == nil || record != nil || store.Len() != 0 {
+		t.Fatalf("revoked upload published: %v, err=%v", record, err)
+	}
+}
+
+func TestArtifactPublicationRechecksNativeAppSession(t *testing.T) {
+	f, admit := newLocalAppAssetFixture(t, "runtime.consume")
+	ctx := admit(localappop.IngressArtifactUploadStream)
+	unary := admit(localappop.IngressArtifactUpload)
+	assertArtifactPublication(t, ctx, true)
+	assertArtifactPublication(t, unary, true)
+	f.connection.Revoke()
+	assertArtifactPublication(t, ctx, false)
+	assertArtifactPublication(t, unary, false)
+}
+
 func localAppAssetTestContext(operation accountservice.LocalAppOperation, accountID, subject string) context.Context {
 	return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 		AccountID: accountID, RegisteredAppSubject: subject, Operation: operation,
@@ -270,10 +328,14 @@ type localAppAssetWriteTestStream struct {
 	response *runtimev1.WriteLocalAppAssetResponse
 	index    int
 	onEOF    func()
+	inputErr error
 }
 
 func (stream *localAppAssetWriteTestStream) Recv() (*runtimev1.WriteLocalAppAssetRequest, error) {
 	if stream.index >= len(stream.requests) {
+		if stream.inputErr != nil {
+			return nil, stream.inputErr
+		}
 		if stream.onEOF != nil {
 			stream.onEOF()
 			stream.onEOF = nil

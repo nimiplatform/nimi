@@ -12,6 +12,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
@@ -109,6 +110,9 @@ func (s *Service) storeUploadedMediaStream(ctx context.Context, owner *runtimear
 	record := runtimeartifact.ArtifactRecord{Owner: owner, MimeType: mime, SizeBytes: size, ContentSHA256: "sha256:" + strings.TrimPrefix(digest, "sha256:")}
 	artifact, err := runtimeartifact.CommitUploadedStream(ctx, s.runtimeArtifacts, record, source)
 	if err != nil {
+		if _, ok := status.FromError(err); ok {
+			return nil, err
+		}
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "uploaded runtime artifact could not be stored"})
 	}
 	return artifact, nil

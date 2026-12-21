@@ -124,6 +124,30 @@ type Store interface {
 	Len() int
 }
 
+type appUploadCommitKey struct{}
+type appUploadCommit func(context.Context, func() error) error
+
+// WithAppUploadCommit binds the original App admission to the final
+// publication. Reading and hashing an uncommitted candidate hold no fences.
+func WithAppUploadCommit(ctx context.Context, commit func(context.Context, func() error) error) context.Context {
+	return context.WithValue(ctx, appUploadCommitKey{}, appUploadCommit(commit))
+}
+
+func HasAppUploadCommit(ctx context.Context) bool {
+	commit, _ := ctx.Value(appUploadCommitKey{}).(appUploadCommit)
+	return commit != nil
+}
+
+func publishArtifactStream(ctx context.Context, publish func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if commit, ok := ctx.Value(appUploadCommitKey{}).(appUploadCommit); ok {
+		return commit(ctx, publish)
+	}
+	return publish()
+}
+
 // GeneratedVoiceArtifactSelector identifies generated voice artifacts to remove.
 // Empty selector is rejected because cleanup must be explicit.
 type GeneratedVoiceArtifactSelector struct {
@@ -185,7 +209,7 @@ func (s *MemoryStore) PutStream(ctx context.Context, artifactID string, record A
 		return err
 	}
 	record.Bytes = payload
-	return s.Put(artifactID, record)
+	return publishArtifactStream(ctx, func() error { return s.Put(artifactID, record) })
 }
 
 // Get retrieves an artifact record by id. Second return value indicates

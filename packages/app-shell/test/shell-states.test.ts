@@ -401,6 +401,41 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     expect(ro.shadow.querySelector('.center-head-title')?.textContent).toBe('Local agents');
   });
 
+  it.each([
+    ['en', 'save your work', 'Back to App', 'Reload App'],
+    ['zh-CN', '保存当前工作', '返回应用', '重新加载应用'],
+  ])('offers explicit recovery after a partner module load failure in %s', async (locale, warning, back, reload) => {
+    document.documentElement.lang = locale;
+    const draft = document.createElement('textarea');
+    draft.value = 'Unsaved work';
+    document.body.append(draft);
+    const reloadPage = vi.fn();
+    const view = Object.create(window, { location: { value: { search: '', reload: reloadPage } } });
+    vi.spyOn(document, 'defaultView', 'get').mockReturnValue(view);
+    const load = vi.spyOn(agentLoader, 'loadAgentCenter')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+      .mockRejectedValueOnce(new TypeError('NetworkError'));
+    const { shell, shadow } = mountWithFeatures({ modelSettings: false, localAgents: true, agentManagement: true });
+    shell.openCenter({ section: 'agents' });
+    const panel = () => shadow.querySelector<HTMLElement>('.center-agents')!;
+    const action = (label: string) => [...panel().querySelectorAll('button')].find(btn => btn.textContent === label)!;
+    await vi.waitFor(() => expect(panel().textContent).toContain(warning));
+    expect(panel().textContent).not.toMatch(/404|410|retired|退役/u);
+    const staleReload = action(reload);
+    action(back).click();
+    expect(panel()).toBeNull();
+    staleReload.click();
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(draft.value).toBe('Unsaved work');
+    expect(draft.isConnected).toBe(true);
+    shell.openCenter({ section: 'agents' });
+    await vi.waitFor(() => expect(panel().textContent).toContain(warning));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(reloadPage).not.toHaveBeenCalled();
+    action(reload).click();
+    expect(reloadPage).toHaveBeenCalledOnce();
+  });
+
   it('discards the result of a module load after the user leaves the section', async () => {
     const mount = vi.fn();
     let resolve!: (module: { mount: typeof mount }) => void;
@@ -1767,8 +1802,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     // Without slotId -> returns ok: true, scope
     expect(await requireNimiRuntime({ feature: 'PC Sync', action: 'storage' })).toEqual({ ok: true, scope });
 
-    // With undeclared slotId -> does not throw and returns ok: true
-    expect(shell.requireRuntime({ slotId: 'undeclared' })).toEqual({ ok: true, scope });
+    expect(shell.requireRuntime({ slotId: 'undeclared' })).toMatchObject({ ok: false, reason: 'unavailable', prompted: false });
 
     // With declared slot in unset posture: silent -> no drawer; interactive -> opens models/writing with warning prompt
     const silentUnset = shell.requireRuntime({ feature: 'AI Draft', action: 'ai', slotId: 'writing', silent: true });
@@ -1997,11 +2031,40 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('uses one language for a sign-in card without letting display copy change access', () => {
+    document.documentElement.lang = 'zh-CN';
+    const zh = { displayName: '写作台', accessMode: 'guest-preview', description: 'first\nsecond' };
+    mountBootstrap({
+      appId: 'app.demo.writer', accessMode: 'auth-required',
+      displayName: 'Writer', tagline: 'English tagline', description: 'English description',
+      highlights: [{ title: 'English highlight' }], locales: { zh },
+    });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const { session } = createMockSession({
+      identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
+      busy: 'none', issue: null, pendingRevocation: false, webView: null,
+    });
+    shell.attachSession(session, { autoStart: false });
+    document.body.appendChild(shell);
+    const gate = shell.shadowRoot!.querySelector('[data-shell-part="gate-card"]')!;
+    expect(gate.querySelector('h1')?.textContent).toBe('写作台');
+    expect(gate.textContent).not.toMatch(/English|first/);
+    expect(gate.querySelector('.gate-highlights, .gate-tagline')).toBeNull();
+  });
+
   it('renders enhanced auth-required landing Gate Card with tagline, highlights, tunnel badge, value prop, and XSS-safe escaping in EN & ZH', async () => {
     const xssTitle = '</script><img src=x onerror=alert(1)>';
     mountBootstrap({
       appId: 'app.demo.tunnel-landing',
       displayName: 'Local Studio',
+      locales: {
+        zh: {
+          displayName: '本地工作室',
+          tagline: '用自己的电脑工作',
+          description: '连接到电脑上的工作室。',
+          highlights: [{ title: '私人工作区', description: xssTitle }],
+        },
+      },
       tagline: 'Private AI workspace on your own machine',
       description: 'Connect to your running desktop studio from anywhere.',
       highlights: [
@@ -2058,9 +2121,22 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     await Promise.resolve();
     await new Promise((r) => setTimeout(r, 0));
     expect(shadow.querySelector('.gate-carrier-badge')?.textContent).toBe('运行在你的 Nimi 电脑');
+    expect(shadow.querySelector('h1.title')?.textContent).toBe('本地工作室');
+    expect(shadow.querySelector('.gate-tagline')?.textContent).toBe('用自己的电脑工作');
+    expect(shadow.querySelector('.subtitle')?.textContent).toBe('连接到电脑上的工作室。');
+    expect(shadow.querySelector('.gate-highlights')?.textContent).toContain('私人工作区');
+    expect(shadow.querySelector('.gate-highlights')?.textContent).toContain(xssTitle);
+    expect(shadow.querySelector('.gate-highlights img')).toBeNull();
+    expect(shadow.textContent).not.toContain('Zero cloud lock-in');
     expect(shadow.querySelector('[data-shell-part="gate-highlights"]')?.textContent).toContain('核心能力');
     expect(shadow.querySelector('[data-shell-part="gate-value-prop"]')?.textContent).toContain('加密通道直连你的电脑');
     assertNoForbiddenJargon(shadow, 'landing gate ZH');
+    document.documentElement.lang = 'en';
+    await Promise.resolve();
+    expect(shadow.querySelector('h1.title')?.textContent).toBe('Local Studio');
+    expect(shadow.querySelector('.gate-highlights')?.textContent).toContain('Zero cloud lock-in');
+    expect(shell.session).toBe(mock.session);
+    expect(appMain.hasAttribute('inert')).toBe(true);
   });
 
   it('handles verifier regression cases: pendingRevocation/tunnelUnready prompts with live scope, unawaited initial slot refresh, and unexpected sign-out after manual disconnect', async () => {
@@ -2107,7 +2183,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
 
     // 2. Before initial refreshSlots() resolves (slot snapshot not yet observed), requireRuntime must NOT falsely block as slot-unconfigured
     expect(pendingGet).toHaveBeenCalledTimes(1);
-    expect(shell.requireRuntime({ feature: 'AI Draft', slotId: 'writing' })).toEqual({ ok: true, scope: liveScope });
+    expect(shell.requireRuntime({ feature: 'AI Draft', slotId: 'writing' })).toMatchObject({ ok: false, reason: 'connecting', prompted: false });
     expect(shadow.querySelector('dialog')).toBeNull();
 
     // Once initial refresh resolves with an observed empty snapshot, requireRuntime DOES gate as slot-unconfigured
@@ -2562,18 +2638,11 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     shell.attachSession(mock.session, { autoStart: false });
     document.body.appendChild(shell);
 
-    // Two concurrent requireNimiRuntime calls issue overlapping reads; resolving the
-    // superseded read FIRST must NOT let the first caller fail open before the latest resolves.
+    // Both guards join the initial read for the same record and scope.
     const p1 = requireNimiRuntime({ slotId: 'writing', silent: true });
     const p2 = requireNimiRuntime({ slotId: 'writing', silent: true });
-    await vi.waitFor(() => expect(resolvers.length).toBeGreaterThanOrEqual(2));
-
-    // Resolve earlier reads before the latest read
-    for (let i = 0; i < resolvers.length - 1; i += 1) {
-      resolvers[i]!({ revision: '0', config: null, effectiveSelections: [] });
-    }
-    await Promise.resolve();
-    resolvers[resolvers.length - 1]!({ revision: '0', config: null, effectiveSelections: [] });
+    expect(resolvers).toHaveLength(1);
+    resolvers[0]!({ revision: '0', config: null, effectiveSelections: [] });
     const [r1, r2] = await Promise.all([p1, p2]);
     expect(r1).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
     expect(r2).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
@@ -2604,6 +2673,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       webView: { viewKey: 'web-race', scope: raceScope },
     });
     const race1 = requireNimiRuntime({ slotId: 'writing', silent: true });
+    const superseding = shell.refreshSlots();
     const race2 = requireNimiRuntime({ slotId: 'writing', silent: true });
     await vi.waitFor(() => expect(raceResolvers.length).toBeGreaterThanOrEqual(2));
     // Reject all superseded reads BEFORE the latest superseding read resolves empty.
@@ -2612,7 +2682,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     }
     await Promise.resolve();
     raceResolvers[raceResolvers.length - 1]!.resolve({ revision: '0', config: null, effectiveSelections: [] });
-    const [raceRes1, raceRes2] = await Promise.all([race1, race2]);
+    const [raceRes1, raceRes2] = await Promise.all([race1, race2, superseding]);
     expect(raceRes1).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
     expect(raceRes2).toMatchObject({ ok: false, reason: 'slot-unconfigured', slotId: 'writing' });
 

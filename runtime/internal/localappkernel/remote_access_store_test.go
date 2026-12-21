@@ -201,6 +201,12 @@ func TestTier1ClosedWhitelistAndAtomicPausedVeto(t *testing.T) {
 	if err != nil || afterExplicit.Paused || afterExplicit.AutoApproved || afterExplicit.ApprovedRevision != 2 {
 		t.Fatalf("explicit PC confirm state = %+v, err=%v", afterExplicit, err)
 	}
+	if err := store.ConfirmRegistrationWithOptions(ctx, scope, input, ConfirmRegistrationOptions{AutoApproved: true, RejectPaused: true}); !errors.Is(err, ErrStateConflict) {
+		t.Fatalf("duplicate auto approval replaced an explicit grant: %v", err)
+	}
+	if afterDuplicate, err := store.Source(ctx, scope, input.ClientID); err != nil || afterDuplicate != afterExplicit {
+		t.Fatalf("duplicate poll changed source state = %+v, err=%v", afterDuplicate, err)
+	}
 }
 
 func TestPerInstallationRemoteWakePolicyDefaultsOffAndScopesStrictly(t *testing.T) {

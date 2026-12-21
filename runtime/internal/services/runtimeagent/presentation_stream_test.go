@@ -16,8 +16,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 )
@@ -85,6 +87,11 @@ func presentationChunk(i int, data []byte) *runtimev1.CommitLocalAppAgentPresent
 
 func commitStreamFixture(t *testing.T, svc *Service, ctx context.Context, f *presentationCommitFixture) (*runtimev1.LocalAppAgentCommitPresentationResponse, error) {
 	t.Helper()
+	if svc.localAppIngressRevalidator == nil {
+		svc.SetLocalAppIngressRevalidator(localAppIngressRevalidatorFunc(func(current context.Context, _ localappop.Ingress) (context.Context, error) {
+			return current, nil
+		}))
+	}
 	stream, err := authorizedAgentFixtureClient(t, svc, ctx).CommitLocalAppAgentPresentation(ctx)
 	if err != nil {
 		return nil, err
@@ -150,6 +157,49 @@ func testPresentationBackground(t *testing.T) *presentationTestMaterial {
 	return &presentationTestMaterial{
 		Role: backgroundRole, FileName: "background.png", MediaType: "image/png",
 		Content: buf.Bytes(), Sha256: sha256HexBytes(buf.Bytes()),
+	}
+}
+
+func TestPresentationStreamRequiresCurrentOwnerAtCommit(t *testing.T) {
+	svc, account, agent := newLocalAppConfigureTestService(t)
+	decision, ctx := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x6d, account)
+	_, readCtx := localAppConfigureContext(accountservice.LocalAppOperationPresentationSnapshot, 0x6d, account)
+	handle := mintLocalAppAgentHandle(decision, agent)
+	input := &presentationCommitFixture{
+		AgentHandle: handle,
+		Intent: &runtimev1.LocalAppAgentPresentationIntent{Patch: &runtimev1.AgentPresentationProfilePatch{
+			ContentFormat: runtimev1.AgentPresentationFormat_AGENT_PRESENTATION_FORMAT_VRM.Enum(),
+		}},
+		ImportedAssets: []*presentationTestMaterial{testPresentationVRMMaterial()},
+	}
+	for _, changed := range []bool{false, true} {
+		svc.SetLocalAppIngressRevalidator(localAppIngressRevalidatorFunc(func(current context.Context, ingress localappop.Ingress) (context.Context, error) {
+			if ingress != localappop.IngressAgentPresentationCommit {
+				t.Errorf("wrong ingress: %v", ingress)
+			}
+			if changed {
+				next := decision
+				next.RegisteredAppSubject = "replacement"
+				return accountservice.ContextWithAuthorizedLocalAppDecision(current, next), nil
+			}
+			return nil, grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+		}))
+		_, err := commitStreamFixture(t, svc, ctx, input)
+		want := runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED
+		if changed {
+			want = runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED
+		}
+		if reason, _ := grpcerr.ExtractReasonCode(err); reason != want {
+			t.Fatalf("presentation admission change: %v, want %v", err, want)
+		}
+		snapshot, err := svc.GetLocalAppAgentPresentationSnapshot(readCtx, &runtimev1.GetLocalAppAgentPresentationSnapshotRequest{AgentHandle: handle})
+		if err != nil || snapshot.GetProjection().GetPresentationRevision() != 0 {
+			t.Fatalf("presentation changed: %v %v", snapshot, err)
+		}
+		var count int
+		if err := svc.backend.DB().QueryRow("SELECT COUNT(*) FROM runtime_agent_presentation_material").Scan(&count); err != nil || count != 0 {
+			t.Fatalf("unexpected committed materials: %d %v", count, err)
+		}
 	}
 }
 

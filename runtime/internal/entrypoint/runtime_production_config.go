@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/devenv"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 )
 
@@ -13,6 +14,13 @@ import (
 // service root, durable Runtime identity, and canonical Realm authority.
 func newProtectedRuntimeConfig(runtimeRoot, runtimeID, realmBaseURL string) config.Config {
 	llama := engine.DefaultLlamaConfig()
+	// The protected entry points already selected the official Realm or an
+	// admitted development profile. Do not read relay overrides from the process.
+	official, _ := devenv.ProfileFor("official")
+	relayEnvironment := "production"
+	if realmBaseURL != official.APIOrigin {
+		relayEnvironment = "preview"
+	}
 	return config.Config{
 		// Protected startup never opens these ordinary listeners. Config keeps
 		// syntactically valid loopback values for shared service construction.
@@ -44,6 +52,7 @@ func newProtectedRuntimeConfig(runtimeRoot, runtimeID, realmBaseURL string) conf
 		AuthJWTJWKSURL:                       realmBaseURL + "/api/auth/jwks",
 		AuthJWTRevocationURL:                 realmBaseURL + "/api/auth/sessions/introspect",
 		AccountRealmBaseURL:                  realmBaseURL,
+		AIInputRelayEnvironment:              relayEnvironment,
 		AccountRealmRealtimeURL:              protectedRealmRealtimeURL(realmBaseURL),
 		Providers:                            map[string]config.RuntimeFileTarget{},
 		SchedulingDiskDenialThresholdBytes:   500 * 1024 * 1024,

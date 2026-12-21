@@ -73,7 +73,7 @@ import { centerIcon } from './center-icons.js';
 import { attachConstructableSheets, type AdoptedSheetPair } from './styles.js';
 
 type SlotConfig = Pick<NimiAIConfigSnapshot, 'config' | 'revision'> &
-  Partial<Pick<NimiAIConfigSnapshot, 'effectiveSelections'>>;
+  Partial<Pick<NimiAIConfigSnapshot, 'effectiveSelections'>> & { readonly saved?: true };
 
 interface SlotCandidateOption {
   readonly cloudTarget?: NimiAIConfigCloudTargetOption;
@@ -161,6 +161,14 @@ function sanitizeBootstrapHighlights(raw: unknown): readonly NimiShellBootstrapH
   return items.length > 0 ? Object.freeze(items) : undefined;
 }
 
+function readAppDescription(input: NimiShellBootstrap) {
+  return {
+    tagline: sanitizeSingleLineText(input.tagline, 120),
+    description: sanitizeSingleLineText(input.description, 280),
+    highlights: sanitizeBootstrapHighlights(input.highlights),
+  };
+}
+
 function sameCenterPrompt(a: NimiCenterPrompt | null, b: NimiCenterPrompt | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -216,11 +224,9 @@ function readDefaultsFromIntent(intent: NimiPortableAppAIConfigIntent): NimiJson
 }
 
 function readVoiceIdFromIntent(intent: NimiPortableAppAIConfigIntent | undefined): string | undefined {
-  if (!intent) return undefined;
-  const defaults = readDefaultsFromIntent(intent);
-  if (!defaults) return undefined;
-  const candidate = defaults.voiceId ?? defaults.voice ?? defaults.presetVoiceId;
-  return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : undefined;
+  if (intent?.capabilityContract !== 'audio.synthesize') return undefined;
+  const voiceId = readDefaultsFromIntent(intent)?.voiceId;
+  return typeof voiceId === 'string' && voiceId.trim() ? voiceId : undefined;
 }
 
 function externalCandidateId(target: NimiAIConfigExternalTargetOption): string {
@@ -237,7 +243,10 @@ function mapSelectionToSlotState(
   selection: NimiAIConfigEffectiveSelection | undefined,
   voices: readonly NimiAppAIConfigPresetVoiceOption[],
 ): NimiShellSlotState {
-  const posture = modelConfigCapabilityPosture(intent, selection);
+  const route = intent?.route.oneofKind;
+  const posture = route && !resolveSlotAllowedRoutes(slot).has(route)
+    ? `${route}-configuration-blocked`
+    : modelConfigCapabilityPosture(intent, selection ?? null);
   const label = slot.label || modelConfigCapabilityFallbackLabel(slot.capabilityContract);
   const voiceId = readVoiceIdFromIntent(intent);
   const voiceName = voiceId ? voices.find((v) => v.voiceId === voiceId)?.name ?? voiceId : undefined;
@@ -298,14 +307,7 @@ type SlotTriState = 'ready' | 'unset' | 'blocked';
 
 function classifySlotPosture(state: NimiShellSlotState | undefined): SlotTriState {
   if (!state || state.posture === 'not-configured' || state.source === 'unset') return 'unset';
-  if (
-    state.posture === 'local-configured'
-    || state.posture === 'cloud-configured'
-    || state.posture === 'external-configured'
-  ) {
-    return 'ready';
-  }
-  return 'blocked';
+  return state.ready ? 'ready' : 'blocked';
 }
 
 function hasSlotStateChanged(
@@ -445,6 +447,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _dockSnapTimer: ReturnType<typeof setTimeout> | null = null;
   private _detachDockDragListeners: (() => void) | null = null;
   private _tunnelTransport: NimiShellTunnelTransport | null = null;
+  private _tunnelEpoch = 0;
   private _tunnelStatus: NimiShellTunnelStatus | null = null;
   private _autoAttachedTunnelScope: NimiAppScope | null = null;
   private _refreshingTunnelStatus = false;
@@ -679,30 +682,29 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private refreshTunnelStatus(): void {
     const transport = this._tunnelTransport;
     if (!transport?.getStatus || this._refreshingTunnelStatus) return;
+    const epoch = this._tunnelEpoch;
     this._refreshingTunnelStatus = true;
     void transport
       .getStatus()
       .then((status) => {
-        if (this._tunnelTransport !== transport) return;
+        if (this._tunnelEpoch !== epoch) return;
         this.setTunnelStatus(status);
       })
       .catch(() => undefined)
       .finally(() => {
-        this._refreshingTunnelStatus = false;
+        if (this._tunnelEpoch === epoch) this._refreshingTunnelStatus = false;
       });
   }
 
   attachTunnelTransport(transport: NimiShellTunnelTransport | null): void {
+    this._tunnelEpoch++;
+    this._refreshingTunnelStatus = false;
+    this._tunnelStatus = null;
+    this._wakingApp = false;
     this._tunnelTransport = transport;
     const bridge = this.getPreloadBridge();
     bridge?.attachTransport(transport);
-    if (!transport) {
-      this._refreshingTunnelStatus = false;
-      return;
-    }
-    if (transport.getStatus) {
-      this.refreshTunnelStatus();
-    }
+    this.refreshTunnelStatus();
   }
 
   getTunnelTransport(): NimiShellTunnelTransport | null {
@@ -1018,43 +1020,25 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     ) {
       if (slotId) {
         const declared = this.getDeclaredSlots().find((slot) => slot.slotId === slotId);
-        if (declared && this.hasModelSection()) {
-          const recordSlotId = this.resolveRecordSlotId(declared);
-          if (this._slotSnapshots.has(recordSlotId)) {
-            const posture = classifySlotPosture(this.getSlotState(declared.slotId) ?? undefined);
-            if (posture === 'unset' || posture === 'blocked') {
-              const reason = posture === 'blocked' ? 'slot-blocked' : 'slot-unconfigured';
-              if (!silent) {
-                this.openCenter({
-                  section: 'models',
-                  slotId: declared.slotId,
-                  prompt: { ...prompt, slotId: declared.slotId },
-                });
-              }
-              return Object.freeze({
-                ok: false as const,
-                reason,
-                reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
-                prompted: !silent,
-                slotId: declared.slotId,
-              });
-            }
-          } else if (this._slotReadFailed.has(recordSlotId)) {
-            if (!silent) {
-              this.openCenter({
-                section: 'models',
-                slotId: declared.slotId,
-                prompt: { ...prompt, slotId: declared.slotId },
-              });
-            }
-            return Object.freeze({
-              ok: false as const,
-              reason: 'unavailable' as const,
-              reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
-              prompted: !silent,
-              slotId: declared.slotId,
-            });
-          }
+        if (!declared || !scope.features.modelSettings) {
+          return Object.freeze({
+            ok: false as const, reason: 'unavailable' as const,
+            reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE, prompted: false, slotId,
+          });
+        }
+        const recordSlotId = this.resolveRecordSlotId(declared);
+        const posture = this._slotSnapshots.get(recordSlotId)?.effectiveSelections !== undefined
+          ? classifySlotPosture(this.getSlotState(slotId) ?? undefined)
+          : undefined;
+        if (posture !== 'ready') {
+          const reason = posture === 'unset' ? 'slot-unconfigured'
+            : posture === 'blocked' ? 'slot-blocked'
+            : this._slotReadFailed.has(recordSlotId) ? 'unavailable' : 'connecting';
+          const prompted = !silent && reason !== 'connecting' && this.hasModelSection();
+          if (prompted) this.openCenter({ section: 'models', slotId, prompt: { ...prompt, slotId } });
+          return Object.freeze({
+            ok: false as const, reason, reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE, prompted, slotId,
+          });
         }
       }
       return Object.freeze({ ok: true as const, scope });
@@ -1265,11 +1249,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         // Preserve the identity of a continuously empty slot. An intervening
         // creation and deletion must produce a different empty snapshot.
         this._slotReadFailed.delete(recordSlotId);
-        if (snap.revision !== '0' || current?.revision !== '0') this._slotSnapshots.set(recordSlotId, snap);
-        if (voices) {
-          for (const voiceSlot of voiceSlots) {
-            this._slotPresetVoices.set(voiceSlot.slotId, voices);
-          }
+        if (snap.revision !== '0' || current?.revision !== '0' || current.effectiveSelections === undefined) {
+          this._slotSnapshots.set(recordSlotId, snap);
+        }
+        for (const voiceSlot of voiceSlots) {
+          if (voices) this._slotPresetVoices.set(voiceSlot.slotId, voices);
+          else this._slotPresetVoices.delete(voiceSlot.slotId);
         }
         const entries = slotsForRecord.map((slot) => {
           const projected = this.projectSlotState(slot);
@@ -1281,7 +1266,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           this.scope === capturedScope
           && this._slotCacheEpoch === capturedEpoch
           && this._slotReads.get(recordSlotId) === read
-          && !this._slotSnapshots.has(recordSlotId)
+          && this._slotSnapshots.get(recordSlotId)?.effectiveSelections === undefined
         ) {
           this._slotReadFailed.add(recordSlotId);
         }
@@ -1315,7 +1300,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const recordSlotId = matchedSlot ? this.resolveRecordSlotId(matchedSlot) : slotIdOrRecordId;
     const group = this.getSlotsForRecord(recordSlotId);
     if (group.length === 0) return emitted;
-    const waitForSupersedingRead = async (ownPromise: Promise<unknown>): Promise<void> => {
+    const waitForSupersedingRead = async (ownPromise?: Promise<unknown>): Promise<void> => {
       let latest = this._inflightSlotReads.get(recordSlotId);
       while (
         latest
@@ -1335,6 +1320,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         if (latest?.promise === awaited) break;
       }
     };
+    const pending = this._inflightSlotReads.get(recordSlotId);
+    // Join the initial read. An explicit refresh after a write must supersede
+    // any notification read that started before the write.
+    if (this._slotSnapshots.get(recordSlotId)?.effectiveSelections === undefined && pending?.scope === capturedScope && pending.epoch === capturedEpoch) {
+      await waitForSupersedingRead();
+      return emitted;
+    }
     let ownPromise: Promise<unknown> | null = null;
     try {
       const readPromise = this.fetchRecordSnapshot(recordSlotId, group, capturedScope, capturedEpoch);
@@ -1551,7 +1543,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._slotReads.delete(recordSlotId);
     this._inflightSlotReads.delete(recordSlotId);
     this._slotReadFailed.delete(recordSlotId);
-    this._slotSnapshots.set(recordSlotId, receipt);
+    this._slotSnapshots.set(recordSlotId, { ...receipt, saved: true });
     for (const sibling of this.getSlotsForRecord(recordSlotId)) {
       this.projectSlotState(sibling);
     }
@@ -1685,7 +1677,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   async selectSlotVoice(slotId: string, voiceId: string): Promise<void> {
     const slot = this.getDeclaredSlots().find((entry) => entry.slotId === slotId);
-    if (!slot) return;
+    if (slot?.capabilityContract !== 'audio.synthesize') return;
     await this.saveSlotChoice(slot, (_, current) => {
       const baseIntent = current ?? createNimiLocalAIConfigCapabilityIntent({
         capabilityContract: slot.capabilityContract,
@@ -1725,8 +1717,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._unexpectedSessionLoss = false;
     this._revocationLock = false;
     this._autoAttachedTunnelScope = null;
-    this._tunnelStatus = null;
-    this._wakingApp = false;
     this.attachTunnelTransport(null);
     this.getPreloadBridge()?.setUnavailable({
       reasonCode: 'TUNNEL_SIGNED_OUT',
@@ -1748,21 +1738,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (!this._session) return;
     this._manualDisconnect = true;
     this._autoAttachedTunnelScope = null;
-    this._tunnelStatus = null;
-    this._wakingApp = false;
     this.attachTunnelTransport(null);
     this.getPreloadBridge()?.setUnavailable({
       reasonCode: 'TUNNEL_DISCONNECTED',
       message: 'Disconnected from your Nimi PC.',
     });
     this._session.disconnectRuntime();
-    this.dispatchEvent(
-      new CustomEvent('nimi:disconnected', {
-        bubbles: true,
-        composed: true,
-        detail: { manual: true, retained: false },
-      }),
-    );
   }
 
   triggerOpenAccountOwner(): void {
@@ -1771,12 +1752,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   triggerCheckAgain(): void {
-    if (this._tunnelStatus && this._tunnelTransport?.getStatus) {
-      void this._tunnelTransport
-        .getStatus()
-        .then((status) => this.setTunnelStatus(status))
-        .catch(() => undefined);
-    }
+    if (this._tunnelStatus) this.refreshTunnelStatus();
     if (!this._session) return;
     if (this._snapshot.identity.status === 'signed-in' && this._snapshot.runtime.status !== 'connected') {
       void this._session.connectRuntime();
@@ -1824,19 +1800,23 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       attrSurfaceTone === 'light' || attrSurfaceTone === 'dark' || attrSurfaceTone === 'auto'
         ? attrSurfaceTone
         : fromScript.surfaceTone;
-    const tagline = sanitizeSingleLineText(fromScript.tagline, 120);
-    const highlights = sanitizeBootstrapHighlights(fromScript.highlights);
-    const base = { ...fromScript };
-    delete (base as { tagline?: unknown }).tagline;
-    delete (base as { highlights?: unknown }).highlights;
+    const { locales, ...base } = fromScript;
+    const zh = locales?.zh;
+    const zhName = sanitizeSingleLineText(zh?.displayName, 120);
     return Object.freeze({
       ...base,
-      ...(tagline ? { tagline } : {}),
-      ...(highlights ? { highlights } : {}),
+      ...readAppDescription(base),
+      ...(zh && zhName ? { locales: { zh: { displayName: zhName, ...readAppDescription(zh) } } } : {}),
       ...(attrAppId ? { appId: attrAppId } : {}),
       ...(accessMode ? { accessMode } : {}),
       ...(surfaceTone ? { surfaceTone } : {}),
     });
+  }
+
+  private get appPresentation() {
+    return this._locale === 'zh' && this._bootstrap.locales?.zh
+      ? this._bootstrap.locales.zh
+      : this._bootstrap;
   }
 
   private createAutoSession(): NimiAppSession | null {
@@ -1927,8 +1907,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
     if (this._autoAttachedTunnelScope !== null || this._tunnelTransport !== null) {
       this._autoAttachedTunnelScope = null;
-      this._tunnelStatus = null;
-      this._wakingApp = false;
       this.attachTunnelTransport(null);
     }
 
@@ -1994,6 +1972,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       ?? (next.runtime.status === 'connected' ? next.runtime.scope.viewKey : null);
 
     const reasonCode = next.issue?.reasonCode;
+    if (next.runtime.status === 'disconnected' && next.runtime.reason) {
+      this._manualDisconnect = true;
+      if (next.runtime.reason === 'signed-out') {
+        this._manualSignOut = true;
+        this._unexpectedSessionLoss = false;
+        this._revocationLock = false;
+      }
+    }
     if (
       next.identity.status === 'signed-in'
       && !next.pendingRevocation
@@ -2041,20 +2027,20 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this._hadPrivateSession = false;
       this.clearPrivateSlotCaches();
       this._autoAttachedTunnelScope = null;
-      this._tunnelStatus = null;
-      this._wakingApp = false;
       this.attachTunnelTransport(null);
       this.getPreloadBridge()?.setUnavailable({
         reasonCode: reasonCode || 'RUNTIME_CLIENT_SOURCE_PAUSED',
         message: next.issue?.message || 'App tunnel access is paused or revoked.',
       });
-      this.dispatchEvent(
-        new CustomEvent('nimi:revoked', {
-          bubbles: true,
-          composed: true,
-          detail: { reasonCode },
-        }),
-      );
+      if (unexpectedSignOut || previous.issue?.reasonCode !== reasonCode) {
+        this.dispatchEvent(
+          new CustomEvent('nimi:revoked', {
+            bubbles: true,
+            composed: true,
+            detail: { reasonCode },
+          }),
+        );
+      }
     } else {
       if (transitionedToSignedOut) {
         // NEVER reset `this._admittedAccountId`: a subsequent sign-in by a different account must reload!
@@ -2098,6 +2084,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         this.clearModelData();
       } else {
         this._slotCacheEpoch += 1;
+        // Retain editable values, never the previous connection's readiness.
+        for (const [id, { config, revision }] of this._slotSnapshots) {
+          this._slotSnapshots.set(id, { config, revision });
+        }
+        for (const [id, slot] of this._slotStates) {
+          if (slot.ready) this._slotStates.set(id, Object.freeze({ ...slot, ready: false }));
+        }
         this._slotReads.clear();
         this._inflightSlotReads.clear();
         this._slotReadFailed.clear();
@@ -2109,6 +2102,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this._drawerLoading = false;
       this._lastScope = nextScope;
       this._lastViewKey = nextViewKey;
+      if (nextScope?.features.modelSettings) {
+        void this.refreshSlots();
+      }
       this.dispatchEvent(
         new CustomEvent('nimi:scope-change', {
           bubbles: true,
@@ -2116,8 +2112,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           detail: { scope: nextScope, viewKey: nextViewKey, retained, reason },
         }),
       );
-      if (nextScope?.features.modelSettings) {
-        void this.refreshSlots();
+      if (reason === 'manual-disconnect') {
+        this.dispatchEvent(
+          new CustomEvent('nimi:disconnected', {
+            bubbles: true,
+            composed: true,
+            detail: { manual: true, retained: false },
+          }),
+        );
       }
     }
 
@@ -2469,7 +2471,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const intents = snapshot?.config?.capabilities ?? [];
     const selections = snapshot?.effectiveSelections ?? [];
     const intent = intents.find((entry) => entry.capabilityContract === slot.capabilityContract);
-    if (!snapshot?.config || (slot.capabilityContract === 'audio.synthesize' && !intent)) {
+    if (!snapshot?.config || (slot.capabilityContract === 'audio.synthesize' && (!intent || snapshot.saved))) {
       this._slotPresetVoices.delete(slot.slotId);
     }
     const selection = selections.find((entry) => entry.capabilityContract === slot.capabilityContract);
@@ -2689,7 +2691,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return;
     }
 
-    const appName = this._bootstrap.displayName || copy.defaultAppName;
+    const appName = this.appPresentation.displayName || copy.defaultAppName;
     const hasModels = this.hasModelSection();
     const hasAgents = this.hasAgentSection();
     const hasOverview = this.hasOverviewSection(hasModels, hasAgents);
@@ -2722,6 +2724,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const entering = !dialog?.open || dialog.dataset.section !== section || dialog.dataset.locked !== String(blocked);
     const viaKeyboard = entering && this.captureFocusTarget().deep?.matches('button:focus-visible, a:focus-visible');
     if (!dialog) {
+      // Changes made on another origin cannot reach the App's slot channel.
+      // The models drawer already reads its active slot on entry.
+      const loadingInitialSlots = !this._slotSnapshots.size && this._inflightSlotReads.size > 0;
+      if (section === 'overview' && !loadingInitialSlots) void this.refreshSlots();
       dialog = createEl(doc, 'dialog', 'center');
       dialog.setAttribute('aria-label', copy.centerTitle);
       // Keep host-level shortcuts outside the active modal, without
@@ -3727,7 +3733,28 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       else if (!refs.length) host.append(homeButton());
       else host.append(createEl(this.ownerDocument, 'p', 'partner-note', copy.partnerDetails));
     } catch {
-      if (current()) host.textContent = scope.features.agentManagement ? copy.agentLoadFailed : copy.agentReadFailed;
+      if (!current()) return;
+      const message = getShellCopy(this._locale);
+      if (!scope.features.agentManagement) {
+        host.textContent = message.agentReadFailed;
+        return;
+      }
+      const doc = this.ownerDocument;
+      const notice = createEl(doc, 'p', 'subtitle', message.agentLoadFailed);
+      notice.setAttribute('role', 'status');
+      const actions = createEl(doc, 'div', 'actions-row');
+      const back = createEl(doc, 'button', 'btn btn-primary btn-inline', message.backToApp);
+      back.type = 'button';
+      back.addEventListener('click', () => {
+        if (current()) this.closeCenter();
+      });
+      const reload = createEl(doc, 'button', 'btn btn-secondary btn-inline', message.reloadApp);
+      reload.type = 'button';
+      reload.addEventListener('click', () => {
+        if (current()) doc.defaultView?.location.reload();
+      });
+      actions.append(back, reload);
+      host.replaceChildren(notice, actions);
     }
   }
 
@@ -3956,16 +3983,19 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           startBtn.type = 'button';
           startBtn.disabled = this._wakingApp;
           startBtn.addEventListener('click', () => {
-            if (!this._tunnelTransport?.requestWake || this._wakingApp) return;
+            const transport = this._tunnelTransport;
+            if (!transport?.requestWake || this._wakingApp) return;
+            const epoch = this._tunnelEpoch;
             const previousStatus = this._tunnelStatus;
             this._wakingApp = true;
             if (previousStatus) {
               this._tunnelStatus = { ...previousStatus, state: 'waking' };
             }
             this.render();
-            void this._tunnelTransport
+            void transport
               .requestWake()
               .then((nextStatus) => {
+                if (this._tunnelEpoch !== epoch) return;
                 const merged: NimiShellTunnelStatus = {
                   ...nextStatus,
                   ...(nextStatus.pcDisplayName || previousStatus?.pcDisplayName
@@ -3975,7 +4005,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                 this.setTunnelStatus(merged);
               })
               .catch(() => {
-                this._wakingApp = false;
+                if (this._tunnelEpoch !== epoch) return;
                 this.setTunnelStatus({
                   ...(previousStatus ?? { state: 'wake-failed' }),
                   state: 'wake-failed',
@@ -4049,8 +4079,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     } else if (identity.status === 'signed-out') {
       // State 1: Signed-out branded card (rich landing layout when locked auth-required gate)
       heading.textContent = appName;
-      const tagline = this._bootstrap.tagline;
-      const description = this._bootstrap.description;
+      const { tagline, description, highlights } = this.appPresentation;
       if (tagline) {
         const taglineEl = createEl(doc, 'p', 'gate-tagline', tagline);
         taglineEl.dataset.shellPart = 'gate-tagline';
@@ -4060,12 +4089,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         (description && description !== tagline ? description : undefined)
         || copy.signedOutSubtitle(appName);
 
-      if (isLandingGate && this._bootstrap.highlights && this._bootstrap.highlights.length > 0) {
+      if (isLandingGate && highlights?.length) {
         const highlightsBox = createEl(doc, 'div', 'gate-highlights');
         highlightsBox.dataset.shellPart = 'gate-highlights';
         highlightsBox.appendChild(createEl(doc, 'p', 'gate-highlights-heading', copy.gateHighlightsHeading));
         const list = createEl(doc, 'ul', 'gate-highlights-list');
-        for (const item of this._bootstrap.highlights) {
+        for (const item of highlights) {
           const li = createEl(doc, 'li', 'gate-highlight-item');
           const body = createEl(doc, 'div', 'gate-highlight-body');
           body.appendChild(createEl(doc, 'span', 'gate-highlight-title', item.title));
@@ -4712,7 +4741,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
     tools.disabled = this._drawerSaving || this._drawerSeeding || tools.hasAttribute('aria-busy');
-    const waiting = snapshot && snapshot.effectiveSelections === undefined;
+    const waiting = snapshot?.saved && snapshot.effectiveSelections === undefined;
     const message = this._drawerError || this._drawerNotice || (waiting ? copy.savedAwaitingStatus : results?.cloudError ? copy.cloudOptionsFailed : '');
     const banner = body.querySelector<HTMLElement>('.status-banner');
     if (message) {
@@ -4727,8 +4756,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this.populateDrawerCandidateList(candidates, activeSlot);
 
     const voices = this._slotPresetVoices.get(activeSlot.slotId) ?? [];
+    const voiceId = this._slotStates.get(activeSlot.slotId)?.voiceId;
     let section = body.querySelector<HTMLElement>('.voice-section');
-    if (!voices.length || activeSlot.capabilityContract !== 'audio.synthesize') {
+    if (activeSlot.capabilityContract !== 'audio.synthesize' || (!voices.length && !voiceId)) {
       section?.remove();
       return;
     }
@@ -4745,16 +4775,19 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const select = section.querySelector('select')!;
     select.disabled = this._drawerSaving || this._drawerSeeding;
     const options = [{ voiceId: '', name: copy.defaultVoiceOption }, ...voices];
+    const unlisted = voiceId && !voices.some((voice) => voice.voiceId === voiceId) ? voiceId : undefined;
+    if (unlisted) options.push({ voiceId: unlisted, name: copy.savedVoiceOption(unlisted) });
     if (options.length !== select.options.length || options.some((voice, i) =>
-      select.options[i]!.value !== voice.voiceId || select.options[i]!.text !== voice.name)) {
+      select.options[i]!.value !== voice.voiceId || select.options[i]!.text !== voice.name
+      || select.options[i]!.disabled !== (voice.voiceId === unlisted))) {
       select.replaceChildren(...options.map(({ voiceId, name }) => {
         const option = createEl(doc, 'option', undefined, name);
         option.value = voiceId;
+        option.disabled = voiceId === unlisted;
         return option;
       }));
     }
-    const voiceId = this._slotStates.get(activeSlot.slotId)?.voiceId;
-    select.value = voices.some((voice) => voice.voiceId === voiceId) ? voiceId! : '';
+    select.value = voiceId ?? '';
   }
 
   private formatSlotSelectOptionLabel(slot: NimiDeclaredAiSlot): string {

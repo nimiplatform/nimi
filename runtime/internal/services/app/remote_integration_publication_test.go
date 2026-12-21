@@ -14,7 +14,7 @@ import (
 // Real registration and native/remote admission fences. The authenticated peer
 // is the existing unit transport fixture, not a product-acceptance substitute.
 func TestRemoteConsumerNativeProviderPublication(t *testing.T) {
-	for _, invalidation := range []string{"peer", "provider", "account", "source", "declaration"} {
+	for _, invalidation := range []string{"peer", "provider", "account", "source", "pause-before-commit", "declaration"} {
 		t.Run(invalidation, func(t *testing.T) {
 			f := newLocalAppSessionFixtureWithRandom(t, []string{"integration.provide"}, "", rand.Reader)
 			f, _, _ = bindRunAccessFixture(t, f)
@@ -77,6 +77,10 @@ func TestRemoteConsumerNativeProviderPublication(t *testing.T) {
 				f.account.replace("account-2", "realm-1")
 			case "source":
 				err = f.kernel.RemoteAccess().SetPaused(ctx, scope, input.ClientID, true)
+			case "pause-before-commit":
+				WithRuntimeAccountProjectionProvider(&remoteControlWinsCommit{&remoteSessionTestAccount{f.account}, func() error {
+					return f.kernel.RemoteAccess().SetPaused(ctx, scope, input.ClientID, true)
+				}})(f.service)
 			case "declaration":
 				input.ExistingRegistrationHandle = access.RegistrationHandle
 				input.SourceRevision++

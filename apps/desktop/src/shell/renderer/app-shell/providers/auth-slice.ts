@@ -19,7 +19,6 @@ type AccountScopedViewStateReset = Pick<AppStoreState,
   | 'viewModeBySourceTarget'
   | 'runtimeFields'
   | 'homePartnerDrafts'
-  | 'profileDetailOverlayOpen'
 >;
 
 type EstablishedAuthIdentity = {
@@ -74,7 +73,6 @@ function createAccountScopedViewStateReset(): AccountScopedViewStateReset {
     viewModeBySourceTarget: { ...DEFAULT_VIEW_MODE_BY_SOURCE_TARGET },
     runtimeFields: { ...INITIAL_RUNTIME_FIELDS },
     homePartnerDrafts: {},
-    profileDetailOverlayOpen: false,
   };
 }
 

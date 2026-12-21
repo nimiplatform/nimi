@@ -100,7 +100,7 @@ export function isNimiConnectionRequiredResult(
 }
 
 export function isNimiSlotReady(slot: NimiShellSlotState | null | undefined): boolean {
-  return Boolean(slot && (slot.ready ?? /^(?:local|cloud|external)-configured$/u.test(slot.posture)));
+  return slot?.ready === true;
 }
 
 export interface WaitForNimiShellOptions {
@@ -183,15 +183,13 @@ export async function requireNimiRuntime(
     }
   }
   const initialScope = shell.scope;
-  if (slotId && initialScope?.features.modelSettings && !isNimiSlotReady(shell.getSlotState(slotId)) && typeof shell.refreshSlot === 'function') {
+  if (slotId && initialScope?.features.modelSettings && !isNimiSlotReady(shell.getSlotState(slotId))) {
     await shell.refreshSlot(slotId, options.signal);
     if (initialScope.signal.aborted || shell.scope !== initialScope) {
       return unavailable('disconnected');
     }
   }
-  return typeof shell.requireRuntime === 'function'
-    ? shell.requireRuntime(options)
-    : unavailable();
+  return shell.requireRuntime(options);
 }
 
 export interface NimiShellIntrinsicProps {

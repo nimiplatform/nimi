@@ -84,7 +84,6 @@ export type AppStoreState = {
    * changes and a temporary Runtime/account outage; ending the session clears it.
    */
   homePartnerDrafts: Readonly<Record<string, string>>;
-  profileDetailOverlayOpen: boolean;
   primaryRailVisible: boolean;
   setPrimaryRailVisible: (visible: boolean) => void;
   offlineTier: OfflineTier;
@@ -106,7 +105,6 @@ export type AppStoreState = {
     mode: ConversationViewMode,
   ) => void;
   setHomePartnerDraft: (accountId: string, partnerRef: string, text: string) => void;
-  setProfileDetailOverlayOpen: (open: boolean) => void;
   setStatusBanner: (banner: InlineFeedbackState | null) => void;
 };
 

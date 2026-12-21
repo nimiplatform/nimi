@@ -12,6 +12,8 @@ import { ErrorInfo, ExecutionDiagnostic, ReasonCode, RejectionLayer } from '../c
 import { createRemoteRuntimeAppClients } from './remote-app.js';
 import { WriteLocalAppAssetRequest, WriteLocalAppAssetResponse, WriteLocalAppStorageJsonRequest, WriteLocalAppStorageJsonResponse, ReadLocalAppAssetResponse } from '../core-generated/runtime-protobuf/runtime/v1/app.js';
 import { ListLocalAppAgentReferencesResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
+import { GetLocalAppEmbodimentSnapshotResponse, LocalAppEmbodimentEvent, LocalAppEmbodimentEventKind, SubscribeLocalAppEmbodimentEventsRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_embodiment.js';
+import type { NimiLocalAppAgentHandle } from '../core/app/local-app-agent-selector.js';
 import * as Work from '../core-generated/runtime-protobuf/runtime/v1/agent_work.js';
 import type { NimiAppRuntimeClient } from '../core/app/portable-client.js';
 import { PutAppActivityRequest, PutAppActivityResponse, AppActivityRecord, AppActivityKind, AppActivitySourceKind, OpenAppActivityResponse, AppActivityOpenOutcome, AppActivityOpenReason, SubscribeAppActivityOpenRequestsResponse, CompleteAppActivityOpenRequestRequest, CompleteAppActivityOpenRequestResponse, AppActivityOpenCompletion } from '../core-generated/runtime-protobuf/runtime/v1/app_activity.js';
@@ -46,6 +48,35 @@ test('an App connection accepts one initial feature frame and rejects a late rep
   missing.receive({ ...frame, requestId: 1 });
   assert.equal(opened, 1);
   assert.equal(unopened.signal.aborted, true);
+});
+
+test('remote embodiment exposes only snapshots and cancelable observations on the admitted scope', async () => {
+  const channel = new Channel();
+  const transport = new RuntimeDataChannelTransport(channel, () => true);
+  const app = createRemoteRuntimeAppClients(new RuntimeTypedClient(new CoreClient({ transport })), 'nimi.test');
+  assert.deepEqual(Object.keys(app.embodiment).sort(), ['snapshot', 'subscribe']);
+  const scope = { agentHandle: ('agent_ref_' + 'a'.repeat(43)) as NimiLocalAppAgentHandle, conversationAnchorId: 'anchor-1' };
+  const base = { sequence: '4', observedAt: { seconds: '1', nanos: 2 }, provenance: 'runtime_agent_owner' };
+  const pending = app.embodiment.snapshot(scope);
+  const id = await sent(channel);
+  assert.equal(channel.sent.shift()!.method, '/nimi.runtime.v1.RuntimeAgentService/GetLocalAppEmbodimentSnapshot');
+  channel.receive({ kind: Kind.RESPONSE, requestId: id, chunkEnd: true,
+    payload: GetLocalAppEmbodimentSnapshotResponse.toBinary({ snapshot: base }) });
+  assert.equal((await pending).sequence, '4');
+  const subscription = await app.embodiment.subscribe({ ...scope, afterSequence: '4' });
+  const next = subscription[Symbol.asyncIterator]().next();
+  const subscriptionId = await sent(channel);
+  const request = channel.sent.shift()!;
+  assert.equal(request.method, '/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppEmbodimentEvents');
+  assert.deepEqual(SubscribeLocalAppEmbodimentEventsRequest.fromBinary(request.payload), { ...scope, afterSequence: '4' });
+  const emotion = { name: 'happy', source: 'runtime' };
+  channel.receive({ kind: Kind.STREAM_DATA, requestId: subscriptionId, chunkEnd: true,
+    payload: LocalAppEmbodimentEvent.toBinary({ ...base, sequence: '5', kind: LocalAppEmbodimentEventKind.EMOTION,
+      payload: { oneofKind: 'emotion', emotion } }) });
+  assert.deepEqual((await next).value, { ...base, sequence: '5', kind: 'emotion', payload: emotion });
+  await subscription.cancel();
+  assert.ok(channel.sent.some(frame => frame.kind === Kind.CANCEL && frame.requestId === subscriptionId));
+  transport.close();
 });
 
 test('remote AI realtime preserves PCM frames and rejects pending work when the peer closes', async () => {

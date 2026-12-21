@@ -147,7 +147,7 @@ func (s *Service) prepareLocalAppAudioArtifact(ctx context.Context, decision acc
 		CanonicalAudio:     &runtimeartifact.CanonicalAudioInfo{SampleRateHz: prepared.Facts.SampleRateHz, Channels: prepared.Facts.Channels, FrameCount: prepared.Facts.FrameCount, DataOffset: prepared.Facts.DataOffset},
 	}
 	if err := s.runtimeArtifacts.PutStream(ctx, artifactID, record, body); err != nil {
-		return nil, canonicalAudioInternalError(err)
+		return nil, localAppMusicImportError(err)
 	}
 	expiresAt = time.Now().UTC().Add(musicRecoveryRetention)
 	recoveryStore, ok := s.runtimeArtifacts.(runtimeartifact.MusicRecoveryStore)

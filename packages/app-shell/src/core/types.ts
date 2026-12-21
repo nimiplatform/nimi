@@ -103,13 +103,18 @@ export interface NimiShellBootstrapHighlight {
   readonly description?: string;
 }
 
-export interface NimiShellBootstrap {
-  readonly appId?: string;
-  readonly slug?: string;
-  readonly displayName?: string;
+interface NimiShellDescription {
   readonly tagline?: string;
   readonly description?: string;
   readonly highlights?: readonly NimiShellBootstrapHighlight[];
+}
+
+export interface NimiShellBootstrap extends NimiShellDescription {
+  readonly appId?: string;
+  readonly slug?: string;
+  readonly displayName?: string;
+  /** The default copy stays at the top level. Translations only supply text. */
+  readonly locales?: { readonly zh: NimiShellDescription & { readonly displayName: string } };
   readonly iconUrl?: string;
   readonly introductionUrl?: string;
   readonly clientId?: string;
@@ -166,7 +171,12 @@ export type NimiAppSessionSnapshot<TClient extends NimiAppRuntimeClient = NimiAp
         readonly signal: AbortSignal;
       };
   runtime:
-    | { readonly status: 'disconnected' | 'unavailable'; readonly displayName?: string }
+    | {
+        readonly status: 'disconnected' | 'unavailable';
+        readonly displayName?: string;
+        /** Explicit user intent, including calls made directly on the session. */
+        readonly reason?: 'manual-disconnect' | 'signed-out';
+      }
     | { readonly status: 'recovering'; readonly displayName?: string }
     | { readonly status: 'connecting'; readonly stage?: NimiShellConnectStage; readonly displayName?: string }
     | { readonly status: 'connected'; readonly scope: NimiAppScope<TClient>; readonly displayName?: string };

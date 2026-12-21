@@ -69,8 +69,11 @@ type AccountProjectionObserver = {
   closeRequested?: boolean;
 };
 
+type AccountObservationInterruption = Readonly<{ reasonCode: 'runtime-service-unavailable'; retryable: true }>;
+
 export type NimiElectronDesktopAccountSessionProjectionListener = (
   projection: DesktopAccountSessionStatus | null,
+  cause?: AccountObservationInterruption,
 ) => void;
 
 export type NimiElectronDesktopAccountHost = {
@@ -185,15 +188,22 @@ class ElectronDesktopAccountHost implements NimiElectronDesktopAccountHost {
     if (this.closed) throw desktopAccountError('protected-carrier-required', false, command);
   }
 
-  private deliverProjection(listener: NimiElectronDesktopAccountSessionProjectionListener, projection: DesktopAccountSessionStatus | null): void {
+  private deliverProjection(
+    listener: NimiElectronDesktopAccountSessionProjectionListener,
+    projection: DesktopAccountSessionStatus | null,
+    cause?: AccountObservationInterruption,
+  ): void {
     // Each consumer receives a separate safe value; listener failure cannot own
     // the native observation lifetime or prevent another consumer invalidating.
-    try { listener(projection ? parseDesktopAccountSessionStatus(projection) : null); } catch { /* consumer-owned failure */ }
+    try {
+      if (cause) listener(null, cause);
+      else listener(projection ? parseDesktopAccountSessionStatus(projection) : null);
+    } catch { /* consumer-owned failure */ }
   }
 
-  private publishProjection(projection: DesktopAccountSessionStatus | null): void {
+  private publishProjection(projection: DesktopAccountSessionStatus | null, cause?: AccountObservationInterruption): void {
     this.currentProjection = projection;
-    for (const listener of this.projectionListeners) this.deliverProjection(listener, projection);
+    for (const listener of this.projectionListeners) this.deliverProjection(listener, projection, cause);
   }
 
   private ensureProjectionObserver(): void {
@@ -222,6 +232,7 @@ class ElectronDesktopAccountHost implements NimiElectronDesktopAccountHost {
 
   private async observeProjection(observer: AccountProjectionObserver): Promise<void> {
     const current = () => !this.closed && !observer.cancelled && this.projectionObserver === observer;
+    let interruption: AccountObservationInterruption | undefined;
     try {
       if (this.streams.size + this.pendingStreamOpens >= MAX_ACCOUNT_EVENT_STREAMS) {
         throw desktopAccountError('runtime-service-untrusted', false, 'runtime_account_session_events_open');
@@ -251,14 +262,18 @@ class ElectronDesktopAccountHost implements NimiElectronDesktopAccountHost {
         const { deliveryKind: _deliveryKind, replayTruncated: _replayTruncated, ...projection } = parseDesktopAccountSessionEvent(next.event);
         this.publishProjection(projection);
       }
-    } catch {
-      // Observation failure does not manufacture an Account state. The native
-      // caller must make its own fresh status read before a protected action.
+    } catch (error) {
+      // Only a typed transport failure distinguishes an interruption from an
+      // unknown observation. Neither grants authority to use the old account.
+      if (error instanceof NimiElectronShellHostError && error.reasonCode === 'runtime-service-unavailable'
+        && error.details?.retryable === true) {
+        interruption = Object.freeze({ reasonCode: error.reasonCode, retryable: true });
+      }
     } finally {
       const endedCurrentObserver = this.projectionObserver === observer;
       if (endedCurrentObserver) {
         this.projectionObserver = undefined;
-        this.publishProjection(null);
+        this.publishProjection(null, interruption);
       }
       await this.closeProjectionStream(observer);
       if (endedCurrentObserver) {
