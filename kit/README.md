@@ -1,32 +1,35 @@
 # Nimi Kit
 
-Bring a conversation, model picker, media preview or other shared UI into a React 19 App. For a native Electron App, use Kit to connect the main process and preload to Nimi Home.
+Bring a conversation, media preview or other shared UI into a React 19 App. For a native Electron App, use Kit to connect the main process and preload to Nimi Home.
 
-If your App only needs a model and a way for the user to choose one, start with [App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md) and the [TypeScript SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/README.md). A `managed-web` or Web App can keep its current UI framework. App Shell supplies Nimi Center, sign-in, connection status and model controls.
+For account, model and partner settings, ordinary Apps use [App Shell](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md#opening-nimi-center) and the [TypeScript SDK](https://github.com/nimiplatform/nimi/blob/main/sdks/typescript/README.md). A `managed-web` or Web App can keep its current UI framework. App Shell supplies Nimi Center, sign-in and connection status.
 
 ## Choose the pieces you need
 
 | Task | Start here |
 | --- | --- |
 | Style a panel, toolbar or window | [UI primitives and themes](https://github.com/nimiplatform/nimi/blob/main/kit/ui/README.md) |
-| Give a companion a conversation view, settings or a voice | [Chat](https://github.com/nimiplatform/nimi/blob/main/kit/features/chat/README.md), [Agent Center](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-center/README.md), [Avatar](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/README.md) and [Realtime](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-realtime/README.md) |
+| Open settings from an App | [Partners](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-center/README.md#open-partner-settings-from-an-app) via `shell.openCenter({ section: 'agents' })` or [models](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-config/README.md#open-model-settings-from-an-app) via `shell.openCenter({ section: 'models' })` |
+| Give a companion a conversation view or a voice | [Chat](https://github.com/nimiplatform/nimi/blob/main/kit/features/chat/README.md), [Avatar](https://github.com/nimiplatform/nimi/blob/main/kit/features/avatar/README.md) and [Realtime](https://github.com/nimiplatform/nimi/blob/main/kit/features/agent-realtime/README.md) |
 | Track a media job, display its output or read audio frames | [Generation](https://github.com/nimiplatform/nimi/blob/main/kit/features/generation/README.md) and [Core](https://github.com/nimiplatform/nimi/blob/main/kit/core/README.md) |
 | Display a Realm image, character portrait or video | [Managed media](https://github.com/nimiplatform/nimi/blob/main/kit/features/media/README.md) |
-| Build custom model selection for a supported settings view | [Picker](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-picker/README.md) for draft choices, [Model Config](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-config/README.md) for editing and saving settings |
+| Build a management view for Home or Agent Center | [Picker](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-picker/README.md) for draft choices, [Model Config](https://github.com/nimiplatform/nimi/blob/main/kit/features/model-config/README.md) for editing and saving settings |
 | Add a native window or handle background calls | [Electron host](https://github.com/nimiplatform/nimi/blob/main/kit/shell/electron/README.md), [renderer bridge](https://github.com/nimiplatform/nimi/blob/main/kit/shell/renderer/README.md) and [shell commands](https://github.com/nimiplatform/nimi/blob/main/kit/shell/capabilities/README.md) |
 | Log an event or contain an unexpected render error | [Telemetry](https://github.com/nimiplatform/nimi/blob/main/kit/telemetry/README.md) |
 
 ## 1. Installation & Peer Dependencies
 
-Install matching SDK and Kit versions for your App. The current v2 toolchain uses the 0.26 line.
+For a new native App, the [App Tools starter](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#2-quickstart-creating-a-new-app) includes compatible Kit, SDK and App Shell versions. For an existing App, check the ranges in its `package.json` before adding Kit. For example, a project created with the published App Tools 0.17.0 uses the 0.26 line.
 
 ```bash
 pnpm add @nimiplatform/kit@0.26.0 @nimiplatform/sdk@0.26.0
 ```
 
+The App Tools 0.18.0 scaffold targets Kit, SDK and App Shell 0.27.0. For local testing before those versions reach npm, use [matching package archives](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#local-development-packages), including Kit's platform binding for native Apps.
+
 For React components and hooks, install `react@^19` and `react-dom@^19`. Headless imports such as `@nimiplatform/kit/core/navigation`, `@nimiplatform/kit/shell/renderer/bridge` and the headless model picker work without React. Styles use Tailwind CSS v4 and CSS custom properties.
 
-Check [the optional peers](https://github.com/nimiplatform/nimi/blob/main/kit/package.json) when you select a feature. They include `react-i18next`, `electron`, `three`, `simplex-noise`, `wlipsync`, `hls.js`, `sharp` and `aliyun-rtc-sdk`.
+Check [the optional peers](https://github.com/nimiplatform/nimi/blob/main/kit/package.json) when you select a feature. They include `react-i18next`, `electron`, `wlipsync`, `hls.js`, `sharp` and `aliyun-rtc-sdk`.
 
 ## 2. Theming & Styling Setup
 
@@ -55,7 +58,7 @@ Import the specific subpath your App uses. [The package export map](https://gith
 | **UI Primitives & Tokens** | `./ui`, `./ui/motion`, `./ui/a11y`, `./ui/app-chrome`, `./ui/icon-frame`, `./ui/styles.css`, `./ui/themes/*` | Design tokens, glass surfaces (`Surface`), buttons/tables/controls, spring motion (`NimiMotionProvider`), accessibility helpers, standard App chrome (`NimiAppChrome`), and icon frames |
 | **Core (Headless)** | `./core/navigation`, `./core/app-commands`, `./core/audio`, `./core/shell-mode`, `./core/oauth`, `./core/storage-json`, `./core/json-value`, `./core/app-record-storage`, `./core/app-asset-media`, `./core/offline-coordinator`, `./core/notifications`, `./core/desktop-open`, `./core/runtime-capabilities`, `./core/sdk-contract`, `./core/openai-compat` | Framework-free shared logic: window navigation, command sets, canonical PCM audio, JSON/record/asset helpers, capability catalog, SDK boundary contract, and OpenAI-compatible codecs |
 | **Features** | `./features/chat`, `./features/avatar`, `./features/agent-center`, `./features/agent-realtime`, `./features/model-config`, `./features/model-picker`, `./features/generation`, `./features/media` (plus `/headless`, `/ui`, `/runtime`, `/realm`, `/types` sub-entries) | Prebuilt domain UI and headless state for conversations, avatar presentation, Agent Center, realtime voice/text, model configuration & selection, generation jobs, and managed Realm media |
-| **Official Auth** | `./auth`, `./auth/shell`, `./auth/particle-background`, `./auth/styles.css` | Official Web Account Auth (`apps/web`) and Desktop Browser Auth Gate (`apps/desktop`). Ordinary Apps use `@nimiplatform/app-shell` instead |
+| **Official Auth** | `./auth`, `./auth/shell`, `./auth/styles.css` | Official Web Account Auth (`apps/web`) and Desktop Browser Auth Gate (`apps/desktop`). Ordinary Apps use `@nimiplatform/app-shell` instead |
 | **Host & Renderer Shell** | `./shell/capabilities`, `./shell/renderer/{bridge,bootstrap,host}`, `./shell/electron/{main,host-profile,preload,preload-cjs}` | Electron main/preload carrier glue, protected-local native bridge, and host-neutral renderer bootstrap/bridge helpers |
 | **Telemetry** | `./telemetry`, `./telemetry/error-boundary` | Renderer-safe event emitters and shared React error boundary |
 

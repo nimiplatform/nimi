@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { DesktopParticleBackgroundLight } from '../src/components/desktop-particle-background-light';
 
 const constructRenderer = vi.hoisted(() => vi.fn());
@@ -114,6 +115,28 @@ describe('DesktopParticleBackgroundLight lifecycle', () => {
     hidden = value;
     document.dispatchEvent(new Event('visibilitychange'));
   }
+
+  it.each(['desktop', 'web'] as const)('follows reduced motion and keeps the %s sign-in controls clickable', async profile => {
+    const motion = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => motion);
+    await act(async () => { root?.render(<AuthParticleBackground isLogoHovered={false} profile={profile} />); });
+    expect(host.firstElementChild).toBeNull();
+    expect(constructRenderer).not.toHaveBeenCalled();
+    motion.matches = false;
+    await act(async () => { motion.dispatchEvent(new Event('change')); });
+    await act(async () => vi.dynamicImportSettled());
+    frame();
+    const layer = host.querySelector('canvas')?.parentElement;
+    expect(layer?.style.position).toBe('absolute');
+    expect(layer?.style.inset).toBe('0px');
+    expect(layer?.style.zIndex).toBe('0');
+    expect(layer?.style.pointerEvents).toBe('none');
+    motion.matches = true;
+    await act(async () => { motion.dispatchEvent(new Event('change')); });
+    expect(host.firstElementChild).toBeNull();
+    expect(renderer.dispose).toHaveBeenCalledOnce();
+    expect(frames.size).toBe(0);
+  });
 
   it('coalesces pointer work into the visible RAF and skips unchanged size/DPR resets', async () => {
     const raycast = vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera');

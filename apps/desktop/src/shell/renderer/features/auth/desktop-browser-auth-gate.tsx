@@ -1,4 +1,4 @@
-import { AuthParticleBackground } from '@nimiplatform/kit/auth/particle-background';
+import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { useCallback, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import authLogoImage from '../../assets/logo.png';

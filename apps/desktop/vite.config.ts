@@ -298,6 +298,10 @@ export default defineConfig(({ mode }) => {
                 if (!id.includes('node_modules')) {
                   return undefined;
                 }
+                // Keep the optional sign-in animation out of the shared startup chunk.
+                if (/\/node_modules\/(three|simplex-noise)\//u.test(normalizedId)) {
+                  return 'vendor-three';
+                }
                 if (/\/node_modules\/(react|react-dom|scheduler)\//u.test(normalizedId)) {
                   return 'vendor-react';
                 }

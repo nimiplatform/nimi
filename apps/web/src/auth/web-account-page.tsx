@@ -1,4 +1,4 @@
-import { AuthParticleBackground } from '@nimiplatform/kit/auth/particle-background';
+import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';

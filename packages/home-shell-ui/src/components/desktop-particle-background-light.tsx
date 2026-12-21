@@ -522,8 +522,7 @@ export function DesktopParticleBackgroundLight(
   return (
     <div
       ref={containerRef}
-      className="absolute inset-0 z-0 pointer-events-none"
-      style={{ opacity: 0.8 }}
+      style={{ position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none', opacity: 0.8 }}
     />
   );
 }

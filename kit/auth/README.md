@@ -13,7 +13,7 @@ Supply `expectedState` from the active attempt to a custom OAuth bridge. Unrelat
 
 ## Imports
 
-Use `@nimiplatform/kit/auth`, `@nimiplatform/kit/auth/shell` and `@nimiplatform/kit/auth/styles.css`. Provide `react-i18next` for the React sign-in views. The optional `@nimiplatform/kit/auth/particle-background` needs `three` and `simplex-noise`.
+Use `@nimiplatform/kit/auth`, `@nimiplatform/kit/auth/shell` and `@nimiplatform/kit/auth/styles.css`. Provide `react-i18next` for the React sign-in views. To customize the sign-in background, pass a render function through the optional `background` prop.
 
 The host supplies App-specific store bindings and any Electron integration. Keep those imports outside the shared views.
 

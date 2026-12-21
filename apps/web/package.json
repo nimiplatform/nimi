@@ -21,7 +21,6 @@
     "test": "pnpm run test:dev && pnpm run test:hosting && pnpm run test:interaction && node ../../scripts/with-workspace-surfaces.mjs -- tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
   },
   "dependencies": {
-    "simplex-noise": "^4.0.3",
     "@nimiplatform/home-shell-ui": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
@@ -31,15 +30,13 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "17.1.13",
-    "react-router-dom": "7.18.7",
-    "three": "0.187.0"
+    "react-router-dom": "7.18.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.3.1",
     "jsdom": "31.1.0",
     "tailwindcss": "^4.3.5",

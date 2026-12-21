@@ -1,4 +1,4 @@
-import { AuthParticleBackground } from '@nimiplatform/kit/auth/particle-background';
+import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
