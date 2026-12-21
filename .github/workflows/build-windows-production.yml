@@ -1,0 +1,110 @@
+name: Windows production candidate
+run-name: Windows candidate at ${{ inputs.source_ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Exact 40-character lowercase commit SHA on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: ${{ inputs.source_ref }}
+
+jobs:
+  input:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the workflow and frozen source to be on main
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$GITHUB_WORKFLOW_SHA" refs/remotes/origin/main
+          git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
+
+  security:
+    needs: input
+    uses: ./.github/workflows/release-security.yml
+    with:
+      component: product
+      source_ref: ${{ inputs.source_ref }}
+
+  candidate:
+    needs: security
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: runtime/go.mod
+          cache: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.1
+      - name: Install locked workspace and NSIS toolchain
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install nsis --version=3.13.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH 'C:\Program Files (x86)\NSIS'
+      - name: Confirm the frozen checkout before using signing custody
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Build the unsigned installer and sign its installed inventory
+        shell: pwsh
+        env:
+          PRODUCT_SIGNING_KEY: ${{ secrets.NIMI_PRODUCT_UPDATE_SIGNING_KEY_PEM }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:PRODUCT_SIGNING_KEY)) { throw 'Product signing custody is unavailable' }
+          $keyFile = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetRandomFileName())
+          try {
+            [IO.File]::WriteAllText($keyFile, $env:PRODUCT_SIGNING_KEY)
+            Remove-Item -LiteralPath Env:PRODUCT_SIGNING_KEY
+            node --input-type=module -e "import { readFileSync } from 'node:fs'; import { requireProductSigningKey } from './scripts/lib/product-release-assets.mjs'; requireProductSigningKey(readFileSync(process.argv[1]))" $keyFile
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            pnpm build:windows:product --identity-signing-key $keyFile
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            if (Test-Path -LiteralPath $keyFile) { Remove-Item -LiteralPath $keyFile -Force }
+          }
+      - name: Select the three original candidate files
+        id: files
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $root = ".nimi/local/windows-product/$version"
+          $asset = "$root/Nimi-$version-windows-amd64.exe"
+          $files = Get-Item -LiteralPath $asset, "$asset.identity.json", "$root/nimi-installed-windows-amd64.json"
+          "paths<<EOF" >> $env:GITHUB_OUTPUT
+          $files.FullName >> $env:GITHUB_OUTPUT
+          "EOF" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nimi-windows-amd64-${{ github.run_id }}-${{ github.run_attempt }}-production-${{ inputs.source_ref }}
+          path: ${{ steps.files.outputs.paths }}
+          include-hidden-files: true
+          if-no-files-found: error

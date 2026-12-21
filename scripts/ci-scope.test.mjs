@@ -166,8 +166,19 @@ test('the shipping updater and compiler inputs select the credential-free Apple 
   assert.equal(CI_LANES['macos-platform-tests'].some(flag => scope[flag]), false);
   assert.equal(selectCiScope(['apps/web/src/site.css']).macos_updater_changed, false);
   assert.throws(() => assertCiResults({ ...successfulResults(swift), 'macos-updater-build': { result: 'skipped' } }), /macos-updater-build/u);
+});
+
+test('signed macOS candidates are built manually for one source and default to local acceptance', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/build-macos-production.yml', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(workflow.on).sort(), ['workflow_call', 'workflow_dispatch']);
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+  const { inputs } = workflow.on.workflow_dispatch;
+  assert.deepEqual(Object.keys(inputs).sort(), ['realm_target', 'source_ref']);
+  assert.equal(inputs.realm_target.default, 'local-acceptance');
+  assert.deepEqual(inputs.realm_target.options.toSorted(), ['local-acceptance', 'production']);
+  const { security, candidate } = workflow.jobs;
+  assert.equal(security.with.component, 'product');
+  assert.equal(security.with.source_ref, candidate.env.SOURCE_SHA);
+  assert.equal(candidate.env.REALM_TARGET, '${{ inputs.realm_target }}');
 });
 
 test('Web generator inputs, shared TypeScript config and lockfile reach their consumers', () => {

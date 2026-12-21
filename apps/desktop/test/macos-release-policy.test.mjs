@@ -62,16 +62,18 @@ test('release Realm selection is explicit and rejects unsupported build endpoint
   }
 });
 
-test('existing nonpublic Mac acceptance target does not require an updater publishing key', () => {
-  assert.equal(macOSPublicProductRelease('http://127.0.0.1:3002'),false);
-  assert.doesNotThrow(()=>requireMacOSProductUpdateTrust('http://127.0.0.1:3002',null));
-  assert.equal(macOSPublicProductRelease('https://realm.nimi.ai'),true);
-  assert.throws(()=>requireMacOSProductUpdateTrust('https://realm.nimi.ai',null),/UPDATE_TRUST_NOT_CONFIGURED/);
-  assert.doesNotThrow(()=>requireMacOSProductUpdateTrust('https://realm.nimi.ai','admitted key input'));
-  assert.equal(macOSUpdaterBuildPublicKey('http://127.0.0.1:3002','actual publishing key'),'');
-  assert.equal(macOSUpdaterBuildPublicKey('https://realm.nimi.ai',null),'');
-  const workflow=readFileSync(new URL('../../../.github/workflows/build-macos-production.yml',import.meta.url),'utf8');
-  assert.match(workflow,/name: Require sealed product trust before signing work\n\s+if: inputs\.prepare_product \|\| inputs\.realm_target == 'production'/u);
+test('only production Mac builds require and embed the updater public key', () => {
+  const local = 'http://127.0.0.1:3002';
+  const production = 'https://realm.nimi.ai';
+  const publicKey = 'admitted public key';
+  assert.equal(macOSPublicProductRelease(local), false);
+  assert.doesNotThrow(() => requireMacOSProductUpdateTrust(local, null));
+  assert.equal(macOSUpdaterBuildPublicKey(local, publicKey), '');
+  assert.equal(macOSPublicProductRelease(production), true);
+  assert.throws(() => requireMacOSProductUpdateTrust(production, null), /UPDATE_TRUST_NOT_CONFIGURED/);
+  assert.doesNotThrow(() => requireMacOSProductUpdateTrust(production, publicKey));
+  assert.equal(macOSUpdaterBuildPublicKey(production, publicKey), publicKey);
+  assert.equal(macOSUpdaterBuildPublicKey(production, null), '');
 });
 
 test('binary resource data is not executable code', () => {

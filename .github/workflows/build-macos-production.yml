@@ -1,34 +1,15 @@
 name: macOS production candidate
-run-name: macOS candidate at ${{ inputs.source_ref || github.sha }}
+run-name: macOS ${{ inputs.realm_target }} candidate at ${{ inputs.source_ref || github.sha }}
 
 on:
-  workflow_call:
-    inputs:
-      source_ref:
-        required: true
-        type: string
-      prepare_product:
-        default: false
-        type: boolean
-      release_admission:
-        default: ''
-        type: string
   workflow_dispatch:
     inputs:
       source_ref:
         description: Exact source SHA (production requires a main commit); empty uses this workflow revision
         default: ''
         type: string
-      prepare_product:
-        description: Prepare the signed macOS target for the complete product publisher
-        default: false
-        type: boolean
-      release_admission:
-        description: Original product admission JSON; required when preparing a product target
-        default: ''
-        type: string
       realm_target:
-        description: Sealed Realm target; local acceptance is not a public release
+        description: Sealed Realm target (production requires the main workflow branch)
         type: choice
         options: [local-acceptance, production]
         default: local-acceptance
@@ -44,7 +25,7 @@ jobs:
   security:
     uses: ./.github/workflows/release-security.yml
     with:
-      component: macos-production
+      component: product
       source_ref: ${{ inputs.source_ref || github.sha }}
 
   candidate:
@@ -53,7 +34,7 @@ jobs:
     timeout-minutes: 180
     env:
       SOURCE_SHA: ${{ inputs.source_ref || github.sha }}
-      REALM_TARGET: ${{ inputs.prepare_product && 'production' || inputs.realm_target || 'local-acceptance' }}
+      REALM_TARGET: ${{ inputs.realm_target }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       CARGO_BUILD_JOBS: '2'
       NIMI_MACOS_TEAM_ID: RMZJPQQR3X
@@ -74,6 +55,7 @@ jobs:
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           if [[ "$REALM_TARGET" == 'production' ]]; then
+            test "$GITHUB_REF" = refs/heads/main
             git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
             git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
           else
@@ -84,7 +66,7 @@ jobs:
             git merge-base --is-ancestor "$SOURCE_SHA" "refs/remotes/origin/$GITHUB_REF_NAME"
           fi
       - name: Require sealed product trust before signing work
-        if: inputs.prepare_product || inputs.realm_target == 'production'
+        if: inputs.realm_target == 'production'
         run: node -e "import('./scripts/lib/product-release-assets.mjs').then(m => m.requireProductReleaseTrust())"
       - name: Require Apple Silicon and select the sealed Realm target
         run: |
@@ -108,14 +90,6 @@ jobs:
         with:
           node-version: 24.24.0
           package-manager-cache: false
-      - name: Validate frozen product preparation inputs
-        if: inputs.prepare_product
-        env:
-          RELEASE_ADMISSION: ${{ inputs.release_admission }}
-          PRODUCT_SIGNING_KEY: ${{ secrets.NIMI_PRODUCT_UPDATE_SIGNING_KEY_PEM }}
-        run: |
-          set -euo pipefail
-          node --input-type=module -e "import {requireProductSigningKey,validateProductReleaseAdmission} from './scripts/lib/product-release-assets.mjs'; import fs from 'node:fs'; requireProductSigningKey(process.env.PRODUCT_SIGNING_KEY); validateProductReleaseAdmission(JSON.parse(process.env.RELEASE_ADMISSION),{version:JSON.parse(fs.readFileSync('apps/desktop/package.json')).version,sourceRevision:process.env.SOURCE_SHA});"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -168,34 +142,9 @@ jobs:
             --apple-id "${NOTARY_APPLE_ID}" --team-id "${NIMI_MACOS_TEAM_ID}" \
             --password "${NOTARY_APP_PASSWORD}" --keychain "${NIMI_NOTARYTOOL_KEYCHAIN}"
           rm -f "${p12_path}"
-      - name: Build, sign, notarize and staple the production candidate
+      - name: Build, sign, notarize and staple the macOS candidate
         run: pnpm build:macos:release
-      - name: Prepare exact product release assets
-        if: inputs.prepare_product
-        env:
-          RELEASE_ADMISSION: ${{ inputs.release_admission }}
-          PRODUCT_SIGNING_KEY: ${{ secrets.NIMI_PRODUCT_UPDATE_SIGNING_KEY_PEM }}
-        run: |
-          set -euo pipefail
-          test -n "${PRODUCT_SIGNING_KEY}"
-          key_file="${RUNNER_TEMP}/nimi-product-signing.pem"
-          admission_file="${RUNNER_TEMP}/nimi-product-admission.json"
-          printf '%s' "${PRODUCT_SIGNING_KEY}" > "${key_file}"
-          chmod 600 "${key_file}"
-          printf '%s' "${RELEASE_ADMISSION}" > "${admission_file}"
-          candidate=".nimi/local/macos-electron-release/${NIMI_MACOS_RELEASE_ID}"
-          asset="$(node -e "const p=require('./${candidate}/release-build-identity.json'); process.stdout.write(p.asset.name)")"
-          pnpm release:product:prepare-target -- --identity "${candidate}/release-build-identity.json" --asset "${candidate}/${asset}" --admission "${admission_file}" --signing-key "${key_file}" --source "$SOURCE_SHA" --output .nimi/local/product-release/macos-arm64
-          rm -f "${key_file}" "${admission_file}"
-      - name: Upload complete Mac product release inputs
-        if: inputs.prepare_product
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nimi-product-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .nimi/local/product-release/macos-arm64/*
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Upload only the signed installer
+      - name: Upload the signed installer and build identity
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nimi-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.REALM_TARGET }}-${{ env.SOURCE_SHA }}
@@ -204,7 +153,7 @@ jobs:
             .nimi/local/macos-electron-release/ci-${{ github.run_id }}-${{ github.run_attempt }}/release-build-identity.json
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ inputs.realm_target == 'local-acceptance' && 14 || 0 }}
       - name: Record the candidate validation boundary
         run: |
           {
@@ -221,7 +170,6 @@ jobs:
         run: |
           set -euo pipefail
           rm -f "${RUNNER_TEMP}/nimi-signing.p12"
-          rm -f "${RUNNER_TEMP}/nimi-product-signing.pem" "${RUNNER_TEMP}/nimi-product-admission.json"
           keychain_path="${RUNNER_TEMP}/nimi-signing.keychain-db"
           if [[ -f "${keychain_path}" ]]; then
             security delete-keychain "${keychain_path}"

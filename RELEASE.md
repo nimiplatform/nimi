@@ -40,7 +40,8 @@ First-party package publication starts exclusively from protected Git tags on co
 
 | Surface | Trigger / Tag | Workflow | Target |
 | :--- | :--- | :--- | :--- |
-| **Complete Nimi Product** (`nimi/v<version>`) | `workflow_dispatch` with admission JSON | `.github/workflows/release-product.yml` | GitHub Releases (`macos-arm64` `.pkg`, `windows-amd64` `.exe`, signed manifests) |
+| **Product installers** | Independent manual builds from one frozen SHA | [Windows](.github/workflows/build-windows-production.yml) and [macOS](.github/workflows/build-macos-production.yml) | Installation candidates for acceptance |
+| **Complete Nimi Product** (`nimi/v<version>`) | Prepare with two accepted artifact IDs and one admission, then publish the approved ready artifact separately | [Product release](.github/workflows/release-product.yml) | GitHub Releases (`macos-arm64` `.pkg`, `windows-amd64` `.exe`, signed manifests) |
 | **Official Web & Nimi Home Web** (`apps/web`) | `workflow_call` / `workflow_dispatch` | `.github/workflows/deploy-web.yml` | Cloudflare Pages (`nimi.ai`) |
 | **Install Gateway** (`apps/install-gateway`) | `workflow_dispatch` (exact `main` SHA) | `.github/workflows/deploy-install-gateway.yml` | Cloudflare Worker (`install.nimi.ai`) |
 | **Hosted Web Delivery** (`apps/hosted-web`) | Scheduled / `workflow_dispatch` | `.github/workflows/publish-hosted-web.yml` | Cloudflare Worker / R2 / D1 (`*.nimi.xyz`, `media.nimi.ai`) |

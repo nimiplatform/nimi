@@ -38,8 +38,53 @@ Record the source commit, the exact signed update metadata and the result of an 
   publishing custody. Neither publishing tokens nor signing private keys are ever deployed
   to Gateway.
 
-The operator's ephemeral admission JSON is publishing input, not another
-version or evidence ledger. Its exact keys are:
+## Build and prepare on each actual platform
+
+Use the same full `main` commit for both installers. Dispatch each workflow on
+`main` when that platform is ready. Either installer can be built first. The
+workflow revision may be newer than the product source. Review the release
+notes at the frozen commit and keep both installer artifact IDs. GitHub shows
+the ID in each artifact link. Confirm the artifacts remain available through
+acceptance and assembly.
+
+| Workflow | Inputs | Files to install and verify |
+| --- | --- | --- |
+| [Windows production candidate](../../.github/workflows/build-windows-production.yml) | `source_ref` | NSIS EXE, its `.identity.json` and `nimi-installed-windows-amd64.json` |
+| [macOS production candidate](../../.github/workflows/build-macos-production.yml) | `source_ref`, `realm_target=production` | Signed and notarized PKG and `release-build-identity.json` |
+
+These jobs stop before the update window. They do not accept release dates,
+create update envelopes, publish a release or change a tag. Test each installer
+on its target platform. Keep the original files for the next step.
+
+Use locked workspace dependencies, Node 24.24.0 or newer Node 24 LTS, pnpm 10.34.9, the pinned Runtime Go version,
+and required Rust/native tools. Mac builds require Apple Silicon, admitted signing identities,
+and notary credentials. Windows builds require native x64, MSVC/native build tools, Sharp
+x64 dependencies, and NSIS (the workflow pins Chocolatey NSIS 3.13.0). Windows
+Beta installers do not carry Authenticode signatures. A development certificate
+cannot authorize a product installation. Missing machine, tool, or signing prerequisites will block
+execution.
+
+The Windows builder verifies the existing signing key against the frozen public
+key, signs the inventory of the actual packaged files and embeds it in NSIS.
+This inventory has no update expiry. The EXE digest is computed after NSIS
+finishes. The builder writes all three files to
+`.nimi/local/windows-product/<version>` and refuses to overwrite a prior build.
+
+The Mac builder signs and notarizes the app, helpers and final PKG, staples the
+tickets and validates the final bytes. Leave `realm_target=local-acceptance`
+for local testing only. Those artifacts cannot be promoted. The Mac builder
+does not need the Nimi private key.
+
+## Prepare the update envelopes after installer acceptance
+
+On `main`, dispatch [Nimi product release](../../.github/workflows/release-product.yml)
+with `publish=false`, the frozen `source_sha`, the accepted `windows_artifact_id`
+and `macos_artifact_id`, and one approved `release_admission`. Leave
+`ready_artifact_id` empty. Use GitHub Actions artifact IDs, not workflow run
+numbers, build names or local paths. This step starts the time-limited
+update process and requires signing authorization.
+
+The platform approves the following JSON for this step only.
 
 ```json
 {
@@ -64,62 +109,24 @@ version or evidence ledger. Its exact keys are:
 ```
 
 Replace angle-bracket values with approved real inputs. Both targets share the
-same publication and expiry window; ensure the window is sufficient to cover actual builds and
-validation. Expired input fails immediately rather than being refreshed after signing.
+same publication and expiry window; ensure the window is sufficient to cover final verification,
+publication and the intended availability period. Expired input fails immediately rather than being refreshed after signing.
 Note that the Windows OS floor remains subject to Platform admission and real Windows
 validation; the example above is not a tested support promise.
 
-## Build and prepare on each actual platform
-
-Use locked workspace dependencies, Node 24.24.0 or newer Node 24 LTS, pnpm 10.34.9, the pinned Runtime Go version,
-and required Rust/native tools. Mac builds require Apple Silicon, admitted signing identities,
-and notary credentials. Windows builds require native x64, MSVC/native build tools, Sharp
-x64 dependencies, and NSIS (the workflow pins Chocolatey NSIS 3.13.0). Windows
-Authenticode remains unsigned for initial Beta; a development certificate is not accepted
-as formal product trust. Missing machine, tool, or signing prerequisites will block
-execution.
-
-From the clean repository root on Mac, using existing signing environment:
-
-```sh
-pnpm build:macos:release
-pnpm release:product:prepare-target -- --identity <Mac output>/release-build-identity.json --asset <Mac output>/Nimi-<version>-macos-arm64.pkg --admission <admission.json> --signing-key <custody key file> --source <SHA> --output .nimi/local/product-release/macos-arm64
-```
-
-The builder signs the app and helper roles, notarizes and staples them, creates the signed PKG,
-then notarizes, staples, and validates the **final PKG bytes** before computing the sidecar
-hash. Target preparation rechecks the Installer Team and notarized PKG, signs the timed update
-envelope, and copies those final bytes verbatim. Do not modify or repackage them.
-If an Apple `stapler staple` or `stapler validate` connection-loss error occurs (`68`,
-`NSURLErrorDomain -1005`), the tool retries that exact operation after 5, 15, and 30 seconds.
-Because validation also contacts Apple, exhausting retries fails the build. Notary
-submissions and TLS, signature, or policy rejections are not retried by this rule;
-actual successful validation remains mandatory before hashing.
-
-On Windows, use the same clean source SHA. The build keeps the installer and
-both identity files together in `.nimi/local/windows-product/<version>`, outside
-the renderer output. Preserve any previous candidate before rebuilding that version.
-
-```sh
-pnpm build:windows:product --identity-signing-key <custody key file>
-pnpm release:product:prepare-target -- --identity .nimi/local/windows-product/<version>/Nimi-<version>-windows-amd64.exe.identity.json --asset .nimi/local/windows-product/<version>/Nimi-<version>-windows-amd64.exe --inventory .nimi/local/windows-product/<version>/nimi-installed-windows-amd64.json --admission <admission.json> --signing-key <custody key file> --source <SHA> --output .nimi/local/product-release/windows-amd64
-```
-
-The signed installed inventory is compiled from actual packaged Desktop,
-Runtime, the Home manifest, updater and resources, embedded in NSIS and
-exported unchanged. Only after NSIS completes do its final size, SHA, and sidecar
-feed into the timed envelope. The producer authenticates the inventory and verifies
-version, source, channel, and components against the sidecar and envelope.
-
-`release:product-update:manifest` remains available for direct single-target
-manifest preparation and now requires `--inventory` on Windows. Note that it does not
-assemble or publish a complete release.
+The workflow checks the repository, producing workflow, successful attempt,
+branch, target and frozen source before downloading either artifact. It uses
+a Mac runner for native PKG checks. The Windows PE and signed inventory checks
+run on the same runner. It issues both envelopes with the same admission,
+keeps the original installer, inventory and build identity bytes, and verifies
+the complete set. No installer is rebuilt. If an artifact is missing or expired,
+stop and establish which replacement requires acceptance.
 
 ## Cross-machine consumption and publication
 
-Copy each target's prepared files into one new flat directory (e.g.
-`.nimi/local/product-release/ready`). Transport exact binary bytes; artifact ZIP
-wrapping is transport only. The complete set is seven files:
+Review the seven files in the ready artifact. When checking a local copy,
+extract that exact artifact into a new flat directory such as
+`.nimi/local/product-release/ready` in the frozen checkout.
 
 | File | Owner/use |
 | --- | --- |
@@ -140,62 +147,15 @@ component versions, both target validity windows, and every final SHA and size. 
 missing files will fail validation. Passing validation does not prove payload usability or verify full Windows product/App Host
 composition; those remain explicit acceptance prerequisites.
 
-The `.github/workflows/release-product.yml` workflow is manually dispatched. Setting `publish=false` builds and
-prepares both targets, validates the complete set, and retains a ready artifact.
-Setting `publish=true` additionally runs the actual publication entry.
-The source commit, admission, and keys are verified before signing work begins.
+## Publish the approved set
 
-PR and main CI compile the macOS updater on Apple Silicon when its Swift source,
-compiler entry or shared build inputs change. To obtain a signed installer for
-local acceptance, dispatch `build-macos-production.yml` on `dev` or `main` with
-the desired source SHA and `realm_target=local-acceptance`. The installer
-artifact name records the source SHA and effective Realm target.
-
-If Windows preparation succeeded but macOS failed (for example, due to a transient
-Apple ticket-stapling network error), set `prepared_windows_run_id` and
-`prepared_windows_run_attempt` to that successful Windows producer run. Keep the
-original `source_sha` and admission. The workflow skips Windows, produces only
-macOS, downloads the exact original four Windows files, and subjects the merged
-seven-file set to the unchanged complete validator before publication. Any missing,
-expired, differently signed, or mismatched source/cohort assets will block publication.
-This partial handoff cannot be combined with `prepared_run_id` for a complete set;
-it does not change or re-sign the retained Windows target.
-
-To verify macOS first, manually dispatch `build-macos-production.yml` with the
-exact `source_ref`, `prepare_product=true`, `realm_target=production`, and original
-`release_admission`. This runs the same guarded producer and emits the three
-prepared macOS files without building Windows. After it succeeds and source CI
-passes, dispatch `release-product.yml` with `prepared_macos_run_id` and
-`prepared_macos_run_attempt` pointing to that artifact. macOS is skipped; Windows
-is prepared from the same source, and the original Mac files join the unchanged
-complete-set validation and publishing pipeline. Both prepared target references may be supplied
-when both already exist. Target references cannot be mixed with `prepared_run_id`.
-
-To publish a previously prepared and approved set from GitHub, set
-`prepared_run_id` and `prepared_run_attempt` to the run that produced its
-`nimi-product-ready-<run>-<attempt>` artifact. Keep `source_sha` and admission
-equal to that original set. The existing workflow downloads that exact artifact
-from this repository with read-only Actions permissions, verifies all seven
-original files through the same source/key/cohort/final-byte validator, and
-uses the same publisher. It does not rebuild, re-sign, or refresh signed times.
-Missing artifacts, source/trust mismatches, and expired metadata will still block
-publication. The workflow definition can be newer than the frozen payload source;
-the artifact's signed source remains the product tag's source commit. The publisher
-runs clean, admitted `main` code and reads the version from the frozen payload commit,
-which must be its main-line ancestor; it never substitutes the operator's newer
-package version. Dirty or unadmitted operator code will block publication.
-
-Review [the product release notes](PRODUCT-RELEASE-NOTES.md) before freezing
-the source. The workflow reads them from the exact payload commit even when
-the publishing workflow is newer. For manual publication, set `SOURCE_SHA`
-to the frozen commit and extract that same file outside the seven-file ready
-directory. Only after owner approval of the concrete ready set and notes may
-an authorized operator publish.
-
-```sh
-git show "${SOURCE_SHA}:scripts/release/PRODUCT-RELEASE-NOTES.md" > .nimi/local/product-release/notes.md
-pnpm release:product:publish -- --directory .nimi/local/product-release/ready --source "${SOURCE_SHA}" --notes .nimi/local/product-release/notes.md
-```
+After owner approval of the exact seven files and
+[release notes](PRODUCT-RELEASE-NOTES.md), dispatch `release-product.yml` on
+`main` with `publish=true`, `source_sha` and the reviewed `ready_artifact_id`
+only. Leave both installer IDs and the admission empty. This action publishes
+an immutable GitHub Release. It reads the version and notes from the frozen
+commit, verifies signatures, expiry and final file digests again, and uses the
+existing signed times. The publishing job has no product signing key.
 
 The script uses only nimiplatform/nimi, checks that immutable releases are enabled,
 checks the existing tag source, discovers drafts through authenticated paginated
