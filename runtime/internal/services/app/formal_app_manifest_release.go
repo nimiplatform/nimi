@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,19 +12,19 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/appidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 )
 
 const formalAppManifestMaxBytes = 1 << 20
 
 type manifestFormalAppReleaseResolver struct {
-	releases          map[string]FormalAppRelease
+	release           FormalAppRelease
 	sourceDevelopment bool
 }
 
-// NewManifestFormalAppReleaseResolver loads the immutable registered-release
-// inputs shipped under one Platform-owned App package root. Each direct child
-// is one release root and its nimi.app.yaml is the only declaration source.
-// Native profiles and process witnesses never contribute declaration domains.
+// NewManifestFormalAppReleaseResolver reads Home's declaration from the
+// fixed Desktop directory. Other installed or source Apps cannot supply
+// declarations for the Desktop process.
 func NewManifestFormalAppReleaseResolver(root string) (FormalAppReleaseResolver, error) {
 	return newManifestFormalAppResolver(root, false)
 }
@@ -43,55 +42,32 @@ func newManifestFormalAppResolver(root string, sourceDevelopment bool) (FormalAp
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(canonicalRoot)
-	if err != nil {
-		return nil, fmt.Errorf("read formal App release root: %w", err)
-	}
-	releases := make(map[string]FormalAppRelease)
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		releaseRoot := filepath.Join(canonicalRoot, entry.Name())
-		manifestPath := filepath.Join(releaseRoot, "nimi.app.yaml")
-		info, statErr := os.Lstat(manifestPath)
-		if errors.Is(statErr, os.ErrNotExist) {
-			continue
-		}
-		if statErr != nil || info == nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() > formalAppManifestMaxBytes {
-			return nil, fmt.Errorf("formal App manifest %q is not a bounded regular file", manifestPath)
-		}
-		var release FormalAppRelease
-		var loadErr error
-		if sourceDevelopment {
-			release, _, loadErr = readFormalAppManifest(releaseRoot, manifestPath)
-		} else {
-			release, loadErr = loadManifestFormalAppRelease(releaseRoot, manifestPath)
-		}
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		if _, duplicate := releases[release.AppID]; duplicate {
-			return nil, fmt.Errorf("duplicate formal App release input for %q", release.AppID)
-		}
-		releases[release.AppID] = release
-	}
-	if len(releases) == 0 {
+	releaseRoot := filepath.Join(canonicalRoot, "desktop")
+	info, err := os.Lstat(releaseRoot)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, errFormalAppReleaseUnavailable
 	}
-	return &manifestFormalAppReleaseResolver{releases: releases, sourceDevelopment: sourceDevelopment}, nil
+	manifest := filepath.Join(releaseRoot, "nimi.app.yaml")
+	var release FormalAppRelease
+	if sourceDevelopment {
+		release, _, err = readFormalAppManifest(releaseRoot, manifest)
+	} else {
+		release, err = loadManifestFormalAppRelease(releaseRoot, manifest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if release.AppID != envelope.ProtectedDesktopAppID {
+		return nil, errFormalAppReleaseUnavailable
+	}
+	return &manifestFormalAppReleaseResolver{release: release, sourceDevelopment: sourceDevelopment}, nil
 }
 
 func (resolver *manifestFormalAppReleaseResolver) ResolveFormalAppRelease(_ context.Context, appID string) (FormalAppRelease, error) {
-	requestedAppID := appID
-	appID = strings.TrimSpace(appID)
-	if resolver == nil || appID == "" || appID != requestedAppID {
+	if resolver == nil || appID != envelope.ProtectedDesktopAppID {
 		return FormalAppRelease{}, errFormalAppReleaseUnavailable
 	}
-	release, ok := resolver.releases[appID]
-	if !ok {
-		return FormalAppRelease{}, errFormalAppReleaseUnavailable
-	}
+	release := resolver.release
 	if resolver.sourceDevelopment {
 		current, _, err := readFormalAppManifest(release.InstallRoot, release.ManifestRef)
 		if err != nil {
@@ -157,6 +133,24 @@ func ReadDevelopmentAppRelease(root, manifest string) (FormalAppRelease, error) 
 	return release, err
 }
 
+// ReadDevelopmentDisplayRelease observes the project identity around the
+// declaration read. Discovery must work before any receiver process exists.
+func ReadDevelopmentDisplayRelease(root, manifest string) (FormalAppRelease, error) {
+	source, err := localDevelopmentCanonicalProjectFileID(root)
+	if err != nil {
+		return FormalAppRelease{}, err
+	}
+	release, err := ReadDevelopmentAppRelease(root, manifest)
+	if err != nil {
+		return FormalAppRelease{}, err
+	}
+	if after, err := localDevelopmentCanonicalProjectFileID(root); err != nil || after != source {
+		return FormalAppRelease{}, errLocalDevelopmentProjectChanged
+	}
+	release.SourceRef = source
+	return release, nil
+}
+
 func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRelease, []byte, error) {
 	canonicalRoot, err := filepath.EvalSymlinks(filepath.Clean(releaseRoot))
 	if err != nil {
@@ -186,6 +180,7 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 	return FormalAppRelease{
 		EmbodimentFormats:    parsed.EmbodimentFormats,
 		AcceptsPCWorkHandoff: parsed.AcceptsPCWorkHandoff,
+		AcceptsPartnerChat:   parsed.AcceptsPartnerChat,
 		AppID:                appID,
 		DisplayName:          displayName,
 		SourceRef:            "platform-app:" + appID,

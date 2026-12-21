@@ -54,6 +54,7 @@
     "deny": "拒绝"
   },
   "management": {
+    "sourceUnavailable": "无法读取项目清单。请恢复项目目录或修复 nimi.app.yaml 后刷新，也可以解除这条登记。",
     "previewUnavailable": "无法打开此项目的商店页。请检查商店展示配置及当前账号的本地开发授权。",
     "title": "已注册的开发项目",
     "description": "注册记录用于绑定本地项目根目录，并保留原始 App Access 声明。注册本身不会授予受保护的访问权限。",

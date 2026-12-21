@@ -20,7 +20,6 @@ export type ElectronLocalDevelopmentPlan = {
   readonly displayName: string;
   readonly shell?: 'electron';
   readonly carrier: ElectronLocalDevelopmentCarrier;
-  readonly aiConfigAllowedRoutes: readonly ElectronAIConfigAllowedRoute[];
   readonly projectRoot: string;
   readonly rendererOrigin: string;
   readonly electronExecutable: string;
@@ -28,8 +27,6 @@ export type ElectronLocalDevelopmentPlan = {
   readonly hostSourceDirectory: string;
   readonly carrierScript?: string;
 };
-
-export type ElectronAIConfigAllowedRoute = 'local' | 'cloud' | 'external';
 
 export async function resolveElectronLocalDevelopmentPlan(
   rawRoot: string,
@@ -45,7 +42,7 @@ export async function resolveElectronLocalDevelopmentPlan(
   assertSchemaVersion2Document(document);
   const appId = exactAppId(document.app_id);
   const displayName = resolveManifestDisplayName(document);
-  const aiConfigAllowedRoutes = parseAIConfigAllowedRoutes(document.ai_slots);
+  parseAISlots(document.ai_slots);
   if (expectedAppId !== appId) fail('local-development-project-changed');
   const localDevelopment = record(document.local_development);
   const electron = record(localDevelopment.electron);
@@ -63,7 +60,6 @@ export async function resolveElectronLocalDevelopmentPlan(
       displayName,
       shell: 'electron',
       carrier,
-      aiConfigAllowedRoutes,
       projectRoot,
       rendererOrigin,
       electronExecutable: resolvedCarrier.electronExecutable,
@@ -80,7 +76,7 @@ export async function resolveElectronLocalDevelopmentPlan(
       projectRoot, 'node_modules', 'electron', 'dist', 'electron.exe',
     )));
   const mainEntry = within(projectRoot, path.join(projectRoot, 'dist-electron', 'main.js'));
-  return { appId, displayName, shell: 'electron', carrier, aiConfigAllowedRoutes, projectRoot, rendererOrigin, electronExecutable, mainEntry, hostSourceDirectory };
+  return { appId, displayName, shell: 'electron', carrier, projectRoot, rendererOrigin, electronExecutable, mainEntry, hostSourceDirectory };
 }
 
 const SUPPORTED_MANIFEST_CARRIERS = new Set(['managed-web', 'native', 'web', 'mobile']);
@@ -229,33 +225,34 @@ function isRendererCommand(value: unknown): value is string {
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-004
-export async function readElectronAIConfigAllowedRoutes(
-  manifestPath: string,
-): Promise<readonly ElectronAIConfigAllowedRoute[]> {
+export async function readElectronCapabilityContractRefs(manifestPath: string): Promise<readonly string[]> {
   const document = record(parseYaml(await readFile(await canonicalFile(manifestPath), 'utf8')) as unknown);
   assertSchemaVersion2Document(document);
-  return parseAIConfigAllowedRoutes(document.ai_slots);
+  return parseCapabilityContractRefsFromAiSlots(parseAISlots(document.ai_slots));
 }
 
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-004
-export async function readElectronCapabilityContractRefs(
-  manifestPath: string,
-): Promise<readonly string[]> {
-  const document = record(parseYaml(await readFile(await canonicalFile(manifestPath), 'utf8')) as unknown);
-  assertSchemaVersion2Document(document);
-  if (document.ai_slots === undefined) {
-    return [];
-  }
-  return parseCapabilityContractRefsFromAiSlots(document.ai_slots);
-}
-
-function parseCapabilityContractRefsFromAiSlots(value: unknown): readonly string[] {
+function parseAISlots(value: unknown): readonly Record<string, unknown>[] {
+  if (value === undefined) return [];
   if (!Array.isArray(value)) fail('local-development-project-changed');
+  return value.map((entry) => {
+    const slot = record(entry);
+    const routes = slot.allowed_routes;
+    if (routes !== undefined) {
+      const allowed = slot.local_only === true ? ['local'] : ['local', 'cloud', 'external'];
+      if (!Array.isArray(routes) || routes.length === 0 || routes.length > allowed.length
+        || new Set(routes).size !== routes.length || routes.some(route => !allowed.includes(route))) {
+        fail('local-development-project-changed');
+      }
+    }
+    return slot;
+  });
+}
+
+function parseCapabilityContractRefsFromAiSlots(slots: readonly Record<string, unknown>[]): readonly string[] {
   const refs: string[] = [];
   const seenContracts = new Set<string>();
   const seenSlotIds = new Set<string>();
-  for (const item of value) {
-    const slot = record(item);
+  for (const slot of slots) {
     const slotId = text(slot.slot_id);
     if (seenSlotIds.has(slotId)) fail('local-development-project-changed');
     seenSlotIds.add(slotId);
@@ -266,48 +263,6 @@ function parseCapabilityContractRefsFromAiSlots(value: unknown): readonly string
     }
   }
   return refs;
-}
-
-function parseAIConfigAllowedRoutes(
-  aiSlots: unknown,
-): readonly ElectronAIConfigAllowedRoute[] {
-  if (aiSlots === undefined) return ['local', 'cloud', 'external'];
-  if (!Array.isArray(aiSlots)) fail('local-development-project-changed');
-  if (aiSlots.length === 0) return ['local', 'cloud', 'external'];
-  const union = new Set<ElectronAIConfigAllowedRoute>();
-  for (const item of aiSlots) {
-    const slot = record(item);
-    if (slot.local_only === true) {
-      if (slot.allowed_routes !== undefined) {
-        if (!Array.isArray(slot.allowed_routes) || slot.allowed_routes.some((route) => route !== 'local')) {
-          fail('local-development-project-changed');
-        }
-      }
-      union.add('local');
-      continue;
-    }
-    if (slot.allowed_routes !== undefined) {
-      if (!Array.isArray(slot.allowed_routes) || slot.allowed_routes.length === 0 || slot.allowed_routes.length > 3) {
-        fail('local-development-project-changed');
-      }
-      const seenRoutes = new Set<string>();
-      for (const route of slot.allowed_routes) {
-        if ((route !== 'local' && route !== 'cloud' && route !== 'external') || seenRoutes.has(route)) {
-          fail('local-development-project-changed');
-        }
-        seenRoutes.add(route);
-        union.add(route);
-      }
-    } else {
-      union.add('local');
-      union.add('cloud');
-      union.add('external');
-    }
-  }
-  if (union.size > 0) {
-    return (['local', 'cloud', 'external'] as const).filter((route) => union.has(route));
-  }
-  return ['local', 'cloud', 'external'];
 }
 
 function macOSLocalAppHostPath(): string {

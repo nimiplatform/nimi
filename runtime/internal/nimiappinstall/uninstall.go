@@ -156,9 +156,10 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 	if cleanupErr != nil && coordinator.logger != nil {
 		coordinator.logger.Warn("App unregistered; program cleanup pending", "error", cleanupErr)
 	}
-	completed, err = coordinator.lifecycle.SetUninstallCleanup(commitCtx, completed.JobID, reason)
-	if err != nil {
-		return completed, err
+	if updated, err := coordinator.lifecycle.SetUninstallCleanup(commitCtx, completed.JobID, reason); err == nil {
+		completed = updated
+	} else if coordinator.logger != nil {
+		coordinator.logger.Warn("App unregistered; cleanup result not recorded", "job_id", completed.JobID, "error", err)
 	}
 	return coordinator.reportUnrecordedPackage(completed, commitErr), nil
 }

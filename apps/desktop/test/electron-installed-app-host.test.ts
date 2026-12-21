@@ -307,23 +307,33 @@ import type { DesktopExecutorObservation } from '../src-electron/execution-notic
 test('installed Host detects an idle executor exit without a renderer list request', async () => {
   let running = true;
   let launches = 0;
-  let observedExit!: () => void;
-  const exited = new Promise<void>(resolve => { observedExit = resolve; });
+  let releases = 0;
+  let changes = 0;
+  const stopped: string[] = [];
+  let inventoryChanged!: () => void;
+  const exited = new Promise<void>(resolve => { inventoryChanged = resolve; });
   const control: NimiElectronInstalledAppControl = {
     launch: async () => { launches++; return { launchId: '11'.repeat(32), processId: 123, appId: 'example.app', version: '1' }; },
     status: async () => ({ running, exitCode: running ? null : 17 }),
     access: async () => ({ available: true, reasonCode: 'ACTION_EXECUTED', executionScopeRef: `execution_scope_${'A'.repeat(43)}` }),
-    focus: async () => undefined, stop: async () => { running = false; }, end: async () => undefined,
+    focus: async () => undefined, stop: async () => { running = false; },
+    end: async () => { if (++releases === 1) throw new Error('temporary end failure'); },
     completeUninstall: async () => undefined,
   };
   const host = createDesktopInstalledAppHost(control, undefined, value => {
-    if (value.state === 'stopped') { assert.equal(value.displayName, 'example.app'); observedExit(); }
-  });
+    if (value.state === 'stopped') stopped.push(value.displayName);
+  }, undefined, () => { changes++; inventoryChanged(); });
   await host.launchSelector(Uint8Array.from([1, 2, 3]));
   running = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([exited, new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('idle executor exit not observed')), 4000); })]);
+    assert.equal(releases, 1);
+    const [run] = await host.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];
+    assert.equal(run?.state, 'crashed');
+    assert.equal(releases, 2);
+    assert.deepEqual(stopped, ['example.app']);
+    assert.equal(changes, 1, 'retrying a lease release is not another exit');
     assert.equal(launches, 1, 'technical observation never launches an App');
   } finally { if (timeout) clearTimeout(timeout); await host.shutdown(); }
 });
@@ -432,6 +442,7 @@ test('installed host preserves an abnormal exit across later polls and resets it
   let running = false;
   let tracked = false;
   let statuses = 0;
+  let changes = 0;
   const control: NimiElectronInstalledAppControl = {
     async launch() { running = true; tracked = true; return { launchId: '22'.repeat(32), processId: 234, appId: 'example', version: '1.0.0' }; },
     async status() { statuses += 1; return { running, exitCode: tracked && !running ? 17 : null }; },
@@ -441,17 +452,19 @@ test('installed host preserves an abnormal exit across later polls and resets it
     async completeUninstall() {},
     async access() { return { available: false, reasonCode: 'LOCAL_APP_SESSION_REVOKED', executionScopeRef: '' }; },
   };
-  const host = createDesktopInstalledAppHost(control);
+  const host = createDesktopInstalledAppHost(control, undefined, undefined, undefined, () => { changes++; });
   const payload = { payload: { launchSelector: [1] } };
   await host.commandHandlers.installed_app_launch!({ payload });
   running = false;
   const first = await host.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];
+  assert.equal(changes, 1, 'a remote wake can read the exit before the idle observer');
   assert.equal(first[0]?.launchVersion, '1.0.0');
   assert.equal(first[0]?.state, 'crashed');
   const readsAtExit = statuses;
   const next = await host.commandHandlers.installed_app_runs_list!({ payload: {} }) as InstalledAppRun[];
   assert.equal(next[0]?.state, 'crashed');
   assert.equal(statuses, readsAtExit);
+  assert.equal(changes, 1);
   const restarted = await host.commandHandlers.installed_app_launch!({ payload }) as InstalledAppRun;
   assert.equal(restarted.state, 'running');
   await host.shutdown();

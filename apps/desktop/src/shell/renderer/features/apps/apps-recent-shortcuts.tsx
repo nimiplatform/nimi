@@ -4,7 +4,6 @@ import { AlertTriangle, Download, Info, LoaderCircle, MoreHorizontal, X } from '
 import { ActionMenu, IconButton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { appName } from '@nimiplatform/storefront-ui';
 import { storefrontImage, type StorefrontCard } from '@nimiplatform/storefront-ui/core';
-import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import {
   actionPlanForEntry,
   appsActionsLocked,
@@ -19,7 +18,7 @@ import { packageJobKey } from './apps-downloads-observer.js';
 import type { DesktopAppGroup } from './apps-entry-groups.js';
 import { useAppEntryMenu } from './apps-entry-menu.js';
 import { resolveEntryLocalizedName } from './apps-storefront.js';
-import { BUNDLED_ZHIYU_APP_ID, isPackageJobActive } from './apps-unified-model.js';
+import { isPackageJobActive } from './apps-unified-model.js';
 import type { UnifiedAppResults } from './store/apps-unified-results.js';
 
 const SHORTCUT_LIMIT = 6;
@@ -139,7 +138,7 @@ function LocalShortcut({ group, pending, onAction, onHide }: {
         disabled={action === 'launch' && actionsDisabled}
         onOpen={() => onAction(action)}
         onHide={onHide}
-        status={status ?? (group.entries.length > 1 || sourceClass === 'user_imported' || group.appId === BUNDLED_ZHIYU_APP_ID
+        status={status ?? (group.entries.length > 1 || sourceClass === 'user_imported'
           ? <AppSourceBadge source={sourceClass} variant="quiet" /> : null)}
         menu={(
           <Popover>
@@ -159,15 +158,13 @@ function LocalShortcut({ group, pending, onAction, onHide }: {
 }
 
 export function AppsRecentShortcuts({ groups, directory, web, pending, actionFor, onOpenProduct,
-  onOpenBundled, bundledBusy, hidden, onHiddenChange }: {
+  hidden, onHiddenChange }: {
   groups: readonly DesktopAppGroup[];
-  directory?: Pick<UnifiedAppResults, 'productsById' | 'statusByAppId'>;
+  directory?: Pick<UnifiedAppResults, 'statusByAppId'>;
   web?: { readonly products: readonly StorefrontCard[]; readonly open: (url: string) => void };
   pending: readonly AppsPendingAction[];
   actionFor: (entryKey: string) => (action: AppCardActionId) => void;
   onOpenProduct: (product: StorefrontCard) => void;
-  onOpenBundled: () => void;
-  bundledBusy: boolean;
   hidden: readonly string[];
   onHiddenChange: (hidden: readonly string[]) => void;
 }) {
@@ -182,24 +179,22 @@ export function AppsRecentShortcuts({ groups, directory, web, pending, actionFor
     <LocalShortcut key={group.primary.identity.entryKey} group={group} pending={pending}
       onAction={actionFor(group.primary.identity.entryKey)} onHide={onHide} />
   ));
-  const addPublic = (product: StorefrontCard | undefined, open: () => void, bundled: boolean) => {
-    const id = product?.app_id ?? BUNDLED_ZHIYU_APP_ID;
-    const name = product ? appName(product, i18n.language) : t('Apps.bundled.zhiyu');
+  const addWeb = (product: StorefrontCard, open: () => void) => {
+    const id = product.app_id;
+    const name = appName(product, i18n.language);
     add(id, (onHide) => (
       <Shortcut
         key={id}
         appId={id}
         displayName={name}
-        iconUrl={product ? storefrontImage(product.media.icon, i18n.language).url : zhiyuIcon}
-        testId={bundled ? 'apps-continue-bundled-zhiyu' : 'apps-continue-web-' + product?.slug}
-        actionId={bundled ? 'apps-continue-open-zhiyu' : 'apps-continue-open-' + product?.slug}
-        label={t(bundled ? 'Apps.bundled.openZhiyu' : 'Apps.store.web')}
-        status={bundled ? null : t('Apps.unified.webBadge')}
-        busy={bundled && bundledBusy}
-        disabled={bundled && bundledBusy}
+        iconUrl={storefrontImage(product.media.icon, i18n.language).url}
+        testId={'apps-continue-web-' + product.slug}
+        actionId={'apps-continue-open-' + product.slug}
+        label={t('Apps.store.web')}
+        status={t('Apps.unified.webBadge')}
         onOpen={open}
         onHide={onHide}
-        menu={product && (
+        menu={(
           <IconButton size="sm" tone="ghost" className="size-6" icon={<Info size={14} />}
             aria-label={name + ' · ' + t('Apps.action.details')} onClick={() => onOpenProduct(product)} />
         )}
@@ -209,14 +204,9 @@ export function AppsRecentShortcuts({ groups, directory, web, pending, actionFor
   for (const group of groups) if (group.active) addGroup(group);
   if (web) for (const product of web.products) {
     const url = directory?.statusByAppId.get(product.app_id)?.webUrl;
-    if (url) addPublic(product, () => web.open(url), false);
+    if (url) addWeb(product, () => web.open(url));
   }
   for (const group of groups) if (!group.active) addGroup(group);
-  const bundled = directory?.statusByAppId.get(BUNDLED_ZHIYU_APP_ID);
-  if (bundled?.isBundledZhiyu && bundled.readyToOpen) {
-    addPublic(directory?.productsById.get(BUNDLED_ZHIYU_APP_ID), onOpenBundled, true);
-  }
-
   if (!shortcuts.size && !hidden.length) return null;
   return (
     <section data-testid="apps-home-recent" aria-label={t('Apps.unified.continueTitle')}

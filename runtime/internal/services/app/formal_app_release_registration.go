@@ -21,6 +21,7 @@ var errFormalAppReleaseUnavailable = errors.New("formal App release registration
 type FormalAppRelease struct {
 	EmbodimentFormats         []string
 	AcceptsPCWorkHandoff      bool
+	AcceptsPartnerChat        bool
 	AppID                     string
 	DisplayName               string
 	SourceRef                 string

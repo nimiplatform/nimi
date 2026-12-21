@@ -74,15 +74,18 @@ type localDevelopmentLaunchTicket struct {
 }
 
 type localDevelopmentStore struct {
-	db         *sql.DB
-	directPeer bool
-	random     io.Reader
+	// Mode changes include revoking launch, Web run and session admission.
+	// Only publication needs this lock, not project or process observation.
+	admissionMu   sync.RWMutex
+	db            *sql.DB
+	directPeer    bool
+	random        io.Reader
 	now           func() time.Time
 	retainProcess func(context.Context, *protectedlocal.LocalAppConnection) (protectedlocal.DesktopProcessLiveness, error)
 	mu            sync.Mutex
-	launches   map[protectedlocal.Identifier]localDevelopmentLaunchTicket
-	supervised map[localAppSessionLaunchBinding]*developmentProcess
-	closed     chan struct{}
+	launches      map[protectedlocal.Identifier]localDevelopmentLaunchTicket
+	supervised    map[localAppSessionLaunchBinding]*developmentProcess
+	closed        chan struct{}
 }
 
 type LocalDevelopmentStore = localDevelopmentStore
@@ -213,14 +216,19 @@ func (store *localDevelopmentStore) SetDeveloperModeCommitted(ctx context.Contex
 }
 
 func (store *localDevelopmentStore) RequireDeveloperMode(ctx context.Context) error {
+	_, err := store.enabledDeveloperMode(ctx)
+	return err
+}
+
+func (store *localDevelopmentStore) enabledDeveloperMode(ctx context.Context) (localDevelopmentMode, error) {
 	mode, err := store.DeveloperMode(ctx)
 	if err != nil {
-		return err
+		return localDevelopmentMode{}, err
 	}
 	if !mode.Enabled {
-		return errLocalDevelopmentInvalid
+		return localDevelopmentMode{}, errLocalDevelopmentInvalid
 	}
-	return nil
+	return mode, nil
 }
 
 func (store *localDevelopmentStore) PrepareLaunch(_ context.Context, request localDevelopmentLaunchRequest) (localDevelopmentLaunchTicket, error) {

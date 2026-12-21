@@ -283,7 +283,6 @@ function requireReadmeText(value: unknown): string | null {
 export function parseRegistration(value: unknown): LocalDevelopmentRegistration {
   const record = exactRecord(value, [
     'appAccess',
-    'aiConfigAllowedRoutes',
     'appId',
     'canonicalProjectRoot',
     'capabilityContractRefs',
@@ -294,11 +293,12 @@ export function parseRegistration(value: unknown): LocalDevelopmentRegistration 
     'shell',
     'sourceGeneration',
     'updatedAtUnixMs',
-  ], ['receiverSelectorDigest']);
+  ], ['receiverSelectorDigest', 'sourceUnavailable']);
   if ('receiverSelectorDigest' in record && (typeof record.receiverSelectorDigest !== 'string' || !/^[0-9a-f]{64}$/u.test(record.receiverSelectorDigest))) {
     throw new Error('Invalid local development receiver selector digest');
   }
-  if (record.shell !== 'electron' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)) {
+  if (record.shell !== 'electron' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)
+    || ('sourceUnavailable' in record && record.sourceUnavailable !== true)) {
     throw new Error('Local development registration response is invalid');
   }
   return {
@@ -308,7 +308,7 @@ export function parseRegistration(value: unknown): LocalDevelopmentRegistration 
     canonicalProjectRoot: requireText(record.canonicalProjectRoot),
     shell: 'electron',
     appAccess: record.appAccess.map(requireText),
-    aiConfigAllowedRoutes: requireAIConfigAllowedRoutes(record.aiConfigAllowedRoutes),
+    ...(record.sourceUnavailable === true ? { sourceUnavailable: true as const } : {}),
     capabilityContractRefs: record.capabilityContractRefs.map(requireText),
     ...(typeof record.receiverSelectorDigest === 'string'
       ? { receiverSelectorDigest: record.receiverSelectorDigest } : {}),
@@ -317,22 +317,6 @@ export function parseRegistration(value: unknown): LocalDevelopmentRegistration 
     registeredAtUnixMs: requireInteger(record.registeredAtUnixMs, 1),
     updatedAtUnixMs: requireInteger(record.updatedAtUnixMs, 1),
   };
-}
-
-function requireAIConfigAllowedRoutes(value: unknown): readonly ('local' | 'cloud' | 'external')[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 3) {
-    throw new Error('Local development registration response is invalid');
-  }
-  const routes = value.map((route) => {
-    if (route !== 'local' && route !== 'cloud' && route !== 'external') {
-      throw new Error('Local development registration response is invalid');
-    }
-    return route;
-  });
-  if (new Set(routes).size !== routes.length) {
-    throw new Error('Local development registration response is invalid');
-  }
-  return routes;
 }
 
 function parseRun(value: unknown): LocalDevelopmentRun {
@@ -408,8 +392,9 @@ function parseWebRegistration(value: unknown): LocalDevelopmentWebRegistration {
     'shell',
     'sourceGeneration',
     'updatedAtUnixMs',
-  ]);
-  if (record.shell !== 'web' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)) {
+  ], ['sourceUnavailable']);
+  if (record.shell !== 'web' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)
+    || ('sourceUnavailable' in record && record.sourceUnavailable !== true)) {
     throw new Error('Local development web registration response is invalid');
   }
   return {
@@ -419,6 +404,7 @@ function parseWebRegistration(value: unknown): LocalDevelopmentWebRegistration {
     canonicalProjectRoot: requireText(record.canonicalProjectRoot),
     shell: 'web',
     appAccess: record.appAccess.map(requireText),
+    ...(record.sourceUnavailable === true ? { sourceUnavailable: true as const } : {}),
     capabilityContractRefs: record.capabilityContractRefs.map(requireText),
     sourceGeneration: requireInteger(record.sourceGeneration, 1),
     declarationGeneration: requireInteger(record.declarationGeneration, 1),

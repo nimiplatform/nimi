@@ -77,6 +77,7 @@ export type PublicWebDevelopmentRun = {
 };
 
 export type PublicWebDevelopmentRegistration = {
+  readonly sourceUnavailable?: true;
   readonly selector: string;
   readonly appId: string;
   readonly displayName: string;

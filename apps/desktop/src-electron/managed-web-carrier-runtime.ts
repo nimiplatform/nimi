@@ -406,15 +406,23 @@ export function startManagedWebCarrier(input: {
       },
     });
     await createMainWindow();
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0 && lifecycle.shouldCreateOnActivate()) {
+    // On macOS, focusing an already running App from Home does not send
+    // a Dock reopen event. Construction assigns mainWindow before loadURL.
+    const activate = () => {
+      if (!lifecycle.canActivate()) return;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        if (!mainWindow.isVisible()) mainWindow.show();
+      } else if (BrowserWindow.getAllWindows().length === 0) {
         void createMainWindow().catch((error) => {
           process.stderr.write(
             `[managed-web-carrier] activate window failed: ${error instanceof Error ? error.message : String(error)}\n`,
           );
         });
       }
-    });
+    };
+    app.on('activate', activate);
+    app.on('did-become-active', activate);
   }).catch((error) => {
     process.stderr.write(`[managed-web-carrier] startup failed: ${error instanceof Error ? error.message : String(error)}\n`);
     app.exit(78);

@@ -51,7 +51,6 @@ function registration(
     canonicalProjectRoot: '/projects/nimi-lab',
     shell: 'electron',
     appAccess: ['realm.data', 'runtime.consume'],
-    aiConfigAllowedRoutes: ['local', 'cloud'],
     capabilityContractRefs: [],
     sourceGeneration: 1,
     declarationGeneration: 2,
@@ -417,8 +416,8 @@ test('Apps home renders the empty state with the add-app action', async () => {
   await changeLocale('zh');
   const markup = renderView(baseProps({ projection: { status: 'loaded', entries: [], catalogStatus: 'not-implemented', runtimeError: null } }));
   assert.ok(markup.includes('data-testid="apps-empty-local-development"'), 'expected empty state');
-  assert.ok(markup.includes('还没有添加其他应用'), 'empty state excludes bundled apps');
-  assert.ok(markup.includes('打开织羽'), 'bundled Zhiyu remains available without added Apps');
+  assert.ok(markup.includes('还没有添加应用'));
+  assert.ok(!markup.includes('打开织羽'), 'no unregistered app shortcut');
   assert.ok(markup.includes('data-testid="apps-connect-local"'), 'expected add-app action');
   assert.ok(markup.includes('添加应用'), 'expected add-app copy');
 });
@@ -1369,7 +1368,7 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
   }
 });
 
-test('Home Dock and Quick Jump disambiguate local-dev Zhiyu by appId with DEV badge across locales', async () => {
+test('Home Dock disambiguates matching names and Quick Jump presents only registered Apps', async () => {
   const { buildHomeRecentAppsDock } = await import('../src/shell/renderer/features/home/home-recent-apps-model.js');
   const { HomeAppsWorkbench } = await import('../src/shell/renderer/features/home/home-apps-workbench.js');
   const { buildHomeQuickJumpItems } = await import('../src/shell/renderer/features/home/home-quick-jump-modal.js');
@@ -1378,16 +1377,15 @@ test('Home Dock and Quick Jump disambiguate local-dev Zhiyu by appId with DEV ba
   await initI18n();
   await changeLocale('en');
   const devZhiyu = entry({ selector: 'dev-project-zhiyu', appId: 'nimi.zhiyu', displayName: '织羽' }, 'running');
-  const devHarness = entry({ selector: 'dev-project-harness', appId: 'nimi.harness', displayName: 'Nimi Harness' });
+  const devHarness = entry({ selector: 'dev-project-harness', appId: 'nimi.harness', displayName: '织羽' });
 
   const dock = buildHomeRecentAppsDock({
     entries: [devZhiyu, devHarness],
     timestamps: {},
-    bundledZhiyuName: 'Zhiyu',
   });
-  const devZhiyuItem = dock.items.find((item) => item.kind === 'app-group' && item.group.appId === 'nimi.zhiyu');
-  assert.ok(devZhiyuItem && devZhiyuItem.kind === 'app-group');
-  assert.equal(devZhiyuItem.disambiguator, 'DEV', 'local-dev Zhiyu is matched by appId even when English bundled name differs from Chinese manifest display_name');
+  const devZhiyuItem = dock.items.find((item) => item.group.appId === 'nimi.zhiyu');
+  assert.ok(devZhiyuItem);
+  assert.equal(devZhiyuItem.disambiguator, 'DEV', 'duplicate names show the real source');
 
   const dockMarkup = renderToStaticMarkup(
     <TooltipProvider>
@@ -1411,7 +1409,6 @@ test('Home Dock and Quick Jump disambiguate local-dev Zhiyu by appId with DEV ba
     apps: [devZhiyu, devHarness],
     partners: [],
     actions: {
-      onOpenZhiyu: () => {},
       onOpenApp: () => {},
       onOpenPartner: () => {},
       onOpenCapability: () => {},
@@ -1428,9 +1425,8 @@ test('Home Dock and Quick Jump disambiguate local-dev Zhiyu by appId with DEV ba
       onOpenDataStorage: () => {},
     },
   });
-  const bundledQuickJump = quickJump.find((item) => item.id === 'app:zhiyu');
   const harnessQuickJump = quickJump.find((item) => item.id === 'app:nimi.harness');
-  assert.equal(bundledQuickJump?.badge, 'Built-in', 'bundled Zhiyu receives Built-in badge when dev nimi.zhiyu exists regardless of displayName language');
+  assert.equal(quickJump.filter(item => item.group === 'apps').length, 2);
   assert.equal(harnessQuickJump?.badge, 'DEV', 'local-dev app renders DEV badge in Quick Jump');
   await changeLocale('zh');
 });

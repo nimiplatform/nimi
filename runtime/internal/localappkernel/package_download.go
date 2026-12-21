@@ -132,6 +132,9 @@ func (store *PackageLifecycleStore) Resume(ctx context.Context, jobID string) (P
 	if job.Phase != PackageJobPaused || job.SourceClass != SourceClassVerified || (job.Kind != PackageJobInstall && job.Kind != PackageJobUpdate && job.Kind != PackageJobRepair) {
 		return PackageJob{}, ErrPackageJobPhase
 	}
+	if err := store.checkPackageSource(ctx, tx, job.AppID, job.SourceClass, job.Kind, job.JobID); err != nil {
+		return PackageJob{}, err
+	}
 	var order int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(queue_order), 0) + 1 FROM app_package_job WHERE phase NOT IN ('completed','failed','canceled')`).Scan(&order); err != nil {
 		return PackageJob{}, err

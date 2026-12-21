@@ -200,7 +200,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         },
       },
       {
-        readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+        readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
         readAccountSessionStatus: async () => makeAccountStatus(),
         focusHomeWindow: async () => { focusedCount += 1; },
       },
@@ -229,6 +229,16 @@ describe('Desktop local-development Web WebRTC bridge', () => {
       assert.equal(badOrigin.status, 200);
       assert.equal(badOrigin.json.status, 'error');
       assert.equal(badOrigin.json.reasonCode, 'local-development-origin-invalid');
+
+      const otherFolder = await postBridge(presence, '/v1/web/start', {
+        schemaVersion: 1,
+        appId: 'nimi.shijing',
+        projectRoot: path.join(fixture.projectRoot, 'other'),
+        origin: 'http://shijing.localhost:4512',
+      });
+      assert.equal(otherFolder.json.reasonCode, 'local-development-project-already-registered');
+      assert.match(String(otherFolder.json.message), /Nimi Home/);
+      assert.equal(focusedCount, 0);
 
       // Start triggers one-time Home IPC approval
       const startPromise = postBridge(presence, '/v1/web/start', {
@@ -400,7 +410,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         return { closedPeers: connectionIds.length };
       },
     }, {
-      readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+      readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
       confirmWebDevelopment: async () => { prompts++; return true; },
       readAccountSessionStatus: async () => {
         if (!account) throw new Error('status unavailable');
@@ -456,7 +466,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
     }, {
       readDeveloperModeStatus: async () => {
         if (probe === 'throws') throw new Error('unavailable');
-        return { state: probe };
+        return { state: probe, revision: 2 };
       },
       readAccountSessionStatus: async () => makeAccountStatus(),
       confirmWebDevelopment: async () => true,
@@ -484,9 +494,13 @@ describe('Desktop local-development Web WebRTC bridge', () => {
       assert.equal((await postBridge(presence, '/v1/web/status', payload)).json.reasonCode, 'local-development-run-stopped');
       assert.equal(releases, 3);
       assert.equal(host.hasActiveRuns(), false);
+      await writeFile(path.join(fixture.projectRoot, 'nimi.app.yaml'), 'schema_version: [bad yaml');
+      const [broken] = await host.invoke('local_development_web_registrations_list', {}) as Array<{ selector: string; sourceUnavailable?: true }>;
+      assert.equal(broken?.sourceUnavailable, true);
       await rm(fixture.projectRoot, { recursive: true });
       const rows = await host.invoke('local_development_web_registrations_list', {}) as Array<{ selector: string; capabilityContractRefs: string[] }>;
       assert.equal(rows.length, 1);
+      assert.equal(rows[0]!.selector, broken?.selector);
       assert.deepEqual(rows[0]!.capabilityContractRefs, []);
       assert.deepEqual(await host.invoke('local_development_web_registration_remove', { payload: { selector: rows[0]!.selector } }),
         { selector: rows[0]!.selector, removed: true });
@@ -502,7 +516,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
     const removedHandles: string[] = [];
 
     const deps: LocalDevelopmentWebHostDependencies = {
-      readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+      readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
       readAccountSessionStatus: async () => makeAccountStatus(),
       confirmWebDevelopment: async () => {
         confirmPrompts += 1;
@@ -579,7 +593,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         endRun: async (handle, runId) => { endedRuns.push([handle, runId]); },
       },
       {
-        readDeveloperModeStatus: async () => ({ state: devModeEnabled ? 'enabled' : 'disabled' }),
+        readDeveloperModeStatus: async () => ({ state: devModeEnabled ? 'enabled' : 'disabled', revision: 2 }),
         readAccountSessionStatus: async () => account,
         confirmWebDevelopment: async () => approve,
       },
@@ -726,7 +740,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         endRun: async (handle, runId) => { endedRuns.push([handle, runId]); },
       },
       {
-        readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+        readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
         readAccountSessionStatus: async () => makeAccountStatus(),
         confirmWebDevelopment: async () => true,
       },
@@ -749,7 +763,6 @@ describe('Desktop local-development Web WebRTC bridge', () => {
           shell: 'electron',
           appId: 'nimi.shijing',
           displayName: 'Shijing',
-          aiConfigAllowedRoutes: ['local', 'cloud'],
           projectRoot: fixture.projectRoot,
           rendererOrigin: 'http://127.0.0.1:1420',
           electronExecutable: '/runtime/electron',
@@ -836,7 +849,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         endRun: async (handle, runId) => { endedRuns.push([handle, runId]); },
       },
       {
-        readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+        readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
         readAccountSessionStatus: async () => currentAccount,
       },
     );
@@ -888,7 +901,7 @@ describe('Desktop local-development Web WebRTC bridge', () => {
         },
       },
       {
-        readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+        readDeveloperModeStatus: async () => ({ state: 'enabled', revision: 2 }),
         readAccountSessionStatus: async () => makeAccountStatus(),
         onPendingWebApprovalsChanged: () => { approvalChangeEvents += 1; },
       },

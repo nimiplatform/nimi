@@ -36,6 +36,17 @@ func (s *Service) GetLocalDevelopmentRunAccess(ctx context.Context, req *runtime
 	if !owner.HasBoundRevocationHook(runID) {
 		return nil, installedLaunchMismatch()
 	}
+	// The production supervisor uses this existing health read to stop its
+	// Host. Source supervisors already check mode before rebind and access.
+	if !s.perUserRuntimeRebind {
+		mode, err := s.localDevelopment.DeveloperMode(ctx)
+		if err != nil {
+			return nil, localDevelopmentStoreError(err)
+		}
+		if !mode.Enabled {
+			return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED)
+		}
+	}
 	registrationHandle := localDevelopmentRegistrationHandleRef(handle)
 	registration, err := s.localAppKernel.Registrations().GetByHandle(ctx, registrationHandle)
 	if err != nil {

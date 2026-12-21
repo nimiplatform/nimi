@@ -53,6 +53,7 @@ func (witness DirectLocalAppProcessWitness) valid() bool {
 type DirectLocalAppLaunch struct {
 	// Runtime retains the exact verified Desktop owner; this is never wire input.
 	DesktopOwner                *Connection
+	developmentRevoked          <-chan struct{}
 	LaunchID                    Identifier
 	RegistrationHandle          Identifier
 	SupervisorRunID             Identifier
@@ -70,6 +71,11 @@ type DirectLocalAppLaunch struct {
 }
 
 func (launch DirectLocalAppLaunch) liveOwner() bool {
+	select {
+	case <-launch.developmentRevoked:
+		return false
+	default:
+	}
 	return launch.DesktopOwner.VerifiedDesktopTransport() || (launch.InstalledRegistrationHandle != "" && launch.DesktopOwner.InstalledSupervisorTransport())
 }
 
@@ -93,17 +99,19 @@ func (launch DirectLocalAppLaunch) valid() bool {
 // used by per-user native peer adapters. It creates no durable launch, process,
 // session, boot-epoch, or proof record.
 type DirectLocalAppLaunches struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	byLaunch map[Identifier]*DirectLocalAppLaunch
-	byPID    map[uint32]*DirectLocalAppLaunch
+	mu                 sync.Mutex
+	developmentRevoked chan struct{}
+	now                func() time.Time
+	byLaunch           map[Identifier]*DirectLocalAppLaunch
+	byPID              map[uint32]*DirectLocalAppLaunch
 }
 
 func NewDirectLocalAppLaunches() *DirectLocalAppLaunches {
 	return &DirectLocalAppLaunches{
-		now:      time.Now,
-		byLaunch: make(map[Identifier]*DirectLocalAppLaunch),
-		byPID:    make(map[uint32]*DirectLocalAppLaunch),
+		now:                time.Now,
+		developmentRevoked: make(chan struct{}),
+		byLaunch:           make(map[Identifier]*DirectLocalAppLaunch),
+		byPID:              make(map[uint32]*DirectLocalAppLaunch),
 	}
 }
 
@@ -121,13 +129,21 @@ func (launches *DirectLocalAppLaunches) Prepare(
 	if !desktopOwner.VerifiedDesktopTransport() {
 		return DirectLocalAppLaunch{}, fmt.Errorf("development launch requires verified Desktop")
 	}
-	return launches.PrepareInstalled(desktopOwner, registrationHandle, supervisorRunID, sourceGeneration, declarationGeneration, desktopPID, expectedUID, hostExecutablePath, expiresAt)
+	return launches.prepare(desktopOwner, registrationHandle, supervisorRunID, sourceGeneration, declarationGeneration, desktopPID, expectedUID, hostExecutablePath, expiresAt, true)
 }
 
 func (launches *DirectLocalAppLaunches) PrepareInstalled(
 	desktopOwner *Connection, registrationHandle, supervisorRunID Identifier,
 	sourceGeneration, declarationGeneration uint64, desktopPID, expectedUID uint32,
 	hostExecutablePath string, expiresAt time.Time,
+) (DirectLocalAppLaunch, error) {
+	return launches.prepare(desktopOwner, registrationHandle, supervisorRunID, sourceGeneration, declarationGeneration, desktopPID, expectedUID, hostExecutablePath, expiresAt, false)
+}
+
+func (launches *DirectLocalAppLaunches) prepare(
+	desktopOwner *Connection, registrationHandle, supervisorRunID Identifier,
+	sourceGeneration, declarationGeneration uint64, desktopPID, expectedUID uint32,
+	hostExecutablePath string, expiresAt time.Time, development bool,
 ) (DirectLocalAppLaunch, error) {
 	hostExecutablePath = filepath.Clean(strings.TrimSpace(hostExecutablePath))
 	ownerPeer, ownerOK := desktopOwner.InstalledLaunchPeer()
@@ -148,7 +164,7 @@ func (launches *DirectLocalAppLaunches) PrepareInstalled(
 		if pending.RegistrationHandle != registrationHandle || pending.SupervisorRunID != supervisorRunID {
 			continue
 		}
-		if pending.DesktopOwner != desktopOwner || pending.SourceGeneration != sourceGeneration || pending.DeclarationGeneration != declarationGeneration ||
+		if (pending.developmentRevoked != nil) != development || pending.DesktopOwner != desktopOwner || pending.SourceGeneration != sourceGeneration || pending.DeclarationGeneration != declarationGeneration ||
 			pending.DesktopPID != desktopPID || pending.ExpectedUID != expectedUID ||
 			pending.HostExecutablePath != hostExecutablePath {
 			return DirectLocalAppLaunch{}, fmt.Errorf("existing direct local-app launch no longer matches current authority")
@@ -168,6 +184,9 @@ func (launches *DirectLocalAppLaunches) PrepareInstalled(
 		SourceGeneration: sourceGeneration, DeclarationGeneration: declarationGeneration,
 		DesktopPID: desktopPID, ExpectedUID: expectedUID, HostExecutablePath: hostExecutablePath,
 		ExpiresAt: expiresAt,
+	}
+	if development {
+		launch.developmentRevoked = launches.developmentRevoked
 	}
 	launches.byLaunch[launchID] = &launch
 	return launch, nil
@@ -306,6 +325,21 @@ func (launches *DirectLocalAppLaunches) Consume(childPID uint32, uid uint32) (Di
 	delete(launches.byPID, childPID)
 	delete(launches.byLaunch, pending.LaunchID)
 	return *pending, nil
+}
+
+// Consumed development launches carry the same signal into their first
+// session. Installed launches are independent even before BindInstalled.
+func (launches *DirectLocalAppLaunches) RevokeDevelopment() {
+	launches.mu.Lock()
+	defer launches.mu.Unlock()
+	close(launches.developmentRevoked)
+	launches.developmentRevoked = make(chan struct{})
+	for id, pending := range launches.byLaunch {
+		if pending.developmentRevoked != nil {
+			delete(launches.byLaunch, id)
+			delete(launches.byPID, pending.Process.PID)
+		}
+	}
 }
 
 func (launches *DirectLocalAppLaunches) Revoke(launchID Identifier) {

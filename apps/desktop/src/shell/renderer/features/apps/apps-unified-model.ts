@@ -38,8 +38,6 @@ import {
 import { desktopAppsEntryKey, type DesktopAppsEntry } from './apps-panel-projection.js';
 import { formatPackageByteSize } from './apps-storefront.js';
 
-export const BUNDLED_ZHIYU_APP_ID = 'nimi.zhiyu';
-
 export type UnifiedAppStateKind =
   | 'running'
   | 'starting'
@@ -47,7 +45,6 @@ export type UnifiedAppStateKind =
   | 'repair'
   | 'downloading'
   | 'installed'
-  | 'bundled'
   | 'web-ready-desktop-uninstalled'
   | 'web-only'
   | 'available-to-install'
@@ -70,7 +67,6 @@ export interface UnifiedAppStatus {
   readonly appId: string;
   readonly slug: string | null;
   readonly displayName: string;
-  readonly isBundledZhiyu: boolean;
   readonly verifiedEntryKey: string;
   readonly verifiedEntry: DesktopAppsEntry | null;
   readonly stateKind: UnifiedAppStateKind;
@@ -298,11 +294,9 @@ export function resolveUnifiedAppStatus(input: {
   const verifiedEntryKey = desktopAppsEntryKey(appId, 'verified');
   const verifiedEntry = allEntries.find((entry) => entry.identity.entryKey === verifiedEntryKey) ?? null;
 
-  const isBundledZhiyu = appId === BUNDLED_ZHIYU_APP_ID
-    && (product ? product.distribution_modes.includes('bundled') : true);
   const displayName = product
     ? appName(product, language)
-    : verifiedEntry?.identity.displayName || (isBundledZhiyu ? (zh ? '织羽' : 'Zhiyu') : appId);
+    : verifiedEntry?.identity.displayName || appId;
 
   const activeAction = pendingActionForEntry(pending, verifiedEntryKey);
   const locked = appsActionsLocked(pending, appId);
@@ -332,7 +326,7 @@ export function resolveUnifiedAppStatus(input: {
     allEntries,
     hostTarget,
   );
-  const desktopUnsupported = !installed && !isBundledZhiyu && !activePackageJob && rawDesktopUnsupported;
+  const desktopUnsupported = !installed && !activePackageJob && rawDesktopUnsupported;
 
   const webOpenable = Boolean(product?.web?.url && !product.blocked);
   const webUrl = webOpenable ? product!.web!.url : null;
@@ -371,12 +365,10 @@ export function resolveUnifiedAppStatus(input: {
     stateKind = 'repair';
   } else if (activePackageJob) {
     stateKind = 'downloading';
-  } else if (policyBlocked && !webOpenable && !isBundledZhiyu) {
+  } else if (policyBlocked && !webOpenable) {
     stateKind = 'blocked';
   } else if (installed) {
     stateKind = 'installed';
-  } else if (isBundledZhiyu) {
-    stateKind = 'bundled';
   } else if (webOpenable && declaresDesktop) {
     stateKind = 'web-ready-desktop-uninstalled';
   } else if (webOpenable) {
@@ -390,14 +382,13 @@ export function resolveUnifiedAppStatus(input: {
   }
 
   // "Ready to open" = user has an immediately openable entry right now
-  // (running, intact installed desktop app, bundled Zhiyu, or openable Web app).
+  // (running, intact installed desktop app, or openable Web app).
   // Desktop-only apps with missing program files require Repair first and are
   // excluded; dual-carrier apps with an openable Web entry stay ready via Web.
   const readyToOpen = !product?.blocked && (
     isRunning
     || runTransition !== null
     || (installed && actionPlan?.primary?.id === 'launch')
-    || isBundledZhiyu
     || webOpenable
   );
 
@@ -426,9 +417,6 @@ export function resolveUnifiedAppStatus(input: {
       if (hasUpdate) {
         cardBadges.push({ id: 'update', label: zh ? '有更新' : 'Update', tone: 'web' });
       }
-      break;
-    case 'bundled':
-      cardBadges.push({ id: 'bundled', label: zh ? '随 Nimi 预装' : 'Included with Nimi', tone: 'bundled' });
       break;
     case 'web-ready-desktop-uninstalled':
       cardBadges.push({
@@ -467,7 +455,6 @@ export function resolveUnifiedAppStatus(input: {
     appId,
     slug: product?.slug ?? null,
     displayName,
-    isBundledZhiyu,
     verifiedEntryKey,
     verifiedEntry,
     stateKind,

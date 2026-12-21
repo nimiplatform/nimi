@@ -362,7 +362,7 @@ export async function projectAppsPanel(
     }
     const mergedEntries = [...entriesByKey.values()].map((entry) => {
       const previous = previousEntries.get(entry.identity.entryKey);
-      if (!previous) return entry;
+      if (!previous || entry.localDevelopment?.sourceUnavailable) return entry;
       const sameSelection = entry.localDevelopment
         ? previous.localDevelopment?.selector === entry.localDevelopment.selector && appPresentationKey(previous) === appPresentationKey(entry)
         : packageInfoKey(entry) === previous.appInfoKey;
@@ -394,6 +394,7 @@ export async function projectAppsPanel(
           options.onEntry?.(entry, patch);
         };
         const dev = entry.localDevelopment;
+        if (dev?.sourceUnavailable) return;
         if (dev) {
           const key = appPresentationKey(entry);
           // Icon and README are independent. Neither waits for the other.
@@ -434,7 +435,7 @@ export async function projectAppsPanel(
       // Configuration has its own bounded lane; slow AI reads cannot consume
       // metadata slots or postpone an icon that has already arrived.
       const configurations = projectEntriesBounded(mergedEntries, async (entry) => {
-        const aiConfigSummary = appAccessForAIConfig(entry).includes('runtime.consume')
+        const aiConfigSummary = !entry.localDevelopment?.sourceUnavailable && appAccessForAIConfig(entry).includes('runtime.consume')
           ? await projectAppAIConfigSummary({
               appId: entry.identity.appId,
               appAccess: appAccessForAIConfig(entry),

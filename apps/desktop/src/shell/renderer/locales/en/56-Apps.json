@@ -1,11 +1,5 @@
 {
   "title": "Apps",
-  "bundled": {
-    "zhiyu": "Zhiyu",
-    "zhiyuDescription": "Partners and conversations · Included with Nimi",
-    "openZhiyu": "Open Zhiyu",
-    "openFailed": "Could not open Zhiyu. Make sure Nimi is ready, then try again."
-  },
   "description": "Manage your installed apps and local development projects.",
   "collectionEyebrow": "App management",
   "inventoryTitle": "Connected apps",
@@ -117,7 +111,7 @@
     "description": "Connect a new local project or manage existing registrations in Developer Mode.",
     "action": "Open Developer Mode"
   },
-  "emptyConnectedTitle": "No additional apps yet",
+  "emptyConnectedTitle": "No apps yet",
   "emptyConnectedDescription": "Browse the catalog or import an app package. Developers can also connect a local project.",
   "card": {
     "local": "Local development",
@@ -255,7 +249,7 @@
   },
   "aiConfig": {
     "title": "AI models",
-    "description": "Choose the Local, Cloud, or External executor implementation Nimi uses when this app calls an AI capability.",
+    "description": "Saving changes only the selected slot in this app. Account defaults and shared companion settings stay the same.",
     "configuredSummary": "Model settings complete",
     "emptySummary": "No model selected",
     "summary": {
@@ -390,7 +384,7 @@
     },
     "profileSource": {
       "title": "Model setups",
-      "hint": "Choose a saved or imported model setup, then review, prepare and apply it.",
+      "hint": "Preview recommendations or a shared setup for {{slot}}. Changes take effect after you confirm.",
       "action": "Choose setup"
     },
     "slots": {
@@ -398,7 +392,7 @@
       "mainLabel": "main (default)",
       "addAction": "Add slot",
       "addPlaceholder": "Slot ID (e.g. fast, vision)",
-      "addHint": "Use 1–32 lowercase letters, digits, hyphens, or underscores.",
+      "addHint": "Start with a lowercase letter. Use 1–32 lowercase letters, digits, hyphens or underscores.",
       "copyCurrentLabel": "Copy current models into this slot",
       "createConfirm": "Create slot",
       "createCancel": "Cancel",
@@ -491,6 +485,7 @@
     "appIdCopied": "Copied",
     "runCardTitle": "Run status",
     "readmeTruncated": "This document is long. Only the beginning is shown.",
+    "projectUnavailable": "Cannot read this project. Check the original folder and manifest, or remove its registration from More actions.",
     "readmeError": "The App introduction could not be loaded.",
     "runDiagnosticsDescription": "Latest supervised run detail reported by the Desktop host.",
     "runMessage": "Message",
@@ -556,11 +551,11 @@
       "label": "Agent configuration",
       "description": "Declares use of supported agent configuration capabilities exposed by Nimi."
     },
-    "agentUtopiaRead": {
+    "agentLifeSpaceRead": {
       "label": "Read partner habitat state",
       "description": "Declares read access to partner habitat scenes, presence, and shared journals through Nimi."
     },
-    "agentUtopiaManage": {
+    "agentLifeSpaceManage": {
       "label": "Manage partner habitats",
       "description": "Declares updates to partner habitat scenes, resident placement, and shared environment settings through Nimi."
     },
@@ -708,7 +703,7 @@
     "installVersion": "Install {{version}}",
     "restoreVersion": "Restore {{version}}",
     "restored": "Program files for {{version}} were restored.",
-    "cleanupPending": "{{app}} was uninstalled. Program files still need cleanup. Run Check and Sync in Settings to retry.",
+    "cleanupPending": "{{app}} was uninstalled. Program files still need cleanup. In Settings, choose “Verify & repair local files” to retry.",
     "programRetained": "{{app}} was uninstalled. Another installation still uses these program files.",
     "uninstalled": "{{app}} was uninstalled. Your projects and saves were kept.",
     "verifyingShared": "Checking the shared program files on this device.",
@@ -745,6 +740,7 @@
       "verifying": "Checking package",
       "staging": "Preparing installation",
       "committing": "Finishing installation",
+      "cleanupPending": "Cleanup pending",
       "completed": "Completed",
       "failed": "Failed",
       "canceled": "Canceled",
@@ -767,7 +763,7 @@
     "reopenSaves": "To reopen Nimi saves on this computer, use the same account and environment and a package from the previous installation or one of its approved updates. A different build can have the same name and version and still start with separate saves.",
     "discardFailed": "The temporary package could not be removed. Try again or restart Nimi.",
     "selectionExpired": "This package selection has expired. Select the file again.",
-    "alreadyInstalled": "This version is already installed. Select a newer version of the same app to update.",
+    "alreadyInstalled": "This app is installed. To update, choose a newer version from the same source. To switch sources, uninstall first. Saves stay with the original source.",
     "stopRequired": "Stop the app before updating from a local file.",
     "jobActive": "This app already has an installation task. Wait for it to finish or cancel it.",
     "unavailable": "Local installation is unavailable. Check that Nimi Runtime is ready.",
@@ -989,7 +985,6 @@
     "downloads": "Downloads",
     "noTarget": "A verified installation for this device is not available.",
     "openFailed": "The browser could not be opened.",
-    "openZhiyu": "Open Zhiyu",
     "showWindow": "Show window",
     "launch": "Launch",
     "install": "Install",
@@ -1014,7 +1009,6 @@
     "allFormats": "All formats",
     "formatWeb": "Web",
     "formatDesktop": "Desktop",
-    "formatBundled": "Included with Nimi",
     "localDevSection": "Local development",
     "privateImportedSection": "Private imports",
     "continueTitle": "Recently used",
@@ -1033,7 +1027,6 @@
     "noLocalMatches": "No matching apps on this device.",
     "webReadyDesktopUninstalled": "Web ready · Desktop not installed",
     "webBadge": "Web",
-    "bundledBadge": "Included",
     "availableBadge": "Available to install",
     "repairBadge": "Repair needed",
     "installDesktop": "Install desktop",

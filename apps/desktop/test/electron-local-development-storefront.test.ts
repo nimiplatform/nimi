@@ -91,6 +91,38 @@ function makeTrackedProtocolHost() {
 }
 
 describe('ElectronLocalDevelopmentHost local_development_project_storefront', () => {
+  it('reads declared project translations without media, a Store entry or asset access', async (t) => {
+    const project = await mkdtemp(path.join(os.tmpdir(), 'nimi-project-intro-'));
+    t.after(() => rm(project, { recursive: true, force: true }));
+    const labels = { en: { display_name: 'Garden', summary: 'Home garden' }, zh: { display_name: '花园', summary: '我的花园' } };
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify({
+      schema_version: 2, app_id: 'nimi.shijing', locales: labels,
+    }));
+    await writeFile(path.join(project, 'NIMI_APP.md'), '# Garden');
+    const tracked = makeTrackedProtocolHost();
+    const host = new ElectronLocalDevelopmentHost(makeControl(project), project, undefined, undefined, undefined, undefined, tracked.host);
+    t.after(() => host.shutdown());
+    const [row] = await host.invoke('local_development_registrations_list', {}) as Array<{ selector: string }>;
+    const payload = { selector: row!.selector };
+    const read = async () => {
+      const { storefront } = await host.invoke('local_development_project_storefront', { payload }) as {
+        storefront: { preview?: unknown; locales: { locale: string; displayName: string; summary: string; introductionMarkdown?: string | null }[] };
+      };
+      assert.ok(storefront);
+      assert.equal(storefront.preview, undefined);
+      assert.equal(tracked.granted.size, 0);
+      return storefront.locales.find(item => item.locale === 'zh')!;
+    };
+    const missing = await read();
+    assert.equal(missing.displayName, '花园');
+    assert.equal(missing.summary, '我的花园');
+    assert.equal(missing.introductionMarkdown, undefined);
+    await writeFile(path.join(project, 'NIMI_APP.zh.md'), '# 让花园动起来');
+    assert.equal((await read()).introductionMarkdown, '# 让花园动起来');
+    await writeFile(path.join(project, 'NIMI_APP.zh.md'), Buffer.from([0xff]));
+    assert.equal((await read()).introductionMarkdown, null);
+  });
+
   it('opens a local bilingual v2 presentation and releases grants from a failed image read', async (t) => {
     const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-dev-storefront-v2-')));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -264,7 +296,7 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
       const webHost = new ElectronLocalDevelopmentHost(
         { ...makeControl(project), listRegistrations: async () => rows }, root, undefined, undefined,
         undefined, undefined, webAssets.host, {
-          readDeveloperModeStatus: async () => ({ state: enabled ? 'enabled' : 'disabled' }),
+          readDeveloperModeStatus: async () => ({ state: enabled ? 'enabled' : 'disabled', revision: 2 }),
           readAccountSessionStatus: async () => ({
             state: 'authenticated', authorizationRevision: String(switchDuringRead ? ++revision : revision),
             accountProjection: { realmEnvironmentId: 'test-realm', accountId, displayName: 'Developer' },

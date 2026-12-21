@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import type { NimiDesktopMachineProductRuntimeClient } from '@nimiplatform/sdk/runtime';
 import { AppPackageJobPhase, AppPackageJobKind, AppPackageSourceClass, ReasonCode, type AppPackageJob, type CancelAppPackageJobRequest, type CancelAppPackageJobResponse, type GetAppPackageInfoRequest } from '@nimiplatform/sdk/runtime/wire-types';
 import { AppsLocalImportFeedback, useAppsLocalImport } from './apps-local-import.js';
 import { AppsDownloadsView, catalogTargetMatchesJob } from './apps-downloads-view.js';
@@ -39,6 +40,29 @@ export async function cancelAppDownloadJob(
 ) {
   const response = await cancel({ jobId: job.jobId, expectedPhase: job.phase, reasonCode: 'user-canceled' });
   assertCanceledPackageJobResponse(job, response);
+}
+
+export async function completeAppUninstall(
+  job: AppPackageJob,
+  apps: Pick<NimiDesktopMachineProductRuntimeClient['apps'], 'getAppPackageJob' | 'cancelAppPackageJob'>,
+  finish: () => Promise<void>,
+): Promise<string> {
+  const key = packageJobKey(job);
+  try {
+    await finish();
+  } catch (error) {
+    const response = await apps.getAppPackageJob({ jobId: job.jobId }).catch(() => null);
+    const current = response?.job;
+    if (response?.reasonCode !== ReasonCode.ACTION_EXECUTED || !current || packageJobKey(current) !== key
+      || current.appId !== job.appId || current.kind !== job.kind || current.targetRef !== job.targetRef
+      || current.sourceClass !== job.sourceClass) throw error;
+    if (current.phase === AppPackageJobPhase.COMPLETED) return key;
+    if (current.phase === AppPackageJobPhase.QUEUED && current.cancelable) {
+      await apps.cancelAppPackageJob({ jobId: job.jobId, expectedPhase: AppPackageJobPhase.QUEUED, reasonCode: 'uninstall-not-completed' }).catch(() => undefined);
+    }
+    throw error;
+  }
+  return key;
 }
 
 export function dispatchAppsPanelCardAction(input: {
@@ -120,7 +144,8 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
     const release = entry.committedRelease;
     if (!release) throw new Error('App is not installed');
     const selector = release.launchSelector.slice();
-    const response = await sdk.machineProduct().apps.startAppPackageUninstall({ launchSelector: selector });
+    const apps = sdk.machineProduct().apps;
+    const response = await apps.startAppPackageUninstall({ launchSelector: selector });
     const job = response.job;
     if (response.reasonCode !== ReasonCode.ACTION_EXECUTED || !job || job.jobId.length === 0
       || job.appId !== entry.identity.appId || job.targetRef !== release.releaseRef || job.kind !== AppPackageJobKind.UNINSTALL
@@ -128,14 +153,7 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
       throw new Error('Runtime did not reserve the exact App uninstall');
     }
     try {
-      await finishInstalledAppUninstall(job.jobId.slice(), selector);
-      setUninstalledJobKey(packageJobKey(job));
-    } catch (error) {
-      const current = await sdk.machineProduct().apps.getAppPackageJob({ jobId: job.jobId }).catch(() => null);
-      if (current?.job?.phase === AppPackageJobPhase.QUEUED && current.job.cancelable) {
-        await sdk.machineProduct().apps.cancelAppPackageJob({ jobId: job.jobId, expectedPhase: AppPackageJobPhase.QUEUED, reasonCode: 'uninstall-not-completed' }).catch(() => undefined);
-      }
-      throw error;
+      setUninstalledJobKey(await completeAppUninstall(job, apps, () => finishInstalledAppUninstall(job.jobId.slice(), selector)));
     } finally {
       await downloads.observer.refreshAfterMutation();
     }

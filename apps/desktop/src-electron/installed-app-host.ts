@@ -24,10 +24,20 @@ export function createDesktopInstalledAppHost(
   operationGate: DesktopDataRootOperationGate = createDesktopDataRootOperationGate(),
   onExecutorChanged?: (value: DesktopExecutorObservation) => void,
   authorizeSystemEntryFocus?: SystemEntryFocusAuthorization,
+  onInventoryChanged?: () => void,
 ) {
   const runs = new Map<string, Run>();
+  const monitorRuns = Boolean(onExecutorChanged || onInventoryChanged);
   let closing = false;
   let observing = false;
+  let inventoryChanged = false;
+  // A single supervisor pass can reap several Apps. Let Home read the settled
+  // run list once, independently of whether any exit warrants a notice.
+  const publishRunChanges = () => {
+    if (observing || !inventoryChanged) return;
+    inventoryChanged = false;
+    if (!closing) onInventoryChanged?.();
+  };
   let observationTimer: ReturnType<typeof setTimeout> | undefined;
   const observe = (run: Run, intentional = false, access?: Awaited<ReturnType<NimiElectronInstalledAppControl['access']>>) => onExecutorChanged?.({
     key: `installed:${Buffer.from(run.selector).toString('base64')}`,
@@ -65,11 +75,12 @@ export function createDesktopInstalledAppHost(
         });
         if (runs.get(key) !== run || run.pending || run.launchId !== id || status?.running) return;
         run.launchId = undefined;
+        if (!run.exitState) inventoryChanged = true;
         run.exitState ??= status?.exitCode && status.exitCode !== NIMI_APP_HOST_RESTART_EXIT_CODE ? 'crashed' : 'stopped';
         run.view = { ...run.view, state: run.exitState, accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '', reasonCode: undefined };
         observe(run);
       }));
-    }).finally(() => { attached = undefined; });
+    }).finally(() => { attached = undefined; publishRunChanges(); });
     return attached;
   };
   const observeRuns = async () => {
@@ -86,10 +97,10 @@ export function createDesktopInstalledAppHost(
       for (const run of runs.values()) {
         if (run.launchId) onExecutorChanged?.({ key: `installed:${Buffer.from(run.selector).toString('base64')}`, displayName: run.displayName || 'Installed App', state: 'scope-unknown' });
       }
-    } finally { observing = false; scheduleObservation(); }
+    } finally { observing = false; scheduleObservation(); publishRunChanges(); }
   };
   const scheduleObservation = () => {
-    if (!onExecutorChanged || closing || observing || observationTimer) return;
+    if (!monitorRuns || closing || observing || observationTimer) return;
     if (![...runs.values()].some(run => run.launchId)) return;
     observationTimer = setTimeout(() => {
       observationTimer = undefined;
@@ -106,7 +117,8 @@ export function createDesktopInstalledAppHost(
     if (!run.launchId || run.pending) return project(run);
     const id = run.launchId;
     const before = run.view;
-    if (!run.exitState) {
+    const previousExit = run.exitState;
+    if (!previousExit) {
       const status = await control.status(id);
       if (run.pending || run.launchId !== id || run.view !== before) return project(run);
       if (status.running) {
@@ -133,6 +145,10 @@ export function createDesktopInstalledAppHost(
       if (!run.pending && run.launchId === id && run.view === exited) {
         run.view = { ...exited, message: failureMessage(error), reasonCode: reason(error) };
       }
+    }
+    if (!previousExit && !run.pending && run.view.state === run.exitState) {
+      inventoryChanged = true;
+      publishRunChanges();
     }
     return project(run);
   };
@@ -291,7 +307,7 @@ export function createDesktopInstalledAppHost(
     } finally { run.pending = false; }
     return project(run);
   };
-  if (onExecutorChanged) void observeRuns();
+  if (monitorRuns) void observeRuns();
   return {
     async detach(): Promise<void> {
       closing = true;
@@ -300,7 +316,7 @@ export function createDesktopInstalledAppHost(
       // Already accepted launches must become visible for the next Home.
       while ([...runs.values()].some(run => run.pending)) await new Promise(resolve => setTimeout(resolve, 25));
     },
-    resume(): void { closing = false; if (onExecutorChanged) void observeRuns(); },
+    resume(): void { closing = false; if (monitorRuns) void observeRuns(); },
     async focusRunningSelector(selector: Uint8Array, authorize: () => Promise<() => void>): Promise<InstalledAppRun> {
       await attach();
       return focusRunningSelector(selector, authorize);

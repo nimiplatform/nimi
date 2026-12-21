@@ -170,7 +170,7 @@ type Service struct {
 	localAppSessionMu           sync.RWMutex
 	localAppSessions            map[*protectedlocal.LocalAppConnection]localAppRuntimeSession
 	remoteAppSessions           sync.Map
-	webRegistrationMu           sync.Mutex
+	developmentRegistrationMu   sync.Mutex
 	localDevWebPeers            localDevWebPeerManager
 	localAppSessionEntropy      io.Reader
 	localAppSessionTTL          time.Duration

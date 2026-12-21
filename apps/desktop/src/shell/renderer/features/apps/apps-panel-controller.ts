@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { TFunction } from 'i18next';
+import { APP_INVENTORY_CHANGED_EVENT } from '../../../shared/app-inventory-events.js';
 import type { AppCardActionId, AppsPendingAction } from './apps-card-actions.js';
 import { appsActionsLocked, appsStopLocked, canRequestCatalogInstall, canRequestCatalogUpdate, isLocalDevelopmentRunActive } from './apps-card-actions.js';
 import type {
@@ -83,7 +85,7 @@ const catalogKey = ['desktop', 'apps-panel-catalog'] as const;
 const catalogRefreshMs = 60_000;
 
 export interface AppsPanelProjectionReloader {
-  reload(refreshAIConfig?: boolean, supersedeAIConfig?: boolean): Promise<void>;
+  reload(refreshAIConfig?: boolean, supersede?: boolean): Promise<void>;
   refreshCatalog(options?: DesktopAppsCatalogReadOptions): Promise<void>;
   dispose(): void;
 }
@@ -199,11 +201,11 @@ export function createAppsPanelProjectionReloader(input: {
     'ai-config': 0,
   };
   const requests: Record<AppsPanelReloadLane, AbortController | null> = { lifecycle: null, 'ai-config': null };
-  const reload = (refreshAIConfig = true, supersedeAIConfig = false): Promise<void> => {
+  const reload = (refreshAIConfig = true, supersede = false): Promise<void> => {
     if (disposed) return Promise.resolve();
     const lane: AppsPanelReloadLane = refreshAIConfig ? 'ai-config' : 'lifecycle';
     const existing = inFlight[lane];
-    if (existing && !(refreshAIConfig && supersedeAIConfig)) return existing;
+    if (existing && !supersede) return existing;
     requests[lane]?.abort('desktop-apps-projection-superseded');
     const request = new AbortController();
     requests[lane] = request;
@@ -416,10 +418,7 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
       setProjection(next);
     },
   }), [deps.listApprovedCatalogTargets, deps.listCommittedReleases, deps.listPackageJobs, deps.readAppAIConfig, deps.readPackageInfo, liveBridge, queryClient, setProjection, presentationCache]);
-  const reload = useCallback(
-    (refreshAIConfig = true, supersedeAIConfig = false): Promise<void> => reloader.reload(refreshAIConfig, supersedeAIConfig),
-    [reloader],
-  );
+  const { reload } = reloader;
   const refreshInstallCatalog = useCallback(() => reloader.refreshCatalog({ forceRefresh: true }), [reloader]);
   const installIntentController = useMemo(() => deps.startInstall
     ? createAppsInstallIntentController({ startInstall: deps.startInstall, startUpdate: deps.startUpdate, refresh: refreshInstallCatalog })
@@ -448,6 +447,14 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
   }, [reloader]);
 
   useEffect(() => () => reloader.dispose(), [reloader]);
+
+  useEffect(() => {
+    if (!hasElectronInvoke()) return;
+    // The panel also shows catalog-only entries. Refresh its local run state
+    // without joining a poll started before the host observed the change.
+    const subscription = listenShell(APP_INVENTORY_CHANGED_EVENT, () => { void reload(false, true); });
+    return () => { void subscription.then(stop => stop()); };
+  }, [reload]);
 
   useEffect(() => {
     let disposed = false;
@@ -652,8 +659,8 @@ function appsInstallIntentFailure(result: AppsInstallIntentResult, t: TFunction)
   if (result.kind === 'policy-blocked') return t('Apps.packageAction.policyBlocked', { reason: result.reason });
   switch (result.result.kind) {
     case 'started':
-    case 'already-installed':
     case 'job-active': return null;
+    case 'already-installed': return t('Apps.localImport.alreadyInstalled');
     case 'stale-selection': return t('Apps.packageAction.selectionChanged');
     case 'policy-blocked': return t('Apps.packageAction.policyBlocked', { reason: result.result.reason });
     case 'unavailable': return t('Apps.packageAction.unavailable');

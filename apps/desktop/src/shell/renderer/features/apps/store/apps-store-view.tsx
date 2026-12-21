@@ -39,29 +39,28 @@ const CARRIER_CHIP_KEYS: readonly {
   { id: undefined, key: 'Apps.unified.allFormats' },
   { id: 'hosted-web', key: 'Apps.unified.formatWeb' },
   { id: 'desktop', key: 'Apps.unified.formatDesktop' },
-  { id: 'bundled', key: 'Apps.unified.formatBundled' },
 ];
 
 type LocalResultsProps = {
   results: UnifiedAppResults;
   onOpenLocalEntry: (key: string) => void;
-  onOpenBundled: () => void;
   onClearFilters: () => void;
 };
 
-function LocalResults({ results, onOpenLocalEntry, onOpenBundled, onClearFilters }: LocalResultsProps) {
+function LocalResults({ results, onOpenLocalEntry, onClearFilters }: LocalResultsProps) {
   const { t, i18n } = useTranslation();
   const onlyLocal = results.localOnly;
-  const rows = results.unifiedRows.filter(row => !row.status.slug).map(({ appId, status, iconUrl }) => {
-    const entryKey = status.verifiedEntry?.identity.entryKey;
-    return {
-      key: entryKey ?? appId,
+  const rows = results.unifiedRows.flatMap(({ appId, status, iconUrl }) => {
+    if (status.slug || !status.verifiedEntry) return [];
+    const entryKey = status.verifiedEntry.identity.entryKey;
+    return [{
+      key: entryKey,
       appId,
       name: status.displayName,
       iconUrl,
       description: status.cardBadges.map(badge => badge.label).join(' · '),
-      open: entryKey ? () => onOpenLocalEntry(entryKey) : onOpenBundled,
-    };
+      open: () => onOpenLocalEntry(entryKey),
+    }];
   });
   for (const entry of [...results.localDevEntries, ...results.privateImportedEntries]) {
     const { identity, localDevelopment } = entry;
@@ -115,7 +114,6 @@ export function AppsUnifiedCoverWall({
   directory,
   results,
   onOpenLocalEntry,
-  onOpenBundled,
   genreFilter,
   carrierFilter,
   onGenreChange,
@@ -204,7 +202,7 @@ export function AppsUnifiedCoverWall({
     <div data-testid="apps-store-root">
       <div data-testid="apps-unified-cover-wall">
         {filtered && (results.showLocal || results.localOnly) && (
-          <LocalResults results={results} onOpenLocalEntry={onOpenLocalEntry} onOpenBundled={onOpenBundled} onClearFilters={onClearFilters} />
+          <LocalResults results={results} onOpenLocalEntry={onOpenLocalEntry} onClearFilters={onClearFilters} />
         )}
         {(!filtered || !results.localOnly) && <AppDiscovery
           view={productsById.size > 0 ? view : undefined}
@@ -278,7 +276,6 @@ export function AppsUnifiedPublicDetail(
               actionFeedback={props.actionFeedback}
               hostTarget={props.hostTarget}
               onOpenExternal={props.onOpenExternal}
-              onOpenBundledZhiyu={props.onOpenBundledZhiyu}
             />
           )}
         />

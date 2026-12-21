@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
+import { installNimiElectronRuntimeBridge } from '@nimiplatform/kit/shell/electron/preload-cjs';
+import { APP_INVENTORY_CHANGED_EVENT } from '../src/shell/shared/app-inventory-events.js';
 import type { ApprovedAppCatalogTarget } from '@nimiplatform/sdk/runtime/wire-types';
 import type { AppsPanelController, AppsPanelControllerDeps } from '../src/shell/renderer/features/apps/apps-panel-controller.js';
 import type { DesktopAppsPanelProjection } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
@@ -10,6 +13,12 @@ import type { NimiAIConfigSnapshot } from '@nimiplatform/kit/core/sdk-contract';
 
 test('Apps remount reuses artwork and catalog, refreshes local changes, and respects session cache clearing', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  const ipc = Object.assign(new EventEmitter(), { invoke: async () => undefined });
+  const bridge = installNimiElectronRuntimeBridge({
+    contextBridge: { exposeInMainWorld: (key, api) => Object.assign(dom.window, { [key]: api }) },
+    ipcRenderer: ipc,
+  });
+  const inventoryEvent = bridge.listenChannelPrefix + APP_INVENTORY_CHANGED_EVENT;
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -27,6 +36,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
   let revision = 1;
   let present = true;
   let inventoryGate: Promise<void> = Promise.resolve();
+  let running = false;
   let catalogGate: Promise<void> = Promise.resolve();
   let catalogFails = false;
   let catalogStillRefreshing = false;
@@ -37,14 +47,16 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
   let aiRead: () => Promise<NimiAIConfigSnapshot> = async () => emptyAIConfig;
   const registration = (): LocalDevelopmentRegistration => ({
     selector: 'project-example', appId: 'example.local', displayName: 'Local app',
-    canonicalProjectRoot: '/example', shell: 'electron', appAccess: aiEligible ? ['runtime.consume'] : [], aiConfigAllowedRoutes: [],
+    canonicalProjectRoot: '/example', shell: 'electron', appAccess: aiEligible ? ['runtime.consume'] : [],
     capabilityContractRefs: [], sourceGeneration: revision, declarationGeneration: 1,
     registeredAtUnixMs: 1, updatedAtUnixMs: revision,
   });
   const deps: AppsPanelControllerDeps = {
     buildLiveBridge: () => ({
       listRegistrations: async () => { counts.inventory++; await inventoryGate; return present ? [registration()] : []; },
-      listRuns: async () => [],
+      listRuns: async () => running
+        ? [{ ...registration(), state: 'running', message: '', retryable: false, hostGeneration: 1 }]
+        : [],
       readProjectIcon: async () => { counts.icon++; return { iconDataUrl: `data:image/png;base64,local${revision}` }; },
       readProjectReadme: async () => { counts.readme++; return { content: null, summary: `Local summary ${revision}`, truncated: false, fileName: null }; },
       startRegistration: async () => { throw Error('Unexpected launch'); },
@@ -174,7 +186,24 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
     rejectOldAI(Error('Late pre-retry read failure')); await settle();
     assert.equal(loaded().entries.find(entry => entry.localDevelopment)?.aiConfigSummary?.healthPosture, 'healthy');
 
+    const beforeExit = { catalog: counts.catalog, ai: aiReadSignals.length };
+    const run = () => loaded().entries.find(entry => entry.localDevelopment)?.run;
+    running = true;
+    await act(async () => { ipc.emit(inventoryEvent, {}, null); }); await settle();
+    assert.equal(run()?.state, 'running', 'the active detail must see a supervised start before the next poll');
+    let finishOldRead!: () => void;
+    inventoryGate = new Promise(resolve => { finishOldRead = resolve; });
+    await act(async () => { ipc.emit(inventoryEvent, {}, null); });
+    running = false;
+    inventoryGate = Promise.resolve();
+    await act(async () => { ipc.emit(inventoryEvent, {}, null); }); await settle();
+    assert.equal(run(), null, 'a stop supersedes the in-flight lifecycle read');
+    finishOldRead(); await settle();
+    assert.equal(run(), null, 'a late list cannot restore a closed window');
+    assert.deepEqual({ catalog: counts.catalog, ai: aiReadSignals.length }, beforeExit);
+
     await show(false);
+    assert.equal(ipc.listenerCount(inventoryEvent), 0);
     client.removeQueries({ queryKey: cachedCatalog.queryKey });
     catalogStillRefreshing = true;
     catalogGate = new Promise(resolve => { releaseCatalog = resolve; });

@@ -1,4 +1,4 @@
-import { cancelAppDownloadJob, assertCanceledPackageJobResponse, dispatchAppsPanelCardAction } from '../src/shell/renderer/features/apps/apps-package-management.js';
+import { cancelAppDownloadJob, assertCanceledPackageJobResponse, completeAppUninstall, dispatchAppsPanelCardAction } from '../src/shell/renderer/features/apps/apps-package-management.js';
 import { createAppsInstallIntentController } from '../src/shell/renderer/features/apps/apps-install-intent.js';
 import { createHomeNavigation } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 import assert from 'node:assert/strict';
@@ -36,6 +36,49 @@ import {
 } from '@nimiplatform/sdk/runtime/wire-types';
 
 describe('Desktop Apps controller action boundary', () => {
+  it('accepts only the same completed uninstall after losing the host reply, without replaying it', async () => {
+    const job = {
+      jobId: new Uint8Array([42]), appId: 'publisher.one', targetRef: 'release-one',
+      sourceClass: AppPackageSourceClass.VERIFIED, kind: AppPackageJobKind.UNINSTALL,
+      phase: AppPackageJobPhase.QUEUED, cancelable: true,
+    } as AppPackageJob;
+    const completed = { ...job, jobId: job.jobId.slice(), phase: AppPackageJobPhase.COMPLETED, cancelable: false };
+    let observed: AppPackageJob = completed;
+    const error = new Error('host response timed out');
+    const calls: string[] = [];
+    const finish = async () => { calls.push('finish'); throw error; };
+    const apps: Parameters<typeof completeAppUninstall>[1] = {
+      getAppPackageJob: async request => {
+        assert.deepEqual(request.jobId, job.jobId);
+        calls.push('read');
+        return { job: observed, reasonCode: ReasonCode.ACTION_EXECUTED };
+      },
+      cancelAppPackageJob: async request => {
+        assert.deepEqual(request.jobId, job.jobId);
+        assert.equal(request.expectedPhase, AppPackageJobPhase.QUEUED);
+        calls.push('cancel');
+        return { reasonCode: ReasonCode.ACTION_EXECUTED };
+      },
+    };
+    for (const reasonCode of ['', 'program-retained', 'program-cleanup-pending', 'AUDIT_RESULT_UNRECORDED']) {
+      calls.length = 0;
+      observed = { ...completed, reasonCode };
+      assert.equal(await completeAppUninstall(job, apps, finish), '2a');
+      assert.deepEqual(calls, ['finish', 'read']);
+    }
+    for (const other of [{ ...completed, jobId: new Uint8Array([41]) }, { ...completed, targetRef: 'other' },
+      { ...completed, phase: AppPackageJobPhase.FAILED }, { ...job, appId: 'publisher.two' }]) {
+      calls.length = 0;
+      observed = other;
+      await assert.rejects(completeAppUninstall(job, apps, finish), error);
+      assert.deepEqual(calls, ['finish', 'read']);
+    }
+    calls.length = 0;
+    observed = job;
+    await assert.rejects(completeAppUninstall(job, apps, finish), error);
+    assert.deepEqual(calls, ['finish', 'read', 'cancel']);
+  });
+
   it('maps stopped development apps to launch, running apps to focus + stop, and transitional failures to stop', () => {
     assert.equal(actionPlanForLocalDevelopmentEntry(null).primary?.id, 'launch');
     const runningPlan = actionPlanForLocalDevelopmentEntry('running');
@@ -278,7 +321,7 @@ it('shows inventory on retry before project content loads, then fills in that co
       listCommittedReleases: async () => [], listPackageJobs: async () => [], listRuns: async () => [],
       listRegistrations: async () => [{
         selector: 'dev-project-example', appId: 'example.app', displayName: 'Example',
-        canonicalProjectRoot: '/example', shell: 'electron', appAccess: [], aiConfigAllowedRoutes: ['local'],
+        canonicalProjectRoot: '/example', shell: 'electron', appAccess: [],
         capabilityContractRefs: [],
         sourceGeneration: 1, declarationGeneration: 1, registeredAtUnixMs: 1, updatedAtUnixMs: 1,
       }],

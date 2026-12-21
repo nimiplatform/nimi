@@ -151,8 +151,8 @@ export const APP_ACCESS_COPY_KEYS = Object.freeze({
   'agent.companion': 'agentCompanion',
   'agent.acquire': 'agentAcquire',
   'agent.configure': 'agentConfigure',
-  'agent.utopia.read': 'agentUtopiaRead',
-  'agent.utopia.manage': 'agentUtopiaManage',
+  'agent.life.read': 'agentLifeSpaceRead',
+  'agent.life.manage': 'agentLifeSpaceManage',
   'app.activity': 'appActivity',
   'agent.work': 'agentWork',
   'agent.body.pc': 'agentBodyPc',
@@ -177,8 +177,8 @@ export const APP_ACCESS_FEATURE_ICON = Object.freeze({
   'agent.companion': Heart,
   'agent.acquire': Bot,
   'agent.configure': SlidersHorizontal,
-  'agent.utopia.read': Compass,
-  'agent.utopia.manage': MapPin,
+  'agent.life.read': Compass,
+  'agent.life.manage': MapPin,
   'app.activity': Bell,
   'agent.work': Briefcase,
   'agent.body.pc': Monitor,
@@ -243,7 +243,7 @@ function LocalDevelopmentAppsDetailView({
   if (!registration) throw new Error('Local-development App detail requires a registration');
   const { identity } = entry;
   const aiConfigCapabilityContracts = appsAIConfigCapabilityContracts(registration.appAccess);
-  const aiModelsAvailable = aiConfigCapabilityContracts.length > 0;
+  const aiModelsAvailable = !registration.sourceUnavailable && aiConfigCapabilityContracts.length > 0;
   const activeTab = requestedSection === 'access' || requestedSection === 'ai-models' && aiModelsAvailable ? requestedSection : 'overview';
   const actionPlan = actionPlanForEntry(entry);
   const runVisual = appRunVisualState(entry.run?.state ?? null);
@@ -275,6 +275,10 @@ function LocalDevelopmentAppsDetailView({
     setReadme({ status: 'loading' });
     setDevStorefront(null);
     setPreviewError(null);
+    if (registration.sourceUnavailable) {
+      setReadme({ status: 'loaded', content: '', truncated: false });
+      return;
+    }
     void Promise.allSettled([
       liveBridge.readProjectReadme(registration.selector),
       liveBridge.readProjectStorefront?.(registration.selector),
@@ -297,7 +301,7 @@ function LocalDevelopmentAppsDetailView({
     return () => {
       alive = false;
     };
-  }, [liveBridge, registration.selector, registration.updatedAtUnixMs, previewRevision]);
+  }, [liveBridge, registration.selector, registration.updatedAtUnixMs, registration.sourceUnavailable, previewRevision]);
 
   const devStorefrontView = useMemo(
     () => resolveLocalDevStorefrontView(
@@ -488,7 +492,9 @@ function LocalDevelopmentAppsDetailView({
                     <AppsStartingStopButton testId="apps-detail-stop" disabled={stopDisabled} onStop={() => onAction('stop')} />
                   ) : null}
                 </>
-              ) : actionPlan.primary?.id === 'stop' ? (
+              ) : !actionPlan.primary ? (
+                <InlineAlert tone="warning">{t('Apps.detail.projectUnavailable')}</InlineAlert>
+              ) : actionPlan.primary.id === 'stop' ? (
                 <Button
                   data-testid="apps-detail-stop"
                   tone="secondary"
@@ -666,7 +672,6 @@ function LocalDevelopmentAppsDetailView({
           <AppsDetailPanel tab={tabs.models} activeTab={activeTab}>
             <AppsAIConfigSection key={entry.identity.appId}
               appId={identity.appId}
-              allowedRoutes={registration.aiConfigAllowedRoutes}
               declaredCapabilityRefs={registration.capabilityContractRefs}
               onAIConfigChanged={onAIConfigChanged}
             />
@@ -1204,7 +1209,6 @@ function InstalledAppsDetailView({
 
           <AppsDetailPanel tab={tabs.models} activeTab={activeTab}>
             <AppsAIConfigSection key={entry.identity.appId} appId={entry.identity.appId}
-              allowedRoutes={['local', 'cloud', 'external']}
               declaredCapabilityRefs={entry.appInfo?.capabilityContractRefs ?? []}
               onAIConfigChanged={onAIConfigChanged} />
           </AppsDetailPanel>

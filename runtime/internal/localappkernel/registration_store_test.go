@@ -85,6 +85,36 @@ func TestSourceClassUsesCanonicalLifecycleVocabulary(t *testing.T) {
 	}
 }
 
+func TestStoredActivationDropsRetiredDomainsWithoutGrantingNewOnes(t *testing.T) {
+	ctx := context.Background()
+	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"),
+		mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "install-one", 0x11)
+	defer func() { _ = kernel.Close() }()
+	base := developmentInput()
+	base.RawDeclaration = []string{"agent.local", "agent.utopia.read", "agent.life.read"}
+	first, err := kernel.Registrations().RegisterDevelopment(ctx, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := kernel.db.Exec(`UPDATE canonical_registration SET activated_domains_json='["agent.local","agent.utopia.read"]' WHERE registration_handle=?`, first.RegistrationHandle); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := kernel.Registrations().GetActiveByHandle(ctx, first.RegistrationHandle)
+	if err != nil || !reflect.DeepEqual(loaded.ActivatedDomains, []string{"agent.local"}) || !reflect.DeepEqual(loaded.RawDeclaration, base.RawDeclaration) {
+		t.Fatalf("unexpected restored access: %+v, %v", loaded, err)
+	}
+	base.ExistingRegistrationHandle = first.RegistrationHandle
+	same, err := kernel.Registrations().RegisterDevelopment(ctx, base)
+	if err != nil || !reflect.DeepEqual(same.ActivatedDomains, loaded.ActivatedDomains) {
+		t.Fatalf("unchanged declaration gained access: %+v, %v", same, err)
+	}
+	base.RawDeclaration = []string{"agent.local", "agent.life.read"}
+	next, err := kernel.Registrations().RegisterDevelopment(ctx, base)
+	if err != nil || next.DeclarationGeneration == first.DeclarationGeneration || !reflect.DeepEqual(next.ActivatedDomains, base.RawDeclaration) {
+		t.Fatalf("new generation did not activate current domains: %+v, %v", next, err)
+	}
+}
+
 func TestDevelopmentRegistrationUsesOnlyExactHandleForMutation(t *testing.T) {
 	ctx := context.Background()
 	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"),

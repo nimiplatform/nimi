@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,24 +192,27 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.zhiyu")
+	if _, err := resolver.ResolveFormalAppRelease(t.Context(), "nimi.zhiyu"); !errors.Is(err, errFormalAppReleaseUnavailable) {
+		t.Fatalf("retired preinstall admitted by Home: %v", err)
+	}
+	release, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.desktop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if release.AppID != "nimi.zhiyu" || release.DisplayName != "Zhiyu" ||
-		release.SourceRef != "platform-app:nimi.zhiyu" ||
-		!containsAll(release.Declaration, "agent.local", "agent.configure") ||
+	if release.AppID != "nimi.desktop" || release.DisplayName != "Nimi Desktop" ||
+		release.SourceRef != "platform-app:nimi.desktop" ||
+		!containsAll(release.Declaration, "runtime.consume", "agent.local") ||
 		strings.TrimSpace(release.ImmutableLineageID) == "" || len(release.ProvenanceAttestationRefs) == 0 ||
 		release.ProvenanceRevision == 0 || strings.TrimSpace(release.ExecutionProfileRef) == "" || strings.TrimSpace(release.PayloadRootDigest) == "" ||
-		filepath.Base(release.ManifestRef) != "nimi.app.yaml" || filepath.Base(release.InstallRoot) != "zhiyu" {
+		filepath.Base(release.ManifestRef) != "nimi.app.yaml" || filepath.Base(release.InstallRoot) != "desktop" {
 		t.Fatalf("formal manifest release = %+v", release)
 	}
 	release.Declaration[0] = "mutated"
-	again, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.zhiyu")
+	again, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.desktop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Declaration[0] != "agent.local" {
+	if again.Declaration[0] != "runtime.consume" {
 		t.Fatalf("resolver leaked mutable declaration: %+v", again.Declaration)
 	}
 	if _, err := resolver.ResolveFormalAppRelease(context.Background(), "nimi.missing"); !errors.Is(err, errFormalAppReleaseUnavailable) {
@@ -218,76 +220,38 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 	}
 }
 
-func TestManifestFormalAppReleaseResolverAcceptsShippedDesktopAndZhiyuInputs(t *testing.T) {
+func TestManifestFormalAppReleaseResolverAcceptsShippedDesktop(t *testing.T) {
 	root := t.TempDir()
-	for _, fixture := range []struct {
-		directory string
-		appID     string
-		source    string
-	}{
-		{directory: "desktop", appID: "nimi.desktop", source: filepath.Join("..", "..", "..", "..", "apps", "desktop", "nimi.app.yaml")},
-		{directory: "zhiyu", appID: "nimi.zhiyu", source: filepath.Join("..", "..", "..", "..", "apps", "zhiyu", "nimi.app.yaml")},
-	} {
-		raw, err := os.ReadFile(fixture.source)
-		if err != nil {
-			t.Fatalf("read %s formal App manifest: %v", fixture.appID, err)
-		}
-		releaseRoot := filepath.Join(root, fixture.directory)
-		if err := os.MkdirAll(releaseRoot, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(releaseRoot, "nimi.app.yaml"), raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "apps", "desktop", "nimi.app.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	if err := os.MkdirAll(filepath.Join(root, "desktop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "desktop", "nimi.app.yaml"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	resolver, err := NewManifestFormalAppReleaseResolver(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, appID := range []string{"nimi.desktop", "nimi.zhiyu"} {
-		release, err := resolver.ResolveFormalAppRelease(context.Background(), appID)
-		if err != nil {
-			t.Fatalf("resolve shipped %s release: %v", appID, err)
-		}
-		required := []string{"agent.local", "agent.configure"}
-		if appID == "nimi.desktop" {
-			required = append(required, "realm.data", "runtime.consume")
-		} else {
-			required = append(required, "agent.companion", "agent.acquire", "app.activity")
-		}
-		if release.AppID != appID || !containsAll(release.Declaration, required...) {
-			t.Fatalf("shipped %s release = %+v", appID, release)
-		}
+	release, err := resolver.ResolveFormalAppRelease(t.Context(), "nimi.desktop")
+	if err != nil || !containsAll(release.Declaration, "agent.local", "agent.configure", "realm.data", "runtime.consume") {
+		t.Fatalf("shipped Desktop release = %+v, %v", release, err)
 	}
 }
 
-func TestManifestFormalAppReleaseResolverRejectsDuplicateOrLegacyDeclaration(t *testing.T) {
-	for _, testCase := range []struct {
-		name      string
-		manifests []string
-	}{
-		{name: "duplicate", manifests: []string{
-			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access: [agent.local]\n",
-			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Duplicate Zhiyu\napp_access: [agent.configure]\n",
-		}},
-		{name: "legacy", manifests: []string{
-			"schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\npermissions: [agent.local]\napp_access: [agent.local]\n",
-		}},
-		{name: "missing_schema_version", manifests: []string{
-			"app_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access: [agent.local]\n",
-		}},
+func TestManifestFormalAppReleaseResolverRejectsSwappedOrLegacyDeclaration(t *testing.T) {
+	for name, manifest := range map[string]string{
+		"other_app":      "schema_version: 2\napp_id: nimi.zhiyu\ndisplay_name: Zhiyu\napp_access: [agent.local]\n",
+		"legacy":         "schema_version: 2\napp_id: nimi.desktop\ndisplay_name: Desktop\npermissions: [agent.local]\napp_access: [agent.local]\n",
+		"missing_schema": "app_id: nimi.desktop\ndisplay_name: Desktop\napp_access: [agent.local]\n",
 	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			root := t.TempDir()
-			for index, manifest := range testCase.manifests {
-				releaseRoot := filepath.Join(root, fmt.Sprintf("release-%d", index))
-				if err := os.MkdirAll(releaseRoot, 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(releaseRoot, "nimi.app.yaml"), []byte(manifest), 0o600); err != nil {
-					t.Fatal(err)
-				}
+		t.Run(name, func(t *testing.T) {
+			root, path := sourcePlatformFixture(t)
+			if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+				t.Fatal(err)
 			}
 			if _, err := NewManifestFormalAppReleaseResolver(root); err == nil {
 				t.Fatal("invalid formal release root was admitted")

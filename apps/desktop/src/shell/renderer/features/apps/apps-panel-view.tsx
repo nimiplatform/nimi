@@ -16,9 +16,7 @@ import {
 } from '@nimiplatform/storefront-ui/core';
 import { useDiscoveryView } from '@nimiplatform/storefront-ui';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
-import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import { AppsAttentionSection } from './apps-attention-section.js';
-import { BundledZhiyuEntry } from './bundled-zhiyu-entry.js';
 import { AppsActionErrorAlert } from './apps-action-error.js';
 import type { AppsActionError } from './apps-panel-controller.js';
 import type { NimiAIConfigOverwriteResult } from '@nimiplatform/kit/core/sdk-contract';
@@ -129,7 +127,6 @@ export interface AppsPanelViewProps {
   readonly onRefreshInstallCatalog?: () => Promise<void>;
   readonly hostTarget?: string | null;
   readonly onOpenExternal?: (url: string) => Promise<void>;
-  readonly onOpenBundledZhiyu?: () => Promise<void>;
   readonly genreFilter?: string;
   readonly carrierFilter?: StorefrontFilters['carrier'];
   readonly onGenreChange?: (genre: string | undefined) => void;
@@ -179,7 +176,6 @@ export function AppsPanelView({
   onRefreshInstallCatalog,
   hostTarget,
   onOpenExternal,
-  onOpenBundledZhiyu,
   genreFilter,
   carrierFilter,
   onGenreChange,
@@ -214,7 +210,6 @@ export function AppsPanelView({
   const [localCarrier, setLocalCarrier] = useState<StorefrontFilters['carrier']>(undefined);
   const discoveryView = useDiscoveryView();
   const [hiddenShortcuts, setHiddenShortcuts] = useState<readonly string[]>([]);
-  const [bundledState, setBundledState] = useState<'idle' | 'opening' | 'failed'>('idle');
   const railSearchRef = useRef<HTMLInputElement>(null);
   const railRef = useRef<DesktopModuleSidebarHandle>(null);
 
@@ -222,21 +217,6 @@ export function AppsPanelView({
   const effectiveCarrier = onCarrierChange ? carrierFilter : localCarrier;
   const setGenre = (next: string | undefined) => (onGenreChange ? onGenreChange(next) : setLocalGenre(next));
   const setCarrier = (next: StorefrontFilters['carrier']) => (onCarrierChange ? onCarrierChange(next) : setLocalCarrier(next));
-  const openBundledZhiyu = async () => {
-    if (bundledState === 'opening') return;
-    setBundledState('opening');
-    try {
-      if (onOpenBundledZhiyu) await onOpenBundledZhiyu();
-      else await invokeChecked('bundled_zhiyu_open', {}, (value) => {
-        if (!value || typeof value !== 'object' || !('opened' in value) || value.opened !== true) {
-          throw new Error('bundled-zhiyu-open-invalid');
-        }
-      });
-      setBundledState('idle');
-    } catch {
-      setBundledState('failed');
-    }
-  };
   const selectProduct = (slug: string) => {
     if (onSelectProductSlug) onSelectProductSlug(slug);
     else if (navigation) {
@@ -407,7 +387,6 @@ export function AppsPanelView({
         sidebarRef={railRef}
         onSelectProductSlug={selectProduct}
         onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
-        onOpenBundledZhiyu={openBundledZhiyu}
         onKeyDown={handleRailKeyDown}
         downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
       />
@@ -455,9 +434,6 @@ export function AppsPanelView({
             </InlineAlert>
           </div>
         )}
-        {bundledState === 'failed' && (
-          <div className="shrink-0 px-6 pt-4"><InlineAlert tone="warning">{t('Apps.bundled.openFailed')}</InlineAlert></div>
-        )}
         {inventoryError && (
           <div className="shrink-0 px-6 pt-4">
             <AppsActionErrorAlert
@@ -484,7 +460,6 @@ export function AppsPanelView({
             actionFeedback={actionError ? <AppsActionErrorAlert error={actionError} /> : null}
             hostTarget={hostTarget}
             onOpenExternal={onOpenExternal}
-            onOpenBundledZhiyu={onOpenBundledZhiyu}
             onBack={onBack}
           />
         ) : detailMode ? (
@@ -528,7 +503,6 @@ export function AppsPanelView({
                 onClearFilters={resetAllFilters}
                 onOpenProduct={(product) => selectProduct(product.slug)}
                 onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
-                onOpenBundled={openBundledZhiyu}
                 onViewMyApps={() => {
                   setFilterId('installed');
                   railRef.current?.focusSearch();
@@ -544,8 +518,6 @@ export function AppsPanelView({
                 pending={pendingActions}
                 actionFor={actionDispatcherFor}
                 onOpenProduct={(product) => selectProduct(product.slug)}
-                onOpenBundled={openBundledZhiyu}
-                bundledBusy={bundledState === 'opening'}
                 hidden={hiddenShortcuts}
                 onHiddenChange={setHiddenShortcuts}
               />
@@ -1096,7 +1068,6 @@ function AppsHome({
       {actionError ? (
         <AppsActionErrorAlert error={actionError} />
       ) : null}
-      {!discovery ? <BundledZhiyuEntry /> : null}
       {sourceChoiceNotice ? (
         <InlineAlert tone="info" data-testid="apps-choose-source">{sourceChoiceNotice}</InlineAlert>
       ) : null}

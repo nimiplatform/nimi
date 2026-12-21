@@ -1,11 +1,10 @@
-import { zhiyuIcon } from '@nimiplatform/zhiyu/home/icon';
 import { storefrontImage, type StorefrontCard, type StorefrontFilters } from '@nimiplatform/storefront-ui/core';
 import { actionPlanForEntry, appsActionsLocked, type AppsPendingAction } from '../apps-card-actions.js';
 import { appRunVisualState, entryNeedsAttention } from '../apps-card-fields.js';
 import type { AppsRailFilterId } from '../apps-entry-groups.js';
 import type { DesktopAppsEntry } from '../apps-panel-projection.js';
 import { resolveEntryLocalizedName } from '../apps-storefront.js';
-import { BUNDLED_ZHIYU_APP_ID, resolveUnifiedAppStatus, type UnifiedAppStatus } from '../apps-unified-model.js';
+import { resolveUnifiedAppStatus, type UnifiedAppStatus } from '../apps-unified-model.js';
 import type { UnifiedDirectoryState } from './apps-store-view.js';
 
 export type AppsSourceFilter = 'all' | 'installed' | 'local_development' | 'user_imported';
@@ -13,16 +12,15 @@ export type AppsSourceFilter = 'all' | 'installed' | 'local_development' | 'user
 function unifiedTierRank(status: UnifiedAppStatus): number {
   if (status.isRunning || status.runTransition !== null) return 0;
   if (status.activePackageJob) return 1;
-  if (status.isBundledZhiyu) return 2;
-  if (status.verifiedEntry?.committedRelease && !status.needsRepair) return 3;
-  if (status.webOpenable) return 4;
-  if (status.needsRepair) return 5;
-  return 6;
+  if (status.verifiedEntry?.committedRelease && !status.needsRepair) return 2;
+  if (status.webOpenable) return 3;
+  if (status.needsRepair) return 4;
+  return 5;
 }
 
 function supportsCarrier(product: StorefrontCard | null, status: UnifiedAppStatus, carrier: NonNullable<StorefrontFilters['carrier']>) {
   if (carrier === 'hosted-web') return status.webOpenable;
-  if (!product) return carrier === (status.isBundledZhiyu ? 'bundled' : 'desktop');
+  if (!product) return carrier === 'desktop';
   return product.distribution_modes.includes(carrier)
     || (carrier === 'desktop' && Object.keys(product.pc_target_releases).length > 0);
 }
@@ -83,7 +81,7 @@ export function resolveUnifiedAppResults({
     const name = !product && installed ? resolveEntryLocalizedName(installed, language) || status.displayName : status.displayName;
     statusByAppId.set(appId, status);
     if (sourceFilter === 'local_development' || sourceFilter === 'user_imported') return;
-    if (sourceFilter === 'installed' && !installed?.committedRelease && !status.isBundledZhiyu) return;
+    if (sourceFilter === 'installed' && !installed?.committedRelease) return;
     if (scope && (!product || !scope.has(appId))) return;
     if (product?.blocked && !installed?.committedRelease) return;
     if (!product && installed?.catalogTarget?.policyBlocked && !installed.committedRelease) return;
@@ -98,7 +96,7 @@ export function resolveUnifiedAppResults({
       ...Object.values(product.summaries), ...product.tag_ids,
     ] : [appId, name])) return;
     const iconUrl = product ? storefrontImage(product.media.icon, language).url
-      : installed?.iconUrl ?? (status.isBundledZhiyu ? zhiyuIcon : null);
+      : installed?.iconUrl ?? null;
     rows.set(appId, { appId, status: { ...status, displayName: name }, iconUrl });
   }
   for (const product of directory.products) register(product.app_id, product);
@@ -107,7 +105,6 @@ export function resolveUnifiedAppResults({
       register(entry.identity.appId, null);
     }
   }
-  if (!statusByAppId.has(BUNDLED_ZHIYU_APP_ID)) register(BUNDLED_ZHIYU_APP_ID, null);
 
   const unifiedRows = [...rows.values()].sort((a, b) => (
     unifiedTierRank(a.status) - unifiedTierRank(b.status)

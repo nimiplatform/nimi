@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/appaccess"
@@ -473,15 +474,31 @@ func (store *RegistrationStore) ListStatuses(ctx context.Context) ([]Registratio
 }
 
 func (store *RegistrationStore) ListDevelopment(ctx context.Context) ([]Registration, error) {
+	return store.listDevelopment(ctx, "")
+}
+
+func (store *RegistrationStore) ListDevelopmentForApp(ctx context.Context, appID string) ([]Registration, error) {
+	if err := requireExactText("app_id", appID); err != nil {
+		return nil, err
+	}
+	return store.listDevelopment(ctx, appID)
+}
+
+func (store *RegistrationStore) listDevelopment(ctx context.Context, appID string) ([]Registration, error) {
 	if store == nil || store.kernel == nil {
 		return nil, ErrInvalidArgument
 	}
-	rows, err := store.kernel.db.QueryContext(ctx, `SELECT c.registration_handle
+	query := `SELECT c.registration_handle
 		FROM canonical_registration c
 		JOIN current_host_binding b ON b.registration_handle = c.registration_handle
 		WHERE b.host_install_id = ? AND b.local_os_user_scope = ?
-		  AND c.source_class = 'local_development' AND c.state = 'active'
-		ORDER BY c.created_unix_nano, c.registration_handle`, store.kernel.hostInstallID, store.kernel.anchor)
+		  AND c.source_class = 'local_development' AND c.state = 'active'`
+	args := []any{store.kernel.hostInstallID, store.kernel.anchor}
+	if appID != "" {
+		query += " AND c.app_id = ?"
+		args = append(args, appID)
+	}
+	rows, err := store.kernel.db.QueryContext(ctx, query+" ORDER BY c.created_unix_nano, c.registration_handle", args...)
 	if err != nil {
 		return nil, fmt.Errorf("list development registrations: %w", err)
 	}
@@ -658,6 +675,11 @@ func scanCanonicalRegistration(row interface{ Scan(...any) error }) (Registratio
 	if err := json.Unmarshal([]byte(activatedJSON), &registration.ActivatedDomains); err != nil {
 		return Registration{}, fmt.Errorf("decode activated App access domains: %w", err)
 	}
+	// A vocabulary change can remove a grant, never activate a previously
+	// unknown declaration. New access still requires a new generation.
+	registration.ActivatedDomains = slices.DeleteFunc(registration.ActivatedDomains, func(domain string) bool {
+		return !appaccess.IsSupportedDomain(domain)
+	})
 	if err := json.Unmarshal([]byte(provenanceJSON), &registration.ProvenanceAttestationRefs); err != nil {
 		return Registration{}, fmt.Errorf("decode provenance attestation refs: %w", err)
 	}

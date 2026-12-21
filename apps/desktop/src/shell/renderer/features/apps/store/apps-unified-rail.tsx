@@ -17,7 +17,6 @@ import {
   Play,
   SearchX,
   SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react';
 import {
   Button,
@@ -104,7 +103,6 @@ export function AppsUnifiedRail({
   sidebarRef,
   onSelectProductSlug,
   onOpenLocalEntry,
-  onOpenBundledZhiyu,
   onKeyDown,
   downloadsFooter,
 }: {
@@ -126,7 +124,6 @@ export function AppsUnifiedRail({
   readonly sidebarRef: RefObject<DesktopModuleSidebarHandle | null>;
   readonly onSelectProductSlug: (slug: string) => void;
   readonly onOpenLocalEntry: (entryKey: string) => void;
-  readonly onOpenBundledZhiyu: () => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   readonly downloadsFooter: ReactNode;
 }): ReactElement {
@@ -205,16 +202,6 @@ export function AppsUnifiedRail({
             </span>
           </Tooltip>
         </span>
-      );
-    }
-    if (status.isBundledZhiyu) {
-      return (
-        <Tooltip content={t('Apps.unified.bundledBadge')} placement="top">
-          <span className="inline-flex shrink-0 items-center text-[var(--nimi-action-primary-bg)]">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
-            <span className="sr-only">{t('Apps.unified.bundledBadge')}</span>
-          </span>
-        </Tooltip>
       );
     }
     if (status.stateKind === 'web-ready-desktop-uninstalled' || status.stateKind === 'web-only') {
@@ -376,8 +363,6 @@ export function AppsUnifiedRail({
                             onSelectProductSlug(item.status.slug);
                           } else if (item.status.verifiedEntry) {
                             onOpenLocalEntry(item.status.verifiedEntry.identity.entryKey);
-                          } else if (item.status.isBundledZhiyu) {
-                            onOpenBundledZhiyu();
                           } else {
                             return;
                           }

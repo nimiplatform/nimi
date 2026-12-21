@@ -322,8 +322,9 @@ export function LocalDevelopmentRegistrations({ onPreview }: {
                     declaration: row.declarationGeneration,
                   })}
                 </NimiText>
+                {row.sourceUnavailable && <InlineAlert tone="warning">{t('LocalDevelopment.management.sourceUnavailable')}</InlineAlert>}
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {row.shell === 'web' && !confirming && (
+                  {row.shell === 'web' && !row.sourceUnavailable && !confirming && (
                     <Button tone="secondary" size="sm" disabled={Boolean(busySelector)}
                       data-testid={`local-development-preview:${row.selector}`} onClick={() => { void openPreview(row.selector); }}>
                       {t('LocalDevelopment.action.preview')}

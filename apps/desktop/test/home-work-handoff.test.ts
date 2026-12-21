@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { installNimiElectronRuntimeBridge, type NimiElectronRuntimeHook } from '@nimiplatform/kit/shell/electron/preload-cjs';
-import { LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT } from '../src/shell/shared/local-development-events.js';
+import { APP_INVENTORY_CHANGED_EVENT } from '../src/shell/shared/app-inventory-events.js';
 import test from 'node:test';
 import type {
   NimiAppActivityChange,
@@ -17,7 +17,7 @@ import {
 import { receiverInventoryKey, receiverLabels } from '../src/shell/renderer/features/home/home-work-receiver-picker.js';
 import { resolvePcWorkReceiverEntry } from '../src/shell/renderer/features/home/use-home-session-overview.js';
 
-test('the Desktop preload delivers registration changes to the Home receiver picker', () => {
+test('the Desktop preload delivers App inventory changes to the Home receiver picker', () => {
   const ipc = Object.assign(new EventEmitter(), { invoke: async () => undefined });
   let hook!: NimiElectronRuntimeHook;
   const bridge = installNimiElectronRuntimeBridge({
@@ -25,8 +25,8 @@ test('the Desktop preload delivers registration changes to the Home receiver pic
     ipcRenderer: ipc,
   });
   const received: unknown[] = [];
-  const stop = hook.listen(LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT, event => received.push(event.payload));
-  const channel = bridge.listenChannelPrefix + LOCAL_DEVELOPMENT_REGISTRATIONS_CHANGED_EVENT;
+  const stop = hook.listen(APP_INVENTORY_CHANGED_EVENT, event => received.push(event.payload));
+  const channel = bridge.listenChannelPrefix + APP_INVENTORY_CHANGED_EVENT;
   ipc.emit(channel, {}, null);
   stop();
   ipc.emit(channel, {}, null);

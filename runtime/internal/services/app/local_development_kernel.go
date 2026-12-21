@@ -28,6 +28,7 @@ var formalAppPayloadExcludedDirectories = map[string]struct{}{
 
 type localDevelopmentExecutionObservation struct {
 	CanonicalProjectFileID string
+	HostExecutable         string
 	HostExecutableDigest   string
 }
 
@@ -58,18 +59,12 @@ func (s *Service) observeLocalDevelopmentExecution(ctx context.Context, project 
 	hostRef := localDevelopmentDigestRef("host", hostDigest)
 	return localDevelopmentExecutionObservation{
 		CanonicalProjectFileID: projectFileID,
+		HostExecutable:         hostExecutable,
 		HostExecutableDigest:   hostRef,
 	}, nil
 }
 
-func (s *Service) registerLocalDevelopmentProject(ctx context.Context, project localDevelopmentProjectSnapshot, existingHandle string) (localappkernel.Registration, error) {
-	if s == nil || s.localAppKernel == nil {
-		return localappkernel.Registration{}, localappkernel.ErrNotFound
-	}
-	observation, err := s.observeLocalDevelopmentExecution(ctx, project)
-	if err != nil {
-		return localappkernel.Registration{}, err
-	}
+func (s *Service) registerLocalDevelopmentProject(ctx context.Context, project localDevelopmentProjectSnapshot, observation localDevelopmentExecutionObservation, existingHandle string) (localappkernel.Registration, error) {
 	registration, err := s.persistLocalDevelopmentRegistration(ctx, project, observation, existingHandle)
 	if err != nil {
 		return localappkernel.Registration{}, err
@@ -82,21 +77,33 @@ func (s *Service) registerLocalDevelopmentProject(ctx context.Context, project l
 }
 
 func (s *Service) persistLocalDevelopmentRegistration(ctx context.Context, project localDevelopmentProjectSnapshot, observation localDevelopmentExecutionObservation, existingHandle string) (localappkernel.Registration, error) {
-	if project.ShellKind == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB && existingHandle == "" {
-		s.webRegistrationMu.Lock()
-		defer s.webRegistrationMu.Unlock()
-		rows, listErr := s.localAppKernel.Registrations().ListDevelopment(ctx)
-		if listErr != nil {
-			return localappkernel.Registration{}, listErr
+	s.developmentRegistrationMu.Lock()
+	defer s.developmentRegistrationMu.Unlock()
+	rows, err := s.localAppKernel.Registrations().ListDevelopmentForApp(ctx, project.AppID)
+	if err != nil {
+		return localappkernel.Registration{}, err
+	}
+	resuming := existingHandle != ""
+	for _, row := range rows {
+		if row.RegistrationHandle == existingHandle {
+			continue
 		}
-		for _, row := range rows {
-			if row.AppID == project.AppID &&
-				sameLocalDevelopmentPath(row.ProjectRoot, project.ProjectRoot) &&
-				row.ShellKind == int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) &&
-				row.SourceRef == observation.CanonicalProjectFileID {
-				existingHandle = row.RegistrationHandle
-				break
+		if !sameLocalDevelopmentPath(row.ProjectRoot, project.ProjectRoot) || row.SourceRef != observation.CanonicalProjectFileID {
+			// A removed source cannot run. Keep its registration intact and
+			// never use its absence to authorize a fresh registration.
+			if resuming {
+				if _, err := os.Stat(row.ManifestPath); os.IsNotExist(err) {
+					continue
+				}
 			}
+			return localappkernel.Registration{}, localappkernel.ErrStateConflict
+		}
+		// A single project can declare both Native and Web. Native resumes by handle.
+		if row.ShellKind == int32(project.ShellKind) {
+			if existingHandle != "" || project.ShellKind != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
+				return localappkernel.Registration{}, localappkernel.ErrStateConflict
+			}
+			existingHandle = row.RegistrationHandle
 		}
 	}
 	return s.localAppKernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{

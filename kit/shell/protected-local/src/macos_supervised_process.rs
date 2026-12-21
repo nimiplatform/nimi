@@ -35,7 +35,40 @@ unsafe extern "C" {
     fn nimi_macos_child_running(pid: u32, kqueue_fd: i32) -> i32;
     fn nimi_macos_terminate_child_group(pid: u32) -> i32;
     fn nimi_macos_child_exit_code(pid: u32, output: *mut u32) -> i32;
-    fn nimi_macos_focus_child(pid: u32) -> i32;
+    fn nimi_macos_child_focus_target(pid: u32, target: *mut FocusTarget) -> i32;
+    #[cfg(test)]
+    fn nimi_macos_focus_target_current(target: FocusTarget) -> i32;
+    fn nimi_macos_focus_child(target: FocusTarget) -> i32;
+}
+
+// Only the authenticated supervisor reply carries this snapshot. The
+// caller selects a launch ID, never a PID or an executable.
+#[repr(C)]
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FocusTarget {
+    pid: u32,
+    parent: u32,
+    started_us: u64,
+    path_hash: [u8; 32],
+}
+
+impl FocusTarget {
+    pub(crate) fn activate(self) -> Result<(), NimiHostError> {
+        // SAFETY: the native handoff copies only fixed-size values and
+        // rechecks the snapshot after resolving the AppKit target.
+        let status = unsafe { nimi_macos_focus_child(self) };
+        if status == 0 {
+            return Ok(());
+        }
+        Err(
+            NimiHostError::new(NimiHostErrorReasonCode::ProcessFocusFailed, true)
+                .with_reason_metadata(std::collections::BTreeMap::from([
+                    ("diagnostic_stage".into(), "process-focus-activation".into()),
+                    ("native_errno".into(), status.to_string()),
+                ])),
+        )
+    }
 }
 
 pub(crate) struct SupervisedDevelopmentProcess {
@@ -201,8 +234,11 @@ impl SupervisedDevelopmentProcess {
     }
 
     // @nimi-authority: rule.nimi.desktop.bridge-ipc.r022
-    pub(crate) fn focus(&self) -> Result<(), NimiHostError> {
-        if !self.running() {
+    pub(crate) fn focus_target(&self) -> Result<FocusTarget, NimiHostError> {
+        let mut target = FocusTarget::default();
+        // SAFETY: the output lives through this synchronous call. Check the
+        // retained exit/exec watcher before releasing the snapshot.
+        if unsafe { nimi_macos_child_focus_target(self.pid, &mut target) } != 0 || !self.running() {
             return Err(
                 NimiHostError::new(NimiHostErrorReasonCode::ProcessFocusFailed, false)
                     .with_reason_metadata(std::collections::BTreeMap::from([(
@@ -211,21 +247,11 @@ impl SupervisedDevelopmentProcess {
                     )])),
             );
         }
-        // SAFETY: focus is restricted to this live, retained child PID.
-        let status = unsafe { nimi_macos_focus_child(self.pid) };
-        if status == 0 {
-            Ok(())
-        } else {
-            // OS window activation is local to this App; refusal says nothing
-            // about the independently verified Runtime transport.
-            Err(
-                NimiHostError::new(NimiHostErrorReasonCode::ProcessFocusFailed, true)
-                    .with_reason_metadata(std::collections::BTreeMap::from([
-                        ("diagnostic_stage".into(), "process-focus-activation".into()),
-                        ("native_errno".into(), status.to_string()),
-                    ])),
-            )
-        }
+        Ok(target)
+    }
+
+    pub(crate) fn focus(&self) -> Result<(), NimiHostError> {
+        self.focus_target()?.activate()
     }
 
     pub(crate) fn terminate(&self) -> Result<(), NimiHostError> {
@@ -565,6 +591,25 @@ mod tests {
         .unwrap();
         assert!(process.running());
         assert_eq!(process.exit_code().unwrap(), None);
+        // The supervisor has no NSApp. It must still be able to resolve
+        // the exact child and return a snapshot Home can validate.
+        let target = process.focus_target().unwrap();
+        let bytes = serde_json::to_vec(&target).unwrap();
+        let restored: FocusTarget = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(restored.pid, process.id());
+        assert_eq!(restored.parent, std::process::id());
+        // SAFETY: the native predicate only reads the supplied values.
+        let current = |t| unsafe { nimi_macos_focus_target_current(t) == 1 };
+        assert!(current(restored));
+        let mut stale = target;
+        stale.started_us += 1;
+        assert!(!current(stale));
+        stale = target;
+        stale.parent += 1;
+        assert!(!current(stale));
+        stale = target;
+        stale.path_hash[0] ^= 1;
+        assert!(!current(stale));
         // A suspended command-line child has no NSRunningApplication to
         // activate. This real native refusal must leave Runtime trust intact
         // and preserve the OS result without operating any product window.
@@ -603,6 +648,7 @@ mod tests {
         }
         assert_eq!(process.exit_code().unwrap(), Some(17));
         process.terminate().unwrap();
+        assert!(!current(target));
         // Successful nonterminal observation is distinct from a reaped child.
         assert!(process.exit_code().is_err());
     }

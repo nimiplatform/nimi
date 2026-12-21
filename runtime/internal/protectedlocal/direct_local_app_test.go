@@ -138,6 +138,47 @@ func TestDirectLocalAppRebindAfterConsumptionRequiresFreshLaunch(t *testing.T) {
 	}
 }
 
+func TestDirectDevelopmentRevocationCoversPendingBoundAndConsumedLaunches(t *testing.T) {
+	launches := NewDirectLocalAppLaunches()
+	owner := directLocalAppTestDesktop(t, 41, 501)
+	host := filepath.Join(t.TempDir(), "Host")
+	prepare := func(run byte) DirectLocalAppLaunch {
+		pending, err := launches.Prepare(owner, Identifier{1}, Identifier{run}, 3, 4, 41, 501, host, time.Now().Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pending
+	}
+	pending, bound := prepare(2), prepare(3)
+	witness := DirectLocalAppProcessWitness{PID: 42, ParentPID: 41, UID: 501, StartSeconds: 6, ExecutablePath: host}
+	if _, err := launches.Bind(bound.LaunchID, witness, 41, 501, time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	peer, consumed := consumeDirectOwnerTestLaunch(t, launches, owner, Identifier{1}, Identifier{4}, 43, host)
+	connection, err := newDirectLocalAppConnection(peer, consumed, Identifier{5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Revoke()
+	launches.RevokeDevelopment()
+	if _, ok := launches.Prepared(pending.LaunchID); ok {
+		t.Fatal("pending development launch survived disable")
+	}
+	if _, err := launches.Consume(42, 501); err == nil {
+		t.Fatal("bound development launch survived disable")
+	}
+	fresh := prepare(2)
+	if fresh.LaunchID == pending.LaunchID || !fresh.liveOwner() {
+		t.Fatal("new development run did not receive a fresh launch")
+	}
+	if _, err := newDirectLocalAppConnection(peer, consumed, Identifier{6}); err == nil {
+		t.Fatal("consumed development launch admitted after re-enable")
+	}
+	if err := connection.BindSession(LocalAppSessionHandle{SessionID: Identifier{7}, SessionProof: Identifier{8}}); err == nil {
+		t.Fatal("connected Host opened its first session after re-enable")
+	}
+}
+
 func TestDirectInstalledBindingPreservesSourceGenerationsAndOneUse(t *testing.T) {
 	for _, trustClass := range []LocalAppTrustClass{LocalAppTrustVerified, LocalAppTrustUserImported} {
 		t.Run(string(trustClass), func(t *testing.T) {
@@ -152,10 +193,11 @@ func TestDirectInstalledBindingPreservesSourceGenerationsAndOneUse(t *testing.T)
 			process.CanonicalExecutablePath = executable
 			policy := InstalledAppProcessPolicy{RegistrationHandle: handle, TrustClass: trustClass, SourceGeneration: 3, DeclarationGeneration: 4,
 				HostExecutablePath: executable, HostExecutableDigest: process.ExecutableDigest, ExecutionProfileRef: "windows-user-mode-as-invoker-v1", SupervisorProcess: parent}
-			prepared, err := launches.Prepare(owner, registration, Identifier{12}, 3, 4, parent.PID, 1, executable, time.Now().Add(time.Minute))
+			prepared, err := launches.PrepareInstalled(owner, registration, Identifier{12}, 3, 4, parent.PID, 1, executable, time.Now().Add(time.Minute))
 			if err != nil {
 				t.Fatal(err)
 			}
+			launches.RevokeDevelopment()
 			wrong := process
 			wrong.ExecutableDigest = Identifier{13}
 			if _, err := launches.BindInstalled(prepared.LaunchID, policy, wrong, 1, time.Now().Add(time.Second)); err == nil {
@@ -164,6 +206,7 @@ func TestDirectInstalledBindingPreservesSourceGenerationsAndOneUse(t *testing.T)
 			if _, err := launches.BindInstalled(prepared.LaunchID, policy, process, 1, time.Now().Add(time.Second)); err != nil {
 				t.Fatal(err)
 			}
+			launches.RevokeDevelopment()
 			bound, err := launches.Consume(process.PID, 1)
 			if err != nil {
 				t.Fatal(err)

@@ -14,7 +14,6 @@ function registration(
     canonicalProjectRoot: '/projects/nimi-lab',
     shell: 'electron',
     appAccess: ['realm.data', 'runtime.consume'],
-    aiConfigAllowedRoutes: ['local', 'cloud'],
     capabilityContractRefs: [],
     sourceGeneration: 1,
     declarationGeneration: 2,

@@ -36,7 +36,6 @@ function devEntry(overrides: {
     canonicalProjectRoot: `/projects/${appId}`,
     shell: 'electron',
     appAccess: ['runtime.consume'],
-    aiConfigAllowedRoutes: ['local', 'cloud'],
     capabilityContractRefs: [],
     sourceGeneration: 1,
     declarationGeneration: 1,

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +12,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
 
@@ -34,6 +37,32 @@ func openDeclarationPolicyTestKernel(t *testing.T) *localappkernel.Kernel {
 	}
 	t.Cleanup(func() { _ = kernel.Close() })
 	return kernel
+}
+
+func TestSlotMinimumRoutePolicyReadsCommittedAppInfoWithoutLooseManifest(t *testing.T) {
+	ctx, svc, kernel := packageHandlerFixture(t)
+	const id = "test.slot-policy"
+	var info nimiapppackage.AppInfo
+	if err := json.Unmarshal(servicePolicyTestAppInfoJSON(t, id, "1.0.0"), &info); err != nil {
+		t.Fatal(err)
+	}
+	info.AISlots = []nimiapppackage.DeclaredAISlot{{SlotID: "private", CapabilityContract: "text.generate", LocalOnly: true}}
+	info.CapabilityContractRefs = []string{"text.generate"}
+	raw, err := json.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := commitInventoryTestRelease(t, kernel, id, raw).Registration
+	bound := accountservice.ContextWithAuthorizedLocalAppDecision(ctx, accountservice.LocalAppCallerDecision{
+		AccountID: "acct-1", AppID: id, RegisteredAppSubject: reg.RegisteredAppSubject,
+		SourceGeneration: reg.SourceGeneration, DeclarationGeneration: reg.DeclarationGeneration,
+	})
+	for _, caller := range []context.Context{ctx, bound} {
+		got, known := svc.SlotMinimumRoutePolicy(caller, id, "private")
+		if !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+			t.Fatalf("committed restriction lost: known=%v, policy=%v", known, got)
+		}
+	}
 }
 
 func TestSlotMinimumRoutePolicyDoesNotFallThroughAcrossInstalls(t *testing.T) {
@@ -95,6 +124,9 @@ func TestSlotMinimumRoutePolicyDoesNotFallThroughAcrossInstalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got, known := svc.SlotMinimumRoutePolicy(ctx, appID, "main"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+		t.Fatalf("shared configuration lost B's minimum: known=%v, policy=%v", known, got)
+	}
 
 	// Install C (same appID): unreadable/missing manifest on disk.
 	rootC := t.TempDir()
@@ -107,33 +139,83 @@ func TestSlotMinimumRoutePolicyDoesNotFallThroughAcrossInstalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctxFor := func(subject string) context.Context {
+	ctxFor := func(reg localappkernel.Registration) context.Context {
 		return accountservice.ContextWithAuthorizedLocalAppDecision(ctx, accountservice.LocalAppCallerDecision{
 			AccountID:            "acct-1",
 			RealmEnvironmentID:   "realm-1",
 			AppID:                appID,
-			RegisteredAppSubject: subject,
+			RegisteredAppSubject: reg.RegisteredAppSubject, SourceGeneration: reg.SourceGeneration, DeclarationGeneration: reg.DeclarationGeneration,
 		})
 	}
 
 	// Install A querying undeclared slot "private" MUST NOT inherit LOCAL_ONLY from Install B.
-	if got := svc.SlotMinimumRoutePolicy(ctxFor(regA.RegisteredAppSubject), appID, "private"); got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
+	if got, known := svc.SlotMinimumRoutePolicy(ctxFor(regA), appID, "private"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
 		t.Fatalf("install A undeclared slot inherited policy from install B: got %v, want UNSPECIFIED", got)
 	}
 	// Install A querying its own non-local-only "main" returns UNSPECIFIED.
-	if got := svc.SlotMinimumRoutePolicy(ctxFor(regA.RegisteredAppSubject), appID, "main"); got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
+	if got, known := svc.SlotMinimumRoutePolicy(ctxFor(regA), appID, "main"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
 		t.Fatalf("install A main slot policy = %v, want UNSPECIFIED", got)
 	}
 	// Install C with unreadable manifest MUST NOT fall through to Install B.
-	if got := svc.SlotMinimumRoutePolicy(ctxFor(regC.RegisteredAppSubject), appID, "private"); got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
+	if got, known := svc.SlotMinimumRoutePolicy(ctxFor(regC), appID, "private"); known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED {
 		t.Fatalf("install C unreadable manifest inherited policy from install B: got %v, want UNSPECIFIED", got)
 	}
+	stale := regB
+	stale.DeclarationGeneration++
+	if _, known := svc.SlotMinimumRoutePolicy(ctxFor(stale), appID, "main"); known {
+		t.Fatal("stale registration authorized a route")
+	}
 	// Install B resolves its own LOCAL_ONLY slots strictly.
-	if got := svc.SlotMinimumRoutePolicy(ctxFor(regB.RegisteredAppSubject), appID, "private"); got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+	if got, known := svc.SlotMinimumRoutePolicy(ctxFor(regB), appID, "private"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
 		t.Fatalf("install B private slot policy = %v, want LOCAL_ONLY", got)
 	}
-	if got := svc.SlotMinimumRoutePolicy(ctxFor(regB.RegisteredAppSubject), appID, "main"); got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+	if got, known := svc.SlotMinimumRoutePolicy(ctxFor(regB), appID, "main"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
 		t.Fatalf("install B main slot policy = %v, want LOCAL_ONLY", got)
+	}
+
+	// A detached development project cannot execute. Its missing declaration
+	// must not hide the policy of the usable source from the manager.
+	if got, known := svc.SlotMinimumRoutePolicy(ctx, appID, "main"); !known || got != runtimev1.RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY {
+		t.Fatalf("detached project blocked active source: %v %v", got, known)
+	}
+	if err := os.WriteFile(regC.ManifestPath, []byte("invalid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := svc.SlotMinimumRoutePolicy(ctx, appID, "main"); known {
+		t.Fatal("an unreadable current declaration was treated as unrestricted")
+	}
+}
+
+func TestDevelopmentProjectMustBeReleasedBeforeChangingRoot(t *testing.T) {
+	ctx := context.Background()
+	kernel := openDeclarationPolicyTestKernel(t)
+	svc := New(nil, WithLocalAppKernel(kernel))
+	project := localDevelopmentProjectSnapshot{AppID: "publisher.demo", DisplayName: "Demo", RawAppAccess: []string{"runtime.consume"}, ShellKind: runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB}
+	root := t.TempDir()
+	register := func(name string) (localappkernel.Registration, error) {
+		project.ProjectRoot = filepath.Join(root, name)
+		project.ManifestPath = filepath.Join(project.ProjectRoot, "nimi.app.yaml")
+		return svc.persistLocalDevelopmentRegistration(ctx, project, localDevelopmentExecutionObservation{
+			CanonicalProjectFileID: "local:" + name, HostExecutableDigest: "sha256:abc",
+		}, "")
+	}
+	first, err := register("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := register("first")
+	if err != nil || again.RegistrationHandle != first.RegistrationHandle {
+		t.Fatalf("same project: %v", err)
+	}
+	if _, err = register("next"); !errors.Is(err, localappkernel.ErrStateConflict) {
+		t.Fatalf("conflicting registration: %v", err)
+	}
+	if err = kernel.Registrations().Tombstone(ctx, first.RegistrationHandle); err != nil {
+		t.Fatal(err)
+	}
+	next, err := register("next")
+	if err != nil || next.RegisteredAppSubject == first.RegisteredAppSubject {
+		t.Fatalf("fresh registration: %v", err)
 	}
 }
 

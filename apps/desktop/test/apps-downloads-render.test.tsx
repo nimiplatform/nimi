@@ -71,6 +71,15 @@ test('repairs stay visible through shared-file verification and restoration', as
   assert.match(completed, /Program files for 2\.0\.0 were restored/);
 });
 
+test('completed uninstall still reports pending file cleanup and names the current settings action', async () => {
+  await initI18n(); await changeLocale('en');
+  const pending = { ...job(1, AppPackageJobPhase.COMPLETED), kind: AppPackageJobKind.UNINSTALL, reasonCode: 'program-cleanup-pending' };
+  assert.match(render([pending], '01'), /Cleanup pending/);
+  assert.match(render([pending], '01'), /Verify &amp; repair local files/);
+  await changeLocale('zh');
+  assert.match(render([pending], '01'), /检查并修复本地资源/);
+});
+
 test('in-flight tasks surface the dismissible background hint while settled history does not', async () => {
   await initI18n(); await changeLocale('en');
   const html = render([job(1)]);

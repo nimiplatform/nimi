@@ -1,11 +1,5 @@
 {
   "title": "Apps",
-  "bundled": {
-    "zhiyu": "织羽",
-    "zhiyuDescription": "伙伴与对话 · 随 Nimi 安装",
-    "openZhiyu": "打开织羽",
-    "openFailed": "无法打开织羽。请确认 Nimi 已就绪后重试。"
-  },
   "description": "管理已安装的应用与本地开发项目。",
   "collectionEyebrow": "应用管理",
   "inventoryTitle": "已接入的应用",
@@ -117,7 +111,7 @@
     "description": "在开发者模式中连接新的本地项目或管理现有注册。",
     "action": "打开开发者模式"
   },
-  "emptyConnectedTitle": "还没有添加其他应用",
+  "emptyConnectedTitle": "还没有添加应用",
   "emptyConnectedDescription": "可以浏览应用目录，或导入应用包。开发者也可接入本地项目。",
   "card": {
     "local": "本地开发",
@@ -255,7 +249,7 @@
   },
   "aiConfig": {
     "title": "AI 模型",
-    "description": "选择此 App 调用 AI 能力时由 Nimi 使用的本地、云端或外部执行器实现。",
+    "description": "保存只会更改此应用的当前配置槽。账号默认模型和伙伴共享设置保持不变。",
     "configuredSummary": "模型配置已完成",
     "emptySummary": "尚未选择模型",
     "summary": {
@@ -390,7 +384,7 @@
     },
     "profileSource": {
       "title": "模型方案",
-      "hint": "选择已保存或导入的模型方案，确认后准备并应用。",
+      "hint": "为 {{slot}} 预览推荐方案或导入分享文件。确认应用后才会生效。",
       "action": "选择方案"
     },
     "slots": {
@@ -398,7 +392,7 @@
       "mainLabel": "main（默认）",
       "addAction": "新建槽位",
       "addPlaceholder": "槽位 ID（如 fast、vision）",
-      "addHint": "使用 1–32 个小写字母、数字、连字符或下划线。",
+      "addHint": "以小写字母开头，共 1–32 位，可用小写字母、数字、连字符或下划线。",
       "copyCurrentLabel": "复制当前槽位的模型配置",
       "createConfirm": "创建槽位",
       "createCancel": "取消",
@@ -491,6 +485,7 @@
     "appIdCopied": "已复制",
     "runCardTitle": "运行状态",
     "readmeTruncated": "内容较长，仅展示开头部分。",
+    "projectUnavailable": "无法读取开发项目。请检查原目录和应用清单，或在“更多操作”中选择“移除注册”。",
     "readmeError": "无法读取应用介绍。",
     "runDiagnosticsDescription": "Desktop 宿主报告的最近一次受监督运行详情。",
     "runMessage": "消息",
@@ -556,13 +551,13 @@
       "label": "Agent 配置",
       "description": "声明使用 Nimi 提供的受支持 Agent 配置能力。"
     },
-    "agentUtopiaRead": {
-      "label": "读取洞天与伙伴近况",
-      "description": "声明通过 Nimi 读取伙伴所处洞天场景、在线状态与共享手记。"
+    "agentLifeSpaceRead": {
+      "label": "查看生活空间与伙伴近况",
+      "description": "查看伙伴当前的生活空间、活动和共同安排。"
     },
-    "agentUtopiaManage": {
-      "label": "管理伙伴洞天",
-      "description": "声明通过 Nimi 调整伙伴洞天场景、居住安排与环境状态。"
+    "agentLifeSpaceManage": {
+      "label": "管理伙伴生活空间",
+      "description": "调整伙伴的生活空间、参与方式与环境设置。"
     },
     "appActivity": {
       "label": "应用动态与提醒",
@@ -708,7 +703,7 @@
     "installVersion": "安装 {{version}}",
     "restoreVersion": "恢复 {{version}}",
     "restored": "已恢复 {{version}} 的程序文件。",
-    "cleanupPending": "已卸载 {{app}}。程序文件待清理，可在设置中运行“检查与同步”重试。",
+    "cleanupPending": "已卸载 {{app}}，仍有程序文件待清理。可在设置中选择“检查并修复本地资源”重试。",
     "programRetained": "已卸载 {{app}}。其他安装仍在使用此版本，已保留程序文件。",
     "uninstalled": "已卸载 {{app}}，用户项目和存档已保留。",
     "verifyingShared": "正在校验此设备上的共享程序文件。",
@@ -745,6 +740,7 @@
       "verifying": "正在检查安装包",
       "staging": "正在准备安装",
       "committing": "正在完成安装",
+      "cleanupPending": "待清理",
       "completed": "已完成",
       "failed": "失败",
       "canceled": "已取消",
@@ -767,7 +763,7 @@
     "reopenSaves": "要接回 Nimi 保管的存档，请使用同一账户，在本机原环境中导入上次安装或确认更新时用过的安装包。即使名称和版本相同，重新构建的程序也可能使用独立存档。",
     "discardFailed": "暂存安装包未能清理，请重试或重启 Nimi。",
     "selectionExpired": "安装包选择已失效，请重新选择文件。",
-    "alreadyInstalled": "此版本已安装。更新时请选择同一应用的较新版本。",
+    "alreadyInstalled": "应用已安装。更新请选择同一来源的较新版本。更换来源需先卸载，原存档不会转给新来源。",
     "stopRequired": "请先停止应用，再从本地文件更新。",
     "jobActive": "此应用已有正在进行的安装任务，请等待完成或取消该任务。",
     "unavailable": "本地安装暂不可用，请检查 Nimi 运行时是否已就绪。",
@@ -989,7 +985,6 @@
     "downloads": "下载队列",
     "noTarget": "当前设备暂时没有可验证的安装版本。",
     "openFailed": "暂时无法打开浏览器。",
-    "openZhiyu": "打开织羽",
     "showWindow": "切回窗口",
     "launch": "启动",
     "install": "安装",
@@ -1014,7 +1009,6 @@
     "allFormats": "全部方式",
     "formatWeb": "网页可用",
     "formatDesktop": "桌面版",
-    "formatBundled": "随 Nimi 预装",
     "localDevSection": "本地开发",
     "privateImportedSection": "私有导入",
     "continueTitle": "最近使用",
@@ -1033,7 +1027,6 @@
     "noLocalMatches": "没有匹配的本机应用。",
     "webReadyDesktopUninstalled": "网页可打开 · 桌面未安装",
     "webBadge": "网页",
-    "bundledBadge": "预装",
     "availableBadge": "可安装",
     "repairBadge": "需修复",
     "installDesktop": "安装桌面版",

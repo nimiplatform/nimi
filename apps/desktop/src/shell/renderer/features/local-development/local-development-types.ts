@@ -1,4 +1,5 @@
 export type LocalDevelopmentRegistration = {
+  readonly sourceUnavailable?: true;
   readonly receiverSelectorDigest?: string;
   readonly selector: string;
   readonly appId: string;
@@ -6,8 +7,7 @@ export type LocalDevelopmentRegistration = {
   readonly canonicalProjectRoot: string;
   readonly shell: 'electron';
   readonly appAccess: readonly string[];
-  readonly aiConfigAllowedRoutes: readonly ('local' | 'cloud' | 'external')[];
-  /** App-declared capability_contract_refs from nimi.app.yaml; presentation grouping only. */
+  /** Capability contracts declared in ai_slots from nimi.app.yaml; presentation grouping only. */
   readonly capabilityContractRefs: readonly string[];
   readonly sourceGeneration: number;
   readonly declarationGeneration: number;
@@ -41,6 +41,7 @@ export type LocalDevelopmentWebRun = {
 };
 
 export type LocalDevelopmentWebRegistration = {
+  readonly sourceUnavailable?: true;
   readonly selector: string;
   readonly appId: string;
   readonly displayName: string;

@@ -143,6 +143,19 @@ func TestInstalledPipeConnectionPreservesCommittedSourceTrust(t *testing.T) {
 			if err := registry.BindInstalled(launch, policy, process, witness, func() {}); err != nil {
 				t.Fatal(err)
 			}
+			development := localAppRegistryProcess(9903, 0x96)
+			verifier := localAppRegistryVerifier{process: development, liveness: newManualDesktopLiveness()}
+			var revoked atomic.Bool
+			if _, err := BindLocalDevelopmentProcess(registry, context.Background(), identifierFilled(0x97), development.PID,
+				verifier, LocalDevelopmentProcessPolicy{}, func(ProcessTuple) (time.Time, error) {
+					return time.Now().Add(time.Minute), nil
+				}, func() { revoked.Store(true) }); err != nil {
+				t.Fatal(err)
+			}
+			registry.RevokeDevelopment()
+			if _, err := registry.Promote(development, newManualDesktopLiveness()); err == nil || !revoked.Load() {
+				t.Fatal("development binding survived mode disable")
+			}
 			peer, err := registry.Promote(process, newManualDesktopLiveness())
 			if err != nil {
 				t.Fatal(err)

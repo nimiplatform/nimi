@@ -135,6 +135,71 @@ func TestPackageLifecycleCommitAndUninstallBoundariesRejectCancel(t *testing.T) 
 	}
 }
 
+func TestLegacyPackageJobsCannotReactivateAcrossSources(t *testing.T) {
+	ctx := context.Background()
+	kernel := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"),
+		mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "legacy-install", 0xc1)
+	defer func() { _ = kernel.Close() }()
+	store := kernel.PackageLifecycle()
+	imported, err := store.Begin(ctx, BeginPackageJobInput{
+		AppID: "nimi.example", SourceClass: SourceClassUserImported, Kind: PackageJobInstall,
+		TargetRef: "import:1", ProgressBasis: PackageProgressIndeterminate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.Begin(ctx, BeginPackageJobInput{
+		AppID: "nimi.legacy", SourceClass: SourceClassVerified, Kind: PackageJobInstall,
+		TargetRef: "descriptor:nimi.example:2.0.0", ProgressBasis: PackageProgressIndeterminate, Cancelable: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err = store.Pause(ctx, old.JobID, old.Phase, 0, "runtime-interrupted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the old per-source job constraint in this test database only.
+	moveOldJob := func(appID string) {
+		t.Helper()
+		if _, err := kernel.db.ExecContext(ctx, `UPDATE app_package_job SET app_id = ? WHERE job_id = ?`, appID, old.JobID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moveOldJob(imported.AppID)
+	if _, err := store.Resume(ctx, old.JobID); !errors.Is(err, ErrPackageJobActive) {
+		t.Fatalf("resumed alongside another source's job: %v", err)
+	}
+	moveOldJob(old.AppID)
+	for _, phase := range []PackageJobPhase{PackageJobVerifying, PackageJobStaging, PackageJobCommitting} {
+		imported = advanceJob(t, ctx, store, imported, phase, PackageJobProgress{})
+	}
+	input := CommitPackageReleaseInput{
+		JobID: imported.JobID, Version: "1.0.0", Registration: verifiedRegistrationInput("lineage:1", 1),
+		LaunchConfigJSON: []byte(`{}`), AppInfoJSON: []byte(`{}`),
+	}
+	input.Registration.SourceClass = SourceClassUserImported
+	installed, err := store.CommitPackageRelease(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveOldJob(imported.AppID)
+	if _, err := store.Resume(ctx, old.JobID); !errors.Is(err, ErrAppAlreadyInstalled) {
+		t.Fatalf("resumed across an installed source: %v", err)
+	}
+	if _, err := kernel.db.ExecContext(ctx, `UPDATE app_package_job SET phase = 'committing', reason_code = '', cancelable = 0 WHERE job_id = ?`, old.JobID); err != nil {
+		t.Fatal(err)
+	}
+	input.JobID, input.Registration.SourceClass = old.JobID, SourceClassVerified
+	if _, err := store.CommitPackageRelease(ctx, input); !errors.Is(err, ErrAppAlreadyInstalled) {
+		t.Fatalf("committed across an installed source: %v", err)
+	}
+	current, err := store.GetCommittedRelease(ctx, imported.AppID, imported.SourceClass)
+	if err != nil || current.RegistrationHandle != installed.Registration.RegistrationHandle {
+		t.Fatalf("existing release changed: %v %v", current, err)
+	}
+}
+
 func TestCommitVerifiedReleaseIsAtomicAndFailedUpdatePreservesActive(t *testing.T) {
 	ctx := context.Background()
 	databasePath := filepath.Join(t.TempDir(), "registered-app.db")

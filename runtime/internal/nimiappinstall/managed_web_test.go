@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"image"
@@ -58,19 +59,19 @@ func buildManagedWebTestArchive(t *testing.T, version string) string {
 		t.Fatal(err)
 	}
 	appInfo, err := json.Marshal(map[string]any{
-		"format":                             "nimi.app-info/v1",
-		"app_id":                             "publisher.managed-demo",
-		"version":                            version,
-		"target_id":                          nimiapppackage.ManagedWebTargetID,
-		"display_name":                       "Managed Demo",
-		"summary":                            "Managed web test app.",
-		"icon":                               map[string]any{"media_type": "image/png", "data_base64": base64.StdEncoding.EncodeToString(iconBytes.Bytes())},
-		"readme_markdown":                    "Use managed demo.",
-		"release_notes_markdown":             "Release " + version,
-		"license":                            map[string]any{"identifier": "MIT", "text": "MIT\n"},
-		"carriers":                           []string{"managed-web"},
-		"surface_tone":                       "dark",
-		"access_mode":                        "auth-required",
+		"format":                   "nimi.app-info/v1",
+		"app_id":                   "publisher.managed-demo",
+		"version":                  version,
+		"target_id":                nimiapppackage.ManagedWebTargetID,
+		"display_name":             "Managed Demo",
+		"summary":                  "Managed web test app.",
+		"icon":                     map[string]any{"media_type": "image/png", "data_base64": base64.StdEncoding.EncodeToString(iconBytes.Bytes())},
+		"readme_markdown":          "Use managed demo.",
+		"release_notes_markdown":   "Release " + version,
+		"license":                  map[string]any{"identifier": "MIT", "text": "MIT\n"},
+		"carriers":                 []string{"managed-web"},
+		"surface_tone":             "dark",
+		"access_mode":              "auth-required",
 		"app_access":               []string{"runtime.consume"},
 		"ai_slots":                 []any{},
 		"capability_contract_refs": []string{},
@@ -432,7 +433,21 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if save, err := devData.Read(ctx, devOwner, "save.json"); err != nil || string(save.JSONValue) != `"dev"` {
 		t.Fatalf("source private save after restore: %q, %v", save.JSONValue, err)
 	}
-	// The same installation may own the same bytes through two source classes.
+	// A private environment can switch sources only after explicit removal.
+	conflict, err := installed.PrepareLocalPackage(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = installed.StartLocalPackage(ctx, conflict.Selector, "", "", nil); !errors.Is(err, ErrAppAlreadyInstalled) {
+		t.Fatalf("cross-source install: %v", err)
+	}
+	uninstall, err := installed.StartUninstall(ctx, result.Registration.RegistrationHandle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installed.CompleteUninstall(ctx, uninstall.JobID, result.Registration.RegistrationHandle); err != nil {
+		t.Fatal(err)
+	}
 	second, err := installed.PrepareLocalPackage(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -447,13 +462,6 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	}
 	imported, err := installed.lifecycle.GetCommittedRelease(ctx, expected.AppID, localappkernel.SourceClassUserImported)
 	if err != nil {
-		t.Fatal(err)
-	}
-	uninstall, err := installed.StartUninstall(ctx, result.Registration.RegistrationHandle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := installed.CompleteUninstall(ctx, uninstall.JobID, result.Registration.RegistrationHandle); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(original.ProjectRoot); err != nil {

@@ -277,7 +277,6 @@ function makeEntry(overrides: {
           canonicalProjectRoot: '/projects/demo',
           shell: 'electron',
           appAccess: [],
-          aiConfigAllowedRoutes: ['local', 'cloud'],
           capabilityContractRefs: [],
           sourceGeneration: 1,
           declarationGeneration: 1,
@@ -389,14 +388,13 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       unifiedDirectory: directory,
       projection: { status: 'loaded', entries, catalogStatus: 'loaded', runtimeError: null },
       onCardAction: (key, action) => actions.push(key + '/' + action),
-      onOpenBundledZhiyu: async () => { actions.push('open Zhiyu'); },
     }, async (doc, render) => {
       const recent = doc.querySelector('[data-testid="apps-home-recent"]')!;
       const tile = (id: string) => recent.querySelector<HTMLButtonElement>('[data-view-key="recent-nimi.' + id + '"]');
       const click = (button: HTMLButtonElement) => act(async () => button.click());
       const command = (name: string) => [...recent.querySelectorAll('button')].find(button => button.textContent === name)!;
       assert.equal(recent.querySelectorAll('[data-view-key]').length, 6);
-      assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'));
+      assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'), null);
       assert.ok(doc.querySelector('[data-testid="apps-public-empty"]'));
       assert.equal(doc.querySelector('.sf-discovery-app'), null);
       await click(tile('a')!);
@@ -412,8 +410,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       await click(command('全部恢复'));
       assert.ok(tile('a'));
       await render({ projection: { status: 'loaded', entries: [], catalogStatus: 'loaded', runtimeError: null } });
-      await click(tile('zhiyu')!);
-      assert.equal(actions.at(-1), 'open Zhiyu');
+      assert.equal(doc.querySelector('[data-testid="apps-home-recent"]'), null);
       const search = doc.querySelector<HTMLInputElement>('[data-testid="apps-sidebar-search"] input')!;
       assert.equal(search.maxLength, 160);
       assert.doesNotThrow(() => validateHomeDestination({ id: 'apps', appsSearch: 'a'.repeat(search.maxLength) }));
@@ -428,7 +425,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       await click(doc.querySelector<HTMLButtonElement>('[data-testid="apps-local-results"] button')!);
       assert.ok(doc.querySelector('[data-testid="apps-public-empty"]'));
       const suspended = makeProduct({
-        app_id: 'nimi.zhiyu', slug: 'zhiyu', display_name: 'Zhiyu', distribution_modes: ['bundled'], blocked: true,
+        app_id: 'nimi.zhiyu', slug: 'zhiyu', display_name: 'Zhiyu', distribution_modes: ['desktop'], blocked: true,
       });
       await render({
         unifiedDirectory: { ...directory, products: [suspended] },
@@ -467,7 +464,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     assert.deepEqual(sourceResults('user_imported', false).privateImportedEntries, [imported, repairOnly]);
     assert.deepEqual(sourceResults('user_imported', true).privateImportedEntries, [imported]);
     assert.deepEqual(sourceResults('local_development', true).localDevEntries, [local]);
-    assert.deepEqual(sourceResults('installed', false).unifiedRows.map(row => row.appId), ['nimi.zhiyu', 'nimi.notes']);
+    assert.deepEqual(sourceResults('installed', false).unifiedRows.map(row => row.appId), ['nimi.notes']);
     await withCatalogView({
       unifiedDirectory: directory,
       searchQuery: 'notes',
@@ -498,10 +495,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       assert.equal(doc.querySelector('.sf-discovery-app'), null);
       assert.ok(doc.querySelector('[data-testid="apps-rail-reset-filters"]'));
       assert.equal(localButtons().length, 0);
-      await act(async () => platform('随 Nimi 预装').click());
-      assert.equal(doc.querySelectorAll('[data-app-row]').length, 1);
-      assert.equal(localButtons().length, 1);
-      assert.match(localButtons()[0]!.textContent!, /织羽/);
+      assert.equal(platform('随 Nimi 预装'), undefined);
       await act(async () => platform('全部方式').click());
       const otherProject = {
         ...local,
@@ -829,15 +823,12 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.equal(doc.body.textContent?.includes('我的应用库'), false);
         assert.equal(doc.querySelectorAll('input[type="search"], [data-testid="apps-sidebar-search"] input').length, 1);
 
-        // No separate duplicate BundledZhiyuEntry banner when v2 Cover Wall is loaded;
-        // Zhiyu renders once inside the Continue strip, and Continue NEVER pads with never-opened web catalog apps.
         assert.equal(doc.querySelector('[data-testid="bundled-zhiyu"]'), null);
         const recentSection = doc.querySelector('[data-testid="apps-home-recent"]');
         assert.ok(recentSection);
         const continueGrid = recentSection.querySelector('.grid');
         assert.ok(continueGrid);
-        assert.equal(continueGrid.children.length, 2, 'Continue strip must show only real local/installed/bundled items (privateInscape + Zhiyu)');
-        assert.ok(recentSection.querySelector('[data-testid="apps-continue-bundled-zhiyu"]'));
+        assert.equal(continueGrid.children.length, 1, 'only the real local app belongs in Continue');
         assert.equal(recentSection.querySelector('[data-testid="apps-continue-web-parentos"]'), null, 'never-opened web catalog app must not be injected into Continue');
         assert.equal(recentSection.querySelector('[data-testid="apps-continue-web-inscape"]'), null, 'same-appId web row must not appear in Continue');
         assert.equal(recentSection.querySelector('[data-testid="apps-continue-web-extra-a"]'), null, 'never-opened web-only app must not be injected into Continue');
@@ -1149,7 +1140,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     });
   });
 
-  it('opens bundled Zhiyu from the rail unless the loaded directory supplies a product slug', async () => {
+  it('keeps the development registration separate from catalog products with the same App ID', async () => {
     await initI18n();
     await changeLocale('zh');
 
@@ -1158,15 +1149,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       app_id: 'nimi.zhiyu',
       slug: 'zhiyu-home',
       display_name: '织羽',
-      distribution_modes: ['bundled'],
-      bundled_target: {
-        bundled_in: 'nimi-home-desktop',
-        min_host_version: '1.0.0',
-        installers: [{ target: 'windows-amd64', version: '1.0.0', url: 'https://nimi.ai/Home.exe' }],
-      },
-      pc_targets: [],
-      pc_target_releases: {},
-      displayed_version: null,
+      distribution_modes: ['desktop'],
     });
     const local = makeEntry({ appId: 'nimi.zhiyu', sourceClass: 'local_development', displayName: '织羽' });
     await withDom(async (dom) => {
@@ -1174,9 +1157,9 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       const root = createRoot(doc.getElementById('root')!);
       try {
         for (const { products, expected } of [
-          { products: [other], expected: 'bundled' },
+          { products: [other], expected: null },
           { products: [other, zhiyu], expected: 'product:zhiyu-home' },
-          { products: [], expected: 'bundled' },
+          { products: [], expected: null },
         ]) {
           const actions: string[] = [];
           const directory: UnifiedDirectoryState = {
@@ -1213,21 +1196,23 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   sidebarRef={React.createRef()}
                   onSelectProductSlug={(slug) => actions.push(`product:${slug}`)}
                   onOpenLocalEntry={(key) => actions.push(`local:${key}`)}
-                  onOpenBundledZhiyu={() => actions.push('bundled')}
                   onKeyDown={() => {}}
                   downloadsFooter={null}
                 />
               </TooltipProvider>,
             );
           });
-          const bundledRow = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.zhiyu"]');
+          const productRow = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.zhiyu"]');
           const localRow = doc.querySelector<HTMLButtonElement>(`[data-testid="apps-rail-entry-${local.identity.entryKey}"]`);
-          assert.ok(bundledRow);
           assert.ok(localRow);
-          await act(async () => bundledRow.click());
-          assert.deepEqual(actions, [expected]);
+          if (expected) {
+            assert.ok(productRow);
+            await act(async () => productRow.click());
+          } else {
+            assert.equal(productRow, null);
+          }
           await act(async () => localRow.click());
-          assert.deepEqual(actions, [expected, `local:${local.identity.entryKey}`]);
+          assert.deepEqual(actions, [...(expected ? [expected] : []), "local:" + local.identity.entryKey]);
         }
       } finally {
         await act(async () => root.unmount());
@@ -1306,8 +1291,8 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         });
 
         const doc = dom.window.document;
-        assert.ok(doc.querySelector('[data-testid="bundled-zhiyu"]'));
-        assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'));
+        assert.equal(doc.querySelector('[data-testid="bundled-zhiyu"]'), null);
+        assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'), null);
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'));
         assert.ok(doc.querySelector('[data-testid="apps-directory-unavailable"]'));

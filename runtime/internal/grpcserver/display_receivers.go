@@ -61,8 +61,9 @@ func displayReceivers(kernel *localappkernel.Kernel) runtimeagent.DisplayInvento
 			var name string
 			switch r.SourceClass {
 			case localappkernel.SourceClassLocalDevelopment:
-				release, err := appservice.ReadDevelopmentAppRelease(r.ProjectRoot, r.ManifestPath)
-				if err != nil || release.AppID != r.AppID || !slices.Equal(release.Declaration, r.RawDeclaration) {
+				release, err := appservice.ReadDevelopmentDisplayRelease(r.ProjectRoot, r.ManifestPath)
+				if err != nil || release.SourceRef != r.SourceRef || release.AppID != r.AppID ||
+					!slices.Equal(release.Declaration, r.RawDeclaration) {
 					continue
 				}
 				formats, name = release.EmbodimentFormats, release.DisplayName

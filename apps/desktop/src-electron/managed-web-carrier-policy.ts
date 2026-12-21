@@ -284,7 +284,7 @@ export type ManagedWebLifecycleController<Win extends object> = {
   handleWillPreventUnload(win: Win, preventDefault: () => void): void;
   handleSessionInvalidated(): void;
   shouldQuitOnWindowAllClosed(): boolean;
-  shouldCreateOnActivate(): boolean;
+  canActivate(): boolean;
   isQuitting(): boolean;
 };
 
@@ -520,8 +520,8 @@ export function createManagedWebLifecycleController<Win extends object>(
       return deps.platform !== 'darwin' && !resettingRenderer;
     },
 
-    shouldCreateOnActivate(): boolean {
-      return !quitting && !forceQuitting && !resettingRenderer && !scopeResetInFlight;
+    canActivate(): boolean {
+      return !quitting && !forceQuitting && !pendingQuitIntent && !resettingRenderer && !scopeResetInFlight;
     },
 
     isQuitting(): boolean {

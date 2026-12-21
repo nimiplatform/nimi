@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"path/filepath"
 
+	"github.com/nimiplatform/nimi/runtime/internal/fileio"
 	"golang.org/x/sys/unix"
 )
 
@@ -26,14 +27,23 @@ func localDevelopmentCanonicalProjectFileID(projectRoot string) (string, error) 
 	if err := unix.Fstat(fd, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFDIR || stat.Ino == 0 {
 		return "", errLocalDevelopmentProjectChanged
 	}
-	var identity [40]byte
-	binary.BigEndian.PutUint32(identity[0:4], uint32(stat.Dev))
-	binary.BigEndian.PutUint64(identity[4:12], stat.Ino)
-	binary.BigEndian.PutUint32(identity[12:16], stat.Gen)
-	binary.BigEndian.PutUint64(identity[16:24], uint64(stat.Btim.Sec))
-	binary.BigEndian.PutUint64(identity[24:32], uint64(stat.Btim.Nsec))
-	binary.BigEndian.PutUint32(identity[32:36], stat.Uid)
-	binary.BigEndian.PutUint32(identity[36:40], stat.Gid)
-	digest := sha256.Sum256(append([]byte("nimi.macos-project-vnode-id.v1\x00"), identity[:]...))
-	return "lacpf_v1_" + base64.RawURLEncoding.EncodeToString(digest[:]), nil
+	volume, err := fileio.VolumeUUID(fd)
+	if err != nil {
+		return "", errLocalDevelopmentProjectChanged
+	}
+	return localDevelopmentVnodeID(volume, stat), nil
+}
+
+func localDevelopmentVnodeID(volume [16]byte, stat unix.Stat_t) string {
+	// st_dev is assigned at mount time. Only use durable attributes read
+	// from the opened directory, never a device number or a second path lookup.
+	identity := append([]byte("nimi.macos-project-vnode-id.v2\x00"), volume[:]...)
+	identity = binary.BigEndian.AppendUint64(identity, stat.Ino)
+	identity = binary.BigEndian.AppendUint32(identity, stat.Gen)
+	identity = binary.BigEndian.AppendUint64(identity, uint64(stat.Btim.Sec))
+	identity = binary.BigEndian.AppendUint64(identity, uint64(stat.Btim.Nsec))
+	identity = binary.BigEndian.AppendUint32(identity, stat.Uid)
+	identity = binary.BigEndian.AppendUint32(identity, stat.Gid)
+	digest := sha256.Sum256(identity)
+	return "lacpf_v1_" + base64.RawURLEncoding.EncodeToString(digest[:])
 }

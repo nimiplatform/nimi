@@ -181,6 +181,14 @@ pub fn focus_installed_app_process(id: [u8; 32]) -> Result<(), NimiHostError> {
     live.get(&id).ok_or_else(invalid)?.focus()
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn installed_focus_target(
+    id: [u8; 32],
+) -> Result<crate::macos_supervised_process::FocusTarget, NimiHostError> {
+    let live = runs().lock().map_err(|_| invalid())?;
+    live.get(&id).ok_or_else(invalid)?.focus_target()
+}
+
 pub fn stop_installed_app_process(id: [u8; 32]) -> Result<(), NimiHostError> {
     if id == [0; 32] {
         return Err(invalid());

@@ -152,12 +152,12 @@ export function resolveLocalDevStorefrontView(
     });
   }
   return {
-    hasStorefront: true,
+    hasStorefront: Boolean(devStorefront.preview),
     category: devStorefront.category || null,
     displayName,
     summary,
     introductionMarkdown,
-    ...(translation === null && localized ? { introductionErrorField: `metadata.storefront.locales.${localized.locale}.introduction` } : {}),
+    ...(translation === null && localized ? { introductionErrorField: `NIMI_APP.${localized.locale}.md` } : {}),
     tags,
     highlights,
     coverUrl,

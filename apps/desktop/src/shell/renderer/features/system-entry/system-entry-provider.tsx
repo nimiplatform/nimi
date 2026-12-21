@@ -16,7 +16,7 @@ import { captureAccountActionScope } from '../../app-shell/providers/account-act
 import { useAppStore, useAppStoreApi, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
-import { useAppsOverview } from '../apps/use-apps-overview.js';
+import { useAppsOverview, useAppInventoryInvalidation } from '../apps/use-apps-overview.js';
 import { useAppsDownloads } from '../apps/apps-downloads-context.js';
 import { useGlobalDownloads } from '../runtime-config/global-downloads-context.js';
 import { useRuntimeHealthCoordinatorState } from '../runtime-config/runtime-health-coordinator.js';
@@ -121,6 +121,7 @@ export function SystemEntryProvider({ children, notifications, reading, timeZone
     } });
   const activityOwner = useSystemEntryActivityOwner(bindings.sdk, scope, partnerChange);
   const activity = activityOwner.activity;
+  useAppInventoryInvalidation();
   const apps = useAppsOverview({ enabled: Boolean(scope) });
   const appDownloads = useAppsDownloads();
   const downloads = useGlobalDownloads();

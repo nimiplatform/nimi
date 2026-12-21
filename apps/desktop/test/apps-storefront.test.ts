@@ -89,6 +89,19 @@ function makeEntry(sourceClass: 'verified' | 'user_imported', withCatalog = true
 }
 
 describe('Desktop Apps Storefront projection', () => {
+  it('shows local language and help independently of Store publishing', () => {
+    const local = {
+      category: '', defaultLocale: 'en', cover: null, gallery: [],
+      locales: [{ locale: 'zh', displayName: '花园', summary: '我的花园', highlights: [], tags: [], introductionMarkdown: '# 开始种花' }],
+    };
+    const resolve = (lang: string) => resolveLocalDevStorefrontView(makeEntry('verified'), lang, local, '# Garden');
+    assert.equal(resolve('zh-CN').introductionMarkdown, '# 开始种花');
+    assert.equal(resolve('zh').displayName, '花园');
+    assert.equal(resolve('zh').summary, '我的花园');
+    assert.equal(resolve('zh').hasStorefront, false);
+    assert.equal(resolve('en').introductionMarkdown, '# Garden');
+  });
+
   it('reports an unreadable declared translation only in the affected language', () => {
     const entry = makeEntry('verified');
     const preview = {
@@ -97,7 +110,7 @@ describe('Desktop Apps Storefront projection', () => {
     };
     const resolve = (language: string) => resolveLocalDevStorefrontView(entry, language, preview, 'Default intro');
     assert.equal(resolve('zh').introductionMarkdown, null);
-    assert.equal(resolve('zh').introductionErrorField, 'metadata.storefront.locales.zh.introduction');
+    assert.equal(resolve('zh').introductionErrorField, 'NIMI_APP.zh.md');
     assert.equal(resolve('en').introductionMarkdown, 'Default intro');
     assert.equal(resolve('fr').introductionMarkdown, 'Default intro');
     const regional = { ...preview, defaultLocale: 'zh-TW', locales: [{ locale: 'en', displayName: '', summary: '', highlights: [], tags: [], introductionMarkdown: null }] };

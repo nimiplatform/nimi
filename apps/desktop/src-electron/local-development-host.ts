@@ -44,10 +44,8 @@ import {
 import {
   canonicalElectronMain,
   ElectronLocalDevelopmentPlanError,
-  readElectronAIConfigAllowedRoutes,
   readElectronCapabilityContractRefs,
   resolveElectronLocalDevelopmentPlan,
-  type ElectronAIConfigAllowedRoute,
   type ElectronLocalDevelopmentPlan,
 } from './local-development-plan.js';
 import { resolveLocalDevelopmentElectronHostLaunch } from './local-development-host-arguments.js';
@@ -134,7 +132,9 @@ type RunStatus = {
 
 type RunContext = {
   readonly onExecutorChanged?: (value: DesktopExecutorObservation) => void;
+  readonly onRunStateChanged?: () => void;
   readonly intentSequence: number;
+  readonly developerModeRevision: number;
   readonly status: RunStatus;
   readonly plan: ElectronLocalDevelopmentPlan;
   readonly requestedCdpPort?: number;
@@ -173,7 +173,7 @@ type RendererRegistration = {
   readonly canonicalProjectRoot: string;
   readonly shell: 'electron';
   readonly appAccess: readonly string[];
-  readonly aiConfigAllowedRoutes: readonly ElectronAIConfigAllowedRoute[];
+  readonly sourceUnavailable?: true;
   readonly capabilityContractRefs: readonly string[];
   readonly sourceGeneration: number;
   readonly declarationGeneration: number;
@@ -182,7 +182,7 @@ type RendererRegistration = {
 };
 
 export type LocalDevelopmentWebHostDependencies = {
-  readonly readDeveloperModeStatus?: () => Promise<Pick<NimiElectronDeveloperModeStatus, 'state'>>;
+  readonly readDeveloperModeStatus?: () => Promise<Pick<NimiElectronDeveloperModeStatus, 'state' | 'revision'>>;
   readonly readAccountSessionStatus?: () => Promise<WebDevAccountStatusInput | null>;
   readonly confirmWebDevelopment?: (request: PublicWebDevelopmentApproval) => Promise<boolean>;
   readonly focusHomeWindow?: () => Promise<void>;
@@ -225,7 +225,6 @@ export type DesktopElectronLocalDevelopmentHost = {
     readonly payload: Readonly<Record<string, unknown>>;
   }) => Promise<unknown>>>;
   readonly shutdown: () => Promise<void>;
-  readonly startExactZhiyu: () => Promise<boolean>;
   /** Starts the exact Runtime-resolved registration; an active run is reused. */
   readonly startRegistrationHandle: (registrationHandle: string, focusRunning?: boolean) => Promise<boolean>;
   readonly focusRunningRegistration: (selector: string, authorize: () => Promise<() => void>) => Promise<unknown>;
@@ -278,7 +277,6 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
     shutdown: () => host.shutdown(),
     quitImpact: () => host.quitImpact(),
     resumeAfterFailedShutdown: () => host.resumeAfterFailedShutdown(),
-    startExactZhiyu: () => host.startExactZhiyu(),
     startRegistrationHandle: (registrationHandle, focusRunning) => host.startRegistrationHandle(registrationHandle, focusRunning),
     focusRunningRegistration: (selector, authorize) => host.focusRunningRegistration(selector, authorize),
     quiesceDataRoot: () => host.quiesceDataRoot(),
@@ -455,13 +453,6 @@ export class ElectronLocalDevelopmentHost {
     if (!this.server?.listening) await this.start();
     this.shutdownComplete = false;
     this.closing = false;
-  }
-
-  async startExactZhiyu(): Promise<boolean> {
-    const matches = (await this.listRegistrations()).filter((registration) => registration.appId === 'nimi.zhiyu');
-    if (matches.length !== 1) return false;
-    await this.startRegistration({ selector: matches[0]!.selector });
-    return true;
   }
 
   // @nimi-authority: rule.nimi.platform.product-lifecycle.p-mig-007h
@@ -644,7 +635,6 @@ export class ElectronLocalDevelopmentHost {
           text(value.projectRoot),
           text(value.shell),
           hasCdpPort ? cdpPort(value.cdpPort) : undefined,
-          hasNewRegistration,
         );
         return json(response, { status: 'ok', run });
       }
@@ -674,14 +664,29 @@ export class ElectronLocalDevelopmentHost {
       && comparableCanonicalProjectPath(row.canonicalProjectRoot) === comparableCanonicalProjectPath(projectRoot));
   }
 
+  // Paths only diagnose a conflict. Runtime still owns registration and subject selection.
+  private async checkLaunchProject(appId: string, projectRoot: string, shell: string): Promise<void> {
+    const root = comparableCanonicalProjectPath(projectRoot);
+    for (const { project } of await this.control.listRegistrations()) {
+      if (project.appId !== appId) continue;
+      if (comparableCanonicalProjectPath(project.canonicalProjectRoot) !== root) {
+        const code = 'local-development-project-already-registered';
+        if (shell === 'web') {
+          throw new LocalDevelopmentWebError(code, undefined,
+            'Run from the registered project folder. To switch folders, remove the previous development registration in Nimi Home first.');
+        }
+        throw new Error(code);
+      }
+      if (shell === 'electron' && project.shell === shell) {
+        throw new Error('local-development-registration-selection-required');
+      }
+    }
+  }
+
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018a
-  private startLauncherIntent(appId: string, projectRoot: string, shell: string, requestedCdpPort?: number, newRegistration = false): Promise<RunStatus> {
+  private startLauncherIntent(appId: string, projectRoot: string, shell: string, requestedCdpPort?: number): Promise<RunStatus> {
     const start = this.launcherStartQueue.then(async () => {
-      // Paths only detect a potential duplicate; they never select a subject.
-      if (!newRegistration && (await this.control.listRegistrations()).some((row) => (
-        row.project.appId === appId && row.project.shell === shell
-        && comparableCanonicalProjectPath(row.project.canonicalProjectRoot) === comparableCanonicalProjectPath(projectRoot)
-      ))) throw new Error('local-development-registration-selection-required');
+      await this.checkLaunchProject(appId, projectRoot, shell);
       if ([...this.runs.values()].some((run) => !run.stopped
         && run.plan.appId === appId
         && (run.plan.shell ?? run.status.shell) === shell
@@ -717,6 +722,8 @@ export class ElectronLocalDevelopmentHost {
     existingRegistrationHandle?: string,
   ): Promise<RunStatus> {
     if (this.closing) throw new Error('local-development-owner-closing');
+    const developerModeRevision = await this.developmentLaunchRevision();
+    if (developerModeRevision === null) throw new Error('local-app-developer-mode-disabled');
     let plan: ElectronLocalDevelopmentPlan;
     try {
       plan = await resolveElectronLocalDevelopmentPlan(projectRoot, appId, shell);
@@ -738,7 +745,7 @@ export class ElectronLocalDevelopmentHost {
       }
     }
     if (this.closing) throw new Error('local-development-owner-closing');
-    return this.admitRun(plan, requestedCdpPort, origin, existingRegistrationHandle);
+    return this.admitRun(plan, requestedCdpPort, origin, existingRegistrationHandle, developerModeRevision);
   }
 
   // Check availability and reserve the preparing run without yielding to another launch.
@@ -746,7 +753,8 @@ export class ElectronLocalDevelopmentHost {
     plan: ElectronLocalDevelopmentPlan,
     requestedCdpPort: number | undefined,
     origin: LaunchOrigin,
-    existingRegistrationHandle?: string,
+    existingRegistrationHandle: string | undefined,
+    developerModeRevision: number,
   ): RunStatus {
     const activeRuns = [...this.runs.values()].filter((candidate) => (
       !candidate.stopped
@@ -793,7 +801,9 @@ export class ElectronLocalDevelopmentHost {
     const runId = randomSelector('dev-run');
     const run: RunContext = {
       onExecutorChanged: this.onExecutorChanged,
+      onRunStateChanged: this.onRegistrationsChanged,
       intentSequence: ++this.registrationIntentSequence,
+      developerModeRevision,
       plan,
       requestedCdpPort,
       cdpPort: requestedCdpPort === 0 ? undefined : requestedCdpPort,
@@ -833,6 +843,7 @@ export class ElectronLocalDevelopmentHost {
     this.runs.set(runId, run);
     if (!desktopManaged) this.touchLauncherLease(run);
     if (existingRegistrationHandle !== undefined) {
+      this.onRegistrationsChanged?.();
       this.startSupervisor(run);
       return run.status;
     }
@@ -903,23 +914,15 @@ export class ElectronLocalDevelopmentHost {
     for (const [selectorValue, handle] of this.registrationSelectors) {
       if (!currentHandles.has(handle)) this.registrationSelectors.delete(selectorValue);
     }
-    const projected = await Promise.all(rows.map(async (registration) => {
-      try {
-        const [aiConfigAllowedRoutes, capabilityContractRefs] = await Promise.all([
-          readElectronAIConfigAllowedRoutes(registration.project.canonicalManifestPath),
-          readElectronCapabilityContractRefs(registration.project.canonicalManifestPath),
-        ]);
-        let selectorValue = [...this.registrationSelectors]
-          .find(([, handle]) => handle === registration.registrationHandle)?.[0];
-        selectorValue ??= randomSelector('dev-project');
-        this.registrationSelectors.set(selectorValue, registration.registrationHandle);
-        return projectRegistration(selectorValue, registration, aiConfigAllowedRoutes, capabilityContractRefs);
-      } catch (error) {
-        if (error instanceof ElectronLocalDevelopmentPlanError) return null;
-        throw error;
-      }
+    return Promise.all(rows.map(async (registration) => {
+      let selectorValue = [...this.registrationSelectors]
+        .find(([, handle]) => handle === registration.registrationHandle)?.[0];
+      selectorValue ??= randomSelector('dev-project');
+      this.registrationSelectors.set(selectorValue, registration.registrationHandle);
+      // An unreadable project must still be removable by its original selector.
+      const refs = await readElectronCapabilityContractRefs(registration.project.canonicalManifestPath).catch(() => null);
+      return projectRegistration(selectorValue, registration, refs);
     }));
-    return projected.filter((registration): registration is RendererRegistration => registration !== null);
   }
 
   // The App introduction is presentation content for the Apps detail surface,
@@ -1083,7 +1086,7 @@ export class ElectronLocalDevelopmentHost {
     }
   }
 
-  private async readProjectLocalizedMarkdown(projectRealRoot: string, relativeValue: unknown): Promise<string | null> {
+  private async readProjectLocalizedMarkdown(projectRealRoot: string, relativeValue: unknown): Promise<string | null | undefined> {
     const relative = this.projectResourceName(relativeValue);
     if (!relative) return null;
     const candidatePath = path.join(projectRealRoot, relative);
@@ -1096,8 +1099,10 @@ export class ElectronLocalDevelopmentHost {
       const bytes = await readFile(realFile);
       const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       return content.trim() && !content.includes('\0') ? content : null;
-    } catch {
-      return null;
+    } catch (error) {
+      // A missing optional translation may use the canonical introduction.
+      // An unreadable or malformed file is an error for that language.
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : null;
     }
   }
 
@@ -1152,12 +1157,15 @@ export class ElectronLocalDevelopmentHost {
     const projectRealRoot = await realpath(projectRoot);
     const { metadata, locales: manifestLocales } = await this.projectManifest(projectRoot, webOwner?.project.appId);
     const raw = metadata.storefront;
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    const declared = raw && typeof raw === 'object' && !Array.isArray(raw);
+    // Localized App information belongs to the project. It is also
+    // available to Desktop Apps that do not publish a Store presentation.
+    if (!declared && (webOwner || !Object.keys(manifestLocales ?? {}).some(lang => lang !== 'en'))) {
       if (isStillCurrent()) await this.revokeStorefrontAssetGrants(selectorValue);
       return { selector: selectorValue, storefront: null };
     }
-    const record = raw as Record<string, unknown>;
-    if (record.schema_version !== 2) {
+    const record = declared ? raw as Record<string, unknown> : {};
+    if (declared && record.schema_version !== 2) {
       if (isStillCurrent()) await this.revokeStorefrontAssetGrants(selectorValue);
       throw new Error('local-development-storefront-schema-v2-required');
     }
@@ -1188,7 +1196,7 @@ export class ElectronLocalDevelopmentHost {
       try {
         const sharp = (await import('sharp')).default;
         preview = await localStorefrontPreview(raw, metadata.icon, {
-          introduction: (file) => this.readProjectLocalizedMarkdown(projectRealRoot, file),
+          introduction: async (file) => (await this.readProjectLocalizedMarkdown(projectRealRoot, file)) ?? null,
           image: async (file, limit) => {
             const grant = await this.grantProjectStorefrontImage(projectRealRoot, file, nextGrants, limit);
             if (!grant) throw new Error('Local storefront image is unavailable: ' + file);
@@ -1218,41 +1226,46 @@ export class ElectronLocalDevelopmentHost {
       readonly highlights: readonly { readonly title: string; readonly description: string }[];
       readonly introductionMarkdown?: string | null;
     }[] = [];
-    if (record.locales && typeof record.locales === 'object' && !Array.isArray(record.locales)) {
-      for (const [locale, rawEntry] of Object.entries(record.locales as Record<string, unknown>)) {
-        if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
-        const entry = rawEntry as Record<string, unknown>;
-        const entryTags = Array.isArray(entry.tags)
-          ? entry.tags.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 5)
-          : [];
-        const tags = entryTags.length > 0 ? entryTags : topLevelTags;
-        const highlights = Array.isArray(entry.highlights)
-          ? entry.highlights
-            .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
-            .map((item) => ({
-              title: typeof item.title === 'string' ? item.title.trim() : '',
-              description: typeof item.description === 'string' ? item.description.trim() : '',
-            }))
-            .filter((item) => item.title.length > 0 && item.description.length > 0)
-            .slice(0, 4)
-          : [];
-        const introductionMarkdown = preview?.locales[locale]?.introduction_markdown ??
-          (locale === 'en' ? undefined : await this.readProjectLocalizedMarkdown(projectRealRoot, 'NIMI_APP.' + locale + '.md'));
-        const topLocaleRaw = manifestLocales?.[locale];
-        const topLocale = topLocaleRaw && typeof topLocaleRaw === 'object' && !Array.isArray(topLocaleRaw)
-          ? topLocaleRaw as Record<string, unknown>
-          : undefined;
-        const rawDisplayName = preview?.locales[locale]?.display_name ?? topLocale?.display_name;
-        const rawLocaleSummary = preview?.locales[locale]?.summary ?? topLocale?.summary;
-        locales.push({
-          locale,
-          displayName: locale !== defaultLocale && typeof rawDisplayName === 'string' ? rawDisplayName.trim() : '',
-          summary: locale !== defaultLocale && typeof rawLocaleSummary === 'string' ? rawLocaleSummary.trim() : '',
-          tags,
-          highlights,
-          introductionMarkdown,
-        });
-      }
+    const storeLocales = record.locales && typeof record.locales === 'object' && !Array.isArray(record.locales)
+      ? record.locales as Record<string, unknown> : {};
+    const languages = new Set(Object.keys(storeLocales));
+    if (!webOwner) for (const locale of Object.keys(manifestLocales ?? {})) languages.add(locale);
+    for (const locale of languages) {
+      if (locales.length >= 16) break;
+      if (locale.length > 16 || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u.test(locale)) continue;
+      const rawEntry = storeLocales[locale];
+      const entry = rawEntry && typeof rawEntry === 'object' && !Array.isArray(rawEntry)
+        ? rawEntry as Record<string, unknown> : {};
+      const entryTags = Array.isArray(entry.tags)
+        ? entry.tags.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 5)
+        : [];
+      const tags = entryTags.length > 0 ? entryTags : topLevelTags;
+      const highlights = Array.isArray(entry.highlights)
+        ? entry.highlights
+          .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+          .map((item) => ({
+            title: typeof item.title === 'string' ? item.title.trim() : '',
+            description: typeof item.description === 'string' ? item.description.trim() : '',
+          }))
+          .filter((item) => item.title.length > 0 && item.description.length > 0)
+          .slice(0, 4)
+        : [];
+      const introduction = preview?.locales[locale]?.introduction_markdown ??
+        (locale === 'en' ? undefined : await this.readProjectLocalizedMarkdown(projectRealRoot, 'NIMI_APP.' + locale + '.md'));
+      const topLocaleRaw = manifestLocales?.[locale];
+      const topLocale = topLocaleRaw && typeof topLocaleRaw === 'object' && !Array.isArray(topLocaleRaw)
+        ? topLocaleRaw as Record<string, unknown>
+        : undefined;
+      const rawDisplayName = preview?.locales[locale]?.display_name ?? topLocale?.display_name;
+      const rawLocaleSummary = preview?.locales[locale]?.summary ?? topLocale?.summary;
+      locales.push({
+        locale,
+        displayName: locale !== defaultLocale && typeof rawDisplayName === 'string' ? rawDisplayName.trim() : '',
+        summary: locale !== defaultLocale && typeof rawLocaleSummary === 'string' ? rawLocaleSummary.trim() : '',
+        tags,
+        highlights,
+        introductionMarkdown: locale !== 'en' && Object.hasOwn(storeLocales, locale) ? introduction ?? null : introduction,
+      });
     }
 
     const cover: { readonly defaultUrl: string | null; readonly localeUrls: Readonly<Record<string, string>> } | null = null;
@@ -1492,9 +1505,10 @@ export class ElectronLocalDevelopmentHost {
       if (run.plan.carrier !== 'managed-web') {
         setRunState(run, 'building', 'Building Electron main and preload', undefined, false);
         await this.runPackageScript(run, 'build:electron');
-        if (run.stopped) return;
+        if (run.stopped || !await this.developmentLaunchCurrent(run)) return;
       }
       await assertLocalDevelopmentRendererOriginAvailable(run.plan.rendererOrigin);
+      if (run.stopped) return;
       run.renderer = this.spawnPackageScript(run, 'dev:renderer');
       await waitForRenderer(run.plan.rendererOrigin, run.renderer, () => run.stopped);
       if (run.plan.carrier !== 'managed-web') {
@@ -1600,12 +1614,15 @@ export class ElectronLocalDevelopmentHost {
       });
     setRunState(run, 'starting', 'Starting the supervised Electron host', undefined, false);
     // @nimi-authority: rule.nimi.platform.product-lifecycle.p-mig-007h
-    // HTTP, IPC, Zhiyu and watcher restarts all reach this bounded Prepare ->
+    // HTTP, IPC and watcher restarts all reach this bounded Prepare ->
     // profile preparation -> spawn/bind step holds the shared data-root gate.
     // Activity Open waits outside this gate; only the source launch owns this
     // admission. Root handoff remains exclusive, and a run stopped while queued
     // never starts.
     const outcome = await this.operationGate.runShared(async () => {
+      // The build, renderer and data-root gate can outlive an off/on cycle
+      // before Runtime receives its first Prepare for this launch.
+      if (!run.stopped && !await this.developmentLaunchCurrent(run)) return;
       const registrationHandle = run.registrationHandle;
       if (run.stopped || !registrationHandle) throw new Error('local-development-run-stopped');
       return this.control.launch({
@@ -1618,6 +1635,7 @@ export class ElectronLocalDevelopmentHost {
         workingDirectory: run.plan.projectRoot,
       });
     });
+    if (!outcome) return;
     if (launchCdpPort === 0) {
       // The native carrier cleared stale port files inside the Runtime-derived
       // profile before starting this host. Electron announces the port in
@@ -1739,10 +1757,7 @@ export class ElectronLocalDevelopmentHost {
         } catch (error) {
           const code = reason(error);
           if (code === 'local-app-developer-mode-disabled') {
-            await this.failClosedRun(run, {
-              state: 'registration-unavailable', reasonCode: code, message: code,
-              retryable: false, endRun: true, resumeRegistrationRefresh: false,
-            });
+            await this.stopDisabledDevelopmentRun(run);
             return;
           }
           // A failed observation (including a foreign owner/run) proves no
@@ -1987,6 +2002,7 @@ export class ElectronLocalDevelopmentHost {
     await this.requireWebDeveloperMode();
     const account = await this.readActiveWebAccount();
     if (!account) throw new LocalDevelopmentWebError('local-development-account-required');
+    await this.checkLaunchProject(appId, projectRoot, 'web');
 
     const supervisorRunId = randomIdentifier();
     const runId = randomSelector('dev-run');
@@ -2217,12 +2233,7 @@ export class ElectronLocalDevelopmentHost {
       }
     }
     return Promise.all(rows.map(async (registration): Promise<PublicWebDevelopmentRegistration> => {
-      let capabilityContractRefs: readonly string[] = [];
-      try {
-        capabilityContractRefs = await readElectronCapabilityContractRefs(registration.project.canonicalManifestPath);
-      } catch (error) {
-        if (!(error instanceof ElectronLocalDevelopmentPlanError)) throw error;
-      }
+      const refs = await readElectronCapabilityContractRefs(registration.project.canonicalManifestPath).catch(() => null);
       const selectorValue = this.ensureWebRegistrationSelector(registration.registrationHandle);
       return {
         selector: selectorValue,
@@ -2231,7 +2242,8 @@ export class ElectronLocalDevelopmentHost {
         canonicalProjectRoot: registration.project.canonicalProjectRoot,
         shell: 'web',
         appAccess: [...registration.project.appAccess],
-        capabilityContractRefs: [...capabilityContractRefs],
+        ...(refs === null ? { sourceUnavailable: true as const } : {}),
+        capabilityContractRefs: refs ?? [],
         sourceGeneration: registration.project.sourceGeneration,
         declarationGeneration: registration.project.declarationGeneration,
         registeredAtUnixMs: registration.registeredAtUnixMs,
@@ -2549,6 +2561,28 @@ export class ElectronLocalDevelopmentHost {
     await this.endRunWithTransportRetry(registrationHandle, supervisorRunId).catch(() => undefined);
   }
 
+  private async developmentLaunchRevision(): Promise<number | null> {
+    const mode = await this.webHostDeps.readDeveloperModeStatus?.();
+    if (!mode || mode.state === 'unavailable') throw new Error('runtime-service-unavailable');
+    return mode.state === 'enabled' ? mode.revision : null;
+  }
+
+  private async developmentLaunchCurrent(run: RunContext): Promise<boolean> {
+    const revision = await this.developmentLaunchRevision();
+    if (run.stopped) return false;
+    if (revision === run.developerModeRevision) return true;
+    await this.stopDisabledDevelopmentRun(run);
+    return false;
+  }
+
+  private stopDisabledDevelopmentRun(run: RunContext): Promise<void> {
+    const code = 'local-app-developer-mode-disabled';
+    return this.failClosedRun(run, {
+      state: 'registration-unavailable', reasonCode: code, message: code,
+      retryable: false, endRun: true, resumeRegistrationRefresh: false,
+    });
+  }
+
   private async readDeveloperModeEnabled(): Promise<'enabled' | 'disabled' | 'unavailable'> {
     try {
       const status = await this.webHostDeps.readDeveloperModeStatus?.();
@@ -2650,8 +2684,7 @@ function runtimeRegistrationHandle(hexHandle: string): string {
 export function projectRegistration(
   selectorValue: string,
   registration: NimiElectronLocalDevelopmentRegistration,
-  aiConfigAllowedRoutes: readonly ElectronAIConfigAllowedRoute[],
-  capabilityContractRefs: readonly string[],
+  capabilityContractRefs: readonly string[] | null,
 ): RendererRegistration {
   if (registration.project.shell !== 'electron') {
     throw new Error('local-development-registration-shell-unsupported');
@@ -2666,8 +2699,8 @@ export function projectRegistration(
     canonicalProjectRoot: registration.project.canonicalProjectRoot,
     shell: registration.project.shell,
     appAccess: [...registration.project.appAccess],
-    aiConfigAllowedRoutes: [...aiConfigAllowedRoutes],
-    capabilityContractRefs: [...capabilityContractRefs],
+    ...(capabilityContractRefs === null ? { sourceUnavailable: true as const } : {}),
+    capabilityContractRefs: capabilityContractRefs ?? [],
     sourceGeneration: registration.project.sourceGeneration,
     declarationGeneration: registration.project.declarationGeneration,
     registeredAtUnixMs: registration.registeredAtUnixMs,
@@ -2682,7 +2715,6 @@ function sameLocalDevelopmentPlan(
   return left.appId === right.appId
     && left.displayName === right.displayName
     && left.carrier === right.carrier
-    && left.aiConfigAllowedRoutes.join('|') === right.aiConfigAllowedRoutes.join('|')
     && comparableCanonicalProjectPath(left.projectRoot) === comparableCanonicalProjectPath(right.projectRoot)
     && left.rendererOrigin === right.rendererOrigin
     && comparableCanonicalProjectPath(left.electronExecutable) === comparableCanonicalProjectPath(right.electronExecutable)
@@ -2723,6 +2755,7 @@ function isIdleRetainedRun(run: RunContext): boolean {
 }
 
 function setRunState(run: RunContext, state: string, message: string, reasonCode: string | undefined, retryable: boolean): void {
+  const changed = run.status.state !== state;
   const technical = state === 'running' ? 'running'
     : state === 'runtime-unavailable' ? 'connection-unavailable'
     : state === 'cleanup-failed' ? 'scope-unknown'
@@ -2734,6 +2767,9 @@ function setRunState(run: RunContext, state: string, message: string, reasonCode
   run.status.retryable = retryable;
   if (reasonCode) run.status.reasonCode = reasonCode;
   else delete run.status.reasonCode;
+  // Home reads the exact registration and its supervised run together.
+  // Repeated health observations of the same state do not change the inventory.
+  if (changed && run.registrationOwnerHandle) run.onRunStateChanged?.();
 }
 
 function appendLog(run: RunContext, stream: string, raw: string): void {

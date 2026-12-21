@@ -14,6 +14,7 @@ import (
 )
 
 var (
+	ErrAppAlreadyInstalled      = errors.New("App already installed, uninstall before changing source")
 	ErrPackageJobActive         = errors.New("App package mutation job is already active")
 	ErrPackageJobNotFound       = errors.New("App package mutation job not found")
 	ErrPackageJobPhase          = errors.New("App package mutation job phase conflict")
@@ -238,6 +239,34 @@ var packageLifecycleSchemaStatements = []string{
 	)`,
 }
 
+// Jobs created before source exclusivity may still be paused or awaiting commit.
+func (store *PackageLifecycleStore) checkPackageSource(ctx context.Context, tx *sql.Tx, appID string, source SourceClass, kind PackageJobKind, jobID string) error {
+	var active int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM app_package_job WHERE app_id = ? AND job_id <> ?
+		AND phase NOT IN ('completed','failed','canceled')`, appID, jobID).Scan(&active)
+	if err == nil {
+		return ErrPackageJobActive
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read active App package job: %w", err)
+	}
+	// Permit removal of either side of an older conflicting installation.
+	if kind == PackageJobUninstall {
+		return nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM committed_app_release c
+		JOIN current_host_binding b ON b.registration_handle = c.registration_handle
+		WHERE b.host_install_id = ? AND b.local_os_user_scope = ?
+		AND c.app_id = ? AND c.source_class <> ?`, store.kernel.hostInstallID, store.kernel.anchor, appID, string(source)).Scan(&active)
+	if err == nil {
+		return ErrAppAlreadyInstalled
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read installed App source: %w", err)
+	}
+	return nil
+}
+
 func (store *PackageLifecycleStore) Begin(ctx context.Context, input BeginPackageJobInput) (PackageJob, error) {
 	if store == nil || store.kernel == nil {
 		return PackageJob{}, ErrInvalidArgument
@@ -252,14 +281,8 @@ func (store *PackageLifecycleStore) Begin(ctx context.Context, input BeginPackag
 		return PackageJob{}, fmt.Errorf("begin App package job transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var active int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM app_package_job WHERE app_id = ? AND source_class = ?
-		AND phase NOT IN ('completed','failed','canceled')`, input.AppID, string(input.SourceClass)).Scan(&active)
-	if err == nil {
-		return PackageJob{}, ErrPackageJobActive
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return PackageJob{}, fmt.Errorf("read active App package job: %w", err)
+	if err := store.checkPackageSource(ctx, tx, input.AppID, input.SourceClass, input.Kind, ""); err != nil {
+		return PackageJob{}, err
 	}
 	jobID, err := store.kernel.nextIdentifier("apj_v1_", func(candidate string) (bool, error) {
 		var found int
@@ -569,6 +592,9 @@ func (store *PackageLifecycleStore) CommitPackageRelease(ctx context.Context, in
 	if job.AppID != input.Registration.AppID || job.SourceClass != input.Registration.SourceClass {
 		return CommitPackageReleaseResult{}, ErrStateConflict
 	}
+	if err := store.checkPackageSource(ctx, tx, job.AppID, job.SourceClass, job.Kind, job.JobID); err != nil {
+		return CommitPackageReleaseResult{}, err
+	}
 	current, currentErr := loadCommittedRelease(ctx, tx, job.AppID, job.SourceClass)
 	if job.Kind == PackageJobInstall && currentErr == nil {
 		return CommitPackageReleaseResult{}, ErrStateConflict
@@ -667,7 +693,7 @@ func sameCommittedReleaseRepair(current CommittedRelease, targetRef string, inpu
 }
 
 // CompleteUninstall permanently unregisters the committed release after the
-// caller has stopped the host and removed its package. Durable registration
+// caller has stopped the host. Program cleanup follows this commit. Registration
 // and binding history remain tombstoned; this method does not touch payloads.
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040c
 func (store *PackageLifecycleStore) CompleteUninstall(ctx context.Context, jobID, registrationHandle string, sourceGeneration, declarationGeneration uint64) (PackageJob, error) {
@@ -718,20 +744,26 @@ func (store *PackageLifecycleStore) CompleteUninstall(ctx context.Context, jobID
 		return PackageJob{}, ErrStateConflict
 	}
 	now := store.kernel.now().UTC()
-	result, err = tx.ExecContext(ctx, `UPDATE app_package_job SET phase = 'completed', completed_unix_nano = ?,
+	result, err = tx.ExecContext(ctx, `UPDATE app_package_job SET phase = 'completed', completed_unix_nano = ?, updated_unix_nano = ?,
 		terminal_result = 'completed', reason_code = 'program-cleanup-pending', cancelable = 0, steps_completed = COALESCE(steps_total, steps_completed)
-		WHERE job_id = ? AND phase = 'unregistering' AND completed_unix_nano IS NULL`, now.UnixNano(), job.JobID)
+		WHERE job_id = ? AND phase = 'unregistering' AND completed_unix_nano IS NULL`, now.UnixNano(), now.UnixNano(), job.JobID)
 	if err != nil {
 		return PackageJob{}, fmt.Errorf("complete App uninstall job: %w", err)
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return PackageJob{}, ErrPackageJobPhase
 	}
+	// Capture the receipt before commit so a timeout after the detach cannot
+	// hide a completed uninstall from the audit owner.
+	completed, err := loadPackageJob(ctx, tx, job.JobID)
+	if err != nil {
+		return PackageJob{}, err
+	}
 	if err := store.kernel.commitTransaction(tx); err != nil {
 		return PackageJob{}, fmt.Errorf("commit App uninstall completion: %w", err)
 	}
 	store.forgetJob(jobID)
-	return store.GetJob(ctx, job.JobID)
+	return completed, nil
 }
 
 // SetUninstallCleanup records the disk outcome separately from the committed detach.

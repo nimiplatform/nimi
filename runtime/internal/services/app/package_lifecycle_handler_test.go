@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func commitInventoryTestRelease(t *testing.T, kernel *localappkernel.Kernel, appID string) localappkernel.CommitPackageReleaseResult {
+func commitInventoryTestRelease(t *testing.T, kernel *localappkernel.Kernel, appID string, info []byte) localappkernel.CommitPackageReleaseResult {
 	t.Helper()
 	ctx := context.Background()
 	store := kernel.PackageLifecycle()
@@ -37,7 +37,7 @@ func commitInventoryTestRelease(t *testing.T, kernel *localappkernel.Kernel, app
 	}
 	appRoot := filepath.Join(kernel.DataRoot(), appID)
 	committed, err := store.CommitPackageRelease(ctx, localappkernel.CommitPackageReleaseInput{
-		JobID: job.JobID, Version: "1.0.0", LaunchConfigJSON: []byte(`{"fixture":"storage-only"}`), AppInfoJSON: []byte(`{"fixture":"storage-only"}`),
+		JobID: job.JobID, Version: "1.0.0", LaunchConfigJSON: []byte(`{"fixture":"storage-only"}`), AppInfoJSON: info,
 		Registration: localappkernel.RegisterInstalledInput{
 			AppID: appID, DisplayName: appID + " display", SourceClass: localappkernel.SourceClassUserImported,
 			SourceRef: "local-package-app:v1:" + appID, ProjectRoot: appRoot, ManifestPath: filepath.Join(appRoot, "nimi.app.yaml"),
@@ -53,7 +53,7 @@ func commitInventoryTestRelease(t *testing.T, kernel *localappkernel.Kernel, app
 
 func TestCommittedAppInventoryKeepsOtherHostBindingsInactive(t *testing.T) {
 	ctx, originalService, original := packageHandlerFixture(t)
-	foreign := commitInventoryTestRelease(t, original, "test.original")
+	foreign := commitInventoryTestRelease(t, original, "test.original", []byte(`{"fixture":"storage-only"}`))
 	identity, err := localappkernel.ValidateVerifiedMacOSInteractiveUser(501, 42)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestCommittedAppInventoryKeepsOtherHostBindingsInactive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = current.Close() })
-	local := commitInventoryTestRelease(t, current, "test.current")
+	local := commitInventoryTestRelease(t, current, "test.current", []byte(`{"fixture":"storage-only"}`))
 	service := New(nil, WithLocalAppKernel(current))
 	for _, test := range []struct {
 		service *Service

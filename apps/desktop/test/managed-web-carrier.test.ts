@@ -891,12 +891,17 @@ test('on macOS only a last renderer crash releases the host for an explicit rela
     unregisterBridge: () => {}, disposeChromeHost: () => {},
   });
   assert.equal(control.shouldQuitOnWindowAllClosed(), false);
+  assert.equal(control.canActivate(), true);
   control.handleRendererGone(first);
   assert.equal(quits, 0);
   assert.equal(second.dead, false);
   control.handleRendererGone(second);
   control.handleRendererGone(second);
   assert.equal(quits, 1);
+  control.markBeforeQuit();
+  assert.equal(control.canActivate(), false);
+  control.markWillQuit();
+  assert.equal(control.canActivate(), false);
 });
 
 test('SEC-7: managed-web lifecycle handles unload confirmation, reload DoS blocking, cooldown consumption, Cmd+Q upgrade, immediate account revocation, and SIGTERM', async () => {

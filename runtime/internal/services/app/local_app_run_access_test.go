@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,17 @@ func runAccessFixture(t *testing.T, options ...Option) (localAppSessionFixture, 
 
 func bindRunAccessFixture(t *testing.T, f localAppSessionFixture) (localAppSessionFixture, context.Context, *runtimev1.GetLocalDevelopmentRunAccessRequest) {
 	t.Helper()
+	if f.store.db == nil {
+		store, err := openLocalDevelopmentStore(filepath.Join(t.TempDir(), "local-development.db"), localAppSessionTestIdentifier(0x90))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		f.store.db = store.db
+		if _, err := f.store.SetDeveloperMode(context.Background(), true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx, owner := runAccessDesktop(t, 0x61)
 	run := localAppSessionTestIdentifier(0x62)
 	if err := owner.BindRevocationHook(run, func() {}); err != nil {

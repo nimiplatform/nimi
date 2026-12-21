@@ -32,7 +32,6 @@ function buildingEntry(): DesktopAppsEntry {
       canonicalProjectRoot: '/projects/nimi-lab',
       shell: 'electron',
       appAccess: [],
-      aiConfigAllowedRoutes: ['local', 'cloud'],
       capabilityContractRefs: [],
       sourceGeneration: 1,
       declarationGeneration: 1,

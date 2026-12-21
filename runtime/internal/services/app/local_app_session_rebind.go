@@ -180,14 +180,15 @@ func (s *Service) revalidateLocalAppRebindSource(ctx context.Context, connection
 		if err != nil {
 			return localappkernel.Registration{}, err
 		}
-		registration, err = s.registerLocalDevelopmentProject(ctx, project, previous.registrationHandle)
+		observation, err := s.observeLocalDevelopmentExecution(ctx, project)
 		if err != nil {
 			return localappkernel.Registration{}, err
 		}
-		host, err := s.resolveLocalDevelopmentHostExecutable(ctx, project)
+		registration, err = s.registerLocalDevelopmentProject(ctx, project, observation, previous.registrationHandle)
 		if err != nil {
 			return localappkernel.Registration{}, err
 		}
+		host := observation.HostExecutable
 		if direct, ok := connection.DirectLaunch(); ok {
 			if !sameLocalDevelopmentFile(host, direct.HostExecutablePath) {
 				return localappkernel.Registration{}, errLocalDevelopmentProcessMismatch

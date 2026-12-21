@@ -2,6 +2,7 @@ package nimiappinstall
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -66,6 +67,59 @@ func installLocalManagedWebForUsageTest(t *testing.T, coordinator *Coordinator, 
 	}
 	t.Fatal("local package install timed out")
 	return localappkernel.Registration{}, localappkernel.CommittedRelease{}
+}
+
+func TestUninstallCleanupWriteFailureKeepsCommittedReceipt(t *testing.T) {
+	if _, _, _, err := publicappregistry.CurrentPlatformTarget(); err != nil {
+		t.Skip("requires admitted desktop platform")
+	}
+	root := t.TempDir()
+	kernel := openProgramUsageTestKernel(t, root, "core", "installed-home")
+	owner, err := openPackageOwner(kernel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.audit = auditlog.New(64)
+	t.Cleanup(func() { _ = owner.Close() })
+	reg, _ := installLocalManagedWebForUsageTest(t, owner, kernel, "0.2.1")
+	job, err := owner.StartUninstall(t.Context(), reg.RegistrationHandle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := localappkernel.CanonicalRegistrationDatabasePath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec(`CREATE TRIGGER fail_cleanup_write BEFORE UPDATE OF reason_code ON app_package_job
+		WHEN OLD.kind='uninstall' AND OLD.phase='completed'
+		BEGIN SELECT RAISE(ABORT,'cleanup disposition unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	completed, err := owner.CompleteUninstall(t.Context(), job.JobID, reg.RegistrationHandle)
+	if err != nil || completed.Phase != localappkernel.PackageJobCompleted || completed.JobID != job.JobID || completed.ReasonCode != cleanupPending {
+		t.Fatalf("uninstall lost its receipt: %+v, err=%v", completed, err)
+	}
+	if _, err := kernel.Registrations().GetActiveByHandle(t.Context(), reg.RegistrationHandle); err == nil {
+		t.Fatal("completed uninstall left a live registration")
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_cleanup_write"); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.CheckSharedPrograms(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := owner.GetJob(t.Context(), job.JobID)
+	if err != nil || recovered.Phase != localappkernel.PackageJobCompleted || recovered.ReasonCode != "" {
+		t.Fatalf("cleanup failed to settle: %+v, err=%v", recovered, err)
+	}
+	if results := packageAuditRecords(t, owner.audit, "app_package.uninstall"); len(results) != 1 {
+		t.Fatalf("recorded %d uninstall effects", len(results))
+	}
 }
 
 func TestStartupRecoveryPublishesEmptyUsageLeaseEagerly(t *testing.T) {

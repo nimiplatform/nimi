@@ -1,7 +1,8 @@
 //! One current-user process owns installed App handles and their protected Runtime channel.
 //! Home uses a mutually verified local connection. Closing that connection never stops a run.
 use crate::{
-    installed_app_control as native, macos_peer_trust, NimiHostError, NimiHostErrorReasonCode,
+    installed_app_control as native, macos_peer_trust, macos_supervised_process::FocusTarget,
+    NimiHostError, NimiHostErrorReasonCode,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -229,8 +230,21 @@ async fn call(op: Op) -> Result<Value, NimiHostError> {
     )
     .await
     .map_err(|_| unavailable())?;
-    serde_json::from_slice(&frame(&mut socket).await.map_err(|_| unavailable())?)
-        .map_err(|_| refused())
+    let reply = serde_json::from_slice(&frame(&mut socket).await.map_err(|_| unavailable())?)
+        .map_err(|_| refused())?;
+    complete_reply(op, reply)
+}
+
+fn complete_reply(op: Op, mut reply: Value) -> Result<Value, NimiHostError> {
+    if matches!(op, Op::Focus { .. }) && reply["status"] == "ok" {
+        // Only Home has an AppKit main loop. Consume the private reply
+        // here so neither the snapshot nor a premature success reaches JS.
+        let target: FocusTarget =
+            serde_json::from_value(reply["value"].take()).map_err(|_| refused())?;
+        target.activate()?;
+        return Ok(json!({"status":"ok","value":{"focused":true}}));
+    }
+    Ok(reply)
 }
 
 async fn launch(channel: Channel, runs: &Runs, selector: String) -> Result<Value, NimiHostError> {
@@ -330,8 +344,12 @@ async fn dispatch(op: Op, channel: Channel, runs: &Runs) -> Result<Value, NimiHo
             outcome
         }
         Op::Focus { launch_id } => {
-            native::focus_installed_app_process(decode(&launch_id)?)?;
-            Ok(json!({"focused":true}))
+            let state = runs.lock().map_err(|_| refused())?;
+            let run = state.active.get(&launch_id).ok_or_else(refused)?;
+            if state.closing || run.stopping || run.reaping {
+                return Err(refused());
+            }
+            Ok(json!(native::installed_focus_target(decode(&launch_id)?)?))
         }
         Op::Stop { launch_id } => {
             if let Some(run) = runs
@@ -546,4 +564,30 @@ pub async fn run_macos_app_supervisor() -> Result<(), Box<dyn std::error::Error>
     drop(listener);
     fs::remove_file(path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_takes_only_a_launch_id_and_requires_home_activation() {
+        let launch_id = encode(&[9; 32]);
+        let focus = || Op::Focus {
+            launch_id: launch_id.clone(),
+        };
+        let mut request = serde_json::to_value(focus()).unwrap();
+        request["pid"] = json!(std::process::id());
+        assert!(serde_json::from_value::<Op>(request).is_err());
+
+        let failure = wire_error(refused());
+        assert_eq!(complete_reply(focus(), failure.clone()).unwrap(), failure);
+        let wrong = json!({"status":"ok","value":{"focused":true}});
+        assert!(complete_reply(focus(), wrong).is_err());
+        let invalid = json!({"status":"ok","value":FocusTarget::default()});
+        assert_eq!(
+            complete_reply(focus(), invalid).unwrap_err().reason_code(),
+            NimiHostErrorReasonCode::ProcessFocusFailed
+        );
+    }
 }

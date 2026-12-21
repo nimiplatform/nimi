@@ -42,7 +42,7 @@ export function appDownloadPhase(job: AppPackageJob): string {
     case AppPackageJobPhase.VERIFYING_INSTALLED: return 'verifying';
     case AppPackageJobPhase.STAGING: return 'staging';
     case AppPackageJobPhase.COMMITTING: return 'committing';
-    case AppPackageJobPhase.COMPLETED: return 'completed';
+    case AppPackageJobPhase.COMPLETED: return job.reasonCode === 'program-cleanup-pending' ? 'cleanupPending' : 'completed';
     case AppPackageJobPhase.FAILED: return 'failed';
     case AppPackageJobPhase.CANCELED: return 'canceled';
     default: return 'processing';
@@ -55,6 +55,7 @@ export function failedDownloadNeedsAttention(job: AppPackageJob, jobs: readonly 
     && timestampMilliseconds(next.startedAt) > timestampMilliseconds(job.startedAt));
 }
 function jobTone(job: AppPackageJob): 'info' | 'warning' | 'danger' | 'success' | 'neutral' {
+  if (job.reasonCode === 'program-cleanup-pending') return 'warning';
   return job.phase === AppPackageJobPhase.FAILED ? 'danger' : job.phase === AppPackageJobPhase.PAUSED ? 'warning'
     : job.phase === AppPackageJobPhase.COMPLETED ? 'success' : job.phase === AppPackageJobPhase.DOWNLOADING ? 'info' : 'neutral';
 }

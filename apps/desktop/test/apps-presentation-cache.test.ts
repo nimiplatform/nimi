@@ -66,7 +66,7 @@ test('four stuck reads time out and release slots for the next App; broken stora
 
 function registration(id: string, generation = 1): LocalDevelopmentRegistration {
   return { selector: `dev-project-${id}`, appId: id, displayName: id, canonicalProjectRoot: `/${id}`, shell: 'electron',
-    appAccess: [], aiConfigAllowedRoutes: ['local'], capabilityContractRefs: [], sourceGeneration: generation, declarationGeneration: 1, registeredAtUnixMs: 1, updatedAtUnixMs: 1 };
+    appAccess: [], capabilityContractRefs: [], sourceGeneration: generation, declarationGeneration: 1, registeredAtUnixMs: 1, updatedAtUnixMs: 1 };
 }
 
 test('a blocked README cannot hide its icon, a slow App cannot hold lifecycle or Catalog refresh', async () => {

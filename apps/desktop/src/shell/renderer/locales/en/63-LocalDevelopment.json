@@ -54,6 +54,7 @@
     "deny": "Deny"
   },
   "management": {
+    "sourceUnavailable": "Home can’t read this project’s manifest. Restore the folder or fix nimi.app.yaml, then refresh. You can also remove this registration.",
     "previewUnavailable": "This project’s app page could not be opened. Check the storefront metadata and this account’s local development approval.",
     "title": "Registered development projects",
     "description": "Registrations identify exact local project roots and preserve their raw App Access declarations. Registration does not grant protected access.",

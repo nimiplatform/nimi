@@ -34,7 +34,6 @@ function registration(
     canonicalProjectRoot: '/projects/example',
     shell: 'electron',
     appAccess: [],
-    aiConfigAllowedRoutes: ['local', 'cloud'],
     capabilityContractRefs: [],
     sourceGeneration: 1,
     declarationGeneration: 2,

@@ -22,7 +22,7 @@ type AppsActionEntry = {
   } | null;
   readonly catalogStale?: boolean;
   readonly committedRelease: Pick<CommittedAppRelease, 'sourceClass'> & { readonly version?: string; readonly programFilesMissing?: boolean } | null;
-  readonly localDevelopment: unknown | null;
+  readonly localDevelopment: { readonly sourceUnavailable?: true; readonly selector?: string } | null;
   readonly packageJob: Pick<AppPackageJob, 'cancelable' | 'phase'> | null;
   readonly run: { readonly state: string } | null;
 };
@@ -103,6 +103,9 @@ export function actionPlanForLocalDevelopmentEntry(runState: string | null): App
 }
 
 export function actionPlanForEntry(entry: AppsActionEntry): AppCardActionPlan {
+  if (entry.localDevelopment?.sourceUnavailable && !isLocalDevelopmentRunActive(entry.run?.state ?? null)) {
+    return { primary: null, secondary: [DETAILS, REMOVE] };
+  }
   if (entry.committedRelease?.programFilesMissing && !entry.localDevelopment && !packageJobActive(entry.packageJob) && !isLocalDevelopmentRunActive(entry.run?.state ?? null)) {
     return { primary: entry.catalogTarget?.policyBlocked ? null : { id: 'repair' }, secondary: [DETAILS] };
   }

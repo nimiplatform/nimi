@@ -142,7 +142,7 @@ units:
     kind: rule
     title: Canonical registration mutations are one Runtime transaction
     modality: must
-    statement: Development registration mutations consume the live protected Desktop control connection, the Runtime-verified current local OS-user logical scope, and Desktop-evaluated source and declaration input in one Runtime K-APP-owned canonical record transaction that owns the Registered App Subject and current source and declaration generations; Desktop workflow and launch intent create no App access, consent, permission flow, or reusable authority state, while any returned evaluation or launch identifier remains correlation only.
+    statement: Only a local-development registration may be removed by the development control. Development registration mutations consume the live protected Desktop control connection, the Runtime-verified current local OS-user logical scope, and Desktop-evaluated source and declaration input in one Runtime K-APP-owned canonical record transaction that owns the Registered App Subject and current source and declaration generations; Desktop workflow and launch intent create no App access, consent, permission flow, or reusable authority state, while any returned evaluation or launch identifier remains correlation only.
     condition: Whenever a protected development mutation executes.
     failure: Reject registration mutations outside the Runtime-owned canonical record transaction, caller-authored generation truth, and added second challenges.
     relations:
@@ -162,7 +162,7 @@ units:
     kind: rule
     title: Developer Mode governs only the development source lifecycle
     modality: must
-    statement: Developer Mode enables only local-development registration, evaluation, launch, and supervision, grants no App operation by itself, and has no effect on verified-installed, local-import, bundled, or platform access semantics; declaration domains become effective only through the current verified Host session and Runtime-derived Effective App Access Snapshot.
+    statement: Disabling Developer Mode ends the active development sessions without removing registrations. Developer Mode enables only local-development registration, evaluation, launch, and supervision, grants no App operation by itself, and has no effect on verified-installed, local-import, bundled, or platform access semantics; declaration domains become effective only through the current verified Host session and Runtime-derived Effective App Access Snapshot.
     condition: Whenever local development is enabled, evaluated, or decided.
     failure: Reject App access derived from Developer Mode, project evaluation, or launch intent instead of the current verified session and declaration-derived snapshot.
     relations:
@@ -452,7 +452,7 @@ units:
     kind: rule
     title: Protected session families preserve owner boundaries
     modality: must
-    statement: Protected Desktop and protected Local App session families retain their owners and cannot confer origin or authority on one another; a protected Local App session exists only on the current exact Host connection after current launch correlation, process binding, Registered App Subject, and record validation; a session-scoped Agent handle never crosses or resolves another session, and the bounded AgentCenter Resource Pack placement may use only a Host-private non-authorizing one-use correlation after the source handle is consumed under source-session admission and only after the destination current account, exact Zhiyu Host, registered subject, session, declaration, access snapshot, freshly resolved Agent target, and owner lifecycle are independently resolved or revalidated, while concrete service, method, transport, payload, and correlation mechanism remain implementation detail.
+    statement: Protected Desktop and protected Local App session families retain their owners and cannot confer origin or authority on one another; a protected Local App session exists only on the current exact Host connection after current launch correlation, process binding, Registered App Subject, and record validation; a session-scoped Agent handle never crosses or resolves another session, and the bounded AgentCenter Resource Pack placement may use only a Host-private non-authorizing one-use correlation after the source handle is consumed under source-session admission and only after the destination current account, exact receiving Host, registered subject, session, declaration, access snapshot, freshly resolved Agent target, and owner lifecycle are independently resolved or revalidated, while concrete service, method, transport, payload, and correlation mechanism remain implementation detail.
     condition: Whenever protected Desktop or protected Local App session responsibilities are defined or consumed.
     failure: Reject cross-family or cross-session authority, source handle transfer or reuse, an exposed, durable, or authority-bearing placement correlation, protected Local App session creation outside the verified bound connection, target-ready success before complete destination revalidation, and transport membership used as product authority.
     relations:

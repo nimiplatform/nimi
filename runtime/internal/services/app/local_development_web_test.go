@@ -168,6 +168,103 @@ func newLocalDevWebTestHarness(t *testing.T) (context.Context, *Service, *remote
 	return ctx, service, remoteSvc, account, desktopCtx, projectRoot
 }
 
+func TestDevelopmentResumeRejectsOtherProjectAndStaleMode(t *testing.T) {
+	ctx, svc, _, _, desktop, root := newLocalDevWebTestHarness(t)
+	host := filepath.Join(t.TempDir(), "ManagedWebHost")
+	if err := os.WriteFile(host, []byte("host"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	toggleMode := true
+	svc.managedWebCarrierResolver = protectedlocal.ManagedWebCarrierResolverFunc(func(context.Context) (protectedlocal.ManagedWebCarrier, error) {
+		if toggleMode {
+			toggleMode = false
+			for _, enabled := range []bool{false, true} {
+				if _, err := svc.SetDeveloperMode(desktop, &runtimev1.SetDeveloperModeRequest{Enabled: enabled}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return protectedlocal.ManagedWebCarrier{ExecutablePath: host, ExecutableDigest: localAppSessionTestIdentifier(0x77)}, nil
+	})
+	run := localAppSessionTestIdentifier(0x22)
+	request := &runtimev1.RegisterLocalDevelopmentProjectRequest{
+		ExpectedAppId: "nimi.shijing", ProjectRoot: root, SupervisorRunId: run[:],
+		ShellKind: runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON,
+	}
+	if _, err := svc.RegisterLocalDevelopmentProject(desktop, request); err == nil {
+		t.Fatal("stale registration request survived mode change")
+	}
+	if rows, err := svc.localAppKernel.Registrations().ListDevelopment(ctx); err != nil || len(rows) != 0 {
+		t.Fatalf("stale registration request wrote a project: %v %v", rows, err)
+	}
+	native, err := svc.RegisterLocalDevelopmentProject(desktop, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	webRun := localAppSessionTestIdentifier(0x23)
+	request.SupervisorRunId, request.ShellKind = webRun[:], runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB
+	if _, err := svc.RegisterLocalDevelopmentProject(desktop, request); err != nil {
+		t.Fatalf("same project's Web registration: %v", err)
+	}
+	prepare := &runtimev1.PrepareLocalAppLaunchRequest{LocalAppHandle: native.GetRegistration().GetRegistrationHandle(), SupervisorRunId: run[:]}
+	legacyRoot := t.TempDir()
+	legacyManifest := filepath.Join(legacyRoot, "nimi.app.yaml")
+	if err := os.WriteFile(legacyManifest, []byte("app_id: nimi.shijing\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := svc.localAppKernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID: request.ExpectedAppId, DisplayName: "Legacy", SourceRef: "legacy-project", ProjectRoot: legacyRoot,
+		ManifestPath: legacyManifest, ShellKind: int32(request.ShellKind), HostExecutableDigest: "legacy",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PrepareLocalAppLaunch(desktop, prepare); err == nil {
+		t.Fatal("resumed a conflicting development project")
+	}
+	if err := os.Remove(legacyManifest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PrepareLocalAppLaunch(desktop, prepare); err != nil {
+		t.Fatalf("a missing source must not block an explicitly selected registration: %v", err)
+	}
+	if _, err := svc.localAppKernel.Registrations().GetActiveByHandle(ctx, legacy.RegistrationHandle); err != nil {
+		t.Fatalf("unavailable registration must remain removable: %v", err)
+	}
+	id, _ := localDevelopmentRegistrationIdentifier(legacy.RegistrationHandle)
+	if _, err := svc.RemoveLocalDevelopmentRegistration(desktop, &runtimev1.RemoveLocalDevelopmentRegistrationRequest{RegistrationHandle: id[:]}); err != nil {
+		t.Fatal(err)
+	}
+	toggleMode = true
+	if _, err := svc.PrepareLocalAppLaunch(desktop, prepare); err == nil {
+		t.Fatal("a preparation spanning disable and re-enable survived")
+	}
+	launch, err := svc.PrepareLocalAppLaunch(desktop, prepare)
+	if err != nil {
+		t.Fatalf("resume after explicit removal: %v", err)
+	}
+	if _, err := svc.SetDeveloperMode(desktop, &runtimev1.SetDeveloperModeRequest{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GetLocalDevelopmentRunAccess(desktop, &runtimev1.GetLocalDevelopmentRunAccessRequest{
+		RegistrationHandle: prepare.LocalAppHandle, SupervisorRunId: run[:],
+	}); err == nil {
+		t.Fatal("Host did not receive the disabled mode signal")
+	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED {
+		t.Fatalf("unexpected Host health error: %v", err)
+	}
+	if _, err := svc.SetDeveloperMode(desktop, &runtimev1.SetDeveloperModeRequest{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	launchID, _ := localDevelopmentIdentifierFromBytes(launch.LaunchId)
+	if _, err := svc.localDevelopment.PendingLaunchPolicy(ctx, launchID); err == nil {
+		t.Fatal("old launch was bindable after re-enable")
+	}
+	if rows, err := svc.localAppKernel.Registrations().ListDevelopment(ctx); err != nil || len(rows) != 2 {
+		t.Fatalf("mode toggle lost project registrations: %v %v", rows, err)
+	}
+}
+
 func TestConcurrentWebFirstRegistration(t *testing.T) {
 	ctx, svc, _, _, desktop, root := newLocalDevWebTestHarness(t)
 	type result struct {

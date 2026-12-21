@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   assertLocalDevelopmentPackageScripts,
-  readElectronAIConfigAllowedRoutes,
   readElectronCapabilityContractRefs,
   resolveElectronLocalDevelopmentPlan,
   resolveLocalDevelopmentCarrier,
@@ -88,7 +87,6 @@ test('local development manifest readers accept only schema_version: 2 ai_slots 
       '    capability_contract: audio.synthesize',
       '    allowed_routes: [local]',
     ].join('\n'), 'utf8');
-    assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local']);
     assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), ['text.generate', 'audio.synthesize']);
 
     for (const unsupported of [
@@ -98,7 +96,6 @@ test('local development manifest readers accept only schema_version: 2 ai_slots 
     ]) {
       await writeFile(manifestPath, unsupported, 'utf8');
       const expected = { reasonCode: 'local-development-manifest-version-unsupported', message: /nimi\.app\.yaml.*schema_version: 2/u };
-      await assert.rejects(readElectronAIConfigAllowedRoutes(manifestPath), expected);
       await assert.rejects(readElectronCapabilityContractRefs(manifestPath), expected);
     }
     for (const retired of [
@@ -107,7 +104,6 @@ test('local development manifest readers accept only schema_version: 2 ai_slots 
       'schema_version: 2\napp_id: example.v2\ndisplay_name: Legacy\n',
     ]) {
       await writeFile(manifestPath, retired, 'utf8');
-      await assert.rejects(readElectronAIConfigAllowedRoutes(manifestPath), /local-development-project-changed/u);
       await assert.rejects(readElectronCapabilityContractRefs(manifestPath), /local-development-project-changed/u);
     }
   } finally {

@@ -63,6 +63,8 @@ func (s *Service) SetDeveloperMode(ctx context.Context, req *runtimev1.SetDevelo
 	// commit is the new mode reported truthfully, with the unrecorded result
 	// surfaced separately. An unchanged request commits nothing and records
 	// nothing.
+	s.localDevelopment.admissionMu.Lock()
+	defer s.localDevelopment.admissionMu.Unlock()
 	mode, changed, commitErr := s.commitDeveloperMode(ctx, req.GetEnabled())
 	switch {
 	case commitErr == nil:
@@ -77,8 +79,27 @@ func (s *Service) SetDeveloperMode(ctx context.Context, req *runtimev1.SetDevelo
 	state := runtimev1.DeveloperModeState_DEVELOPER_MODE_STATE_DISABLED
 	if mode.Enabled {
 		state = runtimev1.DeveloperModeState_DEVELOPER_MODE_STATE_ENABLED
-	} else if s.localDevWebPeers != nil {
-		s.localDevWebPeers.StopAllLocalDevRuns()
+	} else {
+		if s.directLocalAppLaunches != nil {
+			s.directLocalAppLaunches.RevokeDevelopment()
+		}
+		if s.localDevelopmentRegistry != nil {
+			s.localDevelopmentRegistry.RevokeDevelopment()
+		}
+		if s.localDevWebPeers != nil {
+			s.localDevWebPeers.StopAllLocalDevRuns()
+		}
+		s.localAppSessionMu.RLock()
+		var connections []*protectedlocal.LocalAppConnection
+		for connection := range s.localAppSessions {
+			if connection.TrustClass() == protectedlocal.LocalAppTrustLocalDevelopment {
+				connections = append(connections, connection)
+			}
+		}
+		s.localAppSessionMu.RUnlock()
+		for _, connection := range connections {
+			connection.Revoke()
+		}
 	}
 	return &runtimev1.SetDeveloperModeResponse{State: state, Revision: mode.Revision, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
 }
@@ -94,14 +115,24 @@ func (s *Service) RegisterLocalDevelopmentProject(ctx context.Context, req *runt
 	if !ok {
 		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)
 	}
-	if err := s.localDevelopment.RequireDeveloperMode(ctx); err != nil {
+	mode, err := s.localDevelopment.enabledDeveloperMode(ctx)
+	if err != nil {
 		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED, err)
 	}
 	project, err := resolveLocalDevelopmentProject(req.GetProjectRoot(), req.GetExpectedAppId(), req.GetShellKind())
 	if err != nil {
 		return nil, localDevelopmentProjectAuthorityError(err)
 	}
-	registration, err := s.registerLocalDevelopmentProject(ctx, project, "")
+	observation, err := s.observeLocalDevelopmentExecution(ctx, project)
+	if err != nil {
+		return nil, localDevelopmentStoreError(err)
+	}
+	s.localDevelopment.admissionMu.RLock()
+	defer s.localDevelopment.admissionMu.RUnlock()
+	if current, err := s.localDevelopment.DeveloperMode(ctx); err != nil || current != mode {
+		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED, err)
+	}
+	registration, err := s.registerLocalDevelopmentProject(ctx, project, observation, "")
 	if err != nil {
 		return nil, localDevelopmentStoreError(err)
 	}
@@ -158,7 +189,10 @@ func (s *Service) RemoveLocalDevelopmentRegistration(ctx context.Context, req *r
 	if err != nil {
 		return nil, localDevelopmentStoreError(err)
 	}
-	if err := s.localAppKernel.Registrations().Tombstone(ctx, localDevelopmentRegistrationHandleRef(handle)); err != nil {
+	if registration.SourceClass != localappkernel.SourceClassLocalDevelopment {
+		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_RECORD_NOT_FOUND)
+	}
+	if err := s.localAppKernel.Registrations().Tombstone(ctx, registration.RegistrationHandle); err != nil {
 		return nil, localDevelopmentStoreError(err)
 	}
 	s.invalidateLocalAppSessionsForRegistration(registration, true)
@@ -186,11 +220,12 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 	if !handleOK || !runOK {
 		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)
 	}
-	if err := s.localDevelopment.RequireDeveloperMode(ctx); err != nil {
+	mode, err := s.localDevelopment.enabledDeveloperMode(ctx)
+	if err != nil {
 		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED, err)
 	}
 	registration, err := s.localAppKernel.Registrations().GetByHandle(ctx, localDevelopmentRegistrationHandleRef(handle))
-	if err != nil || registration.State != localappkernel.RegistrationStateActive {
+	if err != nil || registration.State != localappkernel.RegistrationStateActive || registration.SourceClass != localappkernel.SourceClassLocalDevelopment {
 		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_RECORD_NOT_FOUND, err)
 	}
 	if runtimev1.LocalDevelopmentShellKind(registration.ShellKind) == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
@@ -200,7 +235,16 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 	if err != nil {
 		return nil, localDevelopmentProjectAuthorityError(err)
 	}
-	registration, err = s.registerLocalDevelopmentProject(ctx, project, localDevelopmentRegistrationHandleRef(handle))
+	observation, err := s.observeLocalDevelopmentExecution(ctx, project)
+	if err != nil {
+		return nil, localDevelopmentFailureAtStageFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_PROVENANCE_UNAVAILABLE, "host-executable", err)
+	}
+	s.localDevelopment.admissionMu.RLock()
+	defer s.localDevelopment.admissionMu.RUnlock()
+	if current, err := s.localDevelopment.DeveloperMode(ctx); err != nil || current != mode {
+		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED, err)
+	}
+	registration, err = s.registerLocalDevelopmentProject(ctx, project, observation, localDevelopmentRegistrationHandleRef(handle))
 	if err != nil || registration.RegistrationHandle != localDevelopmentRegistrationHandleRef(handle) {
 		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_PROVENANCE_UNAVAILABLE, err)
 	}
@@ -208,10 +252,7 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 	if err != nil {
 		return nil, localDevelopmentFailureAtStageFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, "host-storage", err)
 	}
-	hostExecutable, err := s.resolveLocalDevelopmentHostExecutable(ctx, project)
-	if err != nil {
-		return nil, localDevelopmentFailureAtStageFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_PROVENANCE_UNAVAILABLE, "host-executable", err)
-	}
+	hostExecutable := observation.HostExecutable
 	desktopConnection, ok := protectedlocal.DesktopConnectionFromContext(ctx)
 	if !ok || desktopConnection == nil {
 		return nil, localDevelopmentFailure(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)

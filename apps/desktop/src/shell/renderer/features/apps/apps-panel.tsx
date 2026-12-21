@@ -21,12 +21,10 @@ export function AppsPanel({
   storefrontDirectory = homeStorefrontDirectory,
   hostTarget,
   onOpenExternal,
-  onOpenBundledZhiyu,
 }: {
   readonly storefrontDirectory?: StorefrontDirectory;
   readonly hostTarget?: string | null;
   readonly onOpenExternal?: (url: string) => Promise<void>;
-  readonly onOpenBundledZhiyu?: () => Promise<void>;
 } = {}): ReactElement {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
@@ -178,7 +176,7 @@ export function AppsPanel({
 
   return (
     <div data-testid="apps-panel" className="flex min-h-0 flex-1 flex-col">
-      {uninstalledJob ? <InlineAlert tone="info" className="mx-4 mt-2" role="status">
+      {uninstalledJob ? <InlineAlert tone={uninstalledJob.reasonCode === 'program-cleanup-pending' ? 'warning' : 'info'} className="mx-4 mt-2" role="status">
         <span>{t(uninstallOutcomeKey(uninstalledJob.reasonCode), { app: uninstalledJob.displayName || uninstalledJob.appId })}</span>
         <Button tone="ghost" size="sm" onClick={() => setUninstalledJobKey(null)}>{t('Common.close')}</Button>
       </InlineAlert> : null}
@@ -196,7 +194,6 @@ export function AppsPanel({
           products: recentWebApps,
           open: (url) => { void openExternal(url).catch(() => setWebOpenFailed(true)); },
         }}
-        onOpenBundledZhiyu={onOpenBundledZhiyu}
         genreFilter={destination.appsGenre}
         carrierFilter={destination.appsCarrier}
         onGenreChange={(appsGenre) => void navigation.replace({

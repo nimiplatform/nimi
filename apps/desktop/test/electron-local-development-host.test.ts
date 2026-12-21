@@ -2,6 +2,7 @@ import { PNG } from 'pngjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { createServer } from 'node:net';
 import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,7 +23,7 @@ import {
   waitForDevToolsActivePort,
 } from '../src-electron/local-development-host.js';
 import {
-  readElectronAIConfigAllowedRoutes,
+  readElectronCapabilityContractRefs,
   resolveElectronLocalDevelopmentPlan,
   type ElectronLocalDevelopmentPlan,
 } from '../src-electron/local-development-plan.js';
@@ -39,6 +40,7 @@ import { parseRegistration } from '../src/shell/renderer/features/local-developm
 
 const HANDLE = '11'.repeat(32);
 const SUPERVISOR = '22'.repeat(32);
+const enabledDeveloperMode = { readDeveloperModeStatus: async () => ({ state: 'enabled' as const, revision: 2 }) };
 
 function registration(
   overrides: Partial<NimiElectronLocalDevelopmentRegistration> = {},
@@ -66,7 +68,7 @@ it('round-trips native registrations through the renderer including the optional
     const reg = registration();
     const projected = projectRegistration('dev-project-test', {
       ...reg, project: { ...reg.project, appAccess },
-    }, ['local'], []);
+    }, []);
     assert.equal('receiverSelectorDigest' in projected, appAccess.includes('agent.body.pc'));
     if (appAccess.includes('agent.body.pc')) {
       // Runtime hashes the canonical rar_v1_ identifier for the 32 bytes in HANDLE.
@@ -108,7 +110,6 @@ function plan(): ElectronLocalDevelopmentPlan {
     carrier: 'native',
     appId: 'example.local-app',
     displayName: 'Example Local App',
-    aiConfigAllowedRoutes: ['local', 'cloud'],
     projectRoot: '/projects/example',
     rendererOrigin: 'http://127.0.0.1:1420',
     electronExecutable: '/runtime/electron',
@@ -120,6 +121,7 @@ function plan(): ElectronLocalDevelopmentPlan {
 function activeRun() {
   return {
     intentSequence: 1,
+    developerModeRevision: 2,
     plan: plan(),
     supervisorRunId: SUPERVISOR,
     desktopManaged: false,
@@ -164,7 +166,7 @@ function activeRun() {
 type ActivityHost = {
   runs: Map<string, ReturnType<typeof activeRun>>;
   startIntent(app: string, root: string, shell: string, cdp: undefined, origin: 'activity', handle: string): Promise<unknown>;
-  admitRun(plan: ElectronLocalDevelopmentPlan, cdp: undefined, origin: 'activity', handle: string): unknown;
+  admitRun(plan: ElectronLocalDevelopmentPlan, cdp: undefined, origin: 'activity', handle: string, revision: number): unknown;
   startSupervisor(run: ReturnType<typeof activeRun>): void;
 };
 
@@ -175,6 +177,75 @@ function signal() {
 }
 
 describe('Desktop Electron local-development registration host', () => {
+  for (const phase of ['build', 'renderer'] as const) {
+    it(`does not submit an old registration launch after Developer Mode cycles during ${phase}`, {
+      skip: process.platform !== 'win32', timeout: 10_000,
+    }, async (t) => {
+      const root = path.resolve(import.meta.dirname, '../../harness');
+      const app = registration({ project: { ...registration().project, appId: 'nimi.harness', canonicalProjectRoot: root } });
+      const probe = createServer();
+      await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve));
+      const address = probe.address();
+      assert.ok(address && typeof address !== 'string');
+      await new Promise<void>(resolve => probe.close(() => resolve()));
+      let revision = 2;
+      let launches = 0;
+      let releases = 0;
+      let rendererStarts = 0;
+      const host = new ElectronLocalDevelopmentHost(control({
+        listRegistrations: async () => [app],
+        launch: async input => { launches++; return control().launch(input); },
+        endRun: async handle => { assert.equal(handle, HANDLE); releases++; },
+      }), os.tmpdir(), undefined, undefined, undefined, undefined, undefined, {
+        readDeveloperModeStatus: async () => ({ state: 'enabled', revision }),
+      });
+      t.after(() => host.quiesceDataRoot());
+      const internal = host as unknown as ActivityHost & { supervise(run: ReturnType<typeof activeRun>): Promise<void> };
+      let supervision: Promise<void> | undefined;
+      internal.startSupervisor = run => {
+        run.plan = { ...run.plan, rendererOrigin: `http://127.0.0.1:${address.port}`, mainEntry: path.join(root, 'src-electron/main.ts') };
+        supervision = internal.supervise(run);
+      };
+      Reflect.set(host, 'runPackageScript', async () => { if (phase === 'build') revision = 4; });
+      Reflect.set(host, 'spawnPackageScript', () => {
+        rendererStarts++;
+        return Object.assign(new EventEmitter(), { exitCode: null });
+      });
+      t.mock.method(globalThis, 'fetch', async () => {
+        if (phase === 'renderer') revision = 4;
+        return new Response();
+      });
+      assert.equal(await host.startRegistrationHandle(HANDLE), true);
+      await supervision;
+      assert.equal(launches, 0);
+      assert.equal(releases, 1);
+      assert.equal(rendererStarts, phase === 'build' ? 0 : 1);
+      assert.equal(host.hasActiveRuns(), false);
+      assert.equal(await host.startRegistrationHandle(HANDLE), true);
+      await supervision;
+      assert.equal(launches, 1, 'a new launch may use the unchanged registration');
+    });
+  }
+
+  it('publishes the current registration state as a supervised host starts and stops', async (t) => {
+    t.mock.property(process, 'platform', 'darwin');
+    const events: string[] = [];
+    const host = new ElectronLocalDevelopmentHost(
+      control(), os.tmpdir(), undefined, undefined, undefined, undefined, undefined, enabledDeveloperMode,
+      () => events.push([...internal.runs.values()][0]!.status.state),
+    );
+    const internal = host as unknown as ActivityHost & {
+      launchHost(run: ReturnType<typeof activeRun>): Promise<void>;
+      stopRun(run: ReturnType<typeof activeRun>, state: string): Promise<void>;
+    };
+    internal.startSupervisor = () => {};
+    internal.admitRun({ ...plan(), projectRoot: import.meta.dirname, mainEntry: import.meta.filename }, undefined, 'activity', HANDLE, 2);
+    const run = [...internal.runs.values()][0]!;
+    await internal.launchHost(run);
+    await internal.stopRun(run, 'stopped');
+    assert.deepEqual(events, ['preparing', 'starting', 'running', 'stopped']);
+  });
+
   it('waits for the same project Stop to finish before a new launch and preserves cleanup failures', {
     skip: process.platform !== 'win32', timeout: 10_000,
   }, async () => {
@@ -193,7 +264,7 @@ describe('Desktop Electron local-development registration host', () => {
           order.push('terminated');
         },
         endRun: async () => { order.push('released'); },
-      }), os.tmpdir());
+      }), os.tmpdir(), undefined, undefined, undefined, undefined, undefined, enabledDeveloperMode);
       const run = activeRun();
       // Editable launch metadata must not let this project bypass its old cleanup.
       run.plan = { ...resolved, displayName: `${resolved.displayName} before edit` };
@@ -457,7 +528,7 @@ describe('Desktop Electron local-development registration host', () => {
     // Supply resolved manifests without requiring a native installation.
     internal.startIntent = async (_app, root, _shell, cdp, origin, handle) => internal.admitRun({
       ...plan(), projectRoot: root, rendererOrigin: handle === other ? copyOrigin : plan().rendererOrigin,
-    }, cdp, origin, handle);
+    }, cdp, origin, handle, 2);
     const launch = createDesktopAppActivitySourceLaunch({
       resolve: () => async id => ({
         sourceClass: 'local-development', appId: plan().appId,
@@ -491,7 +562,7 @@ describe('Desktop Electron local-development registration host', () => {
     const internal = host as unknown as ActivityHost;
     internal.startIntent = async (_app, _root, _shell, cdp, origin, handle) => {
       internal.runs.set(active.status.runId, active);
-      return internal.admitRun(plan(), cdp, origin, handle);
+      return internal.admitRun(plan(), cdp, origin, handle, 2);
     };
     assert.equal(await host.startRegistrationHandle(HANDLE, false), true);
     assert.equal(internal.runs.size, 1);
@@ -592,24 +663,24 @@ describe('Desktop Electron local-development registration host', () => {
     assert.throws(() => localDevelopmentCdpPort(80), /local-development-cdp-port-invalid/u);
   });
 
-  it('defaults route presentation to local, cloud, and external from v2 ai_slots and rejects retired v1 or invalid sets', async () => {
+  it('projects capability contracts independently of slot routes and rejects invalid declarations', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-ai-config-routes-test-'));
     const manifestPath = path.join(projectRoot, 'nimi.app.yaml');
     try {
       await writeFile(manifestPath, 'schema_version: 2\napp_id: example.local-app\n', 'utf8');
-      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
+      assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), []);
       await writeFile(
         manifestPath,
         'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - local\n      - external\n',
         'utf8',
       );
-      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'external']);
+      assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), ['text.generate']);
       await writeFile(
         manifestPath,
         'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n    allowed_routes:\n      - local\n      - cloud\n      - external\n',
         'utf8',
       );
-      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
+      assert.deepEqual(await readElectronCapabilityContractRefs(manifestPath), ['text.generate']);
       // Duplicate or unknown slot route fails closed
       await writeFile(
         manifestPath,
@@ -617,7 +688,7 @@ describe('Desktop Electron local-development registration host', () => {
         'utf8',
       );
       await assert.rejects(
-        readElectronAIConfigAllowedRoutes(manifestPath),
+        readElectronCapabilityContractRefs(manifestPath),
         /local-development-project-changed/u,
       );
       await writeFile(
@@ -626,18 +697,18 @@ describe('Desktop Electron local-development registration host', () => {
         'utf8',
       );
       await assert.rejects(
-        readElectronAIConfigAllowedRoutes(manifestPath),
+        readElectronCapabilityContractRefs(manifestPath),
         /local-development-project-changed/u,
       );
       // Retired v1 ai_config_ui and omitted schema_version fail closed
       await writeFile(manifestPath, 'app_id: example.local-app\n', 'utf8');
       await assert.rejects(
-        readElectronAIConfigAllowedRoutes(manifestPath),
+        readElectronCapabilityContractRefs(manifestPath),
         { reasonCode: 'local-development-manifest-version-unsupported' },
       );
       await writeFile(manifestPath, 'schema_version: 2\napp_id: example.local-app\nai_config_ui:\n  allowed_routes:\n    - local\n', 'utf8');
       await assert.rejects(
-        readElectronAIConfigAllowedRoutes(manifestPath),
+        readElectronCapabilityContractRefs(manifestPath),
         /local-development-project-changed/u,
       );
     } finally {
@@ -652,7 +723,7 @@ describe('Desktop Electron local-development registration host', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.appId, 'example.local-app');
     assert.deepEqual(rows[0]?.appAccess, ['realm.data', 'future.unknown']);
-    assert.deepEqual(rows[0]?.aiConfigAllowedRoutes, ['local', 'cloud', 'external']);
+    assert.equal(rows[0]?.sourceUnavailable, undefined);
     assert.equal(rows[0]?.sourceGeneration, 3);
     assert.equal(rows[0]?.declarationGeneration, 4);
     assert.match(String(rows[0]?.selector), /^dev-project-/u);
@@ -672,7 +743,7 @@ describe('Desktop Electron local-development registration host', () => {
     );
   });
 
-  it('isolates stale registrations whose submitted manifest no longer exists', async () => {
+  it('keeps a stale registration removable when its manifest no longer exists', async () => {
     const valid = registration();
     const stale = registration({
       registrationHandle: '33'.repeat(32),
@@ -685,10 +756,44 @@ describe('Desktop Electron local-development registration host', () => {
     });
     const host = new ElectronLocalDevelopmentHost(control({
       listRegistrations: async () => [stale, valid],
+      removeRegistration: async (handle) => { assert.equal(handle, stale.registrationHandle); },
     }), '/tmp');
 
     const rows = await host.invoke('local_development_registrations_list', {}) as Array<Record<string, unknown>>;
-    assert.deepEqual(rows.map((row) => row.appId), ['example.local-app']);
+    assert.deepEqual(rows.map((row) => row.appId), ['stale.local-app', 'example.local-app']);
+    assert.equal(parseRegistration(rows[0]).sourceUnavailable, true);
+    assert.deepEqual(rows[0]!.capabilityContractRefs, []);
+    assert.equal(parseRegistration(rows[1]).sourceUnavailable, undefined);
+    const selector = rows[0]!.selector;
+    assert.deepEqual(await host.invoke('local_development_registration_remove', {
+      payload: { selector },
+    }), { selector, removed: true });
+  });
+
+  it('isolates malformed YAML, then restores the same registration when its manifest is repaired', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-broken-project-'));
+    const manifest = path.join(root, 'nimi.app.yaml');
+    const valid = registration();
+    const broken = registration({
+      registrationHandle: '44'.repeat(32),
+      project: { ...valid.project, appId: 'broken.app', canonicalProjectRoot: root, canonicalManifestPath: manifest },
+    });
+    const host = new ElectronLocalDevelopmentHost(control({ listRegistrations: async () => [valid, broken] }), '/tmp');
+    const read = async () => (await host.invoke('local_development_registrations_list', {}) as unknown[]).map(parseRegistration);
+    try {
+      await writeFile(manifest, 'schema_version: 2\nai_slots: [');
+      const [healthy, damaged] = await read();
+      assert.equal(healthy?.sourceUnavailable, undefined);
+      assert.equal(damaged?.sourceUnavailable, true);
+      assert.throws(() => parseRegistration({ ...healthy, sourceUnavailable: 'true' }));
+      await writeFile(manifest, 'schema_version: 2\napp_id: broken.app\n');
+      const [, repaired] = await read();
+      assert.equal(repaired?.selector, damaged?.selector);
+      assert.equal(repaired?.sourceUnavailable, undefined);
+      assert.deepEqual(repaired?.capabilityContractRefs, []);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('removes by renderer selector and never accepts the private handle directly', async () => {
@@ -807,32 +912,18 @@ describe('Desktop Electron local-development registration host', () => {
     assert.equal(registerCalls, 0);
   });
 
-  it('starts Zhiyu only when exactly one canonical local-development registration resolves', async () => {
-    const base = registration();
-    const zhiyu = registration({
-      project: { ...base.project, appId: 'nimi.zhiyu', displayName: 'Zhiyu' },
-    });
-    const host = new ElectronLocalDevelopmentHost(control({ listRegistrations: async () => [zhiyu] }), '/tmp');
-    let starts = 0;
+  it('starts only the exact development registration requested by a source launch', async () => {
+    const selected = registration();
+    const other = registration({ registrationHandle: '44'.repeat(32) });
+    const host = new ElectronLocalDevelopmentHost(control({ listRegistrations: async () => [other, selected] }), '/tmp');
+    const starts: unknown[][] = [];
     const internal = host as unknown as {
-      startIntent: (...args: readonly unknown[]) => Promise<ReturnType<typeof activeRun>['status']>;
+      startIntent: (...args: unknown[]) => Promise<ReturnType<typeof activeRun>['status']>;
     };
-    internal.startIntent = async (...args) => {
-      starts += 1;
-      assert.deepEqual(args, ['nimi.zhiyu', '/projects/example', 'electron', undefined, 'desktop', HANDLE]);
-      return { ...activeRun().status, appId: 'nimi.zhiyu' };
-    };
-    assert.equal(await host.startExactZhiyu(), true);
-    assert.equal(starts, 1);
-
-    const duplicate = registration({
-      registrationHandle: '44'.repeat(32),
-      project: { ...base.project, appId: 'nimi.zhiyu', displayName: 'Zhiyu duplicate' },
-    });
-    const ambiguous = new ElectronLocalDevelopmentHost(control({
-      listRegistrations: async () => [zhiyu, duplicate],
-    }), '/tmp');
-    assert.equal(await ambiguous.startExactZhiyu(), false);
+    internal.startIntent = async (...args) => { starts.push(args); return activeRun().status; };
+    assert.equal(await host.startRegistrationHandle('ff'.repeat(32)), false);
+    assert.equal(await host.startRegistrationHandle(HANDLE), true);
+    assert.deepEqual(starts, [['example.local-app', '/projects/example', 'electron', undefined, 'activity', HANDLE]]);
   });
 
   it('starts an existing registration by exact handle without registering a new Subject', async () => {
@@ -1961,7 +2052,7 @@ describe('Desktop Electron local-development registration host', () => {
           await writeFile(path.join(hostProfileRoot, 'session-data', 'DevToolsActivePort'), '19491\n/devtools/browser/x\n');
           return { processId: 42, bindDeadlineUnixMs: Date.now() + 10_000, hostProfileRoot };
         },
-      }), root, gate);
+      }), root, gate, undefined, undefined, undefined, undefined, enabledDeveloperMode);
       const run = { ...activeRun(), requestedCdpPort: 0, plan: { ...plan(), projectRoot, mainEntry } };
       await (host as unknown as { launchHost(context: typeof run): Promise<void> }).launchHost(run);
       assert.equal((run.status as { cdpPort?: number }).cdpPort, 19491);
@@ -1994,7 +2085,7 @@ describe('Desktop Electron local-development registration host', () => {
           launchedWhileOpen = openPending;
           return { processId: 42, bindDeadlineUnixMs: Date.now() + 10_000, hostProfileRoot: root };
         },
-      }), root, gate);
+      }), root, gate, undefined, undefined, undefined, undefined, enabledDeveloperMode);
       const run = { ...activeRun(), plan: { ...plan(), projectRoot, mainEntry } };
       launch = (host as unknown as { launchHost(context: typeof run): Promise<void> }).launchHost(run);
       await Promise.race([
@@ -2026,7 +2117,7 @@ describe('Desktop Electron local-development registration host', () => {
           launched += 1;
           return { processId: 42, bindDeadlineUnixMs: Date.now() + 10_000, hostProfileRoot: root };
         },
-      }), root, gate);
+      }), root, gate, undefined, undefined, undefined, undefined, enabledDeveloperMode);
       const run = { ...activeRun(), plan: { ...plan(), projectRoot, mainEntry } };
       (host as unknown as { runs: Map<string, typeof run> }).runs.set(run.status.runId, run);
       let release!: () => void;
@@ -2137,8 +2228,8 @@ describe('Desktop local-development App introduction', () => {
         })],
       });
       const host = new ElectronLocalDevelopmentHost(appControl, '/tmp');
-      const [row] = await host.invoke('local_development_registrations_list', {}) as Array<{ selector: string; aiConfigAllowedRoutes: readonly string[] }>;
-      assert.deepEqual(row?.aiConfigAllowedRoutes, ['local']);
+      const [row] = await host.invoke('local_development_registrations_list', {}) as Array<{ selector: string; capabilityContractRefs: readonly string[] }>;
+      assert.deepEqual(row?.capabilityContractRefs, ['text.generate']);
       const result = await host.invoke('local_development_project_readme', {
         payload: { selector: row!.selector },
       }) as { selector: string; content: string | null; fileName: string | null };
@@ -2303,14 +2394,14 @@ describe('Desktop local-development capability contract refs', () => {
         'schema_version: 2\napp_id: example.local-app\nai_slots:\n  - slot_id: main\n    capability_contract: text.generate\n  - slot_id: main\n    capability_contract: audio.synthesize\n',
         'utf8',
       );
-      assert.deepEqual(await host.invoke('local_development_registrations_list', {}), []);
+      assert.deepEqual((await host.invoke('local_development_registrations_list', {}) as Array<{ capabilityContractRefs: string[] }>).map(row => row.capabilityContractRefs), [[]]);
 
       await writeFile(
         path.join(projectRoot, 'nimi.app.yaml'),
         'schema_version: 2\napp_id: example.local-app\ncapability_contract_refs:\n  - text.generate\n',
         'utf8',
       );
-      assert.deepEqual(await host.invoke('local_development_registrations_list', {}), []);
+      assert.deepEqual((await host.invoke('local_development_registrations_list', {}) as Array<{ capabilityContractRefs: string[] }>).map(row => row.capabilityContractRefs), [[]]);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -2459,6 +2550,7 @@ describe('Desktop local-development caller boundary', () => {
       resumeIntent(selector: string, appId: string, projectRoot: string, shell: string): Promise<unknown>;
     };
     await assert.rejects(internal.startLauncherIntent('example.local-app', '/projects/example', 'electron'), /local-development-registration-selection-required/);
+    await assert.rejects(internal.startLauncherIntent('example.local-app', '/projects/other', 'electron'), /local-development-project-already-registered/);
     await assert.rejects(internal.resumeIntent('dev-project-expired', 'example.local-app', '/projects/example', 'electron'), /local-development-registration-not-found/);
     assert.equal(registrations, 0);
   });

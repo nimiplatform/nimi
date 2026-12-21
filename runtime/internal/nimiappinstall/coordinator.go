@@ -37,7 +37,7 @@ var (
 	ErrInvalidCoordinator            = errors.New("invalid public App install coordinator")
 	ErrUnsupportedInstallPlatform    = errors.New("public App install is unsupported on this platform")
 	ErrInstallTarget                 = errors.New("invalid approved public App install target")
-	ErrAppAlreadyInstalled           = errors.New("public App is already installed")
+	ErrAppAlreadyInstalled           = localappkernel.ErrAppAlreadyInstalled
 	ErrUpdateUnavailable             = errors.New("public App update is unavailable")
 	ErrUpdateHostRunning             = errors.New("stop the installed App before updating")
 	ErrReleasePublication            = errors.New("public App release publication failed")
@@ -449,7 +449,7 @@ func (coordinator *Coordinator) beginInstallLocked(
 		DisplayName: resolved.DisplayName, TargetVersion: resolved.Version, TargetOS: resolved.Target.OS, TargetArch: resolved.Target.Arch, PreviousRelease: previous,
 	})
 	if err != nil {
-		if errors.Is(err, localappkernel.ErrPackageJobActive) {
+		if errors.Is(err, localappkernel.ErrPackageJobActive) || errors.Is(err, ErrAppAlreadyInstalled) {
 			return publicappregistry.ResolvedApprovedTarget{}, localappkernel.PackageJob{}, err
 		}
 		return publicappregistry.ResolvedApprovedTarget{}, localappkernel.PackageJob{}, fmt.Errorf("begin public App install: %w", errors.Join(ErrInstallPersistenceUnavailable, err))

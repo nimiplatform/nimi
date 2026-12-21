@@ -8,7 +8,7 @@ import type { NimiAIConfigSnapshot } from '@nimiplatform/kit/core/sdk-contract';
 const snapshot: NimiAIConfigSnapshot = { config: null, revision: '0', effectiveSelections: [] };
 const registration = (index: number): LocalDevelopmentRegistration => ({
   selector: `dev-${index}`, appId: `app.${index}`, displayName: `App ${index}`, canonicalProjectRoot: `/app-${index}`,
-  shell: 'electron', appAccess: ['runtime.consume'], aiConfigAllowedRoutes: ['local'], capabilityContractRefs: [],
+  shell: 'electron', appAccess: ['runtime.consume'], capabilityContractRefs: [],
   sourceGeneration: 1, declarationGeneration: 1, registeredAtUnixMs: index, updatedAtUnixMs: index,
 });
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));

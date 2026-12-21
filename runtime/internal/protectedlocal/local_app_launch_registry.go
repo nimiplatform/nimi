@@ -189,6 +189,24 @@ func (registry *LocalAppLaunchRegistry) BoundInstalledProcessPolicy(pid uint32) 
 	return binding.process, *binding.installed, true
 }
 
+func (registry *LocalAppLaunchRegistry) RevokeDevelopment() {
+	registry.mu.Lock()
+	var revoked []*localAppLaunchBinding
+	for id, binding := range registry.byLaunch {
+		if binding.installed == nil {
+			delete(registry.byLaunch, id)
+			delete(registry.byPID, binding.process.PID)
+			close(binding.done)
+			revoked = append(revoked, binding)
+		}
+	}
+	registry.mu.Unlock()
+	for _, binding := range revoked {
+		binding.revoke()
+		_ = binding.liveness.Close()
+	}
+}
+
 func (registry *LocalAppLaunchRegistry) RevokeInstalled(launchID Identifier) {
 	if registry == nil {
 		return

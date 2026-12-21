@@ -1,5 +1,6 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <AppKit/AppKit.h>
+#import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
 #import <Security/SecCode.h>
 #import <Security/SecRequirement.h>
@@ -1444,11 +1445,42 @@ int nimi_macos_child_exit_code(uint32_t pid, uint32_t *output) {
     return 1;
 }
 
+// Fixed layout shared with macos_supervised_process::FocusTarget.
+typedef struct {
+    uint32_t pid;
+    uint32_t parent;
+    uint64_t started_us;
+    unsigned char path_hash[CC_SHA256_DIGEST_LENGTH];
+} nimi_focus_target;
+
+static int nimi_focus_snapshot(uint32_t pid, uint32_t parent, nimi_focus_target *out) {
+    struct proc_bsdinfo info;
+    char path[PROC_PIDPATHINFO_MAXSIZE];
+    if (!parent || !out || nimi_process_snapshot((pid_t)pid, &info, path, sizeof(path)) != 0 ||
+        info.pbi_ppid != parent || info.pbi_uid != geteuid() || info.pbi_ruid != getuid()) return ESRCH;
+    out->pid = pid;
+    out->parent = parent;
+    out->started_us = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
+    CC_SHA256(path, (CC_LONG)strlen(path), out->path_hash);
+    return 0;
+}
+
+int nimi_macos_child_focus_target(uint32_t pid, nimi_focus_target *out) {
+    return nimi_focus_snapshot(pid, (uint32_t)getpid(), out);
+}
+
+int nimi_macos_focus_target_current(nimi_focus_target expected) {
+    nimi_focus_target current;
+    return nimi_focus_snapshot(expected.pid, expected.parent, &current) == 0 &&
+           current.started_us == expected.started_us &&
+           memcmp(current.path_hash, expected.path_hash, sizeof(current.path_hash)) == 0;
+}
+
 // @nimi-authority: rule.nimi.desktop.bridge-ipc.r022
-static int nimi_macos_focus_child_on_main(uint32_t pid) {
+static int nimi_macos_focus_child_on_main(nimi_focus_target target) {
     @autoreleasepool {
-        NSRunningApplication *application = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)pid];
-        if (application == nil || application.terminated) return ESRCH;
+        NSRunningApplication *application = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)target.pid];
+        if (application == nil || application.terminated || !nimi_macos_focus_target_current(target)) return ESRCH;
         // Use the existing Electron application only. This carrier must never
         // manufacture a second shell when called without an AppKit host.
         if (NSApp == nil) return ESRCH;
@@ -1475,19 +1507,18 @@ static int nimi_macos_focus_child_on_main(uint32_t pid) {
     }
 }
 
-int nimi_macos_focus_child(uint32_t pid) {
-    if (pid == 0) return EINVAL;
+int nimi_macos_focus_child(nimi_focus_target target) {
+    if (target.pid == 0) return EINVAL;
     if (NSApp == nil) return ESRCH;
-    if (NSThread.isMainThread) return nimi_macos_focus_child_on_main(pid);
+    if (NSThread.isMainThread) return nimi_macos_focus_child_on_main(target);
     @autoreleasepool {
-        // NAPI invokes this from a worker while the exact owned process is
-        // retained. Bound the main-queue handoff and cancel unstarted work so
-        // an unresponsive host cannot focus a stale destination later.
+        // Bound the handoff from the NAPI worker. The child may exit while
+        // Home is waiting for the main queue to process the request.
         const NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 2.0;
         __block int result = ETIMEDOUT;
         dispatch_block_t request = dispatch_block_create(0, ^{
             if (NSProcessInfo.processInfo.systemUptime >= deadline) return;
-            result = nimi_macos_focus_child_on_main(pid);
+            result = nimi_macos_focus_child_on_main(target);
         });
         dispatch_async(dispatch_get_main_queue(), request);
         if (dispatch_block_wait(request, dispatch_time(DISPATCH_TIME_NOW, 2LL * NSEC_PER_SEC)) != 0) {

@@ -96,11 +96,14 @@ void app.whenReady().then(async () => {
 
   await createMainWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      void createMainWindow();
-    }
-  });
+  const activate = () => {
+    if (quitting || resettingRenderer) return;
+    const windows = BrowserWindow.getAllWindows();
+    if (!windows.length) void createMainWindow();
+    else if (windows.length === 1 && windows[0]!.isMinimized()) windows[0]!.restore();
+  };
+  app.on('activate', activate);
+  app.on('did-become-active', activate);
 });
 
 function configureLabElectronChromiumRuntime(): void {

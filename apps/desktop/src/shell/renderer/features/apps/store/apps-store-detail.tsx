@@ -13,7 +13,6 @@ import { StorefrontDetailView } from '@nimiplatform/storefront-ui';
 import type { StorefrontDetail } from '@nimiplatform/storefront-ui/core';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { HomeDestination, HomeNavigation } from '../../../app-shell/providers/home-navigation.js';
-import { invokeChecked } from '../../../bridge/runtime-bridge/invoke.js';
 import {
   canRequestCatalogInstall,
   type AppCardActionId,
@@ -35,7 +34,6 @@ export type AppsStoreViewProps = {
   readonly actionFeedback?: ReactNode;
   readonly hostTarget?: string | null;
   readonly onOpenExternal?: (url: string) => Promise<void>;
-  readonly onOpenBundledZhiyu?: () => Promise<void>;
 };
 
 export function StoreDetail({
@@ -50,7 +48,6 @@ export function StoreDetail({
   actionFeedback,
   hostTarget,
   onOpenExternal,
-  onOpenBundledZhiyu,
   onBack,
 }: AppsStoreViewProps & { readonly p: StorefrontDetail; readonly language: string; readonly onBack: () => void }) {
   const { t } = useTranslation();
@@ -103,21 +100,6 @@ export function StoreDetail({
     }
   }
 
-  async function openBundled() {
-    setError('');
-    try {
-      if (onOpenBundledZhiyu) {
-        await onOpenBundledZhiyu();
-        return;
-      }
-      await invokeChecked('bundled_zhiyu_open', {}, (value) => {
-        if (!(value as { opened?: boolean })?.opened) throw new Error('open');
-      });
-    } catch {
-      setError(t('Apps.bundled.openFailed'));
-    }
-  }
-
   const handleOpenExternal = (url: string): void => {
     setError('');
     const opener = onOpenExternal ?? openExternalUrl;
@@ -126,8 +108,7 @@ export function StoreDetail({
 
   const sizeSuffix = status.desktopTarget?.sizeLabel ? ` · ${status.desktopTarget.sizeLabel}` : '';
   const hasDesktopPrimary = Boolean(
-    status.isBundledZhiyu
-    || status.runTransition
+    status.runTransition
     || status.needsRepair
     || (verified?.committedRelease && status.actionPlan?.primary?.id === 'launch')
     || status.activePackageJob,
@@ -151,17 +132,6 @@ export function StoreDetail({
 
   const actions = (
     <>
-      {status.isBundledZhiyu && (
-        <button
-          type="button"
-          data-testid="apps-store-detail-open-zhiyu"
-          className="sf-action sf-primary"
-          onClick={() => void openBundled()}
-        >
-          <Play size={16} aria-hidden="true" />
-          {t('Apps.store.openZhiyu')}
-        </button>
-      )}
       {status.runTransition && (
         <button
           type="button"
@@ -245,7 +215,7 @@ export function StoreDetail({
           <ExternalLink size={15} aria-hidden="true" />
         </button>
       )}
-      {!verified?.committedRelease && !status.isBundledZhiyu && !status.activePackageJob && status.desktopTarget && (
+      {!verified?.committedRelease && !status.activePackageJob && status.desktopTarget && (
         <button
           type="button"
           data-testid="apps-store-detail-install"
