@@ -809,12 +809,12 @@ services:
       - name: GetLocalAppAgentManagerSnapshot
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot
-      - name: GetLocalAppAgentUtopiaSnapshot
+      - name: GetLocalAppAgentLifeSpaceSnapshot
         type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot
-      - name: UpdateLocalAppAgentUtopiaSettings
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot
+      - name: UpdateLocalAppAgentLifeSpaceSettings
         type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings
       - name: GetLocalAppSharedLocalAgentAIConfig
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppSharedLocalAgentAIConfig
@@ -1013,6 +1013,16 @@ services:
   - name: AgentSessionService
     source_rule: K-RPC-002
     methods:
+      - name: GetPartnerChatReceiver
+        type: unary
+        authority_status: admitted_exact_desktop_partner_chat
+        transport_disposition: protected_desktop_control_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver
+      - name: SetPartnerChatReceiver
+        type: unary
+        authority_status: admitted_exact_desktop_partner_chat
+        transport_disposition: protected_desktop_control_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver
       - name: GetPcWorkHandoffReceiver
         type: unary
         authority_status: admitted_exact_desktop_pc_work_handoff
@@ -1023,6 +1033,11 @@ services:
         authority_status: admitted_exact_desktop_pc_work_handoff
         transport_disposition: protected_desktop_control_only
         protected_transport_ref: /nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver
+      - name: GetSelectedPcWorkHandoffReceiver
+        type: unary
+        authority_status: admitted_local_app
+        transport_disposition: protected_local_app_host_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver
       - name: RouteAndSubmitInput
         type: unary
         authority_status: admitted_local_app

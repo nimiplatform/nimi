@@ -6,54 +6,54 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1";
 
-message GetLocalAppAgentUtopiaSnapshotRequest {}
+message GetLocalAppAgentLifeSpaceSnapshotRequest {}
 
-message LocalAppUtopiaParameterCondition {
+message LocalAppLifeSpaceParameterCondition {
   string parameter_key = 1;
   repeated string allowed_values = 2;
 }
 
-message LocalAppUtopiaParameterOption {
+message LocalAppLifeSpaceParameterOption {
   string value = 1;
   string label = 2;
   string summary = 3;
 }
 
-message LocalAppUtopiaParameterSpec {
+message LocalAppLifeSpaceParameterSpec {
   string key = 1;
   string label = 2;
   string default_value = 3;
-  repeated LocalAppUtopiaParameterOption options = 4;
+  repeated LocalAppLifeSpaceParameterOption options = 4;
 }
 
-message LocalAppUtopiaPersonalQuarterSpec {
+message LocalAppLifeSpacePersonalQuarterSpec {
   string id = 1;
   string name = 2;
   string sensory_traits = 3;
 }
 
-message LocalAppUtopiaPlaceSpec {
+message LocalAppLifeSpacePlaceSpec {
   string id = 1;
   string name = 2;
   string archetype = 3;
   bool indoor = 4;
   string sensory_traits = 5;
-  repeated LocalAppUtopiaParameterCondition open_when = 6;
+  repeated LocalAppLifeSpaceParameterCondition open_when = 6;
 }
 
-message LocalAppUtopiaActivitySpec {
+message LocalAppLifeSpaceActivitySpec {
   string id = 1;
   string name = 2;
   repeated string place_ids = 3;
   string social_mode = 4;
   repeated string allowed_dayparts = 5;
-  repeated LocalAppUtopiaParameterCondition when = 6;
+  repeated LocalAppLifeSpaceParameterCondition when = 6;
   int32 min_duration_minutes = 7;
   int32 max_duration_minutes = 8;
   string scene_hint = 9;
 }
 
-message LocalAppUtopiaEventPresetSpec {
+message LocalAppLifeSpaceEventPresetSpec {
   string id = 1;
   // Opaque app-authored scenery key (lowercase slug).
   string scenery_kind = 2;
@@ -63,26 +63,26 @@ message LocalAppUtopiaEventPresetSpec {
   int32 default_duration_minutes = 6;
 }
 
-message LocalAppUtopiaHabitatSpec {
+message LocalAppLifeSpaceHabitatSpec {
   string schema_version = 1;
   string habitat_id = 2;
   string title = 3;
   // Opaque app-authored tag (lowercase slug), with no Runtime theme catalog.
   string theme_tag = 4;
   string backdrop_summary = 5;
-  LocalAppUtopiaPersonalQuarterSpec personal_quarter = 6;
-  repeated LocalAppUtopiaPlaceSpec places = 7;
-  repeated LocalAppUtopiaActivitySpec activities = 8;
-  repeated LocalAppUtopiaParameterSpec parameters = 9;
-  repeated LocalAppUtopiaEventPresetSpec event_presets = 10;
+  LocalAppLifeSpacePersonalQuarterSpec personal_quarter = 6;
+  repeated LocalAppLifeSpacePlaceSpec places = 7;
+  repeated LocalAppLifeSpaceActivitySpec activities = 8;
+  repeated LocalAppLifeSpaceParameterSpec parameters = 9;
+  repeated LocalAppLifeSpaceEventPresetSpec event_presets = 10;
 }
 
-message LocalAppUtopiaParameterEntry {
+message LocalAppLifeSpaceParameterEntry {
   string key = 1;
   string value = 2;
 }
 
-message LocalAppUtopiaActiveEvent {
+message LocalAppLifeSpaceActiveEvent {
   string event_id = 1;
   string slot = 2;
   // Opaque app-authored scenery key (lowercase slug).
@@ -94,7 +94,7 @@ message LocalAppUtopiaActiveEvent {
   google.protobuf.Timestamp expires_at = 8;
 }
 
-message LocalAppUtopiaFrame {
+message LocalAppLifeSpaceFrame {
   string activity_id = 1;
   string title = 2;
   string habitat_activation_id = 3;
@@ -107,21 +107,21 @@ message LocalAppUtopiaFrame {
   bool interaction = 10;
 }
 
-message LocalAppUtopiaResident {
+message LocalAppLifeSpaceResident {
   string agent_handle = 1;
   string display_name = 2;
   bool solitary = 3;
-  LocalAppUtopiaFrame current = 4;
-  LocalAppUtopiaFrame recent = 5;
-  LocalAppUtopiaFrame next = 6;
+  LocalAppLifeSpaceFrame current = 4;
+  LocalAppLifeSpaceFrame recent = 5;
+  LocalAppLifeSpaceFrame next = 6;
 }
 
-message LocalAppUtopiaPlaceOccupancy {
+message LocalAppLifeSpacePlaceOccupancy {
   string place_id = 1;
   repeated string agent_handles = 2;
 }
 
-message LocalAppUtopiaSharedActivity {
+message LocalAppLifeSpaceSharedActivity {
   string activity_ref = 1;
   string habitat_activation_id = 2;
   string habitat_id = 3;
@@ -138,7 +138,7 @@ message LocalAppUtopiaSharedActivity {
   google.protobuf.Timestamp accepted_at = 14;
 }
 
-message LocalAppUtopiaRelocationSummary {
+message LocalAppLifeSpaceRelocationSummary {
   string from_habitat_id = 1;
   string from_habitat_title = 2;
   string to_habitat_id = 3;
@@ -146,35 +146,35 @@ message LocalAppUtopiaRelocationSummary {
   google.protobuf.Timestamp relocated_at = 5;
 }
 
-message GetLocalAppAgentUtopiaSnapshotResponse {
+message GetLocalAppAgentLifeSpaceSnapshotResponse {
   uint64 revision = 1;
   google.protobuf.Timestamp observed_at = 2;
   string habitat_activation_id = 3;
   string content_digest = 4;
   string timezone = 5;
   bool public_participation = 6;
-  LocalAppUtopiaHabitatSpec habitat = 7;
-  repeated LocalAppUtopiaParameterEntry parameter_values = 8;
+  LocalAppLifeSpaceHabitatSpec habitat = 7;
+  repeated LocalAppLifeSpaceParameterEntry parameter_values = 8;
   repeated string open_place_ids = 9;
-  repeated LocalAppUtopiaActiveEvent active_events = 10;
-  LocalAppUtopiaRelocationSummary last_relocation = 11;
-  repeated LocalAppUtopiaResident residents = 12;
-  repeated LocalAppUtopiaPlaceOccupancy occupancy = 13;
-  repeated LocalAppUtopiaSharedActivity shared_activities = 14;
+  repeated LocalAppLifeSpaceActiveEvent active_events = 10;
+  LocalAppLifeSpaceRelocationSummary last_relocation = 11;
+  repeated LocalAppLifeSpaceResident residents = 12;
+  repeated LocalAppLifeSpacePlaceOccupancy occupancy = 13;
+  repeated LocalAppLifeSpaceSharedActivity shared_activities = 14;
 }
 
-message LocalAppUtopiaActivateHabitatChange {
-  LocalAppUtopiaHabitatSpec habitat = 1;
-  repeated LocalAppUtopiaParameterEntry initial_parameters = 2;
+message LocalAppLifeSpaceActivateHabitatChange {
+  LocalAppLifeSpaceHabitatSpec habitat = 1;
+  repeated LocalAppLifeSpaceParameterEntry initial_parameters = 2;
   optional string timezone = 3;
 }
 
-message LocalAppUtopiaPresetEventTrigger {
+message LocalAppLifeSpacePresetEventTrigger {
   string preset_id = 1;
   optional int32 duration_minutes = 2;
 }
 
-message LocalAppUtopiaCustomEventTrigger {
+message LocalAppLifeSpaceCustomEventTrigger {
   // Opaque app-authored scenery key (lowercase slug).
   string scenery_kind = 1;
   string label = 2;
@@ -183,39 +183,39 @@ message LocalAppUtopiaCustomEventTrigger {
   int32 duration_minutes = 5;
 }
 
-message LocalAppUtopiaEventMutation {
+message LocalAppLifeSpaceEventMutation {
   oneof action {
-    LocalAppUtopiaPresetEventTrigger trigger_preset = 1;
-    LocalAppUtopiaCustomEventTrigger put_custom = 2;
+    LocalAppLifeSpacePresetEventTrigger trigger_preset = 1;
+    LocalAppLifeSpaceCustomEventTrigger put_custom = 2;
     string clear_event_id = 3;
   }
 }
 
-message LocalAppUtopiaApplyTuningChange {
-  repeated LocalAppUtopiaParameterEntry parameters = 1;
-  LocalAppUtopiaEventMutation event_mutation = 2;
+message LocalAppLifeSpaceApplyTuningChange {
+  repeated LocalAppLifeSpaceParameterEntry parameters = 1;
+  LocalAppLifeSpaceEventMutation event_mutation = 2;
 }
 
-message LocalAppUtopiaSolitudeChange {
+message LocalAppLifeSpaceSolitudeChange {
   string agent_handle = 1;
   bool solitary = 2;
 }
 
-message UpdateLocalAppAgentUtopiaSettingsRequest {
+message UpdateLocalAppAgentLifeSpaceSettingsRequest {
   reserved 3;
   reserved "restore_default";
 
   uint64 expected_revision = 1;
   oneof change {
-    LocalAppUtopiaActivateHabitatChange activate_habitat = 2;
-    LocalAppUtopiaApplyTuningChange apply_tuning = 4;
+    LocalAppLifeSpaceActivateHabitatChange activate_habitat = 2;
+    LocalAppLifeSpaceApplyTuningChange apply_tuning = 4;
     bool public_participation = 5;
-    LocalAppUtopiaSolitudeChange solitude = 6;
+    LocalAppLifeSpaceSolitudeChange solitude = 6;
     string timezone = 7;
   }
 }
 
-message UpdateLocalAppAgentUtopiaSettingsResponse {
+message UpdateLocalAppAgentLifeSpaceSettingsResponse {
   uint64 revision = 1;
   string habitat_activation_id = 2;
   string habitat_id = 3;
@@ -223,7 +223,7 @@ message UpdateLocalAppAgentUtopiaSettingsResponse {
   string content_digest = 5;
   string timezone = 6;
   bool public_participation = 7;
-  repeated LocalAppUtopiaParameterEntry parameter_values = 8;
+  repeated LocalAppLifeSpaceParameterEntry parameter_values = 8;
   repeated string open_place_ids = 9;
-  repeated LocalAppUtopiaActiveEvent active_events = 10;
+  repeated LocalAppLifeSpaceActiveEvent active_events = 10;
 }

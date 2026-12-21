@@ -53,7 +53,7 @@ capabilities:
     governance:
       owner: runtime-route
       dataMovement: local-or-cloud-by-selected-route
-      retention: zhiyu-retains-no-provider-payload
+      retention: chat-app-retains-no-provider-payload
       revocation: change-runtime-route-or-revoke-connector
       auditSource: runtime-route-evidence
     source_rule: P-CAPCAT-001

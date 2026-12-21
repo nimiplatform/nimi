@@ -39,12 +39,28 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "DeleteSessionResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver",
+    "service": "AgentSessionService",
+    "method": "GetPartnerChatReceiver",
+    "kind": "unary",
+    "requestType": "GetPartnerChatReceiverRequest",
+    "responseType": "GetPartnerChatReceiverResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver",
     "service": "AgentSessionService",
     "method": "GetPcWorkHandoffReceiver",
     "kind": "unary",
     "requestType": "GetPcWorkHandoffReceiverRequest",
     "responseType": "GetPcWorkHandoffReceiverResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver",
+    "service": "AgentSessionService",
+    "method": "GetSelectedPcWorkHandoffReceiver",
+    "kind": "unary",
+    "requestType": "GetSelectedPcWorkHandoffReceiverRequest",
+    "responseType": "GetSelectedPcWorkHandoffReceiverResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/GetSession",
@@ -93,6 +109,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "RouteAndSubmitInputRequest",
     "responseType": "RouteAndSubmitInputResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver",
+    "service": "AgentSessionService",
+    "method": "SetPartnerChatReceiver",
+    "kind": "unary",
+    "requestType": "SetPartnerChatReceiverRequest",
+    "responseType": "SetPartnerChatReceiverResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver",
@@ -399,6 +423,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "GetLocalAppAgentIntroductionResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot",
+    "service": "RuntimeAgentService",
+    "method": "GetLocalAppAgentLifeSpaceSnapshot",
+    "kind": "unary",
+    "requestType": "GetLocalAppAgentLifeSpaceSnapshotRequest",
+    "responseType": "GetLocalAppAgentLifeSpaceSnapshotResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot",
     "service": "RuntimeAgentService",
     "method": "GetLocalAppAgentManagerSnapshot",
@@ -421,14 +453,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "GetLocalAppAgentRealtimeStatusRequest",
     "responseType": "GetLocalAppAgentRealtimeStatusResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot",
-    "service": "RuntimeAgentService",
-    "method": "GetLocalAppAgentUtopiaSnapshot",
-    "kind": "unary",
-    "requestType": "GetLocalAppAgentUtopiaSnapshotRequest",
-    "responseType": "GetLocalAppAgentUtopiaSnapshotResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWork",
@@ -823,12 +847,12 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "UpdateLocalAppAgentConversationContextResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings",
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings",
     "service": "RuntimeAgentService",
-    "method": "UpdateLocalAppAgentUtopiaSettings",
+    "method": "UpdateLocalAppAgentLifeSpaceSettings",
     "kind": "unary",
-    "requestType": "UpdateLocalAppAgentUtopiaSettingsRequest",
-    "responseType": "UpdateLocalAppAgentUtopiaSettingsResponse"
+    "requestType": "UpdateLocalAppAgentLifeSpaceSettingsRequest",
+    "responseType": "UpdateLocalAppAgentLifeSpaceSettingsResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment",

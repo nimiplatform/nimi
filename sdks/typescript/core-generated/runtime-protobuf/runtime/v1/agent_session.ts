@@ -13,6 +13,74 @@ import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
 import { ReasonCode } from "./common";
 /**
+ * Management lists only eligible registrations on this computer. The reference
+ * identifies a choice, never a credential or a launch selector.
+ *
+ * @generated from protobuf message nimi.runtime.v1.PartnerChatReceiver
+ */
+export interface PartnerChatReceiver {
+    /**
+     * @generated from protobuf field: string app_id = 1
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: string display_name = 2
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string source_ref = 3
+     */
+    sourceRef: string;
+    /**
+     * @generated from protobuf field: string source_class = 4
+     */
+    sourceClass: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetPartnerChatReceiverRequest
+ */
+export interface GetPartnerChatReceiverRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetPartnerChatReceiverResponse
+ */
+export interface GetPartnerChatReceiverResponse {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.PartnerChatReceiver candidates = 1
+     */
+    candidates: PartnerChatReceiver[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PartnerChatReceiver selected = 2
+     */
+    selected?: PartnerChatReceiver;
+    /**
+     * The saved choice is no longer eligible. It can still be cleared.
+     *
+     * @generated from protobuf field: bool selection_unavailable = 3
+     */
+    selectionUnavailable: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPartnerChatReceiverRequest
+ */
+export interface SetPartnerChatReceiverRequest {
+    /**
+     * Empty clears the preference.
+     *
+     * @generated from protobuf field: string source_ref = 1
+     */
+    sourceRef: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPartnerChatReceiverResponse
+ */
+export interface SetPartnerChatReceiverResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PartnerChatReceiver selected = 1
+     */
+    selected?: PartnerChatReceiver;
+}
+/**
  * Projection of an exact installed receiver. The opaque selector and activity
  * reference identify an installation and grant no authority.
  *
@@ -53,6 +121,29 @@ export interface GetPcWorkHandoffReceiverResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.PcWorkHandoffReceiver candidates = 2
      */
     candidates: PcWorkHandoffReceiver[];
+}
+/**
+ * A sender can confirm the current receiver without obtaining management access.
+ *
+ * @generated from protobuf message nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest
+ */
+export interface GetSelectedPcWorkHandoffReceiverRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse
+ */
+export interface GetSelectedPcWorkHandoffReceiverResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver selected = 1
+     */
+    selected?: PcWorkHandoffReceiver;
+    /**
+     * Compare after a transient reconnect before showing an in-memory brief.
+     * This reference grants no access and is never a caller-supplied identity.
+     *
+     * @generated from protobuf field: string sender_scope_ref = 2
+     */
+    senderScopeRef: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
@@ -330,6 +421,13 @@ export interface RouteAndSubmitInputRequest {
      * @generated from protobuf field: string trust_tier_hint = 15
      */
     trustTierHint: string;
+    /**
+     * Required for editable briefs. Echo the selected activity_source_ref shown
+     * at confirmation. This is a comparison value, never a grant or a target.
+     *
+     * @generated from protobuf field: optional string confirmed_handoff_receiver_ref = 16
+     */
+    confirmedHandoffReceiverRef?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.RouteAndSubmitInputResponse
@@ -1403,6 +1501,270 @@ export enum BodyOutboxCommandKind {
     PURGE_AGENT = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
+class PartnerChatReceiver$Type extends MessageType<PartnerChatReceiver> {
+    constructor() {
+        super("nimi.runtime.v1.PartnerChatReceiver", [
+            { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "source_class", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PartnerChatReceiver>): PartnerChatReceiver {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.appId = "";
+        message.displayName = "";
+        message.sourceRef = "";
+        message.sourceClass = "";
+        if (value !== undefined)
+            reflectionMergePartial<PartnerChatReceiver>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PartnerChatReceiver): PartnerChatReceiver {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string app_id */ 1:
+                    message.appId = reader.string();
+                    break;
+                case /* string display_name */ 2:
+                    message.displayName = reader.string();
+                    break;
+                case /* string source_ref */ 3:
+                    message.sourceRef = reader.string();
+                    break;
+                case /* string source_class */ 4:
+                    message.sourceClass = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PartnerChatReceiver, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string app_id = 1; */
+        if (message.appId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.appId);
+        /* string display_name = 2; */
+        if (message.displayName !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
+        /* string source_ref = 3; */
+        if (message.sourceRef !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.sourceRef);
+        /* string source_class = 4; */
+        if (message.sourceClass !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.sourceClass);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PartnerChatReceiver
+ */
+export const PartnerChatReceiver = new PartnerChatReceiver$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPartnerChatReceiverRequest$Type extends MessageType<GetPartnerChatReceiverRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetPartnerChatReceiverRequest", []);
+    }
+    create(value?: PartialMessage<GetPartnerChatReceiverRequest>): GetPartnerChatReceiverRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetPartnerChatReceiverRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPartnerChatReceiverRequest): GetPartnerChatReceiverRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPartnerChatReceiverRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPartnerChatReceiverRequest
+ */
+export const GetPartnerChatReceiverRequest = new GetPartnerChatReceiverRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPartnerChatReceiverResponse$Type extends MessageType<GetPartnerChatReceiverResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetPartnerChatReceiverResponse", [
+            { no: 1, name: "candidates", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PartnerChatReceiver },
+            { no: 2, name: "selected", kind: "message", T: () => PartnerChatReceiver },
+            { no: 3, name: "selection_unavailable", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetPartnerChatReceiverResponse>): GetPartnerChatReceiverResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.candidates = [];
+        message.selectionUnavailable = false;
+        if (value !== undefined)
+            reflectionMergePartial<GetPartnerChatReceiverResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPartnerChatReceiverResponse): GetPartnerChatReceiverResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.PartnerChatReceiver candidates */ 1:
+                    message.candidates.push(PartnerChatReceiver.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* nimi.runtime.v1.PartnerChatReceiver selected */ 2:
+                    message.selected = PartnerChatReceiver.internalBinaryRead(reader, reader.uint32(), options, message.selected);
+                    break;
+                case /* bool selection_unavailable */ 3:
+                    message.selectionUnavailable = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPartnerChatReceiverResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.PartnerChatReceiver candidates = 1; */
+        for (let i = 0; i < message.candidates.length; i++)
+            PartnerChatReceiver.internalBinaryWrite(message.candidates[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.PartnerChatReceiver selected = 2; */
+        if (message.selected)
+            PartnerChatReceiver.internalBinaryWrite(message.selected, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* bool selection_unavailable = 3; */
+        if (message.selectionUnavailable !== false)
+            writer.tag(3, WireType.Varint).bool(message.selectionUnavailable);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPartnerChatReceiverResponse
+ */
+export const GetPartnerChatReceiverResponse = new GetPartnerChatReceiverResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPartnerChatReceiverRequest$Type extends MessageType<SetPartnerChatReceiverRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SetPartnerChatReceiverRequest", [
+            { no: 1, name: "source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetPartnerChatReceiverRequest>): SetPartnerChatReceiverRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.sourceRef = "";
+        if (value !== undefined)
+            reflectionMergePartial<SetPartnerChatReceiverRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPartnerChatReceiverRequest): SetPartnerChatReceiverRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string source_ref */ 1:
+                    message.sourceRef = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPartnerChatReceiverRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string source_ref = 1; */
+        if (message.sourceRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.sourceRef);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPartnerChatReceiverRequest
+ */
+export const SetPartnerChatReceiverRequest = new SetPartnerChatReceiverRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPartnerChatReceiverResponse$Type extends MessageType<SetPartnerChatReceiverResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SetPartnerChatReceiverResponse", [
+            { no: 1, name: "selected", kind: "message", T: () => PartnerChatReceiver }
+        ]);
+    }
+    create(value?: PartialMessage<SetPartnerChatReceiverResponse>): SetPartnerChatReceiverResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<SetPartnerChatReceiverResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPartnerChatReceiverResponse): SetPartnerChatReceiverResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.PartnerChatReceiver selected */ 1:
+                    message.selected = PartnerChatReceiver.internalBinaryRead(reader, reader.uint32(), options, message.selected);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPartnerChatReceiverResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.PartnerChatReceiver selected = 1; */
+        if (message.selected)
+            PartnerChatReceiver.internalBinaryWrite(message.selected, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPartnerChatReceiverResponse
+ */
+export const SetPartnerChatReceiverResponse = new SetPartnerChatReceiverResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
     constructor() {
         super("nimi.runtime.v1.PcWorkHandoffReceiver", [
@@ -1565,6 +1927,98 @@ class GetPcWorkHandoffReceiverResponse$Type extends MessageType<GetPcWorkHandoff
  * @generated MessageType for protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
  */
 export const GetPcWorkHandoffReceiverResponse = new GetPcWorkHandoffReceiverResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetSelectedPcWorkHandoffReceiverRequest$Type extends MessageType<GetSelectedPcWorkHandoffReceiverRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest", []);
+    }
+    create(value?: PartialMessage<GetSelectedPcWorkHandoffReceiverRequest>): GetSelectedPcWorkHandoffReceiverRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetSelectedPcWorkHandoffReceiverRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetSelectedPcWorkHandoffReceiverRequest): GetSelectedPcWorkHandoffReceiverRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetSelectedPcWorkHandoffReceiverRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest
+ */
+export const GetSelectedPcWorkHandoffReceiverRequest = new GetSelectedPcWorkHandoffReceiverRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetSelectedPcWorkHandoffReceiverResponse$Type extends MessageType<GetSelectedPcWorkHandoffReceiverResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse", [
+            { no: 1, name: "selected", kind: "message", T: () => PcWorkHandoffReceiver },
+            { no: 2, name: "sender_scope_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetSelectedPcWorkHandoffReceiverResponse>): GetSelectedPcWorkHandoffReceiverResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.senderScopeRef = "";
+        if (value !== undefined)
+            reflectionMergePartial<GetSelectedPcWorkHandoffReceiverResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetSelectedPcWorkHandoffReceiverResponse): GetSelectedPcWorkHandoffReceiverResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.PcWorkHandoffReceiver selected */ 1:
+                    message.selected = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.selected);
+                    break;
+                case /* string sender_scope_ref */ 2:
+                    message.senderScopeRef = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetSelectedPcWorkHandoffReceiverResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.PcWorkHandoffReceiver selected = 1; */
+        if (message.selected)
+            PcWorkHandoffReceiver.internalBinaryWrite(message.selected, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* string sender_scope_ref = 2; */
+        if (message.senderScopeRef !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.senderScopeRef);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse
+ */
+export const GetSelectedPcWorkHandoffReceiverResponse = new GetSelectedPcWorkHandoffReceiverResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class SetPcWorkHandoffReceiverRequest$Type extends MessageType<SetPcWorkHandoffReceiverRequest> {
     constructor() {
@@ -2175,7 +2629,8 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
             { no: 12, name: "reply_to_message_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 13, name: "delegation_object_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 14, name: "selected_candidate_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "trust_tier_hint", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 15, name: "trust_tier_hint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "confirmed_handoff_receiver_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RouteAndSubmitInputRequest>): RouteAndSubmitInputRequest {
@@ -2249,6 +2704,9 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
                 case /* string trust_tier_hint */ 15:
                     message.trustTierHint = reader.string();
                     break;
+                case /* optional string confirmed_handoff_receiver_ref */ 16:
+                    message.confirmedHandoffReceiverRef = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2306,6 +2764,9 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
         /* string trust_tier_hint = 15; */
         if (message.trustTierHint !== "")
             writer.tag(15, WireType.LengthDelimited).string(message.trustTierHint);
+        /* optional string confirmed_handoff_receiver_ref = 16; */
+        if (message.confirmedHandoffReceiverRef !== undefined)
+            writer.tag(16, WireType.LengthDelimited).string(message.confirmedHandoffReceiverRef);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

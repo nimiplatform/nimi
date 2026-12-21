@@ -170,8 +170,20 @@ enum AppActivityOpenReason {
   APP_ACTIVITY_OPEN_REASON_ACTIVITY_UNAVAILABLE = 7;
 }
 
+// Private navigation only. This is never an activity record or a grant.
+message PartnerConversationOpen {
+  string conversation_anchor_id = 1;
+  string message_id = 2;
+  string text = 3;
+  // Navigation only. Import and apply still require the recipient's own checks.
+  bool show_resource_pack = 4;
+}
+
 message OpenAppActivityRequest {
+  // Supply exactly one target. Partner navigation requires trusted management
+  // and goes only to the current user's selected chat receiver.
   string activity_id = 1;
+  PartnerConversationOpen partner_conversation = 2;
 }
 
 // The first event carries a Host-private one-use open request id consumed only
@@ -196,6 +208,8 @@ message SubscribeAppActivityOpenRequestsResponse {
   string activity_id = 2;
   string object_ref = 3;
   string activity_type = 4;
+  // For direct navigation the public activity fields are empty.
+  PartnerConversationOpen partner_conversation = 5;
 }
 
 enum AppActivityOpenCompletion {

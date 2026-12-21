@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,8 +14,19 @@ function syncPackagedRuntimeProtos() {
   if (args[0] !== 'generate') return;
   const sourceRoot = path.join(protoRoot, 'runtime', 'v1');
   const packagedRoot = path.join(repoRoot, 'kit', 'shell', 'protected-local', 'proto', 'runtime', 'v1');
-  for (const name of readdirSync(sourceRoot).filter((name) => name.endsWith('.proto'))) {
+  const sources = new Set(readdirSync(sourceRoot).filter((name) => name.endsWith('.proto')));
+  for (const name of sources) {
     copyFileSync(path.join(sourceRoot, name), path.join(packagedRoot, name));
+  }
+  for (const entry of readdirSync(packagedRoot, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.proto') || sources.has(entry.name)) continue;
+    // Only remove an unchanged mirror of a deleted or renamed canonical input.
+    const previous = spawnSync('git', ['show', `HEAD:proto/runtime/v1/${entry.name}`], { cwd: repoRoot });
+    const file = path.join(packagedRoot, entry.name);
+    if (previous.status !== 0 || !previous.stdout.equals(readFileSync(file))) {
+      throw new Error(`Unrecognized packaged proto: ${entry.name}. Review it before regenerating.`);
+    }
+    unlinkSync(file);
   }
 }
 

@@ -19,34 +19,40 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentSessionService_GetPcWorkHandoffReceiver_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver"
-	AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver"
-	AgentSessionService_RouteAndSubmitInput_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
-	AgentSessionService_SplitOrRedirectInput_FullMethodName        = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
-	AgentSessionService_GetSession_FullMethodName                  = "/nimi.runtime.v1.AgentSessionService/GetSession"
-	AgentSessionService_ListSessions_FullMethodName                = "/nimi.runtime.v1.AgentSessionService/ListSessions"
-	AgentSessionService_UpdateSession_FullMethodName               = "/nimi.runtime.v1.AgentSessionService/UpdateSession"
-	AgentSessionService_DeleteSession_FullMethodName               = "/nimi.runtime.v1.AgentSessionService/DeleteSession"
-	AgentSessionService_WatchSessionOverview_FullMethodName        = "/nimi.runtime.v1.AgentSessionService/WatchSessionOverview"
-	AgentSessionService_SubscribeBrainSessionEvents_FullMethodName = "/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents"
-	AgentSessionService_StopBrainSessionTurn_FullMethodName        = "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn"
-	AgentSessionService_RegisterBodyCarrier_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/RegisterBodyCarrier"
-	AgentSessionService_HeartbeatBodyCarrier_FullMethodName        = "/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier"
-	AgentSessionService_UnregisterBodyCarrier_FullMethodName       = "/nimi.runtime.v1.AgentSessionService/UnregisterBodyCarrier"
-	AgentSessionService_SubscribeBodyOutbox_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/SubscribeBodyOutbox"
-	AgentSessionService_AckBodyOutbox_FullMethodName               = "/nimi.runtime.v1.AgentSessionService/AckBodyOutbox"
-	AgentSessionService_AuthorizeBodySideEffect_FullMethodName     = "/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect"
-	AgentSessionService_StreamLocalAgentBodyStep_FullMethodName    = "/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep"
-	AgentSessionService_ReportBodySessionProjection_FullMethodName = "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection"
+	AgentSessionService_GetPartnerChatReceiver_FullMethodName           = "/nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver"
+	AgentSessionService_SetPartnerChatReceiver_FullMethodName           = "/nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver"
+	AgentSessionService_GetPcWorkHandoffReceiver_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver"
+	AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver"
+	AgentSessionService_GetSelectedPcWorkHandoffReceiver_FullMethodName = "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver"
+	AgentSessionService_RouteAndSubmitInput_FullMethodName              = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
+	AgentSessionService_SplitOrRedirectInput_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
+	AgentSessionService_GetSession_FullMethodName                       = "/nimi.runtime.v1.AgentSessionService/GetSession"
+	AgentSessionService_ListSessions_FullMethodName                     = "/nimi.runtime.v1.AgentSessionService/ListSessions"
+	AgentSessionService_UpdateSession_FullMethodName                    = "/nimi.runtime.v1.AgentSessionService/UpdateSession"
+	AgentSessionService_DeleteSession_FullMethodName                    = "/nimi.runtime.v1.AgentSessionService/DeleteSession"
+	AgentSessionService_WatchSessionOverview_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/WatchSessionOverview"
+	AgentSessionService_SubscribeBrainSessionEvents_FullMethodName      = "/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents"
+	AgentSessionService_StopBrainSessionTurn_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn"
+	AgentSessionService_RegisterBodyCarrier_FullMethodName              = "/nimi.runtime.v1.AgentSessionService/RegisterBodyCarrier"
+	AgentSessionService_HeartbeatBodyCarrier_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier"
+	AgentSessionService_UnregisterBodyCarrier_FullMethodName            = "/nimi.runtime.v1.AgentSessionService/UnregisterBodyCarrier"
+	AgentSessionService_SubscribeBodyOutbox_FullMethodName              = "/nimi.runtime.v1.AgentSessionService/SubscribeBodyOutbox"
+	AgentSessionService_AckBodyOutbox_FullMethodName                    = "/nimi.runtime.v1.AgentSessionService/AckBodyOutbox"
+	AgentSessionService_AuthorizeBodySideEffect_FullMethodName          = "/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect"
+	AgentSessionService_StreamLocalAgentBodyStep_FullMethodName         = "/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep"
+	AgentSessionService_ReportBodySessionProjection_FullMethodName      = "/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection"
 )
 
 // AgentSessionServiceClient is the client API for AgentSessionService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AgentSessionServiceClient interface {
+	GetPartnerChatReceiver(ctx context.Context, in *GetPartnerChatReceiverRequest, opts ...grpc.CallOption) (*GetPartnerChatReceiverResponse, error)
+	SetPartnerChatReceiver(ctx context.Context, in *SetPartnerChatReceiverRequest, opts ...grpc.CallOption) (*SetPartnerChatReceiverResponse, error)
 	GetPcWorkHandoffReceiver(ctx context.Context, in *GetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetPcWorkHandoffReceiverResponse, error)
 	SetPcWorkHandoffReceiver(ctx context.Context, in *SetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*SetPcWorkHandoffReceiverResponse, error)
 	// 1. Unified routing and pre-session atomic idempotent submission
+	GetSelectedPcWorkHandoffReceiver(ctx context.Context, in *GetSelectedPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetSelectedPcWorkHandoffReceiverResponse, error)
 	RouteAndSubmitInput(ctx context.Context, in *RouteAndSubmitInputRequest, opts ...grpc.CallOption) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(ctx context.Context, in *SplitOrRedirectInputRequest, opts ...grpc.CallOption) (*SplitOrRedirectInputResponse, error)
 	// 2. Reader-scoped session queries and cascading deletion
@@ -77,6 +83,26 @@ func NewAgentSessionServiceClient(cc grpc.ClientConnInterface) AgentSessionServi
 	return &agentSessionServiceClient{cc}
 }
 
+func (c *agentSessionServiceClient) GetPartnerChatReceiver(ctx context.Context, in *GetPartnerChatReceiverRequest, opts ...grpc.CallOption) (*GetPartnerChatReceiverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPartnerChatReceiverResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_GetPartnerChatReceiver_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) SetPartnerChatReceiver(ctx context.Context, in *SetPartnerChatReceiverRequest, opts ...grpc.CallOption) (*SetPartnerChatReceiverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPartnerChatReceiverResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_SetPartnerChatReceiver_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentSessionServiceClient) GetPcWorkHandoffReceiver(ctx context.Context, in *GetPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetPcWorkHandoffReceiverResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetPcWorkHandoffReceiverResponse)
@@ -91,6 +117,16 @@ func (c *agentSessionServiceClient) SetPcWorkHandoffReceiver(ctx context.Context
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetPcWorkHandoffReceiverResponse)
 	err := c.cc.Invoke(ctx, AgentSessionService_SetPcWorkHandoffReceiver_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) GetSelectedPcWorkHandoffReceiver(ctx context.Context, in *GetSelectedPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetSelectedPcWorkHandoffReceiverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSelectedPcWorkHandoffReceiverResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_GetSelectedPcWorkHandoffReceiver_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -307,9 +343,12 @@ func (c *agentSessionServiceClient) ReportBodySessionProjection(ctx context.Cont
 // All implementations should embed UnimplementedAgentSessionServiceServer
 // for forward compatibility.
 type AgentSessionServiceServer interface {
+	GetPartnerChatReceiver(context.Context, *GetPartnerChatReceiverRequest) (*GetPartnerChatReceiverResponse, error)
+	SetPartnerChatReceiver(context.Context, *SetPartnerChatReceiverRequest) (*SetPartnerChatReceiverResponse, error)
 	GetPcWorkHandoffReceiver(context.Context, *GetPcWorkHandoffReceiverRequest) (*GetPcWorkHandoffReceiverResponse, error)
 	SetPcWorkHandoffReceiver(context.Context, *SetPcWorkHandoffReceiverRequest) (*SetPcWorkHandoffReceiverResponse, error)
 	// 1. Unified routing and pre-session atomic idempotent submission
+	GetSelectedPcWorkHandoffReceiver(context.Context, *GetSelectedPcWorkHandoffReceiverRequest) (*GetSelectedPcWorkHandoffReceiverResponse, error)
 	RouteAndSubmitInput(context.Context, *RouteAndSubmitInputRequest) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(context.Context, *SplitOrRedirectInputRequest) (*SplitOrRedirectInputResponse, error)
 	// 2. Reader-scoped session queries and cascading deletion
@@ -339,11 +378,20 @@ type AgentSessionServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentSessionServiceServer struct{}
 
+func (UnimplementedAgentSessionServiceServer) GetPartnerChatReceiver(context.Context, *GetPartnerChatReceiverRequest) (*GetPartnerChatReceiverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPartnerChatReceiver not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) SetPartnerChatReceiver(context.Context, *SetPartnerChatReceiverRequest) (*SetPartnerChatReceiverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPartnerChatReceiver not implemented")
+}
 func (UnimplementedAgentSessionServiceServer) GetPcWorkHandoffReceiver(context.Context, *GetPcWorkHandoffReceiverRequest) (*GetPcWorkHandoffReceiverResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPcWorkHandoffReceiver not implemented")
 }
 func (UnimplementedAgentSessionServiceServer) SetPcWorkHandoffReceiver(context.Context, *SetPcWorkHandoffReceiverRequest) (*SetPcWorkHandoffReceiverResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPcWorkHandoffReceiver not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) GetSelectedPcWorkHandoffReceiver(context.Context, *GetSelectedPcWorkHandoffReceiverRequest) (*GetSelectedPcWorkHandoffReceiverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSelectedPcWorkHandoffReceiver not implemented")
 }
 func (UnimplementedAgentSessionServiceServer) RouteAndSubmitInput(context.Context, *RouteAndSubmitInputRequest) (*RouteAndSubmitInputResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RouteAndSubmitInput not implemented")
@@ -416,6 +464,42 @@ func RegisterAgentSessionServiceServer(s grpc.ServiceRegistrar, srv AgentSession
 	s.RegisterService(&AgentSessionService_ServiceDesc, srv)
 }
 
+func _AgentSessionService_GetPartnerChatReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPartnerChatReceiverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).GetPartnerChatReceiver(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_GetPartnerChatReceiver_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).GetPartnerChatReceiver(ctx, req.(*GetPartnerChatReceiverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_SetPartnerChatReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPartnerChatReceiverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).SetPartnerChatReceiver(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_SetPartnerChatReceiver_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).SetPartnerChatReceiver(ctx, req.(*SetPartnerChatReceiverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentSessionService_GetPcWorkHandoffReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPcWorkHandoffReceiverRequest)
 	if err := dec(in); err != nil {
@@ -448,6 +532,24 @@ func _AgentSessionService_SetPcWorkHandoffReceiver_Handler(srv interface{}, ctx 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentSessionServiceServer).SetPcWorkHandoffReceiver(ctx, req.(*SetPcWorkHandoffReceiverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_GetSelectedPcWorkHandoffReceiver_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSelectedPcWorkHandoffReceiverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).GetSelectedPcWorkHandoffReceiver(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_GetSelectedPcWorkHandoffReceiver_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).GetSelectedPcWorkHandoffReceiver(ctx, req.(*GetSelectedPcWorkHandoffReceiverRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -738,12 +840,24 @@ var AgentSessionService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*AgentSessionServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "GetPartnerChatReceiver",
+			Handler:    _AgentSessionService_GetPartnerChatReceiver_Handler,
+		},
+		{
+			MethodName: "SetPartnerChatReceiver",
+			Handler:    _AgentSessionService_SetPartnerChatReceiver_Handler,
+		},
+		{
 			MethodName: "GetPcWorkHandoffReceiver",
 			Handler:    _AgentSessionService_GetPcWorkHandoffReceiver_Handler,
 		},
 		{
 			MethodName: "SetPcWorkHandoffReceiver",
 			Handler:    _AgentSessionService_SetPcWorkHandoffReceiver_Handler,
+		},
+		{
+			MethodName: "GetSelectedPcWorkHandoffReceiver",
+			Handler:    _AgentSessionService_GetSelectedPcWorkHandoffReceiver_Handler,
 		},
 		{
 			MethodName: "RouteAndSubmitInput",

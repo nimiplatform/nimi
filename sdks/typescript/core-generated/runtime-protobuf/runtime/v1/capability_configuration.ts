@@ -2245,6 +2245,13 @@ export interface GetAppAIConfigResponse {
      * @generated from protobuf field: nimi.runtime.v1.AppAIConfigDirectory directory = 5
      */
     directory?: AppAIConfigDirectory;
+    /**
+     * Current minimum for the requested slot, even before its first write.
+     * Absent when the declaration cannot be verified. Rechecked on write.
+     *
+     * @generated from protobuf field: optional nimi.runtime.v1.RoutePolicyConstraint route_policy = 6
+     */
+    routePolicy?: RoutePolicyConstraint;
 }
 /**
  * Saving a slot config remains one complete-value compare-and-swap. Empty
@@ -9127,7 +9134,8 @@ class GetAppAIConfigResponse$Type extends MessageType<GetAppAIConfigResponse> {
             { no: 2, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "effective_selections", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AIConfigEffectiveSelection },
             { no: 4, name: "record", kind: "message", T: () => AppAIConfigRecord },
-            { no: 5, name: "directory", kind: "message", T: () => AppAIConfigDirectory }
+            { no: 5, name: "directory", kind: "message", T: () => AppAIConfigDirectory },
+            { no: 6, name: "route_policy", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<GetAppAIConfigResponse>): GetAppAIConfigResponse {
@@ -9158,6 +9166,9 @@ class GetAppAIConfigResponse$Type extends MessageType<GetAppAIConfigResponse> {
                 case /* nimi.runtime.v1.AppAIConfigDirectory directory */ 5:
                     message.directory = AppAIConfigDirectory.internalBinaryRead(reader, reader.uint32(), options, message.directory);
                     break;
+                case /* optional nimi.runtime.v1.RoutePolicyConstraint route_policy */ 6:
+                    message.routePolicy = reader.int32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -9185,6 +9196,9 @@ class GetAppAIConfigResponse$Type extends MessageType<GetAppAIConfigResponse> {
         /* nimi.runtime.v1.AppAIConfigDirectory directory = 5; */
         if (message.directory)
             AppAIConfigDirectory.internalBinaryWrite(message.directory, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* optional nimi.runtime.v1.RoutePolicyConstraint route_policy = 6; */
+        if (message.routePolicy !== undefined)
+            writer.tag(6, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

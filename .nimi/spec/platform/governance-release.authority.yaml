@@ -85,7 +85,7 @@ units:
   - id: definition.nimi.platform.governance-release.license-boundary
     kind: definition
     title: P-GOV-001 and P-GOV-002 public distribution license boundary
-    meaning: The public distribution boundary excludes the Realm implementation surface, licenses runtime, sdk, proto, app-tools, and npm-packages under Apache-2.0, licenses apps, kit, app-tools/templates/default-starter, and app-tools/templates/app-source under MIT, and licenses docs and spec under CC-BY-4.0.
+    meaning: The public distribution boundary excludes the Realm implementation surface, licenses runtime, nimi-cognition, sdks/typescript, proto, app-tools and npm-packages under Apache-2.0, licenses apps, kit, packages/app-shell, packages/home-shell-ui, packages/storefront-ui and app-tools/templates/default-starter under MIT, and licenses docs and spec under CC-BY-4.0.
   - id: definition.nimi.platform.governance-release.final-authority
     kind: definition
     title: P-GOV-024 active final authority boundary
@@ -161,7 +161,7 @@ units:
   - id: definition.nimi.platform.governance-release.first-party-public-component-release
     kind: definition
     title: First-party public component release
-    meaning: A first-party public component release binds one immutable tag and commit to one of five independently versioned packages, @nimiplatform/sdk (sdk/v<SDK SemVer>), @nimiplatform/kit (kit/v<Kit SemVer>), @nimiplatform/app-tools (app-tools/v<App Tools SemVer>), @nimiplatform/sdk-adapter-vercel-ai (sdk-adapter-vercel-ai/v<adapter SemVer>) or nimi-shell-protected-local (nimi-shell-protected-local/v<protected-local Cargo SemVer>). The installable product bundle and publisher-owned Apps have their own release identities.
+    meaning: A first-party public component release binds one immutable tag and commit to one of the independently versioned components, @nimiplatform/sdk (sdk/v<SDK SemVer>), @nimiplatform/kit (kit/v<Kit SemVer>), @nimiplatform/app-shell (app-shell/v<App Shell SemVer>), @nimiplatform/app-tools (app-tools/v<App Tools SemVer>), @nimiplatform/sdk-adapter-vercel-ai (sdk-adapter-vercel-ai/v<adapter SemVer>) or nimi-shell-protected-local (nimi-shell-protected-local/v<protected-local Cargo SemVer>). The installable product bundle and publisher-owned Apps have their own release identities.
   - id: rule.nimi.platform.governance-release.p-gov-027-component-release-identity
     kind: rule
     title: First-party public component release identity
@@ -188,7 +188,7 @@ units:
     kind: rule
     title: Release tags identify their product or component owner
     modality: must
-    statement: Every product or component release tag in the Nimi repository, including preview and release-candidate tags, names its release owner before /v<SemVer>; the complete Desktop plus Runtime plus Zhiyu Nimi product uses nimi/v<product SemVer>, a Desktop-only release uses desktop/v<Desktop SemVer>, a Runtime-only release uses runtime/v<Runtime SemVer>, and public library families retain their independently governed component prefixes and versions. A bare v<SemVer> tag or a manually numbered mixed-component batch never identifies a Nimi repository-wide release, and nimi/ never identifies a partial product or an unrelated collection of component artifacts; independent Third-party App repositories retain their publisher-owned tag identities.
+    statement: Every product or component release tag in the Nimi repository, including preview and release-candidate tags, names its release owner before /v<SemVer>; the complete Desktop plus Runtime Nimi product uses nimi/v<product SemVer>, a Desktop-only release uses desktop/v<Desktop SemVer>, a Runtime-only release uses runtime/v<Runtime SemVer>, and public library families retain their independently governed component prefixes and versions. A bare v<SemVer> tag or a manually numbered mixed-component batch never identifies a Nimi repository-wide release, and nimi/ never identifies a partial product or an unrelated collection of component artifacts; independent Third-party App repositories retain their publisher-owned tag identities.
     condition: Whenever a Nimi-repository product or component release tag is created, interpreted, or published.
     failure: Reject publication when the tag lacks an owner namespace, its version lacks the named owner's release identity, or the delivered components do not match that identity; do not rename a mixed release into a component or complete-product release.
     relations:

@@ -12319,7 +12319,7 @@ var File_runtime_v1_agent_service_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/agent_service.proto\x12\x0fnimi.runtime.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1druntime/v1/agent_common.proto\x1a runtime/v1/agent_configure.proto\x1a!runtime/v1/agent_embodiment.proto\x1a\x1druntime/v1/agent_utopia.proto\x1a#runtime/v1/agent_presentation.proto\x1a-runtime/v1/agent_source_materialization.proto\x1a\x1bruntime/v1/agent_work.proto\x1a\x1bruntime/v1/agent_life.proto\x1a\x1cruntime/v1/ai_realtime.proto\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a!runtime/v1/cognition_memory.proto\x1a!runtime/v1/realtime_control.proto\"\xbb\x04\n" +
+	"\x1eruntime/v1/agent_service.proto\x12\x0fnimi.runtime.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1druntime/v1/agent_common.proto\x1a runtime/v1/agent_configure.proto\x1a!runtime/v1/agent_embodiment.proto\x1a!runtime/v1/agent_life_space.proto\x1a#runtime/v1/agent_presentation.proto\x1a-runtime/v1/agent_source_materialization.proto\x1a\x1bruntime/v1/agent_work.proto\x1a\x1bruntime/v1/agent_life.proto\x1a\x1cruntime/v1/ai_realtime.proto\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a!runtime/v1/cognition_memory.proto\x1a!runtime/v1/realtime_control.proto\"\xbb\x04\n" +
 	"\x13AgentAutonomyConfig\x12,\n" +
 	"\x12daily_token_budget\x18\x01 \x01(\x03R\x10dailyTokenBudget\x12?\n" +
 	"\rsuspend_until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fsuspendUntil\x126\n" +
@@ -13399,7 +13399,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"3LOCAL_APP_CONVERSATION_LIVE_CHILD_LIFECYCLE_STARTED\x10\x01\x127\n" +
 	"3LOCAL_APP_CONVERSATION_LIVE_CHILD_LIFECYCLE_UPDATED\x10\x02\x129\n" +
 	"5LOCAL_APP_CONVERSATION_LIVE_CHILD_LIFECYCLE_COMPLETED\x10\x03\x126\n" +
-	"2LOCAL_APP_CONVERSATION_LIVE_CHILD_LIFECYCLE_FAILED\x10\x042\xfdP\n" +
+	"2LOCAL_APP_CONVERSATION_LIVE_CHILD_LIFECYCLE_FAILED\x10\x042\x8fQ\n" +
 	"\x13RuntimeAgentService\x12y\n" +
 	"\x16MaterializeRealmSource\x12..nimi.runtime.v1.MaterializeRealmSourceRequest\x1a/.nimi.runtime.v1.MaterializeRealmSourceResponse\x12a\n" +
 	"\x0eTerminateAgent\x12&.nimi.runtime.v1.TerminateAgentRequest\x1a'.nimi.runtime.v1.TerminateAgentResponse\x12O\n" +
@@ -13409,9 +13409,9 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x1cGetLocalAppAgentIntroduction\x124.nimi.runtime.v1.GetLocalAppAgentIntroductionRequest\x1a5.nimi.runtime.v1.GetLocalAppAgentIntroductionResponse\x12\x88\x01\n" +
 	"\x1bListLocalAppAgentReferences\x123.nimi.runtime.v1.ListLocalAppAgentReferencesRequest\x1a4.nimi.runtime.v1.ListLocalAppAgentReferencesResponse\x12\x8b\x01\n" +
 	"\x1cListLocalAppCharacterSources\x124.nimi.runtime.v1.ListLocalAppCharacterSourcesRequest\x1a5.nimi.runtime.v1.ListLocalAppCharacterSourcesResponse\x12\x91\x01\n" +
-	"\x1eConnectLocalAppCharacterSource\x126.nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest\x1a7.nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse\x12\x91\x01\n" +
-	"\x1eGetLocalAppAgentUtopiaSnapshot\x126.nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest\x1a7.nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse\x12\x9a\x01\n" +
-	"!UpdateLocalAppAgentUtopiaSettings\x129.nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest\x1a:.nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse\x12\x8b\x01\n" +
+	"\x1eConnectLocalAppCharacterSource\x126.nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest\x1a7.nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse\x12\x9a\x01\n" +
+	"!GetLocalAppAgentLifeSpaceSnapshot\x129.nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotRequest\x1a:.nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotResponse\x12\xa3\x01\n" +
+	"$UpdateLocalAppAgentLifeSpaceSettings\x12<.nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsRequest\x1a=.nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsResponse\x12\x8b\x01\n" +
 	"\x1cResolveDesktopAgentReference\x124.nimi.runtime.v1.ResolveDesktopAgentReferenceRequest\x1a5.nimi.runtime.v1.ResolveDesktopAgentReferenceResponse\x12\x7f\n" +
 	"\x18OpenLocalAppConversation\x120.nimi.runtime.v1.OpenLocalAppConversationRequest\x1a1.nimi.runtime.v1.OpenLocalAppConversationResponse\x12\x8b\x01\n" +
 	"\x1cSendLocalAppConversationTurn\x124.nimi.runtime.v1.SendLocalAppConversationTurnRequest\x1a5.nimi.runtime.v1.SendLocalAppConversationTurnResponse\x12\x94\x01\n" +
@@ -13718,8 +13718,8 @@ var file_runtime_v1_agent_service_proto_goTypes = []any{
 	(AiRealtimeSpeechState)(0),                                  // 223: nimi.runtime.v1.AiRealtimeSpeechState
 	(AiRealtimeOutputTrackLifecycle)(0),                         // 224: nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
 	(*MaterializeRealmSourceRequest)(nil),                       // 225: nimi.runtime.v1.MaterializeRealmSourceRequest
-	(*GetLocalAppAgentUtopiaSnapshotRequest)(nil),               // 226: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
-	(*UpdateLocalAppAgentUtopiaSettingsRequest)(nil),            // 227: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
+	(*GetLocalAppAgentLifeSpaceSnapshotRequest)(nil),            // 226: nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotRequest
+	(*UpdateLocalAppAgentLifeSpaceSettingsRequest)(nil),         // 227: nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsRequest
 	(*ListLocalAppAgentWorkReferencesRequest)(nil),              // 228: nimi.runtime.v1.ListLocalAppAgentWorkReferencesRequest
 	(*StartLocalAppAgentWorkRequest)(nil),                       // 229: nimi.runtime.v1.StartLocalAppAgentWorkRequest
 	(*GetLocalAppAgentWorkRequest)(nil),                         // 230: nimi.runtime.v1.GetLocalAppAgentWorkRequest
@@ -13746,8 +13746,8 @@ var file_runtime_v1_agent_service_proto_goTypes = []any{
 	(*SetLocalAppAgentMemoryEnabledRequest)(nil),                // 251: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
 	(*DeleteAllLocalAppAgentMemoryRequest)(nil),                 // 252: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
 	(*MaterializeRealmSourceResponse)(nil),                      // 253: nimi.runtime.v1.MaterializeRealmSourceResponse
-	(*GetLocalAppAgentUtopiaSnapshotResponse)(nil),              // 254: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
-	(*UpdateLocalAppAgentUtopiaSettingsResponse)(nil),           // 255: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
+	(*GetLocalAppAgentLifeSpaceSnapshotResponse)(nil),           // 254: nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotResponse
+	(*UpdateLocalAppAgentLifeSpaceSettingsResponse)(nil),        // 255: nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsResponse
 	(*ListLocalAppAgentWorkReferencesResponse)(nil),             // 256: nimi.runtime.v1.ListLocalAppAgentWorkReferencesResponse
 	(*StartLocalAppAgentWorkResponse)(nil),                      // 257: nimi.runtime.v1.StartLocalAppAgentWorkResponse
 	(*GetLocalAppAgentWorkResponse)(nil),                        // 258: nimi.runtime.v1.GetLocalAppAgentWorkResponse
@@ -14029,8 +14029,8 @@ var file_runtime_v1_agent_service_proto_depIdxs = []int32{
 	63,  // 251: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:input_type -> nimi.runtime.v1.ListLocalAppAgentReferencesRequest
 	66,  // 252: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:input_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
 	68,  // 253: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:input_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest
-	226, // 254: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
-	227, // 255: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:input_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
+	226, // 254: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentLifeSpaceSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotRequest
+	227, // 255: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentLifeSpaceSettings:input_type -> nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsRequest
 	74,  // 256: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:input_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceRequest
 	82,  // 257: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:input_type -> nimi.runtime.v1.OpenLocalAppConversationRequest
 	84,  // 258: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:input_type -> nimi.runtime.v1.SendLocalAppConversationTurnRequest
@@ -14103,8 +14103,8 @@ var file_runtime_v1_agent_service_proto_depIdxs = []int32{
 	64,  // 325: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:output_type -> nimi.runtime.v1.ListLocalAppAgentReferencesResponse
 	67,  // 326: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:output_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
 	69,  // 327: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:output_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse
-	254, // 328: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
-	255, // 329: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:output_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
+	254, // 328: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentLifeSpaceSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentLifeSpaceSnapshotResponse
+	255, // 329: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentLifeSpaceSettings:output_type -> nimi.runtime.v1.UpdateLocalAppAgentLifeSpaceSettingsResponse
 	75,  // 330: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:output_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceResponse
 	83,  // 331: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:output_type -> nimi.runtime.v1.OpenLocalAppConversationResponse
 	87,  // 332: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:output_type -> nimi.runtime.v1.SendLocalAppConversationTurnResponse
@@ -14184,7 +14184,7 @@ func file_runtime_v1_agent_service_proto_init() {
 	file_runtime_v1_agent_common_proto_init()
 	file_runtime_v1_agent_configure_proto_init()
 	file_runtime_v1_agent_embodiment_proto_init()
-	file_runtime_v1_agent_utopia_proto_init()
+	file_runtime_v1_agent_life_space_proto_init()
 	file_runtime_v1_agent_presentation_proto_init()
 	file_runtime_v1_agent_source_materialization_proto_init()
 	file_runtime_v1_agent_work_proto_init()

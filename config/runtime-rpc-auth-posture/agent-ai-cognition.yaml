@@ -28,9 +28,9 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentManagerSnapshot
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation
     posture: protected_origin_required
@@ -197,6 +197,8 @@ methods:
   - method_id: /nimi.runtime.v1.RuntimeAgentService/CancelLocalAppAgentWork
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentWorkEvents
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput
     posture: protected_origin_required

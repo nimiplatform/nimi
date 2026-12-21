@@ -326,7 +326,7 @@ units:
     kind: rule
     title: Formal Apps share one canonical typed Realtime SDK
     modality: must
-    statement: Desktop, Zhiyu, Avatar when it consumes the corresponding projection, and every other formal registered App use the same owner-specific typed Realtime SDK vocabulary and operation semantics; manifest declaration, exact AppOperation and AppAccess admission, OS device permission, and capture, playback, rendering, or Host role may change availability or local responsibility but never create a privileged first-party profile, hidden event union, committed-only degraded duplicate, App-specific protocol, duplicate reducer, generic kind or unknown payload envelope, or direct owner transport.
+    statement: Desktop, Avatar when it consumes the corresponding projection, and every other formal registered App use the same owner-specific typed Realtime SDK vocabulary and operation semantics; manifest declaration, exact AppOperation and AppAccess admission, OS device permission, and capture, playback, rendering, or Host role may change availability or local responsibility but never create a privileged first-party profile, hidden event union, committed-only degraded duplicate, App-specific protocol, duplicate reducer, generic kind or unknown payload envelope, or direct owner transport.
     condition: Whenever a formal App consumes Realm, LocalAgent, or AI Realtime behavior.
     failure: Reject the privileged, degraded, untyped, duplicated, or direct-transport surface and require the canonical typed owner API.
     relations:

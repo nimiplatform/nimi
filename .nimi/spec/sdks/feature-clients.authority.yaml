@@ -264,16 +264,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.sdks.feature-clients.app-client-plane
-  - id: rule.nimi.sdks.feature-clients.utopia
+  - id: rule.nimi.sdks.feature-clients.life-space
     kind: rule
-    title: SDK projects the self-describing native Utopia snapshot and atomic settings intents
+    title: SDK projects the self-describing native life space snapshot and atomic settings intents
     modality: must
-    statement: The host-injected typed App client projects the exact native Utopia snapshot and settings update operations under their respective coverage. Snapshot read projects the Runtime-resolved self-describing HabitatSpecV1, content digest, activation identity, timezone, parameter values, open places, active bounded ambient events, relocation summary, safe resident frame summaries using validated labels and current-session handles, public occupancy and bounded shared records. Settings update submits the expected settings revision with one typed intent for activation of an App-supplied habitat, atomic parameter and ambient-event tuning, timezone, public participation or per-Agent solitude, and projects the committed header acknowledgement without resident read lists, local ownership, rewritten facts or inferred permissions. Scope invalidation clears previously projected state. App observation does not start life; existing Conversation operations carry explicit user chat intent.
-    condition: Whenever a native App client observes or updates Utopia.
+    statement: The host-injected typed App client projects the exact native life space snapshot and settings update operations under their respective coverage. Snapshot read projects the Runtime-resolved self-describing HabitatSpecV1, content digest, activation identity, timezone, parameter values, open places, active bounded ambient events, relocation summary, safe resident frame summaries using validated labels and current-session handles, public occupancy and bounded shared records. Settings update submits the expected settings revision with one typed intent for activation of an App-supplied habitat, atomic parameter and ambient-event tuning, timezone, public participation or per-Agent solitude, and projects the committed header acknowledgement without resident read lists, local ownership, rewritten facts or inferred permissions. Scope invalidation clears previously projected state. App observation does not start life; existing Conversation operations carry explicit user chat intent.
+    condition: Whenever a native App client observes or updates life space.
     failure: Fail closed on malformed write intents and return a typed unavailable, denied, invalid or stale result under the existing carrier contract without routing through an alternate API or recreating the effective habitat locally.
     relations:
       - type: applies_to
-        target: definition.nimi.runtime.agent-life.utopia
+        target: definition.nimi.runtime.agent-life.life-space
       - type: applies_to
         target: definition.nimi.sdks.feature-clients.app-client-plane
   - id: rule.nimi.sdks.feature-clients.r021
@@ -460,7 +460,7 @@ units:
     kind: rule
     title: Proposal intake goes through the SDK only
     modality: must
-    statement: Apps that create or read conversation-originated proposal intake records go through the SDK proposal-intake client surface, direct app-level REST calls, local files, renderer storage, private Runtime imports, and app-local proposal stores are not admitted, and the SDK surface exposes no app-local bypass for Zhiyu or any other first-party app.
+    statement: Apps that create or read conversation-originated proposal intake records go through the SDK proposal-intake client surface, direct app-level REST calls, local files, renderer storage, private Runtime imports, and app-local proposal stores are not admitted, and the SDK surface exposes no app-local bypass for a particular App.
     condition: Whenever proposal intake records are created or read.
     failure: Reject bypass paths and app-local stores.
     relations:
@@ -910,20 +910,20 @@ units:
     kind: rule
     title: Resource Pack uses the existing typed presentation client
     modality: must
-    statement: The canonical agent.configure presentation client projects the zero-or-one current Zhiyu-targeted Resource Pack selection and presentation revision, reads only the bounded resource selected for the current session-scoped Agent without exposing a raw path, submits one immutable byte snapshot plus expected revision through runtime.agent.presentation.commit, and clears only the Pack selection through the same operation family; equal operation coverage does not make a raw client call a supported product Apply, and the canonical AgentCenter exposes Apply only inside Zhiyu while one current valid disposable review proves the direct user's exact reviewed-byte intent; the SDK validates only the typed request shape, bounded byte-container transport shape, current handles, and expected revision before transport, does not parse the .nimipack envelope or decide target support, executable absence, compatibility, or canonical admission, and preserves the exact Zhiyu target validator and Runtime validation, admission, conflict, ambiguous-outcome, read, and cleanup failures without constructing a candidate, installed history, previous-Pack restore, automatic Apply, second resource facade, or new AppOperationId.
+    statement: The canonical agent.configure presentation client projects the zero-or-one current Conversation Resource Pack selection and presentation revision, reads only the bounded resource selected for the current session-scoped Agent without exposing a raw path, submits one immutable byte snapshot plus expected revision through runtime.agent.presentation.commit, and clears only the Pack selection through the same operation family; equal operation coverage does not make a raw client call a supported product Apply, and the canonical AgentCenter exposes Apply only inside a compatible reviewing App while one current valid disposable review proves the direct user's exact reviewed-byte intent; the SDK validates only the typed request shape, bounded byte-container transport shape, current handles, and expected revision before transport, does not parse the .nimipack envelope or decide target support, executable absence, compatibility, or canonical admission, and preserves the exact Resource Pack target validator and Runtime validation, admission, conflict, ambiguous-outcome, read, and cleanup failures without constructing a candidate, installed history, previous-Pack restore, automatic Apply, second resource facade, or new AppOperationId.
     condition: Whenever a formal App reads, applies, replaces, or clears a LocalAgent Resource Pack through the SDK or canonical AgentCenter Manager Session.
     failure: Fail closed before transport on malformed typed input, an invalid byte container, missing or stale Agent or presentation context, raw path, unsupported operation, or caller-authored authority and reject SDK-owned Pack parsing or compatibility, a private Pack method, second client, preview-persistence API, blind mutation replay, fabricated success, or physical storage field exposed as product contract.
     relations:
       - type: applies_to
         target: definition.nimi.platform.app-ecosystem.agent-configuration-operation-family
       - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.conversation-resource-pack
+      - type: applies_to
         target: definition.nimi.platform.core-protocol.app-operation-contract
       - type: applies_to
         target: definition.nimi.platform.core-protocol.effective-app-access-snapshot
       - type: applies_to
         target: definition.nimi.sdks.feature-clients.app-client-plane
-      - type: applies_to
-        target: definition.nimi.zhiyu.local-partner-surface.resource-pack-target
   - id: rule.nimi.sdks.feature-clients.face-swap-session
     kind: rule
     title: Video face replacement SDK preserves Session and media boundaries

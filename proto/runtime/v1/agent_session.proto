@@ -33,6 +33,31 @@ enum BodyOutboxCommandKind {
   BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT = 4;
 }
 
+// Management lists only eligible registrations on this computer. The reference
+// identifies a choice, never a credential or a launch selector.
+message PartnerChatReceiver {
+  string app_id = 1;
+  string display_name = 2;
+  string source_ref = 3;
+  string source_class = 4;
+}
+
+message GetPartnerChatReceiverRequest {}
+message GetPartnerChatReceiverResponse {
+  repeated PartnerChatReceiver candidates = 1;
+  PartnerChatReceiver selected = 2;
+  // The saved choice is no longer eligible. It can still be cleared.
+  bool selection_unavailable = 3;
+}
+
+message SetPartnerChatReceiverRequest {
+  // Empty clears the preference.
+  string source_ref = 1;
+}
+message SetPartnerChatReceiverResponse {
+  PartnerChatReceiver selected = 1;
+}
+
 // Projection of an exact installed receiver. The opaque selector and activity
 // reference identify an installation and grant no authority.
 message PcWorkHandoffReceiver {
@@ -46,6 +71,15 @@ message GetPcWorkHandoffReceiverRequest {}
 message GetPcWorkHandoffReceiverResponse {
   PcWorkHandoffReceiver selected = 1;
   repeated PcWorkHandoffReceiver candidates = 2;
+}
+
+// A sender can confirm the current receiver without obtaining management access.
+message GetSelectedPcWorkHandoffReceiverRequest {}
+message GetSelectedPcWorkHandoffReceiverResponse {
+  PcWorkHandoffReceiver selected = 1;
+  // Compare after a transient reconnect before showing an in-memory brief.
+  // This reference grants no access and is never a caller-supplied identity.
+  string sender_scope_ref = 2;
 }
 
 message SetPcWorkHandoffReceiverRequest {
@@ -127,6 +161,9 @@ message RouteAndSubmitInputRequest {
   string delegation_object_id = 13;
   string selected_candidate_ref = 14;
   string trust_tier_hint = 15;
+  // Required for editable briefs. Echo the selected activity_source_ref shown
+  // at confirmation. This is a comparison value, never a grant or a target.
+  optional string confirmed_handoff_receiver_ref = 16;
 }
 
 message RouteAndSubmitInputResponse {
@@ -448,9 +485,12 @@ message ReportBodySessionProjectionResponse {
 }
 
 service AgentSessionService {
+  rpc GetPartnerChatReceiver(GetPartnerChatReceiverRequest) returns (GetPartnerChatReceiverResponse);
+  rpc SetPartnerChatReceiver(SetPartnerChatReceiverRequest) returns (SetPartnerChatReceiverResponse);
   rpc GetPcWorkHandoffReceiver(GetPcWorkHandoffReceiverRequest) returns (GetPcWorkHandoffReceiverResponse);
   rpc SetPcWorkHandoffReceiver(SetPcWorkHandoffReceiverRequest) returns (SetPcWorkHandoffReceiverResponse);
   // 1. Unified routing and pre-session atomic idempotent submission
+  rpc GetSelectedPcWorkHandoffReceiver(GetSelectedPcWorkHandoffReceiverRequest) returns (GetSelectedPcWorkHandoffReceiverResponse);
   rpc RouteAndSubmitInput(RouteAndSubmitInputRequest) returns (RouteAndSubmitInputResponse);
   rpc SplitOrRedirectInput(SplitOrRedirectInputRequest) returns (SplitOrRedirectInputResponse);
 

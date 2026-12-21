@@ -177,6 +177,262 @@ func (BodyOutboxCommandKind) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{2}
 }
 
+// Management lists only eligible registrations on this computer. The reference
+// identifies a choice, never a credential or a launch selector.
+type PartnerChatReceiver struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	SourceRef     string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	SourceClass   string                 `protobuf:"bytes,4,opt,name=source_class,json=sourceClass,proto3" json:"source_class,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PartnerChatReceiver) Reset() {
+	*x = PartnerChatReceiver{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PartnerChatReceiver) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PartnerChatReceiver) ProtoMessage() {}
+
+func (x *PartnerChatReceiver) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PartnerChatReceiver.ProtoReflect.Descriptor instead.
+func (*PartnerChatReceiver) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PartnerChatReceiver) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *PartnerChatReceiver) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *PartnerChatReceiver) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
+func (x *PartnerChatReceiver) GetSourceClass() string {
+	if x != nil {
+		return x.SourceClass
+	}
+	return ""
+}
+
+type GetPartnerChatReceiverRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPartnerChatReceiverRequest) Reset() {
+	*x = GetPartnerChatReceiverRequest{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPartnerChatReceiverRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPartnerChatReceiverRequest) ProtoMessage() {}
+
+func (x *GetPartnerChatReceiverRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPartnerChatReceiverRequest.ProtoReflect.Descriptor instead.
+func (*GetPartnerChatReceiverRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{1}
+}
+
+type GetPartnerChatReceiverResponse struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Candidates []*PartnerChatReceiver `protobuf:"bytes,1,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	Selected   *PartnerChatReceiver   `protobuf:"bytes,2,opt,name=selected,proto3" json:"selected,omitempty"`
+	// The saved choice is no longer eligible. It can still be cleared.
+	SelectionUnavailable bool `protobuf:"varint,3,opt,name=selection_unavailable,json=selectionUnavailable,proto3" json:"selection_unavailable,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *GetPartnerChatReceiverResponse) Reset() {
+	*x = GetPartnerChatReceiverResponse{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPartnerChatReceiverResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPartnerChatReceiverResponse) ProtoMessage() {}
+
+func (x *GetPartnerChatReceiverResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPartnerChatReceiverResponse.ProtoReflect.Descriptor instead.
+func (*GetPartnerChatReceiverResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetPartnerChatReceiverResponse) GetCandidates() []*PartnerChatReceiver {
+	if x != nil {
+		return x.Candidates
+	}
+	return nil
+}
+
+func (x *GetPartnerChatReceiverResponse) GetSelected() *PartnerChatReceiver {
+	if x != nil {
+		return x.Selected
+	}
+	return nil
+}
+
+func (x *GetPartnerChatReceiverResponse) GetSelectionUnavailable() bool {
+	if x != nil {
+		return x.SelectionUnavailable
+	}
+	return false
+}
+
+type SetPartnerChatReceiverRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty clears the preference.
+	SourceRef     string `protobuf:"bytes,1,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPartnerChatReceiverRequest) Reset() {
+	*x = SetPartnerChatReceiverRequest{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPartnerChatReceiverRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPartnerChatReceiverRequest) ProtoMessage() {}
+
+func (x *SetPartnerChatReceiverRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPartnerChatReceiverRequest.ProtoReflect.Descriptor instead.
+func (*SetPartnerChatReceiverRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SetPartnerChatReceiverRequest) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
+type SetPartnerChatReceiverResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Selected      *PartnerChatReceiver   `protobuf:"bytes,1,opt,name=selected,proto3" json:"selected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPartnerChatReceiverResponse) Reset() {
+	*x = SetPartnerChatReceiverResponse{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPartnerChatReceiverResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPartnerChatReceiverResponse) ProtoMessage() {}
+
+func (x *SetPartnerChatReceiverResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPartnerChatReceiverResponse.ProtoReflect.Descriptor instead.
+func (*SetPartnerChatReceiverResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetPartnerChatReceiverResponse) GetSelected() *PartnerChatReceiver {
+	if x != nil {
+		return x.Selected
+	}
+	return nil
+}
+
 // Projection of an exact installed receiver. The opaque selector and activity
 // reference identify an installation and grant no authority.
 type PcWorkHandoffReceiver struct {
@@ -191,7 +447,7 @@ type PcWorkHandoffReceiver struct {
 
 func (x *PcWorkHandoffReceiver) Reset() {
 	*x = PcWorkHandoffReceiver{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[0]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -203,7 +459,7 @@ func (x *PcWorkHandoffReceiver) String() string {
 func (*PcWorkHandoffReceiver) ProtoMessage() {}
 
 func (x *PcWorkHandoffReceiver) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[0]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -216,7 +472,7 @@ func (x *PcWorkHandoffReceiver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PcWorkHandoffReceiver.ProtoReflect.Descriptor instead.
 func (*PcWorkHandoffReceiver) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{0}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PcWorkHandoffReceiver) GetAppId() string {
@@ -255,7 +511,7 @@ type GetPcWorkHandoffReceiverRequest struct {
 
 func (x *GetPcWorkHandoffReceiverRequest) Reset() {
 	*x = GetPcWorkHandoffReceiverRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[1]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -267,7 +523,7 @@ func (x *GetPcWorkHandoffReceiverRequest) String() string {
 func (*GetPcWorkHandoffReceiverRequest) ProtoMessage() {}
 
 func (x *GetPcWorkHandoffReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[1]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -280,7 +536,7 @@ func (x *GetPcWorkHandoffReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPcWorkHandoffReceiverRequest.ProtoReflect.Descriptor instead.
 func (*GetPcWorkHandoffReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{6}
 }
 
 type GetPcWorkHandoffReceiverResponse struct {
@@ -293,7 +549,7 @@ type GetPcWorkHandoffReceiverResponse struct {
 
 func (x *GetPcWorkHandoffReceiverResponse) Reset() {
 	*x = GetPcWorkHandoffReceiverResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[2]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -305,7 +561,7 @@ func (x *GetPcWorkHandoffReceiverResponse) String() string {
 func (*GetPcWorkHandoffReceiverResponse) ProtoMessage() {}
 
 func (x *GetPcWorkHandoffReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[2]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,7 +574,7 @@ func (x *GetPcWorkHandoffReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPcWorkHandoffReceiverResponse.ProtoReflect.Descriptor instead.
 func (*GetPcWorkHandoffReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetPcWorkHandoffReceiverResponse) GetSelected() *PcWorkHandoffReceiver {
@@ -335,6 +591,97 @@ func (x *GetPcWorkHandoffReceiverResponse) GetCandidates() []*PcWorkHandoffRecei
 	return nil
 }
 
+// A sender can confirm the current receiver without obtaining management access.
+type GetSelectedPcWorkHandoffReceiverRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverRequest) Reset() {
+	*x = GetSelectedPcWorkHandoffReceiverRequest{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSelectedPcWorkHandoffReceiverRequest) ProtoMessage() {}
+
+func (x *GetSelectedPcWorkHandoffReceiverRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSelectedPcWorkHandoffReceiverRequest.ProtoReflect.Descriptor instead.
+func (*GetSelectedPcWorkHandoffReceiverRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{8}
+}
+
+type GetSelectedPcWorkHandoffReceiverResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Selected *PcWorkHandoffReceiver `protobuf:"bytes,1,opt,name=selected,proto3" json:"selected,omitempty"`
+	// Compare after a transient reconnect before showing an in-memory brief.
+	// This reference grants no access and is never a caller-supplied identity.
+	SenderScopeRef string `protobuf:"bytes,2,opt,name=sender_scope_ref,json=senderScopeRef,proto3" json:"sender_scope_ref,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverResponse) Reset() {
+	*x = GetSelectedPcWorkHandoffReceiverResponse{}
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSelectedPcWorkHandoffReceiverResponse) ProtoMessage() {}
+
+func (x *GetSelectedPcWorkHandoffReceiverResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSelectedPcWorkHandoffReceiverResponse.ProtoReflect.Descriptor instead.
+func (*GetSelectedPcWorkHandoffReceiverResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverResponse) GetSelected() *PcWorkHandoffReceiver {
+	if x != nil {
+		return x.Selected
+	}
+	return nil
+}
+
+func (x *GetSelectedPcWorkHandoffReceiverResponse) GetSenderScopeRef() string {
+	if x != nil {
+		return x.SenderScopeRef
+	}
+	return ""
+}
+
 type SetPcWorkHandoffReceiverRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An empty selector clears the current account's selection.
@@ -345,7 +692,7 @@ type SetPcWorkHandoffReceiverRequest struct {
 
 func (x *SetPcWorkHandoffReceiverRequest) Reset() {
 	*x = SetPcWorkHandoffReceiverRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[3]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -357,7 +704,7 @@ func (x *SetPcWorkHandoffReceiverRequest) String() string {
 func (*SetPcWorkHandoffReceiverRequest) ProtoMessage() {}
 
 func (x *SetPcWorkHandoffReceiverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[3]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -370,7 +717,7 @@ func (x *SetPcWorkHandoffReceiverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPcWorkHandoffReceiverRequest.ProtoReflect.Descriptor instead.
 func (*SetPcWorkHandoffReceiverRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetPcWorkHandoffReceiverRequest) GetLaunchSelector() []byte {
@@ -389,7 +736,7 @@ type SetPcWorkHandoffReceiverResponse struct {
 
 func (x *SetPcWorkHandoffReceiverResponse) Reset() {
 	*x = SetPcWorkHandoffReceiverResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[4]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -401,7 +748,7 @@ func (x *SetPcWorkHandoffReceiverResponse) String() string {
 func (*SetPcWorkHandoffReceiverResponse) ProtoMessage() {}
 
 func (x *SetPcWorkHandoffReceiverResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[4]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -414,7 +761,7 @@ func (x *SetPcWorkHandoffReceiverResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPcWorkHandoffReceiverResponse.ProtoReflect.Descriptor instead.
 func (*SetPcWorkHandoffReceiverResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetPcWorkHandoffReceiverResponse) GetSelected() *PcWorkHandoffReceiver {
@@ -456,7 +803,7 @@ type WorkSessionRecord struct {
 
 func (x *WorkSessionRecord) Reset() {
 	*x = WorkSessionRecord{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[5]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -468,7 +815,7 @@ func (x *WorkSessionRecord) String() string {
 func (*WorkSessionRecord) ProtoMessage() {}
 
 func (x *WorkSessionRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[5]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -481,7 +828,7 @@ func (x *WorkSessionRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkSessionRecord.ProtoReflect.Descriptor instead.
 func (*WorkSessionRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WorkSessionRecord) GetWorkSessionRef() string {
@@ -666,7 +1013,7 @@ type SessionRouteCandidate struct {
 
 func (x *SessionRouteCandidate) Reset() {
 	*x = SessionRouteCandidate{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[6]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -678,7 +1025,7 @@ func (x *SessionRouteCandidate) String() string {
 func (*SessionRouteCandidate) ProtoMessage() {}
 
 func (x *SessionRouteCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[6]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -691,7 +1038,7 @@ func (x *SessionRouteCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionRouteCandidate.ProtoReflect.Descriptor instead.
 func (*SessionRouteCandidate) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SessionRouteCandidate) GetWorkSessionRef() string {
@@ -752,7 +1099,7 @@ type PendingAttentionRecord struct {
 
 func (x *PendingAttentionRecord) Reset() {
 	*x = PendingAttentionRecord{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[7]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -764,7 +1111,7 @@ func (x *PendingAttentionRecord) String() string {
 func (*PendingAttentionRecord) ProtoMessage() {}
 
 func (x *PendingAttentionRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[7]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -777,7 +1124,7 @@ func (x *PendingAttentionRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingAttentionRecord.ProtoReflect.Descriptor instead.
 func (*PendingAttentionRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PendingAttentionRecord) GetAttentionId() string {
@@ -849,7 +1196,7 @@ type PendingAttentionInput struct {
 
 func (x *PendingAttentionInput) Reset() {
 	*x = PendingAttentionInput{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[8]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -861,7 +1208,7 @@ func (x *PendingAttentionInput) String() string {
 func (*PendingAttentionInput) ProtoMessage() {}
 
 func (x *PendingAttentionInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[8]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -874,7 +1221,7 @@ func (x *PendingAttentionInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingAttentionInput.ProtoReflect.Descriptor instead.
 func (*PendingAttentionInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PendingAttentionInput) GetAttentionId() string {
@@ -929,13 +1276,16 @@ type RouteAndSubmitInputRequest struct {
 	DelegationObjectId     string                 `protobuf:"bytes,13,opt,name=delegation_object_id,json=delegationObjectId,proto3" json:"delegation_object_id,omitempty"`
 	SelectedCandidateRef   string                 `protobuf:"bytes,14,opt,name=selected_candidate_ref,json=selectedCandidateRef,proto3" json:"selected_candidate_ref,omitempty"`
 	TrustTierHint          string                 `protobuf:"bytes,15,opt,name=trust_tier_hint,json=trustTierHint,proto3" json:"trust_tier_hint,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Required for editable briefs. Echo the selected activity_source_ref shown
+	// at confirmation. This is a comparison value, never a grant or a target.
+	ConfirmedHandoffReceiverRef *string `protobuf:"bytes,16,opt,name=confirmed_handoff_receiver_ref,json=confirmedHandoffReceiverRef,proto3,oneof" json:"confirmed_handoff_receiver_ref,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *RouteAndSubmitInputRequest) Reset() {
 	*x = RouteAndSubmitInputRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[9]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -947,7 +1297,7 @@ func (x *RouteAndSubmitInputRequest) String() string {
 func (*RouteAndSubmitInputRequest) ProtoMessage() {}
 
 func (x *RouteAndSubmitInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[9]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -960,7 +1310,7 @@ func (x *RouteAndSubmitInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteAndSubmitInputRequest.ProtoReflect.Descriptor instead.
 func (*RouteAndSubmitInputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RouteAndSubmitInputRequest) GetAgentHandle() string {
@@ -1068,6 +1418,13 @@ func (x *RouteAndSubmitInputRequest) GetTrustTierHint() string {
 	return ""
 }
 
+func (x *RouteAndSubmitInputRequest) GetConfirmedHandoffReceiverRef() string {
+	if x != nil && x.ConfirmedHandoffReceiverRef != nil {
+		return *x.ConfirmedHandoffReceiverRef
+	}
+	return ""
+}
+
 type RouteAndSubmitInputResponse struct {
 	state                   protoimpl.MessageState   `protogen:"open.v1"`
 	Outcome                 RouteAndSubmitOutcome    `protobuf:"varint,1,opt,name=outcome,proto3,enum=nimi.runtime.v1.RouteAndSubmitOutcome" json:"outcome,omitempty"`
@@ -1088,7 +1445,7 @@ type RouteAndSubmitInputResponse struct {
 
 func (x *RouteAndSubmitInputResponse) Reset() {
 	*x = RouteAndSubmitInputResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[10]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1100,7 +1457,7 @@ func (x *RouteAndSubmitInputResponse) String() string {
 func (*RouteAndSubmitInputResponse) ProtoMessage() {}
 
 func (x *RouteAndSubmitInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[10]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1113,7 +1470,7 @@ func (x *RouteAndSubmitInputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteAndSubmitInputResponse.ProtoReflect.Descriptor instead.
 func (*RouteAndSubmitInputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RouteAndSubmitInputResponse) GetOutcome() RouteAndSubmitOutcome {
@@ -1217,7 +1574,7 @@ type SplitOrRedirectInputRequest struct {
 
 func (x *SplitOrRedirectInputRequest) Reset() {
 	*x = SplitOrRedirectInputRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[11]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1229,7 +1586,7 @@ func (x *SplitOrRedirectInputRequest) String() string {
 func (*SplitOrRedirectInputRequest) ProtoMessage() {}
 
 func (x *SplitOrRedirectInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[11]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1242,7 +1599,7 @@ func (x *SplitOrRedirectInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SplitOrRedirectInputRequest.ProtoReflect.Descriptor instead.
 func (*SplitOrRedirectInputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SplitOrRedirectInputRequest) GetAgentHandle() string {
@@ -1319,7 +1676,7 @@ type SplitOrRedirectInputResponse struct {
 
 func (x *SplitOrRedirectInputResponse) Reset() {
 	*x = SplitOrRedirectInputResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[12]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1331,7 +1688,7 @@ func (x *SplitOrRedirectInputResponse) String() string {
 func (*SplitOrRedirectInputResponse) ProtoMessage() {}
 
 func (x *SplitOrRedirectInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[12]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1344,7 +1701,7 @@ func (x *SplitOrRedirectInputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SplitOrRedirectInputResponse.ProtoReflect.Descriptor instead.
 func (*SplitOrRedirectInputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SplitOrRedirectInputResponse) GetTargetWorkSessionRef() string {
@@ -1379,7 +1736,7 @@ type GetSessionRequest struct {
 
 func (x *GetSessionRequest) Reset() {
 	*x = GetSessionRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[13]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1391,7 +1748,7 @@ func (x *GetSessionRequest) String() string {
 func (*GetSessionRequest) ProtoMessage() {}
 
 func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[13]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1404,7 +1761,7 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetSessionRequest) GetWorkSessionRef() string {
@@ -1438,7 +1795,7 @@ type GetSessionResponse struct {
 
 func (x *GetSessionResponse) Reset() {
 	*x = GetSessionResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[14]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1450,7 +1807,7 @@ func (x *GetSessionResponse) String() string {
 func (*GetSessionResponse) ProtoMessage() {}
 
 func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[14]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1463,7 +1820,7 @@ func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetSessionResponse) GetWorkSessionRecord() *WorkSessionRecord {
@@ -1495,7 +1852,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[15]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1507,7 +1864,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[15]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1520,7 +1877,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListSessionsRequest) GetAgentHandle() string {
@@ -1583,7 +1940,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[16]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1595,7 +1952,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[16]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1608,7 +1965,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListSessionsResponse) GetItems() []*WorkSessionRecord {
@@ -1646,7 +2003,7 @@ type UpdateSessionRequest struct {
 
 func (x *UpdateSessionRequest) Reset() {
 	*x = UpdateSessionRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[17]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1658,7 +2015,7 @@ func (x *UpdateSessionRequest) String() string {
 func (*UpdateSessionRequest) ProtoMessage() {}
 
 func (x *UpdateSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[17]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1671,7 +2028,7 @@ func (x *UpdateSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateSessionRequest) GetWorkSessionRef() string {
@@ -1725,7 +2082,7 @@ type UpdateSessionResponse struct {
 
 func (x *UpdateSessionResponse) Reset() {
 	*x = UpdateSessionResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[18]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1737,7 +2094,7 @@ func (x *UpdateSessionResponse) String() string {
 func (*UpdateSessionResponse) ProtoMessage() {}
 
 func (x *UpdateSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[18]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1750,7 +2107,7 @@ func (x *UpdateSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateSessionResponse) GetWorkSessionRecord() *WorkSessionRecord {
@@ -1770,7 +2127,7 @@ type DeleteSessionRequest struct {
 
 func (x *DeleteSessionRequest) Reset() {
 	*x = DeleteSessionRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[19]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1782,7 +2139,7 @@ func (x *DeleteSessionRequest) String() string {
 func (*DeleteSessionRequest) ProtoMessage() {}
 
 func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[19]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1795,7 +2152,7 @@ func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DeleteSessionRequest) GetWorkSessionRef() string {
@@ -1825,7 +2182,7 @@ type DeleteSessionResponse struct {
 
 func (x *DeleteSessionResponse) Reset() {
 	*x = DeleteSessionResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[20]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1837,7 +2194,7 @@ func (x *DeleteSessionResponse) String() string {
 func (*DeleteSessionResponse) ProtoMessage() {}
 
 func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[20]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1850,7 +2207,7 @@ func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DeleteSessionResponse) GetWorkSessionRef() string {
@@ -1899,7 +2256,7 @@ type WatchSessionOverviewRequest struct {
 
 func (x *WatchSessionOverviewRequest) Reset() {
 	*x = WatchSessionOverviewRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[21]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1911,7 +2268,7 @@ func (x *WatchSessionOverviewRequest) String() string {
 func (*WatchSessionOverviewRequest) ProtoMessage() {}
 
 func (x *WatchSessionOverviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[21]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1924,7 +2281,7 @@ func (x *WatchSessionOverviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSessionOverviewRequest.ProtoReflect.Descriptor instead.
 func (*WatchSessionOverviewRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WatchSessionOverviewRequest) GetAgentHandle() string {
@@ -1963,7 +2320,7 @@ type SessionOverviewDelta struct {
 
 func (x *SessionOverviewDelta) Reset() {
 	*x = SessionOverviewDelta{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[22]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1975,7 +2332,7 @@ func (x *SessionOverviewDelta) String() string {
 func (*SessionOverviewDelta) ProtoMessage() {}
 
 func (x *SessionOverviewDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[22]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1988,7 +2345,7 @@ func (x *SessionOverviewDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionOverviewDelta.ProtoReflect.Descriptor instead.
 func (*SessionOverviewDelta) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SessionOverviewDelta) GetOverviewSeq() uint64 {
@@ -2050,7 +2407,7 @@ type SubscribeBrainSessionEventsRequest struct {
 
 func (x *SubscribeBrainSessionEventsRequest) Reset() {
 	*x = SubscribeBrainSessionEventsRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2062,7 +2419,7 @@ func (x *SubscribeBrainSessionEventsRequest) String() string {
 func (*SubscribeBrainSessionEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeBrainSessionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2075,7 +2432,7 @@ func (x *SubscribeBrainSessionEventsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SubscribeBrainSessionEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeBrainSessionEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubscribeBrainSessionEventsRequest) GetWorkSessionRef() string {
@@ -2107,7 +2464,7 @@ type BrainSessionEventEnvelope struct {
 
 func (x *BrainSessionEventEnvelope) Reset() {
 	*x = BrainSessionEventEnvelope{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2119,7 +2476,7 @@ func (x *BrainSessionEventEnvelope) String() string {
 func (*BrainSessionEventEnvelope) ProtoMessage() {}
 
 func (x *BrainSessionEventEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2132,7 +2489,7 @@ func (x *BrainSessionEventEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrainSessionEventEnvelope.ProtoReflect.Descriptor instead.
 func (*BrainSessionEventEnvelope) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *BrainSessionEventEnvelope) GetWorkSessionRef() string {
@@ -2194,7 +2551,7 @@ type StopBrainSessionTurnRequest struct {
 
 func (x *StopBrainSessionTurnRequest) Reset() {
 	*x = StopBrainSessionTurnRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[25]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2206,7 +2563,7 @@ func (x *StopBrainSessionTurnRequest) String() string {
 func (*StopBrainSessionTurnRequest) ProtoMessage() {}
 
 func (x *StopBrainSessionTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[25]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2219,7 +2576,7 @@ func (x *StopBrainSessionTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopBrainSessionTurnRequest.ProtoReflect.Descriptor instead.
 func (*StopBrainSessionTurnRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *StopBrainSessionTurnRequest) GetWorkSessionRef() string {
@@ -2246,7 +2603,7 @@ type StopBrainSessionTurnResponse struct {
 
 func (x *StopBrainSessionTurnResponse) Reset() {
 	*x = StopBrainSessionTurnResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[26]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2258,7 +2615,7 @@ func (x *StopBrainSessionTurnResponse) String() string {
 func (*StopBrainSessionTurnResponse) ProtoMessage() {}
 
 func (x *StopBrainSessionTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[26]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2271,7 +2628,7 @@ func (x *StopBrainSessionTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopBrainSessionTurnResponse.ProtoReflect.Descriptor instead.
 func (*StopBrainSessionTurnResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *StopBrainSessionTurnResponse) GetWorkSessionRef() string {
@@ -2304,7 +2661,7 @@ type BodyOutboxEnvelope struct {
 
 func (x *BodyOutboxEnvelope) Reset() {
 	*x = BodyOutboxEnvelope{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[27]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2316,7 +2673,7 @@ func (x *BodyOutboxEnvelope) String() string {
 func (*BodyOutboxEnvelope) ProtoMessage() {}
 
 func (x *BodyOutboxEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[27]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2329,7 +2686,7 @@ func (x *BodyOutboxEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyOutboxEnvelope.ProtoReflect.Descriptor instead.
 func (*BodyOutboxEnvelope) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *BodyOutboxEnvelope) GetOutboxId() string {
@@ -2400,7 +2757,7 @@ type RegisterBodyCarrierRequest struct {
 
 func (x *RegisterBodyCarrierRequest) Reset() {
 	*x = RegisterBodyCarrierRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[28]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2412,7 +2769,7 @@ func (x *RegisterBodyCarrierRequest) String() string {
 func (*RegisterBodyCarrierRequest) ProtoMessage() {}
 
 func (x *RegisterBodyCarrierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[28]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2425,7 +2782,7 @@ func (x *RegisterBodyCarrierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterBodyCarrierRequest.ProtoReflect.Descriptor instead.
 func (*RegisterBodyCarrierRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RegisterBodyCarrierRequest) GetDeviceId() string {
@@ -2469,7 +2826,7 @@ type RegisterBodyCarrierResponse struct {
 
 func (x *RegisterBodyCarrierResponse) Reset() {
 	*x = RegisterBodyCarrierResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2481,7 +2838,7 @@ func (x *RegisterBodyCarrierResponse) String() string {
 func (*RegisterBodyCarrierResponse) ProtoMessage() {}
 
 func (x *RegisterBodyCarrierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2494,7 +2851,7 @@ func (x *RegisterBodyCarrierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterBodyCarrierResponse.ProtoReflect.Descriptor instead.
 func (*RegisterBodyCarrierResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *RegisterBodyCarrierResponse) GetLeaseEpoch() int64 {
@@ -2544,7 +2901,7 @@ type HeartbeatBodyCarrierRequest struct {
 
 func (x *HeartbeatBodyCarrierRequest) Reset() {
 	*x = HeartbeatBodyCarrierRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2556,7 +2913,7 @@ func (x *HeartbeatBodyCarrierRequest) String() string {
 func (*HeartbeatBodyCarrierRequest) ProtoMessage() {}
 
 func (x *HeartbeatBodyCarrierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2569,7 +2926,7 @@ func (x *HeartbeatBodyCarrierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatBodyCarrierRequest.ProtoReflect.Descriptor instead.
 func (*HeartbeatBodyCarrierRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *HeartbeatBodyCarrierRequest) GetDeviceId() string {
@@ -2611,7 +2968,7 @@ type HeartbeatBodyCarrierResponse struct {
 
 func (x *HeartbeatBodyCarrierResponse) Reset() {
 	*x = HeartbeatBodyCarrierResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[31]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2623,7 +2980,7 @@ func (x *HeartbeatBodyCarrierResponse) String() string {
 func (*HeartbeatBodyCarrierResponse) ProtoMessage() {}
 
 func (x *HeartbeatBodyCarrierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[31]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2636,7 +2993,7 @@ func (x *HeartbeatBodyCarrierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatBodyCarrierResponse.ProtoReflect.Descriptor instead.
 func (*HeartbeatBodyCarrierResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *HeartbeatBodyCarrierResponse) GetAlive() bool {
@@ -2672,7 +3029,7 @@ type UnregisterBodyCarrierRequest struct {
 
 func (x *UnregisterBodyCarrierRequest) Reset() {
 	*x = UnregisterBodyCarrierRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[32]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2684,7 +3041,7 @@ func (x *UnregisterBodyCarrierRequest) String() string {
 func (*UnregisterBodyCarrierRequest) ProtoMessage() {}
 
 func (x *UnregisterBodyCarrierRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[32]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2697,7 +3054,7 @@ func (x *UnregisterBodyCarrierRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterBodyCarrierRequest.ProtoReflect.Descriptor instead.
 func (*UnregisterBodyCarrierRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UnregisterBodyCarrierRequest) GetDeviceId() string {
@@ -2737,7 +3094,7 @@ type UnregisterBodyCarrierResponse struct {
 
 func (x *UnregisterBodyCarrierResponse) Reset() {
 	*x = UnregisterBodyCarrierResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[33]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2749,7 +3106,7 @@ func (x *UnregisterBodyCarrierResponse) String() string {
 func (*UnregisterBodyCarrierResponse) ProtoMessage() {}
 
 func (x *UnregisterBodyCarrierResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[33]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2762,7 +3119,7 @@ func (x *UnregisterBodyCarrierResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterBodyCarrierResponse.ProtoReflect.Descriptor instead.
 func (*UnregisterBodyCarrierResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *UnregisterBodyCarrierResponse) GetUnregistered() bool {
@@ -2783,7 +3140,7 @@ type SubscribeBodyOutboxRequest struct {
 
 func (x *SubscribeBodyOutboxRequest) Reset() {
 	*x = SubscribeBodyOutboxRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[34]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2795,7 +3152,7 @@ func (x *SubscribeBodyOutboxRequest) String() string {
 func (*SubscribeBodyOutboxRequest) ProtoMessage() {}
 
 func (x *SubscribeBodyOutboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[34]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2808,7 +3165,7 @@ func (x *SubscribeBodyOutboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeBodyOutboxRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeBodyOutboxRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SubscribeBodyOutboxRequest) GetDeviceId() string {
@@ -2846,7 +3203,7 @@ type AckBodyOutboxRequest struct {
 
 func (x *AckBodyOutboxRequest) Reset() {
 	*x = AckBodyOutboxRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[35]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2858,7 +3215,7 @@ func (x *AckBodyOutboxRequest) String() string {
 func (*AckBodyOutboxRequest) ProtoMessage() {}
 
 func (x *AckBodyOutboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[35]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2871,7 +3228,7 @@ func (x *AckBodyOutboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckBodyOutboxRequest.ProtoReflect.Descriptor instead.
 func (*AckBodyOutboxRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *AckBodyOutboxRequest) GetOutboxId() string {
@@ -2926,7 +3283,7 @@ type AckBodyOutboxResponse struct {
 
 func (x *AckBodyOutboxResponse) Reset() {
 	*x = AckBodyOutboxResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[36]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2938,7 +3295,7 @@ func (x *AckBodyOutboxResponse) String() string {
 func (*AckBodyOutboxResponse) ProtoMessage() {}
 
 func (x *AckBodyOutboxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[36]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2951,7 +3308,7 @@ func (x *AckBodyOutboxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckBodyOutboxResponse.ProtoReflect.Descriptor instead.
 func (*AckBodyOutboxResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AckBodyOutboxResponse) GetAcked() bool {
@@ -2984,7 +3341,7 @@ type AuthorizeBodySideEffectRequest struct {
 
 func (x *AuthorizeBodySideEffectRequest) Reset() {
 	*x = AuthorizeBodySideEffectRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[37]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2996,7 +3353,7 @@ func (x *AuthorizeBodySideEffectRequest) String() string {
 func (*AuthorizeBodySideEffectRequest) ProtoMessage() {}
 
 func (x *AuthorizeBodySideEffectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[37]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3009,7 +3366,7 @@ func (x *AuthorizeBodySideEffectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeBodySideEffectRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeBodySideEffectRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AuthorizeBodySideEffectRequest) GetWorkSessionRef() string {
@@ -3080,7 +3437,7 @@ type AuthorizeBodySideEffectResponse struct {
 
 func (x *AuthorizeBodySideEffectResponse) Reset() {
 	*x = AuthorizeBodySideEffectResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[38]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3092,7 +3449,7 @@ func (x *AuthorizeBodySideEffectResponse) String() string {
 func (*AuthorizeBodySideEffectResponse) ProtoMessage() {}
 
 func (x *AuthorizeBodySideEffectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[38]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3105,7 +3462,7 @@ func (x *AuthorizeBodySideEffectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeBodySideEffectResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeBodySideEffectResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *AuthorizeBodySideEffectResponse) GetAuthorized() bool {
@@ -3147,7 +3504,7 @@ type BodyToolDefinition struct {
 
 func (x *BodyToolDefinition) Reset() {
 	*x = BodyToolDefinition{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[39]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3159,7 +3516,7 @@ func (x *BodyToolDefinition) String() string {
 func (*BodyToolDefinition) ProtoMessage() {}
 
 func (x *BodyToolDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[39]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3172,7 +3529,7 @@ func (x *BodyToolDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyToolDefinition.ProtoReflect.Descriptor instead.
 func (*BodyToolDefinition) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *BodyToolDefinition) GetName() string {
@@ -3210,7 +3567,7 @@ type BodyWorkingMessage struct {
 
 func (x *BodyWorkingMessage) Reset() {
 	*x = BodyWorkingMessage{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[40]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3579,7 @@ func (x *BodyWorkingMessage) String() string {
 func (*BodyWorkingMessage) ProtoMessage() {}
 
 func (x *BodyWorkingMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[40]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3592,7 @@ func (x *BodyWorkingMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyWorkingMessage.ProtoReflect.Descriptor instead.
 func (*BodyWorkingMessage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *BodyWorkingMessage) GetRole() string {
@@ -3292,7 +3649,7 @@ type BodyAdvisoryContext struct {
 
 func (x *BodyAdvisoryContext) Reset() {
 	*x = BodyAdvisoryContext{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[41]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3304,7 +3661,7 @@ func (x *BodyAdvisoryContext) String() string {
 func (*BodyAdvisoryContext) ProtoMessage() {}
 
 func (x *BodyAdvisoryContext) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[41]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3317,7 +3674,7 @@ func (x *BodyAdvisoryContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyAdvisoryContext.ProtoReflect.Descriptor instead.
 func (*BodyAdvisoryContext) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *BodyAdvisoryContext) GetWorkspaceName() string {
@@ -3368,7 +3725,7 @@ type StreamLocalAgentBodyStepRequest struct {
 
 func (x *StreamLocalAgentBodyStepRequest) Reset() {
 	*x = StreamLocalAgentBodyStepRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[42]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3380,7 +3737,7 @@ func (x *StreamLocalAgentBodyStepRequest) String() string {
 func (*StreamLocalAgentBodyStepRequest) ProtoMessage() {}
 
 func (x *StreamLocalAgentBodyStepRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[42]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3393,7 +3750,7 @@ func (x *StreamLocalAgentBodyStepRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLocalAgentBodyStepRequest.ProtoReflect.Descriptor instead.
 func (*StreamLocalAgentBodyStepRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *StreamLocalAgentBodyStepRequest) GetAgentHandle() string {
@@ -3492,7 +3849,7 @@ type BodyToolCallActivity struct {
 
 func (x *BodyToolCallActivity) Reset() {
 	*x = BodyToolCallActivity{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[43]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3504,7 +3861,7 @@ func (x *BodyToolCallActivity) String() string {
 func (*BodyToolCallActivity) ProtoMessage() {}
 
 func (x *BodyToolCallActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[43]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3517,7 +3874,7 @@ func (x *BodyToolCallActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyToolCallActivity.ProtoReflect.Descriptor instead.
 func (*BodyToolCallActivity) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *BodyToolCallActivity) GetCallId() string {
@@ -3559,7 +3916,7 @@ type BodyToolCall struct {
 
 func (x *BodyToolCall) Reset() {
 	*x = BodyToolCall{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[44]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3571,7 +3928,7 @@ func (x *BodyToolCall) String() string {
 func (*BodyToolCall) ProtoMessage() {}
 
 func (x *BodyToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[44]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3584,7 +3941,7 @@ func (x *BodyToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyToolCall.ProtoReflect.Descriptor instead.
 func (*BodyToolCall) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *BodyToolCall) GetCallId() string {
@@ -3623,7 +3980,7 @@ type BodyStepDone struct {
 
 func (x *BodyStepDone) Reset() {
 	*x = BodyStepDone{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3635,7 +3992,7 @@ func (x *BodyStepDone) String() string {
 func (*BodyStepDone) ProtoMessage() {}
 
 func (x *BodyStepDone) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[45]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3648,7 +4005,7 @@ func (x *BodyStepDone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyStepDone.ProtoReflect.Descriptor instead.
 func (*BodyStepDone) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *BodyStepDone) GetFinishReason() string {
@@ -3711,7 +4068,7 @@ type BodyStepFailure struct {
 
 func (x *BodyStepFailure) Reset() {
 	*x = BodyStepFailure{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3723,7 +4080,7 @@ func (x *BodyStepFailure) String() string {
 func (*BodyStepFailure) ProtoMessage() {}
 
 func (x *BodyStepFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[46]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3736,7 +4093,7 @@ func (x *BodyStepFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyStepFailure.ProtoReflect.Descriptor instead.
 func (*BodyStepFailure) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *BodyStepFailure) GetReasonCode() ReasonCode {
@@ -3779,7 +4136,7 @@ type BodyStepStreamEvent struct {
 
 func (x *BodyStepStreamEvent) Reset() {
 	*x = BodyStepStreamEvent{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3791,7 +4148,7 @@ func (x *BodyStepStreamEvent) String() string {
 func (*BodyStepStreamEvent) ProtoMessage() {}
 
 func (x *BodyStepStreamEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[47]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3804,7 +4161,7 @@ func (x *BodyStepStreamEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BodyStepStreamEvent.ProtoReflect.Descriptor instead.
 func (*BodyStepStreamEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{47}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *BodyStepStreamEvent) GetEventIndex() uint32 {
@@ -3945,7 +4302,7 @@ type ReportBodySessionProjectionRequest struct {
 
 func (x *ReportBodySessionProjectionRequest) Reset() {
 	*x = ReportBodySessionProjectionRequest{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3957,7 +4314,7 @@ func (x *ReportBodySessionProjectionRequest) String() string {
 func (*ReportBodySessionProjectionRequest) ProtoMessage() {}
 
 func (x *ReportBodySessionProjectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[48]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3970,7 +4327,7 @@ func (x *ReportBodySessionProjectionRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReportBodySessionProjectionRequest.ProtoReflect.Descriptor instead.
 func (*ReportBodySessionProjectionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ReportBodySessionProjectionRequest) GetWorkSessionRef() string {
@@ -4089,7 +4446,7 @@ type ReportBodySessionProjectionResponse struct {
 
 func (x *ReportBodySessionProjectionResponse) Reset() {
 	*x = ReportBodySessionProjectionResponse{}
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4101,7 +4458,7 @@ func (x *ReportBodySessionProjectionResponse) String() string {
 func (*ReportBodySessionProjectionResponse) ProtoMessage() {}
 
 func (x *ReportBodySessionProjectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_session_proto_msgTypes[49]
+	mi := &file_runtime_v1_agent_session_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4114,7 +4471,7 @@ func (x *ReportBodySessionProjectionResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ReportBodySessionProjectionResponse.ProtoReflect.Descriptor instead.
 func (*ReportBodySessionProjectionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_agent_session_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ReportBodySessionProjectionResponse) GetApplied() bool {
@@ -4142,7 +4499,25 @@ var File_runtime_v1_agent_session_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/agent_session.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\"\xaa\x01\n" +
+	"\x1eruntime/v1/agent_session.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\"\x91\x01\n" +
+	"\x13PartnerChatReceiver\x12\x15\n" +
+	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x03 \x01(\tR\tsourceRef\x12!\n" +
+	"\fsource_class\x18\x04 \x01(\tR\vsourceClass\"\x1f\n" +
+	"\x1dGetPartnerChatReceiverRequest\"\xdd\x01\n" +
+	"\x1eGetPartnerChatReceiverResponse\x12D\n" +
+	"\n" +
+	"candidates\x18\x01 \x03(\v2$.nimi.runtime.v1.PartnerChatReceiverR\n" +
+	"candidates\x12@\n" +
+	"\bselected\x18\x02 \x01(\v2$.nimi.runtime.v1.PartnerChatReceiverR\bselected\x123\n" +
+	"\x15selection_unavailable\x18\x03 \x01(\bR\x14selectionUnavailable\">\n" +
+	"\x1dSetPartnerChatReceiverRequest\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x01 \x01(\tR\tsourceRef\"b\n" +
+	"\x1eSetPartnerChatReceiverResponse\x12@\n" +
+	"\bselected\x18\x01 \x01(\v2$.nimi.runtime.v1.PartnerChatReceiverR\bselected\"\xaa\x01\n" +
 	"\x15PcWorkHandoffReceiver\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12'\n" +
@@ -4153,7 +4528,11 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\bselected\x18\x01 \x01(\v2&.nimi.runtime.v1.PcWorkHandoffReceiverR\bselected\x12F\n" +
 	"\n" +
 	"candidates\x18\x02 \x03(\v2&.nimi.runtime.v1.PcWorkHandoffReceiverR\n" +
-	"candidates\"J\n" +
+	"candidates\")\n" +
+	"'GetSelectedPcWorkHandoffReceiverRequest\"\x98\x01\n" +
+	"(GetSelectedPcWorkHandoffReceiverResponse\x12B\n" +
+	"\bselected\x18\x01 \x01(\v2&.nimi.runtime.v1.PcWorkHandoffReceiverR\bselected\x12(\n" +
+	"\x10sender_scope_ref\x18\x02 \x01(\tR\x0esenderScopeRef\"J\n" +
 	"\x1fSetPcWorkHandoffReceiverRequest\x12'\n" +
 	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\"f\n" +
 	" SetPcWorkHandoffReceiverResponse\x12B\n" +
@@ -4215,7 +4594,7 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"trustScope\x12!\n" +
 	"\fsummary_json\x18\x04 \x01(\tR\vsummaryJson\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x05 \x01(\tR\texpiresAt\"\xa8\x05\n" +
+	"expires_at\x18\x05 \x01(\tR\texpiresAt\"\x95\x06\n" +
 	"\x1aRouteAndSubmitInputRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x12\x1d\n" +
 	"\n" +
@@ -4233,7 +4612,9 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\x14reply_to_message_ref\x18\f \x01(\tR\x11replyToMessageRef\x120\n" +
 	"\x14delegation_object_id\x18\r \x01(\tR\x12delegationObjectId\x124\n" +
 	"\x16selected_candidate_ref\x18\x0e \x01(\tR\x14selectedCandidateRef\x12&\n" +
-	"\x0ftrust_tier_hint\x18\x0f \x01(\tR\rtrustTierHint\"\xaa\x05\n" +
+	"\x0ftrust_tier_hint\x18\x0f \x01(\tR\rtrustTierHint\x12H\n" +
+	"\x1econfirmed_handoff_receiver_ref\x18\x10 \x01(\tH\x00R\x1bconfirmedHandoffReceiverRef\x88\x01\x01B!\n" +
+	"\x1f_confirmed_handoff_receiver_ref\"\xaa\x05\n" +
 	"\x1bRouteAndSubmitInputResponse\x12@\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2&.nimi.runtime.v1.RouteAndSubmitOutcomeR\aoutcome\x129\n" +
 	"\x19resolved_work_session_ref\x18\x02 \x01(\tR\x16resolvedWorkSessionRef\x12!\n" +
@@ -4523,10 +4904,13 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"#BODY_OUTBOX_COMMAND_KIND_NEW_INTENT\x10\x01\x12.\n" +
 	"*BODY_OUTBOX_COMMAND_KIND_INVALIDATE_MEMORY\x10\x02\x12*\n" +
 	"&BODY_OUTBOX_COMMAND_KIND_PURGE_SESSION\x10\x03\x12(\n" +
-	"$BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT\x10\x042\x82\x11\n" +
-	"\x13AgentSessionService\x12\x7f\n" +
+	"$BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT\x10\x042\x92\x14\n" +
+	"\x13AgentSessionService\x12y\n" +
+	"\x16GetPartnerChatReceiver\x12..nimi.runtime.v1.GetPartnerChatReceiverRequest\x1a/.nimi.runtime.v1.GetPartnerChatReceiverResponse\x12y\n" +
+	"\x16SetPartnerChatReceiver\x12..nimi.runtime.v1.SetPartnerChatReceiverRequest\x1a/.nimi.runtime.v1.SetPartnerChatReceiverResponse\x12\x7f\n" +
 	"\x18GetPcWorkHandoffReceiver\x120.nimi.runtime.v1.GetPcWorkHandoffReceiverRequest\x1a1.nimi.runtime.v1.GetPcWorkHandoffReceiverResponse\x12\x7f\n" +
-	"\x18SetPcWorkHandoffReceiver\x120.nimi.runtime.v1.SetPcWorkHandoffReceiverRequest\x1a1.nimi.runtime.v1.SetPcWorkHandoffReceiverResponse\x12p\n" +
+	"\x18SetPcWorkHandoffReceiver\x120.nimi.runtime.v1.SetPcWorkHandoffReceiverRequest\x1a1.nimi.runtime.v1.SetPcWorkHandoffReceiverResponse\x12\x97\x01\n" +
+	" GetSelectedPcWorkHandoffReceiver\x128.nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest\x1a9.nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse\x12p\n" +
 	"\x13RouteAndSubmitInput\x12+.nimi.runtime.v1.RouteAndSubmitInputRequest\x1a,.nimi.runtime.v1.RouteAndSubmitInputResponse\x12s\n" +
 	"\x14SplitOrRedirectInput\x12,.nimi.runtime.v1.SplitOrRedirectInputRequest\x1a-.nimi.runtime.v1.SplitOrRedirectInputResponse\x12U\n" +
 	"\n" +
@@ -4559,136 +4943,153 @@ func file_runtime_v1_agent_session_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_agent_session_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_runtime_v1_agent_session_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_runtime_v1_agent_session_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
 var file_runtime_v1_agent_session_proto_goTypes = []any{
-	(RouteAndSubmitOutcome)(0),                  // 0: nimi.runtime.v1.RouteAndSubmitOutcome
-	(BodyStepPurpose)(0),                        // 1: nimi.runtime.v1.BodyStepPurpose
-	(BodyOutboxCommandKind)(0),                  // 2: nimi.runtime.v1.BodyOutboxCommandKind
-	(*PcWorkHandoffReceiver)(nil),               // 3: nimi.runtime.v1.PcWorkHandoffReceiver
-	(*GetPcWorkHandoffReceiverRequest)(nil),     // 4: nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
-	(*GetPcWorkHandoffReceiverResponse)(nil),    // 5: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
-	(*SetPcWorkHandoffReceiverRequest)(nil),     // 6: nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
-	(*SetPcWorkHandoffReceiverResponse)(nil),    // 7: nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
-	(*WorkSessionRecord)(nil),                   // 8: nimi.runtime.v1.WorkSessionRecord
-	(*SessionRouteCandidate)(nil),               // 9: nimi.runtime.v1.SessionRouteCandidate
-	(*PendingAttentionRecord)(nil),              // 10: nimi.runtime.v1.PendingAttentionRecord
-	(*PendingAttentionInput)(nil),               // 11: nimi.runtime.v1.PendingAttentionInput
-	(*RouteAndSubmitInputRequest)(nil),          // 12: nimi.runtime.v1.RouteAndSubmitInputRequest
-	(*RouteAndSubmitInputResponse)(nil),         // 13: nimi.runtime.v1.RouteAndSubmitInputResponse
-	(*SplitOrRedirectInputRequest)(nil),         // 14: nimi.runtime.v1.SplitOrRedirectInputRequest
-	(*SplitOrRedirectInputResponse)(nil),        // 15: nimi.runtime.v1.SplitOrRedirectInputResponse
-	(*GetSessionRequest)(nil),                   // 16: nimi.runtime.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),                  // 17: nimi.runtime.v1.GetSessionResponse
-	(*ListSessionsRequest)(nil),                 // 18: nimi.runtime.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),                // 19: nimi.runtime.v1.ListSessionsResponse
-	(*UpdateSessionRequest)(nil),                // 20: nimi.runtime.v1.UpdateSessionRequest
-	(*UpdateSessionResponse)(nil),               // 21: nimi.runtime.v1.UpdateSessionResponse
-	(*DeleteSessionRequest)(nil),                // 22: nimi.runtime.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),               // 23: nimi.runtime.v1.DeleteSessionResponse
-	(*WatchSessionOverviewRequest)(nil),         // 24: nimi.runtime.v1.WatchSessionOverviewRequest
-	(*SessionOverviewDelta)(nil),                // 25: nimi.runtime.v1.SessionOverviewDelta
-	(*SubscribeBrainSessionEventsRequest)(nil),  // 26: nimi.runtime.v1.SubscribeBrainSessionEventsRequest
-	(*BrainSessionEventEnvelope)(nil),           // 27: nimi.runtime.v1.BrainSessionEventEnvelope
-	(*StopBrainSessionTurnRequest)(nil),         // 28: nimi.runtime.v1.StopBrainSessionTurnRequest
-	(*StopBrainSessionTurnResponse)(nil),        // 29: nimi.runtime.v1.StopBrainSessionTurnResponse
-	(*BodyOutboxEnvelope)(nil),                  // 30: nimi.runtime.v1.BodyOutboxEnvelope
-	(*RegisterBodyCarrierRequest)(nil),          // 31: nimi.runtime.v1.RegisterBodyCarrierRequest
-	(*RegisterBodyCarrierResponse)(nil),         // 32: nimi.runtime.v1.RegisterBodyCarrierResponse
-	(*HeartbeatBodyCarrierRequest)(nil),         // 33: nimi.runtime.v1.HeartbeatBodyCarrierRequest
-	(*HeartbeatBodyCarrierResponse)(nil),        // 34: nimi.runtime.v1.HeartbeatBodyCarrierResponse
-	(*UnregisterBodyCarrierRequest)(nil),        // 35: nimi.runtime.v1.UnregisterBodyCarrierRequest
-	(*UnregisterBodyCarrierResponse)(nil),       // 36: nimi.runtime.v1.UnregisterBodyCarrierResponse
-	(*SubscribeBodyOutboxRequest)(nil),          // 37: nimi.runtime.v1.SubscribeBodyOutboxRequest
-	(*AckBodyOutboxRequest)(nil),                // 38: nimi.runtime.v1.AckBodyOutboxRequest
-	(*AckBodyOutboxResponse)(nil),               // 39: nimi.runtime.v1.AckBodyOutboxResponse
-	(*AuthorizeBodySideEffectRequest)(nil),      // 40: nimi.runtime.v1.AuthorizeBodySideEffectRequest
-	(*AuthorizeBodySideEffectResponse)(nil),     // 41: nimi.runtime.v1.AuthorizeBodySideEffectResponse
-	(*BodyToolDefinition)(nil),                  // 42: nimi.runtime.v1.BodyToolDefinition
-	(*BodyWorkingMessage)(nil),                  // 43: nimi.runtime.v1.BodyWorkingMessage
-	(*BodyAdvisoryContext)(nil),                 // 44: nimi.runtime.v1.BodyAdvisoryContext
-	(*StreamLocalAgentBodyStepRequest)(nil),     // 45: nimi.runtime.v1.StreamLocalAgentBodyStepRequest
-	(*BodyToolCallActivity)(nil),                // 46: nimi.runtime.v1.BodyToolCallActivity
-	(*BodyToolCall)(nil),                        // 47: nimi.runtime.v1.BodyToolCall
-	(*BodyStepDone)(nil),                        // 48: nimi.runtime.v1.BodyStepDone
-	(*BodyStepFailure)(nil),                     // 49: nimi.runtime.v1.BodyStepFailure
-	(*BodyStepStreamEvent)(nil),                 // 50: nimi.runtime.v1.BodyStepStreamEvent
-	(*ReportBodySessionProjectionRequest)(nil),  // 51: nimi.runtime.v1.ReportBodySessionProjectionRequest
-	(*ReportBodySessionProjectionResponse)(nil), // 52: nimi.runtime.v1.ReportBodySessionProjectionResponse
-	(ReasonCode)(0),                             // 53: nimi.runtime.v1.ReasonCode
+	(RouteAndSubmitOutcome)(0),                       // 0: nimi.runtime.v1.RouteAndSubmitOutcome
+	(BodyStepPurpose)(0),                             // 1: nimi.runtime.v1.BodyStepPurpose
+	(BodyOutboxCommandKind)(0),                       // 2: nimi.runtime.v1.BodyOutboxCommandKind
+	(*PartnerChatReceiver)(nil),                      // 3: nimi.runtime.v1.PartnerChatReceiver
+	(*GetPartnerChatReceiverRequest)(nil),            // 4: nimi.runtime.v1.GetPartnerChatReceiverRequest
+	(*GetPartnerChatReceiverResponse)(nil),           // 5: nimi.runtime.v1.GetPartnerChatReceiverResponse
+	(*SetPartnerChatReceiverRequest)(nil),            // 6: nimi.runtime.v1.SetPartnerChatReceiverRequest
+	(*SetPartnerChatReceiverResponse)(nil),           // 7: nimi.runtime.v1.SetPartnerChatReceiverResponse
+	(*PcWorkHandoffReceiver)(nil),                    // 8: nimi.runtime.v1.PcWorkHandoffReceiver
+	(*GetPcWorkHandoffReceiverRequest)(nil),          // 9: nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
+	(*GetPcWorkHandoffReceiverResponse)(nil),         // 10: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
+	(*GetSelectedPcWorkHandoffReceiverRequest)(nil),  // 11: nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest
+	(*GetSelectedPcWorkHandoffReceiverResponse)(nil), // 12: nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse
+	(*SetPcWorkHandoffReceiverRequest)(nil),          // 13: nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
+	(*SetPcWorkHandoffReceiverResponse)(nil),         // 14: nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
+	(*WorkSessionRecord)(nil),                        // 15: nimi.runtime.v1.WorkSessionRecord
+	(*SessionRouteCandidate)(nil),                    // 16: nimi.runtime.v1.SessionRouteCandidate
+	(*PendingAttentionRecord)(nil),                   // 17: nimi.runtime.v1.PendingAttentionRecord
+	(*PendingAttentionInput)(nil),                    // 18: nimi.runtime.v1.PendingAttentionInput
+	(*RouteAndSubmitInputRequest)(nil),               // 19: nimi.runtime.v1.RouteAndSubmitInputRequest
+	(*RouteAndSubmitInputResponse)(nil),              // 20: nimi.runtime.v1.RouteAndSubmitInputResponse
+	(*SplitOrRedirectInputRequest)(nil),              // 21: nimi.runtime.v1.SplitOrRedirectInputRequest
+	(*SplitOrRedirectInputResponse)(nil),             // 22: nimi.runtime.v1.SplitOrRedirectInputResponse
+	(*GetSessionRequest)(nil),                        // 23: nimi.runtime.v1.GetSessionRequest
+	(*GetSessionResponse)(nil),                       // 24: nimi.runtime.v1.GetSessionResponse
+	(*ListSessionsRequest)(nil),                      // 25: nimi.runtime.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),                     // 26: nimi.runtime.v1.ListSessionsResponse
+	(*UpdateSessionRequest)(nil),                     // 27: nimi.runtime.v1.UpdateSessionRequest
+	(*UpdateSessionResponse)(nil),                    // 28: nimi.runtime.v1.UpdateSessionResponse
+	(*DeleteSessionRequest)(nil),                     // 29: nimi.runtime.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),                    // 30: nimi.runtime.v1.DeleteSessionResponse
+	(*WatchSessionOverviewRequest)(nil),              // 31: nimi.runtime.v1.WatchSessionOverviewRequest
+	(*SessionOverviewDelta)(nil),                     // 32: nimi.runtime.v1.SessionOverviewDelta
+	(*SubscribeBrainSessionEventsRequest)(nil),       // 33: nimi.runtime.v1.SubscribeBrainSessionEventsRequest
+	(*BrainSessionEventEnvelope)(nil),                // 34: nimi.runtime.v1.BrainSessionEventEnvelope
+	(*StopBrainSessionTurnRequest)(nil),              // 35: nimi.runtime.v1.StopBrainSessionTurnRequest
+	(*StopBrainSessionTurnResponse)(nil),             // 36: nimi.runtime.v1.StopBrainSessionTurnResponse
+	(*BodyOutboxEnvelope)(nil),                       // 37: nimi.runtime.v1.BodyOutboxEnvelope
+	(*RegisterBodyCarrierRequest)(nil),               // 38: nimi.runtime.v1.RegisterBodyCarrierRequest
+	(*RegisterBodyCarrierResponse)(nil),              // 39: nimi.runtime.v1.RegisterBodyCarrierResponse
+	(*HeartbeatBodyCarrierRequest)(nil),              // 40: nimi.runtime.v1.HeartbeatBodyCarrierRequest
+	(*HeartbeatBodyCarrierResponse)(nil),             // 41: nimi.runtime.v1.HeartbeatBodyCarrierResponse
+	(*UnregisterBodyCarrierRequest)(nil),             // 42: nimi.runtime.v1.UnregisterBodyCarrierRequest
+	(*UnregisterBodyCarrierResponse)(nil),            // 43: nimi.runtime.v1.UnregisterBodyCarrierResponse
+	(*SubscribeBodyOutboxRequest)(nil),               // 44: nimi.runtime.v1.SubscribeBodyOutboxRequest
+	(*AckBodyOutboxRequest)(nil),                     // 45: nimi.runtime.v1.AckBodyOutboxRequest
+	(*AckBodyOutboxResponse)(nil),                    // 46: nimi.runtime.v1.AckBodyOutboxResponse
+	(*AuthorizeBodySideEffectRequest)(nil),           // 47: nimi.runtime.v1.AuthorizeBodySideEffectRequest
+	(*AuthorizeBodySideEffectResponse)(nil),          // 48: nimi.runtime.v1.AuthorizeBodySideEffectResponse
+	(*BodyToolDefinition)(nil),                       // 49: nimi.runtime.v1.BodyToolDefinition
+	(*BodyWorkingMessage)(nil),                       // 50: nimi.runtime.v1.BodyWorkingMessage
+	(*BodyAdvisoryContext)(nil),                      // 51: nimi.runtime.v1.BodyAdvisoryContext
+	(*StreamLocalAgentBodyStepRequest)(nil),          // 52: nimi.runtime.v1.StreamLocalAgentBodyStepRequest
+	(*BodyToolCallActivity)(nil),                     // 53: nimi.runtime.v1.BodyToolCallActivity
+	(*BodyToolCall)(nil),                             // 54: nimi.runtime.v1.BodyToolCall
+	(*BodyStepDone)(nil),                             // 55: nimi.runtime.v1.BodyStepDone
+	(*BodyStepFailure)(nil),                          // 56: nimi.runtime.v1.BodyStepFailure
+	(*BodyStepStreamEvent)(nil),                      // 57: nimi.runtime.v1.BodyStepStreamEvent
+	(*ReportBodySessionProjectionRequest)(nil),       // 58: nimi.runtime.v1.ReportBodySessionProjectionRequest
+	(*ReportBodySessionProjectionResponse)(nil),      // 59: nimi.runtime.v1.ReportBodySessionProjectionResponse
+	(ReasonCode)(0),                                  // 60: nimi.runtime.v1.ReasonCode
 }
 var file_runtime_v1_agent_session_proto_depIdxs = []int32{
-	3,  // 0: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse.selected:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
-	3,  // 1: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse.candidates:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
-	3,  // 2: nimi.runtime.v1.SetPcWorkHandoffReceiverResponse.selected:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
-	3,  // 3: nimi.runtime.v1.WorkSessionRecord.handoff_receiver:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
-	0,  // 4: nimi.runtime.v1.RouteAndSubmitInputResponse.outcome:type_name -> nimi.runtime.v1.RouteAndSubmitOutcome
-	9,  // 5: nimi.runtime.v1.RouteAndSubmitInputResponse.candidates:type_name -> nimi.runtime.v1.SessionRouteCandidate
-	8,  // 6: nimi.runtime.v1.RouteAndSubmitInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	3,  // 7: nimi.runtime.v1.RouteAndSubmitInputResponse.handoff_receiver:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
-	8,  // 8: nimi.runtime.v1.SplitOrRedirectInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	8,  // 9: nimi.runtime.v1.GetSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	27, // 10: nimi.runtime.v1.GetSessionResponse.recent_events:type_name -> nimi.runtime.v1.BrainSessionEventEnvelope
-	8,  // 11: nimi.runtime.v1.ListSessionsResponse.items:type_name -> nimi.runtime.v1.WorkSessionRecord
-	8,  // 12: nimi.runtime.v1.UpdateSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
-	8,  // 13: nimi.runtime.v1.SessionOverviewDelta.upserted_sessions:type_name -> nimi.runtime.v1.WorkSessionRecord
-	10, // 14: nimi.runtime.v1.SessionOverviewDelta.attention_items:type_name -> nimi.runtime.v1.PendingAttentionRecord
-	2,  // 15: nimi.runtime.v1.BodyOutboxEnvelope.command_kind:type_name -> nimi.runtime.v1.BodyOutboxCommandKind
-	30, // 16: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_tombstones:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
-	30, // 17: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_intents:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
-	1,  // 18: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.purpose:type_name -> nimi.runtime.v1.BodyStepPurpose
-	42, // 19: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.tools:type_name -> nimi.runtime.v1.BodyToolDefinition
-	43, // 20: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.working_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
-	44, // 21: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.body_advisory_context:type_name -> nimi.runtime.v1.BodyAdvisoryContext
-	43, // 22: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.kept_tail_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
-	53, // 23: nimi.runtime.v1.BodyStepFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	46, // 24: nimi.runtime.v1.BodyStepStreamEvent.tool_call_activity:type_name -> nimi.runtime.v1.BodyToolCallActivity
-	47, // 25: nimi.runtime.v1.BodyStepStreamEvent.tool_call:type_name -> nimi.runtime.v1.BodyToolCall
-	48, // 26: nimi.runtime.v1.BodyStepStreamEvent.done:type_name -> nimi.runtime.v1.BodyStepDone
-	49, // 27: nimi.runtime.v1.BodyStepStreamEvent.failed:type_name -> nimi.runtime.v1.BodyStepFailure
-	11, // 28: nimi.runtime.v1.ReportBodySessionProjectionRequest.pending_attention:type_name -> nimi.runtime.v1.PendingAttentionInput
-	4,  // 29: nimi.runtime.v1.AgentSessionService.GetPcWorkHandoffReceiver:input_type -> nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
-	6,  // 30: nimi.runtime.v1.AgentSessionService.SetPcWorkHandoffReceiver:input_type -> nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
-	12, // 31: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:input_type -> nimi.runtime.v1.RouteAndSubmitInputRequest
-	14, // 32: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:input_type -> nimi.runtime.v1.SplitOrRedirectInputRequest
-	16, // 33: nimi.runtime.v1.AgentSessionService.GetSession:input_type -> nimi.runtime.v1.GetSessionRequest
-	18, // 34: nimi.runtime.v1.AgentSessionService.ListSessions:input_type -> nimi.runtime.v1.ListSessionsRequest
-	20, // 35: nimi.runtime.v1.AgentSessionService.UpdateSession:input_type -> nimi.runtime.v1.UpdateSessionRequest
-	22, // 36: nimi.runtime.v1.AgentSessionService.DeleteSession:input_type -> nimi.runtime.v1.DeleteSessionRequest
-	24, // 37: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:input_type -> nimi.runtime.v1.WatchSessionOverviewRequest
-	26, // 38: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:input_type -> nimi.runtime.v1.SubscribeBrainSessionEventsRequest
-	28, // 39: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:input_type -> nimi.runtime.v1.StopBrainSessionTurnRequest
-	31, // 40: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:input_type -> nimi.runtime.v1.RegisterBodyCarrierRequest
-	33, // 41: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:input_type -> nimi.runtime.v1.HeartbeatBodyCarrierRequest
-	35, // 42: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:input_type -> nimi.runtime.v1.UnregisterBodyCarrierRequest
-	37, // 43: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:input_type -> nimi.runtime.v1.SubscribeBodyOutboxRequest
-	38, // 44: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:input_type -> nimi.runtime.v1.AckBodyOutboxRequest
-	40, // 45: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:input_type -> nimi.runtime.v1.AuthorizeBodySideEffectRequest
-	45, // 46: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:input_type -> nimi.runtime.v1.StreamLocalAgentBodyStepRequest
-	51, // 47: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:input_type -> nimi.runtime.v1.ReportBodySessionProjectionRequest
-	5,  // 48: nimi.runtime.v1.AgentSessionService.GetPcWorkHandoffReceiver:output_type -> nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
-	7,  // 49: nimi.runtime.v1.AgentSessionService.SetPcWorkHandoffReceiver:output_type -> nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
-	13, // 50: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:output_type -> nimi.runtime.v1.RouteAndSubmitInputResponse
-	15, // 51: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:output_type -> nimi.runtime.v1.SplitOrRedirectInputResponse
-	17, // 52: nimi.runtime.v1.AgentSessionService.GetSession:output_type -> nimi.runtime.v1.GetSessionResponse
-	19, // 53: nimi.runtime.v1.AgentSessionService.ListSessions:output_type -> nimi.runtime.v1.ListSessionsResponse
-	21, // 54: nimi.runtime.v1.AgentSessionService.UpdateSession:output_type -> nimi.runtime.v1.UpdateSessionResponse
-	23, // 55: nimi.runtime.v1.AgentSessionService.DeleteSession:output_type -> nimi.runtime.v1.DeleteSessionResponse
-	25, // 56: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:output_type -> nimi.runtime.v1.SessionOverviewDelta
-	27, // 57: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:output_type -> nimi.runtime.v1.BrainSessionEventEnvelope
-	29, // 58: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:output_type -> nimi.runtime.v1.StopBrainSessionTurnResponse
-	32, // 59: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:output_type -> nimi.runtime.v1.RegisterBodyCarrierResponse
-	34, // 60: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:output_type -> nimi.runtime.v1.HeartbeatBodyCarrierResponse
-	36, // 61: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:output_type -> nimi.runtime.v1.UnregisterBodyCarrierResponse
-	30, // 62: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:output_type -> nimi.runtime.v1.BodyOutboxEnvelope
-	39, // 63: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:output_type -> nimi.runtime.v1.AckBodyOutboxResponse
-	41, // 64: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:output_type -> nimi.runtime.v1.AuthorizeBodySideEffectResponse
-	50, // 65: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:output_type -> nimi.runtime.v1.BodyStepStreamEvent
-	52, // 66: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:output_type -> nimi.runtime.v1.ReportBodySessionProjectionResponse
-	48, // [48:67] is the sub-list for method output_type
-	29, // [29:48] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	3,  // 0: nimi.runtime.v1.GetPartnerChatReceiverResponse.candidates:type_name -> nimi.runtime.v1.PartnerChatReceiver
+	3,  // 1: nimi.runtime.v1.GetPartnerChatReceiverResponse.selected:type_name -> nimi.runtime.v1.PartnerChatReceiver
+	3,  // 2: nimi.runtime.v1.SetPartnerChatReceiverResponse.selected:type_name -> nimi.runtime.v1.PartnerChatReceiver
+	8,  // 3: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse.selected:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	8,  // 4: nimi.runtime.v1.GetPcWorkHandoffReceiverResponse.candidates:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	8,  // 5: nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse.selected:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	8,  // 6: nimi.runtime.v1.SetPcWorkHandoffReceiverResponse.selected:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	8,  // 7: nimi.runtime.v1.WorkSessionRecord.handoff_receiver:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	0,  // 8: nimi.runtime.v1.RouteAndSubmitInputResponse.outcome:type_name -> nimi.runtime.v1.RouteAndSubmitOutcome
+	16, // 9: nimi.runtime.v1.RouteAndSubmitInputResponse.candidates:type_name -> nimi.runtime.v1.SessionRouteCandidate
+	15, // 10: nimi.runtime.v1.RouteAndSubmitInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	8,  // 11: nimi.runtime.v1.RouteAndSubmitInputResponse.handoff_receiver:type_name -> nimi.runtime.v1.PcWorkHandoffReceiver
+	15, // 12: nimi.runtime.v1.SplitOrRedirectInputResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	15, // 13: nimi.runtime.v1.GetSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	34, // 14: nimi.runtime.v1.GetSessionResponse.recent_events:type_name -> nimi.runtime.v1.BrainSessionEventEnvelope
+	15, // 15: nimi.runtime.v1.ListSessionsResponse.items:type_name -> nimi.runtime.v1.WorkSessionRecord
+	15, // 16: nimi.runtime.v1.UpdateSessionResponse.work_session_record:type_name -> nimi.runtime.v1.WorkSessionRecord
+	15, // 17: nimi.runtime.v1.SessionOverviewDelta.upserted_sessions:type_name -> nimi.runtime.v1.WorkSessionRecord
+	17, // 18: nimi.runtime.v1.SessionOverviewDelta.attention_items:type_name -> nimi.runtime.v1.PendingAttentionRecord
+	2,  // 19: nimi.runtime.v1.BodyOutboxEnvelope.command_kind:type_name -> nimi.runtime.v1.BodyOutboxCommandKind
+	37, // 20: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_tombstones:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
+	37, // 21: nimi.runtime.v1.RegisterBodyCarrierResponse.pending_intents:type_name -> nimi.runtime.v1.BodyOutboxEnvelope
+	1,  // 22: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.purpose:type_name -> nimi.runtime.v1.BodyStepPurpose
+	49, // 23: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.tools:type_name -> nimi.runtime.v1.BodyToolDefinition
+	50, // 24: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.working_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
+	51, // 25: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.body_advisory_context:type_name -> nimi.runtime.v1.BodyAdvisoryContext
+	50, // 26: nimi.runtime.v1.StreamLocalAgentBodyStepRequest.kept_tail_messages:type_name -> nimi.runtime.v1.BodyWorkingMessage
+	60, // 27: nimi.runtime.v1.BodyStepFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	53, // 28: nimi.runtime.v1.BodyStepStreamEvent.tool_call_activity:type_name -> nimi.runtime.v1.BodyToolCallActivity
+	54, // 29: nimi.runtime.v1.BodyStepStreamEvent.tool_call:type_name -> nimi.runtime.v1.BodyToolCall
+	55, // 30: nimi.runtime.v1.BodyStepStreamEvent.done:type_name -> nimi.runtime.v1.BodyStepDone
+	56, // 31: nimi.runtime.v1.BodyStepStreamEvent.failed:type_name -> nimi.runtime.v1.BodyStepFailure
+	18, // 32: nimi.runtime.v1.ReportBodySessionProjectionRequest.pending_attention:type_name -> nimi.runtime.v1.PendingAttentionInput
+	4,  // 33: nimi.runtime.v1.AgentSessionService.GetPartnerChatReceiver:input_type -> nimi.runtime.v1.GetPartnerChatReceiverRequest
+	6,  // 34: nimi.runtime.v1.AgentSessionService.SetPartnerChatReceiver:input_type -> nimi.runtime.v1.SetPartnerChatReceiverRequest
+	9,  // 35: nimi.runtime.v1.AgentSessionService.GetPcWorkHandoffReceiver:input_type -> nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
+	13, // 36: nimi.runtime.v1.AgentSessionService.SetPcWorkHandoffReceiver:input_type -> nimi.runtime.v1.SetPcWorkHandoffReceiverRequest
+	11, // 37: nimi.runtime.v1.AgentSessionService.GetSelectedPcWorkHandoffReceiver:input_type -> nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverRequest
+	19, // 38: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:input_type -> nimi.runtime.v1.RouteAndSubmitInputRequest
+	21, // 39: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:input_type -> nimi.runtime.v1.SplitOrRedirectInputRequest
+	23, // 40: nimi.runtime.v1.AgentSessionService.GetSession:input_type -> nimi.runtime.v1.GetSessionRequest
+	25, // 41: nimi.runtime.v1.AgentSessionService.ListSessions:input_type -> nimi.runtime.v1.ListSessionsRequest
+	27, // 42: nimi.runtime.v1.AgentSessionService.UpdateSession:input_type -> nimi.runtime.v1.UpdateSessionRequest
+	29, // 43: nimi.runtime.v1.AgentSessionService.DeleteSession:input_type -> nimi.runtime.v1.DeleteSessionRequest
+	31, // 44: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:input_type -> nimi.runtime.v1.WatchSessionOverviewRequest
+	33, // 45: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:input_type -> nimi.runtime.v1.SubscribeBrainSessionEventsRequest
+	35, // 46: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:input_type -> nimi.runtime.v1.StopBrainSessionTurnRequest
+	38, // 47: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:input_type -> nimi.runtime.v1.RegisterBodyCarrierRequest
+	40, // 48: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:input_type -> nimi.runtime.v1.HeartbeatBodyCarrierRequest
+	42, // 49: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:input_type -> nimi.runtime.v1.UnregisterBodyCarrierRequest
+	44, // 50: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:input_type -> nimi.runtime.v1.SubscribeBodyOutboxRequest
+	45, // 51: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:input_type -> nimi.runtime.v1.AckBodyOutboxRequest
+	47, // 52: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:input_type -> nimi.runtime.v1.AuthorizeBodySideEffectRequest
+	52, // 53: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:input_type -> nimi.runtime.v1.StreamLocalAgentBodyStepRequest
+	58, // 54: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:input_type -> nimi.runtime.v1.ReportBodySessionProjectionRequest
+	5,  // 55: nimi.runtime.v1.AgentSessionService.GetPartnerChatReceiver:output_type -> nimi.runtime.v1.GetPartnerChatReceiverResponse
+	7,  // 56: nimi.runtime.v1.AgentSessionService.SetPartnerChatReceiver:output_type -> nimi.runtime.v1.SetPartnerChatReceiverResponse
+	10, // 57: nimi.runtime.v1.AgentSessionService.GetPcWorkHandoffReceiver:output_type -> nimi.runtime.v1.GetPcWorkHandoffReceiverResponse
+	14, // 58: nimi.runtime.v1.AgentSessionService.SetPcWorkHandoffReceiver:output_type -> nimi.runtime.v1.SetPcWorkHandoffReceiverResponse
+	12, // 59: nimi.runtime.v1.AgentSessionService.GetSelectedPcWorkHandoffReceiver:output_type -> nimi.runtime.v1.GetSelectedPcWorkHandoffReceiverResponse
+	20, // 60: nimi.runtime.v1.AgentSessionService.RouteAndSubmitInput:output_type -> nimi.runtime.v1.RouteAndSubmitInputResponse
+	22, // 61: nimi.runtime.v1.AgentSessionService.SplitOrRedirectInput:output_type -> nimi.runtime.v1.SplitOrRedirectInputResponse
+	24, // 62: nimi.runtime.v1.AgentSessionService.GetSession:output_type -> nimi.runtime.v1.GetSessionResponse
+	26, // 63: nimi.runtime.v1.AgentSessionService.ListSessions:output_type -> nimi.runtime.v1.ListSessionsResponse
+	28, // 64: nimi.runtime.v1.AgentSessionService.UpdateSession:output_type -> nimi.runtime.v1.UpdateSessionResponse
+	30, // 65: nimi.runtime.v1.AgentSessionService.DeleteSession:output_type -> nimi.runtime.v1.DeleteSessionResponse
+	32, // 66: nimi.runtime.v1.AgentSessionService.WatchSessionOverview:output_type -> nimi.runtime.v1.SessionOverviewDelta
+	34, // 67: nimi.runtime.v1.AgentSessionService.SubscribeBrainSessionEvents:output_type -> nimi.runtime.v1.BrainSessionEventEnvelope
+	36, // 68: nimi.runtime.v1.AgentSessionService.StopBrainSessionTurn:output_type -> nimi.runtime.v1.StopBrainSessionTurnResponse
+	39, // 69: nimi.runtime.v1.AgentSessionService.RegisterBodyCarrier:output_type -> nimi.runtime.v1.RegisterBodyCarrierResponse
+	41, // 70: nimi.runtime.v1.AgentSessionService.HeartbeatBodyCarrier:output_type -> nimi.runtime.v1.HeartbeatBodyCarrierResponse
+	43, // 71: nimi.runtime.v1.AgentSessionService.UnregisterBodyCarrier:output_type -> nimi.runtime.v1.UnregisterBodyCarrierResponse
+	37, // 72: nimi.runtime.v1.AgentSessionService.SubscribeBodyOutbox:output_type -> nimi.runtime.v1.BodyOutboxEnvelope
+	46, // 73: nimi.runtime.v1.AgentSessionService.AckBodyOutbox:output_type -> nimi.runtime.v1.AckBodyOutboxResponse
+	48, // 74: nimi.runtime.v1.AgentSessionService.AuthorizeBodySideEffect:output_type -> nimi.runtime.v1.AuthorizeBodySideEffectResponse
+	57, // 75: nimi.runtime.v1.AgentSessionService.StreamLocalAgentBodyStep:output_type -> nimi.runtime.v1.BodyStepStreamEvent
+	59, // 76: nimi.runtime.v1.AgentSessionService.ReportBodySessionProjection:output_type -> nimi.runtime.v1.ReportBodySessionProjectionResponse
+	55, // [55:77] is the sub-list for method output_type
+	33, // [33:55] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_session_proto_init() }
@@ -4697,8 +5098,9 @@ func file_runtime_v1_agent_session_proto_init() {
 		return
 	}
 	file_runtime_v1_common_proto_init()
-	file_runtime_v1_agent_session_proto_msgTypes[17].OneofWrappers = []any{}
-	file_runtime_v1_agent_session_proto_msgTypes[47].OneofWrappers = []any{
+	file_runtime_v1_agent_session_proto_msgTypes[16].OneofWrappers = []any{}
+	file_runtime_v1_agent_session_proto_msgTypes[24].OneofWrappers = []any{}
+	file_runtime_v1_agent_session_proto_msgTypes[54].OneofWrappers = []any{
 		(*BodyStepStreamEvent_TextDelta)(nil),
 		(*BodyStepStreamEvent_ReasoningSummaryDelta)(nil),
 		(*BodyStepStreamEvent_ToolCallActivity)(nil),
@@ -4712,7 +5114,7 @@ func file_runtime_v1_agent_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_session_proto_rawDesc), len(file_runtime_v1_agent_session_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   50,
+			NumMessages:   57,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

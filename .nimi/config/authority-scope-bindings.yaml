@@ -98,10 +98,6 @@ scopes:
         value: "kit/features/avatar/src/**/*"
       - kind: path_glob
         value: "kit/features/agent-center/src/**/*"
-  - scope: zhiyu.local-partner-surface
-    bindings:
-      - kind: path_glob
-        value: "apps/zhiyu/**"
   - scope: cognition.memory
     bindings:
       - kind: path_glob
@@ -183,8 +179,6 @@ scopes:
       - kind: path_glob
         value: "runtime/internal/grpcserver/**/*.go"
       - kind: path_glob
-        value: "runtime/internal/httpserver/**/*.go"
-      - kind: path_glob
         value: "runtime/internal/idempotency/**/*.go"
       - kind: path_glob
         value: "runtime/internal/protectedlocal/**/*.go"
@@ -235,9 +229,9 @@ scopes:
   - scope: runtime.delegation
     bindings:
       - kind: path_glob
-        value: "runtime/internal/services/delegation/**/*.go"
+        value: "runtime/internal/services/integration/adapters.go"
       - kind: path_glob
-        value: "runtime/internal/services/runtimeagent/delegated_*.go"
+        value: "runtime/internal/services/integration/config.go"
   - scope: runtime.agent-life
     bindings:
       - kind: path_glob

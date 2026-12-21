@@ -6978,8 +6978,11 @@ type GetAppAIConfigResponse struct {
 	EffectiveSelections []*AIConfigEffectiveSelection `protobuf:"bytes,3,rep,name=effective_selections,json=effectiveSelections,proto3" json:"effective_selections,omitempty"`
 	Record              *AppAIConfigRecord            `protobuf:"bytes,4,opt,name=record,proto3" json:"record,omitempty"`
 	Directory           *AppAIConfigDirectory         `protobuf:"bytes,5,opt,name=directory,proto3" json:"directory,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Current minimum for the requested slot, even before its first write.
+	// Absent when the declaration cannot be verified. Rechecked on write.
+	RoutePolicy   *RoutePolicyConstraint `protobuf:"varint,6,opt,name=route_policy,json=routePolicy,proto3,enum=nimi.runtime.v1.RoutePolicyConstraint,oneof" json:"route_policy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetAppAIConfigResponse) Reset() {
@@ -7045,6 +7048,13 @@ func (x *GetAppAIConfigResponse) GetDirectory() *AppAIConfigDirectory {
 		return x.Directory
 	}
 	return nil
+}
+
+func (x *GetAppAIConfigResponse) GetRoutePolicy() RoutePolicyConstraint {
+	if x != nil && x.RoutePolicy != nil {
+		return *x.RoutePolicy
+	}
+	return RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED
 }
 
 // Saving a slot config remains one complete-value compare-and-swap. Empty
@@ -8109,13 +8119,15 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\vobserved_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"observedAt\"T\n" +
 	"\x14AppAIConfigDirectory\x12<\n" +
-	"\arecords\x18\x01 \x03(\v2\".nimi.runtime.v1.AppAIConfigRecordR\arecords\"\xc8\x02\n" +
+	"\arecords\x18\x01 \x03(\v2\".nimi.runtime.v1.AppAIConfigRecordR\arecords\"\xa9\x03\n" +
 	"\x16GetAppAIConfigResponse\x121\n" +
 	"\x06config\x18\x01 \x01(\v2\x19.nimi.runtime.v1.AIConfigR\x06config\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\tR\brevision\x12^\n" +
 	"\x14effective_selections\x18\x03 \x03(\v2+.nimi.runtime.v1.AIConfigEffectiveSelectionR\x13effectiveSelections\x12:\n" +
 	"\x06record\x18\x04 \x01(\v2\".nimi.runtime.v1.AppAIConfigRecordR\x06record\x12C\n" +
-	"\tdirectory\x18\x05 \x01(\v2%.nimi.runtime.v1.AppAIConfigDirectoryR\tdirectory\"\xa7\x01\n" +
+	"\tdirectory\x18\x05 \x01(\v2%.nimi.runtime.v1.AppAIConfigDirectoryR\tdirectory\x12N\n" +
+	"\froute_policy\x18\x06 \x01(\x0e2&.nimi.runtime.v1.RoutePolicyConstraintH\x00R\vroutePolicy\x88\x01\x01B\x0f\n" +
+	"\r_route_policy\"\xa7\x01\n" +
 	"\x1bOverwriteAppAIConfigRequest\x121\n" +
 	"\x06config\x18\x01 \x01(\v2\x19.nimi.runtime.v1.AIConfigR\x06config\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\tR\x10expectedRevision\x12\x1c\n" +
@@ -8498,20 +8510,21 @@ var file_runtime_v1_capability_configuration_proto_depIdxs = []int32{
 	66,  // 149: nimi.runtime.v1.GetAppAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
 	86,  // 150: nimi.runtime.v1.GetAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
 	91,  // 151: nimi.runtime.v1.GetAppAIConfigResponse.directory:type_name -> nimi.runtime.v1.AppAIConfigDirectory
-	49,  // 152: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
-	86,  // 153: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	49,  // 154: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	105, // 155: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	123, // 156: nimi.runtime.v1.SeedSlotSpec.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
-	95,  // 157: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.slots:type_name -> nimi.runtime.v1.SeedSlotSpec
-	43,  // 158: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	43,  // 159: nimi.runtime.v1.DeleteAppAIConfigSlotRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	105, // 160: nimi.runtime.v1.DeleteAppAIConfigSlotResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	161, // [161:161] is the sub-list for method output_type
-	161, // [161:161] is the sub-list for method input_type
-	161, // [161:161] is the sub-list for extension type_name
-	161, // [161:161] is the sub-list for extension extendee
-	0,   // [0:161] is the sub-list for field type_name
+	123, // 152: nimi.runtime.v1.GetAppAIConfigResponse.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	49,  // 153: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
+	86,  // 154: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	49,  // 155: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	105, // 156: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	123, // 157: nimi.runtime.v1.SeedSlotSpec.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	95,  // 158: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.slots:type_name -> nimi.runtime.v1.SeedSlotSpec
+	43,  // 159: nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	43,  // 160: nimi.runtime.v1.DeleteAppAIConfigSlotRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	105, // 161: nimi.runtime.v1.DeleteAppAIConfigSlotResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	162, // [162:162] is the sub-list for method output_type
+	162, // [162:162] is the sub-list for method input_type
+	162, // [162:162] is the sub-list for extension type_name
+	162, // [162:162] is the sub-list for extension extendee
+	0,   // [0:162] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_capability_configuration_proto_init() }
@@ -8572,6 +8585,7 @@ func file_runtime_v1_capability_configuration_proto_init() {
 	}
 	file_runtime_v1_capability_configuration_proto_msgTypes[79].OneofWrappers = []any{}
 	file_runtime_v1_capability_configuration_proto_msgTypes[81].OneofWrappers = []any{}
+	file_runtime_v1_capability_configuration_proto_msgTypes[84].OneofWrappers = []any{}
 	file_runtime_v1_capability_configuration_proto_msgTypes[85].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -1414,16 +1414,89 @@ func (x *MarkAppActivityReadResponse) GetRecord() *AppActivityRecord {
 	return nil
 }
 
+// Private navigation only. This is never an activity record or a grant.
+type PartnerConversationOpen struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	ConversationAnchorId string                 `protobuf:"bytes,1,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
+	MessageId            string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Text                 string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// Navigation only. Import and apply still require the recipient's own checks.
+	ShowResourcePack bool `protobuf:"varint,4,opt,name=show_resource_pack,json=showResourcePack,proto3" json:"show_resource_pack,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PartnerConversationOpen) Reset() {
+	*x = PartnerConversationOpen{}
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PartnerConversationOpen) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PartnerConversationOpen) ProtoMessage() {}
+
+func (x *PartnerConversationOpen) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PartnerConversationOpen.ProtoReflect.Descriptor instead.
+func (*PartnerConversationOpen) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PartnerConversationOpen) GetConversationAnchorId() string {
+	if x != nil {
+		return x.ConversationAnchorId
+	}
+	return ""
+}
+
+func (x *PartnerConversationOpen) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *PartnerConversationOpen) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *PartnerConversationOpen) GetShowResourcePack() bool {
+	if x != nil {
+		return x.ShowResourcePack
+	}
+	return false
+}
+
 type OpenAppActivityRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ActivityId    string                 `protobuf:"bytes,1,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Supply exactly one target. Partner navigation requires trusted management
+	// and goes only to the current user's selected chat receiver.
+	ActivityId          string                   `protobuf:"bytes,1,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
+	PartnerConversation *PartnerConversationOpen `protobuf:"bytes,2,opt,name=partner_conversation,json=partnerConversation,proto3" json:"partner_conversation,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *OpenAppActivityRequest) Reset() {
 	*x = OpenAppActivityRequest{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[13]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1435,7 +1508,7 @@ func (x *OpenAppActivityRequest) String() string {
 func (*OpenAppActivityRequest) ProtoMessage() {}
 
 func (x *OpenAppActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[13]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1448,7 +1521,7 @@ func (x *OpenAppActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenAppActivityRequest.ProtoReflect.Descriptor instead.
 func (*OpenAppActivityRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *OpenAppActivityRequest) GetActivityId() string {
@@ -1456,6 +1529,13 @@ func (x *OpenAppActivityRequest) GetActivityId() string {
 		return x.ActivityId
 	}
 	return ""
+}
+
+func (x *OpenAppActivityRequest) GetPartnerConversation() *PartnerConversationOpen {
+	if x != nil {
+		return x.PartnerConversation
+	}
+	return nil
 }
 
 // The first event carries a Host-private one-use open request id consumed only
@@ -1474,7 +1554,7 @@ type OpenAppActivityResponse struct {
 
 func (x *OpenAppActivityResponse) Reset() {
 	*x = OpenAppActivityResponse{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[14]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1486,7 +1566,7 @@ func (x *OpenAppActivityResponse) String() string {
 func (*OpenAppActivityResponse) ProtoMessage() {}
 
 func (x *OpenAppActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[14]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1499,7 +1579,7 @@ func (x *OpenAppActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenAppActivityResponse.ProtoReflect.Descriptor instead.
 func (*OpenAppActivityResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OpenAppActivityResponse) GetEvent() isOpenAppActivityResponse_Event {
@@ -1553,7 +1633,7 @@ type AppActivityOpenResult struct {
 
 func (x *AppActivityOpenResult) Reset() {
 	*x = AppActivityOpenResult{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[15]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1565,7 +1645,7 @@ func (x *AppActivityOpenResult) String() string {
 func (*AppActivityOpenResult) ProtoMessage() {}
 
 func (x *AppActivityOpenResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[15]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1578,7 +1658,7 @@ func (x *AppActivityOpenResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppActivityOpenResult.ProtoReflect.Descriptor instead.
 func (*AppActivityOpenResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *AppActivityOpenResult) GetOutcome() AppActivityOpenOutcome {
@@ -1603,7 +1683,7 @@ type SubscribeAppActivityOpenRequestsRequest struct {
 
 func (x *SubscribeAppActivityOpenRequestsRequest) Reset() {
 	*x = SubscribeAppActivityOpenRequestsRequest{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[16]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1615,7 +1695,7 @@ func (x *SubscribeAppActivityOpenRequestsRequest) String() string {
 func (*SubscribeAppActivityOpenRequestsRequest) ProtoMessage() {}
 
 func (x *SubscribeAppActivityOpenRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[16]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,22 +1708,24 @@ func (x *SubscribeAppActivityOpenRequestsRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use SubscribeAppActivityOpenRequestsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeAppActivityOpenRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{17}
 }
 
 type SubscribeAppActivityOpenRequestsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeliveryId    string                 `protobuf:"bytes,1,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
-	ActivityId    string                 `protobuf:"bytes,2,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
-	ObjectRef     string                 `protobuf:"bytes,3,opt,name=object_ref,json=objectRef,proto3" json:"object_ref,omitempty"`
-	ActivityType  string                 `protobuf:"bytes,4,opt,name=activity_type,json=activityType,proto3" json:"activity_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	DeliveryId   string                 `protobuf:"bytes,1,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	ActivityId   string                 `protobuf:"bytes,2,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
+	ObjectRef    string                 `protobuf:"bytes,3,opt,name=object_ref,json=objectRef,proto3" json:"object_ref,omitempty"`
+	ActivityType string                 `protobuf:"bytes,4,opt,name=activity_type,json=activityType,proto3" json:"activity_type,omitempty"`
+	// For direct navigation the public activity fields are empty.
+	PartnerConversation *PartnerConversationOpen `protobuf:"bytes,5,opt,name=partner_conversation,json=partnerConversation,proto3" json:"partner_conversation,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *SubscribeAppActivityOpenRequestsResponse) Reset() {
 	*x = SubscribeAppActivityOpenRequestsResponse{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[17]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1655,7 +1737,7 @@ func (x *SubscribeAppActivityOpenRequestsResponse) String() string {
 func (*SubscribeAppActivityOpenRequestsResponse) ProtoMessage() {}
 
 func (x *SubscribeAppActivityOpenRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[17]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1668,7 +1750,7 @@ func (x *SubscribeAppActivityOpenRequestsResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use SubscribeAppActivityOpenRequestsResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeAppActivityOpenRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SubscribeAppActivityOpenRequestsResponse) GetDeliveryId() string {
@@ -1699,6 +1781,13 @@ func (x *SubscribeAppActivityOpenRequestsResponse) GetActivityType() string {
 	return ""
 }
 
+func (x *SubscribeAppActivityOpenRequestsResponse) GetPartnerConversation() *PartnerConversationOpen {
+	if x != nil {
+		return x.PartnerConversation
+	}
+	return nil
+}
+
 type CompleteAppActivityOpenRequestRequest struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	DeliveryId    string                    `protobuf:"bytes,1,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
@@ -1709,7 +1798,7 @@ type CompleteAppActivityOpenRequestRequest struct {
 
 func (x *CompleteAppActivityOpenRequestRequest) Reset() {
 	*x = CompleteAppActivityOpenRequestRequest{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[18]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1721,7 +1810,7 @@ func (x *CompleteAppActivityOpenRequestRequest) String() string {
 func (*CompleteAppActivityOpenRequestRequest) ProtoMessage() {}
 
 func (x *CompleteAppActivityOpenRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[18]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1734,7 +1823,7 @@ func (x *CompleteAppActivityOpenRequestRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CompleteAppActivityOpenRequestRequest.ProtoReflect.Descriptor instead.
 func (*CompleteAppActivityOpenRequestRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CompleteAppActivityOpenRequestRequest) GetDeliveryId() string {
@@ -1761,7 +1850,7 @@ type CompleteAppActivityOpenRequestResponse struct {
 
 func (x *CompleteAppActivityOpenRequestResponse) Reset() {
 	*x = CompleteAppActivityOpenRequestResponse{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[19]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1773,7 +1862,7 @@ func (x *CompleteAppActivityOpenRequestResponse) String() string {
 func (*CompleteAppActivityOpenRequestResponse) ProtoMessage() {}
 
 func (x *CompleteAppActivityOpenRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[19]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1786,7 +1875,7 @@ func (x *CompleteAppActivityOpenRequestResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CompleteAppActivityOpenRequestResponse.ProtoReflect.Descriptor instead.
 func (*CompleteAppActivityOpenRequestResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CompleteAppActivityOpenRequestResponse) GetAccepted() bool {
@@ -1807,7 +1896,7 @@ type ResolveAppActivityOpenLaunchRequest struct {
 
 func (x *ResolveAppActivityOpenLaunchRequest) Reset() {
 	*x = ResolveAppActivityOpenLaunchRequest{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[20]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1819,7 +1908,7 @@ func (x *ResolveAppActivityOpenLaunchRequest) String() string {
 func (*ResolveAppActivityOpenLaunchRequest) ProtoMessage() {}
 
 func (x *ResolveAppActivityOpenLaunchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[20]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1832,7 +1921,7 @@ func (x *ResolveAppActivityOpenLaunchRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ResolveAppActivityOpenLaunchRequest.ProtoReflect.Descriptor instead.
 func (*ResolveAppActivityOpenLaunchRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ResolveAppActivityOpenLaunchRequest) GetOpenRequestId() string {
@@ -1853,7 +1942,7 @@ type ResolveAppActivityOpenLaunchResponse struct {
 
 func (x *ResolveAppActivityOpenLaunchResponse) Reset() {
 	*x = ResolveAppActivityOpenLaunchResponse{}
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[21]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1865,7 +1954,7 @@ func (x *ResolveAppActivityOpenLaunchResponse) String() string {
 func (*ResolveAppActivityOpenLaunchResponse) ProtoMessage() {}
 
 func (x *ResolveAppActivityOpenLaunchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_activity_proto_msgTypes[21]
+	mi := &file_runtime_v1_app_activity_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +1967,7 @@ func (x *ResolveAppActivityOpenLaunchResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ResolveAppActivityOpenLaunchResponse.ProtoReflect.Descriptor instead.
 func (*ResolveAppActivityOpenLaunchResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_app_activity_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ResolveAppActivityOpenLaunchResponse) GetSourceClass() AppActivityOpenLaunchSourceClass {
@@ -1999,10 +2088,17 @@ const file_runtime_v1_app_activity_proto_rawDesc = "" +
 	"activityId\x12-\n" +
 	"\x12displayed_revision\x18\x02 \x01(\x04R\x11displayedRevision\"Y\n" +
 	"\x1bMarkAppActivityReadResponse\x12:\n" +
-	"\x06record\x18\x01 \x01(\v2\".nimi.runtime.v1.AppActivityRecordR\x06record\"9\n" +
+	"\x06record\x18\x01 \x01(\v2\".nimi.runtime.v1.AppActivityRecordR\x06record\"\xb0\x01\n" +
+	"\x17PartnerConversationOpen\x124\n" +
+	"\x16conversation_anchor_id\x18\x01 \x01(\tR\x14conversationAnchorId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12,\n" +
+	"\x12show_resource_pack\x18\x04 \x01(\bR\x10showResourcePack\"\x96\x01\n" +
 	"\x16OpenAppActivityRequest\x12\x1f\n" +
 	"\vactivity_id\x18\x01 \x01(\tR\n" +
-	"activityId\"\x8e\x01\n" +
+	"activityId\x12[\n" +
+	"\x14partner_conversation\x18\x02 \x01(\v2(.nimi.runtime.v1.PartnerConversationOpenR\x13partnerConversation\"\x8e\x01\n" +
 	"\x17OpenAppActivityResponse\x12(\n" +
 	"\x0fopen_request_id\x18\x01 \x01(\tH\x00R\ropenRequestId\x12@\n" +
 	"\x06result\x18\x02 \x01(\v2&.nimi.runtime.v1.AppActivityOpenResultH\x00R\x06resultB\a\n" +
@@ -2010,7 +2106,7 @@ const file_runtime_v1_app_activity_proto_rawDesc = "" +
 	"\x15AppActivityOpenResult\x12A\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2'.nimi.runtime.v1.AppActivityOpenOutcomeR\aoutcome\x12>\n" +
 	"\x06reason\x18\x02 \x01(\x0e2&.nimi.runtime.v1.AppActivityOpenReasonR\x06reason\")\n" +
-	"'SubscribeAppActivityOpenRequestsRequest\"\xb0\x01\n" +
+	"'SubscribeAppActivityOpenRequestsRequest\"\x8d\x02\n" +
 	"(SubscribeAppActivityOpenRequestsResponse\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12\x1f\n" +
@@ -2018,7 +2114,8 @@ const file_runtime_v1_app_activity_proto_rawDesc = "" +
 	"activityId\x12\x1d\n" +
 	"\n" +
 	"object_ref\x18\x03 \x01(\tR\tobjectRef\x12#\n" +
-	"\ractivity_type\x18\x04 \x01(\tR\factivityType\"\x94\x01\n" +
+	"\ractivity_type\x18\x04 \x01(\tR\factivityType\x12[\n" +
+	"\x14partner_conversation\x18\x05 \x01(\v2(.nimi.runtime.v1.PartnerConversationOpenR\x13partnerConversation\"\x94\x01\n" +
 	"%CompleteAppActivityOpenRequestRequest\x12\x1f\n" +
 	"\vdelivery_id\x18\x01 \x01(\tR\n" +
 	"deliveryId\x12J\n" +
@@ -2095,7 +2192,7 @@ func file_runtime_v1_app_activity_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_app_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_runtime_v1_app_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_runtime_v1_app_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_runtime_v1_app_activity_proto_goTypes = []any{
 	(AppActivityKind)(0),                             // 0: nimi.runtime.v1.AppActivityKind
 	(AppActivityTodoState)(0),                        // 1: nimi.runtime.v1.AppActivityTodoState
@@ -2118,16 +2215,17 @@ var file_runtime_v1_app_activity_proto_goTypes = []any{
 	(*SubscribeAppActivityChangesResponse)(nil),      // 18: nimi.runtime.v1.SubscribeAppActivityChangesResponse
 	(*MarkAppActivityReadRequest)(nil),               // 19: nimi.runtime.v1.MarkAppActivityReadRequest
 	(*MarkAppActivityReadResponse)(nil),              // 20: nimi.runtime.v1.MarkAppActivityReadResponse
-	(*OpenAppActivityRequest)(nil),                   // 21: nimi.runtime.v1.OpenAppActivityRequest
-	(*OpenAppActivityResponse)(nil),                  // 22: nimi.runtime.v1.OpenAppActivityResponse
-	(*AppActivityOpenResult)(nil),                    // 23: nimi.runtime.v1.AppActivityOpenResult
-	(*SubscribeAppActivityOpenRequestsRequest)(nil),  // 24: nimi.runtime.v1.SubscribeAppActivityOpenRequestsRequest
-	(*SubscribeAppActivityOpenRequestsResponse)(nil), // 25: nimi.runtime.v1.SubscribeAppActivityOpenRequestsResponse
-	(*CompleteAppActivityOpenRequestRequest)(nil),    // 26: nimi.runtime.v1.CompleteAppActivityOpenRequestRequest
-	(*CompleteAppActivityOpenRequestResponse)(nil),   // 27: nimi.runtime.v1.CompleteAppActivityOpenRequestResponse
-	(*ResolveAppActivityOpenLaunchRequest)(nil),      // 28: nimi.runtime.v1.ResolveAppActivityOpenLaunchRequest
-	(*ResolveAppActivityOpenLaunchResponse)(nil),     // 29: nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse
-	(*timestamppb.Timestamp)(nil),                    // 30: google.protobuf.Timestamp
+	(*PartnerConversationOpen)(nil),                  // 21: nimi.runtime.v1.PartnerConversationOpen
+	(*OpenAppActivityRequest)(nil),                   // 22: nimi.runtime.v1.OpenAppActivityRequest
+	(*OpenAppActivityResponse)(nil),                  // 23: nimi.runtime.v1.OpenAppActivityResponse
+	(*AppActivityOpenResult)(nil),                    // 24: nimi.runtime.v1.AppActivityOpenResult
+	(*SubscribeAppActivityOpenRequestsRequest)(nil),  // 25: nimi.runtime.v1.SubscribeAppActivityOpenRequestsRequest
+	(*SubscribeAppActivityOpenRequestsResponse)(nil), // 26: nimi.runtime.v1.SubscribeAppActivityOpenRequestsResponse
+	(*CompleteAppActivityOpenRequestRequest)(nil),    // 27: nimi.runtime.v1.CompleteAppActivityOpenRequestRequest
+	(*CompleteAppActivityOpenRequestResponse)(nil),   // 28: nimi.runtime.v1.CompleteAppActivityOpenRequestResponse
+	(*ResolveAppActivityOpenLaunchRequest)(nil),      // 29: nimi.runtime.v1.ResolveAppActivityOpenLaunchRequest
+	(*ResolveAppActivityOpenLaunchResponse)(nil),     // 30: nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse
+	(*timestamppb.Timestamp)(nil),                    // 31: google.protobuf.Timestamp
 }
 var file_runtime_v1_app_activity_proto_depIdxs = []int32{
 	2,  // 0: nimi.runtime.v1.AppActivitySource.kind:type_name -> nimi.runtime.v1.AppActivitySourceKind
@@ -2135,49 +2233,51 @@ var file_runtime_v1_app_activity_proto_depIdxs = []int32{
 	0,  // 2: nimi.runtime.v1.AppActivityRecord.kind:type_name -> nimi.runtime.v1.AppActivityKind
 	1,  // 3: nimi.runtime.v1.AppActivityRecord.todo_state:type_name -> nimi.runtime.v1.AppActivityTodoState
 	9,  // 4: nimi.runtime.v1.AppActivityRecord.agent:type_name -> nimi.runtime.v1.AppActivityAgentAssociation
-	30, // 5: nimi.runtime.v1.AppActivityRecord.occurred_at:type_name -> google.protobuf.Timestamp
-	30, // 6: nimi.runtime.v1.AppActivityRecord.published_at:type_name -> google.protobuf.Timestamp
-	30, // 7: nimi.runtime.v1.AppActivityRecord.updated_at:type_name -> google.protobuf.Timestamp
+	31, // 5: nimi.runtime.v1.AppActivityRecord.occurred_at:type_name -> google.protobuf.Timestamp
+	31, // 6: nimi.runtime.v1.AppActivityRecord.published_at:type_name -> google.protobuf.Timestamp
+	31, // 7: nimi.runtime.v1.AppActivityRecord.updated_at:type_name -> google.protobuf.Timestamp
 	10, // 8: nimi.runtime.v1.AppActivityRecord.user_view:type_name -> nimi.runtime.v1.AppActivityUserView
 	0,  // 9: nimi.runtime.v1.PutAppActivityRequest.kind:type_name -> nimi.runtime.v1.AppActivityKind
 	1,  // 10: nimi.runtime.v1.PutAppActivityRequest.todo_state:type_name -> nimi.runtime.v1.AppActivityTodoState
-	30, // 11: nimi.runtime.v1.PutAppActivityRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	31, // 11: nimi.runtime.v1.PutAppActivityRequest.occurred_at:type_name -> google.protobuf.Timestamp
 	11, // 12: nimi.runtime.v1.PutAppActivityResponse.record:type_name -> nimi.runtime.v1.AppActivityRecord
 	0,  // 13: nimi.runtime.v1.AppActivityFilter.kind:type_name -> nimi.runtime.v1.AppActivityKind
 	1,  // 14: nimi.runtime.v1.AppActivityFilter.todo_states:type_name -> nimi.runtime.v1.AppActivityTodoState
-	30, // 15: nimi.runtime.v1.AppActivityFilter.occurred_after:type_name -> google.protobuf.Timestamp
-	30, // 16: nimi.runtime.v1.AppActivityFilter.occurred_before:type_name -> google.protobuf.Timestamp
+	31, // 15: nimi.runtime.v1.AppActivityFilter.occurred_after:type_name -> google.protobuf.Timestamp
+	31, // 16: nimi.runtime.v1.AppActivityFilter.occurred_before:type_name -> google.protobuf.Timestamp
 	14, // 17: nimi.runtime.v1.ListAppActivitiesRequest.filter:type_name -> nimi.runtime.v1.AppActivityFilter
 	11, // 18: nimi.runtime.v1.ListAppActivitiesResponse.records:type_name -> nimi.runtime.v1.AppActivityRecord
 	3,  // 19: nimi.runtime.v1.SubscribeAppActivityChangesResponse.kind:type_name -> nimi.runtime.v1.AppActivityChangeKind
 	11, // 20: nimi.runtime.v1.SubscribeAppActivityChangesResponse.record:type_name -> nimi.runtime.v1.AppActivityRecord
 	11, // 21: nimi.runtime.v1.MarkAppActivityReadResponse.record:type_name -> nimi.runtime.v1.AppActivityRecord
-	23, // 22: nimi.runtime.v1.OpenAppActivityResponse.result:type_name -> nimi.runtime.v1.AppActivityOpenResult
-	4,  // 23: nimi.runtime.v1.AppActivityOpenResult.outcome:type_name -> nimi.runtime.v1.AppActivityOpenOutcome
-	5,  // 24: nimi.runtime.v1.AppActivityOpenResult.reason:type_name -> nimi.runtime.v1.AppActivityOpenReason
-	6,  // 25: nimi.runtime.v1.CompleteAppActivityOpenRequestRequest.completion:type_name -> nimi.runtime.v1.AppActivityOpenCompletion
-	7,  // 26: nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse.source_class:type_name -> nimi.runtime.v1.AppActivityOpenLaunchSourceClass
-	12, // 27: nimi.runtime.v1.RuntimeAppActivityService.PutAppActivity:input_type -> nimi.runtime.v1.PutAppActivityRequest
-	15, // 28: nimi.runtime.v1.RuntimeAppActivityService.ListAppActivities:input_type -> nimi.runtime.v1.ListAppActivitiesRequest
-	17, // 29: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityChanges:input_type -> nimi.runtime.v1.SubscribeAppActivityChangesRequest
-	19, // 30: nimi.runtime.v1.RuntimeAppActivityService.MarkAppActivityRead:input_type -> nimi.runtime.v1.MarkAppActivityReadRequest
-	21, // 31: nimi.runtime.v1.RuntimeAppActivityService.OpenAppActivity:input_type -> nimi.runtime.v1.OpenAppActivityRequest
-	24, // 32: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityOpenRequests:input_type -> nimi.runtime.v1.SubscribeAppActivityOpenRequestsRequest
-	26, // 33: nimi.runtime.v1.RuntimeAppActivityService.CompleteAppActivityOpenRequest:input_type -> nimi.runtime.v1.CompleteAppActivityOpenRequestRequest
-	28, // 34: nimi.runtime.v1.RuntimeAppActivityService.ResolveAppActivityOpenLaunch:input_type -> nimi.runtime.v1.ResolveAppActivityOpenLaunchRequest
-	13, // 35: nimi.runtime.v1.RuntimeAppActivityService.PutAppActivity:output_type -> nimi.runtime.v1.PutAppActivityResponse
-	16, // 36: nimi.runtime.v1.RuntimeAppActivityService.ListAppActivities:output_type -> nimi.runtime.v1.ListAppActivitiesResponse
-	18, // 37: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityChanges:output_type -> nimi.runtime.v1.SubscribeAppActivityChangesResponse
-	20, // 38: nimi.runtime.v1.RuntimeAppActivityService.MarkAppActivityRead:output_type -> nimi.runtime.v1.MarkAppActivityReadResponse
-	22, // 39: nimi.runtime.v1.RuntimeAppActivityService.OpenAppActivity:output_type -> nimi.runtime.v1.OpenAppActivityResponse
-	25, // 40: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityOpenRequests:output_type -> nimi.runtime.v1.SubscribeAppActivityOpenRequestsResponse
-	27, // 41: nimi.runtime.v1.RuntimeAppActivityService.CompleteAppActivityOpenRequest:output_type -> nimi.runtime.v1.CompleteAppActivityOpenRequestResponse
-	29, // 42: nimi.runtime.v1.RuntimeAppActivityService.ResolveAppActivityOpenLaunch:output_type -> nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse
-	35, // [35:43] is the sub-list for method output_type
-	27, // [27:35] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	21, // 22: nimi.runtime.v1.OpenAppActivityRequest.partner_conversation:type_name -> nimi.runtime.v1.PartnerConversationOpen
+	24, // 23: nimi.runtime.v1.OpenAppActivityResponse.result:type_name -> nimi.runtime.v1.AppActivityOpenResult
+	4,  // 24: nimi.runtime.v1.AppActivityOpenResult.outcome:type_name -> nimi.runtime.v1.AppActivityOpenOutcome
+	5,  // 25: nimi.runtime.v1.AppActivityOpenResult.reason:type_name -> nimi.runtime.v1.AppActivityOpenReason
+	21, // 26: nimi.runtime.v1.SubscribeAppActivityOpenRequestsResponse.partner_conversation:type_name -> nimi.runtime.v1.PartnerConversationOpen
+	6,  // 27: nimi.runtime.v1.CompleteAppActivityOpenRequestRequest.completion:type_name -> nimi.runtime.v1.AppActivityOpenCompletion
+	7,  // 28: nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse.source_class:type_name -> nimi.runtime.v1.AppActivityOpenLaunchSourceClass
+	12, // 29: nimi.runtime.v1.RuntimeAppActivityService.PutAppActivity:input_type -> nimi.runtime.v1.PutAppActivityRequest
+	15, // 30: nimi.runtime.v1.RuntimeAppActivityService.ListAppActivities:input_type -> nimi.runtime.v1.ListAppActivitiesRequest
+	17, // 31: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityChanges:input_type -> nimi.runtime.v1.SubscribeAppActivityChangesRequest
+	19, // 32: nimi.runtime.v1.RuntimeAppActivityService.MarkAppActivityRead:input_type -> nimi.runtime.v1.MarkAppActivityReadRequest
+	22, // 33: nimi.runtime.v1.RuntimeAppActivityService.OpenAppActivity:input_type -> nimi.runtime.v1.OpenAppActivityRequest
+	25, // 34: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityOpenRequests:input_type -> nimi.runtime.v1.SubscribeAppActivityOpenRequestsRequest
+	27, // 35: nimi.runtime.v1.RuntimeAppActivityService.CompleteAppActivityOpenRequest:input_type -> nimi.runtime.v1.CompleteAppActivityOpenRequestRequest
+	29, // 36: nimi.runtime.v1.RuntimeAppActivityService.ResolveAppActivityOpenLaunch:input_type -> nimi.runtime.v1.ResolveAppActivityOpenLaunchRequest
+	13, // 37: nimi.runtime.v1.RuntimeAppActivityService.PutAppActivity:output_type -> nimi.runtime.v1.PutAppActivityResponse
+	16, // 38: nimi.runtime.v1.RuntimeAppActivityService.ListAppActivities:output_type -> nimi.runtime.v1.ListAppActivitiesResponse
+	18, // 39: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityChanges:output_type -> nimi.runtime.v1.SubscribeAppActivityChangesResponse
+	20, // 40: nimi.runtime.v1.RuntimeAppActivityService.MarkAppActivityRead:output_type -> nimi.runtime.v1.MarkAppActivityReadResponse
+	23, // 41: nimi.runtime.v1.RuntimeAppActivityService.OpenAppActivity:output_type -> nimi.runtime.v1.OpenAppActivityResponse
+	26, // 42: nimi.runtime.v1.RuntimeAppActivityService.SubscribeAppActivityOpenRequests:output_type -> nimi.runtime.v1.SubscribeAppActivityOpenRequestsResponse
+	28, // 43: nimi.runtime.v1.RuntimeAppActivityService.CompleteAppActivityOpenRequest:output_type -> nimi.runtime.v1.CompleteAppActivityOpenRequestResponse
+	30, // 44: nimi.runtime.v1.RuntimeAppActivityService.ResolveAppActivityOpenLaunch:output_type -> nimi.runtime.v1.ResolveAppActivityOpenLaunchResponse
+	37, // [37:45] is the sub-list for method output_type
+	29, // [29:37] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_app_activity_proto_init() }
@@ -2185,7 +2285,7 @@ func file_runtime_v1_app_activity_proto_init() {
 	if File_runtime_v1_app_activity_proto != nil {
 		return
 	}
-	file_runtime_v1_app_activity_proto_msgTypes[14].OneofWrappers = []any{
+	file_runtime_v1_app_activity_proto_msgTypes[15].OneofWrappers = []any{
 		(*OpenAppActivityResponse_OpenRequestId)(nil),
 		(*OpenAppActivityResponse_Result)(nil),
 	}
@@ -2195,7 +2295,7 @@ func file_runtime_v1_app_activity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_app_activity_proto_rawDesc), len(file_runtime_v1_app_activity_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

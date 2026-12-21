@@ -1733,9 +1733,9 @@ export enum ReasonCode {
      */
     APP_STORAGE_CONTENT_CONFLICT = 776,
     /**
-     * @generated from protobuf enum value: AGENT_UTOPIA_REVISION_CONFLICT = 777;
+     * @generated from protobuf enum value: AGENT_LIFE_SPACE_REVISION_CONFLICT = 777;
      */
-    AGENT_UTOPIA_REVISION_CONFLICT = 777,
+    AGENT_LIFE_SPACE_REVISION_CONFLICT = 777,
     /**
      * @generated from protobuf enum value: AGENT_SESSION_NOT_FOUND = 778;
      */

@@ -5,7 +5,7 @@ units:
   - id: definition.nimi.desktop.agent-projection.agent-chat
     kind: definition
     title: Home LocalAgent management and Conversation projection
-    meaning: Home owns presentation of LocalAgent inventory, management, source navigation and ordinary Conversation using the admitted public SDK and Kit. Zhiyu independently presents the same canonical Conversation and its own App experience including transient Realtime. Runtime owns LocalAgent identity, execution, Conversation, summary, voice, continuity and lifecycle. Cognition owns Memory and Knowledge semantics and canonical state, with Knowledge V1 inactive.
+    meaning: Home owns presentation of LocalAgent inventory, management, source navigation and ordinary Conversation using the admitted public SDK and Kit. The receiving App independently presents the same canonical Conversation and its own App experience including transient Realtime. Runtime owns LocalAgent identity, execution, Conversation, summary, voice, continuity and lifecycle. Cognition owns Memory and Knowledge semantics and canonical state, with Knowledge V1 inactive.
   - id: definition.nimi.desktop.agent-projection.conversation-capability
     kind: definition
     title: Desktop Runtime capability projection
@@ -26,8 +26,8 @@ units:
     kind: rule
     title: Home hands off explicit partner conversation intent
     modality: must
-    statement: Home resolves the selected current-account partner through its own admitted client and hands only a Runtime-issued Conversation anchor, optional committed message reference and bounded unsent text to bundled Zhiyu through the verified Host. The destination resolves its own current-session Agent reference and confirms arrival; The handoff carries no turn, attachment, microphone input, provider choice, execution context, credential or caller handle.
-    condition: Whenever the user explicitly opens a partner conversation in Zhiyu from Home.
+    statement: Home resolves the selected current-account partner through its own admitted client and hands only a Runtime-issued Conversation anchor, optional committed message reference and bounded unsent text to the selected chat App through the verified Host. The destination resolves its own current-session Agent reference and confirms arrival. The handoff carries no turn, attachment, microphone input, provider choice, execution context, credential or caller handle.
+    condition: Whenever the user explicitly opens a partner conversation in the chat App from Home.
     failure: Keep the source input and report unavailable or not reached without selecting another partner or submitting a turn.
     relations:
       - type: applies_to
@@ -146,7 +146,7 @@ units:
     kind: rule
     title: Home shortcut text remains unsent UI state
     modality: must
-    statement: Home partner shortcut text belongs to the current account and selected partner as ephemeral UI state. A Home conversation open or explicit Zhiyu handoff offers it to the destination as a draft, never sends it automatically, never silently overwrites the destination draft, and never turns it into Runtime Conversation, Memory, Knowledge, recovery or execution truth.
+    statement: Home partner shortcut text belongs to the current account and selected partner as ephemeral UI state. A Home conversation open or explicit chat App handoff offers it to the destination as a draft, never sends it automatically, never silently overwrites the destination draft, and never turns it into Runtime Conversation, Memory, Knowledge, recovery or execution truth.
     condition: Whenever Home edits, transfers or hands off partner shortcut text.
     failure: Discard or keep it only as UI state without semantic promotion.
     relations:
@@ -206,7 +206,7 @@ units:
     kind: rule
     title: Home conversation continuation reads owner summaries
     modality: must
-    statement: Home consumes bounded summaries and uses canonical snapshots, event observation, message reads and the existing explicit recovery operations for the selected conversation. A historical message requires an exact committed message reference. An ambiguous submission may be queried without executing or explicitly continued using the original request identity and input. Regeneration requires the owner’s eligibility and a new request referencing the prior attempt. Runtime owns transcript, admission and recovery truth. Explicit Zhiyu handoff preserves the source position and draft on failure.
+    statement: Home consumes bounded summaries and uses canonical snapshots, event observation, message reads and the existing explicit recovery operations for the selected conversation. A historical message requires an exact committed message reference. An ambiguous submission may be queried without executing or explicitly continued using the original request identity and input. Regeneration requires the owner’s eligibility and a new request referencing the prior attempt. Runtime owns transcript, admission and recovery truth. Explicit companion handoff preserves the source position and draft on failure.
     condition: Whenever Home offers a partner conversation continuation or reply action.
     failure: Report a missing or unreadable target without fabricating history, replaying work or equating window launch with conversation arrival.
     relations:
@@ -358,7 +358,7 @@ units:
     kind: rule
     title: Home drafts and pending inputs remain scoped to their host
     modality: must
-    statement: Home keeps shortcut text in account-and-partner-scoped in-memory UI state. The formal Home composer may retain unsent text, a quotation and one unresolved request with its required input and correlation in Home protected App storage scoped to the current account and App-specific partner binding. A pending request is not an execution or history record and only supports user-confirmed resolution. Incoming draft text is never sent automatically or silently substituted for an existing draft, quote or pending request. Zhiyu retains its own protected draft and submission storage. Historical Home-only remnants use a one-time local export.
+    statement: Home keeps shortcut text in account-and-partner-scoped in-memory UI state. The formal Home composer may retain unsent text, a quotation and one unresolved request with its required input and correlation in Home protected App storage scoped to the current account and App-specific partner binding. A pending request is not an execution or history record and only supports user-confirmed resolution. Incoming draft text is never sent automatically or silently substituted for an existing draft, quote or pending request. Each receiving App retains its own protected draft and submission storage. Historical Home-only remnants use a one-time local export.
     condition: Whenever Home restores, edits, transfers, recovers or retires partner composer state.
     failure: Reject cross-account or cross-partner draft adoption, silent destination overwrite, false save acknowledgement and automatic message submission.
     relations:

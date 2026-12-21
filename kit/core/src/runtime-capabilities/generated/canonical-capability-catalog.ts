@@ -555,7 +555,7 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     governance: Object.freeze({
       owner: 'runtime-route',
       dataMovement: 'local-or-cloud-by-selected-route',
-      retention: 'zhiyu-retains-no-provider-payload',
+      retention: 'chat-app-retains-no-provider-payload',
       revocation: 'change-runtime-route-or-revoke-connector',
       auditSource: 'runtime-route-evidence',
     }),

@@ -815,6 +815,9 @@ message GetAppAIConfigResponse {
   repeated AIConfigEffectiveSelection effective_selections = 3;
   AppAIConfigRecord record = 4;
   AppAIConfigDirectory directory = 5;
+  // Current minimum for the requested slot, even before its first write.
+  // Absent when the declaration cannot be verified. Rechecked on write.
+  optional RoutePolicyConstraint route_policy = 6;
 }
 
 // Saving a slot config remains one complete-value compare-and-swap. Empty

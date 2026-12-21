@@ -27,8 +27,8 @@ const (
 	RuntimeAgentService_ListLocalAppAgentReferences_FullMethodName                 = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences"
 	RuntimeAgentService_ListLocalAppCharacterSources_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources"
 	RuntimeAgentService_ConnectLocalAppCharacterSource_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource"
-	RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentUtopiaSnapshot"
-	RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings"
+	RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot"
+	RuntimeAgentService_UpdateLocalAppAgentLifeSpaceSettings_FullMethodName        = "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings"
 	RuntimeAgentService_ResolveDesktopAgentReference_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference"
 	RuntimeAgentService_OpenLocalAppConversation_FullMethodName                    = "/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation"
 	RuntimeAgentService_SendLocalAppConversationTurn_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn"
@@ -110,8 +110,8 @@ type RuntimeAgentServiceClient interface {
 	ListLocalAppAgentReferences(ctx context.Context, in *ListLocalAppAgentReferencesRequest, opts ...grpc.CallOption) (*ListLocalAppAgentReferencesResponse, error)
 	ListLocalAppCharacterSources(ctx context.Context, in *ListLocalAppCharacterSourcesRequest, opts ...grpc.CallOption) (*ListLocalAppCharacterSourcesResponse, error)
 	ConnectLocalAppCharacterSource(ctx context.Context, in *ConnectLocalAppCharacterSourceRequest, opts ...grpc.CallOption) (*ConnectLocalAppCharacterSourceResponse, error)
-	GetLocalAppAgentUtopiaSnapshot(ctx context.Context, in *GetLocalAppAgentUtopiaSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentUtopiaSnapshotResponse, error)
-	UpdateLocalAppAgentUtopiaSettings(ctx context.Context, in *UpdateLocalAppAgentUtopiaSettingsRequest, opts ...grpc.CallOption) (*UpdateLocalAppAgentUtopiaSettingsResponse, error)
+	GetLocalAppAgentLifeSpaceSnapshot(ctx context.Context, in *GetLocalAppAgentLifeSpaceSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error)
+	UpdateLocalAppAgentLifeSpaceSettings(ctx context.Context, in *UpdateLocalAppAgentLifeSpaceSettingsRequest, opts ...grpc.CallOption) (*UpdateLocalAppAgentLifeSpaceSettingsResponse, error)
 	ResolveDesktopAgentReference(ctx context.Context, in *ResolveDesktopAgentReferenceRequest, opts ...grpc.CallOption) (*ResolveDesktopAgentReferenceResponse, error)
 	OpenLocalAppConversation(ctx context.Context, in *OpenLocalAppConversationRequest, opts ...grpc.CallOption) (*OpenLocalAppConversationResponse, error)
 	SendLocalAppConversationTurn(ctx context.Context, in *SendLocalAppConversationTurnRequest, opts ...grpc.CallOption) (*SendLocalAppConversationTurnResponse, error)
@@ -270,20 +270,20 @@ func (c *runtimeAgentServiceClient) ConnectLocalAppCharacterSource(ctx context.C
 	return out, nil
 }
 
-func (c *runtimeAgentServiceClient) GetLocalAppAgentUtopiaSnapshot(ctx context.Context, in *GetLocalAppAgentUtopiaSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentUtopiaSnapshotResponse, error) {
+func (c *runtimeAgentServiceClient) GetLocalAppAgentLifeSpaceSnapshot(ctx context.Context, in *GetLocalAppAgentLifeSpaceSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetLocalAppAgentUtopiaSnapshotResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_FullMethodName, in, out, cOpts...)
+	out := new(GetLocalAppAgentLifeSpaceSnapshotResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *runtimeAgentServiceClient) UpdateLocalAppAgentUtopiaSettings(ctx context.Context, in *UpdateLocalAppAgentUtopiaSettingsRequest, opts ...grpc.CallOption) (*UpdateLocalAppAgentUtopiaSettingsResponse, error) {
+func (c *runtimeAgentServiceClient) UpdateLocalAppAgentLifeSpaceSettings(ctx context.Context, in *UpdateLocalAppAgentLifeSpaceSettingsRequest, opts ...grpc.CallOption) (*UpdateLocalAppAgentLifeSpaceSettingsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpdateLocalAppAgentUtopiaSettingsResponse)
-	err := c.cc.Invoke(ctx, RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_FullMethodName, in, out, cOpts...)
+	out := new(UpdateLocalAppAgentLifeSpaceSettingsResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_UpdateLocalAppAgentLifeSpaceSettings_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -993,8 +993,8 @@ type RuntimeAgentServiceServer interface {
 	ListLocalAppAgentReferences(context.Context, *ListLocalAppAgentReferencesRequest) (*ListLocalAppAgentReferencesResponse, error)
 	ListLocalAppCharacterSources(context.Context, *ListLocalAppCharacterSourcesRequest) (*ListLocalAppCharacterSourcesResponse, error)
 	ConnectLocalAppCharacterSource(context.Context, *ConnectLocalAppCharacterSourceRequest) (*ConnectLocalAppCharacterSourceResponse, error)
-	GetLocalAppAgentUtopiaSnapshot(context.Context, *GetLocalAppAgentUtopiaSnapshotRequest) (*GetLocalAppAgentUtopiaSnapshotResponse, error)
-	UpdateLocalAppAgentUtopiaSettings(context.Context, *UpdateLocalAppAgentUtopiaSettingsRequest) (*UpdateLocalAppAgentUtopiaSettingsResponse, error)
+	GetLocalAppAgentLifeSpaceSnapshot(context.Context, *GetLocalAppAgentLifeSpaceSnapshotRequest) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error)
+	UpdateLocalAppAgentLifeSpaceSettings(context.Context, *UpdateLocalAppAgentLifeSpaceSettingsRequest) (*UpdateLocalAppAgentLifeSpaceSettingsResponse, error)
 	ResolveDesktopAgentReference(context.Context, *ResolveDesktopAgentReferenceRequest) (*ResolveDesktopAgentReferenceResponse, error)
 	OpenLocalAppConversation(context.Context, *OpenLocalAppConversationRequest) (*OpenLocalAppConversationResponse, error)
 	SendLocalAppConversationTurn(context.Context, *SendLocalAppConversationTurnRequest) (*SendLocalAppConversationTurnResponse, error)
@@ -1096,11 +1096,11 @@ func (UnimplementedRuntimeAgentServiceServer) ListLocalAppCharacterSources(conte
 func (UnimplementedRuntimeAgentServiceServer) ConnectLocalAppCharacterSource(context.Context, *ConnectLocalAppCharacterSourceRequest) (*ConnectLocalAppCharacterSourceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ConnectLocalAppCharacterSource not implemented")
 }
-func (UnimplementedRuntimeAgentServiceServer) GetLocalAppAgentUtopiaSnapshot(context.Context, *GetLocalAppAgentUtopiaSnapshotRequest) (*GetLocalAppAgentUtopiaSnapshotResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetLocalAppAgentUtopiaSnapshot not implemented")
+func (UnimplementedRuntimeAgentServiceServer) GetLocalAppAgentLifeSpaceSnapshot(context.Context, *GetLocalAppAgentLifeSpaceSnapshotRequest) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLocalAppAgentLifeSpaceSnapshot not implemented")
 }
-func (UnimplementedRuntimeAgentServiceServer) UpdateLocalAppAgentUtopiaSettings(context.Context, *UpdateLocalAppAgentUtopiaSettingsRequest) (*UpdateLocalAppAgentUtopiaSettingsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateLocalAppAgentUtopiaSettings not implemented")
+func (UnimplementedRuntimeAgentServiceServer) UpdateLocalAppAgentLifeSpaceSettings(context.Context, *UpdateLocalAppAgentLifeSpaceSettingsRequest) (*UpdateLocalAppAgentLifeSpaceSettingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateLocalAppAgentLifeSpaceSettings not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) ResolveDesktopAgentReference(context.Context, *ResolveDesktopAgentReferenceRequest) (*ResolveDesktopAgentReferenceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveDesktopAgentReference not implemented")
@@ -1458,38 +1458,38 @@ func _RuntimeAgentService_ConnectLocalAppCharacterSource_Handler(srv interface{}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetLocalAppAgentUtopiaSnapshotRequest)
+func _RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLocalAppAgentLifeSpaceSnapshotRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).GetLocalAppAgentUtopiaSnapshot(ctx, in)
+		return srv.(RuntimeAgentServiceServer).GetLocalAppAgentLifeSpaceSnapshot(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_FullMethodName,
+		FullMethod: RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).GetLocalAppAgentUtopiaSnapshot(ctx, req.(*GetLocalAppAgentUtopiaSnapshotRequest))
+		return srv.(RuntimeAgentServiceServer).GetLocalAppAgentLifeSpaceSnapshot(ctx, req.(*GetLocalAppAgentLifeSpaceSnapshotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateLocalAppAgentUtopiaSettingsRequest)
+func _RuntimeAgentService_UpdateLocalAppAgentLifeSpaceSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateLocalAppAgentLifeSpaceSettingsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RuntimeAgentServiceServer).UpdateLocalAppAgentUtopiaSettings(ctx, in)
+		return srv.(RuntimeAgentServiceServer).UpdateLocalAppAgentLifeSpaceSettings(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_FullMethodName,
+		FullMethod: RuntimeAgentService_UpdateLocalAppAgentLifeSpaceSettings_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAgentServiceServer).UpdateLocalAppAgentUtopiaSettings(ctx, req.(*UpdateLocalAppAgentUtopiaSettingsRequest))
+		return srv.(RuntimeAgentServiceServer).UpdateLocalAppAgentLifeSpaceSettings(ctx, req.(*UpdateLocalAppAgentLifeSpaceSettingsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2640,12 +2640,12 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAgentService_ConnectLocalAppCharacterSource_Handler,
 		},
 		{
-			MethodName: "GetLocalAppAgentUtopiaSnapshot",
-			Handler:    _RuntimeAgentService_GetLocalAppAgentUtopiaSnapshot_Handler,
+			MethodName: "GetLocalAppAgentLifeSpaceSnapshot",
+			Handler:    _RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_Handler,
 		},
 		{
-			MethodName: "UpdateLocalAppAgentUtopiaSettings",
-			Handler:    _RuntimeAgentService_UpdateLocalAppAgentUtopiaSettings_Handler,
+			MethodName: "UpdateLocalAppAgentLifeSpaceSettings",
+			Handler:    _RuntimeAgentService_UpdateLocalAppAgentLifeSpaceSettings_Handler,
 		},
 		{
 			MethodName: "ResolveDesktopAgentReference",

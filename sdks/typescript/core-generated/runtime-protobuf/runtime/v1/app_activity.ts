@@ -351,13 +351,45 @@ export interface MarkAppActivityReadResponse {
     record?: AppActivityRecord;
 }
 /**
+ * Private navigation only. This is never an activity record or a grant.
+ *
+ * @generated from protobuf message nimi.runtime.v1.PartnerConversationOpen
+ */
+export interface PartnerConversationOpen {
+    /**
+     * @generated from protobuf field: string conversation_anchor_id = 1
+     */
+    conversationAnchorId: string;
+    /**
+     * @generated from protobuf field: string message_id = 2
+     */
+    messageId: string;
+    /**
+     * @generated from protobuf field: string text = 3
+     */
+    text: string;
+    /**
+     * Navigation only. Import and apply still require the recipient's own checks.
+     *
+     * @generated from protobuf field: bool show_resource_pack = 4
+     */
+    showResourcePack: boolean;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.OpenAppActivityRequest
  */
 export interface OpenAppActivityRequest {
     /**
+     * Supply exactly one target. Partner navigation requires trusted management
+     * and goes only to the current user's selected chat receiver.
+     *
      * @generated from protobuf field: string activity_id = 1
      */
     activityId: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.PartnerConversationOpen partner_conversation = 2
+     */
+    partnerConversation?: PartnerConversationOpen;
 }
 /**
  * The first event carries a Host-private one-use open request id consumed only
@@ -424,6 +456,12 @@ export interface SubscribeAppActivityOpenRequestsResponse {
      * @generated from protobuf field: string activity_type = 4
      */
     activityType: string;
+    /**
+     * For direct navigation the public activity fields are empty.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.PartnerConversationOpen partner_conversation = 5
+     */
+    partnerConversation?: PartnerConversationOpen;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CompleteAppActivityOpenRequestRequest
@@ -1646,10 +1684,82 @@ class MarkAppActivityReadResponse$Type extends MessageType<MarkAppActivityReadRe
  */
 export const MarkAppActivityReadResponse = new MarkAppActivityReadResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class PartnerConversationOpen$Type extends MessageType<PartnerConversationOpen> {
+    constructor() {
+        super("nimi.runtime.v1.PartnerConversationOpen", [
+            { no: 1, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "message_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "show_resource_pack", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PartnerConversationOpen>): PartnerConversationOpen {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.conversationAnchorId = "";
+        message.messageId = "";
+        message.text = "";
+        message.showResourcePack = false;
+        if (value !== undefined)
+            reflectionMergePartial<PartnerConversationOpen>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PartnerConversationOpen): PartnerConversationOpen {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string conversation_anchor_id */ 1:
+                    message.conversationAnchorId = reader.string();
+                    break;
+                case /* string message_id */ 2:
+                    message.messageId = reader.string();
+                    break;
+                case /* string text */ 3:
+                    message.text = reader.string();
+                    break;
+                case /* bool show_resource_pack */ 4:
+                    message.showResourcePack = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PartnerConversationOpen, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string conversation_anchor_id = 1; */
+        if (message.conversationAnchorId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.conversationAnchorId);
+        /* string message_id = 2; */
+        if (message.messageId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.messageId);
+        /* string text = 3; */
+        if (message.text !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.text);
+        /* bool show_resource_pack = 4; */
+        if (message.showResourcePack !== false)
+            writer.tag(4, WireType.Varint).bool(message.showResourcePack);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PartnerConversationOpen
+ */
+export const PartnerConversationOpen = new PartnerConversationOpen$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class OpenAppActivityRequest$Type extends MessageType<OpenAppActivityRequest> {
     constructor() {
         super("nimi.runtime.v1.OpenAppActivityRequest", [
-            { no: 1, name: "activity_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "activity_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "partner_conversation", kind: "message", T: () => PartnerConversationOpen }
         ]);
     }
     create(value?: PartialMessage<OpenAppActivityRequest>): OpenAppActivityRequest {
@@ -1667,6 +1777,9 @@ class OpenAppActivityRequest$Type extends MessageType<OpenAppActivityRequest> {
                 case /* string activity_id */ 1:
                     message.activityId = reader.string();
                     break;
+                case /* nimi.runtime.v1.PartnerConversationOpen partner_conversation */ 2:
+                    message.partnerConversation = PartnerConversationOpen.internalBinaryRead(reader, reader.uint32(), options, message.partnerConversation);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1682,6 +1795,9 @@ class OpenAppActivityRequest$Type extends MessageType<OpenAppActivityRequest> {
         /* string activity_id = 1; */
         if (message.activityId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.activityId);
+        /* nimi.runtime.v1.PartnerConversationOpen partner_conversation = 2; */
+        if (message.partnerConversation)
+            PartnerConversationOpen.internalBinaryWrite(message.partnerConversation, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1852,7 +1968,8 @@ class SubscribeAppActivityOpenRequestsResponse$Type extends MessageType<Subscrib
             { no: 1, name: "delivery_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "activity_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "object_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "activity_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 4, name: "activity_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "partner_conversation", kind: "message", T: () => PartnerConversationOpen }
         ]);
     }
     create(value?: PartialMessage<SubscribeAppActivityOpenRequestsResponse>): SubscribeAppActivityOpenRequestsResponse {
@@ -1882,6 +1999,9 @@ class SubscribeAppActivityOpenRequestsResponse$Type extends MessageType<Subscrib
                 case /* string activity_type */ 4:
                     message.activityType = reader.string();
                     break;
+                case /* nimi.runtime.v1.PartnerConversationOpen partner_conversation */ 5:
+                    message.partnerConversation = PartnerConversationOpen.internalBinaryRead(reader, reader.uint32(), options, message.partnerConversation);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1906,6 +2026,9 @@ class SubscribeAppActivityOpenRequestsResponse$Type extends MessageType<Subscrib
         /* string activity_type = 4; */
         if (message.activityType !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.activityType);
+        /* nimi.runtime.v1.PartnerConversationOpen partner_conversation = 5; */
+        if (message.partnerConversation)
+            PartnerConversationOpen.internalBinaryWrite(message.partnerConversation, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
