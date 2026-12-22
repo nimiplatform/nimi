@@ -50,7 +50,7 @@ export async function mountHelloNimiApp(
   let deleteButtons: HTMLButtonElement[] = [];
   let notesRequestToken = 0;
   let streamRequestToken = 0;
-  let lastViewKey: string | null = shell.scope?.viewKey ?? null;
+  let draftIdentity = shell.snapshot.identity;
   let storageState: StorageQueueState = { tail: Promise.resolve(), pending: 0 };
 
   const isCurrentScope = (scope: NimiAppScope): boolean => (
@@ -193,19 +193,32 @@ export async function mountHelloNimiApp(
     }
   };
 
+  // Connection and Web view keys can both change within one signed-in session.
+  const syncDraftIdentity = (accessEnded = false): boolean => {
+    const previous = draftIdentity;
+    const { identity, pendingRevocation } = shell.snapshot;
+    draftIdentity = identity;
+    const sameIdentity = !accessEnded && !pendingRevocation
+      && previous.status === 'signed-in' && identity.status === 'signed-in'
+      && previous.signal === identity.signal && !identity.signal.aborted
+      && previous.viewKey === identity.viewKey
+      && previous.user?.accountId === identity.user?.accountId;
+    if (!sameIdentity) inputEl.value = '';
+    return sameIdentity;
+  };
+
+  // After a manual disconnect, signing out no longer changes the runtime scope.
+  shell.addEventListener('nimi:state-change', () => syncDraftIdentity());
+
   shell.addEventListener('nimi:scope-change', (event) => {
-    const nextViewKey = event.detail?.viewKey ?? shell.scope?.viewKey ?? null;
-    const retained = Boolean(event.detail?.retained);
-    const reason = event.detail?.reason;
-    const signedOut = reason === 'signed-out' || shell.snapshot?.identity.status === 'signed-out';
-    const revoked = reason === 'revoked';
-    const accountChanged = Boolean(lastViewKey && nextViewKey && nextViewKey !== lastViewKey);
+    const { retained, reason } = event.detail;
+    const sameIdentity = syncDraftIdentity(reason === 'signed-out' || reason === 'revoked');
 
     streamRequestToken += 1;
     activeAbortController?.abort(new Error('Account or session scope changed.'));
     activeAbortController = null;
 
-    if (retained && !signedOut && !revoked && !accountChanged && !shell.scope) {
+    if (retained && sameIdentity && !shell.scope) {
       // Transient disconnect: keep mounted workspace, input, and saved list intact.
       updateControls();
       return;
@@ -216,14 +229,6 @@ export async function mountHelloNimiApp(
     confirmedDraft = null;
     savedNotes = [];
     summaryOutputEl.textContent = '';
-    if (signedOut || revoked || accountChanged) {
-      inputEl.value = '';
-    }
-    if (signedOut || revoked) {
-      lastViewKey = null;
-    } else if (nextViewKey) {
-      lastViewKey = nextViewKey;
-    }
     showStatus('');
     renderSavedNotes();
     updateControls();
@@ -238,7 +243,6 @@ export async function mountHelloNimiApp(
     streamRequestToken += 1;
     notesRequestToken += 1;
     storageState = { tail: Promise.resolve(), pending: 0 };
-    lastViewKey = null;
     activeAbortController?.abort(new Error('App access was revoked.'));
     activeAbortController = null;
     confirmedDraft = null;
@@ -296,8 +300,10 @@ export async function mountHelloNimiApp(
       return;
     }
 
-    if (shell.scope?.features.modelSettings && !isSlotConfigured(shell.getSlotState('main'))) {
+    const initialScope = shell.scope;
+    if (initialScope?.features.modelSettings && !isSlotConfigured(shell.getSlotState('main'))) {
       await shell.refreshSlot('main');
+      if (!isCurrentScope(initialScope)) return;
     }
     const gate = shell.requireRuntime({
       feature: 'Summarize note',

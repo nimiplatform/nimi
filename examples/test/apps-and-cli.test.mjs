@@ -928,10 +928,17 @@ test('hello-nimi-app: validates finishReason and non-empty summary before enabli
   }
 });
 
-test('hello-nimi-app: clears draft on explicit sign-out via scope-change while preserving input across transient reconnect', async () => {
+async function mountWebNotes() {
   const savedItem = { id: 'n-1', note: 'Saved note', summary: 'Saved summary', savedAt: '2026-01-01T00:00:00Z' };
-  const makeScope = (ctrl) => ({
-    viewKey: 'acct-hygiene',
+  const identity = {
+    status: 'signed-in',
+    user: { displayName: 'Alice', accountId: 'a' },
+    viewKey: 'identity-1',
+    signal: new AbortController().signal,
+  };
+  let ctrl = new AbortController();
+  const makeScope = (viewKey) => ({
+    viewKey,
     signal: ctrl.signal,
     features: { modelSettings: true, localAgents: false, agentManagement: false },
     client: {
@@ -953,10 +960,115 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
     },
   });
 
-  const ctrl1 = new AbortController();
-  const scope1 = makeScope(ctrl1);
+  const scope1 = makeScope('connection-1');
   const harness = createHelloAppHarness(scope1, { slotId: 'main', source: 'local', posture: 'local-configured' });
-  await mountHelloNimiApp(harness.doc, harness.shell);
+  const { shell } = harness;
+  function changeScope(scope, viewKey, reason, retained, nextIdentity = identity) {
+    const view = viewKey ? { viewKey, scope } : null;
+    shell.scope = scope;
+    shell.snapshot = {
+      ...shell.snapshot,
+      identity: nextIdentity,
+      runtime: scope ? { status: 'connected', scope } : retained ? { status: 'recovering' } : { status: 'disconnected', reason },
+      view,
+      webView: view,
+    };
+    shell.emit('nimi:scope-change', { scope, viewKey, reason, retained });
+    shell.emit('nimi:state-change', { snapshot: shell.snapshot });
+  }
+  changeScope(scope1, 'web-1-1', 'connected', false);
+  await mountHelloNimiApp(harness.doc, shell);
+  return {
+    ...harness,
+    identity,
+    disconnect(retained = false) {
+      ctrl.abort();
+      changeScope(null, retained ? 'web-1-1' : null, retained ? 'transient-disconnect' : 'manual-disconnect', retained);
+    },
+    reconnect(retained = false, nextIdentity = identity) {
+      ctrl = new AbortController();
+      changeScope(makeScope('connection-2'), retained ? 'web-1-1' : 'web-1-2', 'connected', retained, nextIdentity);
+    },
+    signOut() {
+      ctrl.abort();
+      changeScope(null, null, 'signed-out', false, { status: 'signed-out' });
+    },
+  };
+}
+
+test('hello-nimi-app: manual reconnect preserves unsent input across fresh connection and Web view keys', async () => {
+  const harness = await mountWebNotes();
+  harness.input.value = 'Unsent draft';
+  harness.disconnect();
+  assert.equal(harness.input.value, 'Unsent draft');
+  assert.equal(harness.savedList.children.length, 0);
+  harness.reconnect();
+  await flushMicrotasks();
+  assert.equal(harness.input.value, 'Unsent draft');
+  assert.equal(harness.savedList.children.length, 1);
+  assert.equal(harness.shell.requests.length, 0);
+  assert.equal(harness.saveButton.disabled, true);
+});
+
+test('hello-nimi-app: reconnect cancels in-flight work and never replays an old submission', async () => {
+  for (const phase of ['stream', 'slot refresh']) {
+    const harness = await mountWebNotes();
+    const pending = createDeferred();
+    let cancelCalls = 0;
+    if (phase === 'stream') {
+      harness.shell.scope.client.ai.text.streamTurn = async () => ({
+        cancel: async () => { cancelCalls++; },
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'delta', sequence: '1', traceId: 't1', itemIndex: 0, text: 'Partial' };
+          await pending.promise;
+          yield { type: 'completed', sequence: '2', traceId: 't1', finishReason: 'stop' };
+        },
+      });
+    } else {
+      harness.shell.slot = null;
+      harness.shell.refreshSlot = () => pending.promise;
+    }
+    harness.input.value = 'First note';
+    harness.form.submit();
+    await flushMicrotasks();
+    if (phase === 'stream') assert.equal(harness.summaryOutput.textContent, 'Partial');
+    harness.disconnect();
+    if (phase === 'stream') assert.equal(cancelCalls, 1);
+    harness.reconnect();
+    pending.resolve();
+    await flushMicrotasks();
+    assert.equal(harness.shell.requests.length, phase === 'stream' ? 1 : 0, phase);
+    assert.equal(harness.summaryOutput.textContent, '');
+    assert.equal(harness.saveButton.disabled, true);
+  }
+});
+
+test('hello-nimi-app: disconnected drafts stay private on identity changes, sign-out or revocation', async () => {
+  for (const reason of ['account change', 'unknown identity', 'signed-out', 'pending revocation', 'revoked']) {
+    const harness = await mountWebNotes();
+    const { shell, identity } = harness;
+    harness.input.value = 'Private draft';
+    harness.disconnect();
+    assert.equal(harness.input.value, 'Private draft');
+    if (reason === 'account change') {
+      harness.reconnect(false, { ...identity, user: { displayName: 'Bob', accountId: 'b' } });
+    } else if (reason === 'unknown identity') {
+      harness.reconnect(false, { ...identity, user: null, signal: new AbortController().signal });
+    } else if (reason === 'revoked') {
+      shell.emit('nimi:revoked', {});
+    } else {
+      // With no view left the Shell can report an identity change without a scope change.
+      shell.snapshot = reason === 'signed-out'
+        ? { ...shell.snapshot, identity: { status: 'signed-out' } }
+        : { ...shell.snapshot, pendingRevocation: true };
+      shell.emit('nimi:state-change', { snapshot: shell.snapshot });
+    }
+    assert.equal(harness.input.value, '', reason);
+  }
+});
+
+test('hello-nimi-app: preserves the retained Web workspace and clears private content on sign-out', async () => {
+  const harness = await mountWebNotes();
 
   assert.equal(harness.savedList.children.length, 1);
   harness.input.value = 'User draft in progress';
@@ -965,46 +1077,21 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
   assert.equal(harness.summaryOutput.textContent, 'Done summary');
   assert.equal(harness.saveButton.disabled, false);
 
-  // 1. Transient runtime disconnect while STILL signed in as the same account -> preserves inputEl.value
-  ctrl1.abort(new Error('transient runtime disconnect'));
-  harness.shell.scope = null;
-  harness.shell.snapshot = {
-    identity: { status: 'signed-in', user: null, viewKey: 'acct-hygiene', signal: new AbortController().signal },
-    runtime: { status: 'disconnected' },
-    busy: 'none',
-    issue: null,
-    pendingRevocation: false,
-    revoked: false,
-    view: null,
-    webView: null,
-  };
-  harness.shell.emit('nimi:scope-change', { scope: null, viewKey: null });
+  harness.disconnect(true);
   await flushMicrotasks();
 
   assert.equal(harness.input.value, 'User draft in progress');
-  assert.equal(harness.summaryOutput.textContent, '');
-  assert.equal(harness.savedList.children.length, 0);
+  assert.equal(harness.summaryOutput.textContent, 'Done summary');
+  assert.equal(harness.savedList.children.length, 1);
   assert.equal(harness.saveButton.disabled, true);
 
-  // 2. Transient reconnect for the same signed-in account -> input stays preserved and saved notes reload
-  const ctrl2 = new AbortController();
-  const scope2 = makeScope(ctrl2);
-  harness.shell.scope = scope2;
-  harness.shell.snapshot = {
-    identity: { status: 'signed-in', user: null, viewKey: 'acct-hygiene', signal: ctrl2.signal },
-    runtime: { status: 'connected', scope: scope2 },
-    busy: 'none',
-    issue: null,
-    pendingRevocation: false,
-    revoked: false,
-    view: { viewKey: scope2.viewKey, scope: scope2 },
-    webView: null,
-  };
-  harness.shell.emit('nimi:scope-change', { scope: scope2, viewKey: 'acct-hygiene' });
+  harness.reconnect(true);
   await flushMicrotasks();
 
   assert.equal(harness.input.value, 'User draft in progress');
   assert.equal(harness.savedList.children.length, 1);
+  assert.equal(harness.summaryOutput.textContent, '');
+  assert.equal(harness.saveButton.disabled, true);
 
   // Summarize again so summaryOutput and confirmedDraft are populated before sign-out
   harness.form.submit();
@@ -1012,21 +1099,7 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
   assert.equal(harness.summaryOutput.textContent, 'Done summary');
   assert.equal(harness.saveButton.disabled, false);
 
-  // 3. Deliberate sign-out (identity.status === 'signed-out' via nimi:scope-change, WITHOUT nimi:revoked)
-  // MUST clear input, summary, and saved list!
-  ctrl2.abort(new Error('signed out'));
-  harness.shell.scope = null;
-  harness.shell.snapshot = {
-    identity: { status: 'signed-out' },
-    runtime: { status: 'disconnected' },
-    busy: 'none',
-    issue: null,
-    pendingRevocation: false,
-    revoked: false,
-    view: null,
-    webView: null,
-  };
-  harness.shell.emit('nimi:scope-change', { scope: null, viewKey: null });
+  harness.signOut();
   await flushMicrotasks();
 
   assert.equal(harness.input.value, '');
