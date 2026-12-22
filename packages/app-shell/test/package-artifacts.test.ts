@@ -96,7 +96,9 @@ describe('@nimiplatform/app-shell package contract & precompiled browser bundles
 
     // Verify manifest.json digests match actual browser bundle bytes
     const manifest = JSON.parse(fs.readFileSync(path.join(browserDir, 'manifest.json'), 'utf8'));
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
     expect(manifest.package).toBe('@nimiplatform/app-shell');
+    expect(manifest.version).toBe(pkg.version);
     for (const filename of ['shell.js', 'shell-preload.js', 'agent-center.js'] as const) {
       const entry = manifest.files[filename];
       const bytes = fs.readFileSync(path.join(browserDir, filename));

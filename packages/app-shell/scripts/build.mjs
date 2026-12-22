@@ -58,7 +58,9 @@ function sdkAliasPlugin() {
       build.onResolve({ filter: /^@nimiplatform\/sdk(?:\/.*)?$/ }, (args) => {
         const target = map.get(args.path);
         if (target && fs.existsSync(target)) {
-          return { path: target };
+          // Apply the SDK's package metadata to aliases and relative imports alike.
+          // Otherwise whichever path resolves first can change the emitted bundle.
+          return build.resolve(target, { kind: args.kind, resolveDir: args.resolveDir });
         }
         return null;
       });

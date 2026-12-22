@@ -20,6 +20,17 @@ A `managed-web` or `web` app built with App Tools imports the root package. The 
 - `@nimiplatform/app-shell/runtime` — Full Shadow DOM Custom Elements (`<nimi-shell>`, `<nimi-model-pill slot-id="...">`), headless session, Electron renderer bridge, and version-matched browser assets (`dist/browser/{shell.js,shell-preload.js,agent-center.js,manifest.json}`). The self-contained Kit and React partner manager loads lazily only when the user enters full partner management.
 - `@nimiplatform/app-shell/mobile` — Android 12+ Capacitor session adapter (`createMobileNimiAppSession`) and native `NimiAppAccess` Android plugin (`android/`).
 
+## Upgrading from 0.27 to 0.28
+
+For Desktop Managed Web and Hosted Web, deploy the host's versioned Shell assets before an App starts reading the new snapshot fields. Existing 0.27 Apps that only use the root accessors and `webView` can keep using them. An open page keeps its loaded Shell until it reloads. Roll back Apps that require the new fields before rolling back the host.
+
+For native Electron, mobile and self-hosted sites, build and roll back the Shell and its session provider together. If you call `attachSession()` with your own provider, every snapshot must include both fields below, including the initial and signed-out snapshots. A 0.27 provider can leave the 0.28 Shell unable to expose the connected scope or lock the workspace after access is revoked.
+
+- `revoked` is a boolean. Keep it true after access is revoked and while `pendingRevocation` is true. Clear private working state and block new work until access is restored or sign-out is confirmed.
+- `view` is the current `NimiAppView`, or `null` when there is no admitted view. Keep the same scope across ordinary refreshes. On a retained Web disconnect, abort the old scope, keep the view key and set `view.scope` to `null`. Reconnect with a fresh scope. Set `view` to `null` on sign-out or revocation.
+
+The [Remote Writing Desk example](https://github.com/nimiplatform/nimi/tree/main/examples/remote-runtime-web) shows how a website with its own accounts publishes these snapshots.
+
 ## Custom Elements
 
 - `<nimi-shell>` — Mount once as an **empty sibling** of your App root (it uses Shadow DOM with no `<slot>`, so never wrap the App root inside `<nimi-shell>`). Hosts Nimi Center, connection status, built-in transient disconnect `.recovery-bar`, account identity, and access gating (`access_mode: auth-required | guest-preview`).
