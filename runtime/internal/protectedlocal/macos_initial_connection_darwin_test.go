@@ -59,13 +59,48 @@ func macOSActivationPair(t *testing.T, control, app *net.UnixListener) (*MacOSVe
 	return desktop, apps
 }
 
+func TestMacOSLaunchdAcceptsControlAfterRegistrationBeforeGoingIdle(t *testing.T) {
+	control, app := macOSActivationSocket(t), macOSActivationSocket(t)
+	desktop, apps := macOSActivationPair(t, control, app)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		connected, err := desktop.Prime(ctx, apps)
+		if connected {
+			err = errors.New("test client was admitted as Home")
+		}
+		done <- err
+	}()
+
+	// SMAppService publishes both sockets before Home finishes registration
+	// and opens its first channel. The first Runtime must still be accepting.
+	select {
+	case err := <-done:
+		t.Fatalf("Runtime exited before the first post-registration connection: %v", err)
+	case <-time.After(120 * time.Millisecond):
+	}
+	client := macOSActivationClient(t, control)
+	if err := client.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// No HTTP/2 payload precedes peer verification. Only an actual accept
+	// and rejection by this activation will close our silent test client.
+	if _, err := client.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("late control connection was not accepted and rejected: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMacOSLaunchdIdleWakeLeavesLaterDesktopConnectionQueued(t *testing.T) {
 	control, app := macOSActivationSocket(t), macOSActivationSocket(t)
 	desktop, apps := macOSActivationPair(t, control, app)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	if connected, err := desktop.Prime(ctx, apps); err != nil || connected || ctx.Err() != nil {
-		t.Fatalf("idle launchd activation should return immediately: connected=%t err=%v context=%v", connected, err, ctx.Err())
+		t.Fatalf("idle activation outlived its initial accept window: connected=%t err=%v context=%v", connected, err, ctx.Err())
 	}
 	// A connection with no application data is expected during peer verification.
 	client := macOSActivationClient(t, control)

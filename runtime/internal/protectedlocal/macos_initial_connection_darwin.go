@@ -28,16 +28,9 @@ func (listener *MacOSVerifiedDesktopListener) Prime(ctx context.Context, apps *M
 		return err == nil, err
 	}
 
-	pending, err := macOSListenerPending(listener.raw)
-	if err != nil {
-		return false, err
-	}
-	if !pending {
-		return false, apps.rejectUnboundPeers(ctx)
-	}
-
-	// A control probe may disconnect just before the real channel arrives.
-	// Allow one Kit control-socket handshake window for initial accepts only.
+	// launchd can start the job before Home returns from registration.
+	// Allow one Kit handshake window even for an initially empty queue.
+	// Rejected probes do not extend this absolute accept deadline.
 	if err := listener.raw.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		return false, err
 	}
@@ -81,8 +74,7 @@ func (apps *MacOSVerifiedLocalAppListener) rejectUnboundPeers(ctx context.Contex
 	}
 }
 
-// Poll the listening socket, not the client's payload. Kit waits for the
-// native peer audit token before it can send any HTTP/2 bytes.
+// Check the listening queue without reading a client's payload.
 func macOSListenerPending(listener *net.UnixListener) (bool, error) {
 	raw, err := listener.SyscallConn()
 	if err != nil {

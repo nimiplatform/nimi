@@ -23,8 +23,10 @@
   <string>Standard</string>
   <key>RunAtLoad</key>
   <false/>
+  <!-- Match the initial accept window so an idle socket setup cannot
+       throttle the next Home connection after the job has exited. -->
   <key>ThrottleInterval</key>
-  <integer>10</integer>
+  <integer>1</integer>
   <key>ExitTimeOut</key>
   <integer>20</integer>
   <key>AbandonProcessGroup</key>

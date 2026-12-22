@@ -27,17 +27,14 @@ func TestMacOSDesktopPrimeStopsWithoutFirstConnection(t *testing.T) {
 	}
 	defer appRaw.Close()
 	apps := &MacOSVerifiedLocalAppListener{raw: appRaw, state: state}
-	if !state.SourceLocalDevelopment() {
-		// Only launchd needs a queued probe to begin waiting for a valid
-		// control peer. The source Runtime owns its private socket itself.
-		probe, err := net.Dial("unix", raw.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer probe.Close()
-	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	wait := 100 * time.Millisecond
+	if state.SourceLocalDevelopment() {
+		// A source Runtime owns its socket and must still be waiting after
+		// the installed service's one-second accept window has elapsed.
+		wait = 1500 * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
@@ -49,7 +46,7 @@ func TestMacOSDesktopPrimeStopsWithoutFirstConnection(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Prime returned %v, want context deadline", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(wait + 2*time.Second):
 		t.Fatal("Prime remained blocked with no Desktop connection")
 	}
 }
