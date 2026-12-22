@@ -20,6 +20,7 @@ import {
 import { isValidSlug } from '../shell-bootstrap.mjs';
 import { normalizeReleaseShellBootstrap } from '../../../app-tools/lib/web-shell-bootstrap.mjs';
 import { serveHostedWeb } from '../worker.mjs';
+import { rolloutShell } from '../rollout-shell.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -328,6 +329,42 @@ for (const installed of ['legacy', 'products only', 'releases only', 'both colum
     assert.equal((await env.row('upgrade')).active_cross_origin_isolation, 1);
   });
 }
+
+test('production rollout checks active and staged versions, upgrades once and can revert', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const baseline = await createShellBundleDir(env.root, '2.0.0');
+  const next = await createShellBundleDir(env.root, '3.0.0');
+  await publishPlatformShell(baseline.dir, '2.0.0', env.store);
+  await env.stageProduct('upgrade', '1.0.0', { displayName: 'Upgrade' });
+  await env.stageProduct('control', '1.0.0', { displayName: 'Control' });
+  await env.commitAndReconcile();
+  await env.publishSlug('upgrade');
+  await env.publishSlug('control');
+  await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN active_agent_digest').run();
+  await env.db.prepare('ALTER TABLE platform_shell_state ADD COLUMN active_agent_digest TEXT').run();
+  await env.db.prepare("UPDATE platform_shell_state SET active_version='1.0.0'").run();
+  const apply = (action, overrides = {}) => rolloutShell(env.store, {
+    action, expected: '2.0.0', version: '3.0.0', slugs: 'upgrade', bundleDir: next.dir, ...overrides,
+  });
+  await assert.rejects(apply('canary'), /Unexpected active/);
+  await apply('upgrade-legacy', { expected: '1.0.0', version: '2.0.0', bundleDir: baseline.dir });
+  await assert.rejects(apply('upgrade-legacy'), /two-script/);
+  await assert.rejects(apply('canary', { slugs: 'upgrade,missing' }), /active hosted/);
+  const selected = async (slug) => (await env.get('https://' + slug + '.nimi.xyz/')).headers.get('X-Nimi-Shell-Version');
+  await apply('canary');
+  assert.equal(await selected('upgrade'), '3.0.0');
+  assert.equal(await selected('control'), '2.0.0');
+  await assert.rejects(apply('canary'), /existing canary/);
+  await assert.rejects(apply('clear', { version: '4.0.0' }), /Staged/);
+  await apply('clear');
+  assert.equal(await selected('upgrade'), '2.0.0');
+  await assert.rejects(apply('promote'), /Staged/);
+  await apply('canary');
+  await apply('promote');
+  assert.equal(await selected('control'), '3.0.0');
+  await apply('rollback', { expected: '3.0.0', version: '2.0.0', bundleDir: baseline.dir });
+  assert.equal(await selected('control'), '2.0.0');
+});
 
 test('D1 upgrade preserves existing pointers and serves only complete shell versions', async (t) => {
   const env = await setupMiniflareHostedWeb(t);

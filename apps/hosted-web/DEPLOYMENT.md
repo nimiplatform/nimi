@@ -113,6 +113,10 @@ After publication, verify the public site.
 
 Platform shell assets (`dist/browser/{shell.js,shell-preload.js,agent-center.js,manifest.json}` from `@nimiplatform/app-shell`) are tracked in D1 `platform_shell_state` (`active_version`, `canary_version`, `canary_slugs_json`).
 
+Use **Roll out Hosted Web Shell** on `main` in the `hosted-web-production` environment. Check the current active and staged versions before each run. Supply the active version as `expected_active`, the intended version as `version` and the released npm tarball's SHA-512 integrity for operations that read the package. For `canary`, list the approved App slugs separated by commas. Use the same staged version for `promote` or `clear`. For `rollback`, specify the retained version to restore. Reserve `upgrade-legacy` for step 2 of the one-off migration below. Do not run a second publisher alongside the workflow.
+
+Operators with the publishing environment configured can use the CLI directly.
+
 ```bash
 # Publish a new version (optionally staged to canary slugs first)
 node apps/hosted-web/publish.mjs shell-publish <version> <browser-dist-dir> [--canary slug1,slug2]

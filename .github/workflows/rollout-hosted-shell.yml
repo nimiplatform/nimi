@@ -1,0 +1,67 @@
+name: Roll out Hosted Web Shell
+run-name: Hosted Shell ${{ inputs.action }} ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        required: true
+        type: choice
+        options: [canary, promote, clear, rollback, upgrade-legacy]
+      expected_active:
+        description: Current active Shell version
+        required: true
+        type: string
+      version:
+        description: Target version (staged version for clear)
+        required: true
+        type: string
+      integrity:
+        description: Public npm tarball integrity for canary, rollback or legacy upgrade
+        type: string
+      slugs:
+        description: Comma-separated App slugs for canary
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hosted-web-shell
+  cancel-in-progress: false
+jobs:
+  rollout:
+    if: github.ref == 'refs/heads/main' && vars.HOSTED_WEB_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hosted-web-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: corepack enable && pnpm install --prod --frozen-lockfile --ignore-scripts --filter @nimiplatform/app-tools --filter @nimiplatform/hosted-web
+      - name: Verify published browser assets
+        if: inputs.action != 'promote' && inputs.action != 'clear'
+        env:
+          VERSION: ${{ inputs.version }}
+          INTEGRITY: ${{ inputs.integrity }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl --fail --silent --show-error "https://registry.npmjs.org/@nimiplatform/app-shell/-/app-shell-$VERSION.tgz" -o shell.tgz
+          [[ "sha512-$(openssl dgst -sha512 -binary shell.tgz | openssl base64 -A)" == "$INTEGRITY" ]]
+          tar -xzf shell.tgz package/dist/browser/{manifest.json,shell.js,shell-preload.js,agent-center.js}
+          jq -e --arg version "$VERSION" '.package == "@nimiplatform/app-shell" and .version == $version' package/dist/browser/manifest.json
+      - name: Apply verified transition
+        env:
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+          EXPECTED: ${{ inputs.expected_active }}
+          SLUGS: ${{ inputs.slugs }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_HOSTED_WEB_DATABASE_ID: ${{ vars.CLOUDFLARE_HOSTED_WEB_DATABASE_ID }}
+          CLOUDFLARE_HOSTED_WEB_BUCKET: ${{ vars.CLOUDFLARE_HOSTED_WEB_BUCKET }}
+          CLOUDFLARE_HOSTED_WEB_API_TOKEN: ${{ secrets.CLOUDFLARE_HOSTED_WEB_API_TOKEN }}
+        run: node apps/hosted-web/rollout-shell.mjs
