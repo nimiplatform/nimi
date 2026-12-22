@@ -1252,3 +1252,135 @@ test('doctor scanner permits generic third-party gRPC API clients and Nuxt 4 .nu
     }
   }
 });
+
+test('doctor and AST scanners skip verified nested Cargo build outputs while still scanning hand-authored directories', () => {
+  const rawManifest = {
+    schema_version: 2,
+    app_id: 'acme.cargo-sidecar',
+    profile: 'standalone',
+    manifest_role: 'submitted-input',
+    carriers: ['native'],
+    locales: { en: { display_name: 'Cargo Sidecar', summary: 'Native app with Rust sidecar' } },
+    surface_tone: 'auto',
+    access_mode: 'guest-preview',
+    app_access: ['runtime.consume'],
+    ai_slots: [{ slot_id: 'main', capability_contract: 'text.generate', label: 'Main', required: true }],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    local_development: {
+      electron: { renderer_origin: 'http://127.0.0.1:4425' },
+    },
+  };
+  const pkg = {
+    name: 'cargo-sidecar',
+    version: '0.1.0',
+    scripts: {
+      dev: 'nimi-app dev --shell electron',
+      'dev:shell': 'nimi-app dev',
+      'dev:renderer': 'vite --host 127.0.0.1 --port 4425 --strictPort',
+      'build:electron': 'tsc -p tsconfig.electron.json',
+    },
+  };
+  const cargoCacheTag = 'Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n';
+  const generatedProst = 'pub const CALLER_MODE: &str = "ACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL";\npub const ENDPOINT: &str = "NIMI_RUNTIME_ENDPOINT";\n';
+  const retiredAstSource = "import { NimiAppClient } from '@nimiplatform/kit/auth/app';\nexport const leak = NimiAppClient;\n";
+  const baseFiles = {
+    'NIMI_APP.md': '# Cargo Sidecar\n\nUses a Rust sidecar.\n',
+    'src-tauri/Cargo.toml': '[package]\nname = "sidecar"\nversion = "0.1.0"\n',
+    'src-tauri/src/lib.rs': 'pub fn ok() {}\n',
+  };
+
+  // 1. Clean source without Cargo target passes.
+  const withoutCache = makeProject(baseFiles);
+  try {
+    const res = validateAppProjectInputs(withoutCache, rawManifest, pkg, false);
+    assert.equal(res.manifest.app_id, 'acme.cargo-sidecar');
+  } finally {
+    rmSync(withoutCache, { recursive: true, force: true });
+  }
+
+  // 2. Identical source WITH genuine Cargo build output (Cargo.toml + Cargo CACHEDIR.TAG + .rustc_info.json) passes identically.
+  const withRealCargoCache = makeProject({
+    ...baseFiles,
+    'src-tauri/target/CACHEDIR.TAG': cargoCacheTag,
+    'src-tauri/target/.rustc_info.json': '{"rustc_fingerprint":1}\n',
+    'src-tauri/target/debug/build/nimi-shell-protected-local-abc/out/nimi.runtime.v1.rs': generatedProst,
+    'src-tauri/target/debug/build/sidecar-abc/out/generated.js': retiredAstSource,
+  });
+  try {
+    const res = validateAppProjectInputs(withRealCargoCache, rawManifest, pkg, false);
+    assert.equal(res.manifest.app_id, 'acme.cargo-sidecar');
+    const resManaged = validateAppProjectInputs(withRealCargoCache, rawManifest, pkg, true);
+    assert.equal(resManaged.manifest.app_id, 'acme.cargo-sidecar');
+  } finally {
+    rmSync(withRealCargoCache, { recursive: true, force: true });
+  }
+
+  // 3. Cross-target profile layout (.cargo-lock + deps/, no .rustc_info.json) also passes.
+  const withCrossCargoCache = makeProject({
+    ...baseFiles,
+    'src-tauri/target/CACHEDIR.TAG': cargoCacheTag,
+    'src-tauri/target/x86_64-pc-windows-msvc/release/.cargo-lock': '',
+    'src-tauri/target/x86_64-pc-windows-msvc/release/deps/keep.txt': '',
+    'src-tauri/target/x86_64-pc-windows-msvc/release/build/out/nimi.runtime.v1.rs': generatedProst,
+  });
+  try {
+    const res = validateAppProjectInputs(withCrossCargoCache, rawManifest, pkg, false);
+    assert.equal(res.manifest.app_id, 'acme.cargo-sidecar');
+  } finally {
+    rmSync(withCrossCargoCache, { recursive: true, force: true });
+  }
+
+  // 4. Hand-authored directories named target (or with only a single marker) MUST still be scanned and fail closed.
+  const negativeCases = [
+    [
+      'same-named target dir without Cargo markers',
+      {
+        ...baseFiles,
+        'src-tauri/target/handwritten.rs': generatedProst,
+      },
+    ],
+    [
+      'target dir with CACHEDIR.TAG only (single marker, no Cargo output metadata)',
+      {
+        ...baseFiles,
+        'src-tauri/target/CACHEDIR.TAG': cargoCacheTag,
+        'src-tauri/target/handwritten.rs': generatedProst,
+      },
+    ],
+    [
+      'non-Cargo dir with CACHEDIR.TAG and .rustc_info.json but no sibling Cargo.toml',
+      {
+        'NIMI_APP.md': '# Cargo Sidecar\n\nUses a Rust sidecar.\n',
+        'src/target/CACHEDIR.TAG': cargoCacheTag,
+        'src/target/.rustc_info.json': '{"rustc_fingerprint":1}\n',
+        'src/target/handwritten.rs': generatedProst,
+      },
+    ],
+    [
+      'non-Cargo CACHEDIR.TAG inside Cargo project',
+      {
+        ...baseFiles,
+        'src-tauri/target/CACHEDIR.TAG': 'Signature: 8a477f597d28d172789f06886806bc55\n# Created by custom tool.\n',
+        'src-tauri/target/.rustc_info.json': '{"rustc_fingerprint":1}\n',
+        'src-tauri/target/handwritten.rs': generatedProst,
+      },
+    ],
+  ];
+  for (const [label, files] of negativeCases) {
+    const dir = makeProject(files);
+    try {
+      assert.throws(
+        () => validateAppProjectInputs(dir, rawManifest, pkg, false),
+        /app-owned Runtime endpoint custody/u,
+        `expected ${label} to remain scanned (submitted mode) and fail closed`,
+      );
+      assert.throws(
+        () => validateAppProjectInputs(dir, rawManifest, pkg, true),
+        /external principal installed-app posture/u,
+        `expected ${label} to remain scanned (managed mode) and fail closed`,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

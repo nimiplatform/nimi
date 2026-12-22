@@ -3,7 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
-import { runAppAstChecks } from './app-ast-checks.mjs';
+import { isNestedCargoBuildDir, runAppAstChecks } from './app-ast-checks.mjs';
 import { NIMI_CODING_PACKAGE } from './app-dependency-combinations.mjs';
 import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
 import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
@@ -207,6 +207,9 @@ function isNestedFrameworkBuildDir(name, fullPath) {
     const hasNuxtTypesOrTsconfig = statSync(path.join(fullPath, 'types'), { throwIfNoEntry: false })?.isDirectory()
       || statSync(path.join(fullPath, 'tsconfig.json'), { throwIfNoEntry: false })?.isFile();
     return Boolean(hasNuxtDts && (hasNuxtJson || hasNuxtTypesOrTsconfig));
+  }
+  if (isNestedCargoBuildDir(fullPath)) {
+    return true;
   }
   return false;
 }

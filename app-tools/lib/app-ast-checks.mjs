@@ -462,17 +462,74 @@ function isTestOrSkillPath(relativePath) {
     || /^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath);
 }
 
+const CARGO_CACHEDIR_TAG_SIGNATURE = 'Signature: 8a477f597d28d172789f06886806bc55';
+
+function hasCargoBuildOutputArtifacts(dirPath) {
+  if (statSync(path.join(dirPath, '.rustc_info.json'), { throwIfNoEntry: false })?.isFile()) {
+    return true;
+  }
+  const hasProfileArtifacts = (candidateDir) => {
+    const hasCargoLock = statSync(path.join(candidateDir, '.cargo-lock'), { throwIfNoEntry: false })?.isFile();
+    if (!hasCargoLock) return false;
+    return ['deps', '.fingerprint', 'build'].some(
+      (subdir) => statSync(path.join(candidateDir, subdir), { throwIfNoEntry: false })?.isDirectory(),
+    );
+  };
+  let entries;
+  try {
+    entries = readdirSync(dirPath, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const childDir = path.join(dirPath, entry.name);
+    if (hasProfileArtifacts(childDir)) return true;
+    let nestedEntries;
+    try {
+      nestedEntries = readdirSync(childDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const nested of nestedEntries) {
+      if (nested.isDirectory() && hasProfileArtifacts(path.join(childDir, nested.name))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isNestedCargoBuildDir(fullPath) {
+  const parentCargoToml = path.join(path.dirname(fullPath), 'Cargo.toml');
+  if (!statSync(parentCargoToml, { throwIfNoEntry: false })?.isFile()) return false;
+  const cacheTagPath = path.join(fullPath, 'CACHEDIR.TAG');
+  const cacheTagStat = statSync(cacheTagPath, { throwIfNoEntry: false });
+  if (!cacheTagStat?.isFile() || cacheTagStat.size > 4096) return false;
+  let cacheTag = '';
+  try {
+    cacheTag = readFileSync(cacheTagPath, 'utf8');
+  } catch {
+    return false;
+  }
+  if (!cacheTag.startsWith(CARGO_CACHEDIR_TAG_SIGNATURE) || !/\bcargo\b/iu.test(cacheTag)) {
+    return false;
+  }
+  return hasCargoBuildOutputArtifacts(fullPath);
+}
+
 function collectAstProjectFiles(rootDir, plannedSources) {
   const relativePaths = new Set();
-  const walk = (currentDir) => {
+  const walk = (currentDir, depth = 0) => {
     for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
       const fullPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
         const relativeDir = path.relative(rootDir, fullPath).split(path.sep).join('/');
         if (isExcludedRelativeDir(relativeDir)) continue;
+        if (depth > 0 && isNestedCargoBuildDir(fullPath)) continue;
         if (existsSync(path.join(fullPath, '.git'))) continue;
         if (existsSync(path.join(fullPath, 'pyvenv.cfg'))) continue;
-        walk(fullPath);
+        walk(fullPath, depth + 1);
         continue;
       }
       if (!entry.isFile()) continue;
