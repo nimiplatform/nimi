@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sync"
 )
 
@@ -55,10 +56,10 @@ func OpenMacOSVerifiedDesktopListener(ctx context.Context, state *MacOSRuntimeSe
 	return listener, nil
 }
 
-// Prime verifies the first queued Desktop connection before protected service
+// primeVerifiedPeer verifies the first queued Desktop connection before protected service
 // construction, allowing the system daemon to derive one exact interactive
 // user/audit-session partition without consulting a user-controlled source.
-func (listener *MacOSVerifiedDesktopListener) Prime(ctx context.Context) error {
+func (listener *MacOSVerifiedDesktopListener) primeVerifiedPeer(ctx context.Context) error {
 	if listener == nil {
 		return net.ErrClosed
 	}
@@ -114,6 +115,10 @@ func (listener *MacOSVerifiedDesktopListener) acceptVerified(ctx context.Context
 		if err != nil {
 			if listener.isClosed() {
 				return nil, net.ErrClosed
+			}
+			// Only the initial launchd accept has a deadline.
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				return nil, err
 			}
 			continue
 		}

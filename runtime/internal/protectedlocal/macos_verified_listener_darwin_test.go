@@ -17,13 +17,33 @@ func TestMacOSDesktopPrimeStopsWithoutFirstConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	listenerCtx, closeListener := context.WithCancel(t.Context())
-	listener := &MacOSVerifiedDesktopListener{ctx: listenerCtx, cancel: closeListener, raw: raw}
+	state := &MacOSRuntimeSecurityState{expectedDesktopExecutable: MacOSDesktopExecutablePath}
+	listener := &MacOSVerifiedDesktopListener{ctx: listenerCtx, cancel: closeListener, raw: raw, state: state}
 	t.Cleanup(func() { _ = listener.Close() })
+
+	appRaw, err := net.ListenUnix("unix", &net.UnixAddr{Name: "app.sock", Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer appRaw.Close()
+	apps := &MacOSVerifiedLocalAppListener{raw: appRaw, state: state}
+	if !state.SourceLocalDevelopment() {
+		// Only launchd needs a queued probe to begin waiting for a valid
+		// control peer. The source Runtime owns its private socket itself.
+		probe, err := net.Dial("unix", raw.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer probe.Close()
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- listener.Prime(ctx) }()
+	go func() {
+		_, err := listener.Prime(ctx, apps)
+		done <- err
+	}()
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.DeadlineExceeded) {

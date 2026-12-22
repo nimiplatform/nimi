@@ -66,7 +66,7 @@ func runProductionDaemon(version string) (resultErr error) {
 				}
 			}()
 			if owner.Recovered() {
-				logger.Info("recovered stale Finder reveal handoffs during startup; continuing Runtime startup")
+				logger.Info("recovered stale Finder reveal handoffs during startup")
 			}
 			reveals = owner
 		}
@@ -81,22 +81,28 @@ func runProductionDaemon(version string) (resultErr error) {
 		return fmt.Errorf("open verified macOS local-app transport: %w", err)
 	}
 	defer func() { _ = localAppListener.Close() }()
-	cfg, err := loadMacOSProtectedRuntimeConfig(state.ServiceStatePath())
-	if err != nil {
-		return fmt.Errorf("load protected macOS Runtime configuration: %w", err)
-	}
-
 	// The daemon must derive its one interactive user/audit-session partition
 	// from an already verified Desktop connection. No console-user lookup or
 	// caller-supplied account identifier enters protected service construction.
-	logger.Info("waiting for Desktop connection", "status", "waiting-for-desktop")
-	if err := desktopListener.Prime(ctx); err != nil {
+	if state.SourceLocalDevelopment() {
+		logger.Info("waiting for Desktop connection", "status", "waiting-for-desktop")
+	}
+	connected, err := desktopListener.Prime(ctx, localAppListener)
+	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil
 		}
 		return fmt.Errorf("verify initial macOS Desktop connection: %w", err)
 	}
+	if !connected {
+		logger.Info("no pending Desktop connection; returning sockets to launchd", "status", "idle")
+		return nil
+	}
 	logger.Info("Desktop connection verified; initializing Runtime", "status", "starting")
+	cfg, err := loadMacOSProtectedRuntimeConfig(state.ServiceStatePath())
+	if err != nil {
+		return fmt.Errorf("load protected macOS Runtime configuration: %w", err)
+	}
 	var restartRequested atomic.Bool
 	requestRestart := func() bool {
 		if !restartRequested.CompareAndSwap(false, true) {
