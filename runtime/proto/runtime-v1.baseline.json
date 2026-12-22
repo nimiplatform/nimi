@@ -3,1408 +3,410 @@
   "image": {
     "path": "runtime/proto/runtime-v1.baseline.binpb",
     "format": "file-descriptor-set-without-source-info",
-    "sha256": "008dfd9521c93f056cc9d641aba14db7c7deb5040091379896b47419788ab663"
+    "sha256": "e23c5a06ba4fac2219ef4661e4f7c64796cee677b9fe765e82b5a95f70ad4fda"
   },
   "source": {
-    "tag": "sdk/v0.26.0",
-    "commit": "42c6940c91e97a2c92b0ad5ada1aed0d4238fa4b",
+    "tag": "sdk/v0.27.0",
+    "commit": "ae9a0e8fbbc89a1db7abb48df9a2ea44bf4ccae8",
     "publishedArtifacts": [
-      "npm:@nimiplatform/sdk@0.26.0"
+      "npm:@nimiplatform/sdk@0.27.0"
     ]
   },
   "refresh": {
     "previous": {
-      "source": "proto/v1-freeze-d2f3bb2a3 (d2f3bb2a3f389f0cd54fcbbf1f931deec83b6d29)",
-      "imageSha256": "0b34043c9e13a8484b100fecd2193bafbe3b950a24c614defbefa6ac35be696d"
+      "source": "sdk/v0.26.0 (42c6940c91e97a2c92b0ad5ada1aed0d4238fa4b)",
+      "imageSha256": "008dfd9521c93f056cc9d641aba14db7c7deb5040091379896b47419788ab663"
     },
     "breakingFromPrevious": [
       {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedApprovalDecision\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedApprovalMode\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedApprovalRequestState\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedProviderKind\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedProviderState\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedProviderTrustTier\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedReplayOutcome\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedTraceStageKind\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"DelegatedTransportKind\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"EffectClass\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present enum \"SensitivityClass\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
         "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedApprovalRequest\" was deleted from package \"nimi.runtime.v1\".",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotRequest\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedControlSurfaceSnapshot\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedDiagnostic\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedProviderProfile\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedReplayTrace\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedReplayTraceStage\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"DelegatedToolAllowlistEntry\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentActionScope\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentGatewayStatusRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentGatewayStatusResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentIssueTokenRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentIssueTokenResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentListTokensRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentListTokensResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentRevokeTokenRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present message \"ExternalAgentTokenRecord\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"GetDelegatedControlSurfaceSnapshotRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"GetDelegatedControlSurfaceSnapshotResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"GetDelegatedReplayTraceRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"GetDelegatedReplayTraceResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedApprovalRequestsRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedApprovalRequestsResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedDiagnosticsRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedDiagnosticsResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedProviderProfilesRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"ListDelegatedProviderProfilesResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"SubmitDelegatedApprovalDecisionRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/delegated_control.proto",
-        "message": "Previously present message \"SubmitDelegatedApprovalDecisionResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_SERVICE_NO_DELETE",
-        "path": "runtime/v1/external_agent.proto",
-        "message": "Previously present service \"RuntimeExternalAgentService\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Previously present field \"3\" with name \"intent\" on message \"CommitLocalAppAgentPresentationRequest\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Previously present field \"4\" with name \"imported_assets\" on message \"CommitLocalAppAgentPresentationRequest\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_CARDINALITY",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed cardinality from \"optional with implicit presence\" to \"optional with explicit presence\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_JSON_NAME",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed option \"json_name\" from \"agentHandle\" to \"metadata\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_ONEOF",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" moved from outside to inside a oneof.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_TYPE",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"1\" with name \"metadata\" on message \"CommitLocalAppAgentPresentationRequest\" changed type from \"string\" to \"message\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_NAME",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"1\" on message \"CommitLocalAppAgentPresentationRequest\" changed name from \"agent_handle\" to \"metadata\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_CARDINALITY",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed cardinality from \"optional with implicit presence\" to \"optional with explicit presence\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_JSON_NAME",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed option \"json_name\" from \"expectedPresentationRevision\" to \"chunk\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_ONEOF",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" moved from outside to inside a oneof.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_TYPE",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"2\" with name \"chunk\" on message \"CommitLocalAppAgentPresentationRequest\" changed type from \"uint64\" to \"message\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "FIELD_SAME_NAME",
-        "path": "runtime/v1/agent_configure.proto",
-        "message": "Field \"2\" on message \"CommitLocalAppAgentPresentationRequest\" changed name from \"expected_presentation_revision\" to \"chunk\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_presentation.proto",
-        "message": "Previously present message \"AgentPresentationAssetMaterial\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_presentation.proto",
-        "message": "Previously present message \"ClearAgentPresentationProfile\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present message \"GetAgentPresentationAssetResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present message \"SetAgentPresentationProfileRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present message \"SetAgentPresentationProfileResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"GetDelegatedControlSurfaceSnapshot\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"GetDelegatedReplayTrace\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"ListDelegatedApprovalRequests\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"ListDelegatedDiagnostics\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"ListDelegatedProviderProfiles\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"SetAgentPresentationProfile\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "Previously present RPC \"SubmitDelegatedApprovalDecision\" on service \"RuntimeAgentService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_SAME_SERVER_STREAMING",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "RPC \"GetAgentPresentationAsset\" on service \"RuntimeAgentService\" changed from server unary to server streaming.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "RPC_SAME_RESPONSE_TYPE",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "RPC \"GetAgentPresentationAsset\" on service \"RuntimeAgentService\" changed response type from \"nimi.runtime.v1.GetAgentPresentationAssetResponse\" to \"nimi.runtime.v1.GetAgentPresentationAssetChunk\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "RPC_SAME_CLIENT_STREAMING",
-        "path": "runtime/v1/agent_service.proto",
-        "message": "RPC \"CommitLocalAppAgentPresentation\" on service \"RuntimeAgentService\" changed from client unary to client streaming.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Streaming presentation assets"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present enum \"AlarmDeliveryReceiptState\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present enum \"AlarmKind\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"CreateAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"CreateAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"DeleteAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"DeleteAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"ListAlarmsRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"ListAlarmsResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"SessionAlarmRecord\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"UpdateAlarmRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present message \"UpdateAlarmResponse\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present RPC \"CreateAlarm\" on service \"AgentSessionService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present RPC \"DeleteAlarm\" on service \"AgentSessionService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present RPC \"ListAlarms\" on service \"AgentSessionService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/agent_session.proto",
-        "message": "Previously present RPC \"UpdateAlarm\" on service \"AgentSessionService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "PACKAGE_MESSAGE_NO_DELETE",
         "path": "runtime/v1/agent_utopia.proto",
-        "message": "Previously present message \"LocalAppUtopiaRestoreDefaultChange\" was deleted from package \"nimi.runtime.v1\".",
+        "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotResponse\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 App-owned habitat activation"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
-        "rule": "FIELD_NO_DELETE",
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
         "path": "runtime/v1/agent_utopia.proto",
-        "message": "Previously present field \"3\" with name \"restore_default\" on message \"UpdateLocalAppAgentUtopiaSettingsRequest\" was deleted.",
+        "message": "Previously present message \"LocalAppUtopiaActivateHabitatChange\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 App-owned habitat activation"
-        }
-      },
-      {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/ai.proto",
-        "message": "Previously present field \"1\" with name \"source_artifact_id\" on message \"MediaUpscaleScenarioSpec\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Unified media inputs and visual sessions"
-        }
-      },
-      {
-        "rule": "PACKAGE_ENUM_NO_DELETE",
-        "path": "runtime/v1/audit.proto",
-        "message": "Previously present enum \"UsageWindow\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/audit.proto",
-        "message": "Previously present message \"ListUsageStatsRequest\" was deleted from package \"nimi.runtime.v1\".",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaActiveEvent\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/audit.proto",
-        "message": "Previously present message \"ListUsageStatsResponse\" was deleted from package \"nimi.runtime.v1\".",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaActivitySpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/audit.proto",
-        "message": "Previously present message \"UsageStatRecord\" was deleted from package \"nimi.runtime.v1\".",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaApplyTuningChange\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/audit.proto",
-        "message": "Previously present RPC \"ListUsageStats\" on service \"RuntimeAuditService\" was deleted.",
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaCustomEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/capability_configuration.proto",
-        "message": "Previously present field \"7\" with name \"verification_state\" on message \"AIConfigCloudTargetProjection\" was deleted.",
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaEventMutation\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Cloud model sources"
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaEventPresetSpec\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaFrame\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaHabitatSpec\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaParameterCondition\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaParameterEntry\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaParameterOption\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaParameterSpec\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaPersonalQuarterSpec\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaPlaceOccupancy\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaPlaceSpec\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaPresetEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaRelocationSummary\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaResident\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaSharedActivity\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"LocalAppUtopiaSolitudeChange\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsRequest\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_utopia.proto",
+        "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsResponse\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "ENUM_VALUE_NO_DELETE",
+        "path": "runtime/v1/account.proto",
+        "message": "Previously present enum value \"3\" on enum \"AccountCallerMode\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "PACKAGE_ENUM_NO_DELETE",
+        "path": "runtime/v1/agent_presentation.proto",
+        "message": "Previously present enum \"AgentPresentationBackendKind\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "FIELD_NO_DELETE",
+        "path": "runtime/v1/agent_presentation.proto",
+        "message": "Previously present field \"3\" with name \"backend_kind\" on message \"AgentPresentationAssetMetadata\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "FIELD_NO_DELETE",
+        "path": "runtime/v1/agent_presentation.proto",
+        "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfile\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "FIELD_NO_DELETE",
+        "path": "runtime/v1/agent_presentation.proto",
+        "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfilePatch\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present message \"ResolveLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present message \"ResolveLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "PACKAGE_MESSAGE_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "RPC_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present RPC \"GetLocalAppAgentUtopiaSnapshot\" on service \"RuntimeAgentService\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "RPC_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present RPC \"ResolveLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "RPC_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present RPC \"RevalidateLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 targeted desktop display"
+        }
+      },
+      {
+        "rule": "RPC_NO_DELETE",
+        "path": "runtime/v1/agent_service.proto",
+        "message": "Previously present RPC \"UpdateLocalAppAgentUtopiaSettings\" on service \"RuntimeAgentService\" was deleted.",
+        "migration": {
+          "file": "sdks/typescript/CHANGELOG.md",
+          "heading": "Unreleased — 0.27 agent life spaces"
+        }
+      },
+      {
+        "rule": "ENUM_VALUE_SAME_NAME",
         "path": "runtime/v1/common.proto",
-        "message": "Previously present enum value \"783\" on enum \"ReasonCode\" was deleted.",
+        "message": "Enum value \"777\" on enum \"ReasonCode\" changed name from \"AGENT_UTOPIA_REVISION_CONFLICT\" to \"AGENT_LIFE_SPACE_REVISION_CONFLICT\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime diagnostics and session controls"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present message \"ConnectorMediaStorageUpdate\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present message \"ConnectorOSSStorage\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present message \"ConnectorOSSStorageInput\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
+          "heading": "Unreleased — 0.27 agent life spaces"
         }
       },
       {
         "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present field \"16\" with name \"media_storage\" on message \"Connector\" was deleted.",
+        "path": "runtime/v1/integration.proto",
+        "message": "Previously present field \"9\" with name \"asset_transfer\" on message \"IntegrationOperation\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
+          "heading": "Unreleased — 0.27 managed inputs and results"
         }
       },
       {
         "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present field \"8\" with name \"media_storage\" on message \"CreateConnectorRequest\" was deleted.",
+        "path": "runtime/v1/integration.proto",
+        "message": "Previously present field \"4\" with name \"asset\" on message \"InvokeIntegrationCallRequest\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
+          "heading": "Unreleased — 0.27 managed inputs and results"
         }
       },
       {
         "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present field \"10\" with name \"media_storage\" on message \"UpdateConnectorRequest\" was deleted.",
+        "path": "runtime/v1/integration.proto",
+        "message": "Previously present field \"7\" with name \"offered_asset\" on message \"IntegrationProviderCall\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
+          "heading": "Unreleased — 0.27 managed inputs and results"
         }
       },
       {
         "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present field \"7\" with name \"verification_state\" on message \"ConnectorModelDescriptor\" was deleted.",
+        "path": "runtime/v1/integration.proto",
+        "message": "Previously present field \"4\" with name \"asset\" on message \"CompleteIntegrationProviderRequest\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Cloud model sources"
-        }
-      },
-      {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/connector.proto",
-        "message": "Previously present field \"8\" with name \"supports_oss_media_storage\" on message \"ProviderCatalogEntry\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Platform-managed cloud reference media"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/local_runtime.proto",
-        "message": "Previously present message \"AppendInferenceAuditRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime local audit writers"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/local_runtime.proto",
-        "message": "Previously present message \"AppendRuntimeAuditRequest\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime local audit writers"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/local_runtime.proto",
-        "message": "Previously present RPC \"AppendInferenceAudit\" on service \"RuntimeLocalService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime local audit writers"
-        }
-      },
-      {
-        "rule": "RPC_NO_DELETE",
-        "path": "runtime/v1/local_runtime.proto",
-        "message": "Previously present RPC \"AppendRuntimeAudit\" on service \"RuntimeLocalService\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Runtime local audit writers"
-        }
-      },
-      {
-        "rule": "PACKAGE_MESSAGE_NO_DELETE",
-        "path": "runtime/v1/realm_realtime.proto",
-        "message": "Previously present message \"RealmChatTypingEvent\" was deleted from package \"nimi.runtime.v1\".",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Realm chat typing removal"
-        }
-      },
-      {
-        "rule": "FIELD_NO_DELETE",
-        "path": "runtime/v1/realm_realtime.proto",
-        "message": "Previously present field \"12\" with name \"typing\" on message \"SubscribeRealmRealtimeEventsResponse\" was deleted.",
-        "migration": {
-          "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.25 Realm chat typing removal"
+          "heading": "Unreleased — 0.27 managed inputs and results"
         }
       }
     ],
-    "adjudication": "Promote the released SDK wire shared with Nimi 0.3.0 beta. The 106 earlier changes are documented by their release migrations. Keep the pending display and managed file breaks against this release."
+    "adjudication": "SDK 0.27.0 shipped all 43 declared changes since SDK 0.26.0. Migration notes cover managed inputs and results, targeted desktop display and agent life spaces. No undeclared changes remain."
   },
-  "declaredBreaking": [
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/integration.proto",
-      "message": "Previously present field \"9\" with name \"asset_transfer\" on message \"IntegrationOperation\" was deleted.",
-      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 managed inputs and results"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/integration.proto",
-      "message": "Previously present field \"4\" with name \"asset\" on message \"InvokeIntegrationCallRequest\" was deleted.",
-      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 managed inputs and results"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/integration.proto",
-      "message": "Previously present field \"7\" with name \"offered_asset\" on message \"IntegrationProviderCall\" was deleted.",
-      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 managed inputs and results"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/integration.proto",
-      "message": "Previously present field \"4\" with name \"asset\" on message \"CompleteIntegrationProviderRequest\" was deleted.",
-      "reason": "One authorized App operation must be able to read ordered inputs before delivering a result. Retire completion-only directional transfers.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 managed inputs and results"
-      }
-    },
-    {
-      "rule": "ENUM_VALUE_NO_DELETE",
-      "path": "runtime/v1/account.proto",
-      "message": "Previously present enum value \"3\" on enum \"AccountCallerMode\" was deleted.",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_ENUM_NO_DELETE",
-      "path": "runtime/v1/agent_presentation.proto",
-      "message": "Previously present enum \"AgentPresentationBackendKind\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/agent_presentation.proto",
-      "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfile\" was deleted.",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/agent_presentation.proto",
-      "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfilePatch\" was deleted.",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present message \"ResolveLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present message \"ResolveLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "RPC_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present RPC \"ResolveLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "RPC_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present RPC \"RevalidateLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
-      "reason": "Remove the bundled Avatar principal and host-only RPCs. Content formats and scoped display sessions replace renderer selection.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "FIELD_NO_DELETE",
-      "path": "runtime/v1/agent_presentation.proto",
-      "message": "Previously present field \"3\" with name \"backend_kind\" on message \"AgentPresentationAssetMetadata\" was deleted.",
-      "reason": "Use content_format on presentation asset metadata. Rebuild consumers with the matching Runtime and carrier.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 targeted desktop display"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotRequest\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotResponse\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaActivateHabitatChange\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaActiveEvent\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaActivitySpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaApplyTuningChange\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaCustomEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaEventMutation\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaEventPresetSpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaFrame\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaHabitatSpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaParameterCondition\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaParameterEntry\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaParameterOption\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaParameterSpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaPersonalQuarterSpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaPlaceOccupancy\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaPlaceSpec\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaPresetEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaRelocationSummary\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaResident\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaSharedActivity\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"LocalAppUtopiaSolitudeChange\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsRequest\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "PACKAGE_MESSAGE_NO_DELETE",
-      "path": "runtime/v1/agent_utopia.proto",
-      "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsResponse\" was deleted from package \"nimi.runtime.v1\".",
-      "reason": "Use the matching native LifeSpace message from agent_life_space.proto. Rebuild App and Host together.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "RPC_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present RPC \"GetLocalAppAgentUtopiaSnapshot\" on service \"RuntimeAgentService\" was deleted.",
-      "reason": "Use the matching AgentLifeSpace RPC in a newly registered session with the appropriate agent.life scope.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "RPC_NO_DELETE",
-      "path": "runtime/v1/agent_service.proto",
-      "message": "Previously present RPC \"UpdateLocalAppAgentUtopiaSettings\" on service \"RuntimeAgentService\" was deleted.",
-      "reason": "Use the matching AgentLifeSpace RPC in a newly registered session with the appropriate agent.life scope.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    },
-    {
-      "rule": "ENUM_VALUE_SAME_NAME",
-      "path": "runtime/v1/common.proto",
-      "message": "Enum value \"777\" on enum \"ReasonCode\" changed name from \"AGENT_UTOPIA_REVISION_CONFLICT\" to \"AGENT_LIFE_SPACE_REVISION_CONFLICT\".",
-      "reason": "The life space conflict keeps wire value 777 and reserves the retired name.",
-      "migration": {
-        "file": "sdks/typescript/CHANGELOG.md",
-        "heading": "Unreleased — 0.27 agent life spaces"
-      }
-    }
-  ]
+  "declaredBreaking": []
 }
