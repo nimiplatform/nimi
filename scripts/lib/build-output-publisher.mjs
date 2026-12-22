@@ -76,6 +76,7 @@ export function publishBuildOutput(stagingDir, outDirAbsolute) {
   }
 
   if (previousOutputMoved) {
-    fs.rmSync(previousDir, { recursive: true, force: true });
+    // macOS can briefly report ENOTEMPTY while removing the previous build.
+    fs.rmSync(previousDir, { recursive: true, force: true, maxRetries: 3 });
   }
 }
