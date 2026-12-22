@@ -98,8 +98,6 @@ type SupervisedDevelopmentRegistry = Arc<Mutex<HashMap<[u8; 32], SupervisedDevel
 
 struct MacOSDesktopControl {
     channel: Channel,
-    #[cfg(not(feature = "macos-source-local-development"))]
-    runtime_pid: libc::pid_t,
     service_mode: RuntimeServiceMode,
     development_processes: SupervisedDevelopmentRegistry,
     #[cfg(feature = "macos-source-local-development")]
@@ -287,9 +285,9 @@ impl NimiDesktopControl for MacOSDesktopControl {
         }
         #[cfg(not(feature = "macos-source-local-development"))]
         {
-            Box::pin(request_runtime_stop_on_channel(
-                self.channel.clone(),
-                self.runtime_pid,
+            Box::pin(stop_registered_runtime(
+                read_registered_runtime_pid,
+                crate::service::request_runtime_stop(self.channel.clone()),
             ))
         }
     }
@@ -789,7 +787,7 @@ impl NimiProtectedLocalHostCarrier for MacOsUnixSocketCarrier {
                 .map_err(|_| repair_required())?
                 .map_err(|_| repair_required())?;
             }
-            let (channel, _runtime_pid) = open_verified_runtime_channel().await?;
+            let channel = open_verified_runtime_channel().await?;
             // The typed mode comes first: a maintenance Runtime serves no
             // development rebind or readiness roundtrip.
             let service_mode =
@@ -809,8 +807,6 @@ impl NimiProtectedLocalHostCarrier for MacOsUnixSocketCarrier {
             }
             Ok(Box::new(MacOSDesktopControl {
                 channel,
-                #[cfg(not(feature = "macos-source-local-development"))]
-                runtime_pid: _runtime_pid,
                 service_mode,
                 development_processes,
                 #[cfg(feature = "macos-source-local-development")]
@@ -859,7 +855,11 @@ impl FixedRuntimeServiceControl for MacOsUnixSocketCarrier {
         match macos_service_status()? {
             SERVICE_NOT_REGISTERED => Ok(service_status(RuntimeServiceState::Stopped, None, true)),
             SERVICE_ENABLED => Ok(service_status(
-                read_registered_runtime_state()?,
+                if read_registered_runtime_pid()?.is_some() {
+                    RuntimeServiceState::Running
+                } else {
+                    RuntimeServiceState::Stopped
+                },
                 None,
                 false,
             )),
@@ -914,31 +914,28 @@ impl FixedRuntimeServiceControl for MacOsUnixSocketCarrier {
         #[cfg(not(feature = "macos-source-local-development"))]
         {
             Box::pin(async {
-                let (channel, _) = open_verified_runtime_channel().await?;
+                let channel = open_verified_runtime_channel().await?;
                 request_runtime_restart_on_channel(channel).await
             })
         }
     }
 }
 
-async fn open_verified_runtime_channel() -> Result<(Channel, libc::pid_t), ProtectedCarrierError> {
+async fn open_verified_runtime_channel() -> Result<Channel, ProtectedCarrierError> {
     // The service registration belongs to the Home bundle. Its standalone
     // supervisor uses the verified socket after authenticating Home.
     #[cfg(not(feature = "macos-source-local-development"))]
     if macos_service_status()? != SERVICE_ENABLED {
         return Err(unavailable());
     }
-    let (stream, pid) = open_verified_control_socket().await?;
-    Ok((
-        channel_from_verified_socket(stream, unavailable).await?,
-        pid,
-    ))
+    let stream = open_verified_control_socket().await?;
+    channel_from_verified_socket(stream, unavailable).await
 }
 
 pub(crate) async fn open_supervisor_runtime_channel(
 ) -> Result<(Channel, std::os::fd::OwnedFd), ProtectedCarrierError> {
     use std::os::fd::AsFd;
-    let (stream, _) = open_verified_control_socket().await?;
+    let stream = open_verified_control_socket().await?;
     let lifetime = stream
         .as_fd()
         .try_clone_to_owned()
@@ -949,8 +946,7 @@ pub(crate) async fn open_supervisor_runtime_channel(
     ))
 }
 
-async fn open_verified_control_socket() -> Result<(UnixStream, libc::pid_t), ProtectedCarrierError>
-{
+async fn open_verified_control_socket() -> Result<UnixStream, ProtectedCarrierError> {
     let socket_path = runtime_socket_path()?;
     let socket_text = socket_path.to_str().ok_or_else(untrusted)?;
     let stream = UnixStream::connect(&socket_path)
@@ -968,13 +964,9 @@ async fn open_verified_control_socket() -> Result<(UnixStream, libc::pid_t), Pro
             Err(error) => return Err(error),
         }
     }
-    #[cfg(not(feature = "macos-source-local-development"))]
-    let runtime_pid = verified_socket_peer_pid(stream.as_raw_fd())?;
-    #[cfg(feature = "macos-source-local-development")]
-    let runtime_pid = 0;
     // Peer identity has passed the fixed production policy. A failed HTTP/2
     // handshake means this verified service connection is not ready.
-    Ok((stream, runtime_pid))
+    Ok(stream)
 }
 
 pub(crate) async fn open_verified_local_app_runtime_channel(
@@ -1333,38 +1325,26 @@ mod source_local_development_readiness_tests {
 }
 
 #[cfg(not(feature = "macos-source-local-development"))]
-fn verified_socket_peer_pid(fd: std::os::fd::RawFd) -> Result<libc::pid_t, ProtectedCarrierError> {
-    let mut pid: libc::pid_t = 0;
-    let mut size = std::mem::size_of_val(&pid) as libc::socklen_t;
-    // The connected socket has already passed the fixed Runtime peer policy.
-    let result = unsafe {
-        libc::getsockopt(
-            fd,
-            libc::SOL_LOCAL,
-            libc::LOCAL_PEERPID,
-            (&mut pid as *mut libc::pid_t).cast(),
-            &mut size,
-        )
-    };
-    if result != 0 || pid <= 0 {
-        return Err(untrusted());
-    }
-    Ok(pid)
-}
-
-#[cfg(not(feature = "macos-source-local-development"))]
-async fn request_runtime_stop_on_channel(
-    channel: Channel,
-    pid: libc::pid_t,
+async fn stop_registered_runtime(
+    mut registered_pid: impl FnMut() -> Result<Option<libc::pid_t>, ProtectedCarrierError>,
+    request_stop: impl Future<Output = Result<(), ProtectedCarrierError>>,
 ) -> Result<RuntimeServiceActionOutcome, ProtectedCarrierError> {
-    if runtime_process_exists(pid)? {
-        crate::service::request_runtime_stop(channel).await?;
+    // The launchd listener survives a restart. The PID seen while opening a
+    // connection cannot tell us which generation is running at product quit.
+    // Only the mutually verified control channel can authorize a stop. Use
+    // launchd for observation, never to signal or activate the job.
+    if let Some(pid) = registered_pid()? {
+        request_stop.await?;
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
         while runtime_process_exists(pid)? {
             if tokio::time::Instant::now() >= deadline {
                 return Err(unavailable());
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        // A replacement can already own the job even though that PID exited.
+        if registered_pid()?.is_some() {
+            return Err(unavailable());
         }
     }
     Ok(service_outcome(RuntimeServiceState::Stopped, None, false))
@@ -1389,6 +1369,93 @@ fn runtime_process_exists(pid: libc::pid_t) -> Result<bool, ProtectedCarrierErro
 
 #[cfg(all(test, not(feature = "macos-source-local-development")))]
 mod product_stop_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn idle_or_unknown_service_does_not_activate_a_control_connection() {
+        let idle = stop_registered_runtime(|| Ok(None), async {
+            panic!("an idle service must not be activated")
+        })
+        .await
+        .unwrap();
+        assert_eq!(idle.state, RuntimeServiceState::Stopped);
+        assert!(stop_registered_runtime(|| Err(unavailable()), async {
+            panic!("an unknown service must not be controlled")
+        })
+        .await
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn quit_observes_the_current_job_and_refuses_a_replacement_after_exit() {
+        for replacement in [false, true] {
+            let mut child = std::process::Command::new("/bin/sleep")
+                .arg("5")
+                .spawn()
+                .unwrap();
+            let pid = child.id() as libc::pid_t;
+            let mut observations = 0;
+            let actual = stop_registered_runtime(
+                || {
+                    observations += 1;
+                    if observations == 1 {
+                        Ok(Some(pid))
+                    } else {
+                        // The observed generation is gone. A new one still
+                        // occupying the job must block a successful quit.
+                        assert!(!runtime_process_exists(pid)?);
+                        Ok(replacement.then_some(std::process::id() as libc::pid_t))
+                    }
+                },
+                async {
+                    child.kill().unwrap();
+                    child.wait().unwrap();
+                    Ok(())
+                },
+            )
+            .await;
+            assert_eq!(observations, 2);
+            if replacement {
+                assert_eq!(
+                    actual.unwrap_err().reason_code(),
+                    ProtectedCarrierReasonCode::RuntimeServiceUnavailable
+                );
+            } else {
+                assert_eq!(actual.unwrap().state, RuntimeServiceState::Stopped);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn accepting_stop_is_not_enough_while_the_process_is_alive() {
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("5")
+            .spawn()
+            .unwrap();
+        let pid = child.id() as libc::pid_t;
+        let mut observations = [Some(pid), None].into_iter();
+        let stop = stop_registered_runtime(|| Ok(observations.next().unwrap()), async { Ok(()) });
+        tokio::pin!(stop);
+        let premature = tokio::time::timeout(std::time::Duration::from_millis(150), &mut stop).await;
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(premature.is_err(), "stop completed before process exit");
+        assert_eq!(stop.await.unwrap().state, RuntimeServiceState::Stopped);
+    }
+
+    #[tokio::test]
+    async fn failed_protected_stop_cannot_be_reported_as_success() {
+        let result =
+            stop_registered_runtime(|| Ok(Some(std::process::id() as libc::pid_t)), async {
+                Err(untrusted())
+            })
+            .await;
+        assert_eq!(
+            result.unwrap_err().reason_code(),
+            ProtectedCarrierReasonCode::RuntimeServiceUntrusted
+        );
+    }
+
     #[test]
     fn process_observation_distinguishes_a_live_process_from_its_confirmed_exit() {
         let mut child = std::process::Command::new("/bin/sleep")
@@ -1407,7 +1474,7 @@ mod product_stop_tests {
 
 // A stop check must never connect to launchd's activation socket.
 #[cfg(not(feature = "macos-source-local-development"))]
-fn read_registered_runtime_state() -> Result<RuntimeServiceState, ProtectedCarrierError> {
+fn read_registered_runtime_pid() -> Result<Option<libc::pid_t>, ProtectedCarrierError> {
     let output = std::process::Command::new("/bin/launchctl")
         .args([
             "print",
@@ -1418,20 +1485,23 @@ fn read_registered_runtime_state() -> Result<RuntimeServiceState, ProtectedCarri
     if !output.status.success() || output.stdout.len() > 65_536 {
         return Err(unavailable());
     }
-    parse_launchd_runtime_state(std::str::from_utf8(&output.stdout).map_err(|_| untrusted())?)
+    parse_launchd_runtime_pid(std::str::from_utf8(&output.stdout).map_err(|_| untrusted())?)
 }
 
 #[cfg(not(feature = "macos-source-local-development"))]
-fn parse_launchd_runtime_state(text: &str) -> Result<RuntimeServiceState, ProtectedCarrierError> {
+fn parse_launchd_runtime_pid(text: &str) -> Result<Option<libc::pid_t>, ProtectedCarrierError> {
     let state = text
         .lines()
         .find_map(|line| line.strip_prefix("\tstate = "));
     let pid = text.lines().find_map(|line| line.strip_prefix("\tpid = "));
     match (state, pid) {
-        (Some("not running"), None) => Ok(RuntimeServiceState::Stopped),
-        (Some("running"), Some(value)) if value.parse::<u32>().is_ok_and(|pid| pid > 1) => {
-            Ok(RuntimeServiceState::Running)
-        }
+        (Some("not running"), None) => Ok(None),
+        (Some("running"), Some(value)) => value
+            .parse::<libc::pid_t>()
+            .ok()
+            .filter(|pid| *pid > 1)
+            .map(Some)
+            .ok_or_else(unavailable),
         _ => Err(unavailable()),
     }
 }
@@ -1440,25 +1510,26 @@ fn parse_launchd_runtime_state(text: &str) -> Result<RuntimeServiceState, Protec
 mod launchd_status_tests {
     #[test]
     fn only_an_explicit_stopped_service_is_admitted_as_stopped() {
-        use crate::RuntimeServiceState;
         assert_eq!(
-            super::parse_launchd_runtime_state(
+            super::parse_launchd_runtime_pid(
                 "system/service = {\n\tstate = not running\n\t\tpid = 99\n}"
             )
             .unwrap(),
-            RuntimeServiceState::Stopped
+            None
         );
         assert_eq!(
-            super::parse_launchd_runtime_state("\tstate = running\n\tpid = 123\n").unwrap(),
-            RuntimeServiceState::Running
+            super::parse_launchd_runtime_pid("\tstate = running\n\tpid = 123\n").unwrap(),
+            Some(123)
         );
         for value in [
             "",
             "\tstate = waiting",
             "\tstate = not running\n\tpid = 123",
             "\tstate = running\n\tpid = 0",
+            "\tstate = running\n\tpid = 1",
+            "\tstate = running\n\tpid = 2147483648",
         ] {
-            assert!(super::parse_launchd_runtime_state(value).is_err());
+            assert!(super::parse_launchd_runtime_pid(value).is_err());
         }
     }
 }
