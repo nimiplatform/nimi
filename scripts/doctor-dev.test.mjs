@@ -150,6 +150,54 @@ test('doctor does not infer registration or App Access from Desktop presence', a
   ]);
 });
 
+test('doctor gives both official origins more time while keeping local probes short', async () => {
+  for (const [realm, expectedMs] of [['official', 10_000], ['local', 2_500]]) {
+    const calls = [];
+    const report = await runDevDoctor({
+      host: 'installed', realm, env: localEnv,
+      probeHttp: async (origin, timeoutMs) => {
+        calls.push([origin, timeoutMs]);
+        return { state: 'error', reason: 'http-timeout' };
+      },
+      probeSource: async () => ({ state: 'missing' }),
+      queryFixedService: noFixedService,
+      queryProcesses: async () => [],
+      readPresence: async () => ({ state: 'error' }),
+    });
+    assert.deepEqual(calls, [
+      [report.requested.realm.origin, expectedMs],
+      [report.requested.realm.webOrigin, expectedMs],
+    ]);
+  }
+});
+
+test('doctor distinguishes a stalled HTTP response from a dropped connection', async (context) => {
+  let requests = 0;
+  const server = createServer((request) => {
+    if (++requests === 1) request.destroy();
+    // Leave the other connection open until the probe timeout.
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  context.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const report = await runDevDoctor({
+    host: 'installed', realm: 'local', env: { ...localEnv, NIMI_DEV_REALM_URL: origin, NIMI_DEV_WEB_URL: origin },
+    probeSource: async () => ({ state: 'missing' }),
+    queryFixedService: noFixedService,
+    queryProcesses: async () => [],
+    readPresence: async () => ({ state: 'error' }),
+  });
+  const probes = report.tier1.filter((row) => row.id === 'realm' || row.id === 'web');
+  assert.deepEqual(probes.map((row) => row.state), ['error', 'error']);
+  assert.deepEqual(probes.map((row) => row.reason).sort(), ['http-timeout', 'http-unreachable']);
+});
+
 test('doctor http probes survive a blocking service query', async (context) => {
   const server = createServer((_request, response) => {
     response.statusCode = 404;

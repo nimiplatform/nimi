@@ -136,13 +136,15 @@ export async function runDevDoctor(input = {}) {
   const platform = input.platform ?? process.platform;
   const nowUnixMs = input.nowUnixMs ?? Date.now();
   const probeHttp = input.probeHttp ?? probeHttpEndpoint;
+  // A cold TLS connection to the official endpoints can exceed the local probe budget.
+  const httpTimeoutMs = selectedRealm.name === 'official' ? 10_000 : 2_500;
   const queryProcesses = input.queryProcesses ?? (() => queryProcessRows(platform));
   const readPresence = input.readPresence ?? readPresenceDescriptor;
   const [runtime, processRows, realm, web, presenceResult] = await Promise.all([
     inspectRuntimeTarget(host, selectedRealm, platform, input),
     queryProcesses(),
-    probeHttp(selectedRealm.apiOrigin),
-    probeHttp(selectedRealm.webOrigin),
+    probeHttp(selectedRealm.apiOrigin, httpTimeoutMs),
+    probeHttp(selectedRealm.webOrigin, httpTimeoutMs),
     readPresence(nowUnixMs),
   ]);
   const activeDesktopPid = presenceResult.state === 'ok' ? presenceResult.desktopPid : 0;
@@ -225,18 +227,19 @@ function safeLoopbackEndpoint(value) {
   }
 }
 
-async function probeHttpEndpoint(url) {
+async function probeHttpEndpoint(url, timeoutMs) {
   try {
     const response = await fetch(url, {
       method: 'GET',
       redirect: 'manual',
-      signal: AbortSignal.timeout(2_500),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return response.status < 500
       ? { state: 'ok', reason: 'http-reachable', statusCode: response.status }
       : { state: 'error', reason: 'http-unhealthy', statusCode: response.status };
-  } catch {
-    return { state: 'error', reason: 'http-unreachable' };
+  } catch (error) {
+    const timedOut = error?.name === 'TimeoutError' || error?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT';
+    return { state: 'error', reason: timedOut ? 'http-timeout' : 'http-unreachable' };
   }
 }
 
