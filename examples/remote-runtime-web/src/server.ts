@@ -7,6 +7,7 @@ import { prepareRuntimeClientLogin, completeRuntimeClientLogin, matchesRuntimeCl
   type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction, type RuntimeClientSession } from '@nimiplatform/sdk/realm/runtime-client';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { Accounts } from './accounts.ts';
+import { apiErrorBody } from './api-errors.ts';
 import { resolveReferenceNetwork } from './server-network.ts';
 
 // This is a development reference website, not an official Nimi account or management server.
@@ -186,7 +187,7 @@ class HttpError extends Error { status: number; constructor(status: number, mess
 function required(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`${name} is required`); return value; }
 const server = createServer({ key: await readFile(required('REFERENCE_TLS_KEY')), cert: await readFile(required('REFERENCE_TLS_CERT')) },
   (req, res) => { void route(req, res).catch(error => {
-    if (!res.headersSent) json(res, error instanceof HttpError ? error.status : 400, { error: error instanceof Error ? error.message : '请求失败。' }); else res.destroy();
+    if (!res.headersSent) json(res, error instanceof HttpError ? error.status : 400, apiErrorBody(error)); else res.destroy();
   }); });
 server.listen(Number(origin.port || 443), bindHost, () => process.stdout.write(`Reference website listening at ${origin.origin}\n`));
 // No AI proxy route exists. Only typed identity and signaling cross this server.

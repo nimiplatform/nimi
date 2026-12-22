@@ -10,6 +10,7 @@ import type { RuntimeClientSession, RuntimeClientIdentity } from '@nimiplatform/
 import { createNimiClientId, extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import type { NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
 import { workspaceReadiness } from './slot-readiness.ts';
+import { apiResponseError, isRevocationReasonCode } from './api-errors.ts';
 
 type SiteState = {
   user: { id: string; username: string; nimiAccountId: string | null } | null;
@@ -20,15 +21,6 @@ type SiteState = {
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const text = (id: string, value: string) => { element(id).textContent = value; };
-
-const REVOCATION_REASON_CODES = new Set([
-  'RUNTIME_CLIENT_SOURCE_PAUSED',
-  'RUNTIME_CLIENT_NOT_ADMITTED',
-  'SOURCE_NOT_ALLOWED',
-  'RUNTIME_CLIENT_CONTEXT_INVALID',
-  'PRIMARY_RUNTIME_BINDING_CHANGED',
-  'RUNTIME_CLIENT_SOURCE_CHANGED',
-]);
 
 let state: SiteState = { user: null, context: null, nimi: null };
 let connection: RemoteRuntimeConnection | undefined;
@@ -52,10 +44,6 @@ const changes = new BroadcastChannel('website-account');
 const performing = new Map<HTMLButtonElement, () => boolean>();
 const sessionListeners = new Set<() => void>();
 let refreshSequence = 0;
-
-function isRevocationReasonCode(reasonCode: string | undefined): boolean {
-  return Boolean(reasonCode && REVOCATION_REASON_CODES.has(reasonCode));
-}
 
 function isRevoked(): boolean {
   return revokedLatch || pendingRevocation || isRevocationReasonCode(lastIssue?.reasonCode);
@@ -233,10 +221,10 @@ async function api<T>(
     body: JSON.stringify(body),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || `请求失败（${response.status}）。`);
   if (!allowContextRotation && expected !== state.context) {
     throw new Error('网站账号已改变，旧请求的结果已丢弃。');
   }
+  if (!response.ok) throw apiResponseError(response.status, result);
   return result as T;
 }
 
@@ -397,6 +385,8 @@ async function connectRuntimeNow(): Promise<void> {
     await getNimiShell()?.refreshSlots();
     updateWorkspaceControls();
   } catch (error) {
+    // A late denial belongs to the connection that requested it.
+    if (sessionAbort !== abort) return;
     if (connecting === attempt) connecting = undefined;
     const issue = issueFor(error, 'runtime');
     lastIssue = issue;
