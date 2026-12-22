@@ -38,10 +38,12 @@ function createMockSession(initial: NimiAppSessionSnapshot): MockSessionControll
   const signOut = vi.fn(async () => {
     setSnapshot({
       identity: { status: 'signed-out' },
-      runtime: { status: 'disconnected' },
+      runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
   });
@@ -49,7 +51,8 @@ function createMockSession(initial: NimiAppSessionSnapshot): MockSessionControll
   const disconnectRuntime = vi.fn(() => {
     setSnapshot({
       ...snapshot,
-      runtime: { status: 'disconnected', displayName: snapshot.runtime.displayName },
+      runtime: { status: 'disconnected', reason: 'manual-disconnect', displayName: snapshot.runtime.displayName },
+      view: null,
       webView: null,
       issue: null,
     });
@@ -175,8 +178,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const mock = createMockSession({
       identity: { status: 'signed-in', user: { displayName: 'A' }, viewKey: 'id', signal: new AbortController().signal },
-      runtime: { status: 'connected', scope }, webView: { viewKey: 'view', scope },
-      busy: 'none', issue: null, pendingRevocation: false,
+      runtime: { status: 'connected', scope }, view: { viewKey: 'view', scope }, webView: { viewKey: 'view', scope },
+      busy: 'none', issue: null, pendingRevocation: false, revoked: false,
     });
     shell.attachSession(desktop ? { ...mock.session, account: { kind: 'home-managed', openAccountOwner: vi.fn() } } : mock.session, { autoStart: false });
     document.body.append(shell);
@@ -375,7 +378,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     shell.openCenter({ section: 'agents' });
     await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
     mock.setSnapshot({ ...mock.session.getSnapshot(), issue: { area: 'runtime', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED', message: 'Paused' },
-      runtime: { status: 'unavailable' }, webView: null });
+      runtime: { status: 'unavailable' }, revoked: true, view: null, webView: null });
     expect(dispose).toHaveBeenCalledTimes(2);
     const gate = shadow.querySelector('dialog')!;
     gate.dispatchEvent(new Event('cancel', { cancelable: true }));
@@ -493,6 +496,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -534,7 +539,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const mock = createMockSession({
       identity: { status: 'unavailable' }, runtime: { status: 'unavailable' },
-      busy: 'none', pendingRevocation: false, webView: null,
+      busy: 'none', pendingRevocation: false, revoked: false, view: null, webView: null,
       issue: { area: 'runtime', reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID', message: 'Invalid session details.' },
     });
     shell.attachSession({ ...mock.session, account: { kind: 'home-managed', openAccountOwner: vi.fn() } }, { autoStart: false });
@@ -566,6 +571,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND',
       },
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -588,6 +595,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     assertNoForbiddenJargon(shadow, 'waiting-for-pc Tier-1');
@@ -601,6 +610,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     assertNoForbiddenJargon(shadow, 'awaiting-pc-approval');
@@ -617,6 +628,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         reasonCode: 'PRIMARY_RUNTIME_OFFLINE',
       },
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     assertNoForbiddenJargon(shadow, 'PC offline');
@@ -648,13 +661,16 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
 
     // 2d. PC app not running (GetRemoteAppTunnelStatus)
     const scopeCtrl = new AbortController();
+    const tunnelScope = { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' };
     mock.setSnapshot({
       identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
-      runtime: { status: 'connected', scope: { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' }, displayName: 'Studio PC' },
+      runtime: { status: 'connected', scope: tunnelScope, displayName: 'Studio PC' },
       busy: 'none',
       issue: null,
       pendingRevocation: false,
-      webView: { viewKey: 'web-1', scope: { client: dummyClient, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: scopeCtrl.signal, viewKey: 'conn-1' } },
+      revoked: false,
+      view: { viewKey: 'web-1', scope: tunnelScope },
+      webView: { viewKey: 'web-1', scope: tunnelScope },
     });
 
     const requestWake = vi.fn(async (): Promise<NimiShellTunnelStatus> => ({ state: 'ready', pcDisplayName: 'Studio PC' }));
@@ -725,6 +741,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: firstScope },
       webView: { viewKey: 'web-1', scope: firstScope },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -751,6 +769,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: null },
       webView: { viewKey: 'web-1', scope: null },
     });
 
@@ -771,6 +791,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: secondScope },
       webView: { viewKey: 'web-1', scope: secondScope },
     });
     expect(shell.scope).toBe(secondScope);
@@ -786,6 +808,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'runtime', message: 'Source paused by owner', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(revokedSpy).toHaveBeenCalledTimes(1);
@@ -800,6 +824,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: secondScope },
       webView: { viewKey: 'web-1', scope: secondScope },
     });
     mock.setSnapshot({
@@ -808,6 +834,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope: secondScope },
       webView: { viewKey: 'web-2', scope: secondScope },
     });
     expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -822,6 +850,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -857,6 +887,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -904,6 +936,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -923,6 +957,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID',
       },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(revokedSpy).toHaveBeenCalledTimes(1);
@@ -936,6 +972,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope },
       webView: { viewKey: 'web-2', scope },
     });
     expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -954,6 +992,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'runtime', message: 'Not bound', reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND' },
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     // Override session without officialWebBaseUrl so bootstrap's staging URL is used
@@ -992,6 +1032,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         busy: 'none',
         issue: null,
         pendingRevocation: false,
+        revoked: false,
+        view: null,
         webView: null,
       });
       shell.attachSession(mock.session, { autoStart: false });
@@ -1010,6 +1052,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         busy: 'none',
         issue: { area: 'runtime', message: 'Offline', reasonCode: 'PRIMARY_RUNTIME_OFFLINE' },
         pendingRevocation: false,
+        revoked: false,
+        view: null,
         webView: null,
       });
       expect(bridge.getUnavailable()?.reasonCode).toBe('PRIMARY_RUNTIME_OFFLINE');
@@ -1024,6 +1068,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
         busy: 'none',
         issue: null,
         pendingRevocation: false,
+        revoked: false,
+        view: { viewKey: 'web-1', scope },
         webView: { viewKey: 'web-1', scope },
       });
       expect(bridge.getUnavailable()).toBeNull();
@@ -1075,6 +1121,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1115,6 +1163,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1137,6 +1187,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
 
@@ -1154,6 +1206,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     expect(shell.snapshot.identity.status).toBe('signed-out');
@@ -1168,6 +1222,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope: scope2 },
       webView: { viewKey: 'web-2', scope: scope2 },
     });
     expect(shell.snapshot.runtime.status).toBe('connected');
@@ -1228,6 +1284,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1260,6 +1318,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
 
@@ -1293,6 +1353,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1364,6 +1426,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1450,6 +1514,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: null },
       webView: { viewKey: 'web-1', scope: null },
     });
     const disconnectedTrigger = shadow.querySelector('[data-shell-part="dock-trigger"]') as HTMLButtonElement;
@@ -1467,7 +1533,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
       shell.attachSession(createMockSession({
         identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
-        busy: 'none', issue: null, pendingRevocation: false, webView: null,
+        busy: 'none', issue: null, pendingRevocation: false, revoked: false, view: null, webView: null,
       }).session, { autoStart: false });
       document.body.append(shell);
       shell.openCenter();
@@ -1590,6 +1656,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     mock.setSnapshot({
       ...snap,
       runtime: { status: 'recovering', displayName: 'Studio PC' },
+      view: { viewKey: 'web-1', scope: null },
       webView: { viewKey: 'web-1', scope: null },
     });
     const connBtn = shadow.querySelector<HTMLButtonElement>('[data-shell-action="connection-menu"]')!;
@@ -1675,6 +1742,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1738,6 +1807,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     const discPrompted = shell.requireRuntime({ feature: 'PC Sync', action: 'storage' });
@@ -1817,6 +1888,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     await shell.refreshSlots();
@@ -1897,6 +1970,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -1936,6 +2011,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     expect(dialog.dataset.section).toBe('models');
@@ -1994,6 +2071,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: scope1 },
       webView: { viewKey: 'web-1', scope: scope1 },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -2023,6 +2102,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope: scope2 },
       webView: { viewKey: 'web-2', scope: scope2 },
     });
     await shell.refreshSlots();
@@ -2035,6 +2116,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(revokedSpy).toHaveBeenCalledTimes(1);
@@ -2051,6 +2134,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-3', scope: scope2 },
       webView: { viewKey: 'web-3', scope: scope2 },
     });
     expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -2067,7 +2152,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
     const { session } = createMockSession({
       identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
-      busy: 'none', issue: null, pendingRevocation: false, webView: null,
+      busy: 'none', issue: null, pendingRevocation: false, revoked: false, view: null, webView: null,
     });
     shell.attachSession(session, { autoStart: false });
     document.body.appendChild(shell);
@@ -2116,6 +2201,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -2200,6 +2287,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: liveScope },
       webView: { viewKey: 'web-1', scope: liveScope },
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -2231,7 +2320,7 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     shell.closeCenter();
 
     // 1b. pendingRevocation while scope is still alive renders danger contextual auth prompt banner
-    mock.setSnapshot({ ...mock.session.getSnapshot(), pendingRevocation: true });
+    mock.setSnapshot({ ...mock.session.getSnapshot(), pendingRevocation: true, revoked: true, view: null, webView: null });
     const pendingRevRes = shell.requireRuntime({ feature: 'Cloud Save', action: 'storage' });
     expect(pendingRevRes).toMatchObject({ ok: false, reason: 'revoked', prompted: true });
     const revPrompt = shadow.querySelector<HTMLElement>('[data-shell-part="center-prompt"]')!;
@@ -2240,7 +2329,13 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     expect(revPrompt.textContent).toContain('Restore access for this App to use "Cloud Save".');
 
     // Restore clean connected state for regression #3
-    mock.setSnapshot({ ...mock.session.getSnapshot(), pendingRevocation: false });
+    mock.setSnapshot({
+      ...mock.session.getSnapshot(),
+      pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: liveScope },
+      webView: { viewKey: 'web-1', scope: liveScope },
+    });
     shell.closeCenter();
 
     // 3. triggerDisconnect() in guest-preview MUST NOT mask a subsequent unexpected identity loss
@@ -2257,6 +2352,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(revokedSpy).toHaveBeenCalledTimes(1);
@@ -2315,6 +2412,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     shell.attachSession(mock.session, { autoStart: false });
@@ -2327,6 +2426,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'view-1', scope: scope1 },
       webView: { viewKey: 'view-1', scope: scope1 },
     });
     expect(scopeEvents.at(-1)).toEqual({ scope: scope1, viewKey: 'view-1', retained: false, reason: 'connected' });
@@ -2357,6 +2458,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'view-1', scope: null },
       webView: { viewKey: 'view-1', scope: null },
     });
     expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: 'view-1', retained: true, reason: 'transient-disconnect' });
@@ -2368,6 +2471,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'view-1', scope: scope2 },
       webView: { viewKey: 'view-1', scope: scope2 },
     });
     expect(scopeEvents.at(-1)).toEqual({ scope: scope2, viewKey: 'view-1', retained: true, reason: 'connected' });
@@ -2383,6 +2488,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'view-1', scope: scope2 },
       webView: { viewKey: 'view-1', scope: scope2 },
     });
     shell.triggerSignOut();
@@ -2397,6 +2504,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'view-1', scope: scope2 },
       webView: { viewKey: 'view-1', scope: scope2 },
     });
     mock.setSnapshot({
@@ -2405,6 +2514,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'runtime', message: 'Access paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(scopeEvents.at(-1)).toEqual({ scope: null, viewKey: null, retained: false, reason: 'revoked' });
@@ -2440,18 +2551,22 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     if (mock.session.account.kind === 'app-session') {
       mock.session.account.signIn = async () => {
         signInCalls += 1;
-        // Mirrors app-session.ts:457-459 synchronous busy + issue:null publish before auth completes
+        // Mirrors app-session.ts synchronous busy + issue:null publish while preserving revoked latch before auth completes
         mock.setSnapshot({
           identity: { status: 'signed-out' },
           runtime: { status: 'disconnected' },
           busy: 'sign-in',
           issue: null,
           pendingRevocation: false,
+          revoked: mock.session.getSnapshot().revoked,
+          view: null,
           webView: null,
         });
       };
@@ -2473,6 +2588,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: liveScope },
       webView: { viewKey: 'web-1', scope: liveScope },
     });
     expect(appRoot.hasAttribute('inert')).toBe(false);
@@ -2484,6 +2601,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'identity', message: 'Session revoked', reasonCode: 'AUTH_SESSION_REVOKED' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(true);
@@ -2507,6 +2626,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'identity', message: 'Network failed', reasonCode: 'REALM_UNAVAILABLE' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(true);
@@ -2520,6 +2641,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope: liveScope },
       webView: { viewKey: 'web-2', scope: liveScope },
     });
     expect(appRoot.hasAttribute('inert')).toBe(false);
@@ -2533,6 +2656,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'runtime', message: 'Paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(true);
@@ -2542,6 +2667,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(true);
@@ -2551,6 +2678,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: { area: 'runtime', message: 'Offline', reasonCode: 'RUNTIME_UNAVAILABLE' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(true);
@@ -2560,6 +2689,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-3', scope: liveScope },
       webView: { viewKey: 'web-3', scope: liveScope },
     });
     expect(appRoot.hasAttribute('inert')).toBe(false);
@@ -2568,10 +2699,12 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
     shell.triggerSignOut();
     mock.setSnapshot({
       identity: { status: 'signed-out' },
-      runtime: { status: 'disconnected' },
+      runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     });
     expect(appRoot.hasAttribute('inert')).toBe(false);
@@ -2586,6 +2719,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-4', scope: liveScope },
       webView: { viewKey: 'web-4', scope: liveScope },
     });
     expect(reloadSpy).toHaveBeenCalledTimes(1);
@@ -2656,6 +2791,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: liveScope },
       webView: { viewKey: 'web-1', scope: liveScope },
     });
 
@@ -2695,6 +2832,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-race', scope: raceScope },
       webView: { viewKey: 'web-race', scope: raceScope },
     });
     const race1 = requireNimiRuntime({ slotId: 'writing', silent: true });
@@ -2725,6 +2864,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope: failScope },
       webView: { viewKey: 'web-2', scope: failScope },
     });
     const failed = await requireNimiRuntime({ slotId: 'writing', silent: true });
@@ -2769,6 +2910,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-a', scope: scopeA },
       webView: { viewKey: 'web-a', scope: scopeA },
     });
     const pendingFromA = requireNimiRuntime({ slotId: 'writing', silent: true });
@@ -2781,6 +2924,8 @@ describe('<nimi-shell> lifecycle, states, i18n, and isolation', () => {
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-b', scope: scopeB },
       webView: { viewKey: 'web-b', scope: scopeB },
     });
     resolveScopeAGet({ revision: '0', config: null, effectiveSelections: [] });

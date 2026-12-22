@@ -177,6 +177,8 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: null,
       webView: null,
     };
     const connection = {
@@ -225,11 +227,14 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
 
     // Connected under StrictMode: exactly 1 live (non-disposed) instance, <nimi-shell> floating dock, no inert.
     const scope1 = { viewKey: 'conn-1', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
+    const view1 = { viewKey: 'web-view-1', scope: scope1 };
     await transition({
       ...snapshot,
       identity: { status: 'signed-in', user: { displayName: 'Alice' }, viewKey: 'id-1', signal: new AbortController().signal },
       runtime: { status: 'connected', scope: scope1 },
-      webView: { viewKey: 'web-view-1', scope: scope1 },
+      revoked: false,
+      view: view1,
+      webView: view1,
     });
     assert.equal(createdInstances - disposedInstances, 1, 'StrictMode double-invoke leaks zero canonical instances');
     assert.equal(dom.window.document.querySelector('[inert]'), null, 'workbench must not set inert');
@@ -237,20 +242,26 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]')?.getAttribute('data-connected'), 'true');
 
     // A scope loss immediately disposes the previous account's workbench.
+    const retainedView = { viewKey: 'web-view-1', scope: null };
     await transition({
       ...snapshot,
       runtime: { status: 'recovering' },
-      webView: { viewKey: 'web-view-1', scope: null },
+      revoked: false,
+      view: retainedView,
+      webView: retainedView,
     });
     assert.equal(createdInstances - disposedInstances, 0, 'disconnect disposes the scoped workbench');
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]'), null);
 
     // Reconnect: creates new instance and disposes previous instance cleanly.
     const scope2 = { viewKey: 'conn-2', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
+    const view2 = { viewKey: 'web-view-1', scope: scope2 };
     await transition({
       ...snapshot,
       runtime: { status: 'connected', scope: scope2 },
-      webView: { viewKey: 'web-view-1', scope: scope2 },
+      revoked: false,
+      view: view2,
+      webView: view2,
     });
     assert.equal(createdInstances - disposedInstances, 1, 'reconnect disposes previous instance and keeps exactly 1 live');
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]')?.getAttribute('data-connected'), 'true');
@@ -259,7 +270,9 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     await transition({
       ...snapshot,
       identity: { status: 'signed-out' },
-      runtime: { status: 'disconnected' },
+      runtime: { status: 'disconnected', reason: 'signed-out' },
+      revoked: false,
+      view: null,
       webView: null,
     });
     assert.equal(createdInstances - disposedInstances, 0, 'sign-out disposes all canonical instances');

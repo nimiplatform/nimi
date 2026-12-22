@@ -315,7 +315,7 @@ describe('session and shell invalidation', () => {
     const viewKey = shell.snapshot.webView!.viewKey;
     connect.mock.calls[0]![1]!.onState!('closed');
     expect(scope.signal.aborted).toBe(true);
-    expect(events).toEqual(['lost', 'transient-disconnect']);
+    expect(events).toEqual(['transient-disconnect', 'lost']);
     expect(changes[0]).toEqual({ reason: 'transient-disconnect', retained: true, viewKey, scope: null });
     expect(draft.hasAttribute('inert')).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);

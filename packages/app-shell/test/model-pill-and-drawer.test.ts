@@ -417,13 +417,16 @@ function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecord
 
 function createConnectedSession(client: NimiAppRuntimeClient, accountId: string | null = 'acc-1'): NimiAppSession {
   const scope = { client, features: { modelSettings: true, localAgents: false, agentManagement: false }, signal: new AbortController().signal, viewKey: 'conn-1' };
+  const view = { viewKey: 'web-1', scope };
   const snapshot: NimiAppSessionSnapshot = {
     identity: { status: 'signed-in', user: accountId ? { displayName: 'Alice', accountId } : null, viewKey: 'id-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope, displayName: 'Studio PC' },
     busy: 'none',
     issue: null,
     pendingRevocation: false,
-    webView: { viewKey: 'web-1', scope },
+    revoked: false,
+    view,
+    webView: view,
   };
   return Object.freeze({
     getSnapshot: () => snapshot,
@@ -1306,6 +1309,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     };
     const listeners = new Set<() => void>();
@@ -1332,10 +1337,12 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
         signOut: async () => {
           setSnapshot({
             identity: { status: 'signed-out' },
-            runtime: { status: 'disconnected' },
+            runtime: { status: 'disconnected', reason: 'signed-out' },
             busy: 'none',
             issue: null,
             pendingRevocation: false,
+            revoked: false,
+            view: null,
             webView: null,
           });
         },
@@ -1372,6 +1379,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: null },
       webView: { viewKey: 'web-1', scope: null },
     });
     expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
@@ -1385,6 +1394,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope },
       webView: { viewKey: 'web-1', scope },
     });
     expect(shell.requireRuntime({ slotId: 'chat', silent: true })).toMatchObject({ ok: false, reason: 'connecting' });
@@ -1419,6 +1430,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-2', scope },
       webView: { viewKey: 'web-2', scope },
     });
     await shell.refreshSlots();
@@ -1430,6 +1443,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: { area: 'runtime', message: 'Source paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
       pendingRevocation: false,
+      revoked: true,
+      view: null,
       webView: null,
     });
     expect(shell.getSlotState('chat')?.source).toBe('unset');
@@ -1442,6 +1457,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-3', scope },
       webView: { viewKey: 'web-3', scope },
     });
     expect(accountSwitchReloads).toBe(1);
@@ -1566,6 +1583,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: scope1 },
       webView: { viewKey: 'web-1', scope: scope1 },
     };
     const listeners = new Set<() => void>();
@@ -1620,6 +1639,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: null },
       webView: { viewKey: 'web-1', scope: null },
     });
 
@@ -1631,6 +1652,8 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
       busy: 'none',
       issue: null,
       pendingRevocation: false,
+      revoked: false,
+      view: { viewKey: 'web-1', scope: scope2 },
       webView: { viewKey: 'web-1', scope: scope2 },
     });
 

@@ -56,6 +56,7 @@ test('Harness opens one Center and observes the recording slot without resetting
     getSnapshot: () => ({
       identity: { status: 'signed-in', user: { displayName: 'Test' } },
       runtime: { status: 'connected', scope }, busy: 'none', issue: null, pendingRevocation: false,
+      revoked: false, view: { viewKey: scope.viewKey, scope }, webView: null,
     }),
     subscribe: () => () => {},
   }, { autoStart: false });

@@ -20,10 +20,21 @@ import type {
   NimiAppSession,
   NimiAppSessionIssue,
   NimiAppSessionSnapshot,
+  NimiAppView,
+  NimiAppWebView,
   NimiCenterTarget,
   NimiRemoteAppConfig,
   NimiShellConnectStage,
 } from './types.js';
+
+const REVOCATION_REASON_CODES = new Set([
+  'RUNTIME_CLIENT_SOURCE_PAUSED',
+  'RUNTIME_CLIENT_NOT_ADMITTED',
+  'SOURCE_NOT_ALLOWED',
+  'RUNTIME_CLIENT_CONTEXT_INVALID',
+  'PRIMARY_RUNTIME_BINDING_CHANGED',
+  'RUNTIME_CLIENT_SOURCE_CHANGED',
+]);
 
 export type WebAppRevisit = {
   readonly accountId: string;
@@ -93,7 +104,8 @@ export function createRuntimeLifecycle(session: NimiAppSession, reconnect = true
       const { status } = session.getSnapshot().runtime;
       if (status === 'connected' || status === 'connecting' || status === 'recovering') {
         session.suspendRuntime();
-        if (reconnect) suspended = session.getSnapshot();
+        const after = session.getSnapshot();
+        if (reconnect && !after.revoked) suspended = after;
       }
     },
     async resume() {
@@ -106,7 +118,7 @@ export function createRuntimeLifecycle(session: NimiAppSession, reconnect = true
       if (
         next.identity === previous.identity && next.runtime === previous.runtime
         && next.identity.status === 'signed-in' && next.runtime.status === 'disconnected'
-        && !next.runtime.reason && !next.issue && !next.pendingRevocation
+        && !next.runtime.reason && !next.issue && !next.pendingRevocation && !next.revoked
       ) {
         await session.connectRuntime();
       }
@@ -121,14 +133,18 @@ export function createNimiAppSession(platform: NimiDesktopAppPlatform): NimiAppS
 export function createNimiAppSession(platform: NimiRemoteAppPlatform): NimiAppSession;
 export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDesktopAppPlatform): NimiAppSession;
 export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDesktopAppPlatform): NimiAppSession {
-  let snapshot: NimiAppSessionSnapshot = {
+  let snapshot: NimiAppSessionSnapshot = Object.freeze<NimiAppSessionSnapshot>({
     identity: { status: 'checking' },
     runtime: { status: 'disconnected' },
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: null,
     webView: null,
-  };
+  });
+  let hadAdmittedSession = false;
+  let revokedLatch = false;
   const web = platform.kind === 'remote' ? platform.web : undefined;
   const exclusive = <T>(work: () => Promise<T>): Promise<T> => (web ? web.exclusive(work) : work());
   let admission: {
@@ -173,9 +189,57 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     return { ...platform.config, currentUserContext: currentUser };
   };
 
+  function markUnexpectedSessionLoss() {
+    if (!hadAdmittedSession) return;
+    revokedLatch = true;
+    hadAdmittedSession = false;
+  }
+
   function publish(next: Partial<NimiAppSessionSnapshot>) {
     if (disposed) return;
-    snapshot = Object.freeze({ ...snapshot, ...next });
+    const nextIdentity = next.identity ?? snapshot.identity;
+    const nextRuntime = next.runtime ?? snapshot.runtime;
+    const nextBusy = next.busy ?? snapshot.busy;
+    const nextIssue = 'issue' in next ? next.issue! : snapshot.issue;
+    const nextPendingRevocation = next.pendingRevocation ?? snapshot.pendingRevocation;
+    const rawWebView = 'webView' in next ? next.webView! : snapshot.webView;
+
+    if (REVOCATION_REASON_CODES.has(nextIssue?.reasonCode ?? '')) {
+      revokedLatch = true;
+      hadAdmittedSession = false;
+    }
+
+    const revoked =
+      revokedLatch
+      || nextPendingRevocation
+      || REVOCATION_REASON_CODES.has(nextIssue?.reasonCode ?? '');
+
+    let nextWebView: NimiAppWebView | null = null;
+    let nextView: NimiAppView | null = null;
+    if (!revoked && nextIdentity.status === 'signed-in') {
+      nextWebView = rawWebView;
+      if (nextWebView !== null) {
+        nextView = nextWebView;
+      } else if (nextRuntime.status === 'connected') {
+        nextView =
+          snapshot.view !== null
+          && snapshot.view.viewKey === nextRuntime.scope.viewKey
+          && snapshot.view.scope === nextRuntime.scope
+            ? snapshot.view
+            : Object.freeze({ viewKey: nextRuntime.scope.viewKey, scope: nextRuntime.scope });
+      }
+    }
+
+    snapshot = Object.freeze({
+      identity: nextIdentity,
+      runtime: nextRuntime,
+      busy: nextBusy,
+      issue: nextIssue,
+      pendingRevocation: nextPendingRevocation,
+      revoked,
+      view: nextView,
+      webView: nextWebView,
+    });
     for (const listener of listeners) listener();
   }
 
@@ -194,7 +258,12 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   }
 
   function report(error: unknown, area: 'identity' | 'runtime') {
-    publish({ issue: issueFor(error, area) });
+    const issue = issueFor(error, area);
+    if (REVOCATION_REASON_CODES.has(issue.reasonCode) && snapshot.runtime.status === 'connected') {
+      runtimeUnavailable(error);
+      return;
+    }
+    publish({ issue });
   }
 
   function releasePeerHandles() {
@@ -238,6 +307,10 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   }
 
   function suspendRuntime() {
+    if (revokedLatch || snapshot.pendingRevocation) {
+      clearRuntime();
+      return;
+    }
     // A page can be frozen during the initial connection, before it has a view.
     if (!admission && pending) {
       if (!knownTarget) {
@@ -254,7 +327,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     releasePeerHandles();
     publish({
       runtime: { status: 'disconnected', ...(displayName ? { displayName } : {}) },
-      webView: admission.viewKey ? { viewKey: admission.viewKey, scope: null } : null,
+      webView: admission.viewKey ? Object.freeze({ viewKey: admission.viewKey, scope: null }) : null,
     });
   }
 
@@ -272,10 +345,18 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
 
   function identify(user: NimiAppIdentity | null) {
     identityScope ??= new AbortController();
-    if (snapshot.identity.status !== 'signed-in') identityKey++;
+    const freshSignIn = snapshot.identity.status !== 'signed-in';
+    if (freshSignIn) identityKey++;
+    if (freshSignIn && !snapshot.pendingRevocation) {
+      revokedLatch = false;
+    }
+    if (!revokedLatch && !snapshot.pendingRevocation) {
+      hadAdmittedSession = true;
+    }
     publish({
       identity: { status: 'signed-in', user, signal: identityScope.signal, viewKey: `identity-${identityKey}` },
       busy: 'none',
+      ...(freshSignIn && !snapshot.pendingRevocation ? { issue: null } : {}),
     });
   }
 
@@ -283,9 +364,13 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (displayName) knownPcDisplayName = displayName;
     runtimeScope = new AbortController();
     const scope = { client, features, signal: runtimeScope.signal, viewKey: `connection-${++connectionKey}` };
+    if (!snapshot.pendingRevocation) {
+      revokedLatch = false;
+    }
+    hadAdmittedSession = true;
     publish({
       runtime: { status: 'connected', scope, ...(displayName ? { displayName } : {}) },
-      webView: admission?.viewKey ? { viewKey: admission.viewKey, scope } : null,
+      webView: admission?.viewKey ? Object.freeze({ viewKey: admission.viewKey, scope }) : null,
       issue: null,
     });
   }
@@ -293,6 +378,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   function watchIdentity(verified: RuntimeClientSession) {
     const invalid = () => {
       if (session !== verified) return;
+      markUnexpectedSessionLoss();
       clearIdentity();
       if (web) session = null;
     };
@@ -334,7 +420,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     }, 30_000);
     publish({
       runtime: { status: 'recovering', ...(displayName ? { displayName } : {}) },
-      webView: { viewKey, scope: null },
+      webView: Object.freeze({ viewKey, scope: null }),
       issue: null,
     });
   }
@@ -356,6 +442,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       return;
     }
     if (!session?.active) {
+      markUnexpectedSessionLoss();
       clearIdentity();
       return;
     }
@@ -474,6 +561,11 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
 
   async function signOut(manual = false) {
     const previous = session;
+    if (manual) {
+      hadAdmittedSession = false;
+    } else {
+      markUnexpectedSessionLoss();
+    }
     clearIdentity('signed-out', {
       runtime: { status: 'disconnected', ...(manual ? { reason: 'signed-out' } : {}) },
       busy: 'sign-out',
@@ -494,12 +586,14 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (previous) web?.confirmRevocation(previous.identity.contextId);
       if (current !== operation) return;
       if (session === previous) session = null;
+      if (manual) revokedLatch = false;
       publish({ pendingRevocation: false });
     } catch (error) {
       if (current !== operation) return;
       const replaced = extractNimiErrorFields(error).reasonCode === 'RUNTIME_CLIENT_CONTEXT_MISMATCH';
       if (replaced && previous) web?.confirmRevocation(previous.identity.contextId);
       if (replaced && session === previous) session = null;
+      if (manual && replaced) revokedLatch = false;
       publish({ pendingRevocation: !replaced });
       report(error, 'identity');
     } finally {
@@ -509,6 +603,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
 
   async function signIn() {
     if (disposed || platform.kind !== 'remote' || snapshot.busy !== 'none') return;
+    hadAdmittedSession = false;
     clearIdentity('signed-out', { busy: 'sign-in' });
     const current = ++operation;
     try {
@@ -569,6 +664,9 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         const status = await platform.client.auth.status();
         if (disposed || current !== operation || read !== readOperation) return;
         if (!status.sessionBound) {
+          if (status.state !== 'unavailable') {
+            markUnexpectedSessionLoss();
+          }
           clearIdentity(status.state === 'unavailable' ? 'unavailable' : 'signed-out', {
             runtime: { status: 'unavailable' },
             issue: issueFor(createNimiError({
@@ -600,6 +698,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (web && (restoreOnResume || snapshot.identity.status === 'unavailable') && !snapshot.pendingRevocation) {
         await restore();
       } else {
+        markUnexpectedSessionLoss();
         clearIdentity();
       }
       return;
@@ -615,6 +714,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       }
       rememberPrimary(state);
       if (web?.isRevocationPending(verified.identity.contextId)) {
+        hadAdmittedSession = false;
         clearIdentity('signed-out', { pendingRevocation: true });
         verified.detach();
       } else if (admission && snapshot.runtime.status === 'disconnected' && manuallyDisconnected(verified.identity.contextId)) {
@@ -638,12 +738,9 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     } catch (error) {
       if (disposed || current !== operation || session !== verified || read !== readOperation) return;
       if (!verified.active) {
+        markUnexpectedSessionLoss();
         clearIdentity('signed-out', { issue: issueFor(error, 'identity') });
-      } else if (
-        ['RUNTIME_CLIENT_SOURCE_PAUSED', 'RUNTIME_CLIENT_NOT_ADMITTED', 'SOURCE_NOT_ALLOWED'].includes(
-          extractNimiErrorFields(error).reasonCode ?? '',
-        )
-      ) {
+      } else if (REVOCATION_REASON_CODES.has(extractNimiErrorFields(error).reasonCode ?? '')) {
         runtimeUnavailable(error);
       } else {
         report(error, 'identity');
@@ -933,6 +1030,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     const previous = session;
     session = null;
     generation = null;
+    markUnexpectedSessionLoss();
     clearIdentity('signed-out', { pendingRevocation: false });
     previous.detach();
   });
@@ -992,6 +1090,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
             },
           },
     dispose() {
+      hadAdmittedSession = false;
       clearIdentity();
       disposed = true;
       generation = null;

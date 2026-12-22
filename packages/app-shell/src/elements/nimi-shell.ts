@@ -114,6 +114,8 @@ const DEFAULT_EMPTY_SNAPSHOT: NimiAppSessionSnapshot = Object.freeze({
   busy: 'none' as const,
   issue: null,
   pendingRevocation: false,
+  revoked: false,
+  view: null,
   webView: null,
 });
 
@@ -127,15 +129,6 @@ const SIBLING_SKIP_TAGS = new Set([
 ]);
 
 const DEFAULT_OFFICIAL_WEB_URL = 'https://nimi.ai';
-
-const REVOCATION_REASON_CODES = new Set([
-  'RUNTIME_CLIENT_SOURCE_PAUSED',
-  'RUNTIME_CLIENT_NOT_ADMITTED',
-  'SOURCE_NOT_ALLOWED',
-  'RUNTIME_CLIENT_CONTEXT_INVALID',
-  'PRIMARY_RUNTIME_BINDING_CHANGED',
-  'RUNTIME_CLIENT_SOURCE_CHANGED',
-]);
 
 function sanitizeSingleLineText(value: unknown, maxChars: number): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -422,11 +415,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _lastScope: NimiAppScope | null = null;
   private _lastViewKey: string | null = null;
   private _admittedAccountId: string | null = null;
-  private _hadPrivateSession = false;
-  private _unexpectedSessionLoss = false;
-  private _revocationLock = false;
-  private _manualDisconnect = false;
-  private _manualSignOut = false;
   private _centerTarget: NimiCenterTarget | null = null;
   private _centerPrompt: NimiCenterPrompt | null = null;
   private _centerPromptKind: 'auth' | 'slot' | null = null;
@@ -532,9 +520,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   get scope(): NimiAppScope | null {
-    return this._snapshot.runtime.status === 'connected'
-      ? this._snapshot.runtime.scope
-      : this._snapshot.webView?.scope ?? null;
+    return this._snapshot.view?.scope ?? null;
   }
 
   get snapshot(): NimiAppSessionSnapshot {
@@ -731,7 +717,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       && this._centerPromptKind === 'auth'
       && this.scope
       && !this.scope.signal.aborted
-      && !this._snapshot.pendingRevocation
+      && !this._snapshot.revoked
     ) {
       this._centerPrompt = null;
       this._centerPromptKind = null;
@@ -1145,13 +1131,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   private syncSlotChannel(): void {
-    const { identity, pendingRevocation, issue } = this._snapshot;
+    const { identity, revoked } = this._snapshot;
     const { appId } = this._bootstrap;
     // Desktop identities may only have display details. Never send a snapshot
     // or credentials between windows. Each reader uses its own bound client.
     const name = this.isConnected && appId && this.scope?.features.modelSettings
-      && identity.status === 'signed-in' && !pendingRevocation
-      && !REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '') && this.getDeclaredSlots().length
+      && identity.status === 'signed-in' && !revoked
+      && this.getDeclaredSlots().length
       ? `nimi.ai-config:${JSON.stringify([appId, identity.user?.accountId])}`
       : null;
     if (this._slotChannel?.name === name) return;
@@ -1705,18 +1691,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   triggerSignIn(): void {
     if (!this._session || this._session.account.kind !== 'app-session') return;
-    this._manualDisconnect = false;
-    this._manualSignOut = false;
     void this._session.account.signIn();
   }
 
   triggerSignOut(): void {
     if (!this._session || this._session.account.kind !== 'app-session') return;
-    this._manualDisconnect = true;
-    this._manualSignOut = true;
-    this._hadPrivateSession = false;
-    this._unexpectedSessionLoss = false;
-    this._revocationLock = false;
     this._autoAttachedTunnelScope = null;
     this.attachTunnelTransport(null);
     this.getPreloadBridge()?.setUnavailable({
@@ -1731,13 +1710,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   triggerConnect(): void {
     if (!this._session) return;
-    this._manualDisconnect = false;
     void this._session.connectRuntime();
   }
 
   triggerDisconnect(): void {
     if (!this._session) return;
-    this._manualDisconnect = true;
     this._autoAttachedTunnelScope = null;
     this.attachTunnelTransport(null);
     this.getPreloadBridge()?.setUnavailable({
@@ -1877,7 +1854,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   private syncAutoTunnelTransport(next: NimiAppSessionSnapshot): void {
     const bridge = this.getPreloadBridge();
-    if (next.runtime.status === 'connected') {
+    if (!next.revoked && next.runtime.status === 'connected') {
       const sdkTunnel = extractSdkRemoteTunnelClient(next.runtime.scope.client);
       if (sdkTunnel && this.hasDeclaredTunnelRoutes()) {
         if (this._autoAttachedTunnelScope !== next.runtime.scope) {
@@ -1906,25 +1883,42 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return;
     }
 
-    if (this._autoAttachedTunnelScope !== null || this._tunnelTransport !== null) {
+    if (
+      next.revoked
+      || this._autoAttachedTunnelScope !== null
+      || this._tunnelTransport !== null
+    ) {
       this._autoAttachedTunnelScope = null;
       this.attachTunnelTransport(null);
     }
 
     if (!bridge) return;
+    if (next.revoked) {
+      const reasonCode =
+        next.issue?.reasonCode
+        || (next.runtime.status === 'connecting' && next.runtime.stage === 'awaiting-pc-approval'
+          ? 'AWAITING_PC_APPROVAL'
+          : 'RUNTIME_CLIENT_SOURCE_PAUSED');
+      bridge.setUnavailable({
+        reasonCode,
+        message: next.issue?.message || 'App tunnel access is paused or revoked.',
+      });
+      return;
+    }
     const waitingForInitialRestore =
       next.identity.status === 'checking'
       || (next.runtime.status === 'connecting' && next.runtime.stage !== 'awaiting-pc-approval');
     if (waitingForInitialRestore) {
       return;
     }
+    const disconnectReason = next.runtime.status === 'disconnected' ? next.runtime.reason : undefined;
     const reasonCode =
       next.issue?.reasonCode
       || (next.runtime.status === 'connecting' && next.runtime.stage === 'awaiting-pc-approval'
         ? 'AWAITING_PC_APPROVAL'
         : next.identity.status === 'signed-out'
-          ? (this._manualDisconnect ? 'TUNNEL_SIGNED_OUT' : 'TUNNEL_AUTH_REQUIRED')
-          : this._manualDisconnect
+          ? (disconnectReason === 'signed-out' ? 'TUNNEL_SIGNED_OUT' : 'TUNNEL_AUTH_REQUIRED')
+          : disconnectReason === 'manual-disconnect'
             ? 'TUNNEL_DISCONNECTED'
             : next.runtime.status === 'recovering'
               ? 'TUNNEL_RECONNECTING'
@@ -1964,119 +1958,54 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
-    const nextScope =
-      next.runtime.status === 'connected'
-        ? next.runtime.scope
-        : next.webView?.scope ?? null;
-    const nextViewKey =
-      next.webView?.viewKey
-      ?? (next.runtime.status === 'connected' ? next.runtime.scope.viewKey : null);
-
+    const prevScope = this._lastScope;
+    const prevViewKey = this._lastViewKey;
+    const nextView = next.view;
+    const nextScope = nextView?.scope ?? null;
+    const nextViewKey = nextView?.viewKey ?? null;
     const reasonCode = next.issue?.reasonCode;
-    if (next.runtime.status === 'disconnected' && next.runtime.reason) {
-      this._manualDisconnect = true;
-      if (next.runtime.reason === 'signed-out') {
-        this._manualSignOut = true;
-        this._unexpectedSessionLoss = false;
-        this._revocationLock = false;
-      }
-    }
-    if (
-      next.identity.status === 'signed-in'
-      && !next.pendingRevocation
-      && !REVOCATION_REASON_CODES.has(reasonCode ?? '')
-    ) {
-      this._manualSignOut = false;
-      this._unexpectedSessionLoss = false;
-      if (next.runtime.status === 'connected' || previous.identity.status !== 'signed-in') {
-        this._revocationLock = false;
-      }
-    }
+    const becameRevoked = !previous.revoked && next.revoked;
+    const disconnectReason = next.runtime.status === 'disconnected' ? next.runtime.reason : undefined;
+    const scopeOrViewChanged = nextScope !== prevScope || nextViewKey !== prevViewKey;
 
-    if (next.runtime.status === 'connected') {
-      this._manualDisconnect = false;
-      this._hadPrivateSession = true;
+    if (!next.revoked && next.runtime.status === 'connected') {
       const tunnelReady = !this._tunnelStatus || this._tunnelStatus.state === 'ready';
-      if (this._centerPromptKind === 'auth' && !next.pendingRevocation && tunnelReady) {
+      if (this._centerPromptKind === 'auth' && tunnelReady) {
         this._centerPrompt = null;
         this._centerPromptKind = null;
       }
     }
     this.syncAutoTunnelTransport(next);
 
-    // Unified revocation / pause detection (applies identically to auth-required and guest-preview)
-    const unexpectedSignOut =
-      this._hadPrivateSession && next.identity.status === 'signed-out' && !this._manualSignOut;
-    const revokedOrPaused =
-      REVOCATION_REASON_CODES.has(reasonCode ?? '')
-      || unexpectedSignOut;
-
     const transitionedToSignedOut =
       next.identity.status === 'signed-out'
       && (previous.identity.status !== 'signed-out'
         || this._slotSnapshots.size > 0
         || this._slotCandidates.size > 0
-        || this._slotPresetVoices.size > 0
-        || this._hadPrivateSession);
+        || this._slotPresetVoices.size > 0);
 
-    if (revokedOrPaused) {
+    if (next.revoked) {
       // NEVER reset `this._admittedAccountId`: a subsequent sign-in by a different account must reload!
-      if (unexpectedSignOut) {
-        this._unexpectedSessionLoss = true;
-      }
-      this._revocationLock = true;
-      this._hadPrivateSession = false;
       this.clearPrivateSlotCaches();
-      this._autoAttachedTunnelScope = null;
-      this.attachTunnelTransport(null);
-      this.getPreloadBridge()?.setUnavailable({
-        reasonCode: reasonCode || 'RUNTIME_CLIENT_SOURCE_PAUSED',
-        message: next.issue?.message || 'App tunnel access is paused or revoked.',
-      });
-      if (unexpectedSignOut || previous.issue?.reasonCode !== reasonCode) {
-        this.dispatchEvent(
-          new CustomEvent('nimi:revoked', {
-            bubbles: true,
-            composed: true,
-            detail: { reasonCode },
-          }),
-        );
-      }
-    } else {
-      if (transitionedToSignedOut) {
-        // NEVER reset `this._admittedAccountId`: a subsequent sign-in by a different account must reload!
-        this._hadPrivateSession = false;
-        this.clearPrivateSlotCaches();
-      }
-      if (
-        previous.runtime.status === 'connected'
-        && next.runtime.status !== 'connected'
-        && !this._manualDisconnect
-      ) {
-        const retained = Boolean(next.webView);
-        this.dispatchEvent(
-          new CustomEvent('nimi:disconnected', {
-            bubbles: true,
-            composed: true,
-            detail: { manual: false, retained },
-          }),
-        );
-      }
+    } else if (transitionedToSignedOut) {
+      // NEVER reset `this._admittedAccountId`: a subsequent sign-in by a different account must reload!
+      this.clearPrivateSlotCaches();
     }
 
-    if (nextScope !== this._lastScope || nextViewKey !== this._lastViewKey) {
+    let scopeChangeDetail: NimiShellEvents['nimi:scope-change']['detail'] | null = null;
+    if (scopeOrViewChanged) {
       this.disposeAgent();
       // Preserve editable selections only across a transient outage of the
-      // same web view. Pending operations always end with the old connection.
-      const retained = !revokedOrPaused && !!next.webView && next.webView.viewKey === this._lastViewKey;
+      // same view. Pending operations always end with the old connection.
+      const retained = !next.revoked && nextViewKey !== null && nextViewKey === prevViewKey;
       const reason: NimiScopeChangeReason =
         nextScope !== null
           ? 'connected'
-          : revokedOrPaused
+          : next.revoked
             ? 'revoked'
             : next.identity.status === 'signed-out'
               ? 'signed-out'
-              : this._manualDisconnect
+              : disconnectReason === 'manual-disconnect'
                 ? 'manual-disconnect'
                 : retained
                   ? 'transient-disconnect'
@@ -2097,34 +2026,59 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         this._slotReadFailed.clear();
         this._candidateLoads.clear();
       }
-      if (this._lastScope && this._centerTarget?.section === 'agents') this._centerTarget = { section: 'agents' };
+      if (prevScope && this._centerTarget?.section === 'agents') this._centerTarget = { section: 'agents' };
       this._drawerSeeding = false;
       this._drawerSaving = false;
       this._drawerLoading = false;
       this._lastScope = nextScope;
       this._lastViewKey = nextViewKey;
-      if (nextScope?.features.modelSettings) {
-        void this.refreshSlots();
-      }
+      scopeChangeDetail = { scope: nextScope, viewKey: nextViewKey, retained, reason };
+    }
+
+    const disconnectedDetail: NimiShellEvents['nimi:disconnected']['detail'] | null =
+      next.revoked
+        ? null
+        : scopeChangeDetail?.reason === 'manual-disconnect'
+          ? { manual: true, retained: false }
+          : previous.runtime.status === 'connected'
+              && next.runtime.status !== 'connected'
+              && disconnectReason !== 'manual-disconnect'
+              && next.identity.status !== 'signed-out'
+            ? { manual: false, retained: nextViewKey !== null && nextViewKey === prevViewKey }
+            : null;
+
+    this.syncSlotChannel();
+    if (scopeOrViewChanged && nextScope?.features.modelSettings) {
+      void this.refreshSlots();
+    }
+
+    if (becameRevoked) {
+      this.dispatchEvent(
+        new CustomEvent('nimi:revoked', {
+          bubbles: true,
+          composed: true,
+          detail: { reasonCode },
+        }),
+      );
+    }
+    if (scopeChangeDetail) {
       this.dispatchEvent(
         new CustomEvent('nimi:scope-change', {
           bubbles: true,
           composed: true,
-          detail: { scope: nextScope, viewKey: nextViewKey, retained, reason },
+          detail: scopeChangeDetail,
         }),
       );
-      if (reason === 'manual-disconnect') {
-        this.dispatchEvent(
-          new CustomEvent('nimi:disconnected', {
-            bubbles: true,
-            composed: true,
-            detail: { manual: true, retained: false },
-          }),
-        );
-      }
     }
-
-    this.syncSlotChannel();
+    if (disconnectedDetail) {
+      this.dispatchEvent(
+        new CustomEvent('nimi:disconnected', {
+          bubbles: true,
+          composed: true,
+          detail: disconnectedDetail,
+        }),
+      );
+    }
     this.dispatchEvent(
       new CustomEvent('nimi:state-change', {
         bubbles: true,
@@ -2142,18 +2096,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   }
 
   private isSessionRevokedLocked(): boolean {
-    const { pendingRevocation, issue } = this._snapshot;
-    return (
-      pendingRevocation
-      || this._unexpectedSessionLoss
-      || this._revocationLock
-      || REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '')
-    );
+    return this._snapshot.revoked;
   }
 
   private isLightDomBlocked(): boolean {
     const mode = this.getAccessMode();
-    const { identity, runtime, webView } = this._snapshot;
+    const { identity, runtime, view } = this._snapshot;
     if (this.isSessionRevokedLocked()) return true;
     if (
       this._tunnelStatus
@@ -2165,9 +2113,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       return true;
     }
     if (identity.status === 'signed-in') {
-      // Connected OR retained webView (transient disconnect) keeps Light DOM live & interactive!
+      // Connected OR retained view (transient disconnect) keeps Light DOM live & interactive!
       if (runtime.status === 'connected') return false;
-      if (webView !== null) return false;
+      if (view !== null) return false;
       return mode === 'auth-required';
     }
     if (mode === 'guest-preview') {
@@ -2679,7 +2627,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     this.container.querySelector('.recovery-bar')?.remove();
-    if (!blocked && this._snapshot.identity.status === 'signed-in' && this._snapshot.webView && !scope) {
+    if (!blocked && this._snapshot.identity.status === 'signed-in' && this._snapshot.view && !scope) {
       const message = runtime.status === 'recovering' ? copy.reconnectingBanner(pcName) : copy.disconnectedDraftBanner(pcName);
       this.container.append(this.renderRecoveryBar(message, true));
     }
@@ -2701,7 +2649,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const requested = rawRequested === 'overview' && !hasOverview
       ? (hasModels ? 'models' : hasAgents ? 'agents' : 'account')
       : rawRequested;
-    const suspended = !blocked && !scope && !!this._snapshot.webView && target?.section !== 'account'
+    const suspended = !blocked && !scope && !!this._snapshot.view && target?.section !== 'account'
       && dialog?.dataset.section === 'models';
     const section = suspended ? 'models' : blocked || !scope ? 'account'
       : requested === 'models' && !hasModels || requested === 'agents' && !hasAgents ? 'unavailable' : requested;
@@ -4033,7 +3981,22 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       actions.appendChild(checkBtn);
     } else if (this.isSessionRevokedLocked()) {
       const reason = issue?.reasonCode;
-      if (reason === 'RUNTIME_CLIENT_SOURCE_PAUSED') {
+      if (identity.status === 'signed-in' && runtime.status === 'connecting') {
+        if (runtime.stage === 'awaiting-pc-approval') {
+          heading.textContent = copy.awaitingApprovalTitle(pcName);
+          subtitle.textContent = copy.awaitingApprovalSubtitle(pcName, appName);
+        } else if (runtime.stage === 'waiting-for-pc') {
+          heading.textContent = copy.waitingForPcTitle(pcName);
+          subtitle.textContent = copy.waitingForPcSubtitle(pcName, appName);
+        } else {
+          heading.textContent = copy.connectingPc;
+          subtitle.textContent = pcName;
+        }
+        const cancelBtn = createEl(doc, 'button', 'btn btn-secondary btn-full', copy.cancel);
+        cancelBtn.type = 'button';
+        cancelBtn.addEventListener('click', () => this.triggerDisconnect());
+        actions.appendChild(cancelBtn);
+      } else if (reason === 'RUNTIME_CLIENT_SOURCE_PAUSED') {
         heading.textContent = copy.accessPausedTitle;
         subtitle.textContent = copy.accessPausedSubtitle;
         const checkBtn = createEl(doc, 'button', 'btn btn-primary', copy.checkAgain);

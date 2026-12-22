@@ -160,6 +160,8 @@ function createConnectedSession(client: NimiAppRuntimeClient, displayName = 'Stu
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: { viewKey: 'web-1', scope },
     webView: { viewKey: 'web-1', scope },
   });
   const listeners = new Set<() => void>();

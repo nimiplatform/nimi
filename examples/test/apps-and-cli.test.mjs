@@ -129,6 +129,8 @@ function createHelloAppHarness(initialScope, initialSlot) {
         busy: 'none',
         issue: null,
         pendingRevocation: false,
+        revoked: false,
+        view: scope ? { viewKey: scope.viewKey, scope } : null,
         webView: null,
       };
     }
@@ -972,6 +974,8 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: null,
     webView: null,
   };
   harness.shell.emit('nimi:scope-change', { scope: null, viewKey: null });
@@ -992,6 +996,8 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: { viewKey: scope2.viewKey, scope: scope2 },
     webView: null,
   };
   harness.shell.emit('nimi:scope-change', { scope: scope2, viewKey: 'acct-hygiene' });
@@ -1016,6 +1022,8 @@ test('hello-nimi-app: clears draft on explicit sign-out via scope-change while p
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: null,
     webView: null,
   };
   harness.shell.emit('nimi:scope-change', { scope: null, viewKey: null });

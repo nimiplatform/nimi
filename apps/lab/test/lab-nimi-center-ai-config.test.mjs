@@ -248,6 +248,8 @@ test('AuthGate registers all 29 Lab slots on main, routes openLabModelSettings i
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: { viewKey: scope.viewKey, scope },
     webView: null,
   };
   const session = {

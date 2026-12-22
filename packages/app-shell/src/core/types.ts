@@ -148,10 +148,12 @@ export type NimiAppScope<TClient extends NimiAppRuntimeClient = NimiAppRuntimeCl
   viewKey: string;
 }>;
 
-export type NimiAppWebView<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> = Readonly<{
+export type NimiAppView<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> = Readonly<{
   viewKey: string;
   scope: NimiAppScope<TClient> | null;
 }>;
+
+export type NimiAppWebView<TClient extends NimiAppRuntimeClient = NimiAppRuntimeClient> = NimiAppView<TClient>;
 
 export type NimiAppSessionIssue = Readonly<{
   area: 'identity' | 'runtime';
@@ -183,6 +185,8 @@ export type NimiAppSessionSnapshot<TClient extends NimiAppRuntimeClient = NimiAp
   busy: 'none' | 'sign-in' | 'sign-out';
   issue: NimiAppSessionIssue | null;
   pendingRevocation: boolean;
+  revoked: boolean;
+  view: NimiAppView<TClient> | null;
   webView: NimiAppWebView<TClient> | null;
 }>;
 

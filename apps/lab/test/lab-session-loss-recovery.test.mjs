@@ -140,12 +140,15 @@ test('AuthGate binds <nimi-shell> to session state, unmounts on disconnect, and 
   const listeners = new Set();
   let recheckCount = 0;
   let mounts = 0;
+  const scope1 = { viewKey: 'scope-1', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
   let snapshot = {
     identity: { status: 'signed-in', user: { displayName: 'Lab User' }, viewKey: 'id-1', signal: new AbortController().signal },
-    runtime: { status: 'connected', scope: { viewKey: 'scope-1', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal } },
+    runtime: { status: 'connected', scope: scope1 },
     busy: 'none',
     issue: null,
     pendingRevocation: false,
+    revoked: false,
+    view: { viewKey: scope1.viewKey, scope: scope1 },
     webView: null,
   };
   const notify = () => { for (const fn of [...listeners]) fn(); };
@@ -183,6 +186,8 @@ test('AuthGate binds <nimi-shell> to session state, unmounts on disconnect, and 
         identity: { status: 'unavailable' },
         runtime: { status: 'unavailable' },
         issue: { area: 'runtime', reasonCode: 'runtime-service-unavailable', message: 'Runtime unavailable' },
+        revoked: false,
+        view: null,
       };
       notify();
       await flush();
@@ -193,11 +198,14 @@ test('AuthGate binds <nimi-shell> to session state, unmounts on disconnect, and 
 
     // Reconnect with a fresh viewKey opens a fresh App instance.
     await act(async () => {
+      const scope2 = { viewKey: 'scope-2', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal };
       snapshot = {
         ...snapshot,
         identity: { status: 'signed-in', user: { displayName: 'Lab User' }, viewKey: 'id-2', signal: new AbortController().signal },
-        runtime: { status: 'connected', scope: { viewKey: 'scope-2', client: {}, features: { modelSettings: true, localAgents: true, agentManagement: true }, signal: new AbortController().signal } },
+        runtime: { status: 'connected', scope: scope2 },
         issue: null,
+        revoked: false,
+        view: { viewKey: scope2.viewKey, scope: scope2 },
       };
       notify();
       await flush();

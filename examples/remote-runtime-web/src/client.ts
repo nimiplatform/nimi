@@ -67,16 +67,20 @@ function buildSnapshot(): NimiAppSessionSnapshot {
     runtime = { status: 'disconnected' };
   }
 
+  const webView =
+    identity.status === 'signed-in' && runtime.status === 'connected'
+      ? { viewKey: activeIdentityViewKey, scope: runtime.scope }
+      : null;
+
   return {
     identity,
     runtime,
     busy: 'none',
     issue: lastIssue,
     pendingRevocation: false,
-    webView:
-      identity.status === 'signed-in' && runtime.status === 'connected'
-        ? { viewKey: activeIdentityViewKey, scope: runtime.scope }
-        : null,
+    revoked: false,
+    view: webView,
+    webView,
   };
 }
 
