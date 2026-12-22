@@ -1022,6 +1022,21 @@ static bool nimi_matches_runtime_socket_address(const struct sockaddr_un *addres
     return strcmp(directory_id + 11, name) == 0;
 }
 
+// Darwin initially reports the publisher of a launchd socket as the peer.
+// Home must wait on this same descriptor for accept(), never trust launchd
+// as Runtime. Classify the audit token before the second socket query since
+// the peer can change from launchd to Runtime between those two observations.
+__attribute__((visibility("hidden")))
+int nimi_macos_runtime_token_status(const char *expected_path, pid_t pid, uint32_t pid_version,
+                                    uid_t euid, uid_t ruid, uid_t service_uid) {
+    if (pid <= 0 || pid_version == 0) return EACCES;
+    if (pid == 1) {
+        return euid == 0 && ruid == 0 && strcmp(expected_path, NIMI_MACOS_RUNTIME_SOCKET) == 0
+            ? ENOTCONN : EACCES;
+    }
+    return euid == service_uid && ruid == service_uid ? 0 : EACCES;
+}
+
 int nimi_macos_verify_runtime_peer(int socket_fd, const char *expected_path,
                                    const char *expected_executable,
                                    const char *expected_requirement,
@@ -1053,10 +1068,12 @@ int nimi_macos_verify_runtime_peer(int socket_fd, const char *expected_path,
     // audit token yet. Preserve the socket error separately from a verified
     // identity mismatch so the caller can retry only unavailable transport.
     if (getsockopt(socket_fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &token_length) != 0) return errno;
+    if (token_length != sizeof(token)) return EACCES;
+    result = nimi_macos_runtime_token_status(expected_path, audit_token_to_pid(token),
+        audit_token_to_pidversion(token), audit_token_to_euid(token), audit_token_to_ruid(token), service_uid);
+    if (result != 0) return result;
     if (getsockopt(socket_fd, SOL_LOCAL, LOCAL_PEERPID, &peer_pid, &pid_length) != 0) return errno;
-    if (token_length != sizeof(token) || pid_length != sizeof(peer_pid) || peer_pid <= 0 ||
-        audit_token_to_pid(token) != peer_pid || audit_token_to_pidversion(token) == 0 ||
-        audit_token_to_euid(token) != service_uid || audit_token_to_ruid(token) != service_uid) {
+    if (pid_length != sizeof(peer_pid) || audit_token_to_pid(token) != peer_pid) {
         return EACCES;
     }
     struct proc_bsdinfo before;

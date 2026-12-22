@@ -440,6 +440,56 @@ mod tests {
 mod peer_result_tests {
     use super::*;
 
+    #[cfg(not(feature = "macos-source-local-development"))]
+    #[test]
+    fn only_the_launchd_publisher_on_desktop_control_is_pending() {
+        unsafe extern "C" {
+            fn nimi_macos_runtime_token_status(
+                path: *const libc::c_char,
+                pid: libc::pid_t,
+                version: u32,
+                euid: libc::uid_t,
+                ruid: libc::uid_t,
+                service_uid: libc::uid_t,
+            ) -> i32;
+        }
+        let desktop = CString::new(MACOS_RUNTIME_SOCKET_PATH).unwrap();
+        let app = CString::new(MACOS_RUNTIME_LOCAL_APP_SOCKET_PATH).unwrap();
+        let check = |path: &CString, pid, version, euid, ruid| {
+            // Exercise the native decision and the actual carrier error mapping.
+            peer_verification_result(unsafe {
+                nimi_macos_runtime_token_status(path.as_ptr(), pid, version, euid, ruid, 450)
+            })
+        };
+        let pending = check(&desktop, 1, 1, 0, 0).expect_err("launchd is not Runtime");
+        assert_eq!(
+            pending.reason_code(),
+            ProtectedCarrierReasonCode::RuntimeServiceUnavailable
+        );
+        assert!(pending.retryable());
+        for (path, pid, version, euid, ruid) in [
+            (&app, 1, 1, 0, 0),
+            (&desktop, 1, 0, 0, 0),
+            (&desktop, 0, 1, 0, 0),
+            (&desktop, 1, 1, 450, 0),
+            (&desktop, 1, 1, 0, 450),
+            (&desktop, 42, 1, 0, 0),
+            (&desktop, 42, 1, 450, 501),
+            (&desktop, 42, 1, 501, 450),
+            (&desktop, 42, 0, 450, 450),
+        ] {
+            let error = check(path, pid, version, euid, ruid).expect_err("unexpected peer");
+            assert_eq!(
+                error.reason_code(),
+                ProtectedCarrierReasonCode::RuntimeServiceUntrusted
+            );
+            assert!(!error.retryable());
+        }
+        // A service principal can proceed to the separate PID and code checks.
+        assert!(check(&desktop, 42, 1, 450, 450).is_ok());
+        assert!(check(&app, 42, 1, 450, 450).is_ok());
+    }
+
     #[test]
     fn accept_side_close_race_is_transient_unavailable() {
         for status in [libc::EINVAL, libc::ENOTCONN, libc::EPIPE, libc::ECONNRESET] {
