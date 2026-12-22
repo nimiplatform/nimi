@@ -329,6 +329,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   }
 
   function suspendRuntime() {
+    if (snapshot.busy === 'sign-out') return;
     if (revokedLatch || snapshot.pendingRevocation) {
       clearRuntime();
       return;
@@ -1095,7 +1096,10 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     start: () => (started ??= initialize()),
     acceptCallback,
     recheck,
+    // Sign-out has already released the peer. Runtime controls must not
+    // supersede end() or change the stored disconnect preference while it settles.
     connectRuntime() {
+      if (snapshot.busy === 'sign-out') return Promise.resolve();
       if (web && platform.kind === 'remote' && session) {
         try {
           web.setDisconnected?.(session.identity.contextId, false);
@@ -1112,6 +1116,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       platform.storage.removeItem(transactionKey);
     },
     disconnectRuntime() {
+      if (snapshot.busy === 'sign-out') return;
       manualDisconnect();
       if (web && platform.kind === 'remote' && session) {
         try {

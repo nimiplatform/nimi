@@ -800,6 +800,64 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
     }
   });
 
+  it.each(['sync on revocation', 'microtask on sign-out'] as const)(
+    'keeps a failed sign-out locked and retryable after a disconnect (%s)',
+    async (timing) => {
+      const fixture = makeRemoteFixture();
+      fixture.end.mockRejectedValueOnce(new Error('Realm unavailable'));
+      const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+      const { shell, main } = mountShell(session);
+      await session.start();
+      const disconnect = vi.fn(() => shell.triggerDisconnect());
+      if (timing === 'sync on revocation') {
+        shell.addEventListener('nimi:revoked', disconnect);
+      } else {
+        shell.addEventListener('nimi:scope-change', ({ detail }) => {
+          if (detail.reason === 'signed-out') queueMicrotask(disconnect);
+        });
+      }
+
+      if (session.account.kind !== 'app-session') throw new Error('Expected remote session');
+      await session.account.signOut();
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(shell.snapshot).toMatchObject({
+        busy: 'none', pendingRevocation: true, revoked: true, view: null,
+        issue: { area: 'identity', message: 'Realm unavailable' },
+      });
+      expect(main.hasAttribute('inert')).toBe(true);
+      const retry = Array.from(shell.shadowRoot!.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Retry sign-out');
+      expect(retry?.disabled).toBe(false);
+      retry!.click();
+      expect(main.hasAttribute('inert')).toBe(true);
+      await vi.waitFor(() => expect(shell.snapshot.busy).toBe('none'));
+      expect(fixture.end).toHaveBeenCalledTimes(2);
+      expect(shell.snapshot).toMatchObject({ pendingRevocation: false, revoked: false, issue: null });
+      expect(main.hasAttribute('inert')).toBe(false);
+    },
+  );
+
+  it.each(['disconnectRuntime', 'suspendRuntime', 'connectRuntime'] as const)(
+    'finishes sign-out despite %s while the Realm response is pending',
+    async (action) => {
+      const gate = deferred<void>();
+      const fixture = makeRemoteFixture({ endImpl: () => gate.promise });
+      const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+      await session.start();
+      if (session.account.kind !== 'app-session') throw new Error('Expected remote session');
+      const ending = session.account.signOut();
+      await session[action]();
+      gate.resolve();
+      await ending;
+      expect(fixture.end).toHaveBeenCalledOnce();
+      expect(connectMock).toHaveBeenCalledOnce();
+      expect(session.getSnapshot()).toMatchObject({
+        identity: { status: 'signed-out' }, runtime: { status: 'disconnected', reason: 'signed-out' },
+        busy: 'none', pendingRevocation: false, revoked: false, view: null,
+      });
+    },
+  );
+
   it('guarantees zero true->false->true bounce during manual signOut(true) while end() is in flight', async () => {
     // Case A: end() FAILS while revoked -> stays true on every single tick!
     {
