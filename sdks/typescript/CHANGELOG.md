@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.27.1
+
+TypeScript projects using NodeNext or Bundler resolution can now check the public declarations with `skipLibCheck: false` without installing the optional Node gRPC transport. Install `@grpc/grpc-js` when using that transport at runtime.
+
 ## Unreleased — 0.27 execution and client scope
 
 Native chat receivers handle `request.partnerConversation` in `activity.onOpenRequest`. Check for this alternative before reading an activity ID or object reference. Resolve the conversation anchor with the receiver's own session. Treat text as an unsent draft and a resource-pack request as navigation only. Return `object-unavailable` for an explicit refusal. Ordinary activity opens still carry their published object reference. Only the current account management surface can list or set the default chat receiver.

@@ -78,13 +78,8 @@ function walkFiles(rootDir, output) {
 }
 
 function shouldRewriteSpecifier(specifier) {
-  if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-    return false;
-  }
-  if (path.extname(specifier)) {
-    return false;
-  }
-  return true;
+  // tsc can emit import("..") and extensionless names ending in ".generated".
+  return /^\.{1,2}(?:\/|$)/u.test(specifier) && !/\.(?:[cm]?js|json)$/u.test(specifier);
 }
 
 function appendPathSuffix(specifier, suffix) {
@@ -122,7 +117,6 @@ function resolveRuntimeSpecifier(filePath, specifier) {
 }
 
 function rewriteImportSpecifiers(filePath, content) {
-  let changed = false;
   const patterns = [
     /(\bfrom\s*['"])([^'"]+)(['"])/g,
     /(\bimport\s*['"])([^'"]+)(['"])/g,
@@ -136,15 +130,11 @@ function rewriteImportSpecifiers(filePath, content) {
       if (resolved === specifier) {
         return full;
       }
-      changed = true;
       return `${prefix}${resolved}${suffix}`;
     });
   }
 
-  return {
-    changed,
-    output,
-  };
+  return output;
 }
 
 function rewriteDistImports(outDirAbsolute) {
@@ -171,8 +161,14 @@ function rewriteDistImports(outDirAbsolute) {
     }
 
     const source = fs.readFileSync(filePath, 'utf8');
-    const { changed, output } = rewriteImportSpecifiers(filePath, source);
-    if (!changed) {
+    let output = rewriteImportSpecifiers(filePath, source);
+    if (path.relative(outDirAbsolute, filePath) === path.join('runtime', 'node-grpc.d.ts')) {
+      // Public SDK declarations reference this private module for transport
+      // options. Its internal error re-export pulls the optional gRPC adapter
+      // into every consumer's type graph, even when no transport is loaded.
+      output = output.replace(/^export \{ RuntimeNodeGrpcTransportError \} from ['"]\.\/node-grpc-errors\.js['"];$/mu, '');
+    }
+    if (output === source) {
       continue;
     }
     fs.writeFileSync(filePath, output);
