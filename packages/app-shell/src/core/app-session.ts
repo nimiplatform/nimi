@@ -266,25 +266,47 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     publish({ issue });
   }
 
-  function releasePeerHandles() {
+  function releasePeerHandles(): number {
     clearTimeout(recoveryTimer);
     clearTimeout(recoveryDeadline);
     recoveryTimer = undefined;
     recoveryDeadline = undefined;
     recoveryAttempts = 0;
-    operation++;
-    pending?.abort();
+    const gen = ++operation;
+    const previousPending = pending;
     pending = null;
-    runtimeScope?.abort();
+    const previousScope = runtimeScope;
     runtimeScope = null;
     const previous = peer;
     peer = null;
+    previousPending?.abort();
+    previousScope?.abort();
     previous?.close();
+    return gen;
   }
 
   function clearRuntime(next: Partial<NimiAppSessionSnapshot> = {}) {
     admission = null;
-    releasePeerHandles();
+    const isRevocation = REVOCATION_REASON_CODES.has(next.issue?.reasonCode ?? '');
+    if (isRevocation) {
+      revokedLatch = true;
+      hadAdmittedSession = false;
+    }
+    const gen = releasePeerHandles();
+    if (disposed) return;
+    if (operation !== gen) {
+      if (!isRevocation) return;
+      if (snapshot.identity.status === 'signed-out' || snapshot.busy === 'sign-out') return;
+      publish({
+        runtime: next.runtime ?? {
+          status: 'unavailable',
+          ...(snapshot.runtime.displayName ? { displayName: snapshot.runtime.displayName } : {}),
+        },
+        webView: null,
+        issue: next.issue ?? null,
+      });
+      return;
+    }
     publish({
       runtime: { status: 'disconnected', ...(knownPcDisplayName ? { displayName: knownPcDisplayName } : {}) },
       webView: null,
@@ -324,7 +346,8 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       return;
     }
     const displayName = admission.displayName ?? knownPcDisplayName;
-    releasePeerHandles();
+    const gen = releasePeerHandles();
+    if (disposed || operation !== gen || !admission) return;
     publish({
       runtime: { status: 'disconnected', ...(displayName ? { displayName } : {}) },
       webView: admission.viewKey ? Object.freeze({ viewKey: admission.viewKey, scope: null }) : null,
@@ -336,11 +359,23 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     expiry = undefined;
     removeInvalidation?.();
     removeInvalidation = undefined;
-    identityScope?.abort();
+    const beforeOp = operation;
+    const previousIdentityScope = identityScope;
     identityScope = null;
+    previousIdentityScope?.abort();
+    if (disposed) return;
     knownPcDisplayName = undefined;
     knownTarget = null;
+    if (operation !== beforeOp) {
+      if (snapshot.identity.status === 'signed-in') {
+        publish({ identity: { status }, busy: 'none', ...next });
+      }
+      return;
+    }
     clearRuntime({ identity: { status }, busy: 'none', ...next });
+    if (!disposed && snapshot.identity.status === 'signed-in') {
+      publish({ identity: { status }, busy: 'none', ...next });
+    }
   }
 
   function identify(user: NimiAppIdentity | null) {
@@ -408,7 +443,9 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     const displayName = admission?.displayName ?? knownPcDisplayName;
     recoveryDeadline ??= setTimeout(() => {
       // Stop automatic attempts, but let the same admitted view retry with its draft.
+      const expectedOp = operation + 1;
       suspendRuntime();
+      if (disposed || operation !== expectedOp) return;
       report(
         createNimiError({
           message: 'Could not reconnect to the primary PC.',
@@ -426,11 +463,14 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   }
 
   function scheduleRecovery() {
-    if (!admission?.viewKey || disposed || !session?.active) return;
+    if (!admission?.viewKey || disposed || !session?.active || snapshot.revoked) return;
+    const gen = operation;
     beginRecovery(admission.viewKey);
+    if (disposed || !admission?.viewKey || !session?.active || operation !== gen || snapshot.revoked) return;
     const delay = Math.min(1000 * 2 ** recoveryAttempts++, 8000);
     recoveryTimer = setTimeout(() => {
       recoveryTimer = undefined;
+      if (disposed || !admission?.viewKey || !session?.active || operation !== gen || snapshot.revoked) return;
       void connectRuntime();
     }, delay);
   }
@@ -465,6 +505,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       beginRecovery(recovering);
     }
     try {
+      if (disposed || current !== operation) return;
       const shouldEnableTunnel =
         platform.config.enableTunnel !== undefined
           ? platform.config.enableTunnel
@@ -480,9 +521,11 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
           if (disposed || current !== operation) return;
           if (stage === 'closed') {
             if (!peer) return;
-            runtimeScope?.abort();
+            const scopeController = runtimeScope;
             runtimeScope = null;
             peer = null;
+            scopeController?.abort();
+            if (disposed || current !== operation) return;
             if (admission?.viewKey && verified.active) scheduleRecovery();
             else {
               clearRuntime();
@@ -511,6 +554,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         });
       }
       if (connection.closed) {
+        if (pending === controller) pending = null;
         if (recovering) scheduleRecovery();
         else {
           publish({
@@ -534,8 +578,10 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         displayName: connection.primary.displayName,
       };
       peer = connection;
+      if (pending === controller) pending = null;
       connected(connection, connection.features, connection.primary.displayName);
     } catch (error) {
+      if (pending === controller) pending = null;
       if (!disposed && current === operation) {
         const { reasonCode, retryable } = extractNimiErrorFields(error);
         const transient =

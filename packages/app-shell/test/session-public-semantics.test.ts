@@ -1106,4 +1106,311 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
     expect(session.getSnapshot().revoked).toBe(true);
     expect(slotChannels[0]!.closed).toBe(true);
   });
+
+  it('stops recovery and stale event dispatch when nimi:scope-change synchronously calls disconnectRuntime()', async () => {
+    vi.useFakeTimers();
+    const fixture = makeRemoteFixture();
+    const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    const { shell } = mountShell(session, { accessMode: 'guest-preview' });
+    await session.start();
+
+    expect(connectMock).toHaveBeenCalledTimes(1);
+    expect(shell.snapshot.runtime.status).toBe('connected');
+
+    const events: Array<
+      | { type: 'scope-change'; reason: string; retained: boolean; viewKey: string | null }
+      | { type: 'disconnected'; manual: boolean; retained: boolean }
+      | { type: 'state-change'; runtimeStatus: string; reason?: string; viewNull: boolean }
+    > = [];
+
+    shell.addEventListener('nimi:scope-change', (event) => {
+      events.push({
+        type: 'scope-change',
+        reason: event.detail.reason,
+        retained: event.detail.retained,
+        viewKey: event.detail.viewKey,
+      });
+      if (event.detail.reason === 'transient-disconnect') {
+        shell.session?.disconnectRuntime();
+      }
+    });
+    shell.addEventListener('nimi:disconnected', (event) => {
+      events.push({
+        type: 'disconnected',
+        manual: event.detail.manual,
+        retained: event.detail.retained,
+      });
+    });
+    shell.addEventListener('nimi:state-change', (event) => {
+      const runtime = event.detail.snapshot.runtime;
+      events.push({
+        type: 'state-change',
+        runtimeStatus: runtime.status,
+        ...(runtime.status === 'disconnected' || runtime.status === 'unavailable' ? { reason: runtime.reason } : {}),
+        viewNull: event.detail.snapshot.view === null,
+      });
+    });
+
+    fixture.emitStage('closed');
+    await vi.advanceTimersByTimeAsync(35_000);
+
+    expect(connectMock).toHaveBeenCalledTimes(1);
+    const finalSnap = shell.snapshot;
+    expect(finalSnap).toBe(session.getSnapshot());
+    expect(finalSnap.runtime.status).toBe('disconnected');
+    if (finalSnap.runtime.status === 'disconnected') {
+      expect(finalSnap.runtime.reason).toBe('manual-disconnect');
+    }
+    expect(finalSnap.view).toBeNull();
+    expect(finalSnap.webView).toBeNull();
+    expect(finalSnap.revoked).toBe(false);
+    expect(finalSnap.issue).toBeNull();
+    expect(shell.scope).toBeNull();
+
+    const manualDisconnectIndex = events.findIndex(
+      (entry) => entry.type === 'scope-change' && entry.reason === 'manual-disconnect',
+    );
+    expect(manualDisconnectIndex).toBeGreaterThanOrEqual(0);
+    expect(events.slice(manualDisconnectIndex)).toEqual([
+      { type: 'scope-change', reason: 'manual-disconnect', retained: false, viewKey: null },
+      { type: 'disconnected', manual: true, retained: false },
+      { type: 'state-change', runtimeStatus: 'disconnected', reason: 'manual-disconnect', viewNull: true },
+    ]);
+  });
+
+  it('still emits nimi:scope-change when nimi:revoked listener synchronously calls signOut()', async () => {
+    const fixture = makeRemoteFixture();
+    const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    const { shell } = mountShell(session, { accessMode: 'guest-preview' });
+    await session.start();
+    expect(shell.scope).not.toBeNull();
+
+    const trace: Array<{ event: string; detail?: unknown }> = [];
+    shell.addEventListener('nimi:revoked', (event) => {
+      trace.push({ event: 'nimi:revoked', detail: event.detail });
+      if (shell.session?.account.kind === 'app-session') {
+        void shell.session.account.signOut();
+      }
+    });
+    shell.addEventListener('nimi:scope-change', (event) => {
+      trace.push({ event: 'nimi:scope-change', detail: event.detail });
+    });
+
+    fixture.read.mockRejectedValueOnce(
+      createNimiError({ message: 'Paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED', source: 'realm' }),
+    );
+    await session.recheck();
+
+    expect(trace.filter((e) => e.event === 'nimi:revoked')).toHaveLength(1);
+    const scopeChanges = trace.filter((e) => e.event === 'nimi:scope-change');
+    expect(scopeChanges).toHaveLength(1);
+    expect(scopeChanges[0]!.detail).toEqual({
+      scope: null,
+      viewKey: null,
+      retained: false,
+      reason: 'revoked',
+    });
+    expect(shell.scope).toBeNull();
+  });
+
+  it('still emits nimi:disconnected when nimi:scope-change synchronously calls suspendRuntime() or disconnectRuntime() on non-retained close', async () => {
+    vi.useFakeTimers();
+
+    // (a) Cookie Web transient disconnect -> listener calls suspendRuntime()
+    const webFixture = makeRemoteFixture();
+    const webSession = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    const { shell: webShell } = mountShell(webSession, { accessMode: 'guest-preview' });
+    await webSession.start();
+    const retainedViewKey = webShell.snapshot.view!.viewKey;
+
+    const webDisconnected: Array<{ manual: boolean; retained: boolean }> = [];
+    webShell.addEventListener('nimi:scope-change', (event) => {
+      if (event.detail.reason === 'transient-disconnect') {
+        webShell.session?.suspendRuntime();
+      }
+    });
+    webShell.addEventListener('nimi:disconnected', (event) => {
+      webDisconnected.push(event.detail);
+    });
+
+    webFixture.emitStage('closed');
+    await vi.advanceTimersByTimeAsync(35_000);
+
+    expect(connectMock).toHaveBeenCalledTimes(1);
+    expect(webDisconnected).toEqual([{ manual: false, retained: true }]);
+    expect(webShell.snapshot.runtime.status).toBe('disconnected');
+    expect(webShell.snapshot.view).toEqual({ viewKey: retainedViewKey, scope: null });
+
+    webShell.remove();
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+
+    // (b) Non-cookie Managed Web non-retained disconnect -> listener calls disconnectRuntime()
+    const managedFixture = makeRemoteFixture();
+    completeMock.mockResolvedValueOnce(managedFixture.verified as never);
+    sessionStorage.setItem(`nimi.remote-app.${BASE_CONFIG.clientId}.login`, JSON.stringify({ state: 'st-repro2' }));
+    const managedSession = track(createWebNimiAppSession({ ...BASE_CONFIG }));
+    const { shell: managedShell } = mountShell(managedSession, { accessMode: 'guest-preview' });
+    await managedSession.start();
+    await managedSession.acceptCallback(`${BASE_CONFIG.redirectUri}?code=ok&state=st-repro2`);
+    expect(managedShell.scope).not.toBeNull();
+
+    const managedDisconnected: Array<{ manual: boolean; retained: boolean }> = [];
+    managedShell.addEventListener('nimi:scope-change', (event) => {
+      if (event.detail.reason === 'session-changed') {
+        managedShell.session?.disconnectRuntime();
+      }
+    });
+    managedShell.addEventListener('nimi:disconnected', (event) => {
+      managedDisconnected.push(event.detail);
+    });
+
+    managedFixture.emitStage('closed');
+
+    expect(managedDisconnected).toEqual([{ manual: true, retained: false }]);
+    expect(managedShell.snapshot.runtime.status).toBe('disconnected');
+    if (managedShell.snapshot.runtime.status === 'disconnected') {
+      expect(managedShell.snapshot.runtime.reason).toBe('manual-disconnect');
+    }
+  });
+
+  it('guards suspendRuntime() and clearRuntime() when scope.signal abort listener re-entrantly calls disconnectRuntime() or signOut()', async () => {
+    // REPRO 3: suspendRuntime() with scope.signal abort -> disconnectRuntime() must NOT throw TypeError
+    const fixtureA = makeRemoteFixture();
+    const sessionA = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    await sessionA.start();
+    const scopeA = sessionA.getSnapshot().view!.scope!;
+    scopeA.signal.addEventListener('abort', () => {
+      sessionA.disconnectRuntime();
+    }, { once: true });
+
+    expect(() => sessionA.suspendRuntime()).not.toThrow();
+    const snapA = sessionA.getSnapshot();
+    expect(snapA.runtime.status).toBe('disconnected');
+    if (snapA.runtime.status === 'disconnected') {
+      expect(snapA.runtime.reason).toBe('manual-disconnect');
+    }
+    expect(snapA.view).toBeNull();
+    expect(fixtureA.close).toHaveBeenCalledTimes(1);
+
+    // REPRO 5: non-revocation disconnectRuntime() with scope.signal abort -> signOut() preserves reason: 'signed-out'
+    makeRemoteFixture({ accountId: 'bob' });
+    const sessionB = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    await sessionB.start();
+    const scopeB = sessionB.getSnapshot().view!.scope!;
+    let signOutPromise: Promise<void> | undefined;
+    scopeB.signal.addEventListener('abort', () => {
+      if (sessionB.account.kind === 'app-session') {
+        signOutPromise = sessionB.account.signOut();
+      }
+    }, { once: true });
+
+    sessionB.disconnectRuntime();
+    await signOutPromise;
+    const snapB = sessionB.getSnapshot();
+    expect(snapB.identity.status).toBe('signed-out');
+    expect(snapB.runtime.status).toBe('disconnected');
+    if (snapB.runtime.status === 'disconnected') {
+      expect(snapB.runtime.reason).toBe('signed-out');
+    }
+    expect(snapB.view).toBeNull();
+
+    // REPRO 6: revocation (RUNTIME_CLIENT_SOURCE_PAUSED & RUNTIME_CLIENT_SOURCE_CHANGED) with scope.signal abort -> disconnectRuntime()
+    // MUST stay fail-closed: revoked=true, issue.reasonCode preserved, nimi:revoked fired, requireRuntime='revoked', Light DOM inert!
+    for (const [accountId, trigger] of [
+      [
+        'dave',
+        (fx: ReturnType<typeof makeRemoteFixture>) => {
+          fx.read.mockRejectedValueOnce(
+            createNimiError({ message: 'Paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED', source: 'realm' }),
+          );
+          return 'RUNTIME_CLIENT_SOURCE_PAUSED';
+        },
+      ],
+      [
+        'erin',
+        (fx: ReturnType<typeof makeRemoteFixture>) => {
+          fx.read.mockResolvedValueOnce({
+            ...fx.context,
+            source: { ...fx.context.source, sourceRevision: 2 },
+          } as never);
+          return 'RUNTIME_CLIENT_SOURCE_CHANGED';
+        },
+      ],
+    ] as const) {
+      document.head.replaceChildren();
+      document.body.replaceChildren();
+      const fx = makeRemoteFixture({ accountId });
+      const sess = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+      const { shell, main } = mountShell(sess, { accessMode: 'guest-preview' });
+      await sess.start();
+      expect(main.hasAttribute('inert')).toBe(false);
+
+      const revokedEvents: unknown[] = [];
+      shell.addEventListener('nimi:revoked', (e) => revokedEvents.push(e.detail));
+      shell.scope!.signal.addEventListener('abort', () => {
+        shell.session?.disconnectRuntime();
+      }, { once: true });
+
+      const expectedCode = trigger(fx);
+      await sess.recheck();
+
+      expect(sess.getSnapshot().revoked).toBe(true);
+      expect(sess.getSnapshot().issue?.reasonCode).toBe(expectedCode);
+      expect(sess.getSnapshot().view).toBeNull();
+      expect(shell.scope).toBeNull();
+      expect(revokedEvents).toHaveLength(1);
+      expect(shell.requireRuntime({ silent: true })).toMatchObject({ ok: false, reason: 'revoked' });
+      expect(main.hasAttribute('inert')).toBe(true);
+      shell.remove();
+    }
+
+    // Adjacent safeguard: signOut() with scope.signal abort -> disconnectRuntime() MUST still transition identity to signed-out
+    makeRemoteFixture({ accountId: 'carol' });
+    const sessionC = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    await sessionC.start();
+    const scopeC = sessionC.getSnapshot().view!.scope!;
+    scopeC.signal.addEventListener('abort', () => {
+      sessionC.disconnectRuntime();
+    }, { once: true });
+    if (sessionC.account.kind === 'app-session') {
+      await sessionC.account.signOut();
+    }
+    expect(sessionC.getSnapshot().identity.status).toBe('signed-out');
+  });
+
+  it('executes a synchronous re-entrant connectRuntime() invoked during failed/closed recovery publish', async () => {
+    vi.useFakeTimers();
+    const fixture = makeRemoteFixture();
+    const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+    await session.start();
+    expect(connectMock).toHaveBeenCalledTimes(1);
+
+    // Next recovery attempt rejects transiently; subsequent immediate re-entrant attempt succeeds
+    connectMock
+      .mockRejectedValueOnce(
+        createNimiError({ message: 'Transient', reasonCode: 'DIRECT_CONNECTION_UNAVAILABLE', source: 'sdk' }),
+      )
+      .mockImplementationOnce(async () => fixture.makeConnection() as never);
+
+    let reentrantAttempted = false;
+    const unsubscribe = session.subscribe(() => {
+      const snap = session.getSnapshot();
+      // During the failed recovery attempt (after 1st timer fired -> connectMock called 2 times), trigger immediate reconnect
+      if (!reentrantAttempted && connectMock.mock.calls.length === 2 && snap.runtime.status === 'recovering') {
+        reentrantAttempted = true;
+        void session.connectRuntime();
+      }
+    });
+
+    // Drop peer -> schedules 1s timer -> fires 2nd connectMock (rejects transiently) -> listener immediately calls connectRuntime() (3rd connectMock!)
+    fixture.emitStage('closed');
+    await vi.advanceTimersByTimeAsync(1_000);
+    unsubscribe();
+
+    expect(reentrantAttempted).toBe(true);
+    expect(connectMock).toHaveBeenCalledTimes(3);
+    expect(session.getSnapshot().runtime.status).toBe('connected');
+    expect(session.getSnapshot().view?.scope).not.toBeNull();
+  });
 });

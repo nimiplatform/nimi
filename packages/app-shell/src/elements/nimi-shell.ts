@@ -414,6 +414,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
   private _snapshot: NimiAppSessionSnapshot = DEFAULT_EMPTY_SNAPSHOT;
   private _lastScope: NimiAppScope | null = null;
   private _lastViewKey: string | null = null;
+  private _wasConnectedForDisconnect = false;
   private _admittedAccountId: string | null = null;
   private _centerTarget: NimiCenterTarget | null = null;
   private _centerPrompt: NimiCenterPrompt | null = null;
@@ -582,6 +583,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._ready = false;
     this._lastScope = null;
     this._lastViewKey = null;
+    this._wasConnectedForDisconnect = false;
     this.clearPrivateSlotCaches();
     this.removeDock();
     if (this._toastTimer !== null) {
@@ -1958,6 +1960,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       }
     }
 
+    if (next.runtime.status === 'connected') {
+      this._wasConnectedForDisconnect = true;
+    }
+
     const prevScope = this._lastScope;
     const prevViewKey = this._lastViewKey;
     const nextView = next.view;
@@ -2030,8 +2036,6 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       this._drawerSeeding = false;
       this._drawerSaving = false;
       this._drawerLoading = false;
-      this._lastScope = nextScope;
-      this._lastViewKey = nextViewKey;
       scopeChangeDetail = { scope: nextScope, viewKey: nextViewKey, retained, reason };
     }
 
@@ -2039,8 +2043,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       next.revoked
         ? null
         : scopeChangeDetail?.reason === 'manual-disconnect'
+            || (this._wasConnectedForDisconnect && disconnectReason === 'manual-disconnect')
           ? { manual: true, retained: false }
-          : previous.runtime.status === 'connected'
+          : this._wasConnectedForDisconnect
               && next.runtime.status !== 'connected'
               && disconnectReason !== 'manual-disconnect'
               && next.identity.status !== 'signed-out'
@@ -2060,7 +2065,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           detail: { reasonCode },
         }),
       );
+      if (this._snapshot !== next) return;
     }
+
+    this._lastScope = nextScope;
+    this._lastViewKey = nextViewKey;
+
     if (scopeChangeDetail) {
       this.dispatchEvent(
         new CustomEvent('nimi:scope-change', {
@@ -2069,7 +2079,13 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           detail: scopeChangeDetail,
         }),
       );
+      if (this._snapshot !== next) return;
     }
+
+    if (next.runtime.status !== 'connected') {
+      this._wasConnectedForDisconnect = false;
+    }
+
     if (disconnectedDetail) {
       this.dispatchEvent(
         new CustomEvent('nimi:disconnected', {
@@ -2078,6 +2094,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
           detail: disconnectedDetail,
         }),
       );
+      if (this._snapshot !== next) return;
     }
     this.dispatchEvent(
       new CustomEvent('nimi:state-change', {
@@ -2086,6 +2103,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         detail: { snapshot: next },
       }),
     );
+    if (this._snapshot !== next) return;
 
     this.render();
     this.notifyInternal();

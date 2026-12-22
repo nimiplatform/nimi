@@ -21,6 +21,15 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const show = (id: string, visible: boolean) => { element(id).hidden = !visible; };
 const text = (id: string, value: string) => { element(id).textContent = value; };
 
+const REVOCATION_REASON_CODES = new Set([
+  'RUNTIME_CLIENT_SOURCE_PAUSED',
+  'RUNTIME_CLIENT_NOT_ADMITTED',
+  'SOURCE_NOT_ALLOWED',
+  'RUNTIME_CLIENT_CONTEXT_INVALID',
+  'PRIMARY_RUNTIME_BINDING_CHANGED',
+  'RUNTIME_CLIENT_SOURCE_CHANGED',
+]);
+
 let state: SiteState = { user: null, context: null, nimi: null };
 let connection: RemoteRuntimeConnection | undefined;
 let runtimeSession: RuntimeClientSession | undefined;
@@ -30,6 +39,11 @@ let cancelGeneration: (() => Promise<void>) | undefined;
 let lastJob: NimiLocalAppScenarioJob | undefined;
 let connectStage: NimiShellConnectStage | undefined;
 let lastIssue: NimiAppSessionSnapshot['issue'] = null;
+let hadAdmittedNimi = false;
+let revokedLatch = false;
+let pendingRevocation = false;
+let pendingManualSignOutCount = 0;
+let disconnectReason: 'manual-disconnect' | 'signed-out' | undefined;
 let viewCounter = 0;
 let activeIdentityAbort: AbortController | undefined;
 let activeIdentityViewKey = 'signed-out';
@@ -39,7 +53,31 @@ const performing = new Map<HTMLButtonElement, () => boolean>();
 const sessionListeners = new Set<() => void>();
 let refreshSequence = 0;
 
+function isRevocationReasonCode(reasonCode: string | undefined): boolean {
+  return Boolean(reasonCode && REVOCATION_REASON_CODES.has(reasonCode));
+}
+
+function isRevoked(): boolean {
+  return revokedLatch || pendingRevocation || isRevocationReasonCode(lastIssue?.reasonCode);
+}
+
+function markUnexpectedSessionLoss(): void {
+  if (!hadAdmittedNimi) return;
+  revokedLatch = true;
+  hadAdmittedNimi = false;
+}
+
+function issueFor(error: unknown, area: 'identity' | 'runtime'): NonNullable<NimiAppSessionSnapshot['issue']> {
+  const fields = extractNimiErrorFields(error);
+  return {
+    area,
+    reasonCode: fields.reasonCode || (area === 'runtime' ? 'REMOTE_CONNECTION_FAILED' : 'IDENTITY_REQUEST_FAILED'),
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
 function buildSnapshot(): NimiAppSessionSnapshot {
+  const revoked = isRevoked();
   const identity: NimiAppSessionSnapshot['identity'] = state.nimi
     ? {
         status: 'signed-in',
@@ -53,7 +91,7 @@ function buildSnapshot(): NimiAppSessionSnapshot {
     : { status: 'signed-out' };
 
   let runtime: NimiAppSessionSnapshot['runtime'];
-  if (connection && !connection.closed && connection.role === 'app' && runtimeSession?.active) {
+  if (!revoked && connection && !connection.closed && connection.role === 'app' && runtimeSession?.active) {
     const scope = {
       client: connection,
       features: connection.features,
@@ -63,25 +101,30 @@ function buildSnapshot(): NimiAppSessionSnapshot {
     runtime = { status: 'connected', scope };
   } else if (connecting) {
     runtime = { status: 'connecting', ...(connectStage ? { stage: connectStage } : {}) };
+  } else if (revoked && isRevocationReasonCode(lastIssue?.reasonCode)) {
+    runtime = { status: 'unavailable' };
   } else {
-    runtime = { status: 'disconnected' };
+    runtime = {
+      status: 'disconnected',
+      ...(disconnectReason ? { reason: disconnectReason } : {}),
+    };
   }
 
   const webView =
-    identity.status === 'signed-in' && runtime.status === 'connected'
+    !revoked && identity.status === 'signed-in' && runtime.status === 'connected'
       ? { viewKey: activeIdentityViewKey, scope: runtime.scope }
       : null;
 
-  return {
+  return Object.freeze({
     identity,
     runtime,
     busy: 'none',
     issue: lastIssue,
-    pendingRevocation: false,
-    revoked: false,
+    pendingRevocation,
+    revoked,
     view: webView,
     webView,
-  };
+  });
 }
 
 function notifyShell(): void {
@@ -100,11 +143,11 @@ function clearNotice(): void {
 element('notice-dismiss').addEventListener('click', clearNotice);
 
 function isCurrentConnection(active: RemoteRuntimeConnection | undefined): boolean {
-  return !!active && connection === active && !active.closed && !!runtimeSession?.active;
+  return !isRevoked() && !!active && connection === active && !active.closed && !!runtimeSession?.active;
 }
 
 function appConnection() {
-  if (!connection || connection.closed || connection.role !== 'app' || !runtimeSession?.active) {
+  if (isRevoked() || !connection || connection.closed || connection.role !== 'app' || !runtimeSession?.active) {
     throw new Error('请先连接自己的主 Runtime。');
   }
   return connection;
@@ -158,19 +201,29 @@ function resetConnectionView(status: string): void {
   updateWorkspaceControls();
 }
 
-function closeConnection(): void {
+function closeConnection(reason?: 'manual-disconnect' | 'signed-out'): void {
   const cancel = cancelGeneration;
-  connecting?.abort();
+  disconnectReason = reason;
+  const activeConnecting = connecting;
   connecting = undefined;
-  connection?.close();
-  sessionAbort?.abort();
+  activeConnecting?.abort();
+  const activeConnection = connection;
+  connection = undefined;
+  activeConnection?.close();
+  const activeAbort = sessionAbort;
   sessionAbort = undefined;
+  activeAbort?.abort();
   runtimeSession = undefined;
   if (cancel) void cancel().catch(() => undefined);
   resetConnectionView('未连接主 Runtime');
 }
 
-async function api<T>(path: string, body: Record<string, string> = {}, expected = state.context): Promise<T> {
+async function api<T>(
+  path: string,
+  body: Record<string, string> = {},
+  expected = state.context,
+  allowContextRotation = false,
+): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     headers: {
@@ -181,23 +234,56 @@ async function api<T>(path: string, body: Record<string, string> = {}, expected 
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || `请求失败（${response.status}）。`);
-  if (expected !== state.context) throw new Error('网站账号已改变，旧请求的结果已丢弃。');
+  if (!allowContextRotation && expected !== state.context) {
+    throw new Error('网站账号已改变，旧请求的结果已丢弃。');
+  }
   return result as T;
 }
 
+async function performManualSignOut(path: '/api/runtime/end' | '/api/logout' | '/api/unlink'): Promise<void> {
+  hadAdmittedNimi = false;
+  closeConnection('signed-out');
+  changes.postMessage('account-changed');
+  pendingManualSignOutCount += 1;
+  const expected = state.context;
+  try {
+    await api(path, {}, expected, true);
+    revokedLatch = false;
+    pendingRevocation = false;
+    lastIssue = null;
+  } catch (error) {
+    pendingRevocation = true;
+    lastIssue = issueFor(error, 'identity');
+    notifyShell();
+    throw error;
+  } finally {
+    pendingManualSignOutCount -= 1;
+  }
+}
+
 async function refresh(): Promise<void> {
+  if (pendingManualSignOutCount > 0) return;
   const sequence = ++refreshSequence;
   const response = await fetch('/api/session', { cache: 'no-store' });
   if (!response.ok) throw new Error('无法读取网站登录状态。');
   const next = await response.json() as SiteState;
-  if (sequence !== refreshSequence) return;
+  if (sequence !== refreshSequence || pendingManualSignOutCount > 0) return;
+  const previousUserId = state.user?.id;
   if (next.context !== state.context || next.nimi?.contextId !== state.nimi?.contextId) {
+    if (next.nimi) {
+      revokedLatch = false;
+      pendingRevocation = false;
+      hadAdmittedNimi = true;
+    } else {
+      markUnexpectedSessionLoss();
+    }
+    state = next;
     activeIdentityAbort?.abort();
     activeIdentityAbort = next.nimi ? new AbortController() : undefined;
     activeIdentityViewKey = next.nimi ? `nimi-${++viewCounter}` : 'signed-out';
-    lastIssue = null;
-    closeConnection();
-    if (next.user?.id !== state.user?.id) clearNotice();
+    if (!pendingRevocation || next.nimi) lastIssue = null;
+    closeConnection(disconnectReason === 'signed-out' && !next.nimi ? 'signed-out' : undefined);
+    if (next.user?.id !== previousUserId) clearNotice();
     text('output', '生成的内容会出现在这里。当前草稿仅保留在此页面。');
     element<HTMLTextAreaElement>('prompt').value = '';
     lastJob = undefined;
@@ -205,8 +291,9 @@ async function refresh(): Promise<void> {
     element<HTMLTextAreaElement>('job-text').value = '';
     text('job-state', '尚未查询任务。');
     text('job-result', '');
+  } else {
+    state = next;
   }
-  state = next;
   show('sign-in', !state.user);
   show('account', !!state.user);
   text('site-user', state.user?.username ?? '');
@@ -240,7 +327,13 @@ async function connectRuntimeNow(): Promise<void> {
     && state.nimi?.contextId === identity.contextId
     && Date.parse(identity.expiresAt) > Date.now();
   const expiry = setTimeout(() => abort.abort(), Math.max(0, Date.parse(identity.expiresAt) - Date.now()));
-  abort.signal.addEventListener('abort', () => clearTimeout(expiry), { once: true });
+  abort.signal.addEventListener('abort', () => {
+    clearTimeout(expiry);
+    if (sessionAbort === abort) {
+      markUnexpectedSessionLoss();
+      closeConnection();
+    }
+  }, { once: true });
 
   const nextSession: RuntimeClientSession = {
     identity,
@@ -290,6 +383,11 @@ async function connectRuntimeNow(): Promise<void> {
       connected.close();
       throw new Error('此网站需要普通生态应用身份，不能使用管理客户端登记。');
     }
+    revokedLatch = false;
+    pendingRevocation = false;
+    hadAdmittedNimi = true;
+    lastIssue = null;
+    disconnectReason = undefined;
     connection = connected;
     connecting = undefined;
     connectStage = 'connected';
@@ -299,13 +397,16 @@ async function connectRuntimeNow(): Promise<void> {
     await getNimiShell()?.refreshSlots();
     updateWorkspaceControls();
   } catch (error) {
-    const fields = extractNimiErrorFields(error);
-    lastIssue = {
-      area: 'runtime',
-      reasonCode: fields.reasonCode || 'REMOTE_CONNECTION_FAILED',
-      message: error instanceof Error ? error.message : String(error),
-    };
-    notifyShell();
+    if (connecting === attempt) connecting = undefined;
+    const issue = issueFor(error, 'runtime');
+    lastIssue = issue;
+    if (isRevocationReasonCode(issue.reasonCode)) {
+      revokedLatch = true;
+      hadAdmittedNimi = false;
+      closeConnection();
+    } else {
+      notifyShell();
+    }
     throw error;
   } finally {
     if (connecting === attempt) connecting = undefined;
@@ -316,6 +417,7 @@ async function startNimiSignIn(): Promise<void> {
   if (!state.user) {
     throw new Error('请先登录或创建写作台网站账号，再关联 Nimi。');
   }
+  hadAdmittedNimi = false;
   closeConnection();
   changes.postMessage('account-changed');
   const result = await api<{ authorizationUrl: string }>('/api/connect');
@@ -323,9 +425,7 @@ async function startNimiSignIn(): Promise<void> {
 }
 
 async function signOutNimi(): Promise<void> {
-  closeConnection();
-  changes.postMessage('account-changed');
-  await api('/api/runtime/end');
+  await performManualSignOut('/api/runtime/end');
   await refresh();
 }
 
@@ -340,7 +440,7 @@ const websiteShellSession: NimiAppSession = Object.freeze({
   recheck: async () => { await refresh(); },
   connectRuntime: async () => { await connectRuntimeNow().catch(notice); },
   cancelSignIn: () => { connecting?.abort(); },
-  disconnectRuntime: () => { closeConnection(); },
+  disconnectRuntime: () => { closeConnection('manual-disconnect'); },
   suspendRuntime: () => { closeConnection(); },
   account: {
     kind: 'app-session' as const,
@@ -405,18 +505,10 @@ element<HTMLFormElement>('credentials').addEventListener('submit', (event) => {
   });
 });
 
-action('logout', async () => {
-  closeConnection();
-  changes.postMessage('account-changed');
-  await api('/api/logout');
-});
-action('unlink', async () => {
-  closeConnection();
-  changes.postMessage('account-changed');
-  await api('/api/unlink');
-});
+action('logout', () => performManualSignOut('/api/logout'));
+action('unlink', () => performManualSignOut('/api/unlink'));
 action('link', startNimiSignIn);
-action('disconnect', async () => { closeConnection(); });
+action('disconnect', async () => { closeConnection('manual-disconnect'); });
 action('connect', connectRuntimeNow);
 
 async function generate(): Promise<void> {
@@ -542,10 +634,11 @@ action('cancel-job', async () => {
 }, 'runtime');
 
 changes.onmessage = () => {
+  markUnexpectedSessionLoss();
   closeConnection();
   void refresh().catch(notice);
 };
-window.addEventListener('pagehide', closeConnection);
+window.addEventListener('pagehide', () => closeConnection());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refresh().catch(notice);
 });
