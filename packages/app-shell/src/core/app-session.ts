@@ -328,8 +328,14 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     });
   }
 
+  // clearIdentity drops the scope before either abort callback runs. The
+  // snapshot can still say "signed-in" then, and end() may still need session.
+  function canControlRuntime() {
+    return platform.kind === 'desktop' || identityScope !== null;
+  }
+
   function suspendRuntime() {
-    if (snapshot.busy === 'sign-out') return;
+    if (!canControlRuntime()) return;
     if (revokedLatch || snapshot.pendingRevocation) {
       clearRuntime();
       return;
@@ -1096,10 +1102,8 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     start: () => (started ??= initialize()),
     acceptCallback,
     recheck,
-    // Sign-out has already released the peer. Runtime controls must not
-    // supersede end() or change the stored disconnect preference while it settles.
     connectRuntime() {
-      if (snapshot.busy === 'sign-out') return Promise.resolve();
+      if (!canControlRuntime()) return Promise.resolve();
       if (web && platform.kind === 'remote' && session) {
         try {
           web.setDisconnected?.(session.identity.contextId, false);
@@ -1116,7 +1120,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       platform.storage.removeItem(transactionKey);
     },
     disconnectRuntime() {
-      if (snapshot.busy === 'sign-out') return;
+      if (!canControlRuntime()) return;
       manualDisconnect();
       if (web && platform.kind === 'remote' && session) {
         try {

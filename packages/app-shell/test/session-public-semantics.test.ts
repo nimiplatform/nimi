@@ -800,7 +800,28 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
     }
   });
 
-  it.each(['sync on revocation', 'microtask on sign-out'] as const)(
+  it.each(['identity', 'runtime'] as const)(
+    'preserves the signed-out event when the %s abort handler disconnects',
+    async (source) => {
+      makeRemoteFixture();
+      const session = track(createWebNimiAppSession({ ...BASE_CONFIG, credentialMode: 'same-origin-cookie' }));
+      const { shell } = mountShell(session);
+      await session.start();
+      const { identity, runtime } = session.getSnapshot();
+      if (identity.status !== 'signed-in' || runtime.status !== 'connected'
+        || session.account.kind !== 'app-session') throw new Error('Expected a connected web session');
+      const reasons: string[] = [];
+      shell.addEventListener('nimi:scope-change', ({ detail }) => reasons.push(detail.reason));
+      const signal = source === 'identity' ? identity.signal : runtime.scope.signal;
+      signal.addEventListener('abort', () => shell.triggerDisconnect(), { once: true });
+      await session.account.signOut();
+      expect(signal.aborted).toBe(true);
+      expect(reasons).toEqual(['signed-out']);
+      expect(Object.keys(localStorage).some((key) => key.endsWith(':disconnected'))).toBe(false);
+    },
+  );
+
+  it.each(['sync on revocation', 'microtask on sign-out', 'microtask on revocation'] as const)(
     'keeps a failed sign-out locked and retryable after a disconnect (%s)',
     async (timing) => {
       const fixture = makeRemoteFixture();
@@ -811,6 +832,8 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
       const disconnect = vi.fn(() => shell.triggerDisconnect());
       if (timing === 'sync on revocation') {
         shell.addEventListener('nimi:revoked', disconnect);
+      } else if (timing === 'microtask on revocation') {
+        shell.addEventListener('nimi:revoked', () => queueMicrotask(disconnect));
       } else {
         shell.addEventListener('nimi:scope-change', ({ detail }) => {
           if (detail.reason === 'signed-out') queueMicrotask(disconnect);
