@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+// Register the Shell during module loading, before the website's test clock starts.
+import '@nimiplatform/app-shell/runtime';
 import type { NimiShellElement } from '@nimiplatform/app-shell';
 import { connectRemoteRuntime, type RemoteRuntimeAppConnection } from '@nimiplatform/sdk/runtime/remote';
 import { createNimiError } from '@nimiplatform/sdk/types';
@@ -25,12 +27,12 @@ let endPaths: string[];
 let closePeer: () => void;
 
 beforeAll(async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   // jsdom does not implement the modal methods used by the shell's retry gate.
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  document.documentElement.innerHTML = html;
   vi.stubGlobal('BroadcastChannel', class { postMessage() {} close() {} });
+  document.documentElement.innerHTML = html;
   site = { ...signedIn(), context: 'initial', nimi: null };
   vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
     if (path === '/api/session') return Response.json(site);
