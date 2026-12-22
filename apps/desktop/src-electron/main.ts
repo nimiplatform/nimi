@@ -52,7 +52,11 @@ import {
 } from './local-development-host.js';
 import { importPickedModelFile } from './model-file-import.js';
 import { createDesktopElectronProductControlHost } from './product-control-host.js';
-import { createDesktopMacOSRuntimeServiceHost } from './macos-runtime-service.js';
+import {
+  createDesktopMacOSRuntimeServiceHost,
+  unregisterDesktopMacOSRuntimeServices,
+  type MacOSRuntimeServicePorts,
+} from './macos-runtime-service.js';
 import {
   NIMI_RUNTIME_STORED_DATA_UNSUPPORTED,
   observeDesktopRuntimeMaintenance,
@@ -406,39 +410,67 @@ if (SOURCE_PER_USER_RUNTIME_D2) {
 }
 configureDesktopElectronChromiumRuntime();
 
-const unregisterProductionService = process.platform === 'darwin' && app.isPackaged
-  && !ELECTRON_DEVELOPMENT_BUILD
-  && process.argv.includes('--unregister-runtime-service');
-// The single-instance lock keeps its fixed location: it is requested before
-// the profile preflight moves userData, so modes and roots never split Home.
-const ownsDesktopInstanceLock = unregisterProductionService || app.requestSingleInstanceLock();
-if (!ownsDesktopInstanceLock) {
-  app.quit();
-} else if (!await configureDesktopHomeHostProfile()) {
-  desktopFinalExit.exit(1);
-} else if (sourceRootRepair) {
-  void showSourceDataRootRepair(sourceRootRepair, code => desktopFinalExit.exit(code)).catch(() => {
-    writeDesktopStderr('[desktop-bootstrap] source-data-root-recovery-window-failed\n');
+const macOSRuntimeRegistration: MacOSRuntimeServicePorts['registration'] = async (operation) => {
+  const native = createRequire(import.meta.url)(path.join(
+    process.resourcesPath, 'nimi-native', 'protected-local', 'index.cjs',
+  )) as { macosRuntimeServiceRegistration(operation: string): Promise<{
+    status: string; reasonCode?: string; value?: { registrationStatus?: number };
+  }> };
+  const result = await native.macosRuntimeServiceRegistration(operation);
+  if (result.status !== 'ok' || ![0, 1, 2, 3].includes(result.value?.registrationStatus ?? -1)) {
+    throw new Error(result.reasonCode || 'runtime-service-unavailable');
+  }
+  return result.value!.registrationStatus!;
+};
+
+await startDesktopElectron();
+
+async function startDesktopElectron(): Promise<void> {
+  if (process.platform === 'darwin' && app.isPackaged && !ELECTRON_DEVELOPMENT_BUILD
+    && process.argv.includes('--unregister-runtime-service')) {
+    // Reading the Home profile wakes the service and can interrupt an account
+    // refresh when it is removed. Uninstall needs only the embedded plists.
+    // Never await Electron readiness from module initialization.
+    void app.whenReady().then(() => unregisterDesktopMacOSRuntimeServices(macOSRuntimeRegistration)).then(
+      () => desktopFinalExit.exit(0),
+      (error) => {
+        writeDesktopStderr(`Nimi could not remove its background services. The application was retained (${desktopBootstrapFailureCode(error)}).\n`);
+        desktopFinalExit.exit(1);
+      },
+    );
+    return;
+  }
+
+  // The single-instance lock keeps its fixed location: it is requested before
+  // the profile preflight moves userData, so modes and roots never split Home.
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+  } else if (!await configureDesktopHomeHostProfile()) {
     desktopFinalExit.exit(1);
-  });
-} else {
-  app.on('second-instance', () => {
-    void mainWindowController.focusDesktopMainWindow();
-  });
+  } else if (sourceRootRepair) {
+    void showSourceDataRootRepair(sourceRootRepair, code => desktopFinalExit.exit(code)).catch(() => {
+      writeDesktopStderr('[desktop-bootstrap] source-data-root-recovery-window-failed\n');
+      desktopFinalExit.exit(1);
+    });
+  } else {
+    app.on('second-instance', () => {
+      void mainWindowController.focusDesktopMainWindow();
+    });
 
-  protocol.registerSchemesAsPrivileged([
-    NIMI_ELECTRON_APP_ASSET_PROTOCOL_REGISTRATION,
-    {
-      scheme: NIMI_ELECTRON_SHELL_FILE_PROTOCOL_REGISTRATION.scheme,
-      privileges: { ...NIMI_ELECTRON_SHELL_FILE_PROTOCOL_REGISTRATION.privileges },
-    },
-    {
-      scheme: NIMI_DESKTOP_APP_PROTOCOL_SCHEME,
-      privileges: { ...NIMI_DESKTOP_APP_PROTOCOL_PRIVILEGES },
-    },
-  ]);
+    protocol.registerSchemesAsPrivileged([
+      NIMI_ELECTRON_APP_ASSET_PROTOCOL_REGISTRATION,
+      {
+        scheme: NIMI_ELECTRON_SHELL_FILE_PROTOCOL_REGISTRATION.scheme,
+        privileges: { ...NIMI_ELECTRON_SHELL_FILE_PROTOCOL_REGISTRATION.privileges },
+      },
+      {
+        scheme: NIMI_DESKTOP_APP_PROTOCOL_SCHEME,
+        privileges: { ...NIMI_DESKTOP_APP_PROTOCOL_PRIVILEGES },
+      },
+    ]);
 
-  void bootstrapDesktopElectronHost();
+    void bootstrapDesktopElectronHost();
+  }
 }
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-cold-017a
@@ -446,7 +478,7 @@ if (!ownsDesktopInstanceLock) {
 // bootstrap below awaits readiness, so awaiting it here would self-wait.
 async function configureDesktopHomeHostProfile(): Promise<boolean> {
   const temporaryEnvironment = captureDesktopTemporaryEnvironment();
-  if (process.platform === 'win32' && runtimeLifecycleProfile === 'fixed' && !unregisterProductionService) {
+  if (process.platform === 'win32' && runtimeLifecycleProfile === 'fixed') {
     const updates = productUpdate.ensureEarlyWindowsAdapter();
     const host = createNimiElectronRuntimeLifecycleHost(PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF, 'fixed');
     fixedRuntimeHost = host;
@@ -631,18 +663,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           },
           socketsReady: () => ['runtime-desktop.sock', 'runtime-local-app.sock'].every((name) =>
             lstatSync(`/private/var/run/nimi/${name}`, { throwIfNoEntry: false })?.isSocket() === true),
-          registration: async (operation) => {
-            const native = createRequire(import.meta.url)(path.join(
-              process.resourcesPath, 'nimi-native', 'protected-local', 'index.cjs',
-            )) as { macosRuntimeServiceRegistration(operation: string): Promise<{
-              status: string; reasonCode?: string; value?: { registrationStatus?: number };
-            }> };
-            const result = await native.macosRuntimeServiceRegistration(operation);
-            if (result.status !== 'ok' || ![0, 1, 2, 3].includes(result.value?.registrationStatus ?? -1)) {
-              throw new Error(result.reasonCode || 'runtime-service-unavailable');
-            }
-            return result.value!.registrationStatus!;
-          },
+          registration: macOSRuntimeRegistration,
           showApproval: async () => (await dialog.showMessageBox({
             type: 'info',
             title: systemEntryLocale === 'zh' ? '批准 Nimi 本地 AI 服务' : 'Approve Nimi Runtime',
@@ -654,11 +675,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           })).response === 0,
         })
       : undefined;
-    if (macOSProductionService && unregisterProductionService) {
-      await macOSProductionService.unregister();
-      desktopFinalExit.exit(0);
-      return;
-    }
     if (macOSProductionService) {
       try {
         const prepared = await macOSProductionService.prepare(runtimeCommandNames);

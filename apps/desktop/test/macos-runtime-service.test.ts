@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDesktopMacOSRuntimeServiceHost } from '../src-electron/macos-runtime-service.js';
+import { createDesktopMacOSRuntimeServiceHost, unregisterDesktopMacOSRuntimeServices } from '../src-electron/macos-runtime-service.js';
 import { createNimiElectronFixedRuntimeLifecycleHostForBinding } from '../../../kit/shell/electron/src/main/runtime-lifecycle-host.js';
 
 const names = { status: 'status', start: 'start', restart: 'restart' };
@@ -199,7 +199,7 @@ test('bootstrap preserves non-retryable lifecycle failures', async () => {
   }
 });
 
-test('a running installation is not reregistered and uninstall errors propagate', async () => {
+test('a running installation is not reregistered', async () => {
   const operations: string[] = [];
   const host = createDesktopMacOSRuntimeServiceHost({ stop: async () => {}, invoke: async () => ({ running: true }) }, {
     registration: async (operation) => { operations.push(operation); return 1; },
@@ -209,7 +209,6 @@ test('a running installation is not reregistered and uninstall errors propagate'
   });
   await host.prepare(names);
   assert.deepEqual(operations, ['status', 'directory-status']);
-  await assert.rejects(host.unregister(), /could not be unregistered/);
 });
 
 test('a Runtime that refused its stored data lets Home continue to recovery instead of failing start', async () => {
@@ -329,24 +328,15 @@ test('a registered helper without a valid directory blocks launch and leaves the
   await assert.rejects(host.prepare(names), /runtime-service-repair-required/);
 });
 
-test('uninstall requires both SMAppService removals even when only the directory job remains', async () => {
-  for (const directoryStatus of [0, 1]) {
+test('uninstall requires both removals and retains the directory job if Runtime removal fails', async () => {
+  for (const [runtime, directory] of [[0, 0], [0, 1], [1, 0]] as const) {
     const operations: string[] = [];
-    const host = createDesktopMacOSRuntimeServiceHost({
-      stop: async () => {},
-      invoke: async () => { throw new Error('uninstall must not start Runtime'); },
-    }, {
-      registration: async (operation) => {
-        operations.push(operation);
-        return operation === 'unregister' ? 0 : directoryStatus;
-      },
-      directoryReady: () => false,
-      socketsReady: () => false,
-      showApproval: async () => false,
-      runtimeEndpoint: 'protected-desktop-control',
+    const removal = unregisterDesktopMacOSRuntimeServices(async (operation) => {
+      operations.push(operation);
+      return operation === 'unregister' ? runtime : directory;
     });
-    if (directoryStatus === 0) await host.unregister();
-    else await assert.rejects(host.unregister(), /could not be unregistered/);
-    assert.deepEqual(operations, ['unregister', 'directory-unregister']);
+    if (runtime === 0 && directory === 0) await removal;
+    else await assert.rejects(removal, /could not be unregistered/);
+    assert.deepEqual(operations, runtime === 0 ? ['unregister', 'directory-unregister'] : ['unregister']);
   }
 });

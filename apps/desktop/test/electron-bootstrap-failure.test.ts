@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { unregisterDesktopMacOSRuntimeServices } from '../src-electron/macos-runtime-service.js';
 
 import {
   desktopBootstrapFailureCode,
@@ -30,6 +31,67 @@ function transpileMainFunctions(...names: string[]): string {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
   }).outputText;
 }
+
+test('the packaged Mac removal command exits without opening the Home profile or Runtime', async () => {
+  const code = transpileMainFunctions('startDesktopElectron');
+  for (const failure of ['none', 'unregister', 'directory-unregister', 'native-error']) {
+    const events: string[] = [];
+    let ready!: () => void;
+    const whenReady = new Promise<void>((resolve) => { ready = resolve; });
+    let exit!: (code: number) => void;
+    const exited = new Promise<number>((resolve) => { exit = resolve; });
+    const start = runInNewContext(`${code}\nstartDesktopElectron`, {
+      app: {
+        isPackaged: true,
+        whenReady: () => { events.push('ready'); return whenReady; },
+        requestSingleInstanceLock: () => { throw new Error('uninstall cannot claim Home'); },
+      },
+      process: { platform: 'darwin', argv: ['Nimi', '--unregister-runtime-service'] },
+      ELECTRON_DEVELOPMENT_BUILD: false,
+      configureDesktopHomeHostProfile: () => { throw new Error('profile reads wake Runtime'); },
+      bootstrapDesktopElectronHost: () => { throw new Error('unexpected Home bootstrap'); },
+      unregisterDesktopMacOSRuntimeServices,
+      macOSRuntimeRegistration: async (operation: string) => {
+        events.push(operation);
+        if (failure === 'native-error') throw new Error('runtime-service-unavailable');
+        return failure === operation ? 1 : 0;
+      },
+      desktopFinalExit: { exit },
+      desktopBootstrapFailureCode,
+      writeDesktopStderr: () => events.push('reported'),
+    }) as () => Promise<void>;
+    await start();
+    assert.deepEqual(events, ['ready']);
+    ready();
+    assert.equal(await exited, failure === 'none' ? 0 : 1);
+    assert.deepEqual(events, [
+      'ready', 'unregister',
+      ...(failure === 'none' || failure === 'directory-unregister' ? ['directory-unregister'] : []),
+      ...(failure === 'none' ? [] : ['reported']),
+    ]);
+  }
+});
+
+test('ordinary Home, development and Windows retain single-instance and profile preflight', async () => {
+  const code = transpileMainFunctions('startDesktopElectron');
+  for (const [platform, isPackaged, development, flag] of [
+    ['darwin', true, false, false],
+    ['darwin', false, false, true],
+    ['darwin', true, true, true],
+    ['win32', true, false, true],
+  ] as const) {
+    const events: string[] = [];
+    const start = runInNewContext(`${code}\nstartDesktopElectron`, {
+      app: { isPackaged, requestSingleInstanceLock: () => { events.push('lock'); return true; } },
+      process: { platform, argv: flag ? ['Nimi', '--unregister-runtime-service'] : ['Nimi'] },
+      ELECTRON_DEVELOPMENT_BUILD: development,
+      configureDesktopHomeHostProfile: async () => { events.push('profile'); return false; },
+      desktopFinalExit: { exit: (status: number) => events.push('exit-' + status) },
+    }) as () => Promise<void>;
+    await start();
+    assert.deepEqual(events, ['lock', 'profile', 'exit-1']);
+  }
+});
 
 function loadBootstrapHostCatchFixture(options: {
   readonly sourcePerUserRuntimeD2: boolean;

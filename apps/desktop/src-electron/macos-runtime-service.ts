@@ -13,6 +13,14 @@ export type MacOSRuntimeServicePorts = {
   readonly runtimeEndpoint: string;
 };
 
+export async function unregisterDesktopMacOSRuntimeServices(
+  registration: MacOSRuntimeServicePorts['registration'],
+): Promise<void> {
+  if (await registration('unregister') !== 0 || await registration('directory-unregister') !== 0) {
+    throw new Error('Nimi background services could not be unregistered. The application was retained.');
+  }
+}
+
 // @nimi-authority: rule.nimi.runtime.protected-session.r006
 // Home's installed host owns registration and repair choices. Kit only carries
 // the exact native operation and protected Runtime status/restart requests.
@@ -117,11 +125,6 @@ export function createDesktopMacOSRuntimeServiceHost(base: LifecycleHost, ports:
       // An approval-only bootstrap never requested a Runtime process. Once
       // startup was attempted, only native process observation can prove stop.
       if (startRequested) await base.stop();
-    },
-    async unregister(): Promise<void> {
-      if (await ports.registration('unregister') !== 0 || await ports.registration('directory-unregister') !== 0) {
-        throw new Error('Nimi background services could not be unregistered. The application was retained.');
-      }
     },
     async invoke(command: string, names: CommandNames): Promise<unknown> {
       const registration = command === names.start ? await prepare() : await ports.registration('status');
