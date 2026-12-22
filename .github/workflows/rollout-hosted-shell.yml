@@ -6,7 +6,7 @@ on:
       action:
         required: true
         type: choice
-        options: [canary, promote, clear, rollback, upgrade-legacy]
+        options: [canary, promote, clear, rollback]
       expected_active:
         description: Current active Shell version
         required: true
@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       integrity:
-        description: Public npm tarball integrity for canary, rollback or legacy upgrade
+        description: Public npm tarball integrity for canary or rollback
         type: string
       slugs:
         description: Comma-separated App slugs for canary

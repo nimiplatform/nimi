@@ -22,9 +22,6 @@ export async function rolloutShell(store, { action, expected, version, slugs = '
   }
   if (state.canary_version !== null) throw new Error('Resolve the existing canary first');
   switch (action) {
-    case 'upgrade-legacy':
-      if (state.active_agent_digest !== null) throw new Error('Expected a migrated two-script Shell');
-      return publishPlatformShell(bundleDir, version, store);
     case 'canary': {
       const canarySlugs = slugs.split(',').map((slug) => slug.trim());
       for (const slug of canarySlugs) {

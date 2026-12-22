@@ -330,7 +330,7 @@ for (const installed of ['legacy', 'products only', 'releases only', 'both colum
   });
 }
 
-test('production rollout checks active and staged versions, upgrades once and can revert', async (t) => {
+test('production rollout requires a matching canary for promotion and can revert', async (t) => {
   const env = await setupMiniflareHostedWeb(t);
   const baseline = await createShellBundleDir(env.root, '2.0.0');
   const next = await createShellBundleDir(env.root, '3.0.0');
@@ -340,15 +340,12 @@ test('production rollout checks active and staged versions, upgrades once and ca
   await env.commitAndReconcile();
   await env.publishSlug('upgrade');
   await env.publishSlug('control');
-  await env.db.prepare('ALTER TABLE platform_shell_state DROP COLUMN active_agent_digest').run();
-  await env.db.prepare('ALTER TABLE platform_shell_state ADD COLUMN active_agent_digest TEXT').run();
-  await env.db.prepare("UPDATE platform_shell_state SET active_version='1.0.0'").run();
   const apply = (action, overrides = {}) => rolloutShell(env.store, {
     action, expected: '2.0.0', version: '3.0.0', slugs: 'upgrade', bundleDir: next.dir, ...overrides,
   });
-  await assert.rejects(apply('canary'), /Unexpected active/);
-  await apply('upgrade-legacy', { expected: '1.0.0', version: '2.0.0', bundleDir: baseline.dir });
-  await assert.rejects(apply('upgrade-legacy'), /two-script/);
+  await assert.rejects(apply('canary', { expected: '1.0.0' }), /Unexpected active/);
+  await assert.rejects(apply('publish'), /Unknown Shell rollout action/);
+  await assert.rejects(apply('promote'), /Staged/);
   await assert.rejects(apply('canary', { slugs: 'upgrade,missing' }), /active hosted/);
   const selected = async (slug) => (await env.get('https://' + slug + '.nimi.xyz/')).headers.get('X-Nimi-Shell-Version');
   await apply('canary');
