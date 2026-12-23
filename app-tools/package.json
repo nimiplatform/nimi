@@ -18,8 +18,8 @@
     "provenance": true
   },
   "nimiScaffoldVersions": {
-    "sdkVersion": "^0.27.0",
-    "appShellVersion": "^0.27.0",
+    "sdkVersion": "^0.27.1",
+    "appShellVersion": "^0.28.0",
     "appToolsVersion": "^0.18.1",
     "nimicodingVersion": "^0.7.1",
     "kitVersion": "^0.27.0",
