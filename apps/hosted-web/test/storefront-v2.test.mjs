@@ -310,12 +310,21 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal((await mf.dispatchFetch(variant)).status, 404);
 });
 
-async function createV2WorkerFixture(t) {
+async function createV2WorkerFixture(t, installerInventory) {
   const here = fileURLToPath(new URL('../', import.meta.url));
   const bundle = await build({
     entryPoints: [path.join(here, 'worker.mjs')],
     bundle: true,
     format: 'esm',
+    plugins: installerInventory ? [{
+      name: 'fixture-installers',
+      setup(builder) {
+        builder.onLoad({ filter: /[\\/]config[\\/]published-installers\.json$/ }, () => ({
+          contents: JSON.stringify(installerInventory),
+          loader: 'json',
+        }));
+      },
+    }] : [],
     write: false,
   });
   const mf = new Miniflare(
@@ -729,8 +738,18 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   }
 });
 
-test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omitted without leaking app_ids', async (t) => {
-  const { mf, db } = await createV2WorkerFixture(t);
+test('bundled apps match each OS and empty shelves omit private IDs', (t) => checkBundledCatalog(t, ['nimi.zhiyu']));
+
+test('an installer without bundled apps cannot advertise a catalog-only bundled entry', (t) => checkBundledCatalog(t, []));
+
+async function checkBundledCatalog(t, bundledApps) {
+  const inventory = ['macos-arm64', 'windows-amd64'].map((target) => ({
+    target,
+    version: '1.0.0',
+    url: 'https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv1.0.0/Nimi-1.0.0-' + target + (target === 'macos-arm64' ? '.pkg' : '.exe'),
+    bundledApps,
+  }));
+  const { mf, db } = await createV2WorkerFixture(t, inventory);
   const rev = 'c'.repeat(64);
   const commit = 'd'.repeat(40);
   const taxonomy = {
@@ -922,7 +941,15 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
   const getJson = async (q) => (await mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q)).json();
   const slugs = (page) => page.products.map((p) => p.slug).sort();
 
-  // Bundled app 织羽 must be included for both ?os=windows and ?os=macos, with or without ?carrier=bundled.
+  if (!bundledApps.length) {
+    assert.deepEqual(slugs(await getJson('?carrier=bundled')), []);
+    assert.deepEqual(slugs(await getJson('?os=windows')), ['winonly']);
+    assert.deepEqual(slugs(await getJson('?os=macos')), ['maconly']);
+    assert.equal((await mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps/zhiyu')).status, 404);
+    return;
+  }
+
+  // Both fixture installers include the same App.
   assert.deepEqual(slugs(await getJson('?carrier=bundled&os=windows')), ['zhiyu']);
   assert.deepEqual(slugs(await getJson('?carrier=bundled&os=macos')), ['zhiyu']);
   assert.deepEqual(slugs(await getJson('?os=windows')), ['winonly', 'zhiyu']);
@@ -973,4 +1000,4 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
     homeAfter.shelves.find((s) => s.id === 'dynamic-web').items.map((p) => p.slug),
     ['webonly'],
   );
-});
+}
