@@ -98,8 +98,10 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
   vi.useRealTimers();
+  if (root) {
+    act(() => root.unmount());
+  }
   host.remove();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

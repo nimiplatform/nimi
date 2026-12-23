@@ -18,7 +18,9 @@
     "test:dev": "node --test scripts/dev-server.test.mjs",
     "test:interaction": "vitest run --environment jsdom --no-file-parallelism test/account-runtime-confirmation.test.tsx",
     "test:hosting": "node --test scripts/cloudflare-hosting.test.mjs",
-    "test": "pnpm run test:dev && pnpm run test:hosting && pnpm run test:interaction && node ../../scripts/with-workspace-surfaces.mjs -- tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
+    "test:unit": "tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts",
+    "test:prepared": "pnpm run test:interaction && pnpm run test:unit",
+    "test": "pnpm run test:dev && pnpm run test:hosting && node ../../scripts/with-workspace-surfaces.mjs -- pnpm run test:prepared"
   },
   "dependencies": {
     "@nimiplatform/home-shell-ui": "workspace:*",

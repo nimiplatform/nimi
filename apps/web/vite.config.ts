@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { defineConfig, loadEnv } from 'vite';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { createWebPublicEnvDefines, resolveWebPublicEnv } from './public-env.js';
@@ -179,7 +180,7 @@ export default defineConfig(({ command, mode }) => {
   };
   return {
     plugins: [
-      accountDevSpaPlugin(),
+      ...(mode === 'test' ? [] : [accountDevSpaPlugin()]),
       react({ exclude: [/\/node_modules\//, /\/src\/(?:shell\/renderer\/)?(?:account-)?main\.tsx$/] }),
       tailwindcss(),
     ],
@@ -213,6 +214,15 @@ export default defineConfig(({ command, mode }) => {
       proxy: catalogProxy,
     },
     publicDir: command === 'serve' ? 'public' : false,
+    test: {
+      server: {
+        deps: {
+          // Workspace symlink resolves outside node_modules; execute prebuilt SDK dist
+          // via Node native ESM instead of re-transforming generated protobuf codecs.
+          external: [/[/\\]sdks[/\\]typescript[/\\]dist[/\\]/u],
+        },
+      },
+    },
     build: {
       outDir: 'dist-account',
       assetsDir: 'account-assets',
