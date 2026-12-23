@@ -5,9 +5,116 @@ import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 
 const project = 'nimi';
+const DEPLOYMENT_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u;
+const COMMIT_TAG_META = /^portal\/v(0|[1-9]\d*\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|[0-9]+\.[0-9]+\.[0-9]+)\s+tree\s+([0-9a-f]{64})\b/u;
 const rawArgs = process.argv.slice(2);
 const requireComposed = rawArgs.includes('--require-composed');
-const [command, value, dist = 'apps/web/dist'] = rawArgs.filter((arg) => arg !== '--require-composed');
+const [command, value, dist = 'apps/web/dist', extraArg = ''] = rawArgs.filter((arg) => arg !== '--require-composed');
+
+function compareSemver(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+export function evaluateProductionPreflight({
+  remoteProject,
+  requestedTag,
+  requestedTreeSha256,
+  expectedPreviousDeploymentId = '',
+}) {
+  assert.equal(remoteProject?.name, project, `Unexpected Cloudflare Pages project: ${String(remoteProject?.name)}`);
+  assert.equal(remoteProject?.production_branch, 'main', `Expected production_branch=main, got ${String(remoteProject?.production_branch)}`);
+  const prodAppHost = remoteProject?.deployment_configs?.production?.services?.APP_HOST;
+  assert.equal(
+    prodAppHost?.service,
+    'nimi-hosted-web',
+    'Production Cloudflare Pages project nimi must bind APP_HOST -> nimi-hosted-web before deployment',
+  );
+  const previewAppHost = remoteProject?.deployment_configs?.preview?.services?.APP_HOST;
+  assert.equal(
+    previewAppHost,
+    undefined,
+    'Preview Cloudflare Pages config must not bind production APP_HOST',
+  );
+
+  const currentCanonical = remoteProject?.canonical_deployment;
+  const currentId = currentCanonical?.id || '';
+  if (expectedPreviousDeploymentId && currentId !== expectedPreviousDeploymentId) {
+    throw new Error(
+      `Production canonical_deployment changed during approval (${expectedPreviousDeploymentId} -> ${currentId}); aborting to prevent overwriting another release`,
+    );
+  }
+
+  const reqVerMatch = /^portal\/v(\d+\.\d+\.\d+)$/u.exec(requestedTag || '');
+  assert.ok(reqVerMatch, `Invalid requestedTag "${String(requestedTag)}"`);
+  assert.match(requestedTreeSha256 || '', /^[0-9a-f]{64}$/u, 'Invalid requestedTreeSha256');
+  const requestedVersion = reqVerMatch[1];
+
+  const liveMsg = currentCanonical?.deployment_trigger?.metadata?.commit_message || '';
+  const parsedLive = COMMIT_TAG_META.exec(liveMsg);
+  if (parsedLive) {
+    const [, liveVersion, liveTree] = parsedLive;
+    if (liveVersion === requestedVersion && liveTree === requestedTreeSha256) {
+      return {
+        action: 'skip-identical',
+        previousDeploymentId: currentId,
+        liveVersion,
+        liveTree,
+      };
+    }
+    if (liveVersion === requestedVersion && liveTree !== requestedTreeSha256) {
+      throw new Error(
+        `Conflict: portal/v${liveVersion} is already live (${currentId}) with different tree ${liveTree} (requested ${requestedTreeSha256})`,
+      );
+    }
+    if (compareSemver(liveVersion, requestedVersion) > 0) {
+      throw new Error(
+        `Conflict: live production serves newer portal/v${liveVersion} (${currentId}); use explicit rollback instead of deploying older ${requestedTag}`,
+      );
+    }
+  }
+
+  return {
+    action: 'deploy',
+    previousDeploymentId: currentId,
+  };
+}
+
+export function validateRollbackTarget({ target, currentCanonicalId = '' }) {
+  assert.ok(target && DEPLOYMENT_UUID.test(target.id || ''), 'Exact deployment UUID is required');
+  assert.equal(target.environment, 'production', 'Preview deployment UUID is never a valid production rollback target');
+  if (target.project_name) {
+    assert.equal(target.project_name, project, `Deployment ${target.id} belongs to ${target.project_name}, not ${project}`);
+  }
+  assert.equal(target.latest_stage?.status, 'success', 'Rollback target must have deployed successfully');
+  if (currentCanonicalId && target.id === currentCanonicalId) {
+    return { action: 'already-active', targetId: target.id };
+  }
+  return { action: 'rollback', targetId: target.id, previousId: currentCanonicalId };
+}
+
+async function verifyRollbackLive(origin) {
+  const base = new URL(origin);
+  for (const pathname of ['/', '/login', '/account/runtime', '/account/connect']) {
+    const res = await fetchPublishedAsset(new URL(pathname, base));
+    assert.ok([200, 302].includes(res.status), `Post-rollback ${pathname} returned HTTP ${res.status}`);
+    if (res.status === 200) {
+      assertCommonHtmlSecurity(res, base, pathname);
+    }
+    await res.body?.cancel();
+  }
+  const catalog = await fetch(new URL('/.well-known/nimi-apps/home', base), {
+    redirect: 'manual',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000),
+  });
+  assert.equal(catalog.status, 200, `Post-rollback /.well-known/nimi-apps/home returned HTTP ${catalog.status}`);
+  await catalog.body?.cancel();
+}
 
 async function cloudflare(endpoint, method = 'GET') {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -231,6 +338,16 @@ const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === path.res
 if (isCliEntry) {
   if (command === 'verify') {
     await verify(value, dist, { requireComposed });
+  } else if (command === 'preflight') {
+    // Usage: cloudflare-release.mjs preflight <portal-tag> <composed-tree-sha256> [expected-prev-uuid]
+    const remoteProject = await cloudflare('');
+    const decision = evaluateProductionPreflight({
+      remoteProject,
+      requestedTag: value,
+      requestedTreeSha256: dist,
+      expectedPreviousDeploymentId: extraArg,
+    });
+    console.log(JSON.stringify(decision));
   } else if (command === 'deployment') {
     const records = (await readFile(value, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
     const deployed = records.findLast((record) => record.type === 'pages-deploy-detailed');
@@ -241,17 +358,27 @@ if (isCliEntry) {
     await verify(remote.url, dist, { requireComposed });
     console.log(`Deployment ${remote.id}; source ${remote.deployment_trigger.metadata.commit_hash}; ${remote.environment}`);
   } else if (command === 'rollback') {
-    assert.match(value || '', /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u, 'Exact deployment UUID is required');
+    assert.match(value || '', DEPLOYMENT_UUID, 'Exact deployment UUID is required');
     const target = await cloudflare(`/deployments/${value}`);
-    assert.equal(target.environment, 'production', 'Preview is not a rollback target');
-    assert.equal(target.latest_stage?.status, 'success', 'Rollback target must have deployed successfully');
     const current = await cloudflare('');
-    console.log(`Rolling back ${current.canonical_deployment.id} to ${target.id}; source ${target.deployment_trigger.metadata.commit_hash}`);
-    await cloudflare(`/deployments/${value}/rollback`, 'POST');
-    const after = await cloudflare('');
-    assert.equal(after.canonical_deployment.id, value);
-    console.log(`Production now serves deployment ${value}`);
+    const plan = validateRollbackTarget({
+      target,
+      currentCanonicalId: current.canonical_deployment?.id || '',
+    });
+    if (plan.action === 'already-active') {
+      console.log(`Production already serves deployment ${value}; verifying live origin`);
+      await verifyRollbackLive('https://nimi.ai');
+    } else {
+      console.log(`Rolling back ${plan.previousId} to ${target.id}; source ${target.deployment_trigger?.metadata?.commit_hash || 'unknown'}`);
+      await cloudflare(`/deployments/${value}/rollback`, 'POST');
+      const after = await cloudflare('');
+      assert.equal(after.canonical_deployment.id, value);
+      await verifyRollbackLive('https://nimi.ai');
+      console.log(`Production now serves deployment ${value} (previous: ${plan.previousId})`);
+    }
   } else {
-    throw new Error('Usage: cloudflare-release.mjs verify <https-origin> [dist] | deployment <wrangler-output-jsonl> [dist] | rollback <deployment-uuid>');
+    throw new Error(
+      'Usage: cloudflare-release.mjs verify <https-origin> [dist] [--require-composed] | preflight <portal-tag> <tree-sha256> [expected-prev-uuid] | deployment <wrangler-output-jsonl> [dist] [--require-composed] | rollback <deployment-uuid>',
+    );
   }
 }

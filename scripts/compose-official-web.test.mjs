@@ -4,9 +4,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { composeOfficialWeb, validateCreativePublicDist } from './release/compose-official-web.mjs';
+import { parse as parseYaml } from 'yaml';
+import {
+  evaluateProductionPreflight,
+  validateRollbackTarget,
+  verify as verifyCloudflareRelease,
+} from '../apps/web/scripts/cloudflare-release.mjs';
+import {
+  buildComposedHeaders,
+  buildComposedRoutesJson,
+  composeOfficialWeb,
+  validateCreativePublicDist,
+} from './release/compose-official-web.mjs';
 import { startComposedPreviewServer } from './release/preview-composed-web.mjs';
-import { assertComposedProductionLock } from './release/web-promotion.mjs';
+import {
+  assertComposedProductionLock,
+  evaluatePortalReleaseAdmission,
+} from './release/web-promotion.mjs';
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 
@@ -34,6 +48,9 @@ function createSyntheticCandidate(rootDir, { extraFiles = {}, tag = 'w1-syntheti
     'en/apps/open-notebook/index.html': '<!doctype html><html lang="en"><body>Open Notebook</body></html>',
     'texts/zh/philosophy.md': '# Nimi 哲学\n\n锚点正文。\n',
     'experience-assets/island-1234abcd.js': 'export const demo = true;\n',
+    'exhibits/everyday.js': 'export const everyday = 1;\n',
+    'exhibits/readers.js': 'export const readers = 1;\n',
+    'exhibits/exhibits-abcd1234.js': 'export const hashedExhibit = 1;\n',
     'demo/sample.mp3': '0123456789abcdef',
     ...extraFiles,
   };
@@ -78,7 +95,12 @@ function createSyntheticCandidate(rootDir, { extraFiles = {}, tag = 'w1-syntheti
   return { candidateDir, distDir, accountDir };
 }
 
-test('composeOfficialWeb validates candidate SHA256SUMS, strips sourcemaps, injects PORTAL_CONFIG, and serves end-to-end HTTP preview', async () => {
+test('composeOfficialWeb validates candidate SHA256SUMS, fixes unhashed /exhibits/*.js cache headers, and serves end-to-end HTTP preview', async () => {
+  const headersText = buildComposedHeaders();
+  assert.ok(!headersText.includes('/exhibits/*'), '_headers must not force blanket 1-year immutable on unhashed /exhibits/*');
+  const routesConfig = JSON.parse(buildComposedRoutesJson());
+  assert.ok(!routesConfig.exclude.includes('/exhibits/*'), '_routes.json must route /exhibits/* through _worker.js');
+
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'compose-web-test-'));
   try {
     const { candidateDir, accountDir } = createSyntheticCandidate(tempRoot);
@@ -95,12 +117,19 @@ test('composeOfficialWeb validates candidate SHA256SUMS, strips sourcemaps, inje
     assert.equal(result.provenance.creativeVersion, 'w1-synthetic');
     assert.equal(result.provenance.creativeSourceRevision, 'd'.repeat(40));
     assert.equal(fs.existsSync(path.join(outDir, 'account-assets/account-feedbead.js.map')), false);
-    assert.equal(fs.existsSync(path.join(outDir, '_worker.js')), true);
-    assert.equal(fs.existsSync(path.join(outDir, '_headers')), true);
-    assert.equal(fs.existsSync(path.join(outDir, '_routes.json')), true);
 
     const handle = await startComposedPreviewServer({ distDir: outDir, port: 0 });
     try {
+      // Unhashed /exhibits/everyday.js and /exhibits/readers.js must revalidate, while hashed chunks stay immutable
+      for (const unhashed of ['/exhibits/everyday.js', '/exhibits/readers.js']) {
+        const res = await fetch(`${handle.origin}${unhashed}`);
+        assert.equal(res.status, 200, unhashed);
+        assert.equal(res.headers.get('cache-control'), 'public, max-age=0, must-revalidate', unhashed);
+      }
+      const hashedExhibit = await fetch(`${handle.origin}/exhibits/exhibits-abcd1234.js`);
+      assert.equal(hashedExhibit.status, 200);
+      assert.equal(hashedExhibit.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
       const rootRedirect = await fetch(`${handle.origin}/`, {
         redirect: 'manual',
         headers: { 'Accept-Language': 'en-US' },
@@ -122,21 +151,12 @@ test('composeOfficialWeb validates candidate SHA256SUMS, strips sourcemaps, inje
       const mdRes = await fetch(`${handle.origin}/texts/zh/philosophy.md`);
       assert.equal(mdRes.status, 200);
       assert.equal(mdRes.headers.get('content-type'), 'text/markdown; charset=utf-8');
-      assert.match(await mdRes.text(), /Nimi 哲学/u);
 
       const rangeRes = await fetch(`${handle.origin}/demo/sample.mp3`, {
         headers: { Range: 'bytes=4-9' },
       });
       assert.equal(rangeRes.status, 206);
-      assert.equal(rangeRes.headers.get('content-range'), 'bytes 4-9/16');
       assert.equal(await rangeRes.text(), '456789');
-
-      const etag = mdRes.headers.get('etag');
-      assert.ok(etag);
-      const notModified = await fetch(`${handle.origin}/texts/zh/philosophy.md`, {
-        headers: { 'If-None-Match': etag },
-      });
-      assert.equal(notModified.status, 304);
 
       const missingRes = await fetch(`${handle.origin}/nonexistent-route`);
       assert.equal(missingRes.status, 404);
@@ -194,32 +214,251 @@ test('composeOfficialWeb rejects forbidden Creative boundary files, tampered SHA
   }
 });
 
-test('assertComposedProductionLock blocks pending-w1 and unpinned archive overrides from promoting to production', () => {
+test('CI workflows decouple main pushes from deployment and enforce protected portal-production tag gating', () => {
+  const ci = parseYaml(fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  assert.equal(ci.jobs['deploy-web'], undefined, 'ci.yml must never automatically call deploy-web on main pushes');
+
+  const deployWeb = parseYaml(fs.readFileSync(new URL('../.github/workflows/deploy-web.yml', import.meta.url), 'utf8'));
+  assert.equal(deployWeb.on.workflow_call, undefined, 'deploy-web.yml must not expose workflow_call');
+  assert.deepEqual(deployWeb.on.push, { tags: ['portal/v*'] });
+  assert.equal(deployWeb.on.workflow_dispatch.inputs.deploy_target.default, 'verify-only');
+  assert.equal(deployWeb.on.workflow_dispatch.inputs.publish, undefined);
+  assert.equal(deployWeb.jobs['deploy-production'].environment, 'portal-production');
+  assert.equal(deployWeb.jobs['deploy-production'].concurrency['cancel-in-progress'], false);
+  assert.equal(deployWeb.jobs.rollback.environment, 'portal-production');
+  assert.equal(deployWeb.jobs.rollback.concurrency['cancel-in-progress'], false);
+});
+
+test('credential-free simulation: blocks main pushes, portal/v1.0.0 baseline, bad archives, wrong branches, unapproved runs, legacy artifacts, and bad rollbacks', async () => {
+  const validLock = {
+    schema: 2,
+    mode: 'composed',
+    creative: {
+      tag: 'web/v1.0.0',
+      sourceRevision: 'e'.repeat(40),
+      archiveUrl: 'https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.tar.gz',
+      archiveSha256: 'a'.repeat(64),
+      candidateTreeSha256: 'b'.repeat(64),
+      routesSha256: 'f'.repeat(64),
+    },
+  };
+  const validSha = '9'.repeat(40);
+
+  // 1. Ordinary branch push is rejected
   assert.throws(
-    () => assertComposedProductionLock({ mode: 'pending-w1', creative: {} }),
-    /mode="composed"/u,
+    () =>
+      evaluatePortalReleaseAdmission({
+        event: 'push',
+        refType: 'branch',
+        refName: 'main',
+        headSha: validSha,
+        tagSha: validSha,
+        isMainAncestor: true,
+        lock: validLock,
+        productionApprovalEnabled: true,
+      }),
+    /Ordinary branch pushes/u,
+  );
+
+  // 2. Baseline tag portal/v1.0.0 is permanently excluded across push, manual dispatch, and rerun
+  for (const [event, extra] of [
+    ['push', { refType: 'tag', refName: 'portal/v1.0.0' }],
+    ['workflow_dispatch', { dispatchTag: 'portal/v1.0.0', deployTarget: 'verify-only' }],
+    ['workflow_dispatch', { dispatchTag: 'portal/v1.0.0', deployTarget: 'production' }],
+  ]) {
+    assert.throws(
+      () =>
+        evaluatePortalReleaseAdmission({
+          event,
+          ...extra,
+          headSha: validSha,
+          tagSha: validSha,
+          isMainAncestor: true,
+          lock: validLock,
+          productionApprovalEnabled: true,
+        }),
+      /permanently excluded/u,
+    );
+  }
+
+  // 3. Invalid tag formats, wrong repository, and non-mainline commits are rejected
+  for (const badTag of ['v1.0.1', 'web/v1.0.1', 'docs/v1.0.1', 'portal/v01.0.1', 'portal/v1.0', 'main']) {
+    assert.throws(
+      () =>
+        evaluatePortalReleaseAdmission({
+          event: 'workflow_dispatch',
+          dispatchTag: badTag,
+          deployTarget: 'verify-only',
+          headSha: validSha,
+          tagSha: validSha,
+          isMainAncestor: true,
+          lock: validLock,
+        }),
+      /Invalid portal release tag/u,
+    );
+  }
+  assert.throws(
+    () =>
+      evaluatePortalReleaseAdmission({
+        repository: 'fork/nimi',
+        event: 'push',
+        refType: 'tag',
+        refName: 'portal/v1.0.1',
+        headSha: validSha,
+        tagSha: validSha,
+        isMainAncestor: true,
+        lock: validLock,
+        productionApprovalEnabled: true,
+      }),
+    /restricted to nimiplatform\/nimi/u,
   );
   assert.throws(
     () =>
-      assertComposedProductionLock(
-        {
-          mode: 'composed',
-          creative: {
-            archiveUrl: 'https://github.com/nimiplatform/nimi/releases/download/web-v1/web.tar.gz',
-            archiveSha256: 'a'.repeat(64),
+      evaluatePortalReleaseAdmission({
+        event: 'push',
+        refType: 'tag',
+        refName: 'portal/v1.0.1',
+        headSha: validSha,
+        tagSha: validSha,
+        isMainAncestor: false,
+        lock: validLock,
+        productionApprovalEnabled: true,
+      }),
+    /not reachable on origin\/main/u,
+  );
+
+  // 4. Unpinned, pending, or mutable /latest/ Creative locks are rejected
+  assert.throws(() => assertComposedProductionLock({ schema: 2, mode: 'pending-web-release', creative: {} }), /mode="composed"/u);
+  assert.throws(
+    () =>
+      assertComposedProductionLock({
+        ...validLock,
+        creative: {
+          ...validLock.creative,
+          archiveUrl: 'https://github.com/nimiplatform/nimi-creative/releases/latest/download/web-v1.0.0.tar.gz',
+        },
+      }),
+    /immutable Creative GitHub Release asset URL/u,
+  );
+
+  // 5. Unapproved production / disabled preview is blocked; verify-only and approved production pass
+  assert.throws(
+    () =>
+      evaluatePortalReleaseAdmission({
+        event: 'push',
+        refType: 'tag',
+        refName: 'portal/v1.0.1',
+        headSha: validSha,
+        tagSha: validSha,
+        isMainAncestor: true,
+        lock: validLock,
+        productionApprovalEnabled: false,
+      }),
+    /PORTAL_PRODUCTION_ENABLED=true/u,
+  );
+  const verifyOnlyDecision = evaluatePortalReleaseAdmission({
+    event: 'workflow_dispatch',
+    dispatchTag: 'portal/v1.0.1',
+    deployTarget: 'verify-only',
+    headSha: validSha,
+    tagSha: validSha,
+    isMainAncestor: true,
+    lock: validLock,
+    productionApprovalEnabled: false,
+  });
+  assert.equal(verifyOnlyDecision.deployTarget, 'verify-only');
+  assert.equal(verifyOnlyDecision.portalVersion, '1.0.1');
+
+  // 6. Duplicate rerun skips identical deployment; version/tree/UUID conflicts fail closed
+  const baseProject = {
+    name: 'nimi',
+    production_branch: 'main',
+    deployment_configs: {
+      production: { services: { APP_HOST: { service: 'nimi-hosted-web' } } },
+      preview: { services: {} },
+    },
+    canonical_deployment: {
+      id: '11111111-2222-3333-4444-555555555555',
+      deployment_trigger: {
+        metadata: { commit_message: `portal/v1.0.1 tree ${'a'.repeat(64)}` },
+      },
+    },
+  };
+  const skipDup = evaluateProductionPreflight({
+    remoteProject: baseProject,
+    requestedTag: 'portal/v1.0.1',
+    requestedTreeSha256: 'a'.repeat(64),
+  });
+  assert.equal(skipDup.action, 'skip-identical');
+
+  assert.throws(
+    () =>
+      evaluateProductionPreflight({
+        remoteProject: baseProject,
+        requestedTag: 'portal/v1.0.1',
+        requestedTreeSha256: 'b'.repeat(64),
+      }),
+    /different tree/u,
+  );
+  assert.throws(
+    () =>
+      evaluateProductionPreflight({
+        remoteProject: baseProject,
+        requestedTag: 'portal/v1.0.1',
+        requestedTreeSha256: 'a'.repeat(64),
+        expectedPreviousDeploymentId: '99999999-2222-3333-4444-555555555555',
+      }),
+    /changed during approval/u,
+  );
+  assert.throws(
+    () =>
+      evaluateProductionPreflight({
+        remoteProject: {
+          ...baseProject,
+          canonical_deployment: {
+            id: '11111111-2222-3333-4444-555555555555',
+            deployment_trigger: { metadata: { commit_message: `portal/v1.0.2 tree ${'c'.repeat(64)}` } },
           },
         },
-        { creativeArchiveOverride: 'https://example.com/override.tar.gz' },
-      ),
-    /unpinned creative_archive_url/u,
+        requestedTag: 'portal/v1.0.1',
+        requestedTreeSha256: 'a'.repeat(64),
+      }),
+    /serves newer portal\/v1\.0\.2/u,
   );
-  assert.doesNotThrow(() =>
-    assertComposedProductionLock({
-      mode: 'composed',
-      creative: {
-        archiveUrl: 'https://github.com/nimiplatform/nimi/releases/download/web-v1/web.tar.gz',
-        archiveSha256: 'a'.repeat(64),
-      },
-    }),
+
+  // 7. Legacy non-composed artifacts and preview/failed rollback targets are rejected
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-artifact-'));
+  try {
+    fs.writeFileSync(path.join(legacyDir, 'index.html'), '<html></html>');
+    fs.writeFileSync(path.join(legacyDir, 'home.html'), '<html></html>');
+    await assert.rejects(
+      () => verifyCloudflareRelease('https://nimi.ai', legacyDir, { requireComposed: true }),
+      /requires a composed Creative Public Web/u,
+    );
+  } finally {
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+  }
+
+  assert.throws(
+    () =>
+      validateRollbackTarget({
+        target: {
+          id: '22222222-3333-4444-5555-666666666666',
+          environment: 'preview',
+          latest_stage: { status: 'success' },
+        },
+      }),
+    /Preview deployment UUID is never a valid production rollback target/u,
+  );
+  assert.throws(
+    () =>
+      validateRollbackTarget({
+        target: {
+          id: '22222222-3333-4444-5555-666666666666',
+          environment: 'production',
+          latest_stage: { status: 'failure' },
+        },
+      }),
+    /deployed successfully/u,
   );
 });

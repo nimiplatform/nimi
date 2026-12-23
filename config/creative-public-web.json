@@ -1,20 +1,42 @@
 {
-  "schema": 1,
-  "mode": "pending-w1",
-  "description": "Pinned Creative Public Web artifact lock for nimi.ai composition. Set mode to 'composed' with verified archiveUrl and archiveSha256 once W1-READY is accepted.",
+  "schema": 2,
+  "mode": "composed",
+  "description": "Pinned Creative Public Web release lock for nimi.ai (portal/vX.Y.Z). Consumes immutable GitHub Release assets from nimiplatform/nimi-creative.",
+  "productionBaseline": {
+    "portalTag": "portal/v1.0.0",
+    "creativeTag": "web/v1.0.0",
+    "creativeInternalCandidate": "w1.1-20261223",
+    "docsTag": "docs/v1.0.0",
+    "docsInternalCandidate": "docs-w1-20261223",
+    "deployedAtUtc": "2026-12-23T15:46:59Z",
+    "originalProductionTreeSha256": "bea396a00a13d9585911da9b6ba92797aee9202f163a99ca272304328c709c24",
+    "originalProductionArchiveSha256": "0927385ef52566067dcd57d02f647f7c8ab14d46b85b95698e03c569e61c341a",
+    "excludedFromAutomatedDeploy": true,
+    "note": "Initial cutover was synthesized from the portal/v1.0.0 source baseline and Creative w1.1-20261223; portal/v1.0.0 is a historical baseline tag and never deploys."
+  },
   "creative": {
-    "version": null,
-    "sourceRevision": null,
-    "handoffId": null,
-    "archiveUrl": null,
-    "archiveSha256": null,
-    "routesSha256": null,
-    "fileCount": null
+    "tag": "web/v1.0.0",
+    "version": "web/v1.0.0",
+    "handoffId": "w1.1-20261223",
+    "sourceRevision": "c48eae7a044194cf51a64b738890b6c9848febdb",
+    "archiveUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.tar.gz",
+    "archiveSha256Url": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.tar.gz.sha256",
+    "manifestUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.manifest.json",
+    "archiveSha256": "bc74e64355c14d0de9e470a154028c19266aadc6a45a99ba898c120fea8336d1",
+    "originalCandidateArchiveSha256": "f9208243ae175f485b490a58feb156dcde10a6fd6edd04e8c89ba70c1ceaa06d",
+    "candidateTreeSha256": "4726502155dd2986ef1c5480a72b0c7cbc6479b53b2f8357ee69354c0d167141",
+    "publicDistTreeSha256": "c5764a9b0a13b8f003f9a6e76b3e1d8ec5ba544b76a5632f0b0ab4af7d1e5033",
+    "routesSha256": "56fc08ceaea99f46ed668586848c9922a3d6e87c3986af01d1cc0bf84feb4d0c",
+    "fileCount": 2649,
+    "canonicalRoutes": 486,
+    "storefrontRevision": "fea8c6b894349ebf428c0889c6cc3c144fb9c9cf38c2f77be6ae11b606e969db"
   },
   "factsHandoff": {
     "channel": "web-docs-v1",
-    "snapshotId": null,
-    "inventorySha256": null
+    "snapshotId": "0.4.0-2026-12-23T15-24-50-779Z-c2ed680d3",
+    "inventorySha256": "bf1a416c308e0da795725ac27c13bdf4d5460eadf79ee5b13294bfcfd4b5b780",
+    "baseSnapshotId": "0.4.0-2026-12-23T14-01-54-126Z-c2ed680d3",
+    "baseInventorySha256": "e6b8d710ec035d1fb576fc28633e1e6165d4e99e0e25a5baefdd96a2dda68a89"
   },
   "withdrawn": []
 }

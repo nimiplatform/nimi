@@ -1,29 +1,25 @@
 name: Deploy official Web
 
 on:
-  workflow_call:
-    inputs:
-      security_sha:
-        description: Source verified by the calling main push security job
-        required: true
-        type: string
-    secrets:
-      CLOUDFLARE_ACCOUNT_ID:
-        required: true
-      CLOUDFLARE_PAGES_API_TOKEN:
-        required: true
+  push:
+    tags:
+      - 'portal/v*'
   workflow_dispatch:
     inputs:
-      commit_sha:
-        description: Exact main SHA to build and deploy (empty uses this workflow commit)
+      portal_tag:
+        description: Exact portal/vX.Y.Z tag (> 1.0.0) on main to build and verify
         type: string
         default: ''
-      publish:
-        description: Publish after preview verification (false builds and verifies preview only)
-        type: boolean
-        default: true
+      deploy_target:
+        description: Target stage (default verify-only builds and checks without cloud upload)
+        type: choice
+        options:
+          - verify-only
+          - preview
+          - production
+        default: verify-only
       rollback_deployment_id:
-        description: Previous successful production deployment UUID; skips build and deploy
+        description: Exact successful production deployment UUID on Pages project nimi (skips build)
         type: string
         default: ''
 
@@ -31,157 +27,297 @@ permissions:
   contents: read
 
 jobs:
+  admit:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.gate.outputs.mode }}
+      deploy_target: ${{ steps.gate.outputs.deploy_target }}
+      portal_tag: ${{ steps.gate.outputs.portal_tag }}
+      portal_version: ${{ steps.gate.outputs.portal_version }}
+      source_sha: ${{ steps.gate.outputs.source_sha }}
+    steps:
+      - name: Checkout workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || (inputs.portal_tag != '' && format('refs/tags/{0}', inputs.portal_tag) || github.sha) }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Validate portal tag, baseline exclusion, mainline ancestry, lock, and approval gate
+        id: gate
+        env:
+          INPUT_PORTAL_TAG: ${{ inputs.portal_tag }}
+          INPUT_DEPLOY_TARGET: ${{ inputs.deploy_target }}
+          ROLLBACK_DEPLOYMENT_ID: ${{ inputs.rollback_deployment_id }}
+          PORTAL_PRODUCTION_ENABLED: ${{ vars.PORTAL_PRODUCTION_ENABLED }}
+          PORTAL_PREVIEW_ENABLED: ${{ vars.PORTAL_PREVIEW_ENABLED }}
+        run: node scripts/release/web-promotion.mjs
+
+  security:
+    if: needs.admit.outputs.mode == 'release'
+    needs: admit
+    uses: ./.github/workflows/security.yml
+    with:
+      source_sha: ${{ needs.admit.outputs.source_sha }}
+
   build:
-    if: inputs.rollback_deployment_id == ''
+    if: needs.admit.outputs.mode == 'release'
+    needs: [admit, security]
     runs-on: ubuntu-latest
     outputs:
       artifact_id: ${{ steps.artifact.outputs.artifact-id }}
-      source_sha: ${{ steps.source.outputs.sha }}
-      current: ${{ steps.current.outputs.current }}
+      meta_artifact_id: ${{ steps.meta-artifact.outputs.artifact-id }}
+      composed_tree_sha256: ${{ steps.compose.outputs.composed_tree_sha256 }}
     env:
       NIMI_REALM_URL: https://realm.nimi.ai
       VITE_NIMI_REALM_ENVIRONMENT_ID: production
       VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID: nimiplatform.runtime-manager.web
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout verified tag commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.commit_sha || github.sha }}
+          ref: ${{ needs.admit.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify release source
-        id: source
+      - name: Verify security-cleared source commit
         env:
-          SOURCE_SHA: ${{ inputs.commit_sha || github.sha }}
+          EXPECTED_SHA: ${{ needs.admit.outputs.source_sha }}
+          VERIFIED_SHA: ${{ needs.security.outputs.verified_sha }}
         run: |
           set -euo pipefail
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          test "$EXPECTED_SHA" = "$VERIFIED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.34.9
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: runtime/go.mod
           cache: false
-      - name: Install, test and build
+      - name: Build Account Web, verify Creative lock, compose portal, and verify auth closure
+        id: compose
+        env:
+          PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
         run: |
+          set -euo pipefail
           pnpm install --frozen-lockfile
-          node scripts/with-workspace-surfaces.mjs -- pnpm --filter @nimiplatform/web exec sh -c 'pnpm test && pnpm build'
-      - name: Upload the built Web
+          node scripts/with-workspace-surfaces.mjs -- pnpm --filter @nimiplatform/web exec sh -c 'pnpm test && pnpm run build:account:prepared'
+          node scripts/release/compose-official-web.mjs \
+            --portal-tag "$PORTAL_TAG" \
+            --out apps/web/dist-integrated \
+            --provenance-out "$RUNNER_TEMP/web-provenance.json" \
+            --bundle-meta-dir "$RUNNER_TEMP/web-bundle-meta"
+          node scripts/with-workspace-surfaces.mjs -- pnpm --filter @nimiplatform/web exec tsx scripts/check-auth-dependency-closure.ts --dist dist-integrated
+          TREE_SHA="$(node -e "console.log(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).composedTreeSha256)" "$RUNNER_TEMP/web-provenance.json")"
+          echo "composed_tree_sha256=$TREE_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Portal Candidate Built (${PORTAL_TAG})"
+            echo '```json'
+            cat "$RUNNER_TEMP/web-provenance.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload immutable composed Web directory
         id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: official-web
+          name: official-web-${{ needs.admit.outputs.portal_version }}
           path: |
-            apps/web/dist
-            !apps/web/dist/**/*.map
+            apps/web/dist-integrated
+            !apps/web/dist-integrated/**/*.map
           if-no-files-found: error
-          retention-days: 7
-      - name: Discard superseded automatic builds before queuing a deployment
-        id: current
-        if: github.event_name == 'push'
-        env:
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          SECURITY_SHA: ${{ inputs.security_sha }}
-        run: node scripts/release/web-promotion.mjs
+          retention-days: 14
+      - name: Upload per-file SHA256SUMS and provenance manifest
+        id: meta-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: official-web-provenance-${{ needs.admit.outputs.portal_version }}
+          path: ${{ runner.temp }}/web-bundle-meta
+          if-no-files-found: error
+          retention-days: 30
 
-  manual-security:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.rollback_deployment_id == ''
-    needs: build
-    uses: ./.github/workflows/security.yml
-    with:
-      source_sha: ${{ needs.build.outputs.source_sha }}
-
-  deploy:
-    needs: [build, manual-security]
-    if: >-
-      !cancelled() && needs.build.result == 'success' &&
-      (github.event_name != 'push' || needs.build.outputs.current == 'true') &&
-      (needs.manual-security.result == 'success' || needs.manual-security.result == 'skipped')
+  preview:
+    if: needs.admit.outputs.mode == 'release' && needs.admit.outputs.deploy_target == 'preview'
+    needs: [admit, build]
     concurrency:
-      group: deploy-official-web
+      group: deploy-official-web-preview
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release verifier only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.admit.outputs.source_sha }}
+          persist-credentials: false
+          sparse-checkout: apps/web/scripts/cloudflare-release.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Download built Web and SHA256SUMS
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: ${{ runner.temp }}/web-dist
+          merge-multiple: true
+      - name: Download bundle metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.meta_artifact_id }}
+          path: ${{ runner.temp }}/web-meta
+          merge-multiple: true
+      - name: Verify downloaded artifact SHA256SUMS
+        run: (cd "$RUNNER_TEMP/web-dist" && shasum -a 256 -c "$RUNNER_TEMP/web-meta/SHA256SUMS")
+      - name: Prepare pinned Wrangler CLI without credentials
+        run: npm install --prefix "$RUNNER_TEMP/cloudflare-cli" --no-audit --no-fund --no-package-lock wrangler@4.127.1
+      - name: Deploy and verify Cloudflare Pages preview
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          SOURCE_SHA: ${{ needs.admit.outputs.source_sha }}
+          PORTAL_VERSION: ${{ needs.admit.outputs.portal_version }}
+          PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
+          TREE_SHA: ${{ needs.build.outputs.composed_tree_sha256 }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/web-preview.jsonl
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/cloudflare-cli/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/web-dist" \
+            --project-name nimi \
+            --branch "preview-v${PORTAL_VERSION}" \
+            --commit-hash "$SOURCE_SHA" \
+            --commit-message "${PORTAL_TAG} tree ${TREE_SHA}" \
+            --commit-dirty=false \
+            --no-bundle
+          node apps/web/scripts/cloudflare-release.mjs deployment "$WRANGLER_OUTPUT_FILE_PATH" "$RUNNER_TEMP/web-dist" --require-composed
+
+  deploy-production:
+    if: >-
+      needs.admit.outputs.mode == 'release' &&
+      needs.admit.outputs.deploy_target == 'production' &&
+      vars.PORTAL_PRODUCTION_ENABLED == 'true'
+    needs: [admit, build]
+    environment: portal-production
+    concurrency:
+      group: deploy-official-web-production
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout release tooling only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
+          ref: ${{ needs.admit.outputs.source_sha }}
           fetch-depth: 0
+          persist-credentials: false
           sparse-checkout: |
             apps/web/scripts/cloudflare-release.mjs
+            config/creative-public-web.json
             scripts/release/web-promotion.mjs
-            scripts/lib/ci-scope.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
           package-manager-cache: false
-      - name: Download this run's built Web
+      - name: Re-verify admission after approval
+        env:
+          INPUT_PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
+          INPUT_DEPLOY_TARGET: production
+          PORTAL_PRODUCTION_ENABLED: ${{ vars.PORTAL_PRODUCTION_ENABLED }}
+        run: node scripts/release/web-promotion.mjs
+      - name: Download built Web and bundle metadata
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: ${{ runner.temp }}/web-dist
           merge-multiple: true
-      - name: Prepare pinned deployment CLI without production credentials
+      - name: Download bundle metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.meta_artifact_id }}
+          path: ${{ runner.temp }}/web-meta
+          merge-multiple: true
+      - name: Verify downloaded artifact SHA256SUMS
+        run: (cd "$RUNNER_TEMP/web-dist" && shasum -a 256 -c "$RUNNER_TEMP/web-meta/SHA256SUMS")
+      - name: Prepare pinned Wrangler CLI without credentials
         run: npm install --prefix "$RUNNER_TEMP/cloudflare-cli" --no-audit --no-fund --no-package-lock wrangler@4.127.1
-      - name: Deploy and verify preview
+      - name: Preflight live production state, deploy if needed, and verify nimi.ai
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/web-preview.jsonl
-        run: |
-          "$RUNNER_TEMP/cloudflare-cli/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/web-dist" --project-name nimi --branch "release-${SOURCE_SHA:0:12}" --commit-hash "$SOURCE_SHA" --commit-dirty=false --no-bundle
-          node apps/web/scripts/cloudflare-release.mjs deployment "$WRANGLER_OUTPUT_FILE_PATH" "$RUNNER_TEMP/web-dist"
-      - name: Admit the verified source for production
-        id: admission
-        # Resume automatic promotion once the compatible Home installer is available.
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
-        env:
-          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-          SECURITY_SHA: ${{ inputs.security_sha || needs.manual-security.outputs.verified_sha }}
-        run: node scripts/release/web-promotion.mjs
-      - name: Deploy the same build to production
-        if: steps.admission.outputs.current == 'true'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+          SOURCE_SHA: ${{ needs.admit.outputs.source_sha }}
+          PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
+          TREE_SHA: ${{ needs.build.outputs.composed_tree_sha256 }}
+          EXPECTED_PREV_UUID: ${{ vars.PORTAL_EXPECTED_PRODUCTION_UUID }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/web-production.jsonl
         run: |
-          "$RUNNER_TEMP/cloudflare-cli/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/web-dist" --project-name nimi --branch main --commit-hash "$SOURCE_SHA" --commit-dirty=false --no-bundle
-          node apps/web/scripts/cloudflare-release.mjs deployment "$WRANGLER_OUTPUT_FILE_PATH" "$RUNNER_TEMP/web-dist"
-          node apps/web/scripts/cloudflare-release.mjs verify https://nimi.ai "$RUNNER_TEMP/web-dist"
-      - name: Record deployment result
+          set -euo pipefail
+          PREFLIGHT="$(node apps/web/scripts/cloudflare-release.mjs preflight "$PORTAL_TAG" "$TREE_SHA" "$EXPECTED_PREV_UUID")"
+          echo "$PREFLIGHT" > "$RUNNER_TEMP/web-preflight.json"
+          ACTION="$(node -e "console.log(JSON.parse(process.argv[1]).action)" "$PREFLIGHT")"
+          PREV_ID="$(node -e "console.log(JSON.parse(process.argv[1]).previousDeploymentId || '')" "$PREFLIGHT")"
+          if [[ "$ACTION" == "skip-identical" ]]; then
+            echo "Portal ${PORTAL_TAG} (${TREE_SHA}) is already active on production (${PREV_ID}); skipping duplicate upload."
+            node apps/web/scripts/cloudflare-release.mjs verify https://nimi.ai "$RUNNER_TEMP/web-dist" --require-composed
+          else
+            "$RUNNER_TEMP/cloudflare-cli/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/web-dist" \
+              --project-name nimi \
+              --branch main \
+              --commit-hash "$SOURCE_SHA" \
+              --commit-message "${PORTAL_TAG} tree ${TREE_SHA}" \
+              --commit-dirty=false \
+              --no-bundle
+            node apps/web/scripts/cloudflare-release.mjs deployment "$WRANGLER_OUTPUT_FILE_PATH" "$RUNNER_TEMP/web-dist" --require-composed
+            node apps/web/scripts/cloudflare-release.mjs verify https://nimi.ai "$RUNNER_TEMP/web-dist" --require-composed
+          fi
+      - name: Record production deployment and rollback recovery instructions
         if: always()
         run: |
           {
-            echo 'Cloudflare Pages project: nimi (nimi-6jb.pages.dev)'
-            echo 'Official portal, account and manager: https://nimi.ai'
-            for result in "$RUNNER_TEMP"/web-*.jsonl; do
-              if [[ -f "$result" ]]; then
-                echo '```json'
-                cat "$result"
-                echo '```'
-              fi
-            done
+            echo "### Official Portal Production Summary (${{ needs.admit.outputs.portal_tag }})"
+            echo "- Cloudflare Pages project: \`nimi\` (\`nimi-6jb.pages.dev\`)"
+            echo "- Canonical domain: \`https://nimi.ai\`"
+            echo "- Composed tree SHA-256: \`${{ needs.build.outputs.composed_tree_sha256 }}\`"
+            if [[ -f "$RUNNER_TEMP/web-preflight.json" ]]; then
+              echo "#### Pre-deploy Production State"
+              echo '```json'
+              cat "$RUNNER_TEMP/web-preflight.json"
+              echo '```'
+            fi
+            if [[ -f "$RUNNER_TEMP/web-meta/manifest.json" ]]; then
+              echo "#### Candidate Provenance"
+              echo '```json'
+              cat "$RUNNER_TEMP/web-meta/manifest.json"
+              echo '```'
+            fi
+            if [[ -f "$RUNNER_TEMP/web-production.jsonl" ]]; then
+              echo "#### Wrangler Deployment Record"
+              echo '```json'
+              cat "$RUNNER_TEMP/web-production.jsonl"
+              echo '```'
+            fi
+            echo "#### Recovery"
+            echo "Dispatch \`Deploy official Web\` with \`rollback_deployment_id\` set to the previous \`previousDeploymentId\` UUID above."
           } >> "$GITHUB_STEP_SUMMARY"
 
   rollback:
-    if: inputs.rollback_deployment_id != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      needs.admit.outputs.mode == 'rollback' &&
+      vars.PORTAL_PRODUCTION_ENABLED == 'true'
+    needs: admit
+    environment: portal-production
     concurrency:
-      group: deploy-official-web
+      group: deploy-official-web-production
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout release tooling only
+      - name: Checkout rollback tooling only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -189,17 +325,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: apps/web/scripts/cloudflare-release.mjs
           sparse-checkout-cone-mode: false
-      - name: Verify rollback workflow source
-        env:
-          REQUESTED_SHA: ${{ inputs.commit_sha }}
-        run: |
-          test -z "$REQUESTED_SHA"
-          git merge-base --is-ancestor HEAD origin/main
+      - name: Verify rollback workflow source is on main
+        run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
           package-manager-cache: false
-      - name: Roll back an existing production deployment
+      - name: Roll back to verified production deployment and re-verify nimi.ai
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}

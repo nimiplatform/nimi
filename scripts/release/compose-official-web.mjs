@@ -140,9 +140,6 @@ export function buildComposedHeaders() {
     '/experience-assets/*',
     '  Cache-Control: public, max-age=31536000, immutable',
     '',
-    '/exhibits/*',
-    '  Cache-Control: public, max-age=31536000, immutable',
-    '',
     'https://:project.pages.dev/*',
     '  X-Robots-Tag: noindex',
     '',
@@ -157,7 +154,9 @@ export function buildComposedRoutesJson() {
     {
       version: 1,
       include: ['/*'],
-      exclude: ['/account-assets/*', '/experience-assets/*', '/exhibits/*'],
+      // Keep /exhibits/* routed through _worker.js so fixed-name entries (/exhibits/everyday.js, /exhibits/readers.js)
+      // revalidate (max-age=0, must-revalidate) while fingerprinted chunks remain immutable.
+      exclude: ['/account-assets/*', '/experience-assets/*'],
     },
     null,
     2,
@@ -270,6 +269,7 @@ export function composeOfficialWeb({
       routeCount: creative.routes.length,
       routesSha256: creative.routesSha256,
       creativeFileCount: creative.files.length,
+      creativeCandidateTreeSha256: inspected.candidateManifest?.summary?.treeSha256 || null,
       deployedFileCount: deployedFiles.length,
       composedTreeSha256,
       provenance: effectiveProvenance,
@@ -283,10 +283,25 @@ export function composeOfficialWeb({
 async function resolveCreativeDistFromArchive(archiveSource, expectedSha256, tempRoot) {
   let archivePath = archiveSource;
   if (/^https:\/\//iu.test(archiveSource)) {
-    const res = await fetch(archiveSource, { redirect: 'follow', signal: AbortSignal.timeout(120_000) });
-    assert(res.ok, `Failed to download Creative archive ${archiveSource}: HTTP ${res.status}`);
+    assert(
+      !/\/releases\/latest(?:\/|$)/iu.test(archiveSource),
+      `Creative archive URL must be an immutable versioned release asset URL, never latest: ${archiveSource}`,
+    );
     archivePath = path.join(tempRoot, 'creative-public-web.tar.gz');
-    fs.writeFileSync(archivePath, Buffer.from(await res.arrayBuffer()));
+    try {
+      execFileSync(
+        'curl',
+        ['-fSL', '--retry', '3', '--retry-delay', '2', '--connect-timeout', '30', '--max-time', '300', '-o', archivePath, archiveSource],
+        { stdio: 'inherit' },
+      );
+    } catch (curlError) {
+      if (curlError?.code !== 'ENOENT') {
+        throw new Error(`Failed to download Creative archive ${archiveSource}: ${curlError.message}`, { cause: curlError });
+      }
+      const res = await fetch(archiveSource, { redirect: 'follow', signal: AbortSignal.timeout(300_000) });
+      assert(res.ok, `Failed to download Creative archive ${archiveSource}: HTTP ${res.status}`);
+      fs.writeFileSync(archivePath, Buffer.from(await res.arrayBuffer()));
+    }
   } else {
     archivePath = path.resolve(archiveSource);
   }
@@ -327,6 +342,8 @@ async function main() {
       'account-dist': { type: 'string', default: path.join(repoRoot, 'apps/web/dist-account') },
       out: { type: 'string', default: path.join(repoRoot, 'apps/web/dist-integrated') },
       'provenance-out': { type: 'string' },
+      'bundle-meta-dir': { type: 'string' },
+      'portal-tag': { type: 'string' },
       'keep-sourcemaps': { type: 'boolean', default: false },
     },
   });
@@ -355,8 +372,9 @@ async function main() {
 
     const provenance = {
       composedAt: new Date().toISOString(),
+      portalTag: values['portal-tag'] || undefined,
       mainSourceRevision: mainSha,
-      creativeVersion: lock.creative?.version || undefined,
+      creativeVersion: lock.creative?.tag || lock.creative?.version || undefined,
       creativeSourceRevision: lock.creative?.sourceRevision || undefined,
       creativeHandoffId: lock.creative?.handoffId || undefined,
       creativeArchiveSha256: archiveSha256 || undefined,
@@ -373,14 +391,35 @@ async function main() {
       stripSourcemaps: !values['keep-sourcemaps'],
     });
 
-    if (lock.mode === 'composed' && lock.creative?.routesSha256 && !values['creative-dist'] && !values['creative-archive']) {
-      assert.equal(result.routesSha256, lock.creative.routesSha256, 'Creative routes.json SHA-256 drifted from pinned lock');
+    if (lock.mode === 'composed' && !values['creative-dist'] && !values['creative-archive']) {
+      if (lock.creative?.routesSha256) {
+        assert.equal(result.routesSha256, lock.creative.routesSha256, 'Creative routes.json SHA-256 drifted from pinned lock');
+      }
+      if (lock.creative?.candidateTreeSha256 && result.creativeCandidateTreeSha256) {
+        assert.equal(
+          result.creativeCandidateTreeSha256,
+          lock.creative.candidateTreeSha256,
+          'Creative candidate treeSha256 drifted from pinned lock',
+        );
+      }
+      if (Number.isInteger(lock.creative?.fileCount)) {
+        assert.equal(result.creativeFileCount, lock.creative.fileCount, 'Creative public fileCount drifted from pinned lock');
+      }
     }
 
     const provenanceRecord = { ...result };
     if (values['provenance-out']) {
       fs.mkdirSync(path.dirname(path.resolve(values['provenance-out'])), { recursive: true });
       fs.writeFileSync(path.resolve(values['provenance-out']), JSON.stringify(provenanceRecord, null, 2) + '\n');
+    }
+    if (values['bundle-meta-dir']) {
+      const metaDir = path.resolve(values['bundle-meta-dir']);
+      fs.mkdirSync(metaDir, { recursive: true });
+      const sums = walkFiles(result.outDir).map(
+        (rel) => `${sha256(fs.readFileSync(path.join(result.outDir, rel)))}  ${rel}`,
+      );
+      fs.writeFileSync(path.join(metaDir, 'SHA256SUMS'), sums.join('\n') + '\n', 'utf8');
+      fs.writeFileSync(path.join(metaDir, 'manifest.json'), JSON.stringify(provenanceRecord, null, 2) + '\n', 'utf8');
     }
     console.log(JSON.stringify(provenanceRecord, null, 2));
   } finally {
