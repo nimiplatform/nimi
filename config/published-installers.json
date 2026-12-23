@@ -1,24 +1,18 @@
 [
   {
     "target": "macos-arm64",
-    "version": "0.3.0",
-    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.3.0/Nimi-0.3.0-macos-arm64.pkg",
+    "version": "0.4.0",
+    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.4.0/Nimi-0.4.0-macos-arm64.pkg",
     "minimumOsVersion": "26.0",
-    "sha256": "8950c4ca8de30d48ca761fcc9706d53e2cafdd5d1ae8969c66a5342936ab805b",
-    "bundledApps": [
-      "nimi.avatar",
-      "nimi.zhiyu"
-    ]
+    "sha256": "2074e1cb16d9056513f51bc30f91bc6888945b6a29f38644cadfa8a202197eda",
+    "bundledApps": []
   },
   {
     "target": "windows-amd64",
-    "version": "0.3.0",
-    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.3.0/Nimi-0.3.0-windows-amd64.exe",
+    "version": "0.4.0",
+    "url": "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.4.0/Nimi-0.4.0-windows-amd64.exe",
     "minimumOsVersion": "10.0.19041",
-    "sha256": "8230c2d40526ddced41c9b545225a2b90dcb7f327cd44f5b9d10a7508fef898f",
-    "bundledApps": [
-      "nimi.avatar",
-      "nimi.zhiyu"
-    ]
+    "sha256": "49c05dbc11dc719b20eb5a4727874a3d6ffd089c061fe789796c50c0e4630197",
+    "bundledApps": []
   }
 ]
