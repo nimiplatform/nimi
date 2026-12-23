@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccountRuntime } from '../src/auth/account-runtime.js';
 import { RemoteSourceAccessState, RuntimeServiceMode } from '@nimiplatform/sdk/runtime/wire-types';
 import { AccountManagerProvider, useAccountManager, type AccountManagerValue } from '../src/auth/account-manager-session.js';
+// Load the real manager during collection so a cold import cannot outlive an activation test's act() scope.
+import '../src/auth/account-runtime-manager.js';
 
 const api = vi.hoisted(() => ({
   language: 'en',
