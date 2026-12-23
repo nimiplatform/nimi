@@ -8,7 +8,7 @@
  *   runtime/, nimi-cognition/, sdks/typescript/, proto/, app-tools/, npm-packages/ -> Apache-2.0
  *   apps/, kit/                         -> MIT
  *   app-tools/templates/default-starter/, packages/app-shell/ -> MIT
- *   docs/                              -> CC-BY-4.0
+ *   assets/readme/                     -> CC-BY-4.0
  *   .nimi/spec/                        -> CC-BY-4.0 declared by root LICENSE (authority input stays closed)
  */
 
@@ -55,7 +55,7 @@ const LICENSE_MAP = [
     canonicalFile: 'licenses/MIT.txt',
   },
   {
-    dirs: ['docs'],
+    dirs: ['assets/readme'],
     license: 'CC-BY-4.0',
     canonicalFile: 'licenses/CC-BY-4.0.txt',
   },

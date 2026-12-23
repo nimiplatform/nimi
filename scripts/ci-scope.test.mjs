@@ -177,7 +177,7 @@ test('the shipping updater and compiler inputs select the credential-free Apple 
   const swift = ['apps/desktop/macos/product-updater/main.swift'];
   const scope = selectCiScope(swift);
   assert.equal(CI_LANES['macos-platform-tests'].some(flag => scope[flag]), false);
-  assert.equal(selectCiScope(['apps/web/src/site.css']).macos_updater_changed, false);
+  assert.equal(selectCiScope(['apps/web/src/account-foundation.css']).macos_updater_changed, false);
   assert.throws(() => assertCiResults({ ...successfulResults(swift), 'macos-updater-build': { result: 'skipped' } }), /macos-updater-build/u);
 });
 
@@ -199,8 +199,8 @@ test('Web generator inputs, shared TypeScript config and lockfile reach their co
   assert.equal(componentDocs.docs_changed, true);
   assert.equal(componentDocs.web_changed, false);
   const catalog = selectCiScope(['runtime/catalog/cloud/xai.yaml']);
-  assert.equal(catalog.web_changed, true);
-  assert.ok(catalog.workspace_filters.includes('./apps/web'));
+  assert.equal(catalog.web_changed, false);
+  assert.equal(catalog.workspace_filters.includes('./apps/web'), false);
   assert.equal(catalog.runtime_changed, true);
   assert.equal(catalog.native_runtime_changed || catalog.windows_runtime_changed, false);
   assert.equal(selectCiScope(['tsconfig.json']).sdk_changed, true);
@@ -431,7 +431,7 @@ test('first-party protected profiles and public account token gates match real i
     'sdks/typescript/core-generated/runtime-client.ts',
     'sdks/typescript/runtime/client.ts',
     'kit/core/src/index.ts',
-    'apps/web/src/main.tsx',
+    'apps/web/src/account-main.tsx',
     'scripts/check-no-public-runtime-account-token.mjs',
   ]) {
     const scope = selectCiScope([file]);

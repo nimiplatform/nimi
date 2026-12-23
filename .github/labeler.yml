@@ -12,7 +12,11 @@ desktop:
 
 docs:
   - changed-files:
-      - any-glob-to-any-file: 'docs/**'
+      - any-glob-to-any-file:
+          - 'PHILOSOPHY*.md'
+          - 'VISION*.md'
+          - 'README*.md'
+          - 'config/docs-engineering-basis.json'
 
 proto:
   - changed-files:

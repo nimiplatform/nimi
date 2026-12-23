@@ -13,7 +13,7 @@ Harness is a separate desktop App for working on files with a Nimi partner. Ask 
 
 ## Reuse the PC work App
 
-The [session provider](src-electron/session-provider.ts) registers `ai.nimi.harness.sessions.v1` while its desktop session is live. With access to the corresponding operations, a client can list sessions, submit an input with a conversation-scoped request UUID, inspect its receipt, review a pending action or fetch a result. Remote progress uses a read-only snapshot subscription. Decisions apply to a specific task and revision. Some actions require approval on the PC. See [Integrations](../../docs/runtime/integrations.md) for permission and lifecycle details.
+The [session provider](src-electron/session-provider.ts) registers `ai.nimi.harness.sessions.v1` while its desktop session is live. With access to the corresponding operations, a client can list sessions, submit an input with a conversation-scoped request UUID, inspect its receipt, review a pending action or fetch a result. Remote progress uses a read-only snapshot subscription. Decisions apply to a specific task and revision. Some actions require approval on the PC. See [Integrations](https://docs.nimi.ai/runtime/integrations) for permission and lifecycle details.
 
 Harness runs Pi durable conversations in an Electron `utilityProcess` and keeps transcripts, task queues and pre-write snapshots in a local workspace with SQLite. Selecting or dropping files copies them into the session workspace. Nimi stores drafts, material references and request IDs for the current account. Tool edits refresh open previews.
 

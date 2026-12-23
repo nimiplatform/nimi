@@ -142,9 +142,6 @@ jobs:
           MOBILE_REFERENCE_DIR: ${{ steps.mobile-reference.outputs.directory }}
         run: pnpm --dir "$MOBILE_REFERENCE_DIR" check
 
-      - name: Build docs portal
-        run: pnpm docs:build
-
       - name: Markdown lint baseline
         run: pnpm check:markdown
 

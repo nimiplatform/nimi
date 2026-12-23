@@ -5,25 +5,26 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-test('Web landing counts the default Home demo and shared chunks once, deferring other surfaces', (t) => {
+test('Account Web counts shared chunks once across entry/login/account routes while deferring Runtime Manager', (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'nimi-web-size-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const dist = path.join(root, 'apps/web/dist');
-  for (const dir of ['scripts', 'apps/web/dist/.vite', 'apps/web/dist/assets']) {
+  const dist = path.join(root, 'apps/web/dist-account');
+  for (const dir of ['scripts', 'apps/web/dist-account/.vite', 'apps/web/dist-account/account-assets']) {
     mkdirSync(path.join(root, dir), { recursive: true });
   }
   for (const file of ['check-bundle-size.mjs', 'bundle-size-baseline.json']) {
     copyFileSync(new URL(file, import.meta.url), path.join(root, 'scripts', file));
   }
   const check = () => spawnSync(process.execPath, ['scripts/check-bundle-size.mjs', 'web'], { cwd: root, encoding: 'utf8' });
-  writeFileSync(path.join(dist, 'index.html'), '<script type="module" src="/assets/main.js"></script>');
-  const hero = { file: 'assets/hero.js', imports: ['shared'], dynamicImports: ['chat'] };
+  writeFileSync(path.join(dist, 'account.html'), '<script type="module" src="/account-assets/account.js"></script>');
+  const accountPage = { file: 'account-assets/account-management-page.js', imports: ['shared'], dynamicImports: ['manager'] };
   const manifest = {
-    'index.html': { file: 'assets/main.js', imports: ['shared'] },
-    'src/landing/App.tsx': { file: 'assets/landing.js', imports: ['shared'] },
-    'src/landing/components/hero-demo.tsx': hero,
-    shared: { file: 'assets/vendor-shared.js' },
-    chat: { file: 'assets/vendor-chat.js' },
+    'account.html': { file: 'account-assets/account.js', imports: ['shared'] },
+    'src/auth/i18n.ts': { file: 'account-assets/i18n.js', imports: ['shared'] },
+    'src/auth/web-account-page.tsx': { file: 'account-assets/web-account-page.js', imports: ['shared'] },
+    'src/auth/account-management-page.tsx': accountPage,
+    shared: { file: 'account-assets/vendor-shared.js' },
+    manager: { file: 'account-assets/vendor-runtime-manager.js' },
   };
   for (const chunk of Object.values(manifest)) {
     writeFileSync(path.join(dist, chunk.file), Buffer.alloc(chunk.file.includes('vendor-') ? 1_000_000 : 100));
@@ -32,10 +33,11 @@ test('Web landing counts the default Home demo and shared chunks once, deferring
   save();
   const pass = check();
   assert.equal(pass.status, 0, pass.stderr);
-  assert.match(pass.stdout, /web landing: 4 chunks, 1000300 bytes/);
-  hero.imports.push('chat');
+  assert.match(pass.stdout, /web login: 4 chunks, 1000300 bytes/);
+  assert.match(pass.stdout, /web account: 4 chunks, 1000300 bytes/);
+  accountPage.imports.push('manager');
   save();
-  assert.match(check().stderr, /web landing exceeds startup budget/);
+  assert.match(check().stderr, /web account exceeds startup budget/);
 });
 
 test('only the deferred, byte-identical App Shell asset has a separate Lab budget', (t) => {

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/nimi-logo.svg" alt="Nimi" width="76" />
+  <img src="assets/readme/nimi-logo.svg" alt="Nimi" width="76" />
 </p>
 
 <h1 align="center">Nimi</h1>
@@ -55,7 +55,7 @@ Adopting Nimi lets you offload model setup, API key custody, multimodal executio
 Nimi Runtime is not a single-modality chat proxy—it is a **local-first multimodal execution foundation** built for personal computers and independent apps, paired with an open integration and messaging gateway:
 
 <p align="center">
-  <img src="docs/assets/readme-capabilities-en.svg" alt="Nimi 29 canonical multimodal AI capabilities, 3 compute routes, and open integration gateway" width="100%" />
+  <img src="assets/readme/readme-capabilities-en.svg" alt="Nimi 29 canonical multimodal AI capabilities, 3 compute routes, and open integration gateway" width="100%" />
 </p>
 
 - **29 typed capabilities, zero hardcoded models**: Covers multimodal generation with strict JSON and tool calling, 4x image & video upscaling, realtime face swap, local OCR & document layout, voice cloning, vocal/stem separation, singing conversion, music generation, audio-to-MIDI transcription, and duplex realtime voice ([full catalog](config/platform-canonical-capability-catalog.yaml)). Apps declare capability slots; users choose and switch models centrally in Home.
@@ -72,7 +72,7 @@ Nimi Runtime is not a single-modality chat proxy—it is a **local-first multimo
 Apps built on Nimi stay standalone products while collaborating directly or composing through companions:
 
 <p align="center">
-  <img src="docs/assets/readme-workflow-en.svg" alt="Nimi app-to-app deterministic integrations and multi-app collaboration workflow" width="100%" />
+  <img src="assets/readme/readme-workflow-en.svg" alt="Nimi app-to-app deterministic integrations and multi-app collaboration workflow" width="100%" />
 </p>
 
 - **Deterministic app-to-app calls without an agent**: An app can both provide (`integration.provide`) and consume (`integration.consume`) operations directly without routing through an LLM—for example, [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) exposes your desktop book library directly to its [authorized web client](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts), [**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) exposes bilingual scientific PDF translation to peer apps, and [**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) both discovers authorized tools and [exposes protected task sessions and progress](apps/harness/src-electron/session-provider.ts).
@@ -86,7 +86,7 @@ Apps built on Nimi stay standalone products while collaborating directly or comp
 Nimi separates local execution, long-term memory, external executors, optional cloud services, and ecosystem identity—**users decide where every call runs, and local AI prompts are never sent to Realm**:
 
 <p align="center">
-  <img src="docs/assets/readme-architecture-en.svg" alt="Nimi system architecture showing PC Runtime, Cognition, execution paths (Local, External, Cloud), and the Realm boundary" width="100%" />
+  <img src="assets/readme/readme-architecture-en.svg" alt="Nimi system architecture showing PC Runtime, Cognition, execution paths (Local, External, Cloud), and the Realm boundary" width="100%" />
 </p>
 
 | Component | Responsibility |
@@ -252,7 +252,7 @@ For reviewed releases, check the [app directory](https://nimi.ai/apps). Install 
 
 Stop rebuilding model settings, API key custody, local inference engines, messaging grants, and multi-target distribution for every AI app. Keep your project in your own GitHub repository, focus on your domain craft, and let Nimi handle the AI and collaboration foundation:
 
-1. **Create or adapt**: Start fresh with [Create an App](https://docs.nimi.ai/start/create-an-app), or follow the [Adopt an Existing Repo](docs/build/index.md) guide to connect an existing Web or Electron open-source project.
+1. **Create or adapt**: Start fresh with [Create an App](https://docs.nimi.ai/start/create-an-app), or follow the [Adopt an Existing Repo](https://docs.nimi.ai/build/) guide to connect an existing Web or Electron open-source project.
 2. **Compose multimodal AI & cross-app capabilities**: Tap into 29 multimodal AI capabilities and open integration channels, or expose your specialized operations via [`integration.provide`](https://docs.nimi.ai/runtime/integrations) so peer apps and companions can work with you.
 3. **One toolchain, multiple deployment targets**: Use [`@nimiplatform/app-tools`](app-tools/README.md) to build `.nimiapp` desktop bundles, Hosted Web artifacts, and storefront assets, then submit immutable GitHub Releases to [**Nimi App Registry**](https://github.com/nimiplatform/nimi-app-registry) to reach desktop users and `https://<slug>.nimi.xyz`.
 

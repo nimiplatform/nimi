@@ -1,6 +1,6 @@
 # Nimi Hosted Web
 
-This Cloudflare Worker serves reviewed static Apps at `https://<slug>.nimi.xyz`. It also supplies the public App directory and storefront images. If you are publishing **your own App**, start with the [Web release guide](../../docs/ship/web-and-mobile.md). The infrastructure below is for Nimi operators.
+This Cloudflare Worker serves reviewed static Apps at `https://<slug>.nimi.xyz`. It also supplies the public App directory and storefront images. If you are publishing **your own App**, start with the [Web release guide](https://docs.nimi.ai/ship/web-and-mobile). The infrastructure below is for Nimi operators.
 
 ## Follow a launch
 

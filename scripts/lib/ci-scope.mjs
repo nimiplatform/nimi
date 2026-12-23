@@ -28,7 +28,7 @@ export function webBuildInputsChanged(paths) {
     if (file === 'config/docs-engineering-basis.json') return false;
     if (webBuildFiles.has(file)) return true;
     if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
-    return /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript|config|runtime\/catalog\/(?:cloud|local))\//u.test(file);
+    return /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript|config)\//u.test(file);
   });
 }
 
@@ -90,7 +90,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     || touches(/^(?:kit\/shell\/electron\/|apps\/harness\/nimi\.app\.yaml$|app-tools\/lib\/app-manifest-v2\.mjs$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
   // Keep shared Go inputs conservative. Provider catalog data is exercised by
-  // runtime-quality and by the Web landing-data generator on Ubuntu.
+  // runtime-quality on Ubuntu without triggering native macOS/Windows lanes.
   const nativeRuntime = cognition || proto || touches(/^(?:runtime\/(?!catalog\/(?:cloud\/[^/]+|local\/offers)\.ya?ml$)|config\/runtime-(?!provider-)|npm-packages\/|scripts\/(?:build-runtime|dev-runtime)\.mjs$)/u);
   const macosHost = protectedLocalCore || macosCarrier
     || touches(/^(?:kit\/shell\/electron\/|apps\/desktop\/(?:src-electron\/|macos\/local-app-host\/))/u)
@@ -124,7 +124,6 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     if (!sdk && !kit) filters.add('./apps/desktop');
   }
   if (touches(/^app-tools\/lib\/(?:web-coordination|app-pack)\.mjs$/u)) filters.add('./apps/hosted-web');
-  if (!shared && touches(/^runtime\/catalog\/(?:cloud|local)\//u)) filters.add('./apps/web');
   for (const file of paths) {
     if (/\.(?:md|mdx)$/u.test(file)) continue;
     const app = file.match(/^(apps\/[^/]+)\//u);

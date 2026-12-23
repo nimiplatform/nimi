@@ -5,7 +5,7 @@ Nimi-authored material uses the following component defaults:
 - `runtime/`, `nimi-cognition/`, `sdks/typescript/`, `proto/`, `app-tools/`, `npm-packages/`, `examples/`: Apache-2.0
 - `apps/`, `kit/`, `packages/app-shell/`, `packages/home-shell-ui/`, `packages/storefront-ui/`: MIT
 - `app-tools/templates/default-starter/`: MIT (overrides the `app-tools/` default)
-- `docs/`, `.nimi/spec/`: CC BY 4.0
+- `PHILOSOPHY*.md`, `VISION*.md`, `assets/readme/`, `.nimi/spec/`: CC BY 4.0
 
 Published package roots carry a local `LICENSE`; the repository root [LICENSE](../LICENSE)
 records the component map and third-party exceptions. These defaults do not

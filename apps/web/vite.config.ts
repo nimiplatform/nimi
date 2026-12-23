@@ -11,29 +11,8 @@ const repoRootNormalized = repoRoot.replaceAll('\\', '/');
 function chunkName(id: string): string | undefined {
   const normalized = id.replaceAll('\\', '/');
 
-  // Cache the bilingual artwork catalog independently of the interactive App browser.
-  if (normalized === `${repoRootNormalized}/apps/web/src/landing/generated/preview-artwork.ts`) {
-    return 'preview-artwork';
-  }
-
-  // Keep each App's authored locale copy in its own cacheable content chunk.
-  // Combining all preview dictionaries makes the locale entry exceed the App
-  // chunk budget as more previews are added. These remain non-vendor chunks.
-  if (normalized.startsWith(`${repoRootNormalized}/apps/web/src/landing/content/app-preview-copy/`)) {
-    const copy = /\/([^/]+)\.(en|zh)\.ts$/u.exec(normalized);
-    if (copy) return `landing-copy-${copy[1]}-${copy[2]}`;
-  }
-  if (normalized.startsWith(`${repoRootNormalized}/apps/web/src/landing/content/`)) {
-    const authored = /\/(landing-content\.[a-z-]+)\.ts$/u.exec(normalized);
-    if (authored) return authored[1];
-  }
   if (normalized === `${repoRootNormalized}/apps/web/src/shared/use-page-locale.ts`) {
     return 'web-locale';
-  }
-  // Keep the Capability Lab's interactive stages, controls and sample content
-  // together so changes in the rest of the Platform page can reuse its chunk.
-  if (normalized.startsWith(`${repoRootNormalized}/apps/web/src/pages/platform-capability-`)) {
-    return 'platform-capability-lab';
   }
 
   if (
@@ -149,7 +128,36 @@ function httpOrigin(value: unknown): string | null {
   }
 }
 
-export default defineConfig(({ mode }) => {
+function accountDevSpaPlugin() {
+  return {
+    name: 'nimi-account-dev-spa',
+    apply: 'serve' as const,
+    configureServer(server: { middlewares: { use: (fn: (req: { method?: string; url?: string }, res: { writeHead: (code: number, headers: Record<string, string>) => void; end: () => void }, next: () => void) => void) => void } }) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+        const qIndex = req.url.indexOf('?');
+        const pathname = qIndex >= 0 ? req.url.slice(0, qIndex) : req.url;
+        const search = qIndex >= 0 ? req.url.slice(qIndex) : '';
+        if (pathname === '/') {
+          res.writeHead(302, { Location: `/account${search}`, 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        if (
+          pathname === '/login'
+          || pathname === '/register'
+          || pathname === '/account'
+          || pathname.startsWith('/account/')
+        ) {
+          req.url = `/account.html${search}`;
+        }
+        return next();
+      });
+    },
+  };
+}
+
+export default defineConfig(({ command, mode }) => {
   loadRootEnv();
   const env = loadEnv(mode, import.meta.dirname, '');
   const realmProxyTarget = httpOrigin(env.NIMI_REALM_URL || process.env.NIMI_REALM_URL);
@@ -166,29 +174,15 @@ export default defineConfig(({ mode }) => {
   const tlsCert = String(env.NIMI_WEB_DEV_TLS_CERT || process.env.NIMI_WEB_DEV_TLS_CERT || '').trim();
   const tlsKey = String(env.NIMI_WEB_DEV_TLS_KEY || process.env.NIMI_WEB_DEV_TLS_KEY || '').trim();
   if (Boolean(tlsCert) !== Boolean(tlsKey)) throw new Error('NIMI_WEB_DEV_TLS_CERT and NIMI_WEB_DEV_TLS_KEY must be configured together.');
-  const surface = String(env.NIMI_WEB_SURFACE || process.env.NIMI_WEB_SURFACE || 'full').trim();
-  if (surface !== 'full' && surface !== 'account') {
-    throw new Error(`Unsupported NIMI_WEB_SURFACE="${surface}". Expected "full" or "account".`);
-  }
-  const accountOnly = surface === 'account';
-  const buildInput: Record<string, string> = accountOnly
-    ? {
-        account: path.resolve(import.meta.dirname, 'account.html'),
-      }
-    : {
-        main: path.resolve(import.meta.dirname, 'index.html'),
-        account: path.resolve(import.meta.dirname, 'account.html'),
-        home: path.resolve(import.meta.dirname, 'home.html'),
-        apps: path.resolve(import.meta.dirname, 'apps.html'),
-        platform: path.resolve(import.meta.dirname, 'platform.html'),
-        developers: path.resolve(import.meta.dirname, 'developers.html'),
-        download: path.resolve(import.meta.dirname, 'download.html'),
-        codeSigning: path.resolve(import.meta.dirname, 'code-signing.html'),
-        terms: path.resolve(import.meta.dirname, 'terms.html'),
-        privacy: path.resolve(import.meta.dirname, 'privacy.html'),
-      };
+  const buildInput: Record<string, string> = {
+    account: path.resolve(import.meta.dirname, 'account.html'),
+  };
   return {
-    plugins: [react({ exclude: [/\/node_modules\//, /\/src\/(?:shell\/renderer\/)?(?:account-)?main\.tsx$/] }), tailwindcss()],
+    plugins: [
+      accountDevSpaPlugin(),
+      react({ exclude: [/\/node_modules\//, /\/src\/(?:shell\/renderer\/)?(?:account-)?main\.tsx$/] }),
+      tailwindcss(),
+    ],
     envPrefix: [],
     define: createWebPublicEnvDefines(publicEnv),
     resolve: {
@@ -218,10 +212,10 @@ export default defineConfig(({ mode }) => {
     preview: {
       proxy: catalogProxy,
     },
-    publicDir: accountOnly ? false : 'public',
+    publicDir: command === 'serve' ? 'public' : false,
     build: {
-      outDir: accountOnly ? 'dist-account' : 'dist',
-      assetsDir: accountOnly ? 'account-assets' : 'assets',
+      outDir: 'dist-account',
+      assetsDir: 'account-assets',
       emptyOutDir: true,
       manifest: true,
       sourcemap: 'hidden',

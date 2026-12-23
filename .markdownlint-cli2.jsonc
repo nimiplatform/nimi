@@ -16,6 +16,8 @@
     "!.local/**",
     "!.nimi/local/**",
     "!**/dist/**",
+    "!**/dist-account/**",
+    "!**/dist-integrated/**",
     "!**/target/**",
     "!**/coverage/**",
     "!tmp/**"

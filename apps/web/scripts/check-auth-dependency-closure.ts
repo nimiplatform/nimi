@@ -182,7 +182,7 @@ export function assertAuthDependencyClosure(report: AuthDependencyReport): void 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let reportOnly = false;
-  let distDir = fileURLToPath(new URL('../dist', import.meta.url));
+  let distDir = fileURLToPath(new URL('../dist-account', import.meta.url));
   let sourcemapsDir: string | undefined;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === '--report-only') reportOnly = true;

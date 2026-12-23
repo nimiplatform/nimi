@@ -1,6 +1,6 @@
 # Nimi Install Gateway
 
-This Cloudflare Worker serves the Runtime install script and verified update metadata at `install.nimi.ai`. For the Nimi desktop installer, go to [Download Nimi](https://nimi.ai/download). For publishing an independent App, follow the [App release guide](../../docs/ship/index.md).
+This Cloudflare Worker serves the Runtime install script and verified update metadata at `install.nimi.ai`. For the Nimi desktop installer, go to [Download Nimi](https://nimi.ai/download). For publishing an independent App, follow the [App release guide](https://docs.nimi.ai/ship/).
 
 ## Choose the endpoint
 

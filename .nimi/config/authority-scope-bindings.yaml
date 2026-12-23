@@ -411,7 +411,7 @@ scopes:
       - kind: path_glob
         value: "apps/web/src/auth/**/*"
       - kind: path_glob
-        value: "apps/web/src/pages/**/*"
+        value: "apps/web/src/shared/**/*"
   - scope: platform.governance-release
     bindings:
       - kind: path_glob

@@ -23,7 +23,7 @@ For a tutorial, follow the published steps from a clean project. For an app, rec
 | **Install Gateway (`apps/install-gateway`)** | `pnpm --filter @nimiplatform/install-gateway test` | `pnpm build:install-gateway` |
 | **App Tools** | `pnpm --filter @nimiplatform/app-tools test` | `pnpm --filter @nimiplatform/app-tools run test:large-archive` |
 | **Examples** | `pnpm check:examples` | `pnpm check:examples:remote` |
-| **Docs Engineering Basis & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `node --test scripts/docs-source.test.mjs scripts/release-handoff.test.mjs` (official `docs.nimi.ai` site builds run in `nimi-creative`; legacy `pnpm docs:build` runs only until final cutover) |
+| **Docs Engineering Basis & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `node --test scripts/docs-source.test.mjs scripts/release-handoff.test.mjs` (official `docs.nimi.ai` site authoring and builds run in `nimi-creative`) |
 | **Protocol Buffers** | `pnpm proto:lint` | `pnpm proto:drift-check` & `pnpm proto:breaking` |
 | **Canonical Authority (`.nimi/spec/**`)** | `pnpm spec:authority:check` | `pnpm spec:authority:audit` & `pnpm check:nimi-coding-seed-sync` |
 

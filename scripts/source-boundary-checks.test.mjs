@@ -14,7 +14,7 @@ for (const gate of [
       'apps/example/android/app/src/main/assets/authored.js',
       'apps/example/android/app/src/main/assets/public-extra/authored.js',
     ],
-    bundles: ['dist-web', 'dist-electron', 'dist-mobile', 'dist-mobile-release', 'android/app/src/main/assets/public'],
+    bundles: ['dist-account', 'dist-integrated', 'dist-web', 'dist-electron', 'dist-mobile', 'dist-mobile-release', 'android/app/src/main/assets/public'],
     bypass: "fetch('/api/unadmitted-route');" },
 ]) {
 test(`${gate.name} source gate ignores generated bundles while still rejecting source bypasses`, () => {

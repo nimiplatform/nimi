@@ -15,6 +15,8 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
 const GENERATED_MOBILE_DIRECTORY = /^apps\/[^/]+\/(?:dist-mobile(?:-release)?|android\/app\/src\/main\/assets\/public)(?:\/|$)/u;
 const IGNORED_DIRS = new Set([
   'dist',
+  'dist-account',
+  'dist-integrated',
   'dist-web',
   'dist-electron',
   'build',

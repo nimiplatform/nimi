@@ -42,4 +42,4 @@ node sdks/conformance/run.mjs --language typescript --profile typed-core
 
 - App shell integration (`@nimiplatform/app-shell`): [`packages/app-shell/README.md`](../packages/app-shell/README.md)
 - SDK recipes and runnable apps: [`examples/README.md`](../examples/README.md)
-- Platform SDK documentation: [`docs/sdk/index.md`](../docs/sdk/index.md)
+- Platform SDK documentation: [`https://docs.nimi.ai/sdk/`](https://docs.nimi.ai/sdk/)

@@ -12,14 +12,24 @@ for (const [filename, token] of [
   test(`${filename}: build has no production secret and deploy consumes its immutable artifact on another runner`, () => {
     assert.doesNotMatch(JSON.stringify(workflow.env ?? {}), /secrets\./u);
     assert.doesNotMatch(JSON.stringify(workflow.jobs.build), /secrets\./u);
-    assert.ok([workflow.jobs.deploy.needs].flat().includes('build'));
+    if (workflow.jobs.admit) {
+      assert.doesNotMatch(JSON.stringify(workflow.jobs.admit), /secrets\./u);
+    }
+    const deployJobs = filename === 'deploy-web.yml'
+      ? [workflow.jobs.preview, workflow.jobs['deploy-production']]
+      : [workflow.jobs.deploy];
     const uploaded = workflow.jobs.build.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
     assert.ok(uploaded);
-    const downloaded = workflow.jobs.deploy.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
-    assert.equal(downloaded.with['artifact-ids'], '${{ needs.build.outputs.artifact_id }}');
-    assert.equal(downloaded.with['run-id'], undefined);
-    assert.equal(downloaded.with.repository, undefined);
     assert.equal(workflow.jobs.build.outputs.artifact_id, `\${{ steps.${uploaded.id}.outputs.artifact-id }}`);
+    for (const deployJob of deployJobs) {
+      assert.ok(deployJob);
+      assert.ok([deployJob.needs].flat().includes('build'));
+      const downloaded = deployJob.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
+      assert.ok(downloaded);
+      assert.equal(downloaded.with['artifact-ids'], '${{ needs.build.outputs.artifact_id }}');
+      assert.equal(downloaded.with['run-id'], undefined);
+      assert.equal(downloaded.with.repository, undefined);
+    }
     const pnpm = workflow.jobs.build.steps.find(step => step.uses?.startsWith('pnpm/action-setup@'));
     assert.ok(pnpm);
     assert.equal(pnpm.with?.version, undefined, 'Use the selected source packageManager pin, including historical releases');
@@ -34,7 +44,10 @@ for (const [filename, token] of [
         assert.equal(job.secrets, undefined);
         continue;
       }
-      if (name === 'build') continue;
+      if (name === 'build' || name === 'admit') {
+        assert.doesNotMatch(JSON.stringify(job), /secrets\./u);
+        continue;
+      }
       const preparation = job.steps.findIndex(step => /npm install --prefix.*wrangler@4\.127\.1/u.test(step.run || ''));
       for (const [index, step] of job.steps.entries()) {
         if (!JSON.stringify(step).includes('secrets.')) continue;
@@ -51,35 +64,38 @@ for (const [filename, token] of [
   });
 }
 
-test('Web previews main pushes, requires manual production promotion and keeps rollback separate', () => {
+test('Web decouples main pushes from deployment, gates portal/v* tags through protected portal-production, and keeps rollback separate', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/deploy-web.yml', import.meta.url), 'utf8'));
   const ci = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
   const security = parse(readFileSync(new URL('../.github/workflows/security.yml', import.meta.url), 'utf8'));
-  const web = ci.jobs['deploy-web'];
   assert.deepEqual(ci.on.push.branches, ['main']);
-  assert.equal(workflow.on.push, undefined);
+  assert.equal(ci.jobs['deploy-web'], undefined, 'ci.yml must never deploy main pushes or PRs');
+  assert.equal(workflow.on.workflow_call, undefined, 'deploy-web.yml must not expose workflow_call');
+  assert.equal(workflow.on.pull_request, undefined);
+  assert.equal(workflow.on.push?.branches, undefined);
+  assert.deepEqual(workflow.on.push?.tags, ['portal/v*']);
   assert.equal(security.on.push, undefined);
-  assert.deepEqual(web.needs, ['changes', 'main-security']);
-  assert.equal(web.with.security_sha, '${{ needs.main-security.outputs.verified_sha }}');
   assert.equal(ci.jobs['main-security'].with.source_sha, '${{ github.sha }}');
-  assert.ok(workflow.on.workflow_call.inputs.security_sha.required);
-  assert.equal(workflow.jobs['manual-security'].with.source_sha, '${{ needs.build.outputs.source_sha }}');
-  const steps = workflow.jobs.deploy.steps;
-  const preview = steps.find(step => step.name === 'Deploy and verify preview');
-  const admission = steps.find(step => step.id === 'admission');
-  const promote = steps.find(step => step.name === 'Deploy the same build to production');
-  assert.ok(preview && steps.indexOf(preview) < steps.indexOf(admission));
-  assert.ok(steps.indexOf(admission) < steps.indexOf(promote));
-  assert.equal(admission.if, "github.event_name == 'workflow_dispatch' && inputs.publish");
-  assert.equal(admission.run, 'node scripts/release/web-promotion.mjs');
-  assert.equal(admission.env.SOURCE_SHA, '${{ needs.build.outputs.source_sha }}');
-  assert.equal(admission.env.SECURITY_SHA, '${{ inputs.security_sha || needs.manual-security.outputs.verified_sha }}');
-  assert.equal(promote.if, "steps.admission.outputs.current == 'true'");
-  assert.match(workflow.jobs.build.if, /rollback_deployment_id == ''/u);
-  assert.match(workflow.jobs.rollback.if, /rollback_deployment_id != ''/u);
+  assert.equal(workflow.jobs.security.with.source_sha, '${{ needs.admit.outputs.source_sha }}');
+
+  assert.deepEqual(workflow.jobs.preview.needs, ['admit', 'build']);
+  assert.equal(workflow.jobs['deploy-production'].environment, 'portal-production');
+  assert.deepEqual(workflow.jobs['deploy-production'].needs, ['admit', 'build']);
+  assert.match(workflow.jobs['deploy-production'].if, /vars\.PORTAL_PRODUCTION_ENABLED == 'true'/u);
+
+  const postApproval = workflow.jobs['deploy-production'].steps.find(step => step.name === 'Re-verify admission after approval');
+  assert.ok(postApproval);
+  assert.equal(postApproval.run, 'node scripts/release/web-promotion.mjs');
+
+  assert.equal(workflow.jobs.rollback.environment, 'portal-production');
+  assert.match(workflow.jobs.rollback.if, /needs\.admit\.outputs\.mode == 'rollback'/u);
+  assert.match(workflow.jobs.rollback.if, /vars\.PORTAL_PRODUCTION_ENABLED == 'true'/u);
   assert.doesNotMatch(JSON.stringify(workflow.jobs.rollback), /pnpm|npm install|setup-go|download-artifact|upload-artifact/u);
-  for (const step of workflow.jobs.deploy.steps.filter(step => step.env?.CLOUDFLARE_API_TOKEN)) {
-    assert.match(step.run, /--no-bundle/u);
+
+  for (const jobName of ['preview', 'deploy-production']) {
+    for (const step of workflow.jobs[jobName].steps.filter(step => step.env?.CLOUDFLARE_API_TOKEN && /wrangler/u.test(step.run || ''))) {
+      assert.match(step.run, /--no-bundle/u);
+    }
   }
 });
 

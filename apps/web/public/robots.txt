@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://nimi.ai/sitemap.xml

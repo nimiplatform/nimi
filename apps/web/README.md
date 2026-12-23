@@ -1,10 +1,10 @@
 # Nimi Web
 
-Work here on [nimi.ai](https://nimi.ai), from the public App catalog to the account page that connects a browser to a user's primary PC. If you want a URL for your own App, use the [Web publishing guide](../../docs/ship/web-and-mobile.md).
+Work here on the trusted browser account surface, edge routing (`public/_worker.js`), `APP_HOST` Storefront v2 catalog bindings, and final portal composition for [nimi.ai](https://nimi.ai). Public website authoring lives in `nimi-creative` (`web/vX.Y.Z` release artifacts locked in [`config/creative-public-web.json`](../../config/creative-public-web.json)). If you want a URL for your own App, use the [Web publishing guide](https://docs.nimi.ai/ship/web-and-mobile).
 
 | Where a visitor goes | What runs there |
 | --- | --- |
-| Public site and `/apps/<slug>` | Explore Nimi, inspect an App's introduction, find published installers and read the legal notices. |
+| Public site (`/zh/*`, `/en/*`) and `/apps/<slug>` | Served from verified `nimi-creative` public Web release artifacts composed with live `APP_HOST` catalog bindings at the edge. |
 | `/login`, `/register`, recovery and two-factor authentication | Sign in with Realm, including the browser step of Desktop sign-in. |
 | `/account` | Manage the account, discover characters and worlds, launch an available Web App and connect a primary PC. |
 | `/account/runtime` | Manage an approved PC over a verified direct connection. |
@@ -19,7 +19,7 @@ The [Desktop App](../desktop/README.md) runs Home and supervises the local Runti
 
 ## Local Development
 
-From the repository root, choose one of the following commands. Open the URL printed by the launcher to test the public pages before checking sign-in.
+From the repository root, choose one of the following commands to run the standalone Account Web dev server (`/login`, `/register`, `/account/*`), or use `pnpm --filter @nimiplatform/web preview:composed` to preview the composed portal locally.
 
 ```bash
 pnpm dev:web

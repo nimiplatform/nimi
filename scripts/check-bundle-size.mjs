@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const baselinePath = path.join(scriptDir, 'bundle-size-baseline.json');
-const TARGET_DIR_CANDIDATES = {
-  desktop: ['apps/desktop', 'desktop'],
-  web: ['apps/web', 'web'],
-  lab: ['apps/lab'],
+const TARGET_DIST_CANDIDATES = {
+  desktop: ['apps/desktop/dist', 'desktop/dist'],
+  web: ['apps/web/dist-account', 'apps/web/dist', 'web/dist'],
+  lab: ['apps/lab/dist'],
 };
 
 function formatBytes(bytes) {
@@ -35,9 +35,27 @@ function parseEntryScriptPath(indexHtml) {
   return scriptMatch[1];
 }
 
+async function fileExists(targetPath) {
+  try {
+    return (await fs.stat(targetPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function dirExists(targetPath) {
+  try {
+    return (await fs.stat(targetPath)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 async function readEntryChunkSize(targetName) {
   const distDir = await resolveTargetDistDir(targetName);
-  const indexPath = path.join(distDir, 'index.html');
+  const indexPath = targetName === 'web' && await fileExists(path.join(distDir, 'account.html'))
+    ? path.join(distDir, 'account.html')
+    : path.join(distDir, 'index.html');
   const html = await fs.readFile(indexPath, 'utf8');
   const entryScript = parseEntryScriptPath(html);
   const scriptPath = entryScript.startsWith('/')
@@ -56,8 +74,9 @@ async function checkStartup(target, budgets, failures) {
   const manifest = JSON.parse(await fs.readFile(path.join(distDir, '.vite', 'manifest.json'), 'utf8'));
   const common = ['index.html', 'main.tsx', 'App.tsx'];
   const routes = target === 'web' ? {
-    // Both lazy entries mount on the landing page before any interaction.
-    landing: ['index.html', 'src/landing/App.tsx', 'src/landing/components/hero-demo.tsx'],
+    entry: ['account.html'],
+    login: ['account.html', 'src/auth/i18n.ts', 'src/auth/web-account-page.tsx'],
+    account: ['account.html', 'src/auth/i18n.ts', 'src/auth/account-management-page.tsx'],
   } : {
     common, recovery: common,
     setup: [...common, 'features/nimi-home/first-run-gate-panel.tsx'],
@@ -117,7 +136,10 @@ async function readLargestVendorChunk(targetName, separatelyBudgetedPrefixes) {
 
 async function readLargestChunk(targetName, include, label) {
   const distDir = await resolveTargetDistDir(targetName);
-  const distAssetsDir = path.join(distDir, 'assets');
+  const accountAssetsDir = path.join(distDir, 'account-assets');
+  const distAssetsDir = targetName === 'web' && await dirExists(accountAssetsDir)
+    ? accountAssetsDir
+    : path.join(distDir, 'assets');
   const entries = await fs.readdir(distAssetsDir, { withFileTypes: true });
   const jsFiles = entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))
@@ -146,16 +168,11 @@ async function readLargestChunk(targetName, include, label) {
 }
 
 async function resolveTargetDistDir(targetName) {
-  const candidates = TARGET_DIR_CANDIDATES[targetName] || [targetName];
-  for (const relativeDir of candidates) {
-    const distDir = path.join(repoRoot, relativeDir, 'dist');
-    try {
-      const stat = await fs.stat(distDir);
-      if (stat.isDirectory()) {
-        return distDir;
-      }
-    } catch {
-      // Try next candidate.
+  const candidates = TARGET_DIST_CANDIDATES[targetName] || [`${targetName}/dist`];
+  for (const relativeDist of candidates) {
+    const distDir = path.join(repoRoot, relativeDist);
+    if (await dirExists(distDir)) {
+      return distDir;
     }
   }
   throw new Error(`dist directory not found for target "${targetName}"`);
@@ -170,7 +187,7 @@ async function main() {
   const requested = process.argv.slice(2);
   const targetNames = requested.length > 0 ? [...new Set(requested)] : ['desktop', 'web', 'lab'];
   for (const name of targetNames) {
-    if (!Object.hasOwn(TARGET_DIR_CANDIDATES, name) || !Object.hasOwn(targets, name)) {
+    if (!Object.hasOwn(TARGET_DIST_CANDIDATES, name) || !Object.hasOwn(targets, name)) {
       throw new Error(`unknown bundle budget target: ${name}`);
     }
   }

@@ -1,6 +1,6 @@
 # Operate Nimi Hosted Web
 
-This runbook covers the Cloudflare Worker, storage and catalog serving `<slug>.nimi.xyz`. App authors publish from their own repositories through [GitHub and the Registry](../../docs/ship/web-and-mobile.md).
+This runbook covers the Cloudflare Worker, storage and catalog serving `<slug>.nimi.xyz`. App authors publish from their own repositories through [GitHub and the Registry](https://docs.nimi.ai/ship/web-and-mobile).
 
 ## Choose what to change
 

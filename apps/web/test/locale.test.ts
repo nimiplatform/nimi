@@ -3,12 +3,14 @@ import test from 'node:test';
 import {
   LANDING_LOCALE_STORAGE_KEY,
   applyLocaleToLocation,
+  buildAppDetailUrl,
   buildLocaleSearch,
   normalizeLocale,
   persistLocale,
   resolveLocaleFromUrl,
   resolveInitialLocale,
-} from '../src/landing/i18n/locale.js';
+  withLocaleQuery,
+} from '../src/shared/locale.js';
 
 function createMemoryStorage(initial?: Record<string, string>) {
   const state = new Map<string, string>(Object.entries(initial || {}));
@@ -75,4 +77,12 @@ test('applyLocaleToLocation keeps path, other parameters, and hash', () => {
     applyLocaleToLocation({ pathname: '/download', search: '', hash: '' }, 'en'),
     '/download?lang=en',
   );
+});
+
+test('withLocaleQuery and buildAppDetailUrl preserve query parameters and hashes', () => {
+  assert.equal(withLocaleQuery('/account/apps', 'zh'), '/account/apps?lang=zh');
+  assert.equal(withLocaleQuery('/account/apps#installed', 'zh'), '/account/apps?lang=zh#installed');
+  assert.equal(withLocaleQuery('/account?from=home', 'en'), '/account?from=home&lang=en');
+  assert.equal(buildAppDetailUrl('/account/apps?lang=zh', 'parentos'), '/account/apps/parentos?lang=zh');
+  assert.equal(buildAppDetailUrl('/account/apps', 'parentos'), '/account/apps/parentos');
 });

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/nimi-logo.svg" alt="Nimi" width="76" />
+  <img src="assets/readme/nimi-logo.svg" alt="Nimi" width="76" />
 </p>
 
 <h1 align="center">Nimi</h1>
@@ -55,7 +55,7 @@
 Nimi Runtime 并不是单一的 LLM 对话代理，而是面向个人电脑与开放应用生态构建的**全模态本地优先执行底座**，同时提供统一的外部集成与消息授权网关：
 
 <p align="center">
-  <img src="docs/assets/readme-capabilities-zh.svg" alt="Nimi 29 项统一多模态 AI 能力、三路算力与开放集成网关全景图" width="100%" />
+  <img src="assets/readme/readme-capabilities-zh.svg" alt="Nimi 29 项统一多模态 AI 能力、三路算力与开放集成网关全景图" width="100%" />
 </p>
 
 - **29 项统一多模态能力，零模型硬编码**：覆盖多模态理解与结构化 JSON/工具调用、4× 图像与视频超清、实时换脸、本地 OCR 与版面解析、音色克隆、人声伴奏分离、歌声转换、音乐生成、音频自动扒谱（MIDI）及低延迟双工实时语音（完整清单见 [能力目录](config/platform-canonical-capability-catalog.yaml)）。应用只声明能力槽位，实际模型由用户在 Home 中统一配置与切换。
@@ -72,7 +72,7 @@ Nimi Runtime 并不是单一的 LLM 对话代理，而是面向个人电脑与�
 接入 Nimi 的软件既保持独立可用，也能在用户授权下直接协作或由智能主体串联起来：
 
 <p align="center">
-  <img src="docs/assets/readme-workflow-zh.svg" alt="Nimi 生态应用确定性互调与多应用协作工作流示意图" width="100%" />
+  <img src="assets/readme/readme-workflow-zh.svg" alt="Nimi 生态应用确定性互调与多应用协作工作流示意图" width="100%" />
 </p>
 
 - **不经 AI 即可确定性互调**：同一个应用可以同时提供能力（`integration.provide`）与消费能力（`integration.consume`），无需经过模型即可执行稳定、可验证的跨应用操作——例如 [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) 桌面端开放本机书库供[授权网页端](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts)直连读取，[**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) 向其他授权应用开放论文双语翻译，[**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) 既发现并调用授权工具，也[向授权客户端开放任务会话与进度](apps/harness/src-electron/session-provider.ts)。
@@ -86,7 +86,7 @@ Nimi Runtime 并不是单一的 LLM 对话代理，而是面向个人电脑与�
 Nimi 将本机执行、长期记忆、外部执行器、可选云端服务与生态身份清晰拆分——**用户自主决定计算发生在哪条路径，本地推理提示词绝不发往 Realm**：
 
 <p align="center">
-  <img src="docs/assets/readme-architecture-zh.svg" alt="Nimi 系统架构、执行路径（Local、External、Cloud）与 Realm 数据边界示意图" width="100%" />
+  <img src="assets/readme/readme-architecture-zh.svg" alt="Nimi 系统架构、执行路径（Local、External、Cloud）与 Realm 数据边界示意图" width="100%" />
 </p>
 
 | 组件 | 核心职责 |
@@ -252,7 +252,7 @@ const { text } = await model.generateText({
 
 不必再为每款 AI 应用重复搭建模型设置、API Key 管理、本地推理引擎、消息通道授权或桌面/网页双端分发。把项目留在自己的 GitHub 仓库里，专注做好垂直场景，把底层 AI 能力与跨应用协作交给 Nimi：
 
-1. **新建或适配**：从零创建请从 [创建第一个应用](https://docs.nimi.ai/zh/start/create-an-app) 起步；已有 Web / Electron 开源项目请按 [已有项目接入指南](docs/zh/build/index.md) 完成清单与能力槽位接入。
+1. **新建或适配**：从零创建请从 [创建第一个应用](https://docs.nimi.ai/zh/start/create-an-app) 起步；已有 Web / Electron 开源项目请按 [已有项目接入指南](https://docs.nimi.ai/zh/build/) 完成清单与能力槽位接入。
 2. **组合多模态与跨应用能力**：直接消费 29 项多模态 AI 能力与开放连接通道，或将你的专业操作通过 [`integration.provide`](https://docs.nimi.ai/zh/runtime/integrations) 开放给生态中的其他应用与伙伴。
 3. **统一工具链，多端交付**：使用 [`@nimiplatform/app-tools`](app-tools/README.md) 分别构建桌面 `.nimiapp`、托管网页版与商店资产，通过不可变 GitHub Releases 提交至 [**Nimi App Registry**](https://github.com/nimiplatform/nimi-app-registry)；审核通过后即可在 Nimi 应用目录与 `https://<slug>.nimi.xyz` 面向用户发布。
 

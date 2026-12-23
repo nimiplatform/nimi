@@ -9,7 +9,7 @@ const DEPLOYMENT_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u;
 const COMMIT_TAG_META = /^portal\/v(0|[1-9]\d*\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|[0-9]+\.[0-9]+\.[0-9]+)\s+tree\s+([0-9a-f]{64})\b/u;
 const rawArgs = process.argv.slice(2);
 const requireComposed = rawArgs.includes('--require-composed');
-const [command, value, dist = 'apps/web/dist', extraArg = ''] = rawArgs.filter((arg) => arg !== '--require-composed');
+const [command, value, dist = 'apps/web/dist-integrated', extraArg = ''] = rawArgs.filter((arg) => arg !== '--require-composed');
 
 function compareSemver(a, b) {
   const pa = a.split('.').map(Number);
@@ -253,67 +253,7 @@ async function verifyComposedPortal(base, directory) {
   );
 }
 
-async function verifyLegacyPortal(base, directory) {
-  const local = await readFile(path.join(directory, 'index.html'), 'utf8');
-  const entry = local.match(/<script\b[^>]*src="(\/assets\/main-[^"]+\.js)"/u)?.[1];
-  assert.ok(entry, 'Vite main entry is missing');
-  const standaloneHtmlByPath = new Map([
-    ['/home', 'home.html'],
-    ['/apps', 'apps.html'],
-    ['/platform', 'platform.html'],
-    ['/developers', 'developers.html'],
-    ['/download', 'download.html'],
-    ['/code-signing', 'code-signing.html'],
-    ['/terms', 'terms.html'],
-    ['/privacy', 'privacy.html'],
-  ]);
-  const expectedScriptByPath = new Map();
-  for (const [pathname, filename] of standaloneHtmlByPath) {
-    const pageHtml = await readFile(path.join(directory, filename), 'utf8');
-    const scriptSrc = pageHtml.match(/<script\b[^>]*src="(\/assets\/[^"]+\.js)"/u)?.[1];
-    if (scriptSrc) expectedScriptByPath.set(pathname, scriptSrc);
-  }
-  const publicPaths = [
-    '/',
-    '/home',
-    '/apps',
-    '/apps/parentos',
-    '/platform',
-    '/developers',
-    '/download',
-    '/code-signing',
-    '/terms',
-    '/privacy',
-  ];
-  const accountPaths = ['/login', '/register', '/account/recovery', '/account/runtime', '/account/connect'];
-  const paths = [...publicPaths, ...accountPaths];
-  for (const pathname of paths) {
-    const response = await fetchPublishedAsset(new URL(pathname, base));
-    assert.equal(response.status, 200, `${pathname}: HTTP ${response.status}`);
-    assertCommonHtmlSecurity(response, base, pathname);
-    const html = await response.text();
-    const expectedScript = expectedScriptByPath.get(pathname) ?? (standaloneHtmlByPath.has(pathname) ? null : entry);
-    if (expectedScript) assert.ok(html.includes(expectedScript), `${pathname}: different build`);
-    if (pathname.startsWith('/account') || ['/login', '/register'].includes(pathname)) {
-      assert.equal(response.headers.get('cache-control'), 'no-store');
-    }
-  }
-  const asset = await fetchPublishedAsset(new URL(entry, base));
-  assert.equal(asset.status, 200);
-  assert.match(asset.headers.get('content-type') || '', /javascript/u);
-  assert.match(asset.headers.get('cache-control') || '', /immutable/u);
-  if (base.hostname === 'nimi.ai') {
-    for (const host of ['www.nimi.ai', 'web.nimi.ai']) {
-      const pathname = '/account/runtime?lang=zh';
-      const redirect = await fetch(`https://${host}${pathname}`, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
-      assert.equal(redirect.status, 308);
-      assert.equal(redirect.headers.get('location'), `${base.origin}${pathname}`);
-    }
-  }
-  console.log(`Verified ${base.origin}: ${paths.length} HTML routes and ${entry}`);
-}
-
-export async function verify(origin, directory, options = {}) {
+export async function verify(origin, directory) {
   const base = new URL(origin);
   assert.equal(base.protocol, 'https:');
   assert.ok(
@@ -323,14 +263,8 @@ export async function verify(origin, directory, options = {}) {
   const isComposed = existsSync(path.join(directory, 'routes.json'))
     && existsSync(path.join(directory, 'account.html'))
     && !existsSync(path.join(directory, 'home.html'));
-  if (options.requireComposed) {
-    assert.ok(isComposed, 'Production Web release requires a composed Creative Public Web + Account Web bundle');
-  }
-  if (isComposed) {
-    await verifyComposedPortal(base, directory);
-  } else {
-    await verifyLegacyPortal(base, directory);
-  }
+  assert.ok(isComposed, 'Production Web release requires a composed Creative Public Web + Account Web bundle');
+  await verifyComposedPortal(base, directory);
 }
 
 const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);

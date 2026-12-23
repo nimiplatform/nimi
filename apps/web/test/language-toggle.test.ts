@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LanguageToggle } from '../src/landing/components/language-toggle.js';
+import { LanguageToggle } from '../src/shared/language-toggle.js';
 
 const options = {
   en: 'English',

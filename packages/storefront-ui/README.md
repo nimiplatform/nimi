@@ -1,6 +1,6 @@
 # App discovery in Home and on the Web
 
-This private React 19 package renders catalog and App detail views for [Desktop Home](../../apps/desktop/README.md) and [Nimi Web](../../apps/web/README.md). App authors prepare their own listing with the [Storefront publishing guide](../../docs/ship/index.md).
+This private React 19 package renders catalog and App detail views for [Desktop Home](../../apps/desktop/README.md) and [Nimi Home Web](../../apps/web/README.md). App authors prepare their own listing with the [Storefront publishing guide](https://docs.nimi.ai/ship/).
 
 ## Trace a listing
 

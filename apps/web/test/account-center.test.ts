@@ -23,7 +23,7 @@ import {
   hostedWebAppsFromProducts,
   loadHostedWebApps,
 } from '../src/auth/account-overview.js';
-import { readProductSummary } from '../src/pages/hosted-directory-data.js';
+import { readProductSummary } from '../src/shared/storefront.js';
 import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.js';
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
@@ -51,7 +51,7 @@ import {
   detectVisitorPlatform,
   macosInstaller,
   windowsInstaller,
-} from '../src/pages/download-assets.js';
+} from '../src/shared/download-assets.js';
 
 test('sign-in returns to an admitted account page and preserves the selected request list', () => {
   const link = accountLoginUrl('/account/friends', '?view=received');

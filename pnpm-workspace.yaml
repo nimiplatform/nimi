@@ -4,7 +4,6 @@ packages:
   - 'kit'
   - 'kit/shell/protected-local-node/npm/win32-x64'
   - 'kit/shell/protected-local-node/npm/darwin-arm64'
-  - 'docs'
   - 'examples'
   - 'examples/remote-runtime-web'
   - 'app-tools'
@@ -14,7 +13,6 @@ packages:
 overrides:
   '@capacitor/cli>tar': 8.1.7
   'engine.io-client>ws': 8.23.2
-  vitepress>vite: 6.4.6
 allowBuilds:
   electron: true
   esbuild: true

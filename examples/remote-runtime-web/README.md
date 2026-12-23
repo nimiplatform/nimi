@@ -2,14 +2,14 @@
 
 Keep an existing website's accounts and use the visitor's PC to draft text. This example links a site account to a verified Nimi account. The [browser](src/client.ts) connects directly to the PC, while the [server](src/server.ts) handles site accounts, Nimi sign-in and connection setup. The server holds no Runtime credential and provides no AI proxy.
 
-For a new App hosted at `<slug>.nimi.xyz`, use [App Tools and Hosted Web](../../docs/ship/web-and-mobile.md). This example is for a self-hosted site with its own backend.
+For a new App hosted at `<slug>.nimi.xyz`, use [App Tools and Hosted Web](https://docs.nimi.ai/ship/web-and-mobile). This example is for a self-hosted site with its own backend.
 
 ## What you need for a live request
 
 - Node.js `>=24.24.0 <25`, pnpm `10.34.9` and matching SDK and App Shell builds. This package uses workspace dependencies. For a standalone copy, replace both `workspace:*` entries with the matching versions from the same release.
 - A Registry-approved `app` source for the exact App ID, client ID, origin and HTTPS callback. The website and PC must use the same Realm environment.
 - A browser-trusted certificate for this origin. Keep certificate verification enabled.
-- A signed-in primary PC with remote access enabled and a network that permits direct WebRTC connections. Follow the approval prompt if Home requests confirmation. See [Connect a Web App](../../docs/start/connect-web-app.md).
+- A signed-in primary PC with remote access enabled and a network that permits direct WebRTC connections. Follow the approval prompt if Home requests confirmation. See [Connect a Web App](https://docs.nimi.ai/start/connect-web-app).
 
 Use separate hostnames for the site and the official login page. With the default `127.0.0.1` and a login page at `localhost`, cookies stay separate. Different ports alone do not isolate cookies. For LAN use, bind to an IP the client can reach, include the required names and IP in the certificate, and register the matching source. The server rejects mismatched Host headers.
 

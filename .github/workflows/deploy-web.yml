@@ -95,8 +95,6 @@ jobs:
           node-version: 24.24.0
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.9
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: runtime/go.mod
@@ -277,12 +275,15 @@ jobs:
           fi
       - name: Record production deployment and rollback recovery instructions
         if: always()
+        env:
+          PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
+          TREE_SHA: ${{ needs.build.outputs.composed_tree_sha256 }}
         run: |
           {
-            echo "### Official Portal Production Summary (${{ needs.admit.outputs.portal_tag }})"
+            echo "### Official Portal Production Summary (${PORTAL_TAG})"
             echo "- Cloudflare Pages project: \`nimi\` (\`nimi-6jb.pages.dev\`)"
             echo "- Canonical domain: \`https://nimi.ai\`"
-            echo "- Composed tree SHA-256: \`${{ needs.build.outputs.composed_tree_sha256 }}\`"
+            echo "- Composed tree SHA-256: \`${TREE_SHA}\`"
             if [[ -f "$RUNNER_TEMP/web-preflight.json" ]]; then
               echo "#### Pre-deploy Production State"
               echo '```json'

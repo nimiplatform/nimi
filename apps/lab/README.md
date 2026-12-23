@@ -4,7 +4,7 @@ Test a model against your own input before wiring it into an App. Pick a capabil
 
 [User guide](NIMI_APP.md) · [中文使用说明](NIMI_APP.zh.md)
 
-Lab (`nimi.lab`) runs from this workspace for development. There is no public Lab installer or Storefront listing. Keep the existing project layout when making changes here. Use the [new App guide](../../docs/start/create-an-app.md) for a separate project with its own `init` and `sync` workflows.
+Lab (`nimi.lab`) runs from this workspace for development. There is no public Lab installer or Storefront listing. Keep the existing project layout when making changes here. Use the [new App guide](https://docs.nimi.ai/start/create-an-app) for a separate project with its own `init` and `sync` workflows.
 
 ## Development & Verification
 
@@ -88,5 +88,5 @@ Use the table to find an experiment for a specific SDK call. `pnpm --filter @nim
 
 ## Further Reading
 
-- [Run a Lab experiment](../../docs/start/use-nimi-lab.md)
-- [Multimodal contracts](../../docs/runtime/multimodal.md)
+- [Run a Lab experiment](https://docs.nimi.ai/start/use-nimi-lab)
+- [Multimodal contracts](https://docs.nimi.ai/runtime/multimodal)

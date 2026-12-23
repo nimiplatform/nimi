@@ -1,6 +1,6 @@
 # Deploy and roll back nimi.ai
 
-Use this runbook to publish the public site or the authenticated browser entry. For an independent App at `<slug>.nimi.xyz`, follow the [App publishing guide](../../docs/ship/web-and-mobile.md). For the Worker serving those Apps and the public directory, see [Hosted Web operations](../hosted-web/DEPLOYMENT.md).
+Use this runbook to publish the public site or the authenticated browser entry. For an independent App at `<slug>.nimi.xyz`, follow the [App publishing guide](https://docs.nimi.ai/ship/web-and-mobile). For the Worker serving those Apps and the public directory, see [Hosted Web operations](../hosted-web/DEPLOYMENT.md).
 
 | Change | What to check first |
 | --- | --- |

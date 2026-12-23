@@ -14,11 +14,13 @@
       "maxLargestAppChunkBytes": 460000
     },
     "web": {
-      "entryChunkBytes": 1968377,
+      "entryBudgetBytes": 25000,
       "startupBudgetBytes": {
-        "landing": 1750000
+        "entry": 1150000,
+        "login": 1250000,
+        "account": 1850000
       },
-      "maxLargestAppChunkBytes": 150000
+      "maxLargestAppChunkBytes": 200000
     },
     "lab": {
       "entryBudgetBytes": 30000,

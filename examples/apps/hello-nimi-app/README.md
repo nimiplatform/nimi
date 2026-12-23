@@ -4,9 +4,9 @@ Turn a meeting note into a short summary. This small desktop and browser App lea
 
 ## Run the example
 
-Use Node.js `>=24.24.0 <25`, pnpm `10.34.9`, and a compatible [Nimi development setup](../../../docs/start/install.md). For the desktop route, keep Nimi Home 0.3.0-rc.1 or later open and signed in, enable **Settings → Developer Mode**, and prepare a text model in **AI Capabilities**.
+Use Node.js `>=24.24.0 <25`, pnpm `10.34.9`, and a compatible [Nimi development setup](https://docs.nimi.ai/start/install). For the desktop route, keep Nimi Home 0.3.0-rc.1 or later open and signed in, enable **Settings → Developer Mode**, and prepare a text model in **AI Capabilities**.
 
-Copy this directory outside the Nimi monorepo. From that copy, adopt the existing project to keep the custom Vite configuration. The [blank starter](../../../docs/start/create-an-app.md) uses a different initialization command.
+Copy this directory outside the Nimi monorepo. From that copy, adopt the existing project to keep the custom Vite configuration. The [blank starter](https://docs.nimi.ai/start/create-an-app) uses a different initialization command.
 
 This revision uses the SDK storage error helpers and App Shell session events introduced after 0.26. Check the [dependency ranges](package.json) before installing. If the candidate versions are unavailable on the registry, use [matching local package archives](../../../app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md#local-tarball-iteration-vs-public-release) for development or use the example from your installed release.
 
@@ -19,7 +19,7 @@ pnpm run build
 pnpm dev
 ```
 
-For a separate browser run, stop the desktop dev command and run `pnpm exec nimi-app dev --platform web`. Follow the [local Web connection steps](../../../docs/start/connect-web-app.md). Local development uses a direct connection to your PC without production TLS or a Registry listing.
+For a separate browser run, stop the desktop dev command and run `pnpm exec nimi-app dev --platform web`. Follow the [local Web connection steps](https://docs.nimi.ai/start/connect-web-app). Local development uses a direct connection to your PC without production TLS or a Registry listing.
 
 Production packaging (`pnpm run pack` or `pnpm exec nimi-app check --production`) requires adding a root `LICENSE` file and a `metadata.icon` asset in `nimi.app.yaml`.
 
@@ -30,7 +30,7 @@ Production packaging (`pnpm run pack` or `pnpm exec nimi-app check --production`
 3. When the summary finishes, click **Save Note**. Close and reopen the same App under the same account. Look for both texts under **Saved Notes**.
 4. Start another summary and select **Cancel** before it finishes. The partial output should leave the saved list unchanged.
 
-A selected route can still fail on first use. If you cannot generate text, check the local model's readiness or the cloud connection in Home. For session or launch errors, use [troubleshooting](../../../docs/start/troubleshooting.md).
+A selected route can still fail on first use. If you cannot generate text, check the local model's readiness or the cloud connection in Home. For session or launch errors, use [troubleshooting](https://docs.nimi.ai/start/troubleshooting).
 
 ## Reuse the parts you need
 

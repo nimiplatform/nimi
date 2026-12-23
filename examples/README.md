@@ -2,11 +2,11 @@
 
 **[Run Hello Nimi Notes](apps/hello-nimi-app/README.md)** to see how a small App uses a model someone has already set up in Nimi. Paste a note, watch the summary appear, and save it. Reopen the App to read the original and summary together. The App never asks for a provider key.
 
-Prepare a [compatible development environment](../docs/start/install.md) first. Desktop development with these v2 projects needs Nimi Home 0.3.0-rc.1 or later, a signed-in account and Developer Mode. Prepare a text model to run Notes. Use the package versions declared in each example. For a release candidate, check the example’s setup notes before installing.
+Prepare a [compatible development environment](https://docs.nimi.ai/start/install) first. Desktop development with these v2 projects needs Nimi Home 0.3.0-rc.1 or later, a signed-in account and Developer Mode. Prepare a text model to run Notes. Use the package versions declared in each example. For a release candidate, check the example’s setup notes before installing.
 
 | Where are you starting? | Next step |
 | --- | --- |
-| I want a blank project and a first model reply | [Create a new App](../docs/start/create-an-app.md). Use `pnpm run init` on the untouched starter. |
+| I want a blank project and a first model reply | [Create a new App](https://docs.nimi.ai/start/create-an-app). Use `pnpm run init` on the untouched starter. |
 | I copied a complete example | Follow its README in a standalone directory. Use `pnpm exec nimi-app init --adopt` to keep its customized files. |
 | I already have an App | [Connect an existing project](https://docs.nimi.ai/build/#adopt). Keep your UI, account system and business logic. |
 | I use Vercel AI SDK 7 | [Adapt the model](sdk/04-vercel-ai-sdk.ts) for `generateText`, `streamText` or a tool loop you control. |
@@ -57,9 +57,9 @@ The prompt goes to the model selected for `main`. A cloud provider may charge fo
 
 - **Own website with existing accounts** — [Remote Writing Desk](remote-runtime-web/README.md) links website accounts to Nimi and sends AI requests directly between the browser and the user's PC. [Remote session code](sdk/08-remote-runtime.ts) shows login and connection state.
 - **PC backend** — [Tunnel Notes Reference](apps/pc-app-tunnel/README.md) uses relative `fetch('/api/notes')` calls. Test the local proxy separately from the authorized cross-device tunnel.
-- **Android** — [Connect an Android App](../docs/start/connect-android-app.md) covers Capacitor. The [React Native adapter](remote-runtime-mobile/README.md) is an optional transport component.
+- **Android** — [Connect an Android App](https://docs.nimi.ai/start/connect-android-app) covers Capacitor. The [React Native adapter](remote-runtime-mobile/README.md) is an optional transport component.
 - **Node or backend** — [Standalone Runtime and Realm clients](integrations/standalone-runtime-realm.ts) show which operations require a protected Desktop session.
-- **App-to-App calls** — [Use or provide an integration](../docs/runtime/integrations.md) explains how to discover operations, obtain permission and track a result.
+- **App-to-App calls** — [Use or provide an integration](https://docs.nimi.ai/runtime/integrations) explains how to discover operations, obtain permission and track a result.
 
 ## Check this repository
 

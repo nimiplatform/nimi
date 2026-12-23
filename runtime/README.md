@@ -169,7 +169,7 @@ pnpm proto:baseline:refresh -- --tag sdk/v<SemVer> \
 
 ## References
 
-- Runtime reference: [Runtime documentation](../docs/runtime/index.md)
+- Runtime reference: [Runtime documentation](https://docs.nimi.ai/runtime/)
 - Runtime domain authority: [.nimi/spec/runtime](../.nimi/spec/runtime) — one
   container per area; `rpc-foundations.authority.yaml` and
   `protected-session.authority.yaml` carry the transport and session contracts

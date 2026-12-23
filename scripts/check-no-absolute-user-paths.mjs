@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 
-const TARGET_DIRS = ['docs', 'spec', 'examples'];
+const TARGET_DIRS = ['spec', 'examples'];
 const TARGET_FILES = [
   'README.md',
   'README.zh-CN.md',

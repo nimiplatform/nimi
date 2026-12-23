@@ -28,7 +28,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | **App Tools** | `app-tools/` | TypeScript / Node.js | Public App authoring CLI (`nimi-app`) and Vite plugin (`@nimiplatform/app-tools`). |
 | **CLI Launcher** | `npm-packages/` | Node.js | Cross-platform npm distribution wrapper (`@nimiplatform/nimi`) for the `nimi` binary. |
 | **Examples** | `examples/` | TypeScript / Shell | Runnable App, SDK, integration, and remote-client reference examples. |
-| **Foundational Texts & Docs Basis** | `PHILOSOPHY*.md`, `VISION*.md`, `config/docs-engineering-basis.json` | Markdown / JSON | Canonical mother texts for Philosophy and Vision plus engineering source/authority basis exported to `nimi-creative` (`docs.nimi.ai` authoring lives in `nimi-creative`; legacy `docs/` is retained only until final cutover). |
+| **Foundational Texts & Docs Basis** | `PHILOSOPHY*.md`, `VISION*.md`, `config/docs-engineering-basis.json` | Markdown / JSON | Canonical mother texts for Philosophy and Vision plus engineering source/authority basis exported to `nimi-creative` (`docs.nimi.ai` authoring lives in `nimi-creative`). |
 | **Canonical Authority** | `.nimi/spec/` | YAML (`nimicoding`) | Canonical product semantics and cross-domain ownership rules. |
 
 ### Applications & Edge Services
@@ -123,8 +123,7 @@ Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime
 | `pnpm dev:runtime` | Run Go Runtime supervisor in the foreground | Useful for reading Go logs directly; start Home with the matching `--realm` to reuse it. |
 | `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
 | `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
-| `pnpm dev:web` | Launch `apps/web` (public portal & Nimi Home Web) | Serves at `http://127.0.0.1:3000`. |
-| `pnpm docs:dev` | Launch VitePress documentation server (`docs/`) | Live preview of `docs.nimi.ai`. |
+| `pnpm dev:web` | Launch `apps/web` (Nimi Home Web & auth dev server) | Serves `/login` and `/account` at `http://127.0.0.1:3000`. Use `pnpm --filter @nimiplatform/web preview:composed` to preview the composed portal locally. |
 | `pnpm kit:preview` | Launch `@nimiplatform/kit` component preview | Visual inspection for shared React 19 UI primitives. |
 | `pnpm dev` (inside an external App repo) | Launch a third-party `managed-web` or `native` App | Requires a matching signed-in Nimi Home with **Developer Mode** enabled. |
 
