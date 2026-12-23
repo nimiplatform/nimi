@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -53,6 +54,61 @@ test('workflow planning refreshes marked files and protects unmarked files for e
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
+});
+
+test('native release jobs select an unambiguous Go version file before tests and both builds', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { targetDir } = createAndInitApp(root, { carrier: 'native,web' });
+  const workflow = YAML.parse(readFileSync(path.join(targetDir, '.github/workflows/nimi-app-release.yml'), 'utf8'));
+  const { steps } = workflow.jobs['build-target'];
+  const detect = steps.find((step) => step.id === 'native_go');
+  const setup = steps.find((step) => step.uses?.startsWith('actions/setup-go@'));
+  assert.ok(detect && setup);
+  assert.equal(detect.if, "matrix.target == 'macos-aarch64' || matrix.target == 'windows-x86_64'");
+  assert.equal(detect.shell, 'node {0}');
+  assert.equal(setup.if, "steps.native_go.outputs.file != ''");
+  assert.equal(setup.with['go-version-file'], '${{ steps.native_go.outputs.file }}');
+  assert.equal(setup.with.cache, false);
+  assert.ok(steps.indexOf(detect) < steps.indexOf(setup));
+  const restore = steps[steps.indexOf(setup) + 1];
+  assert.equal(restore.if, setup.if);
+  assert.equal(restore.env.ORIGINAL_GOTOOLCHAIN, '${{ steps.native_go.outputs.toolchain }}');
+  assert.match(restore.run, /GOTOOLCHAIN=\$ORIGINAL_GOTOOLCHAIN.*GITHUB_ENV/u);
+  for (const name of ['Test declared target', 'Build development target', 'Build production target']) {
+    assert.ok(steps.indexOf(restore) < steps.findIndex((step) => step.name === name), name);
+  }
+
+  const script = path.join(root, 'detect');
+  const output = path.join(root, 'output');
+  writeFileSync(script, detect.run);
+  const git = (...args) => execFileSync('git', args, { cwd: targetDir });
+  git('init', '--quiet');
+  const add = (file, content) => {
+    mkdirSync(path.dirname(path.join(targetDir, file)), { recursive: true });
+    writeFileSync(path.join(targetDir, file), content);
+    git('add', '--', file);
+  };
+  const resolve = (toolchain = '') => {
+    writeFileSync(output, '');
+    execFileSync(process.execPath, [script], {
+      cwd: targetDir, env: { ...process.env, GITHUB_OUTPUT: output, GOTOOLCHAIN: toolchain },
+    });
+    return readFileSync(output, 'utf8');
+  };
+  assert.equal(resolve(), '');
+  add('scripts/example/go.mod', 'module example\ngo 1.25\n');
+  assert.equal(resolve(), '');
+  add('backend/go.mod', 'module backend\n');
+  assert.equal(resolve(), '');
+  add('backend/go.mod', 'module backend\ngo 1.27.0\n');
+  assert.equal(resolve(), 'file=backend/go.mod\ntoolchain=\n');
+  add('kernel/go.mod', 'module kernel\ngo 1.26.11\n');
+  assert.equal(resolve(), '');
+  add('go.mod', 'module root\ngo 1.26.10\ntoolchain go1.27.4\n');
+  assert.equal(resolve('auto'), 'file=go.mod\ntoolchain=auto\n');
+  add('go.work', 'go 1.27.5\nuse ./kernel\n');
+  assert.equal(resolve(), 'file=go.work\ntoolchain=\n');
 });
 
 test('sync upgrades a hash-matched release workflow without a header and preserves local edits', () => {
