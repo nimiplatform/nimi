@@ -107,6 +107,8 @@ test('rendered download page presents Beta scope, signing and sign-in requiremen
     const warning = html.indexOf('id="preview-warning"');
     assert.ok(firstPrimaryAction > 0 && secondaryAction > 0 && scope > 0 && warning > 0);
     assert.ok(scope < firstPrimaryAction && warning < firstPrimaryAction);
+    assert.match(html.slice(scope, firstPrimaryAction), /0\.3\.0.*(?:full installer|完整安装包)/u);
+    assert.match(html.slice(warning, firstPrimaryAction), /SHA-256/u);
     assert.match(html, /aria-describedby="preview-scope preview-warning"/);
     assert.match(html.slice(scope, firstPrimaryAction), /Nimi account|Nimi 账号/u);
     assert.match(html.slice(scope, firstPrimaryAction), /in your browser|在浏览器登录/u);

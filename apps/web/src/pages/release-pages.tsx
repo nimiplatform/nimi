@@ -154,11 +154,11 @@ const EN_COPY: PublicPageCopy = {
       canonical: 'https://nimi.ai/download',
     },
     title: 'Download Nimi',
-    scope: `Choose the Public Beta installer for your operating system and processor.`,
+    scope: 'Choose the Beta installer for your computer. Upgrading from 0.3.0? Save your work, export important data and use the full installer. There is no automatic update from 0.3.0.',
     windowsAction: 'Download for Windows x86_64 (.exe)',
     macosAction: 'Download for Apple Silicon Mac (.pkg)',
     releaseAction: 'View metadata & assets on GitHub Releases',
-    warning: 'Windows install note: if SmartScreen shows “Windows protected your PC”, click “More info → Run anyway” to continue. The Windows Beta installer has no Authenticode signature. Do not install a development root certificate or turn off OS security controls to run it.',
+    warning: 'The Windows Beta installer has no Authenticode signature and may trigger SmartScreen. Compare its SHA-256 with the GitHub release before running it. Stop if they differ. Do not install a development root certificate or turn off security controls.',
     installationGuide: 'Installation and verification',
     desktop: {
       title: 'Nimi Desktop',
@@ -343,11 +343,11 @@ const ZH_COPY: PublicPageCopy = {
       canonical: 'https://nimi.ai/download',
     },
     title: '下载 Nimi',
-    scope: `请选择与你的系统和处理器匹配的公开 Beta 安装包。`,
+    scope: '请选择适合这台电脑的 Beta 安装包。从 0.3.0 升级请先保存工作、导出重要资料，再使用完整安装包。0.3.0 不会自动更新。',
     windowsAction: '下载 Windows x86_64 安装包 (.exe)',
     macosAction: '下载 Apple Silicon Mac 安装包 (.pkg)',
     releaseAction: '在 GitHub Releases 查看发布文件与校验元数据',
-    warning: 'Windows 安装提示：首次运行安装程序时若弹出“Windows 已保护你的电脑”，点击“更多信息 → 仍要运行”即可正常安装。Windows Beta 安装包尚无 Authenticode 签名。请勿为此安装开发根证书或关闭系统安全防护。',
+    warning: 'Windows Beta 安装包尚无 Authenticode 签名，可能触发 SmartScreen 提示。运行前请核对 GitHub 发布页的 SHA-256，若不一致请停止安装。请勿为此安装开发根证书或关闭系统防护。',
     installationGuide: '安装说明与校验',
     desktop: {
       title: 'Nimi 桌面版',
@@ -650,7 +650,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
     steps: [
       {
         title: '01 · 下载并运行安装程序',
-        body: 'macOS 双击 .pkg 按向导完成安装；Windows 运行 .exe 时若弹出 SmartScreen 提示，点击“更多信息 → 仍要运行”即可（请勿安装任何自签根证书）。',
+        body: 'macOS 打开 .pkg 并按向导安装。Windows 从官方 0.3.0 升级时，请先退出 Home 和所有应用，保留原目录和服务，再运行已核对的 .exe 覆盖安装。',
       },
       {
         title: '02 · 在浏览器登录 Nimi 账号',
@@ -672,7 +672,7 @@ const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<LandingLocale, {
     steps: [
       {
         title: '01 · Run the desktop installer',
-        body: 'On macOS, open the .pkg installer; on Windows, run the .exe installer—if SmartScreen prompts, choose “More info → Run anyway” (never install a self-signed root certificate).',
+        body: 'On macOS, open the .pkg and follow the installer. To upgrade the official Windows 0.3.0 installation, quit Home and all apps, leave the existing folder and service in place, then run the verified .exe.',
       },
       {
         title: '02 · Sign in via your browser',
