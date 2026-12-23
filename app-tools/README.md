@@ -220,6 +220,9 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
    - **Desktop `.nimiapp` (`v<version>`)**: matches `package.json` `version` (`git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0`).
    - **Hosted Web (`web-v<version>`)**: matches `package.json` `version` (`git tag -a web-v0.1.0 -m "Web Release 0.1.0" && git push origin web-v0.1.0`).
    - **Storefront v2 (`storefront-<slug>-v<rev>`)**: advances independently of code versions (`git tag -a storefront-example-editor-v1 -m "Storefront rev 1" && git push origin storefront-example-editor-v1`).
+5. After [Registry review and live verification](https://docs.nimi.ai/ship/), complete the [cleanup checklist](https://github.com/nimiplatform/nimi/blob/main/RELEASE.md#5-post-release-cleanup-checklist) for the channel you released.
+
+If Hosted Web or the Storefront goes live first, keep pending desktop candidates in `dist/nimi-app` with their `.nimiapp`, `.target.json`, `.app-info.json` and any `.candidate.json` files. If you remove a verified temporary Electron staging directory, rebuild that target before packing it again.
 
 ---
 

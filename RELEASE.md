@@ -9,6 +9,8 @@ Looking for an installer? Check the [download page](https://nimi.ai/download) an
 | A shared npm package or Rust crate | Check the release matrix and [publish dependencies in order](#3-publication-dependency-order) |
 | The website or a delivery service | [Web and edge workflows](#product-web--edge-deployment-workflows) |
 
+After publishing and verifying each channel, complete the [cleanup checklist](#5-post-release-cleanup-checklist) in that channel's release record.
+
 ## 1. Release Tracks & Tag Namespaces
 
 Use the tag or workflow for the artifact you intend to publish. A bare `v<SemVer>` does not release this monorepo.
@@ -90,3 +92,15 @@ Ecosystem Apps built with `@nimiplatform/app-tools` (`nimi.app.yaml` `schema_ver
    - **Storefront v2 (`storefront-<slug>-v<rev>`, e.g. `storefront-example-editor-v1`)**: Advances independently of code releases and packages Storefront v2 metadata and media assets (`nimi-app pack --storefront --rev <int> --production`).
 4. **Registry Admission**: Open an admission PR in [nimiplatform/nimi-app-registry](https://github.com/nimiplatform/nimi-app-registry) referencing the immutable GitHub Release.
 5. **Verification**: Human Registry review admits the release to catalog consumers. Desktop package installation, launch, and Runtime App Access remain independent runtime checks on supported targets (currently macOS `arm64` and Windows `x86_64`).
+
+---
+
+## 5. Post-release cleanup checklist
+
+Apply this checklist to local files after the channel passes acceptance. If acceptance is pending or fails, retain the files and record the reason for deferring cleanup.
+
+- [ ] **Verify what stays.** Keep the official archives, pending candidates, their metadata and acceptance evidence. For each retained file, record its location, release or candidate identity and SHA-256. Check that the copy is readable and matches the reviewed bytes. Keep the affected files if a check fails.
+- [ ] **Check who still needs the files.** Review active builds, tests, deployments and plans for other channels. Preserve work from other tasks and anything in use or needed for a later release. Leave installed software, user data and files of uncertain ownership or purpose untouched.
+- [ ] **List the exact paths.** Include only temporary files created by this run. For each, identify how to rebuild it or verify its retained copy by SHA-256. For an unpacked directory, compare each file with its archived entry before treating it as a duplicate. An ignored directory alone is insufficient evidence.
+- [ ] **Measure and clean.** Record free space on each affected volume. Confirm the resolved paths and deletion scope are authorized, then remove only the listed files. Leave blocked items in place and record the refusal without bypassing it.
+- [ ] **Verify and report.** Recheck every retained file against its recorded SHA-256. Report any mismatch immediately and leave cleanup open. In the release record, include the verification result, removed paths, skipped items and reasons, even if nothing was removed. For each volume, record actual free space before and after cleanup and the net change (after minus before). Report the logical size of removed files separately. Hard links and concurrent writes can make these figures differ.

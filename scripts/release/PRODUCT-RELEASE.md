@@ -228,3 +228,12 @@ actual installed cohort/Runtime READY/Home-ready, and original-owner forward
 repair. Include no-development-tool machines and Windows full payload/independent
 Host/App paths. Signing, builds, tests, and feeds alone do not close these gates; the release manager
 owns checkpoint acceptance and overall release disposition.
+
+## Archive the release and clear temporary files
+
+After both platforms pass acceptance, complete the [post-release cleanup checklist](../../RELEASE.md#5-post-release-cleanup-checklist).
+Keep both original installer build archives, the approved ready ZIP and its
+seven verified files, the release approval and the Gateway, download and
+installation results. Match each extra installer download to the archived
+installer by SHA-256 and record the retained path before removing a duplicate.
+Include any temporary download fragments in the review.
