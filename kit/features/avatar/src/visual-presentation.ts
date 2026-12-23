@@ -37,13 +37,14 @@ export async function joinAvatarPresentation(
   const renderId = grant.renderParticipantId;
   let remoteId = '';
   let suspended = false;
-  let closed = false;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
   const captureTracks = new Set<MediaStreamTrack>();
   video.playsInline = true;
   video.autoplay = true;
 
   function trackChanged(kind: 'audio' | 'video', uid: string, state: number) {
-    if (closed || (renderId && uid !== renderId)) return;
+    if (signal.aborted || (renderId && uid !== renderId)) return;
     if (state === AliRtcSubscribeState.AliRtcStateSubscribed) {
       remoteId = uid;
       if (!suspended && kind === 'video')
@@ -76,7 +77,7 @@ export async function joinAvatarPresentation(
 
   return {
     async startCapture(kind, onDeviceLost) {
-      if (closed) throw new Error('The presentation channel has closed');
+      if (signal.aborted) throw new Error('The presentation channel has closed');
       const audio = kind === 'microphone';
       if (audio) await engine.startAudioCapture();
       else await engine.startPreview();
@@ -85,39 +86,45 @@ export async function joinAvatarPresentation(
         track = audio
           ? await engine.getAudioTrack()
           : await engine.getVideoTrack({ streamType: AliRtcRawDataStreamType.AliRtcSdkStreamTypeCapture });
+        // Permission can outlive the player. Retrieve even a late track to release it.
+        if (signal.aborted) {
+          track?.stop();
+          return;
+        }
+        if (!track) throw new Error(`Could not get the ${kind} track`);
+        captureTracks.add(track);
         await engine.setClientRole(AliRtcSdkClientRole.AliRtcSdkInteractive);
+        if (signal.aborted) return;
         if (audio) await engine.publishLocalAudioStream(true);
         else await engine.publishLocalVideoStream(true);
-        if (track) {
-          if (closed) track.stop();
-          else {
-            track.addEventListener('ended', onDeviceLost, { once: true });
-            captureTracks.add(track);
-          }
-        }
+        if (!signal.aborted) track.addEventListener('ended', onDeviceLost, { once: true, signal });
       } catch (error) {
-        track?.stop();
+        if (signal.aborted) throw error;
+        if (track) {
+          captureTracks.delete(track);
+          track.stop();
+        }
         if (audio) await engine.stopAudioCapture();
         else await engine.stopPreview();
         throw error;
       }
     },
     suspend() {
-      if (closed || suspended) return;
+      if (signal.aborted || suspended) return;
       suspended = true;
       engine.muteAllRemoteAudioPlaying(true);
       video.pause();
       if (remoteId) engine.setRemoteViewConfig(null, remoteId, AliRtcVideoTrack.AliRtcVideoTrackCamera);
     },
     resume() {
-      if (closed || !suspended) return;
+      if (signal.aborted || !suspended) return;
       suspended = false;
       if (remoteId) engine.setRemoteViewConfig(video, remoteId, AliRtcVideoTrack.AliRtcVideoTrackCamera);
       engine.muteAllRemoteAudioPlaying(false);
     },
     async close() {
-      if (closed) return;
-      closed = true;
+      if (signal.aborted) return;
+      lifetime.abort();
       engine.muteAllRemoteAudioPlaying(true);
       for (const track of captureTracks) track.stop();
       captureTracks.clear();
