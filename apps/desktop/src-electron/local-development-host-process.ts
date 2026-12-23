@@ -21,9 +21,13 @@ export function resolveLocalDevelopmentPackageScriptInvocation(
 
 export function localDevelopmentToolEnvironment(
   source: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
   const output: NodeJS.ProcessEnv = {};
-  for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'NO_COLOR', 'CI', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP']) {
+  const keys = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'NO_COLOR', 'CI', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP'];
+  // Go locates its default Windows build cache under LocalAppData.
+  if (platform === 'win32') keys.push('LOCALAPPDATA');
+  for (const key of keys) {
     const value = source[key];
     if (typeof value === 'string' && value.length > 0 && !value.includes('\0')) output[key] = value;
   }
@@ -80,7 +84,7 @@ export function spawnLocalDevelopmentPackageScript(
 ): ChildProcessWithoutNullStreams {
   const platform = options.platform ?? process.platform;
   const invocation = resolveLocalDevelopmentPackageScriptInvocation(script, platform);
-  const environment = localDevelopmentToolEnvironment(options.sourceEnvironment ?? process.env);
+  const environment = localDevelopmentToolEnvironment(options.sourceEnvironment ?? process.env, platform);
   if (platform !== 'win32') {
     return spawnPosixOwnerGuardedProcess(invocation, cwd, environment);
   }

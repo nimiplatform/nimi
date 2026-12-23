@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 
 import {
   assertLocalDevelopmentRendererOriginAvailable,
+  localDevelopmentToolEnvironment,
   probeLocalDevelopmentRenderer,
   resolveLocalDevelopmentPackageScriptInvocation,
   spawnPosixOwnerGuardedProcess,
@@ -107,6 +108,38 @@ describe('Desktop local-development process ownership', () => {
       args: [],
       shell: true,
     });
+  });
+
+  it('passes the Windows local data directory without host secrets or toolchain overrides', () => {
+    const source = {
+      HOME: '/home/dev',
+      LOCALAPPDATA: 'C:\\Users\\Test User\\AppData\\Local',
+      GOCACHE: 'D:\\custom-cache',
+      GOFLAGS: '-mod=vendor',
+      GITHUB_TOKEN: 'private',
+    };
+    assert.deepEqual(localDevelopmentToolEnvironment(source, 'win32'), {
+      HOME: source.HOME,
+      LOCALAPPDATA: source.LOCALAPPDATA,
+    });
+    for (const platform of ['darwin', 'linux'] as const) {
+      assert.deepEqual(localDevelopmentToolEnvironment(source, platform), { HOME: source.HOME });
+    }
+    assert.deepEqual(localDevelopmentToolEnvironment({ LOCALAPPDATA: 'bad\0path' }, 'win32'), {});
+  });
+
+  it('lets Go resolve its Windows build cache in the supervised tool environment', {
+    skip: process.platform !== 'win32',
+  }, (context) => {
+    const result = spawnSync('go', ['env', 'GOCACHE'], {
+      env: localDevelopmentToolEnvironment(),
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    if ((result.error as NodeJS.ErrnoException)?.code === 'ENOENT') return context.skip('Go is not installed');
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(process.env.LOCALAPPDATA);
+    assert.equal(result.stdout.trim(), path.join(process.env.LOCALAPPDATA, 'go-build'));
   });
 
   it('terminates the guarded process tree when the Desktop owner pipe closes', {
