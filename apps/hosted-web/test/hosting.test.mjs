@@ -163,7 +163,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await writeFile(file, JSON.stringify(data));
   };
   const bodies = new Map();
-  async function product(slug, version, paused = false, blocked = false, { spaOnly = false, crossOriginIsolation = undefined } = {}) {
+  async function product(slug, version, paused = false, blocked = false, { spaOnly = false, crossOriginIsolation = undefined, assets = 0 } = {}) {
     const id = 'test.' + slug,
       stem = 'products/' + id;
     const info = {
@@ -192,6 +192,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
         : []),
       { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) },
       { name: '_releases/' + version + '/assets/lazy.js', bytes: slug + '-' + version },
+      ...Array.from({ length: assets }, (_, i) => ({ name: 'assets/test-' + i + '.txt', bytes: 'file-' + i })),
     ];
     const zip = writeNimiAppArchive(files);
     const digest = createHash('sha256').update(zip).digest('hex');
@@ -354,7 +355,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await row('beta')).policy_commit, betaPolicy);
 
   // Switch alpha 1.0.1 to a non-isolated SPA-only bundle -> routing_mode becomes 'spa' and COOP/COEP turn off.
-  await product('alpha', '1.0.1', false, false, { spaOnly: true, crossOriginIsolation: false });
+  await product('alpha', '1.0.1', false, false, { spaOnly: true, crossOriginIsolation: false, assets: 8 });
   await apply();
   await assert.rejects(
     publishProduct(root, head, store, await row('alpha'), {
@@ -363,8 +364,30 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     }),
     /digest mismatch/,
   );
+  // A failed object must not activate a partial archive or leave uploads
+  // running when the publisher moves on to another app.
+  let started = 0;
+  let inFlight = 0;
+  let peak = 0;
+  const interrupted = {
+    ...store,
+    async put() {
+      started++;
+      if (started === 2) throw new Error('object unavailable');
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      inFlight--;
+    },
+  };
+  await assert.rejects(publishProduct(root, head, interrupted, await row('alpha'), io), /object unavailable/);
+  assert.equal(started, 5);
+  assert.equal(peak, 3);
+  assert.equal(inFlight, 0);
+  assert.equal((await row('alpha')).pending, 1);
   assert.equal((await row('alpha')).active_version, '1.0.0');
   await publishProduct(root, head, store, await row('alpha'), io);
+  assert.equal(await (await get('https://alpha.nimi.xyz/assets/test-7.txt')).text(), 'file-7');
   assert.equal((await row('alpha')).active_routing_mode, 'spa');
   assert.equal((await row('alpha')).active_cross_origin_isolation, 0);
   const nonIsolatedV2 = await get('https://alpha.nimi.xyz/', { headers: { Accept: 'text/html' } });

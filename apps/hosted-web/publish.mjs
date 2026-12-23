@@ -288,6 +288,20 @@ async function fetchBundle(url, size) {
   return Buffer.concat(chunks, length);
 }
 
+async function uploadReleaseAssets(store, prefix, entries) {
+  const put = async ([name, entry]) => store.put(prefix + name, entry.bytes);
+  const assets = Array.from(entries);
+  // The first write initializes the shared R2 signer. Drain each batch before
+  // failing so a later product never inherits outstanding uploads.
+  await put(assets[0]);
+  const batchSize = 4;
+  for (let i = 1; i < assets.length; i += batchSize) {
+    const results = await Promise.allSettled(assets.slice(i, i + batchSize).map(put));
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+}
+
 export async function publishProduct(
   root,
   sha,
@@ -393,9 +407,7 @@ export async function publishProduct(
       web,
       officialRealm: REALM_PROFILES.official,
     });
-    for (const [name, entry] of entries) {
-      await store.put(row.app_id + '/' + release.sha256 + '/' + name, entry.bytes);
-    }
+    await uploadReleaseAssets(store, row.app_id + '/' + release.sha256 + '/', entries);
   }
   if ((await io.head()) !== sha) throw new Error('Superseded Web publication');
   const change = await store.query(
