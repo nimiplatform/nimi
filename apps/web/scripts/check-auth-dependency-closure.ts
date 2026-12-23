@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,9 @@ const SHARED_PROJECTION_SUFFIXES = [
   '/core/ai/config-profile.js',
   '/runtime/chatgpt-plan.js',
   '/runtime/runtime-agent-message-action.js',
+  '/runtime/wire-types/ai-scenario-enums.js',
+  '/runtime/wire-types/identity-app-enums.js',
+  '/runtime/wire-types/reason-code-enums.js',
 ];
 const RUNTIME_MARKERS = ['RuntimeAiService', 'RuntimeAgentService', 'RuntimeAppService', 'RuntimeLocalService'];
 
@@ -54,18 +58,38 @@ export type AuthDependencyReport = {
   routes: Array<{ entry: string; static: ClosureMeasurement; withAuthDynamicImports: ClosureMeasurement }>;
 };
 
-export async function inspectAuthDependencyClosure(dist: string): Promise<AuthDependencyReport> {
+export async function inspectAuthDependencyClosure(
+  dist: string,
+  options: { sourcemapsDir?: string } = {},
+): Promise<AuthDependencyReport> {
   const root = path.resolve(dist);
+  const defaultSiblingAccount = path.join(path.dirname(root), 'dist-account');
+  const fallbackMapRoot = options.sourcemapsDir
+    ? path.resolve(options.sourcemapsDir)
+    : root !== defaultSiblingAccount && existsSync(defaultSiblingAccount)
+      ? defaultSiblingAccount
+      : null;
   const chunks = new Map<string, Chunk>();
   const load = async (file: string): Promise<Chunk> => {
     const cached = chunks.get(file);
     if (cached) return cached;
-    const code = await readFile(file, 'utf8');
+    const rawBytes = await readFile(file);
+    const code = rawBytes.toString('utf8');
     let sources: string[] = [];
     try {
       sources = (JSON.parse(await readFile(`${file}.map`, 'utf8')) as SourceMap).sources;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (fallbackMapRoot) {
+        const rel = path.relative(root, file);
+        const fallbackJs = path.join(fallbackMapRoot, rel);
+        const fallbackMap = `${fallbackJs}.map`;
+        if (existsSync(fallbackJs) && existsSync(fallbackMap)) {
+          const fallbackBytes = await readFile(fallbackJs);
+          assert.ok(rawBytes.equals(fallbackBytes), `Deployed chunk drifted from sourcemapped build: ${rel}`);
+          sources = (JSON.parse(await readFile(fallbackMap, 'utf8')) as SourceMap).sources;
+        }
+      }
     }
     const chunk = { code, sources: sources.map(source => source.replaceAll('\\', '/')) };
     chunks.set(file, chunk);
@@ -108,11 +132,15 @@ export async function inspectAuthDependencyClosure(dist: string): Promise<AuthDe
     };
   };
 
-  const html = await readFile(path.join(root, 'index.html'), 'utf8');
+  const entryHtmlName = existsSync(path.join(root, 'account.html')) && !existsSync(path.join(root, 'home.html'))
+    ? 'account.html'
+    : 'index.html';
+  const html = await readFile(path.join(root, entryHtmlName), 'utf8');
   const script = /<script\b[^>]*type="module"[^>]*src="([^"]+\.js)"/u.exec(html)?.[1];
-  assert.ok(script, 'Production index has no module entry');
-  const initial = await closure(path.resolve(root, script.replace(/^\//u, '')), false);
-  const assets = path.join(root, 'assets');
+  assert.ok(script, `Production ${entryHtmlName} has no module entry`);
+  const scriptRelative = script.replace(/^\//u, '');
+  const initial = await closure(path.resolve(root, scriptRelative), false);
+  const assets = path.join(root, path.posix.dirname(scriptRelative));
   const files = await readdir(assets);
   const routes: AuthDependencyReport['routes'] = [];
   for (const entry of AUTH_ENTRIES) {
@@ -153,8 +181,22 @@ export function assertAuthDependencyClosure(report: AuthDependencyReport): void 
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  assert.ok(args.length === 0 || (args.length === 1 && args[0] === '--report-only'), 'Only --report-only is supported');
-  const report = await inspectAuthDependencyClosure(fileURLToPath(new URL('../dist', import.meta.url)));
+  let reportOnly = false;
+  let distDir = fileURLToPath(new URL('../dist', import.meta.url));
+  let sourcemapsDir: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--report-only') reportOnly = true;
+    else if (args[i] === '--dist' && args[i + 1]) {
+      distDir = path.resolve(args[i + 1]!);
+      i += 1;
+    } else if (args[i] === '--sourcemaps-dir' && args[i + 1]) {
+      sourcemapsDir = path.resolve(args[i + 1]!);
+      i += 1;
+    } else {
+      throw new Error('Usage: check-auth-dependency-closure.ts [--report-only] [--dist <dir>] [--sourcemaps-dir <dir>]');
+    }
+  }
+  const report = await inspectAuthDependencyClosure(distDir, { sourcemapsDir });
   const summarize = (value: ClosureMeasurement) => ({
     files: value.files.length, bytes: value.bytes, runtimeSourceCount: value.runtimeSources.length,
     runtimeMarkers: value.runtimeMarkers, realmSources: value.realmSources,
@@ -166,7 +208,7 @@ async function main(): Promise<void> {
       withAuthDynamicImports: summarize(route.withAuthDynamicImports),
     })),
   }, null, 2));
-  if (args[0] !== '--report-only') assertAuthDependencyClosure(report);
+  if (!reportOnly) assertAuthDependencyClosure(report);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

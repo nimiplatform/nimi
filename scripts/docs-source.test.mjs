@@ -204,3 +204,49 @@ test('unrendered LaTeX math in prose fails while currency, shell variables and c
     'docs/math.md:10: unrendered LaTeX math $O(N^2)$',
   ]);
 });
+
+test('topic-level engineering docs basis validates authority, sources, examples and selects review topics without docs/', t => {
+  const f = fixture(t);
+  fs.rmSync(path.join(f.root, 'docs'), { recursive: true, force: true });
+  f.write('PHILOSOPHY.md', '# Philosophy\n\n## Core {#thesis}\n');
+  f.write('examples/sdk/sample.ts', '// #region init\nexport const ok = true;\n// #endregion init\n');
+  f.write('config/docs-engineering-basis.json', JSON.stringify({
+    schemaVersion: 1,
+    motherTexts: ['PHILOSOPHY.md'],
+    topics: [
+      {
+        topic: 'sdk/runtime-client',
+        mapped: true,
+        authority: ['rule.example.active'],
+        sources: ['sdks/package.json', 'kit/auth/android'],
+        examples: [{ file: 'examples/sdk/sample.ts', regions: ['init'] }],
+      },
+    ],
+  }, null, 2));
+
+  const valid = checkDocsSources(f.root);
+  assert.deepEqual(valid.errors, []);
+  assert.equal(valid.topics, 1);
+  assert.equal(valid.mappedTopics, 1);
+  assert.deepEqual(selectDocsReview(f.root, ['kit/auth/android/Plugin.java']), ['sdk/runtime-client']);
+  assert.deepEqual(selectDocsReview(f.root, ['examples/sdk/sample.ts']), ['sdk/runtime-client']);
+  assert.equal(selectCiScope(['.nimi/spec/runtime/sample.authority.yaml'], { docsReviewTargets: ['sdk/runtime-client'] }).remote_clients_changed, true);
+
+  // Missing snippet region in basis fails closed
+  f.write('config/docs-engineering-basis.json', JSON.stringify({
+    schemaVersion: 1,
+    motherTexts: ['PHILOSOPHY.md'],
+    topics: [
+      {
+        topic: 'sdk/runtime-client',
+        mapped: true,
+        authority: ['rule.example.active'],
+        sources: ['sdks/package.json'],
+        examples: [{ file: 'examples/sdk/sample.ts', regions: ['missing-region'] }],
+      },
+    ],
+  }, null, 2));
+  assert.deepEqual(checkDocsSources(f.root).errors, [
+    'config/docs-engineering-basis.json#sdk/runtime-client: missing snippet region #missing-region in examples/sdk/sample.ts',
+  ]);
+});

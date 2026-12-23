@@ -1,6 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import { initialPublicPageLocale } from '../landing/i18n/locale.js';
+import { initialPublicPageLocale } from '../shared/locale.js';
 import { accountSecurityCopy } from './account-security-copy.js';
 
 const en = {

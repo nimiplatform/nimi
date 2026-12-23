@@ -27,6 +27,9 @@ function chunkName(id: string): string | undefined {
     const authored = /\/(landing-content\.[a-z-]+)\.ts$/u.exec(normalized);
     if (authored) return authored[1];
   }
+  if (normalized === `${repoRootNormalized}/apps/web/src/shared/use-page-locale.ts`) {
+    return 'web-locale';
+  }
   // Keep the Capability Lab's interactive stages, controls and sample content
   // together so changes in the rest of the Platform page can reuse its chunk.
   if (normalized.startsWith(`${repoRootNormalized}/apps/web/src/pages/platform-capability-`)) {
@@ -75,10 +78,15 @@ function chunkName(id: string): string | undefined {
     if (/\/core-generated\/runtime-(?:client|typed-client|wire-codecs)\.js$/u.test(normalized)) return 'vendor-nimi-runtime-client';
     if (/\/runtime\/remote(?:-data-channel)?\.js$/u.test(normalized)) return 'vendor-nimi-runtime-remote';
   }
+  const isNimiKit =
+    normalized.includes('/node_modules/@nimiplatform/kit/')
+    || normalized.startsWith(`${repoRootNormalized}/kit/`);
   if (
-    normalized.includes('/node_modules/framer-motion/')
+    normalized.includes('/node_modules/motion/')
+    || normalized.includes('/node_modules/framer-motion/')
     || normalized.includes('/node_modules/motion-dom/')
     || normalized.includes('/node_modules/motion-utils/')
+    || (isNimiKit && normalized.includes('/ui/motion/'))
   ) {
     return 'vendor-motion';
   }
@@ -113,9 +121,6 @@ function chunkName(id: string): string | undefined {
     return 'vendor-three';
   }
 
-  const isNimiKit =
-    normalized.includes('/node_modules/@nimiplatform/kit/')
-    || normalized.startsWith(`${repoRootNormalized}/kit/`);
   if (isNimiKit && normalized.includes('/features/agent-center/')) {
     return 'vendor-nimi-kit-agent-center';
   }
@@ -161,8 +166,29 @@ export default defineConfig(({ mode }) => {
   const tlsCert = String(env.NIMI_WEB_DEV_TLS_CERT || process.env.NIMI_WEB_DEV_TLS_CERT || '').trim();
   const tlsKey = String(env.NIMI_WEB_DEV_TLS_KEY || process.env.NIMI_WEB_DEV_TLS_KEY || '').trim();
   if (Boolean(tlsCert) !== Boolean(tlsKey)) throw new Error('NIMI_WEB_DEV_TLS_CERT and NIMI_WEB_DEV_TLS_KEY must be configured together.');
+  const surface = String(env.NIMI_WEB_SURFACE || process.env.NIMI_WEB_SURFACE || 'full').trim();
+  if (surface !== 'full' && surface !== 'account') {
+    throw new Error(`Unsupported NIMI_WEB_SURFACE="${surface}". Expected "full" or "account".`);
+  }
+  const accountOnly = surface === 'account';
+  const buildInput: Record<string, string> = accountOnly
+    ? {
+        account: path.resolve(import.meta.dirname, 'account.html'),
+      }
+    : {
+        main: path.resolve(import.meta.dirname, 'index.html'),
+        account: path.resolve(import.meta.dirname, 'account.html'),
+        home: path.resolve(import.meta.dirname, 'home.html'),
+        apps: path.resolve(import.meta.dirname, 'apps.html'),
+        platform: path.resolve(import.meta.dirname, 'platform.html'),
+        developers: path.resolve(import.meta.dirname, 'developers.html'),
+        download: path.resolve(import.meta.dirname, 'download.html'),
+        codeSigning: path.resolve(import.meta.dirname, 'code-signing.html'),
+        terms: path.resolve(import.meta.dirname, 'terms.html'),
+        privacy: path.resolve(import.meta.dirname, 'privacy.html'),
+      };
   return {
-    plugins: [react({ exclude: [/\/node_modules\//, /\/src\/(?:shell\/renderer\/)?main\.tsx$/] }), tailwindcss()],
+    plugins: [react({ exclude: [/\/node_modules\//, /\/src\/(?:shell\/renderer\/)?(?:account-)?main\.tsx$/] }), tailwindcss()],
     envPrefix: [],
     define: createWebPublicEnvDefines(publicEnv),
     resolve: {
@@ -192,8 +218,10 @@ export default defineConfig(({ mode }) => {
     preview: {
       proxy: catalogProxy,
     },
+    publicDir: accountOnly ? false : 'public',
     build: {
-      outDir: 'dist',
+      outDir: accountOnly ? 'dist-account' : 'dist',
+      assetsDir: accountOnly ? 'account-assets' : 'assets',
       emptyOutDir: true,
       manifest: true,
       sourcemap: 'hidden',
@@ -207,17 +235,7 @@ export default defineConfig(({ mode }) => {
             sideEffects: false,
           }],
         },
-        input: {
-          main: path.resolve(import.meta.dirname, 'index.html'),
-          home: path.resolve(import.meta.dirname, 'home.html'),
-          apps: path.resolve(import.meta.dirname, 'apps.html'),
-          platform: path.resolve(import.meta.dirname, 'platform.html'),
-          developers: path.resolve(import.meta.dirname, 'developers.html'),
-          download: path.resolve(import.meta.dirname, 'download.html'),
-          codeSigning: path.resolve(import.meta.dirname, 'code-signing.html'),
-          terms: path.resolve(import.meta.dirname, 'terms.html'),
-          privacy: path.resolve(import.meta.dirname, 'privacy.html'),
-        },
+        input: buildInput,
         output: {
           strictExecutionOrder: true,
           codeSplitting: {

@@ -80,37 +80,8 @@ function localizeDocsSourceUrl(url: string, locale: 'en' | 'zh'): string {
   return url;
 }
 
-/**
- * Append the active locale to a same-origin site URL so receiving pages keep
- * the language named by the current URL. Existing query parameters and the
- * hash are preserved.
- */
-export function withLocaleQuery(href: string, locale: 'en' | 'zh'): string {
-  const hashIndex = href.indexOf('#');
-  const beforeHash = hashIndex >= 0 ? href.slice(0, hashIndex) : href;
-  const hash = hashIndex >= 0 ? href.slice(hashIndex + 1) : null;
-  const queryIndex = beforeHash.indexOf('?');
-  const path = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
-  const query = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : '';
-  const params = new URLSearchParams(query);
-  params.set('lang', locale);
-  const search = params.toString();
-  return `${path}${search ? `?${search}` : ''}${hash !== null ? `#${hash}` : ''}`;
-}
-
-/**
- * Build an app detail URL from the localized apps base (`/apps?lang=zh`),
- * keeping the query ahead of the path segment.
- */
-export function buildAppDetailUrl(appsBase: string, slug: string): string {
-  const hashIndex = appsBase.indexOf('#');
-  const beforeHash = hashIndex >= 0 ? appsBase.slice(0, hashIndex) : appsBase;
-  const hash = hashIndex >= 0 ? appsBase.slice(hashIndex + 1) : null;
-  const queryIndex = beforeHash.indexOf('?');
-  const path = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
-  const query = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : '';
-  return `${path}/${slug}${query ? `?${query}` : ''}${hash !== null ? `#${hash}` : ''}`;
-}
+import { buildAppDetailUrl, withLocaleQuery } from '../../shared/locale.js';
+export { buildAppDetailUrl, withLocaleQuery };
 
 /**
  * Apply locale prefix to docs URLs and locale parameter to internal site

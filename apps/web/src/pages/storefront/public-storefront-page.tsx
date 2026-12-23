@@ -37,21 +37,11 @@ const appHref = (slug: string, locale: LandingLocale) =>
   withLocaleQuery('/apps/' + encodeURIComponent(slug), locale);
 
 
-export function formatDesktopAvailability(product: StorefrontDetail, locale: LandingLocale): string | null {
-  const releases = product.pc_target_releases;
-  const universal = releases['desktop-universal']?.version;
-  const mac = releases['macos-aarch64']?.version ?? universal;
-  const win = releases['windows-x86_64']?.version ?? universal;
-  const zh = locale === 'zh';
-  const desktop = zh ? '桌面版' : 'Desktop';
-  if (mac && win) {
-    if (mac === win) return `${desktop} v${mac} · macOS · Windows`;
-    return `${desktop} · macOS arm64 v${mac} · Windows x64 v${win}`;
-  }
-  if (win) return `${desktop} v${win} · ${zh ? '仅支持 Windows x64' : 'Windows x64 only'}`;
-  if (mac) return `${desktop} v${mac} · ${zh ? '仅支持 macOS arm64' : 'macOS arm64 only'}`;
-  return null;
-}
+import {
+  BundledInstallActions,
+  formatDesktopAvailability,
+} from '../../shared/storefront.js';
+export { BundledInstallActions, formatDesktopAvailability };
 
 export function resolveStorefrontDetailMetadata(product: StorefrontDetail, locale: LandingLocale) {
   const defaultLocale = product.storefront?.default_locale ?? product.default_locale ?? 'en';
@@ -65,32 +55,6 @@ export function resolveStorefrontDetailMetadata(product: StorefrontDetail, local
     path: `/apps/${product.slug}`,
     ogImage,
   };
-}
-
-export function BundledInstallActions({ product, locale }: {
-  product: StorefrontDetail;
-  locale: LandingLocale;
-}) {
-  if (!product.bundled_target || !product.distribution_modes.includes('bundled')) return null;
-  if (!product.storefront || product.blocked || !['published', 'storefront_only'].includes(product.detail_status)) {
-    return <p>{locale === 'zh' ? '此应用尚未发布商店介绍。' : 'This App has no published storefront yet.'}</p>;
-  }
-  const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
-  return product.bundled_target.installers.map(installer => {
-    const mac = installer.target === 'macos-arm64';
-    const target = mac ? 'macOS · Apple Silicon' : 'Windows · x64';
-    return (
-      <a
-        key={installer.target}
-        className={'sf-action ' + (product.web ? 'sf-secondary' : 'sf-primary')}
-        href={installer.url}
-      >
-        {locale === 'zh'
-          ? `下载 Nimi v${installer.version}（${target}，含${name}）`
-          : `Download Nimi v${installer.version} for ${target} (includes ${name})`}
-      </a>
-    );
-  });
 }
 
 export function WebStorefrontDetail({

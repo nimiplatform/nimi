@@ -1,5 +1,5 @@
 import { readRuntimeConnectRequest, runtimeConnectSearch } from './runtime-connect-request.js';
-import { withLocaleQuery } from '../landing/config/landing-links.js';
+import { withLocaleQuery } from '../shared/locale.js';
 
 export const accountDestinations = [
   '/account',

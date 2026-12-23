@@ -82,7 +82,7 @@ export function ProviderLinkCallbackPage() {
 
   return (
     <main className="web-account-status ac-entry" role={error ? 'alert' : 'status'}>
-      <Link to="/" className="web-wordmark ac-brand">
+      <Link reloadDocument to="/" className="web-wordmark ac-brand">
         <img src="/logo.svg" alt="" width={28} height={28} />
         <span>Nimi</span>
       </Link>

@@ -9,10 +9,10 @@
 <p align="center">
   <a href="https://nimi.ai/download"><strong>Download Beta (v0.3.0)</strong></a> ·
   <a href="https://docs.nimi.ai/start/create-an-app">Create an App</a> ·
-  <a href="docs/build/index.md">Adopt an Existing Repo</a> ·
+  <a href="https://docs.nimi.ai/build/">Adopt an Existing Repo</a> ·
   <a href="https://docs.nimi.ai/">Docs</a> ·
   <a href="https://nimi.ai/apps">App Directory</a> ·
-  <a href="docs/philosophy.md">Philosophy</a> ·
+  <a href="PHILOSOPHY.md">Philosophy</a> ·
   <a href="VISION.md">Vision</a> ·
   <a href="https://discord.gg/BQwHJvPn">Discord</a>
 </p>
@@ -34,7 +34,7 @@ Developers keep their own repositories, UI stacks, and business data while gaini
 | **Open Integrations** | External tools & messaging (e.g. MCP, WeChat, QQ Bot, Telegram, Feishu, OneBot) plus peer Nimi app-to-app calls |
 | **Ecosystem examples** | 54 projects, including 15 that declare both integration providers and consumers |
 
-> Looking for the core principles and long-term direction? Read [The Philosophy of Nimi](docs/philosophy.md) and [Nimi's Vision](VISION.md).
+> Looking for the core principles and long-term direction? Read [The Philosophy of Nimi](PHILOSOPHY.md) and [Nimi's Vision](VISION.md).
 
 ---
 
@@ -77,7 +77,7 @@ Apps built on Nimi stay standalone products while collaborating directly or comp
 
 - **Deterministic app-to-app calls without an agent**: An app can both provide (`integration.provide`) and consume (`integration.consume`) operations directly without routing through an LLM—for example, [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) exposes your desktop book library directly to its [authorized web client](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts), [**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) exposes bilingual scientific PDF translation to peer apps, and [**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) both discovers authorized tools and [exposes protected task sessions and progress](apps/harness/src-electron/session-provider.ts).
 - **Persistent companions and isolated memory**. Runtime keeps each conversation available in Home and authorized companion apps. Cognition stores each companion’s long-term memory separately. Desktop display apps install independently and require a compatible Home.
-- **Character creation and display**. Nimi 2D Studio and Nimi Avatar are being developed independently for authoring and desktop presentation. See [desktop display requirements](docs/avatar/index.md) for compatibility and permissions.
+- **Character creation and display**. Nimi 2D Studio and Nimi Avatar are being developed independently for authoring and desktop presentation. See [desktop display requirements](https://docs.nimi.ai/avatar/) for compatibility and permissions.
 
 ---
 
@@ -124,11 +124,11 @@ Adopting a full repository involves manifest design, carrier selection, and perm
 | --- | --- |
 | **Create, audit, or adapt with your AI coding agent** | [Develop a Nimi App with AI](https://docs.nimi.ai/start/develop-with-ai) · [AI Agent Bootstrap](https://docs.nimi.ai/agent) |
 | **Create a new Nimi App from scratch** | [Check Dev Setup](https://docs.nimi.ai/start/install) → [Create an App](https://docs.nimi.ai/start/create-an-app) · [Hello Nimi Notes](examples/apps/hello-nimi-app/) |
-| **Adopt an existing Web / Electron / OSS repo** | [Adopt an Existing Repo Guide](docs/build/index.md) · [Self-Hosted Web Reference](examples/remote-runtime-web/) |
+| **Adopt an existing Web / Electron / OSS repo** | [Adopt an Existing Repo Guide](https://docs.nimi.ai/build/) · [Self-Hosted Web Reference](examples/remote-runtime-web/) |
 | **Use multimodal AI or Vercel AI SDK** | [SDK Examples](examples/sdk/) · [Choose Local, External & Cloud AI](https://docs.nimi.ai/desktop/local-ai) |
 | **Connect apps, MCP servers, or messaging** | [App Integrations, MCP & Channels](https://docs.nimi.ai/runtime/integrations) |
-| **Build with persistent companions & memory** | [Companions Across Apps](docs/platform/agents.md) · [Agents & Memory API](docs/runtime/agents-and-memory.md) |
-| **Package & publish to the App Directory** | [Packaging & Publishing Guide](docs/ship/index.md) · [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry) |
+| **Build with persistent companions & memory** | [Companions Across Apps](https://docs.nimi.ai/platform/agents) · [Agents & Memory API](https://docs.nimi.ai/runtime/agents-and-memory) |
+| **Package & publish to the App Directory** | [Packaging & Publishing Guide](https://docs.nimi.ai/ship/) · [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry) |
 
 ---
 
@@ -150,13 +150,13 @@ Adopting a full repository involves manifest design, carrier selection, and perm
 | [`packages/`](packages/) | [`@nimiplatform/app-shell`](packages/app-shell/README.md) (Nimi Center & model controls) and shared packages |
 | [`kit/`](kit/) | Shared React 19 UI primitives, feature modules, and Electron bridges (`@nimiplatform/kit`) |
 | [`app-tools/`](app-tools/) | CLI, Vite plugin, packaging, and GitHub release toolchain (`@nimiplatform/app-tools`) |
-| [`apps/`](apps/) | Desktop Home, Harness, Nimi Lab, the public website and edge services |
+| [`apps/`](apps/) | Desktop Home, Harness, Nimi Lab, Nimi Home Web (`/account`), Hosted Web, and Install Gateway |
 | [`examples/`](examples/) | Runnable v2 app templates, SDK samples, and self-hosted web/mobile references |
 | [`proto/`](proto/) · [`.nimi/spec/`](.nimi/spec/) | Wire protocol contracts (`proto/runtime/v1`) and canonical product authority root |
-| [`docs/`](docs/) | Source for [docs.nimi.ai](https://docs.nimi.ai/), including [The Philosophy of Nimi](docs/philosophy.md) |
+| [`PHILOSOPHY.md`](PHILOSOPHY.md) · [`VISION.md`](VISION.md) | Canonical mother texts for Nimi's philosophy and long-term vision (public Web & [docs.nimi.ai](https://docs.nimi.ai/) sites are authored in `nimi-creative`) |
 
-- **Open-source foundation & private service boundary**: The core foundation, SDK, Kit, App Tools, and first-party apps in this repository are open source under Apache-2.0, MIT, or CC-BY-4.0 (component map in [LICENSE](LICENSE)). Native and third-party adapted apps distributed through the public directory remain open source (see [The Philosophy of Nimi · Principle P4](docs/philosophy.md)); closed-source software and commercial services integrate through explicit executor and integration boundaries. The **Realm** service handling accounts, human social state, and shared world metadata is proprietary and hosted outside this repository.
-- **Community & governance**: [Architecture](docs/platform/index.md) · [Build from Source](LOCAL_DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Testing](TESTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Governance](GOVERNANCE.md) · [Release Process](RELEASE.md) · [Discord](https://discord.gg/BQwHJvPn)
+- **Open-source foundation & private service boundary**: The core foundation, SDK, Kit, App Tools, and first-party apps in this repository are open source under Apache-2.0, MIT, or CC-BY-4.0 (component map in [LICENSE](LICENSE)). Native and third-party adapted apps distributed through the public directory remain open source (see [The Philosophy of Nimi · Principle P4](PHILOSOPHY.md#p4)); closed-source software and commercial services integrate through explicit executor and integration boundaries. The **Realm** service handling accounts, human social state, and shared world metadata is proprietary and hosted outside this repository.
+- **Community & governance**: [Architecture](https://docs.nimi.ai/platform/) · [Build from Source](LOCAL_DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Testing](TESTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Governance](GOVERNANCE.md) · [Release Process](RELEASE.md) · [Discord](https://discord.gg/BQwHJvPn)
 
 ---
 

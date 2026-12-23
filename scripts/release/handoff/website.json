@@ -1,0 +1,90 @@
+{
+  "schema": 2,
+  "scope": "nimi.ai production composition and trusted service boundary contract",
+  "topology": {
+    "publicWebOwner": "nimi-creative (delivers verified static dist + routes.json)",
+    "accountWebOwner": "nimi (apps/web account.html + /account-assets/*)",
+    "edgeRoutingOwner": "nimi (apps/web/public/_worker.js + _headers + _routes.json)",
+    "docsSiteOwner": "nimi-creative (https://docs.nimi.ai independent deployment)",
+    "catalogBindingOwner": "nimi (Cloudflare Pages APP_HOST -> nimi-hosted-web Worker)"
+  },
+  "portal": "https://nimi.ai",
+  "canonical308": ["www.nimi.ai", "web.nimi.ai", "nimi.xyz", "www.nimi.xyz"],
+  "language": {
+    "publicSitePrefixes": ["/zh/", "/en/"],
+    "queryParameter": "lang",
+    "values": ["en", "zh"],
+    "docsPrefixes": ["/", "/zh/"]
+  },
+  "docs": "https://docs.nimi.ai",
+  "trustedAccount": {
+    "entryHtml": "/account.html",
+    "assetsPrefix": "/account-assets/",
+    "auth": ["/login", "/register", "/account/2fa", "/account/recovery", "/account/oauth/callback", "/account/connect"],
+    "owner": [
+      "/account",
+      "/account/apps",
+      "/account/apps/:slug",
+      "/account/explore",
+      "/account/profile",
+      "/account/friends",
+      "/account/privacy",
+      "/account/security",
+      "/account/sessions",
+      "/account/data",
+      "/account/delete",
+      "/account/download",
+      "/account/runtime"
+    ],
+    "connectReferrerPolicy": {
+      "paths": ["/account/connect", "/account/connect/"],
+      "productionOriginOnly": "https://nimi.ai",
+      "policy": "strict-origin"
+    }
+  },
+  "publicWebFrameException": {
+    "path": "/window.html",
+    "xFrameOptions": "SAMEORIGIN",
+    "frameAncestors": "'self'",
+    "robotsTag": "noindex"
+  },
+  "apiGuard": {
+    "prefix": "/api",
+    "status": 404,
+    "note": "Portal never proxies Realm API or sets account cookies"
+  },
+  "configuration": {
+    "NIMI_REALM_URL": "https://realm.nimi.ai",
+    "VITE_NIMI_REALM_ENVIRONMENT_ID": "production",
+    "VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID": "nimiplatform.runtime-manager.web",
+    "redirectUri": "https://nimi.ai/account/runtime",
+    "origin": "https://nimi.ai"
+  },
+  "storefront": {
+    "version": 2,
+    "base": "https://nimi.ai/.well-known/nimi-apps",
+    "anonymousGET": ["/home", "", "/:slug"],
+    "credentials": "omit",
+    "redirect": "error",
+    "query": ["q", "genre", "tag", "carrier", "os", "origin", "sort", "after", "limit"],
+    "pageSizeMax": 50,
+    "media": "https://media.nimi.ai/",
+    "hosted": "https://<slug>.nimi.xyz/",
+    "webAction": "use only the active product.web.url",
+    "desktopAction": "open Home, search Apps, review and install",
+    "retired410": ["/blueyard", "/blueyard.html", "/zh/blueyard", "/en/blueyard"]
+  },
+  "gateway": "https://install.nimi.ai/nimi/v2/{channel}/{target}/latest.json",
+  "sources": [
+    "apps/web/src/account-router.tsx",
+    "apps/web/src/auth/account-management-page.tsx",
+    "apps/web/public/_worker.js",
+    "apps/web/public/_routes.json",
+    "apps/web/public/_headers",
+    "apps/web/public-env.ts",
+    "apps/web/DEPLOYMENT.md",
+    "packages/storefront-ui/src/core.ts",
+    "apps/web/src/shared/storefront.tsx",
+    "apps/install-gateway/src/index.mjs"
+  ]
+}

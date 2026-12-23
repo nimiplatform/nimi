@@ -24,9 +24,9 @@ import {
 } from './oauth-continuation.js';
 import { resolveWebAuthAlternatives } from './web-provider-link.js';
 import { webHomeAuthPalette } from './web-auth-appearance.js';
-import type { AccountRouteContext } from '../site-router.js';
-import { LanguageToggle } from '../landing/components/language-toggle.js';
-import { usePublicPageLocale } from '../pages/use-page-locale.js';
+import type { AccountRouteContext } from '../account-router.js';
+import { LanguageToggle } from '../shared/language-toggle.js';
+import { usePublicPageLocale } from '../shared/use-page-locale.js';
 
 const AUTH_LOCALE_OPTIONS = {
   zh: {
@@ -115,7 +115,7 @@ export function WebAccountPage() {
   const headingKey = resolveWebAuthHeadingKey(location.pathname, activeSearch);
   const topbar = (
     <header className="web-auth-topbar">
-      <Link to={homeHref} className="web-auth-brand" aria-label={t('Account.backHome')}>
+      <Link reloadDocument to={homeHref} className="web-auth-brand" aria-label={t('Account.backHome')}>
         <img src="/logo.svg" alt="" width={28} height={28} draggable={false} />
         <strong>Nimi</strong>
       </Link>
@@ -260,7 +260,7 @@ export function WebAccountPage() {
             >
               {t('AccountSecurity.retry')}
             </button>
-            <Link to={homeHref} className={`${buttonBase} ${buttonOutline} web-account-session-action`}>
+            <Link reloadDocument to={homeHref} className={`${buttonBase} ${buttonOutline} web-account-session-action`}>
               {t('Account.backHome')}
             </Link>
           </nav>
@@ -283,7 +283,7 @@ export function WebAccountPage() {
             <Link to={accountHref} className={`${buttonBase} ${buttonDefault} web-account-session-action`}>
               {t('Account.manageAccount')}
             </Link>
-            <Link to={homeHref} className={`${buttonBase} ${buttonOutline} web-account-session-action`}>
+            <Link reloadDocument to={homeHref} className={`${buttonBase} ${buttonOutline} web-account-session-action`}>
               {t('Account.backHome')}
             </Link>
           </nav>
@@ -333,12 +333,12 @@ export function WebAccountPage() {
       footer={(
         <footer className="web-auth-footer">
           <nav className="web-auth-footer-links" aria-label={isZh ? '官网导航' : 'Site navigation'}>
-            <Link to={homeHref} className="web-auth-footer-link">
+            <Link reloadDocument to={homeHref} className="web-auth-footer-link">
               <span aria-hidden="true">←</span>
               <span>{t('Account.backHome')}</span>
             </Link>
             <span aria-hidden="true" className="web-auth-footer-dot">·</span>
-            <Link to={downloadHref} className="web-auth-footer-link">
+            <Link reloadDocument to={downloadHref} className="web-auth-footer-link">
               {t('Auth.downloadHome')}
             </Link>
           </nav>

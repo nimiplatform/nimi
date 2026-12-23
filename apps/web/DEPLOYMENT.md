@@ -10,7 +10,13 @@ Use this runbook to publish the public site or the authenticated browser entry. 
 
 ## Cloudflare Pages & Domain Topology
 
-The Cloudflare Pages project **`nimi`** (`nimi-6jb.pages.dev`), deployed with the configured `CLOUDFLARE_ACCOUNT_ID` Actions secret, hosts both the public portal and Nimi Home Web (`/account`). Do not create a second landing application or deploy Web archives onto Realm ECS.
+The Cloudflare Pages project **`nimi`** (`nimi-6jb.pages.dev`), deployed with the configured `CLOUDFLARE_ACCOUNT_ID` Actions secret, hosts the composed official portal on `https://nimi.ai`:
+
+- **Public Web (`/{zh,en}/*`, `/window.html`, `/texts/*`, public static assets)**: Authored and verified independently by `nimi-creative`, received as an immutable SHA-256-verified static candidate bundle (`nimi-web-public-candidate/v1`) pinned in [`config/creative-public-web.json`](../../config/creative-public-web.json).
+- **Nimi Account Web (`/login`, `/register`, `/account`, `/account/*`, `/account-assets/*`)**: Built in this repository via `pnpm --filter @nimiplatform/web run build:account` (`account.html`) with strict zero-Runtime dependency closure on login/callback paths.
+- **Edge Routing & Storefront Bindings (`_worker.js` + `APP_HOST`)**: Single-file Cloudflare Pages worker synthesized by [`scripts/release/compose-official-web.mjs`](../../scripts/release/compose-official-web.mjs) (`--no-bundle`).
+
+Do not create a second landing application or deploy Web archives onto Realm ECS.
 
 | Origin | Responsibility |
 | :--- | :--- |
@@ -23,9 +29,24 @@ The Cloudflare Pages project **`nimi`** (`nimi-6jb.pages.dev`), deployed with th
 
 ### Edge Routing & Bindings
 
-- **`APP_HOST` service binding**: Production Pages binds `APP_HOST` to the `nimi-hosted-web` Worker (`apps/hosted-web`) to serve live published catalog summaries on `/apps/<slug>`. When live catalog data is unavailable, curated introductions remain visible and the hosted Web launch action is suppressed.
-- **`public/_worker.js`**: Handles canonical host/path redirects and serves Pages assets. Preserves OAuth query parameters, never proxies Realm requests, sets no cookies, and exposes no AI endpoint.
-- **`_routes.json` and `_headers`**: Keep large static directories outside Functions, mark fingerprinted assets immutable, and serve account HTML as `no-store`. Preview deployments deny cross-origin requests and form submissions and are never production Registry or CORS origins.
+- **`APP_HOST` service binding**: Production Pages binds `APP_HOST` to the `nimi-hosted-web` Worker (`apps/hosted-web`) to serve Storefront v2 JSON (`/.well-known/nimi-apps*`), dynamic localized `/sitemap.xml` filtering, live blocked-app `410` withdrawal guards, and Open Graph metadata on `/{zh,en}/apps/<slug>/`. When live catalog data is unavailable, static reviewed pages remain readable.
+- **`public/_worker.js`**: Handles canonical host/path redirects (`308` for `www.nimi.ai`, `web.nimi.ai`, `nimi.xyz`, `www.nimi.xyz`, never touching `<slug>.nimi.xyz`), dispatches `/login`, `/register`, and `/account/*` to `/account.html` (`no-store`, preserving `/account/connect` `Referrer-Policy: strict-origin` on `https://nimi.ai`), negotiates public `/zh/` and `/en/` routes, enforces `/window.html` `SAMEORIGIN` frame isolation for local demo islands while keeping `DENY` on all other routes, strips `Cookie` before reading static assets, and serves `/404.html` with HTTP `404` on unknown public routes. Never proxies Realm requests, sets no cookies, and exposes no `/api/*` or AI endpoint.
+- **`_routes.json` and `_headers`**: Keep fingerprinted static directories (`/account-assets/*`, `/experience-assets/*`, `/exhibits/*`) outside Worker execution with immutable caching, and mark `*.pages.dev` previews `noindex` with `connect-src 'self'; form-action 'self'`.
+
+## Composing & Previewing Locally
+
+Build the standalone Account Web bundle, compose it with a verified Creative candidate bundle (never executing scripts from the Creative archive), verify auth dependency closure, and start the local edge preview server:
+
+```bash
+pnpm --filter @nimiplatform/web run build:account
+node scripts/release/compose-official-web.mjs \
+  --creative-archive /path/to/web-candidate.tar.gz \
+  --creative-sha256 <64-hex-sha256> \
+  --out apps/web/dist-integrated \
+  --provenance-out .nimi/local/web-provenance.json
+pnpm --filter @nimiplatform/web exec tsx scripts/check-auth-dependency-closure.ts --dist dist-integrated
+node scripts/release/preview-composed-web.mjs --dist apps/web/dist-integrated --port 4514 --catalog-origin https://nimi.ai
+```
 
 ## Refreshing Published Installer Snapshots
 
@@ -58,6 +79,7 @@ The manager client ID requires the Registry-approved exact origin `https://nimi.
 `.github/workflows/deploy-web.yml` owns deployment. Cloudflare Pages remains connected to `nimiplatform/nimi` (`main`) with automatic Cloudflare Git builds disabled in both production and preview environments.
 
 - During the 0.4.0 transition, **automatic deployments stop at preview**. When Web inputs change on `main`, CI runs security checks and tests, builds the site and verifies the Pages preview. The 0.3.0 Runtime omits the per-slot route policy the new manager needs for model changes. Resume automatic promotion once a compatible Home installer is available and the management flow and download claims have been verified.
-- **Credential isolation**: Build jobs carry no production secrets. Deployment runners download the immutable artifact from the same run, prepare Wrangler without credentials, and inject `CLOUDFLARE_PAGES_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` only during upload/verification (`--no-bundle`). Rollback runs on its own runner with only the Pages token. DNS changes remain separate.
-- **Manual release**: Dispatch **Deploy official Web** with `commit_sha` set to a full SHA on `main` (set `publish=false` to build and verify a preview only).
-- **Rollback**: Leave `commit_sha` empty and set `rollback_deployment_id` to a previously verified, compatible **production** deployment ID (preview IDs are rejected). After rolling back, re-verify login, `/account` deep links, and `/account/runtime`. Rollback affects Web static/worker assets only—never Realm data, Registry admission, or Runtime state.
+- **Production lock & anti-regression guard**: Production promotion (`publish=true`) requires [`config/creative-public-web.json`](../../config/creative-public-web.json) to set `"mode": "composed"` with a pinned `https://` `creative.archiveUrl` and `creative.archiveSha256`, and `cloudflare-release.mjs --require-composed` verifies composed portal markers before and after deployment. Ordinary repository pushes cannot restore legacy Landing onto `https://nimi.ai`.
+- **Credential isolation**: Build jobs carry no production secrets and never execute scripts from Creative bundles (`compose-official-web.mjs` copies only validated static files after SHA-256 verification). Deployment runners download the immutable artifact and `official-web-provenance` record from the same run, prepare Wrangler without credentials, and inject `CLOUDFLARE_PAGES_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` only during upload/verification (`--no-bundle`). Rollback runs on its own runner with only the Pages token. DNS changes remain separate.
+- **Manual preview or release**: Dispatch **Deploy official Web** with `commit_sha` set to a full SHA on `main` (set `publish=false`—optionally with `creative_archive_url` and `creative_archive_sha256`—to build and verify an isolated preview without touching production).
+- **Rollback**: Leave `commit_sha` empty and set `rollback_deployment_id` to a previously verified, compatible **production** deployment ID (preview IDs are rejected). After rolling back, re-verify `/zh/`, `/en/`, `/login`, `/account` deep links, and `/account/runtime`. Rollback affects Web static/worker assets only—never Realm data, Registry admission, or Runtime state.

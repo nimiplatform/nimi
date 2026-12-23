@@ -15,14 +15,17 @@ export const CI_LANES = {
 const sdkUnitTest = /^sdks\/typescript\/(?:core|runtime)\/.+\.test\.ts$/u;
 const webBuildFiles = new Set([
   'package.json', 'tsconfig.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.pnpmfile.cjs',
+  'config/creative-public-web.json',
   'scripts/with-workspace-surfaces.mjs', 'scripts/lib/workspace-surfaces.mjs',
   'scripts/lib/sdk-dist-lock.mjs', 'scripts/lib/command-runner.mjs',
   'scripts/with-sdk-dist-lock.mjs', 'scripts/build-typescript-package.mjs', 'scripts/lib/build-output-publisher.mjs',
-  'scripts/release/web-promotion.mjs', '.github/workflows/deploy-web.yml',
+  'scripts/release/compose-official-web.mjs', 'scripts/release/web-promotion.mjs',
+  '.github/workflows/deploy-web.yml',
 ]);
 
 export function webBuildInputsChanged(paths) {
   return paths.some(file => {
+    if (file === 'config/docs-engineering-basis.json') return false;
     if (webBuildFiles.has(file)) return true;
     if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
     return /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript|config|runtime\/catalog\/(?:cloud|local))\//u.test(file);
@@ -43,12 +46,16 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const connectorAuth = shared || touches(authGenerators)
     || touches(/^(?:config\/(?:runtime-connector-auth-profiles|sdks-connector-auth-acquisition-profiles)\.yaml|runtime\/internal\/services\/connector\/auth_profiles\.generated\.go|sdks\/typescript\/runtime\/connector-auth-(?:acquisition-)?profiles\.generated\.ts)$/u);
   const kitCheckerScripts = /^scripts\/(?:check-(?:nimi-kit|kit-feature-adapter-boundary|kit-ui-consistency|kit-package-dist|canonical-capability-catalog)|generate-nimi-design-md)\.mjs$/u;
-  const docsCheckerScripts = /^scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u;
+  const docsBasisConfig = 'config/docs-engineering-basis.json';
+  const creativeWebLock = 'config/creative-public-web.json';
+  const webReleaseScripts = /^scripts\/(?:compose-official-web\.test|release\/(?:compose-official-web|preview-composed-web|web-promotion))\.mjs$/u;
+  const docsCheckerScripts = /^(?:config\/docs-engineering-basis\.json|scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs)$/u;
   const checkerOnly = (file) => runtimeCheckerScripts.test(file)
     || authGenerators.test(file)
     || sdkCheckerScripts.test(file)
     || kitCheckerScripts.test(file)
     || docsCheckerScripts.test(file)
+    || webReleaseScripts.test(file)
     || /^(?:scripts\/(?:source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|no-public-runtime-account-token|no-app-realm-rest-bypass|app-identity-surfaces|no-private-repo-topology|license-headers|actionlint)|generate-runtime-realm-broker-policy|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|first-party-protected-runtime-profile-compiler)\.mjs)$/u.test(file);
   const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly(file));
   const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/protectedlocal\/first_party_profiles_generated\.go|kit\/shell\/protected-local\/src\/first_party_profiles_generated\.rs|kit\/shell\/electron\/src\/main\/first-party-protected-runtime-profiles\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
@@ -59,7 +66,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     && file !== '.nimi/config/authority-verifiers.yaml'
     && /^(?:\.nimi\/(?:spec|config)\/)/u.test(file));
   const installerSnapshot = 'config/published-installers.json';
-  const config = full || codePaths.some(file => file.startsWith('config/') && file !== installerSnapshot);
+  const config = full || codePaths.some(file => file.startsWith('config/') && file !== installerSnapshot && file !== docsBasisConfig && file !== creativeWebLock);
   const authority = touches(/^\.nimi\/(?:spec\/|config\/|methodology\/)/u);
   const proto = shared || touches(/^(?:proto\/|runtime\/(?:gen|proto)\/|scripts\/(?:proto-breaking|proto-baseline|check-proto-drift|run-buf)[^/]*\.mjs$|scripts\/lib\/proto-wire-baseline\.mjs$)/u);
   const sdk = shared || config || proto || touches(/^(?:sdks\/|\.nimi\/spec\/sdks\/|tsconfig\.json$)/u);
@@ -101,6 +108,9 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     filters.add('./apps/web');
     filters.add('./apps/hosted-web');
   }
+  if (paths.includes(creativeWebLock) || touches(webReleaseScripts)) {
+    filters.add('./apps/web');
+  }
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
   else {
@@ -126,7 +136,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const productWorkspaces = filters.size > 0;
   if (sdkTestsChanged && !sdk && !filters.has('*')) filters.add('@nimiplatform/sdk');
 
-  const remoteGuide = /^docs\/(?:zh\/)?(?:sdk\/|start\/(?:connect-|install\.|troubleshooting\.|use-nimi-lab\.)|runtime\/(?:account-and-session|multimodal)|platform\/(?:index|protocol)\.md$|build\/(?:kit-ui|app-shell)\.md$|ship\/web-and-mobile\.md$)/u;
+  const remoteGuide = /^(?:docs\/(?:zh\/)?)?(?:sdk\/|start\/(?:connect-|install(?:\.|$)|troubleshooting(?:\.|$)|use-nimi-lab(?:\.|$))|runtime\/(?:account-and-session|multimodal)|platform\/(?:index\.md$|index$|home$|platform$|protocol(?:\.md$|$))|build\/(?:kit-ui|app-shell)(?:\.md$|$)|ship\/web-and-mobile(?:\.md$|$))/u;
   const remoteClients = full || sdk || kit || appShell || touches(/^app-tools\//u)
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))

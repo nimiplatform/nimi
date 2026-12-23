@@ -12,8 +12,8 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
-import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
-import { withLocaleQuery } from '../landing/config/landing-links.js';
+import { publicStorefrontDirectory } from '../shared/storefront.js';
+import { withLocaleQuery } from '../shared/locale.js';
 import {
   characterPath,
   loadCharacter,

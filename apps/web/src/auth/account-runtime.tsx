@@ -17,7 +17,7 @@ import { AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { InstallNimiPanel } from './account-overview.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
-import { useDownloadPlatform, type DetectedPlatform } from '../pages/download-assets.js';
+import { useDownloadPlatform, type DetectedPlatform } from '../shared/download-assets.js';
 
 const AccountRuntimeManager = lazy(() =>
   import('./account-runtime-manager.js').then((module) => ({

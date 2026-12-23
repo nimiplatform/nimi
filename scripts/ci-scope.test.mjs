@@ -28,6 +28,19 @@ test('published installers select both storefront consumers without expanding un
   assert.equal(mixed.runtime_changed, true);
   assert.deepEqual(mixed.workspace_filters, ['./apps/web', './apps/hosted-web', './apps/harness']);
   assert.ok(selectCiScope([snapshot, 'config/unknown-surface.json']).workspace_filters.includes('*'));
+
+  for (const webPortalFile of [
+    'config/creative-public-web.json',
+    'scripts/release/compose-official-web.mjs',
+  ]) {
+    assert.equal(webBuildInputsChanged([webPortalFile]), true, webPortalFile);
+    const webLockScope = selectCiScope([webPortalFile]);
+    assert.deepEqual(webLockScope.workspace_filters, ['./apps/web'], webPortalFile);
+    assert.equal(webLockScope.web_changed, true, webPortalFile);
+    assert.equal(webLockScope.runtime_changed, false, webPortalFile);
+    assert.equal(webLockScope.desktop_changed, false, webPortalFile);
+    assert.equal(webLockScope.kit_native_changed, false, webPortalFile);
+  }
 });
 
 test('connector auth inputs, generators and both language projections select the installed drift gates', () => {
@@ -311,10 +324,12 @@ test('docs checks run when their own scripts change', () => {
   assert.equal(preparation.docs_changed, true);
   assert.equal(preparation.remote_clients_changed, true);
 
-  for (const file of ['scripts/check-docs-source.mjs', 'scripts/docs-source.test.mjs', 'scripts/ci-scope.test.mjs', 'scripts/lib/docs-source.mjs']) {
+  for (const file of ['config/docs-engineering-basis.json', 'scripts/check-docs-source.mjs', 'scripts/docs-source.test.mjs', 'scripts/ci-scope.test.mjs', 'scripts/lib/docs-source.mjs']) {
     const scope = selectCiScope([file]);
-    assert.equal(scope.docs_changed, true);
-    assert.equal(scope.remote_clients_changed, false);
+    assert.equal(scope.docs_changed, true, file);
+    assert.equal(scope.remote_clients_changed, false, file);
+    assert.equal(scope.web_changed, false, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
   }
 });
 

@@ -7,7 +7,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | An independent app | [Check Home and the toolchain](https://docs.nimi.ai/start/install), then [create a starter](https://docs.nimi.ai/start/create-an-app) or [connect your repository](https://docs.nimi.ai/build/#adopt). With a compatible Home you can skip the monorepo build. |
 | A source build of Home, Runtime or a shared package | [Prepare the checkout](#2-prerequisites--initial-setup), then [check for an existing host](#3-check-reuse-before-launching-pnpm-doctordev) before starting processes. |
 | An existing checkout | Find the [development command](#4-development-commands-matrix) for the component and check the Realm environment before signing in. |
-| A guide or tutorial | Run `pnpm docs:dev` and follow the relevant page in English and Chinese. See [documentation checks](TESTING.md). |
+| A guide or tutorial | Official `docs.nimi.ai` authoring lives in `nimi-creative`. In this checkout, verify runnable `examples/`, root mother texts (`PHILOSOPHY*.md`, `VISION*.md`), and engineering basis checks (`pnpm check:docs-source`). See [documentation checks](TESTING.md). |
 
 **Official Realm is the default.** Actions with official accounts can read and change real cloud data. When using an isolated local Realm stack, select `--realm local` explicitly.
 
@@ -28,7 +28,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | **App Tools** | `app-tools/` | TypeScript / Node.js | Public App authoring CLI (`nimi-app`) and Vite plugin (`@nimiplatform/app-tools`). |
 | **CLI Launcher** | `npm-packages/` | Node.js | Cross-platform npm distribution wrapper (`@nimiplatform/nimi`) for the `nimi` binary. |
 | **Examples** | `examples/` | TypeScript / Shell | Runnable App, SDK, integration, and remote-client reference examples. |
-| **Documentation** | `docs/` | VitePress | Public documentation source (`https://docs.nimi.ai`). |
+| **Foundational Texts & Docs Basis** | `PHILOSOPHY*.md`, `VISION*.md`, `config/docs-engineering-basis.json` | Markdown / JSON | Canonical mother texts for Philosophy and Vision plus engineering source/authority basis exported to `nimi-creative` (`docs.nimi.ai` authoring lives in `nimi-creative`; legacy `docs/` is retained only until final cutover). |
 | **Canonical Authority** | `.nimi/spec/` | YAML (`nimicoding`) | Canonical product semantics and cross-domain ownership rules. |
 
 ### Applications & Edge Services
@@ -38,7 +38,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | **Desktop Home** | `apps/desktop/` | Electron (macOS arm64, Windows x64) | Installed PC Nimi Home host, shared `managed-web` App carrier host, and local native App supervisor. |
 | **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Standalone replaceable PC workspace execution and approval console (`agent.body.pc`; never bundled inside Desktop). |
 | **Nimi Lab** | `apps/lab/` | `native`, `web` | Local development workbench for testing multimodal capabilities. |
-| **Web Portal & Home Web** | `apps/web/` | Cloudflare Pages (`nimi.ai`) | Official site, downloads, OAuth/browser confirmation, and bounded authenticated Nimi Home Web (`/account`). |
+| **Account Web & Portal Edge** | `apps/web/` | Cloudflare Pages (`nimi.ai`) | Trusted Nimi Home Web (`/account`), browser auth/OAuth confirmation, edge routing (`_worker.js`), `APP_HOST` catalog bindings, and composition with `nimi-creative` public Web artifacts. |
 | **Hosted Web** | `apps/hosted-web/` | Cloudflare Worker (`*.nimi.xyz`) | Immutable ZIP32 Hosted Web App delivery, HTMLRewriter shell injection, preview sandbox (`sandbox.nimi.xyz`), and storefront media (`media.nimi.ai`). |
 | **Install Gateway** | `apps/install-gateway/` | Cloudflare Worker (`install.nimi.ai`) | Signed update feeds and installer distribution gateway. |
 

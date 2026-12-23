@@ -123,7 +123,7 @@ function matchRegionTag(line, regexp, regionName, end = false) {
   return Boolean(full && tag && name === regionName && (end ? /^[Ee]nd ?[rR]egion$/u : /^[rR]egion$/u).test(tag));
 }
 
-function hasSnippetRegion(filePath, regionName) {
+export function hasSnippetRegion(filePath, regionName) {
   const lines = fs.readFileSync(filePath, 'utf8').replace(/\r\n/gu, '\n').split('\n');
   let activeRegexp = null;
   for (const line of lines) {
@@ -139,6 +139,27 @@ function hasSnippetRegion(filePath, regionName) {
     }
   }
   return false;
+}
+
+export function listSnippetRegions(filePath) {
+  const lines = fs.readFileSync(filePath, 'utf8').replace(/\r\n/gu, '\n').split('\n');
+  const closed = [];
+  let active = null;
+  for (const line of lines) {
+    if (active === null) {
+      for (const regexp of regionRegexps) {
+        const [full, tag, name] = regexp.exec(line.trim()) || [];
+        if (full && tag && name && /^[rR]egion$/u.test(tag)) {
+          active = { regexp, name };
+          break;
+        }
+      }
+    } else if (matchRegionTag(line, active.regexp, active.name, true)) {
+      closed.push(active.name);
+      active = null;
+    }
+  }
+  return [...new Set(closed)].sort();
 }
 
 function filesUnder(root, accept) {
@@ -179,8 +200,7 @@ export function authorityLinkIndex(repoRoot) {
   return index;
 }
 
-export function readDocsSources(repoRoot) {
-  const authority = authorityLinkIndex(repoRoot);
+export function readDocsSources(repoRoot, authority = authorityLinkIndex(repoRoot)) {
   const pages = filesUnder(path.join(repoRoot, 'docs'), file => file.endsWith('.md') && path.basename(file) !== 'AGENTS.md');
   return pages.map(file => {
     const relative = path.relative(repoRoot, file).replaceAll('\\', '/');
@@ -202,13 +222,145 @@ export function readDocsSources(repoRoot) {
   });
 }
 
-export function checkDocsSources(repoRoot) {
-  const records = readDocsSources(repoRoot);
+export const ENGINEERING_DOCS_BASIS_FILE = 'config/docs-engineering-basis.json';
+
+export function readEngineeringDocsBasis(repoRoot, authority = authorityLinkIndex(repoRoot)) {
+  const basisFile = path.join(repoRoot, ENGINEERING_DOCS_BASIS_FILE);
+  if (!fs.existsSync(basisFile)) return null;
+  const raw = JSON.parse(fs.readFileSync(basisFile, 'utf8'));
+  if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 1 || !Array.isArray(raw.topics)) {
+    throw new Error(`${ENGINEERING_DOCS_BASIS_FILE}: invalid engineering docs basis manifest`);
+  }
+  const motherTexts = raw.motherTexts ? stringList(raw.motherTexts, `${ENGINEERING_DOCS_BASIS_FILE}: motherTexts`) : [];
+  motherTexts.forEach(file => inside(repoRoot, file));
+  const seenTopics = new Set();
+  const topics = raw.topics.map((entry, idx) => {
+    if (!entry || typeof entry !== 'object' || typeof entry.topic !== 'string' || !entry.topic.trim()) {
+      throw new Error(`${ENGINEERING_DOCS_BASIS_FILE}: invalid topic at index ${idx}`);
+    }
+    const topic = entry.topic.trim();
+    if (seenTopics.has(topic)) throw new Error(`${ENGINEERING_DOCS_BASIS_FILE}: duplicate topic ${topic}`);
+    seenTopics.add(topic);
+    const ids = entry.authority?.length ? stringList(entry.authority, `${topic}: authority`) : [];
+    const sources = entry.sources?.length ? stringList(entry.sources, `${topic}: sources`) : [];
+    const authorityFiles = ids.map(id => {
+      const target = authority.get(id);
+      if (!target || target.removed) throw new Error(`${ENGINEERING_DOCS_BASIS_FILE} (${topic}): ${target ? 'removed' : 'missing'} authority ${id}`);
+      return target.file;
+    });
+    sources.forEach(source => inside(repoRoot, source));
+    const examples = Array.isArray(entry.examples) ? entry.examples.map(ex => {
+      if (!ex || typeof ex.file !== 'string' || !ex.file.trim()) {
+        throw new Error(`${ENGINEERING_DOCS_BASIS_FILE} (${topic}): invalid example entry`);
+      }
+      inside(repoRoot, ex.file);
+      const regions = ex.regions?.length ? stringList(ex.regions, `${topic} (${ex.file}): regions`) : [];
+      return { file: ex.file, regions };
+    }) : [];
+    const legacyDocsPaths = entry.legacyDocsPaths?.length
+      ? stringList(entry.legacyDocsPaths, `${topic}: legacyDocsPaths`)
+      : [];
+    return {
+      topic,
+      mapped: Boolean(entry.mapped || ids.length > 0),
+      ids,
+      authorityFiles,
+      sources,
+      examples,
+      legacyDocsPaths,
+    };
+  });
+  return { file: ENGINEERING_DOCS_BASIS_FILE, motherTexts, topics };
+}
+
+export function checkEngineeringDocsBasis(repoRoot, snapshot) {
+  const basis = readEngineeringDocsBasis(repoRoot, snapshot?.authority);
+  if (!basis) return null;
   const errors = [];
-  const exists = (record, target, line) => {
+  const checkPath = (label, target) => {
     try {
       const resolved = inside(repoRoot, target);
-      if (!fs.existsSync(resolved)) {
+      if (snapshot ? !snapshot.sources.has(target) && !fs.existsSync(resolved) : !fs.existsSync(resolved)) {
+        errors.push(`${label}: missing source ${target}`);
+        return null;
+      }
+      return resolved;
+    } catch (error) {
+      errors.push(`${label}: ${error.message}`);
+      return null;
+    }
+  };
+  for (const doc of basis.motherTexts) {
+    const resolved = checkPath(ENGINEERING_DOCS_BASIS_FILE, doc);
+    if (resolved && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      const prose = stripMarkdownCode(fs.readFileSync(resolved, 'utf8'));
+      for (const finding of findUnrenderedLatexMath(prose)) {
+        errors.push(`${doc}:${finding.line}: unrendered LaTeX math ${finding.snippet}`);
+      }
+    }
+  }
+  for (const topic of basis.topics) {
+    const label = `${ENGINEERING_DOCS_BASIS_FILE}#${topic.topic}`;
+    for (const source of topic.sources) checkPath(label, source);
+    for (const ex of topic.examples) {
+      const resolved = checkPath(label, ex.file);
+      if (!resolved || !fs.existsSync(resolved)) continue;
+      if (!fs.statSync(resolved).isFile()) {
+        errors.push(`${label}: example source is not a file ${ex.file}`);
+        continue;
+      }
+      for (const region of ex.regions) {
+        if (!hasSnippetRegion(resolved, region)) {
+          errors.push(`${label}: missing snippet region #${region} in ${ex.file}`);
+        }
+      }
+    }
+  }
+  return {
+    topics: basis.topics.length,
+    mappedTopics: basis.topics.filter(t => t.mapped).length,
+    motherTexts: basis.motherTexts.length,
+    errors,
+  };
+}
+
+export function selectDocsTopicsReview(repoRoot, changedFiles) {
+  const basis = readEngineeringDocsBasis(repoRoot);
+  if (!basis) return [];
+  const changed = changedFiles.map(file => file.replaceAll('\\', '/'));
+  return basis.topics
+    .filter(topic =>
+      changed.some(file =>
+        topic.legacyDocsPaths.includes(file)
+        || topic.authorityFiles.includes(file)
+        || topic.sources.some(source => file === source || file.startsWith(source.replace(/\/$/u, '') + '/'))
+        || topic.examples.some(ex => file === ex.file),
+      ))
+    .map(topic => topic.topic)
+    .sort();
+}
+
+// An exported site carries a bounded, reviewed reference index. Includes still
+// require real files. The repository gate always resolves from original inputs.
+export function checkDocsSources(repoRoot, snapshot) {
+  const hasDocsDir = fs.existsSync(path.join(repoRoot, 'docs'));
+  const engineeringReport = !snapshot ? checkEngineeringDocsBasis(repoRoot) : null;
+  if (!hasDocsDir && engineeringReport) {
+    return {
+      pages: engineeringReport.topics,
+      mappedPages: engineeringReport.mappedTopics,
+      topics: engineeringReport.topics,
+      mappedTopics: engineeringReport.mappedTopics,
+      errors: engineeringReport.errors,
+    };
+  }
+  const records = readDocsSources(repoRoot, snapshot?.authority);
+  const errors = [...(engineeringReport?.errors ?? [])];
+  const exists = (record, target, line, snippet = false) => {
+    try {
+      const resolved = inside(repoRoot, target);
+      const local = snippet || /^(?:examples|docs)\//u.test(target);
+      if (snapshot && !local ? !snapshot.sources.has(target) : !fs.existsSync(resolved)) {
         errors.push(`${record.file}:${line}: missing source ${target}`);
         return null;
       }
@@ -239,7 +391,7 @@ export function checkDocsSources(repoRoot) {
         : path.resolve(repoRoot, path.dirname(record.file), include[1]);
       const target = path.relative(repoRoot, source).replaceAll('\\', '/');
       const line = prose.slice(0, include.index).split('\n').length;
-      const resolved = exists(record, target, line);
+      const resolved = exists(record, target, line, true);
       if (!resolved) continue;
       if (!fs.statSync(resolved).isFile()) {
         errors.push(`${record.file}:${line}: snippet source is not a file ${target}`);
@@ -256,12 +408,20 @@ export function checkDocsSources(repoRoot) {
       if (!counterpart?.mapped || bindings(record) !== bindings(counterpart)) errors.push(`${record.file}: Chinese counterpart must reference the same authority and sources`);
     }
   }
-  return { pages: records.length, mappedPages: records.filter(row => row.mapped).length, errors };
+  return {
+    pages: records.length,
+    mappedPages: records.filter(row => row.mapped).length,
+    ...(engineeringReport ? { topics: engineeringReport.topics, mappedTopics: engineeringReport.mappedTopics } : {}),
+    errors,
+  };
 }
 
 // File-level selection is deliberately conservative: candidates need semantic
 // review; a matching reference or a passing build is not conformance evidence.
 export function selectDocsReview(repoRoot, changedFiles) {
+  if (!fs.existsSync(path.join(repoRoot, 'docs'))) {
+    return selectDocsTopicsReview(repoRoot, changedFiles);
+  }
   const records = readDocsSources(repoRoot);
   const changed = changedFiles.map(file => file.replaceAll('\\', '/'));
   const selected = records.filter(record => changed.includes(record.file) || record.mapped && changed.some(file =>

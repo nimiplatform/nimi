@@ -4,7 +4,7 @@ Choose the project you want to change.
 
 - **Your own app** — Work in your repository. [Connect an existing project](https://docs.nimi.ai/build/#adopt) or [create a starter](https://docs.nimi.ai/start/create-an-app). Submit public app releases to the [App Registry](https://github.com/nimiplatform/nimi-app-registry).
 - **Nimi itself** — Use this guide for Home, Runtime, SDK, App Tools, Kit and features shared across apps. If an app reveals a missing capability, describe the user action, what you tried, and what result another app could reuse.
-- **Documentation** — Link to the page, the step that was hard to follow and the outcome you expected. Preview with `pnpm docs:dev` and check both languages.
+- **Documentation & public website** — Official `docs.nimi.ai` and public website authoring are maintained in `nimi-creative`. In this repository, update canonical mother texts (`PHILOSOPHY.md`, `PHILOSOPHY.zh-CN.md`, `VISION.md`, `VISION.zh-CN.md`), `README*.md`, package READMEs, runnable `examples/`, and `.nimi/spec/**` authority or engineering handoff facts (`pnpm check:docs-source`, `pnpm handoff:release`).
 - **A vulnerability** — [Report privately](SECURITY.md) before opening a public discussion.
 
 ## 1. Quick Setup
@@ -32,7 +32,7 @@ Before launching Home or Runtime, run `pnpm doctor:dev -- --host source --realm 
 - **Desktop Home + source Runtime**: `pnpm dev:desktop`
 - **Runtime (foreground logs)**: `pnpm dev:runtime`
 - **Web Portal & Nimi Home Web**: `pnpm dev:web`
-- **Documentation**: `pnpm docs:dev`
+- **Engineering docs & release facts handoff**: `pnpm check:docs-source` / `pnpm handoff:release`
 
 For full environment setup, first-party App commands, CDP ports, Realm switching, and troubleshooting, see [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md).
 
@@ -42,7 +42,7 @@ For full environment setup, first-party App commands, CDP ports, Realm switching
 
 1. **Focused PRs**: Keep each pull request scoped to one logical objective. Avoid mixing unrelated refactors with functional changes.
 2. **Verify the change.** Pick the commands for the affected package in [TESTING.md](TESTING.md). For a user-facing change, include the steps you tried and the result you observed.
-3. **Documentation Parity**: Update the matching Markdown documentation in `docs/`, root guides, or package READMEs whenever user-visible behavior or public APIs change.
+3. **Documentation & Engineering Facts Parity**: Update matching root guides (`README*.md`, `PHILOSOPHY*.md`, `VISION*.md`), package READMEs, runnable `examples/`, or `config/docs-engineering-basis.json` whenever user-visible behavior or public APIs change so `pnpm check:docs-source` and `pnpm handoff:release` flag downstream `docs.nimi.ai` updates accurately.
 4. **Clean Commits**: Write concise, descriptive commit messages.
 5. **DCO**: Commit sign-off enforcement is currently suspended for PRs targeting `main` (`.github/workflows/dco.yml`). PRs targeting any other branch must include a `Signed-off-by` trailer via `git commit -s`; see [DCO](DCO).
 

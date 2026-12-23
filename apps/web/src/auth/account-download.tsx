@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { DownloadPageContent } from '../pages/release-pages.js';
-import type { DetectedPlatform } from '../pages/download-assets.js';
+import { DownloadPageContent } from '../shared/download-content.js';
+import type { DetectedPlatform } from '../shared/download-assets.js';
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-web-005a
 // @nimi-authority: rule.nimi.platform.governance-release.p-gov-026-positioning

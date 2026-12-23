@@ -1,4 +1,4 @@
-import { macosInstaller, windowsInstaller } from '../pages/download-assets.js';
+import { macosInstaller, windowsInstaller } from '../shared/download-assets.js';
 import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { asNimiError } from '@nimiplatform/sdk/types';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker from '../public/_worker.js';
+import worker, { createPortalWorker } from '../public/_worker.js';
 
 test('all portal account aliases preserve the complete OAuth query on the official account origin', async () => {
   for (const host of ['www.nimi.ai', 'web.nimi.ai', 'nimi.xyz', 'www.nimi.xyz']) {
@@ -393,4 +393,212 @@ test('portal worker forwards If-None-Match and passes 304 through for all /.well
     { pathname: '/.well-known/nimi-apps/shijing', ifNoneMatch: '"etag-match"' },
     { pathname: '/.well-known/nimi-apps/media/nimi.shijing/abc.webp', ifNoneMatch: '"etag-match"' },
   ]);
+});
+
+test('composed portal mode isolates Account Web, Creative Public Web, /window.html frames, Range/Cookie rules, and live APP_HOST guards', async () => {
+  const composedWorker = createPortalWorker({
+    mode: 'composed',
+    routes: [
+      '/zh/',
+      '/en/',
+      '/zh/home/',
+      '/en/home/',
+      '/zh/apps/',
+      '/en/apps/',
+      '/zh/apps/open-notebook/',
+      '/en/apps/open-notebook/',
+      '/zh/apps/blocked-demo/',
+      '/en/apps/blocked-demo/',
+      '/zh/examples/zhiyu/',
+      '/en/examples/zhiyu/',
+      '/zh/philosophy/',
+      '/en/philosophy/',
+      '/zh/vision/',
+      '/en/vision/',
+      '/zh/download/',
+      '/en/download/',
+    ],
+    withdrawn: ['/zh/apps/withdrawn-demo/', '/en/apps/withdrawn-demo/'],
+    provenance: { creativeVersion: 'w1-test' },
+  });
+
+  const assetRequests = [];
+  const files = new Map([
+    ['/account.html', { body: '<!doctype html><script type="module" src="/account-assets/account-abc12345.js"></script>', type: 'text/html; charset=utf-8' }],
+    ['/account-assets/account-abc12345.js', { body: 'console.log("account");', type: 'text/javascript; charset=utf-8' }],
+    ['/zh/index.html', { body: '<!doctype html><html lang="zh"><title>Nimi 中文</title></html>', type: 'text/html; charset=utf-8' }],
+    ['/en/index.html', { body: '<!doctype html><html lang="en"><title>Nimi English</title></html>', type: 'text/html; charset=utf-8' }],
+    ['/en/apps/open-notebook/index.html', { body: '<!doctype html><html><head><title>Open Notebook | Nimi</title></head><body>notebook</body></html>', type: 'text/html; charset=utf-8' }],
+    ['/zh/examples/zhiyu/index.html', { body: '<!doctype html><html><body>zhiyu example</body></html>', type: 'text/html; charset=utf-8' }],
+    ['/window.html', { body: '<!doctype html><html><body>demo island</body></html>', type: 'text/html; charset=utf-8' }],
+    ['/experience-assets/chunk-abcdef12.js', { body: 'export default 1;', type: 'text/javascript; charset=utf-8' }],
+    ['/texts/zh/philosophy.md', { body: '# Nimi 哲学\n', type: 'application/octet-stream' }],
+    ['/demo/voice.mp3', { body: 'ID3-sample-audio-bytes', type: 'audio/mpeg' }],
+    ['/404.html', { body: '<!doctype html><html><body>Custom 404</body></html>', type: 'text/html; charset=utf-8' }],
+    [
+      '/sitemap.xml',
+      {
+        body: '<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>https://nimi.ai/zh/</loc></url><url><loc>https://nimi.ai/zh/apps/open-notebook/</loc></url><url><loc>https://nimi.ai/zh/apps/blocked-demo/</loc></url></urlset>',
+        type: 'application/xml; charset=utf-8',
+      },
+    ],
+  ]);
+
+  const env = {
+    ASSETS: {
+      fetch: async (req) => {
+        const u = new URL(req.url);
+        assetRequests.push({
+          pathname: u.pathname,
+          cookie: req.headers.get('Cookie'),
+          range: req.headers.get('Range'),
+        });
+        const entry = files.get(u.pathname);
+        if (!entry) return new Response('Not found', { status: 404 });
+        if (req.headers.get('Range') === 'bytes=0-3') {
+          return new Response(entry.body.slice(0, 4), {
+            status: 206,
+            headers: {
+              'Content-Type': entry.type,
+              'Content-Range': `bytes 0-3/${entry.body.length}`,
+            },
+          });
+        }
+        return new Response(entry.body, { status: 200, headers: { 'Content-Type': entry.type } });
+      },
+    },
+    APP_HOST: {
+      fetch: async (req) => {
+        const u = new URL(req.url);
+        if (u.pathname === '/.well-known/nimi-apps/blocked-demo') {
+          return Response.json({ schema_version: 2, slug: 'blocked-demo', blocked: true });
+        }
+        if (u.pathname === '/.well-known/nimi-apps/open-notebook') {
+          return Response.json({
+            schema_version: 2,
+            slug: 'open-notebook',
+            blocked: false,
+            display_name: 'Open Notebook',
+            default_locale: 'en',
+            names: { en: 'Open Notebook', zh: 'Open Notebook 笔记本' },
+            summaries: { en: 'Research notebook', zh: '研究笔记本' },
+          });
+        }
+        if (u.pathname === '/.well-known/nimi-apps') {
+          return Response.json({
+            schema_version: 2,
+            products: [
+              { slug: 'open-notebook', blocked: false },
+              { slug: 'blocked-demo', blocked: true },
+            ],
+            next: null,
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      },
+    },
+  };
+
+  // 1. Account & auth deep links serve /account.html with no-store and strict-origin on /account/connect
+  for (const accountUrl of [
+    'https://nimi.ai/login?oauth_next=https%3A%2F%2Frealm.nimi.ai',
+    'https://nimi.ai/register',
+    'https://nimi.ai/account/runtime?code=abc&state=xyz',
+    'https://nimi.ai/account/oauth/callback?code=123',
+    'https://nimi.ai/account/connect?state=desktop',
+  ]) {
+    const res = await composedWorker.fetch(new Request(accountUrl, { headers: { Cookie: 'sid=secret' } }), env);
+    assert.equal(res.status, 200, accountUrl);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    const expectedRef = new URL(accountUrl).pathname === '/account/connect' ? 'strict-origin' : 'no-referrer';
+    assert.equal(res.headers.get('referrer-policy'), expectedRef);
+    assert.match(await res.text(), /\/account-assets\/account-abc12345\.js/u);
+  }
+  const accountHtmlRedirect = await composedWorker.fetch(new Request('https://nimi.ai/account.html?tab=apps'), env);
+  assert.equal(accountHtmlRedirect.status, 308);
+  assert.equal(accountHtmlRedirect.headers.get('location'), 'https://nimi.ai/account?tab=apps');
+
+  // 2. Language negotiation & legacy URL redirects
+  const rootEn = await composedWorker.fetch(
+    new Request('https://nimi.ai/', { headers: { 'Accept-Language': 'en-US,en;q=0.9' } }),
+    env,
+  );
+  assert.equal(rootEn.status, 302);
+  assert.equal(rootEn.headers.get('location'), 'https://nimi.ai/en/');
+  assert.equal(rootEn.headers.get('cache-control'), 'private, no-store');
+
+  const appWithParams = await composedWorker.fetch(
+    new Request('https://nimi.ai/apps/open-notebook?lang=en&from=open-notebook'),
+    env,
+  );
+  assert.equal(appWithParams.status, 302);
+  assert.equal(appWithParams.headers.get('location'), 'https://nimi.ai/en/apps/open-notebook/?from=open-notebook');
+
+  const legacyExample = await composedWorker.fetch(new Request('https://nimi.ai/apps/zhiyu'), env);
+  assert.equal(legacyExample.status, 302);
+  assert.equal(legacyExample.headers.get('location'), 'https://nimi.ai/zh/examples/zhiyu/');
+
+  // 3. /window.html SAMEORIGIN exception vs normal public page DENY
+  const winRes = await composedWorker.fetch(new Request('https://nimi.ai/window.html'), env);
+  assert.equal(winRes.status, 200);
+  assert.equal(winRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(winRes.headers.get('x-robots-tag'), 'noindex');
+  assert.match(winRes.headers.get('content-security-policy') || '', /frame-ancestors 'self'/u);
+
+  const zhHome = await composedWorker.fetch(new Request('https://nimi.ai/zh/'), env);
+  assert.equal(zhHome.status, 200);
+  assert.equal(zhHome.headers.get('x-frame-options'), 'DENY');
+  assert.match(zhHome.headers.get('content-security-policy') || '', /frame-src 'self'; frame-ancestors 'none'/u);
+
+  // 4. Cookie stripping, Range forwarding, immutable cache, and .md Content-Type
+  assetRequests.length = 0;
+  const rangeRes = await composedWorker.fetch(
+    new Request('https://nimi.ai/demo/voice.mp3', {
+      headers: { Cookie: 'sid=must-not-leak', Range: 'bytes=0-3' },
+    }),
+    env,
+  );
+  assert.equal(rangeRes.status, 206);
+  assert.equal(await rangeRes.text(), 'ID3-');
+  assert.equal(assetRequests[0].cookie, null);
+  assert.equal(assetRequests[0].range, 'bytes=0-3');
+
+  const mdRes = await composedWorker.fetch(new Request('https://nimi.ai/texts/zh/philosophy.md'), env);
+  assert.equal(mdRes.status, 200);
+  assert.equal(mdRes.headers.get('content-type'), 'text/markdown; charset=utf-8');
+
+  const expChunk = await composedWorker.fetch(new Request('https://nimi.ai/experience-assets/chunk-abcdef12.js'), env);
+  assert.equal(expChunk.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
+  // 5. Withdrawn & live blocked App 410 guards + dynamic localized sitemap
+  const withdrawnRes = await composedWorker.fetch(new Request('https://nimi.ai/zh/apps/withdrawn-demo/'), env);
+  assert.equal(withdrawnRes.status, 410);
+  const liveBlockedRes = await composedWorker.fetch(new Request('https://nimi.ai/zh/apps/blocked-demo/'), env);
+  assert.equal(liveBlockedRes.status, 410);
+
+  const sitemapRes = await composedWorker.fetch(new Request('https://nimi.ai/sitemap.xml'), env);
+  const sitemapXml = await sitemapRes.text();
+  assert.ok(sitemapXml.includes('https://nimi.ai/zh/apps/open-notebook/'));
+  assert.ok(sitemapXml.includes('https://nimi.ai/en/apps/open-notebook/'));
+  assert.ok(!sitemapXml.includes('blocked-demo'));
+
+  // 6. Degraded APP_HOST 503 still serves static reviewed App detail page cleanly
+  const degradedEnv = {
+    ASSETS: env.ASSETS,
+    APP_HOST: { fetch: async () => new Response('Unavailable', { status: 503 }) },
+  };
+  const degradedDetail = await composedWorker.fetch(new Request('https://nimi.ai/en/apps/open-notebook/'), degradedEnv);
+  assert.equal(degradedDetail.status, 200);
+  assert.match(await degradedDetail.text(), /Open Notebook/u);
+
+  // 7. Unknown public document path serves /404.html with HTTP 404 (never SPA 200 fallback)
+  const unknownPage = await composedWorker.fetch(new Request('https://nimi.ai/unknown-public-route'), env);
+  assert.equal(unknownPage.status, 404);
+  assert.equal(unknownPage.headers.get('cache-control'), 'no-store');
+  assert.match(await unknownPage.text(), /Custom 404/u);
+
+  const unknownJs = await composedWorker.fetch(new Request('https://nimi.ai/missing-script.js'), env);
+  assert.equal(unknownJs.status, 404);
+  assert.equal(await unknownJs.text(), 'Not found');
 });

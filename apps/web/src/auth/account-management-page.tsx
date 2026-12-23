@@ -43,7 +43,7 @@ import {
 import { accountHandle, accountLoginUrl } from './account-center-model.js';
 import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
-import type { AccountRouteContext } from '../site-router.js';
+import type { AccountRouteContext } from '../account-router.js';
 import './account-center.css';
 
 const AccountExplore = lazy(() =>
@@ -92,7 +92,7 @@ function UnauthenticatedSilentConnectReturn({
             <InlineAlert tone="danger">
               {c(failure === 'invalid' ? 'connectInvalid' : 'connectUnavailable')}
             </InlineAlert>
-            <Link className="ac-text-link" to="/">
+            <Link reloadDocument className="ac-text-link" to="/">
               {c('connectReturnHome')}
             </Link>
           </HomeRecessedWell>
@@ -330,7 +330,7 @@ export function AccountManagementPage() {
         <div className="ac-entry-content" role="status">
           <h1>{t('AccountSecurity.deleted')}</h1>
           <p>{t('AccountSecurity.deletedBody')}</p>
-          <Link className="ac-button" to="/">{c('home')}</Link>
+          <Link reloadDocument className="ac-button" to="/">{c('home')}</Link>
         </div>
       </main>
     );

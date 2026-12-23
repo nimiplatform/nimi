@@ -1,0 +1,1281 @@
+{
+  "schemaVersion": 1,
+  "owner": "nimi",
+  "consumer": "nimi-creative/docs",
+  "description": "Page-structure-agnostic engineering basis mapping canonical authority units, repository source paths, and runnable example regions to public documentation topics.",
+  "motherTexts": [
+    "PHILOSOPHY.md",
+    "PHILOSOPHY.zh-CN.md",
+    "VISION.md",
+    "VISION.zh-CN.md",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "topics": [
+    {
+      "topic": "agent",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-016b"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/bin/nimi-app.mjs",
+        "app-tools/package.json",
+        "app-tools/skills/nimi-app-lifecycle/SKILL.md",
+        "packages/app-shell/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/agent.md",
+        "docs/zh/agent.md"
+      ]
+    },
+    {
+      "topic": "avatar",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.product-lifecycle.p-pkgrel-009",
+        "rule.nimi.runtime.agent-participation.r195",
+        "rule.nimi.runtime.agent-participation.r196"
+      ],
+      "sources": [
+        "app-tools/lib/app-manifest-v2.mjs",
+        "sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/avatar/index.md",
+        "docs/zh/avatar/index.md"
+      ]
+    },
+    {
+      "topic": "avatar/live2d-integration",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.runtime.agent-participation.presentation-profile-plane",
+        "rule.nimi.runtime.agent-participation.r195"
+      ],
+      "sources": [
+        "proto/runtime/v1/agent_presentation.proto",
+        "runtime/internal/services/runtimeagent/presentation_asset_store.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/avatar/live2d-integration.md",
+        "docs/zh/avatar/live2d-integration.md"
+      ]
+    },
+    {
+      "topic": "avatar/vrm-motion-authoring",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.runtime.agent-participation.presentation-profile-plane",
+        "rule.nimi.runtime.agent-participation.r195"
+      ],
+      "sources": [
+        "proto/runtime/v1/agent_presentation.proto",
+        "runtime/internal/services/runtimeagent/presentation_asset_store.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/avatar/vrm-motion-authoring.md",
+        "docs/zh/avatar/vrm-motion-authoring.md"
+      ]
+    },
+    {
+      "topic": "build/app-shell",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-scaf-016b",
+        "rule.nimi.platform.ui-design-system.remote-app-session"
+      ],
+      "sources": [
+        "app-tools/lib/app-ast-checks.mjs",
+        "packages/app-shell/README.md",
+        "packages/app-shell/src/core/types.ts",
+        "sdks/typescript/core/ai/config-selection.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/build/app-shell.md",
+        "docs/zh/build/app-shell.md"
+      ]
+    },
+    {
+      "topic": "build",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-016b"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/app-ast-checks.mjs",
+        "app-tools/lib/app-manifest-v2.mjs",
+        "app-tools/skills/nimi-app-lifecycle/references/adapt.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/build/index.md",
+        "docs/zh/build/index.md"
+      ]
+    },
+    {
+      "topic": "build/kit-ui",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.ui-design-system.p-design-002b",
+        "rule.nimi.platform.ui-design-system.p-design-005",
+        "rule.nimi.platform.ui-design-system.p-design-022a"
+      ],
+      "sources": [
+        "app-tools/lib/app-ast-checks.mjs",
+        "config/platform-nimi-ui-primitives.yaml",
+        "config/platform-nimi-ui-themes.yaml",
+        "config/platform-nimi-ui-tokens.yaml",
+        "kit/DESIGN.md",
+        "kit/README.md",
+        "kit/package.json"
+      ],
+      "legacyDocsPaths": [
+        "docs/build/kit-ui.md",
+        "docs/zh/build/kit-ui.md"
+      ]
+    },
+    {
+      "topic": "build/reference-apps",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "apps/harness/README.md",
+        "apps/harness/src-electron/integration-tools.ts",
+        "apps/harness/src-electron/session-provider.ts",
+        "apps/hosted-web/README.md",
+        "apps/lab/README.md",
+        "examples/apps/hello-nimi-app/nimi.app.yaml",
+        "examples/apps/pc-app-tunnel/nimi.app.yaml",
+        "examples/remote-runtime-web/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/build/reference-apps.md",
+        "docs/zh/build/reference-apps.md"
+      ]
+    },
+    {
+      "topic": "build/storage-and-access",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-appacc-002",
+        "rule.nimi.runtime.app-surface.r001"
+      ],
+      "sources": [
+        "examples/sdk/12-storage-and-agents.ts",
+        "examples/sdk/advanced/app-access.ts",
+        "runtime/internal/localappop/contract.go",
+        "sdks/typescript/core/app/local-app-runtime-platform-assets.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/12-storage-and-agents.ts",
+          "regions": [
+            "storage-assets",
+            "storage-json"
+          ]
+        },
+        {
+          "file": "examples/sdk/advanced/app-access.ts",
+          "regions": [
+            "shell-scope"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/build/storage-and-access.md",
+        "docs/zh/build/storage-and-access.md"
+      ]
+    },
+    {
+      "topic": "desktop/conversations",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.platform.product-lifecycle.home-surface",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "apps/desktop/src/shell/renderer/features/chat/home-partner-conversation.tsx",
+        "kit/features/chat/src/components/canonical-message-actions.tsx",
+        "sdks/typescript/core/app/local-app-runtime-platform-conversation.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/desktop/conversations.md",
+        "docs/zh/desktop/conversations.md"
+      ]
+    },
+    {
+      "topic": "desktop",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.platform.product-lifecycle.home-surface",
+        "rule.nimi.platform.product-lifecycle.p-web-005a",
+        "rule.nimi.platform.product-lifecycle.remote-runtime-management"
+      ],
+      "sources": [
+        "apps/desktop/README.md",
+        "apps/web/README.md",
+        "apps/web/src/auth/account-center-model.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/desktop/index.md",
+        "docs/zh/desktop/index.md"
+      ]
+    },
+    {
+      "topic": "desktop/local-ai",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.ai-provider.media-upscale-contract",
+        "rule.nimi.runtime.ai-provider.r064",
+        "rule.nimi.runtime.local-compute.r067"
+      ],
+      "sources": [
+        "apps/desktop/src/shell/renderer/features/runtime-config/runtime-capability-inventory.ts",
+        "config/runtime-managed-image-backend-packages.yaml"
+      ],
+      "legacyDocsPaths": [
+        "docs/desktop/local-ai.md",
+        "docs/zh/desktop/local-ai.md"
+      ]
+    },
+    {
+      "topic": "nimicoding/cli-reference",
+      "mapped": true,
+      "authority": [],
+      "sources": [
+        ".nimi/methodology/authority-authoring.yaml",
+        "package.json",
+        "scripts/check-docs-source.mjs",
+        "scripts/lib/docs-source.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/nimicoding/cli-reference.md",
+        "docs/zh/nimicoding/cli-reference.md"
+      ]
+    },
+    {
+      "topic": "nimicoding",
+      "mapped": true,
+      "authority": [],
+      "sources": [
+        ".nimi/methodology/authority-authoring.yaml",
+        "package.json",
+        "scripts/check-docs-source.mjs",
+        "scripts/lib/docs-source.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/nimicoding/index.md",
+        "docs/zh/nimicoding/index.md"
+      ]
+    },
+    {
+      "topic": "platform/agents",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-appacc-002",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "runtime/internal/localappop/contract.go",
+        "sdks/typescript/core/app/local-app-runtime-platform-conversation.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/platform/agents.md",
+        "docs/zh/platform/agents.md"
+      ]
+    },
+    {
+      "topic": "platform",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.platform.core-protocol.cognition-domain",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "nimi-cognition/README.md",
+        "packages/app-shell/README.md",
+        "runtime/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/platform/index.md",
+        "docs/zh/platform/index.md"
+      ]
+    },
+    {
+      "topic": "platform/protocol",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.core-protocol.p-arch-001a",
+        "rule.nimi.runtime.remote-access.connection-lifetime",
+        "rule.nimi.runtime.remote-access.direct-transport",
+        "rule.nimi.runtime.remote-access.source-admission"
+      ],
+      "sources": [
+        "proto/runtime/v1/remote_access.proto",
+        "runtime/internal/remoteaccess",
+        "sdks/typescript/runtime/remote.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/platform/protocol.md",
+        "docs/zh/platform/protocol.md"
+      ]
+    },
+    {
+      "topic": "platform/worlds-and-realm",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-appacc-002",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "runtime/internal/localappop/contract.go",
+        "sdks/typescript/core/app/local-app-runtime-platform.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/platform/worlds-and-realm.md",
+        "docs/zh/platform/worlds-and-realm.md"
+      ]
+    },
+    {
+      "topic": "reference/app-access",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.platform.core-protocol.app-operation-contract",
+        "rule.nimi.platform.app-ecosystem.p-appacc-001",
+        "rule.nimi.platform.app-ecosystem.p-appacc-002",
+        "rule.nimi.platform.core-protocol.p-proto-021",
+        "rule.nimi.runtime.security-core.r087"
+      ],
+      "sources": [
+        "app-tools/lib/app-access-declaration.mjs",
+        "runtime/internal/appaccess/declaration.go",
+        "runtime/internal/localappop/contract.go",
+        "runtime/internal/services/app/local_app_session_kernel.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/app-access.md",
+        "docs/zh/reference/app-access.md"
+      ]
+    },
+    {
+      "topic": "reference/capabilities",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-005a",
+        "rule.nimi.platform.core-protocol.p-capcat-001a"
+      ],
+      "sources": [
+        "app-tools/lib/canonical-capability-ids.generated.mjs",
+        "config/platform-canonical-capability-catalog.yaml"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/capabilities.md",
+        "docs/zh/reference/capabilities.md"
+      ]
+    },
+    {
+      "topic": "reference/cli",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-042a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-004"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/bin/nimi-app.mjs",
+        "app-tools/lib/app-scaffold.mjs",
+        "app-tools/lib/vite-plugin.d.mts"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/cli.md",
+        "docs/zh/reference/cli.md"
+      ]
+    },
+    {
+      "topic": "reference/error-ownership",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.runtime.rpc-foundations.error-plane",
+        "definition.nimi.sdks.client-core.error-projection-plane",
+        "rule.nimi.sdks.client-core.r021"
+      ],
+      "sources": [
+        "config/sdks-error-codes.yaml",
+        "proto/runtime/v1/common.proto",
+        "sdks/typescript/types/errors.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/error-ownership.md",
+        "docs/zh/reference/error-ownership.md"
+      ]
+    },
+    {
+      "topic": "reference/glossary",
+      "mapped": true,
+      "authority": [
+        "definition.nimi.platform.product-lifecycle.home-surface",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "nimi-cognition/README.md",
+        "packages/app-shell/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/glossary.md",
+        "docs/zh/reference/glossary.md"
+      ]
+    },
+    {
+      "topic": "reference",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-scaf-004",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "config/platform-canonical-capability-catalog.yaml",
+        "runtime/internal/localappop/contract.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/index.md",
+        "docs/zh/reference/index.md"
+      ]
+    },
+    {
+      "topic": "reference/manifest",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-005a",
+        "rule.nimi.platform.app-ecosystem.p-napp-042a",
+        "rule.nimi.platform.app-ecosystem.p-napp-042d",
+        "rule.nimi.platform.app-ecosystem.p-scaf-004"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/app-manifest-v2.mjs",
+        "app-tools/lib/public-storefront.mjs",
+        "app-tools/lib/storefront-source.mjs",
+        "app-tools/lib/tunnel-reserved-paths.json",
+        "app-tools/lib/web-server.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/manifest.md",
+        "docs/zh/reference/manifest.md"
+      ]
+    },
+    {
+      "topic": "reference/state-machines",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "proto/runtime/v1/ai.proto",
+        "proto/runtime/v1/audit.proto",
+        "proto/runtime/v1/common.proto"
+      ],
+      "legacyDocsPaths": [
+        "docs/reference/state-machines.md",
+        "docs/zh/reference/state-machines.md"
+      ]
+    },
+    {
+      "topic": "runtime/account-and-session",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.remote-access.primary-control",
+        "rule.nimi.runtime.remote-access.source-admission"
+      ],
+      "sources": [
+        "packages/app-shell/src/core/app-session.ts",
+        "proto/runtime/v1/account.proto",
+        "proto/runtime/v1/auth.proto",
+        "proto/runtime/v1/remote_access.proto",
+        "runtime/internal/authn/interceptor.go",
+        "runtime/internal/authn/validator.go",
+        "sdks/typescript/realm/runtime-client.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/account-and-session.md",
+        "docs/zh/runtime/account-and-session.md"
+      ]
+    },
+    {
+      "topic": "runtime/agents-and-memory",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "examples/sdk/12-storage-and-agents.ts",
+        "kit/features/avatar/src/desktop-display.ts",
+        "nimi-cognition/README.md",
+        "proto/runtime/v1/agent_presentation.proto",
+        "proto/runtime/v1/agent_service.proto",
+        "runtime/internal/services/runtimeagent/local_app_work.go",
+        "runtime/internal/services/runtimeagent/local_app_work_memory_test.go",
+        "sdks/typescript/core/app/local-app-runtime-platform-agent-work.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-configure.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-embodiment.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/12-storage-and-agents.ts",
+          "regions": [
+            "agents-conversation"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/agents-and-memory.md",
+        "docs/zh/runtime/agents-and-memory.md"
+      ]
+    },
+    {
+      "topic": "runtime/ai-risk-control",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.ai-provider.text-content-boundaries",
+        "rule.nimi.runtime.ai-provider.text-content-history",
+        "rule.nimi.runtime.ai-provider.text-content-rules"
+      ],
+      "sources": [
+        "runtime/internal/riskcontrol/detector.go",
+        "runtime/internal/services/ai/external_sync_stream.go",
+        "runtime/internal/services/ai/local_text_execution.go",
+        "runtime/internal/services/ai/text_risk_checks.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/ai-risk-control.md",
+        "docs/zh/runtime/ai-risk-control.md"
+      ]
+    },
+    {
+      "topic": "runtime/audit-local",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "proto/runtime/v1/audit.proto",
+        "runtime/internal/config/data_plane.go",
+        "runtime/internal/config/types.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/audit-local.md",
+        "docs/zh/runtime/audit-local.md"
+      ]
+    },
+    {
+      "topic": "runtime/cli-and-config",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "runtime/cmd/nimi/doctor_commands.go",
+        "runtime/cmd/nimi/runtime_health_commands.go",
+        "runtime/cmd/nimi/usage_text.go",
+        "runtime/internal/config/data_plane.go",
+        "runtime/internal/config/file_config_io.go",
+        "runtime/internal/config/load.go",
+        "runtime/internal/config/types.go",
+        "runtime/internal/daemonctl/protected_service_controller_stub.go",
+        "scripts/dev-runtime.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/cli-and-config.md",
+        "docs/zh/runtime/cli-and-config.md"
+      ]
+    },
+    {
+      "topic": "runtime/connectors-and-providers",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "proto/runtime/v1/connector.proto",
+        "proto/runtime/v1/external_executor.proto",
+        "runtime/internal/providerregistry/generated.go"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/connectors-and-providers.md",
+        "docs/zh/runtime/connectors-and-providers.md"
+      ]
+    },
+    {
+      "topic": "runtime",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "proto/runtime/v1/ai.proto",
+        "proto/runtime/v1/local_runtime.proto",
+        "runtime/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/index.md",
+        "docs/zh/runtime/index.md"
+      ]
+    },
+    {
+      "topic": "runtime/integrations",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.integration.admission",
+        "rule.nimi.runtime.integration.app-provider-asset-transfer",
+        "rule.nimi.runtime.integration.provider-replacement",
+        "rule.nimi.runtime.integration.snapshot-observation",
+        "rule.nimi.sdks.feature-clients.integrations"
+      ],
+      "sources": [
+        "apps/harness/src-electron/integration-tools.ts",
+        "apps/harness/src-electron/session-provider.ts",
+        "proto/runtime/v1/app.proto",
+        "proto/runtime/v1/app_activity.proto",
+        "proto/runtime/v1/integration.proto",
+        "runtime/internal/grpcserver/remote_transport.go",
+        "runtime/internal/services/integration/provider.go",
+        "runtime/internal/services/integration/service.go",
+        "runtime/internal/services/integration/store.go",
+        "sdks/typescript/core/app/local-app-runtime-platform-activity.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-integration.ts",
+        "sdks/typescript/core/app/portable-client.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/integrations.md",
+        "docs/zh/runtime/integrations.md"
+      ]
+    },
+    {
+      "topic": "runtime/local-models",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.ai-provider.dialect-local-diffusion",
+        "rule.nimi.runtime.ai-provider.media-upscale-contract",
+        "rule.nimi.runtime.ai-provider.r064",
+        "rule.nimi.runtime.local-compute.r067"
+      ],
+      "sources": [
+        "config/runtime-managed-image-backend-packages.yaml",
+        "proto/runtime/v1/capability_configuration.proto",
+        "proto/runtime/v1/local_runtime.proto",
+        "runtime/catalog/local/offers.yaml",
+        "runtime/catalog/source/local"
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/local-models.md",
+        "docs/zh/runtime/local-models.md"
+      ]
+    },
+    {
+      "topic": "runtime/multimodal",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.ai-provider.dialect-local-diffusion",
+        "rule.nimi.runtime.ai-provider.media-upscale-contract",
+        "rule.nimi.runtime.remote-access.asset-write-stream",
+        "rule.nimi.runtime.remote-access.operation-carrier"
+      ],
+      "sources": [
+        "apps/lab/src/lab/lab-only/upscale.ts",
+        "examples/sdk/09-media-jobs.ts",
+        "runtime/internal/grpcserver/remote_transport.go",
+        "runtime/internal/nimillm/dialect_vidu_visual_jobs.go",
+        "sdks/typescript/core/ai/capability-profile.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-ai.ts",
+        "sdks/typescript/runtime/remote-data-channel.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/09-media-jobs.ts",
+          "regions": [
+            "control",
+            "image-generate",
+            "reference",
+            "result",
+            "speech",
+            "upscale"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/multimodal.md",
+        "docs/zh/runtime/multimodal.md"
+      ]
+    },
+    {
+      "topic": "runtime/streaming",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "examples/sdk/05-scenario-job.ts",
+        "examples/sdk/12-storage-and-agents.ts",
+        "proto/runtime/v1/ai.proto",
+        "proto/runtime/v1/ai_realtime.proto"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/05-scenario-job.ts",
+          "regions": [
+            "cancel",
+            "observe",
+            "recover",
+            "submit"
+          ]
+        },
+        {
+          "file": "examples/sdk/12-storage-and-agents.ts",
+          "regions": [
+            "ai-realtime"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/streaming.md",
+        "docs/zh/runtime/streaming.md"
+      ]
+    },
+    {
+      "topic": "runtime/voice-asset-lifecycle",
+      "mapped": false,
+      "authority": [],
+      "sources": [
+        "examples/sdk/07-voice-create.ts",
+        "proto/runtime/v1/voice.proto",
+        "sdks/typescript/core/app/local-app-runtime-platform-ai.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/07-voice-create.ts",
+          "regions": [
+            "manage-assets",
+            "poll-result",
+            "submit"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/runtime/voice-asset-lifecycle.md",
+        "docs/zh/runtime/voice-asset-lifecycle.md"
+      ]
+    },
+    {
+      "topic": "sdk/adapters",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.sdks.feature-clients.r005"
+      ],
+      "sources": [
+        "examples/sdk/04-vercel-ai-sdk.ts",
+        "sdks/typescript/adapters/vercel-ai/README.md",
+        "sdks/typescript/adapters/vercel-ai/index.ts",
+        "sdks/typescript/adapters/vercel-ai/package.json"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/04-vercel-ai-sdk.ts",
+          "regions": [
+            "generate",
+            "stream",
+            "tools"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/adapters.md",
+        "docs/zh/sdk/adapters.md"
+      ]
+    },
+    {
+      "topic": "sdk/ai-config-surface",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.sdks.feature-clients.r014"
+      ],
+      "sources": [
+        "app-tools/lib/app-ast-checks.mjs",
+        "examples/sdk/03-ai-config.ts",
+        "kit/features/agent-center/src/components/AgentCenterAIConfigSection.tsx",
+        "sdks/typescript/core/ai/capability-configuration.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-ai-config.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/03-ai-config.ts",
+          "regions": [
+            "list-options",
+            "overwrite-slot",
+            "seed-defaults",
+            "slot-posture"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/ai-config-surface.md",
+        "docs/zh/sdk/ai-config-surface.md"
+      ]
+    },
+    {
+      "topic": "sdk/first-ai-call",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.sdks.feature-clients.local-app-text-behaviors"
+      ],
+      "sources": [
+        "app-tools/templates/default-starter/src/main.ts",
+        "examples/sdk/01-first-call.ts",
+        "examples/sdk/02-streaming.ts",
+        "examples/sdk/advanced/raw-stream-turn.ts",
+        "sdks/typescript/core/ai/local-app-model.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/01-first-call.ts",
+          "regions": [
+            "call-options",
+            "first-call"
+          ]
+        },
+        {
+          "file": "examples/sdk/02-streaming.ts",
+          "regions": [
+            "stream-answer",
+            "stream-with-abort"
+          ]
+        },
+        {
+          "file": "examples/sdk/advanced/raw-stream-turn.ts",
+          "regions": [
+            "raw-stream-turn"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/first-ai-call.md",
+        "docs/zh/sdk/first-ai-call.md"
+      ]
+    },
+    {
+      "topic": "sdk",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.sdks.client-core.remote-runtime-carrier"
+      ],
+      "sources": [
+        "packages/app-shell/package.json",
+        "runtime/internal/grpcserver/interceptor_public_transport.go",
+        "sdks/typescript/adapters/vercel-ai/package.json",
+        "sdks/typescript/core/app/portable-client.ts",
+        "sdks/typescript/package.json",
+        "sdks/typescript/root-client.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/index.md",
+        "docs/zh/sdk/index.md"
+      ]
+    },
+    {
+      "topic": "sdk/realm-world-client",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.core-protocol.world-creator-app-operations",
+        "rule.nimi.sdks.realm-consumer.runtime-client-context"
+      ],
+      "sources": [
+        "examples/integrations/standalone-runtime-realm.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-persona-character.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-world-creator.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform.ts",
+        "sdks/typescript/realm/generated.ts",
+        "sdks/typescript/realm/index.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/integrations/standalone-runtime-realm.ts",
+          "regions": [
+            "realm-client"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/realm-world-client.md",
+        "docs/zh/sdk/realm-world-client.md"
+      ]
+    },
+    {
+      "topic": "sdk/runtime-client",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.ai-provider.dialect-local-diffusion",
+        "rule.nimi.runtime.ai-provider.media-upscale-contract",
+        "rule.nimi.runtime.remote-access.operation-carrier",
+        "rule.nimi.sdks.client-core.remote-runtime-carrier"
+      ],
+      "sources": [
+        "examples/integrations/standalone-runtime-realm.ts",
+        "examples/sdk/08-remote-runtime.ts",
+        "examples/sdk/09-media-jobs.ts",
+        "sdks/typescript/package.json",
+        "sdks/typescript/runtime/index.ts",
+        "sdks/typescript/runtime/remote-app.ts",
+        "sdks/typescript/runtime/remote.ts",
+        "sdks/typescript/runtime/runtime-local-environment-client.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/integrations/standalone-runtime-realm.ts",
+          "regions": [
+            "protected-boundary",
+            "runtime-client"
+          ]
+        },
+        {
+          "file": "examples/sdk/08-remote-runtime.ts",
+          "regions": [
+            "connect",
+            "login"
+          ]
+        },
+        {
+          "file": "examples/sdk/09-media-jobs.ts",
+          "regions": [
+            "result",
+            "upscale"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/runtime-client.md",
+        "docs/zh/sdk/runtime-client.md"
+      ]
+    },
+    {
+      "topic": "sdk/tools-and-structured",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.sdks.feature-clients.local-app-text-behaviors"
+      ],
+      "sources": [
+        "examples/sdk/10-tools-and-structured.ts",
+        "examples/sdk/11-embeddings-rerank-decide.ts",
+        "sdks/typescript/core/ai/index.ts",
+        "sdks/typescript/core/ai/local-app-model.ts",
+        "sdks/typescript/core/app/local-app-runtime-platform-ai.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/10-tools-and-structured.ts",
+          "regions": [
+            "structured-output",
+            "tool-loop"
+          ]
+        },
+        {
+          "file": "examples/sdk/11-embeddings-rerank-decide.ts",
+          "regions": [
+            "decide",
+            "embed",
+            "rerank"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/tools-and-structured.md",
+        "docs/zh/sdk/tools-and-structured.md"
+      ]
+    },
+    {
+      "topic": "sdk/transport-and-error",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.remote-access.asset-write-stream",
+        "rule.nimi.runtime.remote-access.connection-lifetime",
+        "rule.nimi.runtime.remote-access.direct-transport"
+      ],
+      "sources": [
+        "examples/sdk/06-errors.ts",
+        "examples/sdk/13-testing-with-sdk.ts",
+        "packages/app-shell/src/core/app-session.ts",
+        "sdks/typescript/core-client/index.ts",
+        "sdks/typescript/core/testing/index.ts",
+        "sdks/typescript/runtime/remote-data-channel.ts",
+        "sdks/typescript/runtime/remote.ts",
+        "sdks/typescript/types/errors.ts",
+        "sdks/typescript/types/index.ts"
+      ],
+      "examples": [
+        {
+          "file": "examples/sdk/06-errors.ts",
+          "regions": [
+            "classify",
+            "inspect"
+          ]
+        },
+        {
+          "file": "examples/sdk/13-testing-with-sdk.ts",
+          "regions": [
+            "mock-model",
+            "testing-harness"
+          ]
+        }
+      ],
+      "legacyDocsPaths": [
+        "docs/sdk/transport-and-error.md",
+        "docs/zh/sdk/transport-and-error.md"
+      ]
+    },
+    {
+      "topic": "ship/desktop",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-029a",
+        "rule.nimi.platform.app-ecosystem.p-napp-035a"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/app-pack.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/ship/desktop.md",
+        "docs/zh/ship/desktop.md"
+      ]
+    },
+    {
+      "topic": "ship",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-029a",
+        "rule.nimi.platform.app-ecosystem.p-napp-042d",
+        "rule.nimi.platform.app-ecosystem.storefront-publication"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/app-safety-profile.mjs",
+        "app-tools/lib/public-storefront.mjs",
+        "app-tools/lib/storefront-source.mjs",
+        "app-tools/skills/nimi-app-lifecycle/references/safety-declaration.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/ship/index.md",
+        "docs/zh/ship/index.md"
+      ]
+    },
+    {
+      "topic": "ship/web-and-mobile",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox",
+        "rule.nimi.platform.app-ecosystem.hosted-web-publication",
+        "rule.nimi.platform.remote-clients.android-registration",
+        "rule.nimi.platform.remote-clients.web-registration"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/hosted-web-release.mjs",
+        "apps/hosted-web/README.md",
+        "examples/remote-runtime-web/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/ship/web-and-mobile.md",
+        "docs/zh/ship/web-and-mobile.md"
+      ]
+    },
+    {
+      "topic": "start/connect-android-app",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.mobile-development-entry",
+        "rule.nimi.platform.remote-clients.android-development",
+        "rule.nimi.platform.remote-clients.android-registration",
+        "rule.nimi.platform.ui-design-system.android-app-session"
+      ],
+      "sources": [
+        "app-tools/lib/mobile-development.mjs",
+        "examples/remote-runtime-mobile/README.md",
+        "packages/app-shell/README.md",
+        "packages/app-shell/android",
+        "packages/app-shell/src/mobile.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/connect-android-app.md",
+        "docs/zh/start/connect-android-app.md"
+      ]
+    },
+    {
+      "topic": "start/connect-web-app",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.hosted-web-publication",
+        "rule.nimi.platform.app-ecosystem.scaffold-web-carrier",
+        "rule.nimi.platform.remote-clients.web-registration",
+        "rule.nimi.runtime.remote-access.direct-transport",
+        "rule.nimi.runtime.remote-access.source-admission",
+        "rule.nimi.sdks.client-core.remote-runtime-carrier"
+      ],
+      "sources": [
+        "app-tools/bin/nimi-app.mjs",
+        "app-tools/lib/vite-plugin.mjs",
+        "app-tools/lib/web-development.mjs",
+        "app-tools/lib/web-local-dev.mjs",
+        "app-tools/package.json",
+        "examples/apps/pc-app-tunnel/nimi.app.yaml",
+        "examples/remote-runtime-web/README.md",
+        "packages/app-shell/src/core/web.ts",
+        "sdks/typescript/runtime/remote.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/connect-web-app.md",
+        "docs/zh/start/connect-web-app.md"
+      ]
+    },
+    {
+      "topic": "start/create-an-app",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-001a"
+      ],
+      "sources": [
+        "app-tools/bin/nimi-app.mjs",
+        "app-tools/lib/app-scaffold.mjs",
+        "app-tools/package.json",
+        "app-tools/scripts/dev-shell.mjs",
+        "app-tools/templates/default-starter/index.html",
+        "app-tools/templates/default-starter/src/main.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/create-an-app.md",
+        "docs/zh/start/create-an-app.md"
+      ]
+    },
+    {
+      "topic": "start/develop-with-ai",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-016b"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/bin/nimi-app.mjs",
+        "app-tools/lib/app-lifecycle-guidance.mjs",
+        "app-tools/skills/nimi-app-lifecycle/SKILL.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/develop-with-ai.md",
+        "docs/zh/start/develop-with-ai.md"
+      ]
+    },
+    {
+      "topic": "start/hello-nimi-notes",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-napp-035a",
+        "rule.nimi.platform.app-ecosystem.p-scaf-001a"
+      ],
+      "sources": [
+        "app-tools/package.json",
+        "examples/apps/hello-nimi-app/index.html",
+        "examples/apps/hello-nimi-app/nimi.app.yaml",
+        "examples/apps/hello-nimi-app/package.json",
+        "examples/apps/hello-nimi-app/src/main.ts",
+        "examples/apps/hello-nimi-app/src/notes-store.ts",
+        "sdks/typescript/core/ai/config-selection.ts"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/hello-nimi-notes.md",
+        "docs/zh/start/hello-nimi-notes.md"
+      ]
+    },
+    {
+      "topic": "start",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.mobile-development-entry",
+        "rule.nimi.platform.app-ecosystem.scaffold-web-carrier",
+        "rule.nimi.platform.core-protocol.p-arch-001a"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/package.json",
+        "packages/app-shell/README.md"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/index.md",
+        "docs/zh/start/index.md"
+      ]
+    },
+    {
+      "topic": "start/install",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.p-scaf-001a",
+        "rule.nimi.platform.governance-release.p-gov-026-positioning"
+      ],
+      "sources": [
+        "LOCAL_DEVELOPMENT.md",
+        "app-tools/README.md",
+        "app-tools/package.json",
+        "app-tools/scripts/dev-shell.mjs",
+        "apps/desktop/src-electron/local-development-plan.ts",
+        "config/published-installers.json",
+        "kit/package.json",
+        "packages/app-shell/package.json",
+        "sdks/typescript/adapters/vercel-ai/package.json",
+        "sdks/typescript/package.json"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/install.md",
+        "docs/zh/start/install.md"
+      ]
+    },
+    {
+      "topic": "start/troubleshooting",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.runtime.remote-access.connection-lifetime",
+        "rule.nimi.runtime.remote-access.source-admission",
+        "rule.nimi.runtime.service-operations.r086"
+      ],
+      "sources": [
+        "app-tools/README.md",
+        "app-tools/lib/app-ast-checks.mjs",
+        "app-tools/scripts/dev-shell.mjs",
+        "packages/app-shell/src/core/app-session.ts",
+        "runtime/cmd/nimi/runtime_health_commands.go",
+        "scripts/dev-app.mjs"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/troubleshooting.md",
+        "docs/zh/start/troubleshooting.md"
+      ]
+    },
+    {
+      "topic": "start/use-nimi-lab",
+      "mapped": true,
+      "authority": [
+        "rule.nimi.platform.app-ecosystem.lab-web-carrier",
+        "rule.nimi.runtime.ai-provider.dialect-local-diffusion",
+        "rule.nimi.runtime.ai-provider.media-upscale-contract"
+      ],
+      "sources": [
+        "apps/lab/NIMI_APP.md",
+        "apps/lab/README.md",
+        "apps/lab/package.json",
+        "apps/lab/src/lab/lab-ai-config-store.ts",
+        "apps/lab/src/lab/lab-ai-slots.ts",
+        "apps/lab/src/lab/lab-non-success.ts",
+        "apps/lab/src/lab/lab-only/upscale.ts",
+        "apps/lab/src/lab/lab-runtime.ts",
+        "apps/lab/src/studio-modules/studio-media/parameter-panel.tsx"
+      ],
+      "legacyDocsPaths": [
+        "docs/start/use-nimi-lab.md",
+        "docs/zh/start/use-nimi-lab.md"
+      ]
+    }
+  ]
+}

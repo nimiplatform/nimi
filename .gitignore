@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-account/
+dist-integrated/
 dist-electron/
 /apps/*/dist-electron-package/
 **/.dist.staging-*/

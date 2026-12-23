@@ -40,9 +40,9 @@ import {
 } from '@nimiplatform/kit/ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { accountHandle } from './account-center-model.js';
-import { LanguageToggle } from '../landing/components/language-toggle.js';
-import { usePublicPageLocale } from '../pages/use-page-locale.js';
-import { withLocaleQuery } from '../landing/config/landing-links.js';
+import { LanguageToggle } from '../shared/language-toggle.js';
+import { usePublicPageLocale } from '../shared/use-page-locale.js';
+import { withLocaleQuery } from '../shared/locale.js';
 
 const ACCOUNT_LOCALE_OPTIONS = {
   zh: {
@@ -820,7 +820,7 @@ export function AccountSignedOut({
   const homeHref = lang === 'zh' || lang === 'en' ? `/?lang=${lang}` : '/';
   return (
     <main className="ac-entry">
-      <Link to={homeHref} className="ac-brand">
+      <Link reloadDocument to={homeHref} className="ac-brand">
         <img src="/logo.svg" alt="" />
         <span>Nimi</span>
       </Link>
@@ -843,7 +843,7 @@ export function AccountSignedOut({
             {c('signedOut')}
           </Link>
         )}
-        <Link to={homeHref} className="ac-text-link">
+        <Link reloadDocument to={homeHref} className="ac-text-link">
           <ArrowLeft size={16} />
           {c('home')}
         </Link>

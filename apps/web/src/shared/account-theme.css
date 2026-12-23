@@ -1,0 +1,89 @@
+/* Shared typography, color tokens, and base control rules for Account Web,
+ * compiled inside account-foundation.css without importing legacy landing CSS. */
+
+@theme {
+  --color-mint-200: #A8DFF0;
+  --color-mint-300: #6FCDE5;
+  --color-mint-400: #45B8D6;
+  --color-mint-500: #35A7C4;
+  --color-brand-300: #67e1f5;
+  --color-brand-400: #22cce7;
+  --color-brand-500: #00b8db;
+  --color-accent-400: #3b82f6;
+  --color-accent-500: #155dfc;
+  --color-slate-975: #050910;
+  --color-ink: #0b1220;
+  --radius-window: 1.25rem;
+  --radius-control: 0.75rem;
+  --radius-control-sm: 0.5rem;
+  --shadow-window: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -24px rgba(15, 23, 42, 0.18);
+}
+
+:root {
+  color-scheme: light dark;
+  --font-heading: "Sora", "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  --font-display: "Sora", "Geist", "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", monospace;
+  --font-brand: "Geist", var(--font-heading);
+  --surface: #ffffff;
+  --surface-border: #e2e8f0;
+}
+
+:root[data-nimi-scheme="dark"],
+.dark {
+  --color-ink: #f8fafc;
+  --surface: #111827;
+  --surface-border: rgba(148, 163, 184, 0.22);
+  --shadow-window: 0 1px 2px rgba(0, 0, 0, 0.45), 0 22px 48px -20px rgba(0, 0, 0, 0.65);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+:is([data-nimi-scheme="dark"], .dark) body {
+  background: #0b1220;
+  color: #f8fafc;
+}
+
+.font-heading { font-family: var(--font-heading); }
+.font-display { font-family: var(--font-display); }
+.font-brand { font-family: var(--font-brand); }
+
+.story-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-weight: 550;
+  border: 1px solid transparent;
+  background: #0b82d8;
+  color: white;
+  border-radius: 12px;
+  padding: 12px 20px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.4;
+  transition: background .2s, transform .2s;
+}
+
+.story-button:hover {
+  background: #0672c1;
+  transform: translateY(-2px);
+}
+
+.story-button-outline {
+  color: #334155;
+  background: #ffffffa6;
+  border-color: #cddce8;
+}

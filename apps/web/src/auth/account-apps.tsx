@@ -27,11 +27,14 @@ import {
   type StorefrontCard,
   type StorefrontDetail,
 } from '@nimiplatform/storefront-ui/core';
-import { useStorefrontFilters } from '../pages/storefront/use-storefront-filters.js';
-import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
-import { BundledInstallActions, formatDesktopAvailability } from '../pages/storefront/public-storefront-page.js';
-import { InertMarkdownBlocks } from '../pages/inert-markdown-blocks.js';
-import { withLocaleQuery } from '../landing/config/landing-links.js';
+import {
+  BundledInstallActions,
+  formatDesktopAvailability,
+  InertMarkdownBlocks,
+  publicStorefrontDirectory,
+  useStorefrontFilters,
+} from '../shared/storefront.js';
+import { withLocaleQuery } from '../shared/locale.js';
 import { webRealmOrigin } from './browser-realm.js';
 import { buildAppLaunchUrl } from './account-center-model.js';
 import { onAccountForeground } from './account-foreground.js';

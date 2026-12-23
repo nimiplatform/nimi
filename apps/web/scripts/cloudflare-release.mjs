@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 
 const project = 'nimi';
-const [command, value, dist = 'apps/web/dist'] = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const requireComposed = rawArgs.includes('--require-composed');
+const [command, value, dist = 'apps/web/dist'] = rawArgs.filter((arg) => arg !== '--require-composed');
 
 async function cloudflare(endpoint, method = 'GET') {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -21,8 +24,8 @@ async function cloudflare(endpoint, method = 'GET') {
   return body.result;
 }
 
-async function fetchPublishedAsset(url) {
-  const options = { redirect: 'manual', cache: 'no-store' };
+async function fetchPublishedAsset(url, extraHeaders = {}) {
+  const options = { redirect: 'manual', cache: 'no-store', headers: extraHeaders };
   let response = await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
   // Pages can report a successful deployment before its assets reach the verifying edge.
   for (const wait of [1000, 2000, 4000, 8000, 16000]) {
@@ -35,11 +38,115 @@ async function fetchPublishedAsset(url) {
   return response;
 }
 
-async function verify(origin, directory) {
-  const base = new URL(origin);
-  assert.equal(base.protocol, 'https:');
-  assert.ok(['nimi.ai', 'nimi-6jb.pages.dev'].includes(base.hostname)
-    || /^[a-z0-9-]+\.nimi-6jb\.pages\.dev$/u.test(base.hostname));
+function assertCommonHtmlSecurity(response, base, pathname, { allowSameOriginFrame = false } = {}) {
+  assert.match(response.headers.get('content-type') || '', /text\/html/u);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-frame-options'), allowSameOriginFrame ? 'SAMEORIGIN' : 'DENY');
+  assert.equal(
+    response.headers.get('referrer-policy'),
+    base.origin === 'https://nimi.ai' && pathname === '/account/connect' ? 'strict-origin' : 'no-referrer',
+    `${pathname}: authorization form Origin or callback referrer policy changed`,
+  );
+  assert.equal(response.headers.get('set-cookie'), null, 'Static hosting must not set account cookies');
+  if (base.hostname.endsWith('.pages.dev')) {
+    assert.match(response.headers.get('content-security-policy') || '', /connect-src 'self'/u);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  }
+}
+
+async function verifyAccountRoutes(base, accountHtmlPath) {
+  const accountHtml = await readFile(accountHtmlPath, 'utf8');
+  const accountEntry = accountHtml.match(/<script\b[^>]*src="(\/(?:account-)?assets\/[^"]+\.js)"/u)?.[1];
+  assert.ok(accountEntry, 'Account module entry is missing');
+  const accountPaths = ['/login', '/register', '/account/recovery', '/account/runtime', '/account/connect'];
+  for (const pathname of accountPaths) {
+    const response = await fetchPublishedAsset(new URL(pathname, base));
+    assert.equal(response.status, 200, `${pathname}: HTTP ${response.status}`);
+    assertCommonHtmlSecurity(response, base, pathname);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const html = await response.text();
+    assert.ok(html.includes(accountEntry), `${pathname}: different account build`);
+  }
+  const asset = await fetchPublishedAsset(new URL(accountEntry, base));
+  assert.equal(asset.status, 200, `${accountEntry}: HTTP ${asset.status}`);
+  assert.match(asset.headers.get('content-type') || '', /javascript/u);
+  assert.match(asset.headers.get('cache-control') || '', /immutable/u);
+  return { accountEntry, accountPathsCount: accountPaths.length };
+}
+
+async function verifyComposedPortal(base, directory) {
+  const routes = new Set(JSON.parse(await readFile(path.join(directory, 'routes.json'), 'utf8')));
+  const { accountEntry, accountPathsCount } = await verifyAccountRoutes(base, path.join(directory, 'account.html'));
+
+  const requiredPublicCandidates = [
+    '/zh/',
+    '/en/',
+    '/zh/home/',
+    '/en/home/',
+    '/zh/apps/',
+    '/en/apps/',
+    '/zh/platform/',
+    '/en/platform/',
+    '/zh/developers/',
+    '/en/developers/',
+    '/zh/download/',
+    '/en/download/',
+    '/zh/code-signing/',
+    '/en/code-signing/',
+    '/zh/terms/',
+    '/en/terms/',
+    '/zh/privacy/',
+    '/en/privacy/',
+  ].filter((p) => routes.has(p));
+  assert(requiredPublicCandidates.length >= 2, 'Composed routes.json missing localized homepages');
+
+  for (const pathname of requiredPublicCandidates) {
+    const response = await fetchPublishedAsset(new URL(pathname, base));
+    assert.equal(response.status, 200, `${pathname}: HTTP ${response.status}`);
+    assertCommonHtmlSecurity(response, base, pathname);
+    await response.text();
+  }
+
+  // Root language negotiation redirect (must be private, no-store)
+  const rootEn = await fetch(new URL('/', base), {
+    redirect: 'manual',
+    cache: 'no-store',
+    headers: { 'Accept-Language': 'en-US,en;q=0.9' },
+    signal: AbortSignal.timeout(30_000),
+  });
+  assert.equal(rootEn.status, 302, '/ should 302 redirect by negotiated language');
+  assert.equal(rootEn.headers.get('location'), new URL('/en/', base).href);
+  assert.match(rootEn.headers.get('cache-control') || '', /no-store/u);
+
+  // Same-origin window.html frame policy check if present
+  if (existsSync(path.join(directory, 'window.html'))) {
+    const winRes = await fetchPublishedAsset(new URL('/window.html', base));
+    assert.equal(winRes.status, 200, '/window.html: HTTP ' + winRes.status);
+    assertCommonHtmlSecurity(winRes, base, '/window.html', { allowSameOriginFrame: true });
+    assert.equal(winRes.headers.get('x-robots-tag'), 'noindex');
+    await winRes.text();
+  }
+
+  // Retired 410 and /api 404 guards
+  const gone = await fetch(new URL('/blueyard', base), { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  assert.equal(gone.status, 410, '/blueyard must return 410');
+  const apiRes = await fetch(new URL('/api/auth/login', base), { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  assert.equal(apiRes.status, 404, '/api must return 404');
+
+  if (base.hostname === 'nimi.ai') {
+    for (const host of ['www.nimi.ai', 'web.nimi.ai']) {
+      const pathname = '/account/runtime?lang=zh';
+      const redirect = await fetch(`https://${host}${pathname}`, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+      assert.equal(redirect.status, 308);
+      assert.equal(redirect.headers.get('location'), `${base.origin}${pathname}`);
+    }
+  }
+  console.log(
+    `Verified composed portal ${base.origin}: ${requiredPublicCandidates.length} public routes, ${accountPathsCount} account routes, and ${accountEntry}`,
+  );
+}
+
+async function verifyLegacyPortal(base, directory) {
   const local = await readFile(path.join(directory, 'index.html'), 'utf8');
   const entry = local.match(/<script\b[^>]*src="(\/assets\/main-[^"]+\.js)"/u)?.[1];
   assert.ok(entry, 'Vite main entry is missing');
@@ -76,21 +183,12 @@ async function verify(origin, directory) {
   for (const pathname of paths) {
     const response = await fetchPublishedAsset(new URL(pathname, base));
     assert.equal(response.status, 200, `${pathname}: HTTP ${response.status}`);
-    assert.match(response.headers.get('content-type') || '', /text\/html/u);
-    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(response.headers.get('x-frame-options'), 'DENY');
-    assert.equal(response.headers.get('referrer-policy'),
-      base.origin === 'https://nimi.ai' && pathname === '/account/connect' ? 'strict-origin' : 'no-referrer',
-      `${pathname}: authorization form Origin or callback referrer policy changed`);
-    assert.equal(response.headers.get('set-cookie'), null, 'Static hosting must not set account cookies');
+    assertCommonHtmlSecurity(response, base, pathname);
     const html = await response.text();
     const expectedScript = expectedScriptByPath.get(pathname) ?? (standaloneHtmlByPath.has(pathname) ? null : entry);
     if (expectedScript) assert.ok(html.includes(expectedScript), `${pathname}: different build`);
     if (pathname.startsWith('/account') || ['/login', '/register'].includes(pathname)) {
       assert.equal(response.headers.get('cache-control'), 'no-store');
-    }
-    if (base.hostname.endsWith('.pages.dev')) {
-      assert.match(response.headers.get('content-security-policy') || '', /connect-src 'self'/u);
     }
   }
   const asset = await fetchPublishedAsset(new URL(entry, base));
@@ -108,28 +206,52 @@ async function verify(origin, directory) {
   console.log(`Verified ${base.origin}: ${paths.length} HTML routes and ${entry}`);
 }
 
-if (command === 'verify') {
-  await verify(value, dist);
-} else if (command === 'deployment') {
-  const records = (await readFile(value, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
-  const deployed = records.findLast((record) => record.type === 'pages-deploy-detailed');
-  assert.equal(deployed?.pages_project, project);
-  const remote = await cloudflare(`/deployments/${deployed.deployment_id}`);
-  assert.equal(remote.latest_stage?.status, 'success', 'Deployment is not confirmed successful');
-  assert.equal(remote.url, deployed.url);
-  await verify(remote.url, dist);
-  console.log(`Deployment ${remote.id}; source ${remote.deployment_trigger.metadata.commit_hash}; ${remote.environment}`);
-} else if (command === 'rollback') {
-  assert.match(value || '', /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u, 'Exact deployment UUID is required');
-  const target = await cloudflare(`/deployments/${value}`);
-  assert.equal(target.environment, 'production', 'Preview is not a rollback target');
-  assert.equal(target.latest_stage?.status, 'success', 'Rollback target must have deployed successfully');
-  const current = await cloudflare('');
-  console.log(`Rolling back ${current.canonical_deployment.id} to ${target.id}; source ${target.deployment_trigger.metadata.commit_hash}`);
-  await cloudflare(`/deployments/${value}/rollback`, 'POST');
-  const after = await cloudflare('');
-  assert.equal(after.canonical_deployment.id, value);
-  console.log(`Production now serves deployment ${value}`);
-} else {
-  throw new Error('Usage: cloudflare-release.mjs verify <https-origin> [dist] | deployment <wrangler-output-jsonl> [dist] | rollback <deployment-uuid>');
+export async function verify(origin, directory, options = {}) {
+  const base = new URL(origin);
+  assert.equal(base.protocol, 'https:');
+  assert.ok(
+    ['nimi.ai', 'nimi-6jb.pages.dev'].includes(base.hostname)
+      || /^[a-z0-9-]+\.nimi-6jb\.pages\.dev$/u.test(base.hostname),
+  );
+  const isComposed = existsSync(path.join(directory, 'routes.json'))
+    && existsSync(path.join(directory, 'account.html'))
+    && !existsSync(path.join(directory, 'home.html'));
+  if (options.requireComposed) {
+    assert.ok(isComposed, 'Production Web release requires a composed Creative Public Web + Account Web bundle');
+  }
+  if (isComposed) {
+    await verifyComposedPortal(base, directory);
+  } else {
+    await verifyLegacyPortal(base, directory);
+  }
+}
+
+const isCliEntry = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+
+if (isCliEntry) {
+  if (command === 'verify') {
+    await verify(value, dist, { requireComposed });
+  } else if (command === 'deployment') {
+    const records = (await readFile(value, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    const deployed = records.findLast((record) => record.type === 'pages-deploy-detailed');
+    assert.equal(deployed?.pages_project, project);
+    const remote = await cloudflare(`/deployments/${deployed.deployment_id}`);
+    assert.equal(remote.latest_stage?.status, 'success', 'Deployment is not confirmed successful');
+    assert.equal(remote.url, deployed.url);
+    await verify(remote.url, dist, { requireComposed });
+    console.log(`Deployment ${remote.id}; source ${remote.deployment_trigger.metadata.commit_hash}; ${remote.environment}`);
+  } else if (command === 'rollback') {
+    assert.match(value || '', /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u, 'Exact deployment UUID is required');
+    const target = await cloudflare(`/deployments/${value}`);
+    assert.equal(target.environment, 'production', 'Preview is not a rollback target');
+    assert.equal(target.latest_stage?.status, 'success', 'Rollback target must have deployed successfully');
+    const current = await cloudflare('');
+    console.log(`Rolling back ${current.canonical_deployment.id} to ${target.id}; source ${target.deployment_trigger.metadata.commit_hash}`);
+    await cloudflare(`/deployments/${value}/rollback`, 'POST');
+    const after = await cloudflare('');
+    assert.equal(after.canonical_deployment.id, value);
+    console.log(`Production now serves deployment ${value}`);
+  } else {
+    throw new Error('Usage: cloudflare-release.mjs verify <https-origin> [dist] | deployment <wrangler-output-jsonl> [dist] | rollback <deployment-uuid>');
+  }
 }

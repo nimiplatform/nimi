@@ -10,6 +10,11 @@ const repoRoot = path.resolve(scriptDir, '..');
 const TARGET_DIRS = ['docs', 'spec', 'examples'];
 const TARGET_FILES = [
   'README.md',
+  'README.zh-CN.md',
+  'PHILOSOPHY.md',
+  'PHILOSOPHY.zh-CN.md',
+  'VISION.md',
+  'VISION.zh-CN.md',
   'AGENTS.md',
   'CLAUDE.md',
 ];

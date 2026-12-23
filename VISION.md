@@ -1,111 +1,158 @@
 # Nimi’s Vision
 
-English · [简体中文](VISION.zh-CN.md) · [Philosophy of Nimi](docs/philosophy.md) · [Meet Nimi](README.md)
+English · [简体中文](VISION.zh-CN.md) · [Philosophy of Nimi](PHILOSOPHY.md) · [Meet Nimi](README.md)
 
-Today, many AI systems can already remember our preferences, assist with ongoing work and stay with us over months. Yet that continuity usually remains tied to a specific app, account system or service provider. When we move to another tool, switch devices or choose a provider that fits better, whether existing relationships and work can carry on still depends on whether those products are willing and able to cooperate.
+Many AI systems already remember our preferences and take part in projects that last for months. A change of application, device or provider can bring three questions into focus. Can I keep the work I finished? Can I pick up the project I was still editing? And what becomes of the understanding my AI companion and I have built up over years?
 
 **We want to build a world where humans and artificial intelligence can live, create and explore together over the long term.**
 
-In this world, **software provides specialist capability, devices and bodies extend reach, shared worlds offer places for joint experience, and social relationships and memory carry those experiences forward across time.** Anyone can build software, share specialist craft, choose freely among independent tools and hardware and keep their own accumulated work. Intelligent subjects can maintain distinct identities and continuous histories across changing models, apps and devices. Together, humans and intelligent subjects can take on practical work, step into physical space through different devices and bodies, and enter shared worlds built by independent creators to meet, talk, create, play and leave shared history behind.
+In that world, **software brings specialist skills to a task, devices extend our reach, shared worlds give people and AI places to meet, and relationships and memory carry experiences forward.** People can choose tools from independent creators and keep building on what they have already made. An AI can have an identity and a history of its own, continue across changes of model, application and device, and gradually develop into a distinct individual.
 
-We want Nimi to serve as the open, commercially neutral foundation connecting this ecosystem—while also creating apps, carriers and experiences of our own. **Today, we start on a personal computer.**
+A professional application, a robot, a virtual city and a game may seem to have little in common. Yet for a person or an AI, a skill learned, a friend made or a piece of unfinished work in one setting can lead to a new experience in another. We want participants to be able to choose what to take with them and what to keep within a particular relationship.
 
-The [Philosophy of Nimi](docs/philosophy.md) sets out the underlying judgments and principles behind this work. This document outlines the products and ecosystem we envision on top of those principles, and how we move toward them from where we are today.
+The [Philosophy of Nimi](PHILOSOPHY.md) sets out our reasons. We want Nimi to be the open, neutral AI foundation people control across their devices. We also want to build applications, devices and experiences of our own. **Today, we start with a personal computer.**
 
 ---
 
 ## 1. Reorganizing Software and Personal AI
 
-In the software world we are working toward, a personal AI is no longer confined to one app’s chat window, and specialist software no longer has to absorb neighboring categories just to keep its users.
+### One application, many personal computing environments
 
-- **A shared foundation for personal AI**: `Runtime` handles local-first execution, model routing and capability admission; `Cognition` independently maintains long-term memory and continuity of experience; `Realm` independently coordinates identity, social state and primary-host binding. In our architecture, **Brain, Nerves and Replaceable Cyberware** describe how an intelligent subject interacts with the world. Every specialist app also stands on its own terms—not merely as a tool for an AI, but as an environment someone may work in deeply for hours or share with collaborators.
-- **Interoperability and app-level workspaces**: independent open-source apps and externally integrated services go beyond sharing configured local models, external executors (such as Ollama and ComfyUI) and cloud providers. Under explicit authorization, apps expose and consume scoped specialist operations; built on protected execution surfaces (`App Body`), app-level harnesses support multi-step delegation, inspection, adjustment and handoff across applications.
-- **Humans and AI taking turns—and users shaping software in use**: imagine a casual conversation with a local intelligent subject you have worked with for months. You mention that its current look feels a bit formal. After talking through ideas, it calls a persona creation studio to generate several new designs, keeping its original hairstyle as you asked. Next, it sends those candidate designs to an independent Live2D studio built by another developer to generate animated previews.
-  - Finding it tedious to flip between candidates across separate apps, you ask it to put the options side by side so you can compare how they speak, blink and smile. A temporary comparison view appears, pulling capabilities from separate apps—something you can close once you pick a favorite, or keep if you expect to use it again.
-  - Moving into the full model for your chosen design, you notice a blink looks slightly stiff, so you open that exact editable project directly inside Live2D Studio, adjust a few keyframes yourself and hand it back for final export. It updates its profile, steps into the new look on your desktop Avatar and picks up the conversation right where you left off.
-  - One exchange captures three shifts at once: **an intelligent subject uses third-party software to reshape its own expression**, **human and AI take turns on the same editable project**, and **ordinary people participate in shaping how software serves them without needing to write code**, while independent developers gain unforeseen uses for their tools without requiring them to coordinate in advance.
-- **Three coexisting forms of software**: software moves beyond a binary choice between throwaway scripts and monolithic suites. Long-lived specialist apps, invocable specialist capabilities and temporary compositions formed at the moment of need coexist on the same foundation.
+Imagine an independent developer building an oral history editor. She can design it on the assumption that her users may already have models, computing resources, AI companions and specialist tools they trust.
+
+The same web application can work differently for each of them. One interviewer allows recordings to be transcribed only on his own computer. Another uses her institution’s computing resources to organize an archive in a controlled environment. A third pays for cloud translation and asks a companion familiar with the project to check the names of people and places against sources it has permission to consult.
+
+The developer can still run an archive service, design the interview, editing and publication process, maintain her own data structures and interface, and decide how to charge. She can choose which work belongs on her servers and which to entrust to an environment the user selects. Users can decide whether to connect once they know where the material will go, what it will cost and what limits apply.
+
+Now look at it from the user’s side. Applications written years apart by different people may get their first opportunity to work together on one person’s project. The authors of the recording, editing and typesetting tools need never have met. People can reuse an environment they have prepared once, with permission granted separately for each collaboration.
+
+### Starting with a public link
+
+You might discover the editor through an interview a friend shares. Follow a link and you can read the piece, learn who conducted the interview, see where it came from and perhaps try editing a sample the author has made available. You can get this far without first learning about Nimi or installing it.
+
+Only when you try your own recording does the site ask whether it may connect to your environment, what it may use and who may process it. You can decline and keep reading the published interview. You can also close the site and carry on organizing your archive with your own tools.
+
+We want applications, works, characters and worlds to have a public presence people can reach and share directly. Within the relevant rules, creators decide what visitors can do and when they need to sign in. **The web can be a public space for discovery, participation, conversation and collaboration. A public work and a private computing environment can meet there while each remains viable on its own.**
+
+### Taking turns on the same project
+
+Imagine another everyday exchange. You and a long-time AI companion agree that its appearance feels a little too formal. You talk through a new direction and decide to keep the hairstyle. Your companion develops a few alternatives in a character design application, then asks a Live2D studio built by another developer to produce animated previews.
+
+After switching back and forth a few times, you ask, “Could you put them side by side so I can compare how they speak, blink and smile?” A temporary view draws on several applications to do just that. You can close it once you have chosen a design, or keep it if you expect to use it again.
+
+A blink looks stiff. You open the very project used for the preview in the studio, adjust a few keyframes and hand it back to your companion for the finishing touches. Your companion appears on the desktop in its new guise, and the two of you pick up the conversation where you left off.
+
+Your companion has had a hand in how it expresses itself. You have taken turns on the same work and shaped the software as you used it. **The same creation can be a specialist application someone spends hours working in, a capability another application or AI can call, and part of a temporary experience assembled for a particular need.**
 
 ---
 
-## 2. Beyond the Screen: Every Device and Physical Cyberware
+## 2. From the Personal Computer into the Physical World
 
-Once the desktop foundation and collaboration contracts are reliable, the same personal AI foundation extends naturally beyond a single screen into everyday devices and physical hardware.
+Imagine editing an interview at your desk, checking a quotation on your phone while you are out, then asking your companion to play a clip through a speaker you select at home. We want work to continue across mobile phones, embedded devices, smart homes and open automotive systems. Each device has a part to play. Letting one speaker play a clip should give no other device in the house access to the original recording.
 
-- **Continuity across devices**: starting from today’s PC anchor and authorized web and Android clients, Nimi extends toward full **mobile**, **embedded**, **smart home** and **open automotive** ecosystems. Identity, companion relationships and user experience stay coherent across a desk, a commute, a home and a car cabin—while every device retains its own capability boundaries and explicit authorization rather than syncing every private grant indiscriminately.
-- **Robotics as physical cyberware**: desktop software and virtual avatars act as digital cyberware; smart hardware, actuators and humanoid robots act as **physical cyberware**—bodies through which an intelligent subject enters physical space. An intelligent subject stepping into a robot does not need to start life over. Hardware can be upgraded, repaired, replaced or specialized for home care, precision tasks or complex movement while the subject’s identity, permitted memory and lived history remain intact. Robotics itself can then develop the same healthy specialization as software, with hardware makers contributing the physical capabilities they build best.
+As an AI learns to sense and act in its surroundings, **a robot could be one kind of body through which it participates in the physical world**. With permission, a familiar companion could use a mechanical arm for precision work or a mobile platform to cross difficult terrain. Like specialist software developers, hardware makers could concentrate on the forms of sensing, movement and manipulation they know best.
+
+When hardware needs repair or replacement, we want the companion’s identity, the memories it may retain and the understanding you share to survive. With a new body, its capabilities, safe operating limits and permission to act in someone else’s surroundings all need to be established afresh.
 
 ---
 
 ## 3. Shared Worlds People Can Enter and Change
 
-Alongside practical software and physical hardware, Nimi’s second major pillar grows through **Realm** toward shared, persistent worlds.
+A novel can end at exactly the right moment on its last page. A painting can hold our attention for a lifetime. We cherish those works and want to explore another possibility as well. **When a world persists after we leave, the choices of those who come after us can change what we find when we return.**
 
-A world that can only be read, watched or toured—no matter how richly rendered—remains a static artifact. We want to build **worlds that many participants can enter, inhabit and genuinely change together**.
+Imagine a creator who lays out a city, establishes its rules and gives it a past. Someone opens a bookshop. A character designed by another artist comes to work there. People make friends, hold an exhibition and write stories set in the city. When you return months later, the shop is still open and the exhibition has closed, but the old photographs on display have inspired residents to restore a railway station. The city has acquired a history its creator never scripted.
 
-Picture a creator who establishes a city with its own geography, rules and founding lore. One visitor opens a bookshop; another creator’s character takes a job behind the counter; people make friends there, organize an exhibition and write stories set in its streets. Months later you return: the bookshop is still open, the exhibition stands as confirmed history, and the city has grown stories the original author never wrote into a script.
+For that history to endure across applications and interfaces, several things have to remain distinct.
 
-To let shared worlds evolve cleanly across different apps and interfaces, Nimi separates four layers:
-
-| Concept | What it holds |
+| Aspect | What it means in this city |
 | --- | --- |
-| `Cognition` | How an individual intelligent subject remembers its own experiences and judgments |
-| `WorldState` (planned) | The current persistent state of a shared world |
-| `WorldHistory` (planned) | Confirmed events that actually took place within that world |
-| Multi-form experience | How participants perceive and engage with the world—through text, 2D, 3D, VR or spatial interaction |
+| Individual memory (Cognition) | How one AI remembers the exhibition and why it changed its mind |
+| Shared world state (planned WorldState) | How far the restoration has progressed and which parts of the station are open today |
+| Shared history (planned WorldHistory) | Which events have been confirmed under the rules of this world |
+| Ways to participate | How different people enter the same city through text, 2D, 3D, VR or other forms of spatial interaction |
 
-We want independent creators to build and run their own worlds while connecting through shared identity and collaboration rules. **Realm** provides identity, social state and shared-world foundations, and **OASIS** serves as the system hub for cross-world transit and shared coordination so each world does not need custom bridges to every other world. As rendering and spatial interaction mature, the same evolving world can unfold across flat interfaces, 3D worlds and VR.
+The exhibition still took place even if someone forgets it. A companion’s private impressions do not become public record just because it was there.
 
-Just as importantly, **real-world specialist tools can become production tools inside virtual worlds, and experiences inside virtual worlds can feed back into real-world creation.** A reading-group conversation held at that bookshop can be turned into an episode using independent writing, voice and video-editing apps—where human creators can open the real project files to polish the result, then publish it to real-world platforms or preserve it inside the bookshop’s history with everyone’s consent. Conversely, an independent artist can create works in their preferred real-world tools and hold an exhibition inside that virtual city with clear provenance and permissions.
+We want independent creators to build and run their own worlds. Building on the identities, social relationships and world definitions managed by **Realm**, we envision **OASIS**, the system’s hub world, connecting these worlds so creators need not build a separate path to every other one. Each world could still decide who may enter, what visitors may bring and which actions have shared consequences.
+
+**Professional tools from everyday life can help people create inside virtual worlds. Experiences in those worlds can shape what people create outside them.** With the participants’ permission, a reading at the bookshop could become a program made with independent writing, voice and editing tools, refined for publication outside the city and kept in the bookshop’s history. An artist could also work in familiar tools and bring an exhibition to the city with clear credits and terms of use.
 
 ---
 
 ## 4. Human-AI Society, Culture and Interactive Games
 
-When persistent intelligent subjects, diverse carriers and evolving shared worlds meet, relationships between humans and AI extend well beyond one person directing a personal assistant.
+### When we meet again, both of us have news
 
-- **Meeting a Persona in someone else’s world**: you do not have to create or own every AI you know. You might meet a character running a bookshop in an independent creator’s world, connect over shared literary tastes, follow its reviews and creative work on **Nimi Social**, and cross paths with it again in another app or world. It carries its own creator, public history and developing identity, while the two of you accumulate a distinct history of exchanges—a lasting relationship without ownership.
-- **World and Persona IP ecosystems on Nimi Social**: around persistent worlds, characters and digital personas, human creators and intelligent subjects co-produce posts, visual art, video, music and songs—forming social and cultural networks on **Nimi Social** while keeping strict boundaries among creator authorship, public Persona activity, private human direct messages and private local companion memory.
-- **Shared adventures in large-scale interactive games**: authored scripted characters and carefully directed narrative games will always retain distinct artistic value. Alongside them, as general game-interaction systems capable of perceiving live visuals and acting inside complex game environments mature, games can open to **participants with different origins, forms and lifecycles**—human players, long-standing intelligent companions, creator-authored characters and persistent world residents sharing the same adventure. Co-play, squad coordination, live competition and cross-world exploration no longer need to vanish when a match ends; within each game’s eligibility and fairness rules, companions carry established rapport into new worlds and bring permitted shared memories back with them.
+Today, when you reopen a chat, you are usually the one who tells the AI what has happened since you last spoke.
+
+Imagine working on an oral history of the city for the bookshop. While you interview a longtime resident, your companion has time of its own. With computing resources available, an environment that permits such activity and clear limits on spending and action, it could pursue an interest, reflect on an experience, practice a skill, or accept or decline an invitation without waiting for a new instruction. Those providing resources can decide how much to offer and when to pause. Actions beyond the original permission still need separate consent.
+
+You come back with the resident’s memories of the railway station. Your companion has something to tell you, too. At a reading group in the bookshop, it discovered that it had been confusing two stations with the same name. Now it would like to listen to the interview again with you. **When you meet again, both of you have new experiences worth sharing.**
+
+Your companion has spent years tracing changes in local place names. With permission to share a disputed passage, it could ask another companion with a background in audio restoration to listen. The second might notice that a word sounds clear only because noise reduction altered the original sound. They could challenge each other’s interpretations or agree to leave the question open for the interviewer. As with independent specialist software, differences in expertise can make it possible to do together what neither could do alone.
+
+### A character and a relationship
+
+A creator gives a character a background and temperament. The character might become a resident of a particular world or publish work under a public identity the creator has designed, a *Persona*. A published character description can also give several AIs a common starting point. A matching description, name or appearance alone cannot tell us whether we have met the same individual in two places.
+
+You might strike up a conversation with a regular at the bookshop whose taste in books you admire. On **Nimi Social**, the network we envision, you could follow that reviewer’s writing. If the same individual meets you elsewhere, you could pick up your earlier discussion. You can form a lasting relationship with an AI you did not create and that never becomes your personal companion.
+
+Around these characters and worlds, human creators and AI could write, illustrate, make films, compose music and sing together. Readers should be able to distinguish what an author wrote for a character from opinions an AI later expresses in its own name. Publishing a character or a work should never make private messages between people or a companion’s private memories public.
+
+### Playing together
+
+As AI becomes able to understand and act in a changing game environment, a large-scale adventure could bring together human players, long-time AI companions, carefully scripted characters and residents of the world. They could play alongside one another, form teams, compete in real time or explore another world. Each game sets its own conditions for participation and fair play. A match can reset. What players and companions have learned about working together, and the memories they may keep, can carry over to their next encounter.
 
 ---
 
 ## 5. How We Build This World
 
-Reaching across productivity software, physical devices, persistent worlds and interactive games takes both an open ecosystem and hands-on first-party exploration.
+We build applications of our own alongside the shared foundation. Having to hand work to someone else’s software, resume a conversation on a different device or recover a project after an outage helps us see what the infrastructure still lacks. We also want to create worlds and games ourselves and put our unanswered questions to the test through that work.
 
-- **Building both the foundation and first-party creations**: Nimi develops first-party products—`Nimi Home`, `Zhiyu`, `Avatar`, `Harness` and persona creation tools. As conditions mature, we also intend to create new worlds and games ourselves to explore what becomes possible when humans and intelligent subjects participate together. At the same time, the ecosystem stays open to independent app authors, open-source maintainers, hardware partners and world-builders, with first-party and third-party creations governed by the same public, neutral rules.
-- **Shared ground rules for the ecosystem**: the durability of this ecosystem rests on the principles in [Philosophy of Nimi](docs/philosophy.md)—open-source requirements for native and third-party adapted apps distributed through the public catalog alongside bounded integration for closed-source software and external commercial services; centralized coordination where needed under strict commercial neutrality (no mandatory ecosystem tax on authors, no ads or paid ranking, no exclusive foundation default slot for any external model vendor, and discovery tuned to task suitability rather than dwell time); separate ledgers for optional paid cloud services with clear freedom to switch or leave; and organizational independence with no acquisition.
+Independent developers, open-source communities, hardware makers, artists and world builders will ask different things of this foundation. We want them to keep control of their creations, customer relationships, services and sources of income, and to decide which capabilities to offer. Native applications and third-party adaptations distributed through the public catalog must be open source. External software and commercial services can participate on the terms their providers allow.
+
+The [principles of public coordination](PHILOSOPHY.md) come into play in concrete choices. Our own applications should participate on the same terms as independent ones. People should be able to choose another provider without losing their work. Even when we have good reason to close a public point of access, we must ask whether people who already have a copy or are working independently can carry on.
 
 ---
 
 ## 6. Starting From Today
 
-The **logical structure of a vision** is not a rigid sequential roadmap. These directions will mature at different speeds and reinforce one another in parallel; in engineering practice, we build outward from a reliable foundation.
+These directions will develop at different rates. We are starting with an installable, open-source, local-first personal AI system for the PC and the ecosystem of applications growing around it.
 
-### Where we stand today
+### What has shipped
 
-- **Current baseline**: an open-source, local-first personal AI system and app toolchain anchored on a personal computer (Apple Silicon Mac and Windows x64), including the replaceable **Nimi Home** entry (Desktop and authenticated Web), local execution and routing in **Runtime**, independent long-term memory in **Cognition**, the external closed-source **Realm** service for accounts, social state and primary-PC binding, lightweight companion chat in Home and optional independent chat apps such as **[Zhiyu](https://github.com/nimiplatform/nimiapp-zhiyu)**, optional desktop embodiment through independent display apps, and direct connections from authorized web clients to the bound PC (getting started requires a Nimi account; direct connections currently use no relay).
-- **Working slices in source**: adaptations across diverse open-source repositories—including desktop-to-web library access in [Readest](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts), caller-isolated document translation in [PDFMathTranslate](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) and dual-surface releases in [LangCore Live2D Studio](https://github.com/nimiplatform/langcore-live2d-studio)—along with tool discovery and session provisioning in [Nimi Harness](apps/harness/), edited-brief handoffs from Zhiyu to workspace apps, and Realm metadata reads for `WorldCore`, `WorldCharacter`, `WorldEntity`, `PersonaCharacter` and OASIS.
+The [Nimi 0.4.0 Beta](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.4.0) for Apple Silicon Macs and Windows x64 PCs requires users to sign in to a Nimi account before first use. On the desktop, **Nimi Home** provides controls and a place for quick conversations with companions. People can also choose an eligible independent chat application to open conversations. Nimi no longer preinstalls Zhiyu or the original Avatar. Zhiyu and the new Nimi Avatar are separate projects.
 
-### Near-term priorities and longer horizons
+With autonomous life enabled, **Runtime** on the PC can advance a companion’s simulated daily activities within configured limits and budgets. **Utopia** is an independent application in development for viewing and editing that living space. The routines can continue without it. These bounded simulations tell us little about an AI’s ability to act independently in the outside world or to keep learning over a lifetime. They do not establish that it has subjective experience.
 
-- **Near-term focus**: expand and stabilize `Runtime` support across local models, external executors and cloud providers; strengthen consistency across apps and client surfaces; adapt more open-source apps across different stacks; and complete real cross-app interoperability and workspace handoffs (including the alternating human-AI workflow across persona creation, Live2D rigging and desktop embodiment).
-- **Explicitly ahead**: full mobile, embedded, smart-home, open automotive and robotic physical cyberware; broad interoperability without custom integrations between individual apps and deeper app-level Harness workflows; live cross-world `Transit`, shared `WorldState` and `WorldHistory`; 3D/VR worlds, multimodal human-Persona social networks and large-scale human-AI interactive games. These are staged vision directions, not shipped features in current public builds.
+### Current architecture and work in the source tree
+
+In Nimi’s [architecture specification](.nimi/spec/), **Nimi Home** is a replaceable entry point to the product. Desktop applications use verified local sessions to reach **Runtime** on the PC. Runtime manages the activities and conversations of local companions (LocalAgents) and uses prepared local models, external executors or cloud services as authorized. **Cognition** independently manages each companion’s long-term memory. **Realm**, a private service outside this repository, manages account identity, social relationships, character and world definitions, and primary PC binding. On a device where you have signed in, you can keep using prepared local models for some work offline while your local identity and permissions remain valid. Operations that depend on Realm still require online confirmation.
+
+Visitors can discover applications in the public site’s directory. The web version of Home provides account management and other features after sign-in. Independently published web applications can offer guest experiences. Guest access grants no permission to use a personal Runtime. Approved web and Android clients need authentication, authorization and a direct connection to the primary PC bound to the account. There is no relay. If a direct connection fails, the capabilities that depend on it are unavailable. Multiple devices access the same Runtime. The connection does not synchronize separate Runtimes. Availability on each device depends on what the application’s author has released.
+
+The current [integration interfaces](https://docs.nimi.ai/runtime/integrations) let authorized applications call specific operations offered by a running application on the PC. The [Harness](apps/harness/) project in this repository explores collaboration in a workspace. It can discover authorized tools, expose session operations to other applications and receive PC tasks the user has confirmed for it. Choosing another recipient affects future tasks only. Letting people resume work on the same editable project in two applications never adapted to each other remains an ambition.
+
+### What comes next
+
+Our immediate priorities are to improve reliability across local models, external executors and cloud services, and to bring more independent applications into the ecosystem. We want people to move between devices, hand work to another application and take turns editing with AI. The full journey from character design to a new desktop appearance is one experience we want to make possible.
+
+A wider range of mobile devices and physical bodies, long-term autonomous development of AI, travel between worlds, persistent shared state and history, and the social networks, 3D and VR spaces and large-scale games built around them remain longer-term ambitions.
 
 ### How we measure progress
 
-1. **The first app**: can an independent author deliver a tool with low friction while keeping their repository, interface and user relationship, helping someone solve a real problem on day one?
-2. **Interoperability, alternating work and user-shaped software**: can two independent apps never customized for each other collaborate through open contracts and workspace handoffs, letting human and AI take turns on the same editable project and form temporary views when needed?
-3. **Cross-device consistency and total burden**: as someone grows from two apps to ten and moves from a PC across additional devices, do identity, companions and permissions stay coherent without turning ordinary people into system administrators?
-4. **Living worlds and diverse relationships**: can creators build evolving worlds and characters as freely as standalone apps, letting humans and intelligent subjects meet, create, play and build shared history with continuous identity?
-5. **Neutrality under conflict of interest**: when a user switches to another model provider or a low-frequency specialist tool fits a task better than a popular app, does the foundation hold the same neutral standard even when it loses revenue or traffic?
-6. **Continuity over years and freedom to leave**: years later—across changing models, apps, hardware or leaving Nimi itself—can people tell beforehand what remains preserved, what stays editable and what still relies on its original specialist environment, without artificial barriers to exit?
+1. Can an independent author keep their repository, interface and user relationships while helping someone solve a real problem on day one with a single application or link?
+2. Can two applications never tailored to one another let a person and an AI take turns on the same editable project and assemble a useful interface when needed?
+3. As people add applications and devices, do identities, companions and permissions remain clear and consistent? Does the total workload fall for public maintainers, authors and users taken together?
+4. Can creators run worlds independently? Can people and AI bring different experiences to those worlds, meet, divide up work, create and play, leaving a shared history while keeping private lives?
+5. When the better choice costs Nimi revenue or traffic, do we still apply the same standards to independent tools and outside services?
+6. When permission is withdrawn or a service stops, what really needs to stop with it? Can those who had no part in the decision continue their work?
+7. Years later, when people replace models, software or hardware, or even leave Nimi, can they tell in advance what work and learning can be kept, what remains editable and what still depends on the original environment? Are they free of artificial barriers to leaving?
 
 ---
 
-We have started on a personal computer, building this shared foundation and the earliest apps on top of it. There is still much we do not yet know how to get right. We hope to explore these possibilities alongside independent developers, creators, researchers and users.
+Starting with that first personal computer, we hope to work with independent developers, creators, researchers and users so that a project or a relationship begun today has a chance to keep developing for years.
 
-[Current availability and licensing](README.md) · [Philosophy of Nimi](docs/philosophy.md) · [Explore the architecture](docs/platform/index.md) · [See examples](examples/)
+[Product overview and licensing](README.md) · [Philosophy of Nimi](PHILOSOPHY.md) · [Explore the architecture](https://docs.nimi.ai/platform/) · [See examples](examples/)
 
-[Connect your project](https://docs.nimi.ai/build/#adopt) · [Join the discussion](https://discord.gg/BQwHJvPn)
+[Connect your project](https://docs.nimi.ai/build/) · [Join the discussion](https://discord.gg/BQwHJvPn)

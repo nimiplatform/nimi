@@ -1,16 +1,25 @@
-import { Suspense, lazy, useRef, useState, type RefObject } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import {
   createBrowserRouter,
   createRoutesFromElements,
-  Link,
   Outlet,
   Route,
   RouterProvider,
   ScrollRestoration,
 } from 'react-router-dom';
 
-import { initialPublicPageLocale } from './landing/i18n/locale.js';
-import { useWebLocaleSync } from './pages/use-page-locale.js';
+import { useWebLocaleSync } from './shared/use-page-locale.js';
+import {
+  AccountErrorFallback,
+  AccountManagementPage,
+  AccountRecoveryPage,
+  AccountRoutes,
+  ProviderLinkCallbackPage,
+  WebAccountPage,
+  type AccountRouteContext,
+} from './account-router.js';
+
+export type { AccountRouteContext };
 
 const loadLanding = async () => ({ Component: (await import('./landing/App.js')).App });
 const loadingShell = <div className="public-route-loading-shell" aria-busy="true" />;
@@ -34,68 +43,9 @@ const PublicRouteErrorBoundary = lazy(async () => ({
   default: (await import('./pages/public-site-shell.js')).PublicRouteErrorBoundary,
 }));
 
-const WebAccountPage = lazy(async () => {
-  const [{ initializeWebAccountI18n }, module] = await Promise.all([
-    import('./auth/i18n.js'),
-    import('./auth/web-account-page.js'),
-  ]);
-  await initializeWebAccountI18n().catch(() => undefined);
-  return { default: module.WebAccountPage };
-});
-const AccountRecoveryPage = lazy(async () => {
-  const [{ initializeWebAccountI18n }, module] = await Promise.all([
-    import('./auth/i18n.js'),
-    import('./auth/account-recovery-page.js'),
-  ]);
-  await initializeWebAccountI18n().catch(() => undefined);
-  return { default: module.AccountRecoveryPage };
-});
-const AccountManagementPage = lazy(async () => {
-  const [{ initializeWebAccountI18n }, module] = await Promise.all([
-    import('./auth/i18n.js'),
-    import('./auth/account-management-page.js'),
-  ]);
-  await initializeWebAccountI18n().catch(() => undefined);
-  return { default: module.AccountManagementPage };
-});
-const ProviderLinkCallbackPage = lazy(async () => {
-  const [{ initializeWebAccountI18n }, module] = await Promise.all([
-    import('./auth/i18n.js'),
-    import('./auth/provider-link-callback-page.js'),
-  ]);
-  await initializeWebAccountI18n().catch(() => undefined);
-  return { default: module.ProviderLinkCallbackPage };
-});
-
-type AccountConfirmation = { loginLocationKey: string; account: Record<string, unknown> };
-export type AccountRouteContext = RefObject<AccountConfirmation | null>;
-
-function AccountRoutes() {
-  // The just-confirmed account crosses an SPA navigation in memory only.
-  const confirmation = useRef<AccountConfirmation | null>(null);
-  return <Outlet context={confirmation} />;
-}
-
-function OfflineErrorFallback() {
-  const locale = initialPublicPageLocale();
-  const isZh = locale === 'zh';
-  return (
-    <main className="web-account-status" role="alert">
-      <img src="/logo.svg" width={44} height={44} alt="Nimi" />
-      <h1>{isZh ? '页面暂时无法加载' : 'This page is temporarily unavailable'}</h1>
-      <div className="web-account-session-actions">
-        <button type="button" className="story-button" onClick={() => window.location.reload()}>
-          {isZh ? '重新加载' : 'Reload'}
-        </button>
-        <Link to={`/?lang=${locale}`}>{isZh ? '返回官网首页' : 'Back to overview'}</Link>
-      </div>
-    </main>
-  );
-}
-
 function SharedRouteErrorElement() {
   return (
-    <Suspense fallback={<OfflineErrorFallback />}>
+    <Suspense fallback={<AccountErrorFallback />}>
       <PublicRouteErrorBoundary />
     </Suspense>
   );

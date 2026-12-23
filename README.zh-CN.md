@@ -9,10 +9,10 @@
 <p align="center">
   <a href="https://nimi.ai/download"><strong>下载 Beta (v0.3.0)</strong></a> ·
   <a href="https://docs.nimi.ai/zh/start/create-an-app">创建应用</a> ·
-  <a href="docs/zh/build/index.md">接入已有项目</a> ·
+  <a href="https://docs.nimi.ai/zh/build/">接入已有项目</a> ·
   <a href="https://docs.nimi.ai/zh/">文档</a> ·
   <a href="https://nimi.ai/apps">应用目录</a> ·
-  <a href="docs/zh/philosophy.md">Nimi 的哲学</a> ·
+  <a href="PHILOSOPHY.zh-CN.md">Nimi 的哲学</a> ·
   <a href="VISION.zh-CN.md">愿景</a> ·
   <a href="https://discord.gg/BQwHJvPn">Discord</a>
 </p>
@@ -34,7 +34,7 @@
 | **开放集成** | 集成外部工具与消息生态（如 MCP、微信、QQ 机器人、Telegram、飞书、OneBot 等）及生态内应用互调 |
 | **生态实践** | 54 个项目，其中 15 个同时声明了向其他应用提供服务和调用其他应用的能力 |
 
-> 想了解背后的核心原则与长期构想？请阅读 [Nimi 的哲学](docs/zh/philosophy.md) 与 [Nimi 的愿景](VISION.zh-CN.md)。
+> 想了解背后的核心原则与长期构想？请阅读 [Nimi 的哲学](PHILOSOPHY.zh-CN.md) 与 [Nimi 的愿景](VISION.zh-CN.md)。
 
 ---
 
@@ -77,7 +77,7 @@ Nimi Runtime 并不是单一的 LLM 对话代理，而是面向个人电脑与�
 
 - **不经 AI 即可确定性互调**：同一个应用可以同时提供能力（`integration.provide`）与消费能力（`integration.consume`），无需经过模型即可执行稳定、可验证的跨应用操作——例如 [**Readest**](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-provider.ts) 桌面端开放本机书库供[授权网页端](https://github.com/nimiplatform/readest/blob/nimi/apps/readest-app/src/services/nimi/library-integration.ts)直连读取，[**PDFMathTranslate**](https://github.com/nimiplatform/PDFMathTranslate/blob/nimi/src-electron/document-provider.ts) 向其他授权应用开放论文双语翻译，[**Nimi Harness**](apps/harness/src-electron/integration-tools.ts) 既发现并调用授权工具，也[向授权客户端开放任务会话与进度](apps/harness/src-electron/session-provider.ts)。
 - **持续伙伴与独立长期记忆**。Runtime 保存伙伴和对话，Cognition 按伙伴隔离长期记忆。在 Nimi Home 和获准的聊天应用中可以接续对话。桌面形象应用独立安装，需要兼容的 Home。
-- **角色创作与桌面展示**。独立开发的 Nimi 2D Studio 和 Nimi Avatar 分别负责编辑作品和在桌面展示。请查看[桌面形象接入说明](docs/zh/avatar/index.md)了解兼容性和权限。
+- **角色创作与桌面展示**。独立开发的 Nimi 2D Studio 和 Nimi Avatar 分别负责编辑作品和在桌面展示。请查看[桌面形象接入说明](https://docs.nimi.ai/zh/avatar/)了解兼容性和权限。
 
 ---
 
@@ -124,11 +124,11 @@ const { text } = await model.generateText({
 | --- | --- |
 | **用 AI Coding Agent 新建、评估或适配应用** | [用 AI 开发或适配 Nimi 应用](https://docs.nimi.ai/zh/start/develop-with-ai) · [AI Agent 引导入口](https://docs.nimi.ai/zh/agent) |
 | **从零创建第一个 Nimi 应用** | [准备环境](https://docs.nimi.ai/zh/start/install) → [创建应用并跑通回复](https://docs.nimi.ai/zh/start/create-an-app) · [Hello Nimi Notes 示例](examples/apps/hello-nimi-app/) |
-| **将已有开源 / Web / Electron 仓库接入 Nimi** | [已有项目系统性接入指南](docs/zh/build/index.md) · [保留自有账号的自托管网站示例](examples/remote-runtime-web/) |
+| **将已有开源 / Web / Electron 仓库接入 Nimi** | [已有项目系统性接入指南](https://docs.nimi.ai/zh/build/) · [保留自有账号的自托管网站示例](examples/remote-runtime-web/) |
 | **调用多模态 AI 或复用 Vercel AI SDK** | [SDK 示例集](examples/sdk/) · [选择本地、外部或云端模型](https://docs.nimi.ai/zh/desktop/local-ai) |
 | **让应用互相调用、接入 MCP 或消息通道** | [应用互联、MCP 与消息通道指南](https://docs.nimi.ai/zh/runtime/integrations) |
-| **集成持续伙伴、长期记忆与工作台协作** | [跨应用伙伴协作](docs/zh/platform/agents.md) · [Agent 与记忆接口](docs/zh/runtime/agents-and-memory.md) |
-| **打包多端资产并发布到应用目录** | [打包与发布指南](docs/zh/ship/index.md) · [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry) |
+| **集成持续伙伴、长期记忆与工作台协作** | [跨应用伙伴协作](https://docs.nimi.ai/zh/platform/agents) · [Agent 与记忆接口](https://docs.nimi.ai/zh/runtime/agents-and-memory) |
+| **打包多端资产并发布到应用目录** | [打包与发布指南](https://docs.nimi.ai/zh/ship/) · [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry) |
 
 ---
 
@@ -150,13 +150,13 @@ const { text } = await model.generateText({
 | [`packages/`](packages/) | [`@nimiplatform/app-shell`](packages/app-shell/README.md)（Nimi Center 与模型控制）及共享包 |
 | [`kit/`](kit/) | 共享 React 19 UI 原语、功能模块与 Electron 原生桥接（`@nimiplatform/kit`） |
 | [`app-tools/`](app-tools/) | CLI、Vite 插件、打包与发布工具链（`@nimiplatform/app-tools`） |
-| [`apps/`](apps/) | 桌面版 Home、Harness、Nimi Lab、官网和边缘服务 |
+| [`apps/`](apps/) | 桌面版 Home、Harness、Nimi Lab、Nimi Home Web（`/account`）、Hosted Web 与 Install Gateway |
 | [`examples/`](examples/) | 可运行的 v2 应用模板、SDK 示例与自托管网页/移动端参考实现 |
 | [`proto/`](proto/) · [`.nimi/spec/`](.nimi/spec/) | 传输协议契约（`proto/runtime/v1`）与规范权威定义根目录 |
-| [`docs/`](docs/) | [docs.nimi.ai](https://docs.nimi.ai/zh/) 文档源码，含 [Nimi 的哲学](docs/zh/philosophy.md) |
+| [`PHILOSOPHY.zh-CN.md`](PHILOSOPHY.zh-CN.md) · [`VISION.zh-CN.md`](VISION.zh-CN.md) | Nimi 哲学与长期愿景唯一权威母本（公共网站与 [docs.nimi.ai](https://docs.nimi.ai/zh/) 文档站创作由 `nimi-creative` 维护） |
 
-- **开源许可与私有服务边界**：本仓库中的核心基座、SDK、Kit、App Tools 与第一方应用采用 Apache-2.0、MIT 或 CC-BY-4.0 开源（完整组件映射见 [LICENSE](LICENSE)）。通过公开目录分发的原生与第三方适配应用均坚持开源透明（见 [Nimi 的哲学 · 原则 P4](docs/zh/philosophy.md)）；外部闭源软件与商业服务可通过明确的执行器与集成边界接入。承担账号、人类社交与共享世界元数据的 **Realm** 服务端为独立私有组件，位于公开仓库之外。
-- **社区与治理**：[系统架构](docs/zh/platform/index.md) · [从源码运行](LOCAL_DEVELOPMENT.md) · [贡献指南](CONTRIBUTING.md) · [测试指南](TESTING.md) · [安全报告](SECURITY.md) · [更新日志](CHANGELOG.md) · [项目治理](GOVERNANCE.md) · [发布流程](RELEASE.md) · [Discord](https://discord.gg/BQwHJvPn)
+- **开源许可与私有服务边界**：本仓库中的核心基座、SDK、Kit、App Tools 与第一方应用采用 Apache-2.0、MIT 或 CC-BY-4.0 开源（完整组件映射见 [LICENSE](LICENSE)）。通过公开目录分发的原生与第三方适配应用均坚持开源透明（见 [Nimi 的哲学 · 原则 P4](PHILOSOPHY.zh-CN.md#p4)）；外部闭源软件与商业服务可通过明确的执行器与集成边界接入。承担账号、人类社交与共享世界元数据的 **Realm** 服务端为独立私有组件，位于公开仓库之外。
+- **社区与治理**：[系统架构](https://docs.nimi.ai/zh/platform/) · [从源码运行](LOCAL_DEVELOPMENT.md) · [贡献指南](CONTRIBUTING.md) · [测试指南](TESTING.md) · [安全报告](SECURITY.md) · [更新日志](CHANGELOG.md) · [项目治理](GOVERNANCE.md) · [发布流程](RELEASE.md) · [Discord](https://discord.gg/BQwHJvPn)
 
 ---
 

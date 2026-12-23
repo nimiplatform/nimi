@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "mode": "pending-w1",
+  "description": "Pinned Creative Public Web artifact lock for nimi.ai composition. Set mode to 'composed' with verified archiveUrl and archiveSha256 once W1-READY is accepted.",
+  "creative": {
+    "version": null,
+    "sourceRevision": null,
+    "handoffId": null,
+    "archiveUrl": null,
+    "archiveSha256": null,
+    "routesSha256": null,
+    "fileCount": null
+  },
+  "factsHandoff": {
+    "channel": "web-docs-v1",
+    "snapshotId": null,
+    "inventorySha256": null
+  },
+  "withdrawn": []
+}

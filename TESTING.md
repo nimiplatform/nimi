@@ -18,12 +18,12 @@ For a tutorial, follow the published steps from a clean project. For an app, rec
 | **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
 | **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `pnpm --filter @nimiplatform/desktop typecheck` |
 | **Workspace Apps (`zhiyu`, `harness`, `lab`)** | `pnpm --filter @nimiplatform/<app> test` | `pnpm --filter @nimiplatform/<app> typecheck` & `build` |
-| **Official Web Site (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
+| **Account Web & Portal (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
 | **Hosted Web (`apps/hosted-web`)** | `pnpm --filter @nimiplatform/hosted-web test` | Review Cloudflare Worker policy and bundle validation |
 | **Install Gateway (`apps/install-gateway`)** | `pnpm --filter @nimiplatform/install-gateway test` | `pnpm build:install-gateway` |
 | **App Tools** | `pnpm --filter @nimiplatform/app-tools test` | `pnpm --filter @nimiplatform/app-tools run test:large-archive` |
 | **Examples** | `pnpm check:examples` | `pnpm check:examples:remote` |
-| **Documentation & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `pnpm docs:build` (verify links, anchors, and reader journeys) |
+| **Docs Engineering Basis & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `node --test scripts/docs-source.test.mjs scripts/release-handoff.test.mjs` (official `docs.nimi.ai` site builds run in `nimi-creative`; legacy `pnpm docs:build` runs only until final cutover) |
 | **Protocol Buffers** | `pnpm proto:lint` | `pnpm proto:drift-check` & `pnpm proto:breaking` |
 | **Canonical Authority (`.nimi/spec/**`)** | `pnpm spec:authority:check` | `pnpm spec:authority:audit` & `pnpm check:nimi-coding-seed-sync` |
 

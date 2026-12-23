@@ -47,7 +47,7 @@ export function AccountRecoveryPage() {
 
   return (
     <main className="web-static-page ac-entry">
-      <Link to="/" className="web-wordmark ac-brand">
+      <Link reloadDocument to="/" className="web-wordmark ac-brand">
         <img src="/logo.svg" alt="" width={28} height={28} />
         <span>Nimi</span>
       </Link>

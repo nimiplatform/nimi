@@ -21,20 +21,19 @@ import {
   TriangleAlert,
   UsersRound,
 } from 'lucide-react';
-import { isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
-import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
+import { isRecord, publicStorefrontDirectory, readProductSummary } from '../shared/storefront.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
 import { accountCopyForLocale } from './account-center-copy.js';
 import { accountHandle, buildAppLaunchUrl } from './account-center-model.js';
-import { withLocaleQuery } from '../landing/config/landing-links.js';
-import { useCopyFeedback } from '../landing/components/use-copy-command.js';
+import { withLocaleQuery } from '../shared/locale.js';
+import { useCopyFeedback } from '../shared/use-copy-feedback.js';
 import {
   useDownloadPlatform,
   macosInstaller,
   windowsInstaller,
   type DetectedPlatform,
-} from '../pages/download-assets.js';
+} from '../shared/download-assets.js';
 
 export type PrimaryRuntimeBindingSummary = {
   bindingId: string;
