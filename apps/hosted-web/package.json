@@ -7,7 +7,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "miniflare": "5.20261207.1"
+    "miniflare": "5.20261210.0"
   },
   "dependencies": {
     "@napi-rs/image": "1.16.1",

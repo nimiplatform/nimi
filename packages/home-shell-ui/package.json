@@ -34,10 +34,10 @@
   "devDependencies": {
     "@nimiplatform/kit": "workspace:*",
     "@types/node": "24.19.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.187.0",
-    "jsdom": "31.1.0",
+    "jsdom": "31.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "6.0.3",
