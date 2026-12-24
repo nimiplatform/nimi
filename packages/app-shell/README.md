@@ -49,7 +49,6 @@ For `direct` Apps that are useful before sign-in (`access_mode: guest-preview`),
 
 ```ts
 import {
-  isNimiConnectionRequiredResult,
   isNimiSlotReady,
   requireNimiRuntime,
   waitForNimiShell,
@@ -57,21 +56,23 @@ import {
 
 // Passive checks stay silent (never auto-open Nimi Center on page load):
 const shell = await waitForNimiShell();
-const slotReady = isNimiSlotReady(shell.getSlotState('main'));
+export const mainSlotReady = () => isNimiSlotReady(shell.getSlotState('main'));
 
-// User-initiated Nimi action: checks auth + PC connection + declared slot readiness,
-// and opens a contextual Nimi Center drawer if anything is missing:
-const gate = await requireNimiRuntime({
-  feature: 'Summarize note',
-  action: 'ai',
-  slotId: 'main',
-});
-if (!gate.ok) {
-  if (isNimiConnectionRequiredResult(gate)) return; // Nimi Center is already open
-  return;
+// Call this from the user's Summarize action. Nimi Center prompts if needed.
+export async function summarize(text: string) {
+  const gate = await requireNimiRuntime({
+    feature: 'Summarize note',
+    action: 'ai',
+    slotId: 'main',
+  });
+  if (!gate.ok) return;
+
+  const { scope } = gate;
+  return scope.client.ai.scenario.execute({
+    type: 'text-generate',
+    messages: [{ role: 'user', text: `Summarize this note:\n${text}` }],
+  }, { selection: { slotId: 'main' }, signal: scope.signal });
 }
-const { scope } = gate;
-// Bind live work to scope.signal so disconnect cancels cleanly without replay.
 ```
 
 ## Session Lifecycle Events (`NimiShellEvents`)
@@ -83,6 +84,7 @@ const { scope } = gate;
   - `reason: 'transient-disconnect'` (`retained: true`, `scope: null`) — Temporary disconnect on the same verified view; keep workspace and unsent edits intact (`<nimi-shell>` displays `.recovery-bar`).
   - `reason: 'manual-disconnect'` (`retained: false`, `scope: null`) — User disconnected manually; stays disconnected until user reconnects.
   - `reason: 'signed-out' | 'revoked'` (`retained: false`, `scope: null`) — Clear in-memory/working private account caches.
+  - `reason: 'session-changed'` — The old view was not retained. Discard its operation handles and wait for a new scope.
   - Cross-account switch reloads the document automatically.
 - `nimi:disconnected` (`detail: { manual, retained }`) — Runtime connection ended.
 - `nimi:revoked` (`detail: { reasonCode }`) — Access paused, revoked, or unexpectedly lost; sibling Light DOM is marked `inert` until resolved.
@@ -101,14 +103,14 @@ Use `hide-handle` only when providing a persistent alternative entry. `hide-mode
 import { waitForNimiShell } from '@nimiplatform/app-shell';
 
 const shell = await waitForNimiShell();
-// Open Nimi Center on demand (for example, from a Settings button or unset-slot prompt):
-shell.openCenter({ section: 'models', slotId: 'main' });
-```
+// Connect these handlers to your Settings button and route changes.
+export function chooseModel() {
+  shell.openCenter({ section: 'models', slotId: 'main' });
+}
 
-Close Nimi Center separately when needed (for example, after an App route change or shortcut):
-
-```ts
-shell.closeCenter();
+export function closeSettings() {
+  shell.closeCenter();
+}
 ```
 
 Call `openCenter()` for the default view (`overview` when combining AI Models + Partners or 2+ AI slots; direct `models`, `agents`, or `account` for single-domain Apps), or pass an explicit `section` (`overview`, `models`, `agents`, or `account`). An optional current-session `agentHandle` can be passed with `section: 'agents'`.

@@ -6,7 +6,7 @@
 
 TypeScript projects using NodeNext or Bundler resolution can now check the public declarations with `skipLibCheck: false` without installing the optional Node gRPC transport. Install `@grpc/grpc-js` when using that transport at runtime.
 
-## Unreleased — 0.27 execution and client scope
+## 0.27.0 — execution and client scope
 
 Native chat receivers handle `request.partnerConversation` in `activity.onOpenRequest`. Check for this alternative before reading an activity ID or object reference. Resolve the conversation anchor with the receiver's own session. Treat text as an unsent draft and a resource-pack request as navigation only. Return `object-unavailable` for an explicit refusal. Ordinary activity opens still carry their published object reference. Only the current account management surface can list or set the default chat receiver.
 
@@ -40,17 +40,17 @@ local execution. A connector without a read-only probe reports that the
 check is unsupported. An existing managed credential can still be used
 when the current host has no sign-in flow to acquire a new one.
 
-## Unreleased — 0.27 agent life spaces
+## 0.27.0 — agent life spaces
 
 Native apps observe the active life space with `client.lifeSpace.snapshot()` and request a change with `client.lifeSpace.update()`. Replace `agent.utopia.read` and `agent.utopia.manage` with `agent.life.read` and `agent.life.manage` only where needed. Register the new manifest and obtain a new session. Read access and management remain separate. The Runtime advances life even when no viewing app is installed.
 
 Rebuild the SDK, native host and app together. The two `RuntimeAgentService` methods are now `GetLocalAppAgentLifeSpaceSnapshot` and `UpdateLocalAppAgentLifeSpaceSettings`. Their request, result and related `LocalAppLifeSpace*` messages replace the former Utopia names. Use `NimiLifeSpace*` for the corresponding SDK types. Rename the conflict reason to `AGENT_LIFE_SPACE_REVISION_CONFLICT`. Its wire value remains 777. The editor owns the set of place archetypes and supplies a bounded slug. Existing saved habitats stay under their original account and data root.
 
-## Unreleased — 0.27 targeted desktop display
+## 0.27.0 — targeted desktop display
 
 Rebuild native Apps with the matching SDK, Kit and App Shell. Register each desktop receiver independently with `agent.embodiment` and its `embodiment_formats`. Use `client.embodiment.request` for user selection and `receive` for the receiving session. The bundled account mode, private target RPCs, launch port and privileged preview are removed. Replace `backendKind` with `contentFormat` and include `motionAssetRef` and `workRevision` in work projections. Reimport retained originals explicitly in a clean installation. A voice selection alone no longer requests synthesis.
 
-## Unreleased — 0.27 managed inputs and results
+## 0.27.0 — managed inputs and results
 
 Upgrade the Runtime, Home, SDK, native carrier and Apps that share files together. Replace `assetTransfer` with `files` (input count bounds and input/output media types). Callers pass ordered `files.inputs` and their own `files.outputPath`. Providers inspect `inputAssets`, accept them using `completeProvider` with `receiveInputs.destinations` and empty result and error strings, then complete the same call with JSON and any declared `output`. An accepted input receipt is not a final result. A later failure cannot recall the copies already delivered.
 

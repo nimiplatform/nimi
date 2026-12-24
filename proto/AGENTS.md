@@ -18,3 +18,4 @@
 - `pnpm proto:breaking`
 - `pnpm proto:generate`
 - `pnpm proto:drift-check`
+- For SDK bindings affected by a wire change, follow [SDK guidance](../sdks/AGENTS.md) and run `pnpm generate:sdks` and `pnpm check:sdks-generators`.

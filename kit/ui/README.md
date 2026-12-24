@@ -25,5 +25,4 @@ Compose a React screen from shared controls, themes and motion. The App supplies
 
 - `pnpm --filter @nimiplatform/kit build`
 - `pnpm --filter @nimiplatform/kit test`
-- `pnpm check:nimi-kit`
-- `pnpm check:nimi-design-artifacts`
+- `pnpm check:nimi-kit` (includes `pnpm check:nimi-design-artifacts`)

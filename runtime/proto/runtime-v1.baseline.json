@@ -24,7 +24,7 @@
         "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotRequest\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -33,7 +33,7 @@
         "message": "Previously present message \"GetLocalAppAgentUtopiaSnapshotResponse\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -42,7 +42,7 @@
         "message": "Previously present message \"LocalAppUtopiaActivateHabitatChange\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -51,7 +51,7 @@
         "message": "Previously present message \"LocalAppUtopiaActiveEvent\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -60,7 +60,7 @@
         "message": "Previously present message \"LocalAppUtopiaActivitySpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -69,7 +69,7 @@
         "message": "Previously present message \"LocalAppUtopiaApplyTuningChange\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -78,7 +78,7 @@
         "message": "Previously present message \"LocalAppUtopiaCustomEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -87,7 +87,7 @@
         "message": "Previously present message \"LocalAppUtopiaEventMutation\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -96,7 +96,7 @@
         "message": "Previously present message \"LocalAppUtopiaEventPresetSpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -105,7 +105,7 @@
         "message": "Previously present message \"LocalAppUtopiaFrame\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -114,7 +114,7 @@
         "message": "Previously present message \"LocalAppUtopiaHabitatSpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -123,7 +123,7 @@
         "message": "Previously present message \"LocalAppUtopiaParameterCondition\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -132,7 +132,7 @@
         "message": "Previously present message \"LocalAppUtopiaParameterEntry\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -141,7 +141,7 @@
         "message": "Previously present message \"LocalAppUtopiaParameterOption\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -150,7 +150,7 @@
         "message": "Previously present message \"LocalAppUtopiaParameterSpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -159,7 +159,7 @@
         "message": "Previously present message \"LocalAppUtopiaPersonalQuarterSpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -168,7 +168,7 @@
         "message": "Previously present message \"LocalAppUtopiaPlaceOccupancy\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -177,7 +177,7 @@
         "message": "Previously present message \"LocalAppUtopiaPlaceSpec\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -186,7 +186,7 @@
         "message": "Previously present message \"LocalAppUtopiaPresetEventTrigger\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -195,7 +195,7 @@
         "message": "Previously present message \"LocalAppUtopiaRelocationSummary\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -204,7 +204,7 @@
         "message": "Previously present message \"LocalAppUtopiaResident\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -213,7 +213,7 @@
         "message": "Previously present message \"LocalAppUtopiaSharedActivity\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -222,7 +222,7 @@
         "message": "Previously present message \"LocalAppUtopiaSolitudeChange\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -231,7 +231,7 @@
         "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsRequest\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -240,7 +240,7 @@
         "message": "Previously present message \"UpdateLocalAppAgentUtopiaSettingsResponse\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -249,7 +249,7 @@
         "message": "Previously present enum value \"3\" on enum \"AccountCallerMode\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -258,7 +258,7 @@
         "message": "Previously present enum \"AgentPresentationBackendKind\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -267,7 +267,7 @@
         "message": "Previously present field \"3\" with name \"backend_kind\" on message \"AgentPresentationAssetMetadata\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -276,7 +276,7 @@
         "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfile\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -285,7 +285,7 @@
         "message": "Previously present field \"1\" with name \"backend_kind\" on message \"AgentPresentationProfilePatch\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -294,7 +294,7 @@
         "message": "Previously present message \"ResolveLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -303,7 +303,7 @@
         "message": "Previously present message \"ResolveLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -312,7 +312,7 @@
         "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetRequest\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -321,7 +321,7 @@
         "message": "Previously present message \"RevalidateLocalAppAvatarHostTargetResponse\" was deleted from package \"nimi.runtime.v1\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -330,7 +330,7 @@
         "message": "Previously present RPC \"GetLocalAppAgentUtopiaSnapshot\" on service \"RuntimeAgentService\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -339,7 +339,7 @@
         "message": "Previously present RPC \"ResolveLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -348,7 +348,7 @@
         "message": "Previously present RPC \"RevalidateLocalAppAvatarHostTarget\" on service \"RuntimeAgentService\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 targeted desktop display"
+          "heading": "0.27.0 — targeted desktop display"
         }
       },
       {
@@ -357,7 +357,7 @@
         "message": "Previously present RPC \"UpdateLocalAppAgentUtopiaSettings\" on service \"RuntimeAgentService\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -366,7 +366,7 @@
         "message": "Enum value \"777\" on enum \"ReasonCode\" changed name from \"AGENT_UTOPIA_REVISION_CONFLICT\" to \"AGENT_LIFE_SPACE_REVISION_CONFLICT\".",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 agent life spaces"
+          "heading": "0.27.0 — agent life spaces"
         }
       },
       {
@@ -375,7 +375,7 @@
         "message": "Previously present field \"9\" with name \"asset_transfer\" on message \"IntegrationOperation\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 managed inputs and results"
+          "heading": "0.27.0 — managed inputs and results"
         }
       },
       {
@@ -384,7 +384,7 @@
         "message": "Previously present field \"4\" with name \"asset\" on message \"InvokeIntegrationCallRequest\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 managed inputs and results"
+          "heading": "0.27.0 — managed inputs and results"
         }
       },
       {
@@ -393,7 +393,7 @@
         "message": "Previously present field \"7\" with name \"offered_asset\" on message \"IntegrationProviderCall\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 managed inputs and results"
+          "heading": "0.27.0 — managed inputs and results"
         }
       },
       {
@@ -402,7 +402,7 @@
         "message": "Previously present field \"4\" with name \"asset\" on message \"CompleteIntegrationProviderRequest\" was deleted.",
         "migration": {
           "file": "sdks/typescript/CHANGELOG.md",
-          "heading": "Unreleased — 0.27 managed inputs and results"
+          "heading": "0.27.0 — managed inputs and results"
         }
       }
     ],

@@ -12,11 +12,13 @@ Use [Runtime v1](runtime/v1/) to trace an RPC, check a message field or review a
 
 ## Generate & Check
 
-Run from the workspace root (uses the pinned Buf wrapper in `scripts/run-buf.mjs`):
+Install Buf on your `PATH` or in `$(go env GOPATH)/bin`. Run from the workspace root. [The Buf wrapper](../scripts/run-buf.mjs) generates Go bindings and updates the Kit proto mirror. Regenerate and check TypeScript separately.
 
 ```bash
 pnpm proto:generate
 pnpm proto:lint
 pnpm proto:breaking
 pnpm proto:drift-check
+pnpm generate:sdks
+pnpm check:sdks-generators
 ```

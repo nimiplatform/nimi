@@ -45,7 +45,7 @@ export async function reply(uiMessages: UIMessage[], callerTools: ToolSet, abort
 }
 ```
 
-- Pass `slotId` (or an explicit `configuration` revision) to keep every step of a multi-step tool loop pinned to the selected slot and revision.
+- Pass `slotId` to select a slot. To require the same configuration revision throughout a tool loop, pass `selection: { slotId, expectedRevision }` with the revision you read from App AIConfig. A changed revision causes a conflict.
 - A generic `NimiAiModel` can also be wrapped via `createNimiVercelLanguageModel({ model })`; ordinary Nimi Apps should use `createNimiLocalAppVercelLanguageModel`.
 
 ## Upgrading to AI SDK 7
@@ -73,9 +73,9 @@ Both modes preserve cancellation and opaque continuity without silently retrying
 
 Your App owns tool handlers, user approval, file operations, and state. The adapter emits tool calls only after the Nimi step completes with successful terminal evidence, so failed or interrupted model steps cannot trigger tool callbacks. Text rendered before terminal completion remains partial, and malformed output fails explicitly rather than synthesizing a fallback value.
 
-### Image, Audio, and PDF Attachments
+### Image, Audio, Video and PDF Attachments
 
-- Supply images, WAV (`audio/wav`), MP3 (`audio/mpeg`), and PDF files as bytes. The adapter decodes base64 payloads when needed and uploads bytes via the App's artifact API (up to 32 MiB per upload).
+- Supply images, WAV (`audio/wav`), MP3 (`audio/mpeg`), MP4 (`video/mp4`) and PDF files as bytes. The adapter decodes base64 payloads when needed and calls `ai.artifacts.uploadStream`. Upload limits depend on the media type. The selected model must support the input.
 - PDF input requires a text model declaring `input.pdf` and `application/pdf` media type. Only images may be passed by HTTPS URL (plaintext `http://` URLs are rejected).
 - Persist original files or App storage references in your own conversation history—Runtime artifact references are temporary and are not cached across sessions.
 

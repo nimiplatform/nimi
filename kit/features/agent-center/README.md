@@ -52,7 +52,7 @@ Automatic speech needs a default voice, an explicit playback preference and an e
 
 ### LocalAgent Resource Pack
 
-The Appearance section owns one shared `LocalAgent Resource Pack` card. Hosts opt in with `showResourcePack` on `AgentCenter` or `AppAgentCenterEntry`; it defaults to `false`. Nimi Chat hides the entire card, while Zhiyu enables it for in-place selection, preview, Apply, and Clear. Visibility is a presentation choice and does not change session state, permissions, or action availability:
+The Appearance section owns one shared `LocalAgent Resource Pack` card. Hosts opt in with `showResourcePack` on `AgentCenter` or `AppAgentCenterEntry`; it defaults to `false`. Enable the card for in-place selection, preview, Apply and Clear. Visibility is a presentation choice and does not change session state, permissions, or action availability:
 
 - Canonical selected/null state and selection-only Clear come from the same presentation snapshot/commit client.
 - Hosts offering placement use `openResourcePackInConversation` to open the selected partner’s conversation. Native file selection requires the host to enable Resource Pack import.

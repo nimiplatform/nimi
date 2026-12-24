@@ -27,7 +27,7 @@ function getActiveClient(): NimiAppRuntimeClient | null {
 }
 ```
 
-- **Slot-addressed AI**: Declare semantic `ai_slots` (for example `main`) in `nimi.app.yaml`. Users pick local or cloud models in Nimi Center (`shell.openCenter({ section: 'models', slotId: 'main' })`) or Nimi Home.
+- **Slot-addressed AI**: Declare semantic `ai_slots` (for example `main`) in `nimi.app.yaml`. Users pick local models, external executors or cloud services in Nimi Center (`shell.openCenter({ section: 'models', slotId: 'main' })`) or Nimi Home.
 - **No secret custody in App code**: Provider keys, Realm tokens, and protected Runtime addresses stay in Runtime and the verified host carrier.
 - **Scoped lifecycle**: Listen to `nimi:scope-change` and `nimi:revoked` on `shell` so your UI drops stale client references on disconnect or session revocation.
 - **Host-level and standalone clients**: Native Electron hosts wrap the host bridge with `createNimiClient({ localApp })` from `@nimiplatform/sdk`. External daemons, CLIs, and tests construct `Runtime` (`@nimiplatform/sdk/runtime`) or `Realm` (`@nimiplatform/sdk/realm`) directly; Runtime rejects App-scoped operations from unverified gRPC origins.
@@ -92,13 +92,14 @@ export async function extractTasks(
 
 Long-running tasks (image/video generation and upscaling, audio transcription and separation, voice creation, language annotation) run as asynchronous Scenario Jobs:
 
-- **Submit and observe**: Pass a stable `clientSubmissionId` when submitting via `client.ai.scenarioJobs.submit(...)`, observe progress with `client.ai.scenarioJobs.get(jobId)` or stream observers, and pass `client.ai.scenarioJobs.cancel(jobId)` or an `AbortSignal` to cancel. Always inspect the returned terminal state.
+- **Submit and observe** — Save a stable `clientSubmissionId` before calling `client.ai.scenarioJobs.submit(...)`. If the response is lost, use `lookupSubmission(clientSubmissionId)`. Use `subscribe(jobId)` for progress and `get(jobId)` for authoritative status.
+- **Cancel a job** — Call `client.ai.scenarioJobs.cancel(jobId)` and check the terminal state with `get(jobId)`. Stopping observation or canceling the subscription leaves the job running.
 - **Adopt durable outputs**: Execution artifacts are temporary. Adopt completed files with `client.storage.assets.adoptArtifact({ artifactId, relativePath })` and use the normalized `relativePath` returned by Runtime.
 - **Media jobs (`image.*`, `video.*`, `audio.*`, `voice.*`)**:
-  - `image.upscale` and `video.upscale` accept an uploaded `sourceArtifactId`, `scale: 2 | 4`, and optional `seed`.
-  - Control-image inputs use `ImageControlType` from `@nimiplatform/sdk/runtime/wire-types`; ordinary reference image editing uses `referenceImageArtifactId`.
+  - For `image.upscale` or `video.upscale`, pass one source in `inputs` with `role: 'source'`, the matching `mediaKind` and `ref: { artifactId }`. Use `scale: 2 | 4` with an optional `seed`, or `targetResolution` alone for supported video targets.
+  - For `image.generate`, use `role: 'reference'` for ordinary image editing or `role: 'control'` with `attributes.controlType` for prepared control images. See the [media job examples](https://github.com/nimiplatform/nimi/blob/main/examples/sdk/09-media-jobs.ts).
   - `audio.transcribe` returns `job.transcription` (`status: 'transcribed' | 'no-speech'`) and optional word/character timestamps when the selected resource supports alignment.
-  - `audio.separate` returns `vocalsArtifactId` and `backgroundArtifactId` on the same source timeline; adopt both outputs before presenting a complete pair.
+  - `audio.separate` returns `job.audioSeparation.vocalsArtifactId` and `job.audioSeparation.backgroundArtifactId` on the same source timeline. Adopt both outputs before presenting a complete pair.
   - `voice.create` supports reference audio or natural-language design; inspect `referenceAudioInput` on the selected resource for text requirements and verify synthesis route compatibility before calling `speech-synthesize` with `voiceRef: { type: 'voice-asset', id }`.
   - `text.annotate` returns token annotations with Unicode scalar offsets; `text.decide` scores choice and boolean hypotheses synchronously via `client.ai.scenario.execute({ type: 'text-decide', ... })`.
 

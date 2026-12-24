@@ -22,11 +22,10 @@ execution failures must fail closed instead of being hidden by adapter shims.
 `vercel-ai.conformance.test.ts` currently covers:
 
 - `generateText` basic text, usage, reasoning, tool calls, caller tool execution,
-  approvals, multi-step loops, provider options, tool choice, top-k
+  caller approvals, multi-step loops, rejection of provider options, tool choice, top-k
 - `streamText` text, reasoning, tool calls, multi-step loops, errors
 - `generateObject` and `streamObject` structured output through Vercel
-- multimodal image/audio/video file input mapping
-- Runtime-style provider construction
+- multimodal image and audio file input mapping
 
 `vercel-ai.upstream-compat.test.ts` imports the split executable suite:
 `vercel-ai.upstream-text-compat.test.ts`,
@@ -36,13 +35,11 @@ execution failures must fail closed instead of being hidden by adapter shims.
 - top-level provider metadata, request body, response id/model/headers/body
 - generated and streamed URL/document sources through result/content/UI streams
 - `includeRawChunks` request forwarding and raw stream part surfacing
-- provider-executed tool calls not invoking caller `tool({ execute })`
-- provider-defined tool request forwarding from Vercel high-level calls
-- provider-executed tool results/errors through content, full stream, UI stream,
-  and static tool-result projections
+- rejection of provider-executed calls, provider-defined tools and provider
+  results without invoking caller handlers
 - invalid caller tool input and thrown caller tool execution as framework
   `tool-error` parts
-- provider approval approved/denied continuation back into the Nimi prompt
+- rejection of both approved and denied provider approval responses
 - async iterable caller tool execution final result semantics in `generateText`
 - streamed async iterable caller tool preliminary/final results
 - multi-step `onStepEnd`/`onEnd` callback ordering and total usage
@@ -54,13 +51,15 @@ execution failures must fail closed instead of being hidden by adapter shims.
 - `generateText` `Output.object` / `Output.array` / `Output.choice`
 - `streamObject` array element stream, enum output, and no-schema JSON
 
+The same suite imports `vercel-ai.local-app.test.ts` to exercise protected App calls, slot selection, transcript continuity and uploads of images, audio, MP4 and PDF files.
+
 ## Remaining Upstream Test Clusters
 
 | Cluster | Target local test file | Status | Notes |
 |---|---|---|---|
 | `generateText` result metadata, steps, callbacks, warnings | `vercel-ai.upstream-text-compat.test.ts`, `vercel-ai.upstream-tool-compat.test.ts` | partial | Response/provider metadata, `onStepEnd`, `onEnd`, and `usage` are covered. Add warning callback/logging parity only if project exposes Vercel logger hooks. |
-| `generateText` tool error and repair behavior | `vercel-ai.upstream-tool-compat.test.ts` | partial | Provider-executed results/errors, invalid tool input, thrown `execute`, and approved/denied provider continuation are covered. Add tool-call repair retry and response message threading edge cases. |
-| `streamText` full stream protocol | `vercel-ai.upstream-text-compat.test.ts`, `vercel-ai.upstream-tool-compat.test.ts` | partial | Sources, raw chunks, provider-executed results/errors, UI stream projection, preliminary streamed tool results, `onChunk`, and `onEnd` are covered. Add provider metadata on finish and abort behavior. |
+| `generateText` tool error and repair behavior | `vercel-ai.upstream-tool-compat.test.ts` | partial | Provider output and approval rejection, invalid tool input and thrown `execute` are covered. Add tool-call repair retry and response message threading edge cases. |
+| `streamText` full stream protocol | `vercel-ai.upstream-text-compat.test.ts`, `vercel-ai.upstream-tool-compat.test.ts` | partial | Sources, raw chunks, rejection of unsupported provider output, UI stream projection, preliminary streamed tool results, `onChunk`, and `onEnd` are covered. Add provider metadata on finish and abort behavior. |
 | `generateObject` / `streamObject` modes | `vercel-ai.upstream-object-compat.test.ts` | partial | Schema object, repair/no-object failure, `Output.object/array/choice`, stream array/enum/no-schema are covered. Add stream repair markdown/error edge cases. |
 | UI message conversion and stream protocol | future `vercel-ai.ui-compat.test.ts` | pending | Only include behavior that depends on `LanguageModelV4` provider output; pure UI utility tests remain Vercel-owned. |
 | middleware behavior | future `vercel-ai.middleware-compat.test.ts` | pending | Include only externally visible wrapping behavior around a Nimi model. |

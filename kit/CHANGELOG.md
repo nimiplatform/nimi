@@ -2,7 +2,11 @@
 
 # Changelog
 
-## Unreleased — 0.27 native hosts
+## 0.27.1
+
+Closing an Avatar presentation now stops pending captures. The macOS native carrier also updates Runtime startup, restart and uninstall handling. Kit pins its platform packages to the same patch release.
+
+## 0.27.0 — native hosts
 
 For speech synthesis, save an App's preset in the selected slot's
 `audio.synthesize` defaults as `voiceId`. `extractAudioSynthesizeDefaultVoice`
@@ -40,7 +44,7 @@ need at least 45.8.2. Use SDK storage predicates for missing entries and
 conflicts. When Runtime supplies a specific reason, it takes priority over
 the general transport classification.
 
-## Unreleased — 0.27 targeted desktop display
+## 0.27.0 — targeted desktop display
 
 Breaking change for hosts using `@nimiplatform/kit/auth/particle-background`. This entry has moved to the private Home workspace. Remove the import and omit the optional `background` prop, or pass your own background renderer. Desktop Home and Home Web now import `AuthParticleBackground` from `@nimiplatform/home-shell-ui/particle-background`. Kit no longer needs the `three` and `simplex-noise` peers.
 

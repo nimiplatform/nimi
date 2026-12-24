@@ -19,13 +19,15 @@ For account, model and partner settings, ordinary Apps use [App Shell](https://g
 
 ## 1. Installation & Peer Dependencies
 
-For a new native App, the [App Tools starter](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#2-quickstart-creating-a-new-app) includes compatible Kit, SDK and App Shell versions. For an existing App, check the ranges in its `package.json` before adding Kit. For example, a project created with the published App Tools 0.17.0 uses the 0.26 line.
+The [native App Tools starter](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#2-quickstart-creating-a-new-app) includes Kit, SDK and App Shell. To add Kit to an existing App, first check the App’s dependency ranges against the [published toolchain](https://docs.nimi.ai/start/install). App Shell can have a different minor version from Kit and SDK.
+
+For a project using the current npm defaults, run
 
 ```bash
-pnpm add @nimiplatform/kit@0.26.0 @nimiplatform/sdk@0.26.0
+pnpm add @nimiplatform/kit @nimiplatform/sdk
 ```
 
-The App Tools 0.18.0 scaffold targets Kit, SDK and App Shell 0.27.0. For local testing before those versions reach npm, use [matching package archives](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#local-development-packages), including Kit's platform binding for native Apps.
+For an older project, select compatible ranges explicitly and follow the [upgrade guide](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md). When testing unpublished builds, use [matching package archives](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#local-development-packages), including Kit's exact platform binding for native Apps.
 
 For React components and hooks, install `react@^19` and `react-dom@^19`. Headless imports such as `@nimiplatform/kit/core/navigation`, `@nimiplatform/kit/shell/renderer/bridge` and the headless model picker work without React. Styles use Tailwind CSS v4 and CSS custom properties.
 
@@ -107,7 +109,6 @@ pnpm --filter @nimiplatform/kit test
 
 # Verify Kit contracts and generated design projections
 pnpm check:nimi-kit
-pnpm check:nimi-design-artifacts
 ```
 
 ## Documentation & License
