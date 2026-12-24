@@ -1,4 +1,4 @@
-import React, { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react';
+import React, { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { NimiAppCommandState, NimiAppMenu } from '@nimiplatform/kit/core/app-commands';
 import { Button } from '../components/button.js';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/popover.js';
@@ -20,7 +20,11 @@ export function NimiMenubar({ commands, locale, compact, onExecute, onCaptureSel
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const openRef = useRef(open);
-  openRef.current = open;
+  const lastOpenRef = useRef(open);
+  useLayoutEffect(() => {
+    openRef.current = open;
+    if (open !== null) lastOpenRef.current = open;
+  }, [open]);
   const [active, setActive] = useState(0);
   const [submenu, setSubmenu] = useState<NimiAppMenu | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -134,8 +138,8 @@ export function NimiMenubar({ commands, locale, compact, onExecute, onCaptureSel
         <PopoverContent align="start" className={panelClass} onOpenAutoFocus={event => {
           event.preventDefault(); queueMicrotask(() => { if (openRef.current === name) focusMenu(name); });
         }} onCloseAutoFocus={event => {
-          // An exiting panel must not steal focus from the newly opened menu.
-          if (openRef.current && openRef.current !== name) event.preventDefault();
+          // An outgoing panel can finish exiting after Escape closed its successor.
+          if (openRef.current !== null || lastOpenRef.current !== name) event.preventDefault();
           else restoreFocus(event);
         }} onInteractOutside={event => {
           if (event.target instanceof Element && (rootRef.current?.contains(event.target) || event.target.closest(`[data-nimi-menubar-owner="${id}"]`))) event.preventDefault();

@@ -170,6 +170,23 @@ it('switches open menus on hover without opening idle menus or restoring the out
   await hover('View'); expect(button('View').getAttribute('aria-expanded')).toBe('false');
 });
 
+it('keeps focus on the final trigger when Escape precedes the outgoing menu exit', async () => {
+  await mount(<NimiMenubar locale="en" compact={false} onExecute={() => undefined} onCaptureSelection={() => undefined} onRestoreEditFocus={() => undefined} commands={[
+    { id: 'app.edit', label: 'Edit action', menu: 'edit', state: { enabled: true, visible: true } },
+    { id: 'app.help', label: 'Help action', menu: 'help', state: { enabled: true, visible: true } },
+  ]} />);
+  await click(button('Help'));
+  const outgoingFocus = vi.spyOn(button('Help'), 'focus');
+  await key(button('Help action'), 'ArrowRight');
+  expect(document.activeElement).toBe(button('Edit action'));
+  await key(button('Edit action'), 'Escape');
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+  // Radix dispatches close autofocus on the task after portal removal.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(outgoingFocus).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button('Edit'));
+});
+
 it('restores readonly input/document selections for copy and rejects stale/hidden targets', () => {
   document.body.innerHTML = '<input readonly value="Read only result"><div id="output">Selected result</div><button role="menuitem">Copy</button>';
   const input = document.querySelector('input')!; input.focus(); input.setSelectionRange(0, 4);
