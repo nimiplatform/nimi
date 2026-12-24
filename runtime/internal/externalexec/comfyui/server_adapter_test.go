@@ -1399,11 +1399,14 @@ func TestServerAdapter_ProxyOnlyCloudWSSAndLANWS_ZeroLocalDNS(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(defaultComfyObjectInfoJSON()))
 			case "/ws":
+				// Upgrade writes the handshake before it returns. The client can
+				// already submit /prompt while this handler is still in Upgrade.
+				wsSeen.Add(1)
 				conn, err := upgrader.Upgrade(w, r, nil)
 				if err != nil {
+					t.Errorf("upgrade proxied WebSocket: %v", err)
 					return
 				}
-				wsSeen.Add(1)
 				go func() {
 					defer func() { _ = conn.Close() }()
 					for {
@@ -1413,6 +1416,9 @@ func TestServerAdapter_ProxyOnlyCloudWSSAndLANWS_ZeroLocalDNS(t *testing.T) {
 					}
 				}()
 			case "/prompt":
+				if wsSeen.Load() != 1 {
+					t.Error("expected one WebSocket request before /prompt")
+				}
 				promptSeen.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"prompt_id":"prompt-proxied-1","number":1,"node_errors":{}}`))
