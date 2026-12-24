@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,66 +8,31 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 
-const TARGET_DIRS = ['spec', 'examples'];
-const TARGET_FILES = [
-  'README.md',
-  'README.zh-CN.md',
-  'PHILOSOPHY.md',
-  'PHILOSOPHY.zh-CN.md',
-  'VISION.md',
-  'VISION.zh-CN.md',
-  'AGENTS.md',
-  'CLAUDE.md',
-];
-
 const BANNED_PATTERNS = [
   /\/Users\/[^/\s]+\/[^\s"`']+/g,
   /\/home\/[^/\s]+\/[^\s"`']+/g,
-  /[A-Za-z]:\\\\Users\\\\[^\s"`']+/g,
+  /[A-Za-z]:\\{1,2}Users\\{1,2}[^\s"`']+/g,
 ];
 
-function isTextCandidate(filePath) {
-  const ext = path.extname(filePath).toLowerCase();
-  return ext === '.md' || ext === '.css' || ext === '.yaml' || ext === '.yml';
-}
-
-async function walk(dir) {
-  const output = [];
-  const entries = await fs.readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      output.push(...(await walk(fullPath)));
-      continue;
-    }
-    if (entry.isFile() && isTextCandidate(fullPath)) {
-      output.push(fullPath);
-    }
-  }
-  return output;
-}
-
 async function collectTargets() {
-  const targets = new Set();
-  for (const rel of TARGET_DIRS) {
-    const abs = path.join(repoRoot, rel);
+  // Include untracked guides before staging, but keep local reports, caches and
+  // installed dependencies out of the repository check.
+  const files = execFileSync('git', [
+    'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
+    '*.md', '*.mdx', '.cursorrules', '.nimi/spec', '.nimi/methodology', 'examples',
+  ], { cwd: repoRoot, encoding: 'utf8' });
+  const targets = [];
+  for (const relative of files.split('\0')) {
+    if (relative !== '.cursorrules' && !/\.(?:mdx?|css|ya?ml)$/iu.test(relative)) continue;
+    const file = path.join(repoRoot, relative);
     try {
-      const files = await walk(abs);
-      for (const file of files) targets.add(file);
-    } catch {
-      // ignore missing optional directories
+      if ((await fs.lstat(file)).isFile()) targets.push(file);
+    } catch (error) {
+      // An unstaged deletion still appears in the Git index.
+      if (error.code !== 'ENOENT') throw error;
     }
   }
-  for (const rel of TARGET_FILES) {
-    const abs = path.join(repoRoot, rel);
-    try {
-      const stat = await fs.stat(abs);
-      if (stat.isFile()) targets.add(abs);
-    } catch {
-      // ignore missing optional files
-    }
-  }
-  return [...targets];
+  return targets;
 }
 
 function toLineCol(content, index) {

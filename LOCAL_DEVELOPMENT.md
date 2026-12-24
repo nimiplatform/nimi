@@ -7,7 +7,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | An independent app | [Check Home and the toolchain](https://docs.nimi.ai/start/install), then [create a starter](https://docs.nimi.ai/start/create-an-app) or [connect your repository](https://docs.nimi.ai/build/#adopt). With a compatible Home you can skip the monorepo build. |
 | A source build of Home, Runtime or a shared package | [Prepare the checkout](#2-prerequisites--initial-setup), then [check for an existing host](#3-check-reuse-before-launching-pnpm-doctordev) before starting processes. |
 | An existing checkout | Find the [development command](#4-development-commands-matrix) for the component and check the Realm environment before signing in. |
-| A guide or tutorial | Official `docs.nimi.ai` authoring lives in `nimi-creative`. In this checkout, verify runnable `examples/`, root mother texts (`PHILOSOPHY*.md`, `VISION*.md`), and engineering basis checks (`pnpm check:docs-source`). See [documentation checks](TESTING.md). |
+| A guide or tutorial | Official `docs.nimi.ai` authoring lives in `nimi-creative`. In this checkout, verify runnable `examples/`, the [engineering basis](config/docs-engineering-basis.json) and `pnpm check:docs-source`. See [documentation checks](TESTING.md). |
 
 **Official Realm is the default.** Actions with official accounts can read and change real cloud data. When using an isolated local Realm stack, select `--realm local` explicitly.
 
@@ -26,10 +26,10 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | **Storefront UI** | `packages/storefront-ui/` | TypeScript + React | Private shared Storefront v2 components consumed by Desktop Home and Nimi Home Web. |
 | **Kit** | `kit/` | TypeScript + React + Rust | Optional React 19 UI/feature toolkit (`@nimiplatform/kit`), design system (`DESIGN.md` / `kit/DESIGN.md`), and Rust/NAPI protected-local & reverse-bidi tunnel carrier (`kit/shell/protected-local*`). |
 | **App Tools** | `app-tools/` | TypeScript / Node.js | Public App authoring CLI (`nimi-app`) and Vite plugin (`@nimiplatform/app-tools`). |
-| **CLI Launcher** | `npm-packages/` | Node.js | Cross-platform npm distribution wrapper (`@nimiplatform/nimi`) for the `nimi` binary. |
+| **CLI Launcher** | `npm-packages/` | Node.js | Source for the [npm launcher](npm-packages/nimi/README.md). Use the [desktop installer](https://nimi.ai/download) for the product or `pnpm runtime:cmd -- version` for the source CLI. |
 | **Examples** | `examples/` | TypeScript / Shell | Runnable App, SDK, integration, and remote-client reference examples. |
-| **Foundational Texts & Docs Basis** | `PHILOSOPHY*.md`, `VISION*.md`, `config/docs-engineering-basis.json` | Markdown / JSON | Canonical mother texts for Philosophy and Vision plus engineering source/authority basis exported to `nimi-creative` (`docs.nimi.ai` authoring lives in `nimi-creative`). |
-| **Canonical Authority** | `.nimi/spec/` | YAML (`nimicoding`) | Canonical product semantics and cross-domain ownership rules. |
+| **Foundational Texts & Docs Basis** | `PHILOSOPHY*.md`, `VISION*.md`, `config/docs-engineering-basis.json` | Markdown / JSON | Original Philosophy and Vision texts plus engineering source/authority basis exported to `nimi-creative` (`docs.nimi.ai` authoring lives in `nimi-creative`). |
+| **Canonical Authority** | `.nimi/spec/` | YAML or Markdown (`nimicoding`) | Canonical product semantics and cross-domain ownership rules. |
 
 ### Applications & Edge Services
 
@@ -42,7 +42,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | **Hosted Web** | `apps/hosted-web/` | Cloudflare Worker (`*.nimi.xyz`) | Immutable ZIP32 Hosted Web App delivery, HTMLRewriter shell injection, preview sandbox (`sandbox.nimi.xyz`), and storefront media (`media.nimi.ai`). |
 | **Install Gateway** | `apps/install-gateway/` | Cloudflare Worker (`install.nimi.ai`) | Signed update feeds and installer distribution gateway. |
 
-Zhiyu (织羽) and [Utopia](https://github.com/nimiplatform/nimiapp-utopia) are independent projects for companion chat and daily life. Run each project's development and test commands from its own checkout. Home can open companion conversations on its own.
+Zhiyu (织羽), Nimi Avatar and [Utopia](https://github.com/nimiplatform/nimiapp-utopia) are independent projects for companion chat, appearance and daily life. Run each project's development and test commands from its own checkout. Home can open companion conversations on its own.
 
 ---
 
@@ -57,7 +57,7 @@ Install the required toolchain:
 
 Optional tools (needed only when editing those areas):
 
-- **Rust toolchain**: Required when building or testing `kit/shell/protected-local*`.
+- **Rust, Cargo and a native linker** are required to launch Desktop Home from source, run Harness tests or build the `kit/shell/protected-local*` crates. Use the version in [rust-toolchain.toml](rust-toolchain.toml).
 - **Buf CLI**: Required when modifying `proto/` schemas (`pnpm proto:generate`, `pnpm proto:lint`).
 
 Verify versions:
@@ -71,7 +71,7 @@ go version
 ### Install Dependencies & Prepare Workspace Surfaces
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev:prepare
 pnpm --filter @nimiplatform/app-shell build
 ```
@@ -83,11 +83,9 @@ After pulling dependency changes, run `pnpm install --frozen-lockfile`. `pnpm de
 Source development targets the official Realm by default—no `.env` file is required. To override defaults, copy [.env.example](.env.example) to `.env` (never commit `.env`):
 
 ```bash
-NIMI_RUNTIME_BRIDGE_MODE=RUNTIME
 NIMI_DEV_REALM=official
 ```
 
-- `NIMI_RUNTIME_BRIDGE_MODE`: Keep `RUNTIME` for local source development (`RELEASE` is for release testing).
 - `NIMI_DEV_REALM`: `official` (default) or `local`. CLI `--realm` always takes precedence.
 - `NIMI_DEV_REALM_DIR`: Optional path to a local Realm workspace exposing `dev:infra`, `dev:api`, and `dev:realtime` scripts (used only in `local` mode).
 - Default local Realm endpoints when `--realm local` is active: API `http://127.0.0.1:3002`, Realtime `http://127.0.0.1:3003`, Web login `http://localhost:3000`.
@@ -104,7 +102,9 @@ pnpm doctor:dev -- --host source --realm official
 pnpm doctor:dev -- --host source --realm local
 ```
 
-Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime/Web origins, and configured environment ID). Automation scripts can inspect `requested`, `observed`, and `reuse.state` via `--json`. Note that HTTP checks only verify reachability, and workspace SDK/Kit build freshness only affects `source` targets.
+Compare the requested and observed host, Realm name, API origin and environment ID. Add `--json` for the full `requested`, `observed` and `reuse.state` fields. HTTP probes only check reachability. SDK and Kit freshness checks apply to source development.
+
+The command can return a nonzero exit code before Home or Runtime starts. Read the individual checks and reuse decision before launching or stopping anything.
 
 | `reuse.state` | Next Action |
 | :--- | :--- |
@@ -121,9 +121,9 @@ Compare `Requested Runtime` against `Observed Runtime` (Realm name, API/Realtime
 | `pnpm dev:desktop` | Launch Desktop Home + source Runtime against official Realm | Equivalent to `pnpm dev:desktop -- --realm official` on a fresh workspace. |
 | `pnpm dev:desktop -- --realm local` | Launch Desktop Home + source Runtime against local Realm | Reuses or starts local API (`3002`), Realtime (`3003`), and Web (`3000`). |
 | `pnpm dev:runtime` | Run Go Runtime supervisor in the foreground | Useful for reading Go logs directly; start Home with the matching `--realm` to reuse it. |
-| `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
-| `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home. |
-| `pnpm dev:web` | Launch `apps/web` (Nimi Home Web & auth dev server) | Serves `/login` and `/account` at `http://127.0.0.1:3000`. Use `pnpm --filter @nimiplatform/web preview:composed` to preview the composed portal locally. |
+| `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home with Developer Mode enabled. |
+| `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home with Developer Mode enabled. |
+| `pnpm dev:web` | Launch `apps/web` (Nimi Home Web & auth dev server) | Serves `/login` and `/account` at `http://127.0.0.1:3000`. To preview the public site as well, [compose the portal with the pinned Creative artifact](apps/web/DEPLOYMENT.md#composing--previewing-locally) before running `pnpm --filter @nimiplatform/web preview:composed`. |
 | `pnpm kit:preview` | Launch `@nimiplatform/kit` component preview | Visual inspection for shared React 19 UI primitives. |
 | `pnpm dev` (inside an external App repo) | Launch a third-party `managed-web` or `native` App | Requires a matching signed-in Nimi Home with **Developer Mode** enabled. |
 
@@ -145,7 +145,7 @@ The Electron supervisor and CDP flags apply only to desktop carriers. Browser an
 
 ## 5. CDP Debugging Ports
 
-Root `pnpm dev:*` launchers enable Chrome DevTools Protocol (CDP) bound strictly to `127.0.0.1` on fixed, predictable ports:
+The three Electron launchers below enable Chrome DevTools Protocol (CDP) on `127.0.0.1` by default.
 
 | App | Default CDP Port |
 | :--- | :---: |
@@ -156,7 +156,7 @@ Root `pnpm dev:*` launchers enable Chrome DevTools Protocol (CDP) bound strictly
 - Override port: `pnpm dev:lab --cdp-port 19468`
 - Disable CDP: `pnpm dev:desktop --no-cdp`
 
-If a fixed default port is occupied, startup fails closed rather than silently picking another port. Standalone third-party Apps started with `nimi-app dev` allocate a dynamic port and print it to stdout.
+If a fixed default port is occupied, startup fails closed rather than silently picking another port. External Electron Apps started with `nimi-app dev` print a dynamic port by default. A project can set `NIMI_APP_DEV_CDP_PORT` in its `.env`. The explicit `--cdp-port` flag takes precedence.
 
 ---
 
@@ -165,7 +165,7 @@ If a fixed default port is occupied, startup fails closed rather than silently p
 | Changed Area | Live Response | Notes |
 | :--- | :--- | :--- |
 | **Desktop Renderer** | Vite HMR | Fast in-window updates. |
-| **Desktop Main / Preload** | Auto-rebuild & restart | Rebuilds and restarts the Electron host automatically. |
+| **Desktop Main / Preload** | Manual restart | Restart `pnpm dev:desktop` to rebuild Home’s Electron host and preload. |
 | **App Renderer** | Vite HMR | Updates live inside the supervised window. |
 | **Native App `src-electron`** | Debounced rebuild | Safely restarts the App's Electron host process. |
 | **Runtime / Cognition Go** | Manual restart | Stop and restart `pnpm dev:runtime` (or `pnpm dev:desktop`). |
@@ -199,8 +199,8 @@ If a fixed default port is occupied, startup fails closed rather than silently p
 
 Nimi Apps declare their intent in a single root `nimi.app.yaml` (`schema_version: 2`), with `package.json` as the sole version source:
 
-- **Default carrier (`managed-web`)**: Static web application running in a Nimi-owned sandboxed Electron child process (`desktop-universal`) with zero third-party main-process code. Mount `<nimi-shell>`, configure `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`, and obtain the typed runtime client via `waitForNimiShell()` from `@nimiplatform/app-shell`:
-  - Call Runtime capabilities through `shell.scope.client` (zero provider API keys or hardcoded model IDs in App code).
+- **Default carrier (`managed-web`)** — A static web app runs in a Nimi-owned sandboxed Electron child process (`desktop-universal`) without third-party main-process code. Mount `<nimi-shell>` as an empty sibling of your App root. Configure `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`. Use `waitForNimiShell()` from `@nimiplatform/app-shell` to wait for the shell.
+  - When the user invokes an AI action, use `const gate = await requireNimiRuntime({ action: 'ai', slotId: 'main' })`. When `gate.ok` is true, use `gate.scope.client` and observe `gate.scope.signal` as in the [starter](app-tools/templates/default-starter/src/main.ts). Keep provider API keys and model IDs out of App code.
   - Declare semantic `ai_slots` (for example `slot_id: main` mapped to `text.generate`) and let users configure them in **Nimi Center** (`shell.openCenter({ section: 'models', slotId: 'main' })`) or an optional `<nimi-model-pill slot-id="main">`.
   - Keep canonical English user documentation in `NIMI_APP.md` (with optional `NIMI_APP.<lang>.md` translations; `NIMI_APP.en.md` is forbidden).
 - **Native Electron carrier (`native`)**: Choose `--carrier native` only when the App genuinely needs its own Electron main process (`src-electron/`). Native renderers import `@nimiplatform/app-shell/runtime` and bridge through `@nimiplatform/kit`.
@@ -214,7 +214,7 @@ Retired v1 scaffold files (`.nimi/app-scaffold/intent.json`, `.nimi/config/app-i
 
 ### Everyday Engineering Checks
 
-Root `package.json` does not define a global `pnpm typecheck`; filter per package or run workspace suites:
+Choose checks for your change. Run type checks on the affected package.
 
 ```bash
 pnpm lint
@@ -222,8 +222,8 @@ pnpm test
 pnpm --filter @nimiplatform/desktop typecheck
 pnpm --filter @nimiplatform/sdk test
 pnpm --filter @nimiplatform/app-shell test
-pnpm proto:generate
 pnpm proto:lint
+pnpm proto:drift-check
 pnpm spec:authority:check
 ```
 
@@ -231,9 +231,9 @@ See [TESTING.md](TESTING.md) for the complete component verification matrix.
 
 ### Local Installer & Package Verification
 
-- **Complete macOS product installer**: `pnpm build:macos:release` (quit Nimi, run the official uninstall flow, then install the new `.pkg`; both downloaded and locally built signed packages use the same install slot while preserving `dataRoot` on normal reinstall).
-- **Complete Windows product installer**: `pnpm build:windows:product`.
-- **Nimi App `.nimiapp` bundle**:
+- **Complete macOS product installer** — `pnpm build:macos:release` requires signing and notarization credentials. Locally built and downloaded signed packages share an installation slot.
+- **Complete Windows product installer** — `pnpm build:windows:product`. Check [build and acceptance prerequisites](scripts/release/PRODUCT-RELEASE.md) for both operating systems. For a public upgrade, follow the instructions on the relevant [product release](https://github.com/nimiplatform/nimi/releases) before changing the existing installation.
+- **Independent `managed-web` App** — run these commands inside the initialized App repository for a local `.nimiapp` bundle.
   ```bash
   pnpm exec nimi-app check
   pnpm exec nimi-app build --target desktop-universal

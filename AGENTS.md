@@ -10,7 +10,7 @@
 
 - This file applies repo-wide. On entering a subtree, apply every `AGENTS.md` from this Git root through the target directory, including intermediate ancestors. More specific guidance governs its subtree. Read only missing or changed instructions. Skip unrelated subtrees and guidance above this root.
 - Start at the requested target or failing consumer. Follow a dependency, trace or contract only where it affects a decision. Answer conceptual lookups directly. Verify concrete paths and commands at their source, including the declaring `package.json`.
-- Skip `_external/**`, `.iterate/**`, `.cache/**`, `archive/**`, `docs/**`, generated code, lockfiles, large assets and historical evidence or plans unless directly relevant. For prompt and governance audits, inspect instruction files and their direct loaders or checks. A reference alone is no reason to open product code or specs.
+- Skip `_external/**`, `.iterate/**`, `.cache/**`, `archive/**`, generated code, lockfiles, large assets and historical evidence or plans unless directly relevant. For prompt and governance audits, inspect instruction files and their direct loaders or checks. A reference alone is no reason to open product code or specs.
 
 ## Use the right owner
 
@@ -30,7 +30,8 @@
 - Desktop and Web must not import `runtime/internal/**`. SDK must stay outside Realm and Runtime internals. Runtime must not import `sdks/**` or `apps/**`.
 - Validate unknown inputs once at the owning trust boundary and fail closed. Pass typed values inward. Do not add redundant checks, legacy shims, pseudo-success, App REST bypasses, provider/model hardcoding, file collisions or forwarding shells outside `index.ts`.
 - Extract helpers for current reuse, complex boundaries or clearer concepts. Add fallback, retry, compatibility, concurrency or recovery only for an explicit contract or concrete supported failure. Preserve supported uncommon cases.
-- The website, Home and each App own copy, structure and interactions within product and Kit contracts. Compose existing primitives for the audience. Group related controls, avoid repeated explanations and preserve accessible names. Explain state, action, consequences, costs, permissions and prerequisites at the choice. Distinguish configured, prepared and running. Keep essential warnings visible without hover or color alone and preserve precision for advanced users.
+- Public site and `docs.nimi.ai` authoring belong to `nimi-creative`. This repository owns [trusted Account Web and portal composition](apps/web/AGENTS.md) and [engineering handoff inputs](scripts/release/handoff/REFRESH.md).
+- Each product surface owns its copy, structure and interactions within product and Kit contracts. Compose existing primitives for the audience. Group related controls, avoid repeated explanations and preserve accessible names. Explain state, action, consequences, costs, permissions and prerequisites at the choice. Distinguish configured, prepared and running. Keep essential warnings visible without hover or color alone and preserve precision for advanced users.
 - Each App's root `NIMI_APP.md` introduces user tasks, first steps, configuration, data handling, limitations and help in Home (`rule.nimi.platform.app-ecosystem.p-napp-042d`). Keep setup and acceptance records in developer docs. No `metadata.readme` or README fallback.
 
 ## Verify and finish

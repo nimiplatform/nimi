@@ -5,5 +5,5 @@ Report a vulnerability privately through [Nimi security advisories](https://gith
 ## For contributors
 
 - Do not store Realm credentials or app-owned bearer credentials in this repository.
-- Use `createNimiClient` plus SDK Runtime / Realm surfaces for platform projection.
+- Use the [App Shell session](src/shell/workbench-target-adapter.ts) and its scoped SDK client for platform access.
 - Treat the App Access domain declaration as registration input, never operation authority.

@@ -1,7 +1,8 @@
 # Generated code and generated docs
 **/generated/**
 **/gen/**
-spec/generated/**
+.nimi/local/**
+.nimi/cache/**
 
 # Lock / baseline artifacts
 pnpm-lock.yaml

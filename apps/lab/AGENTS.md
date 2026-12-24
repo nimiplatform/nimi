@@ -13,14 +13,14 @@
 
 ## Capability Coverage
 - A new canonical capability or important contract behavior from a third-party App adaptation ships with its Lab entry, a focused regression, and the real Desktop-supervised Lab acceptance path in the same task; if Lab cannot host it, record the specific lifecycle or input reason. See the README section "AI capability coverage".
-- Lab-only entries live in `src/lab/lab-only/**` and join navigation through `descriptor.section`; they never change App Tools scaffold admission. Extend the existing inventory test, history policy and assets instead of adding a parallel capability list or evidence store.
+- Lab-only entries live in `src/lab/lab-only/**` and join navigation through `descriptor.section`; they never change App Tools scaffold admission. Extend the [inventory test](test/lab-contract/ai-config.mjs), history policy and assets instead of adding a parallel capability list or evidence store.
 
 ## Retrieval Defaults
 - Start with the task on the affected Lab route. Follow its SDK/Kit or shell dependency and the matching contract test when investigating or changing the behavior they cover.
 
 ## Internationalization
 - All user-visible copy in `src/lab/**` and product shell surfaces goes through `src/shell/i18n/index.js` (`useTranslation` in components, bare `t()` in pure modules); never import `react-i18next` directly.
-- Locale bundles live in `src/shell/i18n/locales/{en,zh}/*.json`, one top-level section object per file (e.g. `studio.json` → `"Studio"`); new section files must be registered in `src/shell/i18n/index.ts` and mirrored in both locales (`test/i18n-parity.test.mjs` enforces key parity).
+- Keep Lab-only strings under `src/shell/i18n/locales/{en,zh}/*.json`. Shared Studio and module strings live in `src/ai-studio-core/messages/` and `src/studio-modules/*/messages/`. Register bundles in [the bootstrap](src/shell/i18n/index.ts) and mirror both locales. `test/i18n-parity.test.mjs` checks key parity and overlapping ownership.
 - Static data modules store i18n keys (e.g. `labelKey`) and translate at render time; prompts/directives sent to Runtime and UI Recipes gallery copy stay English.
 
 ## Styling

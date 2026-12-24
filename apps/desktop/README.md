@@ -13,14 +13,16 @@ To build an independent App, start with [App Tools](../../app-tools/README.md) a
 By default source builds use the official Realm and can affect real account data. Run commands from the repository root.
 
 ```bash
-# Start Desktop (starts or reuses the source Runtime automatically)
-pnpm dev:desktop
-
-# Optional: run Runtime in its own terminal to inspect Go logs directly
-pnpm dev:runtime
+pnpm doctor:dev -- --host source --realm official
 ```
 
-Pass `-- --realm local` to develop against a local Realm instead of `official`. If you start `pnpm dev:runtime` separately, pass the same `--realm` selection in both terminals.
+[Check the observed host](../../LOCAL_DEVELOPMENT.md#3-check-reuse-before-launching-pnpm-doctordev). If the matching Home window is already open, use it. To inspect Go logs in a dedicated terminal, start `pnpm dev:runtime -- --realm official` before Home if no Runtime is running. For a local Realm, replace `official` with `local` in the diagnostic and both launch commands.
+
+To launch Home and start or reuse a matching Runtime, run the following command.
+
+```bash
+pnpm dev:desktop -- --realm official
+```
 
 `pnpm dev:desktop` prepares workspace SDK/Kit dependencies, builds the Electron main process, starts the renderer dev server on `127.0.0.1:1420`, and enables loopback CDP on port `9333` (override with `--cdp-port <port>`, or disable with `--no-cdp`).
 

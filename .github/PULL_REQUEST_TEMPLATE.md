@@ -39,7 +39,8 @@ Include the entry point, commands, observed results and any untested paths. Labe
 ## Docs
 
 - [ ] Not needed
-- [ ] Updated README/docs/contract
+- [ ] Updated affected README files, contracts or examples
+- [ ] Identified any public Web or Docs follow-up in the [engineering handoff](https://github.com/nimiplatform/nimi/blob/main/scripts/release/handoff/REFRESH.md)
 
 ## DCO
 

@@ -39,7 +39,7 @@ Run from `apps/lab` or via `pnpm --filter @nimiplatform/lab <script>`.
 ```bash
 pnpm typecheck       # Type-check with prepared workspace packages
 pnpm test            # Run Lab unit tests
-pnpm validate        # Validate Lab manifest and capability inventory
+pnpm validate        # Check the Lab manifest and declared access domains
 pnpm check           # Run test + validate
 pnpm build           # Type-check and build both native and web renderers
 pnpm build:web       # Type-check and build dist-web only
@@ -60,7 +60,7 @@ Web needs a direct connection. A disconnect requires an explicit reconnect. Lab 
 
 ## AI Capability Coverage
 
-Use the table to find an experiment for a specific SDK call. `pnpm --filter @nimiplatform/lab validate` checks that each required capability has an entry. Run the experiment with the intended input and model to verify the actual output. Lab-specific experiments live under `src/lab/lab-only/**`.
+Use the examples below to find a starting point. The [Lab inventory](src/lab/lab-capabilities.ts) combines [Lab experiments](src/lab/lab-only/) and [Studio modules](src/studio-modules/). `pnpm --filter @nimiplatform/lab test` runs the [canonical coverage check](test/lab-contract/ai-config.mjs). Run the experiment with the intended input and model to verify the actual output.
 
 | Capability Entry | Contract | Focus |
 | :--- | :--- | :--- |

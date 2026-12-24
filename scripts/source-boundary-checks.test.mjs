@@ -76,3 +76,34 @@ test('Realm REST gate retains every forbidden operation check in authored mobile
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('home path check covers authority, contributor and Agent guidance without scanning local reports', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'nimi-home-paths-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = 'scripts/check-no-absolute-user-paths.mjs';
+  const write = (name, text) => {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+  };
+  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  mkdirSync(path.join(root, 'scripts'));
+  copyFileSync(new URL('./check-no-absolute-user-paths.mjs', import.meta.url), path.join(root, script));
+  write('.gitignore', '.nimi/local/\n');
+  write('.nimi/local/observations.md', '/Users/reader/nimi');
+  write('README.md', 'See apps/desktop/README.md');
+  execFileSync('git', ['add', 'README.md'], { cwd: root });
+  execFileSync(process.execPath, [script], { cwd: root });
+
+  const cases = {
+    'README.md': '/Users/reader/nimi',
+    '.nimi/spec/runtime/example.authority.yaml': '/home/reader/nimi',
+    '.agents/skills/demo/SKILL.md': String.raw`C:\Users\reader\nimi`,
+    'apps/example/AGENTS.md': String.raw`C:\\Users\\reader\\nimi`,
+    'examples/sample/example.css': '/Users/reader/page.css',
+  };
+  for (const [file, home] of Object.entries(cases)) write(file, `example\n${home}\n`);
+  const result = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  for (const file of Object.keys(cases)) assert.ok(result.stderr.includes(`${file}:2:1`), result.stderr);
+  assert.doesNotMatch(result.stderr, /observations\.md/u);
+});
