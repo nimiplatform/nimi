@@ -500,7 +500,7 @@ export function StorefrontCatalog({
                   </div>
                   <div className="sf-subsection">
                     <h3 className="sf-subsection-head">
-                      {zh ? '桌面版与预装应用' : 'Desktop & bundled apps'}
+                      {zh ? '桌面应用' : 'Desktop apps'}
                       <span>{desktopOnlyApps.length}</span>
                     </h3>
                     <div className="sf-grid">{desktopOnlyApps.map((p) => tile(p))}</div>

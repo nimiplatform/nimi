@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -38,6 +38,15 @@ test('Account Web counts shared chunks once across entry/login/account routes wh
   accountPage.imports.push('manager');
   save();
   assert.match(check().stderr, /web account exceeds startup budget/);
+  accountPage.imports.pop();
+  save();
+
+  // A stale public site build must never stand in for the trusted account build.
+  renameSync(path.join(dist, 'account.html'), path.join(dist, 'index.html'));
+  assert.match(check().stderr, /account\.html/);
+  renameSync(path.join(dist, 'index.html'), path.join(dist, 'account.html'));
+  renameSync(dist, path.join(root, 'apps/web/dist'));
+  assert.match(check().stderr, /dist directory not found for target "web"/);
 });
 
 test('only the deferred, byte-identical App Shell asset has a separate Lab budget', (t) => {

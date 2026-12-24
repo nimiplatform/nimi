@@ -847,7 +847,15 @@ describe('StorefrontCatalog', () => {
     const genreButtons = Array.from(container.querySelectorAll('.sf-genres button')).map((b) => b.textContent);
     expect(genreButtons).toEqual(['All', 'Creation', 'Empty Genre']);
     const sectionHeads = Array.from(container.querySelectorAll('.sf-subsection-head')).map((el) => el.textContent);
-    expect(sectionHeads).toEqual(['Instant Web apps1', 'Desktop & bundled apps1']);
+    expect(sectionHeads).toEqual(['Instant Web apps1', 'Desktop apps1']);
+
+    await renderNode(
+      <StorefrontCatalog api={api} language="zh" filters={{}} onFilters={vi.fn()} nav={{ onOpen: vi.fn() }} prioritizeWeb />,
+    );
+    await vi.waitFor(() => {
+      const headings = Array.from(container.querySelectorAll('.sf-subsection-head'), (el) => el.textContent);
+      expect(headings).toEqual(['网页即刻使用1', '桌面应用1']);
+    });
   });
 });
 

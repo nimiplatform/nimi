@@ -35,13 +35,11 @@ Do not create a second landing application or deploy Web archives onto Realm ECS
 
 ## Composing & Previewing Locally
 
-Build the standalone Account Web bundle, compose it with a verified Creative candidate bundle (never executing scripts from the Creative archive), verify auth dependency closure, and start the local edge preview server:
+From the repository root, build Account Web and compose it with the release pinned in [the Creative lock](../../config/creative-public-web.json). The composer downloads the archive, verifies its digest and checks its contents without running Creative scripts. It generates `_headers` and `_routes.json` alongside the Worker. Verify auth dependency closure before starting the local edge preview.
 
 ```bash
 pnpm --filter @nimiplatform/web run build:account
 node scripts/release/compose-official-web.mjs \
-  --creative-archive /path/to/web-candidate.tar.gz \
-  --creative-sha256 <64-hex-sha256> \
   --out apps/web/dist-integrated \
   --provenance-out .nimi/local/web-provenance.json
 pnpm --filter @nimiplatform/web exec tsx scripts/check-auth-dependency-closure.ts --dist dist-integrated
@@ -50,7 +48,7 @@ node scripts/release/preview-composed-web.mjs --dist apps/web/dist-integrated --
 
 ## Refreshing Published Installer Snapshots
 
-Download and account pages use [the published installer snapshot](../../config/published-installers.json). Updating the snapshot changes which installers visitors can download.
+Account Web uses [the published installer snapshot](../../config/published-installers.json) for its download actions. The public download page is part of the pinned Creative artifact. After refreshing the snapshot, share the verified release facts through `pnpm handoff:release --domains product --installers <directory>` and check both surfaces against the signed feeds before promoting a new portal.
 
 1. Download the complete installer set from the official `nimi/v*` product release into a local directory. Keep the [platform signing status](https://nimi.ai/code-signing) separate from verification of the signed feed.
 2. Wait for both beta update feeds to serve the new version. From the repository root, pass the absolute path to the folder containing both installers.
@@ -84,9 +82,9 @@ The manager client ID requires the Registry-approved exact origin `https://nimi.
   - This repository owns `portal/vX.Y.Z`. **`portal/v1.0.0`** records the initial 2026-12-23 production cutover baseline and is permanently excluded from automated or manual re-deployment.
   - Account-only or Runtime Manager updates may reuse an existing verified `web/vX.Y.Z` lock in [`config/creative-public-web.json`](../../config/creative-public-web.json). A new `web/vX.Y.Z` release in `nimi-creative` never updates `nimi.ai` until `config/creative-public-web.json` is updated on `main` and a new `portal/vX.Y.Z` tag (`> 1.0.0`) is pushed. When updating Docs cross-links, verify the live `docs.nimi.ai` release first.
 - **Protected `portal-production` approval & credential isolation**:
-  - `build` and `security` run with zero Cloudflare secrets, never execute scripts inside Creative archives, emit per-file `SHA256SUMS` and provenance `manifest.json`, and upload one immutable artifact.
+  - `build` and `security` run with zero Cloudflare secrets, never execute scripts inside Creative archives, and keep build outputs separate from verification metadata. The build uploads two immutable artifacts, the composed site and its metadata (`SHA256SUMS` and `manifest.json`). Deployment downloads both by artifact ID.
   - `deploy-production` and `rollback` are serialized (`cancel-in-progress: false`), require repository variable `PORTAL_PRODUCTION_ENABLED=true`, and run inside the protected GitHub Environment `portal-production` (with required human reviewers).
   - Before uploading (`--no-bundle`), `cloudflare-release.mjs preflight` verifies `production_branch === "main"`, `APP_HOST -> nimi-hosted-web` (production-only), optional `PORTAL_EXPECTED_PRODUCTION_UUID` concurrency lock, and idempotent/conflict rules (skipping upload if identical `portal/vX.Y.Z` + tree SHA-256 is already live; aborting on version or digest conflict).
-- **Manual dry-run, preview, and rollback**:
-  - Dispatch **Deploy official Web** with `portal_tag=portal/vX.Y.Z` and `deploy_target=verify-only` (default; zero cloud uploads) or `deploy_target=preview` (requires `PORTAL_PREVIEW_ENABLED=true`).
+- **Manual verification, preview, production and rollback**:
+  - Dispatch **Deploy official Web** with `portal_tag=portal/vX.Y.Z` and `deploy_target=verify-only` (default; zero cloud uploads), `deploy_target=preview` (requires `PORTAL_PREVIEW_ENABLED=true`) or `deploy_target=production` (same protected approval as a tag push).
   - For emergency rollback, leave `portal_tag` empty and set `rollback_deployment_id` to a previously verified **production** deployment UUID on Pages project `nimi` (preview UUIDs are rejected). The job verifies post-rollback HTTP responses on `https://nimi.ai`, `/login`, `/account/runtime`, `/account/connect`, and `/.well-known/nimi-apps/home`. Rollback affects Pages assets/worker only—never Realm data, Registry admission, or Runtime state.

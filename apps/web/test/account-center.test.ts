@@ -425,7 +425,7 @@ test('unbound account overview guides new desktop users with honest Beta disclos
       ),
     );
     assert.match(macHtml, /data-overview-mode="onboarding"/);
-    assert.ok(macHtml.includes(`href="${macosInstaller!.url}"`));
+    assert.ok(macosInstaller ? macHtml.includes(`href="${macosInstaller.url}"`) : !macHtml.includes('/releases/download/'));
     assert.ok(macHtml.includes('href="/account/runtime"'));
     assert.ok(macHtml.includes('href="/account/security"'));
     assert.ok(macHtml.includes('href="/account/friends"'));
@@ -447,8 +447,12 @@ test('unbound account overview guides new desktop users with honest Beta disclos
       ),
     );
     const warningIdx = winHtml.indexOf('SmartScreen');
-    const exeIdx = winHtml.indexOf(`href="${windowsInstaller!.url}"`);
-    assert.ok(warningIdx > 0 && exeIdx > warningIdx, 'Windows Authenticode/SmartScreen notice must precede direct .exe CTA');
+    if (windowsInstaller) {
+      const exeIdx = winHtml.indexOf(`href="${windowsInstaller.url}"`);
+      assert.ok(warningIdx > 0 && exeIdx > warningIdx, 'Windows Authenticode/SmartScreen notice must precede direct .exe CTA');
+    } else {
+      assert.ok(!winHtml.includes('/releases/download/'));
+    }
 
     const enrichedHtml = renderToStaticMarkup(
       createElement(
@@ -478,8 +482,7 @@ test('unbound account overview guides new desktop users with honest Beta disclos
         }),
       ),
     );
-    assert.ok(!mobileHtml.includes(macosInstaller!.url));
-    assert.ok(!mobileHtml.includes(windowsInstaller!.url));
+    assert.ok(!mobileHtml.includes('/releases/download/'));
     assert.match(mobileHtml, /复制电脑端下载链接|Copy desktop download link/u);
   }
 });
@@ -710,7 +713,7 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   assert.ok(portalHtml.includes('data-testid="mobile-nav:explore"'));
   assert.ok(portalHtml.includes('data-testid="mobile-nav:apps"'));
   assert.ok(portalHtml.includes('ac-friend-alert-pill'));
-  assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared landing LanguageToggle');
+  assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared LanguageToggle');
   assert.match(portalHtml, /aria-haspopup="menu"[^>]*aria-label="(?:语言|Language)"/);
 
   const connectHtml = renderToStaticMarkup(
@@ -779,14 +782,17 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   );
   assert.match(downloadHtml, /data-account-layout="download"/);
   assert.ok(!downloadHtml.includes('ac-settings-sidebar'));
-  assert.ok(downloadHtml.includes('id="preview-scope"'), '/account/download reuses the shared landing download hero');
-  assert.ok(downloadHtml.includes('id="download-desktop"'), '/account/download reuses the shared landing platform card');
-  assert.ok(downloadHtml.includes('id="download-onboarding-heading"'), '/account/download reuses the shared landing onboarding steps');
-  assert.ok(downloadHtml.includes(`href="${macosInstaller!.url}"`));
-  assert.ok(downloadHtml.includes(`href="${windowsInstaller!.url}"`));
-  const winWarningIdx = downloadHtml.indexOf('id="preview-warning"');
-  const winExeIdx = downloadHtml.indexOf(`href="${windowsInstaller!.url}"`);
-  assert.ok(winWarningIdx > 0 && winExeIdx > winWarningIdx, 'Windows Authenticode/SmartScreen warning precedes Windows .exe link in /account/download');
+  assert.ok(downloadHtml.includes('id="preview-scope"'), '/account/download reuses the shared download hero');
+  assert.ok(downloadHtml.includes('id="download-desktop"'), '/account/download reuses the shared platform card');
+  assert.ok(downloadHtml.includes('id="download-onboarding-heading"'), '/account/download reuses the shared onboarding steps');
+  assert.ok(macosInstaller ? downloadHtml.includes(`href="${macosInstaller.url}"`) : !downloadHtml.includes('id="installer-macos"'));
+  if (windowsInstaller) {
+    const winWarningIdx = downloadHtml.indexOf('id="preview-warning"');
+    const winExeIdx = downloadHtml.indexOf(`href="${windowsInstaller.url}"`);
+    assert.ok(winWarningIdx > 0 && winExeIdx > winWarningIdx, 'Windows Authenticode/SmartScreen warning precedes Windows .exe link in /account/download');
+  } else {
+    assert.ok(!downloadHtml.includes('id="installer-windows"'));
+  }
   assert.equal(accountReturnTo('?returnTo=%2Faccount%2Fdownload'), '/account/download');
 });
 
@@ -888,7 +894,7 @@ test('my host view renders honest standby state, past vs future eligibility, unb
   );
   assert.match(unboundHtml, /data-host-view="unbound"/);
   assert.ok(unboundHtml.includes('@halliday'));
-  assert.ok(unboundHtml.includes(`href="${macosInstaller!.url}"`));
+  assert.ok(macosInstaller ? unboundHtml.includes(`href="${macosInstaller.url}"`) : !unboundHtml.includes('/releases/download/'));
 
   const reinitHtml = renderToStaticMarkup(
     createElement(

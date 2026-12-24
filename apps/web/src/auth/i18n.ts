@@ -253,9 +253,8 @@ export function initializeWebAccountI18n(): Promise<void> {
     return Promise.resolve();
   }
   if (pendingInit) return pendingInit;
-  // Resolve with the same chain as the landing page (URL > persisted landing
-  // locale > browser language). The static HTML hardcodes <html lang="en">,
-  // so documentElement.lang is not a usable signal on a fresh load.
+  // Account Web resolves URL > persisted preference > browser language > default.
+  // The static HTML language is not a usable signal on a fresh load.
   pendingInit = (async () => {
     const language = initialPublicPageLocale();
     await i18n.use(initReactI18next).init({

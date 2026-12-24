@@ -19,7 +19,7 @@ The [Desktop App](../desktop/README.md) runs Home and supervises the local Runti
 
 ## Local Development
 
-From the repository root, choose one of the following commands to run the standalone Account Web dev server (`/login`, `/register`, `/account/*`), or use `pnpm --filter @nimiplatform/web preview:composed` to preview the composed portal locally.
+From the repository root, choose one of the following commands to run the standalone Account Web dev server (`/login`, `/register`, `/account/*`). The root path redirects to `/account`. For the public site and Worker, [build and preview the composed portal](DEPLOYMENT.md#composing--previewing-locally).
 
 ```bash
 pnpm dev:web
@@ -57,10 +57,6 @@ pnpm --filter @nimiplatform/web build
 
 ## Production Hosting & Releases
 
-When updating [the installer snapshot](../../config/published-installers.json), first follow the [installer preparation steps](DEPLOYMENT.md#refreshing-published-installer-snapshots). This command changes the list of installers offered to visitors.
-
-```bash
-pnpm --filter @nimiplatform/web run refresh:installers <installer-directory>
-```
+Follow the [installer preparation steps](DEPLOYMENT.md#refreshing-published-installer-snapshots) to refresh [the installer snapshot](../../config/published-installers.json) for Account Web. The public download page ships in the Creative Web artifact and needs its own verified update.
 
 See [`DEPLOYMENT.md`](DEPLOYMENT.md) for Cloudflare Pages production origins, installer snapshot updates, CI deployment gates, and rollback procedures.

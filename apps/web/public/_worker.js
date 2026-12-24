@@ -474,7 +474,7 @@ export function createPortalWorker(embeddedConfig = null) {
       const accountPath = isAccountPath(decodedPath);
 
       if (!composed) {
-        // Legacy fallback mode (pre-W1 cutover)
+        // Uncomposed fixture and compatibility path. Production requires a verified route manifest.
         if (/^\/blueyard(?:\.html)?\/?$/u.test(decodedPath)) {
           return new Response(request.method === 'HEAD' ? null : 'Gone', { status: 410 });
         }

@@ -14,7 +14,8 @@ test('Web public env resolver admits only exact non-secret client keys', () => {
       VITE_NIMI_GOOGLE_CLIENT_ID: allowedCanary,
       VITE_NIMI_REALM_ENVIRONMENT_ID: 'realm-local',
       VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID: 'nimi.manager.web',
-      VITE_LANDING_DOCS_SOURCE_URL: 'https://github.com/example/project/tree/main/docs',
+      VITE_LANDING_DEFAULT_LOCALE: 'zh',
+      VITE_LANDING_DOCS_SOURCE_URL: forbiddenCanary,
       NIMI_FIRST_PARTY_ACCOUNT_PASSWORD: forbiddenCanary,
       NIMI_ACCESS_TOKEN: forbiddenCanary,
       VITE_NIMI_ACCESS_TOKEN: forbiddenCanary,
@@ -29,9 +30,10 @@ test('Web public env resolver admits only exact non-secret client keys', () => {
   assert.equal(resolved.VITE_NIMI_REALM_ENVIRONMENT_ID, 'realm-local');
   assert.equal(resolved.VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID, 'nimi.manager.web');
   assert.equal(
-    createWebPublicEnvDefines(resolved)['import.meta.env.VITE_LANDING_DOCS_SOURCE_URL'],
-    JSON.stringify('https://github.com/example/project/tree/main/docs'),
+    createWebPublicEnvDefines(resolved)['import.meta.env.VITE_LANDING_DEFAULT_LOCALE'],
+    JSON.stringify('zh'),
   );
+  assert.deepEqual(WEB_PUBLIC_ENV_KEYS.filter((key) => key.startsWith('VITE_LANDING_')), ['VITE_LANDING_DEFAULT_LOCALE']);
   assert.deepEqual(
     Object.keys(resolved).filter((key) => !WEB_PUBLIC_ENV_KEYS.includes(key as never)),
     [],

@@ -1,11 +1,11 @@
 export type WebLocale = 'en' | 'zh';
-export type LandingLocale = WebLocale;
 
 export type StorageLike = {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
 };
 
+// Preserve language choices saved before Account Web was separated from the public site.
 export const LANDING_LOCALE_STORAGE_KEY = 'nimi.landing.locale';
 
 export function normalizeLocale(raw: unknown): WebLocale | null {

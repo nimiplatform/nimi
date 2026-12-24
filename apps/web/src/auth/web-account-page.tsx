@@ -43,8 +43,7 @@ const AUTH_LOCALE_OPTIONS = {
   },
 } as const;
 
-// Keep the landing homepage neutral surfaces; focus and action accents come
-// from the shared Nimi auth theme.
+// Focus and action accents come from the shared Nimi auth theme.
 function WebAccountStatusShell({ header, children }: { header?: ReactNode; children: ReactNode }) {
   return (
     <main

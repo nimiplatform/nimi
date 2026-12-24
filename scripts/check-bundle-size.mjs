@@ -9,7 +9,7 @@ const repoRoot = path.resolve(scriptDir, '..');
 const baselinePath = path.join(scriptDir, 'bundle-size-baseline.json');
 const TARGET_DIST_CANDIDATES = {
   desktop: ['apps/desktop/dist', 'desktop/dist'],
-  web: ['apps/web/dist-account', 'apps/web/dist', 'web/dist'],
+  web: ['apps/web/dist-account'],
   lab: ['apps/lab/dist'],
 };
 
@@ -30,17 +30,9 @@ function formatBytes(bytes) {
 function parseEntryScriptPath(indexHtml) {
   const scriptMatch = indexHtml.match(/<script[^>]+type="module"[^>]+src="([^"]+\.js)"[^>]*>/i);
   if (!scriptMatch || !scriptMatch[1]) {
-    throw new Error('entry script not found in index.html');
+    throw new Error('module entry script not found in HTML');
   }
   return scriptMatch[1];
-}
-
-async function fileExists(targetPath) {
-  try {
-    return (await fs.stat(targetPath)).isFile();
-  } catch {
-    return false;
-  }
 }
 
 async function dirExists(targetPath) {
@@ -53,9 +45,7 @@ async function dirExists(targetPath) {
 
 async function readEntryChunkSize(targetName) {
   const distDir = await resolveTargetDistDir(targetName);
-  const indexPath = targetName === 'web' && await fileExists(path.join(distDir, 'account.html'))
-    ? path.join(distDir, 'account.html')
-    : path.join(distDir, 'index.html');
+  const indexPath = path.join(distDir, targetName === 'web' ? 'account.html' : 'index.html');
   const html = await fs.readFile(indexPath, 'utf8');
   const entryScript = parseEntryScriptPath(html);
   const scriptPath = entryScript.startsWith('/')
@@ -136,10 +126,7 @@ async function readLargestVendorChunk(targetName, separatelyBudgetedPrefixes) {
 
 async function readLargestChunk(targetName, include, label) {
   const distDir = await resolveTargetDistDir(targetName);
-  const accountAssetsDir = path.join(distDir, 'account-assets');
-  const distAssetsDir = targetName === 'web' && await dirExists(accountAssetsDir)
-    ? accountAssetsDir
-    : path.join(distDir, 'assets');
+  const distAssetsDir = path.join(distDir, targetName === 'web' ? 'account-assets' : 'assets');
   const entries = await fs.readdir(distAssetsDir, { withFileTypes: true });
   const jsFiles = entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.js'))

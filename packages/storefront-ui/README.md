@@ -10,7 +10,7 @@ This private React 19 package renders catalog and App detail views for [Desktop 
 
 | View | Exports |
 | --- | --- |
-| Home and landing page discovery | `AppDiscovery`, `useDiscoveryView`, `useDiscoveryImages`, `useStorefrontPreviews` |
+| Desktop Home discovery | `AppDiscovery`, `useDiscoveryView`, `useDiscoveryImages`, `useStorefrontPreviews` |
 | Browse and spotlight | `StorefrontCatalog`, `StorefrontSpotlight`, `StorefrontDirectory` |
 | Inspect an App | `StorefrontDetailPage`, `StorefrontDetailView`, `ExperienceGallery` |
 | Explain requirements and safety | `StorefrontSafety`, `formatAccessLabel`, `formatCapabilityLabel`, `deriveCarrierBadges` |
@@ -18,9 +18,9 @@ This private React 19 package renders catalog and App detail views for [Desktop 
 
 ## Integrate discovery
 
-Pass localized cards, featured items and shelves to `AppDiscovery`. Each card's `onOpen` and `actionLabel` describe the same destination. Desktop opens product details and supplies actual availability and source information. The landing page opens an interactive example from its own sample data.
+Pass localized cards, featured items and shelves to `AppDiscovery`. Each card's `onOpen` and `actionLabel` describe the same destination. Desktop opens product details and supplies actual availability and source information. [Web account pages](../../apps/web/src/auth/account-apps.tsx) use `StorefrontCatalog` for discovery and `StorefrontDetailPage` for individual listings. Public website content is maintained separately in `nimi-creative`.
 
-Use the App's wide capsule for the cover and its ordered showcase for card previews and the detail gallery. The landing page reads the synchronized App artwork directly. Only demos without a storefront use separate localized screenshots. Public catalogs use `useStorefrontPreviews` to load the active revision on demand and share the result across cards.
+Use the App's wide capsule for the cover and its ordered showcase for card previews and the detail gallery. Desktop uses `useStorefrontPreviews` to load the active revision on demand and share the result across cards.
 
 Keep search and platform filters in the host. Pass the matching cards as `apps` and set `filtered` to hide editorial content. If details replace the catalog, keep `useDiscoveryView()` in the parent and pass it as `view` to retain the selected feature, shelf and layout. The host owns vertical scroll restoration.
 
