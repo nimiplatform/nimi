@@ -13,7 +13,7 @@ async function fixture(t) {
   const root=await mkdtemp(path.join(os.tmpdir(),'nimi-release-assets-')); t.after(()=>rm(root,{recursive:true,force:true}));
   const first=signedProductFixture(); const pem=first.privateKey.export({type:'pkcs8',format:'pem'});
   const windowsRoot=path.join(root,'windows-payload'); await mkdir(windowsRoot);
-  for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml', 'runtime/resources/nimi-apps/zhiyu/nimi.app.yaml']) {const target=path.join(windowsRoot,file);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,`fixture ${file}`);}
+  for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml']) {const target=path.join(windowsRoot,file);await mkdir(path.dirname(target),{recursive:true});await writeFile(target,`fixture ${file}`);}
   const windowsComponents={desktop:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'resources/app.asar'))},runtime:{version:first.candidate.version,sha256:await hashProductFile(path.join(windowsRoot,'runtime/nimi.exe'))}};
   const inventory=(await createWindowsProductIdentity({root:windowsRoot,version:first.candidate.version,sourceRevision:first.candidate.sourceRevision,components:windowsComponents,privateKey:pem,publicKey:first.key})).envelope;
   const second=signedProductFixture({target:'windows-amd64',publishedAt:first.candidate.publishedAt,expiresAt:first.candidate.expiresAt,components:windowsComponents},undefined,first.privateKey);

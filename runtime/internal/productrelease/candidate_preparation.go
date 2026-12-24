@@ -22,6 +22,26 @@ type CandidateUse struct {
 
 func SameCandidate(left, right Identity) bool { return reflect.DeepEqual(left, right) }
 
+// The signed identity authorizes forward repair even if old code is missing.
+// Only the exact current candidate can complete without replacing the service.
+func checkServiceIdentity(root, file string, candidate Identity, publicKey string) (bool, error) {
+	if !strings.EqualFold(file, filepath.Join(root, "runtime", "nimi.exe")) {
+		return false, fmt.Errorf("unadmitted prior service role")
+	}
+	raw, err := os.ReadFile(filepath.Join(root, IdentityFile))
+	if err != nil {
+		return false, err
+	}
+	identity, err := VerifyIdentity(raw, publicKey)
+	if err != nil {
+		return false, err
+	}
+	if filepath.Base(root) != identity.Version {
+		return false, fmt.Errorf("prior service identity mismatch")
+	}
+	return CompleteExistingService(candidate, identity, identity.Version == candidate.Version)
+}
+
 func CompleteExistingService(candidate, prior Identity, serviceReferencesTarget bool) (bool, error) {
 	order, err := CompareVersions(candidate.Version, prior.Version)
 	completion := order == 0 && serviceReferencesTarget && SameCandidate(candidate, prior)

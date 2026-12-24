@@ -66,10 +66,10 @@ func main() {
 	case len(args) == 2 && args[0] == "--apply":
 		err = apply(args[1])
 	case len(args) == 4 && args[0] == "--prepare":
-		err = prepareWithBudget(args[1], args[2], args[3], true)
+		err = prepareWithBudget(args[1], args[2], args[3])
 	case len(args) == 6 && args[0] == "--prepare":
 		if err = verifyAuthorizedUpdate(args[1], args[4], args[5], nil); err == nil {
-			err = prepareWithBudget(args[1], args[2], args[3], false)
+			err = prepareWithBudget(args[1], args[2], args[3])
 		}
 	case len(args) == 2 && args[0] == "--install":
 		err = install(args[1], "", "")
@@ -462,7 +462,7 @@ func elevated() error {
 	}
 	return nil
 }
-func prepare(version string, payloadBytes, payloadEntries uint64, standalone bool) error {
+func prepare(version string, payloadBytes, payloadEntries uint64) error {
 	if err := elevated(); err != nil {
 		return err
 	}
@@ -518,7 +518,7 @@ func prepare(version string, payloadBytes, payloadEntries uint64, standalone boo
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	use, err := candidateUse(root, expected, standalone)
+	use, err := candidateUse(root, expected)
 	if err != nil {
 		return err
 	}
@@ -644,7 +644,7 @@ func install(version, jobPath, requestHash string) error {
 	config := mgr.Config{ServiceType: windows.SERVICE_WIN32_OWN_PROCESS, StartType: mgr.StartManual, ErrorControl: mgr.ErrorNormal, DisplayName: "Nimi Runtime", ServiceStartName: "LocalSystem", BinaryPathName: binaryPath}
 	if err == nil {
 		defer func() { _ = service.Close() }()
-		prior, err := inspectExistingService(service, identity, jobPath == "")
+		prior, err := inspectExistingService(service, identity)
 		if err != nil {
 			return err
 		}

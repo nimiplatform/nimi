@@ -29,13 +29,13 @@ func preflightCandidateExtraction(root string, expected productrelease.Identity,
 	return checkExtractionSpace(filepath.Dir(root), payload, entries)
 }
 
-func prepareWithBudget(version, rawBytes, rawEntries string, standalone bool) error {
+func prepareWithBudget(version, rawBytes, rawEntries string) error {
 	bytes, byteErr := strconv.ParseUint(rawBytes, 10, 64)
 	entries, entryErr := strconv.ParseUint(rawEntries, 10, 64)
 	if byteErr != nil || entryErr != nil || bytes == 0 || entries == 0 {
 		return fmt.Errorf("UPDATE_EXTRACTION_BUDGET_INVALID")
 	}
-	return prepare(version, bytes, entries, standalone)
+	return prepare(version, bytes, entries)
 }
 
 func extractionRequiredBytes(payload, entries, allocationUnit uint64) (uint64, error) {

@@ -31,7 +31,7 @@ func fixtureIdentity(t *testing.T) (Identity, string) {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{}
-	for _, name := range []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml", "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml", "resources/app.asar.unpacked/native.node"} {
+	for _, name := range []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml", "resources/app.asar.unpacked/native.node"} {
 		file := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 			t.Fatal(err)
@@ -41,7 +41,7 @@ func fixtureIdentity(t *testing.T) (Identity, string) {
 		}
 		files[name], _ = FileSHA256(file)
 	}
-	identity := Identity{Schema: "nimi-windows-product-identity/v2", ReleaseID: "nimi/v0.3.0", Version: "0.3.0", Channel: "beta", Target: "windows-amd64", SourceRevision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Files: files, Components: Components{Desktop: Component{Version: "0.3.0", SHA256: files["resources/app.asar"]}, Runtime: Component{Version: "0.3.0", SHA256: files["runtime/nimi.exe"]}}}
+	identity := Identity{Schema: "nimi-windows-product-identity/v2", ReleaseID: "nimi/v0.4.0", Version: "0.4.0", Channel: "beta", Target: "windows-amd64", SourceRevision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Files: files, Components: Components{Desktop: Component{Version: "0.4.0", SHA256: files["resources/app.asar"]}, Runtime: Component{Version: "0.4.0", SHA256: files["runtime/nimi.exe"]}}}
 	return identity, root
 }
 func TestSignedCompleteIdentityRejectsWrongKeyAndUnadmittedBytes(t *testing.T) {
@@ -112,7 +112,7 @@ func TestInventoryRejectsExtraAndSymlink(t *testing.T) {
 func TestReleaseFreshnessImmutableURLAndForwardCompatibility(t *testing.T) {
 	identity, _ := fixtureIdentity(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	release := Release{Schema: "nimi-product-release/v2", ReleaseID: identity.ReleaseID, Version: identity.Version, Channel: "beta", Target: identity.Target, SourceRevision: identity.SourceRevision, Components: identity.Components, PublishedAt: now.Add(-time.Minute).Format("2006-01-02T15:04:05.000Z"), ExpiresAt: now.Add(time.Hour).Format("2006-01-02T15:04:05.000Z"), Compatibility: Compatibility{MinimumProductVersion: "0.2.0", MinimumOSVersion: "10.0.19041", DataPolicy: "owner-approved-forward"}, Asset: Asset{Name: "Nimi-0.3.0-windows-amd64.exe", URL: "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.3.0/Nimi-0.3.0-windows-amd64.exe", Size: 100, SHA256: identity.Files["Nimi.exe"], Installer: "windows-exe"}}
+	release := Release{Schema: "nimi-product-release/v2", ReleaseID: identity.ReleaseID, Version: identity.Version, Channel: "beta", Target: identity.Target, SourceRevision: identity.SourceRevision, Components: identity.Components, PublishedAt: now.Add(-time.Minute).Format("2006-01-02T15:04:05.000Z"), ExpiresAt: now.Add(time.Hour).Format("2006-01-02T15:04:05.000Z"), Compatibility: Compatibility{MinimumProductVersion: "0.2.0", MinimumOSVersion: "10.0.19041", DataPolicy: "owner-approved-forward"}, Asset: Asset{Name: "Nimi-0.4.0-windows-amd64.exe", URL: "https://github.com/nimiplatform/nimi/releases/download/nimi%2Fv0.4.0/Nimi-0.4.0-windows-amd64.exe", Size: 100, SHA256: identity.Files["Nimi.exe"], Installer: "windows-exe"}}
 	raw, key := signed(t, release)
 	if _, err := VerifyRelease(raw, key, now); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestReleaseFreshnessImmutableURLAndForwardCompatibility(t *testing.T) {
 	if CheckCompatibility(release, "0.2.0", "10.0.22631") != nil {
 		t.Fatal("forward candidate refused")
 	}
-	for _, current := range []string{"0.3.0", "0.4.0", "0.1.0"} {
+	for _, current := range []string{"0.4.0", "0.4.1", "0.1.0"} {
 		if CheckCompatibility(release, current, "10.0.22631") == nil {
 			t.Fatal("incompatible product accepted")
 		}
@@ -138,28 +138,31 @@ func TestReleaseFreshnessImmutableURLAndForwardCompatibility(t *testing.T) {
 	}
 }
 
-func TestReleaseInventoryRequiresInstalledAppDeclarations(t *testing.T) {
-	for _, manifest := range []string{"runtime/resources/nimi-apps/desktop/nimi.app.yaml", "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml"} {
-		identity, root := fixtureIdentity(t)
-		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(manifest)), []byte("altered"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if VerifyInventory(root, identity) == nil {
-			t.Fatalf("changed declaration admitted: %s", manifest)
-		}
-		delete(identity.Files, manifest)
-		raw, key := signed(t, identity)
-		if _, err := VerifyIdentity(raw, key); err == nil {
-			t.Fatalf("missing declaration admitted: %s", manifest)
-		}
-		identity.Version, identity.ReleaseID = "0.4.0-beta.1", "nimi/v0.4.0-beta.1"
-		raw, key = signed(t, identity)
-		_, err := VerifyIdentity(raw, key)
-		if (err == nil) != (manifest == "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml") {
-			t.Fatalf("unexpected current layout decision without %s: %v", manifest, err)
-		}
-		if VerifyInventory(root, identity) == nil {
-			t.Fatal("undeclared old bytes admitted in a new installation")
-		}
+func TestReleaseInventoryRequiresHomeAndRejectsUnlistedAppBytes(t *testing.T) {
+	identity, root := fixtureIdentity(t)
+	manifest := "runtime/resources/nimi-apps/desktop/nimi.app.yaml"
+	extra := filepath.Join(root, "runtime/resources/nimi-apps/other/nimi.app.yaml")
+	if err := os.MkdirAll(filepath.Dir(extra), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(extra, []byte("unlisted"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if VerifyInventory(root, identity) == nil {
+		t.Fatal("undeclared App bytes admitted")
+	}
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(manifest)), []byte("altered"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if VerifyInventory(root, identity) == nil {
+		t.Fatal("changed Home declaration admitted")
+	}
+	delete(identity.Files, manifest)
+	raw, key := signed(t, identity)
+	if _, err := VerifyIdentity(raw, key); err == nil {
+		t.Fatal("missing Home declaration admitted")
 	}
 }

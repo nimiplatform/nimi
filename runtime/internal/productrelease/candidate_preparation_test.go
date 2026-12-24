@@ -176,8 +176,8 @@ func TestExistingSCMTargetCompletesOnlyExactCandidateWithoutDowngrade(t *testing
 		case "other-bytes":
 			prior.Files = map[string]string{}
 		case "older-candidate":
-			prior.Version = "0.4.0"
-			prior.ReleaseID = "nimi/v0.4.0"
+			prior.Version = "0.4.1"
+			prior.ReleaseID = "nimi/v0.4.1"
 		}
 		if _, err := CompleteExistingService(identity, prior, target); err == nil {
 			t.Fatalf("unsafe completion %s", fault)

@@ -21,35 +21,32 @@ test('unsigned setup architecture is separate from x64 product; unknown or certi
 });
 test('signed full inventory binds native dependencies, cohort and role; policy key is mandatory', async () => {
   const root=await mkdtemp(path.join(os.tmpdir(),'nimi-windows-identity-')); try {
-    for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml', 'runtime/resources/nimi-apps/zhiyu/nimi.app.yaml','resources/app.asar.unpacked/native.node']) { const target=path.join(root,file); await mkdir(path.dirname(target),{recursive:true}); await writeFile(target,`engineering ${file}`); }
+    for(const file of ['Nimi.exe','runtime/nimi.exe','NimiProductUpdater.exe','resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml','resources/app.asar.unpacked/native.node']) { const target=path.join(root,file); await mkdir(path.dirname(target),{recursive:true}); await writeFile(target,`engineering ${file}`); }
     const key=generateKeyPairSync('ed25519'), publicKey=key.publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('base64');
-    const components={desktop:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'resources/app.asar'))},runtime:{version:'0.3.0',sha256:await hashProductFile(path.join(root,'runtime/nimi.exe'))}};
-    const input={root,version:'0.3.0',sourceRevision:'a'.repeat(40),components,privateKey:key.privateKey.export({type:'pkcs8',format:'pem'}),publicKey};
+    const components={desktop:{version:'0.4.0',sha256:await hashProductFile(path.join(root,'resources/app.asar'))},runtime:{version:'0.4.0',sha256:await hashProductFile(path.join(root,'runtime/nimi.exe'))}};
+    const input={root,version:'0.4.0',sourceRevision:'a'.repeat(40),components,privateKey:key.privateKey.export({type:'pkcs8',format:'pem'}),publicKey};
     const result=await createWindowsProductIdentity(input); assert.deepEqual(await verifyWindowsProductIdentity(result.envelope,publicKey),result.identity);
     assert.ok(result.identity.files['resources/app.asar.unpacked/native.node']);
-    for (const app of ['desktop', 'zhiyu']) {
-      const files = { ...result.identity.files };
-      delete files[`runtime/resources/nimi-apps/${app}/nimi.app.yaml`];
-      assert.throws(() => validateWindowsProductIdentity({ ...result.identity, files }), /UPDATE_COHORT_INVALID/);
-      const current = { ...result.identity, files, version: '0.4.0-beta.1', releaseId: 'nimi/v0.4.0-beta.1' };
-      if (app === 'zhiyu') assert.equal(validateWindowsProductIdentity(current), current);
-      else assert.throws(() => validateWindowsProductIdentity(current), /UPDATE_COHORT_INVALID/);
-    }
+    const files = { ...result.identity.files };
+    delete files['runtime/resources/nimi-apps/desktop/nimi.app.yaml'];
+    assert.throws(() => validateWindowsProductIdentity({ ...result.identity, files }), /UPDATE_COHORT_INVALID/);
+    assert.throws(() => validateWindowsProductIdentity({ ...result.identity, schema: 'nimi-windows-product-identity/v1' }), /UPDATE_COHORT_INVALID/);
+    assert.throws(() => validateWindowsProductIdentity({ ...result.identity, version: 'x', releaseId: 'nimi/vx' }), /UPDATE_VERSION_INVALID/);
     await assert.rejects(createWindowsProductIdentity({...input,publicKey:null}),/UPDATE_TRUST_NOT_CONFIGURED/);
     for(const name of ['../escape','resources/CON.txt','Nimi.exe:evil','nimi.exe']) assert.throws(()=>validateWindowsProductIdentity({...result.identity,files:{...result.identity.files,[name]:'a'.repeat(64)}}),/UPDATE_COHORT_INVALID/);
     await assert.rejects(verifyWindowsProductIdentity({...result.envelope,signature:'A'.repeat(88)},publicKey),/UPDATE_(SIGNATURE|METADATA)_INVALID/);
   } finally { await rm(root,{recursive:true,force:true}); }
 });
 test('formal generated installer secures bootstrap before extraction and never launches Home elevated', () => {
-  const script=windowsNsisScript({root:'C:\\candidate\\$source',output:'C:\\candidate\\Nimi.exe',version:'0.3.0',extraction:{logicalBytes:4096,entries:8}});
+  const script=windowsNsisScript({root:'C:\\candidate\\$source',output:'C:\\candidate\\Nimi.exe',version:'0.4.0',extraction:{logicalBytes:4096,entries:8}});
   assert.ok(script.indexOf('SetFileSecurityW(w r0')<script.indexOf('\n  File "C:'));
-  assert.ok(script.includes('RequestExecutionLevel admin')); assert.ok(script.includes('RunningX64')); assert.ok(script.includes('--install 0.3.0')); assert.ok(!script.includes('ExecShell')); assert.ok(script.includes('$$source'));
+  assert.ok(script.includes('RequestExecutionLevel admin')); assert.ok(script.includes('RunningX64')); assert.ok(script.includes('--install 0.4.0')); assert.ok(!script.includes('ExecShell')); assert.ok(script.includes('$$source'));
   assert.throws(()=>windowsNsisScript({root:'C:\\x',output:'C:\\x',version:'../arbitrary'}));
 });
 
 test('each generated attempt has its own bootstrap and every exit reaches bounded cleanup; current owner bypasses extract', () => {
-  const script=windowsNsisScript({root:'C:\\candidate',output:'C:\\candidate\\Nimi.exe',version:'0.3.0',extraction:{logicalBytes:4096,entries:8}});
-  assert.ok(!script.includes('ProductInstaller-0.3.0'));
+  const script=windowsNsisScript({root:'C:\\candidate',output:'C:\\candidate\\Nimi.exe',version:'0.4.0',extraction:{logicalBytes:4096,entries:8}});
+  assert.ok(!script.includes('ProductInstaller-0.4.0'));
   const create=script.indexOf('GetTempFileName $0'), owned=script.indexOf('StrCpy $7 1');
   assert.ok(create>0 && owned>create);
   const cleanup=script.slice(script.indexOf('\n  end:'));
@@ -60,8 +57,8 @@ test('each generated attempt has its own bootstrap and every exit reaches bounde
   assert.ok(script.indexOf('IntCmp $2 10 currentowner')<script.indexOf('\n  extract:'));
   assert.ok(script.indexOf('\n  currentowner:')>script.indexOf('File /r'));
   assert.ok(script.includes('Goto end\n  installfail:') && script.includes('SetErrorLevel $2\n  end:'));
-  assert.ok(script.includes('--prepare 0.3.0 4096 8'));
-  assert.ok(script.indexOf('--prepare 0.3.0 4096 8') < script.indexOf('File /r'));
+  assert.ok(script.includes('--prepare 0.4.0 4096 8'));
+  assert.ok(script.indexOf('--prepare 0.4.0 4096 8') < script.indexOf('File /r'));
   const extractBlock = script.slice(script.indexOf('\n  extract:'), script.indexOf('\n  currentowner:'));
   assert.ok(extractBlock.includes('CopyFiles /SILENT'));
   assert.ok(extractBlock.includes('IfErrors fail'));

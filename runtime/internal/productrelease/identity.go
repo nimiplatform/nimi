@@ -123,9 +123,6 @@ func (identity Identity) Validate() error {
 		seen[strings.ToLower(name)] = true
 	}
 	required := []string{"Nimi.exe", "runtime/nimi.exe", "NimiProductUpdater.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml"}
-	if order, _ := CompareVersions(identity.Version, "0.4.0-beta.1"); order < 0 {
-		required = append(required, "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml")
-	}
 	for _, name := range required {
 		if !sha.MatchString(identity.Files[name]) {
 			return fmt.Errorf("required product role missing")
@@ -167,6 +164,18 @@ func FileSHA256(file string) (string, error) {
 		return "", fmt.Errorf("hash inventory file: %w", err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func verifyInstalledFiles(root string, files map[string]string, validatePath func(string) error) error {
+	if err := filepath.WalkDir(root, func(file string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return validatePath(file)
+	}); err != nil {
+		return err
+	}
+	return verifyInventoryFiles(root, files)
 }
 
 func VerifyInventory(root string, identity Identity) error {

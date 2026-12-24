@@ -9,7 +9,7 @@ export function validateWindowsProductIdentity(value) {
   closed(value, ['schema', 'releaseId', 'version', 'channel', 'target', 'sourceRevision', 'components', 'files']);
   if (value.schema !== 'nimi-windows-product-identity/v2' || value.target !== 'windows-amd64' || value.channel !== 'beta'
     || value.releaseId !== `nimi/v${value.version}` || !/^[a-f0-9]{40}$/u.test(value.sourceRevision)) rejectProductUpdate('UPDATE_COHORT_INVALID');
-  const legacyLayout = compareProductVersions(value.version, '0.4.0-beta.1') < 0;
+  compareProductVersions(value.version, value.version);
   closed(value.components, ['desktop', 'runtime']);
   for (const component of Object.values(value.components)) {
     closed(component, ['version', 'sha256']); compareProductVersions(component.version, component.version);
@@ -27,7 +27,6 @@ export function validateWindowsProductIdentity(value) {
     seen.add(name.toLowerCase());
   }
   const required = [...Object.values(WINDOWS_PRODUCT_ROLES), 'resources/app.asar', 'runtime/resources/nimi-apps/desktop/nimi.app.yaml'];
-  if (legacyLayout) required.push('runtime/resources/nimi-apps/zhiyu/nimi.app.yaml');
   for (const file of required) if (!SHA.test(value.files[file] ?? '')) rejectProductUpdate('UPDATE_COHORT_INVALID');
   if (value.files['resources/app.asar'] !== value.components.desktop.sha256 || value.files[WINDOWS_PRODUCT_ROLES.runtime] !== value.components.runtime.sha256) rejectProductUpdate('UPDATE_COHORT_INVALID');
   return value;

@@ -11,13 +11,15 @@ All routes accept `GET` only. Other methods return `405` even for cached entries
 | `/` or `/install.sh` | Runtime install script bundled with the Worker |
 | `/healthz` | Worker availability |
 | `/runtime/latest.json` | Latest verified stable Runtime release tagged `runtime/v<SemVer>` |
-| `/nimi/{channel}/{target}/latest.json` | Signed product update for a `stable` or `beta` channel on `macos-arm64` or `windows-amd64` |
+| `/nimi/v2/{channel}/{target}/latest.json` | Signed product update for a `stable` or `beta` channel on `macos-arm64` or `windows-amd64` |
 
 ## Diagnose missing or rejected releases
 
 The Runtime feed excludes Desktop, product and other component tags. It requires every target binary and `checksums.txt`, with digests matching the GitHub assets. No qualifying release returns `404 RUNTIME_RELEASE_NOT_FOUND`. Upstream fetch errors return `502`.
 
-The product feed checks immutable `nimi/v<SemVer>` releases for publisher signature, release identity, target, freshness and asset metadata. A failed check stops the response without selecting an older release. Missing releases return `404`. Missing trust configuration returns `503`. Check the feed itself even when `/healthz` responds.
+The unversioned product route always returns `404 UPDATE_RELEASE_NOT_FOUND`, even for cached releases. The gateway excludes authenticated v1 releases from v2 discovery.
+
+The v2 product feed checks immutable `nimi/v<SemVer>` releases for publisher signature, release identity, target, freshness and asset metadata. A failed check stops the response without selecting an older release. Missing releases return `404`. Missing trust configuration returns `503`. Check the feed itself even when `/healthz` responds.
 
 ## Architecture
 

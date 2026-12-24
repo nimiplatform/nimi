@@ -55,7 +55,7 @@ type existingService struct {
 }
 
 // Both preflight and the final SCM handoff check the live service definition.
-func inspectExistingService(service *mgr.Service, candidate productrelease.Identity, standalone bool) (existingService, error) {
+func inspectExistingService(service *mgr.Service, candidate productrelease.Identity) (existingService, error) {
 	config, err := service.Config()
 	if err != nil {
 		return existingService{}, err
@@ -72,13 +72,13 @@ func inspectExistingService(service *mgr.Service, candidate productrelease.Ident
 		return existingService{}, err
 	}
 	prior := existingService{restricted: sidType == windows.SERVICE_SID_TYPE_RESTRICTED, manualStart: config.StartType == mgr.StartManual}
-	prior.completion, err = productrelease.CheckServiceForInstall(path, candidate, standalone && prior.restricted && prior.manualStart)
+	prior.completion, err = productrelease.CheckServiceForInstall(path, candidate)
 	return prior, err
 }
 
 // This is a read-only query of the actual fixed SCM definition. A cache
 // receipt, leftover directory or installer exit cannot select this branch.
-func candidateUse(root string, expected productrelease.Identity, standalone bool) (productrelease.CandidateUse, error) {
+func candidateUse(root string, expected productrelease.Identity) (productrelease.CandidateUse, error) {
 	manager, err := mgr.Connect()
 	if err != nil {
 		return productrelease.CandidateUse{}, err
@@ -88,7 +88,7 @@ func candidateUse(root string, expected productrelease.Identity, standalone bool
 	use := productrelease.CandidateUse{}
 	if err == nil {
 		defer func() { _ = service.Close() }()
-		prior, err := inspectExistingService(service, expected, standalone)
+		prior, err := inspectExistingService(service, expected)
 		if err != nil {
 			return use, err
 		}

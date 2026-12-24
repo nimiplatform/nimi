@@ -2,9 +2,8 @@
 
 You can have a quick chat with your partners right in Home. If you have a
 compatible chat App on this computer, you can set it as the default for opening
-conversations outside Home and clear that choice at any time. Nimi no longer
-preinstalls Zhiyu or the original Avatar, both included in the 0.3.0 Beta.
-Zhiyu and the new Nimi Avatar are now separate projects. Utopia is an
+conversations outside Home and clear that choice at any time.
+Zhiyu and Nimi Avatar are separate projects. Utopia is an
 independent App in development for viewing and editing your partners' life
 space. When you enable autonomous life, Nimi Runtime keeps your partners'
 daily routines going even without Utopia installed.
@@ -17,25 +16,6 @@ daily routines going even without Utopia installed.
   installer is unsigned.** Before authorizing it, compare the file's SHA-256
   checksum with the digest shown for that download on this release page.
   If they differ, stop.
-
-## Moving from the 0.3.0 Beta
-
-**Use the full installer.** Nimi 0.3.0 will show no automatic update.
-
-1. Save your work and finish running tasks. Keep a separate copy of your original
-   artwork and export projects using each App's own controls. If your only copy
-   is inside Nimi and you cannot retrieve it, keep the current installation and
-   data and ask for recovery help before upgrading.
-   In the bundled Zhiyu app, copy any unsent text and references you want to
-   keep. Check the status of pending messages before sending them again.
-   Home and the separate Zhiyu app won't pick up drafts from the bundled app.
-2. Download the official full installer for your platform from this release.
-   Cancel before installation if you want to keep the current version.
-   On Windows, close Home and all Nimi Apps and run the full 0.4.0 installer
-   over the official 0.3.0 installation. Leave the old folder and service in
-   place. If the installer cannot verify the old files or service, keep your
-   data and ask for recovery help before trying again.
-3. Reopen Home as the same user and check your partners, artwork and projects.
 
 ## Uninstalling on Mac
 

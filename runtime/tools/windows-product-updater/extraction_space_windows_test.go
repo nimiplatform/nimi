@@ -18,9 +18,9 @@ import (
 )
 
 func TestCompleteCurrentCandidateDoesNotNeedExtractionSpace(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "0.3.0")
+	root := filepath.Join(t.TempDir(), "0.4.0")
 	files := map[string]string{}
-	for _, name := range []string{"Nimi.exe", "NimiProductUpdater.exe", "runtime/nimi.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml", "runtime/resources/nimi-apps/zhiyu/nimi.app.yaml"} {
+	for _, name := range []string{"Nimi.exe", "NimiProductUpdater.exe", "runtime/nimi.exe", "resources/app.asar", "runtime/resources/nimi-apps/desktop/nimi.app.yaml"} {
 		file := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 			t.Fatal(err)
@@ -30,8 +30,8 @@ func TestCompleteCurrentCandidateDoesNotNeedExtractionSpace(t *testing.T) {
 		}
 		files[name], _ = productrelease.FileSHA256(file)
 	}
-	identity := productrelease.Identity{Schema: "nimi-windows-product-identity/v2", Version: "0.3.0", ReleaseID: "nimi/v0.3.0", Channel: "beta", Target: "windows-amd64", SourceRevision: strings.Repeat("a", 40), Files: files,
-		Components: productrelease.Components{Desktop: productrelease.Component{Version: "0.3.0", SHA256: files["resources/app.asar"]}, Runtime: productrelease.Component{Version: "0.3.0", SHA256: files["runtime/nimi.exe"]}}}
+	identity := productrelease.Identity{Schema: "nimi-windows-product-identity/v2", Version: "0.4.0", ReleaseID: "nimi/v0.4.0", Channel: "beta", Target: "windows-amd64", SourceRevision: strings.Repeat("a", 40), Files: files,
+		Components: productrelease.Components{Desktop: productrelease.Component{Version: "0.4.0", SHA256: files["resources/app.asar"]}, Runtime: productrelease.Component{Version: "0.4.0", SHA256: files["runtime/nimi.exe"]}}}
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
