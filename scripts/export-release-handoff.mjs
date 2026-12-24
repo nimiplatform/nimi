@@ -1,9 +1,10 @@
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { PRODUCT_UPDATE_POLICY } from '../config/product-update-policy.mjs';
 import {
   collectApps,
   collectAppsOffline,
@@ -45,17 +46,14 @@ const repoRoot = path.resolve('.');
 const output = path.resolve(values.out || '.nimi/local/handoffs/web-docs-v1');
 const relOut = path.relative(repoRoot, output).replaceAll('\\', '/');
 assert(
-  relOut.startsWith('.nimi/local/handoffs/') || relOut.startsWith('..') || path.isAbsolute(values.out || ''),
+  relOut.startsWith('.nimi/local/handoffs/') || relOut.startsWith('../') || path.isAbsolute(relOut),
   'Output directory must be inside .nimi/local/handoffs/ or an external directory',
-);
-assert(
-  relOut !== '' && (!relOut.startsWith('.') || relOut.startsWith('.nimi/local/handoffs/') || relOut.startsWith('..')),
-  'Refusing to write handoff output into tracked repository root',
 );
 
 const selectedDomains = values.domains
   ? [...new Set(values.domains.split(',').map((d) => d.trim()).filter(Boolean))]
   : [...ALL_DOMAINS];
+assert(selectedDomains.length, 'Select at least one handoff domain');
 for (const d of selectedDomains) {
   assert(ALL_DOMAINS.includes(d), `Unknown handoff domain "${d}". Expected subset of: ${ALL_DOMAINS.join(', ')}`);
 }
@@ -76,6 +74,10 @@ async function build() {
   }
   const previous = fs.existsSync(baseFile) ? load(baseFile) : null;
   const warnings = [];
+  const workingTreeModified = Boolean(git('status', '--porcelain', '--untracked-files=normal'));
+  if (workingTreeModified) {
+    warnings.push('NOT-VERIFIED · working tree has uncommitted changes. The source revision identifies the base commit only.');
+  }
   if (values.offline) {
     warnings.push('NOT-VERIFIED · offline mode selected; remote feeds, npm registry, and live directory not queried');
   }
@@ -101,7 +103,7 @@ async function build() {
   }
 
   const target = home?.targetVersion ?? load('apps/desktop/package.json').version;
-  const policyChannel = home?.policyChannel ?? 'beta';
+  const policyChannel = PRODUCT_UPDATE_POLICY.channel;
   let currentRelease = null;
   if (home) {
     const selected = home.feeds.filter((f) => f.channel === home.policyChannel);
@@ -117,11 +119,14 @@ async function build() {
       warnings.push('PENDING · full installer bytes and bundled Apps not checked locally');
     }
     home.inventory = verified;
+    if (verified.status === 'VERIFIED' && verified.installers.some(({ target, bundledApps }) =>
+      !isDeepStrictEqual(bundledApps, home.siteInventory.find((row) => row.target === target)?.bundledApps),
+    )) home.siteDrift = true;
     if (!home.complete && !values.offline) {
       warnings.push('BLOCKED · update cohort incomplete or different from source target');
     }
     if (home.siteDrift) {
-      warnings.push('PENDING · engineering config/published-installers.json differs from signed feeds');
+      warnings.push('PENDING · reconcile config/published-installers.json with signed feeds and inspected installers');
     }
   }
 
@@ -137,7 +142,7 @@ async function build() {
       ] ||
       load('sdks/typescript/adapters/vercel-ai/package.json').peerDependencies?.['@nimiplatform/sdk'] ||
       null;
-    versions.home = home?.complete ? target : target;
+    versions.home = target;
     publicVersions = !values.offline && tools.items.every((t) => t.status === 'VERIFIED');
     if (!values.offline && !publicVersions) {
       warnings.push('BLOCKED · one or more target npm packages unavailable or deprecated');
@@ -149,7 +154,7 @@ async function build() {
 
   const observed = values.observations ? load(path.join(values.observations, 'observations.json')) : null;
   const index = apps ? appIndex(apps, observed) : [];
-  const reviewed = Boolean(home?.complete && currentRelease && observed?.productRevision === currentRelease.sourceRevision);
+  const reviewed = Boolean(home?.inventory.status === 'VERIFIED' && currentRelease && observed?.productRevision === currentRelease.sourceRevision);
   if (hasDomain('product') && !reviewed) {
     warnings.push('NOT-VERIFIED · refresh product and installer acceptance for this revision');
   }
@@ -157,7 +162,10 @@ async function build() {
     warnings.push(a.journey + ' · ' + a.slug + ' Web entry');
   }
 
-  for (const f of fs.readdirSync(kit).filter((name) => name.endsWith('.md'))) {
+  const guides = ['REFRESH.md', 'REVIEW.md'];
+  if (hasDomain('product')) guides.push('PRODUCT.md', 'WEB.md');
+  if (hasDomain('developer')) guides.push('DEVELOP.md');
+  for (const f of guides) {
     write(stage, f, fs.readFileSync(path.join(kit, f)));
   }
   write(stage, 'verify.mjs', fs.readFileSync(path.join(kit, 'verify.mjs')));
@@ -184,6 +192,7 @@ async function build() {
       ['zh', 'en'].map((lang) => [lang, load(`apps/desktop/src/shell/renderer/locales/${lang}/01-Navigation.json`)]),
     );
     const integrationBoundary = load(path.join(kit, 'website.json'));
+    for (const file of integrationBoundary.sources) assert(fs.statSync(file).isFile(), file);
     const releaseNotesBytes = fs.readFileSync('scripts/release/PRODUCT-RELEASE-NOTES.md');
     write(stage, 'product/home.json', home);
     write(stage, 'product/navigation.json', navigation);
@@ -220,6 +229,7 @@ async function build() {
       manifest: 'product/manifest.json',
       domainDigest: productDigest,
       complete: home.complete,
+      installerInventoryStatus: productManifest.installerInventoryStatus,
     };
   }
 
@@ -227,7 +237,11 @@ async function build() {
   let docsBasis = null;
   if (hasDomain('developer') && tools) {
     const models = modelCatalog();
-    docsBasis = collectEngineeringDocsBasis(stage, revision, previous?.sourceRevision || null);
+    // A commit diff cannot represent uncommitted inputs or their later removal.
+    const previousDeveloper = previous?.domains?.developer ?? previous?.inheritedDomains?.developer;
+    const comparable = !workingTreeModified && previousDeveloper?.workingTreeModified === false;
+    docsBasis = collectEngineeringDocsBasis(stage, revision, comparable ? previousDeveloper.sourceRevision : null);
+    if (previous && !docsBasis.compared) warnings.push('NOT-VERIFIED · no comparable developer revision, review all Docs topics');
     const examplesManifest = collectDeveloperExamples(stage);
     const workspaceContracts = await collectWorkspaceDeveloperContracts(stage);
     let starterTested = null;
@@ -250,6 +264,7 @@ async function build() {
         models: digest(fs.readFileSync(path.join(stage, 'developer/models.json'))),
         docsBasis: digest(fs.readFileSync(path.join(stage, 'developer/docs-basis.json'))),
         examples: digest(fs.readFileSync(path.join(stage, 'developer/examples-manifest.json'))),
+        skill: workspaceContracts.skillDigest,
         manifestV2: digest(fs.readFileSync(path.join(stage, 'developer/manifest-v2.json'))),
       }),
     );
@@ -263,6 +278,9 @@ async function build() {
       packages: versions,
       publicVersionsVerified: publicVersions,
       starterVerified: Boolean(starterTested),
+      skillSource: starterTested ? 'workspace-and-published' : 'workspace',
+      workingTreeModified,
+      skillDigest: workspaceContracts.skillDigest,
       skillFileCount: workspaceContracts.skillFiles,
       exampleFileCount: examplesManifest.count,
       docsBasisSummary: docsBasis.summary,
@@ -272,6 +290,8 @@ async function build() {
     write(stage, 'developer/manifest.json', developerManifest);
     domainManifests.developer = {
       manifest: 'developer/manifest.json',
+      sourceRevision: revision,
+      workingTreeModified,
       domainDigest: developerDigest,
       publicVersionsVerified: publicVersions,
     };
@@ -279,7 +299,7 @@ async function build() {
 
   // 4. Ecosystem Domain
   if (hasDomain('ecosystem') && apps) {
-    const otherProjects = knownProjects(apps.products).filter((p) => !p.directoryMatch);
+    const otherProjects = apps.offline ? [] : knownProjects(apps.products).filter((p) => !p.directoryMatch);
     write(stage, 'ecosystem/apps.json', apps);
     write(stage, 'ecosystem/app-index.json', index);
     write(stage, 'ecosystem/other-projects.json', otherProjects);
@@ -331,20 +351,24 @@ async function build() {
   ];
   const exporter = Object.fromEntries(exporterFiles.map((f) => [f, digest(fs.readFileSync(f))]));
 
-  const inheritedDomains = Object.fromEntries(
-    ALL_DOMAINS.filter((d) => !hasDomain(d) && previous?.domains?.[d]).map((d) => [
-      d,
-      {
-        ...previous.domains[d],
+  const inheritedDomains = {};
+  for (const domain of ALL_DOMAINS.filter((d) => !hasDomain(d))) {
+    if (previous?.domains?.[domain]) {
+      inheritedDomains[domain] = {
+        ...previous.domains[domain],
         inheritedFromSnapshotId: previous.id,
-      },
-    ]),
-  );
+        sourceRevision: previous.sourceRevision,
+      };
+    } else if (previous?.inheritedDomains?.[domain]) {
+      inheritedDomains[domain] = previous.inheritedDomains[domain];
+    }
+  }
 
   const status = {
     schema: 2,
     id,
     startedAt,
+    workingTreeModified,
     generatedAt,
     offline: Boolean(values.offline),
     selectedDomains,
@@ -390,7 +414,13 @@ async function build() {
     : previous?.downloads || [];
   const effectiveApps = hasDomain('ecosystem') ? index : previous?.apps || [];
 
+  // Do not let a partial or offline refresh erase the last observed values.
+  // Keep comparison-only data out of the current snapshot and its verified facts.
+  const comparison = {};
+  if (!apps || apps.offline) comparison.apps = previous?.comparison?.apps ?? previous?.apps;
+  if (home?.inventory.status !== 'VERIFIED') comparison.downloads = previous?.comparison?.downloads ?? previous?.downloads;
   const latest = {
+    comparison,
     ...status,
     snapshot: 'snapshots/' + id,
     apps: effectiveApps,
@@ -427,7 +457,8 @@ async function build() {
   console.log(verifyOut);
 
   publish(output, stage, latest, existingLatest, handoff(status, home, index, tools, docsBasis, manuscriptsManifest, delta, true), randomUUID());
-  console.log(`${output}/HANDOFF.md\n${id} · domains=${selectedDomains.join(',')} · ${index.length} Apps · ${warnings.length} alerts`);
+  const count = apps && !apps.offline ? `${index.length} Apps` : 'directory not queried';
+  console.log(`${output}/HANDOFF.md\n${id} · domains=${selectedDomains.join(',')} · ${count} · ${warnings.length} alerts`);
 }
 
 try {

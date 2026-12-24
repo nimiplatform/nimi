@@ -1,12 +1,12 @@
 # 面向首次使用者的产品事实
 
-本文是工程侧对 0.4.0 的中文说明。英文术语和英文任务步骤见同包 Docs。关于当前是否可下载、能否以访客身份操作，以同一快照内特定平台和版本的记录为准。
+先核对 `product/manifest.json` 与 `product/home.json`。可下载版本、系统要求和捆绑应用以目标通道的签名清单、真实安装包及对应发行说明为准。访客体验另查生态域的版本与实测记录。
 
 ## 如何介绍
 
-Nimi 是开源、本地优先的个人 AI 产品和应用生态。使用者可以让不同应用用自己准备的模型和算力，也可以让一个伙伴在获得授权的不同体验中延续对话。Nimi Home 是入口。今天的计算主机是用户的 PC。把这种选择扩展到更多终端、嵌入式和家庭设备是长期方向。
+Nimi 是由用户自主掌控的跨终端 AI 基座，目前以个人电脑上的开源、本地优先的个人 AI 系统和独立应用生态交付。使用者可以让不同应用用自己准备的模型和算力，也可以让一个伙伴在获得授权的不同体验中延续对话。Nimi Home 是入口。今天的计算主机是用户的 PC。把这种选择扩展到更多终端、嵌入式和家庭设备是长期方向。
 
-Nimi is an open-source, local-first personal AI product and app ecosystem. Choose where your AI runs, use it across authorized apps and keep working with a partner across supported experiences. Nimi Home is the entry point. Today a PC hosts the Runtime.
+Nimi is a user-controlled AI foundation for multiple devices. Today it ships as an open-source, local-first personal AI system for your computer and an ecosystem of independent apps. Choose where your AI runs, use it across authorized apps and keep working with a partner across supported experiences. Nimi Home is the entry point. Today a PC hosts the Runtime.
 
 | 组成 | 现在能解释的行为 | 不能推导的承诺 |
 | --- | --- | --- |
@@ -18,25 +18,25 @@ Nimi is an open-source, local-first personal AI product and app ecosystem. Choos
 | SDK、App Shell、Kit | 分别承载公开的类型化接口、连接与 Nimi Center、界面及特定宿主能力 | 一个依赖版本保证全部系统和设备可用 |
 | App | 有独立身份、界面、任务、数据处理和获准的载体。可提供或调用受控操作 | 公开网页、PC 安装包、Android 和代码仓同时可用 |
 
-Philosophy 两种唯一权威母本见 `manuscripts/PHILOSOPHY.md` 和 `manuscripts/PHILOSOPHY.zh-CN.md`（主仓根目录 `PHILOSOPHY*.md`）。Vision 见 `manuscripts/VISION.md` 与 `manuscripts/VISION.zh-CN.md`，README 保留主仓工程全景与项目列表。三者不替代上架清单。
+思想母本域的 Philosophy 中英文原文见 `manuscripts/PHILOSOPHY.md` 和 `manuscripts/PHILOSOPHY.zh-CN.md`（主仓根目录 `PHILOSOPHY*.md`）。Vision 见 `manuscripts/VISION.md` 与 `manuscripts/VISION.zh-CN.md`，README 介绍开源工程与代表性项目。三者不替代上架清单。
 
 ## 首次启动与迁移
 
-1. 用同包 INDEX 指向的正式发行说明和下载记录选平台。Mac 为 Apple Silicon，签名清单最低 26.0，本轮发行说明明确列出 26 和 27。Windows 为 x64，最低 10.0.19041。没有 Intel Mac、Windows ARM、Linux 或手机 Home 的本轮安装包。Runtime 单体和开发依赖的架构另计。模型所需内存、显存、磁盘与引擎各异，没有据此核定统一性能配置。
-2. Mac 打开已核验的 PKG，按安装器提示授权，按需允许后台项目，在应用程序中打开 Nimi。Windows 核验未签名 EXE 后按安装器提示安装，留意系统服务与提升权限提示。不能核对来源或校验不符时停止。不要关闭系统保护。
+1. 按 `product/release-notes.md` 与 `product/home.json` 选择系统、处理器架构和安装包。核对签名清单中的 `minimumOsVersion` 与发行说明列出的系统版本。Runtime 单体和开发依赖的架构另计。模型所需内存、显存、磁盘与引擎各异。
+2. 核对下载来源、SHA-256 和对应发行说明中的系统签名状态。校验不符时停止。不要关闭系统保护。Mac 打开已核验的 PKG，按安装器提示授权，按需允许后台项目，在应用程序中打开 Nimi。Windows 核验 EXE 后按安装器提示安装，留意系统服务与提升权限提示。
 3. 初次使用需要联网。按 Home 当前提示在系统浏览器完成账号登录、必要的二次校验和授权，返回 Home。首次设置中选择本地可读写的文件夹并点“继续”。模型、应用和大型本地数据会放到所选位置。不要选磁盘根目录、临时盘、云同步或随时断开的目录。某些模型操作还需要硬链接支持。已完成的步骤可能跳过。账号、目录或服务检查失败时先按提示重试或打开排障，不删除旧库。
 4. 首页可在模型准备前进入。打开“AI 能力”查看设备条件，在模型库下载或导入所需权重，按提示准备依赖、运行环境及兼容引擎，再配置本机能力默认项。也可在“云服务”连接外部执行器或云端服务。在应用的 Nimi Center 为对应任务选择模型。已配置表示有选择，已就绪表示前提满足，运行中需要实际任务或引擎状态。先用无敏感信息的短问题验证回复。
 5. 在“应用”搜索产品名，查看发布者、版本、模型需求、数据声明与权限，主动选择安装，再打开完成操作。已核准的目录包、本地选择的 .nimiapp 导入、开发者模式下的源码联调分别显示来源。本地导入不赋予商店背书。App 更新、模型更新和产品更新分别处理。卸载 App 可能仍需等待使用中的程序文件释放，不能推断项目数据已清除。
 6. 后续离线需要本机已有可信登录且本地身份没有被撤销、已登录同一账号、App 授权仍有效、服务和本地数据可用，并准备好本地模型与依赖。短期在线凭据自然过期或 Realm 暂不可达时，满足条件的本地操作可以继续。首次登录、在线验证、下载、云推理、社交、远端网络和 App 自有网络功能不能据此保证。主动退出、切换、已确认撤销或账号失效会改变准入。没有“永远免登录”的承诺。
-7. 从 0.3.0 Beta 到本轮请使用完整安装包，旧版不会自动收到此更新。先完成任务、导出项目和原始素材、另存内置织羽草稿并确认未决消息。缺少唯一副本先求助。Windows 先关闭 Home 和应用，原位安装。以原系统用户重开，检查伙伴、作品、项目。不要降级已迁移的库、跨账号复制数据库或用卸载清数据。具体卸载路径见本包发行说明，卸载程序保留账户、模型、应用和数据。更早版本直接跨级迁移尚未验证。
+7. 核对签名清单中的最低产品版本、系统要求和本次发行说明。仅对已验证的版本和平台说明更新或修复步骤。先保存工作并保留原始素材，不要降级已迁移的数据、跨账号复制数据库或用卸载清除数据。
 
 ## 人、伙伴和工作
 
 - “聊天与联系人”中的好友私聊与个人 AI 伙伴对话分开。Local Agent 是伙伴在本机的执行主体。Conversation 保留已提交的对话。中断或网络恢复时先检查已提交状态，避免重复提交。Memory 由 Cognition 管理，伙伴之间有边界。选择云模型时，相关记忆片段可能作为上下文发送给服务商。
-- 在 Home 可以快速交流。若有支持接收伙伴会话且已安装获准的聊天 App，可设为默认并清除选择。独立织羽延续对话的设计与旧的预装织羽不同。原草稿不会自动带过来。独立 Nimi Avatar 是可选呈现，聊天不以浮窗为前提。
-- 开启自主生活后，Runtime 可以在其正常运行和资源可用时推进伙伴日常，无须安装 Utopia。主动联系受用户开关、通知与可用条件约束，不能承诺固定联系频率或关机后持续。Utopia 用于查看和编辑生活空间，发行说明标明研发中。
+- 在 Home 可以快速交流。若有支持接收伙伴会话且已安装获准的聊天 App，可设为默认并清除选择。织羽是独立聊天应用，发布和兼容状态另查。独立 Nimi Avatar 是可选呈现，聊天不以浮窗为前提。
+- 开启自主生活后，Runtime 可以在其正常运行和资源可用时推进伙伴日常，无须安装 Utopia。主动联系受用户开关、通知与可用条件约束，不能承诺固定联系频率或关机后持续。Utopia 用于查看和编辑生活空间，发布状态另查对应发行记录与目录。
 - Agent Work 将目标和执行分开。为新任务选择一个获准的 PC 工作区接收应用，例如支持该契约的 Harness。用户检查并确认简报，接收方按授权处理任务，文件操作在接收方审阅。不要暗示完整私聊自动转发。改选接收方不转移执行中的任务。Harness 在工程中声明了任务接收及提供和消费 Integration。它与第三方 DeepSeek Harness 分开识别。
-- 0.4.0 两种产品包均未预装上述独立应用。未出现在公开目录的产品不提供安装 CTA。Lab 供本地开发调试。hello-nimi-app、pc-app-tunnel 是示例。仓库路径或演示截图也不能作上架证明。平台自有应用以详情 origin、publisher、repository 为准，八个首方条目见目录筛选。已适配的开源软件还应保留原作者、上游与各自许可证。
+- 核对 `inventory.installers[].bundledApps` 后再说明预装情况。未出现在公开目录的产品不提供安装 CTA。Lab 供本地开发调试。hello-nimi-app、pc-app-tunnel 是示例。仓库路径或演示截图也不能作上架证明。平台自有应用以详情 origin、publisher、repository 为准，按当前目录筛选核对。已适配的开源软件还应保留原作者、上游与各自许可证。
 
 ## 模型、权限和执行位置
 
@@ -53,6 +53,6 @@ Integration 允许一个 App 提供可发现的操作，另一个获准的 App �
 
 ## 工程核对线索
 
-P-ARCH-001a 与 P-GOV-026 限定定位、载体与证据范围。P-COLD-012a/b、P-COLD-014、P-SUPD-009 及 App 生命周期规则限定首次进入、离线与更新。可对照两种语言的 desktop 文档、facts/navigation.json、产品发行说明及 source-basis.json。当前版本的操作说明来自这些所有者、界面文本和针对性测试。本次未在私人设备重装或登录。
+P-ARCH-001a 与 P-GOV-026 限定定位、载体与证据范围。P-COLD-012a/b、P-COLD-014、P-SUPD-009 及 App 生命周期规则限定首次进入、离线与更新。可对照 `product/navigation.json`、产品发行说明与开发者域的 `developer/docs-basis.json`。实际重装、登录和迁移须另行验收。
 
-新版入口用 facts/navigation.json 的文案。云服务和 AI 能力是单独入口，旧文案“云端服务”对应当前“云服务”。优先从“设置”找语言、通知、隐私、会话、存储与数据、开发者模式和排障。模型和运行时的高级诊断留在功能区，账号凭据管理回到官方浏览器。关于和法律资料从帮助进入。
+界面名称按 `product/navigation.json` 核对。“云服务”和“AI 能力”是两个入口。优先从“设置”找语言、通知、隐私、会话、存储与数据、开发者模式和排障。模型和运行时的高级诊断留在功能区，账号凭据管理回到官方浏览器。关于和法律资料从帮助进入。

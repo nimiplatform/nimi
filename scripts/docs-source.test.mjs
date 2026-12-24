@@ -205,6 +205,25 @@ test('unrendered LaTeX math in prose fails while currency, shell variables and c
   ]);
 });
 
+test('repository CLI refuses a missing engineering basis even with no local Docs pages', t => {
+  const f = fixture(t);
+  fs.rmSync(path.join(f.root, 'docs'), { recursive: true, force: true });
+  for (const name of ['check-docs-source.mjs', 'lib/docs-source.mjs']) {
+    f.write('scripts/' + name, fs.readFileSync(new URL(name, import.meta.url)));
+  }
+  const command = () => execFileSync(process.execPath, ['scripts/check-docs-source.mjs'], {
+    cwd: f.root, stdio: 'pipe', encoding: 'utf8',
+  });
+  assert.throws(command, (error) => error.status === 1 && error.stderr.includes('Missing config/docs-engineering-basis.json'));
+  f.write('config/docs-engineering-basis.json', JSON.stringify({ schemaVersion: 1, topics: [] }));
+  assert.throws(command, /invalid engineering docs basis manifest/u);
+  f.write('config/docs-engineering-basis.json', JSON.stringify({
+    schemaVersion: 1,
+    topics: [{ topic: 'sdk', authority: ['rule.example.active'], sources: ['sdks/package.json'] }],
+  }));
+  assert.match(command(), /1 topics, 1 authority-mapped/u);
+});
+
 test('topic-level engineering docs basis validates authority, sources, examples and selects review topics without docs/', t => {
   const f = fixture(t);
   fs.rmSync(path.join(f.root, 'docs'), { recursive: true, force: true });
@@ -231,6 +250,11 @@ test('topic-level engineering docs basis validates authority, sources, examples 
   assert.deepEqual(selectDocsReview(f.root, ['kit/auth/android/Plugin.java']), ['sdk/runtime-client']);
   assert.deepEqual(selectDocsReview(f.root, ['examples/sdk/sample.ts']), ['sdk/runtime-client']);
   assert.equal(selectCiScope(['.nimi/spec/runtime/sample.authority.yaml'], { docsReviewTargets: ['sdk/runtime-client'] }).remote_clients_changed, true);
+
+  // An untracked document from the retired workspace must not change the gate or CI scope.
+  f.write('docs/orphan.md', '# Retired page without source bindings');
+  assert.deepEqual(checkDocsSources(f.root), valid);
+  assert.deepEqual(selectDocsReview(f.root, ['examples/sdk/sample.ts']), ['sdk/runtime-client']);
 
   // Missing snippet region in basis fails closed
   f.write('config/docs-engineering-basis.json', JSON.stringify({

@@ -54,9 +54,12 @@ export async function collectHome(get = request) {
   const selected = feeds.filter(f => f.channel === policy.channel);
   const complete = selected.every(f => f.release?.version === targetVersion)
     && new Set(selected.map(f => f.release?.sourceRevision)).size === 1;
-  const siteInventory = json('config/published-installers.json').map(a => select(a, 'target version bundledApps'));
+  const siteInventory = json('config/published-installers.json').map(a => select(a, 'target version bundledApps sha256 url minimumOsVersion'));
   return { targetVersion, policyChannel: policy.channel, complete, feeds, siteInventory,
-    siteDrift: selected.some(f => !f.release || !siteInventory.some(a => a.version === f.release.version && a.target === f.target)) };
+    siteDrift: selected.length !== siteInventory.length || selected.some(({ target, release }) =>
+      !release || !siteInventory.some(a => a.target === target && a.version === release.version
+        && a.sha256 === release.asset.sha256 && a.url === release.asset.url
+        && a.minimumOsVersion === release.compatibility.minimumOsVersion)) };
 }
 
 export async function collectTools(get = request) {

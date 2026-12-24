@@ -215,24 +215,28 @@ export function collectEngineeringDocsBasis(stage, revision, previousRevision = 
   }
 
   let changedFilesSincePrevious = [];
-  let impactedTopics = [];
+  let compared = false;
   if (previousRevision && /^[a-f0-9]{40}$/u.test(previousRevision)) {
     try {
       const committedDiff = git('diff', '--name-only', previousRevision, revision)
         .split('\n')
         .filter(Boolean);
       changedFilesSincePrevious = [...new Set(committedDiff)].sort();
-      impactedTopics = selectDocsTopicsReview('.', changedFilesSincePrevious);
+      compared = true;
     } catch {
-      changedFilesSincePrevious = [];
-      impactedTopics = [];
+      // A shallow clone may lack the base commit. Never report a clean diff.
+      console.warn('Developer base revision unavailable, review all documentation topics');
     }
   }
+  const impactedTopics = compared
+    ? selectDocsTopicsReview('.', changedFilesSincePrevious)
+    : basis.topics.map((t) => t.topic).sort();
 
   const payload = {
     schema: 2,
     revision,
     previousRevision,
+    compared,
     ownership: {
       mainRepoOutputs: [
         'Active .nimi/spec/** authority unit IDs and owning files',

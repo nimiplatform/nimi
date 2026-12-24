@@ -30,6 +30,7 @@ for (const file of actual) assert.equal(sha(file), inventory[file], file);
 console.log(`${actual.length} files verified. inventory.json SHA-256 ${sha('inventory.json')}`);
 
 const live = process.argv.includes('--live');
+if (live && snapshot.offline) throw new Error('Offline snapshot has no remote observations to compare. Export online first.');
 const issues = [];
 const hasDomain = (d) => Array.isArray(snapshot.selectedDomains) ? snapshot.selectedDomains.includes(d) : true;
 
@@ -143,6 +144,6 @@ if (issues.length) {
   process.exitCode = 1;
 } else {
   console.log(
-    `Domains [${(snapshot.selectedDomains || []).join(', ')}] verified (${slugCount} live App identities). Offline=${Boolean(snapshot.offline)}. Live comparison=${live}.`,
+    `Domains [${(snapshot.selectedDomains || []).join(', ')}] verified (${slugCount} captured App identities). Offline=${Boolean(snapshot.offline)}. Live comparison=${live}.`,
   );
 }

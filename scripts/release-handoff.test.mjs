@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { knownProjects } from './lib/handoff-build.mjs';
 import path from 'node:path';
 import { appIndex, guard, changes, publish } from './lib/handoff-publish.mjs';
 import { deployedShell, collectHome, collectHomeOffline, collectToolsOffline, collectAppsOffline } from './lib/handoff-facts.mjs';
@@ -188,4 +190,84 @@ test('incremental ecosystem-only changes preserve inherited packages, downloads,
   assert.deepEqual(delta.withdrawalReview, []);
   assert.equal(delta.changed.length, 1);
   assert.equal(delta.changed[0].slug, 'actual');
+});
+
+test('reference projects use tracked App identities and keep examples separate from listed Apps', () => {
+  const projects = knownProjects([{ detail: { app_id: 'nimi.harness' } }]);
+  assert.equal(projects.find((p) => p.url === 'apps/harness/').directoryMatch, 'nimi.harness');
+  assert.equal(projects.find((p) => p.url === 'apps/lab/').directoryMatch, null);
+  assert.ok(projects.some((p) => p.url === 'examples/apps/hello-nimi-app/' && p.name && p.description));
+});
+
+test('unqueried directory and uninspected installers cannot imply withdrawals', () => {
+  const old = { apps: [{ id: 'one' }], downloads: [{ target: 'mac', version: '1', sha256: 'sha' }] };
+  const offline = changes(old, { offline: true, apps: [], downloads: [] });
+  assert.deepEqual(offline.removed, []);
+  assert.deepEqual(offline.withdrawalReview, []);
+  const pending = changes(old, {
+    selectedDomains: ['product'],
+    domains: { product: { installerInventoryStatus: 'PENDING' } },
+    downloads: [],
+  });
+  assert.deepEqual(pending.withdrawalReview, []);
+});
+
+test('offline export scopes guides, retains prior domain origins across refreshes, and never asserts live verification', (t) => {
+  const out = temporary(t);
+  const load = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const refresh = (...args) => {
+    execFileSync(process.execPath, ['scripts/export-release-handoff.mjs', '--offline', '--out', out, ...args]);
+    const latest = load(path.join(out, 'latest.json'));
+    const folder = path.join(out, latest.snapshot);
+    return { latest, folder };
+  };
+  const baseline = path.join(out, 'online-base.json');
+  const prior = {
+    id: 'observed',
+    apps: [{ id: 'kept' }, { id: 'withdrawn' }],
+    downloads: [{ target: 'mac', version: '1', sha256: 'old' }],
+  };
+  fs.writeFileSync(baseline, JSON.stringify(prior));
+  const full = refresh('--base', baseline);
+  assert.deepEqual(full.latest.apps, []);
+  assert.deepEqual(full.latest.downloads, []);
+  const manifest = load(path.join(full.folder, 'developer/manifest.json'));
+  assert.equal(manifest.skillSource, 'workspace');
+  assert.match(manifest.skillDigest, /^[a-f0-9]{64}$/u);
+  assert.equal(manifest.workingTreeModified, full.latest.workingTreeModified);
+  assert.equal(manifest.starterVerified, false);
+  assert.equal(manifest.docsBasisSummary.impactedTopicCount, manifest.docsBasisSummary.topics);
+  assert.deepEqual(load(path.join(full.folder, 'ecosystem/other-projects.json')), []);
+  const guides = ['INDEX.md', 'PRODUCT.md', 'DEVELOP.md', 'REVIEW.md', 'WEB.md']
+    .map((file) => fs.readFileSync(path.join(full.folder, file), 'utf8')).join('\n');
+  assert.doesNotMatch(guides, /facts\/docs\.json|主仓 Docs 未部署|复核记录 · 2026|app-tools@0\.18\.1|原 102 份/u);
+  const live = spawnSync(process.execPath, ['verify.mjs', '--live'], { cwd: full.folder, encoding: 'utf8' });
+  assert.notEqual(live.status, 0);
+  assert.match(live.stderr, /Offline snapshot/u);
+
+  const partial = refresh('--domains', 'manuscripts');
+  assert(!fs.existsSync(path.join(partial.folder, 'PRODUCT.md')));
+  assert(!fs.existsSync(path.join(partial.folder, 'DEVELOP.md')));
+  const next = refresh('--domains', 'ecosystem');
+  const resumed = changes(next.latest, {
+    selectedDomains: ['product', 'ecosystem'],
+    domains: { product: { installerInventoryStatus: 'VERIFIED' } },
+    apps: [{ id: 'kept' }], downloads: [{ target: 'mac', version: '2', sha256: 'new' }],
+  });
+  assert.deepEqual(resumed.added, []);
+  assert.deepEqual(resumed.removed, ['withdrawn']);
+  assert.deepEqual(resumed.withdrawalReview.sort(), ['mac 1', 'withdrawn']);
+  assert.equal(next.latest.inheritedDomains.product.inheritedFromSnapshotId, full.latest.id);
+  assert.equal(next.latest.inheritedDomains.developer.inheritedFromSnapshotId, full.latest.id);
+  assert.equal(next.latest.inheritedDomains.manuscripts.inheritedFromSnapshotId, partial.latest.id);
+  assert.equal(next.latest.inheritedDomains.developer.sourceRevision, full.latest.sourceRevision);
+
+  // A previous snapshot may have included edits no longer present at the same HEAD.
+  const base = path.join(out, 'modified-base.json');
+  next.latest.inheritedDomains.developer.workingTreeModified = true;
+  fs.writeFileSync(base, JSON.stringify(next.latest));
+  const refreshed = refresh('--domains', 'developer', '--base', base);
+  const basis = load(path.join(refreshed.folder, 'developer/docs-basis.json'));
+  assert.equal(basis.compared, false);
+  assert.equal(basis.impactedTopics.length, basis.topics.length);
 });

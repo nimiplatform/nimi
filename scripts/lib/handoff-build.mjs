@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { write, run, load } from './handoff-docs.mjs';
+import { parse } from 'yaml';
+import { digest, write, run, load, git } from './handoff-docs.mjs';
 import { pathToFileURL } from 'node:url';
 
 export function inventory(work, inputs, home) {
@@ -35,8 +36,10 @@ export async function collectWorkspaceDeveloperContracts(stage) {
   const skillRoot = 'app-tools/skills/nimi-app-lifecycle/';
   const skillFiles = [];
   for (const file of fs.readdirSync(skillRoot, { recursive: true }).filter((f) => f.endsWith('.md')).sort()) {
-    write(stage, `developer/skills/nimi-app-lifecycle/${file}`, fs.readFileSync(path.join(skillRoot, file)));
-    skillFiles.push(file);
+    const bytes = fs.readFileSync(path.join(skillRoot, file));
+    const relative = file.replaceAll('\\', '/');
+    write(stage, `developer/skills/nimi-app-lifecycle/${relative}`, bytes);
+    skillFiles.push([relative, digest(bytes)]);
   }
   const appToolsPkg = load('app-tools/package.json');
   const schema = await import(pathToFileURL(path.resolve('app-tools/lib/app-manifest-v2.mjs')).href);
@@ -51,7 +54,7 @@ export async function collectWorkspaceDeveloperContracts(stage) {
     slotId: schema.SLOT_ID_PATTERN.source,
   };
   write(stage, 'developer/manifest-v2.json', manifestContract);
-  return { skillFiles: skillFiles.length, appToolsWorkspaceVersion: appToolsPkg.version };
+  return { skillFiles: skillFiles.length, skillDigest: digest(JSON.stringify(skillFiles)), appToolsWorkspaceVersion: appToolsPkg.version };
 }
 
 function selected(dir, names) {
@@ -116,14 +119,14 @@ export async function starter(work, stage, versions) {
   write(stage, 'developer/managed-block.md', block[0] + '\n');
   const tools = path.join(dir, 'node_modules/@nimiplatform/app-tools');
   const skill = 'skills/nimi-app-lifecycle/';
-  for (const file of fs.readdirSync(path.join(tools, skill), { recursive: true }).filter((f) => f.endsWith('.md'))) {
-    const bytes = fs.readFileSync(path.join(tools, skill, file));
-    write(stage, 'developer/' + skill + file, bytes);
-    assert(
-      bytes.equals(fs.readFileSync(path.join('app-tools', skill, file))),
-      'Review packaged vs workspace guidance: ' + file,
-    );
-  }
+  const guidance = (root) => fs.readdirSync(path.join(root, skill), { recursive: true }).filter((f) => f.endsWith('.md')).sort();
+  const published = guidance(tools);
+  const exported = path.join(stage, 'developer');
+  assert.deepEqual(published, guidance(exported), 'Review packaged vs workspace lifecycle file list');
+  const drift = published.filter((file) =>
+    !fs.readFileSync(path.join(tools, skill, file)).equals(fs.readFileSync(path.join(exported, skill, file))),
+  );
+  assert(!drift.length, `Review packaged vs workspace guidance (app-tools@${baseline['app-tools']}): ${drift.join(', ')}`);
   const schema = await import(pathToFileURL(path.join(tools, 'lib/app-manifest-v2.mjs')).href);
   write(stage, 'developer/manifest-v2.json', {
     source: '@nimiplatform/app-tools@' + baseline['app-tools'] + '/lib/app-manifest-v2.mjs',
@@ -147,23 +150,20 @@ export async function starter(work, stage, versions) {
 }
 
 export function knownProjects(products) {
-  const byRepo = new Map(
-    products.map(({ detail: d }) => [d.repository.toLowerCase().replace(/\.git$/u, ''), d.app_id]),
-  );
-  const readme = fs.readFileSync('README.zh-CN.md', 'utf8');
-  return readme
-    .split('\n')
-    .filter((row) => /^\| \[.+?\]\((?:https:\/\/github\.com\/nimiplatform\/|apps\/)/u.test(row))
-    .map((row) => row.split('|').slice(1, -1).map((v) => v.trim()))
-    .map(([title, ...columns]) => {
-      const [, name, url] = title.match(/^\[(.*?)\]\((.*?)\)/u);
-      return {
-        name,
-        url,
-        description: columns.at(-1),
-        readmeRoles: columns.slice(0, -1),
-        directoryMatch: byRepo.get(url.toLowerCase()) || null,
-      };
-    })
-    .filter((row) => row.url !== 'apps/');
+  // Compare identities, not repository URLs (several Apps share this repository).
+  const listed = new Set(products.map(({ detail }) => detail.app_id));
+  const files = git('ls-files', '--', ':(glob)apps/*/nimi.app.yaml', ':(glob)examples/apps/*/nimi.app.yaml');
+  return files.split('\n').filter(Boolean).map((file) => {
+    const { app_id: id, locales } = parse(fs.readFileSync(file, 'utf8'));
+    const copy = locales.zh || locales.en;
+    assert(id && copy?.display_name && copy.summary, `Missing App identity or description in ${file}`);
+    return {
+      id,
+      name: copy.display_name,
+      url: path.posix.dirname(file) + '/',
+      description: copy.summary,
+      readmeRoles: [], // Keep the v2 shape without inferring roles from a README table.
+      directoryMatch: listed.has(id) ? id : null,
+    };
+  });
 }

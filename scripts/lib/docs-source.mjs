@@ -228,7 +228,7 @@ export function readEngineeringDocsBasis(repoRoot, authority = authorityLinkInde
   const basisFile = path.join(repoRoot, ENGINEERING_DOCS_BASIS_FILE);
   if (!fs.existsSync(basisFile)) return null;
   const raw = JSON.parse(fs.readFileSync(basisFile, 'utf8'));
-  if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 1 || !Array.isArray(raw.topics)) {
+  if (!raw || typeof raw !== 'object' || raw.schemaVersion !== 1 || !Array.isArray(raw.topics) || !raw.topics.length) {
     throw new Error(`${ENGINEERING_DOCS_BASIS_FILE}: invalid engineering docs basis manifest`);
   }
   const motherTexts = raw.motherTexts ? stringList(raw.motherTexts, `${ENGINEERING_DOCS_BASIS_FILE}: motherTexts`) : [];
@@ -343,19 +343,12 @@ export function selectDocsTopicsReview(repoRoot, changedFiles) {
 // An exported site carries a bounded, reviewed reference index. Includes still
 // require real files. The repository gate always resolves from original inputs.
 export function checkDocsSources(repoRoot, snapshot) {
-  const hasDocsDir = fs.existsSync(path.join(repoRoot, 'docs'));
+  // A local docs/ left by an older checkout cannot select the site checker.
+  // Portable site snapshots still resolve page bindings and snippets below.
   const engineeringReport = !snapshot ? checkEngineeringDocsBasis(repoRoot) : null;
-  if (!hasDocsDir && engineeringReport) {
-    return {
-      pages: engineeringReport.topics,
-      mappedPages: engineeringReport.mappedTopics,
-      topics: engineeringReport.topics,
-      mappedTopics: engineeringReport.mappedTopics,
-      errors: engineeringReport.errors,
-    };
-  }
+  if (engineeringReport) return engineeringReport;
   const records = readDocsSources(repoRoot, snapshot?.authority);
-  const errors = [...(engineeringReport?.errors ?? [])];
+  const errors = [];
   const exists = (record, target, line, snippet = false) => {
     try {
       const resolved = inside(repoRoot, target);
@@ -411,7 +404,6 @@ export function checkDocsSources(repoRoot, snapshot) {
   return {
     pages: records.length,
     mappedPages: records.filter(row => row.mapped).length,
-    ...(engineeringReport ? { topics: engineeringReport.topics, mappedTopics: engineeringReport.mappedTopics } : {}),
     errors,
   };
 }
@@ -419,7 +411,7 @@ export function checkDocsSources(repoRoot, snapshot) {
 // File-level selection is deliberately conservative: candidates need semantic
 // review; a matching reference or a passing build is not conformance evidence.
 export function selectDocsReview(repoRoot, changedFiles) {
-  if (!fs.existsSync(path.join(repoRoot, 'docs'))) {
+  if (fs.existsSync(path.join(repoRoot, ENGINEERING_DOCS_BASIS_FILE))) {
     return selectDocsTopicsReview(repoRoot, changedFiles);
   }
   const records = readDocsSources(repoRoot);

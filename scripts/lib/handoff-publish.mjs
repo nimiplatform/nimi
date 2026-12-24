@@ -63,9 +63,10 @@ export function changes(old, now) {
     manuscriptsChanged: [],
     impactedDocsTopics: hasDomain('developer') ? now?.impactedDocsTopics || [] : [],
   };
-  if (hasDomain('ecosystem')) {
+  if (hasDomain('ecosystem') && !now.offline) {
+    const previousApps = old?.comparison?.apps ?? old?.apps ?? [];
     for (const row of now.apps || []) {
-      const before = old?.apps?.find((r) => r.id === row.id);
+      const before = previousApps.find((r) => r.id === row.id);
       if (!before) result.added.push(row.id);
       else {
         const fields = Object.keys({ ...before, ...row }).filter((k) => !isDeepStrictEqual(before[k], row[k]));
@@ -76,7 +77,7 @@ export function changes(old, now) {
       }
       if (row.blocked || row.status === 'blocked') result.withdrawalReview.push(row.id);
     }
-    for (const row of old?.apps || []) {
+    for (const row of previousApps) {
       if (!(now.apps || []).some((r) => r.id === row.id)) result.removed.push(row.id);
     }
   }
@@ -87,8 +88,8 @@ export function changes(old, now) {
       if (from !== to) result.packages.push({ key, from, to });
     }
   }
-  if (hasDomain('product')) {
-    for (const entry of old?.downloads || []) {
+  if (hasDomain('product') && !now.offline && now.domains?.product?.installerInventoryStatus !== 'PENDING') {
+    for (const entry of old?.comparison?.downloads ?? old?.downloads ?? []) {
       if (!(now.downloads || []).some((r) => r.target === entry.target && r.sha256 === entry.sha256)) {
         result.withdrawalReview.push(entry.target + ' ' + entry.version);
       }
@@ -98,7 +99,8 @@ export function changes(old, now) {
     if (old?.facts?.[file] !== hash) result.facts.push(file);
   }
   for (const [domain, info] of Object.entries(now.domains || {})) {
-    if (old?.domains?.[domain]?.domainDigest !== info.domainDigest) result.domains.push(domain);
+    const before = old?.domains?.[domain] ?? old?.inheritedDomains?.[domain];
+    if (before?.domainDigest !== info.domainDigest) result.domains.push(domain);
   }
   if (hasDomain('manuscripts')) {
     for (const [doc, sha] of Object.entries(now.manuscripts || {})) {
@@ -168,13 +170,13 @@ export function handoff(s, home, index, tools, docsBasis, manuscripts, delta, ro
   const inheritedNote = (domain) => {
     const info = s.inheritedDomains?.[domain];
     return info
-      ? `：本轮未变更，沿用基线快照 \`${info.inheritedFromSnapshotId}\`（\`domainDigest: ${info.domainDigest.slice(0, 16)}…\`）`
+      ? `：本轮未核验，请查基线快照 \`${info.inheritedFromSnapshotId}\`（\`domainDigest: ${info.domainDigest.slice(0, 16)}…\`）`
       : '：本轮未包含';
   };
 
   return `# Nimi 长期工程事实与母本交接（Schema v2）
 
-生成于 ${s.generatedAt}。目标版本 **${s.version} ${s.channel}**（导出模式：**${s.offline ? 'OFFLINE 仓内事实' : 'LIVE 线上与仓内核验'}**；包含域：\`${s.selectedDomains.join(', ')}\`）。${
+生成于 ${s.generatedAt}。源码目标 **${s.version} ${s.channel}**（导出模式：**${s.offline ? 'OFFLINE 仓内事实' : '所选域在线核验'}**；包含域：\`${s.selectedDomains.join(', ')}\`）。${
     !hasDomain('product')
       ? s.inheritedDomains?.product
         ? `产品发行域沿用基线快照 \`${s.inheritedDomains.product.inheritedFromSnapshotId}\`。`
@@ -209,30 +211,31 @@ ${s.warnings.map((w) => '- ' + w).join('\n') || '- 没有自动发现的冲突�
   }
 3. **开发者工具链、技术事实与示例（\`developer/\`）**${
     hasDomain('developer')
-      ? `：${link('域清单', 'developer/manifest.json')} · ${link('npm 工具链版本', 'developer/toolchain.json')} · ${link('29 项能力与模型目录', 'developer/models.json')} · ${link('Docs 工程依据与变更主题', 'developer/docs-basis.json')} · ${link('官方示例与片段锚点', 'developer/examples-manifest.json')} · ${link('清单契约 v2', 'developer/manifest-v2.json')} · ${link('生命周期 Skill', 'developer/skills/nimi-app-lifecycle/SKILL.md')} · ${link('开发说明', 'DEVELOP.md')}`
+      ? `：${link('域清单', 'developer/manifest.json')} · ${link('npm 工具链版本', 'developer/toolchain.json')} · ${link('能力契约与模型目录', 'developer/models.json')} · ${link('Docs 工程依据与变更主题', 'developer/docs-basis.json')} · ${link('官方示例与片段锚点', 'developer/examples-manifest.json')} · ${link('清单契约 v2', 'developer/manifest-v2.json')} · ${link(tools.tested ? '生命周期 Skill（已核对 npm 包）' : '生命周期 Skill（工作区）', 'developer/skills/nimi-app-lifecycle/SKILL.md')} · ${link('开发说明', 'DEVELOP.md')}`
       : inheritedNote('developer')
   }
 4. **生态、目录与运营事实（\`ecosystem/\`）**${
     hasDomain('ecosystem')
-      ? `：${link('域清单', 'ecosystem/manifest.json')} · ${link('可用性索引', 'ecosystem/app-index.json')} · ${link('完整 Storefront v2 目录与 Web 探针', 'ecosystem/apps.json')} · ${link('非目录参考项目', 'ecosystem/other-projects.json')} · ${link('复核记录', 'REVIEW.md')}`
+      ? `：${link('域清单', 'ecosystem/manifest.json')} · ${link('可用性索引', 'ecosystem/app-index.json')} · ${link(s.offline ? '离线占位（未采集目录）' : 'Storefront v2 目录与 Web 探针', 'ecosystem/apps.json')}${s.offline ? '' : ' · ' + link('主仓未匹配目录的项目与示例', 'ecosystem/other-projects.json')}`
       : inheritedNote('ecosystem')
   }
-- **完整性与变更对照**：${link('独立校验脚本', 'verify.mjs')} · ${link('快照元数据', 'snapshot.json')} · ${link('全文件 SHA-256 清单', 'inventory.json')} · ${link('增量变更与撤回候选', 'changes.json')} · ${link('工程刷新指南', 'REFRESH.md')}（兼容镜像保留于 \`facts/*.json\`）。${
+
+**完整性与变更对照**：${link('复核指南', 'REVIEW.md')} · ${link('独立校验脚本', 'verify.mjs')} · ${link('快照元数据', 'snapshot.json')} · ${link('全文件 SHA-256 清单', 'inventory.json')} · ${link('增量变更与撤回候选', 'changes.json')} · ${link('工程刷新指南', 'REFRESH.md')}。${
     delta.previous ? `对比上一快照 \`${delta.previous}\`。` : '当前交接目录首份快照。'
   }
 
 ## 消费与校验
 
-在快照根目录执行 \`node verify.mjs\` 校验全部文件摘要、母本双语章节锚点与产品更新信封签名；联网复核线上实时状态执行 \`node verify.mjs --live\`。${
+在快照根目录执行 \`node verify.mjs\` 校验全部文件摘要，并按所选域核对 Philosophy 双语章节锚点和已采集的产品签名清单。${s.offline ? '离线快照没有可比对的远端记录。' : '可运行 \`node verify.mjs --live\` 复核已采集的远端记录。'}${
     docsBasis
-      ? `工程文档依据覆盖 **${docsBasis.summary.topics}** 个主题（**${docsBasis.summary.mappedTopics}** 个显式绑定权威规则，对应原 102 份双语映射页面；本轮受规范/源码变更影响主题 **${docsBasis.summary.impactedTopicCount}** 个）。`
+      ? `工程文档依据覆盖 **${docsBasis.summary.topics}** 个主题（**${docsBasis.summary.mappedTopics}** 个显式绑定权威规则）。${docsBasis.compared ? `提交差异涉及 **${docsBasis.summary.impactedTopicCount}** 个待复核主题。` : '没有可比较的开发者基线，请复核全部主题。'}`
       : ''
   }
 
 ${
   hasDomain('developer') && tools
     ? `## npm 工具链基线\n\n${tools.items
-        .map((t) => `- \`${t.name}\` · target \`${t.target}\` · released \`${t.released?.version || t.status}\` · latest \`${t.tags?.latest || '—'}\``)
+        .map((t) => `- \`${t.name}\` · target \`${t.target}\` · released \`${t.released?.version || '—'}\` · latest \`${t.tags?.latest || '—'}\` · ${t.status}`)
         .join('\n')}`
     : ''
 }
