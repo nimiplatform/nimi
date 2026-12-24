@@ -2,7 +2,7 @@
 
 **[Run Hello Nimi Notes](apps/hello-nimi-app/README.md)** to see how a small App uses a model someone has already set up in Nimi. Paste a note, watch the summary appear, and save it. Reopen the App to read the original and summary together. The App never asks for a provider key.
 
-Prepare a [compatible development environment](https://docs.nimi.ai/start/install) first. Desktop development with these v2 projects needs Nimi Home 0.3.0-rc.1 or later, a signed-in account and Developer Mode. Prepare a text model to run Notes. Use the package versions declared in each example. For a release candidate, check the example’s setup notes before installing.
+Prepare a [compatible development environment](https://docs.nimi.ai/start/install) first. Desktop development with these v2 projects needs Nimi Home, a signed-in account and Developer Mode. Prepare a text model to run Notes. Use the package versions declared in each example. They exercise different compatible releases. For a new App, use the published starter defaults.
 
 | Where are you starting? | Next step |
 | --- | --- |

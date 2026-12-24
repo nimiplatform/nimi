@@ -4,11 +4,11 @@ Turn a meeting note into a short summary. This small desktop and browser App lea
 
 ## Run the example
 
-Use Node.js `>=24.24.0 <25`, pnpm `10.34.9`, and a compatible [Nimi development setup](https://docs.nimi.ai/start/install). For the desktop route, keep Nimi Home 0.3.0-rc.1 or later open and signed in, enable **Settings → Developer Mode**, and prepare a text model in **AI Capabilities**.
+Use Node.js `>=24.24.0 <25`, pnpm `10.34.9`, and a compatible [Nimi development setup](https://docs.nimi.ai/start/install). For the desktop route, keep Nimi Home open and signed in, enable **Settings → Developer Mode**, and prepare a text model in **AI Capabilities**.
 
 Copy this directory outside the Nimi monorepo. From that copy, adopt the existing project to keep the custom Vite configuration. The [blank starter](https://docs.nimi.ai/start/create-an-app) uses a different initialization command.
 
-This revision uses the SDK storage error helpers and App Shell session events introduced after 0.26. Check the [dependency ranges](package.json) before installing. If the candidate versions are unavailable on the registry, use [matching local package archives](../../../app-tools/skills/nimi-app-lifecycle/references/upgrade-platform.md#local-tarball-iteration-vs-public-release) for development or use the example from your installed release.
+This example uses the SDK storage error helpers and App Shell session events introduced after 0.26. Its [declared ranges](package.json) resolve to published packages. Keep them when reproducing the example.
 
 ```bash
 pnpm install
@@ -21,7 +21,7 @@ pnpm dev
 
 For a separate browser run, stop the desktop dev command and run `pnpm exec nimi-app dev --platform web`. Follow the [local Web connection steps](https://docs.nimi.ai/start/connect-web-app). Local development uses a direct connection to your PC without production TLS or a Registry listing.
 
-Production packaging (`pnpm run pack` or `pnpm exec nimi-app check --production`) requires adding a root `LICENSE` file and a `metadata.icon` asset in `nimi.app.yaml`.
+To package this example for Desktop, add the root `LICENSE` matching `package.json` and set `metadata.icon` in `nimi.app.yaml` to a square PNG in the project. Follow the [managed Web packaging steps](../../../app-tools/README.md#desktop-nimiapp-packaging) for the `desktop-universal` target.
 
 ## Try one note
 

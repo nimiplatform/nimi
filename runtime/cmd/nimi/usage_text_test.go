@@ -77,12 +77,11 @@ func TestPrintUsageOmitsPublicAppAuthCommand(t *testing.T) {
 	if strings.Contains(output, "local-state") {
 		t.Fatalf("usage should not expose local-state command group after hard cut: %q", output)
 	}
-	for _, command := range []string{
-		"pnpm dlx @nimiplatform/app-tools nimi-app",
-	} {
-		if !strings.Contains(output, command) {
-			t.Fatalf("usage should include author tooling hint %s: %q", command, output)
-		}
+	if !regexp.MustCompile(`(?m)^\s*pnpm dlx --package=@nimiplatform/app-tools@latest nimi-app --help\s*$`).MatchString(output) {
+		t.Fatalf("usage should provide a standalone App Tools help command: %q", output)
+	}
+	if strings.Contains(output, "pnpm dlx @nimiplatform/app-tools nimi-app") {
+		t.Fatalf("dlx must not pass the binary name as a subcommand: %q", output)
 	}
 	if strings.Contains(output, "pnpm dlx @nimiplatform/app-tools retired-authoring") {
 		t.Fatalf("usage should not expose removed mod author tooling: %q", output)

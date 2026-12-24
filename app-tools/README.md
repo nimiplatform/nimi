@@ -47,9 +47,9 @@ Give the assistant a starting point, a constraint and an observable result. Adap
 
 ## 2. Quickstart: Creating a Nimi App
 
-Use Node.js 24.24 or later in the 24.x line and pnpm 10.34.9. For desktop launch, [check your Home version](https://docs.nimi.ai/start/install) first. The v2 template requires Home 0.3.0-rc.1 or later. In an interactive terminal, review the proposed files and confirm creation with `y`.
+Use Node.js 24.24 or later in the 24.x line and pnpm 10.34.9. For desktop launch, [check your Home version](https://docs.nimi.ai/start/install) first. Use the current Desktop Home release with the v2 template. In an interactive terminal, review the proposed files and confirm creation with `y`.
 
-This command uses the public npm release. Its `nimiScaffoldVersions` sets the dependency ranges in the generated `package.json`. App Tools 0.17.0 selects SDK and App Shell 0.26.x, plus Kit 0.26.x for native Apps. The 0.18.0 scaffold targets 0.27.x. To test a version before publication, use the corresponding [local archives](#local-development-packages).
+The command below uses the public npm release. Inspect its starter defaults with `pnpm view @nimiplatform/app-tools@latest nimiScaffoldVersions --json`. The generated `package.json` selects SDK and App Shell independently and adds Kit for native Apps. Keep the resulting `pnpm-lock.yaml`. For unpublished builds, use [matching local archives](#local-development-packages).
 
 ```bash
 pnpm dlx --package=@nimiplatform/app-tools@latest nimi-app create \
@@ -76,7 +76,7 @@ pnpm dev
 
 ### Unified `@nimiplatform/app-shell` & `nimiAppVitePlugin()`
 
-The starter mounts `<nimi-shell></nimi-shell>` as an empty sibling of the App root. Import `waitForNimiShell` from `@nimiplatform/app-shell` and call `const shell = await waitForNimiShell()`. The default edge handle shows connection status and opens Nimi Center. App Shell 0.27.0 adds `requireNimiRuntime()` for checking access when the user starts an action.
+The starter mounts `<nimi-shell></nimi-shell>` as an empty sibling of the App root. Import `waitForNimiShell` from `@nimiplatform/app-shell` and call `const shell = await waitForNimiShell()`. The default edge handle shows connection status and opens Nimi Center. Use `requireNimiRuntime()` to check access when the user starts an action.
 
 Use `shell.openCenter({ section: 'agents' })` for partners and `shell.openCenter({ section: 'models' })` for App model settings. App Shell loads partner management when the session has both `agent.local` and `agent.configure`. For an inline model shortcut in Settings or an existing model picker, use `<nimi-model-pill slot-id="main"></nimi-model-pill>` with a declared slot ID.
 
@@ -101,7 +101,7 @@ export default defineConfig({
 
 ### App dependencies and local archives
 
-New Apps start with the verified defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for `native`) and `@nimiplatform/nimi-coding`. `sync` fills missing declarations. `check` verifies the installed App Shell browser assets and runs the project-local `nimi-coding` selected by the App.
+New Apps start with the verified defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for `native`) and `@nimiplatform/nimi-coding`. `sync` fills missing declarations. `check` verifies the installed App Shell browser assets and runs the `nimicoding` executable from the App’s local `@nimiplatform/nimi-coding` package.
 
 - **Local Tarball Overrides (`.tgz`)**: Complete `.tgz` overrides in `pnpm-workspace.yaml` are explicitly **allowed** in `dev` and local `pack --target <t> --production`, and **hard-blocked** in `check --production`, `build --production`, `check/pack --storefront --production`, and `web-release`.
 - **Installed versions**: `nimi-app check` always verifies that `node_modules/.pnpm/lock.yaml` and installed `node_modules/@nimiplatform/*/package.json` versions exactly match `pnpm-lock.yaml` for both registry and `.tgz` dependencies.
@@ -170,7 +170,7 @@ NIMI_WEB_TLS_KEY=./certs/dev-key.pem NIMI_WEB_TLS_CERT=./certs/dev-cert.pem \
   pnpm exec nimi-app dev --platform web --realm official
 ```
 
-or load `.env.local` with Vite's `loadEnv` in `vite.config.ts` and forward `{ env }` to `nimiAppVitePlugin({ env })`, then confirm the printed Vite `https://...` URL matches your registered `local_development.web.origin` and `redirect_uri`.
+or load `.env.local` with Vite's `loadEnv` in `vite.config.ts` and forward `{ env }` to `nimiAppVitePlugin({ env })`, then confirm the printed Vite HTTPS origin, registered `redirect_uri` and `client_id`. Use `local_development.web` for official Realm and `local_development.web.local` for local Realm. Both use `local_development.web.command`.
 
 An Express or Next server can mount `createNimiLocalWebDevServer({ root })` from `@nimiplatform/app-tools/web/server` before its own routes.
 
@@ -183,6 +183,8 @@ Declare `carriers: [mobile]` and `local_development.mobile.command` in `nimi.app
 ## 5. Packaging, Hosted Web, Storefront & Publishing on GitHub
 
 ### Desktop `.nimiapp` Packaging
+
+Before packaging, complete the App summary and [Home introduction](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/introduction.md). Provide the root `LICENSE` and the square PNG referenced by `metadata.icon` (128–1024 px, at most 512 KiB). The starter declares an icon path but leaves the artwork to you. Run `pnpm exec nimi-app check --production` and use the target for your carrier.
 
 ```bash
 # Managed Web (universal)
@@ -215,10 +217,10 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 
 1. In **Settings → General → Releases**, enable **Release immutability**.
 2. In **Settings → Rules → Rulesets**, create an active tag ruleset for `v*` (and `web-v*` / `storefront-*-v*` as applicable) with **Restrict updates** and **Restrict deletions**.
-3. Create a fine-grained PAT scoped only to this repository with **Administration: Read-only** and save it as Actions secret `NIMI_REPOSITORY_ADMIN_TOKEN`.
+3. For desktop releases, create a fine-grained PAT scoped only to this repository with **Administration: Read-only** and save it as Actions secret `NIMI_REPOSITORY_ADMIN_TOKEN`. The managed Web and Storefront workflows use GitHub’s built-in token.
 4. Push an annotated tag on the default branch for the delivery track you are releasing (each track triggers its own GitHub Actions workflow independently):
    - **Desktop `.nimiapp` (`v<version>`)**: matches `package.json` `version` (`git tag -a v0.1.0 -m "Release 0.1.0" && git push origin v0.1.0`).
-   - **Hosted Web (`web-v<version>`)**: matches `package.json` `version` (`git tag -a web-v0.1.0 -m "Web Release 0.1.0" && git push origin web-v0.1.0`).
+   - **Hosted Web (`web-v<version>`)**: the workflow takes `NIMI_WEB_VERSION` from the tag (`git tag -a web-v0.1.0 -m "Web Release 0.1.0" && git push origin web-v0.1.0`).
    - **Storefront v2 (`storefront-<slug>-v<rev>`)**: advances independently of code versions (`git tag -a storefront-example-editor-v1 -m "Storefront rev 1" && git push origin storefront-example-editor-v1`).
 5. After [Registry review and live verification](https://docs.nimi.ai/ship/), complete the [cleanup checklist](https://github.com/nimiplatform/nimi/blob/main/RELEASE.md#5-post-release-cleanup-checklist) for the channel you released.
 
@@ -228,7 +230,7 @@ If Hosted Web or the Storefront goes live first, keep pending desktop candidates
 
 ## Notes
 
-- **Scripted Runtime CLI checks**: When checking the standalone `nimi` Runtime binary in scripts, use `nimi version` rather than `nimi --help` (which prints usage text and exits with status `2`). `@nimiplatform/nimi` is currently prepared for future npm release and not yet published on public npmjs.com (see [npm-packages/nimi/README.md](https://github.com/nimiplatform/nimi/blob/main/npm-packages/nimi/README.md)).
+- **Scripted Runtime CLI checks** — For the separate [Runtime CLI](https://github.com/nimiplatform/nimi/blob/main/npm-packages/nimi/README.md), use `nimi version`. Running `nimi --help` prints usage and exits with status `2`.
 
 ## License
 

@@ -98,7 +98,7 @@ function assertSchemaVersion2Document(document: Readonly<Record<string, unknown>
   if (document.schema_version !== 2) {
     throw new ElectronLocalDevelopmentPlanError(
       'local-development-manifest-version-unsupported',
-      'Local development requires nimi.app.yaml with schema_version: 2 and Nimi Home 0.3.0-rc.1 or later.',
+      'Local development requires nimi.app.yaml with schema_version: 2.',
     );
   }
   for (const key of Object.keys(document)) {

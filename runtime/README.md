@@ -12,7 +12,7 @@ Runtime is the Go service on the user’s PC that executes AI requests, manages 
 
 ## Released Binary First
 
-Use the binary that comes with the [desktop installer](https://nimi.ai/download). Run `nimi version` to identify the build. Check model readiness in Home before diagnosing a failed generation.
+The [desktop installer](https://nimi.ai/download) supplies Runtime. Find the installed product version under **Help** in Home. Check **AI Capabilities** or **Cloud Services** for readiness before diagnosing a failed generation. The commands below use `nimi` as shorthand for the Runtime executable. Do not assume it is on your `PATH`. For a source build, run `pnpm runtime:cmd -- version` from the repository root.
 
 Cross-platform CLI commands:
 - `serve` — production daemon entry point used by the platform service launcher
@@ -37,7 +37,7 @@ Desktop's verified protected Runtime surface. The CLI and standalone SDK
 clients do not own parallel provider credentials, model selection, or
 generation routing.
 
-Run `nimi <command> --help` for the current command contract. Internal helper
+Use `nimi version --json` to inspect a specific binary. Internal helper
 subcommands invoked by Runtime itself (such as `managed-image-backend`,
 `ort-worker`, `sherpa-worker`, and `macos-protected-state-*`) are not public
 CLI surfaces.
@@ -47,7 +47,7 @@ verified protected surface has committed Connector and Loadout intent.
 
 ## Source Development
 
-If you are developing Nimi Runtime itself from this repo, start it from the repository root:
+Start with the [source prerequisites and host check](../LOCAL_DEVELOPMENT.md). Desktop Home starts or reuses Runtime. To see Go logs separately when no instance is running, start the supervisor first from the repository root. The default official Realm uses real account data.
 
 ```bash
 pnpm dev:runtime
@@ -61,7 +61,7 @@ Registered runtime gRPC services defined in `proto/runtime/v1/` currently includ
 - `RuntimeAiService` — local and cloud AI execution, streaming, multimodal (`ai.proto`)
 - `RuntimeAiRealtimeService` — duplex realtime text/audio session surface (`ai_realtime.proto`)
 - `RuntimeAiVideoSessionService` — realtime video frame session surface (`ai.proto`)
-- `RuntimeAiVisualSessionService` — realtime visual frame session surface (`ai.proto`)
+- `RuntimeAiVisualSessionService` — realtime visual frame session surface (`ai_realtime.proto`)
 - `RuntimeLocalService` — local model inventory, Loadouts, acquisition, and supervision (`local_runtime.proto`)
 - `RuntimeAgentService` — live agent execution, hook lifecycle, and Runtime-mediated LocalAgent Memory (`agent_service.proto`)
 - `AgentSessionService` — durable agent session lifecycle and turns (`agent_session.proto`, protected/local-app transports)
@@ -108,29 +108,17 @@ Desktop reaches Runtime through its verified native transport.
 - `config` changes that touch runtime wiring remain restart-scoped
 - Connector/provider authority is the repo-local `.nimi` spec surface:
   `.nimi/spec/runtime/ai-provider.authority.yaml`, `.nimi/spec/runtime/model-catalog.authority.yaml`,
-  and imported kernel provider catalog/capability tables. Runtime catalog source
+  and the referenced provider catalog and capability tables. Runtime catalog source
   files and generated snapshots are support/projection inputs, not standalone
   product truth.
 
-## Appearance files from Nimi 0.3.0 Beta
+## Companion appearance files
 
-Before replacing your Beta installation, check that you still have the original
-files for each companion's appearance. If a file exists only in the Beta
-installation, **keep that installation and its data root intact and postpone
-the upgrade**. There is no supported export from the protected database.
-Do not copy protected directories or edit their contents.
-
-If you have the originals, sign in as the same owner and select the same
-companion in an authorized appearance editor. Import a supported model or
-image, review it and save. Runtime validates the files before replacing the
-selection. An incompatible or damaged file needs a valid original. The old
-rendering settings and recovery point may not carry over.
-
-Runtime leaves Beta appearance bytes in place during startup and ordinary
-edits. They are not automatically converted or available for playback. Ending
-the companion or deleting its account also removes its identifiable appearance
-materials from Runtime's managed recovery copies. Keep any originals you
-want to reuse before taking either action.
+Keep the originals of models and images you want to reuse. Import them through
+an authorized editor for the same companion. Runtime validates the files
+before replacement. Avoid copying or editing protected data directories.
+Ending the companion or deleting its account also removes its identifiable
+appearance materials from managed recovery copies.
 
 ## Tests
 

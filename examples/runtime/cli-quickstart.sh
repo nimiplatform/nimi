@@ -10,7 +10,7 @@ set -euo pipefail
 
 if ! command -v nimi >/dev/null 2>&1; then
   echo "Error: 'nimi' CLI not found on PATH." >&2
-  echo "Install Nimi Desktop or build the runtime binary (runtime/cmd/nimi) first." >&2
+  echo "Build the Runtime CLI with pnpm build:runtime at the repository root and add dist to PATH." >&2
   exit 1
 fi
 
@@ -52,7 +52,7 @@ case "$OS_NAME" in
   *)
     echo "Detected $OS_NAME: service control commands (nimi start|stop|status|health|doctor)"
     echo "apply only to the installed Windows Runtime service."
-    echo "On macOS and Linux, Nimi Desktop supervises the protected Runtime process directly."
+    echo "For macOS, use Nimi Home to manage the installed Runtime. Linux has no public Home installer."
     echo "Note: exiting 0 here confirms CLI version (and config validation if NIMI_RUNTIME_CONFIG_PATH was set), not live Runtime health."
     ;;
 esac

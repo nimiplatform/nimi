@@ -88,7 +88,7 @@ function assertWindowsRuntimeBinaryNotRunning(binaryPath) {
   throw new Error(
     [
       `${relativeBinaryPath} is currently running (${ownerSummary}), so Windows will not allow it to be rebuilt or signed.`,
-      `Stop the running runtime first with \`.\\${relativeBinaryPath} stop --force\` or close the previous \`pnpm dev:runtime\` terminal, then rebuild.`,
+      'Stop the source Runtime from the terminal or supervisor that launched it, then rebuild.',
     ].join(' '),
   );
 }

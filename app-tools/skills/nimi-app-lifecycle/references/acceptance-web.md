@@ -10,7 +10,7 @@ Exercise the requested action over the local WebRTC connection. When verifying r
 
 ## Realm and Hosted Web
 
-For Realm development, add `--realm official` or `--realm local`. Use the corresponding admitted HTTPS source and browser-trusted certificate. Complete official login and PC Home confirmation. Ordinary Vite builds read explicit source configuration. Only the Hosted `web-release` build derives the production address from `public_slug`. Verify deployment claims at the deployed origin and report each environment separately.
+For Realm development, add `--realm official` or `--realm local`. Check `origin`, `redirect_uri` and `client_id` in `local_development.web` for official Realm or `local_development.web.local` for local Realm. Both use `local_development.web.command`. Use a browser-trusted HTTPS certificate. Set `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT` to the file paths in the process environment. If using `.env.local`, explicitly load the variables in Vite configuration and pass them to `nimiAppVitePlugin({ env })`. The plugin does not read that file itself. Confirm the printed HTTPS origin and registered callback before login and PC Home confirmation. Ordinary Vite builds read explicit source configuration. Only the Hosted `web-release` build derives the production address from `public_slug`. Verify deployment claims at the deployed origin and report each environment separately.
 
 ## Affected integrations
 

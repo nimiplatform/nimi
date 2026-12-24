@@ -32,9 +32,10 @@ Keep the App’s registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-she
     - `reason: 'transient-disconnect'` (`retained: true`, `scope: null`) — keep mounted workspace and unsent edits intact; `<nimi-shell>` shows its own `.recovery-bar`. Do **not** wipe private working views or drafts.
     - `reason: 'manual-disconnect'` (`retained: false`, `scope: null`) — stay disconnected until user action.
     - `reason: 'signed-out' | 'revoked'` (`retained: false`, `scope: null`) — clear in-memory/working private caches bound to the signed-out Nimi account.
+    - `reason: 'session-changed'` — the old view was not retained. Drop stale operation handles and wait for a fresh scope.
     - Cross-account switch — `<nimi-shell>` clears private caches and reloads the document cleanly.
 - **Storage primitives (optional — AI-only Apps without Nimi Storage are first-class)**:
-  - When an App stores durable account-private data in Runtime, `scope.client.storage.json` provides bounded JSON documents (`readJson`/`writeJson`/`removeJson`, 256 KiB/doc, 16 MiB partition, no `list`/CAS), while `scope.client.storage.assets` provides binary/structured assets (`stat`/`list`/`write` with atomic `expectedSha256` CAS/`read`/`remove`/`move`/`adoptArtifact`).
+  - When an App stores durable account-private data in Runtime, `scope.client.storage` exposes `readJson(path)`, `writeJson(path, value)` and `removeJson(path)` directly (256 KiB/document, 16 MiB partition, no list or compare-and-swap), while `scope.client.storage.assets` provides binary/structured assets (`stat`/`list`/`write` with atomic `expectedSha256` CAS/`read`/`remove`/`move`/`adoptArtifact`).
   - Use carrier-neutral predicates from `@nimiplatform/sdk/app` (`isNimiStorageNotFoundError`, `isNimiStorageAlreadyExistsError`, `isNimiStorageConflictError`) rather than matching raw transport error strings.
 - Consume Runtime via `waitForNimiShell()` / `requireNimiRuntime()` from `@nimiplatform/app-shell`. Use `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite` for Vite dev shell injection (`#nimi-shell-bootstrap`, `/__nimi/shell/dev/shell.js`, and single-track blocking `shell-preload.js` in `pc-app-tunnel` mode, with no Service Worker) and fail-closed `404` on unmatched `/api/*` and other `/__nimi/*` paths.
 - **Carrier import boundaries (enforced by AST `nimi-app check`)**:
@@ -59,7 +60,7 @@ Local server/Electron apps (e.g., Node/Python backends expecting OpenAI-compatib
 
 Use single-user mode for adapted personal local Apps. Disable upstream Multi-User Mode to avoid a second login wall or header-sanitization exceptions.
 
-- For Tier-1 remote Apps, keep `app_access` within `runtime.consume`, `realm.data` and `app.activity`. Preserve the atomic `paused = 0` veto.
+- For Tier-1 remote Apps, keep `app_access` within `runtime.consume`, `realm.data` and `app.activity`. Runtime will not automatically resume a source paused by the user. Respect the pause and let the user manage access in Home.
 - For Tier-2 access to a local backend, declare `access_mode: auth-required` and `remote_access.mode: pc-app-tunnel`, add `remote.tunnel` to `app_access` and obtain explicit PC Home approval for the exact `target_registration_handle`. Allow only explicit business routes and methods in `remote_access.routes`. Exclude wildcards and system, admin, MCP and internal endpoints.
 - Keep relative `/api/*` calls unchanged through blocking `shell-preload.js` over DC2. Use no Service Worker. PC Home owns per-installation wake policy. `remote_access.wake_on_demand` is retired. Verify the [browser journey](acceptance-web.md).
 

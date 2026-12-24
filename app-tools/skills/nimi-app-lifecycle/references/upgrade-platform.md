@@ -1,6 +1,6 @@
 # Platform upgrade
 
-New Apps start with the verified dependency defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for native hosts), and `@nimiplatform/nimi-coding`. App Tools requires a usable project-local `nimi-coding` at version 0.7.1 or later and the App Shell browser bundle.
+New Apps start with the verified dependency defaults in `nimiScaffoldVersions`. Existing Apps select their own registry ranges for `@nimiplatform/sdk`, `@nimiplatform/app-shell`, `@nimiplatform/kit` (required for native hosts), and `@nimiplatform/nimi-coding`. App Tools requires the project-local `nimicoding` executable from `@nimiplatform/nimi-coding` 0.7.1 or later and the App Shell browser bundle.
 
 ## Refresh project instructions
 
@@ -29,6 +29,10 @@ Keep custom guidance outside the marked App Tools block in `AGENTS.md` and outsi
    - Switch `vite.config.ts` to `nimiAppVitePlugin()` from `@nimiplatform/app-tools/vite`.
 4. **Enforce `NIMI_APP.md` canonical English rule**:
    - Ensure root `NIMI_APP.md` is English (`en`), peer translations use `NIMI_APP.<lang>.md` (`lang !== 'en'`), and delete any `NIMI_APP.en.md`.
+
+## App Shell 0.28 sessions
+
+Apps using the new `view` and `revoked` snapshot fields need matching Shell assets in their host. Upgrade the host first for managed Web and Hosted Web. For a custom session provider, update every snapshot, including initial and signed-out states. See the [App Shell migration notes](https://github.com/nimiplatform/nimi/blob/main/packages/app-shell/README.md#upgrading-from-027-to-028) for scope retention, revocation and rollback.
 
 ## Routine upgrades
 

@@ -210,7 +210,7 @@ function runStatus(state = 'running', cdpPort) {
   };
 }
 
-test('only an ambiguous initial v2 refusal suggests checking the Home version alongside project changes', {
+test('initial project changes identify the affected inputs, while running projects keep the host diagnostic', {
   skip: !['win32', 'darwin'].includes(process.platform),
 }, async (t) => {
   const input = fixture();
@@ -223,14 +223,11 @@ test('only an ambiguous initial v2 refusal suggests checking the Home version al
       ? { status: 'ok', registrations: [] }
       : { status: 'error', reasonCode }),
   };
-  const projectChanged = { reasonCode, message: /^Nimi rejected local development \(local-development-project-changed\)\.$/u };
+  const projectChanged = { reasonCode, message: /project path, app_id and package\.json dev scripts/u };
   await assert.rejects(runDevShell(input.project, options), projectChanged);
   writeFileSync(path.join(input.project, 'nimi.app.yaml'), 'schema_version: 2\napp_id: acme.widget\ncarriers: [managed-web]\n');
-  const ambiguousRefusal = {
-    reasonCode, message: /schema_version: 2.*Nimi Home 0\.3\.0-rc\.1 or later.*project/iu,
-  };
-  await assert.rejects(runDevShell(input.project, options), ambiguousRefusal);
-  await assert.rejects(runDevShell(input.project, { ...options, resume: 'dev-project-existing' }), ambiguousRefusal);
+  await assert.rejects(runDevShell(input.project, options), projectChanged);
+  await assert.rejects(runDevShell(input.project, { ...options, resume: 'dev-project-existing' }), projectChanged);
   await assert.rejects(runDevShell(input.project, {
     ...options, newRegistration: true,
     fetch: async () => response({ status: 'ok', run: { ...runStatus('project-changed'), reasonCode, message: reasonCode } }),
@@ -252,7 +249,7 @@ test('unsupported manifest and development protocol versions give actionable dia
   }), { reasonCode, message: /nimi\.app\.yaml.*schema_version: 2/u });
   const protocolError = {
     reasonCode: 'local-development-protocol-version-unsupported',
-    message: /protocol.*Nimi Home 0\.3\.0-rc\.1 or later/iu,
+    message: /protocol.*compatible Nimi Home release/iu,
   };
   await assert.rejects(runDevShell(input.project, {
     ...options, newRegistration: false,

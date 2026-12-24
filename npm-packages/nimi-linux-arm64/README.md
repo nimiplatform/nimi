@@ -2,4 +2,4 @@
 
 Runtime CLI binary for Linux arm64.
 
-The [Nimi launcher](https://github.com/nimiplatform/nimi/tree/main/npm-packages/nimi) selects the matching platform package. For Nimi Home and bundled apps, check [desktop installer availability](https://nimi.ai/download).
+This is a packaging target for the [Runtime CLI launcher](https://github.com/nimiplatform/nimi/tree/main/npm-packages/nimi). For supported Nimi Home platforms and installers, see [Download Nimi](https://nimi.ai/download).

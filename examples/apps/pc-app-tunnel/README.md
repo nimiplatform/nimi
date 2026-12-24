@@ -14,7 +14,7 @@ Open <http://127.0.0.1:4310/api/notes>. A fresh process returns `{"notes":[]}`. 
 
 ## Check the App and proxy
 
-Use the [v2 development setup](https://docs.nimi.ai/start/install) with a signed-in Nimi Home 0.3.0-rc.1 or later and Developer Mode enabled. In a second terminal in the same copy, run the commands below. Adopting the example keeps its [custom Vite proxy](vite.config.ts).
+Use the [v2 development setup](https://docs.nimi.ai/start/install) with a signed-in Nimi Home and Developer Mode enabled. In a second terminal in the same copy, run the commands below. Adopting the example keeps its [custom Vite proxy](vite.config.ts).
 
 ```bash
 pnpm install
@@ -27,7 +27,7 @@ pnpm dev
 
 While the renderer runs, make a separate HTTP request to <http://127.0.0.1:1452/api/notes>. A successful response here checks the path from Vite to the backend. It does not establish a WebRTC connection.
 
-Production packaging (`pnpm run pack` or `pnpm exec nimi-app check --production`) requires adding a root `LICENSE` file and a `metadata.icon` asset in `nimi.app.yaml`.
+To package this example for Desktop, add the root `LICENSE` matching `package.json` and set `metadata.icon` in `nimi.app.yaml` to a square PNG in the project. Follow the [managed Web packaging steps](../../../app-tools/README.md#desktop-nimiapp-packaging) for the `desktop-universal` target.
 
 ## Exercise the tunnel
 

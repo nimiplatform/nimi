@@ -814,7 +814,7 @@ units:
     modality: must_not
     statement: The nimi Runtime CLI owns app scaffolding, templates, build profiles, dev, author doctor, update, pack, publish, admission, generated auth helpers, or scaffold audit semantics.
     condition: Whenever an app-author command or template capability is proposed for nimi.
-    failure: Direct authors to the Platform-governed pnpm dlx @nimiplatform/app-tools nimi-app command family and reject Runtime-owned app-author execution or compatibility aliases.
+    failure: Direct authors to the Platform-governed pnpm dlx --package=@nimiplatform/app-tools@latest nimi-app command family and reject Runtime-owned app-author execution or compatibility aliases.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.service-operations.cli-plane

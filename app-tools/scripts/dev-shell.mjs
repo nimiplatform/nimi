@@ -15,7 +15,7 @@ const INTENT_REQUEST_TIMEOUT_MS = 30_000;
 const STATUS_POLL_MS = 350;
 const AUTO_CDP_PORT = 0;
 const CDP_PORT_ENV_KEY = 'NIMI_APP_DEV_CDP_PORT';
-const V2_HOST_REQUIREMENT = 'nimi.app.yaml with schema_version: 2 requires Nimi Home 0.3.0-rc.1 or later.';
+const V2_HOST_REQUIREMENT = 'Use nimi.app.yaml with schema_version: 2 and a compatible Nimi Home release.';
 const TERMINAL_STATES = new Set([
   'cleanup-failed',
   'denied',
@@ -38,7 +38,7 @@ export async function runDevShell(cwd, options = {}) {
   assertLocalDevelopmentPlatform(process.platform, shell);
   const projectRoot = await canonicalProjectRoot(cwd, options.dir);
   const cdpPort = options.listRegistrations ? undefined : await resolveRequestedCdpPort(projectRoot, options);
-  const { appId, manifestVersion } = await readManifestIdentity(projectRoot);
+  const appId = await readManifestAppId(projectRoot);
   const descriptorPath = options.descriptorPath
     ? path.resolve(options.descriptorPath)
     : path.join(homedir(), ...DESCRIPTOR_RELATIVE_PATH);
@@ -96,13 +96,9 @@ export async function runDevShell(cwd, options = {}) {
   if (start?.reasonCode === 'local-development-registration-selection-required') {
     throw new DevShellError(start.reasonCode, 'This project is already registered. Use --list-registrations and --resume <selector>.');
   }
-  // Older Home builds read the retired top-level display_name. Their v1
-  // response cannot distinguish that failure from an actual project change.
-  if (manifestVersion === 2
-    && start?.status === 'error' && start.reasonCode === 'local-development-project-changed') {
+  if (start?.status === 'error' && start.reasonCode === 'local-development-project-changed') {
     throw new DevShellError(start.reasonCode,
-      `Home could not verify the project. ${V2_HOST_REQUIREMENT} If Home is older, update and restart it. `
-      + 'Otherwise check the project path, app_id and package.json dev scripts for changes.');
+      'Home could not verify the project. Check the project path, app_id and package.json dev scripts for changes.');
   }
   const initial = parseBridgeRun(start);
   if (!initial.runId) {
@@ -260,7 +256,7 @@ async function canonicalProjectRoot(cwd, requestedDir) {
   return canonical;
 }
 
-async function readManifestIdentity(projectRoot) {
+async function readManifestAppId(projectRoot) {
   let raw;
   try {
     raw = await readFile(path.join(projectRoot, 'nimi.app.yaml'), 'utf8');
@@ -277,7 +273,7 @@ async function readManifestIdentity(projectRoot) {
   if (!isExactIdentifier(appId)) {
     throw new DevShellError('local-development-project-changed', 'nimi.app.yaml requires an exact app_id.');
   }
-  return { appId, manifestVersion: document.schema_version };
+  return appId;
 }
 
 function protocolVersionError() {

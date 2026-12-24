@@ -6,7 +6,29 @@ import (
 )
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, "Nimi - AI Runtime\n\nUsage: nimi <command> [options]\n\nQuick Start:\n  serve       Production daemon entry for the service launcher\n  start       Start the installed Windows Runtime service\n  doctor      Check environment health\n  version     Show version info\n\nRuntime Operations:\n  status      Show installed service status\n  stop        Stop the installed Windows Runtime service\n  logs        Unavailable: protected service logs are not exposed\n  health      Show sanitized service-controller state\n\nService control is unavailable on other OS builds.\n\nAdvanced/Admin:\n  config      Runtime configuration\n\nAuthor tooling:\n  pnpm dlx @nimiplatform/app-tools nimi-app  App author scaffolding\n\nRun 'nimi <command> --help' for details.")
+	fmt.Fprintln(os.Stderr, `Nimi - AI Runtime
+
+Usage: nimi <command> [options]
+
+Quick Start:
+  version     Show version info
+  serve       Production daemon entry for the service launcher
+
+Runtime Operations:
+  start       Start the installed Windows Runtime service
+  status      Show installed service status
+  doctor      Check the installed service and environment
+  stop        Stop the installed Windows Runtime service
+  health      Show sanitized service-controller state
+
+Service control and diagnostics require the installed Windows service.
+The logs command cannot expose protected service logs on any platform.
+
+Advanced/Admin:
+  config      Manage explicit non-production portable configuration
+
+Author tooling:
+  pnpm dlx --package=@nimiplatform/app-tools@latest nimi-app --help`)
 }
 
 func printRuntimeConfigUsage() {

@@ -6,29 +6,27 @@ Building an app? The [App Tools CLI](https://docs.nimi.ai/start/create-an-app) c
 
 ## How to Get `nimi` Today
 
-- **Full Nimi Desktop product** (Desktop Home, Runtime, and bundled Apps): download an official installer from [https://nimi.ai/download](https://nimi.ai/download).
+- **Desktop Home and Runtime** — [Download Nimi](https://nimi.ai/download) for a supported computer. Install independent Apps separately from the [App directory](https://nimi.ai/apps/).
 - **Build from source** (from this repository root):
 
 ```bash
 pnpm build:runtime
 ./dist/nimi version
-./dist/nimi --help
 ```
 
 Or run the Go CLI directly without a separate build step:
 
 ```bash
 pnpm runtime:cmd -- version
-pnpm runtime:cmd -- --help
 ```
 
-For scripts, use `version` to verify the executable. `--help` prints usage and exits with status 2 when invoked directly.
+For scripts, use `version` to verify the executable. Running `./dist/nimi --help` directly prints usage and exits with status 2. The `go run` wrapper reports that as a failed command.
 
 ## Cross-platform commands
 
 - `nimi version` — Print Runtime and build version information
 - `nimi config validate` / `nimi config get --json` — Inspect and validate portable Runtime configuration (requires an explicit config path such as `NIMI_RUNTIME_CONFIG_PATH` when validating outside an installed layout)
-- `nimi serve` — Run the Runtime daemon entry point
+- `nimi serve` — Daemon entry for the service launcher. For development, follow the [source setup](https://github.com/nimiplatform/nimi/blob/main/LOCAL_DEVELOPMENT.md).
 
 Note: `nimi start`, `stop`, `status`, `doctor`, and `health` control the installed Windows Runtime service and return unsupported on macOS/Linux builds.
 
