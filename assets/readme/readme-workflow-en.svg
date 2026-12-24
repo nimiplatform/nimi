@@ -3,7 +3,7 @@
   <text x="22" y="34" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" letter-spacing="0.06em" fill="#475569">CROSS-APP COLLABORATION · DETERMINISTIC CALLS &amp; MULTI-APP WORKFLOWS</text>
 
     <rect x="20" y="45" width="472" height="26" rx="13" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1" />
-    <text x="256" y="62.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#047857">APP-TO-APP INTEGRATIONS · DIRECT CALLS WITHOUT AN AGENT</text>
+    <text x="256" y="62.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#047857">SOURCE EXAMPLES · DIRECT CALLS WITHOUT AN AGENT</text>
 
 
       <rect x="20" y="82" width="296" height="122" rx="12" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.2" />
@@ -30,23 +30,23 @@
       <text x="658" y="152" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#475569">exposes protected task sessions.</text>
 
     <rect x="658" y="166" width="238" height="24" rx="12" fill="#ECFDF5" />
-    <text x="777" y="181.92" text-anchor="middle" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" font-weight="600" fill="#047857">Zhiyu handoff · sessions</text>
+    <text x="777" y="181.92" text-anchor="middle" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" font-weight="600" fill="#047857">Protected task sessions</text>
 
 
   <line x1="20" y1="218" x2="940" y2="218" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="5 5" />
 
     <rect x="20" y="229" width="636" height="26" rx="13" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1" />
-    <text x="338" y="246.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1476D4">MULTI-APP WORKFLOW · END-TO-END COLLABORATION GOAL ACROSS OPEN-SOURCE APPS</text>
+    <text x="338" y="246.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1476D4">PC WORK HANDOFF · EXAMPLE WITH A COMPATIBLE WORK APP</text>
 
 
       <rect x="20" y="264" width="212" height="130" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
 
     <rect x="32" y="276" width="124" height="22" rx="11" fill="#EFF6FF" />
-    <text x="94" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">01 · Orchestrate</text>
+    <text x="94" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">01 · Select</text>
 
-      <text x="34" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Nimi Harness</text>
-      <text x="34" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Start a companion look</text>
-      <text x="34" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">update with app tools</text>
+      <text x="34" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Desktop Home</text>
+      <text x="34" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Choose an eligible app</text>
+      <text x="34" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">to receive PC work.</text>
 
         <line x1="235" y1="329" x2="249" y2="329" stroke="#1476D4" stroke-width="2" />
         <polygon points="253,329 246,324 246,334" fill="#1476D4" />
@@ -54,11 +54,11 @@
       <rect x="256" y="264" width="212" height="130" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
 
     <rect x="268" y="276" width="124" height="22" rx="11" fill="#EFF6FF" />
-    <text x="330" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">02 · Design</text>
+    <text x="330" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">02 · Confirm</text>
 
-      <text x="270" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Persona Studio</text>
-      <text x="270" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Generate and update</text>
-      <text x="270" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">profile &amp; artwork</text>
+      <text x="270" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Work request</text>
+      <text x="270" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Check the brief and</text>
+      <text x="270" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">confirm its destination.</text>
 
         <line x1="471" y1="329" x2="485" y2="329" stroke="#1476D4" stroke-width="2" />
         <polygon points="489,329 482,324 482,334" fill="#1476D4" />
@@ -66,11 +66,11 @@
       <rect x="492" y="264" width="212" height="130" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
 
     <rect x="504" y="276" width="124" height="22" rx="11" fill="#EFF6FF" />
-    <text x="566" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">03 · Rig &amp; Tune</text>
+    <text x="566" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">03 · Execute</text>
 
-      <text x="506" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Live2D Studio</text>
-      <text x="506" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Build a live Live2D rig</text>
-      <text x="506" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">with human fine-tuning</text>
+      <text x="506" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Nimi Harness</text>
+      <text x="506" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Use authorized tools.</text>
+      <text x="506" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Review sensitive actions.</text>
 
         <line x1="707" y1="329" x2="721" y2="329" stroke="#1476D4" stroke-width="2" />
         <polygon points="725,329 718,324 718,334" fill="#1476D4" />
@@ -78,11 +78,11 @@
       <rect x="728" y="264" width="212" height="130" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.6" />
 
     <rect x="740" y="276" width="124" height="22" rx="11" fill="#EFF6FF" />
-    <text x="802" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">04 · Present</text>
+    <text x="802" y="290.92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#1476D4">04 · Inspect</text>
 
-      <text x="742" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Desktop Avatar</text>
-      <text x="742" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Surface the same partner</text>
-      <text x="742" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">and memory live</text>
+      <text x="742" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Task session</text>
+      <text x="742" y="348" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Check progress, receipts</text>
+      <text x="742" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">and the result.</text>
 
-  <text x="480" y="422" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">Every app stays standalone in its own repository while sharing AI compute, per-operation grants, and companion context.</text>
+  <text x="480" y="422" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.5" fill="#475569">A new selection applies to future tasks. Work already sent stays with the confirmed recipient.</text>
 </svg>

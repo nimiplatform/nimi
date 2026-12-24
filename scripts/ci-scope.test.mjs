@@ -20,6 +20,7 @@ test('published installers select both storefront consumers without expanding un
   const scope = selectCiScope([snapshot]);
   assert.deepEqual(scope.workspace_filters, ['./apps/web', './apps/hosted-web']);
   assert.equal(scope.web_changed, true);
+  assert.equal(scope.docs_changed, true);
   for (const flag of ['kit_changed', 'sdk_changed', 'runtime_changed', 'remote_clients_changed',
     'desktop_changed', 'native_runtime_changed', 'windows_runtime_changed', 'connector_auth_changed']) {
     assert.equal(scope[flag], false, flag);
@@ -319,12 +320,21 @@ test('remote client checks follow shared contracts and mapped guides without eve
   assert.equal(scope.remote_clients_changed, true);
 });
 
+test('public entry checks follow diagram and catalog changes', () => {
+  for (const file of ['.cursorrules', '.nimi/methodology/authority-authoring.yaml',
+    '.nimi/spec/runtime/service-operations.authority.yaml', 'scripts/source-boundary-checks.test.mjs',
+    'assets/readme/readme-workflow-en.svg', 'config/platform-canonical-capability-catalog.yaml',
+    'config/runtime-provider-capabilities.yaml', 'package.json']) {
+    assert.equal(selectCiScope([file]).docs_changed, true, file);
+  }
+});
+
 test('docs checks run when their own scripts change', () => {
   const preparation = selectCiScope(['scripts/prepare-docs-mobile-reference.mjs']);
   assert.equal(preparation.docs_changed, true);
   assert.equal(preparation.remote_clients_changed, true);
 
-  for (const file of ['config/docs-engineering-basis.json', 'scripts/check-docs-source.mjs', 'scripts/docs-source.test.mjs', 'scripts/ci-scope.test.mjs', 'scripts/lib/docs-source.mjs']) {
+  for (const file of ['config/docs-engineering-basis.json', 'scripts/check-docs-source.mjs', 'scripts/docs-source.test.mjs', 'scripts/public-entrypoints.test.mjs', 'scripts/ci-scope.test.mjs', 'scripts/lib/docs-source.mjs']) {
     const scope = selectCiScope([file]);
     assert.equal(scope.docs_changed, true, file);
     assert.equal(scope.remote_clients_changed, false, file);

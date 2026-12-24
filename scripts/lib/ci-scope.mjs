@@ -49,7 +49,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const docsBasisConfig = 'config/docs-engineering-basis.json';
   const creativeWebLock = 'config/creative-public-web.json';
   const webReleaseScripts = /^scripts\/(?:compose-official-web\.test|release\/(?:compose-official-web|preview-composed-web|web-promotion))\.mjs$/u;
-  const docsCheckerScripts = /^(?:config\/docs-engineering-basis\.json|scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs)$/u;
+  const docsCheckerScripts = /^(?:config\/docs-engineering-basis\.json|scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|public-entrypoints\.test|ci-scope\.test|lib\/docs-source)\.mjs)$/u;
   const checkerOnly = (file) => runtimeCheckerScripts.test(file)
     || authGenerators.test(file)
     || sdkCheckerScripts.test(file)
@@ -140,7 +140,10 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))
     || docsReviewTargets.some(file => remoteGuide.test(file));
-  const docsSourceChecks = touches(docsCheckerScripts);
+  const docsSourceChecks = touches(docsCheckerScripts)
+    || touches(/^(?:assets\/readme\/|\.nimi\/(?:spec|methodology)\/|\.cursorrules$|scripts\/source-boundary-checks\.test\.mjs$)/u)
+    || paths.some(file => [installerSnapshot, 'package.json', 'config/platform-canonical-capability-catalog.yaml',
+      'config/runtime-provider-capabilities.yaml'].includes(file));
 
   return {
     remote_clients_changed: remoteClients,

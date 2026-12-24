@@ -193,26 +193,20 @@ the same URI resource. Verification compares that exact HTTPS repository path
 and rejects other repositories, tags, filenames, credentials, queries, or fragments;
 the signed canonical URI and all published bytes remain unchanged.
 
-## Moving from the 0.3.0 Beta
+## Gateway and real acceptance
 
-The [upgrade and recovery instructions](PRODUCT-RELEASE-NOTES.md#moving-from-the-030-beta)
-are part of the release body.
+Before offering an in-place update, verify data retrieval and recovery with the
+affected owners on both platforms. Hold any path with unresolved recovery.
 
-Before offering an in-place installation, verify retrieval and recovery with
-the affected data owners on both systems. Hold that upgrade path if recovery
-is unresolved. Check that the retired unversioned product URLs return HTTP 404
+Check that the retired unversioned product URLs return HTTP 404
 with JSON error UPDATE_RELEASE_NOT_FOUND and Cache-Control no-store, including
 when the old response was cached. The Runtime CLI feed is independent.
-
-## Gateway and real acceptance
 
 Run `pnpm --filter @nimiplatform/install-gateway test` and `pnpm --filter @nimiplatform/install-gateway build` for the exact
 key-containing source. After separate deployment approval, manually dispatch
 `deploy-install-gateway.yml` with that exact `main` SHA and `product_feeds=true`.
-The existing Cloudflare deployment source keeps endpoint install.nimi.ai and
-the GitHub-only backend. (Runtime-only deploy can retain `product_feeds=false`;
-that does not approve product feeds). This task does not deploy or change token
-custody.
+The deployment uses install.nimi.ai and the GitHub-only backend. A Runtime-only
+deployment can retain `product_feeds=false` and requires separate approval for product feeds.
 
 After immutable publication and Gateway deployment, real feeds are:
 
@@ -228,6 +222,12 @@ actual installed cohort/Runtime READY/Home-ready, and original-owner forward
 repair. Include no-development-tool machines and Windows full payload/independent
 Host/App paths. Signing, builds, tests, and feeds alone do not close these gates; the release manager
 owns checkpoint acceptance and overall release disposition.
+
+## Update public entry points
+
+After verifying both live feeds, follow the [installer snapshot procedure](../../apps/web/DEPLOYMENT.md#refreshing-published-installer-snapshots). Compare each target, minimum OS, digest and bundled App list with the release. Record the GitHub publication date in UTC in [CHANGELOG.md](../../CHANGELOG.md). Use the frozen commit to separate product changes from independent component releases and later work. Update [English](../../README.md) and [Chinese](../../README.zh-CN.md) installation and upgrade instructions together.
+
+Run `node --test scripts/public-entrypoints.test.mjs` from the root. This checks local consistency only. Send verified facts through the [engineering handoff](handoff/REFRESH.md) and check the public downloads and Docs after their respective releases.
 
 ## Archive the release and clear temporary files
 

@@ -46,7 +46,7 @@
       <line x1="346" y1="136" x2="614" y2="136" stroke="#F1F5F9" stroke-width="1" />
 
         <circle cx="350" cy="156" r="3.2" fill="#2563EB" />
-        <text x="360" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Image Gen &amp; 4x Upscale</text>
+        <text x="360" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Image Gen &amp; Upscale</text>
         <text x="360" y="177" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.generate · image.upscale</text>
 
         <circle cx="350" cy="200" r="3.2" fill="#2563EB" />
@@ -80,7 +80,7 @@
         <text x="672" y="221" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.upscale</text>
 
         <circle cx="662" cy="244" r="3.2" fill="#7C3AED" />
-        <text x="672" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Realtime Video Face Swap</text>
+        <text x="672" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Face Swap</text>
         <text x="672" y="265" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.face_swap</text>
 
         <circle cx="662" cy="288" r="3.2" fill="#7C3AED" />
@@ -178,6 +178,6 @@
     <text x="770" y="654.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#1476D4">Nimi App-to-App Calls</text>
 
     <text x="520" y="688" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" fill="#475569">Integrate external tools &amp; messaging or call peer Nimi apps;</text>
-    <text x="520" y="707" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" fill="#475569">Runtime holds raw keys and revokes access per app instantly.</text>
+    <text x="520" y="707" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" fill="#475569">Runtime holds credentials. Users can revoke app access.</text>
 
 </svg>

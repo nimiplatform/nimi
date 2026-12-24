@@ -7,19 +7,19 @@
   <text x="34" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1E3A8A">独立应用与多端入口（可替换载体 · 保留各自仓库、界面与私有数据）</text>
 
       <rect x="34" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
-      <text x="141" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">Nimi Home</text>
-      <text x="141" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">桌面主控台 · 网页账号入口</text>
+      <text x="141" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">桌面版 Home</text>
+      <text x="141" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">轻聊 · 模型 · 应用授权</text>
 
       <rect x="260" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
-      <text x="367" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">第一方应用</text>
-      <text x="367" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">织羽对话 · Avatar · Harness</text>
+      <text x="367" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">网页版 Home</text>
+      <text x="367" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">账号 · 远程管理</text>
 
       <rect x="486" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
       <text x="593" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">桌面独立应用</text>
       <text x="593" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">托管网页沙箱 · 原生 Electron</text>
 
       <rect x="712" y="82" width="214" height="54" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2" />
-      <text x="819" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">远程客户端</text>
+      <text x="819" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">获准的远程客户端</text>
       <text x="819" y="125" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.5" fill="#475569">*.nimi.xyz · 自托管 · Android</text>
 
 
@@ -46,7 +46,7 @@
   <rect x="36" y="256" width="484" height="142" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1" />
   <text x="50" y="280" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">Nimi Runtime（runtime/ · Go）</text>
   <line x1="50" y1="291" x2="506" y2="291" stroke="#E2E8F0" stroke-width="1" />
-  <text x="50" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 29 项统一 AI 路由与推理引擎生命周期管理</text><text x="50" y="335" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 会话核验、按操作授权与凭据隔离保管</text><text x="50" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 应用互调、MCP / 消息通道与私有存储</text><text x="50" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• LocalAgent 编排与主对话权威提交</text>
+  <text x="50" y="312" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 29 项统一 AI 能力与推理引擎生命周期管理</text><text x="50" y="335" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 会话核验、按操作授权与凭据隔离保管</text><text x="50" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• 应用互调、MCP / 消息通道与私有存储</text><text x="50" y="381" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.6" fill="#334155">• LocalAgent 编排与主对话权威提交</text>
 
   <!-- Bridge -->
   <line x1="522" y1="327" x2="596" y2="327" stroke="#059669" stroke-width="1.8" />
@@ -87,7 +87,7 @@
     <rect x="267" y="507" width="193" height="25" rx="12.5" fill="#F0F9FF" />
     <text x="363.5" y="523.63" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="11.8" font-weight="700" fill="#0284C7">发往你登记的服务</text>
 
-    <text x="267" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Ollama / ComfyUI 等</text><text x="267" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 本机或局域网自选部署</text><text x="267" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 位置与边界由配置决定</text><text x="267" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 应用不硬编码端口</text>
+    <text x="267" y="556" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• Ollama / ComfyUI 等</text><text x="267" y="580" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 本机、局域网或远程</text><text x="267" y="604" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 位置与边界由配置决定</text><text x="267" y="628" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" fill="#334155">• 应用不硬编码端口</text>
       <path d="M 596.5 412 L 596.5 464" stroke="#1476D4" stroke-width="2" stroke-dasharray="5 4" fill="none" />
       <polygon points="596.5,467 590.5,458 602.5,458" fill="#1476D4" />
 

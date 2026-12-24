@@ -15,19 +15,22 @@ For a tutorial, follow the published steps from a clean project. For an app, rec
 | **Vercel AI Adapter** | `pnpm --filter @nimiplatform/sdk-adapter-vercel-ai test` | `pnpm test:sdks-adapters:upstream` |
 | **App Shell** | `pnpm --filter @nimiplatform/app-shell test` | `pnpm --filter @nimiplatform/app-shell typecheck` & `pnpm --filter @nimiplatform/app-shell build` |
 | **Kit (UI & Shell)** | `pnpm --filter @nimiplatform/kit test` | `pnpm check:nimi-kit`, `pnpm test:kit:native` (Rust/NAPI crates) |
-| **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
+| **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/home-shell-ui test` & `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
 | **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `pnpm --filter @nimiplatform/desktop typecheck` |
-| **Workspace Apps (`zhiyu`, `harness`, `lab`)** | `pnpm --filter @nimiplatform/<app> test` | `pnpm --filter @nimiplatform/<app> typecheck` & `build` |
+| **Harness** | `pnpm --filter @nimiplatform/harness test` | `pnpm --filter @nimiplatform/harness typecheck` & [native packaging](apps/harness/README.md#native-packaging--release-preflight) |
+| **Lab** | `pnpm --filter @nimiplatform/lab check` | `pnpm --filter @nimiplatform/lab typecheck` & `pnpm --filter @nimiplatform/lab build` |
 | **Account Web & Portal (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
 | **Hosted Web (`apps/hosted-web`)** | `pnpm --filter @nimiplatform/hosted-web test` | Review Cloudflare Worker policy and bundle validation |
 | **Install Gateway (`apps/install-gateway`)** | `pnpm --filter @nimiplatform/install-gateway test` | `pnpm build:install-gateway` |
 | **App Tools** | `pnpm --filter @nimiplatform/app-tools test` | `pnpm --filter @nimiplatform/app-tools run test:large-archive` |
 | **Examples** | `pnpm check:examples` | `pnpm check:examples:remote` |
-| **Docs Engineering Basis & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `node --test scripts/docs-source.test.mjs scripts/release-handoff.test.mjs` (official `docs.nimi.ai` site authoring and builds run in `nimi-creative`) |
+| **Docs Engineering Basis & Markdown** | `pnpm check:docs-source` & `pnpm check:markdown` | `node --test scripts/public-entrypoints.test.mjs scripts/docs-source.test.mjs scripts/release-handoff.test.mjs` (official `docs.nimi.ai` site authoring and builds run in `nimi-creative`) |
 | **Protocol Buffers** | `pnpm proto:lint` | `pnpm proto:drift-check` & `pnpm proto:breaking` |
-| **Canonical Authority (`.nimi/spec/**`)** | `pnpm spec:authority:check` | `pnpm spec:authority:audit` & `pnpm check:nimi-coding-seed-sync` |
+| **Canonical Authority** (`.nimi/spec/**`) | `pnpm spec:authority:check` | `pnpm spec:authority:audit` & `pnpm check:nimi-coding-seed-sync` |
 
 ---
+
+Test independent Apps such as Zhiyu, Nimi Avatar and Utopia from their own repositories. A successful workspace run here does not cover those Apps.
 
 ## 2. Workspace-Wide Suites & Governance Gates
 
@@ -52,7 +55,7 @@ pnpm check:license-file-map
 pnpm pre-release
 ```
 
-Root `package.json` does not define a top-level `pnpm typecheck`; run `pnpm --filter <pkg> typecheck` against affected packages.
+Run `pnpm --filter <pkg> typecheck` for affected packages that declare the script. Type checks are package-specific.
 
 ---
 
@@ -61,8 +64,8 @@ Root `package.json` does not define a top-level `pnpm typecheck`; run `pnpm --fi
 Protocol Buffers govern the wire format between Runtime and client SDKs:
 
 - **`pnpm proto:breaking`**: Runs wire breaking-change verification against the baseline configured in `scripts/proto-breaking.mjs`.
-- **`pnpm proto:generate`**: Recompiles Go protobuf/gRPC bindings under `runtime/gen/` and syncs `.proto` files into `kit/shell/protected-local/proto/`. TypeScript SDK bindings are generated via `pnpm generate:sdks`.
-- **Drift Checks**: Generated code, design projections (`pnpm check:nimi-design-artifacts`), catalogs, and authority outputs must match generator output exactly; hand-edited generated files fail CI.
+- **`pnpm proto:generate`** recompiles Go protobuf/gRPC bindings under `runtime/gen/` and syncs `.proto` files into `kit/shell/protected-local/proto/`. Run `pnpm generate:sdks` separately for the TypeScript bindings and `pnpm check:sdks-generators` to verify them.
+- **Drift checks** compare projections with their inputs. For shared design changes, `pnpm check:nimi-kit` already includes `pnpm check:nimi-design-artifacts`. The Nimi Coding sync check covers the managed instructions and authoring guide. Use `pnpm spec:authority:check` to validate product authority.
 
 ---
 

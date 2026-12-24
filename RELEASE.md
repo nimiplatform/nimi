@@ -15,16 +15,16 @@ After publishing and verifying each channel, complete the [cleanup checklist](#5
 
 Use the tag or workflow for the artifact you intend to publish. A bare `v<SemVer>` does not release this monorepo.
 
-1. **Installable Product (`nimi/v<version>`)**: Coordinated macOS (`arm64`) and Windows (`x86_64`) installers packaging Desktop Home, Runtime, and required system helpers. Standalone component tags (`desktop/v*`, `runtime/v*`) remain separate from full-product releases.
+1. **Installable Product (`nimi/v<version>`)**: Coordinated macOS (`arm64`) and Windows (`x86_64`) installers packaging Desktop Home, Runtime, and required system helpers. The product workflow publishes the approved set. A component tag cannot publish an installer.
 2. **First-Party Public Packages & Tooling**: Independent npm packages and Rust crates triggered from protected component tags.
-3. **Web & Edge Services**: Controlled Cloudflare Pages and Worker deployments (`apps/web`, `apps/install-gateway`, `apps/hosted-web`) plus first-party storefront releases (`storefront-*-v<rev>`).
-4. **Third-Party Ecosystem Apps**: Open-source App repositories publishing immutable GitHub Releases (`.nimiapp` bundles, Hosted Web bundles, and Storefront v2 assets) admitted through the public [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry).
+3. **Web & Edge Services**: The main repository composes the official portal and maintains the account surface, Install Gateway and Hosted Web delivery. Creative publishes the public site inputs and deploys Docs separately.
+4. **Independent Apps**: Open-source App repositories publishing immutable GitHub Releases (`.nimiapp` bundles, Hosted Web bundles, and Storefront v2 assets) admitted through the public [Nimi App Registry](https://github.com/nimiplatform/nimi-app-registry).
 
 ---
 
 ## 2. Public Component Release Matrix
 
-First-party package publication starts exclusively from protected Git tags on commits in `origin/main`. Manual `workflow_dispatch` runs perform dry-run validation only.
+Publication of the npm libraries and Rust crate below starts exclusively from protected Git tags on commits in `origin/main`. Manual `workflow_dispatch` runs perform dry-run validation only.
 
 | Component | Tag Format | Workflow | Destination |
 | :--- | :--- | :--- | :--- |
@@ -34,7 +34,7 @@ First-party package publication starts exclusively from protected Git tags on co
 | `@nimiplatform/sdk-adapter-vercel-ai` | `sdk-adapter-vercel-ai/v<version>` | `.github/workflows/release-sdk-adapter-vercel-ai.yml` | npm |
 | `@nimiplatform/app-tools` | `app-tools/v<version>` | `.github/workflows/release-app-tools.yml` | npm |
 | `nimi-shell-protected-local` | `nimi-shell-protected-local/v<version>` | `.github/workflows/release-nimi-shell-protected-local.yml` | crates.io |
-| `@nimiplatform/nimi` and 6 platform binary packages (`npm-packages/nimi*`) | `runtime/v<version>` (stamped from `0.0.0-dev` on release; GoReleaser in `.goreleaser.yml`) | Prepared for future npm release (**not yet published on public npmjs.com**; see [npm-packages/nimi/README.md](npm-packages/nimi/README.md); smoke-checked via `pnpm check:npm-binary-smoke`) | Prepared for npm / GitHub Releases |
+| `@nimiplatform/nimi` and 6 platform binary packages (`npm-packages/nimi*`) | `runtime/v<version>` names Runtime archives | No active npm publisher. [GoReleaser](.goreleaser.yml) builds archives with publication disabled. | [Prepared for npm](npm-packages/nimi/README.md), unpublished. Test locally with `pnpm check:npm-binary-smoke`. |
 
 > **Scripted CLI checks**: When smoke-testing a source-built Runtime binary in scripts, use `nimi version` (or `pnpm runtime:cmd -- version`). Do not assert exit code `0` on `nimi --help` (it prints usage text and exits with status `2`; `pnpm runtime:cmd -- --help` exits `1`).
 
@@ -44,13 +44,17 @@ First-party package publication starts exclusively from protected Git tags on co
 | :--- | :--- | :--- | :--- |
 | **Product installers** | Independent manual builds from one frozen SHA | [Windows](.github/workflows/build-windows-production.yml) and [macOS](.github/workflows/build-macos-production.yml) | Installation candidates for acceptance |
 | **Complete Nimi Product** (`nimi/v<version>`) | Prepare with two accepted artifact IDs and one admission, then publish the approved ready artifact separately | [Product release](.github/workflows/release-product.yml) | GitHub Releases (`macos-arm64` `.pkg`, `windows-amd64` `.exe`, signed manifests) |
-| **Official Web & Nimi Home Web** (`apps/web`) | `workflow_call` / `workflow_dispatch` | `.github/workflows/deploy-web.yml` | Cloudflare Pages (`nimi.ai`) |
+| **Official portal** | Annotated `portal/vX.Y.Z` push for production, or manual dispatch (defaults to verification only) | [Deploy official Web](.github/workflows/deploy-web.yml) | Cloudflare Pages (`nimi.ai`), protected production approval |
+| **Public Web inputs and Docs** | `web/v*` and `docs/v*` in `nimi-creative` | [Portal integration lock](config/creative-public-web.json) | The portal consumes the pinned Web archive. Creative deploys [Docs](https://docs.nimi.ai/) independently. |
 | **Install Gateway** (`apps/install-gateway`) | `workflow_dispatch` (exact `main` SHA) | `.github/workflows/deploy-install-gateway.yml` | Cloudflare Worker (`install.nimi.ai`) |
 | **Hosted Web Delivery** (`apps/hosted-web`) | Scheduled / `workflow_dispatch` | `.github/workflows/publish-hosted-web.yml` | Cloudflare Worker / R2 / D1 (`*.nimi.xyz`, `media.nimi.ai`) |
+| **Hosted Web Shell** | Manual canary, promotion, clear or rollback | [Shell rollout](.github/workflows/rollout-hosted-shell.yml) | Published App Shell for hosted apps |
+
+`portal/v1.0.0` records the initial production baseline and is excluded from automated deployment. For a new portal release, follow [Web deployment](apps/web/DEPLOYMENT.md). A portal tag selects the main repository revision including Account Web and the Creative lock. The three tag sequences advance independently. For engineering facts and manuscript updates, follow the [handoff procedure](scripts/release/handoff/REFRESH.md).
 
 ### Provenance & Immutability
 
-- All npm packages publish through GitHub Actions OIDC with npm provenance (no static `NPM_TOKEN` secrets).
+- The published npm libraries and tools ship through GitHub Actions OIDC with npm provenance (no static `NPM_TOKEN` secrets).
 - Release workflows validate the packed tarball before publishing. If a version already exists on npm, the job compares its SHA-1 digest with the immutable registry package rather than attempting an overwrite.
 - Complete product signing, notarization, update manifest verification, and rollback procedures live in [scripts/release/PRODUCT-RELEASE.md](scripts/release/PRODUCT-RELEASE.md).
 
@@ -67,7 +71,7 @@ Publish first-party components strictly in dependency order so downstream packag
    - `@nimiplatform/app-shell` (`app-shell/v<version>`)
    - `@nimiplatform/kit` (`kit/v<version>`, which publishes its platform-native `kit-protected-local-*` packages before `@nimiplatform/kit`)
    - `@nimiplatform/sdk-adapter-vercel-ai` (`sdk-adapter-vercel-ai/v<version>`)
-3. **Authoring & Scaffolding Tooling** (wait for all versions declared in `app-tools/package.json` `nimiScaffoldVersions` — `@nimiplatform/sdk`, `@nimiplatform/app-shell`, and `@nimiplatform/kit` — to be live on npm):
+3. **Authoring & Scaffolding Tooling** (verify the SDK, App Shell and Kit ranges in `app-tools/package.json` against npm. Also verify the starter resolves its declared project-local Nimi Coding dependency):
    - `@nimiplatform/app-tools` (`app-tools/v<version>`)
 
 ### Tagging Rules
@@ -85,10 +89,10 @@ For version-specific migration notes, consult [CHANGELOG.md](CHANGELOG.md), [sdk
 Ecosystem Apps built with `@nimiplatform/app-tools` (`nimi.app.yaml` `schema_version: 2`) follow an immutable GitHub release chain:
 
 1. **Local Pre-flight**: Verify dependencies resolve from the public registry (no local `.tgz` overrides) and run `pnpm exec nimi-app check --production`.
-2. **GitHub Repository Setup**: Enable **Release immutability**, configure protected tag rulesets (`v*`, and `web-v*` / `storefront-*-v*` as applicable), and provision the read-only `NIMI_REPOSITORY_ADMIN_TOKEN` secret as documented in [app-tools/README.md](app-tools/README.md#publishing-on-github).
+2. **GitHub Repository Setup**: Enable **Release immutability**, configure protected tag rulesets (`v*`, and `web-v*` / `storefront-*-v*` as applicable). For the desktop release workflow, provision the read-only `NIMI_REPOSITORY_ADMIN_TOKEN` secret as documented in [app-tools/README.md](app-tools/README.md#publishing-on-github).
 3. **Automated Packaging (Three Independent Trigger Tags)**: Push an annotated tag on the default branch for the delivery track you are releasing—each track triggers its own GitHub Actions workflow independently:
    - **Desktop `.nimiapp` (`v<version>`, e.g. `v0.1.0`)**: Matches `package.json` `version` and produces immutable `.nimiapp` bundles (`desktop-universal` for `managed-web`, or `macos-aarch64` / `windows-x86_64` for `native`).
-   - **Hosted Web (`web-v<version>`, e.g. `web-v0.1.0`)**: Matches `package.json` `version` and produces the Hosted Web bundle (`nimi-web-bundle.json` and immutable ZIP32 archive).
+   - **Hosted Web (`web-v<version>`, e.g. `web-v0.1.0`)**: Uses the Web tag version as `NIMI_WEB_VERSION` independently of the desktop version and produces the Hosted Web bundle (`nimi-web-bundle.json` and immutable ZIP32 archive).
    - **Storefront v2 (`storefront-<slug>-v<rev>`, e.g. `storefront-example-editor-v1`)**: Advances independently of code releases and packages Storefront v2 metadata and media assets (`nimi-app pack --storefront --rev <int> --production`).
 4. **Registry Admission**: Open an admission PR in [nimiplatform/nimi-app-registry](https://github.com/nimiplatform/nimi-app-registry) referencing the immutable GitHub Release.
 5. **Verification**: Human Registry review admits the release to catalog consumers. Desktop package installation, launch, and Runtime App Access remain independent runtime checks on supported targets (currently macOS `arm64` and Windows `x86_64`).

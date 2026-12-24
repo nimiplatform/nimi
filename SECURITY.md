@@ -9,7 +9,7 @@ Please keep reports private. Use either channel below. To check an installer, go
 
 Include the product version or commit, the platform and the following details. Remove credentials and private user data from any logs.
 
-- affected component (`runtime`, `cognition`, `sdk`, `app-shell`, `kit`, `app-tools`, `desktop`, `proto`, `web`, `hosted-web`, `install-gateway`)
+- affected component (for example, `runtime`, `nimi-cognition`, `sdks/typescript`, `packages/app-shell`, `kit`, `app-tools`, `apps/desktop`, `proto`, `apps/web`, `apps/hosted-web` or `apps/install-gateway`)
 - reproduction steps or proof of concept
 - impact assessment
 - suggested mitigation if available
@@ -35,14 +35,14 @@ After mitigation is available, we coordinate responsible disclosure and publish 
 Current official installers, bundled components, minimum OS requirements, SHA-256 digests, and channel status are published on the [Download page](https://nimi.ai/download) and [GitHub Releases](https://github.com/nimiplatform/nimi/releases) under the `nimi/v<version>` tag namespace (component packages use independent tag prefixes).
 
 - **Supported full-product installer platforms**: **macOS Apple Silicon (`arm64`)** `.pkg` and **Windows (`x86_64`)** `.exe`. Linux and Intel macOS are not supported full-product installer targets at this stage. Using Nimi requires a Nimi account with browser sign-in.
-- **Protected installation layout**: Official installers deploy Nimi Desktop Home, Runtime, bundled first-party Apps, and required system helpers into protected program locations while keeping user data separate from program files (requiring explicit authorization for data deletion).
-- **Channel identification**: Because Beta tags do not always carry a `-preview.N` suffix, determine release stage from the GitHub Release flags and the signed `metadata.channel` field (`beta` vs `stable`) rather than tag or filename suffixes alone.
+- **Protected installation layout**: Official installers deploy Desktop Home, Runtime and required system helpers into protected program locations while keeping user data separate from program files (requiring explicit authorization for data deletion).
+- **Channel identification**: Because Beta tags do not always carry a `-preview.N` suffix, determine release stage from the GitHub Release flags and the verified payload’s `channel` field (`beta` vs `stable`) rather than tag or filename suffixes alone.
 
 ### Release Metadata and Platform Verification Policy
 
 - **Ed25519 update manifests vs. build records**: Official full-product releases ship platform **update** JSON manifests (`nimi-update-<target>.json`) as timed Ed25519-signed envelopes verified via `verifyProductEnvelope` against the admitted public key in `config/product-update-policy.mjs`, binding the exact installer SHA-256 digest, byte size, channel, and freshness window. Accompanying platform **build** JSON files (`nimi-build-<target>.json`) are ordinary builder sidecar records rather than independently signed envelopes—do not treat build records as standalone signature verification evidence.
 - **macOS signing expectations**: The platform release pipeline requires Apple Developer ID signing, notarization, and stapling for admitted macOS `arm64` `.pkg` installers. Manifest signature verification confirms release metadata integrity and does not replace OS-level signature verification on the downloaded binary.
-- **Windows Beta installers are unsigned** (`NotSigned`). While production Authenticode signing is inactive, Windows protected-local trust for Desktop, Runtime, bundled Apps, and Nimi App sessions is established through the combination of Ed25519-signed platform update metadata, the complete Windows installed inventory JSON, and protected `Program Files` ownership with locked-byte verification. An unsigned file (`NotSigned`) never grants privileges on its own.
+- **Windows Beta installers are unsigned** (`NotSigned`). While production Authenticode signing is inactive, Windows protected-local trust for Desktop, Runtime and Nimi App sessions is established through the combination of Ed25519-signed platform update metadata, the complete Windows installed inventory JSON, and protected `Program Files` ownership with locked-byte verification. An unsigned file (`NotSigned`) never grants privileges on its own.
 - **Historical baseline check (`2026-10-14`, `nimi/v0.2.4`)**: As verified on 2026-10-14 for the initial Public Beta release `nimi/v0.2.4` (7 release-owned assets: macOS `.pkg`, Windows `.exe`, macOS/Windows update manifests and build records, and Windows installed inventory JSON), both platform update manifests verified cleanly against the repository's platform Ed25519 public key (`channel: "beta"`). Always consult [nimi.ai/download](https://nimi.ai/download) and the exact `nimi/v*` GitHub Release for current assets and OS baselines.
 
 ### Certificates, Historical Previews, and Third-Party Scope

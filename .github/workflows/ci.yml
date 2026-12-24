@@ -107,7 +107,7 @@ jobs:
           fi
 
       - name: Test documentation source checks
-        run: node --test scripts/docs-source.test.mjs scripts/ci-scope.test.mjs
+        run: node --test scripts/docs-source.test.mjs scripts/ci-scope.test.mjs scripts/public-entrypoints.test.mjs scripts/release-handoff.test.mjs
 
       - name: Compile and test examples
         run: pnpm --filter @nimiplatform/examples run test

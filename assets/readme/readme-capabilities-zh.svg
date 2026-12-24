@@ -7,7 +7,7 @@
     <text x="756" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#1476D4">29 项规范能力</text>
 
     <rect x="824" y="40" width="116" height="30" rx="15" fill="#ECFDF5" stroke="#05966933" stroke-width="1" />
-    <text x="882" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#059669">三路自由路由</text>
+    <text x="882" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#059669">三种执行路径</text>
 
 
       <rect x="20" y="92" width="296" height="232" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
@@ -46,7 +46,7 @@
       <line x1="346" y1="136" x2="614" y2="136" stroke="#F1F5F9" stroke-width="1" />
 
         <circle cx="350" cy="156" r="3.2" fill="#2563EB" />
-        <text x="360" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">文生图 &amp; 4× 图像超清</text>
+        <text x="360" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">图像生成与超清</text>
         <text x="360" y="177" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.generate · image.upscale</text>
 
         <circle cx="350" cy="200" r="3.2" fill="#2563EB" />
@@ -80,7 +80,7 @@
         <text x="672" y="221" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.upscale</text>
 
         <circle cx="662" cy="244" r="3.2" fill="#7C3AED" />
-        <text x="672" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">实时视频换脸</text>
+        <text x="672" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">视频人像融合</text>
         <text x="672" y="265" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.face_swap</text>
 
         <circle cx="662" cy="288" r="3.2" fill="#7C3AED" />
@@ -133,7 +133,7 @@
       <line x1="658" y1="384" x2="926" y2="384" stroke="#F1F5F9" stroke-width="1" />
 
         <circle cx="664" cy="406" r="3.2" fill="#0D9488" />
-        <text x="675" y="410" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">低延迟双工实时语音</text>
+        <text x="675" y="410" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">双工实时语音</text>
         <text x="675" y="427" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">realtime.interact</text>
 
         <circle cx="664" cy="450" r="3.2" fill="#0D9488" />
@@ -145,7 +145,7 @@
 
 
     <rect x="20" y="548" width="468" height="178" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
-    <text x="36" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">三路算力自由路由 · 凭据永不进应用</text>
+    <text x="36" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="14.5" font-weight="700" fill="#0F172A">按能力选择执行路径 · 由 Runtime 保管凭据</text>
     <line x1="36" y1="588" x2="472" y2="588" stroke="#F1F5F9" stroke-width="1" />
 
     <rect x="36" y="602" width="72" height="26" rx="13" fill="#ECFDF5" stroke="#05966933" stroke-width="1" />

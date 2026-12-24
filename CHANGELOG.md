@@ -2,14 +2,23 @@
 
 All notable repository-wide product, platform, and Runtime changes are documented in this file.
 
-> **Scope note**: Published npm packages maintain their own detailed changelogs in [sdks/typescript/CHANGELOG.md](sdks/typescript/CHANGELOG.md) and [kit/CHANGELOG.md](kit/CHANGELOG.md). Installable product releases (`nimi/v*`) and component releases are published on [GitHub Releases](https://github.com/nimiplatform/nimi/releases).
+See [GitHub Releases](https://github.com/nimiplatform/nimi/releases) for installable products (`nimi/v*`). Components ship independently. See the [release matrix](RELEASE.md), [SDK migration notes](sdks/typescript/CHANGELOG.md) and [Kit changelog](kit/CHANGELOG.md).
 
 The format follows Keep a Changelog and Semantic Versioning.
 
 ## [Unreleased]
 
-### Preparing the 0.4.0 Beta
+### Since the 0.4.0 product build
 
+- Windows installation and repair now require a v2 product identity. An older service identity cannot be replaced through a manual installation.
+- Supervised Windows source builds can resolve the local Go cache.
+- The main repository retired its former Landing and VitePress source trees after the portal cutover. This cleanup affects source builds. The [live portal and Docs](RELEASE.md#product-web--edge-deployment-workflows) have independent release tracks.
+
+## [0.4.0] - 2026-12-23
+
+### [Public Beta](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.4.0)
+
+- The installers ship Home, Runtime and system helpers. Zhiyu and the original Avatar are no longer preinstalled.
 - You can chat with partners directly in Home. To continue in another App,
   choose an eligible chat App as the default on this computer. You can clear
   that choice at any time. Zhiyu is a separate, optional chat App in development.
@@ -21,10 +30,8 @@ The format follows Keep a Changelog and Semantic Versioning.
   in Home changes, confirm the new destination before sending. Update both
   sides of a file transfer together, review their permissions in Home and
   check any pending receipt before sending again.
-- The v2 update feed is separate from the 0.3.0 Beta. Users moving from that
-  Beta will need the full installer. If your only copy of an artwork is in
-  the old database, keep the installation and data until you can retrieve it.
-  See [the upgrade and recovery steps](scripts/release/PRODUCT-RELEASE-NOTES.md#moving-from-the-030-beta).
+### Related tooling released independently
+
 - App Shell 0.27.0 waits for a current model selection after reconnecting.
   Use a declared slot with `requireNimiRuntime`. After a hosted update,
   save drafts before explicitly reloading a page whose partner controls
@@ -33,6 +40,10 @@ The format follows Keep a Changelog and Semantic Versioning.
   receiver declarations. Run `nimi-app sync --dry-run` to review an older
   scaffold before applying the ownership handover. For Android, use an
   App-owned Capacitor project.
+
+## Earlier repository changes
+
+These notes span multiple product and component versions between 0.2.0 and 0.4.0. See [historical releases](https://github.com/nimiplatform/nimi/releases) for individual builds.
 
 ### Added
 
