@@ -668,6 +668,28 @@ test('retired legacy scaffold state files fail closed across every lifecycle com
   }
 });
 
+test('init --adopt gives fork guidance only in human output and preserves the README', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'existing-app');
+  createApp(root, { dir, appId: 'acme.existing', carrier: 'managed-web', silent: true });
+  installFakePnpmState(dir);
+  const readme = '# Original project\r\n\r\nMaintained by the original author.\r\n';
+  writeFileSync(path.join(dir, 'README.md'), readme);
+  const cli = path.resolve(import.meta.dirname, '../bin/nimi-app.mjs');
+  const run = (...args) => execFileSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
+  const notice = /independent fork.*upstream.*README.*unofficial.*maintains.*report issues/u;
+  assert.doesNotMatch(run('init', '--dry-run'), notice);
+  assert.match(run('init', '--adopt', '--dry-run'), notice);
+  const preview = JSON.parse(run('init', '--adopt', '--dry-run', '--json'));
+  assert.equal(preview.dryRun, true);
+  assert.ok(!preview.changes.some((file) => file.path === 'README.md'));
+  assert.equal(existsSync(path.join(dir, 'AGENTS.md')), false);
+  assert.match(run('init', '--adopt'), notice);
+  assert.doesNotMatch(run('sync'), notice);
+  assert.equal(readFileSync(path.join(dir, 'README.md'), 'utf8'), readme);
+});
+
 test('adoptAppProject supports native apps with optional build.targets and build.test_command and rejects retired build_profile input', async () => {
   const tempRoot = makeTempDir();
   try {

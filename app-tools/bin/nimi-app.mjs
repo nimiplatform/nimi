@@ -180,7 +180,7 @@ function printUsage() {
       'Getting started:',
       `  Before init, read the packaged lifecycle skill: ${LIFECYCLE_SKILL_PATH}`,
       '  New App: create -> pnpm install -> init -> sync -> check',
-      '  First adoption: prepare NIMI_APP.md and the App scripts, then preview init --adopt --dry-run --json.',
+      '  First adoption: prepare NIMI_APP.md and the App scripts, then preview init --adopt --dry-run.',
       '  Install project-local @nimiplatform/nimi-coding in the declared or previewed range before applying init --adopt.',
       '  Already initialized: preview sync --dry-run --json, then sync and check.',
       '  init and sync maintain .agents/skills/nimi-app-lifecycle/SKILL.md and the App Tools block in AGENTS.md.',
@@ -344,6 +344,10 @@ try {
         input,
         dryRun,
       });
+      if (adopt && !json) {
+        process.stdout.write('[nimi-app] For an independent fork, link to the upstream project at the top of the README. Say the fork is unofficial, who maintains it and where to report issues.\n');
+        process.stdout.write('[nimi-app] Skip this notice if you maintain the original project. App Tools leaves the README unchanged.\n');
+      }
       break;
     case 'sync':
       syncApp(process.cwd(), {

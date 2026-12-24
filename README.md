@@ -82,6 +82,8 @@ Explore the source for the [Readest library provider](https://github.com/nimipla
 
 On 23 December 2026 the [public directory](https://nimi.ai/en/apps/) listed **51 apps** (42 open-source adaptations and 9 Nimi originals). Of those, 49 had desktop builds and 47 had Web entries, with overlap. Check each listing for current systems, versions and permissions. A mobile declaration alone does not establish an Android release.
 
+**Open source adaptations.** While Nimi is new, we do the initial integration work so upstream teams can evaluate it without committing their own time first. Our independent forks are unofficial and imply no upstream endorsement. We support upstream maintainers who want to take over or publish their own version, and honor removal requests even where the license permits continued use. [Our approach](OPEN_SOURCE_ADAPTATIONS.md) · [Contact us](mailto:ecosystem@nimi.ai)
+
 - **Source examples** include [Home](apps/desktop/), [Harness tool discovery](apps/harness/src-electron/integration-tools.ts) and its [session provider](apps/harness/src-electron/session-provider.ts), alongside [Lab](apps/lab/) for local development.
 - **Directory examples** include [NoteGen](https://github.com/nimiplatform/note-gen) for both integration roles and [Overtone](https://github.com/nimiplatform/nimiapp-overtone) for music workflows.
 - **Separate releases** exist for [Harness](https://github.com/nimiplatform/nimiapp-harness/releases) (PC work) and [Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) (character authoring). Neither appeared in that directory snapshot. Check compatibility before using a release with a newer Home.
@@ -107,7 +109,7 @@ pnpm run check
 
 Sign in to Desktop Home, enable Developer Mode and run `pnpm dev` in the app directory. [Create an app](https://docs.nimi.ai/start/create-an-app) · [Hello Nimi Notes](examples/apps/hello-nimi-app/)
 
-**Existing project.** Start with a [read-only assessment](app-tools/skills/nimi-app-lifecycle/references/audit.md). For [adoption](https://docs.nimi.ai/build/), choose carriers and declare permissions and capability slots in `nimi.app.yaml` v2. Prepare `NIMI_APP.md` and the development and build scripts. With App Tools installed, run `pnpm exec nimi-app init --adopt --dry-run --json`. Review the changes and install the matching project-local `@nimiplatform/nimi-coding` before [applying them](app-tools/skills/nimi-app-lifecycle/references/adapt.md).
+**Existing project.** Start with a [read-only assessment](app-tools/skills/nimi-app-lifecycle/references/audit.md). For [adoption](https://docs.nimi.ai/build/), choose carriers and declare permissions and capability slots in `nimi.app.yaml` v2. Prepare `NIMI_APP.md` and the development and build scripts. With App Tools installed, preview changes with `pnpm exec nimi-app init --adopt --dry-run`. Add `--json` for automation. Review the changes and install the matching project-local `@nimiplatform/nimi-coding` before [applying them](app-tools/skills/nimi-app-lifecycle/references/adapt.md).
 
 In [Hello Nimi Notes](examples/apps/hello-nimi-app/nimi.app.yaml), the `main` slot requests `text.generate`. The [streaming implementation](examples/apps/hello-nimi-app/src/notes-store.ts) passes the connected App Shell client (`scope.client`) to the SDK and waits for a confirmed result. The model helper comes from `@nimiplatform/sdk/ai`.
 

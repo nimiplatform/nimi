@@ -8,7 +8,7 @@ For an existing website, keep its UI, business services, website accounts and re
 
 When starting from an earlier assessment, apply [Audit handoff](audit.md#handoff-to-implementation): reuse confirmed user decisions and sufficient evidence, and check the assumptions relevant to the next consequential change. An audit recommendation does not become a platform contract or a reason to preserve a disproved design.
 
-Before changing code, identify the upstream URL and baseline commit, license, user journeys, actual AI/auth/storage entry points, business services, helper processes and active instruction loaders. Record a short upstream/range note in the existing App README or product document; do not create another integration state file.
+Before changing code, identify the license, user journeys, actual AI/auth/storage entry points, business services, helper processes and active instruction loaders. For a fork, record the upstream URL and baseline commit or range in the existing README or product document. Do not create another integration state file. Keep upstream credits and license notices intact.
 
 For a complete App adaptation, preserve the original product entry, business settings, input/output formats, recovery and editing handoffs. Match core journeys against `@nimiplatform/sdk` and `@nimiplatform/app-shell` public contracts before substantial conversion. If the task includes Nimi expansion or repair and a required gap is found, follow [Platform gaps](platform-gaps.md), then return to the original App workflow.
 
@@ -68,9 +68,18 @@ Use single-user mode for adapted personal local Apps. Disable upstream Multi-Use
 
 For an initialized App, [refresh managed files](upgrade-platform.md#refresh-project-instructions) with `sync`. First-time adoption preserves the existing Host, product source, README and license and creates no scaffold lock.
 
+If you maintain the original project, skip the fork notice. For an **independent fork**, add a short notice at the top of its README. Adapt this example with your own name, changes and support channel.
+
+```markdown
+This is an unofficial fork of [Project](UPSTREAM_URL) maintained by PUBLISHER.
+It adds Nimi support for FEATURE. [Report issues with this version](FORK_SUPPORT_URL).
+```
+
+**Only for forks independently maintained by Nimi**, also link [Nimi's open source adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) and invite upstream maintainers to contact [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai) to take over maintenance or request removal. Direct routine bug reports to the fork's support channel.
+
 1. Make App Tools available in the project. Prepare the root [Home introduction](introduction.md), real development and build scripts, and any declared test command. App scripts must not invoke their own `nimi-app build` or `nimi-app test` wrapper recursively.
-2. Run `pnpm exec nimi-app init --adopt --dry-run --json` using the App's v2 `nimi.app.yaml`. If absent, include `--input <json-path>` with `{ "manifest": { ... } }` in both preview and apply.
-3. Review the planned files and dependency changes. The preview does not run Nimi Coding. Before applying, install `@nimiplatform/nimi-coding` locally in the App's declared range. If missing from `package.json`, add it as a dev dependency using the range shown in `ownerSteps`. A successful preview alone cannot confirm that the tool is installed.
+2. Run `pnpm exec nimi-app init --adopt --dry-run` using the App's v2 `nimi.app.yaml`. Add `--json` for a machine-readable plan. If the manifest is absent, include `--input <json-path>` with `{ "manifest": { ... } }` in both preview and apply.
+3. Review the planned files and dependency changes. The preview does not run Nimi Coding. Before applying, install `@nimiplatform/nimi-coding` locally in the App's declared range. If missing from `package.json`, add it as a dev dependency using the range shown in the preview (`ownerSteps` in JSON). A successful preview alone cannot confirm that the tool is installed.
 4. Run `pnpm exec nimi-app init --adopt`, then `pnpm install` to resolve any newly declared packages. Run `pnpm exec nimi-app sync` and `pnpm exec nimi-app check`. Verify the affected tests and [actual user journeys](acceptance.md).
 
 ## Checking boundaries without false positives

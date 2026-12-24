@@ -2,6 +2,8 @@
 
 Use [Contributing](CONTRIBUTING.md) to propose a change to Nimi. For a new independent app, keep your own repository and follow the [Registry review process](https://github.com/nimiplatform/nimi-app-registry). A change to the platform and the publication of an app have separate reviewers and release paths.
 
+If Nimi maintains a fork of your project, see [Open source adaptations](OPEN_SOURCE_ADAPTATIONS.md) for maintenance, independent publication and removal. You can contact [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai) privately.
+
 ## Roles
 
 - **Contributors** propose changes in issues and pull requests.

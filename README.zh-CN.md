@@ -82,6 +82,8 @@
 
 2026 年 12 月 23 日，[公开目录](https://nimi.ai/zh/apps/)收录 **51 款应用**，其中有 42 款开源适配和 9 款 Nimi 原生项目。49 款有桌面包，47 款有网页入口，二者有重叠。请在各应用页面核对当前系统、版本和权限要求。仅声明移动端载体不能证明已发布 Android 版本。
 
+**关于开源适配。** 在生态建设早期，Nimi 主动承担初始接入和维护成本，让原项目团队可以先看到实际效果。由 Nimi 独立适配的版本并非原项目官方发行，也不代表原项目方背书。我们欢迎原项目方接续维护或自主发行，即使许可允许继续使用，也会尊重其撤下意愿。[开源适配原则](OPEN_SOURCE_ADAPTATIONS.zh-CN.md) · [联系生态团队](mailto:ecosystem@nimi.ai)
+
 - **主仓源码**可从 [Home](apps/desktop/)、[Harness 的工具发现](apps/harness/src-electron/integration-tools.ts)和[会话服务](apps/harness/src-electron/session-provider.ts)读起。也可使用 [Lab](apps/lab/) 做本地开发验证。
 - **目录中的实例**包括同时提供与调用集成操作的 [NoteGen](https://github.com/nimiplatform/note-gen)，以及面向音乐创作的 [Overtone](https://github.com/nimiplatform/nimiapp-overtone)。
 - **已有独立发行包**的 [Harness](https://github.com/nimiplatform/nimiapp-harness/releases) 用于电脑工作委托，[Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) 用于角色创作。两者均未出现在上述目录快照中。使用前请核对发行包与新版 Home 的兼容性。
@@ -107,7 +109,7 @@ pnpm run check
 
 登录桌面版 Home，启用开发者模式，然后在应用目录执行 `pnpm dev`。[创建应用](https://docs.nimi.ai/zh/start/create-an-app) · [Hello Nimi 笔记示例](examples/apps/hello-nimi-app/)
 
-**已有项目。** 先做[只读评估](app-tools/skills/nimi-app-lifecycle/references/audit.md)。决定[接入](https://docs.nimi.ai/zh/build/)后，选择载体，在 v2 版 `nimi.app.yaml` 中声明权限与能力槽位。准备好 `NIMI_APP.md`、开发和构建脚本。安装 App Tools 后，用 `pnpm exec nimi-app init --adopt --dry-run --json` 预览初始化改动。核对后在项目内安装匹配的 `@nimiplatform/nimi-coding`，再[应用改动](app-tools/skills/nimi-app-lifecycle/references/adapt.md)。
+**已有项目。** 先做[只读评估](app-tools/skills/nimi-app-lifecycle/references/audit.md)。决定[接入](https://docs.nimi.ai/zh/build/)后，选择载体，在 v2 版 `nimi.app.yaml` 中声明权限与能力槽位。准备好 `NIMI_APP.md`、开发和构建脚本。安装 App Tools 后，用 `pnpm exec nimi-app init --adopt --dry-run` 预览初始化改动。自动化脚本可加 `--json`。核对后在项目内安装匹配的 `@nimiplatform/nimi-coding`，再[应用改动](app-tools/skills/nimi-app-lifecycle/references/adapt.md)。
 
 [Hello Nimi 笔记的清单](examples/apps/hello-nimi-app/nimi.app.yaml)为 `main` 槽位声明了 `text.generate`。[流式调用实现](examples/apps/hello-nimi-app/src/notes-store.ts)把 App Shell 已连接的客户端（`scope.client`）传给 SDK，等待确认完成的结果。下面的函数来自 `@nimiplatform/sdk/ai`。
 

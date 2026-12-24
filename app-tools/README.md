@@ -3,7 +3,7 @@
 Build in your own repository. App Tools creates a starter or adds the Nimi guides and GitHub workflows to an existing project. You keep your product code, accounts and release history.
 
 - **New project** — [Get a first reply](https://docs.nimi.ai/start/create-an-app) with the built-in desktop host. You can use plain TypeScript or your own framework.
-- **Existing app** — [Connect one feature](https://docs.nimi.ai/build/#adopt). Prepare the manifest and app introduction, then preview changes with `pnpm exec nimi-app init --adopt --dry-run --json`.
+- **Existing app** — [Connect one feature](https://docs.nimi.ai/build/#adopt). Prepare the manifest and app introduction, then preview changes with `pnpm exec nimi-app init --adopt --dry-run`.
 - **Ready to share** — [Package a desktop app](https://docs.nimi.ai/ship/desktop) or [publish a web build](https://docs.nimi.ai/ship/web-and-mobile). Review and public listing follow publication in your repository.
 
 ## 1. The Application Lifecycle
@@ -25,7 +25,9 @@ Create a project, install its dependencies with `pnpm install`, and run `pnpm ex
 
 **Before initialization**, open the [packaged lifecycle guide](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/SKILL.md) or run `pnpm exec nimi-app --help` in a project with App Tools installed to find its local path. Choose the guide for the current task. You can [assess an existing App](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/audit.md) without installing dependencies or changing its files.
 
-**When integrating**, run `init` after installing a new starter's dependencies. For [first-time adoption of an existing App](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/adapt.md#adoption-flow-init---adopt), prepare the Home introduction and App scripts, preview `init --adopt --dry-run --json` and install the matching project-local `@nimiplatform/nimi-coding` before applying `init --adopt`.
+**When integrating**, run `init` after installing a new starter's dependencies. For [first-time adoption of an existing App](https://github.com/nimiplatform/nimi/blob/main/app-tools/skills/nimi-app-lifecycle/references/adapt.md#adoption-flow-init---adopt), prepare the Home introduction and App scripts, preview `init --adopt --dry-run` and install the matching project-local `@nimiplatform/nimi-coding` before applying `init --adopt`. Add `--json` for machine-readable output.
+
+**For an independent fork**, open your README with a link to the original project. Say the fork is unofficial, who maintains it and where to report issues with this version. App Tools leaves your README untouched. Skip this notice when adding Nimi to your own project.
 
 Initialization places the guide at `.agents/skills/nimi-app-lifecycle/SKILL.md` and adds a marked block to `AGENTS.md`. Keep project-specific advice outside that block and the managed skill directory. Installing the package alone leaves project instructions unchanged.
 
