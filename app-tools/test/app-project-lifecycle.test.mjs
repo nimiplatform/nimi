@@ -17,6 +17,7 @@ import {
 } from '../lib/app-project-lifecycle.mjs';
 import {
   hashScaffoldManagedContent,
+  managedAppReleaseWorkflowSource,
   MANAGED_RELEASE_WORKFLOW_HEADER,
   SCAFFOLD_LOCK_PATH,
   SCAFFOLD_RETIRED_INTENT_PATH,
@@ -54,6 +55,225 @@ test('workflow planning refreshes marked files and protects unmarked files for e
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
+});
+
+const routeConfig = {
+  repository: 'acme/example',
+  macos_workflow: `acme/ci/.github/workflows/apple.yml@${'a'.repeat(40)}`,
+};
+
+function evaluateWorkflowStep(root, step, env) {
+  const output = path.join(root, 'output');
+  writeFileSync(output, '');
+  execFileSync(process.execPath, ['-e', step.run], {
+    cwd: root, env: { GITHUB_OUTPUT: output, ...env }, stdio: 'pipe',
+  });
+  return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => {
+    const i = line.indexOf('=');
+    return [line.slice(0, i), line.slice(i + 1)];
+  }));
+}
+
+test('the default workflow is independently hosted and isolates the release setup token', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = managedAppReleaseWorkflowSource();
+  assert.doesNotMatch(source.slice(MANAGED_RELEASE_WORKFLOW_HEADER.length), /nimiplatform|self-hosted|macos_runner|dedicated|\.github\/workflows\//iu);
+  const { jobs } = YAML.parse(source);
+  const policy = jobs.policy;
+  assert.equal(policy['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(policy.permissions, {});
+  assert.equal(policy.steps.length, 2);
+  assert.ok(policy.steps.every(step => !step.uses));
+  const [admin, matrix] = policy.steps;
+  assert.equal(admin.if, "github.event_name == 'push' && github.ref_type == 'tag'");
+  assert.equal(admin.env.GH_TOKEN, '${{ secrets.NIMI_REPOSITORY_ADMIN_TOKEN }}');
+  assert.deepEqual(matrix.env, { DECLARED_TARGETS: '${{ needs.prepare.outputs.targets }}' });
+  for (const [name, job] of Object.entries(jobs)) {
+    if (name !== 'policy') assert.doesNotMatch(JSON.stringify(job), /NIMI_REPOSITORY_ADMIN_TOKEN/);
+    if (name !== 'build-target') assert.equal(job['runs-on'], 'ubuntu-latest');
+    assert.equal(job.uses, undefined);
+  }
+  assert.equal(jobs['build-target'].strategy.matrix, '${{ fromJSON(needs.policy.outputs.matrix) }}');
+  assert.equal(jobs['build-target']['runs-on'], '${{ matrix.runner }}');
+  assert.deepEqual(jobs['build-target'].permissions, { contents: 'read' });
+  for (const repo of ['acme/example', 'person/project', 'nimiplatform/other-app']) {
+    const result = evaluateWorkflowStep(root, matrix, {
+      GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: 'workflow_dispatch', MACOS_RUNNER: 'dedicated',
+      DECLARED_TARGETS: '["windows-x86_64","web","macos-aarch64"]',
+    });
+    assert.deepEqual(JSON.parse(result.matrix).include, [
+      { target: 'windows-x86_64', runner: 'windows-latest' },
+      { target: 'macos-aarch64', runner: 'macos-15' },
+    ]);
+  }
+  for (const targets of [null, [], ['web'], ['macos-aarch64','macos-aarch64'],
+    ['self-hosted'], [{ target: 'macos-aarch64', runner: 'unreviewed' }], { include: [] }]) {
+    assert.throws(() => evaluateWorkflowStep(root, matrix, { DECLARED_TARGETS: JSON.stringify(targets) }), /Invalid target|unsupported desktop/u);
+    assert.equal(readFileSync(path.join(root, 'output'), 'utf8'), '');
+  }
+});
+
+test('only an explicit same-owner workflow pin changes desktop sync, lock and check', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { targetDir, versions, runners } = createAndInitApp(root, { carrier: 'native,web' });
+  const config = path.join(targetDir, '.github/nimi-app-build.json');
+  const file = path.join(targetDir, '.github/workflows/nimi-app-release.yml');
+  const sync = (dryRun = false) => syncAppProject(targetDir, { json: true, dryRun }, versions, runners);
+  const check = () => checkAppProject(targetDir, { json: true }, versions, runners);
+  assert.equal(readFileSync(file, 'utf8'), managedAppReleaseWorkflowSource());
+  for (const bad of [
+    null, [], {}, { ...routeConfig, labels: ['self-hosted'] },
+    { ...routeConfig, repository: 'someone/example' }, { ...routeConfig, repository: 'acme/..' },
+    { ...routeConfig, repository: 'acme/test\nmalicious: true' },
+    ...['main', 'v2', 'abc', '${{ vars.SHA }}', 'a'.repeat(40)+'\nfoo'].map(ref => ({
+      ...routeConfig, macos_workflow: 'acme/ci/.github/workflows/apple.yml@' + ref,
+    })),
+    { ...routeConfig, macos_workflow: routeConfig.macos_workflow.replace('apple', '../other/apple') },
+  ]) {
+    writeFileSync(config, JSON.stringify(bad));
+    assert.throws(() => sync(), /Invalid \.github\/nimi-app-build\.json/u);
+    assert.equal(readFileSync(file, 'utf8'), managedAppReleaseWorkflowSource());
+  }
+  writeFileSync(config, JSON.stringify(routeConfig));
+  assert.throws(check, /must match the app-tools managed workflow/u);
+  const preview = sync(true);
+  assert.ok(preview.changes.some(change => change.path === '.github/workflows/nimi-app-release.yml'));
+  assert.equal(readFileSync(file, 'utf8'), managedAppReleaseWorkflowSource());
+  sync();
+  const configured = readFileSync(file, 'utf8');
+  assert.equal(configured, managedAppReleaseWorkflowSource(targetDir));
+  assert.equal(YAML.parse(configured).jobs['build-macos'].uses, routeConfig.macos_workflow);
+  assert.equal(check().ok, true);
+  assert.deepEqual(sync().changes, []);
+  assert.deepEqual(sync(true).changes, []);
+  assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), routeConfig);
+  rmSync(config);
+  assert.throws(check, /must match the app-tools managed workflow/u);
+  sync();
+  assert.equal(readFileSync(file, 'utf8'), managedAppReleaseWorkflowSource());
+  assert.equal(check().ok, true);
+});
+
+test('the caller selects the pinned macOS job only for its own dispatch or protected version tag', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, '.github'));
+  writeFileSync(path.join(root, '.github/nimi-app-build.json'), JSON.stringify(routeConfig));
+  const { jobs, on } = YAML.parse(managedAppReleaseWorkflowSource(root));
+  const route = jobs.policy.steps.find(step => step.id === 'matrix');
+  const caller = jobs['build-macos'];
+  assert.equal(caller.uses, routeConfig.macos_workflow);
+  assert.deepEqual(caller.permissions, { contents: 'read' });
+  assert.equal(caller.secrets, undefined);
+  assert.equal(caller.with, undefined);
+  assert.equal(on.workflow_dispatch.inputs.macos_runner.default, 'dedicated');
+  const select = (overrides = {}) => evaluateWorkflowStep(root, route, {
+    CONFIGURED_REPOSITORY: route.env.CONFIGURED_REPOSITORY,
+    DECLARED_TARGETS: '["windows-x86_64","web","macos-aarch64"]',
+    GITHUB_REPOSITORY: routeConfig.repository, GITHUB_REF: 'refs/heads/pilot',
+    GITHUB_EVENT_NAME: 'workflow_dispatch', MACOS_RUNNER: 'dedicated', ...overrides,
+  });
+  const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0', GITHUB_REF_PROTECTED: 'true', MACOS_RUNNER: '' };
+  const windows = { target: 'windows-x86_64', runner: 'windows-latest' };
+  const mac = { target: 'macos-aarch64', runner: 'macos-15' };
+  for (const event of [{}, push]) {
+    const output = select(event);
+    assert.equal(output.dedicated, 'true');
+    assert.equal(output.has_hosted, 'true');
+    assert.deepEqual(JSON.parse(output.matrix).include, [windows]);
+  }
+  for (const event of [
+    { MACOS_RUNNER: 'hosted' }, { GITHUB_EVENT_NAME: 'pull_request' },
+    { GITHUB_EVENT_NAME: 'pull_request_target' }, { GITHUB_REPOSITORY: 'fork/example' },
+    { ...push, GITHUB_REPOSITORY: 'acme/other' }, { ...push, GITHUB_REF: 'refs/tags/web-v1.0.0' },
+  ]) {
+    const output = select(event);
+    assert.equal(output.dedicated, 'false');
+    assert.deepEqual(JSON.parse(output.matrix).include, [windows, mac]);
+  }
+  assert.throws(() => select({ ...push, GITHUB_REF_PROTECTED: 'false' }), /protected tag/u);
+  assert.throws(() => select({ MACOS_RUNNER: 'unknown' }), /Unknown macOS runner/u);
+  assert.equal(select({ DECLARED_TARGETS: '["macos-aarch64"]' }).has_hosted, 'false');
+  assert.equal(select({ DECLARED_TARGETS: '["windows-x86_64"]' }).dedicated, 'false');
+});
+
+test('attestation and aggregation bind the complete set of immutable build outputs', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, '.github'));
+  writeFileSync(path.join(root, '.github/nimi-app-build.json'), JSON.stringify(routeConfig));
+  const win = 'windows-x86_64';
+  const mac = 'macos-aarch64';
+  for (const configured of [false, true]) {
+    const { jobs } = YAML.parse(managedAppReleaseWorkflowSource(configured ? root : undefined));
+    const step = jobs.artifacts.steps[0];
+    const bind = (hosted, ids, env = {}) => evaluateWorkflowStep(root, step, {
+      HOSTED: JSON.stringify({ include: hosted.map(target => ({ target })) }),
+      HOSTED_RESULT: 'success', HOSTED_IDS: JSON.stringify(ids),
+      MACOS_RESULT: 'skipped', DEDICATED: 'false', ...env,
+    });
+    const hosted = bind([win, mac], { [win]: '101', [mac]: '102' });
+    assert.equal(hosted.ids, '101,102');
+    assert.deepEqual(JSON.parse(hosted.matrix).include, [{target:win,id:'101'}, {target:mac,id:'102'}]);
+    for (const invalid of ['', undefined, '101', '1,2', 'whole-name', '0']) {
+      assert.throws(() => bind([win, mac], { [win]: '101', [mac]: invalid }), /upload ID/u);
+    }
+    assert.throws(() => bind([win], { [win]: '101' }, { HOSTED_RESULT: 'failure' }), /incomplete/u);
+    assert.equal(jobs['attest-target'].steps[0].with['artifact-ids'], '${{ matrix.id }}');
+    assert.equal(jobs.aggregate.steps.find(step => step.uses?.startsWith('actions/download-artifact')).with['artifact-ids'], '${{ needs.artifacts.outputs.ids }}');
+    assert.match(jobs.release.steps[0].with['artifact-ids'], /needs.aggregate.outputs.artifact_id/u);
+    if (!configured) continue;
+    const delegated = { DEDICATED: 'true', MACOS_RESULT: 'success', MACOS_ID: '202' };
+    const macOnly = bind([], {}, { ...delegated, HOSTED_RESULT: 'skipped' });
+    assert.equal(macOnly.ids, '202');
+    assert.equal(bind([win], { [win]: '101' }, delegated).ids, '101,202');
+    assert.throws(() => bind([win], { [win]: '101' }, { ...delegated, MACOS_RESULT: 'skipped' }), /incomplete/u);
+    assert.throws(() => bind([win], { [win]: '101' }, { ...delegated, MACOS_ID: '' }), /upload ID/u);
+  }
+});
+
+test('aggregate collects the complete declared artifact set without cross-target overwrites', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { jobs } = YAML.parse(managedAppReleaseWorkflowSource());
+  const step = jobs.aggregate.steps.find(step => step.id === 'collect');
+  const targets = ['windows-x86_64', 'macos-aarch64'];
+  const out = path.join(root, 'dist/nimi-app');
+  const collect = (selected = targets) => {
+    rmSync(out, { recursive: true, force: true });
+    execFileSync(process.execPath, ['-e', step.run], {
+      cwd: root, stdio: 'pipe',
+      env: { RUNNER_TEMP: root, MATRIX: JSON.stringify({ include: selected.map(target => ({ target })) }) },
+    });
+  };
+  const writeTarget = (target, id = target, folder = `nimi-app-${target}`) => {
+    const dir = path.join(root, 'target-assets', folder);
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `example.app-1.0.0-${target}`);
+    writeFileSync(`${file}.target.json`, JSON.stringify({ target_id: id }));
+    writeFileSync(`${file}.nimiapp`, target);
+    writeFileSync(`${file}.app-info.json`, '{}');
+    return file;
+  };
+  writeTarget('desktop-universal', 'desktop-universal', '');
+  collect(['desktop-universal']);
+  assert.equal(readdirSync(out).length, 3);
+  assert.throws(collect, /Unexpected desktop artifact count/u);
+  rmSync(path.join(root, 'target-assets'), { recursive: true });
+  writeTarget(targets[0]);
+  writeTarget(targets[1], targets[0]);
+  assert.throws(collect, /Invalid artifact/u);
+  const mac = writeTarget(targets[1]);
+  writeFileSync(`${mac}.extra.nimiapp`, 'unexpected');
+  assert.throws(collect, /Invalid artifact/u);
+  rmSync(`${mac}.extra.nimiapp`);
+  collect();
+  assert.equal(readdirSync(out).length, 6);
+  assert.equal(readFileSync(path.join(out, path.basename(mac) + '.nimiapp'), 'utf8'), targets[1]);
+  rmSync(`${mac}.app-info.json`);
+  assert.throws(collect, /Invalid artifact/u);
 });
 
 test('native release jobs select an unambiguous Go version file before tests and both builds', (t) => {

@@ -1,5 +1,7 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-009b
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { assertProjectOutputPath } from './app-project-files.mjs';
 import path from 'node:path';
 import appToolsPackage from '../package.json' with { type: 'json' };
 import YAML from 'yaml';
@@ -67,7 +69,32 @@ const GENERATED_GITIGNORE = [
 
 export const MANAGED_RELEASE_WORKFLOW_HEADER = '# Managed by @nimiplatform/app-tools. Do not edit manually.';
 
-const APP_RELEASE_WORKFLOW = [
+const BUILD_CONFIG = '.github/nimi-app-build.json';
+
+function readBuildConfig(targetDir) {
+  if (!targetDir) return null;
+  const file = path.join(targetDir, BUILD_CONFIG);
+  assertProjectOutputPath(targetDir, file);
+  if (!existsSync(file)) return null;
+  let config;
+  try {
+    config = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (cause) {
+    throw new Error(`Invalid ${BUILD_CONFIG}: expected JSON`, { cause });
+  }
+  const repository = config?.repository;
+  const workflow = config?.macos_workflow;
+  const repoPattern = /^([A-Za-z0-9][A-Za-z0-9-]*)\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
+  const workflowPattern = /^([A-Za-z0-9][A-Za-z0-9-]*)\/(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml@[0-9a-f]{40}$/u;
+  if (typeof repository !== 'string' || typeof workflow !== 'string'
+    || Object.keys(config).length !== 2 || !repoPattern.test(repository) || !workflowPattern.test(workflow)
+    || repository.split('/')[0].toLowerCase() !== workflow.split('/')[0].toLowerCase()) {
+    throw new Error(`Invalid ${BUILD_CONFIG}: expected only repository (owner/repo) and macos_workflow (same owner, path and full commit SHA)`);
+  }
+  return config;
+}
+
+const releaseWorkflow = (config) => [
   MANAGED_RELEASE_WORKFLOW_HEADER,
   'name: nimi-app-release',
   'on:',
@@ -75,14 +102,22 @@ const APP_RELEASE_WORKFLOW = [
   '  push:',
   '    tags:',
   "      - 'v*'",
-  '  workflow_dispatch: {}',
+  ...(config ? [
+    '  workflow_dispatch:',
+    '    inputs:',
+    '      macos_runner:',
+    '        description: macOS build route (an offline dedicated runner will wait)',
+    '        type: choice',
+    '        default: dedicated',
+    '        options: [dedicated, hosted]',
+  ] : ['  workflow_dispatch: {}']),
   'permissions:',
   '  contents: read',
   'jobs:',
   '  prepare:',
   '    runs-on: ubuntu-latest',
   '    outputs:',
-  '      matrix: ${{ steps.matrix.outputs.matrix }}',
+  '      targets: ${{ steps.targets.outputs.targets }}',
   '    steps:',
   '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
   '        with:',
@@ -120,6 +155,22 @@ const APP_RELEASE_WORKFLOW = [
   '      - name: Run production release preflight',
   "        if: github.event_name == 'push' && github.ref_type == 'tag'",
   '        run: pnpm exec nimi-app check --production',
+  '      - id: targets',
+  '        shell: bash',
+  '        run: |',
+  '          targets=$(jq -ce .targets .nimi-targets.json)',
+  '          echo "targets=$targets" >> "$GITHUB_OUTPUT"',
+  '  policy:',
+  '    needs: prepare',
+  '    runs-on: ubuntu-latest',
+  '    permissions: {}',
+  '    outputs:',
+  '      matrix: ${{ steps.matrix.outputs.matrix }}',
+  ...(config ? [
+    '      has_hosted: ${{ steps.matrix.outputs.has_hosted }}',
+    '      dedicated: ${{ steps.matrix.outputs.dedicated }}',
+  ] : []),
+  '    steps:',
   '      - name: Require protected tags and immutable releases',
   "        if: github.event_name == 'push' && github.ref_type == 'tag'",
   '        env:',
@@ -131,7 +182,7 @@ const APP_RELEASE_WORKFLOW = [
   '            echo "Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new"',
   '            echo "Select the repository owner and only $GITHUB_REPOSITORY. Grant repository Administration: Read-only."',
   '            echo "Save its value as NIMI_REPOSITORY_ADMIN_TOKEN at https://github.com/$GITHUB_REPOSITORY/settings/secrets/actions"',
-  '            echo "Guide: https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#publishing-on-github"',
+  '            echo "See Publishing on GitHub in the App Tools README."',
   '            echo "Then open this Actions run and choose Re-run failed jobs. Keep the existing tag."',
   '            exit 1',
   '          fi',
@@ -163,20 +214,64 @@ const APP_RELEASE_WORKFLOW = [
   '          fi',
   '      - name: Resolve declared target matrix',
   '        id: matrix',
-  '        shell: bash',
+  '        env:',
+  '          DECLARED_TARGETS: ${{ needs.prepare.outputs.targets }}',
+  ...(config ? [
+    `          CONFIGURED_REPOSITORY: '${config.repository}'`,
+    '          MACOS_RUNNER: ${{ inputs.macos_runner }}',
+  ] : []),
+  '        shell: node {0}',
   '        run: |',
-  "          matrix=$(jq -c '{include: [.targets[] | select(. != \"web\") | {target: ., runner: (if . == \"desktop-universal\" then \"ubuntu-latest\" elif . == \"windows-x86_64\" then \"windows-latest\" elif . == \"macos-aarch64\" then \"macos-15\" else error(\"unsupported target\") end)}]}' .nimi-targets.json)",
-  '          test "$(jq \'.include | length\' <<<"$matrix")" -gt 0',
-  '          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"',
+  '          const { appendFileSync } = require("node:fs");',
+  '          const env = process.env;',
+  '          const runners = new Map([["desktop-universal", "ubuntu-latest"], ["windows-x86_64", "windows-latest"], ["macos-aarch64", "macos-15"]]);',
+  '          const declared = JSON.parse(env.DECLARED_TARGETS);',
+  '          if (!Array.isArray(declared) || new Set(declared).size !== declared.length) throw Error("Invalid target list");',
+  '          const targets = declared.filter(target => target !== "web");',
+  '          if (!targets.length || targets.some(target => !runners.has(target))) throw Error("Missing or unsupported desktop target");',
+  ...(config ? [
+    '          const sameRepo = env.GITHUB_REPOSITORY.toLowerCase() === env.CONFIGURED_REPOSITORY.toLowerCase();',
+    '          const dispatch = env.GITHUB_EVENT_NAME === "workflow_dispatch";',
+    '          const tag = env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF.startsWith("refs/tags/v");',
+    '          if (dispatch && !["dedicated", "hosted"].includes(env.MACOS_RUNNER)) throw Error("Unknown macOS runner choice");',
+    '          const dedicated = sameRepo && targets.includes("macos-aarch64") && (tag || (dispatch && env.MACOS_RUNNER === "dedicated"));',
+    '          if (dedicated && tag && env.GITHUB_REF_PROTECTED !== "true") throw Error("Dedicated release requires a protected tag");',
+    '          const hosted = targets.filter(target => !dedicated || target !== "macos-aarch64");',
+    '          appendFileSync(env.GITHUB_OUTPUT, `has_hosted=${hosted.length > 0}\\ndedicated=${dedicated}\\n`);',
+    '          const include = hosted.map(target => ({ target, runner: runners.get(target) }));',
+  ] : [
+    '          const include = targets.map(target => ({ target, runner: runners.get(target) }));',
+  ]),
+  '          appendFileSync(env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\\n`);',
+  ...(config ? [
+    '  build-macos:',
+    '    needs: policy',
+    "    if: needs.policy.outputs.dedicated == 'true'",
+    '    permissions:',
+    '      contents: read',
+    `    uses: ${config.macos_workflow}`,
+  ] : []),
   '  build-target:',
-  '    needs: prepare',
+  '    needs: policy',
+  ...(config ? ["    if: needs.policy.outputs.has_hosted == 'true'"] : []),
+  '    outputs:',
+  ...['desktop-universal', 'windows-x86_64', 'macos-aarch64'].map((target) =>
+    `      ${target}: \${{ matrix.target == '${target}' && steps.upload.outputs.artifact-id || '' }}`),
   '    runs-on: ${{ matrix.runner }}',
   '    permissions:',
   '      contents: read',
   '    strategy:',
   '      fail-fast: false',
-  '      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}',
+  '      matrix: ${{ fromJSON(needs.policy.outputs.matrix) }}',
   '    steps:',
+  '      - name: Record Apple Silicon build environment',
+  "        if: matrix.target == 'macos-aarch64'",
+  '        env:',
+  '          BUILD_ENVIRONMENT: ${{ runner.environment }}',
+  '        shell: bash',
+  '        run: |',
+  '          test "$(uname -m)" = arm64',
+  '          echo "$BUILD_ENVIRONMENT $(uname -m) macOS $(sw_vers -productVersion)" >> "$GITHUB_STEP_SUMMARY"',
   '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
   '        with:',
   '          persist-credentials: false',
@@ -242,7 +337,8 @@ const APP_RELEASE_WORKFLOW = [
   '          NIMI_APP_TARGET: ${{ matrix.target }}',
   '        shell: pwsh',
   '        run: pnpm exec nimi-app pack --target $env:NIMI_APP_TARGET --production',
-  '      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
+  '      - id: upload',
+  '        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
   '        with:',
   '          name: nimi-app-${{ matrix.target }}',
   '          path: |',
@@ -250,9 +346,45 @@ const APP_RELEASE_WORKFLOW = [
   '            dist/nimi-app/*.target.json',
   '            dist/nimi-app/*.app-info.json',
   '          if-no-files-found: error',
+  '  artifacts:',
+  config ? '    needs: [policy, build-target, build-macos]' : '    needs: [policy, build-target]',
+  ...(config ? ["    if: ${{ !cancelled() && needs.policy.result == 'success' }}"] : []),
+  '    runs-on: ubuntu-latest',
+  '    permissions: {}',
+  '    outputs:',
+  '      matrix: ${{ steps.bind.outputs.matrix }}',
+  '      ids: ${{ steps.bind.outputs.ids }}',
+  '    steps:',
+  '      - name: Bind each target to its build job upload',
+  '        id: bind',
+  '        env:',
+  '          HOSTED: ${{ needs.policy.outputs.matrix }}',
+  '          HOSTED_IDS: ${{ toJSON(needs.build-target.outputs) }}',
+  '          HOSTED_RESULT: ${{ needs.build-target.result }}',
+  ...(config ? [
+    '          DEDICATED: ${{ needs.policy.outputs.dedicated }}',
+    '          MACOS_ID: ${{ needs.build-macos.outputs.artifact_id }}',
+    '          MACOS_RESULT: ${{ needs.build-macos.result }}',
+  ] : []),
+  '        shell: node {0}',
+  '        run: |',
+  '          const { appendFileSync } = require("node:fs");',
+  '          const env = process.env;',
+  '          const hosted = JSON.parse(env.HOSTED).include;',
+  '          if (env.HOSTED_RESULT !== (hosted.length ? "success" : "skipped")) throw Error("Hosted build incomplete");',
+  '          const ids = JSON.parse(env.HOSTED_IDS || "{}") || {};',
+  '          const include = hosted.map(({ target }) => ({ target, id: ids[target] }));',
+  ...(config ? [
+    '          const dedicated = env.DEDICATED === "true";',
+    '          if (env.MACOS_RESULT !== (dedicated ? "success" : "skipped")) throw Error("Dedicated build incomplete");',
+    '          if (dedicated) include.push({ target: "macos-aarch64", id: env.MACOS_ID });',
+  ] : []),
+  '          const uploads = include.map(entry => entry.id);',
+  '          if (!uploads.length || uploads.some(id => !/^[1-9][0-9]*$/.test(id)) || new Set(uploads).size !== uploads.length) throw Error("Missing or duplicate upload ID");',
+  '          appendFileSync(env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\\nids=${uploads.join(",")}\\n`);',
   '  attest-target:',
-  "    if: github.event_name == 'push' && github.ref_type == 'tag'",
-  '    needs: [prepare, build-target]',
+  "    if: ${{ !cancelled() && needs.artifacts.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag' }}",
+  '    needs: artifacts',
   '    runs-on: ubuntu-latest',
   '    permissions:',
   '      contents: read',
@@ -261,17 +393,20 @@ const APP_RELEASE_WORKFLOW = [
   '      artifact-metadata: write',
   '    strategy:',
   '      fail-fast: false',
-  '      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}',
+  '      matrix: ${{ fromJSON(needs.artifacts.outputs.matrix) }}',
   '    steps:',
   '      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1',
   '        with:',
-  '          name: nimi-app-${{ matrix.target }}',
+  '          artifact-ids: ${{ matrix.id }}',
   '          path: attest-assets',
   '      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2',
   '        with:',
   '          subject-path: attest-assets/*.nimiapp',
   '  aggregate:',
-  '    needs: build-target',
+  '    needs: artifacts',
+  "    if: ${{ !cancelled() && needs.artifacts.result == 'success' }}",
+  '    outputs:',
+  '      artifact_id: ${{ steps.upload.outputs.artifact-id }}',
   '    runs-on: ubuntu-latest',
   '    steps:',
   '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
@@ -287,11 +422,34 @@ const APP_RELEASE_WORKFLOW = [
   '      - run: pnpm install --frozen-lockfile',
   '      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1',
   '        with:',
-  '          pattern: nimi-app-*',
-  '          path: dist/nimi-app',
-  '          merge-multiple: true',
+  '          artifact-ids: ${{ needs.artifacts.outputs.ids }}',
+  '          path: ${{ runner.temp }}/target-assets',
+  '      - name: Collect one complete artifact per declared desktop target',
+  '        id: collect',
+  '        env:',
+  '          MATRIX: ${{ needs.artifacts.outputs.matrix }}',
+  '        shell: node {0}',
+  '        run: |',
+  '          const { constants, copyFileSync, mkdirSync, readdirSync, readFileSync } = require("node:fs");',
+  '          const out = "dist/nimi-app";',
+  '          mkdirSync(out, { recursive: true });',
+  '          if (readdirSync(out).length) throw Error("Expected an empty aggregate directory");',
+  '          const { include } = JSON.parse(process.env.MATRIX);',
+  '          const input = `${process.env.RUNNER_TEMP}/target-assets`;',
+  '          if (include.length > 1 && readdirSync(input).length !== include.length) throw Error("Unexpected desktop artifact count");',
+  '          for (const { target } of include) {',
+  '            // download-artifact v8 extracts one match directly into the requested path.',
+  '            const dir = include.length === 1 ? input : `${input}/nimi-app-${target}`;',
+  '            const files = readdirSync(dir);',
+  '            const meta = files.find(file => file.endsWith(`-${target}.target.json`));',
+  '            const stem = meta?.slice(0, -".target.json".length);',
+  '            if (!meta || files.length !== 3 || !files.includes(`${stem}.nimiapp`) || !files.includes(`${stem}.app-info.json`)',
+  '                || JSON.parse(readFileSync(`${dir}/${meta}`)).target_id !== target) throw Error(`Invalid artifact for ${target}`);',
+  '            for (const file of files) copyFileSync(`${dir}/${file}`, `${out}/${file}`, constants.COPYFILE_EXCL);',
+  '          }',
   '      - run: pnpm exec nimi-app pack --aggregate',
-  '      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
+  '      - id: upload',
+  '        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1',
   '        with:',
   '          name: nimi-app-release-candidate',
   '          path: |',
@@ -301,7 +459,7 @@ const APP_RELEASE_WORKFLOW = [
   '            dist/nimi-app/*.candidate.json',
   '          if-no-files-found: error',
   '  release:',
-  "    if: github.event_name == 'push' && github.ref_type == 'tag'",
+  "    if: ${{ !cancelled() && needs.aggregate.result == 'success' && needs.attest-target.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag' }}",
   '    needs: [aggregate, attest-target]',
   '    runs-on: ubuntu-latest',
   '    permissions:',
@@ -309,7 +467,7 @@ const APP_RELEASE_WORKFLOW = [
   '    steps:',
   '      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1',
   '        with:',
-  '          name: nimi-app-release-candidate',
+  "          artifact-ids: ${{ needs.aggregate.outputs.artifact_id || 'invalid' }}",
   '          path: release-assets',
   '      - name: Publish the immutable GitHub Release set',
   '        env:',
@@ -374,8 +532,8 @@ const APP_RELEASE_WORKFLOW = [
   '',
 ].join('\n');
 
-export function managedAppReleaseWorkflowSource() {
-  return APP_RELEASE_WORKFLOW;
+export function managedAppReleaseWorkflowSource(targetDir) {
+  return releaseWorkflow(readBuildConfig(targetDir));
 }
 
 function jsonFile(value) {
@@ -1046,6 +1204,7 @@ function buildScaffoldLock(identity, files) {
 }
 
 export function buildAppScaffoldSnapshot({
+  targetDir,
   profile = 'standalone',
   carriers = ['managed-web'],
   versions,
@@ -1107,7 +1266,7 @@ export function buildAppScaffoldSnapshot({
     },
     ...(identity.hasDesktopCarrier ? [{
       path: '.github/workflows/nimi-app-release.yml',
-      content: APP_RELEASE_WORKFLOW,
+      content: managedAppReleaseWorkflowSource(targetDir),
       mutationClass: 'scaffold-managed glue',
       ownerKind: 'carrier',
       ownerId: 'release-workflow',
@@ -1148,7 +1307,7 @@ export function buildAppScaffoldSnapshot({
   };
 }
 
-export function buildAppScaffoldSnapshotFromProject({ manifest, packageJson, versions, appTitleOverride = undefined }) {
+export function buildAppScaffoldSnapshotFromProject({ targetDir, manifest, packageJson, versions, appTitleOverride = undefined }) {
   const parsed = typeof manifest === 'string' || manifest?.hasDesktopCarrier === undefined
     ? parseAppManifestV2(manifest)
     : manifest;
@@ -1169,6 +1328,7 @@ export function buildAppScaffoldSnapshotFromProject({ manifest, packageJson, ver
       ? rawAuthor
       : '';
   return buildAppScaffoldSnapshot({
+    targetDir,
     profile: parsed.profile,
     carriers: [...parsed.carriers],
     versions,

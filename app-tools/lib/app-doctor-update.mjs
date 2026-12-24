@@ -138,6 +138,7 @@ function expectedSnapshotFromLock(lock, versions, targetDir, { useCurrentDisplay
   const packageJson = readJsonFile(path.join(targetDir, 'package.json'), 'package.json');
 
   const snapshot = buildAppScaffoldSnapshotFromProject({
+    targetDir,
     manifest: parsedManifest,
     packageJson,
     versions,
@@ -335,7 +336,7 @@ function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources)
       : readFileSync(path.join(targetDir, relativePath));
     const text = content.toString('utf8');
     const isManagedReleaseWorkflow = relativePath === '.github/workflows/nimi-app-release.yml'
-      && text.replaceAll('\r\n', '\n') === managedAppReleaseWorkflowSource();
+      && text.replaceAll('\r\n', '\n') === managedAppReleaseWorkflowSource(targetDir);
     const isTestFile = /^(?:test|tests)\//.test(relativePath) || /(?:^|\/)\w[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relativePath);
     const isAgentSkillReference = /^(?:\.agents|\.claude)\/skills\//.test(relativePath);
     for (const [label, pattern] of patterns) {
@@ -650,6 +651,7 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
   const pkg = readJsonFile(path.join(targetDir, 'package.json'), 'package.json');
   const nimicodingRange = pkg.devDependencies?.[NIMI_CODING_PACKAGE];
   const snapshot = buildAppScaffoldSnapshotFromProject({
+    targetDir,
     manifest: parsedManifest,
     packageJson: pkg,
     versions,

@@ -228,6 +228,25 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 
 If Hosted Web or the Storefront goes live first, keep pending desktop candidates in `dist/nimi-app` with their `.nimiapp`, `.target.json`, `.app-info.json` and any `.candidate.json` files. If you remove a verified temporary Electron staging directory, rebuild that target before packing it again.
 
+### Optional macOS build workflow
+
+The desktop workflow uses GitHub-hosted runners by default. No external build workflow or runner group is required. Local CLI commands use the local computer. Pull requests stay on hosted runners.
+
+An App owner can delegate the `macos-aarch64` job to a reusable workflow in a repository under the same GitHub owner. Configure your own infrastructure first. Restrict runner access to the selected repositories and the exact reviewed workflow revision. The reusable workflow must verify the caller repository, workflow, event, ref and source SHA before assigning an isolated runner. A routing file alone grants no access. [GitHub documents the runner group controls](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access).
+
+Add `.github/nimi-app-build.json` at the App root. Replace these example values with your own repository and the full lowercase commit SHA of the reviewed workflow.
+
+```json
+{
+  "repository": "example-org/example-app",
+  "macos_workflow": "example-org/builds/.github/workflows/build-macos.yml@0123456789abcdef0123456789abcdef01234567"
+}
+```
+
+Run `pnpm exec nimi-app sync` and commit the configuration and managed changes together. The named repository uses the dedicated workflow on protected version-tag pushes and defaults to it on manual dispatch. Choose `macos_runner: hosted` for a hosted development build. An offline dedicated runner leaves its job queued. To return all builds to hosted runners, remove the configuration, sync and commit before tagging. A fork with a different repository name stays on hosted runners. Remove an inherited configuration before independently publishing a fork so its workflow no longer references the upstream build repository.
+
+The reusable workflow takes no inputs or inherited secrets. It receives `contents: read`, tests the caller's exact source, runs the same target build and pack commands as the hosted job (including `--production` for release tags), and uploads one `nimi-app-macos-aarch64` artifact containing only the `.nimiapp`, `.target.json` and `.app-info.json` files. Return the upload action's immutable `artifact-id` as the workflow output `artifact_id`. The caller downloads by ID within that run. Windows, verification, attestation, aggregation and publication stay in the publisher's workflow. Preserve build environment evidence separately from the attestation job. A manual dispatch creates a development candidate only.
+
 ---
 
 ## Notes

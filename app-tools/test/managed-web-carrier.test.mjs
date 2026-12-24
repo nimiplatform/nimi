@@ -194,7 +194,15 @@ test('default create produces clean <10-file managed-web @nimiplatform/app-shell
     assert.equal(initialized.status, 0, initialized.stderr);
 
     const workflow = readFileSync(path.join(target, '.github/workflows/nimi-app-release.yml'), 'utf8');
-    assert.match(workflow, /if \. == "desktop-universal" then "ubuntu-latest"/);
+    const route = parseYaml(workflow).jobs.policy.steps.find(step => step.id === 'matrix');
+    const output = path.join(tempRoot, 'matrix');
+    const selected = spawnSync(process.execPath, ['-e', route.run], {
+      cwd: target, env: { DECLARED_TARGETS: '["desktop-universal"]', GITHUB_OUTPUT: output },
+    });
+    assert.equal(selected.status, 0, selected.stderr.toString());
+    assert.deepEqual(JSON.parse(readFileSync(output, 'utf8').slice('matrix='.length)).include, [
+      { target: 'desktop-universal', runner: 'ubuntu-latest' },
+    ]);
     assert.doesNotMatch(workflow, /storefront-media\.zip/);
 
     const lock = JSON.parse(readFileSync(path.join(target, SCAFFOLD_LOCK_PATH), 'utf8'));

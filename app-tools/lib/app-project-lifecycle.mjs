@@ -95,7 +95,7 @@ function planReleaseWorkflow(targetDir, name, content, sources, lockedHashes) {
 
 function planReleaseWorkflows(targetDir, manifest, sources, lockedHashes) {
   const planned = [];
-  if (manifest.hasDesktopCarrier) planned.push(planReleaseWorkflow(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource(), sources, lockedHashes));
+  if (manifest.hasDesktopCarrier) planned.push(planReleaseWorkflow(targetDir, MANAGED_WORKFLOW_PATH, managedAppReleaseWorkflowSource(targetDir), sources, lockedHashes));
   if (manifest.public_slug) planned.push(planReleaseWorkflow(targetDir, HOSTED_WEB_WORKFLOW_PATH, hostedWorkflowSource(), sources, lockedHashes));
   if (manifest.publishesStorefront) planned.push(planReleaseWorkflow(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource(), sources, lockedHashes));
   return planned.filter(Boolean);
@@ -734,7 +734,7 @@ function assertManagedWorkflowCurrent(targetDir, sources, manifest) {
   if (!hasProjectFile(targetDir, MANAGED_WORKFLOW_PATH, sources)) {
     throw new Error(`Required App lifecycle file is missing: ${MANAGED_WORKFLOW_PATH}`);
   }
-  if (!matchesProjectContent(managedAppReleaseWorkflowSource(), readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources))) {
+  if (!matchesProjectContent(managedAppReleaseWorkflowSource(targetDir), readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources))) {
     throw new Error(`${MANAGED_WORKFLOW_PATH} must match the app-tools managed workflow`);
   }
   const workflowDir = path.dirname(workflowPath);
