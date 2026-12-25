@@ -216,9 +216,9 @@ class EgressBridge:
         return self.ready.is_set() and self.reader.is_alive() and self.proc.poll() is None
 
     def _send(self, op, key, data=b''):
+        frame = HEADER.pack(op, key, len(data)) + data
         with self.writer:
-            self.proc.stdin.write(HEADER.pack(op, key, len(data)) + data)
-            self.proc.stdin.flush()
+            self.proc.write_all(frame)
 
     def _upstream(self, key, target):
         sock = None
@@ -248,15 +248,16 @@ class EgressBridge:
     def _read(self):
         last = 0
         try:
-            pipe = self.proc.stdout
-            if pipe.read(HEADER.size) != HEADER.pack(READY, 0, 0):
+            if self.proc.read_exact(HEADER.size) != HEADER.pack(READY, 0, 0):
                 return
             self.ready.set()
-            while frame := pipe.read(HEADER.size):
+            while frame := self.proc.read_exact(HEADER.size):
+                if len(frame) != HEADER.size:
+                    return
                 op, key, size = HEADER.unpack(frame)
                 if size > 65536 or not key:
                     return
-                chunk = pipe.read(size)
+                chunk = self.proc.read_exact(size) if size else b''
                 if len(chunk) != size:
                     return
                 if op == OPEN and key > last and 0 < size <= 257:
@@ -283,8 +284,8 @@ class EgressBridge:
                         sock.sendall(chunk)
                 except OSError:
                     sock.close()
-        except (struct.error, OSError, ValueError):
-            pass
+        except (struct.error, OSError, ValueError) as exc:
+            print(now(), 'egress read stopped:', type(exc).__name__, exc, flush=True)
         finally:
             self.ready.clear()
             if self.proc.poll() is None:
@@ -313,9 +314,21 @@ class EgressBridge:
 class _VsockStream:
     def __init__(self, sock):
         self._sock = sock
-        self.stdin = sock.makefile('wb', buffering=0)
-        self.stdout = sock.makefile('rb', buffering=0)
         self._closed = False
+
+    def write_all(self, data):
+        self._sock.sendall(data)
+
+    def read_exact(self, n):
+        if n == 0:
+            return b''
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self._sock.recv(n - len(buf))
+            if not chunk:
+                return bytes(buf)
+            buf.extend(chunk)
+        return bytes(buf)
 
     def poll(self):
         return 0 if self._closed else None
