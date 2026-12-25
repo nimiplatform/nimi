@@ -580,10 +580,23 @@ def setup_base():
              '&& /usr/bin/clang -O2 /private/tmp/vsock-exec.c -o /opt/nimi-runner/vsock-exec '
              '&& /bin/rm -f /private/tmp/vsock-exec.c',
              input_bytes=VSOCK_EXEC_C.encode(), timeout=60)
-        # Verify installed binaries cleanly.
+        # Verify installed binaries cleanly, then bake hosted macOS parity toolchains (Rust, llvm-objcopy, uv).
         tart('exec', tmp_vm, '/opt/nimi-runner/proxy-node/bin/node', '-v', timeout=15)
         tart('exec', tmp_vm, '/bin/test', '-x', '/opt/nimi-runner/vsock-exec', timeout=15)
         tart('exec', tmp_vm, '/bin/test', '-x', '/opt/nimi-runner/runner/bin/Runner.Listener', timeout=15)
+        with start_egress(tmp_vm) as bridge:
+            print(now(), 'installing Rust (rustup), llvm (llvm-objcopy), and uv into base image', flush=True)
+            tart('exec', tmp_vm, '/bin/bash', '-ec',
+                 f'export PATH="$HOME/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" '
+                 f'http_proxy={bridge.url} https_proxy={bridge.url} HTTP_PROXY={bridge.url} HTTPS_PROXY={bridge.url} '
+                 f'HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1; '
+                 f'if ! command -v cargo >/dev/null 2>&1; then '
+                 f'curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path; '
+                 f'fi; '
+                 f'if ! command -v uv >/dev/null 2>&1; then brew install uv; fi; '
+                 f'if [ ! -x /opt/homebrew/opt/llvm/bin/llvm-objcopy ]; then brew install llvm; fi; '
+                 f'cargo --version && rustc --version && uv --version && /opt/homebrew/opt/llvm/bin/llvm-objcopy --version | head -n1',
+                 timeout=600)
         tart('stop', tmp_vm, '--timeout', '15', timeout=45)
         proc.wait(timeout=30)
         proc = None
@@ -629,7 +642,7 @@ def run_one_ephemeral_vm(state_cb):
             runner_id = reg['runner']['id']
             jit_config = reg['encoded_jit_config']
             setup = f"""set -euo pipefail
-export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
 export http_proxy={bridge.url} https_proxy={bridge.url}
 export HTTP_PROXY={bridge.url} HTTPS_PROXY={bridge.url}
@@ -654,7 +667,7 @@ exec ./bin/Runner.Listener run"""
                 if not bridge.alive or proc.poll() is not None:
                     print(now(), vm_name, 'bridge or VM ended unexpectedly', flush=True)
                     break
-                if time.monotonic() - last_poll >= 5.0:
+                if time.monotonic() - last_poll >= 15.0:
                     last_poll = time.monotonic()
                     with suppress(RuntimeError):
                         info = org_api(f'runners/{runner_id}')

@@ -156,8 +156,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$APP_DIR"
           corepack enable
+          if [ "$APP_DIR" != "." ] && [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          fi
+          cd "$APP_DIR"
           pnpm install --frozen-lockfile
 
       - name: Test declared target
