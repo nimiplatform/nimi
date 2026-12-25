@@ -1,3 +1,4 @@
 self-hosted-runner:
   labels:
     - nimi-release
+    - nimi-app-mac
