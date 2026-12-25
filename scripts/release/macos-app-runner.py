@@ -686,6 +686,7 @@ export http_proxy={bridge.url} https_proxy={bridge.url}
 export HTTP_PROXY={bridge.url} HTTPS_PROXY={bridge.url}
 export no_proxy=localhost,127.0.0.1,::1 NO_PROXY=localhost,127.0.0.1,::1
 export NODE_USE_ENV_PROXY=1
+export SSL_CERT_FILE=/etc/ssl/cert.pem REQUESTS_CA_BUNDLE=/etc/ssl/cert.pem
 export RUNNER_TOOL_CACHE=/private/tmp/nimi-toolcache
 mkdir -p "$RUNNER_TOOL_CACHE"
 cd /opt/nimi-runner/runner
