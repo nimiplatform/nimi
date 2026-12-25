@@ -343,21 +343,22 @@ def start_egress(vm_name):
         '/opt/nimi-runner/vsock-exec', str(VSOCK_PORT),
         '/opt/nimi-runner/proxy-node/bin/node', '/opt/nimi-runner/egress.mjs',
     ]
-    gproc = sp.Popen(cmd, env=TART_ENV, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    gproc = sp.Popen(cmd, env=TART_ENV, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.PIPE)
     usock = None
     bridge = None
     try:
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if gproc.poll() is not None:
-                raise RuntimeError('Guest egress helper exited prematurely')
+                err = (gproc.stderr.read() or b'').decode(errors='replace').strip()
+                raise RuntimeError(f'Guest egress helper exited ({gproc.returncode}): {err}')
             if sock_path.exists():
                 candidate = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 try:
                     candidate.connect(str(sock_path))
-                    candidate.settimeout(3)
-                    probe = candidate.recv(HEADER.size, socket.MSG_PEEK)
-                    if probe == HEADER.pack(READY, 0, 0):
+                    candidate.settimeout(12)
+                    first = candidate.recv(1, socket.MSG_PEEK)
+                    if first == b'\x00':
                         candidate.settimeout(None)
                         usock = candidate
                         break
