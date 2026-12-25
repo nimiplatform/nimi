@@ -1,14 +1,13 @@
-// Guest-side loopback CONNECT bridge over Tart stdio.
+// Guest-side loopback CONNECT bridge over Tart vsock.
 // Binary frame: [op:u8, conn:u32be, length:u32be, payload].
 import { createServer } from 'node:http';
 
 const [READY, OPEN, DATA, CLOSE, CONNECTED] = [0, 1, 2, 3, 4];
-const MAX_STREAMS = 128;
+const MAX_STREAMS = 512;
+const MAX_SOCKET_BACKLOG = 64 * 1024 * 1024;
+const IDLE_TIMEOUT_MS = 300_000;
 const streams = new Map();
 let serial = 0;
-let buffer = Buffer.alloc(0);
-let pausedStreams = 0;
-let stdinEnded = false;
 
 function send(op, key, data = Buffer.alloc(0)) {
   const header = Buffer.alloc(9);
@@ -24,26 +23,7 @@ function upload(socket, key, chunk) {
   }
 }
 
-function releaseBackpressure(stream) {
-  if (!stream.waitingDrain) return;
-  stream.waitingDrain = false;
-  if (--pausedStreams === 0) {
-    drainBuffer();
-    if (pausedStreams === 0) {
-      if (stdinEnded) process.exit(0);
-      else process.stdin.resume();
-    }
-  }
-}
-
-function writeDownstream(stream, data) {
-  if (!stream.socket.write(data) && !stream.waitingDrain) {
-    stream.waitingDrain = true;
-    if (++pausedStreams === 1) process.stdin.pause();
-    stream.socket.once('drain', () => releaseBackpressure(stream));
-  }
-}
-
+process.stdout.on('error', () => process.exit(0));
 process.stdout.on('drain', () => {
   for (const { socket, connected } of streams.values()) {
     if (connected) socket.resume();
@@ -52,19 +32,21 @@ process.stdout.on('drain', () => {
 
 const server = createServer((_req, res) => res.writeHead(405).end());
 server.on('connect', (request, socket, head) => {
+  socket.on('error', () => socket.destroy());
   const target = request.url || '';
   if (streams.size >= MAX_STREAMS || !/^[a-z0-9.-]{1,253}:443$/i.test(target)) {
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    setTimeout(() => { if (!socket.destroyed) socket.destroy(); }, 1000).unref();
     return;
   }
   const key = ++serial;
-  const stream = { socket, head, connected: false, waitingDrain: false };
+  const stream = { socket, head, connected: false };
   streams.set(key, stream);
   socket.setNoDelay(true);
+  socket.setTimeout(IDLE_TIMEOUT_MS, () => socket.destroy());
   socket.pause();
-  socket.on('error', () => socket.destroy());
+  socket.on('end', () => socket.end());
   socket.on('close', () => {
-    releaseBackpressure(stream);
     if (streams.delete(key)) send(CLOSE, key);
   });
   socket.on('data', (chunk) => upload(socket, key, chunk));
@@ -72,8 +54,10 @@ server.on('connect', (request, socket, head) => {
 });
 server.listen(18888, '127.0.0.1', () => send(READY, 0));
 
-function drainBuffer() {
-  while (pausedStreams === 0 && buffer.length >= 9) {
+let buffer = Buffer.alloc(0);
+for await (const chunk of process.stdin) {
+  buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
+  while (buffer.length >= 9) {
     const op = buffer[0];
     const key = buffer.readUInt32BE(1);
     const length = buffer.readUInt32BE(5);
@@ -91,23 +75,16 @@ function drainBuffer() {
       if (stream.head?.length) upload(socket, key, stream.head);
       stream.head = null;
     } else if (op === DATA && stream.connected) {
-      writeDownstream(stream, data);
+      if (socket.writableLength > MAX_SOCKET_BACKLOG) socket.destroy();
+      else socket.write(data);
     } else if (op === CLOSE) {
-      releaseBackpressure(stream);
       streams.delete(key);
       if (!stream.connected) socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.end();
+      setTimeout(() => { if (!socket.destroyed) socket.destroy(); }, 5000).unref();
     } else {
       process.exit(1);
     }
   }
 }
-
-process.stdin.on('data', (chunk) => {
-  buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
-  drainBuffer();
-});
-process.stdin.on('end', () => {
-  stdinEnded = true;
-  if (pausedStreams === 0) process.exit(0);
-});
+process.exit(0);

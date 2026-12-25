@@ -127,7 +127,7 @@ BLOCKED_SUFFIXES = (
 )
 HEADER = struct.Struct('!BII')
 READY, OPEN, DATA, CLOSE, CONNECTED = range(5)
-MAX_STREAMS = 128
+MAX_STREAMS = 512
 
 
 def now():
