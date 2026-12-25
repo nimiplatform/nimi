@@ -1,0 +1,230 @@
+name: Nimi App Apple Silicon build
+
+on:
+  workflow_call:
+    outputs:
+      artifact_id:
+        description: Immutable ID of this run's macOS target artifact
+        value: ${{ jobs.macos.outputs.artifact_id }}
+
+permissions: {}
+
+jobs:
+  authorize:
+    name: Authorize Apple Silicon source
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 3
+    steps:
+      - name: Verify the publisher, managed caller and source ref
+        shell: node {0}
+        env:
+          CALLER: ${{ github.workflow_ref }}
+          CALLER_SHA: ${{ github.workflow_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PUSH_CREATED: ${{ github.event.created }}
+          PUSH_DELETED: ${{ github.event.deleted }}
+          PUSH_FORCED: ${{ github.event.forced }}
+          REQUEST: ${{ github.event.inputs.macos_runner }}
+        run: |
+          const e = process.env;
+          const repo = e.GITHUB_REPOSITORY || "";
+          const ref = e.GITHUB_REF || "";
+          const caller = `${repo}/.github/workflows/nimi-app-release.yml@${ref}`;
+          const release = e.GITHUB_EVENT_NAME === "push"
+            && e.GITHUB_REF_TYPE === "tag"
+            && /^refs\/tags\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(ref)
+            && e.PUSH_CREATED === "true"
+            && e.PUSH_DELETED === "false"
+            && e.PUSH_FORCED === "false";
+          const candidate = e.GITHUB_EVENT_NAME === "workflow_dispatch"
+            && e.GITHUB_REF_TYPE === "branch"
+            && Boolean(e.DEFAULT_BRANCH)
+            && ref === `refs/heads/${e.DEFAULT_BRANCH}`
+            && (e.REQUEST === "dedicated" || e.REQUEST === "");
+          if (e.GITHUB_REPOSITORY_OWNER_ID !== "263632129"
+              || !/^[1-9][0-9]*$/.test(e.GITHUB_REPOSITORY_ID || "")
+              || !/^nimiplatform\/[A-Za-z0-9_.-]+$/.test(repo)
+              || !(candidate || release)
+              || e.CALLER !== caller
+              || e.CALLER_SHA !== e.GITHUB_SHA
+              || !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA || "")) {
+            throw new Error("This source is not approved for the Apple Silicon build");
+          }
+
+  macos:
+    name: Build macos-aarch64
+    needs: authorize
+    permissions:
+      contents: read
+    runs-on:
+      group: nimi-app-build
+      labels: [nimi-app-mac]
+    timeout-minutes: 40
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Record Apple Silicon build environment
+        env:
+          BUILD_ENVIRONMENT: ${{ runner.environment }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$BUILD_ENVIRONMENT" = self-hosted
+          test "$(uname -m)" = arm64
+          echo "$BUILD_ENVIRONMENT $(uname -m) macOS $(sw_vers -productVersion)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '>=24.24.0 <25.0.0'
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Locate App directory and native toolchains
+        id: detect
+        shell: node {0}
+        run: |
+          const { execFileSync } = require("node:child_process");
+          const { appendFileSync, existsSync, readFileSync } = require("node:fs");
+          const path = require("node:path");
+
+          const appDir = existsSync("nimi.app.yaml")
+            ? "."
+            : existsSync("nimi-app/nimi.app.yaml")
+              ? "nimi-app"
+              : null;
+          if (!appDir) throw new Error("Missing nimi.app.yaml at repo root or nimi-app/");
+          appendFileSync(process.env.GITHUB_OUTPUT, `app_dir=${appDir}\n`);
+
+          const goFiles = execFileSync("git", ["ls-files", "-z", "--", "go.work", "go.mod", ":(glob)*/go.mod"], { encoding: "utf8" })
+            .split("\0")
+            .filter(Boolean);
+          const goFile = ["go.work", "go.mod"].find(name => goFiles.includes(name))
+            ?? (goFiles.length === 1 ? goFiles[0] : null);
+          if (goFile && !/[\r\n]/.test(goFile) && /^(?:go |toolchain go)1\.\d+(?:\.\d+)?(?:\s|$)/m.test(readFileSync(goFile, "utf8"))) {
+            appendFileSync(process.env.GITHUB_OUTPUT, `go_file=${goFile}\ngo_toolchain=${process.env.GOTOOLCHAIN ?? ""}\n`);
+          }
+
+          let pythonVersion = "";
+          for (const candidate of [path.join(appDir, ".python-version"), ".python-version"]) {
+            if (!existsSync(candidate)) continue;
+            const raw = readFileSync(candidate, "utf8").trim().split(/\r?\n/)[0].trim();
+            if (/^3\.\d+(?:\.\d+)?$/.test(raw)) {
+              pythonVersion = raw;
+              break;
+            }
+          }
+          if (!pythonVersion) {
+            const hasPython = [
+              path.join(appDir, "pyproject.toml"),
+              path.join(appDir, "requirements.txt"),
+              "pyproject.toml",
+              "requirements.txt",
+            ].some(existsSync);
+            if (hasPython) pythonVersion = "3.11";
+          }
+          if (pythonVersion) {
+            appendFileSync(process.env.GITHUB_OUTPUT, `python_version=${pythonVersion}\n`);
+          }
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: steps.detect.outputs.go_file != ''
+        with:
+          go-version-file: ${{ steps.detect.outputs.go_file }}
+          cache: false
+
+      - name: Restore App toolchain selection after setup-go sets GOTOOLCHAIN=local
+        if: steps.detect.outputs.go_file != ''
+        env:
+          ORIGINAL_GOTOOLCHAIN: ${{ steps.detect.outputs.go_toolchain }}
+        shell: bash
+        run: echo "GOTOOLCHAIN=$ORIGINAL_GOTOOLCHAIN" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.detect.outputs.python_version != ''
+        with:
+          python-version: ${{ steps.detect.outputs.python_version }}
+
+      - name: Install locked dependencies
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Test declared target
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          pnpm exec nimi-app test
+
+      - name: Build development target
+        if: github.event_name != 'push' || github.ref_type != 'tag'
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          NIMI_APP_TARGET: macos-aarch64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          pnpm exec nimi-app build --target macos-aarch64
+
+      - name: Build production target
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          NIMI_APP_TARGET: macos-aarch64
+          NIMI_APP_PRODUCTION: 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          pnpm exec nimi-app build --target macos-aarch64 --production
+
+      - name: Require build to preserve the tracked source tree
+        shell: bash
+        run: test -z "$(git status --porcelain)"
+
+      - name: Pack development target
+        if: github.event_name != 'push' || github.ref_type != 'tag'
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          NIMI_APP_TARGET: macos-aarch64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          pnpm exec nimi-app pack --target macos-aarch64
+
+      - name: Verify native trust and pack production target
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          NIMI_APP_TARGET: macos-aarch64
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          pnpm exec nimi-app pack --target macos-aarch64 --production
+
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nimi-app-macos-aarch64
+          path: |
+            ${{ steps.detect.outputs.app_dir }}/dist/nimi-app/*.nimiapp
+            ${{ steps.detect.outputs.app_dir }}/dist/nimi-app/*.target.json
+            ${{ steps.detect.outputs.app_dir }}/dist/nimi-app/*.app-info.json
+          compression-level: 0
+          if-no-files-found: error
