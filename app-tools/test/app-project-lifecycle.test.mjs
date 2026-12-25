@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -62,23 +62,70 @@ const routeConfig = {
   macos_workflow: `acme/ci/.github/workflows/apple.yml@${'a'.repeat(40)}`,
 };
 
-function evaluateWorkflowStep(root, step, env) {
+function evaluateWorkflowStep(root, step, env, extraArgs = []) {
   const output = path.join(root, 'output');
   writeFileSync(output, '');
-  execFileSync(process.execPath, ['-e', step.run], {
+  execFileSync(process.execPath, [...extraArgs, '-e', step.run], {
     cwd: root, env: { GITHUB_OUTPUT: output, ...env }, stdio: 'pipe',
   });
-  return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => {
+  const text = readFileSync(output, 'utf8').trim();
+  if (!text) return {};
+  return Object.fromEntries(text.split('\n').map((line) => {
     const i = line.indexOf('=');
     return [line.slice(0, i), line.slice(i + 1)];
   }));
+}
+
+function runProtectionStep(root, step, env, responses) {
+  const output = path.join(root, 'output');
+  const fixturePath = path.join(root, 'gh-mock-responses.json');
+  const preloadPath = path.join(root, 'gh-mock-preload.cjs');
+  writeFileSync(output, '');
+  writeFileSync(fixturePath, JSON.stringify(responses));
+  writeFileSync(preloadPath, [
+    "const cp = require('node:child_process');",
+    "const fs = require('node:fs');",
+    "const fixtures = JSON.parse(fs.readFileSync(process.env.MOCK_GH_FIXTURES, 'utf8'));",
+    "const orig = cp.execFileSync;",
+    "cp.execFileSync = function mockedExecFileSync(file, args, options) {",
+    "  if (file !== 'gh') return orig.call(this, file, args, options);",
+    "  const key = JSON.stringify(args);",
+    "  if (!Object.hasOwn(fixtures, key)) throw new Error('Unexpected gh call: ' + key);",
+    "  const entry = fixtures[key];",
+    "  if (entry && entry.__error) throw new Error(entry.__error);",
+    "  return typeof entry === 'string' ? entry : JSON.stringify(entry);",
+    "};",
+  ].join('\n'));
+  const result = spawnSync(process.execPath, ['-r', preloadPath, '-e', step.run], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      GITHUB_OUTPUT: output,
+      GITHUB_REPOSITORY: 'acme/example',
+      GITHUB_REF_NAME: 'v0.40.4',
+      GITHUB_REF: 'refs/tags/v0.40.4',
+      GITHUB_REF_TYPE: 'tag',
+      GITHUB_EVENT_NAME: 'push',
+      GH_TOKEN: 'ghp_test_token',
+      MOCK_GH_FIXTURES: fixturePath,
+      ...env,
+    },
+  });
+  const rawOutput = readFileSync(output, 'utf8').trim();
+  const parsedOutput = rawOutput
+    ? Object.fromEntries(rawOutput.split('\n').map((line) => {
+      const i = line.indexOf('=');
+      return [line.slice(0, i), line.slice(i + 1)];
+    }))
+    : {};
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, outputs: parsedOutput };
 }
 
 test('the default workflow is independently hosted and isolates the release setup token', (t) => {
   const root = makeTempDir();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const source = managedAppReleaseWorkflowSource();
-  assert.doesNotMatch(source.slice(MANAGED_RELEASE_WORKFLOW_HEADER.length), /nimiplatform|self-hosted|macos_runner|dedicated|\.github\/workflows\//iu);
+  assert.doesNotMatch(source.slice(MANAGED_RELEASE_WORKFLOW_HEADER.length), /nimiplatform|self-hosted|macos_runner|dedicated|GITHUB_REF_PROTECTED|\.github\/workflows\//iu);
   const { jobs } = YAML.parse(source);
   const policy = jobs.policy;
   assert.equal(policy['runs-on'], 'ubuntu-latest');
@@ -86,9 +133,16 @@ test('the default workflow is independently hosted and isolates the release setu
   assert.equal(policy.steps.length, 2);
   assert.ok(policy.steps.every(step => !step.uses));
   const [admin, matrix] = policy.steps;
+  assert.equal(admin.id, 'protection');
   assert.equal(admin.if, "github.event_name == 'push' && github.ref_type == 'tag'");
+  assert.equal(admin.shell, 'node {0}');
   assert.equal(admin.env.GH_TOKEN, '${{ secrets.NIMI_REPOSITORY_ADMIN_TOKEN }}');
-  assert.deepEqual(matrix.env, { DECLARED_TARGETS: '${{ needs.prepare.outputs.targets }}' });
+  assert.deepEqual(matrix.env, {
+    DECLARED_TARGETS: '${{ needs.prepare.outputs.targets }}',
+    TAG_PROTECTION_VERIFIED: '${{ steps.protection.outputs.verified }}',
+    IMMUTABLE_RELEASES_VERIFIED: '${{ steps.protection.outputs.immutable }}',
+    TAG_PROTECTION_REF: '${{ steps.protection.outputs.ref }}',
+  });
   for (const [name, job] of Object.entries(jobs)) {
     if (name !== 'policy') assert.doesNotMatch(JSON.stringify(job), /NIMI_REPOSITORY_ADMIN_TOKEN/);
     if (name !== 'build-target') assert.equal(job['runs-on'], 'ubuntu-latest');
@@ -107,10 +161,89 @@ test('the default workflow is independently hosted and isolates the release setu
       { target: 'macos-aarch64', runner: 'macos-15' },
     ]);
   }
+  const verifiedTag = evaluateWorkflowStep(root, matrix, {
+    GITHUB_REPOSITORY: 'acme/example', GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'tag',
+    GITHUB_REF: 'refs/tags/v0.40.4', GITHUB_REF_PROTECTED: 'false',
+    TAG_PROTECTION_VERIFIED: 'true', IMMUTABLE_RELEASES_VERIFIED: 'true', TAG_PROTECTION_REF: 'refs/tags/v0.40.4',
+    DECLARED_TARGETS: '["desktop-universal"]',
+  });
+  assert.deepEqual(JSON.parse(verifiedTag.matrix).include, [{ target: 'desktop-universal', runner: 'ubuntu-latest' }]);
+  assert.throws(() => evaluateWorkflowStep(root, matrix, {
+    GITHUB_REPOSITORY: 'acme/example', GITHUB_EVENT_NAME: 'push', GITHUB_REF_TYPE: 'tag',
+    GITHUB_REF: 'refs/tags/v0.40.4', GITHUB_REF_PROTECTED: 'true',
+    DECLARED_TARGETS: '["desktop-universal"]',
+  }), /verified tag protection and immutable releases/u);
+  assert.equal(readFileSync(path.join(root, 'output'), 'utf8'), '');
   for (const targets of [null, [], ['web'], ['macos-aarch64','macos-aarch64'],
     ['self-hosted'], [{ target: 'macos-aarch64', runner: 'unreviewed' }], { include: [] }]) {
     assert.throws(() => evaluateWorkflowStep(root, matrix, { DECLARED_TARGETS: JSON.stringify(targets) }), /Invalid target|unsupported desktop/u);
     assert.equal(readFileSync(path.join(root, 'output'), 'utf8'), '');
+  }
+});
+
+test('policy verifies current tag protection, immutability, and fails closed on missing rules, exclusions, or API errors', (t) => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { jobs } = YAML.parse(managedAppReleaseWorkflowSource());
+  const protection = jobs.policy.steps.find(step => step.id === 'protection');
+  const immutableKey = JSON.stringify(['api', 'repos/acme/example/immutable-releases']);
+  const listKey = JSON.stringify(['api', '--paginate', '--slurp', 'repos/acme/example/rulesets?includes_parents=true&per_page=100']);
+  const rulesetKey = id => JSON.stringify(['api', `repos/acme/example/rulesets/${id}`]);
+  const validRuleset = {
+    id: 10, target: 'tag', enforcement: 'active',
+    conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
+    rules: [{ type: 'update' }, { type: 'deletion' }],
+  };
+  const validFixtures = {
+    [immutableKey]: { enabled: true },
+    [listKey]: [[{ id: 10, target: 'tag', enforcement: 'active' }]],
+    [rulesetKey(10)]: validRuleset,
+  };
+
+  // Standard active repo tag ruleset passes and emits exact ref verification outputs.
+  const ok = runProtectionStep(root, protection, {}, validFixtures);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.deepEqual(ok.outputs, { verified: 'true', immutable: 'true', ref: 'refs/tags/v0.40.4' });
+
+  // Paginated parent/org ~ALL ruleset passes even after an earlier excluded ruleset.
+  const paginatedOk = runProtectionStep(root, protection, {}, {
+    [immutableKey]: { enabled: true },
+    [listKey]: [
+      [{ id: 1, target: 'branch', enforcement: 'active' }, { id: 2, target: 'tag', enforcement: 'active' }],
+      [{ id: 3, target: 'tag', enforcement: 'active' }],
+    ],
+    [rulesetKey(2)]: { ...validRuleset, id: 2, conditions: { ref_name: { include: ['refs/tags/v*'], exclude: ['refs/tags/v0.40.4'] } } },
+    [rulesetKey(3)]: { ...validRuleset, id: 3, conditions: { ref_name: { include: ['~ALL'], exclude: ['refs/tags/web-v*'] } } },
+  });
+  assert.equal(paginatedOk.status, 0, paginatedOk.stdout + paginatedOk.stderr);
+  assert.deepEqual(paginatedOk.outputs, { verified: 'true', immutable: 'true', ref: 'refs/tags/v0.40.4' });
+
+  // Every permission failure, API error, exclusion, or missing rule must fail closed with empty outputs.
+  const failureCases = [
+    ['missing token', { GH_TOKEN: '' }, validFixtures, /Missing release setup/u],
+    ['immutable API 403', {}, { ...validFixtures, [immutableKey]: { __error: 'HTTP 403' } }, /Release settings inaccessible/u],
+    ['immutable disabled', {}, { ...validFixtures, [immutableKey]: { enabled: false } }, /Immutable releases required/u],
+    ['rulesets list 403', {}, { ...validFixtures, [listKey]: { __error: 'HTTP 403' } }, /Release settings inaccessible/u],
+    ['rulesets malformed JSON', {}, { ...validFixtures, [listKey]: 'not-json' }, /Release settings inaccessible/u],
+    ['ruleset detail 500', {}, { ...validFixtures, [rulesetKey(10)]: { __error: 'HTTP 500' } }, /Release settings inaccessible/u],
+    ['no rulesets', {}, { [immutableKey]: { enabled: true }, [listKey]: [[]] }, /Version tag protection required/u],
+    ['inactive ruleset', {}, { [immutableKey]: { enabled: true }, [listKey]: [[{ id: 10, target: 'tag', enforcement: 'evaluate' }]] }, /Version tag protection required/u],
+    ['branch-only ruleset', {}, { [immutableKey]: { enabled: true }, [listKey]: [[{ id: 10, target: 'branch', enforcement: 'active' }]] }, /Version tag protection required/u],
+    ['exact tag excluded', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, conditions: { ref_name: { include: ['refs/tags/v*'], exclude: ['refs/tags/v0.40.4'] } } } }, /Version tag protection required/u],
+    ['glob tag excluded', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, conditions: { ref_name: { include: ['refs/tags/v*'], exclude: ['refs/tags/v0.40.*'] } } } }, /Version tag protection required/u],
+    ['~ALL excluded', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, conditions: { ref_name: { include: ['refs/tags/v*'], exclude: ['~ALL'] } } } }, /Version tag protection required/u],
+    ['unsupported exclude pattern fails closed', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, conditions: { ref_name: { include: ['refs/tags/v*'], exclude: ['refs/tags/{v0,v1}'] } } } }, /Version tag protection required/u],
+    ['missing deletion rule', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, rules: [{ type: 'update' }] } }, /Version tag protection required/u],
+    ['missing update rule', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, rules: [{ type: 'deletion' }] } }, /Version tag protection required/u],
+    ['non-matching include pattern', {}, { ...validFixtures, [rulesetKey(10)]: { ...validRuleset, conditions: { ref_name: { include: ['refs/tags/web-v*'], exclude: [] } } } }, /Version tag protection required/u],
+    ['ref mismatch', { GITHUB_REF: 'refs/tags/v0.40.5' }, validFixtures, /Release settings inaccessible/u],
+    ['non-v tag', { GITHUB_REF_NAME: 'web-v0.40.4', GITHUB_REF: 'refs/tags/web-v0.40.4' }, validFixtures, /Release settings inaccessible/u],
+  ];
+  for (const [label, envOverride, fixtures, pattern] of failureCases) {
+    const failed = runProtectionStep(root, protection, envOverride, fixtures);
+    assert.notEqual(failed.status, 0, label);
+    assert.match(failed.stdout, pattern, label);
+    assert.deepEqual(failed.outputs, {}, label);
   }
 });
 
@@ -161,24 +294,55 @@ test('the caller selects the pinned macOS job only for its own dispatch or prote
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(path.join(root, '.github'));
   writeFileSync(path.join(root, '.github/nimi-app-build.json'), JSON.stringify(routeConfig));
-  const { jobs, on } = YAML.parse(managedAppReleaseWorkflowSource(root));
+  const source = managedAppReleaseWorkflowSource(root);
+  assert.doesNotMatch(source, /GITHUB_REF_PROTECTED/u);
+  const { jobs, on } = YAML.parse(source);
+  const protection = jobs.policy.steps.find(step => step.id === 'protection');
   const route = jobs.policy.steps.find(step => step.id === 'matrix');
   const caller = jobs['build-macos'];
   assert.equal(caller.uses, routeConfig.macos_workflow);
   assert.deepEqual(caller.permissions, { contents: 'read' });
   assert.equal(caller.secrets, undefined);
   assert.equal(caller.with, undefined);
+  assert.equal(on.workflow_dispatch.inputs.macos_runner.type, 'choice');
   assert.equal(on.workflow_dispatch.inputs.macos_runner.default, 'dedicated');
+  assert.deepEqual(on.workflow_dispatch.inputs.macos_runner.options, ['dedicated', 'hosted']);
+  assert.match(jobs['attest-target'].if, /github\.event_name == 'push' && github\.ref_type == 'tag'/u);
+  assert.match(jobs.release.if, /github\.event_name == 'push' && github\.ref_type == 'tag'/u);
   const select = (overrides = {}) => evaluateWorkflowStep(root, route, {
     CONFIGURED_REPOSITORY: route.env.CONFIGURED_REPOSITORY,
     DECLARED_TARGETS: '["windows-x86_64","web","macos-aarch64"]',
-    GITHUB_REPOSITORY: routeConfig.repository, GITHUB_REF: 'refs/heads/pilot',
+    GITHUB_REPOSITORY: routeConfig.repository, GITHUB_REF: 'refs/heads/pilot', GITHUB_REF_TYPE: 'branch',
     GITHUB_EVENT_NAME: 'workflow_dispatch', MACOS_RUNNER: 'dedicated', ...overrides,
   });
-  const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0', GITHUB_REF_PROTECTED: 'true', MACOS_RUNNER: '' };
+
+  // End-to-end policy handoff: protection step output feeds matrix step directly, independent of GITHUB_REF_PROTECTED.
+  const verified = runProtectionStep(root, protection, {
+    GITHUB_REF_NAME: 'v1.0.0', GITHUB_REF: 'refs/tags/v1.0.0',
+  }, {
+    [JSON.stringify(['api', 'repos/acme/example/immutable-releases'])]: { enabled: true },
+    [JSON.stringify(['api', '--paginate', '--slurp', 'repos/acme/example/rulesets?includes_parents=true&per_page=100'])]: [[{ id: 1, target: 'tag', enforcement: 'active' }]],
+    [JSON.stringify(['api', 'repos/acme/example/rulesets/1'])]: {
+      id: 1, target: 'tag', enforcement: 'active',
+      conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
+      rules: [{ type: 'update' }, { type: 'deletion' }],
+    },
+  });
+  assert.equal(verified.status, 0);
+  const push = {
+    GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0', GITHUB_REF_TYPE: 'tag', MACOS_RUNNER: '',
+    TAG_PROTECTION_VERIFIED: verified.outputs.verified,
+    IMMUTABLE_RELEASES_VERIFIED: verified.outputs.immutable,
+    TAG_PROTECTION_REF: verified.outputs.ref,
+  };
   const windows = { target: 'windows-x86_64', runner: 'windows-latest' };
   const mac = { target: 'macos-aarch64', runner: 'macos-15' };
-  for (const event of [{}, push]) {
+  for (const event of [
+    {},
+    { ...push, GITHUB_REF_PROTECTED: 'true' },
+    { ...push, GITHUB_REF_PROTECTED: 'false' },
+    push,
+  ]) {
     const output = select(event);
     assert.equal(output.dedicated, 'true');
     assert.equal(output.has_hosted, 'true');
@@ -193,10 +357,22 @@ test('the caller selects the pinned macOS job only for its own dispatch or prote
     assert.equal(output.dedicated, 'false');
     assert.deepEqual(JSON.parse(output.matrix).include, [windows, mac]);
   }
-  assert.throws(() => select({ ...push, GITHUB_REF_PROTECTED: 'false' }), /protected tag/u);
-  assert.throws(() => select({ MACOS_RUNNER: 'unknown' }), /Unknown macOS runner/u);
+  for (const unverified of [
+    { ...push, TAG_PROTECTION_VERIFIED: '', GITHUB_REF_PROTECTED: 'true' },
+    { ...push, TAG_PROTECTION_VERIFIED: 'false', GITHUB_REF_PROTECTED: 'true' },
+    { ...push, IMMUTABLE_RELEASES_VERIFIED: 'false', GITHUB_REF_PROTECTED: 'true' },
+    { ...push, TAG_PROTECTION_REF: 'refs/tags/v0.9.9', GITHUB_REF_PROTECTED: 'true' },
+    { ...push, GITHUB_REF_TYPE: 'branch', GITHUB_REF_PROTECTED: 'true' },
+  ]) {
+    assert.throws(() => select(unverified), /verified tag protection and immutable releases/u);
+    assert.equal(readFileSync(path.join(root, 'output'), 'utf8'), '');
+  }
+  for (const badChoice of ['', 'unknown']) {
+    assert.throws(() => select({ MACOS_RUNNER: badChoice }), /Unknown macOS runner/u);
+  }
   assert.equal(select({ DECLARED_TARGETS: '["macos-aarch64"]' }).has_hosted, 'false');
   assert.equal(select({ DECLARED_TARGETS: '["windows-x86_64"]' }).dedicated, 'false');
+  assert.equal(select({ DECLARED_TARGETS: '["desktop-universal"]' }).dedicated, 'false');
 });
 
 test('attestation and aggregation bind the complete set of immutable build outputs', (t) => {
@@ -217,10 +393,15 @@ test('attestation and aggregation bind the complete set of immutable build outpu
     const hosted = bind([win, mac], { [win]: '101', [mac]: '102' });
     assert.equal(hosted.ids, '101,102');
     assert.deepEqual(JSON.parse(hosted.matrix).include, [{target:win,id:'101'}, {target:mac,id:'102'}]);
+    const singleUniversal = bind(['desktop-universal'], { 'desktop-universal': '303' });
+    assert.equal(singleUniversal.ids, '303');
+    assert.deepEqual(JSON.parse(singleUniversal.matrix).include, [{ target: 'desktop-universal', id: '303' }]);
     for (const invalid of ['', undefined, '101', '1,2', 'whole-name', '0']) {
       assert.throws(() => bind([win, mac], { [win]: '101', [mac]: invalid }), /upload ID/u);
     }
-    assert.throws(() => bind([win], { [win]: '101' }, { HOSTED_RESULT: 'failure' }), /incomplete/u);
+    for (const badResult of ['failure', 'cancelled']) {
+      assert.throws(() => bind([win], { [win]: '101' }, { HOSTED_RESULT: badResult }), /incomplete/u);
+    }
     assert.equal(jobs['attest-target'].steps[0].with['artifact-ids'], '${{ matrix.id }}');
     assert.equal(jobs.aggregate.steps.find(step => step.uses?.startsWith('actions/download-artifact')).with['artifact-ids'], '${{ needs.artifacts.outputs.ids }}');
     assert.match(jobs.release.steps[0].with['artifact-ids'], /needs.aggregate.outputs.artifact_id/u);
@@ -229,7 +410,9 @@ test('attestation and aggregation bind the complete set of immutable build outpu
     const macOnly = bind([], {}, { ...delegated, HOSTED_RESULT: 'skipped' });
     assert.equal(macOnly.ids, '202');
     assert.equal(bind([win], { [win]: '101' }, delegated).ids, '101,202');
-    assert.throws(() => bind([win], { [win]: '101' }, { ...delegated, MACOS_RESULT: 'skipped' }), /incomplete/u);
+    for (const badMacResult of ['skipped', 'failure', 'cancelled']) {
+      assert.throws(() => bind([win], { [win]: '101' }, { ...delegated, MACOS_RESULT: badMacResult }), /incomplete/u);
+    }
     assert.throws(() => bind([win], { [win]: '101' }, { ...delegated, MACOS_ID: '' }), /upload ID/u);
   }
 });
