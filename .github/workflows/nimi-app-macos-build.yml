@@ -60,7 +60,7 @@ jobs:
     runs-on:
       group: nimi-app-build
       labels: [nimi-app-mac]
-    timeout-minutes: 40
+    timeout-minutes: 90
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -153,6 +153,7 @@ jobs:
       - name: Install locked dependencies
         env:
           APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -166,6 +167,7 @@ jobs:
       - name: Test declared target
         env:
           APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -176,6 +178,7 @@ jobs:
         if: github.event_name != 'push' || github.ref_type != 'tag'
         env:
           APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          GITHUB_TOKEN: ${{ github.token }}
           NIMI_APP_TARGET: macos-aarch64
         shell: bash
         run: |
@@ -187,6 +190,7 @@ jobs:
         if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
           APP_DIR: ${{ steps.detect.outputs.app_dir }}
+          GITHUB_TOKEN: ${{ github.token }}
           NIMI_APP_TARGET: macos-aarch64
           NIMI_APP_PRODUCTION: 'true'
         shell: bash
