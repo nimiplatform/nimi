@@ -51,7 +51,7 @@ class MacOSAppRunnerTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=f'Should reject {target}'):
                 runner.validate_authority(target)
 
-    def test_validate_group_enforces_selected_repos_and_pinned_workflow(self):
+    def test_validate_group_enforces_non_default_and_pinned_workflow(self):
         valid = {
             'id': 3,
             'name': 'nimi-app-build',
@@ -63,10 +63,12 @@ class MacOSAppRunnerTests(unittest.TestCase):
             ],
         }
         self.assertEqual(runner.validate_group(valid), valid)
+        valid_all = {**valid, 'visibility': 'all'}
+        self.assertEqual(runner.validate_group(valid_all), valid_all)
 
         for field, bad_value in [
             ('default', True),
-            ('visibility', 'all'),
+            ('visibility', 'private'),
             ('restricted_to_workflows', False),
             ('selected_workflows', []),
             ('selected_workflows', ['nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@main']),

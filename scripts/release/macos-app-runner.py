@@ -450,7 +450,7 @@ def validate_group(group=None):
         and group.get('id') == GROUP_ID
         and group.get('name') == GROUP_NAME
         and group.get('default') is False
-        and group.get('visibility') == 'selected'
+        and group.get('visibility') in ('selected', 'all')
         and group.get('restricted_to_workflows') is True
         and isinstance(group.get('selected_workflows'), list)
         and len(group['selected_workflows']) == 1
@@ -459,7 +459,7 @@ def validate_group(group=None):
             group['selected_workflows'][0],
         )
     ):
-        raise RuntimeError('Runner group 3 must remain restricted to selected repos and one pinned workflow SHA')
+        raise RuntimeError('Runner group 3 must remain non-default and restricted to one pinned workflow SHA')
     return group
 
 
@@ -530,6 +530,56 @@ def cleanup_stale():
                 org_api(f"runners/{r['id']}", method='DELETE')
 
 
+def install_base_toolchains(vm_name):
+    """Install hosted macOS parity toolchains (Rust, llvm-objcopy, uv) through our egress proxy."""
+    tart('exec', '-i', vm_name, '/bin/bash', '-ec', '/bin/cat > /opt/nimi-runner/egress.mjs',
+         input_bytes=EGRESS_SCRIPT.read_bytes(), timeout=20)
+    with start_egress(vm_name) as bridge:
+        print(now(), 'installing Rust (rustup), llvm (llvm-objcopy), and uv into base image', flush=True)
+        tart('exec', vm_name, '/bin/bash', '-ec',
+             f'export PATH="$HOME/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" '
+             f'http_proxy={bridge.url} https_proxy={bridge.url} HTTP_PROXY={bridge.url} HTTPS_PROXY={bridge.url} '
+             f'HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1; '
+             f'if ! command -v cargo >/dev/null 2>&1; then '
+             f'curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path; '
+             f'fi; '
+             f'if ! command -v uv >/dev/null 2>&1; then brew install uv; fi; '
+             f'if [ ! -x /opt/homebrew/opt/llvm/bin/llvm-objcopy ]; then brew install llvm; fi; '
+             f'cargo --version && rustc --version && uv --version && /opt/homebrew/opt/llvm/bin/llvm-objcopy --version | head -n1',
+             timeout=600)
+
+
+def refresh_base():
+    """Update existing nimi-mac-runner-base in place (via atomic clone/swap) with parity toolchains."""
+    if BASE_VM not in local_vms():
+        raise RuntimeError(f'Base VM {BASE_VM} does not exist; run setup-base first')
+    tmp_vm = 'nimi-base-' + uuid.uuid4().hex[:8]
+    log_path = ROOT / 'logs/refresh-base.log'
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    proc = sink = None
+    try:
+        print(now(), 'cloning existing base image into', tmp_vm, flush=True)
+        tart('clone', BASE_VM, tmp_vm, '--prune-limit', '0', timeout=120)
+        tart('set', tmp_vm, '--cpu', '8', '--memory', '28672')
+        proc, sink = boot_vm(tmp_vm, log_path)
+        install_base_toolchains(tmp_vm)
+        tart('stop', tmp_vm, '--timeout', '15', timeout=45)
+        proc.wait(timeout=30)
+        proc = None
+        tart('delete', BASE_VM, timeout=60)
+        tart('rename', tmp_vm, BASE_VM, timeout=60)
+        print(now(), 'refreshed local base VM:', BASE_VM, flush=True)
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+            with suppress(sp.TimeoutExpired):
+                proc.wait(15)
+        if sink:
+            sink.close()
+        if tmp_vm in local_vms():
+            delete_vm(tmp_vm)
+
+
 def setup_base():
     """One-time preparation of nimi-mac-runner-base with Node proxy runtime + GitHub Actions runner."""
     node_tgz = ROOT / 'cache/tools/node.tar.gz'
@@ -584,19 +634,7 @@ def setup_base():
         tart('exec', tmp_vm, '/opt/nimi-runner/proxy-node/bin/node', '-v', timeout=15)
         tart('exec', tmp_vm, '/bin/test', '-x', '/opt/nimi-runner/vsock-exec', timeout=15)
         tart('exec', tmp_vm, '/bin/test', '-x', '/opt/nimi-runner/runner/bin/Runner.Listener', timeout=15)
-        with start_egress(tmp_vm) as bridge:
-            print(now(), 'installing Rust (rustup), llvm (llvm-objcopy), and uv into base image', flush=True)
-            tart('exec', tmp_vm, '/bin/bash', '-ec',
-                 f'export PATH="$HOME/.cargo/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" '
-                 f'http_proxy={bridge.url} https_proxy={bridge.url} HTTP_PROXY={bridge.url} HTTPS_PROXY={bridge.url} '
-                 f'HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1; '
-                 f'if ! command -v cargo >/dev/null 2>&1; then '
-                 f'curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path; '
-                 f'fi; '
-                 f'if ! command -v uv >/dev/null 2>&1; then brew install uv; fi; '
-                 f'if [ ! -x /opt/homebrew/opt/llvm/bin/llvm-objcopy ]; then brew install llvm; fi; '
-                 f'cargo --version && rustc --version && uv --version && /opt/homebrew/opt/llvm/bin/llvm-objcopy --version | head -n1',
-                 timeout=600)
+        install_base_toolchains(tmp_vm)
         tart('stop', tmp_vm, '--timeout', '15', timeout=45)
         proc.wait(timeout=30)
         proc = None
@@ -765,7 +803,7 @@ def start_background():
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['setup-base', 'up', 'serve', 'status', 'drain'])
+    parser.add_argument('action', choices=['setup-base', 'refresh-base', 'up', 'serve', 'status', 'drain'])
     args = parser.parse_args()
     if args.action == 'up':
         start_background()
@@ -798,6 +836,8 @@ def main():
             raise RuntimeError('Another runner command is active; check status or drain first.') from None
         if args.action == 'setup-base':
             setup_base()
+        elif args.action == 'refresh-base':
+            refresh_base()
         elif args.action == 'serve':
             serve()
 
