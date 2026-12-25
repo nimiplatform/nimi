@@ -15,28 +15,26 @@
     "note": "Initial cutover was synthesized from the portal/v1.0.0 source baseline and Creative w1.1-20261223; portal/v1.0.0 is a historical baseline tag and never deploys."
   },
   "creative": {
-    "tag": "web/v1.0.0",
-    "version": "web/v1.0.0",
-    "handoffId": "w1.1-20261223",
-    "sourceRevision": "c48eae7a044194cf51a64b738890b6c9848febdb",
-    "archiveUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.tar.gz",
-    "archiveSha256Url": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.tar.gz.sha256",
-    "manifestUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.0.0/web-v1.0.0.manifest.json",
-    "archiveSha256": "bc74e64355c14d0de9e470a154028c19266aadc6a45a99ba898c120fea8336d1",
-    "originalCandidateArchiveSha256": "f9208243ae175f485b490a58feb156dcde10a6fd6edd04e8c89ba70c1ceaa06d",
-    "candidateTreeSha256": "4726502155dd2986ef1c5480a72b0c7cbc6479b53b2f8357ee69354c0d167141",
-    "publicDistTreeSha256": "c5764a9b0a13b8f003f9a6e76b3e1d8ec5ba544b76a5632f0b0ab4af7d1e5033",
-    "routesSha256": "56fc08ceaea99f46ed668586848c9922a3d6e87c3986af01d1cc0bf84feb4d0c",
-    "fileCount": 2649,
-    "canonicalRoutes": 486,
-    "storefrontRevision": "fea8c6b894349ebf428c0889c6cc3c144fb9c9cf38c2f77be6ae11b606e969db"
+    "tag": "web/v1.2.0",
+    "version": "web/v1.2.0",
+    "handoffId": "web-v1.2.0",
+    "sourceRevision": "05609cf6bea378939927c37c65109e7277ba9a50",
+    "archiveUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.2.0/web-v1.2.0.tar.gz",
+    "archiveSha256Url": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.2.0/web-v1.2.0.tar.gz.sha256",
+    "manifestUrl": "https://github.com/nimiplatform/nimi-creative/releases/download/web/v1.2.0/web-v1.2.0.manifest.json",
+    "archiveSha256": "e8621a57f2bed448f4b654529aae89d62af54b583d5782acd7b1db8ab19c708d",
+    "candidateTreeSha256": "133cf9afc9c565dc322f2653dfa67e37f8ae3f38e27f8941e0d2d44c9091a6f0",
+    "publicDistTreeSha256": "da0962f8335c804c40ca8caf6f2cf52ef4208cc13e5585df9b5fb2442e2b379b",
+    "routesSha256": "443f6e16f4e1e114bbd0c27763a1bc0e5f72bc7c141ac410a3c4326b8b545b6c",
+    "fileCount": 2581,
+    "canonicalRoutes": 436,
+    "storefrontRevision": "6ba2473bbe8e6f9ed8546f111356059fc0667e1e30cf45061cdc83e4bd4a811c"
   },
   "factsHandoff": {
     "channel": "web-docs-v1",
-    "snapshotId": "0.4.0-2026-12-23T15-24-50-779Z-c2ed680d3",
-    "inventorySha256": "bf1a416c308e0da795725ac27c13bdf4d5460eadf79ee5b13294bfcfd4b5b780",
-    "baseSnapshotId": "0.4.0-2026-12-23T14-01-54-126Z-c2ed680d3",
-    "baseInventorySha256": "e6b8d710ec035d1fb576fc28633e1e6165d4e99e0e25a5baefdd96a2dda68a89"
+    "snapshotId": "0.4.0-2026-12-24T07-02-38-910Z-eafaed2e5",
+    "mainSourceRevision": "eafaed2e59015dc350722812a25750ae1aef236a",
+    "productSourceRevision": "f13a550cffad21ba5a9407235f474bec1ebc8229"
   },
   "withdrawn": []
 }
