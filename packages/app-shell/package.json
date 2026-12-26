@@ -73,10 +73,10 @@
     "@nimiplatform/kit": "workspace:*",
     "@capacitor/app": "8.1.2",
     "@capacitor/browser": "8.0.5",
-    "@capacitor/core": "8.6.3",
+    "@capacitor/core": "8.7.1",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
-    "jsdom": "31.1.0",
+    "jsdom": "31.3.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },

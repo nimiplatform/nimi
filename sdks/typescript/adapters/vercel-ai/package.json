@@ -27,11 +27,11 @@
     "ai": "^7.0.0"
   },
   "devDependencies": {
-    "@ai-sdk/provider": "4.0.40",
+    "@ai-sdk/provider": "4.0.43",
     "@nimiplatform/sdk": "workspace:*",
     "@types/node": "24.19.5",
-    "ai": "7.1.4",
-    "tsx": "4.23.15",
+    "ai": "7.1.15",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "zod": "4.6.7"
   },
