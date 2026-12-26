@@ -124,12 +124,10 @@ export async function logoutAndClearSession(
       kind: 'warning',
       message: isTransientLogoutError(error)
         ? deps.translate('Auth.logoutRuntimeTransientFailure', {
-          error: toErrorMessage(error),
-          defaultValue: 'Sign out could not be completed because Runtime logout could not be confirmed. The account session may still be active: {{error}}',
+          defaultValue: 'Sign out could not be completed because sign-out confirmation timed out. Your account session may still be active.',
         })
         : deps.translate('Auth.logoutRuntimeFailure', {
-          error: toErrorMessage(error),
-          defaultValue: 'Sign out could not be completed because Runtime logout failed. The account session may still be active: {{error}}',
+          defaultValue: 'Sign out could not be completed. Your account session may still be active.',
         }),
     });
     return;
@@ -150,12 +148,11 @@ export async function switchAccountAndClearSession(
 ): Promise<boolean> {
   try {
     await deps.switchAccount();
-  } catch (error) {
+  } catch {
     await emitLogoutFeedback(input, {
       kind: 'warning',
       message: deps.translate('Auth.switchAccountRuntimeFailure', {
-        error: toErrorMessage(error),
-        defaultValue: 'Account switch could not start because Runtime did not confirm the switch: {{error}}',
+        defaultValue: 'Could not switch accounts right now. Please try again.',
       }),
     });
     return false;

@@ -54,9 +54,12 @@ export function ScreenRepair(props: ScreenRepairProps): ReactElement {
           })}
         </p>
         {props.reason ? (
-          <p data-testid="first-run-repair-reason" className="text-xs text-[var(--nimi-text-muted)]">
-            {props.reason}
-          </p>
+          <details data-testid="first-run-repair-reason" className="mt-1 max-w-md text-left text-xs text-[var(--nimi-text-muted)]">
+            <summary className="cursor-pointer text-center font-medium">
+              {t('Feedback.technicalDetails', { defaultValue: 'Technical details' })}
+            </summary>
+            <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{props.reason}</pre>
+          </details>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -108,9 +111,12 @@ export function ScreenBlocked(props: ScreenBlockedProps): ReactElement {
           })}
         </p>
         {props.reason ? (
-          <p data-testid="first-run-blocked-reason" className="text-xs text-[var(--nimi-text-muted)]">
-            {props.reason}
-          </p>
+          <details data-testid="first-run-blocked-reason" className="mt-1 max-w-md text-left text-xs text-[var(--nimi-text-muted)]">
+            <summary className="cursor-pointer text-center font-medium">
+              {t('Feedback.technicalDetails', { defaultValue: 'Technical details' })}
+            </summary>
+            <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{props.reason}</pre>
+          </details>
         ) : null}
       </div>
       <div data-testid="first-run-blocked-support">

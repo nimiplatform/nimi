@@ -33,7 +33,7 @@ class AppErrorBoundaryImpl extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error.message || 'Unexpected renderer error',
+      message: error.message || '',
     };
   }
 
@@ -71,6 +71,9 @@ class AppErrorBoundaryImpl extends React.Component<
     const title = i18n.instance.t('ErrorBoundary.rendererFailed');
     const hint = i18n.instance.t('ErrorBoundary.rendererHint');
     const reloadLabel = i18n.instance.t('ErrorBoundary.reload');
+    const technicalDetailsLabel = i18n.instance.t('Feedback.technicalDetails', {
+      defaultValue: 'Technical details',
+    });
 
     // Mirrors the SharedStatusShell visual system used by the bootstrap error
     // routes (flat canvas background + centered logo/title + Kit action button)
@@ -82,12 +85,19 @@ class AppErrorBoundaryImpl extends React.Component<
           <section className="flex w-full max-w-[420px] flex-col items-center text-center">
             <img src={errorBoundaryLogoImage} alt="" className="h-12 w-12 object-contain" aria-hidden="true" />
             <h1 className="mt-4 text-xl font-medium leading-snug text-[var(--nimi-text-primary)]">{title}</h1>
-            <p className="mt-3 max-w-[28rem] break-words text-sm leading-6 text-[var(--nimi-status-danger)]">
-              {this.state.message}
-            </p>
-            <p className="mt-4 max-w-[28rem] text-xs leading-5 text-[var(--nimi-text-secondary)]">
+            <p className="mt-3 max-w-[28rem] text-sm leading-6 text-[var(--nimi-text-secondary)]">
               {hint}
             </p>
+            {this.state.message ? (
+              <details className="mt-3 w-full max-w-[28rem] text-left text-xs text-[var(--nimi-text-muted)]">
+                <summary className="cursor-pointer text-center font-medium">
+                  {technicalDetailsLabel}
+                </summary>
+                <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">
+                  {this.state.message}
+                </pre>
+              </details>
+            ) : null}
             <Button
               type="button"
               tone="primary"

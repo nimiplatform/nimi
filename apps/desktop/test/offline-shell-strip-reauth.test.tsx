@@ -240,11 +240,11 @@ test('authenticated user with REFRESH_OUTCOME_AMBIGUOUS sees distinct online re-
       assert.equal(fixture.store.getState().auth.status, 'authenticated');
       if (locale === 'en') {
         assert.match(strip.textContent ?? '', /Local sign-in active/);
-        assert.doesNotMatch(strip.textContent ?? '', /Cloud offline \/ Offline mode/);
+        assert.doesNotMatch(strip.textContent ?? '', /Cloud offline/);
         assert.match(button.textContent ?? '', /Sign in to restore online/);
       } else {
         assert.match(strip.textContent ?? '', /本机已保持登录/);
-        assert.doesNotMatch(strip.textContent ?? '', /云端离线 \/ 离线模式/);
+        assert.doesNotMatch(strip.textContent ?? '', /云端离线/);
         assert.match(button.textContent ?? '', /重新登录恢复在线/);
       }
     }
@@ -275,7 +275,7 @@ test('authenticated user with REFRESH_OUTCOME_AMBIGUOUS sees distinct online re-
     assert.ok(genericStrip);
     assert.equal(fixture.query('[data-testid="offline-strip-reauth-button"]'), null);
     await act(async () => { await changeLocale('en'); });
-    assert.match(genericStrip.textContent ?? '', /Cloud offline \/ Offline mode/);
+    assert.match(genericStrip.textContent ?? '', /Cloud offline · Offline mode/);
   } finally {
     await fixture.close();
     await changeLocale('en');

@@ -9,7 +9,8 @@ import {
 
 import { FirstRunWizardChrome } from './first-run-wizard-chrome.js';
 import { ProductControlWorkflowScreen } from './product-control-workflow-screen.js';
-import { InlineFeedback } from '../ui/feedback/inline-feedback.js';
+import { InlineFeedback, type InlineFeedbackState } from '../ui/feedback/inline-feedback.js';
+import { toDesktopErrorFeedback, toDesktopUserFacingError } from '../ui/feedback/user-facing-error.js';
 import type { DesktopRendererFirstRunPort } from '../renderer/first-run-port.js';
 
 type ProductControlWorkflowProps = {
@@ -35,11 +36,9 @@ export function productControlDataRootErrorMessage(
       defaultValue: 'This folder cannot be used for nimi_data. Choose an absolute non-root folder that Nimi can create and write data in.',
     });
   }
-  return error instanceof Error
-    ? error.message
-    : translate('FirstRun.errors.dataRootRecordFailed', {
-        defaultValue: 'Failed to record nimi_data.',
-      });
+  return translate('FirstRun.errors.dataRootRecordFailed', {
+    defaultValue: 'Could not save the selected Nimi data folder. Please try again.',
+  });
 }
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-cold-014b
@@ -50,12 +49,22 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
   const state: NimiProductControlState = props.projection?.state ?? 'config_missing';
   const screen = projectNimiProductControlFirstRunScreen(state);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<InlineFeedbackState | null>(null);
   const [pickedPath, setPickedPath] = useState<string | null>(
     props.projection?.record?.dataRoot?.path ?? null,
   );
   const busy = pendingAction !== null;
-  const error = actionError ?? props.projection?.error ?? null;
+  const projectionErrorFeedback = props.projection?.error
+    ? toDesktopErrorFeedback(
+        props.projection.error,
+        t('FirstRun.errors.finalizationRequestFailed', {
+          defaultValue: 'Could not complete setup verification. Please try again.',
+        }),
+        t,
+      )
+    : null;
+  const errorFeedback = actionError ?? projectionErrorFeedback;
+  const error = errorFeedback?.message ?? null;
 
   useEffect(() => {
     const recordedPath = props.projection?.record?.dataRoot?.path;
@@ -73,11 +82,13 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
       })
       .catch((nextError) => {
         if (!disposed) {
-          setActionError(nextError instanceof Error
-            ? nextError.message
-            : t('FirstRun.errors.productControlCreateFailed', {
-                defaultValue: 'Failed to create the local Nimi product record.',
-              }));
+          setActionError(toDesktopErrorFeedback(
+            nextError,
+            t('FirstRun.errors.productControlCreateFailed', {
+              defaultValue: 'Could not initialize Nimi local setup. Please try again.',
+            }),
+            t,
+          ));
         }
       })
       .finally(() => {
@@ -95,11 +106,13 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
       const picked = await firstRun.pickDataRootDirectory();
       if (picked) setPickedPath(picked);
     } catch (nextError) {
-      setActionError(nextError instanceof Error
-        ? nextError.message
-        : t('FirstRun.errors.dataRootPickFailed', {
-            defaultValue: 'Failed to open the folder picker.',
-          }));
+      setActionError(toDesktopErrorFeedback(
+        nextError,
+        t('FirstRun.errors.dataRootPickFailed', {
+          defaultValue: 'Could not open the folder picker. Please try again.',
+        }),
+        t,
+      ));
     } finally {
       setPendingAction(null);
     }
@@ -108,9 +121,12 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
   const confirmDataRoot = useCallback(async (): Promise<void> => {
     const candidate = (pickedPath ?? '').trim();
     if (!candidate) {
-      setActionError(t('FirstRun.errors.dataRootMissing', {
-        defaultValue: 'Choose a folder for Nimi before continuing.',
-      }));
+      setActionError({
+        kind: 'error',
+        message: t('FirstRun.errors.dataRootMissing', {
+          defaultValue: 'Choose a folder for Nimi before continuing.',
+        }),
+      });
       return;
     }
     setPendingAction('select-data-root');
@@ -118,7 +134,13 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
     try {
       notifyProjectionChange(await firstRun.selectDataRoot(candidate));
     } catch (nextError) {
-      setActionError(productControlDataRootErrorMessage(nextError, t));
+      const fallback = productControlDataRootErrorMessage(nextError, t);
+      const projected = toDesktopUserFacingError(nextError, fallback, t);
+      setActionError({
+        kind: 'error',
+        message: fallback,
+        ...(projected.technicalDetail ? { technicalDetail: projected.technicalDetail } : {}),
+      });
     } finally {
       setPendingAction(null);
     }
@@ -133,7 +155,13 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
       setPickedPath(picked);
       notifyProjectionChange(await firstRun.selectDataRoot(picked));
     } catch (nextError) {
-      setActionError(productControlDataRootErrorMessage(nextError, t));
+      const fallback = productControlDataRootErrorMessage(nextError, t);
+      const projected = toDesktopUserFacingError(nextError, fallback, t);
+      setActionError({
+        kind: 'error',
+        message: fallback,
+        ...(projected.technicalDetail ? { technicalDetail: projected.technicalDetail } : {}),
+      });
     } finally {
       setPendingAction(null);
     }
@@ -145,11 +173,13 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
     try {
       notifyProjectionChange(await firstRun.admitReadyForUse());
     } catch (nextError) {
-      setActionError(nextError instanceof Error
-        ? nextError.message
-        : t('FirstRun.errors.finalizationRequestFailed', {
-            defaultValue: 'Failed to validate Product Control setup.',
-          }));
+      setActionError(toDesktopErrorFeedback(
+        nextError,
+        t('FirstRun.errors.finalizationRequestFailed', {
+          defaultValue: 'Could not complete setup verification. Please try again.',
+        }),
+        t,
+      ));
     } finally {
       setPendingAction(null);
     }
@@ -164,10 +194,10 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
       className="flex h-full min-h-0 flex-1 flex-col"
     >
       <FirstRunWizardChrome activePhase={screen.kind === 'phase' ? screen.phase : null}>
-        {screen.kind === 'phase' && error ? (
+        {screen.kind === 'phase' && errorFeedback ? (
           <InlineFeedback
             className="mb-5"
-            feedback={{ kind: 'error', message: error }}
+            feedback={errorFeedback}
           />
         ) : null}
         <ProductControlWorkflowScreen
