@@ -3,6 +3,7 @@ import { ArrowUp, LoaderCircle, Plus, Settings } from 'lucide-react';
 import { useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { actionPlanForEntry } from '../apps/apps-card-actions.js';
 import { appArtworkFor, deriveIconGlyph } from '../apps/apps-card-fields.js';
 import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
@@ -184,10 +185,8 @@ export function HomeAppsWorkbench({
         onAppsMutated?.();
       })
       .catch((error: unknown) => {
-        const message = error instanceof Error && error.message.trim()
-          ? error.message
-          : t('Apps.actionFailed');
-        emitFeedbackToast({ kind: 'error', message });
+        const described = toDesktopUserFacingError(error, t('Apps.actionFailed'), t, { allowLocalizedErrorMessage: true });
+        emitFeedbackToast({ kind: 'error', message: described.message });
       })
       .finally(() => setBusyKey(null));
   };

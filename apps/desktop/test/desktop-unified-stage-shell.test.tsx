@@ -380,6 +380,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     const resultCount = doc.querySelector('[data-testid="apps-sidebar-search"] [role="status"]');
     assert.equal(resultCount?.textContent, '匹配的应用 2');
     const filters = doc.querySelector<HTMLButtonElement>('[data-testid="apps-filter-menu"]')!;
+    const emptyMessage = () => doc.querySelector('[data-testid="apps-sidebar"] p')?.textContent;
     assert.equal(doc.querySelector('[data-testid="apps-rail-genre-filter"]'), null);
     await act(async () => filters.click());
     const chooseFilter = async (label: string) => {
@@ -394,18 +395,30 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'), null);
     await chooseFilter('运行中');
     assert.equal(filters.getAttribute('aria-label'), '筛选 · 运行中 · 生活');
+    assert.equal(filters.textContent, '', 'the filter button does not show a second count');
     assert.equal(resultCount?.textContent, '匹配的应用 0');
+    assert.equal(emptyMessage(), '没有同时符合以下条件的应用。运行中 · 生活');
     assert.equal(doc.querySelector('[data-testid="apps-rail-reset-filters"]')?.textContent, '显示全部应用');
+    await chooseFilter('全部分类');
+    assert.equal(emptyMessage(), '当前没有正在运行的应用。');
+    await chooseFilter('有更新');
+    assert.equal(emptyMessage(), '当前没有可更新的应用。');
+    await chooseFilter('需处理');
+    assert.equal(emptyMessage(), '当前没有需要处理的应用。');
+    await chooseFilter('生活');
     await chooseFilter('全部 App');
     assert.equal(resultCount?.textContent, '匹配的应用 2', 'clearing status keeps the genre');
     await chooseFilter('全部分类');
     await chooseFilter('已安装');
     assert.equal(resultCount?.textContent, '匹配的应用 0', 'catalog entries are not installed');
+    assert.equal(emptyMessage(), '还没有安装应用。');
     await chooseFilter('本地开发');
     assert.equal(resultCount?.textContent, '匹配的应用 0');
+    assert.equal(emptyMessage(), '还没有接入本地开发项目。');
     assert.equal(doc.querySelector('[aria-label="平台筛选"]'), null);
     await chooseFilter('本地导入');
     assert.equal(filters.getAttribute('aria-label'), '筛选 · 本地导入');
+    assert.equal(emptyMessage(), '还没有从本地导入应用。');
     await chooseFilter('全部来源');
     await act(async () => filters.click());
     assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'closing filters preserves the compact sidebar');
@@ -433,6 +446,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'toggling ready-only filter keeps compact Apps popover open');
     assert.equal(readyToggle.getAttribute('aria-pressed'), 'true');
     assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.qiwuju"]'), null);
+    assert.equal(emptyMessage(), '在以下范围内未找到匹配的应用。仅显示立即可用');
     await act(async () => { readyToggle.click(); });
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
 

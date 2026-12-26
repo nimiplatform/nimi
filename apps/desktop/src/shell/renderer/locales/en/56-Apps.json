@@ -17,6 +17,11 @@
     "noResultsDescription": "Try another name or App ID."
   },
   "rail": {
+    "desktopSection": "Available on this device",
+    "webSection": "Available in browser",
+    "progressSection": "In progress",
+    "repairSection": "Repair needed",
+    "unavailableSection": "Unavailable",
     "runningSection": "Running",
     "installedSection": "Installed",
     "catalogSection": "Catalog"
@@ -90,7 +95,9 @@
     "managedWebPlatform": "macOS · Windows (Nimi managed container)",
     "policyRevision": "Registry policy revision",
     "rowAbsent": "The current Catalog no longer lists this App. Your installed copy stays as it is.",
-    "readFailed": "The App Catalog could not be read right now. Try again later.",
+    "readFailed": "The app catalog couldn’t load. Installs and updates are temporarily unavailable.",
+    "refreshFailedWithTime": "Couldn’t refresh the catalog. You can browse the copy saved on {{updatedAt}}, but installs and updates are temporarily unavailable.",
+    "refreshFailed": "Couldn’t refresh the catalog. You can browse the saved copy, but installs and updates are temporarily unavailable.",
     "launchVerificationUnavailable": "Nimi could not verify this installed app with the Registry. Check your connection and try opening it again.",
     "staleWithTime": "Showing the cached App Catalog from {{updatedAt}}. Installing or updating apps requires reconnecting to the Registry.",
     "stale": "Showing the cached App Catalog. Installing or updating apps requires reconnecting to the Registry.",
@@ -244,8 +251,8 @@
     "noRecommendedProfile": "No catalog profile",
     "requiredCapabilities": "Required capabilities",
     "changeProfile": "Change app profile",
-    "modalTitle": "Apply AI Profile to App",
-    "modalHint": "Choose a profile and preview the app-scope AIConfig before applying it."
+    "modalTitle": "Apply AI setup to App",
+    "modalHint": "Choose a setup and preview the model settings for this app before applying it."
   },
   "aiConfig": {
     "title": "AI models",
@@ -257,8 +264,8 @@
       "unavailableBrief": "AI configuration status unavailable"
     },
     "openSettings": "Open AI model settings",
-    "loadFailed": "This app's AI configuration could not be loaded from Runtime.",
-    "saveFailed": "Runtime could not save this app's AI configuration.",
+    "loadFailed": "Could not load this app's AI model settings right now. Please try again.",
+    "saveFailed": "Could not save this app's AI model settings right now. Please try again.",
     "sections": {
       "declared": "Required by this app ({{count}})",
       "configuredOthers": "Other configured capabilities ({{count}})",
@@ -618,7 +625,7 @@
     "statusSaving": "Saving…",
     "statusLoading": "Reading remote wake status…",
     "statusUnavailable": "Remote wake status unavailable",
-    "bindPrimaryRequired": "Bind this PC as your primary Runtime in Connections before enabling remote wake.",
+    "bindPrimaryRequired": "Bind this PC as your primary computer in Connections before enabling remote wake.",
     "remoteAccessOffNote": "Remote access is currently turned off. Enable remote access in Connections so remote wake requests can reach this PC.",
     "openConnections": "Open Connections",
     "saveError": "Could not update remote wake policy. Check your account and connection.",
@@ -997,10 +1004,8 @@
     "launch": "Launch",
     "install": "Install",
     "checking": "Checking this device…",
-    "update": "Update",
     "web": "Open in browser",
-    "desktopVersion": "Desktop v{{version}}",
-    "webPrerequisites": "Web v{{version}}. AI features require your main PC online and reachable. Confirm first access in Nimi Home.",
+    "webPrerequisites": "AI in the browser requires your main PC to be online and directly reachable. Confirm the first connection in Nimi Home.",
     "models": "AI models",
     "access": "Nimi Access",
     "devPreview": "Preview app page",
@@ -1017,6 +1022,7 @@
     "allFormats": "All formats",
     "formatWeb": "Web",
     "formatDesktop": "Desktop",
+    "formatBundled": "Bundled with Nimi",
     "localDevSection": "Local development",
     "privateImportedSection": "Private imports",
     "continueTitle": "Recently used",
@@ -1042,13 +1048,22 @@
     "downloading": "Downloading",
     "unsupportedOs": "Desktop installation is not available for this operating system.",
     "unsupportedOsWebAvailable": "Desktop installation is not available for this operating system; you can open the web version instead.",
-    "webVersionOnly": "Web v{{version}}",
     "manageLocal": "Local details",
     "cancelJob": "Cancel",
     "emptyDirectory": "No public apps yet",
     "emptyDirectoryHint": "You can still open apps on this device from the app list or add a local app.",
     "viewMyApps": "View my apps",
     "directoryUnavailable": "The public app directory could not be loaded.",
-    "emptyMatch": "No apps match the current filters."
+    "directoryRefreshFailed": "Couldn’t refresh the public app directory. You can still browse the previous results.",
+    "emptyReady": "No apps are ready to open right now.",
+    "emptyRunning": "No apps are running right now.",
+    "emptyUpdates": "No app updates are available.",
+    "emptyAttention": "No apps need attention right now.",
+    "emptyInstalled": "No apps are installed yet.",
+    "emptyLocalDev": "No local development projects are connected yet.",
+    "emptyImported": "No apps have been imported yet.",
+    "emptyScope": "No apps in “{{scope}}” yet.",
+    "emptyFilteredSearch": "No search results match these filters.",
+    "emptyMatch": "No apps match all of these filters."
   }
 }

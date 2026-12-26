@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { HomeAppSection } from '../../app-shell/providers/home-navigation.js';
 import { AppsActionErrorAlert } from './apps-action-error.js';
+import { installedLaunchFailureMessage } from './apps-panel-controller.js';
 import { buildAppsCatalogReturnDestination } from './apps-catalog-navigation.js';
 import type { AppsActionError } from './apps-panel-controller.js';
 import type { NimiAIConfigOverwriteResult } from '@nimiplatform/kit/core/sdk-contract';
@@ -89,7 +90,7 @@ import { AppArtworkIcon, AppPackageStatusLine, AppRunStatusBadge, AppSourceBadge
 import { AppsReadmeMarkdown, readmeExternalHref } from './apps-readme-markdown.js';
 import { AppsDistributionDocuments } from './apps-distribution-info.js';
 import { AppsMediaShowcase } from './apps-media-showcase.js';
-import { AppsHighlightsGrid } from './apps-highlights-grid.js';
+import { AppsStorefrontNotes } from './apps-storefront-notes.js';
 import {
   formatPackageByteSize,
   resolveEntryOrigin,
@@ -603,7 +604,7 @@ function LocalDevelopmentAppsDetailView({
                     {t('Apps.detail.aboutAppTitle', { name: devStorefrontView.displayName })}
                   </summary>
                   <div className="mt-4 space-y-5">
-                    <AppsHighlightsGrid highlights={devStorefrontView.highlights} />
+                    <AppsStorefrontNotes highlights={devStorefrontView.highlights} />
                     {capabilities}
                     {effectiveReadme.status !== 'error' && <AppsReadmeSection readme={effectiveReadme} />}
                   </div>
@@ -623,7 +624,7 @@ function LocalDevelopmentAppsDetailView({
                       gallery={devStorefrontView.gallery}
                       appName={devStorefrontView.displayName}
                     />
-                    <AppsHighlightsGrid highlights={devStorefrontView.highlights} tags={devStorefrontView.tags} />
+                    <AppsStorefrontNotes highlights={devStorefrontView.highlights} tags={devStorefrontView.tags} />
                   </>
                 )}
                 about={(
@@ -1117,7 +1118,18 @@ function InstalledAppsDetailView({
             </InlineAlert>
           ) : null}
           {focusFailure ? <AppsActionErrorAlert className="mt-3" testId="apps-focus-failed" error={{ message: t('Apps.focusFailed'), detail: focusFailure }} />
-            : release && installedRun?.message ? <InlineAlert tone="danger" className="mt-3">{installedRun.message}</InlineAlert> : null}
+            : release && installedRun?.message ? (() => {
+              const userMessage = installedLaunchFailureMessage(installedRun, t);
+              return (
+                <AppsActionErrorAlert
+                  className="mt-3"
+                  error={{
+                    message: userMessage,
+                    detail: installedRun.message !== userMessage ? installedRun.message : null,
+                  }}
+                />
+              );
+            })() : null}
           <NimiTabs
             className="mt-4"
             items={tabs.items}
@@ -1144,7 +1156,7 @@ function InstalledAppsDetailView({
                     appName={storefrontView.displayName}
                     collapsedByDefault={Boolean(release)}
                   />
-                  <AppsHighlightsGrid
+                  <AppsStorefrontNotes
                     highlights={storefrontView.highlights}
                     tags={storefrontView.tags}
                   />

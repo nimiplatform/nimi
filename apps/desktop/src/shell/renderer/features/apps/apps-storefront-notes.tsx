@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles } from 'lucide-react';
+import { StorefrontHighlightList } from '@nimiplatform/storefront-ui';
 import type { ResolvedStorefrontHighlight } from './apps-storefront.js';
 
-export function AppsHighlightsGrid({
+export function AppsStorefrontNotes({
   highlights,
   tags = [],
 }: {
@@ -29,27 +29,12 @@ export function AppsHighlightsGrid({
       ) : null}
 
       {highlights.length > 0 ? (
-        <div>
+        <div className="max-w-[76ch]">
           <h2 className="desktop-module-section-title mb-3">
             {t('Apps.storefront.highlightsTitle')}
           </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {highlights.map((item) => (
-              <div
-                key={item.title}
-                className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_88%,transparent)] p-4"
-              >
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[var(--nimi-action-primary-bg)]" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold leading-5 text-[color:var(--nimi-text-primary)]">
-                    {item.title}
-                  </h3>
-                </div>
-                <p className="mt-1.5 text-xs leading-5 text-[color:var(--nimi-text-secondary)]">
-                  {item.description}
-                </p>
-              </div>
-            ))}
+          <div className="sf">
+            <StorefrontHighlightList items={highlights} />
           </div>
         </div>
       ) : null}

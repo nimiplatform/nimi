@@ -9,6 +9,7 @@ import {
   ExperienceGallery,
   type GallerySelection,
   previewIdentity,
+  StorefrontIntroduction,
   StoreImage,
 } from '@nimiplatform/storefront-ui';
 import { storefrontLanguage } from '@nimiplatform/storefront-ui/core';
@@ -118,22 +119,20 @@ export function DevelopmentStorefrontPage({
           {entry?.tagline && entry.tagline !== entry.summary && <p className="sf-tagline">{entry.tagline}</p>}
           {entry?.summary && <p>{entry.summary}</p>}
         </DevelopmentStorefrontGallery>
-        {entry && (
-          <section className="sf-introduction">
-            {currentIntroMissing ? (
-              <InlineAlert
-                tone="warning"
-                data-testid="apps-dev-preview-missing-current-introduction"
-              >
-                {t('Apps.storefront.devPreviewMissingCurrentIntroduction', {
-                  file: missingCurrent?.file ?? `NIMI_APP.${matchedLocale ?? language}.md`,
-                })}
-              </InlineAlert>
-            ) : (
-              <AppsReadmeMarkdown content={entry.introduction_markdown ?? ''} />
-            )}
-          </section>
+        {entry && currentIntroMissing && (
+          <InlineAlert
+            tone="warning"
+            className="mt-6"
+            data-testid="apps-dev-preview-missing-current-introduction"
+          >
+            {t('Apps.storefront.devPreviewMissingCurrentIntroduction', {
+              file: missingCurrent?.file ?? `NIMI_APP.${matchedLocale ?? language}.md`,
+            })}
+          </InlineAlert>
         )}
+        <StorefrontIntroduction language={language} highlights={entry?.highlights}>
+          {!currentIntroMissing && <AppsReadmeMarkdown content={entry?.introduction_markdown ?? ''} />}
+        </StorefrontIntroduction>
         <div className="mt-6 flex flex-wrap items-start gap-5 border-t border-[var(--sf-stroke)] pt-5">
           <section
             aria-label={t('Apps.storefront.devPreviewCapsuleLabel')}

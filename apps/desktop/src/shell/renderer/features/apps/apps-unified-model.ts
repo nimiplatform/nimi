@@ -13,6 +13,7 @@ import {
 import type {
   StorefrontCard,
   StorefrontDetail,
+  StorefrontFilters,
 } from '@nimiplatform/storefront-ui/core';
 import { formatBytes } from '../../components/download-format.js';
 import {
@@ -89,7 +90,6 @@ export interface UnifiedAppStatus {
   readonly desktopUnsupported: boolean;
   readonly webOpenable: boolean;
   readonly webUrl: string | null;
-  readonly webVersion: string | null;
   readonly webRequiresAiPc: boolean;
   readonly requiresAiModels: boolean;
   readonly cardBadges: readonly CardStatusBadge[];
@@ -274,6 +274,36 @@ export function formatActivePackageJobProgress(job: AppPackageJob): string | nul
   return appPackageProgressText(job);
 }
 
+// Filters change the information needed on a discovery card, not the entry's
+// availability or the source-specific announcements in the sidebar.
+export function discoveryCardStatus(
+  status: UnifiedAppStatus,
+  carrier: StorefrontFilters['carrier'],
+  language: string,
+): string {
+  const zh = isChinese(language);
+  if (status.stateKind === 'unsupported' || (status.stateKind === 'web-ready-desktop-uninstalled' && carrier === 'desktop')) {
+    return desktopInstallBadge(status, zh).label;
+  }
+  return status.cardBadges
+    .filter(badge => !carrier || badge.id !== 'web')
+    .map(badge => badge.id === 'repair' && status.webOpenable
+      ? (zh ? '桌面需修复' : 'Desktop needs repair')
+      : badge.label)
+    .join(' · ');
+}
+
+function desktopInstallBadge(
+  { policyBlocked, desktopUnsupported, desktopTarget }: Pick<UnifiedAppStatus, 'policyBlocked' | 'desktopUnsupported' | 'desktopTarget'>,
+  zh: boolean,
+): CardStatusBadge {
+  if (policyBlocked) return { id: 'blocked', label: zh ? '已暂停分发' : 'Suspended', tone: 'muted' };
+  if (desktopUnsupported) return { id: 'unsupported', label: zh ? '设备不支持' : 'Unsupported device', tone: 'muted' };
+  return desktopTarget
+    ? { id: 'available', label: zh ? '需安装' : 'Install required', tone: 'muted' }
+    : { id: 'unavailable', label: zh ? '暂不可用' : 'Unavailable', tone: 'muted' };
+}
+
 /**
  * Shared entry/action decision function used identically across Left Rail,
  * Recently Used strip, Cover Wall cards, and Single-Column App Detail.
@@ -330,7 +360,6 @@ export function resolveUnifiedAppStatus(input: {
 
   const webOpenable = Boolean(product?.web?.url && !product.blocked);
   const webUrl = webOpenable ? product!.web!.url : null;
-  const webVersion = webOpenable ? product!.web!.version : null;
 
   const detailAppAccess = product && 'technical' in product ? (product.technical?.app_access ?? []) : [];
   const webRequiresAiPc = Boolean(
@@ -409,9 +438,17 @@ export function resolveUnifiedAppStatus(input: {
         cardBadges.push({ id: 'web', label: zh ? '网页可用' : 'Web ready', tone: 'web' });
       }
       break;
-    case 'downloading':
-      cardBadges.push({ id: 'downloading', label: zh ? '正在准备' : 'Installing', tone: 'ready' });
+    case 'downloading': {
+      const phase = activePackageJob?.phase;
+      let label = zh ? '处理中' : 'Processing';
+      if (phase === AppPackageJobPhase.DOWNLOADING) label = zh ? '下载中' : 'Downloading';
+      else if (phase === AppPackageJobPhase.PAUSED) label = zh ? '已暂停' : 'Paused';
+      else if (phase === AppPackageJobPhase.QUEUED) label = zh ? '排队中' : 'Queued';
+      else if (packageJobPhaseKey === 'uninstalling') label = zh ? '卸载中' : 'Uninstalling';
+      const progress = activePackageJob && appPackageProgressText(activePackageJob);
+      cardBadges.push({ id: 'downloading', label: progress ? `${label} ${progress}` : label, tone: 'ready' });
       break;
+    }
     case 'installed':
       cardBadges.push({ id: 'installed', label: zh ? '已安装' : 'Installed', tone: 'ready' });
       if (hasUpdate) {
@@ -419,14 +456,8 @@ export function resolveUnifiedAppStatus(input: {
       }
       break;
     case 'web-ready-desktop-uninstalled':
-      cardBadges.push({
-        id: 'web-ready-desktop-uninstalled',
-        label: zh ? '网页可打开 · 桌面未安装' : 'Web ready · Desktop not installed',
-        tone: 'web',
-      });
-      break;
     case 'web-only':
-      cardBadges.push({ id: 'web', label: zh ? '网页可用' : 'Web', tone: 'web' });
+      cardBadges.push({ id: 'web', label: zh ? '网页可用' : 'Web ready', tone: 'web' });
       break;
     case 'unsupported':
       cardBadges.push({
@@ -436,16 +467,8 @@ export function resolveUnifiedAppStatus(input: {
       });
       break;
     case 'blocked':
-      cardBadges.push({ id: 'blocked', label: zh ? '已暂停分发' : 'Suspended', tone: 'muted' });
-      break;
     case 'available-to-install':
-      cardBadges.push({
-        id: 'available',
-        label: desktopTarget?.sizeLabel
-          ? (zh ? `未安装 · ${desktopTarget.sizeLabel}` : `Install · ${desktopTarget.sizeLabel}`)
-          : (zh ? '未安装' : 'Not installed'),
-        tone: 'muted',
-      });
+      cardBadges.push(desktopInstallBadge({ policyBlocked, desktopUnsupported, desktopTarget }, zh));
       break;
   }
 
@@ -477,7 +500,6 @@ export function resolveUnifiedAppStatus(input: {
     desktopUnsupported,
     webOpenable,
     webUrl,
-    webVersion,
     webRequiresAiPc,
     requiresAiModels,
     cardBadges,

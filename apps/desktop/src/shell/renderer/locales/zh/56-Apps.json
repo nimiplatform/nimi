@@ -17,6 +17,11 @@
     "noResultsDescription": "请尝试其他名称或 App ID。"
   },
   "rail": {
+    "desktopSection": "本机可打开",
+    "webSection": "网页可打开",
+    "progressSection": "进行中",
+    "repairSection": "需要修复",
+    "unavailableSection": "暂不可用",
     "runningSection": "运行中",
     "installedSection": "已安装",
     "catalogSection": "应用目录"
@@ -90,7 +95,9 @@
     "managedWebPlatform": "macOS · Windows（Nimi 受管容器）",
     "policyRevision": "Registry 策略修订",
     "rowAbsent": "当前目录已不再列出此应用，已安装的副本保持不变。",
-    "readFailed": "现在无法读取应用目录，请稍后再试。",
+    "readFailed": "无法加载应用目录，暂时无法安装或更新应用。",
+    "refreshFailedWithTime": "目录刷新失败。仍可浏览上次保存的目录（{{updatedAt}}），暂时无法安装或更新应用。",
+    "refreshFailed": "目录刷新失败。仍可浏览上次保存的目录，暂时无法安装或更新应用。",
     "launchVerificationUnavailable": "Nimi 无法通过应用注册表验证此已安装应用。请检查网络连接后重试。",
     "staleWithTime": "当前显示缓存的应用目录（更新于 {{updatedAt}}）。安装或更新应用需要重新连接官方目录。",
     "stale": "当前显示缓存的应用目录。安装或更新应用需要重新连接官方目录。",
@@ -244,8 +251,8 @@
     "noRecommendedProfile": "目录未提供推荐配置",
     "requiredCapabilities": "所需能力",
     "changeProfile": "更换应用配置",
-    "modalTitle": "将 AI Profile 应用到 App",
-    "modalHint": "选择一个配置，并在生效前预览 app-scope AIConfig。"
+    "modalTitle": "为应用选择 AI 配置方案",
+    "modalHint": "选择一个配置方案，并在生效前预览将应用到当前应用的模型设置。"
   },
   "aiConfig": {
     "title": "AI 模型",
@@ -257,8 +264,8 @@
       "unavailableBrief": "AI 配置状态不可用"
     },
     "openSettings": "打开 AI 模型设置",
-    "loadFailed": "无法从 Runtime 加载此 App 的 AI 配置。",
-    "saveFailed": "Runtime 无法保存此 App 的 AI 配置。",
+    "loadFailed": "暂时无法读取此应用的 AI 模型设置，请稍后重试。",
+    "saveFailed": "暂时无法保存此应用的 AI 模型设置，请稍后重试。",
     "sections": {
       "declared": "此 App 需要的能力（{{count}}）",
       "configuredOthers": "已配置的其他能力（{{count}}）",
@@ -997,10 +1004,8 @@
     "launch": "启动",
     "install": "安装",
     "checking": "正在检查本机版本…",
-    "update": "更新",
     "web": "在浏览器打开",
-    "desktopVersion": "桌面版 v{{version}}",
-    "webPrerequisites": "网页版 v{{version}}。使用 AI 能力需主电脑在线且可直连，首次接入需在 Nimi Home 确认。",
+    "webPrerequisites": "使用网页版 AI 需主电脑在线且可直连。\n首次连接请在 Nimi Home 确认。",
     "models": "AI 模型",
     "access": "Nimi Access",
     "devPreview": "预览展示页",
@@ -1017,6 +1022,7 @@
     "allFormats": "全部方式",
     "formatWeb": "网页可用",
     "formatDesktop": "桌面版",
+    "formatBundled": "随 Nimi 预装",
     "localDevSection": "本地开发",
     "privateImportedSection": "私有导入",
     "continueTitle": "最近使用",
@@ -1042,13 +1048,22 @@
     "downloading": "正在下载",
     "unsupportedOs": "当前操作系统暂不支持桌面安装。",
     "unsupportedOsWebAvailable": "当前操作系统暂不支持桌面安装，可直接使用网页版。",
-    "webVersionOnly": "网页版 v{{version}}",
     "manageLocal": "本地管理",
     "cancelJob": "取消",
     "emptyDirectory": "还没有公开发布的应用",
     "emptyDirectoryHint": "你仍然可以从应用列表启动本机应用，或添加本地应用。",
     "viewMyApps": "查看我的应用",
     "directoryUnavailable": "无法读取公开应用目录。",
-    "emptyMatch": "没有符合当前筛选条件的应用。"
+    "directoryRefreshFailed": "公开应用目录刷新失败，仍可浏览上次加载的内容。",
+    "emptyReady": "当前没有可直接打开的应用。",
+    "emptyRunning": "当前没有正在运行的应用。",
+    "emptyUpdates": "当前没有可更新的应用。",
+    "emptyAttention": "当前没有需要处理的应用。",
+    "emptyInstalled": "还没有安装应用。",
+    "emptyLocalDev": "还没有接入本地开发项目。",
+    "emptyImported": "还没有从本地导入应用。",
+    "emptyScope": "「{{scope}}」下暂无应用。",
+    "emptyFilteredSearch": "在以下范围内未找到匹配的应用。",
+    "emptyMatch": "没有同时符合以下条件的应用。"
   }
 }

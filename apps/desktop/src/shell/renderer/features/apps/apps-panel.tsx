@@ -5,12 +5,10 @@ import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useTranslation } from 'react-i18next';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
-import type { StorefrontCard, StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import { buildAppsSearchDestination, isAppsCatalogListingDestination, navigateBackToAppsCatalog } from './apps-catalog-navigation.js';
 import { AppsPanelView } from './apps-panel-view.js';
-import { homeStorefrontDirectory } from './apps-storefront-directory.js';
+import { homeStorefrontDirectory, useAppsStorefrontDirectory } from './apps-storefront-directory.js';
 import { readHomeRecentAppTimestamps, recordHomeRecentAppOpen } from '../home/home-recent-apps-model.js';
-import type { UnifiedDirectoryState } from './store/apps-store-view.js';
 import { AppsLocalImportFeedback } from './apps-local-import.js';
 import { packageJobKey } from './apps-downloads-observer.js';
 import { uninstallOutcomeKey } from './apps-downloads-view.js';
@@ -28,7 +26,7 @@ export function AppsPanel({
 } = {}): ReactElement {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
-  const [directoryRefresh, setDirectoryRefresh] = useState(0);
+  const { directory: unifiedDirectory, refetch: refreshDirectory } = useAppsStorefrontDirectory(storefrontDirectory);
   const accountKey = useAppStore(({ auth }) => (
     (auth.status === 'authenticated' || auth.status === 'refresh-pending') && auth.user?.id
       ? JSON.stringify([auth.user.realmEnvironmentId, auth.user.id])
@@ -37,12 +35,6 @@ export function AppsPanel({
   const savedOpens = useMemo(() => readHomeRecentAppTimestamps(accountKey), [accountKey]);
   const [webHistory, setWebHistory] = useState<{ account: string | null; times: Readonly<Record<string, number>> }>();
   const [webOpenFailed, setWebOpenFailed] = useState(false);
-  const [unifiedDirectory, setUnifiedDirectory] = useState<UnifiedDirectoryState>(() => ({
-    status: 'loading',
-    home: null,
-    products: [],
-    api: storefrontDirectory,
-  }));
   const times = webHistory?.account === accountKey ? webHistory.times : savedOpens;
   const recentWebApps = useMemo(
     () => unifiedDirectory.products
@@ -99,53 +91,6 @@ export function AppsPanel({
       detailKey: currentDetailKey,
     };
   }, [isCatalogListing, currentDetailKey, navigationEntryKey]);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    let active = true;
-    setUnifiedDirectory((prev) => ({
-      ...prev,
-      status: prev.products.length > 0 ? 'loaded' : 'loading',
-      api: storefrontDirectory,
-    }));
-    void (async () => {
-      try {
-        const [homeResult, firstPage] = await Promise.all([
-          storefrontDirectory.home(abort.signal).catch(() => null),
-          storefrontDirectory.list({ limit: 50 }, abort.signal),
-        ]);
-        const collected: StorefrontCard[] = [...firstPage.products];
-        let cursor = firstPage.next;
-        let pages = 1;
-        while (cursor && pages < 4 && !abort.signal.aborted) {
-          const nextPage = await storefrontDirectory.list({ limit: 50, after: cursor }, abort.signal);
-          collected.push(...nextPage.products);
-          cursor = nextPage.next;
-          pages += 1;
-        }
-        if (!active || abort.signal.aborted) return;
-        const home: StorefrontHome | null = homeResult;
-        setUnifiedDirectory({
-          status: 'loaded',
-          home,
-          products: collected,
-          api: storefrontDirectory,
-        });
-      } catch {
-        if (!active || abort.signal.aborted) return;
-        setUnifiedDirectory({
-          status: 'unavailable',
-          home: null,
-          products: [],
-          api: storefrontDirectory,
-        });
-      }
-    })();
-    return () => {
-      active = false;
-      abort.abort();
-    };
-  }, [storefrontDirectory, directoryRefresh]);
 
   // A link that names an App with several sources lists those sources for the
   // user to choose; it never guesses one.
@@ -235,7 +180,7 @@ export function AppsPanel({
           void navigation.push({ id: 'settings', settingsSection: 'developer' });
         }}
         onRetry={() => {
-          setDirectoryRefresh((count) => count + 1);
+          void refreshDirectory();
           void downloads.observer.refresh().then(retryProjection);
         }}
         onAIConfigChanged={acknowledgeAIConfigMutation}

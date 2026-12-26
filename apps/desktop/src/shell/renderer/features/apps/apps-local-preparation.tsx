@@ -13,6 +13,7 @@ import { runtimeSetupFailureText } from '../runtime-config/runtime-setup-failure
 import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 import type { AppsAttentionIssue } from './apps-attention.js';
 import { RuntimeConfigurationEnvironment } from '../runtime-config/runtime-configuration-environment.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r026
 export function AppsLocalPreparation({ issues, onClose, onChanged }: {
@@ -49,7 +50,7 @@ export function AppsLocalPreparation({ issues, onClose, onChanged }: {
         })) } }));
       }
       setReview(next);
-    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
+    } catch (caught) { setError(toDesktopUserFacingError(caught, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message); }
     finally { setChecking(false); }
   };
   useEffect(() => { void check(); }, [ports, issues]);
@@ -65,7 +66,7 @@ export function AppsLocalPreparation({ issues, onClose, onChanged }: {
       await runRuntimeProfileTasks({ store, ports, taskIds: pending.map(task => task.taskId),
         plans: Object.fromEntries(review.flatMap(item => item.plan ? [[item.taskId, item.plan]] : [])),
         choices: Object.fromEntries(tasks.map(task => [task.taskId, task.draft?.reviewChoices ?? {}])), mode: 'prepare-and-use' });
-    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
+    } catch (caught) { setError(toDesktopUserFacingError(caught, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message); }
     finally { setRunning(false); onChanged(); }
   };
   return <div className="space-y-4" data-testid="apps-local-preparation">

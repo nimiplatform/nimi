@@ -21,6 +21,7 @@ import { DEFAULT_AI_CONFIG_SLOT_ID, useRuntimeSetupTaskStore } from '../runtime-
 import { openRuntimeSetupTaskFromEntry } from '../runtime-config/runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
 import { formatNimiErrorTechnicalDetail } from '../runtime-config/runtime-config-error-diagnostic.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export const APPS_AI_CONFIG_APP_ACCESS_DOMAIN = 'runtime.consume';
 
@@ -709,7 +710,7 @@ export function AppsAIConfigSection({
       setRecordRef(result.record?.slotId === DEFAULT_AI_CONFIG_SLOT_ID ? undefined : result.record?.slotId ?? slotId);
       return true;
     } catch (caught) {
-      setRecordError(caught instanceof Error ? caught.message : String(caught));
+      setRecordError(toDesktopUserFacingError(caught, t('Apps.aiConfig.saveFailed'), t, { allowLocalizedErrorMessage: true }).message);
       return false;
     }
   }, [appAIConfig.data, overwriteAndRefreshSummary, recordsSnapshot, setRecordRef, t]);
@@ -729,7 +730,7 @@ export function AppsAIConfigSection({
       setRecordRef(undefined);
       return true;
     } catch (caught) {
-      setRecordError(caught instanceof Error ? caught.message : String(caught));
+      setRecordError(toDesktopUserFacingError(caught, t('Apps.aiConfig.saveFailed'), t, { allowLocalizedErrorMessage: true }).message);
       return false;
     }
   }, [appAIConfig.data, deleteAppAIConfigSlot, recordsSnapshot, setRecordRef, t]);
@@ -746,9 +747,11 @@ export function AppsAIConfigSection({
       }),
       openTask: (taskId) => runtimeConfigNavigation.openSetupTask(taskId),
     }).catch((error: unknown) => {
-      if (setupStore.isCurrent()) setRecordError(error instanceof Error ? error.message : String(error));
+      if (setupStore.isCurrent()) {
+        setRecordError(toDesktopUserFacingError(error, t('Apps.aiConfig.loadFailed'), t, { allowLocalizedErrorMessage: true }).message);
+      }
     });
-  }, [activeConfigRef, appId, navigation, runtimeConfigNavigation, returnFocus, setupStore]);
+  }, [activeConfigRef, appId, navigation, runtimeConfigNavigation, returnFocus, setupStore, t]);
 
   const openProfileUse = useCallback(() => {
     // The profile library opens in this app's owner context (including active configRef):

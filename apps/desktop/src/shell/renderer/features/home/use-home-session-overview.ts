@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { AuthStatus } from '../../app-shell/providers/app-store.js';
 import type { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { launchInstalledApp } from '../apps/apps-installed-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
@@ -159,7 +160,10 @@ export function useHomeSessionOverview(input: {
       });
       if (result.status !== 'opened') throw new Error(t(result.status === 'not-located' ? 'runtimeConfig.overview.omni.sessionNotLocated' : 'Apps.actionFailed'));
     } catch (error) {
-      if (!signal.aborted) emitFeedbackToast({ kind: 'error', message: error instanceof Error ? error.message : t('Apps.actionFailed') });
+      if (!signal.aborted) {
+        const described = toDesktopUserFacingError(error, t('Apps.actionFailed'), t, { allowLocalizedErrorMessage: true });
+        emitFeedbackToast({ kind: 'error', message: described.message });
+      }
     }
   };
 

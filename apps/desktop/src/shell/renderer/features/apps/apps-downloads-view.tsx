@@ -13,6 +13,7 @@ import { dismissDownloadsHint, readDownloadsHintDismissed } from './apps-downloa
 import { AppArtworkIcon } from './apps-card-visuals.js';
 import { appIconUrlsForEntries } from './apps-entry-groups.js';
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export function uninstallOutcomeKey(reason: string): string {
   if (reason === 'program-cleanup-pending') return 'Apps.downloads.cleanupPending';
@@ -149,7 +150,8 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
     const results = await downloads.observer.control(command, targets, before);
     const errors = results.filter((result) => result.error).map((result) => {
       const job = targets.find((candidate) => packageJobKey(candidate) === result.jobId);
-      return `${job ? jobName(job) : result.jobId}: ${result.error}`;
+      const userMessage = toDesktopUserFacingError(result.error, t('Apps.downloads.controlFailed'), t).message;
+      return `${job ? jobName(job) : result.jobId}: ${userMessage}`;
     });
     setActionErrors(errors);
     if (results.length) setFeedback(t('Apps.downloads.actionResult', { count: results.length - errors.length, failed: errors.length }));
@@ -270,7 +272,9 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
           {catalog ? <><div><dt className="font-medium text-[var(--nimi-text-primary)]">{t('Apps.catalog.publisher')}</dt><dd>@{catalog.publisherGithubNamespace}</dd></div>
             <div><dt className="font-medium text-[var(--nimi-text-primary)]">{t('Apps.downloads.source')}</dt><dd className="break-all"><a href={catalog.sourceRepository} className="underline underline-offset-2" onClick={(event) => {
               event.preventDefault(); setSourceError('');
-              void openExternalUrl(catalog.sourceRepository).catch((error: unknown) => setSourceError(error instanceof Error ? error.message : String(error)));
+              void openExternalUrl(catalog.sourceRepository).catch((error: unknown) => {
+                setSourceError(toDesktopUserFacingError(error, t('Apps.actionFailed'), t).message);
+              });
             }}>{catalog.sourceRepository}</a></dd></div>
             <div className="sm:col-span-2"><dt className="font-medium text-[var(--nimi-text-primary)]">{t('Apps.downloads.nativePosture')}</dt><dd>{catalog.os === 'any' ? t('Apps.catalog.managedWebPosture') : (catalog.os === 'macos' ? catalog.macosNotarization : catalog.windowsCodeSigning)}{catalog.observedSigningSubject ? ` · ${catalog.observedSigningSubject}` : ''}</dd></div></> : null}
           {job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? <div><dt className="font-medium text-[var(--nimi-text-primary)]">{t('Apps.downloads.source')}</dt><dd>{t('Apps.localImport.localSource')}</dd></div> : null}

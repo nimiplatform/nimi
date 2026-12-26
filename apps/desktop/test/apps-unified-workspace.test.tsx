@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
 import {
   AppPackageJobKind,
@@ -15,11 +16,13 @@ import {
   type CommittedAppRelease,
 } from '@nimiplatform/sdk/runtime/wire-types';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
-import type { StorefrontCard, StorefrontDetail, StorefrontHome } from '@nimiplatform/storefront-ui/core';
+import type { StorefrontCard, StorefrontDetail, StorefrontHome, StorefrontPage } from '@nimiplatform/storefront-ui/core';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import { validateHomeDestination } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 import { changeLocale, initI18n } from '../src/shell/renderer/i18n/index.js';
+import { createDesktopQueryClient } from '../src/shell/renderer/infra/query-client/query-client.js';
+import { useAppsStorefrontDirectory } from '../src/shell/renderer/features/apps/apps-storefront-directory.js';
 import { AppsPanelView, type AppsPanelViewProps } from '../src/shell/renderer/features/apps/apps-panel-view.js';
 import { AppsDetailView } from '../src/shell/renderer/features/apps/apps-detail-view.js';
 import {
@@ -367,6 +370,264 @@ async function withCatalogView(
 }
 
 describe('Desktop Unified Apps Workspace (Rev 3)', () => {
+  it('groups the rail by usable entry, preserving exceptional states and omitting empty groups', async () => {
+    const products = ['dual', 'online', 'download', 'install', 'broken'].map(slug => {
+      const hasWeb = slug === 'dual' || slug === 'online';
+      return makeProduct({
+        app_id: 'nimi.' + slug, slug, display_name: slug,
+        distribution_modes: hasWeb ? ['desktop', 'hosted-web'] : ['desktop'],
+        web: hasWeb ? { url: `https://${slug}.nimi.xyz/`, version: '1.0.0' } : null,
+      });
+    });
+    const home = makeHome();
+    const desktop = makeEntry({ appId: 'nimi.dual', committedRelease: {} });
+    const entries = [
+      desktop,
+      makeEntry({ appId: 'nimi.download', packageJob: {} }),
+      makeEntry({ appId: 'nimi.broken', committedRelease: { programFilesMissing: true } }),
+    ];
+    const projection = { status: 'loaded', entries, catalogStatus: 'loaded', runtimeError: null } as const;
+    await withCatalogView({
+      projection, hostTarget: 'windows-x86_64',
+      unifiedDirectory: {
+        status: 'loaded', home, products,
+        api: {
+          home: async () => home,
+          list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
+          detail: async slug => makeDetail(products.find(p => p.slug === slug)!),
+        },
+      },
+    }, async (doc, render) => {
+      const sections = () => [...doc.querySelectorAll('[data-app-rail-list] section')].map(section => [
+        section.querySelector('h2')?.textContent,
+        ...[...section.querySelectorAll('.desktop-sidebar__label')].map(label => label.textContent),
+      ]);
+      const row = (slug: string) => doc.querySelector<HTMLButtonElement>(`[data-testid="apps-rail-app-nimi.${slug}"]`)!;
+      assert.deepEqual(sections(), [
+        ['本机可打开', 'dual'], ['进行中', 'download'], ['网页可打开', 'online'],
+        ['需要修复', 'broken'], ['可安装', 'install'],
+      ]);
+      assert.match(row('download').textContent!, /正在下载/);
+      assert.match(row('broken').textContent!, /需要修复/);
+      const cardStatus = (slug: string) => doc.querySelector(
+        `.sf-discovery-results [data-app-id="nimi.${slug}"] .sf-discovery-status`,
+      )?.textContent;
+      assert.equal(cardStatus('dual'), '已安装');
+      assert.equal(cardStatus('download'), '下载中 50%');
+      assert.equal(cardStatus('broken'), '需要修复');
+      assert.equal(cardStatus('online'), '网页可用');
+      assert.equal(cardStatus('install'), '需安装');
+      assert.equal(row('online').querySelector('.desktop-sidebar__label ~ * svg'), null);
+      assert.equal(row('install').querySelector('.desktop-sidebar__label ~ * svg'), null);
+      row('online').focus();
+      row('online').dispatchEvent(new doc.defaultView!.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      assert.equal(doc.activeElement, row('broken'));
+      await render({ searchQuery: 'dual', projection: { ...projection, entries: [] } });
+      assert.deepEqual(sections(), [['网页可打开', 'dual']]);
+      await render({ searchQuery: 'dual', projection: { ...projection, entries: [{
+        ...desktop, run: { launchSelector: [1], state: 'running', accessAvailable: true, accessReasonCode: '', message: '' },
+      }] } });
+      assert.deepEqual(sections(), [['本机可打开', 'dual']]);
+      assert.match(row('dual').textContent!, /运行中/);
+    });
+  });
+
+  it('keeps the title and cards stable during slow catalog reads and offers retry only on failure', async (t) => {
+    const home = makeHome();
+    const product = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes' });
+    const api: StorefrontDirectory = {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: REVISION, products: [product], next: null }),
+      detail: async () => makeDetail(product),
+    };
+    const ready = { status: 'loaded', entries: [], catalogStatus: 'loaded', runtimeError: null } as const;
+    const cached = { ...ready, catalogStatus: 'stale' } as const;
+    const pending = { ...cached, catalogRefreshInProgress: true };
+    let retries = 0;
+    const directory: UnifiedDirectoryState = { status: 'loaded', home, products: [product], api };
+    await withCatalogView({
+      unifiedDirectory: directory,
+      onRefreshInstallCatalog: async () => { retries++; },
+    }, async (doc, render) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const tick = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
+      const title = doc.querySelector('[data-testid="apps-library-title"]')!;
+      const card = doc.querySelector('[data-app-id="nimi.notes"] .sf-discovery-open');
+      assert.ok(card);
+      const retry = () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-catalog-stale-retry"]');
+      const assertQuiet = () => {
+        assert.equal(title.closest('header')!.querySelector('[role="status"], .animate-spin'), null);
+        assert.equal(doc.querySelector('[data-sf-skeleton], [data-testid="apps-panel-loading"]'), null);
+        assert.equal(doc.querySelector('[data-app-id="nimi.notes"] .sf-discovery-open'), card);
+        assert.equal(retry(), null);
+      };
+      await render({ projection: { ...ready, catalogStatus: 'loading' } });
+      await tick(1000);
+      assertQuiet();
+      await render({ projection: pending });
+      await tick(3000);
+      assertQuiet();
+
+      await render({ projection: cached });
+      assert.ok(doc.body.textContent?.includes('目录刷新失败'));
+      await act(async () => retry()!.click());
+      assert.equal(retries, 1);
+      await render({ projection: pending });
+      await tick(3000);
+      assertQuiet();
+      await render({ projection: ready });
+      assertQuiet();
+
+      let allRetries = 0;
+      const onRetry = () => { allRetries++; };
+      await render({ unifiedDirectory: { ...directory, refreshFailed: true }, onRetry });
+      assert.ok(doc.body.textContent?.includes('仍可浏览上次加载的内容'));
+      assert.equal(doc.querySelector('[data-app-id="nimi.notes"] .sf-discovery-open'), card);
+      await act(async () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-directory-unavailable"] button')!.click());
+      assert.equal(allRetries, 1);
+
+      await render({ projection: { ...ready, catalogStatus: 'unavailable' } });
+      assert.ok(retry(), 'a populated public directory must not mask the failed install catalog');
+      assert.ok(doc.body.textContent?.includes('无法加载应用目录'));
+      await render({
+        unifiedDirectory: { status: 'unavailable', home: null, products: [], api },
+        projection: { ...ready, catalogStatus: 'unavailable' },
+        onRetry,
+      });
+      assert.deepEqual([...doc.querySelectorAll('button')].filter(b => b.textContent === '重试'), [retry()]);
+      await act(async () => retry()!.click());
+      assert.equal(allRetries, 2);
+      assert.equal(retries, 1, 'when both reads failed, use the combined retry only');
+      t.mock.timers.reset();
+    });
+  });
+
+  it('reuses the last complete public directory on return, including empty results, until the session is cleared', async () => {
+    const client = createDesktopQueryClient();
+    const notes = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes' });
+    const page = (products: StorefrontCard[], next: string | null = null): StorefrontPage => ({
+      schema_version: 2, revision: REVISION, products, next,
+    });
+    let read = Promise.withResolvers<StorefrontPage>();
+    const requests: (string | undefined)[] = [];
+    const pages: StorefrontPage[] = [];
+    const api: StorefrontDirectory = {
+      home: async () => makeHome(),
+      list: ({ after }) => {
+        requests.push(after);
+        if (requests.length === 2) return Promise.resolve(page([], 'more'));
+        if (pages.length) return Promise.resolve(pages.shift()!);
+        return read.promise;
+      },
+      detail: async () => makeDetail(notes),
+    };
+    await withDom(async dom => {
+      const root = createRoot(dom.window.document.getElementById('root')!);
+      let state!: ReturnType<typeof useAppsStorefrontDirectory>;
+      function Directory() {
+        state = useAppsStorefrontDirectory(api);
+        return null;
+      }
+      const show = (visible: boolean) => act(async () => {
+        root.render(<QueryClientProvider client={client}>{visible && <Directory />}</QueryClientProvider>);
+      });
+      const settle = () => act(async () => {
+        // Allow the page promises to settle before waiting for the query's batched notification.
+        await new Promise(resolve => setImmediate(resolve));
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      try {
+        await show(true);
+        assert.equal(state.directory.status, 'loading');
+        read.resolve(page([notes]));
+        await settle();
+        assert.deepEqual(state.directory.products, [notes]);
+        await show(false);
+        read = Promise.withResolvers<StorefrontPage>();
+        await show(true);
+        assert.deepEqual(requests, [undefined, undefined, 'more']);
+        assert.equal(state.directory.status, 'loaded');
+        assert.deepEqual(state.directory.products, [notes], 'an unfinished refresh must not publish a partial page');
+        read.reject(new Error('Directory offline'));
+        await settle();
+        assert.equal(state.directory.refreshFailed, true);
+        assert.deepEqual(state.directory.products, [notes]);
+
+        for (const invalidPages of [
+          [page([], 'second'), { ...page([]), revision: 'c'.repeat(64) }],
+          [page([], 'loop'), page([], 'loop')],
+          [page([notes], 'second'), page([notes])],
+        ]) {
+          pages.push(...invalidPages);
+          await act(async () => { await state.refetch(); });
+          await settle();
+          assert.equal(state.directory.refreshFailed, true);
+          assert.deepEqual(state.directory.products, [notes], 'an inconsistent refresh must preserve the last complete directory');
+        }
+
+        const fifth = makeProduct({ app_id: 'nimi.calendar', slug: 'calendar', display_name: 'Calendar' });
+        pages.push(page([], 'two'), page([], 'three'), page([], 'four'), page([], 'five'), page([fifth]));
+        await act(async () => { await state.refetch(); });
+        await settle();
+        assert.deepEqual(requests.slice(-5), [undefined, 'two', 'three', 'four', 'five']);
+        assert.deepEqual(state.directory.products, [fifth], 'the last page is part of the cached directory');
+
+        read = Promise.withResolvers<StorefrontPage>();
+        await act(async () => { void state.refetch(); });
+        await settle();
+        assert.equal(state.directory.refreshFailed, false);
+        assert.deepEqual(state.directory.products, [fifth]);
+        read.resolve(page([]));
+        await settle();
+        assert.deepEqual(state.directory.products, []);
+        await show(false);
+        read = Promise.withResolvers<StorefrontPage>();
+        await show(true);
+        assert.equal(state.directory.status, 'loaded', 'a successful empty directory is still a completed read');
+        await show(false);
+        client.clear();
+        await show(true);
+        assert.equal(state.directory.status, 'loading');
+      } finally {
+        await act(async () => root.unmount());
+        client.clear();
+      }
+    });
+  });
+
+  it('keeps the public catalog skeleton through local inventory updates until the directory resolves', async () => {
+    const home = makeHome();
+    const product = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes' });
+    const api: StorefrontDirectory = {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: REVISION, products: [product], next: null }),
+      detail: async () => makeDetail(product),
+    };
+    const directory: UnifiedDirectoryState = { status: 'loading', products: [], home: null, api };
+    await withCatalogView({ unifiedDirectory: directory }, async (doc, render) => {
+      const loading = () => doc.querySelector('.sf-discovery-results[aria-busy="true"]');
+      assert.equal(loading()?.querySelector('h3')?.textContent, '全部应用');
+      assert.ok(loading()?.querySelector('.sf-discovery-grid .sf-discovery-cover'));
+      assert.equal(doc.querySelector('[data-testid="apps-empty-local-development"], [data-testid="apps-public-empty"]'), null);
+
+      await render({ projection: null });
+      assert.ok(loading());
+      const local = makeEntry({ appId: 'nimi.local', sourceClass: 'local_development' });
+      const projection = { status: 'loaded', entries: [local], catalogStatus: 'loaded', runtimeError: null } as const;
+      await render({ projection });
+      assert.ok(doc.querySelector('[data-testid="apps-home-recent"] button'));
+      assert.ok(loading());
+      await render({ projection, searchQuery: 'notes' });
+      assert.equal(loading()?.querySelector('h3')?.textContent, '公开应用');
+      assert.equal(doc.querySelector('[data-testid="apps-local-results"]'), null);
+
+      await render({ projection, unifiedDirectory: { ...directory, status: 'loaded', home, products: [product] } });
+      assert.equal(loading(), null);
+      assert.equal(doc.querySelector('.sf-discovery-results h3')?.textContent, '全部应用 1');
+      assert.ok(doc.querySelector('[data-app-id="nimi.notes"] .sf-discovery-open'));
+    });
+  });
+
   it('keeps empty-directory shortcuts launchable by exact source and only hides them while editing', async () => {
     const home = makeHome();
     const api: StorefrontDirectory = {
@@ -490,13 +751,25 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       await render({ unifiedDirectory: populated, searchQuery: '' });
       const platform = (label: string) => [...doc.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
         .find(button => button.textContent === label)!;
+      const desktop = platform('桌面版');
+      const viewport = doc.querySelector('.sf-discovery-results')!.closest('.home-stage-scroll-viewport')!;
+      assert.ok(viewport.querySelector('[data-testid="apps-home-recent"]'));
+      assert.equal(viewport.contains(desktop), false);
+      assert.equal([...doc.querySelectorAll('button')].some(button => button.textContent === '全部应用'), false);
+      await act(async () => { desktop.focus(); desktop.click(); });
+      assert.equal(doc.activeElement, desktop);
+      assert.equal(viewport.querySelector('[data-testid="apps-home-recent"]'), null);
+      assert.ok(viewport.querySelector('[data-testid="apps-local-results"]'));
       await act(async () => platform('网页可用').click());
+      assert.equal(platform('桌面版'), desktop);
       assert.equal(doc.querySelectorAll('[data-app-row]').length, 0, 'a declared Web carrier without a URL cannot open');
       assert.equal(doc.querySelector('.sf-discovery-app'), null);
       assert.ok(doc.querySelector('[data-testid="apps-rail-reset-filters"]'));
       assert.equal(localButtons().length, 0);
       assert.equal(platform('随 Nimi 预装'), undefined);
       await act(async () => platform('全部方式').click());
+      assert.equal(platform('桌面版'), desktop);
+      assert.ok(viewport.querySelector('[data-testid="apps-home-recent"]'));
       const otherProject = {
         ...local,
         identity: { ...local.identity, entryKey: 'local_development:nimi.notes:dev-project-2' },
@@ -553,6 +826,134 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     });
   });
 
+  it('shows only the selected catalog identity while waiting and ignores late details after a switch', async () => {
+    const first = makeProduct({ app_id: 'nimi.first', slug: 'first', display_name: 'First' });
+    const second = makeProduct({ app_id: 'nimi.second', slug: 'second', display_name: 'Second' });
+    const products = [first, second];
+    const home = makeHome();
+    const firstRead = Promise.withResolvers<StorefrontDetail>();
+    const secondRead = Promise.withResolvers<StorefrontDetail>();
+    const reads: string[] = [];
+    const api: StorefrontDirectory = {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
+      detail: (slug) => {
+        reads.push(slug);
+        return slug === first.slug ? firstRead.promise : secondRead.promise;
+      },
+    };
+    const directory: UnifiedDirectoryState = { status: 'loaded', products, home, api };
+    await withCatalogView({
+      selectedProductSlug: first.slug,
+      hostTarget: 'windows-x86_64',
+      unifiedDirectory: { status: 'loading', products: [], home: null, api },
+    }, async (doc, render) => {
+      const detail = () => doc.querySelector('[data-testid="apps-store-detail-root"]')!;
+      assert.ok(detail().querySelector('[aria-busy="true"]'));
+      assert.equal(detail().querySelector('.sf-prerequisites'), null);
+      assert.equal(detail().querySelector('h1'), null);
+      await render({ unifiedDirectory: directory });
+      assert.equal(detail().querySelector('h1')?.textContent, 'First');
+      assert.equal(detail().querySelector('.sf-icon img')?.getAttribute('src'), first.media.icon.default.url);
+      assert.deepEqual(reads, ['first']);
+
+      await render({ unifiedDirectory: directory, selectedProductSlug: second.slug });
+      await act(async () => firstRead.resolve(makeDetail(first)));
+      assert.equal(detail().querySelector('h1')?.textContent, 'Second');
+      assert.match(detail().textContent!, /Second 简介/);
+      assert.ok(detail().querySelector('[role="status"]'));
+      assert.deepEqual([...detail().querySelectorAll('button')].map(b => b.textContent), ['返回应用']);
+      await act(async () => secondRead.resolve(makeDetail(second)));
+      assert.equal(detail().querySelector('[aria-busy="true"]'), null);
+      assert.ok(detail().querySelector('[data-testid="apps-store-detail-install"]'));
+
+      const refresh = Promise.withResolvers<StorefrontDetail>();
+      const updated = { ...directory, api: { ...api, detail: () => refresh.promise } };
+      const gallery = detail().querySelector('.sf-gallery');
+      assert.ok(gallery);
+      await render({ unifiedDirectory: updated, selectedProductSlug: second.slug });
+      assert.equal(detail().querySelector('.sf-gallery'), gallery);
+      await act(async () => refresh.resolve(makeDetail(second, { summaries: { zh: '新简介' } })));
+      assert.equal(detail().querySelector('.sf-detail-identity p')?.textContent, '新简介');
+    });
+  });
+
+  it('lets a failed detail retry in place with a working Back action during the new read', async () => {
+    const card = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes' });
+    const home = makeHome();
+    const retry = Promise.withResolvers<StorefrontDetail>();
+    let attempts = 0;
+    let backs = 0;
+    const api: StorefrontDirectory = {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: REVISION, products: [card], next: null }),
+      detail: async () => {
+        if (++attempts === 1) throw new Error('storefront-directory-unavailable');
+        return retry.promise;
+      },
+    };
+    await withCatalogView({
+      selectedProductSlug: card.slug,
+      unifiedDirectory: { status: 'loaded', products: [card], home, api },
+      onBack: () => { backs++; },
+    }, async doc => {
+      const root = doc.querySelector('[data-testid="apps-store-detail-root"]')!;
+      assert.match(root.textContent!, /暂时无法读取应用详情/);
+      await act(async () => root.querySelector<HTMLButtonElement>('button.sf-action')!.click());
+      assert.equal(attempts, 2);
+      assert.equal(root.querySelector('h1')?.textContent, 'Notes');
+      assert.ok(root.querySelector('[aria-busy="true"]'));
+      await act(async () => root.querySelector<HTMLButtonElement>('button.sf-back')!.click());
+      assert.equal(backs, 1);
+      await act(async () => retry.resolve(makeDetail(card)));
+      assert.ok(root.querySelector('.sf-gallery'));
+    });
+  });
+
+  it('shows the selected platform on cards without losing long names, repair notices or Web access', async () => {
+    const name = 'StoryForge 故事熔炉（小说工作台）';
+    const product = makeProduct({
+      app_id: 'nimi.story', slug: 'story', display_name: name, origin: 'open-source-adapted',
+      distribution_modes: ['desktop', 'hosted-web'],
+      web: { url: 'https://story.nimi.xyz/', version: '1.0.0' },
+    });
+    const home = makeHome();
+    const products = [product];
+    await withCatalogView({
+      hostTarget: 'windows-x86_64',
+      unifiedDirectory: {
+        status: 'loaded', home, products,
+        api: {
+          home: async () => home,
+          list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
+          detail: async () => makeDetail(product),
+        },
+      },
+    }, async (doc, render) => {
+      const card = () => doc.querySelector('.sf-discovery-results [data-app-id="nimi.story"]')!;
+      const status = () => card().querySelector('.sf-discovery-status')?.textContent;
+      const choose = (label: string) => act(async () => {
+        [...doc.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(el => el.textContent === label)!.click();
+      });
+      assert.equal(card().querySelector('.sf-discovery-open')?.getAttribute('aria-label'), name + ' · 查看应用');
+      assert.doesNotMatch(card().textContent!, /开源适配|未安装|MB/);
+      assert.equal(status(), '网页可用');
+      await choose('桌面版');
+      assert.equal(status(), '需安装');
+      await render({ hostTarget: 'macos-aarch64' });
+      assert.equal(status(), '设备不支持');
+      await choose('网页可用');
+      assert.equal(status(), undefined);
+      await render({ projection: {
+        status: 'loaded', catalogStatus: 'loaded', runtimeError: null,
+        entries: [makeEntry({ appId: product.app_id, committedRelease: { programFilesMissing: true } })],
+      } });
+      assert.equal(status(), '桌面需修复');
+      await choose('全部方式');
+      assert.equal(status(), '桌面需修复 · 网页可用');
+    });
+  });
+
   it('loads screenshots for the visible feature only and restores the selected catalog view after details', async () => {
     const home = makeHome();
     const first = makeProduct({ app_id: 'nimi.first', slug: 'first', display_name: 'First' });
@@ -582,12 +983,13 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       unifiedDirectory: { status: 'loaded', products, home, api },
       onSelectProductSlug: (slug) => opened.push(slug),
     }, async (doc, render) => {
-      const button = (label: string) => [...doc.querySelectorAll<HTMLButtonElement>('[data-testid="apps-store-root"] button')]
+      const button = (label: string) => [...doc.querySelectorAll<HTMLButtonElement>('.sf-discovery button')]
         .find(node => node.getAttribute('aria-label') === label || node.textContent === label)!;
       const click = (label: string) => act(async () => button(label).click());
       const visible = () => [...doc.querySelectorAll('.sf-discovery-results [data-app-id]')].map(el => el.getAttribute('data-app-id'));
       assert.deepEqual(reads, ['first']);
-      assert.equal(doc.querySelector('.sf-discovery-feature .sf-origin')?.textContent, 'Nimi 原生');
+      assert.equal(doc.querySelector('.sf-discovery .sf-origin'), null);
+      assert.equal(doc.querySelector('.sf-discovery-results [data-app-id="nimi.second"] .sf-discovery-status')?.textContent, '网页可用');
       assert.equal(doc.querySelectorAll('.sf-discovery-thumbs img').length, 3);
       await click('图 1');
       assert.equal(doc.querySelector('.sf-discovery-art img')?.getAttribute('src'), makeDetail(first).storefront!.media.showcase[0]!.default.url);
@@ -595,6 +997,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       assert.deepEqual(reads, ['first', 'second']);
       await click('网页可用');
       assert.deepEqual(visible(), ['nimi.second']);
+      assert.equal(doc.querySelector('.sf-discovery-results .sf-discovery-status'), null);
       assert.equal(doc.querySelector('.sf-discovery-feature'), null);
       await click('清除筛选');
       assert.deepEqual(reads, ['first', 'second']);
@@ -730,8 +1133,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       committedRelease: { version: '0.1.9-private' },
     });
 
-    // Shared decision model verifies ParentOS stays readyToOpen with exact bilingual label,
-    // and user_imported NEVER joins as verifiedEntry.
+    // A Web entry is usable without installing desktop. Private copies do not affect this state.
     const statusZh = resolveUnifiedAppStatus({
       appId: 'nimi.parentos',
       product: parentos,
@@ -743,7 +1145,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     assert.equal(statusZh.readyToOpen, true);
     assert.equal(statusZh.stateKind, 'web-ready-desktop-uninstalled');
     assert.equal(statusZh.verifiedEntry, null);
-    assert.equal(statusZh.cardBadges[0]?.label, '网页可打开 · 桌面未安装');
+    assert.deepEqual(statusZh.cardBadges.map(b => b.label), ['网页可用']);
 
     const inscapeStatus = resolveUnifiedAppStatus({
       appId: 'nimi.inscape',
@@ -839,7 +1241,8 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(railParentos);
         assert.equal(railParentos.querySelector('img')?.getAttribute('src'), zhIconUrl, 'Left rail must resolve locale icon override');
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'));
-        assert.ok(doc.body.textContent?.includes('网页可打开 · 桌面未安装'));
+        assert.ok(railParentos.textContent?.includes('网页可打开 · 桌面未安装'));
+        assert.equal(doc.querySelector('.sf-discovery-results [data-app-id="nimi.parentos"] .sf-discovery-status')?.textContent, '网页可用');
 
         // Private imported copy sits in separated bottom section by exact entryKey.
         const privateSection = doc.querySelector('[data-testid="apps-rail-private-imported-section"]');
@@ -871,6 +1274,65 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         await act(async () => root.unmount());
         store.navigation.dispose();
       }
+    });
+  });
+
+  it('keeps ordinary versions in specs and attaches requirements and errors to the detail actions', async () => {
+    const product = makeProduct({
+      app_id: 'nimi.studio', slug: 'studio', display_name: 'Studio',
+      distribution_modes: ['desktop', 'hosted-web'],
+      web: { url: 'https://studio.nimi.xyz/', version: '1.2.0' },
+      capabilities: ['text.generate'],
+    });
+    const home = makeHome();
+    const products = [product];
+    const projection = (entry: DesktopAppsEntry) => ({
+      status: 'loaded', entries: [entry], catalogStatus: 'loaded', runtimeError: null,
+    } as const);
+    await withCatalogView({
+      selectedProductSlug: product.slug, hostTarget: 'windows-x86_64',
+      unifiedDirectory: {
+        status: 'loaded', home, products,
+        api: {
+          home: async () => home,
+          list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
+          detail: async () => makeDetail(product),
+        },
+      },
+      onOpenExternal: async () => { throw new Error('browser unavailable'); },
+    }, async (doc, render) => {
+      const detail = doc.querySelector('[data-testid="apps-store-detail-root"]')!;
+      const actions = () => detail.querySelector('.sf-detail-head .sf-actions')!;
+      assert.equal(detail.querySelector('.sf-detail-identity .sf-origin')?.textContent, 'Nimi 原生');
+      assert.match(actions().querySelector('[data-testid="apps-store-detail-install"]')!.textContent!, /安装桌面版 · 12\.0 MB/);
+      assert.equal(detail.querySelector('.sf-prerequisites'), null);
+      assert.doesNotMatch(detail.textContent!, /网页可打开 · 桌面未安装|v1\.[02]\.0/);
+      const web = actions().querySelector<HTMLButtonElement>('[data-testid="apps-store-detail-open-web"]')!;
+      const hint = doc.getElementById(web.getAttribute('aria-describedby')!);
+      assert.ok(hint && actions().contains(hint));
+      assert.match(hint.textContent!, /主电脑在线且可直连[\s\S]*Nimi Home 确认/);
+      await act(async () => web.click());
+      assert.match(actions().querySelector('[role="alert"]')!.textContent!, /无法打开浏览器/);
+
+      await render({
+        destination: { id: 'apps', appSlug: product.slug, appSection: 'specs' },
+        projection: projection(makeEntry({
+          appId: product.app_id, catalogTarget: { policyBlocked: true, policyReason: '暂缓安装' },
+        })),
+      });
+      const specs = detail.querySelector('.sf-specs')!;
+      assert.match(specs.textContent!, /Windows x64v1\.0\.0/);
+      assert.match(specs.textContent!, /网页版v1\.2\.0/);
+      const install = actions().querySelector<HTMLButtonElement>('[data-testid="apps-store-detail-install"]')!;
+      assert.ok(install.disabled);
+      assert.match(doc.getElementById(install.getAttribute('aria-describedby')!)!.textContent!, /暂缓安装/);
+
+      await render({
+        projection: projection(makeEntry({
+          appId: product.app_id, committedRelease: { version: '0.9.0' }, catalogTarget: { version: '1.0.0' },
+        })),
+      });
+      assert.equal(actions().querySelector('[data-testid="apps-store-detail-update"]')?.textContent, '更新 0.9.0 → 1.0.0');
     });
   });
 
@@ -955,7 +1417,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         // AI models button shown when runtime.consume is declared.
         assert.ok(doc.querySelector('[data-testid="apps-store-detail-ai-models"]'));
         // Web AI prerequisite shown because capabilities includes text.generate.
-        assert.match(doc.querySelector('[data-testid="apps-detail-web-prerequisite"]')?.textContent ?? '', /main PC online/i);
+        assert.match(doc.querySelector('[data-testid="apps-detail-web-prerequisite"]')?.textContent ?? '', /main PC to be online and directly reachable/i);
         // Same-ID sibling user_imported copy isolated into AppSourcesBanner.
         assert.ok(doc.querySelector('[data-testid="apps-source-entry-user_imported:nimi.parentos"]'));
         await act(async () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-store-detail-manage-local"]')!.click());
@@ -1096,9 +1558,8 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         });
         assert.ok(doc.querySelector('[data-testid="apps-store-detail-open-web"]'));
         assert.equal(doc.querySelector('[data-testid="apps-store-detail-install"]'), null);
-        const webReadyChip = doc.querySelector('[data-testid="apps-detail-web-ready-desktop-uninstalled"]');
-        assert.ok(webReadyChip?.classList.contains('sf-carrier-pill'), 'status chip must use sf-carrier-pill styling');
-        const unsupportedNote = doc.querySelector('[data-testid="apps-detail-unsupported-os"]');
+        assert.equal(doc.querySelector('.sf-prerequisites'), null);
+        const unsupportedNote = doc.querySelector('.sf-actions [data-testid="apps-detail-unsupported-os"]');
         assert.ok(unsupportedNote, 'dual-carrier app must explain why desktop install is unavailable on unsupported OS');
         assert.match(unsupportedNote.textContent ?? '', /not available for this operating system.*web version/i);
 
@@ -1130,9 +1591,9 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         });
         assert.equal(doc.querySelector('[data-testid="apps-store-detail-ai-models"]'), null);
         assert.ok(doc.querySelector('[data-testid="apps-store-detail-access"]'));
-        const webNote = doc.querySelector('[data-testid="apps-detail-web-prerequisite"]')?.textContent ?? '';
-        assert.match(webNote, /Web v1\.2\.0/);
-        assert.equal(/main PC online/i.test(webNote), false);
+        assert.equal(doc.querySelector('[data-testid="apps-detail-web-prerequisite"]'), null);
+        assert.equal(doc.querySelector('[data-testid="apps-store-detail-open-web"]')?.hasAttribute('aria-describedby'), false);
+        assert.doesNotMatch(doc.querySelector('.sf-detail-head')!.textContent!, /v1\.2\.0|main PC/i);
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
@@ -1394,7 +1855,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(installBtn);
         assert.match(installBtn.textContent ?? '', /200\.0 MB/);
         assert.equal(installBtn.textContent?.includes('176.4 MB'), false);
-        assert.match(doc.body.textContent ?? '', /Desktop v0\.1\.12/);
+        assert.match(installBtn.textContent ?? '', /v0\.1\.12/);
         assert.equal(doc.body.textContent?.includes('Desktop v0.1.11'), false);
       } finally {
         await act(async () => root.unmount());
@@ -1556,12 +2017,14 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       projection: { status: 'loaded', entries: [suspendedDesktop], catalogStatus: 'loaded', runtimeError: null },
     }, async (doc, render) => {
       const row = () => doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]')!.textContent!;
+      assert.equal(doc.querySelector('[data-app-rail-list] h2')?.textContent, '暂不可用');
       assert.match(row(), /已暂停分发/);
       await render({
         hostTarget: 'macos-aarch64',
         projection: { status: 'loaded', entries: [], catalogStatus: 'loaded', runtimeError: null },
       });
-      assert.match(row(), /当前系统暂不支持/);
+        assert.match(row(), /当前系统暂不支持/);
+      assert.equal(doc.querySelector('[data-app-rail-list] h2')?.textContent, '暂不可用');
     });
 
     const dualRepairStatus = resolveUnifiedAppStatus({
@@ -1640,7 +2103,8 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(readyToggle);
         await act(async () => readyToggle.click());
         assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'), null);
-        assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.parentos"]'));
+        assert.deepEqual([...doc.querySelectorAll('[data-app-rail-list] h2')].map(h => h.textContent), ['网页可打开']);
+        assert.match(doc.querySelector('[data-testid="apps-rail-app-nimi.parentos"]')!.textContent!, /需要修复/);
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
@@ -1758,6 +2222,10 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     await initI18n();
     await changeLocale('en');
     const preview = makeDetail(makeProduct({ app_id: 'nimi.garden', slug: 'garden', display_name: 'Garden' })).storefront!;
+    preview.locales.en!.highlights = [
+      { id: 'plant', title: 'Planting', description: 'Start with a seed', showcase_id: preview.media.showcase[0]!.id },
+      { id: 'save', title: 'Saving', description: 'Keep a local copy' },
+    ];
     preview.media.logo_mark = {
       alt: { en: 'Garden wordmark' },
       default: { url: `https://media.nimi.ai/nimi.garden/${REVISION}.png`, width: 440, height: 104, media_type: 'image/png' },
@@ -1779,10 +2247,16 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.equal(doc.querySelector('.sf-promo')?.textContent, '');
         assert.equal(doc.querySelector('.sf-summary-copy .sf-tagline')?.textContent, 'English tagline');
         assert.match(doc.querySelector('.sf-summary-copy')?.textContent ?? '', /English summary/);
+        assert.match(doc.querySelector('.sf-caption')!.textContent!, /Start with a seed/);
+        const notes = doc.querySelector<HTMLDetailsElement>('.sf-introduction details')!;
+        assert.equal(notes.open, false);
+        assert.match(notes.textContent!, /Keep a local copy/);
+        assert.doesNotMatch(notes.textContent!, /Start with a seed/);
 
         const next = doc.querySelector<HTMLButtonElement>('.sf-experience button[aria-label="Next image"]');
         assert.ok(next);
         await act(async () => next.click());
+        assert.doesNotMatch(doc.querySelector('.sf-caption')!.textContent!, /Start with a seed/);
         assert.equal(doc.querySelector('[role="tabpanel"] img')?.getAttribute('src'), preview.media.showcase[1]!.default.url);
         assert.equal(doc.querySelector('.sf-promo img')?.getAttribute('src'), preview.media.hero_banner!.default.url);
         const card = doc.querySelector('section[aria-label="340 pixel card preview"]');

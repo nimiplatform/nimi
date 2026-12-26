@@ -17,6 +17,7 @@ import type {
 import { approvedCatalogTargetMatchesIntent, createAppsInstallIntentController } from './apps-install-intent.js';
 import { mergeInstalledFocusResult } from './apps-card-fields.js';
 import { createDesktopAppsLiveBridge } from './apps-live-bridge.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useAppsPresentationCache } from './use-apps-presentation-cache.js';
 import {
   desktopAppsEntryKey,
@@ -181,6 +182,7 @@ export function requestAppsUpdateFromDetail(entry: DesktopAppsEntry, controller:
 export function createAppsPanelProjectionReloader(input: {
   readonly source: DesktopAppsProjectionSource;
   readonly initialCatalog?: DesktopAppsCatalogProjection;
+  readonly onCatalogRequestChange?: (pending: boolean) => void;
   readonly getCurrent: () => DesktopAppsPanelProjection | null;
   readonly commit: (projection: DesktopAppsPanelProjection) => void;
 }): AppsPanelProjectionReloader {
@@ -273,6 +275,9 @@ export function createAppsPanelProjectionReloader(input: {
       if (awaitOnly && catalogFollowUp && catalogFollowUpRevision === catalogRevision) return catalogFollowUp;
       const revision = catalogRevision + 1;
       catalogRevision = revision;
+      // A forced read (including Retry) can wait for the live result without
+      // returning a cached snapshot marked refreshInProgress first.
+      input.onCatalogRequestChange?.(true);
       const task = input.source.listApprovedCatalogTargets(options).then((response) => {
         if (disposed || catalogRevision !== revision) return;
         const next = normalizeCatalogTargetsResponse(response);
@@ -291,13 +296,17 @@ export function createAppsPanelProjectionReloader(input: {
         if (disposed || catalogRevision !== revision) return;
         await inFlight.lifecycle;
         if (!disposed && catalogRevision === revision) await reload(false);
-      }).finally(() => { if (catalogInFlight === task) catalogInFlight = null; });
+      }).finally(() => {
+        if (catalogInFlight === task) catalogInFlight = null;
+        if (!disposed && catalogRevision === revision) input.onCatalogRequestChange?.(false);
+      });
       catalogInFlight = task;
       return task;
     },
     dispose() {
       disposed = true;
       catalogRevision += 1;
+      if (catalogInFlight) input.onCatalogRequestChange?.(false);
       requests.lifecycle?.abort('desktop-apps-projection-disposed');
       requests['ai-config']?.abort('desktop-apps-projection-disposed');
     },
@@ -355,7 +364,9 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     };
   }, []);
   const [installConfirmation, setInstallConfirmation] = useState<AppsInstallIntentSnapshot | null>(null);
+  const [catalogRequestPending, setCatalogRequestPending] = useState(false);
   const reloader = useMemo(() => createAppsPanelProjectionReloader({
+    onCatalogRequestChange: setCatalogRequestPending,
     // A failed query retains its last successful data. Do not restore those
     // previous install targets when navigating back while a retry is pending.
     initialCatalog: queryClient.getQueryState(catalogKey)?.status === 'error'
@@ -624,9 +635,15 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     setInstallConfirmation(null);
   }, [installIntentController]);
 
+  // Keep transient request state out of the session's cached projection.
+  const visibleProjection = useMemo(() => (
+    catalogRequestPending && projection?.status === 'loaded' && !projection.catalogRefreshInProgress
+      ? { ...projection, catalogRefreshInProgress: true }
+      : projection
+  ), [catalogRequestPending, projection]);
   const actionError = visibleAppsActionError(actionFailure, deps.selectedEntryKey ?? null, projection?.status === 'loaded' ? projection.entries : []);
   return {
-    projection,
+    projection: visibleProjection,
     searchQuery,
     actionError,
     pendingActions,
@@ -651,7 +668,14 @@ export function installedLaunchFailureMessage(run: { readonly message: string; r
   const carrier = `${run.reasonCode ?? ''} ${run.message}`;
   if (carrier.includes('APP_CATALOG_ROW_ABSENT')) return t('Apps.catalog.rowAbsent');
   if (carrier.includes('APP_CATALOG_UNAVAILABLE')) return t('Apps.catalog.launchVerificationUnavailable');
-  return run.message || run.reasonCode || 'Installed App launch failed';
+  const raw = run.message || run.reasonCode || '';
+  if (!raw) return t('Apps.actionFailed');
+  return toDesktopUserFacingError(
+    { reasonCode: run.reasonCode, message: run.message },
+    t('Apps.actionFailed'),
+    t,
+    { allowLocalizedErrorMessage: true },
+  ).message;
 }
 
 function appsInstallIntentFailure(result: AppsInstallIntentResult, t: TFunction): string | null {

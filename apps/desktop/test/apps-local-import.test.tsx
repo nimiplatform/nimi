@@ -88,7 +88,9 @@ test('local import releases invalid previews and keeps confirmation failures ins
     await act(async () => { rejectInstall(new Error('installation-blocked-test')); });
     assert.equal(install.disabled, false);
     assert.equal(cancel.disabled, false);
-    assert.match(dialog.querySelector('[role="alert"]')?.textContent ?? '', /installation-blocked-test/u);
+    const failure = dialog.querySelector('[role="alert"]')?.textContent ?? '';
+    assert.match(failure, /Local import failed.*Select the package again/u);
+    assert.doesNotMatch(failure, /installation-blocked-test/u);
     assert.equal(dom.window.document.querySelectorAll('[role="alert"]').length, 1);
     await act(async () => { state.cancel(); });
     assert.equal(discarded.length, 3);

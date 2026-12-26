@@ -154,9 +154,11 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
     catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
     await show(true); await settle();
     assert.equal(loaded().catalogStatus, 'unavailable', 'remount preserves the failed catalog while a retry is pending');
+    assert.equal(loaded().catalogRefreshInProgress, true, 'a pending forced read supersedes the previous error in the UI');
     assert.equal(loaded().entries.length, 0, 'last successful targets cannot return after a failed refresh');
     releaseCatalog(); await settle();
     assert.equal(loaded().catalogStatus, 'unavailable');
+    assert.ok(!loaded().catalogRefreshInProgress, 'a failed retry must allow another attempt');
     catalogFails = false;
     await act(async () => state.retryProjection()); await settle();
     assert.equal(loaded().catalogStatus, 'loaded');

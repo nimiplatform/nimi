@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Download,
@@ -66,6 +66,8 @@ export function StoreDetail({
   );
   const [install, setInstall] = useState<'idle' | 'refreshing' | 'refreshed'>('idle');
   const [error, setError] = useState('');
+  const webHintId = useId();
+  const policyHintId = useId();
 
   const goLocalDetail = (entry: DesktopAppsEntry, appSection: 'overview' | 'access' | 'ai-models' = 'overview') =>
     void navigation.push({
@@ -106,7 +108,10 @@ export function StoreDetail({
     void opener(url).catch(() => setError(t('Apps.store.openFailed')));
   };
 
-  const sizeSuffix = status.desktopTarget?.sizeLabel ? ` · ${status.desktopTarget.sizeLabel}` : '';
+  const target = status.desktopTarget;
+  const sizeSuffix = target?.sizeLabel ? ` · ${target.sizeLabel}` : '';
+  // The approved install can be newer than the directory version in Specifications.
+  const showInstallVersion = target && target.version !== p.pc_target_releases[target.targetId]?.version;
   const hasDesktopPrimary = Boolean(
     status.runTransition
     || status.needsRepair
@@ -130,7 +135,7 @@ export function StoreDetail({
       ].filter(Boolean).join(' · ')
     : null;
 
-  const actions = (
+  const buttons = (
     <>
       {status.runTransition && (
         <button
@@ -208,6 +213,7 @@ export function StoreDetail({
         <button
           type="button"
           data-testid="apps-store-detail-open-web"
+          aria-describedby={status.webRequiresAiPc ? webHintId : undefined}
           className={'sf-action ' + (webIsPrimary ? 'sf-primary' : 'sf-secondary')}
           onClick={() => handleOpenExternal(status.webUrl!)}
         >
@@ -215,10 +221,11 @@ export function StoreDetail({
           <ExternalLink size={15} aria-hidden="true" />
         </button>
       )}
-      {!verified?.committedRelease && !status.activePackageJob && status.desktopTarget && (
+      {!verified?.committedRelease && !status.activePackageJob && target && (
         <button
           type="button"
           data-testid="apps-store-detail-install"
+          aria-describedby={verified?.catalogTarget?.policyBlocked ? policyHintId : undefined}
           className={'sf-action ' + (installIsPrimary ? 'sf-primary' : 'sf-secondary')}
           disabled={status.locked || install !== 'idle' || Boolean(verified?.catalogTarget?.policyBlocked)}
           onClick={() => void requestInstall()}
@@ -227,10 +234,11 @@ export function StoreDetail({
           {install === 'idle'
             ? (status.webOpenable ? t('Apps.unified.installDesktop') : t('Apps.store.install'))
             : t('Apps.store.checking')}
+          {install === 'idle' && showInstallVersion && ` v${target.version}`}
           {sizeSuffix}
         </button>
       )}
-      {status.hasUpdate && (
+      {status.hasUpdate && verified?.committedRelease && verified.catalogTarget && (
         <button
           type="button"
           data-testid="apps-store-detail-update"
@@ -238,56 +246,44 @@ export function StoreDetail({
           disabled={status.locked}
           onClick={() => act(key, 'update')}
         >
-          {t('Apps.store.update')}
+          {t('Apps.downloads.updateVersion', {
+            from: verified.committedRelease.version,
+            version: verified.catalogTarget.version,
+          })}
         </button>
       )}
     </>
   );
 
-  const desktopVersion = verified?.committedRelease?.version ?? status.desktopTarget?.version ?? null;
-  const requirements = (
-    <>
-      {status.stateKind === 'web-ready-desktop-uninstalled' && (
-        <span data-testid="apps-detail-web-ready-desktop-uninstalled" className="sf-carrier-pill" data-tone="web">
-          {t('Apps.unified.webReadyDesktopUninstalled')}
-        </span>
-      )}
-      {desktopVersion && <span>{t('Apps.store.desktopVersion', { version: desktopVersion })}</span>}
-      {status.desktopUnsupported && (
-        <span data-testid="apps-detail-unsupported-os" role="status">
-          {t(status.webOpenable ? 'Apps.unified.unsupportedOsWebAvailable' : 'Apps.unified.unsupportedOs')}
-        </span>
-      )}
-      {status.webOpenable && status.webVersion && (
-        <span data-testid="apps-detail-web-prerequisite">
-          {status.webRequiresAiPc
-            ? t('Apps.store.webPrerequisites', { version: status.webVersion })
-            : t('Apps.unified.webVersionOnly', { version: status.webVersion })}
-        </span>
-      )}
-      {verified?.catalogTarget?.policyBlocked && (
-        <p role="alert" data-testid="apps-store-detail-policy-blocked">
-          {t('Apps.catalog.policyBlocked', {
-            reason: verified.catalogTarget.policyReason ?? t('Apps.catalog.policyBlockedFallback'),
-          })}
-        </p>
-      )}
-      {error && <p role="alert" data-testid="apps-store-detail-error">{error}</p>}
-      {actionFeedback}
-      {alternatives.length > 0 && (
-        <div className="w-full basis-full pt-2">
-          <AppSourcesBanner
-            entries={alternatives}
-            onOpenEntry={(entryKey) => {
-              const chosen = alternatives.find((item) => item.identity.entryKey === entryKey);
-              if (chosen) goLocalDetail(chosen);
-            }}
-            onRemoveSource={(entryKey) => act(entryKey, 'remove')}
-            actionsDisabled={status.locked}
-          />
-        </div>
-      )}
-    </>
+  const actions = (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">{buttons}</div>
+      <div className="grid max-w-[22rem] gap-1 text-xs leading-[18px] text-[var(--sf-muted)] [overflow-wrap:anywhere] empty:hidden">
+        {status.webRequiresAiPc && (
+          <p id={webHintId} data-testid="apps-detail-web-prerequisite" className="whitespace-pre-line text-balance">
+            {t('Apps.store.webPrerequisites')}
+          </p>
+        )}
+        {status.desktopUnsupported && (
+          <p data-testid="apps-detail-unsupported-os" role="status">
+            {t(status.webOpenable ? 'Apps.unified.unsupportedOsWebAvailable' : 'Apps.unified.unsupportedOs')}
+          </p>
+        )}
+        {verified?.catalogTarget?.policyBlocked && (
+          <p id={policyHintId} role="alert" data-testid="apps-store-detail-policy-blocked">
+            {t('Apps.catalog.policyBlocked', {
+              reason: verified.catalogTarget.policyReason || t('Apps.catalog.policyBlockedFallback'),
+            })}
+          </p>
+        )}
+        {error && (
+          <p role="alert" data-testid="apps-store-detail-error" className="text-[var(--nimi-status-danger)]">
+            {error}
+          </p>
+        )}
+        {actionFeedback}
+      </div>
+    </div>
   );
 
   return (
@@ -300,7 +296,18 @@ export function StoreDetail({
       actions={actions}
       section={destination.appSection === 'specs' ? 'specs' : 'overview'}
       onSection={(s) => void navigation.replace({ ...destination, appSection: s })}
-      requirements={requirements}
+      requirements={alternatives.length > 0 && (
+        <AppSourcesBanner
+          className="w-full"
+          entries={alternatives}
+          onOpenEntry={(entryKey) => {
+            const chosen = alternatives.find((item) => item.identity.entryKey === entryKey);
+            if (chosen) goLocalDetail(chosen);
+          }}
+          onRemoveSource={(entryKey) => act(entryKey, 'remove')}
+          actionsDisabled={status.locked}
+        />
+      )}
       extraControls={
         verified?.committedRelease && (
           <>

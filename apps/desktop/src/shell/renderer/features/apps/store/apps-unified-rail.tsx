@@ -10,8 +10,6 @@ import {
   AlertTriangle,
   Check,
   Code2,
-  Download,
-  Globe,
   LoaderCircle,
   PackageOpen,
   Play,
@@ -76,11 +74,18 @@ function RailFilterGroup<T extends string | undefined>({ label, options, value, 
   );
 }
 
-function RailSectionLabel({ children }: { children: string }): ReactElement {
+function RailSection({ label, children, testId }: { label: string; children: ReactNode; testId?: string }): ReactElement {
+  const headingId = useId();
   return (
-    <h2 className="flex h-7 items-center gap-2 px-2 text-xs text-[var(--nimi-text-secondary)] after:h-px after:flex-1 after:bg-[var(--nimi-border-subtle)]">
-      {children}
-    </h2>
+    <section data-testid={testId} aria-labelledby={headingId} className="desktop-sidebar__items">
+      <h2
+        id={headingId}
+        className="sticky top-0 z-10 flex h-7 items-center gap-2 bg-[var(--nimi-sidebar-canvas)] px-2 text-xs text-[var(--nimi-text-secondary)] after:h-px after:flex-1 after:bg-[var(--nimi-border-subtle)]"
+      >
+        {label}
+      </h2>
+      <div className="desktop-sidebar__items pt-1">{children}</div>
+    </section>
   );
 }
 
@@ -149,29 +154,71 @@ export function AppsUnifiedRail({
     results.sourceFilter !== 'all' && sourceOptions.find(option => option.id === results.sourceFilter)?.label,
     genreFilter && (genres.find((genre) => genre.id === genreFilter)?.label ?? genreFilter),
   ].filter(Boolean);
+  const hasMenuFilters = activeFilters.length > 0;
   const filterLabel = [t('Apps.library.filterLabel'), ...activeFilters].join(' · ');
 
-  const { unifiedRows, localDevEntries, privateImportedEntries } = results;
+  const { unifiedRows, railGroups, localDevEntries, privateImportedEntries } = results;
   const totalCount = unifiedRows.length + localDevEntries.length + privateImportedEntries.length;
+  const sections = [
+    { id: 'desktop', label: t('Apps.rail.desktopSection') },
+    { id: 'progress', label: t('Apps.rail.progressSection') },
+    { id: 'web', label: t('Apps.rail.webSection') },
+    { id: 'repair', label: t('Apps.rail.repairSection') },
+    { id: 'install', label: t('Apps.unified.availableBadge') },
+    { id: 'unavailable', label: t('Apps.rail.unavailableSection') },
+  ] as const;
+
+  function renderEmptyMessage(): ReactNode {
+    if (!filtering) return t(searching ? 'Apps.sidebar.noResultsDescription' : 'Apps.emptyTitle');
+
+    const { carrierFilter, shelf, sourceFilter } = results;
+    const filters = [
+      readyOnly && t('Apps.unified.readyToOpen'),
+      ...activeFilters,
+      carrierFilter === 'desktop' && t('Apps.unified.formatDesktop'),
+      carrierFilter === 'hosted-web' && t('Apps.unified.formatWeb'),
+      carrierFilter === 'bundled' && t('Apps.unified.formatBundled'),
+      shelf && sfStorefrontText(shelf.title, language, 'en'),
+    ].filter(Boolean);
+    if (searching || filters.length > 1) {
+      return (
+        <>
+          {t(searching ? 'Apps.unified.emptyFilteredSearch' : 'Apps.unified.emptyMatch')}
+          <span className="mt-1 block text-[var(--nimi-text-secondary)]">{filters.join(' · ')}</span>
+        </>
+      );
+    }
+
+    if (readyOnly) return t('Apps.unified.emptyReady');
+    if (filterId === 'running') return t('Apps.unified.emptyRunning');
+    if (filterId === 'updates') return t('Apps.unified.emptyUpdates');
+    if (filterId === 'attention') return t('Apps.unified.emptyAttention');
+    if (sourceFilter === 'installed') return t('Apps.unified.emptyInstalled');
+    if (sourceFilter === 'local_development') return t('Apps.unified.emptyLocalDev');
+    if (sourceFilter === 'user_imported') return t('Apps.unified.emptyImported');
+    return t('Apps.unified.emptyScope', { scope: filters[0] });
+  }
 
   const renderStatusCue = (status: UnifiedAppStatus): ReactElement | null => {
-    if (status.stateKind === 'blocked' || status.stateKind === 'unsupported') {
+    if (status.stateKind === 'blocked' || status.stateKind === 'unsupported' || status.stateKind === 'repair') {
       const label = status.cardBadges[0]!.label;
       return (
         <Tooltip content={label} placement="top">
           <span className="inline-flex shrink-0 items-center text-[var(--nimi-status-warning)]">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only">{label}</span>
+            <span className="sr-only">{status.cardBadges.map(badge => badge.label).join(' · ')}</span>
           </span>
         </Tooltip>
       );
     }
     if (status.runTransition || status.activePackageJob) {
       return (
-        <span className="inline-flex shrink-0 items-center text-[var(--nimi-action-primary-bg)]">
+        <span className="inline-flex shrink-0 items-center text-[var(--nimi-text-secondary)]">
           <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           <span className="sr-only">
-            {status.runTransition ? t(`Apps.runState.${status.runTransition}`) : t('Apps.unified.downloading')}
+            {status.runTransition
+              ? t(`Apps.runState.${status.runTransition}`)
+              : status.packageJobPhaseKey ? t(`Apps.phase.${status.packageJobPhaseKey}`) : t('Apps.rail.progressSection')}
           </span>
         </span>
       );
@@ -184,48 +231,8 @@ export function AppsUnifiedRail({
         </span>
       );
     }
-    if (status.needsRepair) {
-      return (
-        <span className="inline-flex shrink-0 items-center gap-1">
-          {status.webOpenable ? (
-            <Tooltip content={t('Apps.unified.webBadge')} placement="top">
-              <span className="inline-flex shrink-0 items-center text-[var(--nimi-action-primary-bg)]">
-                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="sr-only">{t('Apps.unified.webBadge')}</span>
-              </span>
-            </Tooltip>
-          ) : null}
-          <Tooltip content={t('Apps.unified.repairBadge')} placement="top">
-            <span className="inline-flex shrink-0 items-center text-[var(--nimi-status-warning)]">
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="sr-only">{t('Apps.unified.repairBadge')}</span>
-            </span>
-          </Tooltip>
-        </span>
-      );
-    }
-    if (status.stateKind === 'web-ready-desktop-uninstalled' || status.stateKind === 'web-only') {
-      const label = status.stateKind === 'web-ready-desktop-uninstalled'
-        ? t('Apps.unified.webReadyDesktopUninstalled')
-        : t('Apps.unified.webBadge');
-      return (
-        <Tooltip content={label} placement="top">
-          <span className="inline-flex shrink-0 items-center text-[var(--nimi-action-primary-bg)]">
-            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only">{label}</span>
-          </span>
-        </Tooltip>
-      );
-    }
-    if (!status.readyToOpen) {
-      return (
-        <Tooltip content={t('Apps.unified.availableBadge')} placement="top">
-          <span className="inline-flex shrink-0 items-center text-[color:var(--nimi-text-muted)]">
-            <Download className="h-3 w-3" aria-hidden="true" />
-            <span className="sr-only">{t('Apps.unified.availableBadge')}</span>
-          </span>
-        </Tooltip>
-      );
+    if (status.stateKind === 'web-ready-desktop-uninstalled') {
+      return <span className="sr-only">{t('Apps.unified.webReadyDesktopUninstalled')}</span>;
     }
     return null;
   };
@@ -271,14 +278,12 @@ export function AppsUnifiedRail({
                 icon={
                   <>
                     <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                    {activeFilters.length > 0 && (
-                      <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[10px] text-[var(--nimi-action-primary-text)]">
-                        {activeFilters.length}
-                      </span>
+                    {hasMenuFilters && (
+                      <span aria-hidden="true" className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-[var(--nimi-action-primary-bg)]" />
                     )}
                   </>
                 }
-                active={activeFilters.length > 0}
+                active={hasMenuFilters}
                 size="sm"
                 aria-label={filterLabel}
                 className="relative h-8 w-8 rounded-[var(--nimi-radius-sm)]"
@@ -314,8 +319,8 @@ export function AppsUnifiedRail({
         </Popover>
       </DesktopSidebarSearch>
 
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body">
-        {projection === null && directory.status === 'loading' ? (
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="scroll-pt-8 scroll-pb-1 [&>div]:!block" contentClassName="desktop-sidebar__body">
+        {totalCount === 0 && (projection === null || directory.status === 'loading') ? (
           <div className="space-y-1.5 px-1 py-2" aria-label={t('Apps.loading')}>
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="h-8 animate-pulse motion-reduce:animate-none rounded-lg bg-[color-mix(in_srgb,var(--nimi-surface-active)_64%,transparent)]" />
@@ -325,7 +330,7 @@ export function AppsUnifiedRail({
           <div className="px-2 py-6 text-center">
             <SearchX className="mx-auto h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <p className="mt-2 text-xs leading-5 text-[color:var(--nimi-text-muted)]">
-              {t(filtering ? 'Apps.unified.emptyMatch' : 'Apps.sidebar.noResultsDescription')}
+              {renderEmptyMessage()}
             </p>
             {(searching || filtering) && (
               <Button data-testid="apps-rail-reset-filters" tone="ghost" size="sm" className="mt-2" onClick={onResetFilters}>
@@ -335,9 +340,9 @@ export function AppsUnifiedRail({
           </div>
         ) : (
           <div className="flex flex-col gap-1" data-app-rail-list>
-            {unifiedRows.length > 0 && (
-              <section data-testid="apps-rail-unified-section" className="desktop-sidebar__items">
-                {unifiedRows.map((item) => {
+            {sections.map(({ id, label }) => railGroups[id] && (
+              <RailSection key={id} label={label}>
+                {railGroups[id].map((item) => {
                   const active = Boolean(
                     (selectedProductSlug && item.status.slug === selectedProductSlug)
                     || (selectedEntryKey && item.status.verifiedEntry?.identity.entryKey === selectedEntryKey),
@@ -390,111 +395,97 @@ export function AppsUnifiedRail({
                     </div>
                   );
                 })}
-              </section>
-            )}
+              </RailSection>
+            ))}
 
             {localDevEntries.length > 0 && (
-              <section
-                data-testid="apps-rail-local-dev-section"
-                aria-label={t('Apps.unified.localDevSection')}
-                className="desktop-sidebar__items"
-              >
-                <RailSectionLabel>{t('Apps.unified.localDevSection')}</RailSectionLabel>
-                <div className="desktop-sidebar__items">
-                  {localDevEntries.map((entry) => {
-                    const active = selectedEntryKey === entry.identity.entryKey;
-                    const visual = appRunVisualState(entry.run?.state ?? null);
-                    const displayName = resolveEntryLocalizedName(entry, language) || entry.identity.displayName;
-                    const label = [displayName, results.projectSelector(entry)].filter(Boolean).join(' · ');
-                    return (
-                      <div
-                        key={entry.identity.entryKey}
-                        className="desktop-sidebar__row-surface flex w-full min-w-0 items-center transition-colors"
-                        data-active={active}
+              <RailSection testId="apps-rail-local-dev-section" label={t('Apps.unified.localDevSection')}>
+                {localDevEntries.map((entry) => {
+                  const active = selectedEntryKey === entry.identity.entryKey;
+                  const visual = appRunVisualState(entry.run?.state ?? null);
+                  const displayName = resolveEntryLocalizedName(entry, language) || entry.identity.displayName;
+                  const label = [displayName, results.projectSelector(entry)].filter(Boolean).join(' · ');
+                  return (
+                    <div
+                      key={entry.identity.entryKey}
+                      className="desktop-sidebar__row-surface flex w-full min-w-0 items-center transition-colors"
+                      data-active={active}
+                    >
+                      <button
+                        type="button"
+                        data-app-row
+                        data-sidebar-result
+                        data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
+                        aria-current={active ? 'page' : undefined}
+                        onKeyDown={onKeyDown}
+                        onClick={() => {
+                          onOpenLocalEntry(entry.identity.entryKey);
+                          closeSidebar();
+                        }}
+                        className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
                       >
-                        <button
-                          type="button"
-                          data-app-row
-                          data-sidebar-result
-                          data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
-                          aria-current={active ? 'page' : undefined}
-                          onKeyDown={onKeyDown}
-                          onClick={() => {
-                            onOpenLocalEntry(entry.identity.entryKey);
-                            closeSidebar();
-                          }}
-                          className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
-                        >
-                          <AppArtworkIcon
-                            appId={entry.identity.appId}
-                            displayName={displayName}
-                            iconUrl={entry.iconUrl}
-                            size="xs"
-                            className="desktop-sidebar__icon"
-                          />
-                          <span title={label} className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
-                            {label}
-                          </span>
-                          {visual === 'running' ? (
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />
-                          ) : (
-                            <Code2 className="h-3 w-3 shrink-0 text-[color:var(--nimi-text-muted)]" aria-hidden="true" />
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+                        <AppArtworkIcon
+                          appId={entry.identity.appId}
+                          displayName={displayName}
+                          iconUrl={entry.iconUrl}
+                          size="xs"
+                          className="desktop-sidebar__icon"
+                        />
+                        <span title={label} className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
+                          {label}
+                        </span>
+                        {visual === 'running' ? (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />
+                        ) : (
+                          <Code2 className="h-3 w-3 shrink-0 text-[color:var(--nimi-text-muted)]" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </RailSection>
             )}
 
             {privateImportedEntries.length > 0 && (
-              <section
-                data-testid="apps-rail-private-imported-section"
-                aria-label={t('Apps.unified.privateImportedSection')}
-                className="desktop-sidebar__items"
-              >
-                <RailSectionLabel>{t('Apps.unified.privateImportedSection')}</RailSectionLabel>
-                <div className="desktop-sidebar__items">
-                  {privateImportedEntries.map((entry) => {
-                    const active = selectedEntryKey === entry.identity.entryKey;
-                    const displayName = resolveEntryLocalizedName(entry, language) || entry.identity.displayName;
-                    return (
-                      <div
-                        key={entry.identity.entryKey}
-                        className="desktop-sidebar__row-surface flex w-full min-w-0 items-center transition-colors"
-                        data-active={active}
+              <RailSection testId="apps-rail-private-imported-section" label={t('Apps.unified.privateImportedSection')}>
+                {privateImportedEntries.map((entry) => {
+                  const active = selectedEntryKey === entry.identity.entryKey;
+                  const displayName = resolveEntryLocalizedName(entry, language) || entry.identity.displayName;
+                  return (
+                    <div
+                      key={entry.identity.entryKey}
+                      className="desktop-sidebar__row-surface flex w-full min-w-0 items-center transition-colors"
+                      data-active={active}
+                    >
+                      <button
+                        type="button"
+                        data-app-row
+                        data-sidebar-result
+                        data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
+                        aria-current={active ? 'page' : undefined}
+                        onKeyDown={onKeyDown}
+                        onClick={() => {
+                          onOpenLocalEntry(entry.identity.entryKey);
+                          closeSidebar();
+                        }}
+                        className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
                       >
-                        <button
-                          type="button"
-                          data-app-row
-                          data-sidebar-result
-                          data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
-                          aria-current={active ? 'page' : undefined}
-                          onKeyDown={onKeyDown}
-                          onClick={() => {
-                            onOpenLocalEntry(entry.identity.entryKey);
-                            closeSidebar();
-                          }}
-                          className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
-                        >
-                          <AppArtworkIcon
-                            appId={entry.identity.appId}
-                            displayName={displayName}
-                            iconUrl={entry.iconUrl}
-                            size="xs"
-                            className="desktop-sidebar__icon"
-                          />
-                          <span className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
-                            {displayName}
-                          </span>
-                          <PackageOpen className="h-3 w-3 shrink-0 text-[color:var(--nimi-text-muted)]" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
+                        <AppArtworkIcon
+                          appId={entry.identity.appId}
+                          displayName={displayName}
+                          iconUrl={entry.iconUrl}
+                          size="xs"
+                          className="desktop-sidebar__icon"
+                        />
+                        <span className="desktop-sidebar__label min-w-0 flex-1 text-[color:var(--nimi-text-primary)]">
+                          {displayName}
+                        </span>
+                        <PackageOpen className="h-3 w-3 shrink-0 text-[color:var(--nimi-text-muted)]" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </RailSection>
             )}
           </div>
         )}

@@ -94,7 +94,6 @@ import {
   type DesktopAppGroup,
 } from './apps-entry-groups.js';
 import type {
-  DesktopAppsCatalogProjection,
   DesktopAppsEntry,
   DesktopAppsPanelProjection,
   DesktopAppsProjectionSource,
@@ -108,6 +107,7 @@ import type { AppsDownloadsContextValue } from './apps-downloads-context.js';
 import { failedDownloadNeedsAttention, isAppDownloadJob } from './apps-downloads-view.js';
 import { packageJobIsTerminal } from './apps-downloads-observer.js';
 import {
+  AppsStoreFilters,
   AppsUnifiedCoverWall,
   AppsUnifiedPublicDetail,
   type UnifiedDirectoryState,
@@ -366,6 +366,9 @@ export function AppsPanelView({
     shelfId: discoveryView.shelfId,
   }), [unifiedDirectory, loadedEntries, pendingActions, i18n.language, hostTarget, searchQuery,
     filterId, sourceFilter, effectiveGenre, effectiveCarrier, discoveryView.shelfId]);
+  const selectedProduct = selectedProductSlug
+    ? unifiedDirectory?.products.find((product) => product.slug === selectedProductSlug)
+    : undefined;
   const exploring = !results?.filtered && (discoveryView.mode === 'explore' || !results?.productsById.size);
   const sidebar = unifiedDirectory && results ? (
       <AppsUnifiedRail
@@ -427,13 +430,6 @@ export function AppsPanelView({
   return (
     <DesktopUnifiedStageLayout sidebar={sidebar}>
       <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-        {unifiedDirectory?.status === 'unavailable' && !selectedEntry && !selectedProductSlug && (
-          <div className="shrink-0 px-6 pt-4" data-testid="apps-directory-unavailable">
-            <InlineAlert tone="warning" action={<Button tone="secondary" size="sm" onClick={onRetry}>{t('Common.retry')}</Button>}>
-              {t('Apps.unified.directoryUnavailable')}
-            </InlineAlert>
-          </div>
-        )}
         {inventoryError && (
           <div className="shrink-0 px-6 pt-4">
             <AppsActionErrorAlert
@@ -449,8 +445,11 @@ export function AppsPanelView({
         )}
         {publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
           <AppsUnifiedPublicDetail
+            key={selectedProductSlug}
             api={unifiedDirectory.api}
             slug={selectedProductSlug}
+            card={selectedProduct}
+            installed={Boolean(selectedProduct && results?.statusByAppId.get(selectedProduct.app_id)?.verifiedEntry?.committedRelease)}
             destination={destination}
             navigation={navigation}
             entries={loadedEntries}
@@ -488,18 +487,23 @@ export function AppsPanelView({
             downloads={downloads}
             positionKey={JSON.stringify([
               'apps', searchQuery.trim(), effectiveGenre, effectiveCarrier, filterId, sourceFilter,
-              discoveryView.mode, discoveryView.shelfId, !exploring && discoveryView.list,
+              discoveryView.mode, discoveryView.shelfId, discoveryView.list,
             ])}
-            discovery={unifiedDirectory && results && (unifiedDirectory.status === 'loaded' || results.filtered) ? (
+            filters={unifiedDirectory && results && !results.localOnly ? (
+              <AppsStoreFilters
+                directory={unifiedDirectory}
+                genreFilter={effectiveGenre}
+                carrierFilter={effectiveCarrier}
+                onGenreChange={setGenre}
+                onCarrierChange={setCarrier}
+              />
+            ) : null}
+            discovery={unifiedDirectory && results && (unifiedDirectory.status !== 'unavailable' || results.filtered) ? (
               <AppsUnifiedCoverWall
                 key={unifiedDirectory.home?.revision}
                 directory={unifiedDirectory}
                 results={results}
                 view={discoveryView}
-                genreFilter={effectiveGenre}
-                carrierFilter={effectiveCarrier}
-                onGenreChange={setGenre}
-                onCarrierChange={setCarrier}
                 onClearFilters={resetAllFilters}
                 onOpenProduct={(product) => selectProduct(product.slug)}
                 onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
@@ -528,6 +532,7 @@ export function AppsPanelView({
             pendingActions={pendingActions}
             actionDispatcherFor={actionDispatcherFor}
             onRetry={onRetry}
+            onRetryCatalog={onRefreshInstallCatalog ?? onRetry}
             onOpenDeveloperMode={onOpenDeveloperMode}
             onImportLocal={onImportLocal}
             onFocusRailSearch={() => railRef.current?.focusSearch()}
@@ -1001,6 +1006,7 @@ const RailGroupRow = memo(function RailGroupRow({
 function AppsHome({
   unifiedDirectory,
   positionKey,
+  filters,
   discovery,
   shortcuts,
   loadedEntries,
@@ -1012,6 +1018,7 @@ function AppsHome({
   pendingActions,
   actionDispatcherFor,
   onRetry,
+  onRetryCatalog,
   onOpenDeveloperMode,
   onImportLocal,
   onFocusRailSearch,
@@ -1022,6 +1029,7 @@ function AppsHome({
   readonly loadedEntries: readonly DesktopAppsEntry[];
   readonly downloads?: AppsDownloadsContextValue;
   readonly positionKey: string;
+  readonly filters: ReactElement | null;
   readonly discovery: ReactElement | null;
   readonly shortcuts: ReactElement | null;
   readonly projection: DesktopAppsPanelProjection | null;
@@ -1031,6 +1039,7 @@ function AppsHome({
   readonly pendingActions: readonly AppsPendingAction[];
   readonly actionDispatcherFor: (entryKey: string) => (action: AppCardActionId) => void;
   readonly onRetry: () => void;
+  readonly onRetryCatalog: () => void;
   readonly onOpenDeveloperMode: () => void;
   readonly onImportLocal: () => void;
   readonly onFocusRailSearch: () => void;
@@ -1039,11 +1048,14 @@ function AppsHome({
 }): ReactElement {
   const { t } = useTranslation();
   const viewport = useHomeListPosition(positionKey, unifiedDirectory?.status !== 'loading');
+  const catalog = projection?.status === 'loaded' ? projection : null;
+  const refreshing = catalog?.catalogStatus === 'loading' || catalog?.catalogRefreshInProgress;
+  const directoryFailed = unifiedDirectory?.status === 'unavailable' || unifiedDirectory?.refreshFailed;
   const activeDownloadsCount = downloads
     ? downloads.jobs.filter((job) => isAppDownloadJob(job) && !packageJobIsTerminal(job)).length
     : 0;
-  return (
-    <DesktopStageContent width="wide" scrollRef={viewport} contentClassName="desktop-module-stack [@media(max-height:760px)]:!gap-2.5 [@media(max-height:760px)]:pt-3">
+  const header = (
+    <div className="desktop-module-stack [@media(max-height:760px)]:!gap-2.5">
       <header className="desktop-module-header !items-center">
         <h1 data-testid="apps-library-title" className="desktop-module-title">
           {t('Apps.library.pageTitle')}
@@ -1064,12 +1076,39 @@ function AppsHome({
           <AppsAddMenu onImport={onImportLocal} onDeveloper={onOpenDeveloperMode} onBrowse={onFocusRailSearch} />
         </div>
       </header>
+      {filters}
+    </div>
+  );
 
+  return (
+    <DesktopStageContent
+      width="wide"
+      header={filters ? header : undefined}
+      headerClassName="[@media(max-height:760px)]:[&>div]:pt-3"
+      scrollRef={viewport}
+      contentClassName="desktop-module-stack [@media(max-height:760px)]:!gap-2.5 [@media(max-height:760px)]:pt-3"
+    >
+      {!filters && header}
       {actionError ? (
         <AppsActionErrorAlert error={actionError} />
       ) : null}
       {sourceChoiceNotice ? (
         <InlineAlert tone="info" data-testid="apps-choose-source">{sourceChoiceNotice}</InlineAlert>
+      ) : null}
+      {!refreshing && (catalog?.catalogStatus === 'stale' || catalog?.catalogStatus === 'unavailable') ? (
+        <CatalogRefreshFailure
+          cached={catalog.catalogStatus === 'stale'}
+          updatedAtUnixMs={catalog.catalogUpdatedAtUnixMs}
+          onRetry={directoryFailed ? onRetry : onRetryCatalog}
+        />
+      ) : directoryFailed ? (
+        <InlineAlert
+          data-testid="apps-directory-unavailable"
+          tone="warning"
+          action={<Button tone="secondary" size="sm" onClick={onRetry}>{t('Common.retry')}</Button>}
+        >
+          {t(unifiedDirectory.refreshFailed ? 'Apps.unified.directoryRefreshFailed' : 'Apps.unified.directoryUnavailable')}
+        </InlineAlert>
       ) : null}
 
       <AppsHomeBody
@@ -1088,6 +1127,15 @@ function AppsHome({
         onImportLocal={onImportLocal}
         onFocusRailSearch={onFocusRailSearch}
       />
+      {catalog?.catalogStatus === 'not-implemented' && !unifiedDirectory?.products.length && (
+        <p
+          data-testid="apps-catalog-unavailable"
+          className="mt-4 flex flex-wrap items-center gap-1.5 px-1 text-[11px] leading-4 text-[color:var(--nimi-text-muted)]"
+        >
+          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {t('Apps.catalogNotImplemented')}
+        </p>
+      )}
     </DesktopStageContent>
   );
 }
@@ -1124,9 +1172,9 @@ function AppsHomeBody({
   readonly onFocusRailSearch: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
-  const directoryLoaded = unifiedDirectory?.status === 'loaded';
+  const localFallback = !unifiedDirectory || unifiedDirectory.status === 'unavailable';
 
-  if (projection === null && !directoryLoaded) {
+  if (projection === null && localFallback) {
     return (
       <div data-testid="apps-panel-loading" aria-label={t('Apps.loading')} className="space-y-2">
         {Array.from({ length: 6 }).map((_, index) => (
@@ -1143,7 +1191,7 @@ function AppsHomeBody({
     );
   }
 
-  if (projection?.status === 'error' && !directoryLoaded) return null;
+  if (projection?.status === 'error' && localFallback) return null;
 
   if (projection?.status === 'loaded' && projection.entries.length === 0 && !discovery) {
     return (
@@ -1160,12 +1208,6 @@ function AppsHomeBody({
             )}
           />
         )}
-        <CatalogStatusNote
-          status={projection.catalogStatus}
-          updatedAtUnixMs={projection.catalogUpdatedAtUnixMs}
-          refreshInProgress={Boolean(projection.catalogRefreshInProgress)}
-          onRetry={onRetry}
-        />
       </div>
     );
   }
@@ -1174,15 +1216,6 @@ function AppsHomeBody({
 
   return (
     <div className="desktop-module-stack [@media(max-height:760px)]:!gap-2.5">
-      {projection?.status === 'loaded' && projection.catalogStatus === 'stale' ? (
-        <CatalogStatusNote
-          status={projection.catalogStatus}
-          updatedAtUnixMs={projection.catalogUpdatedAtUnixMs}
-          refreshInProgress={Boolean(projection.catalogRefreshInProgress)}
-          onRetry={onRetry}
-        />
-      ) : null}
-
       <AppsAttentionSection entries={attentionEntries} iconUrls={iconUrls} pendingActions={pendingActions}
         actionDispatcherFor={actionDispatcherFor} onRefresh={onRetry} />
 
@@ -1239,98 +1272,34 @@ function AppsHomeBody({
       ) : null}
 
       {discovery}
-
-      {projection?.status === 'loaded' && projection.catalogStatus !== 'stale' && (!directoryLoaded || unifiedDirectory.products.length === 0) ? (
-        <CatalogStatusNote
-          status={projection.catalogStatus}
-          updatedAtUnixMs={projection.catalogUpdatedAtUnixMs}
-          refreshInProgress={Boolean(projection.catalogRefreshInProgress)}
-          onRetry={onRetry}
-        />
-      ) : null}
     </div>
   );
 }
 
-function CatalogStatusNote({ status, updatedAtUnixMs, refreshInProgress = false, onRetry }: {
-  readonly status: DesktopAppsCatalogProjection['status'];
+function CatalogRefreshFailure({ cached, updatedAtUnixMs, onRetry }: {
+  readonly cached: boolean;
   readonly updatedAtUnixMs?: number | null;
-  readonly refreshInProgress?: boolean;
-  readonly onRetry?: () => void;
-}): ReactElement | null {
+  readonly onRetry: () => void;
+}): ReactElement {
   const { t, i18n } = useTranslation();
-  if (status === 'stale') {
-    const formattedTime = typeof updatedAtUnixMs === 'number' && Number.isFinite(updatedAtUnixMs) && updatedAtUnixMs > 0
-      ? new Intl.DateTimeFormat(i18n.language || undefined, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }).format(new Date(updatedAtUnixMs))
-      : null;
-    if (refreshInProgress) {
-      return (
-        <InlineAlert
-          tone="info"
-          data-testid="apps-catalog-stale"
-          data-refreshing="true"
-          data-updated-at={formattedTime && updatedAtUnixMs ? String(updatedAtUnixMs) : ''}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            <span>
-              {formattedTime
-                ? t('Apps.catalog.refreshingWithTime', { updatedAt: formattedTime })
-                : t('Apps.catalog.refreshing')}
-            </span>
-          </span>
-        </InlineAlert>
-      );
-    }
-    return (
-      <InlineAlert
-        tone="warning"
-        data-testid="apps-catalog-stale"
-        data-updated-at={formattedTime && updatedAtUnixMs ? String(updatedAtUnixMs) : ''}
-        action={onRetry ? (
-          <Button data-testid="apps-catalog-stale-retry" tone="secondary" size="sm" onClick={onRetry}>
-            {t('Apps.action.retry')}
-          </Button>
-        ) : undefined}
-      >
-        {formattedTime
-          ? t('Apps.catalog.staleWithTime', { updatedAt: formattedTime })
-          : t('Apps.catalog.stale')}
-      </InlineAlert>
-    );
-  }
-  if (status === 'unavailable') {
-    return (
-      <p role="status" data-testid="apps-catalog-read-failed" className="mt-4 flex flex-wrap items-center gap-1.5 px-1 text-xs text-[var(--nimi-text-muted)]">
-        <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        {t('Apps.catalog.readFailed')}
-        {onRetry ? <Button tone="ghost" size="sm" onClick={onRetry}>{t('Apps.action.retry')}</Button> : null}
-      </p>
-    );
-  }
-  if (status === 'loading') {
-    return (
-      <p role="status" className="mt-4 flex items-center gap-1.5 px-1 text-xs text-[var(--nimi-text-muted)]">
-        <LoaderCircle className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        {t('Apps.catalog.loading')}
-      </p>
-    );
-  }
-  if (status === 'not-implemented') {
-    return (
-      <p
-        data-testid="apps-catalog-unavailable"
-        className="mt-4 flex items-center gap-1.5 px-1 text-[11px] leading-4 text-[color:var(--nimi-text-muted)]"
-      >
-        <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        {t('Apps.catalogNotImplemented')}
-      </p>
-    );
-  }
-  return null;
+  const updatedAt = cached && updatedAtUnixMs
+    ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(updatedAtUnixMs)
+    : null;
+  return (
+    <InlineAlert
+      tone="warning"
+      data-testid={cached ? 'apps-catalog-stale' : 'apps-catalog-read-failed'}
+      data-updated-at={updatedAt ? updatedAtUnixMs : undefined}
+      action={(
+        <Button data-testid="apps-catalog-stale-retry" tone="secondary" size="sm" onClick={onRetry}>
+          {t('Apps.action.retry')}
+        </Button>
+      )}
+    >
+      {updatedAt ? t('Apps.catalog.refreshFailedWithTime', { updatedAt })
+        : cached ? t('Apps.catalog.refreshFailed') : t('Apps.catalog.readFailed')}
+    </InlineAlert>
+  );
 }
 
 function handleRailKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {

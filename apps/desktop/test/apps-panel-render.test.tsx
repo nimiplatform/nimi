@@ -867,7 +867,7 @@ test('installed App detail keeps action and Runtime lifecycle failures visible',
   await changeLocale('zh');
 });
 
-test('an unreadable catalog is an informational note and never marks installed Apps as failed', async () => {
+test('an unreadable catalog offers retry without marking installed Apps as failed', async () => {
   await initI18n();
   await changeLocale('en');
   const installed = installedRuntimeEntry();
@@ -875,6 +875,8 @@ test('an unreadable catalog is an informational note and never marks installed A
     projection: { status: 'loaded', entries: [installed], catalogStatus: 'unavailable', runtimeError: null },
   }));
   assert.ok(markup.includes('data-testid="apps-catalog-read-failed"'));
+  assert.ok(markup.includes('temporarily unavailable.'));
+  assert.ok(markup.includes('data-testid="apps-catalog-stale-retry"'));
   assert.ok(!markup.includes('data-testid="apps-inventory-error"'));
   assert.ok(!markup.includes('Catalog list failed'));
   await changeLocale('zh');

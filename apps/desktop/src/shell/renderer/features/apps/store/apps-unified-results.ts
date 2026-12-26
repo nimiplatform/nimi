@@ -18,6 +18,20 @@ function unifiedTierRank(status: UnifiedAppStatus): number {
   return 5;
 }
 
+type RailGroup = 'desktop' | 'progress' | 'web' | 'repair' | 'install' | 'unavailable';
+
+function railGroup(status: UnifiedAppStatus): RailGroup {
+  if (status.stateKind === 'blocked' || status.stateKind === 'unsupported') return 'unavailable';
+  if (status.runTransition) return 'progress';
+  if (status.isRunning || status.actionPlan?.primary?.id === 'launch') return 'desktop';
+  // Web stays usable while the desktop copy needs repair or is being installed.
+  if (status.webOpenable) return 'web';
+  if (status.activePackageJob) return 'progress';
+  if (status.needsRepair) return 'repair';
+  if (status.stateKind === 'available-to-install' && status.desktopTarget) return 'install';
+  return 'unavailable';
+}
+
 function supportsCarrier(product: StorefrontCard | null, status: UnifiedAppStatus, carrier: NonNullable<StorefrontFilters['carrier']>) {
   if (carrier === 'hosted-web') return status.webOpenable;
   if (!product) return carrier === 'desktop';
@@ -49,7 +63,8 @@ export function resolveUnifiedAppResults({
   const scope = shelf && new Set(shelf.items.map(product => product.app_id));
   const hasFilters = Boolean(genreFilter || carrierFilter || filterId !== 'all' || sourceFilter !== 'all');
   const filtered = Boolean(query || hasFilters);
-  const localOnly = !directory.products.length || sourceFilter === 'local_development' || sourceFilter === 'user_imported';
+  const localOnly = (directory.status !== 'loading' && !directory.products.length)
+    || sourceFilter === 'local_development' || sourceFilter === 'user_imported';
   const localEntries = loadedEntries.filter(entry => {
     if (scope || genreFilter || (carrierFilter && carrierFilter !== 'desktop')) return false;
     if (entry.identity.sourceClass === 'verified' || (sourceFilter !== 'all' && entry.identity.sourceClass !== sourceFilter)) return false;
@@ -111,14 +126,18 @@ export function resolveUnifiedAppResults({
     || a.status.displayName.localeCompare(b.status.displayName, language)
     || a.appId.localeCompare(b.appId)
   ));
+  const railGroups: Partial<Record<RailGroup, typeof unifiedRows>> = {};
+  for (const row of unifiedRows) {
+    (railGroups[railGroup(row.status)] ??= []).push(row);
+  }
   const productsById = new Map(directory.products.map(product => [product.app_id, product]));
   const matchingProducts = (shelf?.items ?? directory.products).flatMap(({ app_id }) => {
     const product = productsById.get(app_id);
     return product && rows.has(app_id) ? [product] : [];
   });
   return {
-    unifiedRows, localDevEntries, privateImportedEntries, matchingProducts, filtered, statusByAppId, productsById,
-    shelf, sourceFilter, localOnly, hasFilters, projectSelector,
+    unifiedRows, railGroups, localDevEntries, privateImportedEntries, matchingProducts, filtered, statusByAppId, productsById,
+    shelf, sourceFilter, carrierFilter, localOnly, hasFilters, projectSelector,
     showLocal: !scope && Boolean(query || filterId !== 'all' || sourceFilter !== 'all' || carrierFilter),
   };
 }

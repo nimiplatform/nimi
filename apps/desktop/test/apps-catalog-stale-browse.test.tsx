@@ -282,10 +282,12 @@ test('AppsPanelView renders stale catalog banner with updated_at timestamp and h
     assert.ok(homeHtml.includes(expectedTime), `expected formatted timestamp ${expectedTime} in ${locale} home view`);
     assert.ok(homeHtml.includes('Offline Catalog App'), 'stale app list must still be rendered');
     if (locale === 'en') {
-      assert.ok(homeHtml.includes('Installing or updating apps requires reconnecting to the Registry.'));
+      assert.ok(homeHtml.includes('Couldn’t refresh the catalog.'));
+      assert.ok(homeHtml.includes('installs and updates are temporarily unavailable.'));
       assert.ok(!homeHtml.includes('Checking for updates'));
     } else {
-      assert.ok(homeHtml.includes('安装或更新应用需要重新连接官方目录。'));
+      assert.ok(homeHtml.includes('目录刷新失败。'));
+      assert.ok(homeHtml.includes('暂时无法安装或更新应用。'));
       assert.ok(!homeHtml.includes('正在检查更新'));
     }
 
@@ -307,8 +309,7 @@ test('AppsPanelView renders stale catalog banner with updated_at timestamp and h
       assert.ok(!detailHtml.includes('正在检查更新'));
     }
 
-    // While background refresh is actively in progress, show checking-for-updates copy
-    // (info + spinner) instead of warning reconnect copy in both store and detail views.
+    // The list stays quiet on first paint. Detail keeps its per-app explanation.
     const refreshingProps: AppsPanelViewProps = {
       ...baseProps,
       projection: {
@@ -328,18 +329,10 @@ test('AppsPanelView renders stale catalog banner with updated_at timestamp and h
         </TooltipProvider>
       </AppStoreProvider>,
     );
-    assert.match(refreshingHomeHtml, /data-testid="apps-catalog-stale"/);
-    assert.match(refreshingHomeHtml, /data-refreshing="true"/);
-    assert.doesNotMatch(refreshingHomeHtml, /data-testid="apps-catalog-stale-retry"/);
-    assert.ok(refreshingHomeHtml.includes(expectedTime), `expected formatted timestamp ${expectedTime} in ${locale} refreshing home view`);
+    assert.doesNotMatch(refreshingHomeHtml, /data-testid="apps-catalog-(?:stale|refresh|read-failed)/);
+    assert.ok(!refreshingHomeHtml.includes(expectedTime));
     assert.ok(refreshingHomeHtml.includes('Offline Catalog App'), 'cached app list stays visible while refreshing');
-    if (locale === 'en') {
-      assert.ok(refreshingHomeHtml.includes('Checking for updates'));
-      assert.ok(!refreshingHomeHtml.includes('reconnecting to the Registry'));
-    } else {
-      assert.ok(refreshingHomeHtml.includes('正在检查更新'));
-      assert.ok(!refreshingHomeHtml.includes('重新连接官方目录'));
-    }
+    assert.doesNotMatch(refreshingHomeHtml, /Checking for updates|正在检查更新|Refreshing catalog|正在刷新目录/);
 
     const refreshingDetailHtml = renderToStaticMarkup(
       <AppStoreProvider store={store}>

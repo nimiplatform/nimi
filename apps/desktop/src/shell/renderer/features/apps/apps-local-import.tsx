@@ -10,6 +10,7 @@ import { AppPackageJobKind, AppPackageSourceClass, ReasonCode, type AppPackageJo
 import { openShellFileDialog } from '@nimiplatform/kit/shell/renderer/bridge';
 import { Button, InlineAlert, OverlayShell, ScrollShell } from '@nimiplatform/kit/ui';
 import semver from 'semver';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 type LocalPackageAction = 'install' | 'update' | 'repair';
 type LocalIntent = { readonly preview: LocalAppPackagePreview; readonly installed: CommittedAppRelease | null; readonly action: LocalPackageAction };
@@ -42,7 +43,9 @@ export function useAppsLocalImport(getClient: () => NimiDesktopMachineProductRun
     const localReason = metadata && typeof metadata === 'object' && 'local_import_reason' in metadata ? String(metadata.local_import_reason) : '';
     const localKeys: Record<string, string> = { 'unsupported-target': 'unsupportedPlatform', 'local-file-unavailable': 'fileUnavailable', 'native-verification-failed': 'nativeInvalid' };
     const key = localKeys[localReason] ?? known[parsed.reasonCode];
-    return key ? t(`Apps.localImport.${key}`) : (value instanceof Error ? value.message : t('Apps.localImport.failed'));
+    return key
+      ? t(`Apps.localImport.${key}`)
+      : toDesktopUserFacingError(value, t('Apps.localImport.failed'), t, { allowLocalizedErrorMessage: true }).message;
   }, [t]);
   const cancel = useCallback(() => {
     operation.current.revision += 1;
