@@ -9,6 +9,7 @@ import {
   type WorkSessionRecord,
 } from '@nimiplatform/sdk/runtime/generated';
 import {
+  ArrowRight,
   ArrowUp,
   AtSign,
   Bot,
@@ -41,7 +42,7 @@ import { useTranslation } from 'react-i18next';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import type { LocalAgentListItem } from '../agents/local-agent-list-model.js';
-import { toChatUserFacingRuntimeError } from '../chat/chat-runtime-error-message.js';
+import { localAgentConfigurationFailure, toChatUserFacingRuntimeError } from '../chat/chat-runtime-error-message.js';
 import { PartnerAvatar } from './home-agent-card.js';
 import type { HomeRecentChatPartner } from './home-recent-conversations-model.js';
 import {
@@ -92,6 +93,7 @@ type OmniSubmitError = Readonly<{
   message: string;
   isOutcomeUncertain: boolean;
   canManualRetry: boolean;
+  needsConfig?: boolean;
   retryPayload: OmniRetryPayload | null;
 }>;
 
@@ -372,7 +374,7 @@ export function HomeOmniComposer({
                   streaming: true,
                 });
               }
-              return { ...current, messages, lastSeq: nextSeq, streaming: true, errorMessage: null };
+              return { ...current, messages, lastSeq: nextSeq, streaming: true, errorMessage: null, errorNeedsConfig: false };
             }
             if (parsed.kind === 'assistant_done') {
               const messages = [...current.messages];
@@ -393,10 +395,25 @@ export function HomeOmniComposer({
                   streaming: false,
                 });
               }
-              return { ...current, messages, lastSeq: nextSeq, streaming: false, errorMessage: null };
+              return { ...current, messages, lastSeq: nextSeq, streaming: false, errorMessage: null, errorNeedsConfig: false };
             }
             if (parsed.kind === 'error') {
-              return { ...current, lastSeq: nextSeq, streaming: false, errorMessage: parsed.message };
+              const described = toChatUserFacingRuntimeError(
+                {
+                  ...(parsed.reasonCode ? { reasonCode: parsed.reasonCode } : {}),
+                  message: parsed.message,
+                },
+                t('runtimeConfig.overview.omni.submitFailed'),
+                t,
+                { localAgent: true },
+              );
+              return {
+                ...current,
+                lastSeq: nextSeq,
+                streaming: false,
+                errorMessage: described.message,
+                errorNeedsConfig: localAgentConfigurationFailure(described.code),
+              };
             }
             return { ...current, lastSeq: nextSeq };
           });
@@ -407,7 +424,7 @@ export function HomeOmniComposer({
         }
       }
     })();
-  }, [sdk]);
+  }, [sdk, t]);
 
   const handleRouteResponse = useCallback(
     (
@@ -583,6 +600,7 @@ export function HomeOmniComposer({
           message: described.message,
           isOutcomeUncertain: Boolean(described.isOutcomeUncertain),
           canManualRetry,
+          needsConfig: localAgentConfigurationFailure(described.code),
           retryPayload: canManualRetry && activeRequestId
             ? {
               kind: 'route-submit',
@@ -707,6 +725,7 @@ export function HomeOmniComposer({
         message: described.message,
         isOutcomeUncertain: Boolean(described.isOutcomeUncertain),
         canManualRetry,
+        needsConfig: localAgentConfigurationFailure(described.code),
         retryPayload: canManualRetry && activeRequestId
           ? { kind: 'split-light-qa', requestId: activeRequestId }
           : null,
@@ -1360,10 +1379,10 @@ export function HomeOmniComposer({
                                 setPartnerPickerOpen(false);
                                 onOpenAllPartners();
                               }}
-                              className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-home-soft-well)] hover:text-[var(--nimi-text-primary)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                              className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-home-soft-well)] hover:text-[var(--nimi-text-primary)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                             >
                               <span>{t('runtimeConfig.overview.omni.manageAllPartners')}</span>
-                              <span aria-hidden="true" className="text-[11px] opacity-70">→</span>
+                              <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 opacity-70 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
                             </button>
                           </>
                         ) : null}
@@ -1376,11 +1395,11 @@ export function HomeOmniComposer({
                   type="button"
                   onClick={() => onExplorePartners?.()}
                   data-testid="home-omni-add-partner-trigger"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)]/90 bg-[var(--nimi-home-soft-well)] px-3 text-[12.5px] font-medium text-[var(--nimi-action-primary-bg)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-home-soft-well-hover)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)]/90 bg-[var(--nimi-home-soft-well)] px-3 text-[12.5px] font-medium text-[var(--nimi-action-primary-bg)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-home-soft-well-hover)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                 >
                   <Compass size={13} aria-hidden="true" />
                   <span>{t('runtimeConfig.overview.omni.addPartnerAction')}</span>
-                  <span aria-hidden="true" className="text-[11px]">→</span>
+                  <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
                 </button>
               ) : showPartnerModeHint ? (
                 <button
@@ -1479,6 +1498,17 @@ export function HomeOmniComposer({
             className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3 text-xs text-[var(--nimi-status-danger-soft-text)]"
           >
             <span>{submitError.message}</span>
+            {submitError.needsConfig ? (
+              <Button
+                type="button"
+                size="sm"
+                tone="ghost"
+                data-testid="home-omni-configure-model"
+                onClick={onOpenModelSwitch}
+              >
+                {t('runtimeConfig.overview.omni.configureModel')}
+              </Button>
+            ) : null}
             {submitError.canManualRetry && submitError.retryPayload ? (
               <Button
                 type="button"
@@ -1573,10 +1603,10 @@ export function HomeOmniComposer({
                       setCaretIndex(0);
                       onExplorePartners();
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[var(--nimi-action-primary-bg)] transition-colors hover:bg-[var(--nimi-home-soft-well)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                    className="group inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[var(--nimi-action-primary-bg)] transition-colors hover:bg-[var(--nimi-home-soft-well)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                   >
                     <span>{t('runtimeConfig.partners.discoverPartners')}</span>
-                    <span aria-hidden="true">→</span>
+                    <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
                   </button>
                 ) : null}
               </div>
@@ -1716,16 +1746,32 @@ export function HomeOmniComposer({
                 tone="ghost"
                 size="sm"
                 onClick={() => onOpenWorkReceiver(lightQa.promotedToSessionRef!)}
+                trailingIcon={<ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />}
               >
-                {t('runtimeConfig.overview.omni.openInWorkReceiver')} →
+                {t('runtimeConfig.overview.omni.openInWorkReceiver')}
               </Button>
             </div>
           ) : null}
 
           {lightQa.errorMessage ? (
-            <p role="alert" className="text-xs text-[var(--nimi-status-danger-soft-text)]">
-              {lightQa.errorMessage}
-            </p>
+            <div
+              role="alert"
+              data-testid="home-omni-light-qa-error"
+              className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--nimi-status-danger-soft-text)]"
+            >
+              <span>{lightQa.errorMessage}</span>
+              {lightQa.errorNeedsConfig ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  tone="ghost"
+                  data-testid="home-omni-light-qa-configure-model"
+                  onClick={onOpenModelSwitch}
+                >
+                  {t('runtimeConfig.overview.omni.configureModel')}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </section>
       ) : null}

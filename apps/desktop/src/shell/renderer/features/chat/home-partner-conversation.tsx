@@ -250,16 +250,32 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         targetSnapshot: { ...identity, displayName: reference.displayName, avatarUrl: reference.avatarUrl,
           handle: '', worldId: null, worldName: null, bio: null, ownershipType: null, greeting: null, builtinDocsContext: null } },
     });
-    return records.map(message => displayRow(message, [], () => ({
-      id: message.id, sessionId: anchor, targetId: reference.agentHandle, source: 'agent',
-      role: message.role, kind: message.kind === 'image' && message.status === 'pending' ? 'image-pending' : message.kind,
-      createdAt: '', text: message.contentText,
-      error: message.error?.message,
-      status: message.status === 'pending' && message.kind === 'text' ? 'streaming' : message.status,
-      metadata: { ...message.metadataJson, artifactId: message.artifactId, mediaUrl: message.mediaUrl,
-        mediaMimeType: message.mediaMimeType, ...(message.kind === 'image' ? { caption: message.contentText } : {}) },
-    })));
-  }, [visible, anchor, reference, identity, mediaRevision, recordRow, displayRow]);
+    return records.map(message => displayRow(message, [t], () => {
+      const fallbackError = message.kind === 'image'
+        ? t('Chat.imageGenerationFailed', { defaultValue: 'Could not generate image. Please try again.' })
+        : t('Chat.agentReplyIncomplete');
+      const userFacingError = message.error
+        ? toChatUserFacingRuntimeError(
+            { reasonCode: message.error.code, message: message.error.message },
+            fallbackError,
+            t,
+            { localAgent: true },
+          ).message
+        : undefined;
+      const contentText = message.kind === 'image' && message.status === 'error'
+        ? (userFacingError || fallbackError)
+        : message.contentText;
+      return {
+        id: message.id, sessionId: anchor, targetId: reference.agentHandle, source: 'agent',
+        role: message.role, kind: message.kind === 'image' && message.status === 'pending' ? 'image-pending' : message.kind,
+        createdAt: '', text: contentText,
+        error: userFacingError,
+        status: message.status === 'pending' && message.kind === 'text' ? 'streaming' : message.status,
+        metadata: { ...message.metadataJson, artifactId: message.artifactId, mediaUrl: message.mediaUrl,
+          mediaMimeType: message.mediaMimeType, ...(message.kind === 'image' ? { caption: contentText } : {}) },
+      };
+    }));
+  }, [visible, anchor, reference, identity, mediaRevision, recordRow, displayRow, t]);
   const renderReplyStatus = (row: ConversationCanonicalMessage) => {
     if (row.role !== 'assistant' || row.kind !== 'text' || !row.metadata?.canonicalPartial) return undefined;
     if (row.status !== 'canceled' && row.status !== 'error') return undefined;

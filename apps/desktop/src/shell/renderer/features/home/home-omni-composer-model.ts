@@ -92,6 +92,7 @@ export type OmniLightQaCardState = Readonly<{
   promotedToSessionRef: string | null;
   promotedHandoffTurns: number;
   errorMessage: string | null;
+  errorNeedsConfig?: boolean;
 }>;
 
 export type OmniDisambiguationState = Readonly<{
@@ -341,7 +342,7 @@ export function isPcWorkRouteResponse(response: RouteAndSubmitInputResponse): bo
 export type ParsedBrainSessionEvent =
   | Readonly<{ kind: 'assistant_delta'; text: string; seq: number }>
   | Readonly<{ kind: 'assistant_done'; text: string; seq: number }>
-  | Readonly<{ kind: 'error'; message: string; seq: number }>
+  | Readonly<{ kind: 'error'; message: string; reasonCode?: string; seq: number }>
   | Readonly<{ kind: 'other'; seq: number }>;
 
 export function parseBrainSessionEvent(envelope: BrainSessionEventEnvelope): ParsedBrainSessionEvent {
@@ -379,8 +380,15 @@ export function parseBrainSessionEvent(envelope: BrainSessionEventEnvelope): Par
       ? payload.message
       : typeof payload.error === 'string'
         ? payload.error
-        : 'Request failed';
-    return { kind: 'error', message, seq };
+        : '';
+    const reasonCode = typeof payload.reasonCode === 'string' && payload.reasonCode.trim()
+      ? payload.reasonCode.trim()
+      : typeof payload.reason_code === 'string' && payload.reason_code.trim()
+        ? payload.reason_code.trim()
+        : typeof payload.code === 'string' && payload.code.trim()
+          ? payload.code.trim()
+          : undefined;
+    return { kind: 'error', message, ...(reasonCode ? { reasonCode } : {}), seq };
   }
   return { kind: 'other', seq };
 }

@@ -21,6 +21,7 @@ import { mergeSentRealmChatMessageIntoCache } from '../turns/chat-send-cache.js'
 import { formatPendingAttachmentSize, appendPendingAttachment, type PendingAttachment } from '../turns/turn-input-attachments';
 import { humanAttachmentDrafts } from './chat-human-attachment-drafts.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 function HumanAttachmentStrip(props: {
   attachments: readonly PendingAttachment[];
@@ -133,7 +134,8 @@ function HumanComposerForAccount(props: HumanCanonicalComposerProps & {
     const message = reason instanceof Error ? reason.message : String(reason);
     return message === 'HUMAN_CHAT_ATTACHMENT_RESELECT_REQUIRED' ? t('TurnInput.attachmentsNeedReselect')
       : message === 'HUMAN_CHAT_PENDING_SEND_REQUIRES_RETRY' ? t('TurnInput.pendingSendNeedsRetry', { count: sender.pending().length })
-      : message.startsWith('OFFLINE_') ? t('TurnInput.draftStorageUnavailable') : message;
+      : message.startsWith('OFFLINE_') ? t('TurnInput.draftStorageUnavailable')
+      : toDesktopUserFacingError(reason, t('TurnInput.sendFailed'), t, { allowLocalizedErrorMessage: true }).message;
   };
   const showError = (reason: unknown) => {
     if (isCurrent()) setError(errorMessage(reason));

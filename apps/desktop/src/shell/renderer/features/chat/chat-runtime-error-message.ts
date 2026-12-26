@@ -12,6 +12,7 @@ import {
 } from '@nimiplatform/sdk/runtime';
 import type { TFunction } from 'i18next';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { isTechnicalErrorText } from '../../ui/feedback/user-facing-error.js';
 
 function translateMessage(
   t: TFunction,
@@ -30,10 +31,15 @@ export function chatRuntimeReasonCodeMessage(
   context?: ChatRuntimeErrorContext,
 ): string | null {
   reasonCode = reasonCode.trim().toUpperCase().replaceAll('-', '_');
+  if (reasonCode === 'AI_CONFIG_NOT_FOUND') {
+    return context?.localAgent
+      ? translateMessage(t, 'Chat.agentModelNotConfigured', 'No model is configured for this partner yet. Choose a model in AI Capabilities or Agent Center, then try again.')
+      : translateMessage(t, 'Chat.modelNotConfigured', 'No AI model is configured yet. Choose a model in AI Capabilities, then try again.');
+  }
   if (context?.localAgent && localAgentConfigurationFailure(reasonCode)) {
     return reasonCode === 'AI_TEXT_BEHAVIOR_UNSUPPORTED'
       ? translateMessage(t, 'Chat.agentIntegrationUnsupported', 'This configuration and integration cannot handle this request yet. Open Agent Center to choose another model configuration.')
-      : translateMessage(t, 'Chat.agentConfigurationUnavailable', 'The current model configuration cannot run this request. Check Models and Diagnostics in Agent Center, then try again.');
+      : translateMessage(t, 'Chat.agentConfigurationUnavailable', 'The current model configuration cannot run this request. Check the model settings in Agent Center, then try again.');
   }
   if (reasonCode === 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED') {
     return translateMessage(t, 'Chat.localConfigurationRequired', 'This task has no ready local model. Open AI Capabilities to finish its setup, then try again.');
@@ -140,7 +146,9 @@ export function toChatUserFacingRuntimeError(
   context?: ChatRuntimeErrorContext,
 ): ChatUserFacingRuntimeError {
   const { reasonCode: reason, actionHint, interruption } = extractNimiErrorFields(error);
-  const reportedReason = reason || extractNimiRuntimeReasonCodeFromError(error);
+  const reportedReason = reason && reason !== 'RUNTIME_CALL_FAILED'
+    ? reason
+    : extractNimiRuntimeReasonCodeFromError(error) || reason;
   const normalizedReason = reportedReason?.toUpperCase().replaceAll('-', '_');
   if (actionHint === NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT || isLocalOutcomeUnknownError(error)) {
     return {
@@ -173,15 +181,23 @@ export function toChatUserFacingRuntimeError(
       canManualRetry: false,
     };
   }
-  if ((context?.localAgent && normalizedReason && localAgentConfigurationFailure(normalizedReason)) || normalizedReason === 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED' || normalizedReason === 'AI_TEXT_BEHAVIOR_UNSUPPORTED') {
+  if (
+    (context?.localAgent && normalizedReason && localAgentConfigurationFailure(normalizedReason))
+    || normalizedReason === 'AI_CONFIG_NOT_FOUND'
+    || normalizedReason === 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED'
+    || normalizedReason === 'AI_TEXT_BEHAVIOR_UNSUPPORTED'
+    || normalizedReason === 'AI_CONFIG_INVALID'
+    || normalizedReason === 'AI_REMOTE_MODEL_CATALOG_STALE'
+    || normalizedReason === 'CAPABILITY_CATALOG_MISMATCH'
+  ) {
     return {
       code: reportedReason!,
       message: chatRuntimeReasonCodeMessage(normalizedReason, t, context)!,
       canManualRetry: false,
     };
   }
-  if (reason === 'AGENT_BUSY' || reason === 'agent-busy') {
-    return { code: reason, message: chatRuntimeReasonCodeMessage(reason, t)!, canManualRetry: true };
+  if (normalizedReason === 'AGENT_BUSY') {
+    return { code: reportedReason!, message: chatRuntimeReasonCodeMessage(normalizedReason, t)!, canManualRetry: true };
   }
   const chatGPTPlan = chatGPTPlanFailure(reason, actionHint, context);
   if (chatGPTPlan === 'usage-limited') {
@@ -206,12 +222,26 @@ export function toChatUserFacingRuntimeError(
       canManualRetry: false,
     };
   }
+  if (normalizedReason && normalizedReason !== 'RUNTIME_CALL_FAILED') {
+    const localizedReason = chatRuntimeReasonCodeMessage(normalizedReason, t, context);
+    if (localizedReason) {
+      return {
+        code: reportedReason!,
+        message: localizedReason,
+        canManualRetry: canManuallyRetryChatReason(normalizedReason),
+      };
+    }
+  }
   const projected = toNimiRuntimeUserFacingError(error, {
     fallbackMessage,
     resolveReasonCodeMessage: (reasonCode) => chatRuntimeReasonCodeMessage(reasonCode, t, context),
   });
+  const safeMessage = isTechnicalErrorText(projected.message)
+    ? (chatRuntimeReasonCodeMessage(projected.code, t, context) || fallbackMessage)
+    : projected.message;
   return {
     ...projected,
+    message: safeMessage,
     canManualRetry: canManuallyRetryChatReason(normalizedReason || projected.code?.trim().toUpperCase().replaceAll('-', '_')),
   };
 }

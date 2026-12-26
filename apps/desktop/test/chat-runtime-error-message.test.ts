@@ -20,8 +20,41 @@ test('Agent Chat does not parse internal capacity text into product truth', () =
   const error = new Error('Agent response failed', { cause: internal });
 
   const projected = toChatUserFacingRuntimeError(error, 'Agent response failed', i18n.t);
-  assert.equal(projected.message, 'Runtime call failed.');
+  assert.equal(projected.message, 'Could not complete this request. Please try again.');
   assert.doesNotMatch(projected.message, /required=|available=|source_identity/u);
+});
+
+test('raw gRPC AI_CONFIG_NOT_FOUND errors translate into friendly model setup guidance in en and zh', async () => {
+  const grpcError = new Error('rpc error: code = NotFound desc = AI_CONFIG_NOT_FOUND');
+  try {
+    await changeLocale('zh');
+    const zhPartner = toChatUserFacingRuntimeError(grpcError, '暂时无法发送这条消息', i18n.t, { localAgent: true });
+    assert.equal(zhPartner.code, 'AI_CONFIG_NOT_FOUND');
+    assert.equal(zhPartner.canManualRetry, false);
+    assert.match(zhPartner.message, /尚未为这位伙伴配置可用模型/u);
+    assert.deepEqual(toChatUserFacingRuntimeError(
+      { reasonCode: 'RUNTIME_CALL_FAILED', message: grpcError.message },
+      '暂时无法发送这条消息', i18n.t, { localAgent: true },
+    ), zhPartner);
+    assert.doesNotMatch(zhPartner.message, /rpc error|NotFound|AI_CONFIG_NOT_FOUND/iu);
+
+    const zhGeneral = toChatUserFacingRuntimeError(grpcError, '暂时无法发送这条消息', i18n.t);
+    assert.match(zhGeneral.message, /尚未配置可用模型/u);
+    assert.doesNotMatch(zhGeneral.message, /rpc error|NotFound|AI_CONFIG_NOT_FOUND/iu);
+
+    await changeLocale('en');
+    const enPartner = toChatUserFacingRuntimeError(grpcError, 'Could not send', i18n.t, { localAgent: true });
+    assert.equal(enPartner.code, 'AI_CONFIG_NOT_FOUND');
+    assert.match(enPartner.message, /No model is configured for this partner yet/u);
+    assert.doesNotMatch(enPartner.message, /rpc error|NotFound|AI_CONFIG_NOT_FOUND/iu);
+
+    const grpcUnavailable = new Error('rpc error: code = Unavailable desc = AI_PROVIDER_UNAVAILABLE');
+    const enUnavailable = toChatUserFacingRuntimeError(grpcUnavailable, 'Could not send', i18n.t, { localAgent: true });
+    assert.equal(enUnavailable.code, 'AI_PROVIDER_UNAVAILABLE');
+    assert.doesNotMatch(enUnavailable.message, /rpc error|Unavailable|AI_PROVIDER_UNAVAILABLE/u);
+  } finally {
+    await changeLocale('en');
+  }
 });
 
 test('Agent busy gives a bounded retry explanation without business detail', () => {

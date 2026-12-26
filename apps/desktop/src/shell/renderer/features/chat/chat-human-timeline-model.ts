@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { isDeletedChatPeer } from './use-human-chat-list.js';
 import { readMediaDelivery } from '@nimiplatform/kit/features/media/headless';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
@@ -196,7 +197,9 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
           : display.deliveryState === 'failed'
             ? 'error' as const
             : 'complete' as const,
-        error: display.deliveryError,
+        error: display.deliveryError
+          ? toDesktopUserFacingError(display.deliveryError, t('TurnInput.sendFailed'), t, { allowLocalizedErrorMessage: true }).message
+          : null,
         kind: attachmentDisplayKind === 'AUDIO'
           ? 'voice' as const
           : display.isImageMessage
