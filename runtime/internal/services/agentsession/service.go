@@ -1539,10 +1539,14 @@ func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDeci
 			return nil
 		})
 		if err != nil && ctx.Err() == nil {
-			errPayload, _ := jsonMarshalNoEscape(map[string]string{
+			payload := map[string]string{
 				"requestId": requestID,
 				"error":     err.Error(),
-			})
+			}
+			if reason, ok := grpcerr.ExtractReasonCode(err); ok && reason != runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+				payload["reasonCode"] = reason.String()
+			}
+			errPayload, _ := jsonMarshalNoEscape(payload)
 			if env, appendErr := s.store.AppendBrainEvent(ctx, accountID, ref, "turn_error", errPayload, s.now().UTC()); appendErr == nil {
 				s.notifyBrainEventSubscribers(env, 0)
 			}

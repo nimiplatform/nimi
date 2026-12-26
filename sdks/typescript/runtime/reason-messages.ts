@@ -25,6 +25,7 @@ export const NIMI_RUNTIME_REASON_CODES = Object.freeze({
   AI_REMOTE_MODEL_CATALOG_STALE: 'AI_REMOTE_MODEL_CATALOG_STALE',
   CAPABILITY_CATALOG_MISMATCH: 'CAPABILITY_CATALOG_MISMATCH',
   AI_CONFIG_INVALID: 'AI_CONFIG_INVALID',
+  AI_CONFIG_NOT_FOUND: 'AI_CONFIG_NOT_FOUND',
   AI_MODEL_NOT_FOUND: 'AI_MODEL_NOT_FOUND',
   AI_MODEL_NOT_READY: 'AI_MODEL_NOT_READY',
   AI_LOCAL_MODEL_UNAVAILABLE: 'AI_LOCAL_MODEL_UNAVAILABLE',
@@ -69,6 +70,7 @@ const RUNTIME_REASON_CODE_MESSAGE_ENTRIES = [
   [NIMI_RUNTIME_REASON_CODES.AI_REMOTE_MODEL_CATALOG_STALE, 'The saved cloud model selection is outdated. Choose a current model and try again.'],
   [NIMI_RUNTIME_REASON_CODES.CAPABILITY_CATALOG_MISMATCH, 'This model lacks verified capability details. Choose a supported model and try again.'],
   [NIMI_RUNTIME_REASON_CODES.AI_CONFIG_INVALID, 'The saved AI configuration cannot run. Choose another model and try again.'],
+  [NIMI_RUNTIME_REASON_CODES.AI_CONFIG_NOT_FOUND, 'No AI model is configured yet. Choose a model in AI Capabilities and try again.'],
   [NIMI_RUNTIME_REASON_CODES.AI_MODEL_NOT_FOUND, 'Runtime found no admitted implementation for this capability.'],
   [NIMI_RUNTIME_REASON_CODES.AI_MODEL_NOT_READY, 'Runtime could not prepare an admitted implementation.'],
   [NIMI_RUNTIME_REASON_CODES.AI_LOCAL_MODEL_UNAVAILABLE, 'Runtime local execution is unavailable.'],
@@ -165,6 +167,8 @@ function readRuntimeReasonField(record: Record<string, unknown>, keys: readonly 
   return undefined;
 }
 
+const RUNTIME_REASON_IN_MESSAGE = /\b(?:AI|RUNTIME|AUTH|SESSION|CAPABILITY|AGENT|APP|LOCAL|PROTOCOL)_[A-Z0-9_]+\b/u;
+
 export function extractNimiRuntimeReasonCodeFromError(error: unknown): string | null {
   const record = asRuntimeReasonRecord(error);
   const direct = normalizeNimiRuntimeReasonCode(readRuntimeReasonField(record, [
@@ -173,18 +177,15 @@ export function extractNimiRuntimeReasonCodeFromError(error: unknown): string | 
     'reason',
     'code',
   ]));
-  if (direct) {
+  if (direct && direct !== NIMI_RUNTIME_REASON_CODES.RUNTIME_CALL_FAILED) {
     return direct;
   }
 
-  const message = String(record.message || (error instanceof Error ? error.message : '') || '').trim();
-  if (!message) {
-    return null;
-  }
-  const explicit = message.match(/\b(AI_[A-Z_]+|RUNTIME_[A-Z_]+|AUTH_[A-Z_]+|SESSION_[A-Z_]+)\b/u);
-  if (explicit?.[1]) {
-    return explicit[1];
-  }
+  const message = normalizeRuntimeErrorText(typeof error === 'string' ? error : record.message);
+  const explicit = message.match(RUNTIME_REASON_IN_MESSAGE);
+  if (explicit) return explicit[0];
+  if (direct) return direct;
+  if (typeof error === 'string') return null;
   const numeric = message.match(/\b(\d{3})\b/u);
   if (numeric?.[1]) {
     const mapped = normalizeNimiRuntimeReasonCode(numeric[1]);
@@ -207,6 +208,21 @@ function resolveRuntimeErrorReasonCodeMessage(
   return normalizeRuntimeErrorText(resolved) || entry.defaultMessage;
 }
 
+function isRawTransportOrEngineeringErrorMessage(rawMessage: string): boolean {
+  const trimmed = rawMessage.trim();
+  if (!trimmed) {
+    return true;
+  }
+  return RUNTIME_REASON_IN_MESSAGE.test(trimmed)
+    || /\brpc error:\s*code\s*=/iu.test(trimmed)
+    || /^\d+\s+[A-Z_]{3,}:\s*/u.test(trimmed)
+    || /^[A-Z][A-Z0-9_]{3,}(?::\s*.*)?$/u.test(trimmed)
+    || /\b(?:reasonCode|reason_code|traceId|trace_id|statusCode)\s*=/iu.test(trimmed)
+    || /\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EPIPE|EAI_AGAIN|ERR_NETWORK|GRPC|SQLITE_[A-Z_]+)\b/u.test(trimmed)
+    || /\bdial tcp\b|\bfetch failed\b|\bFailed to fetch\b|\bcontext_capacity_exceeded\b/iu.test(trimmed)
+    || /^(?:TypeError|ReferenceError|SyntaxError|RangeError|Error):/u.test(trimmed);
+}
+
 function shouldUseRuntimeErrorRawMessage(
   rawMessage: string,
   reasonCode: string,
@@ -214,6 +230,9 @@ function shouldUseRuntimeErrorRawMessage(
   fallbackMessage: string,
 ): boolean {
   if (!rawMessage) {
+    return false;
+  }
+  if (isRawTransportOrEngineeringErrorMessage(rawMessage)) {
     return false;
   }
   const normalizedRaw = rawMessage.toLowerCase();
@@ -237,7 +256,10 @@ export function toNimiRuntimeUserFacingError(
     source: 'runtime',
   });
   const fallbackMessage = normalizeRuntimeErrorText(options.fallbackMessage) || 'Runtime call failed';
-  const code = normalizeNimiRuntimeReasonCode(normalized.reasonCode) || NIMI_RUNTIME_REASON_CODES.RUNTIME_CALL_FAILED;
+  const normalizedCode = normalizeNimiRuntimeReasonCode(normalized.reasonCode);
+  const code = normalizedCode && normalizedCode !== NIMI_RUNTIME_REASON_CODES.RUNTIME_CALL_FAILED
+    ? normalizedCode
+    : (extractNimiRuntimeReasonCodeFromError(error) || NIMI_RUNTIME_REASON_CODES.RUNTIME_CALL_FAILED);
   const rawMessage = normalizeRuntimeErrorText(normalized.message);
   const actionHint = normalizeRuntimeErrorText(normalized.actionHint);
   const reasonCodeMessage = resolveRuntimeErrorReasonCodeMessage(
@@ -247,7 +269,7 @@ export function toNimiRuntimeUserFacingError(
 
   const baseMessage = shouldUseRuntimeErrorRawMessage(rawMessage, code, actionHint, fallbackMessage)
     ? rawMessage
-    : (reasonCodeMessage || rawMessage || fallbackMessage);
+    : (reasonCodeMessage || fallbackMessage);
   return {
     code,
     message: isOutcomeUncertainError(normalized)

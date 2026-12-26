@@ -99,6 +99,22 @@ test('Runtime reason message projection normalizes generated enum values and SDK
     ).message,
     'Connector disabled by policy',
   );
+  const rawGrpcProjection = toNimiRuntimeUserFacingError(
+    new Error('rpc error: code = NotFound desc = AI_CONFIG_NOT_FOUND'),
+    { fallbackMessage: 'Could not complete request.' },
+  );
+  assert.equal(rawGrpcProjection.code, 'AI_CONFIG_NOT_FOUND');
+  assert.doesNotMatch(rawGrpcProjection.message, /rpc error|AI_CONFIG_NOT_FOUND/u);
+  assert.match(rawGrpcProjection.message, /AI Capabilities/u);
+  const wrapped = toNimiRuntimeUserFacingError(
+    { reasonCode: 'RUNTIME_CALL_FAILED', message: 'Could not run (AI_CONFIG_NOT_FOUND)' },
+    { fallbackMessage: 'Could not complete request.' },
+  );
+  assert.deepEqual(wrapped, rawGrpcProjection);
+  assert.equal(toNimiRuntimeUserFacingError(
+    { reasonCode: 'APP_FUTURE_REASON', message: 'Request failed (APP_FUTURE_REASON)' },
+    { fallbackMessage: 'Could not open app.' },
+  ).message, 'Could not open app.');
   assert.equal(asNimiRuntimeCallError(new Error('boom')).reasonCode, 'RUNTIME_CALL_FAILED');
   assert.equal(
     formatNimiRuntimeErrorDetail({ reasonCode: ReasonCode.RUNTIME_UNAVAILABLE, message: 'down', traceId: 'trace-1' }),
