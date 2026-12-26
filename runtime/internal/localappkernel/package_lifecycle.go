@@ -228,6 +228,12 @@ var packageLifecycleSchemaStatements = []string{
 		PRIMARY KEY(app_id, source_class),
 		FOREIGN KEY(app_id, source_class) REFERENCES committed_app_release(app_id, source_class) ON DELETE CASCADE
 	)`,
+	`CREATE TABLE IF NOT EXISTS signed_app_catalog (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    envelope BLOB NOT NULL CHECK(length(envelope) BETWEEN 1 AND 16384),
+    etag TEXT NOT NULL,
+    index_bytes BLOB CHECK(length(index_bytes) BETWEEN 1 AND 4194304)
+  )`,
 	`CREATE TABLE IF NOT EXISTS public_app_catalog_browse_snapshot (
 		target_id TEXT NOT NULL,
 		os TEXT NOT NULL,
@@ -613,6 +619,18 @@ func (store *PackageLifecycleStore) CommitPackageRelease(ctx context.Context, in
 	}
 	if job.Kind == PackageJobRepair && !sameCommittedReleaseRepair(current, job.TargetRef, input) {
 		return CommitPackageReleaseResult{}, ErrStateConflict
+	}
+	// An update cannot replace a denial written after the download's last check.
+	if currentErr == nil && job.SourceClass == SourceClassVerified {
+		var status string
+		var revision int64
+		policyErr := tx.QueryRowContext(ctx, `SELECT policy_status,policy_revision FROM verified_app_policy_verification WHERE app_id=? AND source_class='verified' AND release_ref=?`, job.AppID, current.ReleaseRef).Scan(&status, &revision)
+		if policyErr != nil && !errors.Is(policyErr, sql.ErrNoRows) {
+			return CommitPackageReleaseResult{}, policyErr
+		}
+		if policyErr == nil && status == string(VerifiedPolicyBlocked) && (input.InitialPolicyVerification == nil || input.InitialPolicyVerification.PolicyRevision <= uint64(revision)) {
+			return CommitPackageReleaseResult{}, ErrRevisionConflict
+		}
 	}
 	registration, err := store.kernel.registrations.registerTx(ctx, tx, installedRegistrationMutation(input.Registration))
 	if err != nil {

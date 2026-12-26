@@ -1,7 +1,7 @@
 import { normalizeReleaseShellBootstrap } from '../../app-tools/lib/web-shell-bootstrap.mjs';
-import { createHash } from 'node:crypto';
+import { createHash, verify } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
+import { appendFile, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AwsClient } from 'aws4fetch';
@@ -99,7 +99,7 @@ export function cloudflareStore(env) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sql, params }),
       });
-      if (!result[0]?.success) throw new Error('D1 statement failed');
+      if (result.length !== 1 || result[0].success !== true) throw new Error('D1 statement failed');
       return result[0];
     },
     async put(key, bytes, putOptions = {}) {
@@ -142,9 +142,9 @@ export function cloudflareStore(env) {
   };
 }
 
-async function checkoutProduct(root, appId) {
+async function checkoutProduct(root, appId, product) {
   const stem = 'products/' + appId;
-  const p = await readJson(root, stem + '/product.json');
+  const p = product ?? await readJson(root, stem + '/product.json');
   if (p.app_id !== appId || !isValidSlug(p.slug))
     throw new Error('Unexpected Registry product');
   const sources = await Promise.all(
@@ -172,55 +172,148 @@ function nativeTargetVersions(row) {
     const descriptorId = row.latest_admitted_release_by_target[targetId]?.descriptor_id;
     const at = typeof descriptorId === 'string' ? descriptorId.lastIndexOf('@') : -1;
     const version = at > 0 ? descriptorId.slice(at + 1) : '';
-    if (version) out[targetId] = version;
+    if (!version) throw new Error('Invalid desktop target pointer for ' + targetId);
+    out[targetId] = version;
   }
   return out;
 }
 
-export async function reconcilePolicies(root, sha, store, confirmHead = liveHead) {
+export async function readPublishedDesktopIndex(key = required(process.env, 'NIMI_REGISTRY_PUBLIC_KEY')) {
+  const base = 'https://registry.nimi.ai/desktop/v1/';
+  const read = async (key, max) => {
+    const response = await fetch(base + key, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (response.status !== 200) throw new Error('Desktop publication unavailable: ' + response.status);
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of response.body) {
+      length += chunk.length;
+      if (length > max) throw new Error('Invalid desktop object size');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, length);
+  };
+  const envelope = JSON.parse(await read('current.json', 16384));
+  const publicKey = Buffer.from(key, 'base64');
+  const payload = Buffer.from(envelope.payload, 'base64');
+  if (envelope.kid !== 'registry-v1' || publicKey.length !== 32 || !verify(null, payload, {
+    key: { kty: 'OKP', crv: 'Ed25519', x: publicKey.toString('base64url') }, format: 'jwk',
+  }, Buffer.from(envelope.signature, 'base64'))) throw new Error('Desktop publication signature failed');
+  const { schema, repository: source, issued, expires, targets, commit, generation } = JSON.parse(payload);
+  const now = Math.floor(Date.now() / 1000);
+  if (schema !== 'nimi-desktop/v1' || source !== repository || !Number.isSafeInteger(issued) ||
+      !Number.isSafeInteger(generation) || generation < 1 || !/^[a-f0-9]{40}$/u.test(commit) ||
+      !Number.isSafeInteger(expires) || issued > now || expires <= now || expires - issued > 30 * 86400 ||
+      !isValidSha256(targets?.sha256)) throw new Error('Invalid or expired desktop publication');
+  const bytes = await read('indexes/' + targets.sha256 + '.json', 4 * 1024 * 1024);
+  if (bytes.length !== targets.size || createHash('sha256').update(bytes).digest('hex') !== targets.sha256)
+    throw new Error('Desktop index readback mismatch');
+  const index = JSON.parse(bytes);
+  if (index.schema !== 1 || !index.apps) throw new Error('Invalid desktop index');
+  return index.apps;
+}
+
+async function checkPublishedTargets(root, p, versions, published) {
+  if (published?.visibility !== 'public' || published.kill_switch?.active !== false ||
+      published.kill_switch.revision !== p.kill_switch.revision)
+    throw new Error('Desktop policy is not published for ' + p.app_id);
+  for (const [id, version] of Object.entries(versions)) {
+    const target = published.targets[id];
+    const bytes = await readFile(path.join(root, 'descriptors', p.app_id, version + '.json'));
+    if (target?.version !== version || target.descriptor_bytes !== bytes.length ||
+        target.descriptor_sha256 !== createHash('sha256').update(bytes).digest('hex'))
+      throw new Error('Desktop target is not published for ' + p.app_id + '/' + id);
+  }
+}
+
+export async function reconcilePolicies(root, sha, store, confirmHead = liveHead, readDesktop = readPublishedDesktopIndex) {
   const checkpoint = (await store.query('SELECT revision FROM registry_state WHERE singleton=1')).results[0]
     ?.revision;
   if ((await confirmHead()) !== sha) throw new Error('Registry checkout superseded');
-  if (checkpoint === sha) return;
-  const index = await readJson(root, 'index.json');
-  let ids;
-  if (checkpoint) git(root, 'merge-base', '--is-ancestor', checkpoint, sha);
-  if (!checkpoint) ids = await dir(root, 'products');
-  else {
-    // Include intermediate changes that were reverted after a partially applied sync.
-    const changes = git(
-      root,
-      'log',
-      '--format=',
-      '--name-only',
-      checkpoint + '..' + sha,
-      '--',
-      'products',
-      'index.json',
-    )
-      .split(/\r?\n/u)
-      .filter(Boolean);
-    const keys = new Set(changes.filter((p) => p.startsWith('products/')).map((p) => p.split('/')[1]));
-    if (changes.includes('index.json')) {
-      // Compare the applied D1 values with the desired native pointers, including
-      // recovery from an interrupted write whose Registry change was reverted.
-      const { results } = await store.query('SELECT app_id, pc_target_versions_json FROM products');
-      const applied = new Map(results.map(row => [row.app_id, row.pc_target_versions_json]));
-      for (const id of new Set([...applied.keys(), ...Object.keys(index.apps)])) {
-        const versions = JSON.stringify(nativeTargetVersions(index.apps[id]));
-        if ((applied.get(id) ?? '{}') !== versions) keys.add(id);
+  const legacy = (await readdir(root)).includes('index.json');
+  if (checkpoint && checkpoint !== sha) git(root, 'merge-base', '--is-ancestor', checkpoint, sha);
+  // A partially applied commit can be reverted before the next successful checkpoint.
+  const paths = checkpoint && checkpoint !== sha ? git(root, 'log', '--format=', '--name-only', checkpoint + '..' + sha, '--', 'products')
+    .split(/\r?\n/u).filter(Boolean) : [];
+  // A mixed checkout must not translate missing desktop approvals into empty D1 pointers.
+  // Read every required local input before the first normal write, including on the initial migration.
+  const products = new Map();
+  let inputError = legacy ? new Error('Legacy Registry root index.json is not a supported input') : null;
+  for (const id of await readdir(path.join(root, 'products'))) {
+    const stem = 'products/' + id;
+    const product = await readJson(root, stem + '/product.json');
+    let versions = {};
+    const active = (await dir(root, stem + '/desktop')).includes('active.json');
+    if (active !== product.distribution_modes.includes('desktop')) {
+      inputError ??= new Error('Expected desktop/active.json to match distribution_modes for ' + id);
+    } else if (active) {
+      const row = await readJson(root, stem + '/desktop/active.json');
+      if (!['public', 'hidden'].includes(row.visibility) || !Object.keys(row.latest_admitted_release_by_target ?? {}).length)
+        inputError ??= new Error('Invalid desktop/active.json for ' + id);
+      else versions = nativeTargetVersions(row);
+    }
+    products.set(id, { product, versions });
+  }
+  if (!products.size) throw new Error('Registry product input is empty');
+  const ids = new Set(checkpoint ? paths.map((name) => name.split('/')[1]) : products.keys());
+  // A Web checkpoint can precede desktop convergence. Compare the actual live pointers
+  // even when main has not moved since the previous attempt.
+  const appliedRows = (await store.query('SELECT app_id,pc_target_versions_json,blocked,visible FROM products')).results;
+  const live = new Map(appliedRows.map(row => [row.app_id, row]));
+  for (const [id, { product, versions }] of products) {
+    const row = live.get(id);
+    if (!row || row.visible !== Number(product.visibility === 'public') || row.blocked !== Number(product.kill_switch.active) ||
+        (!row.blocked && row.pc_target_versions_json !== JSON.stringify(versions))) ids.add(id);
+  }
+  if (!ids.size && !inputError && checkpoint === sha) return;
+  const pendingProducts = [];
+  const requested = [...ids];
+  for (let i = 0; i < requested.length; i += 50) {
+    const batch = requested.slice(i, i + 50);
+    const { results } = await store.query('SELECT * FROM products WHERE app_id IN (SELECT value FROM json_each(?))', JSON.stringify(batch));
+    const applied = new Map(results.map((row) => [row.app_id, row]));
+    for (const id of batch) {
+      const previous = applied.get(id);
+      if (previous && previous.policy_commit !== sha) git(root, 'merge-base', '--is-ancestor', previous.policy_commit, sha);
+      const entry = products.get(id);
+      if (!entry) throw new Error('Missing Registry product ' + id);
+      const { p, web } = await checkoutProduct(root, id, entry.product);
+      if (inputError) {
+        if (previous && p.kill_switch.active && !previous.blocked) {
+          const blocked = await store.query(
+            'UPDATE products SET blocked=1 WHERE app_id=? AND policy_commit=?', id, previous.policy_commit);
+          if (!blocked.meta?.changes) throw new Error('Concurrent suspension change for ' + id);
+        }
+        continue;
+      }
+      const targetVersions = p.kill_switch.active ? {} : entry.versions;
+      const prior = JSON.parse(previous?.pc_target_versions_json ?? '{}');
+      const awaitDesktop = Object.entries(targetVersions).some(([key, version]) =>
+        previous?.blocked || !previous?.visible || prior[key] !== version);
+      pendingProducts.push({ id, p, web, previous, targetVersions, awaitDesktop });
+    }
+  }
+  if (inputError) throw inputError;
+  // Enforce suspensions and independent Web changes before doing any desktop readback.
+  pendingProducts.sort((a, b) => Number(b.p.kill_switch.active) - Number(a.p.kill_switch.active) ||
+    Number(a.awaitDesktop) - Number(b.awaitDesktop));
+  let publication;
+  const deferred = [];
+  for (const { id, p, web, previous, targetVersions, awaitDesktop } of pendingProducts) {
+    let liveVersions = targetVersions;
+    if (awaitDesktop) {
+      publication ??= readDesktop();
+      try {
+        await checkPublishedTargets(root, p, targetVersions, (await publication)[id]);
+      } catch (error) {
+        deferred.push(id + ': ' + error.message);
+        // Keep existing suspensions and only the previously served targets still present in this checkout.
+        if (previous && (previous.blocked || !previous.visible)) continue;
+        const prior = JSON.parse(previous?.pc_target_versions_json ?? '{}');
+        liveVersions = Object.fromEntries(Object.entries(prior).filter(([key]) => Object.hasOwn(targetVersions, key)));
       }
     }
-    ids = [...keys];
-  }
-  for (const id of ids) {
-    const { p, web } = await checkoutProduct(root, id);
-    const previous = (await store.query('SELECT * FROM products WHERE app_id=?', id)).results[0];
-    if (previous?.policy_commit === sha) continue;
-    if (previous) git(root, 'merge-base', '--is-ancestor', previous.policy_commit, sha);
-    const targetVersions = nativeTargetVersions(index.apps[id]);
     const values = [
-      p.slug, id, JSON.stringify(targetVersions), Number(p.visibility === 'public'),
+      p.slug, id, JSON.stringify(liveVersions), Number(p.visibility === 'public'),
       Number(p.kill_switch.active), p.origin ?? null, web?.client_id ?? null,
       web?.source_revision ?? null, Number(web?.status === 'active'), sha,
     ];
@@ -272,6 +365,11 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
     checkpoint ?? null,
   );
   if (done.meta.changes === 0) throw new Error('Concurrent checkpoint update');
+  if (deferred.length) {
+    const error = new Error('Desktop publication pending: ' + deferred.join(', '));
+    error.desktopPending = true;
+    throw error;
+  }
 }
 
 async function fetchBundle(url, size) {
@@ -411,7 +509,7 @@ export async function publishProduct(
   }
   if ((await io.head()) !== sha) throw new Error('Superseded Web publication');
   const change = await store.query(
-    'UPDATE products SET active_version=?,active_digest=?,active_routing_mode=?,active_cross_origin_isolation=?,active_shell_bootstrap_json=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
+    'UPDATE products SET ready=0,active_version=?,active_digest=?,active_routing_mode=?,active_cross_origin_isolation=?,active_shell_bootstrap_json=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
     v,
     release.sha256,
     routingMode,
@@ -783,8 +881,21 @@ async function main() {
   if (!target) throw new Error('Expected a trusted Registry checkout');
   const root = path.resolve(target),
     sha = git(root, 'rev-parse', 'HEAD');
-  if (mode === 'policy') return reconcilePolicies(root, sha, store);
+  if (mode === 'policy') {
+    try {
+      return await reconcilePolicies(root, sha, store);
+    } catch (error) {
+      if (error.desktopPending && process.env.GITHUB_OUTPUT) {
+        await appendFile(process.env.GITHUB_OUTPUT, 'desktop_pending=true\n');
+      }
+      throw error;
+    }
+  }
   if (mode === 'storefront') {
+    const compiled = await readFile(path.join(root, 'projections/catalog/v2/registry_commit.txt'), 'utf8');
+    const checkpoint = (await store.query('SELECT revision FROM registry_state WHERE singleton=1')).results[0];
+    if (compiled.trim() !== sha || checkpoint?.revision !== sha)
+      throw new Error('Registry compilation or applied policies differ from selected commit');
     return syncPublicStorefronts(root, sha, store, { head: liveHead, download: fetchBundle });
   }
   let after = '',

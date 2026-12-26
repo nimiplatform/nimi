@@ -13,6 +13,7 @@ import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import {
   AppPackageSourceClass,
+  ReasonCode,
   type ApprovedAppCatalogTarget,
   type AppPackageInfo,
   type CommittedAppRelease,
@@ -21,6 +22,13 @@ import {
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection';
 import type { AppCardActionId } from '../src/shell/renderer/features/apps/apps-card-actions';
 import { writeAppUpdatePolicy } from '../src/shell/renderer/features/apps/apps-update-preferences';
+
+const declaration = {
+  intendedAudience: 'general', contentDescriptors: [], aiDirectInteraction: false, aiInteractionNotice: 'absent',
+  aiRiskFeatures: [], aiSubjectNotice: 'not-applicable', aiOutputs: [], publisherDirectExternalNetwork: false,
+  telemetry: [], thirdPartyAccount: 'none', userContentSharing: 'none', commercialFeatures: [],
+  sensitiveDataCategories: [], highImpactDecisionUses: [],
+};
 
 function entryFixture(): DesktopAppsEntry {
   return {
@@ -33,7 +41,8 @@ function entryFixture(): DesktopAppsEntry {
     },
     catalogTarget: {
       policyBlocked: false,
-      version: '0.2.0',
+      version: '0.2.0', targetId: 'desktop-universal',
+      safetyDeclaration: { ...declaration, intendedAudience: 'teen' },
       approvedTargetSelector: new Uint8Array([1, 2, 3, 4]),
     } as unknown as ApprovedAppCatalogTarget,
     localDevelopment: null,
@@ -49,7 +58,7 @@ function entryFixture(): DesktopAppsEntry {
     summary: null,
     appInfo: {
       appId: 'nimi.lab',
-      version: '0.1.6',
+      version: '0.1.6', safetyDeclaration: declaration,
       releaseNotesMarkdown: '## 0.1.6\n- installed version notes',
       licenseIdentifier: 'Apache-2.0',
       licenseText: 'Apache License\nVersion 2.0',
@@ -57,7 +66,7 @@ function entryFixture(): DesktopAppsEntry {
   };
 }
 
-test('Apps update section renders policy, pending update, version facts and release notes', async () => {
+async function withUpdateView(run: (dom: JSDOM, root: import('react-dom/client').Root) => Promise<void>) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   const values = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
@@ -68,26 +77,45 @@ test('Apps update section renders policy, pending update, version facts and rele
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     React, IS_REACT_ACT_ENVIRONMENT: true,
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+    SVGElement: dom.window.SVGElement, DOMRect: dom.window.DOMRect,
   };
+  Object.assign(dom.window, { ResizeObserver: values.ResizeObserver, matchMedia: () => ({
+    matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }) });
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.ts');
-  const { AppsUpdateSection } = await import('../src/shell/renderer/features/apps/apps-update-section.js');
   await initI18n();
   await changeLocale('en');
   const root = createRoot(dom.window.document.getElementById('root')!);
+  try {
+    await run(dom, root);
+  } finally {
+    await act(async () => { root.unmount(); });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    dom.window.close();
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+}
+
+test('Apps update section renders policy, pending update, version facts and release notes', async () => {
   const actions: AppCardActionId[] = [];
   const infoRequests: GetAppPackageInfoRequest[] = [];
   const readPackageInfo = async (request: GetAppPackageInfoRequest): Promise<AppPackageInfo> => {
     infoRequests.push(request);
     return {
       appId: 'nimi.lab',
-      version: '0.2.0',
+      version: '0.2.0', targetId: 'desktop-universal',
       releaseNotesMarkdown: '## Fixes\n- sandbox escapes closed',
     } as AppPackageInfo;
   };
-  try {
+  await withUpdateView(async (dom, root) => {
+    const { AppsUpdateSection } = await import('../src/shell/renderer/features/apps/apps-update-section.js');
     await act(async () => {
       root.render(
         <AppsUpdateSection
@@ -114,6 +142,10 @@ test('Apps update section renders policy, pending update, version facts and rele
     assert.match(facts, /Installed content updated/u);
     assert.match(facts, /2025/u);
     await act(async () => { await Promise.resolve(); });
+    const diff = section.querySelector('[data-testid="apps-safety-declaration-diff"]');
+    assert.equal(diff?.getAttribute('data-changes'), '1');
+    assert.match(diff?.textContent ?? '', /General audience/u);
+    assert.match(diff?.textContent ?? '', /Teens/u);
     assert.equal(infoRequests.length, 1);
     assert.deepEqual([...infoRequests[0]!.approvedTargetSelector], [1, 2, 3, 4]);
     assert.equal(infoRequests[0]!.launchSelector.length, 0);
@@ -137,13 +169,72 @@ test('Apps update section renders policy, pending update, version facts and rele
       writeAppUpdatePolicy('nimi.lab', 'auto');
     });
     assert.match(section.querySelector('[data-testid="apps-update-policy"]')?.textContent ?? '', /Start updates automatically/u);
-  } finally {
-    await act(async () => { root.unmount(); });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    dom.window.close();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
+  });
+});
+
+test('AppsPanel resolves update notes and safety differences for a unique appId link without an entryKey', async () => {
+  await withUpdateView(async (dom, root) => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+    const { AppsPanel } = await import('../src/shell/renderer/features/apps/apps-panel.js');
+    const { AppsDownloadsProvider } = await import('../src/shell/renderer/features/apps/apps-downloads-context.js');
+    const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+    const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+    const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+    const store = createAppStore();
+    const client = new QueryClient();
+    const entry = entryFixture();
+    const appId = entry.identity.appId;
+    const target = { ...entry.catalogTarget!, appId, appAccess: [], capabilityContractRefs: [], osStorageDisclosures: [] };
+    const selections: object[] = [];
+    const result = { reasonCode: ReasonCode.ACTION_EXECUTED };
+    const apps = {
+      listAppPackageJobs: async () => ({ ...result, jobs: [] }),
+      listCommittedAppReleases: async () => ({ ...result, releases: [{
+        ...entry.committedRelease, appId, appAccess: [], launchSelector: new Uint8Array([1]), releaseRef: 'editor',
+      }] }),
+      listApprovedAppCatalogTargets: async () => ({
+        ...result, targets: [{ ...target, approvedTargetSelector: new Uint8Array(), safetyDeclaration: undefined }],
+        hostTarget: 'windows-x86_64', stale: false, refreshInProgress: false,
+      }),
+      resolveApprovedAppTarget: async (selection: object) => { selections.push(selection); return { ...result, target }; },
+      getAppPackageInfo: async (request: GetAppPackageInfoRequest) => ({ ...result, info: request.approvedTargetSelector.length
+        ? { appId, version: target.version, targetId: target.targetId, releaseNotesMarkdown: 'Latest editor features' }
+        : { ...entry.appInfo, iconPngBase64: 'aWNvbg==', summary: 'Editor', appAccess: [], capabilityContractRefs: [], osStorageDisclosure: [] } }),
+    };
+    const bindings = {
+      sdk: { machineProduct: () => ({ apps }) },
+      app: { commands: { firstRun: { getSelectedDataRoot: async () => ({
+        state: 'ready_for_use', dataRoot: { status: 'ready', rootActivationId: 'test' }, hostProfileScopeRoot: '/test',
+      }) } } },
+    };
+    Object.assign(dom.window, { __NIMI_ELECTRON_TEST__: { invoke: async () => [], listen: () => () => {} } });
+    const offline = async () => { throw Error('offline'); };
+    const click = async (id: string) => {
+      const button = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]');
+      assert.ok(button, id);
+      await act(async () => button.click());
+    };
+    try {
+      await store.navigation.push({ id: 'apps', appId });
+      await act(async () => root.render(
+        <AppStoreProvider store={store}><QueryClientProvider client={client}>
+          <DesktopRendererBindingProvider bindings={bindings as never}><AppsDownloadsProvider>
+            <TooltipProvider><AppsPanel storefrontDirectory={{ home: offline, list: offline, detail: offline }} /></TooltipProvider>
+          </AppsDownloadsProvider></DesktopRendererBindingProvider>
+        </QueryClientProvider></AppStoreProvider>,
+      ));
+      for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+      assert.deepEqual(selections, [{ appId, targetId: 'desktop-universal', version: '0.2.0' }]);
+      await click('apps-about-more');
+      await click('apps-properties-nav:update');
+      const doc = dom.window.document;
+      assert.match(doc.querySelector('[data-testid="apps-update-notes"]')?.textContent ?? '', /Latest editor features/);
+      assert.equal(doc.querySelector('[data-testid="apps-safety-declaration-diff"]')?.getAttribute('data-changes'), '1');
+    } finally {
+      await act(async () => root.render(null));
+      client.clear();
+      store.navigation.dispose();
     }
-  }
+  });
 });

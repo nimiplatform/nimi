@@ -118,6 +118,18 @@ export function validateCreativePublicDist(creativeDistDir) {
   for (const rel of files) {
     assert(!FORBIDDEN_CREATIVE_PATH.test(rel), `Forbidden or trusted-boundary file in Creative public dist: ${rel}`);
   }
+  for (const language of ['zh', 'en']) {
+    const template = '_storefront/' + language + '.tpl';
+    assert(files.includes(template), 'Missing Creative storefront template: ' + template);
+    const markup = fs.readFileSync(path.join(creativeDistDir, template), 'utf8');
+    for (const slot of ['name', 'summary', 'cover', 'icon', 'desktop', 'web', 'versions', 'introduction', 'included', 'bundle', 'age', 'declaration', 'profiles']) {
+      assert(markup.includes('data-store="' + slot + '"'), 'Missing storefront slot ' + slot + ' in ' + template);
+    }
+    assert(markup.includes('<script type="application/json" id="store-product"></script>'),
+      'Missing storefront product JSON slot in ' + template);
+    assert(markup.includes('rel="canonical"') && markup.includes('property="og:title"') &&
+      markup.includes('property="og:url"') && markup.includes('<title>'), 'Missing storefront metadata in ' + template);
+  }
   return {
     routes: [...new Set(routes)].sort(),
     routesSha256: sha256(routesRaw),

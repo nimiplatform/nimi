@@ -33,6 +33,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 180
     env:
+      NIMI_REGISTRY_PUBLIC_KEY: ${{ vars.NIMI_REGISTRY_PUBLIC_KEY }}
       SOURCE_SHA: ${{ inputs.source_ref || github.sha }}
       REALM_TARGET: ${{ inputs.realm_target }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -113,6 +114,9 @@ jobs:
           go -C runtime test ./internal/services/account ./internal/services/localservice -run 'TestProtectedBinaryCustody|TestSearchCatalogModels' -count=1
       - name: Prepare the Metal compiler for the MLX runner
         run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Require Registry public key before signing
+        if: inputs.realm_target == 'production'
+        run: node scripts/lib/runtime-registry-key.mjs
       - name: Import signing identities into a temporary Keychain
         env:
           SIGNING_P12_BASE64: ${{ secrets.NIMI_MACOS_SIGNING_P12_BASE64 }}

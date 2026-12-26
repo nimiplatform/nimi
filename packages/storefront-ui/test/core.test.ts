@@ -257,6 +257,7 @@ describe('storefrontHomeSchema and storefrontDetailSchema contract alignment', (
     const detail = {
       ...makeCard(),
       schema_version: 2 as const,
+      revision: 'b'.repeat(64),
       detail_status: 'published' as const,
       publisher: null,
       storefront: null,

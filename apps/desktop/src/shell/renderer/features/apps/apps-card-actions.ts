@@ -1,4 +1,5 @@
-import { AppPackageJobPhase, AppPackageSourceClass, type AppPackageJob, type CommittedAppRelease } from '@nimiplatform/sdk/runtime/wire-types';
+import { AppPackageJobPhase, AppPackageSourceClass, ReasonCode, type AppPackageJob, type CommittedAppRelease } from '@nimiplatform/sdk/runtime/wire-types';
+import type { TFunction } from 'i18next';
 import semver from 'semver';
 
 // @nimi-authority: rule.nimi.desktop.shell-ui.r053
@@ -17,11 +18,13 @@ export interface AppCardActionPlan {
 type AppsActionEntry = {
   readonly catalogTarget: {
     readonly policyBlocked: boolean;
+    readonly policyReason?: string;
+    readonly policyRevision?: string;
     readonly version?: string;
     readonly approvedTargetSelector?: Uint8Array;
   } | null;
   readonly catalogStale?: boolean;
-  readonly committedRelease: Pick<CommittedAppRelease, 'sourceClass'> & { readonly version?: string; readonly programFilesMissing?: boolean } | null;
+  readonly committedRelease: Pick<CommittedAppRelease, 'sourceClass' | 'policyDenial'> & { readonly version?: string; readonly programFilesMissing?: boolean } | null;
   readonly localDevelopment: { readonly sourceUnavailable?: true; readonly selector?: string } | null;
   readonly packageJob: Pick<AppPackageJob, 'cancelable' | 'phase'> | null;
   readonly run: { readonly state: string } | null;
@@ -102,17 +105,35 @@ export function actionPlanForLocalDevelopmentEntry(runState: string | null): App
   };
 }
 
+export function appPolicyDenial(entry: AppsActionEntry) {
+  const release = entry.committedRelease;
+  if (entry.localDevelopment || release?.sourceClass === AppPackageSourceClass.USER_IMPORTED) return null;
+  if (release?.policyDenial) return release.policyDenial;
+  // A local recheck can lift a suspension while the old browse snapshot is still on disk.
+  if (release && entry.catalogStale) return null;
+  const target = entry.catalogTarget;
+  return target?.policyBlocked ? {
+    reasonCode: ReasonCode.APP_PACKAGE_POLICY_BLOCKED, reason: target.policyReason, revision: target.policyRevision,
+  } : null;
+}
+
+export function appPolicyMessage(denial: NonNullable<ReturnType<typeof appPolicyDenial>>, t: TFunction): string {
+  return denial.reasonCode === ReasonCode.APP_CATALOG_ROW_ABSENT ? t('Apps.catalog.rowAbsent')
+    : t('Apps.catalog.policyBlocked', { reason: denial.reason || t('Apps.catalog.policyBlockedFallback') });
+}
+
 export function actionPlanForEntry(entry: AppsActionEntry): AppCardActionPlan {
+  const denied = appPolicyDenial(entry);
   if (entry.localDevelopment?.sourceUnavailable && !isLocalDevelopmentRunActive(entry.run?.state ?? null)) {
     return { primary: null, secondary: [DETAILS, REMOVE] };
   }
   if (entry.committedRelease?.programFilesMissing && !entry.localDevelopment && !packageJobActive(entry.packageJob) && !isLocalDevelopmentRunActive(entry.run?.state ?? null)) {
-    return { primary: entry.catalogTarget?.policyBlocked ? null : { id: 'repair' }, secondary: [DETAILS] };
+    return { primary: denied ? null : { id: 'repair' }, secondary: [DETAILS] };
   }
   const base = entry.localDevelopment
     ? actionPlanForLocalDevelopmentEntry(entry.run?.state ?? null)
     : isInstalledPackage(entry) && (!packageJobActive(entry.packageJob) || isLocalDevelopmentRunActive(entry.run?.state ?? null))
-      ? { primary: entry.catalogTarget?.policyBlocked && !isLocalDevelopmentRunActive(entry.run?.state ?? null) ? null : LAUNCH,
+      ? { primary: denied && !isLocalDevelopmentRunActive(entry.run?.state ?? null) ? null : LAUNCH,
           secondary: isLocalDevelopmentRunActive(entry.run?.state ?? null) ? [DETAILS, STOP] : canRequestLocalPackageUpdate(entry) ? [DETAILS, { id: 'update' as const }] : [DETAILS] }
       : { primary: null, secondary: [DETAILS] };
   return entry.packageJob?.cancelable
@@ -133,7 +154,7 @@ export function canRequestCatalogInstall(entry: AppsActionEntry): boolean {
 }
 
 export function hasAvailableCatalogUpdate(entry: AppsActionEntry): boolean {
-  if (!hasLiveCatalogAuthority(entry)) return false;
+  if (!entry.catalogTarget || entry.catalogStale || appPolicyDenial(entry)) return false;
   const target = entry.catalogTarget?.version;
   const current = entry.committedRelease?.version;
   return Boolean(!entry.localDevelopment && entry.committedRelease?.sourceClass === AppPackageSourceClass.VERIFIED
@@ -141,7 +162,7 @@ export function hasAvailableCatalogUpdate(entry: AppsActionEntry): boolean {
 }
 
 export function canRequestCatalogUpdate(entry: AppsActionEntry): boolean {
-  return hasAvailableCatalogUpdate(entry) && !entry.catalogTarget?.policyBlocked
+  return hasAvailableCatalogUpdate(entry)
     && !packageJobActive(entry.packageJob) && !isLocalDevelopmentRunActive(entry.run?.state ?? null);
 }
 

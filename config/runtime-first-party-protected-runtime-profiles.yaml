@@ -58,6 +58,7 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeLocalService/ListLocalAudits
       - method_id: /nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets
+      - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage

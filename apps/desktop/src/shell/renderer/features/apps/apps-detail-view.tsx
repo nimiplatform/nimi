@@ -78,6 +78,8 @@ import { AppsSafetyDeclarationSection, resolveSafetyDeclarationState, type AppsS
 import type { DesktopAppsEntry, DesktopAppsProjectionSource } from './apps-panel-projection.js';
 import {
   actionPlanForEntry,
+  appPolicyDenial,
+  appPolicyMessage,
   appsStopDisabled,
   canRequestCatalogInstall,
   canRequestCatalogUpdate, canRequestLocalPackageUpdate,
@@ -731,6 +733,7 @@ function InstalledAppsDetailView({
   });
   const release = entry.committedRelease;
   const catalog = entry.catalogTarget;
+  const denial = appPolicyDenial(entry);
   const installedRun = entry.run && 'accessAvailable' in entry.run ? entry.run : null;
   const focusFailure = activeAction === 'launch' ? null : installedFocusFailure(installedRun);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
@@ -745,15 +748,15 @@ function InstalledAppsDetailView({
     [entry, i18n.language],
   );
   const productOrigin = resolveEntryOrigin(entry);
-  const localDownloadSize = formatPackageByteSize(catalog?.assetSize);
-  const declaredCapabilities = entry.appInfo?.capabilityContractRefs ?? catalog?.capabilityContractRefs ?? [];
-  const storagePolicyKind = entry.appInfo?.storagePolicyKind ?? catalog?.storagePolicyKind ?? null;
-  const licenseIdentifier = entry.appInfo?.licenseIdentifier || catalog?.sourceLicenseSpdxExpression || null;
-  const reviewDepthTier = appSourceForEntry(entry) === 'verified'
-    && catalog?.admissionTrustTier
-    && (!release || release.version === catalog.version)
-    ? catalog.admissionTrustTier
-    : null;
+  const approved = catalog?.approvedTargetSelector.length ? catalog : null;
+  const shownTarget = release ? null : approved;
+  const localDownloadSize = formatPackageByteSize(shownTarget?.assetSize);
+  const declaredCapabilities = entry.appInfo?.capabilityContractRefs ?? shownTarget?.capabilityContractRefs ?? [];
+  const storagePolicyKind = entry.appInfo?.storagePolicyKind ?? shownTarget?.storagePolicyKind ?? null;
+  const licenseIdentifier = entry.appInfo?.licenseIdentifier || shownTarget?.sourceLicenseSpdxExpression || null;
+  const attribution = appSourceForEntry(entry) === 'verified' ? release ?? approved : null;
+  const reviewDepthTier = attribution?.admissionTrustTier || null;
+  const upstream = attribution?.productUpstream;
 
   useEffect(() => () => {
     if (copyResetTimerRef.current !== null) {
@@ -769,14 +772,12 @@ function InstalledAppsDetailView({
   const stopDisabled = appsStopDisabled(actionsDisabled, activeAction);
 
   const declaredAppAccess = release?.appAccess ?? catalog?.appAccess ?? [];
-  // The installed information snapshot is the exact installed version; the
-  // Catalog declaration substitutes only for the same release, and a failed
-  // read is shown as unavailable rather than undeclared.
+  // A list summary has no safety declaration. Installed versions use their own local snapshot.
   const safetyDeclarationState = resolveSafetyDeclarationState({
     installedVersion: release?.version ?? null,
     installedInfo: entry.appInfo,
     installedInfoError: entry.appInfoError,
-    catalog,
+    catalog: shownTarget,
   });
   const safetyDeclarationSource: AppsSafetyDeclarationSource = appSourceForEntry(entry) === 'user_imported' ? 'local' : 'registry';
   const safetyDeclarationSection = (compact: boolean): ReactElement => (
@@ -792,29 +793,29 @@ function InstalledAppsDetailView({
     ? { status: 'error' }
     : entry.appInfo
       ? { status: 'loaded', content: storefrontView.introductionMarkdown || null, truncated: false }
-      : entry.catalogStale && !release
+      : !release && !approved
         ? { status: 'loaded', content: null, truncated: false }
         : { status: 'loading' };
   const aboutDeveloper = entry.appInfo?.author?.trim()
-    || (catalog?.publisherGithubNamespace?.trim() ? `@${catalog.publisherGithubNamespace.trim()}` : null);
+    || (shownTarget?.publisherGithubNamespace?.trim() ? `@${shownTarget.publisherGithubNamespace.trim()}` : null);
   const aboutLinks = [
     ...(entry.appInfo?.homepageUrl ? [{ id: 'homepage', label: t('Apps.info.homepage'), url: entry.appInfo.homepageUrl }] : []),
     ...(entry.appInfo?.supportUrl ? [{ id: 'support', label: t('Apps.info.support'), url: entry.appInfo.supportUrl }] : []),
-    ...(catalog?.sourceRepository ? [{ id: 'repository', label: t('Apps.catalog.sourceRepository'), url: catalog.sourceRepository }] : []),
+    ...(shownTarget?.sourceRepository ? [{ id: 'repository', label: t('Apps.catalog.sourceRepository'), url: shownTarget.sourceRepository }] : []),
   ];
   const aboutExtraFacts: readonly { readonly label: string; readonly value: string; readonly href?: string }[] = [
     ...(storefrontView.category
       ? [{ label: t('Apps.storefront.categoryLabel'), value: t(`Apps.storefront.category.${storefrontView.category}`) }]
       : []),
-    ...(catalog?.productUpstream?.name
+    ...(upstream?.name
       ? [{
           label: t('Apps.storefront.upstreamLabel'),
-          value: catalog.productUpstream.name,
-          href: catalog.productUpstream.url || undefined,
+          value: upstream.name,
+          href: upstream.url || undefined,
         }]
       : []),
     ...(localDownloadSize ? [{ label: t('Apps.storefront.downloadSizeLabel'), value: localDownloadSize }] : []),
-    ...(catalog ? [{ label: t('Apps.storefront.platformLabel'), value: catalog.os === 'any' ? t('Apps.catalog.managedWebPlatform') : `${catalog.os} / ${catalog.arch}` }] : []),
+    ...(entry.appInfo?.targetId || shownTarget ? [{ label: t('Apps.storefront.platformLabel'), value: entry.appInfo?.targetId || shownTarget!.targetId }] : []),
     ...(licenseIdentifier ? [{ label: t('Apps.storefront.licenseLabel'), value: licenseIdentifier }] : []),
     ...(storagePolicyKind
       ? [{
@@ -910,6 +911,7 @@ function InstalledAppsDetailView({
       label: t('Apps.detail.technicalTitle'),
       rows: [
         ...(release ? [{ label: t('Apps.detail.releaseRef'), value: release.releaseRef, mono: true }] : []),
+        ...(release?.policyDenial?.revision ? [{ label: t('Apps.catalog.policyRevision'), value: release.policyDenial.revision, mono: true }] : []),
         ...(release
           ? (entry.appInfo ? [
             { label: t('Apps.catalog.capabilities'), value: entry.appInfo.capabilityContractRefs.join(', ') || t('Apps.catalog.none'), mono: true },
@@ -928,10 +930,10 @@ function InstalledAppsDetailView({
       label: t('Apps.safety.sectionTitle'),
       content: safetyDeclarationSection(false),
     },
-    ...(catalog ? [{
+    ...(approved ? [{
       id: 'registry',
       label: t('Apps.detail.catalogTargetTitle'),
-      rows: catalogRegistryFactRows(catalog, t),
+      rows: catalogRegistryFactRows(approved, t),
     }] : []),
     ...(release ? [{
       id: 'update',
@@ -1112,9 +1114,9 @@ function InstalledAppsDetailView({
               </InlineAlert>
             );
           })() : null}
-          {catalog?.policyBlocked ? (
+          {denial ? (
             <InlineAlert tone="danger" className="mt-3" data-testid="apps-catalog-policy-blocked">
-              {t('Apps.catalog.policyBlocked', { reason: catalog.policyReason ?? t('Apps.catalog.policyBlockedFallback') })}
+              {appPolicyMessage(denial, t)}
             </InlineAlert>
           ) : null}
           {focusFailure ? <AppsActionErrorAlert className="mt-3" testId="apps-focus-failed" error={{ message: t('Apps.focusFailed'), detail: focusFailure }} />

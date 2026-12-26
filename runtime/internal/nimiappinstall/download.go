@@ -41,6 +41,7 @@ type DownloadedPackage struct {
 }
 
 type DownloadHooks struct {
+	installedRepair        bool
 	Progress               filedownload.ProgressFunc
 	TransferComplete       func() error
 	PreservePartialOnError func(error) bool
@@ -95,7 +96,7 @@ func (downloader *Downloader) Download(
 	}
 	if resolved.Selector.DescriptorID() == "" || resolved.Selector.DescriptorID() != resolved.DescriptorID ||
 		resolved.Selector.TargetID() != resolved.Target.TargetID ||
-		resolved.Selector.ObservedRegistryCommit() != resolved.RegistryRevision || resolved.Visibility != "public" ||
+		resolved.Selector.ObservedRegistryCommit() != resolved.RegistryRevision || (!hooks.installedRepair && resolved.Visibility != "public") ||
 		resolved.KillSwitch.Active || !resolved.Release.Immutable || resolved.Release.Prerelease {
 		return DownloadedPackage{}, fmt.Errorf("validate approved public App download selection: %w", ErrInvalidDownloadTarget)
 	}

@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppPackageJobKind, AppPackageJobPhase, AppPackageSourceClass, type AppPackageJob } from '@nimiplatform/sdk/runtime/wire-types';
 import { initI18n, changeLocale } from '../src/shell/renderer/i18n';
-import { AppsDownloadsView, failedDownloadNeedsAttention } from '../src/shell/renderer/features/apps/apps-downloads-view.js';
+import { AppsDownloadsView, downloadJobSelection, failedDownloadNeedsAttention } from '../src/shell/renderer/features/apps/apps-downloads-view.js';
 import { dismissDownloadsHint, readDownloadsHintDismissed } from '../src/shell/renderer/features/apps/apps-downloads-hint-preferences.js';
 import type { AppsDownloadsContextValue } from '../src/shell/renderer/features/apps/apps-downloads-context.js';
 import { DownloadMetrics } from '../src/shell/renderer/components/download-metrics.js';
@@ -158,4 +158,17 @@ test('shared download display gates unknown total, zero ETA, and expired observa
   assert.match(stale, /Latest transfer metrics unavailable/);
   assert.doesNotMatch(stale, /1\.0 KB\/s/);
   assert.doesNotMatch(stale, /time left: 1s/);
+});
+
+test('retry selects only the recorded verified version for a matching runtime host or a universal target', () => {
+  const failed = job(1, AppPackageJobPhase.FAILED);
+  assert.deepEqual(downloadJobSelection({ ...failed, targetArch: 'arm64' }, 'macos-aarch64'), {
+    appId: 'example.1', targetId: 'macos-aarch64', version: '2.0.0',
+  });
+  assert.equal(downloadJobSelection(failed, 'windows-x86_64'), null);
+  assert.equal(downloadJobSelection({ ...failed, sourceClass: AppPackageSourceClass.USER_IMPORTED }, 'macos-aarch64'), null);
+  assert.equal(downloadJobSelection({ ...failed, kind: AppPackageJobKind.REPAIR }, 'macos-aarch64'), null);
+  assert.deepEqual(downloadJobSelection({ ...failed, targetOs: 'any', targetArch: 'any' }, 'windows-x86_64'), {
+    appId: 'example.1', targetId: 'desktop-universal', version: '2.0.0',
+  });
 });

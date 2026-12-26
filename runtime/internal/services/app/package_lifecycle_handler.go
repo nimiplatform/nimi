@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/appsafety"
 	"strconv"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/appidentity"
+	"github.com/nimiplatform/nimi/runtime/internal/appsafety"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/nimiappinstall"
@@ -17,7 +18,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -25,25 +25,20 @@ const approvedAppCatalogRefreshCoalesceWindow = 3 * time.Second
 
 type approvedAppCatalogRefreshFlight struct {
 	done     chan struct{}
-	response *runtimev1.ListApprovedAppCatalogTargetsResponse
+	response *catalogView
 	err      error
 }
 
 type ApprovedAppCatalogProvider interface {
-	ListCurrentPlatformTargets(context.Context) ([]publicappregistry.ResolvedApprovedTarget, error)
+	ListCurrentPlatformTargets(context.Context) ([]publicappregistry.BrowseTarget, error)
 }
 
-func cloneApprovedAppCatalogTargetsResponse(
-	resp *runtimev1.ListApprovedAppCatalogTargetsResponse,
-) *runtimev1.ListApprovedAppCatalogTargetsResponse {
-	if resp == nil {
-		return nil
-	}
-	cloned, ok := proto.Clone(resp).(*runtimev1.ListApprovedAppCatalogTargetsResponse)
-	if !ok {
-		return nil
-	}
-	return cloned
+// Share one immutable host view between simultaneous page and update queries.
+// Only the caller's requested IDs are ever materialized as RPC messages.
+type catalogView struct {
+	targets           []publicappregistry.BrowseTarget
+	updatedAt         time.Time
+	stale, refreshing bool
 }
 
 func (s *Service) closeApprovedAppCatalogRefresh() {
@@ -204,7 +199,7 @@ func (s *Service) runApprovedAppCatalogRefreshFlight(
 	flight.err = err
 	if !s.catalogRefreshClosed && !s.catalogRefreshQuiesced && refreshCtx.Err() == nil {
 		if err == nil && resp != nil {
-			s.catalogLastLiveResponse = cloneApprovedAppCatalogTargetsResponse(resp)
+			s.catalogLastLiveResponse = resp
 			s.catalogLastRefreshErr = nil
 		} else {
 			s.catalogLastLiveResponse = nil
@@ -223,7 +218,7 @@ func (s *Service) runApprovedAppCatalogRefreshFlight(
 func waitApprovedAppCatalogRefreshFlight(
 	ctx context.Context,
 	flight *approvedAppCatalogRefreshFlight,
-) (*runtimev1.ListApprovedAppCatalogTargetsResponse, error) {
+) (*catalogView, error) {
 	if flight == nil {
 		return nil, context.Canceled
 	}
@@ -231,32 +226,19 @@ func waitApprovedAppCatalogRefreshFlight(
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-flight.done:
-		return cloneApprovedAppCatalogTargetsResponse(flight.response), flight.err
+		return flight.response, flight.err
 	}
 }
 
 func (s *Service) fetchLiveApprovedAppCatalogTargets(
 	ctx context.Context,
-) (*runtimev1.ListApprovedAppCatalogTargetsResponse, error) {
-	var observedSeq uint64
-	observedAt := s.now().UTC()
-	if s.appInstallCoordinator != nil {
-		observedSeq, observedAt = s.appInstallCoordinator.BeginPolicyObservation()
-	}
+) (*catalogView, error) {
 	targets, err := s.approvedAppCatalog.ListCurrentPlatformTargets(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	projected := make([]*runtimev1.ApprovedAppCatalogTarget, 0, len(targets))
-	for _, target := range targets {
-		value, projectErr := approvedAppCatalogTargetProjection(target)
-		if projectErr != nil {
-			return nil, projectErr
-		}
-		projected = append(projected, value)
 	}
 	updatedAt := s.now().UTC()
 	s.catalogRefreshPersistMu.Lock()
@@ -266,24 +248,97 @@ func (s *Service) fetchLiveApprovedAppCatalogTargets(
 	}
 	persistCtx := context.WithoutCancel(ctx)
 	s.saveApprovedAppCatalogBrowseProjection(persistCtx, targets, updatedAt)
-	s.recordObservedCatalogKillSwitches(persistCtx, targets, observedSeq, observedAt)
 	s.catalogRefreshPersistMu.Unlock()
-	return &runtimev1.ListApprovedAppCatalogTargetsResponse{
-		Targets:           projected,
-		ReasonCode:        runtimev1.ReasonCode_ACTION_EXECUTED,
-		Stale:             false,
-		UpdatedAt:         timestamppb.New(updatedAt),
-		RefreshInProgress: false,
-	}, nil
+	return &catalogView{targets: targets, updatedAt: updatedAt}, nil
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-013a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-018a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040c
-func (s *Service) ListApprovedAppCatalogTargets(
+func (s *Service) ListApprovedAppCatalogTargets(ctx context.Context, req *runtimev1.ListApprovedAppCatalogTargetsRequest) (*runtimev1.ListApprovedAppCatalogTargetsResponse, error) {
+	if req == nil || len(req.AppIds) > 50 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	ids := make(map[string]bool, len(req.AppIds))
+	for _, id := range req.AppIds {
+		if ids[id] || !appidentity.Valid(id) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+		ids[id] = true
+	}
+	host, _, _, _ := publicappregistry.CurrentPlatformTarget()
+	if len(ids) == 0 && s != nil && s.localAppKernel != nil {
+		installed, err := s.localAppKernel.PackageLifecycle().ListCommittedReleases(ctx)
+		if err != nil {
+			return nil, appPackageInventoryReadError(err)
+		}
+		for _, r := range installed {
+			if r.SourceClass == localappkernel.SourceClassVerified {
+				ids[r.AppID] = true
+			}
+		}
+	}
+	if len(ids) == 0 && s != nil && s.approvedAppCatalog != nil && !req.ForceRefresh && !req.AwaitRefresh {
+		return &runtimev1.ListApprovedAppCatalogTargetsResponse{HostTarget: host, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+	}
+	raw, err := s.listCatalog(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	out := &runtimev1.ListApprovedAppCatalogTargetsResponse{HostTarget: host, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, Stale: raw.stale, UpdatedAt: timestamppb.New(raw.updatedAt), RefreshInProgress: raw.refreshing}
+	for _, t := range raw.targets {
+		if ids[t.AppID] {
+			out.Targets = append(out.Targets, approvedAppCatalogBrowseTargetProjection(t))
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) ResolveApprovedAppTarget(ctx context.Context, req *runtimev1.ResolveApprovedAppTargetRequest) (*runtimev1.ResolveApprovedAppTargetResponse, error) {
+	if req == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	resolver, ok := s.approvedAppCatalog.(interface {
+		ResolveApproved(context.Context, string, string, string) (publicappregistry.ResolvedApprovedTarget, error)
+	})
+	if !ok {
+		return nil, approvedAppCatalogError(publicappregistry.ErrRegistryUnavailable)
+	}
+	// Exact resolution can update policy state. Drain it with other catalog
+	// work before handing the active data root to a different Runtime.
+	s.catalogRefreshMu.Lock()
+	if s.catalogRefreshClosed || s.catalogRefreshQuiesced {
+		s.catalogRefreshMu.Unlock()
+		return nil, approvedAppCatalogError(context.Canceled)
+	}
+	lifetime := s.catalogRefreshCtx
+	s.catalogRefreshWG.Add(1)
+	s.catalogRefreshMu.Unlock()
+	defer s.catalogRefreshWG.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(lifetime, cancel)
+	defer func() { stop(); cancel() }()
+	target, err := resolver.ResolveApproved(ctx, req.AppId, req.TargetId, req.Version)
+	if err != nil {
+		if errors.Is(err, publicappregistry.ErrCatalogTargetNotFound) {
+			err = publicappregistry.ErrStaleSelection
+		}
+		if errors.Is(err, publicappregistry.ErrRegistryUnavailable) || errors.Is(err, publicappregistry.ErrInvalidRegistrySnapshot) {
+			return nil, approvedAppCatalogError(err)
+		}
+		return nil, appPackageLifecycleError("resolve approved App", err)
+	}
+	item, err := approvedAppCatalogTargetProjection(target)
+	if err != nil {
+		return nil, approvedAppCatalogError(err)
+	}
+	return &runtimev1.ResolveApprovedAppTargetResponse{Target: item, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+}
+
+func (s *Service) listCatalog(
 	ctx context.Context,
 	req *runtimev1.ListApprovedAppCatalogTargetsRequest,
-) (*runtimev1.ListApprovedAppCatalogTargetsResponse, error) {
+) (*catalogView, error) {
 	if req == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
@@ -294,9 +349,9 @@ func (s *Service) ListApprovedAppCatalogTargets(
 		return nil, approvedAppCatalogError(err)
 	}
 	resolveFlightResult := func(
-		resp *runtimev1.ListApprovedAppCatalogTargetsResponse,
+		resp *catalogView,
 		err error,
-	) (*runtimev1.ListApprovedAppCatalogTargetsResponse, error) {
+	) (*catalogView, error) {
 		if err == nil && resp != nil {
 			return resp, nil
 		}
@@ -325,7 +380,7 @@ func (s *Service) ListApprovedAppCatalogTargets(
 		}
 		flight := s.catalogRefreshFlight
 		completed := s.catalogRefreshCompleted
-		lastLive := cloneApprovedAppCatalogTargetsResponse(s.catalogLastLiveResponse)
+		lastLive := s.catalogLastLiveResponse
 		lastErr := s.catalogLastRefreshErr
 		s.catalogRefreshMu.Unlock()
 		if flight != nil {
@@ -348,11 +403,23 @@ func (s *Service) ListApprovedAppCatalogTargets(
 		return resolveFlightResult(resp, err)
 	}
 
-	// Default cache-first path: when a validated persisted browse projection
-	// exists, return it immediately (display-only empty selectors) and
-	// start/join ONE singleflight background live refresh.
-	if staleResp, ok := s.loadStaleApprovedAppCatalogBrowseProjection(ctx); ok {
-		now := s.now().UTC()
+	// A completed view is immutable. Reuse it before decoding the disk
+	// projection and never copy another page's full set of RPC messages.
+	s.catalogRefreshMu.Lock()
+	previous := s.catalogLastLiveResponse
+	elapsed := s.now().UTC().Sub(s.catalogLastRefreshAt)
+	if previous != nil && s.catalogRefreshFlight == nil && !s.catalogRefreshClosed && !s.catalogRefreshQuiesced && elapsed >= 0 && elapsed < approvedAppCatalogRefreshCoalesceWindow {
+		s.catalogRefreshMu.Unlock()
+		return previous, nil
+	}
+	s.catalogRefreshMu.Unlock()
+	var staleResp *catalogView
+	if previous != nil {
+		staleResp = &catalogView{targets: previous.targets, updatedAt: previous.updatedAt, stale: true}
+	} else {
+		staleResp, _ = s.loadStaleApprovedAppCatalogBrowseProjection(ctx)
+	}
+	if staleResp != nil {
 		s.catalogRefreshMu.Lock()
 		if s.catalogRefreshClosed || s.catalogRefreshQuiesced {
 			s.catalogRefreshMu.Unlock()
@@ -360,18 +427,13 @@ func (s *Service) ListApprovedAppCatalogTargets(
 		}
 		if s.catalogRefreshFlight != nil {
 			s.catalogRefreshMu.Unlock()
-			staleResp.RefreshInProgress = true
+			staleResp.refreshing = true
 			return staleResp, nil
 		}
-		if s.catalogRefreshCompleted &&
-			!s.catalogLastRefreshAt.IsZero() &&
-			s.catalogLastLiveResponse != nil {
-			elapsed := now.Sub(s.catalogLastRefreshAt)
-			if elapsed >= 0 && elapsed < approvedAppCatalogRefreshCoalesceWindow {
-				liveResp := cloneApprovedAppCatalogTargetsResponse(s.catalogLastLiveResponse)
-				s.catalogRefreshMu.Unlock()
-				return liveResp, nil
-			}
+		if s.catalogLastLiveResponse != nil && s.catalogLastLiveResponse != previous {
+			live := s.catalogLastLiveResponse
+			s.catalogRefreshMu.Unlock()
+			return live, nil
 		}
 		flight := &approvedAppCatalogRefreshFlight{done: make(chan struct{})}
 		refreshCtx := s.catalogRefreshCtx
@@ -382,7 +444,7 @@ func (s *Service) ListApprovedAppCatalogTargets(
 		s.catalogRefreshWG.Add(1)
 		s.catalogRefreshMu.Unlock()
 		go s.runApprovedAppCatalogRefreshFlight(flight, refreshCtx)
-		staleResp.RefreshInProgress = true
+		staleResp.refreshing = true
 		return staleResp, nil
 	}
 
@@ -395,94 +457,10 @@ func (s *Service) ListApprovedAppCatalogTargets(
 	return resolveFlightResult(resp, err)
 }
 
-// recordObservedCatalogKillSwitches persists official kill-switch blocks
-// observed during a live catalog fetch so a newer deny immediately overrides
-// any stored offline approval. It never records or renews an allow result.
-func (s *Service) recordObservedCatalogKillSwitches(
-	ctx context.Context,
-	targets []publicappregistry.ResolvedApprovedTarget,
-	observedSeq uint64,
-	observedAt time.Time,
-) {
-	if s == nil {
-		return
-	}
-	persistCtx := context.WithoutCancel(ctx)
-	for _, target := range targets {
-		if !target.KillSwitch.Active {
-			continue
-		}
-		reason := ""
-		if target.KillSwitch.Reason != nil {
-			reason = strings.TrimSpace(*target.KillSwitch.Reason)
-		}
-		if s.appInstallCoordinator != nil {
-			s.appInstallCoordinator.RecordObservedCatalogKillSwitch(
-				persistCtx,
-				target.AppID,
-				reason,
-				target.KillSwitch.Revision,
-				target.RegistryRevision,
-				observedSeq,
-				observedAt,
-			)
-			continue
-		}
-		if s.localAppKernel == nil || s.localAppKernel.PackageLifecycle() == nil {
-			continue
-		}
-		store := s.localAppKernel.PackageLifecycle()
-		release, err := store.GetCommittedRelease(persistCtx, target.AppID, localappkernel.SourceClassVerified)
-		if err != nil {
-			continue
-		}
-		installedSelector, err := publicappregistry.ParseApprovedTargetSelector(release.ReleaseRef)
-		if err != nil {
-			continue
-		}
-		if reason == "" {
-			reason = "policy-blocked"
-		}
-		if _, err := store.RecordVerifiedPolicy(persistCtx, localappkernel.VerifiedPolicyVerification{
-			AppID:            release.AppID,
-			ReleaseRef:       release.ReleaseRef,
-			DescriptorID:     installedSelector.DescriptorID(),
-			TargetID:         installedSelector.TargetID(),
-			Status:           localappkernel.VerifiedPolicyBlocked,
-			PolicyReason:     reason,
-			PolicyRevision:   target.KillSwitch.Revision,
-			RegistryRevision: target.RegistryRevision,
-			VerifiedAt:       observedAt,
-			ObservedAt:       observedAt,
-		}); err != nil {
-			if s.logger != nil {
-				s.logger.Warn("failed to persist catalog-observed verified App kill switch",
-					"app_id", release.AppID,
-					"release_ref", release.ReleaseRef,
-					"policy_revision", target.KillSwitch.Revision,
-					"error", err,
-				)
-			}
-			if delErr := store.DeleteVerifiedPolicy(
-				persistCtx,
-				release.AppID,
-				release.ReleaseRef,
-				installedSelector.DescriptorID(),
-				installedSelector.TargetID(),
-			); delErr != nil && s.logger != nil {
-				s.logger.Warn("failed to delete stale verified App policy record after catalog kill-switch persistence failure",
-					"app_id", release.AppID,
-					"release_ref", release.ReleaseRef,
-					"error", delErr,
-				)
-			}
-		}
-	}
-}
-
+// Persist presentation only. The signed-index observer owns policy decisions.
 func (s *Service) saveApprovedAppCatalogBrowseProjection(
 	ctx context.Context,
-	targets []publicappregistry.ResolvedApprovedTarget,
+	targets []publicappregistry.BrowseTarget,
 	updatedAt time.Time,
 ) {
 	if s == nil || s.localAppKernel == nil || s.localAppKernel.PackageLifecycle() == nil {
@@ -513,7 +491,7 @@ func (s *Service) saveApprovedAppCatalogBrowseProjection(
 
 func (s *Service) loadStaleApprovedAppCatalogBrowseProjection(
 	ctx context.Context,
-) (*runtimev1.ListApprovedAppCatalogTargetsResponse, bool) {
+) (*catalogView, bool) {
 	if s == nil || s.localAppKernel == nil || s.localAppKernel.PackageLifecycle() == nil {
 		return nil, false
 	}
@@ -529,16 +507,7 @@ func (s *Service) loadStaleApprovedAppCatalogBrowseProjection(
 	if err != nil {
 		return nil, false
 	}
-	projected := make([]*runtimev1.ApprovedAppCatalogTarget, 0, len(decoded.Targets))
-	for _, item := range decoded.Targets {
-		projected = append(projected, approvedAppCatalogBrowseTargetProjection(item))
-	}
-	return &runtimev1.ListApprovedAppCatalogTargetsResponse{
-		Targets:    projected,
-		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
-		Stale:      true,
-		UpdatedAt:  timestamppb.New(snapshot.UpdatedAt),
-	}, true
+	return &catalogView{targets: decoded.Targets, stale: true, updatedAt: snapshot.UpdatedAt}, true
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040a
@@ -579,6 +548,31 @@ func (s *Service) ListCommittedAppReleases(
 		value.ProgramFilesMissing, err = nimiappinstall.ProgramFilesMissing(registration)
 		if err != nil {
 			return nil, appPackageInventoryReadError(err)
+		}
+		if release.SourceClass == localappkernel.SourceClassVerified {
+			if s.appInstallCoordinator != nil {
+				var blocked *publicappregistry.PolicyBlockedError
+				denial := s.appInstallCoordinator.InstalledDenial(ctx, release)
+				switch {
+				case errors.As(denial, &blocked):
+					value.PolicyDenial = &runtimev1.InstalledAppPolicyDenial{ReasonCode: runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED, Reason: blocked.Reason, Revision: blocked.Revision}
+				case errors.Is(denial, publicappregistry.ErrCatalogAppNotFound):
+					value.PolicyDenial = &runtimev1.InstalledAppPolicyDenial{ReasonCode: runtimev1.ReasonCode_APP_CATALOG_ROW_ABSENT}
+				case denial != nil:
+					return nil, appPackageInventoryReadError(denial)
+				}
+			}
+			config, e := store.ReadLaunchConfig(ctx, release.RegistrationHandle, release.ReleaseRef)
+			if e != nil {
+				return nil, appPackageInventoryReadError(e)
+			}
+			origin, upstream, tier, e := nimiappinstall.InstalledAttribution(config)
+			if e != nil {
+				return nil, appPackageInventoryReadError(e)
+			}
+			value.ProductOrigin = origin
+			value.ProductUpstream = appProductUpstreamProjection(upstream)
+			value.AdmissionTrustTier = tier
 		}
 		value.DisplayName = registration.DisplayName
 		value.AppAccess = append([]string(nil), registration.RawDeclaration...)
@@ -747,6 +741,8 @@ func appPackageInstallStartError(err error) error {
 		return status.Error(codes.Canceled, "public App install start canceled")
 	case errors.Is(err, context.DeadlineExceeded):
 		return status.Error(codes.DeadlineExceeded, "public App install start deadline exceeded")
+	case errors.Is(err, publicappregistry.ErrCatalogAppNotFound):
+		return approvedAppCatalogError(err)
 	case errors.Is(err, publicappregistry.ErrInvalidSelector), errors.Is(err, nimiappinstall.ErrInstallTarget):
 		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_PACKAGE_SELECTION_INVALID, err, grpcerr.ReasonOptions{})
 	case errors.Is(err, publicappregistry.ErrStaleSelection):
@@ -806,7 +802,7 @@ func appPackageLifecycleError(operation string, err error) error {
 		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_UPDATE_UNAVAILABLE, err, grpcerr.ReasonOptions{})
 	case errors.Is(err, nimiappinstall.ErrUpdateHostRunning):
 		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_HOST_RUNNING, err, grpcerr.ReasonOptions{})
-	case errors.Is(err, publicappregistry.ErrStaleSelection), errors.Is(err, publicappregistry.ErrPolicyBlocked),
+	case errors.Is(err, publicappregistry.ErrCatalogAppNotFound), errors.Is(err, publicappregistry.ErrStaleSelection), errors.Is(err, publicappregistry.ErrPolicyBlocked),
 		errors.Is(err, publicappregistry.ErrInvalidSelector), errors.Is(err, nimiappinstall.ErrInstallTarget),
 		errors.Is(err, publicappregistry.ErrRegistryUnavailable), errors.Is(err, publicappregistry.ErrInvalidRegistrySnapshot),
 		errors.Is(err, nimiappinstall.ErrInstallPersistenceUnavailable):
@@ -855,36 +851,36 @@ func approvedAppCatalogTargetProjection(target publicappregistry.ResolvedApprove
 		})
 	}
 	return &runtimev1.ApprovedAppCatalogTarget{
-		ApprovedTargetSelector:          []byte(selector),
-		ObservedRegistryRevision:        target.RegistryRevision,
-		DescriptorId:                    target.DescriptorID,
-		AppId:                           target.AppID,
-		DisplayName:                     target.DisplayName,
-		Version:                         target.Version,
-		PublisherGithubNamespace:        target.Publisher.GitHubNamespace,
-		SourceRepository:                target.Source.Repository,
-		SourceLicenseSpdxExpression:     target.Source.License.SPDXExpression,
-		AppAccess:                       append([]string(nil), target.AppAccess...),
-		CapabilityContractRefs:          append([]string(nil), target.CapabilityContractRefs...),
-		StoragePolicyKind:               target.StoragePolicy.Kind,
-		OsStorageDisclosures:            storage,
-		TargetId:                        target.Target.TargetID,
-		Os:                              target.Target.OS,
-		Arch:                            target.Target.Arch,
-		AssetName:                       target.Target.AssetName,
-		AssetSize:                       target.Target.Size,
-		ExecutionProfileRef:             target.Target.ExecutionProfileRef,
-		WindowsCodeSigning:              target.Target.NativeTrust.WindowsCodeSigning,
-		ObservedSigningSubject:          cloneStringPointer(target.Target.NativeTrust.ObservedSubject),
-		MacosNotarization:               target.Target.NativeTrust.MacOSNotarization,
-		MacosDeveloperIdSubject:         cloneStringPointer(target.Target.NativeTrust.MacOSDeveloperIDSubject),
-		PolicyBlocked:                   target.KillSwitch.Active,
-		PolicyReason:                    cloneStringPointer(target.KillSwitch.Reason),
-		PolicyRevision:                  target.KillSwitch.Revision,
-		SafetyDeclaration:               appSafetyDeclarationProjection(target.SafetyProfile),
-		ProductOrigin:                   target.Origin,
-		ProductUpstream:                 appProductUpstreamProjection(target.Upstream),
-		AdmissionTrustTier:              target.Admission.TrustTier,
+		ApprovedTargetSelector:      []byte(selector),
+		ObservedRegistryRevision:    target.RegistryRevision,
+		DescriptorId:                target.DescriptorID,
+		AppId:                       target.AppID,
+		DisplayName:                 target.DisplayName,
+		Version:                     target.Version,
+		PublisherGithubNamespace:    target.Publisher.GitHubNamespace,
+		SourceRepository:            target.Source.Repository,
+		SourceLicenseSpdxExpression: target.Source.License.SPDXExpression,
+		AppAccess:                   append([]string(nil), target.AppAccess...),
+		CapabilityContractRefs:      append([]string(nil), target.CapabilityContractRefs...),
+		StoragePolicyKind:           target.StoragePolicy.Kind,
+		OsStorageDisclosures:        storage,
+		TargetId:                    target.Target.TargetID,
+		Os:                          target.Target.OS,
+		Arch:                        target.Target.Arch,
+		AssetName:                   target.Target.AssetName,
+		AssetSize:                   target.Target.Size,
+		ExecutionProfileRef:         target.Target.ExecutionProfileRef,
+		WindowsCodeSigning:          target.Target.NativeTrust.WindowsCodeSigning,
+		ObservedSigningSubject:      cloneStringPointer(target.Target.NativeTrust.ObservedSubject),
+		MacosNotarization:           target.Target.NativeTrust.MacOSNotarization,
+		MacosDeveloperIdSubject:     cloneStringPointer(target.Target.NativeTrust.MacOSDeveloperIDSubject),
+		PolicyBlocked:               target.KillSwitch.Active,
+		PolicyReason:                cloneStringPointer(target.KillSwitch.Reason),
+		PolicyRevision:              target.KillSwitch.Revision,
+		SafetyDeclaration:           appSafetyDeclarationProjection(target.SafetyProfile),
+		ProductOrigin:               target.Origin,
+		ProductUpstream:             appProductUpstreamProjection(target.Upstream),
+		AdmissionTrustTier:          target.Admission.TrustTier,
 	}, nil
 }
 
@@ -902,45 +898,11 @@ func appProductUpstreamProjection(upstream *publicappregistry.ProductUpstream) *
 // browse entry to wire format with an explicitly empty approved_target_selector
 // so stale display records never grant install, update, or launch authority.
 func approvedAppCatalogBrowseTargetProjection(target publicappregistry.BrowseTarget) *runtimev1.ApprovedAppCatalogTarget {
-	storage := make([]*runtimev1.ApprovedAppCatalogStorageDisclosure, 0, len(target.StoragePolicy.OSStorageDisclosure))
-	for _, disclosure := range target.StoragePolicy.OSStorageDisclosure {
-		storage = append(storage, &runtimev1.ApprovedAppCatalogStorageDisclosure{
-			PathPattern:      disclosure.PathPattern,
-			Purpose:          disclosure.Purpose,
-			ExpectedSizeBand: disclosure.ExpectedSizeBand,
-		})
-	}
 	return &runtimev1.ApprovedAppCatalogTarget{
-		ApprovedTargetSelector:          nil,
-		ObservedRegistryRevision:        target.ObservedRegistryRevision,
-		DescriptorId:                    target.DescriptorID,
-		AppId:                           target.AppID,
-		DisplayName:                     target.DisplayName,
-		Version:                         target.Version,
-		PublisherGithubNamespace:        target.PublisherGitHubNamespace,
-		SourceRepository:                target.SourceRepository,
-		SourceLicenseSpdxExpression:     target.SourceLicenseSPDXExpression,
-		AppAccess:                       append([]string(nil), target.AppAccess...),
-		CapabilityContractRefs:          append([]string(nil), target.CapabilityContractRefs...),
-		StoragePolicyKind:               target.StoragePolicy.Kind,
-		OsStorageDisclosures:            storage,
-		TargetId:                        target.TargetID,
-		Os:                              target.OS,
-		Arch:                            target.Arch,
-		AssetName:                       target.AssetName,
-		AssetSize:                       target.AssetSize,
-		ExecutionProfileRef:             target.ExecutionProfileRef,
-		WindowsCodeSigning:              target.WindowsCodeSigning,
-		ObservedSigningSubject:          cloneStringPointer(target.ObservedSigningSubject),
-		MacosNotarization:               target.MacOSNotarization,
-		MacosDeveloperIdSubject:         cloneStringPointer(target.MacOSDeveloperIDSubject),
-		PolicyBlocked:                   target.KillSwitch.Active,
-		PolicyReason:                    cloneStringPointer(target.KillSwitch.Reason),
-		PolicyRevision:                  target.KillSwitch.Revision,
-		SafetyDeclaration:               appSafetyDeclarationProjection(target.SafetyProfile),
-		ProductOrigin:                   target.Origin,
-		ProductUpstream:                 appProductUpstreamProjection(target.Upstream),
-		AdmissionTrustTier:              target.AdmissionTrustTier,
+		ObservedRegistryRevision: target.ObservedRegistryRevision, DescriptorId: target.DescriptorID,
+		AppId: target.AppID, Version: target.Version, TargetId: target.TargetID, Os: target.OS, Arch: target.Arch,
+		PolicyBlocked: target.KillSwitch.Active, PolicyReason: cloneStringPointer(target.KillSwitch.Reason), PolicyRevision: target.KillSwitch.Revision,
+		ProductOrigin: target.Origin, ProductUpstream: appProductUpstreamProjection(target.Upstream),
 	}
 }
 

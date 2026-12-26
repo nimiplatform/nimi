@@ -64,6 +64,17 @@ test('source Runtime launch uses a temporary exact supervisor and workspace Desk
   ]);
 });
 
+test('source desktop and runtime builds pin the same validated Registry key', () => {
+  const key = Buffer.alloc(32, 1).toString('base64');
+  for (const [platform, architecture] of [['win32', 'x64'], ['darwin', 'arm64']]) {
+    const plan = env => resolveSourceRuntimeLaunch({ platform, architecture, electronExecutable: process.execPath, realm: 'official', env });
+    const { args } = plan({ NIMI_REGISTRY_PUBLIC_KEY: key }).build;
+    assert.equal(args[args.indexOf('-ldflags') + 1], `-X main.registryPublicKey=${key}`);
+    assert.ok(!plan({}).build.args.includes('-ldflags'));
+    assert.throws(() => plan({ NIMI_REGISTRY_PUBLIC_KEY: 'wrong' }), /NIMI_REGISTRY_PUBLIC_KEY/u);
+  }
+});
+
 test('source stop preserves arguments and distinguishes absent owner from failure', () => {
   for (const status of [0, 1, 3]) {
     const calls = [];

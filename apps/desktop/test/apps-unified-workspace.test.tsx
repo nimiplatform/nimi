@@ -3,18 +3,21 @@ import { describe, it } from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
+import { createNimiError } from '@nimiplatform/sdk';
 import {
   AppPackageJobKind,
   AppPackageJobPhase,
   AppPackageProgressBasis,
   AppPackageSourceClass,
   AppPackageTerminalResult,
+  ReasonCode,
   type AppPackageJob,
   type ApprovedAppCatalogTarget,
   type CommittedAppRelease,
 } from '@nimiplatform/sdk/runtime/wire-types';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useAppsDirectory } from '../src/shell/renderer/features/apps/use-apps-directory.js';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import type { StorefrontCard, StorefrontDetail, StorefrontHome, StorefrontPage } from '@nimiplatform/storefront-ui/core';
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
@@ -22,8 +25,10 @@ import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-st
 import { validateHomeDestination } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 import { changeLocale, initI18n } from '../src/shell/renderer/i18n/index.js';
 import { createDesktopQueryClient } from '../src/shell/renderer/infra/query-client/query-client.js';
-import { useAppsStorefrontDirectory } from '../src/shell/renderer/features/apps/apps-storefront-directory.js';
 import { AppsPanelView, type AppsPanelViewProps } from '../src/shell/renderer/features/apps/apps-panel-view.js';
+import { AppsPanel } from '../src/shell/renderer/features/apps/apps-panel.js';
+import { AppsDownloadsProvider } from '../src/shell/renderer/features/apps/apps-downloads-context.js';
+import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import { AppsDetailView } from '../src/shell/renderer/features/apps/apps-detail-view.js';
 import {
   buildAppsCatalogReturnDestination,
@@ -109,6 +114,7 @@ function makeDetail(card: StorefrontCard, extra: Partial<StorefrontDetail> = {})
   return {
     ...card,
     schema_version: 2,
+    revision: REVISION,
     detail_status: 'published',
     publisher: {
       publisher_id: 'nimi-official',
@@ -350,7 +356,7 @@ async function withCatalogView(
               projection={{ status: 'loaded', entries: [], catalogStatus: 'loaded', runtimeError: null }}
               selectedEntryKey={null} requestedDetailSection={null} searchQuery="" onSearchChange={() => {}}
               pendingActions={[]} actionError={null} installConfirmation={null}
-              onCardAction={() => {}} onBack={() => {}} onRefreshInstallCatalog={async () => {}}
+              onCardAction={() => {}} onBack={() => {}}
               onOpenDeveloperMode={() => {}} onImportLocal={() => {}} onRetry={() => {}}
               onAIConfigChanged={() => {}} onConfirmInstall={() => {}} onCancelInstall={() => {}}
               {...props} {...changes}
@@ -504,7 +510,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
 
   it('reuses the last complete public directory on return, including empty results, until the session is cleared', async () => {
     const client = createDesktopQueryClient();
-    const notes = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes' });
+    const notes = makeProduct({ app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes', web: { url: 'https://notes.nimi.xyz/', version: '1.0.0' } });
     const page = (products: StorefrontCard[], next: string | null = null): StorefrontPage => ({
       schema_version: 2, revision: REVISION, products, next,
     });
@@ -523,35 +529,44 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     };
     await withDom(async dom => {
       const root = createRoot(dom.window.document.getElementById('root')!);
-      let state!: ReturnType<typeof useAppsStorefrontDirectory>;
+      const store = createAppStore();
+      const catalog = async () => ({ hostTarget: 'windows-x86_64', targets: [], status: 'loaded' as const, updatedAtUnixMs: 1, refreshInProgress: false });
+      let directory!: UnifiedDirectoryState;
+      const notesUrl = () => resolveUnifiedAppResults({
+        directory, loadedEntries: [], pendingActions: [], language: 'en', searchQuery: '', filterId: 'all', sourceFilter: 'all',
+      }).statusByAppId.get(notes.app_id)?.webUrl;
+      let refresh = 0;
       function Directory() {
-        state = useAppsStorefrontDirectory(api);
+        directory = useAppsDirectory(api, {}, refresh, 'windows-x86_64', catalog);
         return null;
       }
       const show = (visible: boolean) => act(async () => {
-        root.render(<QueryClientProvider client={client}>{visible && <Directory />}</QueryClientProvider>);
+        root.render(<AppStoreProvider store={store}><QueryClientProvider client={client}>
+          {visible && <Directory />}
+        </QueryClientProvider></AppStoreProvider>);
       });
-      const settle = () => act(async () => {
-        // Allow the page promises to settle before waiting for the query's batched notification.
-        await new Promise(resolve => setImmediate(resolve));
-        await new Promise(resolve => setTimeout(resolve, 0));
-      });
+      const refetch = () => { refresh++; return show(true); };
+      const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
       try {
         await show(true);
-        assert.equal(state.directory.status, 'loading');
+        assert.equal(directory.status, 'loading');
         read.resolve(page([notes]));
         await settle();
-        assert.deepEqual(state.directory.products, [notes]);
+        assert.deepEqual(directory.products, [notes]);
+        assert.equal(notesUrl(), notes.web!.url);
         await show(false);
         read = Promise.withResolvers<StorefrontPage>();
         await show(true);
+        await settle();
         assert.deepEqual(requests, [undefined, undefined, 'more']);
-        assert.equal(state.directory.status, 'loaded');
-        assert.deepEqual(state.directory.products, [notes], 'an unfinished refresh must not publish a partial page');
+        assert.equal(directory.status, 'loaded');
+        assert.deepEqual(directory.products, [notes], 'an unfinished refresh must not publish a partial page');
+        assert.equal(notesUrl(), null, 'a restored card cannot launch its cached web URL while revalidating');
+        assert.equal(directory.refreshFailed, false);
         read.reject(new Error('Directory offline'));
         await settle();
-        assert.equal(state.directory.refreshFailed, true);
-        assert.deepEqual(state.directory.products, [notes]);
+        assert.equal(directory.refreshFailed, true);
+        assert.deepEqual(directory.products, [notes]);
 
         for (const invalidPages of [
           [page([], 'second'), { ...page([]), revision: 'c'.repeat(64) }],
@@ -559,38 +574,39 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
           [page([notes], 'second'), page([notes])],
         ]) {
           pages.push(...invalidPages);
-          await act(async () => { await state.refetch(); });
+          await refetch();
           await settle();
-          assert.equal(state.directory.refreshFailed, true);
-          assert.deepEqual(state.directory.products, [notes], 'an inconsistent refresh must preserve the last complete directory');
+          assert.equal(directory.refreshFailed, true);
+          assert.deepEqual(directory.products, [notes], 'an inconsistent refresh must preserve the last complete directory');
         }
 
         const fifth = makeProduct({ app_id: 'nimi.calendar', slug: 'calendar', display_name: 'Calendar' });
         pages.push(page([], 'two'), page([], 'three'), page([], 'four'), page([], 'five'), page([fifth]));
-        await act(async () => { await state.refetch(); });
+        await refetch();
         await settle();
         assert.deepEqual(requests.slice(-5), [undefined, 'two', 'three', 'four', 'five']);
-        assert.deepEqual(state.directory.products, [fifth], 'the last page is part of the cached directory');
+        assert.deepEqual(directory.products, [fifth], 'the last page is part of the cached directory');
 
         read = Promise.withResolvers<StorefrontPage>();
-        await act(async () => { void state.refetch(); });
+        await refetch();
         await settle();
-        assert.equal(state.directory.refreshFailed, false);
-        assert.deepEqual(state.directory.products, [fifth]);
+        assert.equal(directory.refreshFailed, false);
+        assert.deepEqual(directory.products, [fifth]);
         read.resolve(page([]));
         await settle();
-        assert.deepEqual(state.directory.products, []);
+        assert.deepEqual(directory.products, []);
         await show(false);
         read = Promise.withResolvers<StorefrontPage>();
         await show(true);
-        assert.equal(state.directory.status, 'loaded', 'a successful empty directory is still a completed read');
+        assert.equal(directory.status, 'loaded', 'a successful empty directory is still a completed read');
         await show(false);
         client.clear();
         await show(true);
-        assert.equal(state.directory.status, 'loading');
+        assert.equal(directory.status, 'loading');
       } finally {
         await act(async () => root.unmount());
         client.clear();
+        store.navigation.dispose();
       }
     });
   });
@@ -1184,7 +1200,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   unifiedDirectory={directory}
                   destination={{ id: 'apps' }}
                   navigation={store.navigation}
-                  onRefreshInstallCatalog={async () => {}}
                   hostTarget="windows-x86_64"
                   onOpenExternal={async (url) => { openedExternal.push(url); }}
                   recentWeb={{ products: recent, open: (url) => { openedExternal.push(url); } }}
@@ -1398,7 +1413,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[brokenVerified, siblingImported]}
                   pending={[]}
                   act={(key, action) => { actions.push({ key, action }); }}
-                  refresh={async () => {}}
                   hostTarget="windows-x86_64"
                   onOpenExternal={async (url) => { externalUrls.push(url); }}
                   onBack={() => {}}
@@ -1442,7 +1456,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[brokenVerified, siblingImported]}
                   pending={[]}
                   act={() => {}}
-                  refresh={async () => {}}
                   hostTarget="windows-x86_64"
                   onOpenExternal={async (url) => { externalUrls.push(url); }}
                   onBack={() => {}}
@@ -1484,7 +1497,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[downloadingVerified]}
                   pending={[]}
                   act={(key, action) => { cancelActions.push({ key, action }); }}
-                  refresh={async () => {}}
                   hostTarget="windows-x86_64"
                   onBack={() => {}}
                 />
@@ -1522,7 +1534,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[unmappedPhaseVerified]}
                   pending={[]}
                   act={() => {}}
-                  refresh={async () => {}}
                   hostTarget="windows-x86_64"
                   onBack={() => {}}
                 />
@@ -1548,7 +1559,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[]}
                   pending={[]}
                   act={() => {}}
-                  refresh={async () => {}}
                   hostTarget="macos-aarch64"
                   onBack={() => {}}
                 />
@@ -1581,7 +1591,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   entries={[noAiInstalled]}
                   pending={[]}
                   act={() => {}}
-                  refresh={async () => {}}
                   hostTarget="windows-x86_64"
                   onBack={() => {}}
                 />
@@ -1722,7 +1731,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   unifiedDirectory={fallbackDirectory}
                   destination={{ id: 'apps' }}
                   navigation={store.navigation}
-                  onRefreshInstallCatalog={async () => {}}
                   projection={{
                     status: 'loaded',
                     entries: [installed, catalogOnly],
@@ -1755,7 +1763,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.equal(doc.querySelector('[data-testid="bundled-zhiyu"]'), null);
         assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.zhiyu"]'), null);
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
-        assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'));
+        assert.equal(doc.querySelectorAll('[data-testid="apps-rail-app-nimi.deeptutor"]').length, 0);
         assert.ok(doc.querySelector('[data-testid="apps-directory-unavailable"]'));
       } finally {
         await act(async () => root.unmount());
@@ -1764,10 +1772,9 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     });
   });
 
-  it('gives Runtime approved catalogTarget strict ownership of install version and size over stale directory snapshot', async () => {
+  it('retains the displayed version when Runtime has advanced and selects a compatible universal package', async () => {
     await initI18n();
     await changeLocale('en');
-
     const staleDirectoryProduct = makeProduct({
       app_id: 'nimi.parentos',
       slug: 'parentos',
@@ -1789,43 +1796,18 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       },
     });
 
-    // Runtime version + size win unconditionally when Runtime provides both.
-    const resolved = resolveProductDesktopTarget(staleDirectoryProduct, newerRuntimeEntry, [newerRuntimeEntry], 'windows-x86_64');
-    assert.equal(resolved.unsupported, false);
-    assert.equal(resolved.target?.version, '0.1.12');
-    assert.equal(resolved.target?.sizeBytes, 209_715_200);
-    assert.equal(resolved.target?.sizeLabel, '200.0 MB');
-
-    // When Runtime omits size for a DIFFERENT version, directory's stale size is NOT reused.
-    const newerRuntimeNoSize = makeEntry({
-      appId: 'nimi.parentos',
-      sourceClass: 'verified',
-      committedRelease: null,
-      catalogTarget: { version: '0.1.12', targetId: 'windows-x86_64', assetSize: '' },
-    });
-    const resolvedNoStaleSize = resolveProductDesktopTarget(staleDirectoryProduct, newerRuntimeNoSize, [newerRuntimeNoSize], 'windows-x86_64');
-    assert.equal(resolvedNoStaleSize.target?.version, '0.1.12');
-    assert.equal(resolvedNoStaleSize.target?.sizeBytes, null);
-    assert.equal(resolvedNoStaleSize.target?.sizeLabel, null);
-
-    // When Runtime omits size for the EXACT SAME version, directory size falls back cleanly.
-    const sameVersionRuntimeNoSize = makeEntry({
-      appId: 'nimi.parentos',
-      sourceClass: 'verified',
-      committedRelease: null,
-      catalogTarget: { version: '0.1.11', targetId: 'windows-x86_64', assetSize: '' },
-    });
-    const resolvedSameVersionFallback = resolveProductDesktopTarget(
-      staleDirectoryProduct,
-      sameVersionRuntimeNoSize,
-      [sameVersionRuntimeNoSize],
-      'windows-x86_64',
-    );
-    assert.equal(resolvedSameVersionFallback.target?.version, '0.1.11');
-    assert.equal(resolvedSameVersionFallback.target?.sizeBytes, 184_977_459);
-
-    // Rendered StoreDetail displays Runtime's 0.1.12 + 200.0 MB on the Install CTA, never stale 0.1.11 / 176.4 MB.
+    const resolved = resolveProductDesktopTarget(staleDirectoryProduct, 'windows-x86_64');
+    assert.equal(resolved.target?.version, '0.1.11');
+    assert.equal(resolved.target?.sizeBytes, 184_977_459);
+    assert.equal(resolveProductDesktopTarget(staleDirectoryProduct).target, null);
+    assert.equal(resolveProductDesktopTarget(staleDirectoryProduct, 'macos-aarch64').unsupported, true);
+    const universal = { ...staleDirectoryProduct, pc_target_releases: {
+      ...staleDirectoryProduct.pc_target_releases, 'desktop-universal': { version: '0.1.11' },
+    }};
+    assert.equal(resolveProductDesktopTarget(universal, 'windows-x86_64').target?.targetId, 'desktop-universal');
+    assert.equal(resolveProductDesktopTarget(universal, 'macos-aarch64').target?.targetId, 'desktop-universal');
     const detail = makeDetail(staleDirectoryProduct);
+    const requests: unknown[] = [];
     const store = createAppStore();
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
@@ -1841,8 +1823,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   navigation={store.navigation}
                   entries={[newerRuntimeEntry]}
                   pending={[]}
-                  act={() => {}}
-                  refresh={async () => {}}
+                  act={(_key, _action, selected) => requests.push(selected)}
                   hostTarget="windows-x86_64"
                   onBack={() => {}}
                 />
@@ -1853,10 +1834,10 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         const doc = dom.window.document;
         const installBtn = doc.querySelector('[data-testid="apps-store-detail-install"]');
         assert.ok(installBtn);
-        assert.match(installBtn.textContent ?? '', /200\.0 MB/);
-        assert.equal(installBtn.textContent?.includes('176.4 MB'), false);
-        assert.match(installBtn.textContent ?? '', /v0\.1\.12/);
-        assert.equal(doc.body.textContent?.includes('Desktop v0.1.11'), false);
+        assert.match(installBtn.textContent ?? '', /176\.4 MB/);
+        assert.equal(installBtn.textContent?.includes('200.0 MB'), false);
+        await act(async () => (installBtn as HTMLButtonElement).click());
+        assert.deepEqual(requests, [{ appId: 'nimi.parentos', targetId: 'windows-x86_64', version: '0.1.11' }]);
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
@@ -2005,6 +1986,13 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     assert.equal(suspendedStatus.actionPlan?.primary, null);
     assert.equal(suspendedStatus.readyToOpen, false);
     assert.equal(suspendedStatus.stateKind, 'blocked');
+    const allowedOffline = resolveUnifiedAppStatus({
+      appId: desktopOnlyCard.app_id, product: desktopOnlyCard, pending: [], language: 'zh',
+      allEntries: [{ ...suspendedDesktop, catalogStale: true }],
+    });
+    assert.equal(allowedOffline.policyBlocked, false);
+    assert.equal(allowedOffline.readyToOpen, true);
+    assert.equal(allowedOffline.stateKind, 'installed');
     await withCatalogView({
       unifiedDirectory: {
         status: 'loaded', home: makeHome(), products: [desktopOnlyCard],
@@ -2064,7 +2052,6 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   unifiedDirectory={directory}
                   destination={{ id: 'apps' }}
                   navigation={store.navigation}
-                  onRefreshInstallCatalog={async () => {}}
                   hostTarget="windows-x86_64"
                   projection={{
                     status: 'loaded',
@@ -2370,5 +2357,319 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         await act(async () => root.unmount());
       }
     });
+  });
+});
+
+it('keeps later-page spotlights, shelves and genres when only the first list page has loaded', async () => {
+  const home = makeHome();
+  const first = makeProduct({ app_id: 'nimi.first', slug: 'first', display_name: 'First' });
+  const hero = makeProduct({ app_id: 'nimi.hero', slug: 'hero', display_name: 'Later hero', primary_genre: 'developer-tools' });
+  const other = makeProduct({ app_id: 'nimi.later', slug: 'later', display_name: 'Later shelf' });
+  home.hero_spotlight.push({
+    id: 'hero', app_id: hero.app_id, slug: hero.slug, product: hero,
+    eyebrow: { en: 'Featured' }, headline: hero.names, subheadline: hero.summaries,
+  });
+  home.shelves.push({ id: 'daily', title: { en: 'Daily' }, kind: 'featured', layout: 'capsule-row', items: [other] });
+  const opened: string[] = [];
+  const api: StorefrontDirectory = {
+    home: async () => home,
+    list: async () => ({ schema_version: 2, revision: REVISION, products: [first], next: 'more' }),
+    detail: async () => makeDetail(hero),
+  };
+  await withCatalogView({
+    unifiedDirectory: { status: 'loaded', home, products: [first], api },
+    onSelectProductSlug: slug => opened.push(slug),
+  }, async doc => {
+    assert.equal(doc.querySelector('.sf-discovery-feature h2')?.textContent, 'Later hero');
+    const card = doc.querySelector<HTMLButtonElement>('[data-app-id="nimi.later"] .sf-discovery-open');
+    assert.ok(card);
+    await act(async () => card.click());
+    assert.deepEqual(opened, ['later']);
+    assert.deepEqual([...doc.querySelectorAll('.sf-discovery-results [data-app-id]')].map(n => n.getAttribute('data-app-id')), ['nimi.first']);
+  });
+});
+
+it('removes a withdrawn detail from discovery and opens the local copy from the rail until a live relisting', async () => {
+  const card = makeProduct({
+    app_id: 'nimi.notes', slug: 'note-gen', display_name: 'NoteGen',
+    web: { url: 'https://note-gen.nimi.xyz/', version: '1.0.0' },
+  });
+  const home = makeHome();
+  home.hero_spotlight.push({
+    id: 'notes', app_id: card.app_id, slug: card.slug, product: card,
+    eyebrow: { en: 'Featured' }, headline: card.names, subheadline: card.summaries,
+  });
+  home.shelves.push({ id: 'daily', title: { en: 'Daily' }, kind: 'featured', layout: 'capsule-row', items: [card] });
+  let mode = 'pending';
+  let offline = false;
+  const source: StorefrontDirectory = {
+    home: async () => { if (offline) throw Error('offline'); return home; },
+    list: async () => {
+      if (offline) throw Error('offline');
+      return { schema_version: 2, revision: REVISION, products: [card], next: null };
+    },
+    detail: async () => {
+      if (mode === 'missing') throw Error('storefront-not-found');
+      if (mode === 'offline') throw Error('offline');
+      return makeDetail(card, { blocked: mode === 'blocked', detail_status: mode as StorefrontDetail['detail_status'] });
+    },
+  };
+  const catalog = async () => ({ hostTarget: 'windows-x86_64', targets: [], status: 'loaded' as const, updatedAtUnixMs: 1, refreshInProgress: false });
+  const store = createAppStore();
+  const client = new QueryClient();
+  const installed = makeEntry({ appId: card.app_id, displayName: 'Local Notes', committedRelease: {} });
+  let directory!: UnifiedDirectoryState;
+  function View({ refresh }: { refresh: number }) {
+    directory = useAppsDirectory(source, {}, refresh, 'windows-x86_64', catalog);
+    return null;
+  }
+  const results = (entries: DesktopAppsEntry[] = []) => resolveUnifiedAppResults({
+    directory, loadedEntries: entries, pendingActions: [], language: 'en', searchQuery: '', filterId: 'all', sourceFilter: 'all',
+  });
+  let withdrawn!: UnifiedDirectoryState;
+  await withDom(async dom => {
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    let refresh = 0;
+    const reload = async () => {
+      await act(async () => root.render(<AppStoreProvider store={store}><QueryClientProvider client={client}>
+        <View refresh={refresh++} />
+      </QueryClientProvider></AppStoreProvider>));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    };
+    const detail = () => directory.api.detail(card.slug, new AbortController().signal);
+    try {
+      await reload();
+      await act(async () => { await detail(); });
+      assert.equal(results().visibleProduct(card), true, 'pending is still discoverable');
+      assert.equal(results().statusByAppId.get(card.app_id)?.webOpenable, false);
+      mode = 'published';
+      await act(async () => { await detail(); });
+      mode = 'offline';
+      await act(async () => { await detail(); });
+      assert.equal(results().visibleProduct(card), true, 'an offline fallback is not a withdrawal');
+      for (mode of ['missing', 'blocked']) {
+        await act(async () => {
+          if (mode === 'missing') await assert.rejects(detail(), /storefront-not-found/);
+          else await detail();
+        });
+        withdrawn = directory;
+        assert.equal(results().visibleProduct(card), false);
+        assert.deepEqual(results().matchingProducts, []);
+        assert.deepEqual(results().unifiedRows, []);
+        const local = results([installed]).unifiedRows;
+        assert.equal(local.length, 1);
+        assert.equal(local[0]!.status.slug, null);
+        assert.equal(local[0]!.status.displayName, 'Local Notes');
+        offline = true;
+        await reload();
+        assert.equal(results().visibleProduct(card), false, 'an older saved list cannot relist a withdrawal');
+        offline = false;
+        await reload();
+        assert.equal(results().visibleProduct(card), true, 'an online relisting restores the public product');
+      }
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      store.navigation.dispose();
+    }
+  });
+  const opened: string[] = [];
+  await withCatalogView({
+    unifiedDirectory: withdrawn,
+    projection: { status: 'loaded', entries: [installed], catalogStatus: 'loaded', runtimeError: null },
+    onSelectProductSlug: slug => opened.push(slug),
+    onCardAction: (key, action) => opened.push(key + '/' + action),
+  }, async doc => {
+    assert.equal(doc.querySelector('[data-app-id="nimi.notes"], .sf-discovery-feature'), null);
+    const row = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.notes"]')!;
+    await act(async () => row.click());
+    assert.deepEqual(opened, ['verified:nimi.notes/details']);
+  });
+});
+
+it('searches the server beyond 200 apps, retains pages on failure, and reopens the same filtered view on cursor expiry', async () => {
+  const products = Array.from({ length: 201 }, (_, i) => makeProduct({
+    app_id: 'nimi.app' + (i + 1), slug: 'app' + (i + 1), display_name: 'Notes ' + (i + 1),
+  }));
+  const calls: Array<Parameters<StorefrontDirectory['list']>[0]> = [];
+  const detailCalls: unknown[] = [];
+  let failure = '';
+  const source: StorefrontDirectory = {
+    home: async () => makeHome(),
+    list: async filters => {
+      calls.push(filters);
+      if (failure && (filters.after || failure === 'offline')) throw new Error(failure);
+      const offset = Number(filters.after ?? 0);
+      return {
+        schema_version: 2, revision: REVISION,
+        products: filters.q ? products.slice(200) : products.slice(offset, offset + 50),
+        next: filters.q || offset >= 200 ? null : String(offset + 50),
+      };
+    },
+    detail: async (slug, _signal, version) => {
+      detailCalls.push({ slug, version });
+      return { ...makeDetail(products[200]!), freshUntil: Date.now() + 60_000 };
+    },
+  };
+  const batches: string[][] = [];
+  const catalog = async ({ appIds }: { appIds: string[] }) => {
+    batches.push(appIds);
+    return { hostTarget: 'windows-x86_64', targets: [], status: 'loaded' as const, updatedAtUnixMs: 1, refreshInProgress: false };
+  };
+  const store = createAppStore();
+  const client = new QueryClient();
+  let directory!: UnifiedDirectoryState;
+  function View({ q, refresh }: { q?: string; refresh: number }) {
+    directory = useAppsDirectory(source, { q, genre: 'lifestyle', carrier: 'desktop' }, refresh, 'windows-x86_64', catalog);
+    return null;
+  }
+  await withDom(async dom => {
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    const show = async (q?: string, refresh = 0) => {
+      await act(async () => root.render(<AppStoreProvider store={store}><QueryClientProvider client={client}>
+        <View q={q} refresh={refresh} />
+      </QueryClientProvider></AppStoreProvider>));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, q ? 200 : 10)); });
+    };
+    const more = () => act(async () => { await directory.more!.load(); });
+    try {
+      await show();
+      assert.equal(calls.length, 1);
+      assert.equal(directory.products.length, 50);
+      assert.equal(detailCalls.length, 0);
+      await more();
+      assert.equal(directory.products.length, 100);
+      failure = 'storefront-directory-unavailable';
+      await more();
+      assert.equal(directory.more?.failed, true);
+      assert.equal(directory.products.length, 100);
+      failure = 'storefront-invalid-cursor';
+      await more();
+      assert.equal(directory.products.length, 50);
+      assert.deepEqual(calls.at(-1), { genre: 'lifestyle', carrier: 'desktop', limit: 50 });
+      failure = '';
+      for (let i = 0; i < 4; i++) await more();
+      assert.equal(directory.products.length, 201);
+      assert.equal(directory.more, undefined);
+      assert.deepEqual(batches.map(ids => ids.length), [50, 50, 50, 50, 50, 50, 1]);
+      await show('Notes 201');
+      assert.deepEqual(calls.at(-1), { q: 'Notes 201', genre: 'lifestyle', carrier: 'desktop', limit: 50 });
+      assert.equal(directory.products[0]?.slug, 'app201');
+      const detail = () => directory.api.detail('app201', new AbortController().signal);
+      await act(async () => { await detail(); await detail(); });
+      assert.deepEqual(detailCalls, [{ slug: 'app201', version: '1.0.0' }]);
+      failure = 'offline';
+      await show(undefined, 1);
+      assert.ok(directory.recentAt);
+      assert.equal(directory.products.length, 201);
+      assert.equal(directory.more, undefined);
+      failure = '';
+      await show(undefined, 2);
+      assert.equal(directory.products.length, 201);
+      assert.deepEqual(batches.slice(-5).map(ids => ids.length), [50, 50, 50, 50, 1]);
+    } finally {
+      await act(async () => root.unmount());
+      store.navigation.dispose();
+      client.clear();
+    }
+  });
+});
+
+it('refreshes the filtered Apps panel once after a changed detail or Runtime choice and waits for a new click', async () => {
+  await initI18n();
+  await changeLocale('en');
+  const store = createAppStore();
+  const client = new QueryClient();
+  const filters = { appsGenre: 'lifestyle', appsCarrier: 'desktop', appsSearch: 'Notes' } as const;
+  await store.navigation.push({ id: 'apps', ...filters });
+  const appId = 'nimi.notes';
+  const listing: object[] = [];
+  const requested: (string | undefined)[] = [];
+  const resolved: string[] = [];
+  const version = () => listing.length + '.0.0';
+  const card = () => makeProduct({
+    app_id: appId, slug: 'notes', display_name: 'Notes', displayed_version: version(),
+    pc_target_releases: { 'windows-x86_64': { version: version() } },
+    web: { url: 'https://notes.nimi.xyz/', version: '1.0.0' },
+  });
+  const source: StorefrontDirectory = {
+    home: async () => makeHome(),
+    list: async query => {
+      listing.push(query);
+      return { schema_version: 2, revision: REVISION, products: [card()], next: null };
+    },
+    detail: async (_slug, _signal, selected) => {
+      requested.push(selected);
+      if (selected === '1.0.0') throw Error('storefront-version-changed');
+      return { ...makeDetail(card(), { detail_status: selected === '3.0.0' ? 'pending' : 'published' }), freshUntil: Date.now() + 60_000 };
+    },
+  };
+  const result = { reasonCode: ReasonCode.ACTION_EXECUTED };
+  let forceRefreshes = 0;
+  const apps = {
+    listAppPackageJobs: async () => ({ ...result, jobs: [] }),
+    listCommittedAppReleases: async () => ({ ...result, releases: [] }),
+    listApprovedAppCatalogTargets: async ({ forceRefresh }: { forceRefresh: boolean }) => {
+      if (forceRefresh) forceRefreshes++;
+      return { ...result, targets: [], hostTarget: 'windows-x86_64', stale: false, refreshInProgress: false };
+    },
+    resolveApprovedAppTarget: async ({ version }: { version: string }) => {
+      resolved.push(version);
+      throw createNimiError({ reasonCode: 'APP_PACKAGE_SELECTION_STALE', message: 'stale' });
+    },
+  };
+  const bindings = {
+    sdk: { machineProduct: () => ({ apps }) },
+    app: { commands: { firstRun: { getSelectedDataRoot: async () => ({
+      state: 'ready_for_use', dataRoot: { status: 'ready', rootActivationId: 'test' }, hostProfileScopeRoot: '/test',
+    }) } } },
+  };
+  await withDom(async dom => {
+    Object.assign(dom.window, { __NIMI_ELECTRON_TEST__: { invoke: async () => [], listen: () => () => {} } });
+    const doc = dom.window.document;
+    const root = createRoot(doc.getElementById('root')!);
+    const click = async (selector: string) => {
+      const button = doc.querySelector<HTMLButtonElement>(selector);
+      assert.ok(button, selector + ': ' + doc.body.textContent);
+      await act(async () => button.click());
+    };
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+    const open = () => click('[data-app-id="nimi.notes"] .sf-discovery-open');
+    try {
+      await act(async () => root.render(
+        <AppStoreProvider store={store}><QueryClientProvider client={client}>
+          <DesktopRendererBindingProvider bindings={bindings as never}><AppsDownloadsProvider>
+            <TooltipProvider><AppsPanel storefrontDirectory={source} /></TooltipProvider>
+          </AppsDownloadsProvider></DesktopRendererBindingProvider>
+        </QueryClientProvider></AppStoreProvider>,
+      ));
+      await settle();
+      await open();
+      await settle();
+      assert.match(doc.body.textContent!, /Return to the app list to choose again/);
+      assert.equal(doc.querySelector('.sf-action'), null);
+      assert.equal(listing.length, 2);
+      assert.deepEqual(requested, ['1.0.0']);
+      await click('.sf-back');
+      assert.deepEqual(store.navigation.getSnapshot().current.destination, { id: 'apps', ...filters });
+      await open();
+      await click('[data-testid="apps-store-detail-install"]');
+      await settle();
+      assert.match(doc.body.textContent!, /Return to the app list to choose again/);
+      assert.deepEqual(resolved, ['2.0.0']);
+      assert.equal(forceRefreshes, 1);
+      assert.equal(listing.length, 3);
+      assert.deepEqual(requested, ['1.0.0', '2.0.0']);
+      await click('.sf-back');
+      await open();
+      assert.match(doc.body.textContent!, /being synchronized/);
+      assert.equal(doc.querySelector('[data-testid="apps-store-detail-install"], [data-testid="apps-store-detail-open-web"]'), null);
+      assert.deepEqual(requested, ['1.0.0', '2.0.0', '3.0.0']);
+      assert.deepEqual(listing, Array(3).fill({ limit: 50, q: 'Notes', genre: 'lifestyle', carrier: 'desktop' }));
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      store.navigation.dispose();
+    }
   });
 });

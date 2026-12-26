@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registryLinkerFlag } from '../../../scripts/lib/runtime-registry-key.mjs';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
 import { spawnSyncCommand } from '../../../scripts/lib/command-runner.mjs';
 import { createWindowsProductIdentity, windowsNsisScript, verifyWindowsUnsignedInstaller } from '../../../scripts/lib/windows-product-release.mjs';
@@ -52,6 +53,7 @@ const args = process.argv.slice(2);
 const production = args[0] === '--production' && args[1] === '--identity-signing-key' && args.length === 3;
 if (args.length && !production) throw new Error('Required: --production --identity-signing-key <file>, or no arguments for non-product layout');
 if (production && !PRODUCT_UPDATE_POLICY.publicKey) throw new Error('UPDATE_TRUST_NOT_CONFIGURED');
+const registryFlag = production ? registryLinkerFlag(process.env, { required: true }) : '';
 assertNativeWindowsX64(process.platform, process.arch);
 
 const desktopPackage = JSON.parse(await readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
@@ -337,7 +339,7 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   const overlayPath = path.join(transactionRoot, 'go-overlay.json');
   await writeFile(overlayPath, JSON.stringify({ Replace: { [path.join(repoRoot, 'runtime/internal/productrelease/policy.go')]: overlaySource } }));
   for (const [relative, pkg, flags] of [
-    ['runtime/nimi.exe', './cmd/nimi', `-s -w -X main.Version=${version}`],
+    ['runtime/nimi.exe', './cmd/nimi', `-s -w -X main.Version=${version} ${registryFlag}`],
     // Avoid console flashes when NSIS runs the helper. Electron still pipes its JSON output.
     ['NimiProductUpdater.exe', './tools/windows-product-updater', '-s -w -H=windowsgui'],
   ]) {

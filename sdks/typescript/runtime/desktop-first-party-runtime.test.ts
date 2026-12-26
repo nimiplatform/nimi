@@ -73,6 +73,9 @@ test('Desktop machine product exposes Catalog and package intents without native
       if (['GetAppPackageInfo', 'PrepareLocalAppPackage', 'DiscardLocalAppPackage', 'StartLocalAppPackageInstall', 'StartLocalAppPackageUpdate'].some((name) => request.methodId.endsWith(`/${name}`))) {
         throw new Error('local-package-owner-failure');
       }
+      if (request.methodId.endsWith('/ResolveApprovedAppTarget')) {
+        return { target: { approvedTargetSelector: Uint8Array.of(42) }, reasonCode: 1 } as Response;
+      }
       if (request.methodId.endsWith('/ListApprovedAppCatalogTargets')) {
         return { targets: [], reasonCode: 1 } as Response;
       }
@@ -116,6 +119,7 @@ test('Desktop machine product exposes Catalog and package intents without native
     'pauseAppPackageJob',
     'prepareLocalAppPackage',
     'reorderAppPackageJob',
+    'resolveApprovedAppTarget',
     'resumeAppPackageJob',
     'startAppPackageInstall',
     'startAppPackageRepair',
@@ -148,6 +152,10 @@ test('Desktop machine product exposes Catalog and package intents without native
   assert.deepEqual(calls[8]?.body, { jobId });
   assert.deepEqual(calls[9]?.body, { jobId });
   assert.deepEqual(calls[10]?.body, { jobId, beforeJobId: new Uint8Array() });
+  const selection = { appId: 'publisher.app', targetId: 'desktop-universal', version: '1.2.4' };
+  const resolved = await clients.machineProduct.apps.resolveApprovedAppTarget(selection);
+  assert.deepEqual(calls[11]?.body, selection);
+  assert.deepEqual(resolved.target?.approvedTargetSelector, Uint8Array.of(42));
 
   assert.deepEqual(calls.map((call) => call.methodId), [
     '/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets',
@@ -161,6 +169,7 @@ test('Desktop machine product exposes Catalog and package intents without native
     '/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob',
     '/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob',
     '/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob',
+    '/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget',
   ]);
   const candidateSelector = new TextEncoder().encode('selected-local-package');
   const sourcePath = '/selected/example.nimiapp';

@@ -60,7 +60,7 @@ func newQueueOwner(t *testing.T, server *httptest.Server, payload []byte, decora
 		appID, revision := "publisher."+name, strings.Repeat("a", 40)
 		descriptor := appID + "@1.2.3"
 		encode := base64.RawURLEncoding.EncodeToString
-		selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptor)) + "." + encode([]byte(targetID)) + "." + encode([]byte(revision)))
+		selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptor)) + "." + encode([]byte(targetID)) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +362,7 @@ func TestResumeRevalidatesBeforeQueueAndKnownIntegrityFailureStaysFailed(t *test
 		t.Fatalf("stale job=%+v err=%v", current, err)
 	}
 	target := registry.targets["publisher.two@1.2.3"]
-	_, invalid, err := owner.beginInstallLocked(context.Background(), target.Selector, "", "", nil)
+	_, invalid, err := owner.beginInstall(context.Background(), target.Selector, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,7 @@ func TestRecoveryReopensFullPartialAndVerifiesWithoutHTTP(t *testing.T) {
 	owner, registry, kernel := newQueueOwner(t, server, payload, nil)
 	ctx := context.Background()
 	resolved := registry.targets["publisher.one@1.2.3"]
-	_, job, err := owner.beginInstallLocked(ctx, resolved.Selector, "", "", nil)
+	_, job, err := owner.beginInstall(ctx, resolved.Selector, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,4 +441,13 @@ func TestRecoveryReopensFullPartialAndVerifiesWithoutHTTP(t *testing.T) {
 	if requests.Load() != 0 || current.Phase != localappkernel.PackageJobFailed || current.ReasonCode != "verification-failed" {
 		t.Fatalf("full partial skipped required package verification or used HTTP: requests=%d job=%+v", requests.Load(), current)
 	}
+}
+
+func (registry *queueRegistry) CheckInstalled(ctx context.Context, sel publicappregistry.ApprovedTargetSelector) (publicappregistry.KillSwitch, *publicappregistry.Snapshot, error) {
+	r, e := registry.RevalidateInstalled(ctx, sel)
+	return r.KillSwitch, nil, e
+}
+
+func (registry *queueRegistry) WithCurrentTarget(_ context.Context, _ publicappregistry.ResolvedApprovedTarget, _ bool, commit func() error) error {
+	return commit()
 }

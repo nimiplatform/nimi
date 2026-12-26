@@ -4,46 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry/registrytest"
 )
 
 const testRevisionA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 const testRevisionB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 const testRevisionC = "cccccccccccccccccccccccccccccccccccccccc"
-
-type memoryDocumentSource struct {
-	revision  string
-	documents map[string][]byte
-	snapshots map[string]map[string][]byte
-	reads     []memoryDocumentRead
-}
-
-type memoryDocumentRead struct {
-	revision string
-	path     string
-}
-
-func (s *memoryDocumentSource) resolveMainRevision(context.Context) (string, error) {
-	return s.revision, nil
-}
-
-func (s *memoryDocumentSource) readAt(_ context.Context, revision, documentPath string, _ int64) ([]byte, error) {
-	s.reads = append(s.reads, memoryDocumentRead{revision: revision, path: documentPath})
-	documents := s.documents
-	if snapshot, ok := s.snapshots[revision]; ok {
-		documents = snapshot
-	}
-	raw, ok := documents[documentPath]
-	if !ok {
-		return nil, errors.New("missing test document")
-	}
-	return append([]byte(nil), raw...), nil
-}
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -51,59 +24,180 @@ func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error)
 	return fn(request)
 }
 
-func TestCanonicalSnapshotResolvesOneExactApprovedTarget(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
-	snapshot, err := client.Load(context.Background())
+type memoryDocumentSource struct {
+	revision  string
+	documents map[string][]byte
+	reads     []string
+}
+
+func (src *memoryDocumentSource) client() *Client {
+	c := NewSignedClient(registrytest.PublicKey())
+	c.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "registry.nimi.ai" {
+			return nil, ErrInvalidRegistrySnapshot
+		}
+		b := src.documents[indexDocumentPath]
+		if req.URL.String() == registrytest.Current {
+			return registrytest.Response(req, registrytest.Head(src.revision, b)), nil
+		}
+		src.reads = append(src.reads, req.URL.String())
+		for k, v := range src.documents {
+			prefix := "descriptors/"
+			if k == indexDocumentPath {
+				prefix = "indexes/"
+			}
+			if req.URL.String() == registrytest.Root+prefix+registrytest.Hash(v)+".json" {
+				return registrytest.Response(req, v), nil
+			}
+		}
+		return registrytest.Response(req, nil), nil
+	})
+	return c
+}
+
+func TestDiscoveryDoesNotReadDescriptorsAndSelectionStaysExact(t *testing.T) {
+	ctx := context.Background()
+	d := validDescriptorDocument()
+	src := validMemorySource(t, testRevisionA, d)
+	c := src.client()
+	s, err := c.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
+	listed, err := s.ListVisible(ctx, "windows-x86_64", "windows", "x86_64")
+	if err != nil || len(listed) != 1 || len(src.reads) != 1 {
+		t.Fatalf("discovery %v, reads %v", err, src.reads)
+	}
+	target, err := s.Resolve(ctx, d.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
+	if err != nil || len(src.reads) != 2 {
+		t.Fatalf("resolve %v %v", err, src.reads)
+	}
+	text, err := target.Selector.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.Revision() != testRevisionA || resolved.RegistryRevision != testRevisionA ||
-		resolved.DescriptorID != "publisher.example-app@1.2.3" || resolved.Target.AssetName != "publisher.example-app-1.2.3-windows-x86_64.nimiapp" ||
-		resolved.Target.ProvenanceAttestationRefs[0] != "https://api.github.com/repos/publisher/example-app/attestations/sha256:"+strings.Repeat("d", 64) {
-		t.Fatalf("resolved target = %+v", resolved)
+	sel, err := ParseApprovedTargetSelector(text)
+	if err != nil || sel != target.Selector {
+		t.Fatal("selector round trip", err)
 	}
-	if resolved.Selector.DescriptorID() != resolved.DescriptorID || resolved.Selector.TargetID() != "windows-x86_64" ||
-		resolved.Selector.ObservedRegistryCommit() != testRevisionA {
-		t.Fatalf("selector = %+v", resolved.Selector)
+	if _, err := ParseApprovedTargetSelector(text + ".extra"); err == nil {
+		t.Fatal("invalid selector accepted")
 	}
-	listed, err := snapshot.ListVisible(context.Background(), "windows-x86_64", "windows", "x86_64")
-	if err != nil || len(listed) != 1 || listed[0].DescriptorID != resolved.DescriptorID {
-		t.Fatalf("visible Catalog targets = %+v err=%v", listed, err)
-	}
-	encodedSelector, err := json.Marshal(resolved.Selector)
-	if err != nil || string(encodedSelector) != "{}" {
-		t.Fatalf("selector exposed caller-authorable fields: %s err=%v", encodedSelector, err)
-	}
-	selectorText, err := resolved.Selector.Encode()
-	if err != nil {
+	if _, err := s.Resolve(ctx, d.Candidate.AppID, "windows-x86_64", "macos", "arm64"); !errors.Is(err, ErrCatalogTargetNotFound) {
 		t.Fatal(err)
 	}
-	parsedSelector, err := ParseApprovedTargetSelector(selectorText)
-	if err != nil || parsedSelector != resolved.Selector {
-		t.Fatalf("selector round trip = %+v err=%v", parsedSelector, err)
+	src.revision = testRevisionB
+	same, err := c.Revalidate(ctx, sel)
+	if err != nil || same.RegistryRevision != testRevisionA || len(src.reads) != 2 {
+		t.Fatalf("unrelated commit: %v, %v", err, src.reads)
 	}
-	for _, invalid := range []string{
-		"", selectorText + "=", strings.ToUpper(selectorText), strings.Replace(selectorText, ".", "..", 1),
-	} {
-		if _, err := ParseApprovedTargetSelector(invalid); !errors.Is(err, ErrInvalidSelector) {
-			t.Fatalf("invalid selector %q error = %v", invalid, err)
+	index := validIndexDocument(d)
+	row := index.Apps[d.Candidate.AppID]
+	ptr := row.Targets["windows-x86_64"]
+	ptr.SHA256 = strings.Repeat("b", 64)
+	row.Targets["windows-x86_64"] = ptr
+	src.documents[indexDocumentPath] = mustJSON(t, index)
+	if _, err := c.Revalidate(ctx, sel); !errors.Is(err, ErrStaleSelection) {
+		t.Fatal("digest drift", err)
+	}
+	row.Visibility = "hidden"
+	index.Apps[d.Candidate.AppID] = row
+	src.documents[indexDocumentPath] = mustJSON(t, index)
+	if _, err := c.Revalidate(ctx, sel); !errors.Is(err, ErrStaleSelection) {
+		t.Fatal("hidden", err)
+	}
+	if _, err := c.RevalidateInstalled(ctx, sel); err != nil {
+		t.Fatal("exact repair after change", err)
+	}
+	delete(index.Apps, d.Candidate.AppID)
+	src.documents[indexDocumentPath] = mustJSON(t, index)
+	if _, err := c.Revalidate(ctx, sel); !errors.Is(err, ErrCatalogAppNotFound) {
+		t.Fatal("missing row", err)
+	}
+}
+
+type testStore struct {
+	raw, index []byte
+	etag       string
+}
+
+func (s *testStore) ReadSignedCatalog(context.Context) ([]byte, string, []byte, error) {
+	return s.raw, s.etag, s.index, nil
+}
+func (s *testStore) SaveSignedCatalog(_ context.Context, raw []byte, tag string, index []byte) error {
+	s.raw, s.etag, s.index = raw, tag, index
+	return nil
+}
+
+func TestSignedCatalogRevalidationAndGenerationFloor(t *testing.T) {
+	ctx := context.Background()
+	store := new(testStore)
+	idx := mustJSON(t, validIndexDocument(validDescriptorDocument()))
+	h := indexPointer{Schema: "nimi-desktop/v1", Repository: canonicalRepository, Commit: testRevisionA, Generation: 1, Issued: 1000, Expires: 2000}
+	h.Targets.SHA256 = digest(idx)
+	h.Targets.Size = int64(len(idx))
+	now := int64(1500)
+	makeClient := func() *Client {
+		c := NewSignedClient(registrytest.PublicKey())
+		c.now = func() time.Time { return time.Unix(now, 0) }
+		c.BindLifecycle(store, nil)
+		return c
+	}
+	c := makeClient()
+	load := func(body, index []byte, expected error) {
+		t.Helper()
+		c.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != registrytest.Current {
+				return registrytest.Response(r, index), nil
+			}
+			if body == nil {
+				if r.Header.Get("If-None-Match") != "tag" {
+					t.Fatal("missing conditional header")
+				}
+				res := response(304, "")
+				return res, nil
+			}
+			res := responseBytes(200, body)
+			res.Header.Set("ETag", "tag")
+			return res, nil
+		})
+		if _, err := c.Load(ctx); !errors.Is(err, expected) {
+			t.Fatalf("got %v want %v", err, expected)
 		}
 	}
-	for _, read := range source.reads {
-		if read.revision != testRevisionA || strings.HasPrefix(read.path, "submissions/") {
-			t.Fatalf("noncanonical snapshot read = %+v", read)
+	first := registrytest.Sign(h)
+	load(first, idx, nil)
+	c = makeClient()
+	load(nil, nil, nil)
+	now = h.Expires
+	load(nil, nil, ErrRegistryUnavailable)
+	now = 1500
+	load([]byte("{}"), nil, ErrInvalidRegistrySnapshot)
+	h.Generation = 2
+	h.Targets.SHA256 = strings.Repeat("0", 64)
+	load(registrytest.Sign(h), idx, ErrInvalidRegistrySnapshot)
+	c = makeClient()
+	load(first, nil, ErrInvalidRegistrySnapshot)
+	h.Targets.SHA256 = digest(idx)
+	load(registrytest.Sign(h), idx, ErrInvalidRegistrySnapshot)
+	h.Generation = 3
+	load(registrytest.Sign(h), idx, nil)
+	h.Generation = 4
+	h.Expires = h.Issued + 30*86400 + 1
+	load(registrytest.Sign(h), idx, ErrInvalidRegistrySnapshot)
+}
+
+func TestSignedRootAndObjectBounds(t *testing.T) {
+	c := NewSignedClient(registrytest.PublicKey())
+	for _, code := range []int{302, 404, 410, 503, 200} {
+		c.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			res := response(code, strings.Repeat("x", maxPointerBytes+1))
+			res.ContentLength = -1
+			return res, nil
+		})
+		if _, e := c.Load(context.Background()); e == nil {
+			t.Fatalf("unsafe status/oversize accepted %d", code)
 		}
-	}
-	resolved.AppAccess = append(resolved.AppAccess, "mutated")
-	again, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-	if err != nil || len(again.AppAccess) != 1 || again.AppAccess[0] != "runtime.consume" {
-		t.Fatalf("resolved projection leaked mutation: %+v err=%v", again.AppAccess, err)
 	}
 }
 
@@ -120,284 +214,6 @@ func TestCurrentPlatformTargetIsClosedToImplementedCatalogTargets(t *testing.T) 
 		if _, _, _, err := currentPlatformTarget(unsupported[0], unsupported[1]); !errors.Is(err, ErrCatalogTargetNotFound) {
 			t.Fatalf("unsupported %s/%s error = %v", unsupported[0], unsupported[1], err)
 		}
-	}
-}
-
-func TestRevalidateProjectsPolicyBeforeStalenessAndNeverSubstitutesLatest(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
-	initial, err := client.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolved, err := initial.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	source.revision = testRevisionB
-	index := validIndexDocument(descriptor)
-	reason := "security-review-revoked"
-	row := index.Apps[descriptor.Candidate.AppID]
-	row.KillSwitch = KillSwitch{Active: true, Reason: &reason, Revision: 7}
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	_, err = client.Revalidate(context.Background(), resolved.Selector)
-	var blocked *PolicyBlockedError
-	if !errors.As(err, &blocked) || blocked.Reason != reason || blocked.Revision != 7 {
-		t.Fatalf("policy did not win over staleness: %T %v", err, err)
-	}
-
-	row.KillSwitch = KillSwitch{Active: false, Reason: nil, Revision: 8}
-	source.revision = testRevisionC
-	row.LatestAdmittedReleaseByTarget["windows-x86_64"] = descriptorPointer{
-		DescriptorID: descriptor.Candidate.AppID + "@2.0.0",
-		Path:         expectedDescriptorPath(descriptor.Candidate.AppID, "2.0.0"),
-	}
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	if _, err := client.Revalidate(context.Background(), resolved.Selector); !errors.Is(err, ErrStaleSelection) {
-		t.Fatalf("changed target pointer was not stale: %v", err)
-	}
-}
-
-func TestRevalidateSurvivesUnrelatedRegistryCommit(t *testing.T) {
-	ctx := context.Background()
-	descriptor := validDescriptorDocument()
-	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
-	snapshot, err := client.Load(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	selected, err := snapshot.Resolve(ctx, descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-	if err != nil {
-		t.Fatal(err)
-	}
-	source.snapshots = map[string]map[string][]byte{testRevisionA: maps.Clone(source.documents)}
-	source.revision = testRevisionB
-	index := validIndexDocument(descriptor)
-	other := validIndexDocument(descriptor).Apps[descriptor.Candidate.AppID]
-	other.DisplayName = "Another App"
-	other.LatestAdmittedReleaseByTarget["windows-x86_64"] = descriptorPointer{
-		DescriptorID: "publisher.another-app@1.0.0",
-		Path:         expectedDescriptorPath("publisher.another-app", "1.0.0"),
-	}
-	index.Apps["publisher.another-app"] = other
-	row := index.Apps[descriptor.Candidate.AppID]
-	row.KillSwitch.Revision++
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-
-	current, err := client.Revalidate(ctx, selected.Selector)
-	if err != nil {
-		t.Fatalf("unrelated App admission invalidated the selected download: %v", err)
-	}
-	if current.Selector != selected.Selector || current.RegistryRevision != testRevisionA || current.Target.SHA256 != selected.Target.SHA256 {
-		t.Fatalf("selected download lineage changed: %+v", current)
-	}
-	if current.KillSwitch.Revision != row.KillSwitch.Revision {
-		t.Fatalf("current policy was not observed: %+v", current.KillSwitch)
-	}
-}
-
-func TestRevalidateRejectsSelectedDescriptorDrift(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		change func(*approvedDescriptorDocument)
-	}{
-		{"asset digest", func(d *approvedDescriptorDocument) { d.Candidate.Targets[0].SHA256 = strings.Repeat("e", 64) }},
-		{"publisher submission", func(d *approvedDescriptorDocument) { d.PublisherSubmission.HeadSHA = strings.Repeat("f", 40) }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			ctx := context.Background()
-			descriptor := validDescriptorDocument()
-			source := validMemorySource(t, testRevisionA, descriptor)
-			client := &Client{source: source}
-			snapshot, err := client.Load(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			selected, err := snapshot.Resolve(ctx, descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-			if err != nil {
-				t.Fatal(err)
-			}
-			source.snapshots = map[string]map[string][]byte{testRevisionA: maps.Clone(source.documents)}
-			source.revision = testRevisionB
-			test.change(&descriptor)
-			source.documents[expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version)] = mustJSON(t, descriptor)
-			if _, err := client.Revalidate(ctx, selected.Selector); !errors.Is(err, ErrStaleSelection) {
-				t.Fatalf("selected descriptor drift = %v, want stale selection", err)
-			}
-		})
-	}
-}
-
-func TestInstalledRevalidationKeepsFrozenReleaseWhilePolicyAndLatestChange(t *testing.T) {
-	ctx := context.Background()
-	descriptor := validDescriptorDocument()
-	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
-	initial, err := client.Load(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolved, err := initial.Resolve(ctx, descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-	if err != nil {
-		t.Fatal(err)
-	}
-	source.revision = testRevisionB
-	index := validIndexDocument(descriptor)
-	row := index.Apps[descriptor.Candidate.AppID]
-	row.DisplayName = "New catalog display"
-	row.Visibility = "hidden"
-	row.LatestAdmittedReleaseByTarget["windows-x86_64"] = descriptorPointer{DescriptorID: descriptor.Candidate.AppID + "@2.0.0", Path: expectedDescriptorPath(descriptor.Candidate.AppID, "2.0.0")}
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	installed, err := client.RevalidateInstalled(ctx, resolved.Selector)
-	if err != nil || installed.Version != "1.2.3" || installed.Selector != resolved.Selector || installed.RegistryRevision != testRevisionB {
-		t.Fatalf("installed target was substituted or tied to latest: %+v %v", installed, err)
-	}
-	reason := "security-review-revoked"
-	row.KillSwitch = KillSwitch{Active: true, Reason: &reason, Revision: 9}
-	source.revision = testRevisionC
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	_, err = client.RevalidateInstalled(ctx, resolved.Selector)
-	var blocked *PolicyBlockedError
-	if !errors.As(err, &blocked) || blocked.Reason != reason || blocked.Revision != 9 {
-		t.Fatalf("current policy = %v", err)
-	}
-}
-
-func TestSnapshotRejectsLocalPointerUnknownFieldsAndCrossDocumentDrift(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	tests := []struct {
-		name   string
-		mutate func(*memoryDocumentSource)
-	}{
-		{
-			name: "submission pointer",
-			mutate: func(source *memoryDocumentSource) {
-				index := validIndexDocument(descriptor)
-				row := index.Apps[descriptor.Candidate.AppID]
-				pointer := row.LatestAdmittedReleaseByTarget["windows-x86_64"]
-				pointer.Path = "submissions/publisher/publisher.example-app/1.2.3.json"
-				row.LatestAdmittedReleaseByTarget["windows-x86_64"] = pointer
-				index.Apps[descriptor.Candidate.AppID] = row
-				source.documents[indexDocumentPath] = mustJSON(t, index)
-			},
-		},
-		{
-			name: "unknown index field",
-			mutate: func(source *memoryDocumentSource) {
-				raw := string(source.documents[indexDocumentPath])
-				source.documents[indexDocumentPath] = []byte(strings.Replace(raw, `"schema_version":1`, `"schema_version":1,"registry_url":"file:///tmp"`, 1))
-			},
-		},
-		{
-			name: "descriptor display drift",
-			mutate: func(source *memoryDocumentSource) {
-				changed := descriptor
-				changed.Candidate.DisplayName = "Different"
-				source.documents[expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version)] = mustJSON(t, changed)
-			},
-		},
-		{
-			name: "duplicate target identity",
-			mutate: func(source *memoryDocumentSource) {
-				changed := descriptor
-				changed.Candidate.Targets = append(changed.Candidate.Targets, changed.Candidate.Targets[0])
-				source.documents[expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version)] = mustJSON(t, changed)
-			},
-		},
-		{
-			name: "duplicate JSON key",
-			mutate: func(source *memoryDocumentSource) {
-				raw := string(source.documents[indexDocumentPath])
-				source.documents[indexDocumentPath] = []byte(strings.Replace(raw, `"schema_version":1`, `"schema_version":1,"schema_version":1`, 1))
-			},
-		},
-		{
-			name: "trailing JSON",
-			mutate: func(source *memoryDocumentSource) {
-				source.documents[indexDocumentPath] = append(source.documents[indexDocumentPath], []byte(` {}`)...)
-			},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			source := validMemorySource(t, testRevisionA, descriptor)
-			test.mutate(source)
-			client := &Client{source: source}
-			snapshot, err := client.Load(context.Background())
-			if err == nil {
-				_, err = snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
-			}
-			if !errors.Is(err, ErrInvalidRegistrySnapshot) {
-				t.Fatalf("invalid Registry input error = %v", err)
-			}
-			for _, read := range source.reads {
-				if strings.HasPrefix(read.path, "submissions/") {
-					t.Fatalf("submission content was read: %+v", source.reads)
-				}
-			}
-		})
-	}
-}
-
-func TestHiddenIndexRowCannotIssueApprovedTargetSelector(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	source := validMemorySource(t, testRevisionA, descriptor)
-	index := validIndexDocument(descriptor)
-	row := index.Apps[descriptor.Candidate.AppID]
-	row.Visibility = "hidden"
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	client := &Client{source: source}
-	snapshot, err := client.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64"); !errors.Is(err, ErrCatalogAppNotFound) {
-		t.Fatalf("hidden App issued selector: %v", err)
-	}
-	listed, err := snapshot.ListVisible(context.Background(), "windows-x86_64", "windows", "x86_64")
-	if err != nil || len(listed) != 0 {
-		t.Fatalf("hidden App entered Catalog list: %+v err=%v", listed, err)
-	}
-}
-
-func TestResolveBindsTargetToExplicitMachineTupleWithoutDerivingItsID(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	descriptor.Candidate.Targets[0].TargetID = "windows-desktop"
-	descriptor.Candidate.Targets[0].AppInfo.AssetName = strings.ReplaceAll(descriptor.Candidate.Targets[0].AppInfo.AssetName, "windows-x86_64", "windows-desktop")
-	descriptor.Candidate.Targets[0].AppInfo.AssetURL = strings.ReplaceAll(descriptor.Candidate.Targets[0].AppInfo.AssetURL, "windows-x86_64", "windows-desktop")
-	descriptor.Candidate.Targets[0].Arch = "arm64"
-	descriptor.DescriptorID = descriptor.Candidate.AppID + "@" + descriptor.Candidate.Version
-	source := validMemorySource(t, testRevisionA, descriptor)
-	index := validIndexDocument(descriptor)
-	row := index.Apps[descriptor.Candidate.AppID]
-	delete(row.LatestAdmittedReleaseByTarget, "windows-x86_64")
-	row.LatestAdmittedReleaseByTarget["windows-desktop"] = descriptorPointer{
-		DescriptorID: descriptor.DescriptorID,
-		Path:         expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version),
-	}
-	index.Apps[descriptor.Candidate.AppID] = row
-	source.documents[indexDocumentPath] = mustJSON(t, index)
-	source.documents[expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version)] = mustJSON(t, descriptor)
-	client := &Client{source: source}
-	snapshot, err := client.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-desktop", "windows", "x86_64"); !errors.Is(err, ErrCatalogTargetNotFound) {
-		t.Fatalf("wrong machine tuple resolved: %v", err)
-	}
-	resolved, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-desktop", "windows", "arm64")
-	if err != nil || resolved.Target.TargetID != "windows-desktop" || resolved.Target.Arch != "arm64" {
-		t.Fatalf("explicit matching machine tuple did not resolve: %+v err=%v", resolved.Target, err)
 	}
 }
 
@@ -434,7 +250,7 @@ func TestReleaseAssetURLMustIdentifyOneExactTaggedAsset(t *testing.T) {
 			changed.Candidate.Targets = append([]Target(nil), changed.Candidate.Targets...)
 			mutation.apply(&changed)
 			source := validMemorySource(t, testRevisionA, changed)
-			client := &Client{source: source}
+			client := source.client()
 			snapshot, err := client.Load(context.Background())
 			if err == nil {
 				_, err = snapshot.Resolve(context.Background(), changed.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
@@ -446,65 +262,6 @@ func TestReleaseAssetURLMustIdentifyOneExactTaggedAsset(t *testing.T) {
 	}
 }
 
-func TestCanonicalClientUsesFixedHostsExactRevisionAndRejectsRedirect(t *testing.T) {
-	descriptor := validDescriptorDocument()
-	documents := validDocuments(t, descriptor)
-	requested := make([]string, 0)
-	transport := roundTripFunc(func(request *http.Request) (*http.Response, error) {
-		requested = append(requested, request.URL.String())
-		if request.URL.String() == canonicalGitRefsURL {
-			if request.Header.Get("Accept") != gitRefsMediaType || request.Header.Get("Authorization") != "" {
-				t.Fatal("canonical Git refs request used the wrong media type or an API credential")
-			}
-			result := response(http.StatusOK, gitRefAdvertisement(testRevisionA+" refs/heads/main"))
-			result.Header.Set("Content-Type", gitRefsMediaType)
-			return result, nil
-		}
-		prefix := canonicalRawContentBase + "/" + testRevisionA + "/"
-		if !strings.HasPrefix(request.URL.String(), prefix) {
-			return response(http.StatusNotFound, "missing"), nil
-		}
-		documentPath := strings.TrimPrefix(request.URL.String(), prefix)
-		raw, ok := documents[documentPath]
-		if !ok {
-			return response(http.StatusNotFound, "missing"), nil
-		}
-		return responseBytes(http.StatusOK, raw), nil
-	})
-	client := &Client{source: newCanonicalGitHubSource(transport)}
-	snapshot, err := client.Load(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := snapshot.Resolve(context.Background(), descriptor.Candidate.AppID, "windows-x86_64", "windows", "x86_64"); err != nil {
-		t.Fatal(err)
-	}
-	if source := client.source.(*canonicalGitHubSource); source.httpClient.Timeout != canonicalRequestTimeout {
-		t.Fatalf("canonical timeout = %s", source.httpClient.Timeout)
-	}
-	for _, target := range requested[1:] {
-		if strings.Contains(target, "/main/") || !strings.HasPrefix(target, canonicalRawContentBase+"/"+testRevisionA+"/") {
-			t.Fatalf("document request was not exact-revision canonical raw content: %s", target)
-		}
-	}
-
-	redirectClient := &Client{source: newCanonicalGitHubSource(roundTripFunc(func(*http.Request) (*http.Response, error) {
-		result := response(http.StatusFound, "")
-		result.Header = make(http.Header)
-		result.Header.Set("Location", canonicalGitRefsURL)
-		return result, nil
-	}))}
-	if _, err := redirectClient.Load(context.Background()); err == nil {
-		t.Fatal("redirected canonical Registry request succeeded")
-	}
-	unavailableClient := &Client{source: newCanonicalGitHubSource(roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return nil, errors.New("network unavailable")
-	}))}
-	if _, err := unavailableClient.Load(context.Background()); !errors.Is(err, ErrRegistryUnavailable) {
-		t.Fatalf("Registry transport error = %v", err)
-	}
-}
-
 func TestSchemaCompilerRejectsUnregisteredRemoteReference(t *testing.T) {
 	descriptor := validDescriptorDocument()
 	source := validMemorySource(t, testRevisionA, descriptor)
@@ -513,8 +270,7 @@ func TestSchemaCompilerRejectsUnregisteredRemoteReference(t *testing.T) {
       "$id":"https://registry.nimi.ai/schema/approved-descriptor.schema.json",
       "$ref":"https://attacker.invalid/schema.json"
     }`)
-	client := &Client{source: source}
-	if _, err := client.Load(context.Background()); err == nil || !errors.Is(err, ErrInvalidRegistrySnapshot) {
+	if _, err := loadSchemas(source.schemaFS()); err == nil || !errors.Is(err, ErrInvalidRegistrySnapshot) {
 		t.Fatalf("remote schema reference error = %v", err)
 	}
 }
@@ -544,7 +300,7 @@ func TestSchemaCompilerUsesECMAPatternRelativeReferenceAndFormatAssertions(t *te
     }`),
 		descriptorSchemaPath: mustJSON(t, minimalSchema(canonicalDescriptorID)),
 	}}
-	schemas, err := loadSchemas(context.Background(), source, testRevisionA)
+	schemas, err := loadSchemas(source.schemaFS())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,58 +320,12 @@ func TestSchemaCompilerUsesECMAPatternRelativeReferenceAndFormatAssertions(t *te
 	}
 }
 
-func TestCanonicalSourceRejectsInvalidMainIdentityAndOversizedBody(t *testing.T) {
-	validRefs := gitRefAdvertisement(testRevisionA+" HEAD", testRevisionB+" refs/heads/main")
-	if revision, err := mainRevisionFromGitRefs([]byte(validRefs)); err != nil || revision != testRevisionB {
-		t.Fatalf("exact main ref = %q err=%v", revision, err)
+func (s *memoryDocumentSource) schemaFS() fstest.MapFS {
+	files := fstest.MapFS{}
+	for name, b := range s.documents {
+		files[name] = &fstest.MapFile{Data: b}
 	}
-	for _, body := range []string{
-		`{"ref":"refs/heads/develop","object":{"type":"commit","sha":"` + testRevisionA + `"}}`,
-		gitRefAdvertisement(testRevisionA + " refs/heads/develop"),
-		gitRefAdvertisement(testRevisionA + " refs/tags/main"),
-		gitRefAdvertisement("ABC refs/heads/main"),
-		gitRefAdvertisement(testRevisionA+" refs/heads/main", testRevisionB+" refs/heads/main"),
-		strings.TrimSuffix(validRefs, "0000"),
-		validRefs + "trailing",
-		"zzzz" + validRefs[4:],
-		"0001" + validRefs[4:],
-		strings.Replace(validRefs, "git-upload-pack", "git-receive-pack", 1),
-	} {
-		source := &canonicalGitHubSource{httpClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-			result := response(http.StatusOK, body)
-			result.Header.Set("Content-Type", gitRefsMediaType)
-			return result, nil
-		})}}
-		if _, err := source.resolveMainRevision(context.Background()); !errors.Is(err, ErrInvalidRegistrySnapshot) {
-			t.Fatalf("invalid main identity error = %v", err)
-		}
-	}
-
-	large := strings.Repeat("x", 9)
-	for _, contentLength := range []int64{int64(len(large)), -1} {
-		source := &canonicalGitHubSource{httpClient: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-			result := response(http.StatusOK, large)
-			result.ContentLength = contentLength
-			return result, nil
-		})}}
-		if _, err := source.readURL(context.Background(), canonicalRawContentBase+"/"+testRevisionA+"/index.json", 8, "application/json"); !errors.Is(err, ErrInvalidRegistrySnapshot) {
-			t.Fatalf("oversized Registry body error = %v", err)
-		}
-	}
-}
-
-func gitRefAdvertisement(refs ...string) string {
-	var body strings.Builder
-	body.WriteString("001e# service=git-upload-pack\n0000")
-	for index, ref := range refs {
-		if index == 0 {
-			ref += "\x00object-format=sha1"
-		}
-		ref += "\n"
-		fmt.Fprintf(&body, "%04x%s", len(ref)+4, ref)
-	}
-	body.WriteString("0000")
-	return body.String()
+	return files
 }
 
 func validMemorySource(t *testing.T, revision string, descriptor approvedDescriptorDocument) *memoryDocumentSource {
@@ -642,24 +352,9 @@ func minimalSchema(id string) map[string]any {
 	}
 }
 
-func validIndexDocument(descriptor approvedDescriptorDocument) registryIndexDocument {
-	return registryIndexDocument{
-		SchemaVersion: 1,
-		Apps: map[string]registryAppRow{
-			descriptor.Candidate.AppID: {
-				DisplayName:     descriptor.Candidate.DisplayName,
-				Visibility:      "public",
-				AdmissionStatus: "approved",
-				KillSwitch:      KillSwitch{Active: false, Reason: nil, Revision: 0},
-				LatestAdmittedReleaseByTarget: map[string]descriptorPointer{
-					"windows-x86_64": {
-						DescriptorID: descriptor.DescriptorID,
-						Path:         expectedDescriptorPath(descriptor.Candidate.AppID, descriptor.Candidate.Version),
-					},
-				},
-			},
-		},
-	}
+func validIndexDocument(d approvedDescriptorDocument) registryIndexDocument {
+	b := registrytest.JSON(d)
+	return registryIndexDocument{SchemaVersion: 1, Apps: map[string]registryAppRow{d.Candidate.AppID: {Visibility: "public", Origin: "community", Targets: map[string]descriptorPointer{d.Candidate.Targets[0].TargetID: {Version: d.Candidate.Version, SHA256: digest(b), Bytes: int64(len(b))}}}}}
 }
 
 func validDescriptorDocument() approvedDescriptorDocument {
@@ -722,5 +417,67 @@ func responseBytes(status int, body []byte) *http.Response {
 		Header:        make(http.Header),
 		Body:          io.NopCloser(strings.NewReader(string(body))),
 		ContentLength: int64(len(body)),
+	}
+}
+
+func TestDenialObservedAfterValidationPreventsLocalCommit(t *testing.T) {
+	ctx := context.Background()
+	d := validDescriptorDocument()
+	src := validMemorySource(t, testRevisionA, d)
+	c := src.client()
+	s, err := c.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := s.Resolve(ctx, d.Candidate.AppID, "windows-x86_64", "windows", "x86_64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err = c.Revalidate(ctx, approved.Selector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := validIndexDocument(d)
+	row := idx.Apps[d.Candidate.AppID]
+	reason := "stopped"
+	row.KillSwitch = KillSwitch{Active: true, Revision: 1, Reason: &reason}
+	idx.Apps[d.Candidate.AppID] = row
+	src.revision = testRevisionB
+	src.documents[indexDocumentPath] = mustJSON(t, idx)
+	if _, err = c.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.WithCurrentTarget(ctx, approved, false, func() error { t.Fatal("committed a stale allow"); return nil }); !errors.Is(err, ErrPolicyBlocked) {
+		t.Fatal(err)
+	}
+}
+
+func TestPolicyChangeWhileResolvingDescriptor(t *testing.T) {
+	ctx := context.Background()
+	d := validDescriptorDocument()
+	src := validMemorySource(t, testRevisionA, d)
+	client := src.client()
+	feed := client.httpClient.Transport
+	client.httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/descriptors/") {
+			index := validIndexDocument(d)
+			row := index.Apps[d.Candidate.AppID]
+			reason := "verified policy change"
+			row.KillSwitch = KillSwitch{Active: true, Revision: 1, Reason: &reason}
+			index.Apps[d.Candidate.AppID] = row
+			src.documents[indexDocumentPath] = mustJSON(t, index)
+			src.revision = testRevisionB
+			if _, err := client.Load(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return feed.RoundTrip(r)
+	})
+	snapshot, err := client.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = snapshot.Resolve(ctx, d.Candidate.AppID, "windows-x86_64", "windows", "x86_64"); !errors.Is(err, ErrPolicyBlocked) {
+		t.Fatalf("issued stale choice after observed denial: %v", err)
 	}
 }

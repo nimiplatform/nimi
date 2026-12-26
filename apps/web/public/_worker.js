@@ -82,8 +82,11 @@ function applySecurityHeaders(response, url, productionHost, accountPath, option
 }
 
 async function edgeCatalog(env, suffix, signal) {
-  const response = await env.APP_HOST.fetch(
-    new Request('https://catalog.internal/.well-known/nimi-apps' + suffix, {
+  const source = env.APP_HOST ?? globalThis;
+  const origin = env.APP_HOST ? 'https://catalog.internal' : env.PREVIEW_CATALOG_ORIGIN;
+  if (!origin) throw new Error('Catalog service unavailable');
+  const response = await source.fetch(
+    new Request(new URL('/.well-known/nimi-apps' + suffix, origin), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       redirect: 'manual',
@@ -92,19 +95,40 @@ async function edgeCatalog(env, suffix, signal) {
   );
   if (!response.ok) {
     await response.body?.cancel();
-    return null;
+    if (response.status === 404) return null;
+    if (response.status === 410) return { slug: suffix.slice(1), blocked: true };
+    throw new Error('Catalog unavailable');
   }
   const body = await response.json();
-  return body?.schema_version === 2 ? body : null;
+  if (body?.schema_version !== 2) throw new Error('Invalid storefront response');
+  return body;
 }
 
-function rewriteStoreHtml(response, p, slug, locale, canonicalPath) {
+async function desktopDeclarations(env, product, signal) {
+  // A single detail includes only the selected desktop version. Other targets
+  // can run a different release, even under the same storefront revision.
+  const versions = new Set(Object.values(product.pc_target_releases ?? {}).map(item => item.version));
+  const declarations = new Map();
+  for (const version of versions) {
+    const detail = product.technical?.version === version ? product :
+      await edgeCatalog(env, '/' + product.slug + '?version=' + encodeURIComponent(version), signal);
+    if (detail?.blocked) return null;
+    if (detail?.slug !== product.slug || detail.app_id !== product.app_id ||
+        detail.revision !== product.revision || detail.detail_status !== 'published' ||
+        detail.technical?.version !== version) throw new Error('Desktop release not ready');
+    declarations.set(version, detail.technical.safety_profile);
+  }
+  return declarations;
+}
+
+function rewriteStoreHtml(response, p, slug, locale, canonicalPath, declarations) {
   const title = (pickStoreText(p.names, locale, p.default_locale) || p.display_name) + ' | Nimi';
   const description = pickStoreText(p.summaries, locale, p.default_locale);
   const cover =
     pickStoreImage(p.media?.capsule_wide, locale) ??
     pickStoreImage(p.media?.hero_banner, locale);
   const canonicalHref = PORTAL_ORIGIN + canonicalPath;
+  const attribute = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const builder = new HTMLRewriter().on('title', {
     element(el) {
       el.setInnerContent(title);
@@ -127,7 +151,7 @@ function rewriteStoreHtml(response, p, slug, locale, canonicalPath) {
   for (const [selector, content] of Object.entries(values)) {
     builder.on(selector, {
       element(el) {
-        el.setAttribute('content', content);
+        el.setAttribute('content', attribute(content));
       },
     });
   }
@@ -136,6 +160,94 @@ function rewriteStoreHtml(response, p, slug, locale, canonicalPath) {
       el.setAttribute('href', canonicalHref);
     },
   });
+  if (!declarations) return builder.transform(response);
+  builder.on('link[rel="alternate"]', {
+    element(el) {
+      el.setAttribute('href', PORTAL_ORIGIN + (el.getAttribute('hreflang') === 'en' ? '/en/' : '/zh/') + 'apps/' + slug + '/');
+    },
+  });
+  builder.on('[data-language]', { element(el) {
+    el.setAttribute('href', (locale === 'zh' ? '/en/' : '/zh/') + 'apps/' + slug + '/');
+  } });
+  builder.on('body', { element(el) { el.setAttribute('data-page', 'apps/' + slug); } });
+  const localized = (values) => pickStoreText(values, locale, p.default_locale);
+  const local = p.storefront?.locales?.[locale] ?? p.storefront?.locales?.[p.default_locale];
+  const name = localized(p.names) || p.display_name;
+  const technical = p.technical;
+  const zh = locale === 'zh';
+  const platforms = { 'windows-x86_64': 'Windows x64', 'macos-aarch64': 'macOS arm64', 'desktop-universal': 'Windows · macOS' };
+  const versions = [], disclosure = [], profiles = [];
+  let adult = false;
+  function edition(label, version, profile) {
+    const sensitive = profile?.intended_audience === 'adult' &&
+      profile.content_descriptors.some(key => key === 'sexual-content' || key === 'violence');
+    adult ||= sensitive;
+    const title = label + ' v' + version + (sensitive ? ' (18+)' : '');
+    versions.push(title);
+    disclosure.push(title + ' · ' + (profile ? (zh ? '发行方已声明' : 'Declared by the publisher')
+      : (zh ? '发行方未提供声明' : 'No publisher declaration')));
+    if (profile) profiles.push(title + '\n' + JSON.stringify(profile, null, 2));
+  }
+  for (const [version, profile] of declarations) {
+    const targets = Object.entries(p.pc_target_releases).filter(([, item]) => item.version === version)
+      .map(([id]) => platforms[id] || id);
+    edition((zh ? '桌面版' : 'Desktop') + ' (' + targets.join(' · ') + ')', version, profile);
+  }
+  const installers = p.bundled_target?.installers ?? [];
+  for (const item of installers) {
+    const os = item.target === 'macos-arm64' ? 'macOS arm64' : 'Windows x64';
+    versions.push(os + ' · Nimi Home v' + item.version + (zh ? ' 内置' : ' (included)'));
+  }
+  const webUrl = 'https://' + slug + '.nimi.xyz/';
+  const web = p.web?.url === webUrl && p.web.client_id && p.web.version;
+  if (web) edition(zh ? '网页版' : 'Web', p.web.version, p.web.safety_profile);
+  else builder.on('[data-store="web-note"]', { element(el) { el.remove(); } });
+  const introduction = local?.introduction_markdown?.replace(/^#+\s+/gmu, '');
+  const text = {
+    name, summary: description, tagline: localized(p.taglines),
+    publisher: localized(p.publisher?.display_name) || p.publisher_id,
+    introduction,
+    author: technical?.author,
+    upstream: p.upstream?.name,
+    guide: technical?.readme_markdown, notes: technical?.release_notes_markdown,
+    versions: versions.join(' · '), license: p.license, identifier: p.app_id,
+    age: adult && '18+', declaration: disclosure.join('\n'), profiles: profiles.join('\n\n'),
+    bundle: installers.length && (zh ? '最低要求为 Nimi Home v' : 'Requires Nimi Home v') +
+      p.bundled_target.min_host_version + (zh ? '。' : ' or later.'),
+    permissions: technical?.app_access?.join(' · '),
+    capabilities: p.capabilities?.join(' · '),
+  };
+  for (const [slot, value] of Object.entries(text)) {
+    builder.on('[data-store="' + slot + '"]', { element(el) {
+      if (value) el.setInnerContent(String(value));
+      else el.remove();
+    } });
+  }
+  for (const [slot, image] of [['cover', cover], ['icon', pickStoreImage(p.media?.icon, locale)]]) {
+    builder.on('img[data-store="' + slot + '"]', { element(el) {
+      if (!storeMediaUrl.test(image?.url)) return el.remove();
+      el.setAttribute('src', image.url);
+      el.setAttribute('alt', slot === 'cover' ? attribute(name) : '');
+    } });
+  }
+  for (const [slot, href] of [
+    ['web', web && webUrl],
+    ['return', web && '/account/apps/' + slug + '?lang=' + locale],
+    ['desktop', declarations.size && '/' + locale + '/download/?app=' + slug],
+    ['included', !declarations.size && installers.length && '/' + locale + '/download/?app=' + slug],
+    ['source', /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/u.test(p.repository) && p.repository],
+  ]) {
+    builder.on('a[data-store="' + slot + '"]', { element(el) {
+      if (!href) return el.remove();
+      el.setAttribute('href', href);
+      if (slot === 'return') el.setAttribute('data-home-return', slug);
+    } });
+  }
+  const initial = JSON.stringify({
+    revision: p.revision, slug, name, app_id: p.app_id, pc_target_releases: p.pc_target_releases,
+    web: web ? { url: webUrl, version: web } : null,
+  }).replace(/[<>&\u2028\u2029]/gu, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  builder.on('script#store-product', { element(el) { el.setInnerContent(initial, { html: true }); } });
   return builder.transform(response);
 }
 
@@ -170,14 +282,16 @@ async function readLiveStoreSlugs(env) {
   let after = null;
   const activeSlugs = [];
   const seen = new Set();
-  const deadline = AbortSignal.timeout(3000);
+  const deadline = AbortSignal.timeout(5000);
+  let revision;
   do {
     const page = await edgeCatalog(
       env,
       after ? '?after=' + encodeURIComponent(after) : '',
       deadline,
     );
-    if (!page || !Array.isArray(page.products)) return null;
+    if (!page || !Array.isArray(page.products) || (revision && page.revision !== revision)) return null;
+    revision = page.revision;
     for (const p of page.products) {
       if (
         !p.blocked &&
@@ -197,7 +311,7 @@ async function readLiveStoreSlugs(env) {
   return activeSlugs;
 }
 
-async function storeSitemap(request, url, env, productionHost, knownRoutes = null, secOpts = {}) {
+async function storeSitemap(request, url, env, productionHost, withdrawn = null, secOpts = {}) {
   const original = await env.ASSETS.fetch(new Request(request.url, { method: 'GET' }));
   const securedOriginal = () =>
     applySecurityHeaders(
@@ -208,31 +322,24 @@ async function storeSitemap(request, url, env, productionHost, knownRoutes = nul
       secOpts,
     );
   if (!original.ok) return securedOriginal();
+  const unavailable = () => withdrawn ? applySecurityHeaders(
+    new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }),
+    url, productionHost, false, secOpts,
+  ) : securedOriginal();
   try {
     const activeSlugs = await readLiveStoreSlugs(env);
-    if (!activeSlugs) return securedOriginal();
-    const activeSet = new Set(activeSlugs);
+    if (!activeSlugs) return unavailable();
     const rawXml = await original.text();
     let body;
-    if (knownRoutes) {
-      // Composed Creative Public Web mode: localized /zh/apps/<slug>/ and /en/apps/<slug>/ entries.
-      // Remove any app entry whose slug is blocked or no longer active in APP_HOST, and only keep/add routes that exist in static build.
-      const existingLocs = new Set();
-      const filtered = rawXml.replace(/<url>[\s\S]*?<\/url>\s*/gu, (item) => {
-        const match = /<loc>https:\/\/nimi\.ai\/(?:(zh|en)\/)?apps\/([^/<]+)\/?<\/loc>/u.exec(item);
-        if (!match) return item;
-        const slug = match[2];
-        if (!activeSet.has(slug)) return '';
-        const loc = match[1] ? `${PORTAL_ORIGIN}/${match[1]}/apps/${slug}/` : `${PORTAL_ORIGIN}/apps/${slug}`;
-        existingLocs.add(loc);
-        return item;
-      });
+    if (withdrawn) {
+      const filtered = rawXml.replace(/<url>[\s\S]*?<\/url>\s*/gu, (item) =>
+        /<loc>https:\/\/nimi\.ai\/(?:(?:zh|en)\/)?apps\/[^/<]+\/?<\/loc>/u.test(item) ? '' : item);
       const additions = [];
       for (const slug of activeSlugs) {
         for (const locale of ['zh', 'en']) {
           const routePath = `/${locale}/apps/${slug}/`;
           const loc = `${PORTAL_ORIGIN}${routePath}`;
-          if (knownRoutes.has(routePath) && !existingLocs.has(loc)) {
+          if (!withdrawn.has(routePath)) {
             additions.push(`<url><loc>${loc}</loc></url>`);
           }
         }
@@ -251,7 +358,7 @@ async function storeSitemap(request, url, env, productionHost, knownRoutes = nul
     const etag = await computeEtag(body);
     const headers = {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=60, must-revalidate',
+      'Cache-Control': withdrawn ? 'public, max-age=0, must-revalidate' : 'public, max-age=60, must-revalidate',
       ETag: etag,
     };
     const ifNoneMatch = request.headers.get('If-None-Match');
@@ -266,7 +373,7 @@ async function storeSitemap(request, url, env, productionHost, knownRoutes = nul
       secOpts,
     );
   } catch {
-    return securedOriginal();
+    return unavailable();
   }
 }
 
@@ -321,19 +428,10 @@ export function resolveCreativePublicRoute(url, exists, preferred = 'zh') {
   if (key === 'zh' || key === 'en') {
     return { type: 'redirect', location: '/' + (explicit || key) + '/' + url.search, status: 308 };
   }
-  const legacyApps = ['zhiyu', 'polyagent', 'vane', 'videolingo'];
-  const segments = key.split('/');
-  const slug = segments[1];
-  if (
-    segments.length === 2 &&
-    segments[0] === 'apps' &&
-    legacyApps.includes(slug) &&
-    !exists('/' + locale + '/' + key + '/')
-  ) {
-    key = 'examples/' + slug;
-  }
+  const [, slug] = key.split('/');
+  const product = key === 'apps/' + slug && storeSlug.test(slug) && !storeReserved.has(slug);
   const canonical = '/' + locale + '/' + (key ? key + '/' : '');
-  if (!exists(canonical)) return { type: 'asset' };
+  if (!product && !exists(canonical)) return { type: 'asset' };
   search.delete('lang');
   search.delete('locale');
   const next = canonical + (search.size ? '?' + search.toString() : '');
@@ -548,8 +646,10 @@ export function createPortalWorker(embeddedConfig = null) {
         return goneResponse();
       }
 
-      if (productionHost && env.APP_HOST && decodedPath === '/sitemap.xml') {
-        return storeSitemap(request, url, env, productionHost, state.routes, publicSecOpts);
+      if (decodedPath.startsWith('/_storefront/')) return new Response(null, { status: 404 });
+      const catalogEnv = productionHost ? { ASSETS: env.ASSETS, APP_HOST: env.APP_HOST } : env;
+      if (decodedPath === '/sitemap.xml') {
+        return storeSitemap(request, url, catalogEnv, productionHost, state.withdrawn, publicSecOpts);
       }
 
       const preferredLang = negotiatePreferredLanguage(request.headers.get('Accept-Language'), 'zh');
@@ -585,23 +685,31 @@ export function createPortalWorker(embeddedConfig = null) {
         return applySecurityHeaders(redirectRes, url, productionHost, false, publicSecOpts);
       }
 
-      // Live APP_HOST withdrawal guard and dynamic OG metadata for localized /<locale>/apps/<slug>/ pages
-      const localizedAppDetail = action.type === 'page' ? /^\/(zh|en)\/apps\/([^/]+)\/$/u.exec(action.path) : null;
-      let liveProduct = null;
-      if (
-        localizedAppDetail &&
-        productionHost &&
-        env.APP_HOST &&
-        storeSlug.test(localizedAppDetail[2]) &&
-        !storeReserved.has(localizedAppDetail[2])
-      ) {
+      const detail = action.type === 'page' && /^\/(zh|en)\/apps\/([^/]+)\/$/u.exec(action.path);
+      if (detail && storeSlug.test(detail[2]) && !storeReserved.has(detail[2])) {
+        const [, locale, slug] = detail;
+        const secure = (response) => applySecurityHeaders(response, url, productionHost, false, publicSecOpts);
+        const failure = (status) => secure(new Response(request.method === 'HEAD' ? null :
+          status === 404 ? 'Not found' : locale === 'zh' ? '暂时无法加载应用，请稍后重试。' : 'App unavailable. Please try again shortly.',
+          { status, headers: { 'Cache-Control': 'no-store', ...(status === 503 ? { 'Retry-After': '30' } : {}) } }));
         try {
-          liveProduct = await edgeCatalog(env, '/' + localizedAppDetail[2], AbortSignal.timeout(300));
-          if (liveProduct && liveProduct.slug === localizedAppDetail[2] && liveProduct.blocked) {
-            return goneResponse();
-          }
+          const signal = AbortSignal.timeout(3000);
+          const product = await edgeCatalog(catalogEnv, '/' + slug, signal);
+          if (!product) return failure(404);
+          if (product.slug !== slug) return failure(503);
+          if (product.blocked) return goneResponse();
+          if (product.detail_status === 'pending') return failure(503);
+          if (!product.has_storefront || !product.storefront ||
+              !['published', 'storefront_only'].includes(product.detail_status)) return failure(404);
+          const declarations = await desktopDeclarations(catalogEnv, product, signal);
+          if (!declarations) return goneResponse();
+          const template = await env.ASSETS.fetch(new Request(new URL('/_storefront/' + locale + '.tpl', url.origin)));
+          if (template.status !== 200 || typeof HTMLRewriter !== 'function') return failure(503);
+          const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+          if (request.method === 'HEAD') return secure(new Response(null, { headers }));
+          return secure(rewriteStoreHtml(new Response(template.body, { headers }), product, slug, locale, action.path, declarations));
         } catch {
-          liveProduct = null;
+          return failure(503);
         }
       }
 
@@ -661,7 +769,7 @@ export function createPortalWorker(embeddedConfig = null) {
         outHeaders.set('Content-Type', 'text/markdown; charset=utf-8');
       }
       outHeaders.set('Cache-Control', publicCacheControl(assetKey, assetRes.status));
-      let outRes = applySecurityHeaders(
+      const outRes = applySecurityHeaders(
         new Response(request.method === 'HEAD' || assetRes.status === 304 ? null : assetRes.body, {
           status: assetRes.status,
           headers: outHeaders,
@@ -671,22 +779,6 @@ export function createPortalWorker(embeddedConfig = null) {
         false,
         { ...publicSecOpts, sameOriginFrame: isWindowFrame },
       );
-
-      if (
-        localizedAppDetail &&
-        liveProduct &&
-        !liveProduct.blocked &&
-        liveProduct.slug === localizedAppDetail[2] &&
-        request.method === 'GET' &&
-        outRes.status === 200 &&
-        typeof HTMLRewriter === 'function'
-      ) {
-        try {
-          outRes = rewriteStoreHtml(outRes, liveProduct, localizedAppDetail[2], localizedAppDetail[1], action.path);
-        } catch {
-          /* preserve reviewed static page on rewriter failure */
-        }
-      }
 
       return outRes;
     },

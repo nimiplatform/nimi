@@ -194,14 +194,10 @@ func (coordinator *Coordinator) ResumeInstall(ctx context.Context, jobID string)
 	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
+	var resolved publicappregistry.ResolvedApprovedTarget
 	selector, err := publicSelector(job.TargetRef)
 	if err == nil {
-		var resolved publicappregistry.ResolvedApprovedTarget
-		observedSeq, observedAt := coordinator.BeginPolicyObservation()
 		resolved, err = coordinator.revalidatePackageJob(ctx, selector, job.Kind)
-		if err != nil {
-			coordinator.recordObservedPolicyBlock(ctx, selector, err, observedSeq, observedAt)
-		}
 		if err == nil {
 			_, err = validateResolvedPackageTarget(resolved, job.Kind == localappkernel.PackageJobRepair)
 		}
@@ -216,8 +212,32 @@ func (coordinator *Coordinator) ResumeInstall(ctx context.Context, jobID string)
 			err = publicappregistry.ErrStaleSelection
 		}
 	}
+	if err == nil {
+		err = coordinator.registry.WithCurrentTarget(ctx, resolved, job.Kind == localappkernel.PackageJobRepair, func() error {
+			coordinator.workersMu.Lock()
+			defer coordinator.workersMu.Unlock()
+			if coordinator.closing || coordinator.quiescing {
+				return ErrInstallQuiescing
+			}
+			job, err = coordinator.lifecycle.GetJob(ctx, jobID)
+			if err == nil && job.Phase != localappkernel.PackageJobPaused {
+				err = localappkernel.ErrPackageJobPhase
+			}
+			if err == nil {
+				var retained uint64
+				retained, err = coordinator.retainedPackageBytes(job)
+				if err == nil {
+					_, err = coordinator.lifecycle.Pause(ctx, jobID, job.Phase, retained, job.ReasonCode)
+				}
+				if err == nil {
+					job, err = coordinator.lifecycle.Resume(ctx, jobID)
+				}
+			}
+			return err
+		})
+	}
 	if err != nil {
-		if errors.Is(err, publicappregistry.ErrStaleSelection) || errors.Is(err, publicappregistry.ErrPolicyBlocked) || errors.Is(err, ErrInstallTarget) {
+		if errors.Is(err, publicappregistry.ErrCatalogAppNotFound) || errors.Is(err, publicappregistry.ErrStaleSelection) || errors.Is(err, publicappregistry.ErrPolicyBlocked) || errors.Is(err, ErrInstallTarget) {
 			coordinator.workersMu.Lock()
 			current, readErr := coordinator.lifecycle.GetJob(ctx, jobID)
 			if readErr == nil && (current.Phase != localappkernel.PackageJobPaused || coordinator.workers[jobID] != nil) {
@@ -232,29 +252,6 @@ func (coordinator *Coordinator) ResumeInstall(ctx context.Context, jobID string)
 			coordinator.workersMu.Unlock()
 			return localappkernel.PackageJob{}, errors.Join(err, readErr)
 		}
-		return localappkernel.PackageJob{}, err
-	}
-	coordinator.workersMu.Lock()
-	if coordinator.closing || coordinator.quiescing {
-		coordinator.workersMu.Unlock()
-		return localappkernel.PackageJob{}, ErrInstallQuiescing
-	}
-	job, err = coordinator.lifecycle.GetJob(ctx, jobID)
-	if err == nil && job.Phase != localappkernel.PackageJobPaused {
-		err = localappkernel.ErrPackageJobPhase
-	}
-	if err == nil {
-		var retained uint64
-		retained, err = coordinator.retainedPackageBytes(job)
-		if err == nil {
-			_, err = coordinator.lifecycle.Pause(ctx, jobID, job.Phase, retained, job.ReasonCode)
-		}
-		if err == nil {
-			job, err = coordinator.lifecycle.Resume(ctx, jobID)
-		}
-	}
-	coordinator.workersMu.Unlock()
-	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
 	coordinator.scheduleNext()
@@ -382,6 +379,8 @@ func failureForReason(reason string) error {
 	switch reason {
 	case "stale-selection":
 		return publicappregistry.ErrStaleSelection
+	case "catalog-row-absent":
+		return publicappregistry.ErrCatalogAppNotFound
 	case "policy-blocked":
 		return publicappregistry.ErrPolicyBlocked
 	case "verification-failed":

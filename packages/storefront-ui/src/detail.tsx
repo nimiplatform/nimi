@@ -1,6 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ExternalLink, Images } from 'lucide-react';
-import { storefrontImage, storefrontLanguage, storefrontText, type StorefrontCard, type StorefrontDetail } from './core.js';
+import {
+  isStorefrontDetailReady,
+  storefrontImage,
+  storefrontLanguage,
+  storefrontText,
+  type StorefrontCard,
+  type StorefrontDetail,
+} from './core.js';
 import {
   AppIcon,
   ExperienceGallery,
@@ -107,6 +114,7 @@ export function StorefrontDetailView({
   onSection?: (value: 'overview' | 'specs') => void;
 }) {
   const zh = isChinese(language);
+  const ready = isStorefrontDetailReady(p);
   const s = p.storefront;
   const defaultLocale = s?.default_locale ?? p.default_locale ?? 'en';
   const [ownTab, setOwnTab] = useState<'overview' | 'specs'>('overview');
@@ -152,7 +160,7 @@ export function StorefrontDetailView({
       {tagline && tagline !== summary && <p className="sf-tagline">{tagline}</p>}
       <dl className="sf-facts">
         {genre && <div><dt>{zh ? '应用分类' : 'Category'}</dt><dd>{genre}</dd></div>}
-        {!p.blocked && !!badges.length && (
+        {ready && !!badges.length && (
           <div>
             <dt>{zh ? '支持平台' : 'Platforms'}</dt>
             <dd>{badges.map(badge => <span key={badge.id}>{badge.label}</span>)}</dd>
@@ -182,11 +190,13 @@ export function StorefrontDetailView({
       <DetailBack zh={zh} onBack={onBack} />
       <header className="sf-detail-head">
         <DetailIdentity product={p} language={language} summary={summary} />
-        {p.blocked ? (
+        {p.blocked || p.detail_status === 'blocked' ? (
           <p role="status">{zh ? '此应用已暂停分发。' : 'Distribution is suspended.'}</p>
+        ) : !ready ? (
+          <p role="status">{zh ? '此版本的详细资料正在同步，请稍后再试。' : 'Version information is being synchronized. Try again later.'}</p>
         ) : actions && <div className="sf-actions">{actions}</div>}
       </header>
-      {!p.blocked && requirements && <div className="sf-prerequisites">{requirements}</div>}
+      {ready && requirements && <div className="sf-prerequisites">{requirements}</div>}
       <nav className="sf-detail-nav" aria-label={zh ? '应用详情栏目' : 'App sections'}>
         <button
           type="button"
@@ -239,11 +249,6 @@ export function StorefrontDetailView({
           <StorefrontIntroduction key={`intro-${p.app_id}`} language={language} highlights={highlights}>
             {intro?.trim() ? readme(intro) : null}
           </StorefrontIntroduction>
-          {p.detail_status === 'pending' && (
-            <p role="status" className="sf-status">
-              {zh ? '此版本的详细资料正在同步。' : 'Version information is being synchronized.'}
-            </p>
-          )}
         </>
       ) : (
         <section className="sf-specs">
@@ -519,7 +524,9 @@ export function StorefrontDetailPage({
     <section className="sf sf-status" aria-busy={!error}>
       <p role="status">
         {error
-          ? error.includes('not-found')
+          ? error === 'storefront-version-changed'
+            ? zh ? '所选版本尚未就绪或已变化，请返回应用列表重新选择。' : 'This version has changed or is not ready yet. Return to the app list to choose again.'
+            : error.includes('not-found')
             ? zh
               ? '未找到这款应用。'
               : 'App not found.'
@@ -528,7 +535,7 @@ export function StorefrontDetailPage({
               : 'App details are unavailable.'
           : loading}
       </p>
-      {error && (
+      {error && error !== 'storefront-version-changed' && (
         <button type="button" className="sf-action sf-secondary" onClick={() => setAttempt((n) => n + 1)}>
           {zh ? '重试' : 'Try again'}
         </button>

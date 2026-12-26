@@ -191,7 +191,7 @@ type Service struct {
 	catalogRefreshWG            sync.WaitGroup
 	catalogRefreshFlight        *approvedAppCatalogRefreshFlight
 	catalogRefreshCompleted     bool
-	catalogLastLiveResponse     *runtimev1.ListApprovedAppCatalogTargetsResponse
+	catalogLastLiveResponse     *catalogView
 	catalogLastRefreshErr       error
 	catalogLastRefreshAt        time.Time
 }

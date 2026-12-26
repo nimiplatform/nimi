@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { asNimiError } from '@nimiplatform/sdk';
+import { installedCatalogKey as catalogKey, type ResolveAppTarget, type AppTargetSelection } from './apps-catalog.js';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hasElectronInvoke, listenShell } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { TFunction } from 'i18next';
 import { APP_INVENTORY_CHANGED_EVENT } from '../../../shared/app-inventory-events.js';
 import type { AppCardActionId, AppsPendingAction } from './apps-card-actions.js';
-import { appsActionsLocked, appsStopLocked, canRequestCatalogInstall, canRequestCatalogUpdate, isLocalDevelopmentRunActive } from './apps-card-actions.js';
+import { appPolicyDenial, appPolicyMessage, appsActionsLocked, appsStopLocked, canRequestCatalogInstall, hasAvailableCatalogUpdate, canRequestCatalogUpdate, isLocalDevelopmentRunActive } from './apps-card-actions.js';
 import type {
   AppsInstallIntentController,
   AppsInstallIntentResult,
@@ -21,9 +23,10 @@ import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js
 import { useAppsPresentationCache } from './use-apps-presentation-cache.js';
 import {
   desktopAppsEntryKey,
-  normalizeCatalogTargetsResponse,
   packageInfoKey,
   projectAppsPanel,
+  readInstalledAppInfo,
+  resolveRequestedAppDetailEntry,
   appPresentationKey,
   mergeAppPresentation,
   retainCurrentAppPresentation,
@@ -45,15 +48,16 @@ export interface AppsPanelState {
   readonly projection: DesktopAppsPanelProjection | null;
   readonly searchQuery: string;
   readonly actionError: AppsActionError | null;
+  readonly runtimeChange?: { slug: string };
   readonly pendingActions: readonly AppsPendingAction[];
   readonly installConfirmation: AppsInstallIntentSnapshot | null;
 }
 
 export interface AppsPanelActions {
   readonly setSearchQuery: (query: string) => void;
-  readonly runCardAction: (entryKey: string, action: AppCardActionId) => void;
-  readonly retryProjection: () => void;
+  readonly runCardAction: (entryKey: string, action: AppCardActionId, selection?: AppTargetSelection) => void;
   readonly refreshInstallCatalog: () => Promise<void>;
+  readonly retryProjection: () => void;
   readonly acknowledgeAIConfigMutation: (entryKey: string, result: NimiAIConfigOverwriteResult) => void;
   readonly confirmInstall: () => void;
   readonly cancelInstall: () => void;
@@ -63,6 +67,9 @@ export type AppsPanelController = AppsPanelState & AppsPanelActions;
 
 export interface AppsPanelControllerDeps {
   readonly selectedEntryKey?: string | null;
+  readonly selectedAppId?: string | null;
+  readonly selectedProductSlug?: string | null;
+  readonly resolveTarget?: ResolveAppTarget;
   readonly readPackageInfo?: DesktopAppsProjectionSource['readPackageInfo'];
   readonly buildLiveBridge?: typeof createDesktopAppsLiveBridge;
   readonly listCommittedReleases: DesktopAppsProjectionSource['listCommittedReleases'];
@@ -82,7 +89,6 @@ export interface AppsPanelControllerDeps {
 type AppsPanelReloadLane = 'lifecycle' | 'ai-config';
 
 const projectionKey = ['desktop', 'apps-panel'] as const;
-const catalogKey = ['desktop', 'apps-panel-catalog'] as const;
 const catalogRefreshMs = 60_000;
 
 export interface AppsPanelProjectionReloader {
@@ -102,6 +108,7 @@ export function mergeAppsPanelProjection(
     return {
       status: 'loaded',
       catalogStatus: next.catalogStatus,
+      hostTarget: next.hostTarget,
       ...(next.catalogUpdatedAtUnixMs ? { catalogUpdatedAtUnixMs: next.catalogUpdatedAtUnixMs } : {}),
       ...(next.catalogRefreshInProgress ? { catalogRefreshInProgress: next.catalogRefreshInProgress } : {}),
       runtimeError: next.runtimeError,
@@ -117,7 +124,7 @@ export function mergeAppsPanelProjection(
   const refreshedByKey = new Map(next.entries.map((entry) => [entry.identity.entryKey, entry]));
   return {
     status: 'loaded',
-    catalogStatus: current.catalogStatus,
+    catalogStatus: current.catalogStatus, hostTarget: current.hostTarget,
     ...(current.catalogUpdatedAtUnixMs ? { catalogUpdatedAtUnixMs: current.catalogUpdatedAtUnixMs } : {}),
     ...(current.catalogRefreshInProgress ? { catalogRefreshInProgress: current.catalogRefreshInProgress } : {}),
     runtimeError: current.runtimeError,
@@ -157,26 +164,32 @@ export function applyAppsPanelAIConfigAcknowledgement(
     return { ...entry, aiConfigSummary };
   });
   return matched ? {
-    status: 'loaded', entries, catalogStatus: current.catalogStatus,
+    status: 'loaded', entries, catalogStatus: current.catalogStatus, hostTarget: current.hostTarget,
     ...(current.catalogUpdatedAtUnixMs ? { catalogUpdatedAtUnixMs: current.catalogUpdatedAtUnixMs } : {}),
     ...(current.catalogRefreshInProgress ? { catalogRefreshInProgress: current.catalogRefreshInProgress } : {}),
     runtimeError: current.runtimeError,
   } : current;
 }
 
-export function requestAppsInstallFromDetail(
-  entry: DesktopAppsEntry,
+export async function requestAppsPackageFromDetail(
+  action: 'install' | 'update',
+  entry: DesktopAppsEntry | undefined,
+  selection: AppTargetSelection,
+  resolveTarget: ResolveAppTarget,
   controller: AppsInstallIntentController,
+  readInstalled?: (release: NonNullable<DesktopAppsEntry['committedRelease']>) => Promise<DesktopAppsEntry['appInfo']>,
 ): Promise<AppsInstallIntentResult> {
-  if (!canRequestCatalogInstall(entry) || !entry.catalogTarget) {
-    throw new Error('Approved App target is not installable');
+  if (action === 'install') {
+    const target = await resolveTarget(selection);
+    if (entry && !canRequestCatalogInstall({ ...entry, catalogTarget: target })) throw new Error('App install is unavailable');
+    return controller.requestInstall(target);
   }
-  return controller.requestInstall(entry.catalogTarget);
-}
-
-export function requestAppsUpdateFromDetail(entry: DesktopAppsEntry, controller: AppsInstallIntentController): Promise<AppsInstallIntentResult> {
-  if (!canRequestCatalogUpdate(entry) || !entry.catalogTarget || !entry.committedRelease) throw new Error('App update is unavailable');
-  return controller.requestUpdate(entry.catalogTarget, entry.committedRelease, entry.appInfo ? entry.appInfo.safetyDeclaration ?? null : undefined);
+  if (!entry?.committedRelease || !canRequestCatalogUpdate(entry)) throw new Error('App update is unavailable');
+  const [target, installedInfo] = await Promise.all([
+    resolveTarget(selection),
+    entry.appInfo ?? readInstalled?.(entry.committedRelease),
+  ]);
+  return controller.requestUpdate(target, entry.committedRelease, installedInfo ? installedInfo.safetyDeclaration ?? null : undefined);
 }
 
 export function createAppsPanelProjectionReloader(input: {
@@ -247,7 +260,7 @@ export function createAppsPanelProjectionReloader(input: {
     catalogFollowUpRevision = expectedRevision;
     const followUp = input.source.listApprovedCatalogTargets({ awaitRefresh: true }).then((response) => {
       if (disposed || catalogRevision !== expectedRevision) return;
-      catalog = normalizeCatalogTargetsResponse(response);
+      catalog = response;
     }).catch((error: unknown) => {
       if (disposed || catalogRevision !== expectedRevision) return;
       if (catalog.status === 'stale') {
@@ -280,9 +293,8 @@ export function createAppsPanelProjectionReloader(input: {
       input.onCatalogRequestChange?.(true);
       const task = input.source.listApprovedCatalogTargets(options).then((response) => {
         if (disposed || catalogRevision !== revision) return;
-        const next = normalizeCatalogTargetsResponse(response);
-        catalog = next;
-        if (!awaitOnly && next.refreshInProgress) {
+        catalog = response;
+        if (!awaitOnly && response.refreshInProgress) {
           startCatalogAwaitFollowUp(revision);
         }
       }).catch((error: unknown) => {
@@ -346,11 +358,28 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
   // A failure belongs to the entry it happened on. Opening or polling details
   // never clears it; only the next action or a retry does.
   const [actionFailure, setActionFailure] = useState<AppsActionFailure | null>(null);
+  const [runtimeChange, setRuntimeChange] = useState<{ slug: string }>();
+  const confirmationSlug = useRef<string | null>(null);
   const failAction = useCallback((entryKey: string | null, message: string | null, detail: string | null = null) => {
     setActionFailure(message ? { entryKey, error: { message, detail } } : null);
   }, []);
-  const failActionWith = useCallback((entryKey: string | null, cause: unknown) => {
+  const failActionWith = useCallback((entryKey: string | null, cause: unknown, slug?: string | null) => {
+    const failure = asNimiError(cause);
+    if (failure.reasonCode === 'APP_PACKAGE_SELECTION_STALE') {
+      if (slug) return setRuntimeChange({ slug });
+      return failAction(entryKey, t('Apps.store.versionChanged'));
+    }
+    if (failure.reasonCode === 'APP_PACKAGE_POLICY_BLOCKED') return failAction(entryKey, t('Apps.catalog.policyBlocked', { reason: t('Apps.catalog.policyBlockedFallback') }));
+    if (failure.reasonCode === 'APP_CATALOG_ROW_ABSENT') return failAction(entryKey, t('Apps.catalog.rowAbsent'));
+    if (failure.reasonCode === 'APP_CATALOG_UNAVAILABLE') return failAction(entryKey, t('Apps.catalog.readFailed'));
     failAction(entryKey, t('Apps.actionFailed'), cause instanceof Error ? cause.message : String(cause));
+  }, [failAction, t]);
+  const reportInstallResult = useCallback((entryKey: string, result: AppsInstallIntentResult, slug?: string | null) => {
+    if (slug && result.kind === 'start-result' && result.result.kind === 'stale-selection') {
+      setRuntimeChange({ slug });
+    } else {
+      failAction(entryKey, appsInstallIntentFailure(result, t));
+    }
   }, [failAction, t]);
   // The ref is the synchronous single-flight guard; state drives rendering.
   const pendingActionsRef = useRef<readonly AppsPendingAction[]>([]);
@@ -363,6 +392,27 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
       setPendingActions(pendingActionsRef.current);
     };
   }, []);
+  const selected = projection?.status !== 'loaded' ? null : deps.selectedAppId
+    ? resolveRequestedAppDetailEntry(projection.entries, deps.selectedAppId, deps.selectedEntryKey ?? null)
+    : projection.entries.find(entry => entry.identity.entryKey === deps.selectedEntryKey);
+  const candidate = selected && hasAvailableCatalogUpdate(selected) ? selected.catalogTarget : null;
+  const updateDetails = useQuery({
+    queryKey: ['desktop', 'apps-update', candidate?.appId, candidate?.targetId, candidate?.version],
+    queryFn: candidate && deps.resolveTarget ? () => deps.resolveTarget!(candidate) : skipToken,
+    retry: false,
+    networkMode: 'always',
+    staleTime: 60_000,
+  });
+  const detailedProjection = useMemo(() => {
+    if (projection?.status !== 'loaded' || !candidate || !selected || (!updateDetails.data && !updateDetails.isError)) return projection;
+    return {
+      ...projection,
+      entries: projection.entries.map(entry => entry === selected
+        ? { ...entry, catalogTarget: updateDetails.isError ? candidate : updateDetails.data ?? candidate, updateDetailsError: updateDetails.isError }
+        : entry),
+    };
+  }, [projection, candidate, selected, updateDetails.data, updateDetails.isError]);
+
   const [installConfirmation, setInstallConfirmation] = useState<AppsInstallIntentSnapshot | null>(null);
   const [catalogRequestPending, setCatalogRequestPending] = useState(false);
   const reloader = useMemo(() => createAppsPanelProjectionReloader({
@@ -378,42 +428,22 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
       listApprovedCatalogTargets: deps.listApprovedCatalogTargets ? async (options) => {
         if (options?.awaitRefresh) {
           try {
-            const projected = normalizeCatalogTargetsResponse(await deps.listApprovedCatalogTargets!(options));
+            const projected = await deps.listApprovedCatalogTargets!(options);
             queryClient.setQueryData(catalogKey, projected);
-            return {
-              targets: projected.targets,
-              stale: projected.status === 'stale',
-              updatedAtUnixMs: projected.updatedAtUnixMs ?? null,
-              refreshInProgress: projected.refreshInProgress,
-            };
+            return projected;
           } catch (error) {
             const current = queryClient.getQueryData<DesktopAppsCatalogProjection>(catalogKey);
-            if (current?.status === 'stale') {
-              const settled: DesktopAppsCatalogProjection = { ...current, refreshInProgress: false };
-              queryClient.setQueryData(catalogKey, settled);
-              return {
-                targets: settled.targets,
-                stale: true,
-                updatedAtUnixMs: settled.updatedAtUnixMs ?? null,
-                refreshInProgress: false,
-              };
-            }
-            throw error;
+            if (current?.status !== 'stale') throw error;
+            const settled = { ...current, refreshInProgress: false };
+            queryClient.setQueryData(catalogKey, settled);
+            return settled;
           }
         }
-        const projected = await queryClient.fetchQuery({
+        return queryClient.fetchQuery({
           queryKey: catalogKey,
-          queryFn: async (): Promise<DesktopAppsCatalogProjection> => (
-            normalizeCatalogTargetsResponse(await deps.listApprovedCatalogTargets!(options))
-          ),
+          queryFn: () => deps.listApprovedCatalogTargets!(options),
           staleTime: 0, gcTime: Infinity, retry: false, networkMode: 'always',
         });
-        return {
-          targets: projected.targets,
-          stale: projected.status === 'stale',
-          updatedAtUnixMs: projected.updatedAtUnixMs ?? null,
-          refreshInProgress: projected.refreshInProgress,
-        };
       } : undefined,
       listCommittedReleases: deps.listCommittedReleases,
       listPackageJobs: deps.listPackageJobs,
@@ -452,16 +482,11 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     }
   }, [reload, reloader, queryClient]);
 
-  useEffect(() => {
-    const interval = window.setInterval(() => void reloader.refreshCatalog({ forceRefresh: true }), catalogRefreshMs);
-    return () => window.clearInterval(interval);
-  }, [reloader]);
-
   useEffect(() => () => reloader.dispose(), [reloader]);
 
   useEffect(() => {
     if (!hasElectronInvoke()) return;
-    // The panel also shows catalog-only entries. Refresh its local run state
+    // Refresh local run state after a host inventory change
     // without joining a poll started before the host observed the change.
     const subscription = listenShell(APP_INVENTORY_CHANGED_EVENT, () => { void reload(false, true); });
     return () => { void subscription.then(stop => stop()); };
@@ -498,44 +523,60 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     const currentEntry = projection.entries.find((entry) => (
       entry.identity.entryKey === desktopAppsEntryKey(installConfirmation.appId, 'verified')
     ));
-    const current = currentEntry?.catalogTarget;
+    const current = currentEntry?.catalogStale ? null : currentEntry?.catalogTarget;
     const update = installConfirmation.update;
     const installed = currentEntry?.committedRelease;
     const sameInstalled = !update || (installed?.version === update.installedVersion
       && installed.launchSelector.length === update.launchSelector.length
       && installed.launchSelector.every((value, index) => value === update.launchSelector[index]));
-    if (current && sameInstalled && approvedCatalogTargetMatchesIntent(current, installConfirmation)) return;
+    if (sameInstalled && (update || !installed) && !installed?.policyDenial && (!current || approvedCatalogTargetMatchesIntent(current, installConfirmation))) return;
     installIntentController?.cancel();
     setInstallConfirmation(null);
   }, [installIntentController, installConfirmation, projection]);
 
-  const runCardAction = useCallback((entryKey: string, action: AppCardActionId): void => {
+  const runCardAction = useCallback((entryKey: string, action: AppCardActionId, selection?: AppTargetSelection): void => {
     if (action === 'details' || action === 'open-ai-config') {
       throw new Error('App detail navigation belongs to the Home destination.');
     }
     setActionFailure(null);
     if (projection?.status !== 'loaded') return;
     const entry = projection.entries.find((candidate) => candidate.identity.entryKey === entryKey);
-    if (!entry) {
+    const appId = entry?.identity.appId ?? selection?.appId;
+    if (!appId || (!entry && action !== 'install')) {
       failAction(entryKey, t('Apps.actionFailed'), `App source is no longer available: ${entryKey}`);
       return;
     }
     if (action === 'stop'
-      ? appsStopLocked(pendingActionsRef.current, entry.identity.appId)
-      : appsActionsLocked(pendingActionsRef.current, entry.identity.appId)) return;
-    const endPendingAction = beginPendingAction({ entryKey, appId: entry.identity.appId, action });
+      ? appsStopLocked(pendingActionsRef.current, appId)
+      : appsActionsLocked(pendingActionsRef.current, appId)) return;
+    const denial = entry && appPolicyDenial(entry);
+    if (denial && (action === 'install' || action === 'update' || action === 'repair'
+      || (action === 'launch' && !isLocalDevelopmentRunActive(entry.run?.state ?? null)))) {
+      failAction(entryKey, appPolicyMessage(denial, t));
+      return;
+    }
+    const slug = selection ? deps.selectedProductSlug : null;
+    const endPendingAction = beginPendingAction({ entryKey, appId, action });
     void (async () => {
       try {
         if (action === 'install' || action === 'update') {
-          if (!installIntentController) throw new Error('Approved App install is not product-enabled');
-          const result = await (action === 'update'
-            ? requestAppsUpdateFromDetail(entry, installIntentController)
-            : requestAppsInstallFromDetail(entry, installIntentController));
+          if (!installIntentController || !deps.resolveTarget) throw new Error('Approved App install is unavailable');
+          const expected = selection ?? entry?.catalogTarget;
+          if (!expected || expected.appId !== appId || entryKey !== desktopAppsEntryKey(appId, 'verified')) {
+            throw new Error('App selection does not match the requested operation');
+          }
+          const result = await requestAppsPackageFromDetail(
+            action, entry, expected, deps.resolveTarget, installIntentController,
+            deps.readPackageInfo ? release => readInstalledAppInfo(presentationCache, deps.readPackageInfo!, release).catch(() => null) : undefined,
+          );
           if (result.kind === 'confirmation-required') {
+            confirmationSlug.current = slug ?? null;
             setInstallConfirmation(result.intent);
           } else {
-            failAction(entryKey, appsInstallIntentFailure(result, t));
+            reportInstallResult(entryKey, result, slug);
           }
+        } else if (!entry) {
+          throw new Error('App is no longer installed');
         } else if (action === 'repair') {
           if (!entry.committedRelease || !deps.repairProgram) throw new Error(t('Apps.actionFailed'));
           await deps.repairProgram(entry);
@@ -585,12 +626,12 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
         }
         await reload(false);
       } catch (error) {
-        failActionWith(entryKey, error);
+        failActionWith(entryKey, error, slug);
       } finally {
         endPendingAction();
       }
     })();
-  }, [beginPendingAction, deps.cancelPackageJob, deps.repairProgram, deps.uninstall, failAction, failActionWith, installIntentController, liveBridge, projection, reload, setProjection, t]);
+  }, [beginPendingAction, deps.resolveTarget, deps.selectedProductSlug, deps.readPackageInfo, presentationCache, deps.cancelPackageJob, deps.repairProgram, deps.uninstall, failAction, failActionWith, reportInstallResult, installIntentController, liveBridge, projection, reload, setProjection, t]);
 
   const retryProjection = useCallback((): void => {
     setActionFailure(null);
@@ -622,13 +663,14 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
       appId: installConfirmation.appId,
       action: installConfirmation.update ? 'update' : 'install',
     });
+    const slug = confirmationSlug.current;
     void installIntentController.confirm().then(async (result) => {
-      failAction(entryKey, appsInstallIntentFailure(result, t));
+      reportInstallResult(entryKey, result, slug);
       await reload(false);
     }).catch((error: unknown) => {
-      failActionWith(entryKey, error);
+      failActionWith(entryKey, error, slug);
     }).finally(endPendingAction);
-  }, [beginPendingAction, failAction, failActionWith, installIntentController, installConfirmation, reload, t]);
+  }, [beginPendingAction, reportInstallResult, failActionWith, installIntentController, installConfirmation, reload]);
 
   const cancelInstall = useCallback((): void => {
     installIntentController?.cancel();
@@ -637,15 +679,16 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
 
   // Keep transient request state out of the session's cached projection.
   const visibleProjection = useMemo(() => (
-    catalogRequestPending && projection?.status === 'loaded' && !projection.catalogRefreshInProgress
-      ? { ...projection, catalogRefreshInProgress: true }
-      : projection
-  ), [catalogRequestPending, projection]);
-  const actionError = visibleAppsActionError(actionFailure, deps.selectedEntryKey ?? null, projection?.status === 'loaded' ? projection.entries : []);
+    catalogRequestPending && detailedProjection?.status === 'loaded' && !detailedProjection.catalogRefreshInProgress
+      ? { ...detailedProjection, catalogRefreshInProgress: true }
+      : detailedProjection
+  ), [catalogRequestPending, detailedProjection]);
+  const actionError = visibleAppsActionError(actionFailure, selected?.identity.entryKey ?? deps.selectedEntryKey ?? null, projection?.status === 'loaded' ? projection.entries : []);
   return {
     projection: visibleProjection,
     searchQuery,
     actionError,
+    runtimeChange,
     pendingActions,
     installConfirmation,
     runCardAction,
@@ -667,6 +710,7 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
 export function installedLaunchFailureMessage(run: { readonly message: string; readonly reasonCode?: string }, t: TFunction): string {
   const carrier = `${run.reasonCode ?? ''} ${run.message}`;
   if (carrier.includes('APP_CATALOG_ROW_ABSENT')) return t('Apps.catalog.rowAbsent');
+  if (carrier.includes('APP_PACKAGE_POLICY_BLOCKED')) return t('Apps.catalog.policyBlocked', { reason: t('Apps.catalog.policyBlockedFallback') });
   if (carrier.includes('APP_CATALOG_UNAVAILABLE')) return t('Apps.catalog.launchVerificationUnavailable');
   const raw = run.message || run.reasonCode || '';
   if (!raw) return t('Apps.actionFailed');

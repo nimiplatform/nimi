@@ -1,0 +1,693 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://registry.nimi.ai/schema/common.schema.json",
+  "$defs": {
+    "appId": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "clientId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "commitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "githubNamespace": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
+    },
+    "httpsUri": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "nullableHttpsUri": {
+      "anyOf": [
+        { "$ref": "#/$defs/httpsUri" },
+        { "type": "null" }
+      ]
+    },
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\)(?!.*//)[A-Za-z0-9._@+/-]+$",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "targetId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 80
+    },
+    "descriptorId": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+@(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "maxLength": 200
+    },
+    "descriptorPath": {
+      "type": "string",
+      "pattern": "^descriptors/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+/(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?\\.json$"
+    },
+    "stringList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "publisher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "github_namespace",
+        "namespace_kind",
+        "assurance",
+        "verified_domain_ref",
+        "kyc_ref"
+      ],
+      "properties": {
+        "github_namespace": { "$ref": "#/$defs/githubNamespace" },
+        "namespace_kind": { "enum": ["user", "organization"] },
+        "assurance": {
+          "enum": ["pseudonymous", "domain-verified", "identity-verified"]
+        },
+        "verified_domain_ref": { "$ref": "#/$defs/nullableHttpsUri" },
+        "kyc_ref": { "$ref": "#/$defs/nullableHttpsUri" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "assurance": { "const": "pseudonymous" } } },
+          "then": {
+            "properties": {
+              "verified_domain_ref": { "type": "null" },
+              "kyc_ref": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "assurance": { "const": "domain-verified" } } },
+          "then": {
+            "properties": {
+              "namespace_kind": { "const": "organization" },
+              "verified_domain_ref": { "$ref": "#/$defs/httpsUri" },
+              "kyc_ref": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "assurance": { "const": "identity-verified" } } },
+          "then": {
+            "properties": {
+              "namespace_kind": { "const": "organization" },
+              "kyc_ref": { "$ref": "#/$defs/httpsUri" }
+            }
+          }
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "license"],
+      "properties": {
+        "repository": {
+          "allOf": [
+            { "$ref": "#/$defs/httpsUri" },
+            { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "license": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spdx_expression", "files"],
+          "properties": {
+            "spdx_expression": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9.+()-]+(?: (?:AND|OR|WITH) [A-Za-z0-9.+()-]+)*$",
+              "minLength": 2,
+              "maxLength": 200
+            },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "sha256"],
+                "properties": {
+                  "path": { "$ref": "#/$defs/relativePath" },
+                  "sha256": { "$ref": "#/$defs/sha256" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag",
+        "tag_protection_ref",
+        "commit_sha",
+        "release_id",
+        "release_url",
+        "release_notes_url",
+        "immutable",
+        "prerelease"
+      ],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "pattern": "^v(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$"
+        },
+        "tag_protection_ref": { "$ref": "#/$defs/httpsUri" },
+        "commit_sha": { "$ref": "#/$defs/commitSha" },
+        "release_id": { "type": "integer", "minimum": 1 },
+        "release_url": { "$ref": "#/$defs/httpsUri" },
+        "release_notes_url": { "$ref": "#/$defs/httpsUri" },
+        "immutable": { "const": true },
+        "prerelease": { "const": false }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "runtime_kind", "registration_mode", "sandbox_ref"],
+      "properties": {
+        "kind": { "const": "nimiapp" },
+        "runtime_kind": { "enum": ["native", "managed-web"] },
+        "registration_mode": { "const": "app-managed" },
+        "sandbox_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "runtime_kind": { "const": "managed-web" } },
+            "required": ["runtime_kind"]
+          },
+          "then": {
+            "type": "object",
+            "properties": { "sandbox_ref": { "const": "nimi-managed-web-v1" } }
+          }
+        }
+      ]
+    },
+    "storagePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "os_storage_disclosure"],
+      "properties": {
+        "kind": { "enum": ["nimi-mediated-default", "app-owned-os-storage"] },
+        "os_storage_disclosure": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path_pattern", "purpose", "expected_size_band"],
+                "properties": {
+                  "path_pattern": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "purpose": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "expected_size_band": { "type": "string", "minLength": 1, "maxLength": 500 }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "nimi-mediated-default" } } },
+          "then": { "properties": { "os_storage_disclosure": { "type": "null" } } },
+          "else": { "properties": { "os_storage_disclosure": { "type": "array", "minItems": 1 } } }
+        }
+      ]
+    },
+    "support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnostics_bundle_fields",
+        "redaction_rules",
+        "issue_categories",
+        "escalation_url",
+        "kill_switch_visibility",
+        "recovery_instructions"
+      ],
+      "properties": {
+        "diagnostics_bundle_fields": { "$ref": "#/$defs/stringList" },
+        "redaction_rules": { "$ref": "#/$defs/stringList" },
+        "issue_categories": { "$ref": "#/$defs/stringList" },
+        "escalation_url": { "$ref": "#/$defs/httpsUri" },
+        "kill_switch_visibility": { "enum": ["visible", "maintainer-only"] },
+        "recovery_instructions": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    },
+    "nativeTrust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signing_subject",
+        "observed_subject",
+        "entitlements_ref",
+        "windows_code_signing",
+        "macos_notarization",
+        "macos_developer_id_subject"
+      ],
+      "properties": {
+        "signing_subject": { "enum": ["publisher", null] },
+        "observed_subject": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1000 },
+            { "type": "null" }
+          ]
+        },
+        "entitlements_ref": { "$ref": "#/$defs/nullableHttpsUri" },
+        "windows_code_signing": { "enum": ["signed", "unsigned", "not-applicable"] },
+        "macos_notarization": { "enum": ["notarized", "absent", "not-applicable"] },
+        "macos_developer_id_subject": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1000 },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "productOrigin": {
+      "enum": ["nimi-official", "open-source-adapted", "community"]
+    },
+    "productUpstream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "url": { "$ref": "#/$defs/httpsUri" }
+      }
+    },
+    "aggregateAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asset_id", "asset_name", "asset_url", "size", "sha256"],
+      "properties": {
+        "asset_id": { "type": "integer", "minimum": 1 },
+        "asset_name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "asset_url": { "$ref": "#/$defs/httpsUri" },
+        "size": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_id",
+        "os",
+        "arch",
+        "asset_id",
+        "asset_name",
+        "asset_url",
+        "size",
+        "sha256",
+        "app_info",
+        "runtime_entry",
+        "provenance_attestation_refs",
+        "execution_profile_ref",
+        "native_trust"
+      ],
+      "properties": {
+        "target_id": { "$ref": "#/$defs/targetId" },
+        "os": { "enum": ["windows", "macos", "any"] },
+        "arch": { "enum": ["x86_64", "arm64", "any"] },
+        "asset_id": { "type": "integer", "minimum": 1 },
+        "asset_name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "asset_url": { "$ref": "#/$defs/httpsUri" },
+        "size": { "type": "integer", "minimum": 1, "maximum": 2097152000 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "payload_root_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "app_info": {
+          "allOf": [
+            { "$ref": "#/$defs/aggregateAsset" },
+            { "type": "object", "properties": { "size": { "type": "integer", "maximum": 1048576 }, "asset_name": { "type": "string", "pattern": "\\.app-info\\.json$" } } }
+          ]
+        },
+        "runtime_entry": { "$ref": "#/$defs/relativePath" },
+        "provenance_attestation_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/httpsUri" }
+        },
+        "execution_profile_ref": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "native_trust": { "$ref": "#/$defs/nativeTrust" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "os": { "const": "windows" } },
+            "required": ["os"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "target_id": { "type": "string", "pattern": "^windows-" },
+              "arch": { "enum": ["x86_64", "arm64"] },
+              "execution_profile_ref": { "const": "windows-user-mode-as-invoker-v1" },
+              "native_trust": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "windows_code_signing": { "enum": ["signed", "unsigned"] },
+                      "macos_notarization": { "const": "not-applicable" },
+                      "macos_developer_id_subject": { "type": "null" },
+                      "entitlements_ref": { "type": "null" }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "if": { "type": "object", "properties": { "windows_code_signing": { "const": "signed" } } },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "signing_subject": { "const": "publisher" },
+                        "observed_subject": { "type": "string", "minLength": 1 }
+                      }
+                    },
+                    "else": {
+                      "type": "object",
+                      "properties": {
+                        "signing_subject": { "type": "null" },
+                        "observed_subject": { "type": "null" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "os": { "const": "macos" } },
+            "required": ["os"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "target_id": { "type": "string", "pattern": "^macos-" },
+              "arch": { "enum": ["x86_64", "arm64"] },
+              "execution_profile_ref": { "const": "macos-user-mode-same-session-v1" },
+              "native_trust": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "windows_code_signing": { "const": "not-applicable" },
+                      "macos_notarization": { "enum": ["notarized", "absent"] }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "if": { "type": "object", "properties": { "signing_subject": { "const": "publisher" } } },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "observed_subject": { "type": "string", "minLength": 1 },
+                        "macos_developer_id_subject": { "type": "string", "minLength": 1 }
+                      }
+                    },
+                    "else": {
+                      "type": "object",
+                      "properties": {
+                        "signing_subject": { "type": "null" },
+                        "observed_subject": { "type": "null" },
+                        "macos_developer_id_subject": { "type": "null" },
+                        "macos_notarization": { "const": "absent" }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "if": { "type": "object", "properties": { "macos_notarization": { "const": "notarized" } } },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "signing_subject": { "const": "publisher" },
+                        "macos_developer_id_subject": { "type": "string", "minLength": 1 }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "os": { "const": "any" } },
+            "required": ["os"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "target_id": { "const": "desktop-universal" },
+              "arch": { "const": "any" },
+              "size": { "type": "integer", "maximum": 75497472 },
+              "runtime_entry": { "const": "payload/index.html" },
+              "execution_profile_ref": { "const": "nimi-managed-web-v1" },
+              "native_trust": {
+                "type": "object",
+                "properties": {
+                  "signing_subject": { "type": "null" },
+                  "observed_subject": { "type": "null" },
+                  "entitlements_ref": { "type": "null" },
+                  "windows_code_signing": { "const": "not-applicable" },
+                  "macos_notarization": { "const": "not-applicable" },
+                  "macos_developer_id_subject": { "type": "null" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "safetyProfileOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modality", "exposure", "publication_control", "in_product_notice", "export_visible_marking", "machine_readable_marking"],
+      "properties": {
+        "modality": { "enum": ["text", "image", "audio", "video", "virtual-scene"] },
+        "exposure": { "enum": ["in-app-only", "exportable", "publishable"] },
+        "publication_control": { "enum": ["not-applicable", "user-confirmed", "automatic"] },
+        "in_product_notice": { "enum": ["present", "absent"] },
+        "export_visible_marking": { "enum": ["present", "absent", "not-applicable"] },
+        "machine_readable_marking": { "enum": ["present", "absent"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "exposure": { "const": "publishable" } } },
+          "then": { "properties": { "publication_control": { "enum": ["user-confirmed", "automatic"] } } },
+          "else": { "properties": { "publication_control": { "const": "not-applicable" } } }
+        },
+        {
+          "if": { "properties": { "exposure": { "const": "in-app-only" } } },
+          "then": { "properties": { "export_visible_marking": { "const": "not-applicable" } } },
+          "else": { "properties": { "export_visible_marking": { "enum": ["present", "absent"] } } }
+        }
+      ]
+    },
+    "safetyProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intended_audience", "content_descriptors", "ai", "data_practices", "high_impact_decision_uses"],
+      "properties": {
+        "intended_audience": { "enum": ["children", "general", "teen", "adult"] },
+        "content_descriptors": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["sexual-content", "violence", "self-harm", "drugs-alcohol", "gambling", "hate-harassment", "frightening-content", "strong-language", "unmoderated-shared-content"] }
+        },
+        "ai": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["direct_interaction", "interaction_notice", "risk_features", "subject_notice", "outputs"],
+          "properties": {
+            "direct_interaction": { "type": "boolean" },
+            "interaction_notice": { "enum": ["present", "absent", "not-applicable"] },
+            "risk_features": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["realistic-face-manipulation", "realistic-voice-replication", "emotion-recognition", "biometric-categorization"] }
+            },
+            "subject_notice": { "enum": ["present", "absent", "not-applicable"] },
+            "outputs": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/safetyProfileOutput" } }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "direct_interaction": { "const": true } } },
+              "then": { "properties": { "interaction_notice": { "enum": ["present", "absent"] } } },
+              "else": { "properties": { "interaction_notice": { "const": "not-applicable" } } }
+            }
+          ]
+        },
+        "data_practices": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["publisher_direct_external_network", "telemetry", "third_party_account", "user_content_sharing", "commercial_features", "sensitive_data_categories"],
+          "properties": {
+            "publisher_direct_external_network": { "type": "boolean" },
+            "telemetry": { "type": "array", "uniqueItems": true, "items": { "enum": ["crash-diagnostics", "usage-analytics"] } },
+            "third_party_account": { "enum": ["none", "optional", "required"] },
+            "user_content_sharing": { "enum": ["none", "private", "public"] },
+            "commercial_features": { "type": "array", "uniqueItems": true, "items": { "enum": ["purchase", "subscription", "advertising"] } },
+            "sensitive_data_categories": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["precise-location", "contacts", "health", "financial", "biometric", "government-identifier"] }
+            }
+          }
+        },
+        "high_impact_decision_uses": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["medical-diagnosis-treatment", "legal-decision-support", "employment-decision", "education-admission-decision", "credit-insurance-decision", "biometric-identification", "public-safety-decision"] }
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app_id",
+        "display_name",
+        "version",
+        "publisher",
+        "source",
+        "release",
+        "aggregate",
+        "package",
+        "app_access",
+        "capability_contract_refs",
+        "storage_policy",
+        "update_channel",
+        "rollback_marker",
+        "support",
+        "targets"
+      ],
+      "properties": {
+        "app_id": { "$ref": "#/$defs/appId" },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "version": { "$ref": "#/$defs/version" },
+        "publisher": { "$ref": "#/$defs/publisher" },
+        "source": { "$ref": "#/$defs/source" },
+        "release": { "$ref": "#/$defs/release" },
+        "aggregate": {
+          "allOf": [
+            { "$ref": "#/$defs/aggregateAsset" },
+            { "type": "object", "properties": { "size": { "type": "integer", "maximum": 1048576 } } }
+          ]
+        },
+        "package": { "$ref": "#/$defs/package" },
+        "app_access": { "$ref": "#/$defs/stringList" },
+        "capability_contract_refs": { "$ref": "#/$defs/stringList" },
+        "storage_policy": { "$ref": "#/$defs/storagePolicy" },
+        "update_channel": { "enum": ["stable", "beta"] },
+        "rollback_marker": { "enum": ["none", "previous-admitted-release"] },
+        "support": { "$ref": "#/$defs/support" },
+        "targets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/target" }
+        },
+        "safety_profile": { "$ref": "#/$defs/safetyProfile" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "package": {
+                "type": "object",
+                "properties": { "runtime_kind": { "const": "managed-web" } },
+                "required": ["runtime_kind"]
+              }
+            },
+            "required": ["package"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "storage_policy": {
+                "type": "object",
+                "properties": { "kind": { "const": "nimi-mediated-default" } }
+              },
+              "targets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "target_id": { "const": "desktop-universal" },
+                    "os": { "const": "any" },
+                    "arch": { "const": "any" }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "os": { "enum": ["windows", "macos"] },
+                    "arch": { "enum": ["x86_64", "arm64"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

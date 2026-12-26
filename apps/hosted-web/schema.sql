@@ -112,3 +112,33 @@ CREATE TABLE IF NOT EXISTS storefront_technical_docs (
   doc_key TEXT NOT NULL,
   PRIMARY KEY (app_id, version)
 );
+CREATE TABLE IF NOT EXISTS storefront_view_clock (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  sequence INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS storefront_products_insert AFTER INSERT ON products BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_products_delete AFTER DELETE ON products BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_products_update AFTER UPDATE OF visible, blocked, origin, source_active, ready, active_version, active_shell_bootstrap_json, client_id, pc_target_versions_json ON products
+WHEN OLD.visible IS NOT NEW.visible OR OLD.blocked IS NOT NEW.blocked OR OLD.origin IS NOT NEW.origin
+  OR OLD.source_active IS NOT NEW.source_active OR OLD.ready IS NOT NEW.ready
+  OR OLD.active_version IS NOT NEW.active_version OR OLD.client_id IS NOT NEW.client_id
+  OR OLD.active_shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json
+  OR OLD.pc_target_versions_json IS NOT NEW.pc_target_versions_json BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_products_v2_update AFTER UPDATE OF card_json ON storefront_products_v2 BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_technical_docs_update AFTER UPDATE ON storefront_technical_docs BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_technical_docs_delete AFTER DELETE ON storefront_technical_docs BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;
+CREATE TRIGGER IF NOT EXISTS storefront_technical_docs_insert AFTER INSERT ON storefront_technical_docs BEGIN
+  INSERT INTO storefront_view_clock VALUES(1,1) ON CONFLICT(singleton) DO UPDATE SET sequence=sequence+1;
+END;

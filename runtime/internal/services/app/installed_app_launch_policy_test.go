@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry/registrytest"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -52,7 +53,7 @@ type serviceLaunchPolicyTransport struct {
 	offline         bool
 	blocked         bool
 	killSwitchRev   uint64
-	infoRefsCalls   atomic.Int32
+	currentCalls    atomic.Int32
 	beforeRoundTrip func(request *http.Request) (*http.Response, error, bool)
 }
 
@@ -96,30 +97,15 @@ func (tr *serviceLaunchPolicyTransport) RoundTrip(request *http.Request) (*http.
 	asset := tr.asset
 	appID := tr.appID
 	tr.mu.Unlock()
-	if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
-		tr.infoRefsCalls.Add(1)
+	if request.URL.String() == registrytest.Current {
+		tr.currentCalls.Add(1)
 	}
 	if offline {
 		return nil, errors.New("simulated registry unreachable")
 	}
-	if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
-		ref := revision + " refs/heads/main\x00object-format=sha1\n"
-		adv := fmt.Sprintf("001e# service=git-upload-pack\n0000%04x%s0000", len(ref)+4, ref)
-		resp := &http.Response{
-			StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-			Body: io.NopCloser(strings.NewReader(adv)), ContentLength: int64(len(adv)), Request: request,
-		}
-		resp.Header.Set("Content-Type", "application/x-git-upload-pack-advertisement")
-		return resp, nil
-	}
-	if request.URL.Host == "raw.githubusercontent.com" {
-		prefix := "/nimiplatform/nimi-app-registry/" + revision + "/"
-		path := strings.TrimPrefix(request.URL.Path, prefix)
-		raw, ok := documents[path]
-		if !ok || path == request.URL.Path {
-			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil)), Request: request}, nil
-		}
-		if path == "index.json" && killSwitchRev > 0 {
+	if request.URL.Host == "registry.nimi.ai" {
+		raw := documents["index.json"]
+		if killSwitchRev > 0 {
 			var index map[string]any
 			if err := json.Unmarshal(raw, &index); err != nil {
 				return nil, err
@@ -133,10 +119,7 @@ func (tr *serviceLaunchPolicyTransport) RoundTrip(request *http.Request) (*http.
 			row["kill_switch"] = map[string]any{"active": blocked, "reason": reason, "revision": killSwitchRev}
 			raw, _ = json.Marshal(index)
 		}
-		return &http.Response{
-			StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-			Body: io.NopCloser(bytes.NewReader(raw)), ContentLength: int64(len(raw)), Request: request,
-		}, nil
+		return registrytest.Serve(request, revision, documents, raw)
 	}
 	if request.URL.String() == assetURL {
 		return &http.Response{
@@ -472,7 +455,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	}
 	t.Cleanup(func() { _ = kernel.Close() })
 
-	registryClient := publicappregistry.NewCanonicalClient()
+	registryClient := publicappregistry.NewSignedClient(registrytest.PublicKey())
 	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)
@@ -538,6 +521,25 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 		WithLocalDevelopmentAuthority(nil, launchRegistry, nil, nil),
 	)
 	t.Cleanup(service.Close)
+	// The list RPC is scoped and non-actionable. Only exact resolution
+	// supplies the selector and issuer-reviewed disclosure.
+	page, err := service.ListApprovedAppCatalogTargets(desktopCtx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{appID}, ForceRefresh: true})
+	if err != nil || page.HostTarget == "" || len(page.Targets) != 1 || len(page.Targets[0].ApprovedTargetSelector) != 0 {
+		t.Fatalf("catalog summary %v, %v", page, err)
+	}
+	choice := &runtimev1.ResolveApprovedAppTargetRequest{AppId: appID, TargetId: resolved.Target.TargetID, Version: resolved.Version}
+	full, err := service.ResolveApprovedAppTarget(desktopCtx, choice)
+	if err != nil || full.Target == nil || len(full.Target.ApprovedTargetSelector) == 0 || full.Target.AdmissionTrustTier == "" {
+		t.Fatalf("resolve target: %v %v", full, err)
+	}
+	choice.Version = "0.0.1"
+	if _, err := service.ResolveApprovedAppTarget(desktopCtx, choice); status.Code(err) != codes.Aborted {
+		t.Fatalf("expected stale selection, got %v", err)
+	}
+	inventory, err := service.ListCommittedAppReleases(desktopCtx, &runtimev1.ListCommittedAppReleasesRequest{})
+	if err != nil || len(inventory.Releases) != 1 || inventory.Releases[0].AdmissionTrustTier != full.Target.AdmissionTrustTier || inventory.Releases[0].ProductOrigin != full.Target.ProductOrigin {
+		t.Fatalf("installed origin: %v, %v", inventory, err)
+	}
 	var childLiveness *installedTestProcess
 	service.installedProcessVerifier = func(_ context.Context, pid uint32, policy protectedlocal.InstalledAppProcessPolicy) (protectedlocal.ProcessTuple, protectedlocal.DesktopProcessLiveness, error) {
 		childLiveness = &installedTestProcess{localAppSessionTestLiveness: &localAppSessionTestLiveness{revoked: make(chan struct{})}}
@@ -707,7 +709,7 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	releaseStall := make(chan struct{})
 	var stallCalls atomic.Int32
 	transport.setBeforeRoundTrip(func(request *http.Request) (*http.Response, error, bool) {
-		if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
+		if request.URL.String() == registrytest.Current {
 			stallCalls.Add(1)
 			select {
 			case stallEntered <- struct{}{}:
@@ -742,10 +744,6 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	}
 	close(releaseStall)
 	transport.setBeforeRoundTrip(nil)
-	_ = childLiveness.Close()
-	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
-		t.Fatal(err)
-	}
 	// Poll briefly until background refresh finishes and verify only 1 fetch was issued.
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -767,7 +765,39 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
 		t.Fatalf("live catalog fetch with kill-switch failed: %v", err)
 	}
+	if _, err := service.GetAppPackageInfo(desktopCtx, &runtimev1.GetAppPackageInfoRequest{ApprovedTargetSelector: full.Target.ApprovedTargetSelector}); err == nil {
+		t.Fatal("confirmed policy refusal missing from approved-info response")
+	} else if rc, _ := grpcerr.ExtractReasonCode(err); rc != runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED {
+		t.Fatalf("approved info masked confirmed refusal: %v", err)
+	}
+	// The process was already bound when the denial arrived. It must stay
+	// alive, but its first session must not receive new Runtime grants.
+	lease = service.installedLaunch(prepared.GetLaunchId())
+	peer, err = launchRegistry.Promote(lease.process, &localAppSessionTestLiveness{revoked: make(chan struct{})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late, err := protectedlocal.EstablishLocalAppConnection(ctx, localAppSessionTestVerifier{peer: peer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer late.Revoke()
+	if _, err := service.OpenLocalAppSessionProjection(protectedlocal.ContextWithLocalAppConnection(ctx, late)); err == nil {
+		t.Fatal("session received a new grant after a catalog denial")
+	}
+	if _, bound := late.Session(); bound {
+		t.Fatal("blocked session was bound")
+	}
+	late.Revoke()
+	_ = childLiveness.Close()
+	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
+		t.Fatal(err)
+	}
 	transport.setOffline(true)
+	inventory, err = service.ListCommittedAppReleases(desktopCtx, &runtimev1.ListCommittedAppReleasesRequest{})
+	if err != nil || len(inventory.Releases) != 1 || inventory.Releases[0].GetPolicyDenial().GetReasonCode() != runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED {
+		t.Fatalf("offline inventory lost confirmed denial: %+v %v", inventory, err)
+	}
 	advance(time.Hour)
 	_, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
 	reason, _ = grpcerr.ExtractReasonCode(err)
@@ -780,6 +810,13 @@ func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(
 	transport.setOffline(false)
 	transport.setBlocked(false)
 	advance(time.Hour)
+	if _, err = service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
+		t.Fatal(err)
+	}
+	inventory, err = service.ListCommittedAppReleases(desktopCtx, &runtimev1.ListCommittedAppReleasesRequest{})
+	if err != nil || len(inventory.Releases) != 1 || inventory.Releases[0].PolicyDenial != nil {
+		t.Fatalf("reviewed lift not applied to installed App: %+v %v", inventory, err)
+	}
 	prepared, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
 	if err != nil {
 		t.Fatalf("prepare after lift failed: %v", err)

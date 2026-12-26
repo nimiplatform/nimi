@@ -1,19 +1,21 @@
 import { useCallback, useState } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { NimiDesktopMachineProductRuntimeClient } from '@nimiplatform/sdk/runtime';
 import { AppPackageJobPhase, AppPackageJobKind, AppPackageSourceClass, ReasonCode, type AppPackageJob, type CancelAppPackageJobRequest, type CancelAppPackageJobResponse, type GetAppPackageInfoRequest } from '@nimiplatform/sdk/runtime/wire-types';
 import { AppsLocalImportFeedback, useAppsLocalImport } from './apps-local-import.js';
-import { AppsDownloadsView, catalogTargetMatchesJob } from './apps-downloads-view.js';
+import { AppsDownloadsView, downloadJobSelection } from './apps-downloads-view.js';
 import { AppsActionErrorAlert } from './apps-action-error.js';
 import { AppsInstallConfirmationDialog } from './apps-install-confirmation.js';
-import { useAppsPanelController } from './apps-panel-controller.js';
+import { useAppsPanelController, type AppsPanelControllerDeps } from './apps-panel-controller.js';
 import { useAppsDownloads } from './apps-downloads-context.js';
 import { packageJobKey } from './apps-downloads-observer.js';
 import { finishInstalledAppUninstall } from './apps-installed-bridge.js';
 import { startAppsPackageInstall, startAppsPackageUpdate } from './apps-install-runtime.js';
-import { timestampUnixMs, type DesktopAppsCatalogReadOptions, type DesktopAppsEntry } from './apps-panel-projection.js';
+import { readApprovedCatalog, resolveApprovedCatalogTarget, type AppTargetSelection } from './apps-catalog.js';
+import { type DesktopAppsCatalogReadOptions, type DesktopAppsEntry } from './apps-panel-projection.js';
 import type { AppCardActionId } from './apps-card-actions.js';
 
 export function assertCanceledPackageJobResponse(
@@ -90,7 +92,7 @@ export function dispatchAppsPanelCardAction(input: {
   input.runCardAction(input.entryKey, input.action);
 }
 
-export function useAppsPackageManagement(selectedEntryKey: string | null) {
+export function useAppsPackageManagement(selection: Pick<AppsPanelControllerDeps, 'selectedEntryKey' | 'selectedAppId' | 'selectedProductSlug'> = {}) {
   const navigation = useHomeNavigation();
   const sdk = useDesktopRendererSdk();
   const downloads = useAppsDownloads();
@@ -114,21 +116,10 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
     }
     return response.releases;
   }, [sdk]);
-  const listApprovedCatalogTargets = useCallback(async (options?: DesktopAppsCatalogReadOptions) => {
-    const response = await sdk.machineProduct().apps.listApprovedAppCatalogTargets({
-      forceRefresh: Boolean(options?.forceRefresh),
-      awaitRefresh: Boolean(options?.awaitRefresh),
-    });
-    if (response.reasonCode !== ReasonCode.ACTION_EXECUTED) {
-      throw new Error(`Runtime rejected approved App Catalog: ${String(response.reasonCode)}`);
-    }
-    return {
-      targets: response.targets,
-      stale: response.stale,
-      updatedAtUnixMs: timestampUnixMs(response.updatedAt) || null,
-      refreshInProgress: response.refreshInProgress,
-    };
-  }, [sdk]);
+  const listApprovedCatalogTargets = useCallback((options?: DesktopAppsCatalogReadOptions) =>
+    readApprovedCatalog(sdk.machineProduct().apps, options), [sdk]);
+  const resolveTarget = useCallback((selection: AppTargetSelection) =>
+    resolveApprovedCatalogTarget(sdk.machineProduct().apps, selection), [sdk]);
   const startInstall = useCallback((approvedTargetSelector: Uint8Array) => (
     startAppsPackageInstall(sdk.machineProduct().apps.startAppPackageInstall, approvedTargetSelector)
       .finally(downloads.observer.refreshAfterMutation)
@@ -173,9 +164,10 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
   }, [sdk, downloads.observer]);
   const controller = useAppsPanelController({
     repairProgram,
-    selectedEntryKey,
+    ...selection,
     cancelPackageJob,
     listApprovedCatalogTargets,
+    resolveTarget,
     startInstall,
     startUpdate,
     uninstall,
@@ -192,7 +184,8 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
     downloads.openDownloads(packageJobKey(job));
   }, [navigation, downloads.observer, downloads.openDownloads]);
   const localImport = useAppsLocalImport(getLocalImportClient, localImportStarted, listCommittedReleases);
-  const handleCardAction = useCallback((entryKey: string, action: AppCardActionId): void => {
+  const handleCardAction = useCallback((entryKey: string, action: AppCardActionId, selection?: AppTargetSelection): void => {
+    if (selection) return runCardAction(entryKey, action, selection);
     if (action === 'details' || action === 'open-ai-config') downloads.showLibrary();
     const entry = projection?.status === 'loaded'
       ? projection.entries.find((candidate) => candidate.identity.entryKey === entryKey)
@@ -211,14 +204,22 @@ export function useAppsPackageManagement(selectedEntryKey: string | null) {
     });
   }, [downloads.showLibrary, projection, runCardAction, navigation, localImport.choose]);
 
-  return { controller, downloads, localImport, handleCardAction, readPackageInfo, uninstalledJobKey, setUninstalledJobKey };
+  return { controller, downloads, localImport, handleCardAction, listApprovedCatalogTargets, resolveTarget, readPackageInfo, uninstalledJobKey, setUninstalledJobKey };
 }
 
 export function AppPackageDownloads() {
   const navigation = useHomeNavigation();
-  const { controller, downloads, localImport, handleCardAction } = useAppsPackageManagement(null);
+  const { controller, downloads, localImport, handleCardAction, resolveTarget } = useAppsPackageManagement();
   const { projection, runCardAction } = controller;
   const entries = projection?.status === 'loaded' ? projection.entries : [];
+  const hostTarget = projection?.status === 'loaded' ? projection.hostTarget : undefined;
+  const selected = downloads.jobs.find(job => packageJobKey(job) === downloads.selectedJobId);
+  const detail = selected && downloadJobSelection(selected, hostTarget);
+  const selectedTarget = useQuery({
+    queryKey: ['desktop', 'app-download-detail', downloads.selectedJobId, detail],
+    queryFn: detail ? () => resolveTarget(detail) : skipToken,
+    staleTime: 60_000, retry: false,
+  });
   const entryForJob = (job: AppPackageJob) => {
     const source = job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'user_imported' : 'verified';
     return entries.find((entry) => entry.identity.appId === job.appId && entry.identity.sourceClass === source);
@@ -227,8 +228,9 @@ export function AppPackageDownloads() {
   const viewDownloadApp = (job: AppPackageJob) => {
     downloads.showLibrary();
     const entry = entryForJob(job);
-    if (entry) handleCardAction(entry.identity.entryKey, 'details');
-    else void navigation.push({ id: 'apps', appId: job.appId, appsSearch: job.appId });
+    if (entry?.committedRelease) handleCardAction(entry.identity.entryKey, 'details');
+    else if (job.sourceClass === AppPackageSourceClass.VERIFIED) void navigation.push({ id: 'apps', appsSearch: job.appId });
+    else void navigation.push({ id: 'apps' });
   };
 
   const retryDownload = (job: AppPackageJob) => {
@@ -247,8 +249,9 @@ export function AppPackageDownloads() {
       void localImport.choose(job.kind === AppPackageJobKind.UPDATE && release ? { release, action: 'update' } : undefined);
       return;
     }
-    if (entry && catalogTargetMatchesJob(entry.catalogTarget, job)) {
-      runCardAction(entry.identity.entryKey, job.kind === AppPackageJobKind.UPDATE ? 'update' : 'install');
+    const selection = downloadJobSelection(job, hostTarget);
+    if (entry && selection && (job.kind !== AppPackageJobKind.UPDATE || entry.committedRelease?.version === job.previousVersion)) {
+      runCardAction(entry.identity.entryKey, job.kind === AppPackageJobKind.UPDATE ? 'update' : 'install', selection);
     } else {
       viewDownloadApp(job);
     }
@@ -258,7 +261,7 @@ export function AppPackageDownloads() {
     <>
       {controller.actionError && <AppsActionErrorAlert error={controller.actionError} />}
       <AppsLocalImportFeedback state={localImport} entries={entries} />
-      <AppsDownloadsView downloads={downloads} entries={entries} onViewApp={viewDownloadApp} onRetry={retryDownload} />
+      <AppsDownloadsView downloads={downloads} entries={entries} selectedTarget={selectedTarget.data} onViewApp={viewDownloadApp} onRetry={retryDownload} />
       <AppsInstallConfirmationDialog
         intent={controller.installConfirmation}
         pending={controller.pendingActions.some((item) => item.action === 'install')}

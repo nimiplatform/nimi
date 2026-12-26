@@ -126,6 +126,8 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodServerStream, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage":
@@ -599,6 +601,7 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage", Kind: FirstPartyMethodUnary},

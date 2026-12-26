@@ -62,11 +62,13 @@ export interface DesktopAppAIConfigReadOptions {
 }
 
 export interface DesktopAppsCatalogReadOptions {
+  readonly appIds?: string[];
   readonly forceRefresh?: boolean;
   readonly awaitRefresh?: boolean;
 }
 
 export interface DesktopAppsCatalogProjection {
+  readonly hostTarget?: string;
   readonly status: 'loading' | 'not-implemented' | 'loaded' | 'stale' | 'unavailable';
   readonly targets: readonly ApprovedAppCatalogTarget[];
   readonly updatedAtUnixMs?: number | null;
@@ -74,41 +76,10 @@ export interface DesktopAppsCatalogProjection {
   readonly error?: unknown;
 }
 
-export type DesktopAppsCatalogTargetsResponse =
-  | readonly ApprovedAppCatalogTarget[]
-  | {
-      readonly targets: readonly ApprovedAppCatalogTarget[];
-      readonly stale?: boolean;
-      readonly updatedAtUnixMs?: number | null;
-      readonly refreshInProgress?: boolean;
-    };
-
-export function normalizeCatalogTargetsResponse(
-  response: DesktopAppsCatalogTargetsResponse,
-): DesktopAppsCatalogProjection {
-  if (Array.isArray(response)) {
-    return { status: 'loaded', targets: response, updatedAtUnixMs: null, refreshInProgress: false };
-  }
-  const result = response as {
-    readonly targets: readonly ApprovedAppCatalogTarget[];
-    readonly stale?: boolean;
-    readonly updatedAtUnixMs?: number | null;
-    readonly refreshInProgress?: boolean;
-  };
-  return {
-    status: result.stale ? 'stale' : 'loaded',
-    targets: result.targets,
-    updatedAtUnixMs: typeof result.updatedAtUnixMs === 'number' && Number.isFinite(result.updatedAtUnixMs) && result.updatedAtUnixMs > 0
-      ? result.updatedAtUnixMs
-      : null,
-    refreshInProgress: Boolean(result.refreshInProgress),
-  };
-}
-
 export interface DesktopAppsProjectionSource {
   readonly presentationCache?: AppsPresentationCache;
   readPackageInfo?(request: GetAppPackageInfoRequest): Promise<AppPackageInfo>;
-  listApprovedCatalogTargets?(options?: DesktopAppsCatalogReadOptions): Promise<DesktopAppsCatalogTargetsResponse>;
+  listApprovedCatalogTargets?(options?: DesktopAppsCatalogReadOptions): Promise<DesktopAppsCatalogProjection>;
   listCommittedReleases(): Promise<readonly CommittedAppRelease[]>;
   listPackageJobs(): Promise<readonly AppPackageJob[]>;
   listRegistrations(): Promise<readonly LocalDevelopmentRegistration[]>;
@@ -142,6 +113,7 @@ export interface DesktopAppsEntry {
   readonly identity: DesktopAppsCommonIdentity;
   readonly catalogTarget: ApprovedAppCatalogTarget | null;
   readonly catalogStale?: boolean;
+  readonly updateDetailsError?: boolean;
   readonly localDevelopment: LocalDevelopmentRegistration | null;
   readonly committedRelease: CommittedAppRelease | null;
   readonly packageJob: AppPackageJob | null;
@@ -157,6 +129,7 @@ export type DesktopAppsPanelProjection =
   | {
       readonly status: 'loaded';
       readonly entries: readonly DesktopAppsEntry[];
+      readonly hostTarget?: string;
       readonly catalogStatus: DesktopAppsCatalogProjection['status'];
       readonly catalogUpdatedAtUnixMs?: number | null;
       readonly catalogRefreshInProgress?: boolean;
@@ -285,26 +258,6 @@ export async function projectAppsPanel(
       return { status: 'error', detail: catalogRows.conflict };
     }
     const catalogStale = catalogResult.status === 'stale';
-    for (const [entryKey, catalogTarget] of catalogRows.targetsByKey) {
-      entriesByKey.set(entryKey, {
-        identity: {
-          entryKey,
-          appId: catalogTarget.appId,
-          sourceClass: 'verified',
-          displayName: catalogTarget.displayName,
-          updatedAtUnixMs: 0,
-        },
-        catalogTarget,
-        catalogStale,
-        localDevelopment: null,
-        committedRelease: null,
-        packageJob: null,
-        run: null,
-        aiConfigSummary: null,
-        iconUrl: null,
-        summary: null,
-      });
-    }
     for (const registration of registrations) {
       const entryKey = desktopAppsEntryKey(registration.appId, 'local_development', registration.selector);
       entriesByKey.set(entryKey, {
@@ -339,6 +292,8 @@ export async function projectAppsPanel(
           ),
         },
         committedRelease,
+        catalogTarget: catalogRows.targetsByKey.get(entryKey) ?? null,
+        catalogStale: sourceClass === 'verified' && catalogStale,
         // An update preserves the registration. A previous process failure belongs to the version that ran.
         run: installedRuns.find((run) => (run.state !== 'crashed' || !run.launchVersion || run.launchVersion === committedRelease.version)
           && run.launchSelector.length === committedRelease.launchSelector.length
@@ -378,6 +333,7 @@ export async function projectAppsPanel(
       status: 'loaded',
       entries: reconcileAppsEntries(previousEntries, mergedEntries),
       catalogStatus: catalogResult.status,
+      ...(catalogResult.hostTarget ? { hostTarget: catalogResult.hostTarget } : {}),
       ...(catalogResult.updatedAtUnixMs ? { catalogUpdatedAtUnixMs: catalogResult.updatedAtUnixMs } : {}),
       ...(catalogResult.refreshInProgress ? { catalogRefreshInProgress: true } : {}),
       runtimeError,
@@ -409,27 +365,12 @@ export async function projectAppsPanel(
               .then(summary => publish({ summary })).catch(() => {}) : undefined,
           ]);
         }
-        if (!source.readPackageInfo || (!entry.committedRelease && !entry.catalogTarget)) return Promise.resolve();
-        const catalogDisplayKey = entry.catalogTarget
-          ? `${entry.catalogTarget.descriptorId}:${entry.catalogTarget.targetId}`
-          : packageInfoKey(entry);
-        const key = JSON.stringify([entry.identity.sourceClass, entry.identity.appId, entry.committedRelease?.releaseRef ?? catalogDisplayKey]);
+        if (!source.readPackageInfo || !entry.committedRelease) return;
         const publishInfo = (appInfo: AppPackageInfo) => publish({
           appInfo, appInfoKey: packageInfoKey(entry), appInfoError: null,
           iconUrl: `data:image/png;base64,${appInfo.iconPngBase64}`, summary: appInfo.summary,
         });
-        // Stale catalog browse rows carry no live selector and never perform
-        // remote package-info fetches; reuse previously persisted display info only.
-        if (!entry.committedRelease && entry.catalogTarget && (entry.catalogStale || entry.catalogTarget.approvedTargetSelector.length === 0)) {
-          return cache.readCached<AppPackageInfo>(`package:${key}`)
-            .then((cached) => { if (cached) publishInfo(cached); })
-            .catch(() => {});
-        }
-        return cache.get(`package:${key}`, async () => {
-          const result = await projectPackageInfo(entry, previousEntries.get(entry.identity.entryKey), source);
-          if (!result.appInfo) throw new Error(result.appInfoError ?? 'App information is unavailable');
-          return result.appInfo;
-        }, { maxAgeMs: entry.committedRelease ? Infinity : 60_000, persist: true, onCached: publishInfo })
+        return readInstalledAppInfo(cache, source.readPackageInfo, entry.committedRelease, publishInfo)
           .then(publishInfo).catch(error => publish({ appInfoError: errorMessage(error) }));
       });
       // Configuration has its own bounded lane; slow AI reads cannot consume
@@ -602,33 +543,28 @@ export function packageInfoKey(entry: DesktopAppsEntry): string {
   if (entry.committedRelease) {
     return `installed:${bytesKey(entry.committedRelease.launchSelector)}:${entry.committedRelease.releaseRef}`;
   }
-  if (entry.catalogTarget) {
-    return entry.catalogTarget.approvedTargetSelector.length > 0
-      ? `catalog:${bytesKey(entry.catalogTarget.approvedTargetSelector)}`
-      : `catalog-stale:${entry.catalogTarget.descriptorId}:${entry.catalogTarget.targetId}`;
-  }
   return '';
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042c
-async function projectPackageInfo(entry: DesktopAppsEntry, previous: DesktopAppsEntry | undefined, source: DesktopAppsProjectionSource): Promise<Pick<DesktopAppsEntry, 'appInfo' | 'appInfoKey' | 'appInfoError'>> {
-  if (entry.localDevelopment || !source.readPackageInfo) return {};
-  const release = entry.committedRelease;
-  const target = entry.catalogTarget;
-  if (!release && !target) return {};
-  const key = packageInfoKey(entry);
-  if (previous?.appInfo && previous.appInfoKey === key) return { appInfo: previous.appInfo, appInfoKey: key, appInfoError: null };
-  try {
-    const info = await source.readPackageInfo({
-      approvedTargetSelector: release ? new Uint8Array() : target!.approvedTargetSelector,
-      launchSelector: release?.launchSelector ?? new Uint8Array(),
-      installedReleaseRef: release?.releaseRef ?? '',
+export function readInstalledAppInfo(
+  cache: AppsPresentationCache,
+  read: NonNullable<DesktopAppsProjectionSource['readPackageInfo']>,
+  release: CommittedAppRelease,
+  onCached?: (info: AppPackageInfo) => void,
+): Promise<AppPackageInfo> {
+  const key = JSON.stringify([runtimeSourceClass(release.sourceClass), release.appId, release.releaseRef]);
+  return cache.get(`package:${key}`, async () => {
+    const info = await read({
+      approvedTargetSelector: new Uint8Array(),
+      launchSelector: release.launchSelector,
+      installedReleaseRef: release.releaseRef,
     });
-    if (info.appId !== entry.identity.appId || info.version !== (release?.version ?? target?.version) || !info.iconPngBase64) throw new Error('App information does not match the selected release');
-    return { appInfo: info, appInfoKey: key, appInfoError: null };
-  } catch (error) {
-    return { appInfo: null, appInfoKey: key, appInfoError: errorMessage(error) };
-  }
+    if (info.appId !== release.appId || info.version !== release.version || !info.iconPngBase64) {
+      throw new Error('App information does not match the selected release');
+    }
+    return info;
+  }, { maxAgeMs: Infinity, persist: true, onCached });
 }
 
 const APP_SUMMARY_MAX_LENGTH = 160;

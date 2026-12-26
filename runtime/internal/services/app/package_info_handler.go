@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -35,6 +36,12 @@ func (s *Service) GetAppPackageInfo(ctx context.Context, req *runtimev1.GetAppPa
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_INFO_UNAVAILABLE)
 		}
 		info, err = s.appInstallCoordinator.ReadApprovedAppInfo(ctx, selector)
+		switch {
+		case errors.Is(err, publicappregistry.ErrCatalogAppNotFound), errors.Is(err, publicappregistry.ErrRegistryUnavailable), errors.Is(err, publicappregistry.ErrInvalidRegistrySnapshot):
+			return nil, approvedAppCatalogError(err)
+		case errors.Is(err, publicappregistry.ErrPolicyBlocked), errors.Is(err, publicappregistry.ErrStaleSelection):
+			return nil, appPackageInstallStartError(err)
+		}
 	} else {
 		store, storeErr := s.packageLifecycleStore()
 		if storeErr != nil {

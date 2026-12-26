@@ -41,7 +41,7 @@ func TestPackageOwnerRecordsOneResultPerTerminalJob(t *testing.T) {
 	ctx := context.Background()
 
 	// The owner's verification refusal is recorded once.
-	_, failed, err := owner.beginInstallLocked(ctx, registry.targets["publisher.one@1.2.3"].Selector, "", "", nil)
+	_, failed, err := owner.beginInstall(ctx, registry.targets["publisher.one@1.2.3"].Selector, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestPackageOwnerRecordsOneResultPerTerminalJob(t *testing.T) {
 
 	// A requester cancellation changes no installed state and is not an owner
 	// result.
-	_, canceledJob, err := owner.beginInstallLocked(ctx, registry.targets["publisher.two@1.2.3"].Selector, "", "", nil)
+	_, canceledJob, err := owner.beginInstall(ctx, registry.targets["publisher.two@1.2.3"].Selector, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

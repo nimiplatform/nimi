@@ -844,7 +844,7 @@ units:
     kind: rule
     title: P-HOME-009 Apps projection and label
     modality: must
-    statement: Current Apps consumes admitted Platform catalog and descriptor projections, Runtime-owned install, update, repair, uninstall, package-job, inventory, registration, access, and canonical App AIConfig summary projections, and Desktop-owned launch and process state, presents the separate Registry-approved verified package, immutable local-import, and non-package Developer-Mode local-development paths according to their current owner-defined availability, and uses Apps as the primary navigation label rather than Library or Discovery.
+    statement: Current Apps pages through the reviewed public storefront, retains bounded recent browsing and installed information offline, and consumes host-specific discovery summaries and on-demand exact target disclosures through Runtime. It consumes Runtime-owned install, update, repair, uninstall, package-job, inventory, registration, access, and canonical App AIConfig summary projections, and Desktop-owned launch and process state, presents the separate Registry-approved verified package, immutable local-import, and non-package Developer-Mode local-development paths according to their current owner-defined availability, and uses Apps as the primary navigation label rather than Library or Discovery.
     condition: When the Apps surface is populated or labeled.
     failure: Reject an owner-crossing, renderer-authored, missing-lifecycle, or noncanonical primary-label projection.
     relations:

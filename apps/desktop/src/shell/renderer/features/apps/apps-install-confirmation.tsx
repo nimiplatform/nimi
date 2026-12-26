@@ -40,6 +40,10 @@ export function AppsInstallConfirmationDialog({
             <dd className="break-all text-right">{intent.appId}@{intent.version}</dd>
             <dt>{t('Apps.catalog.target')}</dt>
             <dd className="break-all text-right">{intent.targetId}</dd>
+            <dt>{t('Apps.catalog.capabilities')}</dt>
+            <dd className="break-all text-right">{intent.capabilityContractRefs.join(', ') || t('Apps.catalog.none')}</dd>
+            <dt>{t('Apps.catalog.appAccess')}</dt>
+            <dd className="break-all text-right">{intent.appAccess.join(', ') || t('Apps.catalog.none')}</dd>
             <dt>{t('Apps.catalog.asset')}</dt>
             <dd className="break-all text-right">{intent.assetName} · {t('Apps.catalog.assetSizeBytes', { size: intent.assetSize })}</dd>
           </dl>

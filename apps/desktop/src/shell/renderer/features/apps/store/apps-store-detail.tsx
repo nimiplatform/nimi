@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Download,
@@ -14,7 +14,8 @@ import type { StorefrontDetail } from '@nimiplatform/storefront-ui/core';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import type { HomeDestination, HomeNavigation } from '../../../app-shell/providers/home-navigation.js';
 import {
-  canRequestCatalogInstall,
+  appPolicyDenial,
+  appPolicyMessage,
   type AppCardActionId,
   type AppsPendingAction,
 } from '../apps-card-actions.js';
@@ -28,9 +29,9 @@ export type AppsStoreViewProps = {
   readonly destination: HomeDestination;
   readonly navigation: HomeNavigation;
   readonly entries: readonly DesktopAppsEntry[];
+  readonly targets?: ReadonlyMap<string, NonNullable<DesktopAppsEntry['catalogTarget']>>;
   readonly pending: readonly AppsPendingAction[];
-  readonly act: (key: string, action: AppCardActionId) => void;
-  readonly refresh: () => Promise<void>;
+  readonly act: (key: string, action: AppCardActionId, selection?: import('../apps-catalog.js').AppTargetSelection) => void;
   readonly actionFeedback?: ReactNode;
   readonly hostTarget?: string | null;
   readonly onOpenExternal?: (url: string) => Promise<void>;
@@ -38,20 +39,22 @@ export type AppsStoreViewProps = {
 
 export function StoreDetail({
   p,
+  targets,
   language,
   destination,
   navigation,
   entries,
   pending,
   act,
-  refresh,
   actionFeedback,
   hostTarget,
   onOpenExternal,
   onBack,
-}: AppsStoreViewProps & { readonly p: StorefrontDetail; readonly language: string; readonly onBack: () => void }) {
+}: AppsStoreViewProps & { readonly p: StorefrontDetail & { recentAt?: number }; readonly language: string; readonly onBack: () => void }) {
   const { t } = useTranslation();
+  const catalogTarget = targets?.get(p.app_id);
   const status = resolveUnifiedAppStatus({
+    catalogTarget,
     appId: p.app_id,
     product: p,
     allEntries: entries,
@@ -60,11 +63,12 @@ export function StoreDetail({
     hostTarget,
   });
   const verified = status.verifiedEntry;
+  const denial = verified && appPolicyDenial(verified);
   const key = status.verifiedEntryKey;
   const alternatives = entries.filter(
     (entry) => entry.identity.appId === p.app_id && entry.identity.sourceClass !== 'verified',
   );
-  const [install, setInstall] = useState<'idle' | 'refreshing' | 'refreshed'>('idle');
+  const checking = status.activeAction === 'install';
   const [error, setError] = useState('');
   const webHintId = useId();
   const policyHintId = useId();
@@ -77,30 +81,12 @@ export function StoreDetail({
       appSection,
     });
 
-  useEffect(() => {
-    if (install !== 'refreshed') return;
-    setInstall('idle');
-    if (status.activePackageJob || verified?.committedRelease) return;
-    if (verified && canRequestCatalogInstall(verified)) act(key, 'install');
-    else setError(t('Apps.store.noTarget'));
-  }, [install, status.activePackageJob, verified, act, key, t]);
-
-  async function requestInstall() {
-    if (status.activePackageJob || verified?.committedRelease) return;
+  const requestPackage = (action: 'install' | 'update') => {
+    const target = status.desktopTarget;
+    if (!target || p.recentAt || status.policyBlocked) return;
     setError('');
-    if (verified && canRequestCatalogInstall(verified)) {
-      act(key, 'install');
-      return;
-    }
-    setInstall('refreshing');
-    try {
-      await refresh();
-      setInstall('refreshed');
-    } catch {
-      setInstall('idle');
-      setError(t('Apps.store.noTarget'));
-    }
-  }
+    act(key, action, { appId: p.app_id, targetId: target.targetId, version: target.version });
+  };
 
   const handleOpenExternal = (url: string): void => {
     setError('');
@@ -110,8 +96,6 @@ export function StoreDetail({
 
   const target = status.desktopTarget;
   const sizeSuffix = target?.sizeLabel ? ` · ${target.sizeLabel}` : '';
-  // The approved install can be newer than the directory version in Specifications.
-  const showInstallVersion = target && target.version !== p.pc_target_releases[target.targetId]?.version;
   const hasDesktopPrimary = Boolean(
     status.runTransition
     || status.needsRepair
@@ -160,7 +144,7 @@ export function StoreDetail({
           {t('Apps.unified.repair')}
         </button>
       )}
-      {!status.runTransition && !status.needsRepair && verified?.committedRelease && status.actionPlan?.primary?.id === 'launch' && (
+      {!status.runTransition && !status.needsRepair && verified?.committedRelease && (!status.policyBlocked || status.isRunning) && status.actionPlan?.primary?.id === 'launch' && (
         <button
           type="button"
           data-testid="apps-store-detail-launch"
@@ -225,26 +209,25 @@ export function StoreDetail({
         <button
           type="button"
           data-testid="apps-store-detail-install"
-          aria-describedby={verified?.catalogTarget?.policyBlocked ? policyHintId : undefined}
+          aria-describedby={status.policyBlocked ? policyHintId : undefined}
           className={'sf-action ' + (installIsPrimary ? 'sf-primary' : 'sf-secondary')}
-          disabled={status.locked || install !== 'idle' || Boolean(verified?.catalogTarget?.policyBlocked)}
-          onClick={() => void requestInstall()}
+          disabled={status.locked || !!p.recentAt || status.policyBlocked}
+          onClick={() => requestPackage('install')}
         >
           <Download size={16} aria-hidden="true" />
-          {install === 'idle'
+          {!checking
             ? (status.webOpenable ? t('Apps.unified.installDesktop') : t('Apps.store.install'))
             : t('Apps.store.checking')}
-          {install === 'idle' && showInstallVersion && ` v${target.version}`}
           {sizeSuffix}
         </button>
       )}
-      {status.hasUpdate && verified?.committedRelease && verified.catalogTarget && (
+      {status.hasUpdate && !p.recentAt && verified?.committedRelease && verified.catalogTarget && (
         <button
           type="button"
           data-testid="apps-store-detail-update"
           className="sf-action sf-secondary"
           disabled={status.locked}
-          onClick={() => act(key, 'update')}
+          onClick={() => requestPackage('update')}
         >
           {t('Apps.downloads.updateVersion', {
             from: verified.committedRelease.version,
@@ -269,13 +252,14 @@ export function StoreDetail({
             {t(status.webOpenable ? 'Apps.unified.unsupportedOsWebAvailable' : 'Apps.unified.unsupportedOs')}
           </p>
         )}
-        {verified?.catalogTarget?.policyBlocked && (
+        {status.policyBlocked && (
           <p id={policyHintId} role="alert" data-testid="apps-store-detail-policy-blocked">
-            {t('Apps.catalog.policyBlocked', {
-              reason: verified.catalogTarget.policyReason || t('Apps.catalog.policyBlockedFallback'),
+            {denial ? appPolicyMessage(denial, t) : t('Apps.catalog.policyBlocked', {
+              reason: catalogTarget?.policyReason || t('Apps.catalog.policyBlockedFallback'),
             })}
           </p>
         )}
+        {p.recentAt && <p role="status">{t('Apps.unified.recentDetail', { time: new Date(p.recentAt).toLocaleString(language) })}</p>}
         {error && (
           <p role="alert" data-testid="apps-store-detail-error" className="text-[var(--nimi-status-danger)]">
             {error}

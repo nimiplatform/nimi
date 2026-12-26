@@ -930,6 +930,26 @@ export interface RebindLocalAppProcessResponse {
     reasonCode: ReasonCode;
 }
 /**
+ * The last effective denial for this exact installation. A missing row and
+ * a maintainer block remain distinct. This message cannot grant permission.
+ *
+ * @generated from protobuf message nimi.runtime.v1.InstalledAppPolicyDenial
+ */
+export interface InstalledAppPolicyDenial {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 1
+     */
+    reasonCode: ReasonCode;
+    /**
+     * @generated from protobuf field: string reason = 2
+     */
+    reason: string;
+    /**
+     * @generated from protobuf field: uint64 revision = 3
+     */
+    revision: string;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.CommittedAppRelease
  */
 export interface CommittedAppRelease {
@@ -969,6 +989,24 @@ export interface CommittedAppRelease {
      * @generated from protobuf field: bool program_files_missing = 15
      */
     programFilesMissing: boolean;
+    /**
+     * Approved at installation, retained independently from storefront visibility.
+     *
+     * @generated from protobuf field: string product_origin = 16
+     */
+    productOrigin: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppProductUpstream product_upstream = 17
+     */
+    productUpstream?: AppProductUpstream;
+    /**
+     * @generated from protobuf field: string admission_trust_tier = 18
+     */
+    admissionTrustTier: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.InstalledAppPolicyDenial policy_denial = 19
+     */
+    policyDenial?: InstalledAppPolicyDenial;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AppPackageJob
@@ -1332,7 +1370,7 @@ export interface ApprovedAppCatalogTarget {
      */
     safetyDeclaration?: AppSafetyDeclaration;
     /**
-     * Registry-reviewed product attribution projected from product.json into index.json.
+     * Registry-reviewed product attribution projected from product.json into the signed desktop index.
      *
      * @generated from protobuf field: string product_origin = 29
      */
@@ -1366,12 +1404,21 @@ export interface ListApprovedAppCatalogTargetsRequest {
      * @generated from protobuf field: bool await_refresh = 2
      */
     awaitRefresh: boolean;
+    /**
+     * Empty selects this installation's verified Apps. A public page contains at most 50 distinct IDs.
+     *
+     * @generated from protobuf field: repeated string app_ids = 3
+     */
+    appIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
  */
 export interface ListApprovedAppCatalogTargetsResponse {
     /**
+     * Discovery only. Entries carry identity, target, version, origin and policy;
+     * never a selector. Resolve the exact displayed target to install or read its declaration.
+     *
      * @generated from protobuf field: repeated nimi.runtime.v1.ApprovedAppCatalogTarget targets = 1
      */
     targets: ApprovedAppCatalogTarget[];
@@ -1401,6 +1448,40 @@ export interface ListApprovedAppCatalogTargetsResponse {
      * @generated from protobuf field: bool refresh_in_progress = 5
      */
     refreshInProgress: boolean;
+    /**
+     * @generated from protobuf field: string host_target = 6
+     */
+    hostTarget: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ResolveApprovedAppTargetRequest
+ */
+export interface ResolveApprovedAppTargetRequest {
+    /**
+     * @generated from protobuf field: string app_id = 1
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: string target_id = 2
+     */
+    targetId: string;
+    /**
+     * @generated from protobuf field: string version = 3
+     */
+    version: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ResolveApprovedAppTargetResponse
+ */
+export interface ResolveApprovedAppTargetResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ApprovedAppCatalogTarget target = 1
+     */
+    target?: ApprovedAppCatalogTarget;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
+     */
+    reasonCode: ReasonCode;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListCommittedAppReleasesRequest
@@ -5291,6 +5372,69 @@ class RebindLocalAppProcessResponse$Type extends MessageType<RebindLocalAppProce
  */
 export const RebindLocalAppProcessResponse = new RebindLocalAppProcessResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class InstalledAppPolicyDenial$Type extends MessageType<InstalledAppPolicyDenial> {
+    constructor() {
+        super("nimi.runtime.v1.InstalledAppPolicyDenial", [
+            { no: 1, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 2, name: "reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<InstalledAppPolicyDenial>): InstalledAppPolicyDenial {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.reasonCode = 0;
+        message.reason = "";
+        message.revision = "0";
+        if (value !== undefined)
+            reflectionMergePartial<InstalledAppPolicyDenial>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InstalledAppPolicyDenial): InstalledAppPolicyDenial {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 1:
+                    message.reasonCode = reader.int32();
+                    break;
+                case /* string reason */ 2:
+                    message.reason = reader.string();
+                    break;
+                case /* uint64 revision */ 3:
+                    message.revision = reader.uint64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InstalledAppPolicyDenial, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.ReasonCode reason_code = 1; */
+        if (message.reasonCode !== 0)
+            writer.tag(1, WireType.Varint).int32(message.reasonCode);
+        /* string reason = 2; */
+        if (message.reason !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.reason);
+        /* uint64 revision = 3; */
+        if (message.revision !== "0")
+            writer.tag(3, WireType.Varint).uint64(message.revision);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InstalledAppPolicyDenial
+ */
+export const InstalledAppPolicyDenial = new InstalledAppPolicyDenial$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
     constructor() {
         super("nimi.runtime.v1.CommittedAppRelease", [
@@ -5302,7 +5446,11 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
             { no: 12, name: "committed_at", kind: "message", T: () => Timestamp },
             { no: 13, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 14, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "program_files_missing", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 15, name: "program_files_missing", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 16, name: "product_origin", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "product_upstream", kind: "message", T: () => AppProductUpstream },
+            { no: 18, name: "admission_trust_tier", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 19, name: "policy_denial", kind: "message", T: () => InstalledAppPolicyDenial }
         ]);
     }
     create(value?: PartialMessage<CommittedAppRelease>): CommittedAppRelease {
@@ -5315,6 +5463,8 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
         message.displayName = "";
         message.appAccess = [];
         message.programFilesMissing = false;
+        message.productOrigin = "";
+        message.admissionTrustTier = "";
         if (value !== undefined)
             reflectionMergePartial<CommittedAppRelease>(this, message, value);
         return message;
@@ -5350,6 +5500,18 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
                     break;
                 case /* bool program_files_missing */ 15:
                     message.programFilesMissing = reader.bool();
+                    break;
+                case /* string product_origin */ 16:
+                    message.productOrigin = reader.string();
+                    break;
+                case /* nimi.runtime.v1.AppProductUpstream product_upstream */ 17:
+                    message.productUpstream = AppProductUpstream.internalBinaryRead(reader, reader.uint32(), options, message.productUpstream);
+                    break;
+                case /* string admission_trust_tier */ 18:
+                    message.admissionTrustTier = reader.string();
+                    break;
+                case /* nimi.runtime.v1.InstalledAppPolicyDenial policy_denial */ 19:
+                    message.policyDenial = InstalledAppPolicyDenial.internalBinaryRead(reader, reader.uint32(), options, message.policyDenial);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5390,6 +5552,18 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
         /* bool program_files_missing = 15; */
         if (message.programFilesMissing !== false)
             writer.tag(15, WireType.Varint).bool(message.programFilesMissing);
+        /* string product_origin = 16; */
+        if (message.productOrigin !== "")
+            writer.tag(16, WireType.LengthDelimited).string(message.productOrigin);
+        /* nimi.runtime.v1.AppProductUpstream product_upstream = 17; */
+        if (message.productUpstream)
+            AppProductUpstream.internalBinaryWrite(message.productUpstream, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* string admission_trust_tier = 18; */
+        if (message.admissionTrustTier !== "")
+            writer.tag(18, WireType.LengthDelimited).string(message.admissionTrustTier);
+        /* nimi.runtime.v1.InstalledAppPolicyDenial policy_denial = 19; */
+        if (message.policyDenial)
+            InstalledAppPolicyDenial.internalBinaryWrite(message.policyDenial, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6276,13 +6450,15 @@ class ListApprovedAppCatalogTargetsRequest$Type extends MessageType<ListApproved
     constructor() {
         super("nimi.runtime.v1.ListApprovedAppCatalogTargetsRequest", [
             { no: 1, name: "force_refresh", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "await_refresh", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 2, name: "await_refresh", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "app_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListApprovedAppCatalogTargetsRequest>): ListApprovedAppCatalogTargetsRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.forceRefresh = false;
         message.awaitRefresh = false;
+        message.appIds = [];
         if (value !== undefined)
             reflectionMergePartial<ListApprovedAppCatalogTargetsRequest>(this, message, value);
         return message;
@@ -6297,6 +6473,9 @@ class ListApprovedAppCatalogTargetsRequest$Type extends MessageType<ListApproved
                     break;
                 case /* bool await_refresh */ 2:
                     message.awaitRefresh = reader.bool();
+                    break;
+                case /* repeated string app_ids */ 3:
+                    message.appIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6316,6 +6495,9 @@ class ListApprovedAppCatalogTargetsRequest$Type extends MessageType<ListApproved
         /* bool await_refresh = 2; */
         if (message.awaitRefresh !== false)
             writer.tag(2, WireType.Varint).bool(message.awaitRefresh);
+        /* repeated string app_ids = 3; */
+        for (let i = 0; i < message.appIds.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.appIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6334,7 +6516,8 @@ class ListApprovedAppCatalogTargetsResponse$Type extends MessageType<ListApprove
             { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
             { no: 3, name: "stale", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 4, name: "updated_at", kind: "message", T: () => Timestamp },
-            { no: 5, name: "refresh_in_progress", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 5, name: "refresh_in_progress", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "host_target", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListApprovedAppCatalogTargetsResponse>): ListApprovedAppCatalogTargetsResponse {
@@ -6343,6 +6526,7 @@ class ListApprovedAppCatalogTargetsResponse$Type extends MessageType<ListApprove
         message.reasonCode = 0;
         message.stale = false;
         message.refreshInProgress = false;
+        message.hostTarget = "";
         if (value !== undefined)
             reflectionMergePartial<ListApprovedAppCatalogTargetsResponse>(this, message, value);
         return message;
@@ -6366,6 +6550,9 @@ class ListApprovedAppCatalogTargetsResponse$Type extends MessageType<ListApprove
                     break;
                 case /* bool refresh_in_progress */ 5:
                     message.refreshInProgress = reader.bool();
+                    break;
+                case /* string host_target */ 6:
+                    message.hostTarget = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6394,6 +6581,9 @@ class ListApprovedAppCatalogTargetsResponse$Type extends MessageType<ListApprove
         /* bool refresh_in_progress = 5; */
         if (message.refreshInProgress !== false)
             writer.tag(5, WireType.Varint).bool(message.refreshInProgress);
+        /* string host_target = 6; */
+        if (message.hostTarget !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.hostTarget);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6404,6 +6594,123 @@ class ListApprovedAppCatalogTargetsResponse$Type extends MessageType<ListApprove
  * @generated MessageType for protobuf message nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
  */
 export const ListApprovedAppCatalogTargetsResponse = new ListApprovedAppCatalogTargetsResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ResolveApprovedAppTargetRequest$Type extends MessageType<ResolveApprovedAppTargetRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ResolveApprovedAppTargetRequest", [
+            { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "target_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "version", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ResolveApprovedAppTargetRequest>): ResolveApprovedAppTargetRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.appId = "";
+        message.targetId = "";
+        message.version = "";
+        if (value !== undefined)
+            reflectionMergePartial<ResolveApprovedAppTargetRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ResolveApprovedAppTargetRequest): ResolveApprovedAppTargetRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string app_id */ 1:
+                    message.appId = reader.string();
+                    break;
+                case /* string target_id */ 2:
+                    message.targetId = reader.string();
+                    break;
+                case /* string version */ 3:
+                    message.version = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ResolveApprovedAppTargetRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string app_id = 1; */
+        if (message.appId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.appId);
+        /* string target_id = 2; */
+        if (message.targetId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.targetId);
+        /* string version = 3; */
+        if (message.version !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.version);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ResolveApprovedAppTargetRequest
+ */
+export const ResolveApprovedAppTargetRequest = new ResolveApprovedAppTargetRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ResolveApprovedAppTargetResponse$Type extends MessageType<ResolveApprovedAppTargetResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ResolveApprovedAppTargetResponse", [
+            { no: 1, name: "target", kind: "message", T: () => ApprovedAppCatalogTarget },
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<ResolveApprovedAppTargetResponse>): ResolveApprovedAppTargetResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<ResolveApprovedAppTargetResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ResolveApprovedAppTargetResponse): ResolveApprovedAppTargetResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.ApprovedAppCatalogTarget target */ 1:
+                    message.target = ApprovedAppCatalogTarget.internalBinaryRead(reader, reader.uint32(), options, message.target);
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ResolveApprovedAppTargetResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.ApprovedAppCatalogTarget target = 1; */
+        if (message.target)
+            ApprovedAppCatalogTarget.internalBinaryWrite(message.target, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasonCode reason_code = 2; */
+        if (message.reasonCode !== 0)
+            writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ResolveApprovedAppTargetResponse
+ */
+export const ResolveApprovedAppTargetResponse = new ResolveApprovedAppTargetResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ListCommittedAppReleasesRequest$Type extends MessageType<ListCommittedAppReleasesRequest> {
     constructor() {

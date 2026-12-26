@@ -110,8 +110,12 @@ type staticApprovedAppCatalogProvider struct {
 	err     error
 }
 
-func (provider staticApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.ResolvedApprovedTarget, error) {
-	return provider.targets, provider.err
+func (provider staticApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.BrowseTarget, error) {
+	out := make([]publicappregistry.BrowseTarget, len(provider.targets))
+	for j, t := range provider.targets {
+		out[j] = publicappregistry.Summary(t)
+	}
+	return out, provider.err
 }
 
 func TestApprovedAppCatalogProjectionKeepsSelectorAndDisplayFactsOwnerIssued(t *testing.T) {
@@ -119,7 +123,7 @@ func TestApprovedAppCatalogProjectionKeepsSelectorAndDisplayFactsOwnerIssued(t *
 	revision := strings.Repeat("a", 40)
 	descriptorID := "publisher.example@1.2.3"
 	selectorText := "nats_v1_" + encode([]byte(descriptorID)) + "." +
-		encode([]byte("windows-x86_64")) + "." + encode([]byte(revision))
+		encode([]byte("windows-x86_64")) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100"
 	selector, err := publicappregistry.ParseApprovedTargetSelector(selectorText)
 	if err != nil {
 		t.Fatal(err)
@@ -147,11 +151,14 @@ func TestApprovedAppCatalogProjectionKeepsSelectorAndDisplayFactsOwnerIssued(t *
 			NativeTrust: publicappregistry.NativeTrust{WindowsCodeSigning: "unsigned", MacOSNotarization: "not-applicable"}},
 	}}
 	service := New(nil, WithApprovedAppCatalogProvider(staticApprovedAppCatalogProvider{targets: targets}))
-	response, err := service.ListApprovedAppCatalogTargets(context.Background(), &runtimev1.ListApprovedAppCatalogTargetsRequest{})
-	if err != nil || response.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED || len(response.GetTargets()) != 1 {
-		t.Fatalf("Catalog response = %+v err=%v", response, err)
+	response, err := service.ListApprovedAppCatalogTargets(context.Background(), &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{targets[0].AppID}})
+	if err != nil || len(response.GetTargets()) != 1 || len(response.Targets[0].ApprovedTargetSelector) != 0 || response.Targets[0].DescriptorId != descriptorID {
+		t.Fatalf("summary: %v err=%v", response, err)
 	}
-	projected := response.GetTargets()[0]
+	projected, err := approvedAppCatalogTargetProjection(targets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
 	if string(projected.GetApprovedTargetSelector()) != selectorText || projected.GetObservedRegistryRevision() != revision ||
 		projected.GetDescriptorId() != descriptorID || projected.GetPublisherGithubNamespace() != "publisher" ||
 		projected.GetSourceLicenseSpdxExpression() != "MIT" || projected.GetWindowsCodeSigning() != "unsigned" ||
@@ -176,6 +183,7 @@ func TestAppPackageInstallStartErrorsRemainTyped(t *testing.T) {
 		reasonCode runtimev1.ReasonCode
 	}{
 		{name: "invalid", err: publicappregistry.ErrInvalidSelector, code: codes.InvalidArgument, reasonCode: runtimev1.ReasonCode_APP_PACKAGE_SELECTION_INVALID},
+		{name: "row absent", err: publicappregistry.ErrCatalogAppNotFound, code: codes.FailedPrecondition, reasonCode: runtimev1.ReasonCode_APP_CATALOG_ROW_ABSENT},
 		{name: "stale", err: publicappregistry.ErrStaleSelection, code: codes.Aborted, reasonCode: runtimev1.ReasonCode_APP_PACKAGE_SELECTION_STALE},
 		{name: "policy", err: &publicappregistry.PolicyBlockedError{Reason: reason, Revision: 3}, code: codes.FailedPrecondition, reasonCode: runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED},
 		{name: "installed", err: nimiappinstall.ErrAppAlreadyInstalled, code: codes.AlreadyExists, reasonCode: runtimev1.ReasonCode_APP_PACKAGE_ALREADY_INSTALLED},
@@ -302,7 +310,7 @@ func TestRuntimeAppPackageReadAndUnwiredMutationStaySeparated(t *testing.T) {
 			}
 			encode := base64.RawURLEncoding.EncodeToString
 			selector := "nats_v1_" + encode([]byte("publisher.example@1.2.3")) + "." +
-				encode([]byte("windows-x86_64")) + "." + encode([]byte(strings.Repeat("a", 40)))
+				encode([]byte("windows-x86_64")) + "." + encode([]byte(strings.Repeat("a", 40))) + "." + strings.Repeat("1", 64) + ".100"
 			_, err = service.StartAppPackageInstall(ctx, &runtimev1.StartAppPackageInstallRequest{
 				ApprovedTargetSelector: []byte(selector),
 			})

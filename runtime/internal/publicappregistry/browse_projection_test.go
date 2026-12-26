@@ -12,7 +12,7 @@ func TestBrowseProjectionRoundTripOmitsAuthorityFieldsAndRejectsTampering(t *tes
 	ctx := context.Background()
 	descriptor := validDescriptorDocument()
 	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
+	client := source.client()
 	snapshot, err := client.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -42,14 +42,7 @@ func TestBrowseProjectionRoundTripOmitsAuthorityFieldsAndRejectsTampering(t *tes
 		t.Fatalf("DecodeBrowseProjection = %+v err=%v", decoded, err)
 	}
 	item := decoded.Targets[0]
-	if item.AppID != targets[0].AppID || item.DisplayName != targets[0].DisplayName ||
-		item.Version != targets[0].Version || item.DescriptorID != targets[0].DescriptorID ||
-		item.TargetID != targets[0].Target.TargetID || item.ObservedRegistryRevision != testRevisionA ||
-		item.PublisherGitHubNamespace != targets[0].Publisher.GitHubNamespace ||
-		item.SourceRepository != targets[0].Source.Repository ||
-		item.SourceLicenseSPDXExpression != targets[0].Source.License.SPDXExpression ||
-		item.AssetSize != targets[0].Target.Size ||
-		item.ExecutionProfileRef != targets[0].Target.ExecutionProfileRef {
+	if item.AppID != targets[0].AppID || item.Version != targets[0].Version || item.TargetID != targets[0].TargetID || item.DescriptorID != targets[0].DescriptorID {
 		t.Fatalf("decoded browse target lost display facts: %+v", item)
 	}
 

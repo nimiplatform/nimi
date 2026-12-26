@@ -46,43 +46,21 @@ func validHTTPSURL(raw string) bool {
 }
 
 func validateIndex(index registryIndexDocument) error {
-	if index.SchemaVersion != 1 || index.Apps == nil {
-		return fmt.Errorf("validate public App Registry index: %w", ErrInvalidRegistrySnapshot)
-	}
 	for appID, row := range index.Apps {
-		if !appidentity.Valid(appID) || !exactText(row.DisplayName) ||
-			(row.Visibility != "public" && row.Visibility != "hidden") || row.AdmissionStatus != "approved" ||
-			len(row.LatestAdmittedReleaseByTarget) == 0 {
-			return fmt.Errorf("validate public App Registry index row %s: %w", appID, ErrInvalidRegistrySnapshot)
+		if !appidentity.Valid(appID) || len(row.Targets) == 0 {
+			return ErrInvalidRegistrySnapshot
 		}
 		if err := validateProductOriginAndUpstream(row.Origin, row.Upstream); err != nil {
-			return fmt.Errorf("validate public App Registry origin %s: %w", appID, err)
+			return err
 		}
-		if row.KillSwitch.Active {
-			if row.KillSwitch.Reason == nil || !exactText(*row.KillSwitch.Reason) {
-				return fmt.Errorf("validate public App Registry kill switch %s: %w", appID, ErrInvalidRegistrySnapshot)
-			}
-		} else if row.KillSwitch.Reason != nil {
-			return fmt.Errorf("validate public App Registry kill switch %s: %w", appID, ErrInvalidRegistrySnapshot)
+		if row.KillSwitch.Active && (row.KillSwitch.Reason == nil || !exactText(*row.KillSwitch.Reason)) {
+			return ErrInvalidRegistrySnapshot
 		}
-		for targetID, pointer := range row.LatestAdmittedReleaseByTarget {
-			if !targetIDPattern.MatchString(targetID) {
-				return fmt.Errorf("validate public App Registry target pointer %s/%s: %w", appID, targetID, ErrInvalidRegistrySnapshot)
-			}
-			if err := validateDescriptorPointer(appID, pointer); err != nil {
-				return err
+		for target, ptr := range row.Targets {
+			if !targetIDPattern.MatchString(target) || !validDescriptorID(appID+"@"+ptr.Version) {
+				return ErrInvalidRegistrySnapshot
 			}
 		}
-	}
-	return nil
-}
-
-func validateDescriptorPointer(appID string, pointer descriptorPointer) error {
-	pointerAppID, ok := descriptorAppID(pointer.DescriptorID)
-	match := descriptorPathRegexp.FindStringSubmatch(pointer.Path)
-	if !ok || pointerAppID != appID || len(match) != 3 || match[1] != appID ||
-		pointer.Path != expectedDescriptorPath(pointerAppID, pointer.DescriptorID[len(pointerAppID)+1:]) {
-		return fmt.Errorf("validate public App Registry descriptor pointer %s: %w", appID, ErrInvalidRegistrySnapshot)
 	}
 	return nil
 }

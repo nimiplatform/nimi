@@ -93,7 +93,11 @@ WHERE p.active_version IS NOT NULL AND (
 
 ## Publishing the Storefront v2 Catalog
 
-Run **Publish reviewed Web apps** on `main` after D1 initialization. The storefront job reads `projections/catalog/v2/` from the approved Registry commit, verifies presentation releases and technical docs, uploads media and immutable JSON documents, and activates the catalog revision atomically.
+Before upgrading, authorize and apply the additive `storefront_view_clock` table and its triggers at the end of [schema.sql](schema.sql) on the selected D1 database. Check the triggers before switching the Worker. The single sequence invalidates cached responses after policy, Web readiness or technical documentation changes, including changes before a catalog activation. The public response cache is limited to 60 seconds. Search, unknown parameters and unavailable products bypass it.
+
+Set the public Actions variable `NIMI_REGISTRY_PUBLIC_KEY` to the Registry publisher's 32-byte Ed25519 verification key in standard Base64. Run **Publish reviewed Web apps** on `main`. A dispatch can supply the reviewed Registry `registry_sha`. Otherwise the first job selects the current Registry main commit. The policy, asset and storefront jobs use this exact checkout and fail if it becomes stale.
+
+The policy job applies suspensions before verifying the public signed desktop index for any new desktop target. A failed verification leaves that target unpublished and marks the run as failed. If policy synchronization otherwise completed, independent Web and catalog changes proceed. The storefront keeps the previously published card of a deferred product under a temporary revision, or omits it when no card exists. A retry at the same Registry commit rechecks actual D1 pointers and activates the complete revision once the target is available. Legacy root indexes and missing required desktop pointers stop normal writes and preserve the checkpoint. The storefront job runs the Registry compiler on the selected checkout without publisher credentials, requires matching output and policy commits, verifies presentation releases and technical docs, stages changed rows, copies unchanged rows within D1 and atomically activates the catalog. Rerun against current main after correcting any incomplete publication.
 
 After publication, verify the public site.
 

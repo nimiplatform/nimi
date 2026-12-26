@@ -168,6 +168,7 @@ var ordinaryAuditUnaryReads = map[string]struct{}{
 	"/nimi.runtime.v1.RuntimeAppActivityService/ListAppActivities":                 {},
 	"/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo":                  {},
 	"/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets":      {},
+	"/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget":           {},
 	"/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases":           {},
 	"/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs":                 {},
 	"/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageJob":                   {},

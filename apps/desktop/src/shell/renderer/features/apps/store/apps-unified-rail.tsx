@@ -145,7 +145,7 @@ export function AppsUnifiedRail({
     { id: 'local_development', label: t('Apps.unified.localDevSection') },
     { id: 'user_imported', label: t('Apps.sourceBadge.userImported') },
   ];
-  const genres = (directory.products.length ? directory.home?.taxonomy.genres ?? [] : []).map((genre) => ({
+  const genres = (directory.home?.taxonomy.genres ?? []).map((genre) => ({
     id: genre.id,
     label: sfStorefrontText(genre.label, language, 'en'),
   }));
@@ -364,7 +364,7 @@ export function AppsUnifiedRail({
                         aria-current={active ? 'page' : undefined}
                         onKeyDown={onKeyDown}
                         onClick={() => {
-                          if (directory.status === 'loaded' && item.status.slug) {
+                          if (directory.status === 'loaded' && item.status.slug && !(directory.recentAt && item.status.verifiedEntry?.committedRelease)) {
                             onSelectProductSlug(item.status.slug);
                           } else if (item.status.verifiedEntry) {
                             onOpenLocalEntry(item.status.verifiedEntry.identity.entryKey);

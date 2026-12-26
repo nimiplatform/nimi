@@ -446,3 +446,24 @@ func (store *PackageLifecycleStore) ReadPublicCatalogBrowseSnapshot(
 	snapshot.UpdatedAt = time.Unix(0, updatedNano).UTC()
 	return snapshot, nil
 }
+
+// The signed head remains a durable generation floor even when its immutable
+// index is not yet available. Neither column is a local launch approval.
+func (store *PackageLifecycleStore) ReadSignedCatalog(ctx context.Context) ([]byte, string, []byte, error) {
+	store.kernel.mu.Lock()
+	defer store.kernel.mu.Unlock()
+	var envelope, index []byte
+	var etag string
+	err := store.kernel.db.QueryRowContext(ctx, "SELECT envelope,etag,index_bytes FROM signed_app_catalog WHERE singleton=1").Scan(&envelope, &etag, &index)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", nil, nil
+	}
+	return envelope, etag, index, err
+}
+
+func (store *PackageLifecycleStore) SaveSignedCatalog(ctx context.Context, envelope []byte, etag string, index []byte) error {
+	store.kernel.mu.Lock()
+	defer store.kernel.mu.Unlock()
+	_, err := store.kernel.db.ExecContext(ctx, `INSERT OR REPLACE INTO signed_app_catalog(singleton,envelope,etag,index_bytes) VALUES (1,?,?,?)`, envelope, etag, index)
+	return err
+}

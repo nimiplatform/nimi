@@ -35,7 +35,15 @@ function createSyntheticCandidate(rootDir, { extraFiles = {}, tag = 'w1-syntheti
   const candidateDir = path.join(rootDir, 'candidate');
   const distDir = path.join(candidateDir, 'dist');
   const routes = ['/zh/', '/en/', '/zh/philosophy/', '/en/philosophy/', '/zh/apps/open-notebook/', '/en/apps/open-notebook/'];
+  const storefront = '<html><head><title>Apps</title><meta property="og:title" content=""><meta property="og:url" content=""><link rel="canonical" href=""></head>' +
+    '<body><h1 data-store="name"></h1><p data-store="summary"></p><img data-store="cover"><img data-store="icon">' +
+    '<a data-store="desktop">Home</a><a data-store="web">Web</a><p data-store="versions"></p><div data-store="introduction"></div>' +
+    '<a data-store="included">Included</a><p data-store="bundle"></p><b data-store="age"></b>' +
+    '<p data-store="declaration"></p><pre data-store="profiles"></pre>' +
+    '<script type="application/json" id="store-product"></script></body></html>';
   const distEntries = {
+    '_storefront/zh.tpl': storefront,
+    '_storefront/en.tpl': storefront,
     'routes.json': JSON.stringify(routes, null, 2),
     'index.html': '<!doctype html><html lang="zh"><title>Fallback</title></html>',
     '404.html': '<!doctype html><html><body>Not Found 404</body></html>',
@@ -166,6 +174,88 @@ test('composeOfficialWeb validates candidate SHA256SUMS, fixes unhashed /exhibit
     }
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('composed Worker renders live and existing slugs, escapes untrusted text and excludes unpublished actions', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'compose-store-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const { candidateDir, distDir, accountDir } = createSyntheticCandidate(tempRoot);
+  const outDir = path.join(tempRoot, 'composed');
+  composeOfficialWeb({ creativeDistDir: candidateDir, accountDistDir: accountDir, outDir });
+  const template = path.join(distDir, '_storefront/zh.tpl');
+  fs.writeFileSync(template, fs.readFileSync(template, 'utf8').replace('data-store="declaration"', ''));
+  assert.throws(() => validateCreativePublicDist(distDir), /Missing storefront slot declaration/u);
+  fs.unlinkSync(template);
+  assert.throws(() => validateCreativePublicDist(distDir), /Missing Creative storefront template/u);
+  const appHost = { fetch(request) {
+    const url = new URL(request.url);
+    const slug = url.pathname.split('/').at(-1);
+    if (slug === 'retired') return new Response(null, { status: 410 });
+    if (slug === 'missing') return new Response(null, { status: 404 });
+    const selected = url.searchParams.get('version');
+    const split = slug === 'mixed' || slug === 'split-loading';
+    const desktop = slug !== 'bundle' && slug !== 'web-only';
+    const pending = slug === 'loading' || (slug === 'split-loading' && selected);
+    const adult = { intended_audience: 'adult', content_descriptors: ['violence', '</pre><script>alert(5)</script>'] };
+    return Response.json({
+      schema_version: 2, revision: 'a'.repeat(64), slug, app_id: 'io.test.' + slug,
+      has_storefront: true, detail_status: pending ? 'pending' : desktop ? 'published' : 'storefront_only',
+      names: { zh: '新商品', en: 'New </script><script>alert(1)</script>' }, summaries: { en: '<img onerror=alert(2)>' },
+      storefront: { locales: { en: { introduction_markdown: '<button onclick=alert(3)>' } } },
+      web: slug === 'bundle' ? null : {
+        client_id: 'io.test.web', version: '1.0.0',
+        url: ['homebox', 'open-notebook'].includes(slug) ? 'https://elsewhere.invalid/' : 'https://' + slug + '.nimi.xyz/',
+        safety_profile: slug === 'web-only' ? adult : null,
+      },
+      pc_target_releases: desktop ? {
+        'windows-x86_64': { version: '1.2.0' },
+        ...(split ? { 'macos-aarch64': { version: '1.1.0' } } : {}),
+      } : {},
+      technical: desktop ? { version: selected ?? '1.2.0', safety_profile: selected === '1.1.0' ? adult : null } : null,
+      bundled_target: slug === 'bundle' ? {
+        bundled_in: 'nimi-home-desktop', min_host_version: '0.4.0',
+        installers: [{ target: 'macos-arm64', version: '0.4.1', url: 'https://install.nimi.ai/download.pkg' }],
+      } : null,
+    });
+  } };
+  const handle = await startComposedPreviewServer({ distDir: outDir, port: 0, appHost });
+  t.after(() => handle.close());
+  for (const slug of ['homebox', 'open-notebook']) {
+    const response = await fetch(handle.origin + '/apps/' + slug + '?lang=en');
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /New &lt;\/script/u);
+    assert.doesNotMatch(html, /<script>alert|<img onerror|<button onclick|elsewhere\.invalid/u);
+    assert.ok(html.includes('https://nimi.ai/en/apps/' + slug + '/'));
+    assert.ok(html.includes('/en/download/?app=' + slug));
+    const data = JSON.parse(html.match(/id="store-product">([^<]+)<\/script>/u)[1]);
+    assert.equal(data.slug, slug);
+    assert.equal(data.web, null);
+    const zh = await fetch(handle.origin + '/zh/apps/' + slug + '/');
+    assert.match(await zh.text(), /<h1 data-store="name">新商品<\/h1>/u);
+  }
+  const mixed = await (await fetch(handle.origin + '/en/apps/mixed/')).text();
+  assert.match(mixed, /Windows x64\) v1\.2\.0 · No publisher declaration/u);
+  assert.match(mixed, /macOS arm64\) v1\.1\.0 \(18\+\) · Declared by the publisher/u);
+  assert.match(mixed, /Web v1\.0\.0 · No publisher declaration/u);
+  assert.match(mixed, /<b data-store="age">18\+<\/b>/u);
+  assert.match(mixed, /violence[\s\S]*&lt;\/pre&gt;/u);
+  assert.doesNotMatch(mixed, /<script>alert/u);
+  const web = await (await fetch(handle.origin + '/zh/apps/web-only/')).text();
+  assert.match(web, /网页版 v1\.0\.0 \(18\+\) · 发行方已声明/u);
+  assert.match(web, /href="https:\/\/web-only\.nimi\.xyz\/"/u);
+  assert.doesNotMatch(web, /download\/\?app=|桌面版/u);
+  const bundle = await (await fetch(handle.origin + '/en/apps/bundle/')).text();
+  assert.match(bundle, /macOS arm64 · Nimi Home v0\.4\.1 \(included\)/u);
+  assert.match(bundle, /Requires Nimi Home v0\.4\.0 or later/u);
+  assert.match(bundle, /data-store="included" href="\/en\/download\/\?app=bundle"/u);
+  assert.doesNotMatch(bundle, /Windows|data-store="desktop"|data-store="web"|data-store="age"/u);
+  for (const [slug, expected] of [['retired', 410], ['missing', 404], ['loading', 503], ['split-loading', 503]]) {
+    const res = await fetch(handle.origin + '/en/apps/' + slug + '/');
+    assert.equal(res.status, expected);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.doesNotMatch(await res.text(), /href=/u);
   }
 });
 

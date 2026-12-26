@@ -25,6 +25,7 @@ const (
 	RuntimeAppPackageService_StartLocalAppPackageInstall_FullMethodName   = "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall"
 	RuntimeAppPackageService_StartLocalAppPackageUpdate_FullMethodName    = "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate"
 	RuntimeAppPackageService_ListApprovedAppCatalogTargets_FullMethodName = "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets"
+	RuntimeAppPackageService_ResolveApprovedAppTarget_FullMethodName      = "/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget"
 	RuntimeAppPackageService_ListCommittedAppReleases_FullMethodName      = "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases"
 	RuntimeAppPackageService_ListAppPackageJobs_FullMethodName            = "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs"
 	RuntimeAppPackageService_GetAppPackageJob_FullMethodName              = "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageJob"
@@ -52,6 +53,7 @@ type RuntimeAppPackageServiceClient interface {
 	StartLocalAppPackageInstall(ctx context.Context, in *StartLocalAppPackageInstallRequest, opts ...grpc.CallOption) (*StartLocalAppPackageInstallResponse, error)
 	StartLocalAppPackageUpdate(ctx context.Context, in *StartLocalAppPackageUpdateRequest, opts ...grpc.CallOption) (*StartLocalAppPackageUpdateResponse, error)
 	ListApprovedAppCatalogTargets(ctx context.Context, in *ListApprovedAppCatalogTargetsRequest, opts ...grpc.CallOption) (*ListApprovedAppCatalogTargetsResponse, error)
+	ResolveApprovedAppTarget(ctx context.Context, in *ResolveApprovedAppTargetRequest, opts ...grpc.CallOption) (*ResolveApprovedAppTargetResponse, error)
 	ListCommittedAppReleases(ctx context.Context, in *ListCommittedAppReleasesRequest, opts ...grpc.CallOption) (*ListCommittedAppReleasesResponse, error)
 	ListAppPackageJobs(ctx context.Context, in *ListAppPackageJobsRequest, opts ...grpc.CallOption) (*ListAppPackageJobsResponse, error)
 	GetAppPackageJob(ctx context.Context, in *GetAppPackageJobRequest, opts ...grpc.CallOption) (*GetAppPackageJobResponse, error)
@@ -127,6 +129,16 @@ func (c *runtimeAppPackageServiceClient) ListApprovedAppCatalogTargets(ctx conte
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListApprovedAppCatalogTargetsResponse)
 	err := c.cc.Invoke(ctx, RuntimeAppPackageService_ListApprovedAppCatalogTargets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAppPackageServiceClient) ResolveApprovedAppTarget(ctx context.Context, in *ResolveApprovedAppTargetRequest, opts ...grpc.CallOption) (*ResolveApprovedAppTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveApprovedAppTargetResponse)
+	err := c.cc.Invoke(ctx, RuntimeAppPackageService_ResolveApprovedAppTarget_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +269,7 @@ type RuntimeAppPackageServiceServer interface {
 	StartLocalAppPackageInstall(context.Context, *StartLocalAppPackageInstallRequest) (*StartLocalAppPackageInstallResponse, error)
 	StartLocalAppPackageUpdate(context.Context, *StartLocalAppPackageUpdateRequest) (*StartLocalAppPackageUpdateResponse, error)
 	ListApprovedAppCatalogTargets(context.Context, *ListApprovedAppCatalogTargetsRequest) (*ListApprovedAppCatalogTargetsResponse, error)
+	ResolveApprovedAppTarget(context.Context, *ResolveApprovedAppTargetRequest) (*ResolveApprovedAppTargetResponse, error)
 	ListCommittedAppReleases(context.Context, *ListCommittedAppReleasesRequest) (*ListCommittedAppReleasesResponse, error)
 	ListAppPackageJobs(context.Context, *ListAppPackageJobsRequest) (*ListAppPackageJobsResponse, error)
 	GetAppPackageJob(context.Context, *GetAppPackageJobRequest) (*GetAppPackageJobResponse, error)
@@ -294,6 +307,9 @@ func (UnimplementedRuntimeAppPackageServiceServer) StartLocalAppPackageUpdate(co
 }
 func (UnimplementedRuntimeAppPackageServiceServer) ListApprovedAppCatalogTargets(context.Context, *ListApprovedAppCatalogTargetsRequest) (*ListApprovedAppCatalogTargetsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListApprovedAppCatalogTargets not implemented")
+}
+func (UnimplementedRuntimeAppPackageServiceServer) ResolveApprovedAppTarget(context.Context, *ResolveApprovedAppTargetRequest) (*ResolveApprovedAppTargetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveApprovedAppTarget not implemented")
 }
 func (UnimplementedRuntimeAppPackageServiceServer) ListCommittedAppReleases(context.Context, *ListCommittedAppReleasesRequest) (*ListCommittedAppReleasesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCommittedAppReleases not implemented")
@@ -452,6 +468,24 @@ func _RuntimeAppPackageService_ListApprovedAppCatalogTargets_Handler(srv interfa
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeAppPackageServiceServer).ListApprovedAppCatalogTargets(ctx, req.(*ListApprovedAppCatalogTargetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAppPackageService_ResolveApprovedAppTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveApprovedAppTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAppPackageServiceServer).ResolveApprovedAppTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAppPackageService_ResolveApprovedAppTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAppPackageServiceServer).ResolveApprovedAppTarget(ctx, req.(*ResolveApprovedAppTargetRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -684,6 +718,10 @@ var RuntimeAppPackageService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListApprovedAppCatalogTargets",
 			Handler:    _RuntimeAppPackageService_ListApprovedAppCatalogTargets_Handler,
+		},
+		{
+			MethodName: "ResolveApprovedAppTarget",
+			Handler:    _RuntimeAppPackageService_ResolveApprovedAppTarget_Handler,
 		},
 		{
 			MethodName: "ListCommittedAppReleases",

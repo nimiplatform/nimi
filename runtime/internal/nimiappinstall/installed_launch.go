@@ -3,6 +3,7 @@ package nimiappinstall
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -38,8 +39,13 @@ type InstalledLaunch struct {
 // Installation owns these inputs. They prevent a changed manifest from
 // selecting another entrypoint without requiring a full payload scan at launch.
 type installedLaunchConfig struct {
-	Expected    nimiapppackage.Expected
-	DisplayName string
+	DescriptorSHA256 string                             `json:",omitempty"`
+	DescriptorBytes  int64                              `json:",omitempty"`
+	Origin           string                             `json:",omitempty"`
+	Upstream         *publicappregistry.ProductUpstream `json:",omitempty"`
+	TrustTier        string                             `json:",omitempty"`
+	Expected         nimiapppackage.Expected
+	DisplayName      string
 }
 
 // VerifyHost checks the exact installed executable's digest and native posture.
@@ -157,13 +163,19 @@ func (coordinator *Coordinator) withInstalledLaunch(ctx context.Context, handle 
 		if err != nil {
 			return errors.Join(ErrInstalledLaunch, err)
 		}
+		if selector.NeedsDescriptorPin() && config.DescriptorSHA256 != "" {
+			selector, err = selector.WithCommittedPin(config.DescriptorSHA256, config.DescriptorBytes)
+			if err != nil {
+				return errors.Join(ErrInstalledLaunch, err)
+			}
+		}
 		verifiedKey = verifiedPolicyKey{
 			appID:        release.AppID,
 			releaseRef:   release.ReleaseRef,
 			descriptorID: selector.DescriptorID(),
 			targetID:     selector.TargetID(),
 		}
-		storedApproval, err := coordinator.enforceVerifiedInstalledPolicy(ctx, release, selector, packageExpected, expectedOS, expectedArch)
+		storedApproval, err := coordinator.enforceVerifiedInstalledPolicy(ctx, release, selector)
 		if err != nil {
 			return err
 		}
@@ -239,7 +251,9 @@ func (coordinator *Coordinator) withInstalledLaunch(ctx context.Context, handle 
 		return err
 	}
 	if registration.SourceClass == localappkernel.SourceClassVerified {
-		if err := coordinator.verifyFinalBindPolicy(ctx, verifiedKey, usedStoredApproval); err != nil {
+		coordinator.policyPersistMu.Lock()
+		defer coordinator.policyPersistMu.Unlock()
+		if err := coordinator.verifyFinalBindPolicyLocked(ctx, verifiedKey, usedStoredApproval); err != nil {
 			return err
 		}
 	}
@@ -288,48 +302,6 @@ func (coordinator *Coordinator) BeginPolicyObservation() (uint64, time.Time) {
 	seq := coordinator.policyObservedSeq
 	coordinator.policyMu.Unlock()
 	return seq, coordinator.now()
-}
-
-// RecordObservedCatalogKillSwitch records a kill-switch observed during a live
-// catalog fetch through the same monotonic sequence and fail-closed deny
-// barrier used by installed-App launch revalidation.
-func (coordinator *Coordinator) RecordObservedCatalogKillSwitch(
-	ctx context.Context,
-	appID string,
-	reason string,
-	policyRevision uint64,
-	registryRevision string,
-	observedSeq uint64,
-	observedAt time.Time,
-) {
-	if coordinator == nil || coordinator.lifecycle == nil || strings.TrimSpace(appID) == "" {
-		return
-	}
-	persistCtx := context.WithoutCancel(ctx)
-	release, err := coordinator.lifecycle.GetCommittedRelease(persistCtx, appID, localappkernel.SourceClassVerified)
-	if err != nil {
-		return
-	}
-	installedSelector, err := publicSelector(release.ReleaseRef)
-	if err != nil {
-		return
-	}
-	key := verifiedPolicyKey{
-		appID:        release.AppID,
-		releaseRef:   release.ReleaseRef,
-		descriptorID: installedSelector.DescriptorID(),
-		targetID:     installedSelector.TargetID(),
-	}
-	coordinator.recordObservedPolicyDeny(
-		persistCtx,
-		key,
-		localappkernel.VerifiedPolicyBlocked,
-		reason,
-		policyRevision,
-		registryRevision,
-		observedSeq,
-		observedAt,
-	)
 }
 
 func (coordinator *Coordinator) clearVerifiedPolicyStateForRelease(appID, releaseRef string) {
@@ -689,25 +661,21 @@ func (coordinator *Coordinator) persistDenyBarrierLocked(
 	}
 }
 
-func (coordinator *Coordinator) retryPendingDenyBarrier(ctx context.Context, key verifiedPolicyKey) {
-	if coordinator == nil {
-		return
-	}
+// RetryPendingDenials flushes only decisions that previously failed to reach
+// SQLite. A disabled launch button must not be the only way to retry them.
+func (coordinator *Coordinator) RetryPendingDenials(ctx context.Context) {
 	coordinator.policyMu.Lock()
-	barrier, hasBarrier := coordinator.policyDenyBarriers[key]
-	coordinator.policyMu.Unlock()
-	if !hasBarrier || barrier.persisted {
-		return
+	var pending []verifiedPolicyKey
+	for key, barrier := range coordinator.policyDenyBarriers {
+		if !barrier.persisted {
+			pending = append(pending, key)
+		}
 	}
-	coordinator.policyPersistMu.Lock()
-	defer coordinator.policyPersistMu.Unlock()
-	coordinator.policyMu.Lock()
-	barrier, hasBarrier = coordinator.policyDenyBarriers[key]
 	coordinator.policyMu.Unlock()
-	if !hasBarrier || barrier.persisted {
-		return
+	for _, key := range pending {
+		// Enforce this refusal on its own subject, not on the entire catalog.
+		_ = coordinator.checkOfflineDenyBarrier(ctx, key)
 	}
-	coordinator.persistDenyBarrierLocked(context.WithoutCancel(ctx), key, barrier)
 }
 
 func (coordinator *Coordinator) checkOfflineDenyBarrier(ctx context.Context, key verifiedPolicyKey) error {
@@ -735,14 +703,35 @@ func (coordinator *Coordinator) checkOfflineDenyBarrier(ctx context.Context, key
 	return denyBarrierError(barrier)
 }
 
-func (coordinator *Coordinator) verifyFinalBindPolicy(
+// WithSessionGrant joins the final local approval check and the issuance of a
+// new session handle. A process binding is not perpetual permission to open
+// or rotate a session. Existing processes and sessions are left untouched.
+func (coordinator *Coordinator) WithSessionGrant(ctx context.Context, appID, handle string, grant func() error) error {
+	if coordinator == nil || coordinator.lifecycle == nil {
+		return ErrInstalledLaunch
+	}
+	coordinator.policyPersistMu.Lock()
+	defer coordinator.policyPersistMu.Unlock()
+	release, err := coordinator.lifecycle.GetCommittedRelease(ctx, appID, localappkernel.SourceClassVerified)
+	if err != nil || release.RegistrationHandle != handle {
+		return errors.Join(ErrInstalledLaunch, err)
+	}
+	sel, err := publicSelector(release.ReleaseRef)
+	if err != nil {
+		return err
+	}
+	key := verifiedPolicyKey{appID: appID, releaseRef: release.ReleaseRef, descriptorID: sel.DescriptorID(), targetID: sel.TargetID()}
+	if err := coordinator.verifyFinalBindPolicyLocked(ctx, key, true); err != nil {
+		return err
+	}
+	return grant()
+}
+
+func (coordinator *Coordinator) verifyFinalBindPolicyLocked(
 	ctx context.Context,
 	key verifiedPolicyKey,
 	usedStoredApproval bool,
 ) error {
-	coordinator.policyPersistMu.Lock()
-	defer coordinator.policyPersistMu.Unlock()
-
 	coordinator.policyMu.Lock()
 	barrier, hasBarrier := coordinator.policyDenyBarriers[key]
 	coordinator.policyMu.Unlock()
@@ -931,10 +920,7 @@ func (coordinator *Coordinator) recordPolicyRefreshCompleted(key verifiedPolicyK
 
 func (coordinator *Coordinator) scheduleBackgroundPolicyRefresh(
 	key verifiedPolicyKey,
-	release localappkernel.CommittedRelease,
 	selector publicappregistry.ApprovedTargetSelector,
-	packageExpected nimiapppackage.Expected,
-	expectedOS, expectedArch string,
 ) {
 	if coordinator == nil || coordinator.registry == nil || coordinator.lifecycle == nil {
 		return
@@ -969,17 +955,14 @@ func (coordinator *Coordinator) scheduleBackgroundPolicyRefresh(
 	coordinator.policyRefreshWG.Add(1)
 	coordinator.policyRefreshMu.Unlock()
 
-	go coordinator.runBackgroundPolicyRefresh(parentCtx, flightID, key, release, selector, packageExpected, expectedOS, expectedArch)
+	go coordinator.runBackgroundPolicyRefresh(parentCtx, flightID, key, selector)
 }
 
 func (coordinator *Coordinator) runBackgroundPolicyRefresh(
 	parentCtx context.Context,
 	flightID uint64,
 	key verifiedPolicyKey,
-	release localappkernel.CommittedRelease,
 	selector publicappregistry.ApprovedTargetSelector,
-	packageExpected nimiapppackage.Expected,
-	expectedOS, expectedArch string,
 ) {
 	defer func() {
 		coordinator.policyRefreshMu.Lock()
@@ -1003,58 +986,25 @@ func (coordinator *Coordinator) runBackgroundPolicyRefresh(
 	defer cancel()
 
 	observedSeq, observedAt := coordinator.BeginPolicyObservation()
-	resolved, err := coordinator.registry.RevalidateInstalled(refreshCtx, selector)
+	policy, snapshot, err := coordinator.registry.CheckInstalled(refreshCtx, selector)
 	if parentCtx.Err() != nil {
 		return
 	}
 	if err == nil {
-		if resolved.AppID != release.AppID || resolved.Version != release.Version || resolved.Selector != selector ||
-			resolved.DescriptorID != selector.DescriptorID() || resolved.Target.TargetID != selector.TargetID() ||
-			!publicappregistry.TargetCompatibleWithPlatform(resolved.Target, expectedOS, expectedArch) ||
-			resolved.Target.OS != packageExpected.OS || resolved.Target.Arch != packageExpected.Arch ||
-			!reflect.DeepEqual(packageExpected, packageExpectation(resolved)) {
-			if coordinator.logger != nil {
-				coordinator.logger.Warn("background verified App policy refresh returned mismatched descriptor; keeping stored policy",
-					"app_id", key.appID,
-					"release_ref", key.releaseRef,
-				)
-			}
-			return
-		}
-		if blockErr := coordinator.recordVerifiedAllowed(refreshCtx, key, resolved.KillSwitch.Revision, resolved.RegistryRevision, observedSeq, observedAt); blockErr != nil && coordinator.logger != nil {
+		if blockErr := coordinator.recordVerifiedAllowed(refreshCtx, key, policy.Revision, snapshot.Revision(), observedSeq, observedAt); blockErr != nil && coordinator.logger != nil {
 			coordinator.logger.Info("background verified App policy allow superseded by newer deny",
 				"app_id", key.appID,
 				"release_ref", key.releaseRef,
 				"error", blockErr,
 			)
 		}
+		if selector.NeedsDescriptorPin() && snapshot != nil {
+			coordinator.completeInstallationPin(refreshCtx, key, selector, snapshot)
+		}
 		return
 	}
-	var blocked *publicappregistry.PolicyBlockedError
-	if errors.As(err, &blocked) {
-		coordinator.recordObservedPolicyDeny(
-			refreshCtx,
-			key,
-			localappkernel.VerifiedPolicyBlocked,
-			blocked.Reason,
-			blocked.Revision,
-			"",
-			observedSeq,
-			observedAt,
-		)
-		return
-	}
-	if errors.Is(err, publicappregistry.ErrCatalogAppNotFound) {
-		coordinator.recordObservedPolicyDeny(
-			refreshCtx,
-			key,
-			localappkernel.VerifiedPolicyRowAbsent,
-			"",
-			0,
-			"",
-			observedSeq,
-			observedAt,
-		)
+	// ObserveIndex already applied these denials to the committed release.
+	if errors.Is(err, publicappregistry.ErrPolicyBlocked) || errors.Is(err, publicappregistry.ErrCatalogAppNotFound) {
 		return
 	}
 	if coordinator.logger != nil && !errors.Is(err, context.Canceled) {
@@ -1112,8 +1062,6 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 	ctx context.Context,
 	release localappkernel.CommittedRelease,
 	selector publicappregistry.ApprovedTargetSelector,
-	packageExpected nimiapppackage.Expected,
-	expectedOS, expectedArch string,
 ) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -1124,14 +1072,13 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 		descriptorID: selector.DescriptorID(),
 		targetID:     selector.TargetID(),
 	}
-	coordinator.retryPendingDenyBarrier(ctx, key)
 	localDenyErr := coordinator.checkOfflineDenyBarrier(ctx, key)
 	if localDenyErr == nil {
 		record, recordErr := coordinator.lifecycle.GetVerifiedPolicy(ctx, release.AppID, release.ReleaseRef, selector.DescriptorID(), selector.TargetID())
 		if recordErr == nil {
 			switch record.Status {
 			case localappkernel.VerifiedPolicyAllowed:
-				coordinator.scheduleBackgroundPolicyRefresh(key, release, selector, packageExpected, expectedOS, expectedArch)
+				coordinator.scheduleBackgroundPolicyRefresh(key, selector)
 				return true, nil
 			case localappkernel.VerifiedPolicyBlocked:
 				coordinator.hydratePersistedDenyBarrier(key, record)
@@ -1151,50 +1098,20 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 
 	observedSeq, observedAt := coordinator.BeginPolicyObservation()
 	probeCtx, probeCancel := verifiedPolicyRevalidateProbeContext(ctx)
-	resolved, err := coordinator.registry.RevalidateInstalled(probeCtx, selector)
+	policy, snapshot, err := coordinator.registry.CheckInstalled(probeCtx, selector)
 	probeErr := probeCtx.Err()
 	probeCancel()
 	if err == nil {
-		if resolved.AppID != release.AppID || resolved.Version != release.Version || resolved.Selector != selector ||
-			resolved.DescriptorID != selector.DescriptorID() || resolved.Target.TargetID != selector.TargetID() ||
-			!publicappregistry.TargetCompatibleWithPlatform(resolved.Target, expectedOS, expectedArch) ||
-			resolved.Target.OS != packageExpected.OS || resolved.Target.Arch != packageExpected.Arch {
-			return false, ErrInstalledLaunch
-		}
-		if !reflect.DeepEqual(packageExpected, packageExpectation(resolved)) {
-			return false, ErrInstalledLaunch
-		}
-		if blockErr := coordinator.recordVerifiedAllowed(ctx, key, resolved.KillSwitch.Revision, resolved.RegistryRevision, observedSeq, observedAt); blockErr != nil {
+		if blockErr := coordinator.recordVerifiedAllowed(ctx, key, policy.Revision, snapshot.Revision(), observedSeq, observedAt); blockErr != nil {
 			return false, blockErr
+		}
+		if selector.NeedsDescriptorPin() && snapshot != nil {
+			coordinator.completeInstallationPin(ctx, key, selector, snapshot)
 		}
 		coordinator.recordPolicyRefreshCompleted(key, coordinator.now())
 		return false, nil
 	}
-	var blocked *publicappregistry.PolicyBlockedError
-	if errors.As(err, &blocked) {
-		coordinator.recordObservedPolicyDeny(
-			ctx,
-			key,
-			localappkernel.VerifiedPolicyBlocked,
-			blocked.Reason,
-			blocked.Revision,
-			"",
-			observedSeq,
-			observedAt,
-		)
-		return false, err
-	}
-	if errors.Is(err, publicappregistry.ErrCatalogAppNotFound) {
-		coordinator.recordObservedPolicyDeny(
-			ctx,
-			key,
-			localappkernel.VerifiedPolicyRowAbsent,
-			"",
-			0,
-			"",
-			observedSeq,
-			observedAt,
-		)
+	if errors.Is(err, publicappregistry.ErrPolicyBlocked) || errors.Is(err, publicappregistry.ErrCatalogAppNotFound) {
 		return false, err
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -1216,48 +1133,114 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 	return false, err
 }
 
-func (coordinator *Coordinator) recordObservedPolicyBlock(
-	ctx context.Context,
-	selector publicappregistry.ApprovedTargetSelector,
-	cause error,
-	observedSeq uint64,
-	observedAt time.Time,
-) {
-	if coordinator == nil || coordinator.lifecycle == nil {
-		return
-	}
-	var blocked *publicappregistry.PolicyBlockedError
-	if !errors.As(cause, &blocked) {
-		return
-	}
-	descriptorID := selector.DescriptorID()
-	sep := strings.LastIndexByte(descriptorID, '@')
-	if sep <= 0 {
-		return
-	}
-	appID := descriptorID[:sep]
-	release, err := coordinator.lifecycle.GetCommittedRelease(context.WithoutCancel(ctx), appID, localappkernel.SourceClassVerified)
+// A previously committed installation may lack a descriptor address. When the
+// exact immutable release is still in the verified index, bind that address
+// once. Failure to recover metadata never revokes a local approval.
+func (coordinator *Coordinator) completeInstallationPin(ctx context.Context, key verifiedPolicyKey, sel publicappregistry.ApprovedTargetSelector, snapshot *publicappregistry.Snapshot) {
+	target, err := snapshot.InstalledTarget(ctx, sel)
 	if err != nil {
 		return
 	}
-	installedSelector, err := publicSelector(release.ReleaseRef)
+	r, err := coordinator.lifecycle.GetCommittedRelease(ctx, key.appID, localappkernel.SourceClassVerified)
+	if err != nil || r.ReleaseRef != key.releaseRef || target.Version != r.Version {
+		return
+	}
+	raw, err := coordinator.lifecycle.ReadLaunchConfig(ctx, r.RegistrationHandle, key.releaseRef)
 	if err != nil {
 		return
 	}
-	key := verifiedPolicyKey{
-		appID:        release.AppID,
-		releaseRef:   release.ReleaseRef,
-		descriptorID: installedSelector.DescriptorID(),
-		targetID:     installedSelector.TargetID(),
+	var cfg installedLaunchConfig
+	if jsonstrict.Decode(raw, &cfg) != nil || cfg.DescriptorSHA256 != "" || cfg.DescriptorBytes != 0 ||
+		cfg.DisplayName != target.DisplayName || !reflect.DeepEqual(cfg.Expected, packageExpectation(target)) ||
+		target.Target.PayloadRootDigest != "" && target.Target.PayloadRootDigest != r.PayloadRootDigest {
+		return
 	}
-	coordinator.recordObservedPolicyDeny(
-		ctx,
-		key,
-		localappkernel.VerifiedPolicyBlocked,
-		blocked.Reason,
-		blocked.Revision,
-		"",
-		observedSeq,
-		observedAt,
-	)
+	cfg.DescriptorSHA256, cfg.DescriptorBytes = target.DescriptorSHA256, target.DescriptorBytes
+	cfg.Origin, cfg.Upstream, cfg.TrustTier = target.Origin, target.Upstream, target.Admission.TrustTier
+	next, err := json.Marshal(cfg)
+	if err == nil {
+		err = coordinator.lifecycle.CompleteVerifiedLaunchConfig(ctx, r, raw, next)
+	}
+	if err != nil && coordinator.logger != nil {
+		coordinator.logger.Warn("Could not persist verified installation metadata", "app_id", r.AppID, "error", err)
+	}
+}
+
+// InstalledDenial exposes only local, exact-release refusals, even when the
+// last display-only cache entry is stale. It never performs a network check.
+func (coordinator *Coordinator) InstalledDenial(ctx context.Context, release localappkernel.CommittedRelease) error {
+	sel, err := publicSelector(release.ReleaseRef)
+	if err != nil {
+		return err
+	}
+	key := verifiedPolicyKey{appID: release.AppID, releaseRef: release.ReleaseRef, descriptorID: sel.DescriptorID(), targetID: sel.TargetID()}
+	coordinator.policyPersistMu.Lock()
+	defer coordinator.policyPersistMu.Unlock()
+	return coordinator.verifyFinalBindPolicyLocked(ctx, key, false)
+}
+
+// CheckInstalledDenial also covers offers for a different version. A new
+// signature alone cannot lift a known refusal against the committed release.
+func (coordinator *Coordinator) CheckInstalledDenial(ctx context.Context, appID string) error {
+	release, err := coordinator.lifecycle.GetCommittedRelease(ctx, appID, localappkernel.SourceClassVerified)
+	if errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return coordinator.InstalledDenial(ctx, release)
+}
+
+// ObserveIndex is called before selection, presentation filters or descriptor I/O.
+// Only absence in the entire signed index means row_absent.
+func (coordinator *Coordinator) ObserveIndex(ctx context.Context, snapshot *publicappregistry.Snapshot) error {
+	seq, at := coordinator.BeginPolicyObservation()
+	releases, err := coordinator.lifecycle.ListCommittedReleases(ctx)
+	if err != nil {
+		return err
+	}
+	var incomplete error
+	for _, release := range releases {
+		if release.SourceClass != localappkernel.SourceClassVerified {
+			continue
+		}
+		sel, err := publicSelector(release.ReleaseRef)
+		if err != nil {
+			incomplete = errors.Join(incomplete, err)
+			continue
+		}
+		key := verifiedPolicyKey{appID: release.AppID, releaseRef: release.ReleaseRef, descriptorID: sel.DescriptorID(), targetID: sel.TargetID()}
+		kill, present := snapshot.Policy(release.AppID)
+		if present && !kill.Active {
+			// Do not renew ordinary approvals while browsing. A reviewed lift or
+			// restoration must, however, be visible even when the UI disabled launch.
+			var blocked *publicappregistry.PolicyBlockedError
+			denied := coordinator.InstalledDenial(ctx, release)
+			if errors.Is(denied, publicappregistry.ErrCatalogAppNotFound) || errors.As(denied, &blocked) && kill.Revision > blocked.Revision {
+				if err := coordinator.recordVerifiedAllowed(ctx, key, kill.Revision, snapshot.Revision(), seq, at); err != nil {
+					incomplete = errors.Join(incomplete, err)
+				}
+			}
+			continue
+		}
+		status := localappkernel.VerifiedPolicyRowAbsent
+		reason := ""
+		if kill.Active {
+			status = localappkernel.VerifiedPolicyBlocked
+			reason = *kill.Reason
+		}
+		coordinator.recordObservedPolicyDeny(ctx, key, status, reason, kill.Revision, snapshot.Revision(), seq, at)
+	}
+	return incomplete
+}
+
+// InstalledAttribution reads the exact installation's trusted facts even if
+// the product no longer appears in the public storefront.
+func InstalledAttribution(raw []byte) (string, *publicappregistry.ProductUpstream, string, error) {
+	var c installedLaunchConfig
+	if err := jsonstrict.Decode(raw, &c); err != nil {
+		return "", nil, "", err
+	}
+	return c.Origin, c.Upstream, c.TrustTier, nil
 }

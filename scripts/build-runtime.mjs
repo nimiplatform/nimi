@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { registryLinkerFlag } from './lib/runtime-registry-key.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,7 @@ const buildArguments = process.argv.slice(2);
 if (buildArguments.length > 0) {
   throw new Error(`Unsupported Runtime build arguments: ${buildArguments.join(', ')}`);
 }
+const registryFlag = registryLinkerFlag(process.env);
 const goEnvironment = spawnSync(process.execPath, [path.join(scriptDir, 'check-go-env.mjs')], {
   cwd: repoRoot,
   stdio: 'inherit',
@@ -112,6 +114,7 @@ try {
 }
 
 const goBuildArguments = ['build'];
+if (registryFlag) goBuildArguments.push('-ldflags', registryFlag);
 goBuildArguments.push('-o', outputPath, './cmd/nimi');
 
 const result = spawnSync('go', goBuildArguments, {

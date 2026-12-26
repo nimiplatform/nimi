@@ -174,7 +174,7 @@ export function resolveEntryLocalizedSummary(entry: DesktopAppsEntry, language: 
 }
 
 export function resolveEntryOrigin(entry: DesktopAppsEntry): ProductOriginId | null {
-  const raw = entry.catalogTarget?.productOrigin;
+  const raw = (entry.committedRelease ?? entry.catalogTarget)?.productOrigin;
   if (raw === 'nimi-official' || raw === 'open-source-adapted' || raw === 'community') return raw;
   return null;
 }

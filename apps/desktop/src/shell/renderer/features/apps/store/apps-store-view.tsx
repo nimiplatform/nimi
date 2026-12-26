@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { ChevronRight, Layers } from 'lucide-react';
-import { Button } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import {
   AppDiscovery,
@@ -32,6 +31,12 @@ export type UnifiedDirectoryState = {
   readonly home: StorefrontHome | null;
   readonly products: readonly StorefrontCard[];
   readonly api: StorefrontDirectory;
+  readonly recentAt?: number;
+  readonly unavailable?: ReadonlySet<string>;
+  readonly webUnavailable?: ReadonlySet<string>;
+  readonly targets?: ReadonlyMap<string, import('@nimiplatform/sdk/runtime/wire-types').ApprovedAppCatalogTarget>;
+  readonly more?: { loading: boolean; failed: boolean; load: () => void };
+  readonly hostTarget?: string | null;
 };
 
 const CARRIER_CHIP_KEYS: readonly {
@@ -126,19 +131,7 @@ export function AppsStoreFilters({
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const home = directory.home;
-  const activeGenreIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const product of directory.products) {
-      ids.add(product.primary_genre);
-      for (const sec of product.secondary_genres) ids.add(sec);
-    }
-    return ids;
-  }, [directory.products]);
-
-  const visibleGenres = useMemo(
-    () => (home?.taxonomy.genres ?? []).filter((genre) => genre.id === genreFilter || activeGenreIds.has(genre.id)),
-    [home, genreFilter, activeGenreIds],
-  );
+  const visibleGenres = home?.taxonomy.genres ?? [];
 
   return (
     <AppDiscoveryFilters
@@ -179,10 +172,10 @@ export function AppsUnifiedCoverWall({
   const language = i18n.language;
   const home = directory.home;
   const previewFor = useStorefrontPreviews(directory.api, language);
-  const { statusByAppId, filtered, matchingProducts, productsById } = results;
+  const { filtered, matchingProducts } = results;
 
   function discoveryApp(product: StorefrontCard): DiscoveryApp {
-    const status = statusByAppId.get(product.app_id)!;
+    const status = results.resolve(product.app_id, product);
     return {
       id: product.app_id,
       name: status.displayName,
@@ -201,8 +194,8 @@ export function AppsUnifiedCoverWall({
   }
 
   const features = (home?.hero_spotlight ?? []).flatMap((spot) => {
-    const product = productsById.get(spot.app_id);
-    if (!product || product.blocked || product.active_revision !== spot.product.active_revision) return [];
+    const product = spot.product;
+    if (!results.visibleProduct(product)) return [];
     const app = discoveryApp(product);
     const description = [
       storefrontText(spot.headline, language, app.defaultLocale),
@@ -214,10 +207,7 @@ export function AppsUnifiedCoverWall({
     id: shelf.id,
     title: storefrontText(shelf.title, language, 'en'),
     subtitle: storefrontText(shelf.subtitle, language, 'en'),
-    items: shelf.items.flatMap((item) => {
-      const product = productsById.get(item.app_id);
-      return product && !product.blocked ? [discoveryApp(product)] : [];
-    }),
+    items: shelf.items.filter(results.visibleProduct).map(discoveryApp),
   })).filter(shelf => shelf.items.length > 0);
 
   return (
@@ -248,6 +238,14 @@ export function AppsUnifiedCoverWall({
             </section>
           )}
         />}
+        {directory.more && !results.shelf && !results.localOnly && (
+          <div className="mt-4 flex flex-col items-center gap-2" aria-busy={directory.more.loading}>
+            {directory.more.failed && <InlineAlert tone="warning">{t('Apps.unified.moreFailed')}</InlineAlert>}
+            <Button tone="secondary" size="sm" loading={directory.more.loading} onClick={directory.more.load}>
+              {t(directory.more.failed ? 'Common.retry' : 'Common.loadMore')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -281,6 +279,7 @@ export function AppsUnifiedPublicDetail(
             <StoreDetail
               key={product.app_id}
               p={product}
+              targets={props.targets}
               language={language}
               onBack={props.onBack}
               destination={props.destination}
@@ -288,7 +287,6 @@ export function AppsUnifiedPublicDetail(
               entries={props.entries}
               pending={props.pending}
               act={props.act}
-              refresh={props.refresh}
               actionFeedback={props.actionFeedback}
               hostTarget={props.hostTarget}
               onOpenExternal={props.onOpenExternal}

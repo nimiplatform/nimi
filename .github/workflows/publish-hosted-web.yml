@@ -1,12 +1,20 @@
 name: Publish reviewed Web apps
 on:
   workflow_dispatch:
+    inputs:
+      registry_sha:
+        description: Reviewed Registry main commit (defaults to current main)
+        type: string
+        required: false
   schedule:
     - cron: '7,22,37,52 * * * *'
 permissions:
   contents: read
 jobs:
   policy:
+    outputs:
+      registry_sha: ${{ steps.revision.outputs.sha }}
+      desktop_pending: ${{ steps.sync.outputs.desktop_pending }}
     if: github.ref == 'refs/heads/main' && vars.HOSTED_WEB_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: hosted-web-production
@@ -20,17 +28,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nimiplatform/nimi-app-registry
-          ref: main
+          ref: ${{ inputs.registry_sha || 'main' }}
           path: registry-checkout
           fetch-depth: 0
           persist-credentials: false
+      - id: revision
+        env:
+          REQUESTED_SHA: ${{ inputs.registry_sha }}
+        run: |
+          sha=$(git -C registry-checkout rev-parse HEAD)
+          test -z "$REQUESTED_SHA" || test "$sha" = "$REQUESTED_SHA"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.24.0
           package-manager-cache: false
       - run: corepack enable && pnpm install --prod --frozen-lockfile --ignore-scripts --filter @nimiplatform/app-tools --filter @nimiplatform/hosted-web
-      - run: node apps/hosted-web/publish.mjs policy registry-checkout
+      - id: sync
+        run: node apps/hosted-web/publish.mjs policy registry-checkout
         env:
+          NIMI_REGISTRY_PUBLIC_KEY: ${{ vars.NIMI_REGISTRY_PUBLIC_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_HOSTED_WEB_DATABASE_ID: ${{ vars.CLOUDFLARE_HOSTED_WEB_DATABASE_ID }}
@@ -38,7 +55,7 @@ jobs:
           CLOUDFLARE_HOSTED_WEB_API_TOKEN: ${{ secrets.CLOUDFLARE_HOSTED_WEB_API_TOKEN }}
   publish:
     needs: [policy]
-    if: ${{ !cancelled() && needs.policy.result == 'success' }}
+    if: ${{ !cancelled() && (needs.policy.result == 'success' || needs.policy.outputs.desktop_pending == 'true') }}
     runs-on: ubuntu-latest
     environment: hosted-web-production
     concurrency:
@@ -51,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nimiplatform/nimi-app-registry
-          ref: main
+          ref: ${{ needs.policy.outputs.registry_sha }}
           path: registry-checkout
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -68,7 +85,7 @@ jobs:
           CLOUDFLARE_HOSTED_WEB_API_TOKEN: ${{ secrets.CLOUDFLARE_HOSTED_WEB_API_TOKEN }}
   storefront:
     needs: [policy]
-    if: ${{ !cancelled() && needs.policy.result == 'success' }}
+    if: ${{ !cancelled() && (needs.policy.result == 'success' || needs.policy.outputs.desktop_pending == 'true') }}
     runs-on: ubuntu-latest
     environment: hosted-web-production
     concurrency:
@@ -81,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nimiplatform/nimi-app-registry
-          ref: main
+          ref: ${{ needs.policy.outputs.registry_sha }}
           path: registry-checkout
           fetch-depth: 0
           persist-credentials: false
@@ -90,6 +107,12 @@ jobs:
           node-version: 24.24.0
           package-manager-cache: false
       - run: corepack enable && pnpm install --prod --frozen-lockfile --ignore-scripts --filter @nimiplatform/app-tools --filter @nimiplatform/hosted-web
+      - name: Compile the selected reviewed checkout before providing publisher credentials
+        working-directory: registry-checkout
+        run: |
+          pnpm install --ignore-workspace --prod --frozen-lockfile --ignore-scripts
+          node scripts/project-catalog.mjs --write
+          git rev-parse HEAD > projections/catalog/v2/registry_commit.txt
       - run: node apps/hosted-web/publish.mjs storefront registry-checkout
         env:
           GITHUB_TOKEN: ${{ github.token }}

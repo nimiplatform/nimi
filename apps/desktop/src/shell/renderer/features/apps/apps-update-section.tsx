@@ -6,7 +6,7 @@ import {
   type AppPackageInfo,
   type GetAppPackageInfoRequest,
 } from '@nimiplatform/sdk/runtime/wire-types';
-import { canRequestCatalogUpdate, hasAvailableCatalogUpdate, type AppCardActionId } from './apps-card-actions.js';
+import { appPolicyDenial, appPolicyMessage, canRequestCatalogUpdate, hasAvailableCatalogUpdate, type AppCardActionId } from './apps-card-actions.js';
 import { AppsDistributionDocuments } from './apps-distribution-info.js';
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
 import { AppsPropertiesRowItem, type AppsPropertiesRow } from './apps-properties-dialog.js';
@@ -45,6 +45,7 @@ export function AppsUpdateSection({ entry, readPackageInfo, onAction, actionsDis
   const release = entry.committedRelease;
   const catalog = entry.catalogTarget;
   const registryApp = release?.sourceClass === AppPackageSourceClass.VERIFIED;
+  const denial = appPolicyDenial(entry);
   const updateAvailable = hasAvailableCatalogUpdate(entry);
   const running = entry.run?.state === 'running';
   const targetVersion = catalog?.version ?? null;
@@ -82,7 +83,7 @@ export function AppsUpdateSection({ entry, readPackageInfo, onAction, actionsDis
       installedReleaseRef: '',
     }).then((info) => {
       if (!alive) return;
-      if (info.appId !== appId || info.version !== targetVersion) {
+      if (info.appId !== appId || info.version !== targetVersion || info.targetId !== catalog.targetId) {
         setNotes({ status: 'error' });
         return;
       }
@@ -101,7 +102,7 @@ export function AppsUpdateSection({ entry, readPackageInfo, onAction, actionsDis
       value: release?.version ?? t('Apps.version.notInstalled'),
       mono: true,
     },
-    ...(catalog ? [{
+    ...(catalog && !entry.catalogStale && !denial ? [{
       label: t('Apps.detail.latestRegistryVersionLabel'),
       value: catalog.version,
       mono: true,
@@ -160,16 +161,19 @@ export function AppsUpdateSection({ entry, readPackageInfo, onAction, actionsDis
           </div>
         ) : (
           <span className="min-w-0 text-right text-sm text-[color:var(--nimi-text-primary)]">
-            {release ? t('Apps.detail.updateStatusUpToDate') : t('Apps.version.notInstalled')}
+            {denial ? t('Apps.state.blockedByPolicy')
+              : registryApp && (entry.catalogStale || !catalog) ? t('Apps.update.unavailable')
+              : release ? t('Apps.detail.updateStatusUpToDate') : t('Apps.version.notInstalled')}
           </span>
         )}
       </div>
-      {catalog?.policyBlocked ? (
+      {denial ? (
         <InlineAlert tone="danger" data-testid="apps-update-policy-blocked">
-          {t('Apps.catalog.policyBlocked', { reason: catalog.policyReason ?? t('Apps.catalog.policyBlockedFallback') })}
+          {appPolicyMessage(denial, t)}
         </InlineAlert>
       ) : null}
-      {updateAvailable && catalog && entry.appInfo ? (
+      {entry.updateDetailsError ? <InlineAlert tone="warning">{t('Apps.detail.updateNotesUnavailable')}</InlineAlert> : null}
+      {updateAvailable && catalog && catalog.approvedTargetSelector.length > 0 && entry.appInfo ? (
         <AppsSafetyDeclarationDiff before={entry.appInfo.safetyDeclaration ?? null} after={catalog.safetyDeclaration ?? null} afterVersion={catalog.version} />
       ) : null}
       {!registryApp && release ? (

@@ -116,7 +116,7 @@ type rootHandoffCatalogProvider struct {
 	release chan struct{}
 }
 
-func (p *rootHandoffCatalogProvider) ListCurrentPlatformTargets(ctx context.Context) ([]publicappregistry.ResolvedApprovedTarget, error) {
+func (p *rootHandoffCatalogProvider) ListCurrentPlatformTargets(ctx context.Context) ([]publicappregistry.BrowseTarget, error) {
 	p.calls.Add(1)
 	p.mu.Lock()
 	entered := p.entered
@@ -137,8 +137,10 @@ func (p *rootHandoffCatalogProvider) ListCurrentPlatformTargets(ctx context.Cont
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	out := make([]publicappregistry.ResolvedApprovedTarget, len(p.targets))
-	copy(out, p.targets)
+	out := make([]publicappregistry.BrowseTarget, len(p.targets))
+	for j, t := range p.targets {
+		out[j] = publicappregistry.Summary(t)
+	}
 	return out, nil
 }
 
@@ -152,7 +154,7 @@ func makeRootHandoffApprovedTarget(t *testing.T, appID, version string) publicap
 	revision := strings.Repeat("a", 40)
 	descriptorID := appID + "@" + version
 	selectorText := "nats_v1_" + encode([]byte(descriptorID)) + "." +
-		encode([]byte(targetID)) + "." + encode([]byte(revision))
+		encode([]byte(targetID)) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100"
 	selector, err := publicappregistry.ParseApprovedTargetSelector(selectorText)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +239,7 @@ func TestProductControlRootHandoffQuiescesAppCatalogRefreshOnRealSQLite(t *testi
 	// Seed SQLite with 1.0.0.
 	seedProvider := &rootHandoffCatalogProvider{targets: []publicappregistry.ResolvedApprovedTarget{v1}}
 	seedSvc := appservice.New(nil, appservice.WithLocalAppKernel(kernel), appservice.WithApprovedAppCatalogProvider(seedProvider), appservice.WithClock(now))
-	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{}); err != nil {
+	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}}); err != nil {
 		t.Fatalf("seed browse snapshot: %v", err)
 	}
 	seedSvc.Close()
@@ -260,7 +262,7 @@ func TestProductControlRootHandoffQuiescesAppCatalogRefreshOnRealSQLite(t *testi
 	handoff := &productControlRuntimeRootHandoff{registry: registry, appCatalog: appSvc}
 
 	// 1. Default call returns cached 1.0.0 immediately and launches background fetch for 2.0.0.
-	resp, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	resp, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !resp.GetStale() || !resp.GetRefreshInProgress() || resp.GetTargets()[0].GetVersion() != "1.0.0" {
 		t.Fatalf("cold-open response = %+v err=%v", resp, err)
 	}
@@ -286,7 +288,7 @@ func TestProductControlRootHandoffQuiescesAppCatalogRefreshOnRealSQLite(t *testi
 	provider.entered = nil
 	provider.release = nil
 	provider.mu.Unlock()
-	resumed, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	resumed, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil || resumed.GetStale() || resumed.GetRefreshInProgress() || resumed.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("post-abort catalog refresh = %+v err=%v", resumed, err)
 	}
@@ -306,7 +308,7 @@ func TestProductControlRootHandoffQuiescesAppCatalogRefreshOnRealSQLite(t *testi
 	provider.release = release3
 	provider.mu.Unlock()
 
-	beforeCommit, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	beforeCommit, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !beforeCommit.GetRefreshInProgress() || beforeCommit.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("pre-commit cold-open = %+v err=%v", beforeCommit, err)
 	}
@@ -323,11 +325,11 @@ func TestProductControlRootHandoffQuiescesAppCatalogRefreshOnRealSQLite(t *testi
 	close(release3)
 
 	callsAtCommit := provider.calls.Load()
-	afterCommit, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	afterCommit, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !afterCommit.GetStale() || afterCommit.GetRefreshInProgress() || afterCommit.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("post-commit browse = %+v err=%v", afterCommit, err)
 	}
-	if _, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); status.Code(err) != codes.Canceled {
+	if _, err := appSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, ForceRefresh: true}); status.Code(err) != codes.Canceled {
 		t.Fatalf("post-commit force_refresh error = %v, want Canceled", err)
 	}
 	if provider.calls.Load() != callsAtCommit {

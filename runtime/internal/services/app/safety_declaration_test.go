@@ -19,7 +19,7 @@ func TestApprovedAppCatalogProjectionCarriesDeclarationOrStaysUndeclared(t *test
 	encode := base64.RawURLEncoding.EncodeToString
 	revision := strings.Repeat("a", 40)
 	descriptorID := "publisher.example@1.2.3"
-	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptorID)) + "." + encode([]byte("windows-x86_64")) + "." + encode([]byte(revision)))
+	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptorID)) + "." + encode([]byte("windows-x86_64")) + "." + encode([]byte(revision)) + "."+strings.Repeat("1",64)+".100")
 	if err != nil {
 		t.Fatal(err)
 	}

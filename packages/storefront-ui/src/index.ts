@@ -1,4 +1,4 @@
-export { StorefrontCatalog, StorefrontSpotlight, type StorefrontDirectory } from './catalog.js';
+export { continueStorefront, StorefrontCatalog, StorefrontSpotlight, type StorefrontDirectory } from './catalog.js';
 export { useStorefrontPreviews } from './card-preview.js';
 export {
   AppDiscovery,

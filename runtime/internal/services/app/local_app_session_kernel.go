@@ -104,7 +104,7 @@ func (s *Service) OpenLocalAppSessionProjection(ctx context.Context) (authservic
 			}
 		}
 	}
-	if err := connection.BindSession(next.handle); err != nil {
+	if err := s.issueLocalAppSession(ctx, connection, next, func() error { return connection.BindSession(next.handle) }); err != nil {
 		return authservice.LocalAppSessionProjection{}, localDevelopmentFailureFromCause(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED, err)
 	}
 	s.localAppSessionMu.Lock()
@@ -122,6 +122,13 @@ func (s *Service) OpenLocalAppSessionProjection(ctx context.Context) (authservic
 		s.localAppSessionMu.Unlock()
 	})
 	return localAppAuthSessionProjection(next), nil
+}
+
+func (s *Service) issueLocalAppSession(ctx context.Context, connection *protectedlocal.LocalAppConnection, next localAppRuntimeSession, grant func() error) error {
+	if connection.TrustClass() == protectedlocal.LocalAppTrustVerified {
+		return s.appInstallCoordinator.WithSessionGrant(ctx, next.appID, next.registrationHandle, grant)
+	}
+	return grant()
 }
 
 // currentFormalAppSessionProjection makes request-empty Open idempotent only

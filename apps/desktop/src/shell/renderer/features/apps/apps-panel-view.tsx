@@ -124,9 +124,10 @@ export interface AppsPanelViewProps {
   readonly selectedProductSlug?: string | null;
   readonly destination?: HomeDestination;
   readonly navigation?: HomeNavigation;
-  readonly onRefreshInstallCatalog?: () => Promise<void>;
   readonly hostTarget?: string | null;
   readonly onOpenExternal?: (url: string) => Promise<void>;
+  readonly sourceFilter?: AppsSourceFilter;
+  readonly onSourceChange?: (source: AppsSourceFilter) => void;
   readonly genreFilter?: string;
   readonly carrierFilter?: StorefrontFilters['carrier'];
   readonly onGenreChange?: (genre: string | undefined) => void;
@@ -140,10 +141,11 @@ export interface AppsPanelViewProps {
   readonly selectedEntryKey: string | null;
   readonly requestedDetailSection: HomeAppSection | null;
   readonly navigationEntryKey: string;
-  readonly onCardAction: (entryKey: string, action: AppCardActionId) => void;
+  readonly onCardAction: (entryKey: string, action: AppCardActionId, selection?: import('./apps-catalog.js').AppTargetSelection) => void;
   readonly onBack: () => void;
   readonly onOpenDeveloperMode: () => void;
   readonly onImportLocal: () => void;
+  readonly onRefreshInstallCatalog?: () => Promise<void>;
   readonly onRetry: () => void;
   readonly onAIConfigChanged: (entryKey: string, result: NimiAIConfigOverwriteResult) => void;
   readonly actionError: AppsActionError | null;
@@ -173,9 +175,10 @@ export function AppsPanelView({
   selectedProductSlug = null,
   destination,
   navigation,
-  onRefreshInstallCatalog,
   hostTarget,
   onOpenExternal,
+  sourceFilter: controlledSource,
+  onSourceChange,
   genreFilter,
   carrierFilter,
   onGenreChange,
@@ -193,6 +196,7 @@ export function AppsPanelView({
   onBack,
   onOpenDeveloperMode,
   onImportLocal,
+  onRefreshInstallCatalog,
   onRetry,
   onAIConfigChanged,
   actionError,
@@ -205,7 +209,9 @@ export function AppsPanelView({
 }: AppsPanelViewProps): ReactElement {
   const { t, i18n } = useTranslation();
   const [filterId, setFilterId] = useState<AppsRailFilterId>('all');
-  const [sourceFilter, setSourceFilter] = useState<AppsSourceFilter>('all');
+  const [localSource, setLocalSource] = useState<AppsSourceFilter>('all');
+  const sourceFilter = controlledSource ?? localSource;
+  const setSourceFilter = onSourceChange ?? setLocalSource;
   const [localGenre, setLocalGenre] = useState<string | undefined>(undefined);
   const [localCarrier, setLocalCarrier] = useState<StorefrontFilters['carrier']>(undefined);
   const discoveryView = useDiscoveryView();
@@ -356,8 +362,7 @@ export function AppsPanelView({
     selectedProductSlug
     && unifiedDirectory
     && destination
-    && navigation
-    && onRefreshInstallCatalog,
+    && navigation,
   );
 
   const results = useMemo(() => unifiedDirectory && resolveUnifiedAppResults({
@@ -443,10 +448,11 @@ export function AppsPanelView({
             />
           </div>
         )}
-        {publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
+        {publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation ? (
           <AppsUnifiedPublicDetail
             key={selectedProductSlug}
             api={unifiedDirectory.api}
+            targets={unifiedDirectory.targets}
             slug={selectedProductSlug}
             card={selectedProduct}
             installed={Boolean(selectedProduct && results?.statusByAppId.get(selectedProduct.app_id)?.verifiedEntry?.committedRelease)}
@@ -455,7 +461,6 @@ export function AppsPanelView({
             entries={loadedEntries}
             pending={pendingActions}
             act={onCardAction}
-            refresh={onRefreshInstallCatalog}
             actionFeedback={actionError ? <AppsActionErrorAlert error={actionError} /> : null}
             hostTarget={hostTarget}
             onOpenExternal={onOpenExternal}
@@ -1046,7 +1051,7 @@ function AppsHome({
   readonly actionError: AppsActionError | null;
   readonly sourceChoiceNotice?: string | null;
 }): ReactElement {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewport = useHomeListPosition(positionKey, unifiedDirectory?.status !== 'loading');
   const catalog = projection?.status === 'loaded' ? projection : null;
   const refreshing = catalog?.catalogStatus === 'loading' || catalog?.catalogRefreshInProgress;
@@ -1107,7 +1112,9 @@ function AppsHome({
           tone="warning"
           action={<Button tone="secondary" size="sm" onClick={onRetry}>{t('Common.retry')}</Button>}
         >
-          {t(unifiedDirectory.refreshFailed ? 'Apps.unified.directoryRefreshFailed' : 'Apps.unified.directoryUnavailable')}
+          {unifiedDirectory.recentAt
+            ? t('Apps.unified.recentDirectory', { time: new Date(unifiedDirectory.recentAt).toLocaleString(i18n.language) })
+            : t(unifiedDirectory.refreshFailed ? 'Apps.unified.directoryRefreshFailed' : 'Apps.unified.directoryUnavailable')}
         </InlineAlert>
       ) : null}
 

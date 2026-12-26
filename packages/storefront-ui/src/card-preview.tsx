@@ -1,6 +1,6 @@
 import React, { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
 import type { StorefrontDirectory } from './catalog.js';
-import { storefrontImage, type StorefrontCard, type StorefrontSlot } from './core.js';
+import { isStorefrontDetailReady, storefrontImage, type StorefrontCard, type StorefrontSlot } from './core.js';
 
 export type CardPreview = {
   samples?: readonly StorefrontSlot[];
@@ -38,7 +38,7 @@ export function useStorefrontPreviews(api: StorefrontDirectory, language: string
       pending.current.set(key, request);
       try {
         const detail = await api.detail(product.slug, request.signal);
-        if (request.signal.aborted || detail.blocked || !detail.storefront || detail.app_id !== product.app_id) return;
+        if (request.signal.aborted || !isStorefrontDetailReady(detail) || !detail.storefront || detail.app_id !== product.app_id) return;
         if (detail.active_revision !== product.active_revision || detail.storefront.rev !== product.active_revision) return;
         const samples = detail.storefront.media.showcase;
         setLoaded(previous => new Map(previous).set(key, samples));

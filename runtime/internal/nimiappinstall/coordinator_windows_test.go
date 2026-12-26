@@ -11,7 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry/registrytest"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -61,24 +61,9 @@ type installFixtureTransport struct {
 func (transport *installFixtureTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	transport.mu.Lock()
 	defer transport.mu.Unlock()
-	if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
-		ref := transport.revision + " refs/heads/main\x00object-format=sha1\n"
-		advertisement := fmt.Sprintf("001e# service=git-upload-pack\n0000%04x%s0000", len(ref)+4, ref)
-		response := fixtureHTTPResponse(request, http.StatusOK, []byte(advertisement))
-		response.Header.Set("Content-Type", "application/x-git-upload-pack-advertisement")
-		return response, nil
-	}
-	if request.URL.Host == "raw.githubusercontent.com" {
-		prefix := "/nimiplatform/nimi-app-registry/" + transport.revision + "/"
-		path := strings.TrimPrefix(request.URL.Path, prefix)
-		if path == request.URL.Path {
-			return fixtureHTTPResponse(request, http.StatusNotFound, nil), nil
-		}
-		raw, ok := transport.documents[path]
-		if !ok {
-			return fixtureHTTPResponse(request, http.StatusNotFound, nil), nil
-		}
-		if path == "index.json" && (transport.blocked || transport.policyRevision > 0 || (transport.switchAfterAsset && transport.revision == installTestNextRevision)) {
+	if request.URL.Host == "registry.nimi.ai" {
+		raw := transport.documents["index.json"]
+		if transport.blocked || transport.policyRevision > 0 || (transport.switchAfterAsset && transport.revision == installTestNextRevision) {
 			var index map[string]any
 			if err := json.Unmarshal(raw, &index); err != nil {
 				return nil, err
@@ -104,7 +89,7 @@ func (transport *installFixtureTransport) RoundTrip(request *http.Request) (*htt
 			}
 			raw = mustFixtureJSON(index)
 		}
-		return fixtureHTTPResponse(request, http.StatusOK, raw), nil
+		return registrytest.Serve(request, transport.revision, transport.documents, raw)
 	}
 	if request.URL.String() == transport.assetURL {
 		if transport.stallAsset {
@@ -326,7 +311,7 @@ func TestUpdatePreservesSubjectDataAndOldReleaseThroughCancellationAndFailure(t 
 	}
 	// A crash after reserving another update keeps the committed release.
 	advanceInstallFixture(t, transport, "1.2.5")
-	_, interrupted, err := coordinator.beginInstallLocked(ctx, resolveInstallFixture(t, client), handle, current.Version, stopped)
+	_, interrupted, err := coordinator.beginInstall(ctx, resolveInstallFixture(t, client), handle, current.Version, stopped)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,14 +453,14 @@ type pausedLaunchRegistry struct {
 	resume  chan struct{}
 }
 
-func (registry pausedLaunchRegistry) RevalidateInstalled(ctx context.Context, selector publicappregistry.ApprovedTargetSelector) (publicappregistry.ResolvedApprovedTarget, error) {
+func (registry pausedLaunchRegistry) CheckInstalled(ctx context.Context, selector publicappregistry.ApprovedTargetSelector) (publicappregistry.KillSwitch, *publicappregistry.Snapshot, error) {
 	close(registry.entered)
 	select {
 	case <-registry.resume:
 	case <-ctx.Done():
-		return publicappregistry.ResolvedApprovedTarget{}, ctx.Err()
+		return publicappregistry.KillSwitch{}, nil, ctx.Err()
 	}
-	return registry.registryResolver.RevalidateInstalled(ctx, selector)
+	return registry.registryResolver.CheckInstalled(ctx, selector)
 }
 
 func TestInstalledLaunchRechecksUninstallAfterSlowRegistryWithoutHoldingMutationLock(t *testing.T) {
@@ -942,7 +927,7 @@ func newInstallFixture(t *testing.T, switchAfterAsset bool) (*Coordinator, *publ
 	previousTransport := http.DefaultTransport
 	http.DefaultTransport = transport
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
-	client := publicappregistry.NewCanonicalClient()
+	client := publicappregistry.NewSignedClient(registrytest.PublicKey())
 	dataRoot := t.TempDir()
 	identity, err := localappkernel.ValidateVerifiedWindowsInteractiveUserSID("S-1-5-21-100-200-300-1001")
 	if err != nil {

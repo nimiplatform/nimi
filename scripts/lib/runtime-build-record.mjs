@@ -13,6 +13,7 @@ export const WINDOWS_RUNTIME_BUILD_SOURCE_PATHS = Object.freeze([
   'runtime',
   'scripts/build-runtime.mjs',
   'scripts/lib/runtime-build-record.mjs',
+  'scripts/lib/runtime-registry-key.mjs',
   'scripts/lib/windows-dev-signing.mjs',
   'scripts/lib/windows-dev-signing.ps1',
 ]);

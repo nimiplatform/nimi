@@ -7,8 +7,10 @@ import { useTranslation } from 'react-i18next';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import { buildAppsSearchDestination, isAppsCatalogListingDestination, navigateBackToAppsCatalog } from './apps-catalog-navigation.js';
 import { AppsPanelView } from './apps-panel-view.js';
-import { homeStorefrontDirectory, useAppsStorefrontDirectory } from './apps-storefront-directory.js';
+import { homeStorefrontDirectory } from './apps-storefront-directory.js';
 import { readHomeRecentAppTimestamps, recordHomeRecentAppOpen } from '../home/home-recent-apps-model.js';
+import type { AppsSourceFilter } from './store/apps-unified-results.js';
+import { useAppsDirectory } from './use-apps-directory.js';
 import { AppsLocalImportFeedback } from './apps-local-import.js';
 import { packageJobKey } from './apps-downloads-observer.js';
 import { uninstallOutcomeKey } from './apps-downloads-view.js';
@@ -26,7 +28,8 @@ export function AppsPanel({
 } = {}): ReactElement {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
-  const { directory: unifiedDirectory, refetch: refreshDirectory } = useAppsStorefrontDirectory(storefrontDirectory);
+  const [sourceFilter, setSourceFilter] = useState<AppsSourceFilter>('all');
+  const [directoryRefresh, setDirectoryRefresh] = useState(0);
   const accountKey = useAppStore(({ auth }) => (
     (auth.status === 'authenticated' || auth.status === 'refresh-pending') && auth.user?.id
       ? JSON.stringify([auth.user.realmEnvironmentId, auth.user.id])
@@ -35,19 +38,6 @@ export function AppsPanel({
   const savedOpens = useMemo(() => readHomeRecentAppTimestamps(accountKey), [accountKey]);
   const [webHistory, setWebHistory] = useState<{ account: string | null; times: Readonly<Record<string, number>> }>();
   const [webOpenFailed, setWebOpenFailed] = useState(false);
-  const times = webHistory?.account === accountKey ? webHistory.times : savedOpens;
-  const recentWebApps = useMemo(
-    () => unifiedDirectory.products
-      .filter((p) => !p.blocked && p.web && times['web:' + p.app_id])
-      .sort((a, b) => times['web:' + b.app_id]! - times['web:' + a.app_id]!),
-    [unifiedDirectory.products, times],
-  );
-  const openExternal = async (url: string) => {
-    setWebOpenFailed(false);
-    await (onOpenExternal ?? openExternalUrl)(url);
-    const product = unifiedDirectory.products.find((p) => !p.blocked && p.web?.url === url);
-    if (product) setWebHistory({ account: accountKey, times: recordHomeRecentAppOpen(accountKey, 'web:' + product.app_id) });
-  };
   const destination = useHomeDestination();
   const requestedDetailAppId = destination.appId ?? null;
   const requestedDetailEntryKey = destination.appEntryKey ?? null;
@@ -55,13 +45,33 @@ export function AppsPanel({
   const requestedProductSlug = destination.appSlug ?? null;
   const {
     controller, downloads, localImport, handleCardAction,
-    readPackageInfo, uninstalledJobKey, setUninstalledJobKey,
-  } = useAppsPackageManagement(requestedDetailEntryKey);
+    readPackageInfo, listApprovedCatalogTargets, uninstalledJobKey, setUninstalledJobKey,
+  } = useAppsPackageManagement({
+    selectedEntryKey: requestedDetailEntryKey, selectedAppId: requestedDetailAppId, selectedProductSlug: requestedProductSlug,
+  });
   const {
     projection, searchQuery, actionError, pendingActions, installConfirmation,
-    setSearchQuery, retryProjection, refreshInstallCatalog, acknowledgeAIConfigMutation,
-    confirmInstall, cancelInstall,
+    setSearchQuery, retryProjection, acknowledgeAIConfigMutation, confirmInstall, cancelInstall,
   } = controller;
+  const currentHost = projection?.status === 'loaded' ? projection.hostTarget ?? hostTarget : hostTarget;
+  const unifiedDirectory = useAppsDirectory(storefrontDirectory, {
+    q: sourceFilter === 'all' ? destination.appsSearch?.trim() : undefined,
+    genre: destination.appsGenre, carrier: destination.appsCarrier,
+  }, directoryRefresh, currentHost, listApprovedCatalogTargets, requestedProductSlug, controller.runtimeChange);
+  const times = webHistory?.account === accountKey ? webHistory.times : savedOpens;
+  const recentWebApps = useMemo(
+    () => unifiedDirectory.recentAt ? [] : unifiedDirectory.products
+      .filter((p) => !p.blocked && !unifiedDirectory.targets?.get(p.app_id)?.policyBlocked
+        && !unifiedDirectory.webUnavailable?.has(p.slug) && p.web && times['web:' + p.app_id])
+      .sort((a, b) => times['web:' + b.app_id]! - times['web:' + a.app_id]!),
+    [unifiedDirectory.products, unifiedDirectory.recentAt, unifiedDirectory.targets, unifiedDirectory.webUnavailable, times],
+  );
+  const openExternal = async (url: string) => {
+    setWebOpenFailed(false);
+    await (onOpenExternal ?? openExternalUrl)(url);
+    const product = unifiedDirectory.products.find((p) => !p.blocked && p.web?.url === url);
+    if (product) setWebHistory({ account: accountKey, times: recordHomeRecentAppOpen(accountKey, 'web:' + product.app_id) });
+  };
   const navigationEntryKey = useHomeEntryKey();
   const isCatalogListing = isAppsCatalogListingDestination(destination);
   const currentDetailKey = requestedProductSlug
@@ -111,9 +121,10 @@ export function AppsPanel({
     }
   }, [destination.appsSearch, setSearchQuery]);
 
-  const effectiveAppsSearch = searchQuery.trim() ? searchQuery : destination.appsSearch;
+  const effectiveAppsSearch = sourceFilter === 'all' ? searchQuery.trim() || destination.appsSearch : undefined;
   const changeSearch = (value: string, resetFilters = false) => {
     setSearchQuery(value);
+    if (sourceFilter !== 'all' && !resetFilters) return;
     void navigation.replace(buildAppsSearchDestination(destination, value, {
       choosingSource: Boolean(sourceChoice), resetFilters,
     }));
@@ -129,11 +140,15 @@ export function AppsPanel({
       {webOpenFailed && <InlineAlert tone="warning">{t('Apps.store.openFailed')}</InlineAlert>}
       <AppsPanelView
         unifiedDirectory={unifiedDirectory}
+        sourceFilter={sourceFilter}
+        onSourceChange={(source) => {
+          setSourceFilter(source);
+          if (source === 'all') changeSearch('');
+        }}
         selectedProductSlug={requestedProductSlug}
         destination={destination}
         navigation={navigation}
-        onRefreshInstallCatalog={refreshInstallCatalog}
-        hostTarget={hostTarget}
+        hostTarget={currentHost}
         onOpenExternal={openExternal}
         recentWeb={{
           products: recentWebApps,
@@ -179,8 +194,9 @@ export function AppsPanel({
         onOpenDeveloperMode={() => {
           void navigation.push({ id: 'settings', settingsSection: 'developer' });
         }}
+        onRefreshInstallCatalog={controller.refreshInstallCatalog}
         onRetry={() => {
-          void refreshDirectory();
+          setDirectoryRefresh(value => value + 1);
           void downloads.observer.refresh().then(retryProjection);
         }}
         onAIConfigChanged={acknowledgeAIConfigMutation}

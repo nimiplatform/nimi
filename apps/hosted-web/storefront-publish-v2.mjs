@@ -69,7 +69,7 @@ function mediaProjection(media, appId, variants) {
   );
 }
 
-async function publishPresentation(detail, store, io) {
+async function publishPresentation(detail, store, io, saved) {
   const record = detail.storefront_release,
     p = detail.product;
   if (!record) return { media: null, key: null };
@@ -82,13 +82,6 @@ async function publishPresentation(detail, store, io) {
     throw new Error('Inconsistent storefront release for ' + p.app_id);
   }
   const name = p.app_id + '-storefront-' + record.revision;
-  const saved = (
-    await store.query(
-      'SELECT * FROM storefront_media_revisions WHERE app_id=? AND storefront_revision=?',
-      p.app_id,
-      record.revision,
-    )
-  ).results[0];
   if (saved) {
     if (
       saved.manifest_sha !== record.manifest_asset.sha256 ||
@@ -150,7 +143,7 @@ async function publishPresentation(detail, store, io) {
   return { media: cardMedia, key };
 }
 
-async function syncTechnicalDocs(root, detail, store, io) {
+async function syncTechnicalDocs(root, detail, store, io, technical) {
   const p = detail.product;
   const nativeInfo = detail.native_info ?? {};
   const pcReleases = p.pc_target_releases ?? {};
@@ -212,13 +205,7 @@ async function syncTechnicalDocs(root, detail, store, io) {
     }
 
     const docKey = `storefront-docs/${p.app_id}/${version}.json`;
-    const saved = (
-      await store.query(
-        'SELECT target_id, app_info_sha, doc_key FROM storefront_technical_docs WHERE app_id=? AND version=?',
-        p.app_id,
-        version,
-      )
-    ).results[0];
+    const saved = technical.get(p.app_id + '@' + version);
     if (saved && saved.target_id === baselineTargetId) {
       if (saved.app_info_sha !== expected.sha256 || saved.doc_key !== docKey) {
         throw new Error(`Immutable technical doc changed for ${p.app_id}@${version}`);
@@ -285,25 +272,69 @@ async function pruneSupersededRevisions(store, activeRev, previousRev) {
   }
 }
 
+const productColumns = ['app_id','slug','publisher_id','primary_genre','featured_rank','updated_at','sort_name',
+  'search_text','genres_json','tags_json','modes_json','card_json','detail_key'];
+
+async function prefetch(store, products, previousRev) {
+  const presentations = new Map(), technical = new Map(), previous = new Map();
+  for (let i = 0; i < products.length; i += 50) {
+    const batch = products.slice(i, i + 50);
+    const ids = JSON.stringify(batch.map(p => p.app_id));
+    const mediaKeys = JSON.stringify(batch.map(p => [p.app_id, p.active_revision]));
+    const docKeys = JSON.stringify(batch.flatMap(p =>
+      [...new Set(Object.values(p.pc_target_releases).map(t => t.version))].map(v => [p.app_id, v])));
+    const [media, docs, cards] = await Promise.all([
+      store.query("SELECT m.* FROM json_each(?) k JOIN storefront_media_revisions m ON m.app_id=json_extract(k.value,'$[0]') AND m.storefront_revision=json_extract(k.value,'$[1]')", mediaKeys),
+      store.query("SELECT d.* FROM json_each(?) k JOIN storefront_technical_docs d ON d.app_id=json_extract(k.value,'$[0]') AND d.version=json_extract(k.value,'$[1]')", docKeys),
+      previousRev ? store.query('SELECT * FROM storefront_products_v2 WHERE revision=? AND app_id IN (SELECT value FROM json_each(?))', previousRev, ids) : null,
+    ]);
+    for (const row of media.results) presentations.set(row.app_id, row);
+    for (const row of docs.results) technical.set(row.app_id + '@' + row.version, row);
+    for (const row of cards?.results ?? []) previous.set(row.app_id, row);
+  }
+  return { presentations, technical, previous };
+}
+
+// The D1 HTTP adapter submits one statement per request. Stay below 100 bound parameters.
+async function writeRows(store, table, columns, rows) {
+  const size = Math.floor(100 / columns.length);
+  for (let i = 0; i < rows.length; i += size) {
+    const batch = rows.slice(i, i + size);
+    const values = batch.map(() => '(' + columns.map(() => '?').join(',') + ')');
+    const write = await store.query(
+      'INSERT OR REPLACE INTO ' + table + '(' + columns.join(',') + ') VALUES ' + values.join(','),
+      ...batch.flat(),
+    );
+    if (write.meta?.changes !== batch.length) throw new Error('Incomplete storefront write for ' + table);
+  }
+}
+
 export async function syncPublicStorefronts(root, commit, store, io) {
   const dir = path.join(root, 'projections/catalog/v2');
-  let catalog;
-  try {
-    catalog = await readJson(path.join(dir, 'catalog.json'));
-  } catch (err) {
-    if (err.code === 'ENOENT') return { enabled: false };
-    throw err;
-  }
+  const catalog = await readJson(path.join(dir, 'catalog.json'));
   if ((await io.head()) !== commit) throw new Error('Registry changed before public storefront sync');
   const home = await readJson(path.join(dir, 'home.json'));
-  const rev = catalog.revision;
+  const revision = catalog.revision;
   if (
     catalog.schema_version !== 2 ||
-    !/^[0-9a-f]{64}$/u.test(rev) ||
-    home.revision !== rev ||
+    !/^[0-9a-f]{64}$/u.test(revision) ||
+    home.revision !== revision ||
     home.schema_version !== 2
   )
     throw new Error('Inconsistent catalog projections');
+  // Policy may have applied independent changes while one desktop target is still propagating.
+  // Use a distinct partial revision so retrying this very commit can activate the complete catalog.
+  const applied = (await store.query('SELECT app_id,blocked,pc_target_versions_json FROM products')).results;
+  const policies = new Map(applied.map(row => [row.app_id, row]));
+  const deferred = new Set();
+  for (const p of catalog.products) {
+    const policy = policies.get(p.app_id);
+    const current = JSON.parse(policy?.pc_target_versions_json ?? '{}');
+    if (policy?.blocked || Object.entries(p.pc_target_releases).some(([id, target]) => current[id] !== target.version)) {
+      deferred.add(p.app_id);
+    }
+  }
+  const rev = deferred.size ? digest(JSON.stringify([revision, [...deferred].sort()])) : revision;
   const previous = (await store.query('SELECT * FROM storefront_active_catalog WHERE singleton=1'))
     .results[0];
   if (previous?.revision === rev) return { enabled: true, revision: rev, unchanged: true };
@@ -314,15 +345,22 @@ export async function syncPublicStorefronts(root, commit, store, io) {
       ...catalog.products.map((p) => p.app_id),
     ]),
   ];
-  const publishers = new Map();
+  const publishers = new Map(), changed = [], unchanged = [];
+  const saved = await prefetch(store, catalog.products, previous?.revision);
+  const ranks = new Map(ranked.map((id, i) => [id, i]));
   for (const p of catalog.products) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(p.slug))
       throw new Error('Invalid product slug in catalog');
     const detail = await readJson(path.join(dir, 'apps', p.slug + '.json'));
     if (!isDeepStrictEqual(p, detail.product)) throw new Error('Catalog/detail product mismatch');
     if (detail.publisher) publishers.set(detail.publisher.publisher_id, detail.publisher);
-    const { media, key } = await publishPresentation(detail, store, io);
-    await syncTechnicalDocs(root, detail, store, io);
+    if (deferred.has(p.app_id)) {
+      const old = saved.previous.get(p.app_id);
+      if (old?.detail_key && old.publisher_id === p.publisher_id) unchanged.push(p.app_id);
+      continue;
+    }
+    const { media, key } = await publishPresentation(detail, store, io, saved.presentations.get(p.app_id));
+    await syncTechnicalDocs(root, detail, store, io, saved.technical);
     const baseline = Object.values(detail.native_info).sort((a, b) =>
       compareSemverDesc(a.version, b.version),
     )[0];
@@ -332,9 +370,13 @@ export async function syncPublicStorefronts(root, commit, store, io) {
       license: detail.license,
       repository: detail.repository,
       ...(detail.web_info ? { web_info: detail.web_info } : {}),
+      adult_targets: Object.entries(detail.native_info)
+        .filter(([, info]) => info.sensitive_adult)
+        .map(([target, info]) => [target, info.version]),
       safety_summary: baseline ? { version: baseline.version, declared: baseline.safety_declared } : null,
     };
     const search = [
+      p.app_id,
       p.slug,
       p.display_name,
       ...Object.values(p.names),
@@ -343,14 +385,12 @@ export async function syncPublicStorefronts(root, commit, store, io) {
     ]
       .join('\n')
       .toLowerCase();
-    await store.query(
-      'INSERT OR REPLACE INTO storefront_products_v2(revision,app_id,slug,publisher_id,primary_genre,featured_rank,updated_at,sort_name,search_text,genres_json,tags_json,modes_json,card_json,detail_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      rev,
+    const row = [
       p.app_id,
       p.slug,
       p.publisher_id,
       p.primary_genre,
-      ranked.indexOf(p.app_id),
+      ranks.get(p.app_id),
       p.updated_at ?? '',
       p.display_name.toLowerCase(),
       search,
@@ -359,15 +399,24 @@ export async function syncPublicStorefronts(root, commit, store, io) {
       JSON.stringify(p.distribution_modes),
       JSON.stringify(card),
       key,
-    );
+    ];
+    const old = saved.previous.get(p.app_id);
+    if (old && productColumns.every((field, index) => old[field] === row[index])) unchanged.push(p.app_id);
+    else changed.push([rev, ...row]);
   }
-  for (const [id, publisher] of publishers)
-    await store.query(
-      'INSERT OR REPLACE INTO storefront_publishers VALUES (?,?,?)',
-      rev,
-      id,
-      JSON.stringify(publisher),
+  if ((await io.head()) !== commit) throw new Error('Registry changed during catalog staging');
+  if (unchanged.length) {
+    const fields = productColumns.join(',');
+    const copy = await store.query(
+      'INSERT OR REPLACE INTO storefront_products_v2(revision,' + fields + ') SELECT ?,' + fields +
+        ' FROM storefront_products_v2 WHERE revision=? AND app_id IN (SELECT value FROM json_each(?))',
+      rev, previous.revision, JSON.stringify(unchanged),
     );
+    if (copy.meta?.changes !== unchanged.length) throw new Error('Incomplete storefront copy');
+  }
+  await writeRows(store, 'storefront_products_v2', ['revision', ...productColumns], changed);
+  await writeRows(store, 'storefront_publishers', ['revision','publisher_id','document_json'],
+    [...publishers].map(([id, publisher]) => [rev, id, JSON.stringify(publisher)]));
   await store.query(
     'INSERT OR REPLACE INTO storefront_taxonomy VALUES (?,?)',
     rev,
@@ -387,5 +436,5 @@ export async function syncPublicStorefronts(root, commit, store, io) {
   );
   if (result.meta?.changes === 0) throw new Error('Catalog activation conflicted with another publication');
   await pruneSupersededRevisions(store, rev, previous?.revision ?? null);
-  return { enabled: true, revision: rev, products: catalog.products.length };
+  return { enabled: true, revision: rev, products: unchanged.length + changed.length };
 }

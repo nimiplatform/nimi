@@ -110,7 +110,6 @@ async function setupMiniflareHostedWeb(t, { extraBindings = {} } = {}) {
   git('init', '-qb', 'main');
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
-  await writeReg('index.json', { apps: {} });
 
   const archives = new Map();
   let head = '';
@@ -167,6 +166,7 @@ async function setupMiniflareHostedWeb(t, { extraBindings = {} } = {}) {
     const digest = sha256(zip);
     archives.set(`${slug}/${version}`, zip);
     await writeReg(stem + '/product.json', {
+      distribution_modes: ['hosted-web'],
       app_id: appId,
       slug,
       display_name: displayName,

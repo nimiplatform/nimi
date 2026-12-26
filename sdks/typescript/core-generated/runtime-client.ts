@@ -1367,6 +1367,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ReorderAppPackageJobResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget",
+    "service": "RuntimeAppPackageService",
+    "method": "ResolveApprovedAppTarget",
+    "kind": "unary",
+    "requestType": "ResolveApprovedAppTargetRequest",
+    "responseType": "ResolveApprovedAppTargetResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob",
     "service": "RuntimeAppPackageService",
     "method": "ResumeAppPackageJob",

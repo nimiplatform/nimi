@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AppsPresentationCache, type AppsPresentationStorage } from '../src/shell/renderer/features/apps/apps-presentation-cache.js';
+import { readStorefront } from '../src/shell/renderer/features/apps/use-apps-directory.js';
 import { createAppsPanelProjectionReloader } from '../src/shell/renderer/features/apps/apps-panel-controller.js';
 import { appPresentationKey, mergeAppPresentation, retainCurrentAppPresentation, type DesktopAppsEntry, type DesktopAppsPanelProjection } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 import type { LocalDevelopmentRegistration } from '../src/shell/renderer/features/local-development/local-development-types.js';
@@ -12,7 +13,10 @@ function deferred<T>() {
 }
 function storage(): AppsPresentationStorage {
   const rows = new Map<string, Awaited<ReturnType<AppsPresentationStorage['read']>>>();
-  return { read: async key => rows.get(key), write: async row => { rows.set(row.key, structuredClone(row)); } };
+  return {
+    read: async key => rows.get(key), write: async row => { rows.set(row.key, structuredClone(row)); },
+    removePrefix: async prefix => { for (const key of rows.keys()) if (key.startsWith(prefix)) rows.delete(key); },
+  };
 }
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -57,7 +61,10 @@ test('expired and missing artwork revalidates; failures keep cached artwork and 
 });
 
 test('four stuck reads time out and release slots for the next App; broken storage is optional', async () => {
-  const brokenDisk: AppsPresentationStorage = { read: async () => { throw Error('disk'); }, write: async () => { throw Error('disk'); } };
+  const brokenDisk: AppsPresentationStorage = {
+    read: async () => { throw Error('disk'); }, write: async () => { throw Error('disk'); },
+    removePrefix: async () => { throw Error('disk'); },
+  };
   const cache = new AppsPresentationCache({ storage: brokenDisk, timeoutMs: 15 });
   const stuck = Array.from({ length: 4 }, (_, index) => cache.get(`stuck-${index}`, () => new Promise<never>(() => {}), { maxAgeMs: 10 }).catch(error => error.message));
   assert.equal(await cache.get('healthy', async () => 'ready', { maxAgeMs: 10 }), 'ready');
@@ -85,7 +92,7 @@ test('a blocked README cannot hide its icon, a slow App cannot hold lifecycle or
       listCommittedReleases: async () => [], listPackageJobs: async () => [],
       listRegistrations: async () => [registration('fast'), registration('slow')],
       listRuns: async () => [{ ...registration('fast'), state, message: '', retryable: false, hostGeneration: 1 }],
-      listApprovedCatalogTargets: async () => [],
+      listApprovedCatalogTargets: async () => ({ status: 'loaded' as const, targets: [] }),
       readAppIcon: selector => selector.endsWith('slow') ? slowIcon.promise : Promise.resolve('real-icon'),
       readProjectReadme: () => readme.promise,
     },
@@ -122,4 +129,81 @@ test('late presentation cannot resurrect removed rows or replace a different sou
   const current = mergeAppPresentation(projection([entry]), entry, { iconUrl: 'ready' });
   const staleInventory = retainCurrentAppPresentation(current, projection([entry]));
   assert.equal(staleInventory.status === 'loaded' && staleInventory.entries[0]?.iconUrl, 'ready');
+});
+
+test('recent public details survive a restart as display data only and cannot mask a withdrawn or changed version', async () => {
+  const disk = storage();
+  const first = new AppsPresentationCache({ scope: 'account', storage: disk });
+  const online = await readStorefront(first, 'app@1.0.0', async () => 'published', { reuse: true });
+  assert.equal(online.recentAt, undefined);
+  const restarted = new AppsPresentationCache({ scope: 'account', storage: disk });
+  const offline = await readStorefront(restarted, 'app@1.0.0', async () => { throw Error('offline'); }, { reuse: true });
+  assert.equal(offline.value, 'published');
+  assert.ok(offline.recentAt);
+  for (const reason of ['storefront-not-found', 'storefront-version-changed']) {
+    await readStorefront(restarted, 'app@1.0.0', async () => 'published');
+    await assert.rejects(readStorefront(restarted, 'app@1.0.0', async () => { throw Error(reason); }), new RegExp(reason));
+    const unavailable = async () => { throw Error('offline'); };
+    await assert.rejects(readStorefront(restarted, 'app@1.0.0', unavailable), /offline/);
+    await assert.rejects(readStorefront(new AppsPresentationCache({ scope: 'account', storage: disk }), 'app@1.0.0', unavailable), /offline/);
+  }
+});
+
+test('pending, withdrawn and changed releases cannot restore any public details for their slug after going offline', async () => {
+  const disk = storage();
+  const loadCache = () => new AppsPresentationCache({ scope: 'account', storage: disk });
+  const slug = 'notes';
+  const key = JSON.stringify([slug, '1.0.0', 2]);
+  const earlier = JSON.stringify([slug, null, 1]);
+  const other = JSON.stringify(['notes-2', null, 1]);
+  const offline = async () => { throw Error('offline'); };
+  for (const reason of ['pending', 'blocked', 'storefront-not-found', 'storefront-version-changed']) {
+    const cache = loadCache();
+    for (const id of [key, earlier, other]) await readStorefront(cache, id, async () => ({ detail_status: 'published' }));
+    const restarted = loadCache();
+    assert.ok((await readStorefront(restarted, earlier, offline)).recentAt);
+    if (reason.startsWith('storefront-')) {
+      await assert.rejects(readStorefront(restarted, key, async () => { throw Error(reason); }, { slug }), new RegExp(reason));
+    } else {
+      const current = await readStorefront(restarted, key, async () => ({ detail_status: reason }), { slug });
+      assert.equal(current.value.detail_status, reason);
+    }
+    for (const instance of [restarted, loadCache()]) {
+      for (const id of [key, earlier]) await assert.rejects(readStorefront(instance, id, offline), /offline/);
+      assert.ok((await readStorefront(instance, other, offline)).recentAt);
+    }
+  }
+});
+
+test('a preview can be reused only until its original edge freshness deadline', async () => {
+  let now = 10;
+  const cache = new AppsPresentationCache({ now: () => now });
+  let reads = 0;
+  const read = () => readStorefront(cache, 'notes', async () => ({
+    detail_status: 'published', freshUntil: 1000, request: ++reads,
+  }), { reuse: true });
+  assert.equal((await read()).value.request, 1);
+  now = 999;
+  assert.equal((await read()).value.request, 1);
+  now = 1000;
+  assert.equal((await read()).value.request, 2);
+});
+
+test('a delayed response and an offline fallback cannot revive an invalidated slug', async () => {
+  const slug = 'notes';
+  const key = JSON.stringify([slug, '1.0.0', 1]);
+  const next = JSON.stringify([slug, '2.0.0', 2]);
+  for (const offline of [true, false]) {
+    const cache = new AppsPresentationCache({ storage: storage() });
+    await readStorefront(cache, key, async () => 'cached', { slug });
+    const pending = deferred<void>();
+    const request = readStorefront(cache, key, async () => {
+      await pending.promise;
+      if (offline) throw Error('offline');
+      return 'late';
+    }, { slug });
+    await assert.rejects(readStorefront(cache, next, async () => { throw Error('storefront-not-found'); }, { slug }));
+    pending.resolve();
+    await assert.rejects(request, { name: 'AbortError' });
+  }
 });

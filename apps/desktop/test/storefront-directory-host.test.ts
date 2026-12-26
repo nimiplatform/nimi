@@ -144,6 +144,7 @@ function makeDetail(slug = 'parentos'): StorefrontDetail {
   return {
     ...card,
     schema_version: 2,
+    revision: REVISION,
     detail_status: 'published',
     publisher: {
       publisher_id: 'nimi-official',
@@ -247,6 +248,26 @@ describe('storefrontDirectoryCommands (main-process read-only IPC)', () => {
     );
   });
 
+  it('forwards the entire page query, distinguishes expired cursors and verifies versioned details', async () => {
+    const calls: URL[] = [];
+    const commands = storefrontDirectoryCommands(() => true, {
+      isPackaged: true,
+      fetchImpl: async url => {
+        calls.push(new URL(url));
+        if (url.includes('version=0.1.10')) return Response.json({ error: 'version_not_found' }, { status: 404 });
+        if (url.includes('after=')) return Response.json({ error: 'invalid_cursor' }, { status: 400 });
+        return Response.json(makeDetail());
+      },
+    });
+    const filters = { q: 'Notes + 201', genre: 'lifestyle', carrier: 'desktop', limit: 50, after: 'old-view' };
+    await assert.rejects(() => commands.storefront_list_catalog({ event: FAKE_EVENT, payload: filters }), /storefront-invalid-cursor/);
+    assert.deepEqual(Object.fromEntries(calls[0]!.searchParams), { ...filters, limit: '50' });
+    const detail = await commands.storefront_read_detail({ event: FAKE_EVENT, payload: { slug: 'parentos', version: '0.1.11' } });
+    assert.equal(detail.revision, REVISION);
+    assert.equal(calls[1]!.searchParams.get('version'), '0.1.11');
+    await assert.rejects(() => commands.storefront_read_detail({ event: FAKE_EVENT, payload: { slug: 'parentos', version: '0.1.10' } }), /storefront-version-changed/);
+  });
+
   it('normalizes non-JSON HTML error pages and oversized responses to storefront-directory-unavailable', async () => {
     const htmlCommands = storefrontDirectoryCommands(() => true, {
       isPackaged: true,
@@ -278,6 +299,29 @@ describe('storefrontDirectoryCommands (main-process read-only IPC)', () => {
       () => mismatchCommands.storefront_read_detail({ event: FAKE_EVENT, payload: { slug: 'parentos' } }),
       /storefront-product-mismatch/,
     );
+  });
+
+  it('passes through only the remaining edge lifetime and treats non-storable details as unavailable for actions', async () => {
+    let response = Response.json(makeDetail(), { headers: { 'Cache-Control': 'public, max-age=60', Age: '57' } });
+    const commands = storefrontDirectoryCommands(() => true, {
+      isPackaged: true,
+      fetchImpl: async (_url, init) => {
+        assert.equal(init.cache, 'no-store');
+        return response;
+      },
+    });
+    const read = () => commands.storefront_read_detail({ event: FAKE_EVENT, payload: { slug: 'parentos', version: '0.1.11' } });
+    const before = Date.now();
+    const result = await read();
+    assert.ok('freshUntil' in result && result.freshUntil <= Date.now() + 3000 && result.freshUntil >= before + 3000);
+    response = Response.json(makeDetail(), { headers: { 'Cache-Control': 'no-store' } });
+    assert.equal((await read()).detail_status, 'pending');
+    for (const status of [404, 410]) {
+      response = new Response('Not found', { status });
+      await assert.rejects(read, /storefront-not-found/);
+    }
+    response = Response.json({ ...makeDetail(), technical: { version: '0.1.12', readme_markdown: '' } });
+    await assert.rejects(read, /storefront-version-changed/);
   });
 
   it('locks packaged builds to production origin and restricts unpackaged preview origins to strict allowlist', async () => {

@@ -20,6 +20,10 @@ import (
 
 const sourceRuntimeRealmURL = "https://realm.nimi.ai"
 
+// Pinned by the dev launcher at build time. The child never reads a trust
+// anchor from its runtime environment.
+var registryPublicKey string
+
 var errSourceRuntimeAlreadyOwned = errors.New("another source Runtime supervisor is active for the current user")
 
 type supervisorConfig struct {
@@ -252,7 +256,11 @@ func buildSourceRuntime(config supervisorConfig) error {
 	if err := os.MkdirAll(filepath.Dir(config.runtimePath), 0o700); err != nil {
 		return fmt.Errorf("create workspace Runtime output directory: %w", err)
 	}
-	command := exec.Command("go", "build", "-tags", config.runtimeBuildTag, "-o", config.runtimePath, "./cmd/nimi")
+	args := []string{"build", "-tags", config.runtimeBuildTag, "-o", config.runtimePath}
+	if registryPublicKey != "" {
+		args = append(args, "-ldflags", "-X github.com/nimiplatform/nimi/runtime/internal/publicappregistry.registryPublicKey="+registryPublicKey)
+	}
+	command := exec.Command("go", append(args, "./cmd/nimi")...)
 	command.Dir = filepath.Join(config.repoRoot, "runtime")
 	command.Env = replaceEnvironment(os.Environ(), "CGO_ENABLED", config.runtimeCGO)
 	command.Stdout = os.Stdout

@@ -106,6 +106,7 @@ test('complete public catalog revision selects posters, derivatives and current 
     ...item,
     app_id: 'studio.minimal',
     slug: 'minimal',
+    capabilities: ['text.generate'],
     display_name: 'Minimal',
     names: { en: 'Minimal', zh: '极简' },
     secondary_genres: [],
@@ -185,7 +186,7 @@ test('complete public catalog revision selects posters, derivatives and current 
   };
   const shared = { schema_version: 2, publisher: null, repository: repo, license: 'MIT', native_info: {} };
   await write('apps/garden.json', { web_info: { version: '1.0.0', safety_profile: {
-    intended_audience: 'general', content_descriptors: [], high_impact_decision_uses: [],
+    intended_audience: 'adult', content_descriptors: ['violence'], high_impact_decision_uses: [],
     ai: { direct_interaction: false, interaction_notice: 'not-applicable', outputs: [], risk_features: [], subject_notice: 'not-applicable' },
     data_practices: { telemetry: [], commercial_features: [], publisher_direct_external_network: false,
       sensitive_data_categories: [], third_party_account: 'none', user_content_sharing: 'none' },
@@ -220,9 +221,9 @@ test('complete public catalog revision selects posters, derivatives and current 
   for (const p of [item, minimalItem, second])
     await db
       .prepare(
-        "INSERT INTO products(slug,app_id,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,1,0,'community',1,'1.0.0',1,?,?)",
+        "INSERT INTO products(slug,app_id,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id,active_shell_bootstrap_json) VALUES(?,?,1,0,'community',1,'1.0.0',1,?,?,?)",
       )
-      .bind(p.slug, p.app_id, commit, 'web.' + p.slug)
+      .bind(p.slug, p.app_id, commit, 'web.' + p.slug, JSON.stringify({ accessMode: p.slug === 'minimal' ? 'guest-preview' : 'auth-required' }))
       .run();
   const store = {
     query: (sql, ...v) =>
@@ -239,6 +240,7 @@ test('complete public catalog revision selects posters, derivatives and current 
       return url.endsWith('.zip') ? archive : manifestBytes;
     },
   };
+  await assert.rejects(syncPublicStorefronts(minimalRoot, commit, store, info), { code: 'ENOENT' });
   const result = await syncPublicStorefronts(root, commit, store, info);
   assert.equal(result.products, 3);
   const get = (q, opts) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q, opts);
@@ -279,13 +281,32 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.ok(detailEtag);
   assert.equal((await get('/garden', { headers: { 'If-None-Match': detailEtag } })).status, 304);
   const details = await detailRes.json();
+  assert.equal(details.revision, first.revision);
   assert.equal(details.detail_status, 'storefront_only');
+  assert.deepEqual((await (await get('?q=STUDIO.GARDEN')).json()).products.map(p => p.slug), ['garden']);
+  for (const suffix of ['?q=garden', '?unknown=x', '/garden?locale=zh']) {
+    assert.equal((await get(suffix)).headers.get('cache-control'), 'no-store');
+  }
+  assert.equal((await get('/garden', { headers: { Authorization: 'test' } })).headers.get('cache-control'), 'no-store');
+  const cached = await get('?sort=featured&limit=1');
+  assert.ok(cached.headers.has('age'), 'default sort and explicit featured sort share a cached response');
   assert.deepEqual(details.safety_summary, { version: '1.0.0', declared: true });
-  assert.equal(details.web.safety_profile.intended_audience, 'general');
+  assert.equal(details.web.safety_profile.intended_audience, 'adult');
+  assert.equal(details.sensitive_adult, true);
+  assert.equal(first.products.find(p => p.slug === 'garden').sensitive_adult, true);
   assert.equal(details.storefront.locales.zh.introduction_markdown, '# 花园');
+  const guests = await (await get('?carrier=hosted-web&access=guest-preview')).json();
+  assert.deepEqual(guests.products.map(p => p.slug), ['minimal']);
+  assert.equal(guests.products[0].web.access_mode, 'guest-preview');
+  assert.deepEqual((await (await get('?cap=text.generate')).json()).products.map(p => p.slug), ['minimal']);
+  assert.equal((await get('?access=unknown')).status, 400);
   // A reviewed Web-only product loses ordinary discovery and its direct detail if its sole source pauses.
   await db.prepare("UPDATE products SET source_active=0 WHERE slug='minimal'").run();
   assert.equal((await get('/minimal')).status, 404);
+  assert.deepEqual((await (await get('?carrier=hosted-web&access=guest-preview')).json()).products, []);
+  const invalidated = await get('?limit=1&after=' + first.next);
+  assert.equal(invalidated.status, 400);
+  assert.equal((await invalidated.json()).error, 'invalid_cursor');
   assert.deepEqual((await (await get('?q=minimal')).json()).products, []);
   assert.equal((await (await get('/home')).json()).shelves[0].items.some(p => p.slug === 'minimal'), false);
   // Immutable presentation doc is edge-cached in caches.default after D1 admission: deleting from R2 still serves cached doc while unblocked.
@@ -308,6 +329,14 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal(blockedBody.technical, null);
   assert.deepEqual((await (await get('/home')).json()).hero_spotlight, []);
   assert.equal((await mf.dispatchFetch(variant)).status, 404);
+  // After the next published revision drops the card, an explicit withdrawal is still distinguishable.
+  const replacement = 'd'.repeat(64);
+  await write('catalog.json', { schema_version: 2, revision: replacement, products: [minimalItem] });
+  await write('home.json', { schema_version: 2, revision: replacement, taxonomy, hero_spotlight: [], shelves: [] });
+  await syncPublicStorefronts(root, commit, store, info);
+  assert.equal((await get('/garden')).status, 410);
+  const staged = (await store.query('SELECT slug,featured_rank FROM storefront_products_v2 WHERE revision=?', replacement)).results;
+  assert.deepEqual(staged, [{ slug: 'minimal', featured_rank: 0 }]);
 });
 
 async function createV2WorkerFixture(t, installerInventory) {
@@ -677,7 +706,15 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   const rev2 = '2'.repeat(64);
   const commit2 = '2'.repeat(40);
   await writeCatalogRevision(rev2);
-  await syncPublicStorefronts(root, commit2, store, {
+  await store.query("UPDATE products SET pc_target_versions_json=? WHERE app_id=?", '{"windows-x86_64":"0.2.0"}', product.app_id);
+  const partial = await syncPublicStorefronts(root, commit2, store, {
+    head: async () => commit2,
+    download: async () => { throw new Error('pending targets cannot require unrelated material'); },
+  });
+  assert.notEqual(partial.revision, rev2);
+  assert.deepEqual((await (await get('/shijing')).json()).pc_targets, ['windows-x86_64']);
+  await store.query("UPDATE products SET pc_target_versions_json=? WHERE app_id=?", '{"windows-x86_64":"0.2.0","macos-aarch64":"0.1.0"}', product.app_id);
+  const complete = await syncPublicStorefronts(root, commit2, store, {
     head: async () => commit2,
     download: async (url) => {
       if (presentationBytes.has(url)) return presentationBytes.get(url);
@@ -685,6 +722,8 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
     },
   });
 
+  assert.equal(complete.revision, rev2);
+  assert.equal((await (await get('/shijing?version=0.1.0')).json()).technical.version, '0.1.0');
   const snapshotTables = [
     'storefront_products_v2',
     'storefront_publishers',
@@ -695,7 +734,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
     (await db.prepare(`SELECT DISTINCT revision FROM ${table} ORDER BY revision`).all()).results.map((r) => r.revision);
 
   for (const table of snapshotTables) {
-    assert.deepEqual(await revisionsIn(table), [rev1, rev2], table + ' retains current + previous');
+    assert.deepEqual(await revisionsIn(table), [partial.revision, rev2].sort(), table + ' retains current + previous');
   }
 
   // Simulate an orphaned/aborted staging revision before rev3 activates.
@@ -736,6 +775,36 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   for (const table of snapshotTables) {
     assert.deepEqual(await revisionsIn(table), [rev2, rev3], table + ' preserves rollback window on unchanged sync');
   }
+});
+
+test('search and pinned editorial slots can reach an eligible product after four full pages', async (t) => {
+  const { db, mf } = await createV2WorkerFixture(t);
+  const rev = 'c'.repeat(64), commit = 'b'.repeat(40);
+  await db.prepare('INSERT INTO storefront_active_catalog VALUES(1,?,?)').bind(rev, commit).run();
+  await db.prepare('INSERT INTO storefront_taxonomy VALUES(?,?)').bind(rev, '{"genres":[],"tags":[]}').run();
+  await db.prepare('INSERT INTO storefront_home VALUES(?,?)').bind(rev, JSON.stringify({
+    hero_spotlight: [{ app_id: 'test.item201' }],
+    shelves: [{ app_ids: ['test.item201'], max_items: 1 }],
+  })).run();
+  await db.prepare(`WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i<201)
+    INSERT INTO products (slug,app_id,visible,blocked,source_active,client_id,active_version,ready,policy_commit)
+    SELECT 'item'||i, 'test.item'||i, 1, 0, 1, 'client'||i, '1.0.0', 1, ? FROM ids`).bind(commit).run();
+  await db.prepare(`INSERT INTO storefront_products_v2
+    SELECT ?,app_id,slug,NULL,NULL,rowid,'',slug,slug,'[]','[]','["hosted-web"]',
+    json_object('app_id',app_id,'slug',slug,'has_storefront',1,'distribution_modes',json_array('hosted-web')),slug FROM products`).bind(rev).run();
+  const read = async suffix => (await mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + suffix)).json();
+  const page = await read('?q=item201');
+  assert.deepEqual(page.products.map(p => p.slug), ['item201']);
+  const home = await read('/home');
+  assert.equal(home.hero_spotlight[0].product.slug, 'item201');
+  assert.equal(home.shelves[0].items[0].slug, 'item201');
+  let batch = await read('');
+  for (let i = 0; i < 4; i++) {
+    assert.equal(batch.products.length, 50);
+    batch = await read('?after=' + batch.next);
+  }
+  assert.deepEqual(batch.products.map(p => p.slug), ['item201']);
+  assert.equal(batch.next, null);
 });
 
 test('bundled apps match each OS and empty shelves omit private IDs', (t) => checkBundledCatalog(t, ['nimi.zhiyu']));

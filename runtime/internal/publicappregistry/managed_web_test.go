@@ -2,8 +2,6 @@ package publicappregistry
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -64,10 +62,8 @@ func TestManagedWebDescriptorResolvesOnBothPlatformsAndWinsHigherSemVer(t *testi
 
 	index := validIndexDocument(nativeDoc)
 	row := index.Apps[nativeDoc.Candidate.AppID]
-	row.LatestAdmittedReleaseByTarget[ManagedWebTargetID] = descriptorPointer{
-		DescriptorID: managedDoc.DescriptorID,
-		Path:         expectedDescriptorPath(managedDoc.Candidate.AppID, managedDoc.Candidate.Version),
-	}
+	body := mustJSON(t, managedDoc)
+	row.Targets[ManagedWebTargetID] = descriptorPointer{Version: managedDoc.Candidate.Version, SHA256: digest(body), Bytes: int64(len(body))}
 	index.Apps[nativeDoc.Candidate.AppID] = row
 
 	documents := validDocuments(t, nativeDoc)
@@ -75,19 +71,19 @@ func TestManagedWebDescriptorResolvesOnBothPlatformsAndWinsHigherSemVer(t *testi
 	documents[expectedDescriptorPath(managedDoc.Candidate.AppID, managedDoc.Candidate.Version)] = mustJSON(t, managedDoc)
 
 	source := &memoryDocumentSource{revision: testRevisionA, documents: documents}
-	client := &Client{source: source}
+	client := source.client()
 	snapshot, err := client.Load(context.Background())
 	if err != nil {
 		t.Fatalf("Load mixed native+managed-web snapshot: %v", err)
 	}
 
 	winListed, err := snapshot.ListVisible(context.Background(), "windows-x86_64", "windows", "x86_64")
-	if err != nil || len(winListed) != 1 || winListed[0].Version != "1.2.4" || winListed[0].Target.TargetID != ManagedWebTargetID {
+	if err != nil || len(winListed) != 1 || winListed[0].Version != "1.2.4" || winListed[0].TargetID != ManagedWebTargetID {
 		t.Fatalf("Windows ListVisible = %+v, err=%v", winListed, err)
 	}
 
 	macListed, err := snapshot.ListVisible(context.Background(), "macos-aarch64", "macos", "arm64")
-	if err != nil || len(macListed) != 1 || macListed[0].Version != "1.2.4" || macListed[0].Target.TargetID != ManagedWebTargetID {
+	if err != nil || len(macListed) != 1 || macListed[0].Version != "1.2.4" || macListed[0].TargetID != ManagedWebTargetID {
 		t.Fatalf("macOS ListVisible = %+v, err=%v", macListed, err)
 	}
 
@@ -119,29 +115,7 @@ func TestManagedWebRejectsCrossCarrierLeakage(t *testing.T) {
 }
 
 func TestRegistryRealThreeBranchSchemaCompilesAndValidatesBothCarriers(t *testing.T) {
-	schemaDir := filepath.Clean(filepath.Join("..", "..", "..", "..", "nimi-app-registry", "schema"))
-	commonRaw, err := os.ReadFile(filepath.Join(schemaDir, "common.schema.json"))
-	if err != nil {
-		t.Skipf("sibling nimi-app-registry schema unavailable at %s: %v", schemaDir, err)
-	}
-	indexRaw, err := os.ReadFile(filepath.Join(schemaDir, "index.schema.json"))
-	if err != nil {
-		t.Fatalf("read index.schema.json: %v", err)
-	}
-	descriptorRaw, err := os.ReadFile(filepath.Join(schemaDir, "approved-descriptor.schema.json"))
-	if err != nil {
-		t.Fatalf("read approved-descriptor.schema.json: %v", err)
-	}
-
-	source := &memoryDocumentSource{
-		revision: testRevisionA,
-		documents: map[string][]byte{
-			commonSchemaPath:     commonRaw,
-			indexSchemaPath:      indexRaw,
-			descriptorSchemaPath: descriptorRaw,
-		},
-	}
-	schemas, err := loadSchemas(context.Background(), source, testRevisionA)
+	schemas, err := loadSchemas(embeddedSchemas)
 	if err != nil {
 		t.Fatalf("Go jsonschema/v6 failed to compile real 3-branch Registry schemas: %v", err)
 	}

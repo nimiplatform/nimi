@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -139,16 +140,25 @@ export async function startComposedPreviewServer({
   const resolvedDist = path.resolve(distDir);
   const workerPath = path.join(resolvedDist, '_worker.js');
   assert(fs.existsSync(workerPath), `Composed _worker.js not found at ${workerPath}`);
-  const workerModule = await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`);
-  const worker = workerModule.default;
-  assert(worker && typeof worker.fetch === 'function', `Invalid default worker export in ${workerPath}`);
-
   const assets = createLocalAssetsBinding(resolvedDist);
-  const env = {
-    ASSETS: assets,
-    ...(appHost ? { APP_HOST: appHost } : {}),
-    ...(catalogOrigin ? { PREVIEW_CATALOG_ORIGIN: catalogOrigin } : {}),
-  };
+  // The catalog preview needs workerd's HTMLRewriter. Use Hosted Web's pinned emulator.
+  let worker, runtime;
+  if (appHost || catalogOrigin) {
+    const { Miniflare, convertV4MiniflareOptions } = createRequire(path.join(repoRoot, 'apps/hosted-web/package.json'))('miniflare');
+    runtime = new Miniflare(convertV4MiniflareOptions({
+      workers: [{
+        name: 'portal', modules: true, script: fs.readFileSync(workerPath, 'utf8'), compatibilityDate: '2026-08-01',
+        serviceBindings: {
+          ASSETS: (request) => assets.fetch(request),
+          ...(appHost ? { APP_HOST: (request) => appHost.fetch(request) } : {}),
+        },
+        bindings: catalogOrigin ? { PREVIEW_CATALOG_ORIGIN: catalogOrigin } : {},
+      }],
+    }));
+    worker = await runtime.getWorker('portal');
+  } else {
+    worker = (await import(`${pathToFileURL(workerPath).href}?t=${Date.now()}`)).default;
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -165,7 +175,7 @@ export async function startComposedPreviewServer({
       }
       const method = req.method || 'GET';
       const webReq = new Request(reqUrl, { method, headers });
-      const webRes = await worker.fetch(webReq, env);
+      const webRes = runtime ? await worker.fetch(webReq) : await worker.fetch(webReq, { ASSETS: assets });
 
       res.statusCode = webRes.status;
       if (typeof webRes.headers.getSetCookie === 'function') {
@@ -200,10 +210,12 @@ export async function startComposedPreviewServer({
     server,
     port: actualPort,
     origin: `http://${host}:${actualPort}`,
-    close: () =>
-      new Promise((resolve, reject) => {
+    close: async () => {
+      await new Promise((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
-      }),
+      });
+      await runtime?.dispose();
+    },
   };
 }
 

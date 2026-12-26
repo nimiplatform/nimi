@@ -133,6 +133,7 @@ const sharedProductShape = {
   published_at: z.string().nullable().optional(),
   updated_at: z.string().nullable(),
   blocked: z.boolean(),
+  sensitive_adult: z.boolean().optional(),
   license: z.string(),
   repository: httpsLink,
   safety_summary: z.object({ version: z.string(), declared: z.boolean() }).nullable(),
@@ -220,9 +221,11 @@ const publisher = z.object({
   support_url: httpsLink,
   verification_tier: z.enum(['first-party', 'verified-partner', 'community']),
 });
+const revision = z.string().regex(/^[a-f0-9]{64}$/u);
 export const storefrontDetailSchema = z
   .object({
     ...detailProductShape,
+    revision,
     schema_version: z.literal(2),
     web: storefrontWebEntrySchema.extend({ safety_profile: safetyProfile.nullable().optional() }).nullable(),
     detail_status: z.enum(['published', 'storefront_only', 'product_only', 'pending', 'blocked']),
@@ -289,7 +292,6 @@ const cursor = z
   .min(1)
   .max(2048)
   .regex(/^[A-Za-z0-9_-]+$/u);
-const revision = z.string().regex(/^[a-f0-9]{64}$/u);
 export const storefrontHomeSchema = z.object({
   schema_version: z.literal(2),
   revision,
@@ -325,6 +327,9 @@ export const storefrontFiltersSchema = z.strictObject({
 export type StorefrontFilters = z.infer<typeof storefrontFiltersSchema>;
 export type StorefrontCard = z.infer<typeof storefrontCardSchema>;
 export type StorefrontDetail = z.infer<typeof storefrontDetailSchema>;
+export function isStorefrontDetailReady(detail: StorefrontDetail): boolean {
+  return !detail.blocked && detail.detail_status !== 'blocked' && detail.detail_status !== 'pending';
+}
 export type StorefrontPage = z.infer<typeof storefrontPageSchema>;
 export type StorefrontHome = z.infer<typeof storefrontHomeSchema>;
 export type StorefrontSlot = z.infer<typeof slot>;

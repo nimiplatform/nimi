@@ -41,7 +41,7 @@ function run(): LocalDevelopmentRun {
 
 function release(sourceClass: AppPackageSourceClass, version: string): CommittedAppRelease {
   return {
-    displayName: 'Example installed App', appAccess: [], programFilesMissing: false, appId: 'example.shared', sourceClass, version, releaseRef: `release:${sourceClass}:${version}`,
+    displayName: 'Example installed App', appAccess: [], programFilesMissing: false, productOrigin: '', admissionTrustTier: '', appId: 'example.shared', sourceClass, version, releaseRef: `release:${sourceClass}:${version}`,
     launchSelector: new Uint8Array([sourceClass]), committedAt: { seconds: '1788134400', nanos: 0 },
   };
 }
@@ -114,7 +114,7 @@ describe('Desktop Apps source-qualified projection', () => {
   it('merges one Catalog target with the same verified lifecycle row without collapsing Developer Mode', async () => {
     const target = catalogTarget();
     const projection = await projectAppsPanel({
-      listApprovedCatalogTargets: async () => [target],
+      listApprovedCatalogTargets: async () => ({ status: 'loaded' as const, targets: [target] }),
       listRegistrations: async () => [registration()], listRuns: async () => [run()],
       listCommittedReleases: async () => [release(AppPackageSourceClass.VERIFIED, '2.0.0')],
       listPackageJobs: async () => [],
@@ -174,7 +174,7 @@ describe('Desktop Apps source-qualified projection', () => {
     const projection = await projectAppsPanel({
       ...emptyLocal,
       listRegistrations: async () => [registration()],
-      listApprovedCatalogTargets: async () => [catalogTarget()],
+      listApprovedCatalogTargets: async () => ({ status: 'loaded' as const, targets: [catalogTarget()] }),
       listCommittedReleases: async () => [release(AppPackageSourceClass.VERIFIED, '2.0.0'), release(AppPackageSourceClass.USER_IMPORTED, '1.0.0')],
       listPackageJobs: async () => [],
     }, { catalog: { status: 'loaded', targets: [catalogTarget()] } });
@@ -346,12 +346,13 @@ it('keeps App information failures visible without retrying on every lifecycle p
   const target = catalogTarget();
   let attempts = 0;
   const source = {
-    listRegistrations: async () => [], listRuns: async () => [], listPackageJobs: async () => [], listCommittedReleases: async () => [],
-    listApprovedCatalogTargets: async () => [target],
+    listRegistrations: async () => [], listRuns: async () => [], listPackageJobs: async () => [],
+    listCommittedReleases: async () => [release(AppPackageSourceClass.VERIFIED, '1.0.0')],
+    listApprovedCatalogTargets: async () => ({ status: 'loaded' as const, targets: [target] }),
     readPackageInfo: async (request: import('@nimiplatform/sdk/runtime/wire-types').GetAppPackageInfoRequest) => {
       attempts += 1;
-      assert.deepEqual(request.approvedTargetSelector, target.approvedTargetSelector);
-      assert.equal(request.launchSelector.length, 0);
+      assert.equal(request.approvedTargetSelector.length, 0);
+      assert.ok(request.launchSelector.length);
       throw new Error('information asset unavailable');
     },
   };
@@ -404,7 +405,7 @@ describe('Desktop Apps projection structural sharing', () => {
 });
 
 describe('Desktop Apps Steam-style installed grouping and filtering', () => {
-  it('orders installed/local-dev apps above uninstalled catalog apps and supports installed-only filtering', async () => {
+  it('keeps uninstalled Runtime rows out of inventory and supports installed-only filtering', async () => {
     const devReg = registration({ appId: 'example.dev', displayName: 'Dev App', updatedAtUnixMs: 1_000 });
     const runningReg = registration({ selector: 'dev-running', appId: 'example.running', displayName: 'Running App', updatedAtUnixMs: 500 });
     const runningRun: LocalDevelopmentRun = { ...run(), selector: 'dev-running', appId: 'example.running', displayName: 'Running App' };
@@ -416,16 +417,14 @@ describe('Desktop Apps Steam-style installed grouping and filtering', () => {
       listRuns: async () => [runningRun],
       listCommittedReleases: async () => [installedRel],
       listPackageJobs: async () => [],
-      listApprovedCatalogTargets: async () => [catalogOnly],
+      listApprovedCatalogTargets: async () => ({ status: 'loaded' as const, targets: [catalogOnly] }),
     }, { catalog: { status: 'loaded', targets: [catalogOnly] } });
     assert.equal(projection.status, 'loaded');
     if (projection.status !== 'loaded') return;
 
     const groups = sortAppGroups(groupAppsEntries(projection.entries), 'updated');
     const installedFlags = groups.map((group) => ({ appId: group.appId, installed: isGroupInstalled(group) }));
-    assert.equal(installedFlags.at(-1)?.appId, 'example.catalog-only');
-    assert.equal(installedFlags.at(-1)?.installed, false);
-    assert.ok(installedFlags.slice(0, -1).every((item) => item.installed));
+    assert.ok(installedFlags.every(item => item.installed));
 
     const installedOnly = filterAppGroupsByState(groups, 'installed');
     assert.deepEqual(installedOnly.map((group) => group.appId).sort(), ['example.dev', 'example.installed', 'example.running']);
@@ -433,6 +432,6 @@ describe('Desktop Apps Steam-style installed grouping and filtering', () => {
     const sections = splitRailGroups(groups);
     assert.deepEqual(sections.running.map((group) => group.appId), ['example.running']);
     assert.deepEqual(sections.installed.map((group) => group.appId).sort(), ['example.dev', 'example.installed']);
-    assert.deepEqual(sections.catalog.map((group) => group.appId), ['example.catalog-only']);
+    assert.deepEqual(sections.catalog, []);
   });
 });

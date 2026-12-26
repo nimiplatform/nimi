@@ -17,6 +17,7 @@ import {
   type StartAppPackageInstallResponse,
   type ApprovedAppCatalogTarget,
 } from '@nimiplatform/sdk/runtime/wire-types';
+import { readApprovedCatalog, resolveApprovedCatalogTarget } from '../src/shell/renderer/features/apps/apps-catalog.js';
 import { startAppsPackageInstall, startAppsPackageUpdate } from '../src/shell/renderer/features/apps/apps-install-runtime.js';
 import { canRequestCatalogUpdate, hasAvailableCatalogUpdate } from '../src/shell/renderer/features/apps/apps-card-actions.js';
 
@@ -84,7 +85,7 @@ describe('Desktop approved App install intent', () => {
   it('freezes both update selectors and dispatches only once after confirmation', async () => {
     const calls: unknown[] = [];
     const controller = createAppsInstallIntentController({ startInstall: async () => { throw new Error('wrong operation'); }, startUpdate: async (target, installed, version) => { calls.push([[...target], [...installed], version]); return { kind: 'started' }; }, refresh: () => undefined });
-    const installed = { displayName: 'Example', appAccess: [], programFilesMissing: false, appId: 'publisher.example', sourceClass: AppPackageSourceClass.VERIFIED, version: '1.2.2', releaseRef: 'old-release', launchSelector: new Uint8Array([4, 5, 6]) };
+    const installed = { displayName: 'Example', appAccess: [], programFilesMissing: false, productOrigin: '', admissionTrustTier: '', appId: 'publisher.example', sourceClass: AppPackageSourceClass.VERIFIED, version: '1.2.2', releaseRef: 'old-release', launchSelector: new Uint8Array([4, 5, 6]) };
     const target = catalogTarget();
     const result = await controller.requestUpdate(target, installed);
     assert.equal(result.kind, 'confirmation-required');
@@ -224,13 +225,19 @@ describe('Desktop approved App install intent', () => {
     assert.equal(refreshes, 3);
   });
 
-  it('invalidates an open confirmation when policy or exact selector facts change', () => {
+  it('preserves the original choice across unrelated commits and rejects changed disclosure facts', () => {
     const target = catalogTarget();
     const intent = snapshotAppsInstallIntent(target);
     assert.equal(approvedCatalogTargetMatchesIntent(target, intent), true);
     assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ policyBlocked: true }), intent), false);
-    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ observedRegistryRevision: 'c'.repeat(40) }), intent), false);
-    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ approvedTargetSelector: new Uint8Array([1, 2, 4]) }), intent), false);
+    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({
+      observedRegistryRevision: 'c'.repeat(40), approvedTargetSelector: new Uint8Array([1, 2, 4]),
+    }), intent), true);
+    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ approvedTargetSelector: new Uint8Array() }), intent), true);
+    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ targetId: 'desktop-universal' }), intent), false);
+    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ appAccess: ['realm.data'] }), intent), false);
+    assert.equal(approvedCatalogTargetMatchesIntent(catalogTarget({ version: '1.2.4' }), intent), false);
+    assert.deepEqual([...intent.approvedTargetSelector], [1, 2, 3]);
   });
 
   it('starts managed-web desktop-universal installation directly in one step and rejects contradictory posture', async () => {
@@ -336,4 +343,49 @@ describe('Desktop install intent carries the publisher safety declaration', () =
     assert.equal(unknown.kind, 'confirmation-required');
     assert.equal(controller.pending()?.update?.installedSafetyDeclaration, undefined, 'an unread installed declaration stays unknown rather than undeclared');
   });
+});
+
+it('queries installed updates with zero IDs and rechecks a stale selection once without changing targets', async () => {
+  const requests: unknown[] = [];
+  const selection = { appId: 'publisher.example', targetId: 'windows-x86_64', version: '1.2.3' };
+  let version = '1.2.4';
+  let resolveCalls = 0;
+  const stale = createNimiError({ reasonCode: 'APP_PACKAGE_SELECTION_STALE', message: 'stale' });
+  const apps: Parameters<typeof resolveApprovedCatalogTarget>[0] = {
+    async listApprovedAppCatalogTargets(request) {
+      requests.push(request);
+      return {
+        targets: request.appIds.length ? [catalogTarget({ version, approvedTargetSelector: new Uint8Array() })] : [],
+        reasonCode: ReasonCode.ACTION_EXECUTED, updatedAt: undefined, refreshInProgress: false, stale: false,
+        hostTarget: 'windows-x86_64',
+      };
+    },
+    async resolveApprovedAppTarget(request) {
+      resolveCalls++;
+      assert.deepEqual(request, selection);
+      if (resolveCalls < 3) throw stale;
+      return { reasonCode: ReasonCode.ACTION_EXECUTED, target: catalogTarget() };
+    },
+  };
+  const updates = await readApprovedCatalog(apps);
+  assert.equal(updates.hostTarget, 'windows-x86_64');
+  assert.deepEqual(updates.targets, []);
+  await assert.rejects(resolveApprovedCatalogTarget(apps, selection), error => error === stale);
+  assert.equal(resolveCalls, 1);
+  version = '1.2.3';
+  assert.equal((await resolveApprovedCatalogTarget(apps, selection)).version, selection.version);
+  assert.equal(resolveCalls, 3);
+  assert.deepEqual(requests, [
+    { appIds: [], forceRefresh: false, awaitRefresh: false },
+    { appIds: ['publisher.example'], forceRefresh: true, awaitRefresh: false },
+    { appIds: ['publisher.example'], forceRefresh: true, awaitRefresh: false },
+  ]);
+  await assert.rejects(resolveApprovedCatalogTarget({
+    ...apps,
+    resolveApprovedAppTarget: async () => ({ reasonCode: ReasonCode.ACTION_EXECUTED, target: catalogTarget({ version: '1.2.4' }) }),
+  }, selection), /selected App version/);
+  await assert.rejects(resolveApprovedCatalogTarget({
+    resolveApprovedAppTarget: async () => { throw stale; },
+    listApprovedAppCatalogTargets: async () => { throw new Error('offline'); },
+  }, selection), error => error === stale, 'failed refresh must not hide the need to choose again');
 });

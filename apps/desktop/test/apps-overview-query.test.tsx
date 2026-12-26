@@ -97,7 +97,7 @@ test('a run that starts during the first inventory read stays focusable without 
     ...localSource(),
     listRegistrations: async () => [{ ...registration, selector: 'dev-project-other' }, registration],
     listRuns: async () => ++runs === 1 ? first.promise : [run(runs === 2 ? 'running' : 'stopped')],
-    listApprovedCatalogTargets: async () => { catalog++; return []; },
+    listApprovedCatalogTargets: async () => { catalog++; return { status: 'loaded', targets: [] }; },
   });
   const group = () => groupAppsEntries(view.loaded().entries).find(row => row.appId === current.appId);
   try {
@@ -175,7 +175,7 @@ test('local inventory appears while catalog and artwork are pending; remote-only
   const reads: string[] = [];
   const view = await mountOverview({
     ...localSource(),
-    listApprovedCatalogTargets: () => catalog.promise,
+    listApprovedCatalogTargets: async () => ({ status: 'loaded', targets: await catalog.promise }),
     readPackageInfo: async (request) => { reads.push(request.installedReleaseRef); return info.promise; },
   });
   try {
@@ -211,7 +211,7 @@ test('catalog failure preserves imported local apps', async () => {
   const view = await mountOverview({
     ...base,
     listCommittedReleases: async () => (await base.listCommittedReleases()).map((row) => ({ ...row, sourceClass: AppPackageSourceClass.USER_IMPORTED })),
-    listApprovedCatalogTargets: () => recovered ? Promise.resolve([]) : catalog.promise,
+    listApprovedCatalogTargets: async () => ({ status: 'loaded', targets: recovered ? [] : await catalog.promise }),
   });
   try {
     assert.equal(view.state().isPending, false);
@@ -233,7 +233,7 @@ test('catalog updates cannot attach verified targets to an imported release', as
   const view = await mountOverview({
     ...base,
     listCommittedReleases: async () => (await base.listCommittedReleases()).map((row) => ({ ...row, sourceClass: AppPackageSourceClass.USER_IMPORTED })),
-    listApprovedCatalogTargets: async () => [{ appId: 'example.installed', version: '2.0.0' } as ApprovedAppCatalogTarget],
+    listApprovedCatalogTargets: async () => ({ status: 'loaded', targets: [{ appId: 'example.installed', version: '2.0.0' } as ApprovedAppCatalogTarget] }),
   });
   try {
     assert.equal(view.loaded().catalogStatus, 'loaded');
@@ -244,7 +244,7 @@ test('catalog updates cannot attach verified targets to an imported release', as
 
 test('conflicting catalog rows fail only the remote projection', async () => {
   const target = { appId: 'example.installed', version: '2.0.0' } as ApprovedAppCatalogTarget;
-  const view = await mountOverview({ ...localSource(), listApprovedCatalogTargets: async () => [target, target] });
+  const view = await mountOverview({ ...localSource(), listApprovedCatalogTargets: async () => ({ status: 'loaded', targets: [target, target] }) });
   try {
     assert.equal(view.loaded().catalogStatus, 'unavailable');
     assert.equal(view.loaded().entries[0]?.identity.displayName, 'Installed');
@@ -259,7 +259,7 @@ test('offline browser state still reads local Runtime inventory and stored Catal
     ...localSource(),
     listApprovedCatalogTargets: async () => {
       catalogReads += 1;
-      return { targets: [target], stale: true, updatedAtUnixMs: 123 };
+      return { targets: [target], status: 'stale' as const, updatedAtUnixMs: 123 };
     },
   }, false);
   try {

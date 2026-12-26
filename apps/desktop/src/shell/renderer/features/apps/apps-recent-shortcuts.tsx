@@ -6,6 +6,7 @@ import { appName } from '@nimiplatform/storefront-ui';
 import { storefrontImage, type StorefrontCard } from '@nimiplatform/storefront-ui/core';
 import {
   actionPlanForEntry,
+  appPolicyDenial,
   appsActionsLocked,
   pendingActionForEntry,
   type AppCardActionId,
@@ -116,7 +117,7 @@ function LocalShortcut({ group, pending, onAction, onHide }: {
   const status = transition ? t('Apps.runState.' + transition)
     : primary === 'repair' ? t('Apps.unified.repairBadge')
     : phase ? t('Apps.phase.' + phase)
-    : entry.catalogTarget?.policyBlocked ? t('Apps.state.blockedByPolicy')
+    : appPolicyDenial(entry) ? t('Apps.state.blockedByPolicy')
     : installedFocusFailure(entry.run) ? t('Apps.focusFailed')
     : visual === 'failed' ? t('Apps.runState.failed')
     : null;

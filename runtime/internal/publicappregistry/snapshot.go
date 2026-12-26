@@ -6,17 +6,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
-	"mime"
-	"net/http"
-	"net/url"
-	"reflect"
+	"io/fs"
 	"regexp"
 	goruntime "runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dlclark/regexp2"
@@ -35,10 +30,6 @@ const (
 
 const (
 	canonicalRepository      = "nimiplatform/nimi-app-registry"
-	canonicalBranch          = "main"
-	canonicalGitRefsURL      = "https://github.com/" + canonicalRepository + ".git/info/refs?service=git-upload-pack"
-	gitRefsMediaType         = "application/x-git-upload-pack-advertisement"
-	canonicalRawContentBase  = "https://raw.githubusercontent.com/" + canonicalRepository
 	canonicalSchemaDraftID   = "https://json-schema.org/draft/2020-12/schema"
 	canonicalCommonSchemaID  = "https://registry.nimi.ai/schema/common.schema.json"
 	canonicalIndexSchemaID   = "https://registry.nimi.ai/schema/index.schema.json"
@@ -47,8 +38,6 @@ const (
 	indexSchemaPath          = "schema/index.schema.json"
 	descriptorSchemaPath     = "schema/approved-descriptor.schema.json"
 	indexDocumentPath        = "index.json"
-	maxCommitDocumentBytes   = int64(64 * 1024)
-	maxSchemaDocumentBytes   = int64(512 * 1024)
 	maxIndexDocumentBytes    = int64(4 * 1024 * 1024)
 	maxDescriptorDocumentLen = int64(1024 * 1024)
 	canonicalRequestTimeout  = 15 * time.Second
@@ -64,31 +53,13 @@ var (
 	ErrPolicyBlocked           = errors.New("public App Registry target is policy blocked")
 	ErrRegistryUnavailable     = errors.New("public App Registry is unavailable")
 
-	commitSHAPattern     = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	versionPattern       = regexp.MustCompile(`^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$`)
-	targetIDPattern      = regexp.MustCompile(`^[a-z0-9]+(?:[_-][a-z0-9]+)*$`)
-	descriptorPathRegexp = regexp.MustCompile(`^descriptors/(` + appidentity.Pattern + `)/([^/]+)\.json$`)
+	commitSHAPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	versionPattern   = regexp.MustCompile(`^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$`)
+	targetIDPattern  = regexp.MustCompile(`^[a-z0-9]+(?:[_-][a-z0-9]+)*$`)
 )
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-eco-002b
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-014a
-
-// Client resolves only the canonical public Registry main branch. The source
-// is intentionally private so product code cannot supply a fork, local path,
-// environment URL, or caller-selected Registry.
-type Client struct {
-	source documentSource
-	cache  snapshotCache
-}
-
-type documentSource interface {
-	resolveMainRevision(context.Context) (string, error)
-	readAt(context.Context, string, string, int64) ([]byte, error)
-}
-
-type canonicalGitHubSource struct {
-	httpClient *http.Client
-}
 
 type denySchemaLoader struct{}
 
@@ -116,22 +87,8 @@ func compileECMARegexp(expression string) (jsonschema.Regexp, error) {
 	return (*ecmaRegexp)(re), nil
 }
 
-// NewCanonicalClient creates the sole production Registry source. It accepts
-// no repository, branch, URL, filesystem, or transport input.
-func NewCanonicalClient() *Client {
-	transport := http.DefaultTransport
-	if defaultTransport, ok := http.DefaultTransport.(*http.Transport); ok {
-		transport = defaultTransport.Clone()
-	}
-	return &Client{source: newCanonicalGitHubSource(transport)}
-}
-
-// ListCurrentPlatformTargets projects the canonical Registry for the exact
-// package target implemented by this Runtime build. Adding a future platform
-// extends this closed mapping; callers never choose a target, origin, branch,
-// or Registry revision.
-func (c *Client) ListCurrentPlatformTargets(ctx context.Context) ([]ResolvedApprovedTarget, error) {
-	targetID, expectedOS, expectedArch, err := CurrentPlatformTarget()
+func (c *Client) ListCurrentPlatformTargets(ctx context.Context) ([]BrowseTarget, error) {
+	host, os, arch, err := CurrentPlatformTarget()
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +96,7 @@ func (c *Client) ListCurrentPlatformTargets(ctx context.Context) ([]ResolvedAppr
 	if err != nil {
 		return nil, err
 	}
-	return snapshot.ListVisible(ctx, targetID, expectedOS, expectedArch)
+	return snapshot.ListVisible(ctx, host, os, arch)
 }
 
 // CurrentPlatformTarget exposes this Runtime's implemented target to its own
@@ -158,27 +115,18 @@ func currentPlatformTarget(goos, goarch string) (string, string, string, error) 
 	return "", "", "", fmt.Errorf("public App Catalog is unavailable for %s/%s: %w", goos, goarch, ErrCatalogTargetNotFound)
 }
 
-func newCanonicalGitHubSource(transport http.RoundTripper) *canonicalGitHubSource {
-	return &canonicalGitHubSource{httpClient: &http.Client{
-		Transport: transport,
-		Timeout:   canonicalRequestTimeout,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return errors.New("public App Registry redirects are forbidden")
-		},
-	}}
+// Snapshot contains only the signed approval index. No descriptor I/O while browsing.
+type Snapshot struct {
+	client   *Client
+	revision string
+	index    registryIndexDocument
+	raw      []byte
 }
 
-// Snapshot is one immutable Registry view. Index, schemas, and descriptors are
-// always read from Revision; the mutable main branch is never re-read inside a
-// snapshot.
-type Snapshot struct {
-	source              documentSource
-	revision            string
-	index               registryIndexDocument
-	descriptorSchema    *jsonschema.Schema
-	descriptorMu        sync.Mutex
-	descriptorBytes     map[string][]byte
-	descriptorCacheSize int
+// Policy distinguishes absence in the complete index from presentation filters.
+func (s *Snapshot) Policy(appID string) (KillSwitch, bool) {
+	row, ok := s.index.Apps[appID]
+	return cloneKillSwitch(row.KillSwitch), ok
 }
 
 func (s *Snapshot) Revision() string {
@@ -202,56 +150,40 @@ func TargetCompatibleWithPlatform(target Target, expectedOS, expectedArch string
 		target.ExecutionProfileRef == ManagedWebExecutionProfileRef
 }
 
-// ListVisible resolves every public App that has an admitted pointer for the
-// current platform target or cross-platform desktop-universal, choosing the
-// highest semantic version when both exist (preferring desktop-universal on tie).
-// A malformed visible row fails the whole snapshot rather than silently disappearing.
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040b
-func (s *Snapshot) ListVisible(ctx context.Context, targetID, expectedOS, expectedArch string) ([]ResolvedApprovedTarget, error) {
-	if s == nil || !targetIDPattern.MatchString(targetID) || !validTargetPlatform(expectedOS, expectedArch) {
-		return nil, fmt.Errorf("list approved App targets: %w", ErrInvalidRegistrySnapshot)
+func (s *Snapshot) selectTarget(row registryAppRow, host string) (string, descriptorPointer) {
+	id := host
+	ptr := row.Targets[host]
+	if web, ok := row.Targets[ManagedWebTargetID]; ok && (ptr.Version == "" || semver.Compare("v"+web.Version, "v"+ptr.Version) >= 0) {
+		id, ptr = ManagedWebTargetID, web
 	}
-	appIDs := make([]string, 0, len(s.index.Apps))
+	return id, ptr
+}
+
+// ListVisible returns discovery facts only. Selectors require a verified descriptor.
+func (s *Snapshot) ListVisible(ctx context.Context, host, os, arch string) ([]BrowseTarget, error) {
+	if !validTargetPlatform(os, arch) || !targetIDPattern.MatchString(host) {
+		return nil, ErrInvalidRegistrySnapshot
+	}
+	result := make([]BrowseTarget, 0, len(s.index.Apps))
 	for appID, row := range s.index.Apps {
-		if row.Visibility != "public" {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		id, ptr := s.selectTarget(row, host)
+		if (row.Visibility != "public" || ptr.Version == "") && !row.KillSwitch.Active {
 			continue
 		}
-		_, hasNative := row.LatestAdmittedReleaseByTarget[targetID]
-		_, hasUniversal := row.LatestAdmittedReleaseByTarget[ManagedWebTargetID]
-		if hasNative || hasUniversal {
-			appIDs = append(appIDs, appID)
+		t := BrowseTarget{AppID: appID, Version: ptr.Version, TargetID: id, OS: os, Arch: arch,
+			ObservedRegistryRevision: s.revision, Origin: row.Origin, Upstream: cloneProductUpstream(row.Upstream), KillSwitch: cloneKillSwitch(row.KillSwitch)}
+		if id == ManagedWebTargetID {
+			t.OS, t.Arch = "any", "any"
 		}
+		if ptr.Version != "" {
+			t.DescriptorID = appID + "@" + ptr.Version
+		}
+		result = append(result, t)
 	}
-	sort.Strings(appIDs)
-	result := make([]ResolvedApprovedTarget, 0, len(appIDs))
-	for _, appID := range appIDs {
-		row := s.index.Apps[appID]
-		candidates := make([]ResolvedApprovedTarget, 0, 2)
-		if _, ok := row.LatestAdmittedReleaseByTarget[targetID]; ok {
-			resolved, err := s.Resolve(ctx, appID, targetID, expectedOS, expectedArch)
-			if err != nil {
-				return nil, fmt.Errorf("list approved App target %s/%s: %w", appID, targetID, err)
-			}
-			candidates = append(candidates, resolved)
-		}
-		if ManagedWebTargetID != targetID {
-			if _, ok := row.LatestAdmittedReleaseByTarget[ManagedWebTargetID]; ok {
-				resolved, err := s.Resolve(ctx, appID, ManagedWebTargetID, expectedOS, expectedArch)
-				if err != nil {
-					return nil, fmt.Errorf("list approved App target %s/%s: %w", appID, ManagedWebTargetID, err)
-				}
-				candidates = append(candidates, resolved)
-			}
-		}
-		selected := candidates[0]
-		for _, candidate := range candidates[1:] {
-			cmp := semver.Compare("v"+candidate.Version, "v"+selected.Version)
-			if cmp > 0 || (cmp == 0 && candidate.Target.TargetID == ManagedWebTargetID) {
-				selected = candidate
-			}
-		}
-		result = append(result, selected)
-	}
+	sort.Slice(result, func(i, j int) bool { return result[i].AppID < result[j].AppID })
 	return result, nil
 }
 
@@ -259,26 +191,57 @@ type ApprovedTargetSelector struct {
 	descriptorID           string
 	targetID               string
 	observedRegistryCommit string
+	descriptorSHA256       string
+	descriptorBytes        int64
+	storedIdentity         bool
 }
 
 func (s ApprovedTargetSelector) DescriptorID() string           { return s.descriptorID }
 func (s ApprovedTargetSelector) TargetID() string               { return s.targetID }
 func (s ApprovedTargetSelector) ObservedRegistryCommit() string { return s.observedRegistryCommit }
 
+// NeedsDescriptorPin identifies a local release identity that predates signed
+// objects. It is never selectable by an external request.
+func (s ApprovedTargetSelector) NeedsDescriptorPin() bool {
+	return s.storedIdentity && s.descriptorSHA256 == ""
+}
+
+func (s ApprovedTargetSelector) WithCommittedPin(hash string, size int64) (ApprovedTargetSelector, error) {
+	if !s.NeedsDescriptorPin() || !sha256Text(hash) || size <= 0 || size > maxDescriptorDocumentLen {
+		return ApprovedTargetSelector{}, ErrInvalidSelector
+	}
+	s.descriptorSHA256, s.descriptorBytes = hash, size
+	return s, nil
+}
+
 func (s ApprovedTargetSelector) Encode() (string, error) {
 	if !s.valid() {
 		return "", ErrInvalidSelector
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	return approvedSelectorPrefix + encode([]byte(s.descriptorID)) + "." + encode([]byte(s.targetID)) + "." + encode([]byte(s.observedRegistryCommit)), nil
+	identity := approvedSelectorPrefix + encode([]byte(s.descriptorID)) + "." + encode([]byte(s.targetID)) + "." + encode([]byte(s.observedRegistryCommit))
+	if s.storedIdentity {
+		return identity, nil
+	}
+	return identity + "." + s.descriptorSHA256 + "." + strconv.FormatInt(s.descriptorBytes, 10), nil
 }
 
 func ParseApprovedTargetSelector(value string) (ApprovedTargetSelector, error) {
+	return parseReference(value, false)
+}
+
+// ParseCommittedReference reads only installation-owned release and queue identities.
+// A stored identity is never accepted on an action RPC or used as an asset locator.
+func ParseCommittedReference(value string) (ApprovedTargetSelector, error) {
+	return parseReference(value, true)
+}
+
+func parseReference(value string, committed bool) (ApprovedTargetSelector, error) {
 	if !strings.HasPrefix(value, approvedSelectorPrefix) || value != strings.TrimSpace(value) {
 		return ApprovedTargetSelector{}, ErrInvalidSelector
 	}
 	parts := strings.Split(strings.TrimPrefix(value, approvedSelectorPrefix), ".")
-	if len(parts) != 3 {
+	if len(parts) != 5 && !(committed && len(parts) == 3) {
 		return ApprovedTargetSelector{}, ErrInvalidSelector
 	}
 	decode := func(part string) (string, error) {
@@ -300,8 +263,13 @@ func ParseApprovedTargetSelector(value string) (ApprovedTargetSelector, error) {
 	if err != nil {
 		return ApprovedTargetSelector{}, err
 	}
-	selector := ApprovedTargetSelector{
-		descriptorID: descriptorID, targetID: targetID, observedRegistryCommit: revision,
+	selector := ApprovedTargetSelector{descriptorID: descriptorID, targetID: targetID, observedRegistryCommit: revision, storedIdentity: len(parts) == 3}
+	if !selector.storedIdentity {
+		selector.descriptorSHA256 = parts[3]
+		selector.descriptorBytes, err = strconv.ParseInt(parts[4], 10, 64)
+		if err != nil {
+			return ApprovedTargetSelector{}, ErrInvalidSelector
+		}
 	}
 	canonical, err := selector.Encode()
 	if err != nil || canonical != value {
@@ -312,7 +280,7 @@ func ParseApprovedTargetSelector(value string) (ApprovedTargetSelector, error) {
 
 func (s ApprovedTargetSelector) valid() bool {
 	return validDescriptorID(s.descriptorID) && targetIDPattern.MatchString(s.targetID) &&
-		commitSHAPattern.MatchString(s.observedRegistryCommit)
+		commitSHAPattern.MatchString(s.observedRegistryCommit) && (s.storedIdentity || sha256Text(s.descriptorSHA256) && s.descriptorBytes > 0 && s.descriptorBytes <= maxDescriptorDocumentLen)
 }
 
 type KillSwitch struct {
@@ -455,50 +423,49 @@ type ProductUpstream struct {
 }
 
 type ResolvedApprovedTarget struct {
-	Selector                        ApprovedTargetSelector
-	RegistryRevision                string
-	DescriptorID                    string
-	AppID                           string
-	DisplayName                     string
-	Version                         string
-	Visibility                      string
-	Origin                          string
-	Upstream                        *ProductUpstream
-	KillSwitch                      KillSwitch
-	Publisher                       Publisher
-	Source                          Source
-	Release                         Release
-	Package                         Package
-	Admission                       Admission
+	DescriptorSHA256       string
+	DescriptorBytes        int64
+	Selector               ApprovedTargetSelector
+	RegistryRevision       string
+	DescriptorID           string
+	AppID                  string
+	DisplayName            string
+	Version                string
+	Visibility             string
+	Origin                 string
+	Upstream               *ProductUpstream
+	KillSwitch             KillSwitch
+	Publisher              Publisher
+	Source                 Source
+	Release                Release
+	Package                Package
+	Admission              Admission
 	AppAccess              []string
 	CapabilityContractRefs []string
 	StoragePolicy          StoragePolicy
-	UpdateChannel                   string
-	RollbackMarker                  string
-	Support                         Support
-	Target                          Target
+	UpdateChannel          string
+	RollbackMarker         string
+	Support                Support
+	Target                 Target
 	// Publisher safety declaration as admitted; nil means undeclared.
 	SafetyProfile *appsafety.Profile
 }
 
 type registryIndexDocument struct {
-	SchemaVersion int                       `json:"schema_version"`
+	SchemaVersion int                       `json:"schema"`
 	Apps          map[string]registryAppRow `json:"apps"`
 }
-
 type registryAppRow struct {
-	DisplayName                   string                       `json:"display_name"`
-	Visibility                    string                       `json:"visibility"`
-	AdmissionStatus               string                       `json:"admission_status"`
-	Origin                        string                       `json:"origin,omitempty"`
-	Upstream                      *ProductUpstream             `json:"upstream,omitempty"`
-	KillSwitch                    KillSwitch                   `json:"kill_switch"`
-	LatestAdmittedReleaseByTarget map[string]descriptorPointer `json:"latest_admitted_release_by_target"`
+	Visibility string                       `json:"visibility"`
+	Origin     string                       `json:"origin"`
+	Upstream   *ProductUpstream             `json:"upstream,omitempty"`
+	KillSwitch KillSwitch                   `json:"kill_switch"`
+	Targets    map[string]descriptorPointer `json:"targets"`
 }
-
 type descriptorPointer struct {
-	DescriptorID string `json:"descriptor_id"`
-	Path         string `json:"path"`
+	Version string `json:"version"`
+	SHA256  string `json:"descriptor_sha256"`
+	Bytes   int64  `json:"descriptor_bytes"`
 }
 
 type publisherSubmission struct {
@@ -516,21 +483,21 @@ type aggregateAsset struct {
 }
 
 type approvedCandidate struct {
-	AppID                           string          `json:"app_id"`
-	DisplayName                     string          `json:"display_name"`
-	Version                         string          `json:"version"`
-	Publisher                       Publisher       `json:"publisher"`
-	Source                          Source          `json:"source"`
-	Release                         Release         `json:"release"`
-	Aggregate                       aggregateAsset  `json:"aggregate"`
-	Package                         Package         `json:"package"`
-	AppAccess              []string        `json:"app_access"`
-	CapabilityContractRefs []string        `json:"capability_contract_refs"`
-	StoragePolicy          StoragePolicy   `json:"storage_policy"`
-	UpdateChannel                   string          `json:"update_channel"`
-	RollbackMarker                  string          `json:"rollback_marker"`
-	Support                         Support         `json:"support"`
-	Targets                         []Target        `json:"targets"`
+	AppID                  string         `json:"app_id"`
+	DisplayName            string         `json:"display_name"`
+	Version                string         `json:"version"`
+	Publisher              Publisher      `json:"publisher"`
+	Source                 Source         `json:"source"`
+	Release                Release        `json:"release"`
+	Aggregate              aggregateAsset `json:"aggregate"`
+	Package                Package        `json:"package"`
+	AppAccess              []string       `json:"app_access"`
+	CapabilityContractRefs []string       `json:"capability_contract_refs"`
+	StoragePolicy          StoragePolicy  `json:"storage_policy"`
+	UpdateChannel          string         `json:"update_channel"`
+	RollbackMarker         string         `json:"rollback_marker"`
+	Support                Support        `json:"support"`
+	Targets                []Target       `json:"targets"`
 	// Optional in the shared schema_version 1 descriptor; historical descriptors omit it.
 	SafetyProfile *appsafety.Profile `json:"safety_profile,omitempty"`
 }
@@ -548,248 +515,177 @@ type registrySchemas struct {
 	descriptor *jsonschema.Schema
 }
 
-func (c *Client) Load(ctx context.Context) (*Snapshot, error) {
-	if c == nil || c.source == nil {
-		return nil, fmt.Errorf("load public App Registry snapshot: %w", ErrInvalidRegistrySnapshot)
-	}
-	revision, err := c.source.resolveMainRevision(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("resolve public App Registry main revision: %w", err)
-	}
-	return c.loadAt(ctx, revision)
-}
-
-func (c *Client) loadAt(ctx context.Context, revision string) (*Snapshot, error) {
-	if !commitSHAPattern.MatchString(revision) {
-		return nil, fmt.Errorf("resolve public App Registry main revision: %w", ErrInvalidRegistrySnapshot)
-	}
-	return c.cache.load(ctx, revision, func() (*Snapshot, error) { return c.loadUncachedAt(ctx, revision) })
-}
-
-func (c *Client) loadUncachedAt(ctx context.Context, revision string) (*Snapshot, error) {
-	schemas, err := loadSchemas(ctx, c.source, revision)
-	if err != nil {
-		return nil, err
-	}
-	rawIndex, err := c.source.readAt(ctx, revision, indexDocumentPath, maxIndexDocumentBytes)
-	if err != nil {
-		return nil, fmt.Errorf("read public App Registry index: %w", err)
-	}
-	if err := validateSchemaDocument(schemas.index, rawIndex); err != nil {
-		return nil, fmt.Errorf("validate public App Registry index schema: %w", err)
-	}
-	var index registryIndexDocument
-	if err := jsonstrict.Decode(rawIndex, &index); err != nil {
-		return nil, fmt.Errorf("decode public App Registry index: %w", errors.Join(ErrInvalidRegistrySnapshot, err))
-	}
-	if err := validateIndex(index); err != nil {
-		return nil, err
-	}
-	return &Snapshot{source: c.source, revision: revision, index: index, descriptorSchema: schemas.descriptor}, nil
-}
-
-func (s *Snapshot) Resolve(ctx context.Context, appID, targetID, expectedOS, expectedArch string) (ResolvedApprovedTarget, error) {
-	if !validTargetPlatform(expectedOS, expectedArch) {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogTargetNotFound)
-	}
-	resolved, err := s.resolve(ctx, appID, targetID)
-	if err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	if !TargetCompatibleWithPlatform(resolved.Target, expectedOS, expectedArch) {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogTargetNotFound)
-	}
-	return resolved, nil
-}
-
-func (s *Snapshot) resolve(ctx context.Context, appID, targetID string) (ResolvedApprovedTarget, error) {
-	if s == nil || s.source == nil || s.descriptorSchema == nil || !commitSHAPattern.MatchString(s.revision) {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrInvalidRegistrySnapshot)
-	}
-	if !appidentity.Valid(appID) {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogAppNotFound)
-	}
-	if !targetIDPattern.MatchString(targetID) {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogTargetNotFound)
-	}
+func (s *Snapshot) Resolve(ctx context.Context, appID, targetID, os, arch string) (ResolvedApprovedTarget, error) {
 	row, ok := s.index.Apps[appID]
-	if !ok || row.Visibility != "public" {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogAppNotFound)
-	}
-	pointer, ok := row.LatestAdmittedReleaseByTarget[targetID]
-	if !ok {
-		return ResolvedApprovedTarget{}, fmt.Errorf("resolve approved App target: %w", ErrCatalogTargetNotFound)
-	}
-	if err := validateDescriptorPointer(appID, pointer); err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	descriptor, err := s.readDescriptor(ctx, pointer.Path)
-	if err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	if descriptor.Candidate.DisplayName != row.DisplayName {
-		return ResolvedApprovedTarget{}, ErrInvalidRegistrySnapshot
-	}
-	target, err := validateDescriptor(descriptor, pointer.Path, appID, targetID)
-	if err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	selector := ApprovedTargetSelector{
-		descriptorID: pointer.DescriptorID, targetID: targetID, observedRegistryCommit: s.revision,
-	}
-	return resolvedApprovedTarget(selector, descriptor, target, row, s.revision), nil
-}
-
-func (s *Snapshot) readDescriptor(ctx context.Context, path string) (approvedDescriptorDocument, error) {
-	if err := ctx.Err(); err != nil {
-		return approvedDescriptorDocument{}, err
-	}
-	s.descriptorMu.Lock()
-	cached := s.descriptorBytes[path]
-	s.descriptorMu.Unlock()
-	if cached != nil {
-		// Decode a separate value for each caller so returned slices and maps
-		// cannot mutate another consumer's validated facts.
-		var descriptor approvedDescriptorDocument
-		err := jsonstrict.Decode(cached, &descriptor)
-		return descriptor, err
-	}
-	rawDescriptor, err := s.source.readAt(ctx, s.revision, path, maxDescriptorDocumentLen)
-	if err != nil {
-		return approvedDescriptorDocument{}, fmt.Errorf("read approved App descriptor: %w", err)
-	}
-	if err := validateSchemaDocument(s.descriptorSchema, rawDescriptor); err != nil {
-		return approvedDescriptorDocument{}, fmt.Errorf("validate approved App descriptor schema: %w", err)
-	}
-	var descriptor approvedDescriptorDocument
-	if err := jsonstrict.Decode(rawDescriptor, &descriptor); err != nil {
-		return approvedDescriptorDocument{}, fmt.Errorf("decode approved App descriptor: %w", errors.Join(ErrInvalidRegistrySnapshot, err))
-	}
-	s.descriptorMu.Lock()
-	if s.descriptorBytes == nil {
-		s.descriptorBytes = make(map[string][]byte)
-	}
-	// Retain a bounded working set within this immutable revision. Failed
-	// reads are not retained; misses perform the same complete validation.
-	if s.descriptorBytes[path] == nil && s.descriptorCacheSize+len(rawDescriptor) <= 8*1024*1024 {
-		s.descriptorBytes[path] = bytes.Clone(rawDescriptor)
-		s.descriptorCacheSize += len(rawDescriptor)
-	}
-	s.descriptorMu.Unlock()
-	return descriptor, nil
-}
-
-// Revalidate resolves a previously issued selector against the current
-// canonical main snapshot. Active policy wins over staleness; a newer pointer
-// is never silently substituted. Unrelated Registry commits do not invalidate
-// an unchanged selected descriptor and target pointer.
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040b
-func (c *Client) Revalidate(ctx context.Context, selector ApprovedTargetSelector) (ResolvedApprovedTarget, error) {
-	if !selector.valid() {
-		return ResolvedApprovedTarget{}, ErrInvalidSelector
-	}
-	appID, ok := descriptorAppID(selector.descriptorID)
-	if !ok {
-		return ResolvedApprovedTarget{}, ErrInvalidSelector
-	}
-	snapshot, err := c.Load(ctx)
-	if err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	row, ok := snapshot.index.Apps[appID]
-	if !ok {
-		return ResolvedApprovedTarget{}, ErrStaleSelection
-	}
-	if row.KillSwitch.Active {
-		reason := ""
-		if row.KillSwitch.Reason != nil {
-			reason = *row.KillSwitch.Reason
-		}
-		return ResolvedApprovedTarget{}, &PolicyBlockedError{Reason: reason, Revision: row.KillSwitch.Revision}
-	}
-	pointer, ok := row.LatestAdmittedReleaseByTarget[selector.targetID]
-	if !ok || pointer.DescriptorID != selector.descriptorID {
-		return ResolvedApprovedTarget{}, ErrStaleSelection
-	}
-	if snapshot.revision != selector.observedRegistryCommit {
-		observed, err := c.loadAt(ctx, selector.observedRegistryCommit)
-		if err != nil {
-			return ResolvedApprovedTarget{}, err
-		}
-		observedRow, ok := observed.index.Apps[appID]
-		if !ok || observedRow.Visibility != "public" || observedRow.LatestAdmittedReleaseByTarget[selector.targetID] != pointer {
-			return ResolvedApprovedTarget{}, ErrStaleSelection
-		}
-		selectedDescriptor, err := observed.readDescriptor(ctx, pointer.Path)
-		if err != nil {
-			return ResolvedApprovedTarget{}, err
-		}
-		currentDescriptor, err := snapshot.readDescriptor(ctx, pointer.Path)
-		if err != nil {
-			return ResolvedApprovedTarget{}, err
-		}
-		if !reflect.DeepEqual(selectedDescriptor, currentDescriptor) {
-			return ResolvedApprovedTarget{}, ErrStaleSelection
-		}
-	}
-	resolved, err := snapshot.resolve(ctx, appID, selector.targetID)
-	if err != nil {
-		if errors.Is(err, ErrCatalogAppNotFound) || errors.Is(err, ErrCatalogTargetNotFound) {
-			return ResolvedApprovedTarget{}, ErrStaleSelection
-		}
-		return ResolvedApprovedTarget{}, err
-	}
-	if resolved.DescriptorID != selector.descriptorID {
-		return ResolvedApprovedTarget{}, ErrStaleSelection
-	}
-	// Keep download lineage bound to the user's original observation; current
-	// admission and operational policy were independently checked above.
-	resolved.Selector = selector
-	resolved.RegistryRevision = selector.observedRegistryCommit
-	return resolved, nil
-}
-
-// RevalidateInstalled keeps the installed descriptor/target frozen while
-// observing current policy. A changed latest pointer is not an App update or
-// permission to launch a different release. Only the package owner calls this
-// after resolving an active committed registration; it does not admit installs.
-// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040c
-func (c *Client) RevalidateInstalled(ctx context.Context, selector ApprovedTargetSelector) (ResolvedApprovedTarget, error) {
-	if !selector.valid() {
-		return ResolvedApprovedTarget{}, ErrInvalidSelector
-	}
-	appID, ok := descriptorAppID(selector.descriptorID)
-	if !ok {
-		return ResolvedApprovedTarget{}, ErrInvalidSelector
-	}
-	snapshot, err := c.Load(ctx)
-	if err != nil {
-		return ResolvedApprovedTarget{}, err
-	}
-	row, ok := snapshot.index.Apps[appID]
 	if !ok {
 		return ResolvedApprovedTarget{}, ErrCatalogAppNotFound
 	}
 	if row.KillSwitch.Active {
-		reason := ""
-		if row.KillSwitch.Reason != nil {
-			reason = *row.KillSwitch.Reason
-		}
-		return ResolvedApprovedTarget{}, &PolicyBlockedError{Reason: reason, Revision: row.KillSwitch.Revision}
+		return ResolvedApprovedTarget{}, blockedError(row.KillSwitch)
 	}
-	path := expectedDescriptorPath(appID, selector.descriptorID[len(appID)+1:])
-	descriptor, err := snapshot.readDescriptor(ctx, path)
+	if row.Visibility != "public" {
+		return ResolvedApprovedTarget{}, ErrCatalogAppNotFound
+	}
+	ptr, ok := row.Targets[targetID]
+	if !ok {
+		return ResolvedApprovedTarget{}, ErrCatalogTargetNotFound
+	}
+	sel := ApprovedTargetSelector{descriptorID: appID + "@" + ptr.Version, targetID: targetID, observedRegistryCommit: s.revision, descriptorSHA256: ptr.SHA256, descriptorBytes: ptr.Bytes}
+	resolved, err := s.readTarget(ctx, sel, appID, row, ptr, false)
 	if err != nil {
 		return ResolvedApprovedTarget{}, err
 	}
-	if descriptor.DescriptorID != selector.descriptorID {
+	if !TargetCompatibleWithPlatform(resolved.Target, os, arch) {
+		return ResolvedApprovedTarget{}, ErrCatalogTargetNotFound
+	}
+	return resolved, nil
+}
+
+func blockedError(k KillSwitch) error {
+	reason := ""
+	if k.Reason != nil {
+		reason = *k.Reason
+	}
+	return &PolicyBlockedError{Reason: reason, Revision: k.Revision}
+}
+
+func (s *Snapshot) readTarget(ctx context.Context, sel ApprovedTargetSelector, appID string, row registryAppRow, ptr descriptorPointer, repair bool) (ResolvedApprovedTarget, error) {
+	if s.client.policy != nil {
+		if err := s.client.policy.CheckInstalledDenial(ctx, appID); err != nil {
+			return ResolvedApprovedTarget{}, err
+		}
+	}
+	d, err := s.client.descriptor(ctx, ptr)
+	if err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	if d.DescriptorID != sel.descriptorID {
 		return ResolvedApprovedTarget{}, ErrInvalidRegistrySnapshot
 	}
-	target, err := validateDescriptor(descriptor, path, appID, selector.targetID)
+	t, err := validateDescriptor(d, expectedDescriptorPath(appID, ptr.Version), appID, sel.targetID)
 	if err != nil {
 		return ResolvedApprovedTarget{}, err
 	}
-	return resolvedApprovedTarget(selector, descriptor, target, row, snapshot.revision), nil
+	result := resolvedApprovedTarget(sel, d, t, row, sel.observedRegistryCommit)
+	result.DescriptorSHA256 = ptr.SHA256
+	result.DescriptorBytes = ptr.Bytes
+	// A concurrent policy check may have superseded us while the descriptor was in flight.
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	if err := s.client.currentTargetLocked(ctx, result, repair, s); err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	return result, nil
+}
+
+func (c *Client) ResolveApproved(ctx context.Context, appID, targetID, version string) (ResolvedApprovedTarget, error) {
+	host, os, arch, err := CurrentPlatformTarget()
+	if err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	if !appidentity.Valid(appID) || !versionPattern.MatchString(version) || (targetID != host && targetID != ManagedWebTargetID) {
+		return ResolvedApprovedTarget{}, ErrInvalidSelector
+	}
+	s, err := c.Load(ctx)
+	if err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	row, ok := s.index.Apps[appID]
+	if !ok {
+		return ResolvedApprovedTarget{}, ErrCatalogAppNotFound
+	}
+	if row.KillSwitch.Active {
+		return ResolvedApprovedTarget{}, blockedError(row.KillSwitch)
+	}
+	id, ptr := s.selectTarget(row, host)
+	if row.Visibility != "public" || id != targetID || ptr.Version != version {
+		return ResolvedApprovedTarget{}, ErrStaleSelection
+	}
+	return s.Resolve(ctx, appID, id, os, arch)
+}
+
+// Revalidate never substitutes a newer pointer for the user's selection.
+func (c *Client) Revalidate(ctx context.Context, sel ApprovedTargetSelector) (ResolvedApprovedTarget, error) {
+	if !sel.valid() {
+		return ResolvedApprovedTarget{}, ErrInvalidSelector
+	}
+	appID, _ := descriptorAppID(sel.descriptorID)
+	s, err := c.Load(ctx)
+	if err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	row, ok := s.index.Apps[appID]
+	if !ok {
+		return ResolvedApprovedTarget{}, ErrCatalogAppNotFound
+	}
+	if row.KillSwitch.Active {
+		return ResolvedApprovedTarget{}, blockedError(row.KillSwitch)
+	}
+	ptr, ok := row.Targets[sel.targetID]
+	if !ok || row.Visibility != "public" || appID+"@"+ptr.Version != sel.descriptorID || (!sel.storedIdentity && (ptr.SHA256 != sel.descriptorSHA256 || ptr.Bytes != sel.descriptorBytes)) {
+		return ResolvedApprovedTarget{}, ErrStaleSelection
+	}
+	return s.readTarget(ctx, sel, appID, row, ptr, false)
+}
+
+// CheckInstalled checks application policy, not whether the original version is still latest.
+func (c *Client) CheckInstalled(ctx context.Context, sel ApprovedTargetSelector) (KillSwitch, *Snapshot, error) {
+	appID, ok := descriptorAppID(sel.descriptorID)
+	if !ok {
+		return KillSwitch{}, nil, ErrInvalidSelector
+	}
+	s, err := c.Load(ctx)
+	if err != nil {
+		return KillSwitch{}, nil, err
+	}
+	policy, present := s.Policy(appID)
+	if !present {
+		return KillSwitch{}, s, ErrCatalogAppNotFound
+	}
+	if policy.Active {
+		return policy, s, blockedError(policy)
+	}
+	return policy, s, nil
+}
+
+// RevalidateInstalled is only for a repair of an already committed, exact subject.
+func (c *Client) RevalidateInstalled(ctx context.Context, sel ApprovedTargetSelector) (ResolvedApprovedTarget, error) {
+	if !sel.valid() {
+		return ResolvedApprovedTarget{}, ErrInvalidSelector
+	}
+	s, err := c.Load(ctx)
+	if err != nil {
+		return ResolvedApprovedTarget{}, err
+	}
+	return s.InstalledTarget(ctx, sel)
+}
+
+// InstalledTarget resolves an existing installation against this same policy view.
+func (s *Snapshot) InstalledTarget(ctx context.Context, sel ApprovedTargetSelector) (ResolvedApprovedTarget, error) {
+	appID, _ := descriptorAppID(sel.descriptorID)
+	row, ok := s.index.Apps[appID]
+	if !ok {
+		return ResolvedApprovedTarget{}, ErrCatalogAppNotFound
+	}
+	if row.KillSwitch.Active {
+		return ResolvedApprovedTarget{}, blockedError(row.KillSwitch)
+	}
+	ptr := descriptorPointer{Version: strings.TrimPrefix(sel.descriptorID, appID+"@"), SHA256: sel.descriptorSHA256, Bytes: sel.descriptorBytes}
+	if sel.NeedsDescriptorPin() {
+		// Only an identical, still-approved immutable release can supply a missing pin.
+		var found bool
+		for _, active := range row.Targets {
+			if active.Version == ptr.Version {
+				ptr = active
+				found = true
+				break
+			}
+		}
+		if !found {
+			return ResolvedApprovedTarget{}, ErrStaleSelection
+		}
+	}
+	return s.readTarget(ctx, sel, appID, row, ptr, true)
 }
 
 func resolvedApprovedTarget(selector ApprovedTargetSelector, descriptor approvedDescriptorDocument, target Target, row registryAppRow, revision string) ResolvedApprovedTarget {
@@ -852,7 +748,7 @@ func cloneTarget(value Target) Target {
 	return result
 }
 
-func loadSchemas(ctx context.Context, source documentSource, revision string) (registrySchemas, error) {
+func loadSchemas(source fs.FS) (registrySchemas, error) {
 	documents := []struct {
 		path string
 		id   string
@@ -867,7 +763,7 @@ func loadSchemas(ctx context.Context, source documentSource, revision string) (r
 	compiler.UseRegexpEngine(compileECMARegexp)
 	compiler.UseLoader(denySchemaLoader{})
 	for _, document := range documents {
-		raw, err := source.readAt(ctx, revision, document.path, maxSchemaDocumentBytes)
+		raw, err := fs.ReadFile(source, document.path)
 		if err != nil {
 			return registrySchemas{}, fmt.Errorf("read public App Registry schema %s: %w", document.path, err)
 		}
@@ -920,132 +816,6 @@ func validateSchemaDocument(schema *jsonschema.Schema, raw []byte) error {
 		return errors.Join(ErrInvalidRegistrySnapshot, err)
 	}
 	return nil
-}
-
-func (s *canonicalGitHubSource) resolveMainRevision(ctx context.Context) (string, error) {
-	if s == nil || s.httpClient == nil {
-		return "", ErrInvalidRegistrySnapshot
-	}
-	raw, err := s.readURL(ctx, canonicalGitRefsURL, maxCommitDocumentBytes, gitRefsMediaType)
-	if err != nil {
-		return "", err
-	}
-	return mainRevisionFromGitRefs(raw)
-}
-
-// mainRevisionFromGitRefs reads only the standard upload-pack ref advertisement.
-// It needs no Git executable, API credential, clone, or alternative Registry.
-func mainRevisionFromGitRefs(raw []byte) (string, error) {
-	rest := raw
-	packet := func() ([]byte, bool, error) {
-		if len(rest) < 4 {
-			return nil, false, ErrInvalidRegistrySnapshot
-		}
-		size, err := strconv.ParseUint(string(rest[:4]), 16, 16)
-		if err != nil || (size != 0 && size < 4) || size > uint64(len(rest)) {
-			return nil, false, ErrInvalidRegistrySnapshot
-		}
-		if size == 0 {
-			rest = rest[4:]
-			return nil, true, nil
-		}
-		payload := rest[4:size]
-		rest = rest[size:]
-		return payload, false, nil
-	}
-	header, flush, err := packet()
-	if err != nil || flush || strings.TrimSuffix(string(header), "\n") != "# service=git-upload-pack" {
-		return "", ErrInvalidRegistrySnapshot
-	}
-	if _, flush, err = packet(); err != nil || !flush {
-		return "", ErrInvalidRegistrySnapshot
-	}
-	mainRevision := ""
-	first := true
-	for {
-		payload, flush, err := packet()
-		if err != nil {
-			return "", err
-		}
-		if flush {
-			if len(rest) != 0 || mainRevision == "" {
-				return "", ErrInvalidRegistrySnapshot
-			}
-			return mainRevision, nil
-		}
-		ref, _, hasCapabilities := strings.Cut(string(payload), "\x00")
-		if hasCapabilities != first {
-			return "", ErrInvalidRegistrySnapshot
-		}
-		first = false
-		revision, name, ok := strings.Cut(strings.TrimSuffix(ref, "\n"), " ")
-		if !ok || !commitSHAPattern.MatchString(revision) || name == "" || strings.ContainsAny(name, " \r\n\x00") {
-			return "", ErrInvalidRegistrySnapshot
-		}
-		if name == "refs/heads/"+canonicalBranch {
-			if mainRevision != "" {
-				return "", ErrInvalidRegistrySnapshot
-			}
-			mainRevision = revision
-		}
-	}
-}
-
-func (s *canonicalGitHubSource) readAt(ctx context.Context, revision, relativePath string, limit int64) ([]byte, error) {
-	if s == nil || s.httpClient == nil || !commitSHAPattern.MatchString(revision) || !allowedRegistryPath(relativePath) {
-		return nil, ErrInvalidRegistrySnapshot
-	}
-	segments := strings.Split(relativePath, "/")
-	for index := range segments {
-		segments[index] = url.PathEscape(segments[index])
-	}
-	target := canonicalRawContentBase + "/" + revision + "/" + strings.Join(segments, "/")
-	return s.readURL(ctx, target, limit, "application/json")
-}
-
-func (s *canonicalGitHubSource) readURL(ctx context.Context, target string, limit int64, accept string) ([]byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create public App Registry request: %w", err)
-	}
-	request.Header.Set("Accept", accept)
-	request.Header.Set("User-Agent", "nimi-runtime-public-app-registry/1")
-	response, err := s.httpClient.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("request public App Registry document: %w", errors.Join(ErrRegistryUnavailable, err))
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		if accept == "application/json" && (response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusGone) {
-			return nil, fmt.Errorf("read public App Registry document: %w: HTTP %d", ErrInvalidRegistrySnapshot, response.StatusCode)
-		}
-		return nil, fmt.Errorf("request public App Registry document: %w: HTTP %d", ErrRegistryUnavailable, response.StatusCode)
-	}
-	if accept == gitRefsMediaType {
-		mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
-		if err != nil || mediaType != gitRefsMediaType {
-			return nil, fmt.Errorf("read public App Registry Git refs: %w", ErrInvalidRegistrySnapshot)
-		}
-	}
-	if response.ContentLength > limit {
-		return nil, fmt.Errorf("read public App Registry document: %w", ErrInvalidRegistrySnapshot)
-	}
-	raw, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
-	if err != nil {
-		return nil, fmt.Errorf("read public App Registry document: %w", errors.Join(ErrRegistryUnavailable, err))
-	}
-	if int64(len(raw)) == 0 || int64(len(raw)) > limit {
-		return nil, fmt.Errorf("read public App Registry document: %w", ErrInvalidRegistrySnapshot)
-	}
-	return raw, nil
-}
-
-func allowedRegistryPath(value string) bool {
-	if value == indexDocumentPath || value == commonSchemaPath || value == indexSchemaPath || value == descriptorSchemaPath {
-		return true
-	}
-	return descriptorPathRegexp.MatchString(value)
 }
 
 func descriptorAppID(descriptorID string) (string, bool) {

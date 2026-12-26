@@ -6,8 +6,8 @@ import (
 	"sync"
 )
 
-// Cache only immutable commit contents. Load still resolves main on every
-// call, so a cached revision cannot hide a new policy or a Registry outage.
+// Coalesce immutable index loads by digest. Each policy check still
+// authenticates the current head, including on a conditional response.
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040c
 type snapshotCache struct {
 	mu        sync.Mutex
@@ -59,8 +59,7 @@ func (cache *snapshotCache) load(ctx context.Context, revision string, load func
 		delete(cache.entries, revision)
 	} else {
 		cache.completed = append(cache.completed, revision)
-		// Current and previously observed revisions cover normal revalidation
-		// without retaining every historical Registry snapshot indefinitely.
+		// Keep at most two immutable indexes when concurrent readers cross a publication.
 		if len(cache.completed) > 2 {
 			delete(cache.entries, cache.completed[0])
 			cache.completed = cache.completed[1:]

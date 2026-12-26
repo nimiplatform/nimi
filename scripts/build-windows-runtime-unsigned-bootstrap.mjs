@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { registryLinkerFlag } from './lib/runtime-registry-key.mjs';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -40,6 +41,7 @@ if (process.platform !== 'win32' || process.arch !== 'x64') {
   throw new Error(`Windows Runtime bootstrap must be built on Windows x64, got ${process.platform}/${process.arch}`);
 }
 
+const registryFlag = registryLinkerFlag(process.env);
 const buildRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-windows-runtime-unsigned-bootstrap-'));
 const rawExecutablePath = path.join(buildRoot, 'nimi-raw.exe');
 
@@ -52,7 +54,7 @@ try {
     'build',
     '-trimpath',
     '-ldflags',
-    `-s -w -X main.Version=${version.text}`,
+    [`-s -w -X main.Version=${version.text}`, registryFlag].filter(Boolean).join(' '),
     '-o',
     rawExecutablePath,
     './cmd/nimi',

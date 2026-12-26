@@ -39,6 +39,7 @@ import {
 } from '../src/shell/renderer/features/apps/apps-panel-view.js';
 import {
   AppPackageSourceClass,
+  ReasonCode,
   type AppPackageInfo,
   type ApprovedAppCatalogTarget,
   type CommittedAppRelease,
@@ -138,9 +139,43 @@ test('stale catalog display records never grant install or update authority whil
 
   const installedWithKnownKillSwitch = {
     ...installedWithStaleUpdate,
+    catalogStale: false,
     catalogTarget: makeCatalogTarget({ approvedTargetSelector: new Uint8Array(0), policyBlocked: true }),
   };
   assert.equal(actionPlanForEntry(installedWithKnownKillSwitch).primary, null);
+  assert.equal(actionPlanForEntry({ ...installedWithKnownKillSwitch, catalogStale: true }).primary?.id, 'launch');
+  for (const reasonCode of [ReasonCode.APP_CATALOG_ROW_ABSENT, ReasonCode.APP_PACKAGE_POLICY_BLOCKED]) {
+    const release = makeCommittedRelease({ policyDenial: { reasonCode, reason: 'known denial', revision: '9' } });
+    const denied = { ...installedWithStaleUpdate, committedRelease: release, catalogStale: false };
+    assert.equal(actionPlanForEntry({ ...denied, catalogTarget: null }).primary, null);
+    assert.equal(actionPlanForEntry({ ...denied, catalogStale: true }).primary, null);
+    assert.equal(hasAvailableCatalogUpdate(denied), false);
+    assert.equal(actionPlanForEntry({ ...denied, committedRelease: { ...release, programFilesMissing: true } }).primary, null);
+    const running = actionPlanForEntry({ ...denied, run: { state: 'running' } });
+    assert.equal(running.primary?.id, 'launch');
+    assert.ok(running.secondary.some(action => action.id === 'stop'));
+  }
+});
+
+test('a newer local allowance lifts an old catalog suspension without granting a stale update', async () => {
+  const policyDenial = { reasonCode: ReasonCode.APP_PACKAGE_POLICY_BLOCKED, reason: 'suspended', revision: '4' };
+  let release = makeCommittedRelease({ policyDenial });
+  const source = {
+    listCommittedReleases: async () => [release], listPackageJobs: async () => [],
+    listRegistrations: async () => [], listRuns: async () => [],
+  };
+  const catalog = { status: 'stale' as const, targets: [makeCatalogTarget({
+    policyBlocked: true, policyRevision: '4', approvedTargetSelector: new Uint8Array(),
+  })] };
+  const denied = await projectAppsPanel(source, { catalog });
+  assert.equal(denied.status, 'loaded');
+  assert.equal(actionPlanForEntry(denied.entries[0]!).primary, null);
+  release = makeCommittedRelease();
+  const allowed = await projectAppsPanel(source, { previous: denied, catalog });
+  assert.equal(allowed.status, 'loaded');
+  assert.equal(allowed.entries[0]!.catalogStale, true);
+  assert.equal(actionPlanForEntry(allowed.entries[0]!).primary?.id, 'launch');
+  assert.equal(hasAvailableCatalogUpdate(allowed.entries[0]!), false);
 });
 
 test('stale catalog browse projection surfaces updatedAtUnixMs and reuses persisted display metadata without remote fetches', async () => {
@@ -148,6 +183,7 @@ test('stale catalog browse projection surfaces updatedAtUnixMs and reuses persis
   const storage: AppsPresentationStorage = {
     read: async (key) => rows.get(key),
     write: async (row) => { rows.set(row.key, row); },
+    removePrefix: async prefix => { for (const key of rows.keys()) if (key.startsWith(prefix)) rows.delete(key); },
   };
   const updatedAtUnixMs = Date.UTC(2026, 10, 27, 4, 30, 0);
   let infoReads = 0;
@@ -156,13 +192,13 @@ test('stale catalog browse projection surfaces updatedAtUnixMs and reuses persis
   const onlineTarget = makeCatalogTarget();
   const onlineProjection = await projectAppsPanel({
     presentationCache: onlineCache,
-    listCommittedReleases: async () => [],
+    listCommittedReleases: async () => [makeCommittedRelease()],
     listPackageJobs: async () => [],
     listRegistrations: async () => [],
     listRuns: async () => [],
     readPackageInfo: async () => {
       infoReads += 1;
-      return makeAppInfo();
+      return makeAppInfo('publisher.offline-catalog', '1.0.0');
     },
   }, {
     catalog: { status: 'loaded', targets: [onlineTarget], updatedAtUnixMs },
@@ -179,10 +215,10 @@ test('stale catalog browse projection surfaces updatedAtUnixMs and reuses persis
     presentationCache: offlineCache,
     listApprovedCatalogTargets: async () => ({
       targets: [staleTarget],
-      stale: true,
+      status: 'stale' as const,
       updatedAtUnixMs,
     }),
-    listCommittedReleases: async () => [],
+    listCommittedReleases: async () => [makeCommittedRelease()],
     listPackageJobs: async () => [],
     listRegistrations: async () => [],
     listRuns: async () => [],
@@ -392,15 +428,15 @@ test('useAppsOverviewQuery treats stale catalog snapshot as updates unavailable 
     listApprovedCatalogTargets: async (options?: DesktopAppsCatalogReadOptions) => {
       overviewCalls.push(options ? { ...options } : undefined);
       if (options?.forceRefresh) {
-        return { targets: [liveTarget], stale: false, updatedAtUnixMs: liveUpdatedAtUnixMs, refreshInProgress: false };
+        return { targets: [liveTarget], status: 'loaded' as const, updatedAtUnixMs: liveUpdatedAtUnixMs, refreshInProgress: false };
       }
       if (options?.awaitRefresh) {
         await overviewAwaitGate;
-        return { targets: [liveTarget], stale: false, updatedAtUnixMs: liveUpdatedAtUnixMs, refreshInProgress: false };
+        return { targets: [liveTarget], status: 'loaded' as const, updatedAtUnixMs: liveUpdatedAtUnixMs, refreshInProgress: false };
       }
       return {
         targets: [staleTarget],
-        stale: true,
+        status: 'stale' as const,
         updatedAtUnixMs,
         refreshInProgress: true,
       };
@@ -456,7 +492,7 @@ test('useAppsOverviewQuery treats stale catalog snapshot as updates unavailable 
   }
 });
 
-test('cold-open mount renders persisted catalog before slow network resolves, singleflights refresh, and swaps in live installable targets', async () => {
+test('cold-open mount renders persisted catalog before slow network resolves, singleflights refresh, and swaps in current update targets', async () => {
   await initI18n();
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
   const globals = {
@@ -480,13 +516,14 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
   const liveUpdatedAtMs = Date.UTC(2026, 10, 27, 6, 45, 0);
   const staleV1Target = makeCatalogTarget({
     version: '1.5.0',
+    policyBlocked: true,
     descriptorId: 'publisher.offline-catalog@1.5.0',
     approvedTargetSelector: new Uint8Array(0),
   });
   const liveV2Target = makeCatalogTarget({
     version: '2.0.0',
     descriptorId: 'publisher.offline-catalog@2.0.0',
-    approvedTargetSelector: new Uint8Array([4, 5, 6]),
+    approvedTargetSelector: new Uint8Array(),
   });
 
   const rpcCalls: (DesktopAppsCatalogReadOptions | undefined)[] = [];
@@ -494,18 +531,23 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
   let releaseSlowFetch!: () => void;
   let activeFlight: Promise<void> | null = null;
   let offlineOnAwait = false;
+  const launches: number[][] = [];
 
   const deps: AppsPanelControllerDeps = {
     buildLiveBridge: () => ({
       listRegistrations: async () => [],
       listRuns: async () => [],
+      launchInstalled: async selector => {
+        launches.push([...selector]);
+        return { launchSelector: [...selector], state: 'running', accessAvailable: false, accessReasonCode: '', message: '' };
+      },
       readProjectIcon: async () => ({ iconDataUrl: null }),
       readProjectReadme: async () => ({ content: null, summary: null, truncated: false, fileName: null }),
       startRegistration: async () => { throw new Error('unexpected'); },
       stopRun: async () => undefined,
       removeRegistration: async () => undefined,
     }),
-    listCommittedReleases: async () => [],
+    listCommittedReleases: async () => [makeCommittedRelease()],
     listPackageJobs: async () => [],
     cancelPackageJob: async () => undefined,
     listApprovedCatalogTargets: async (options?: DesktopAppsCatalogReadOptions) => {
@@ -514,7 +556,7 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
         liveFetchCount += 1;
         return {
           targets: [liveV2Target],
-          stale: false,
+          status: 'loaded' as const,
           updatedAtUnixMs: liveUpdatedAtMs,
           refreshInProgress: false,
         };
@@ -524,14 +566,14 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
         if (offlineOnAwait) {
           return {
             targets: [staleV1Target],
-            stale: true,
+            status: 'stale' as const,
             updatedAtUnixMs: persistedUpdatedAtMs,
             refreshInProgress: false,
           };
         }
         return {
           targets: [liveV2Target],
-          stale: false,
+          status: 'loaded' as const,
           updatedAtUnixMs: liveUpdatedAtMs,
           refreshInProgress: false,
         };
@@ -546,7 +588,7 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
       }
       return {
         targets: [staleV1Target],
-        stale: true,
+        status: 'stale' as const,
         updatedAtUnixMs: persistedUpdatedAtMs,
         refreshInProgress: true,
       };
@@ -594,7 +636,7 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
     assert.equal(staleEntry.catalogTarget?.approvedTargetSelector.length, 0);
     assert.equal(canRequestCatalogInstall(staleEntry), false);
 
-    // Resolve slow network: live installable catalog replaces stale view with 0 extra Registry fetches.
+    // Resolve slow network: current update catalog replaces stale view with 0 extra Registry fetches.
     releaseSlowFetch();
     await settle();
     assert.equal(liveFetchCount, 1, 'awaitRefresh completion must not trigger a duplicate Registry fetch');
@@ -605,8 +647,9 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
     const liveEntry = controller.projection.entries[0]!;
     assert.equal(liveEntry.catalogTarget?.version, '2.0.0');
     assert.equal(liveEntry.catalogStale, false);
-    assert.ok((liveEntry.catalogTarget?.approvedTargetSelector.length ?? 0) > 0);
-    assert.equal(canRequestCatalogInstall(liveEntry), true);
+    assert.equal(liveEntry.catalogTarget?.approvedTargetSelector.length, 0);
+    assert.equal(canRequestCatalogInstall(liveEntry), false);
+    assert.equal(canRequestCatalogUpdate(liveEntry), true);
 
     // Explicit Retry uses forceRefresh=true.
     await act(async () => { controller.retryProjection(); });
@@ -639,6 +682,10 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
     assert.equal(controller.projection.catalogRefreshInProgress ?? false, false);
     assert.equal(controller.projection.entries[0]?.catalogTarget?.version, '1.5.0');
     assert.equal(canRequestCatalogInstall(controller.projection.entries[0]!), false);
+    const entryKey = controller.projection.entries[0]!.identity.entryKey;
+    await act(async () => controller.runCardAction(entryKey, 'launch'));
+    await settle();
+    assert.deepEqual(launches, [[9, 8, 7]], 'an old suspension cannot suppress a locally allowed launch');
   } finally {
     await act(async () => { root.unmount(); });
     client.clear();
@@ -650,7 +697,7 @@ test('cold-open mount renders persisted catalog before slow network resolves, si
   }
 });
 
-test('createAppsPanelProjectionReloader starts awaitRefresh immediately while local lifecycle is slow and commits live installable v2', async () => {
+test('createAppsPanelProjectionReloader starts awaitRefresh immediately while local lifecycle is slow and commits current update v2', async () => {
   const persistedUpdatedAtMs = Date.UTC(2026, 10, 27, 4, 30, 0);
   const liveUpdatedAtMs = Date.UTC(2026, 10, 27, 6, 45, 0);
   const staleV1 = makeCatalogTarget({
@@ -661,7 +708,7 @@ test('createAppsPanelProjectionReloader starts awaitRefresh immediately while lo
   const liveV2 = makeCatalogTarget({
     version: '2.0.0',
     descriptorId: 'publisher.offline-catalog@2.0.0',
-    approvedTargetSelector: new Uint8Array([4, 5, 6]),
+    approvedTargetSelector: new Uint8Array(),
   });
 
   let releaseRegistrations!: () => void;
@@ -678,7 +725,7 @@ test('createAppsPanelProjectionReloader starts awaitRefresh immediately while lo
 
   let latest: DesktopAppsPanelProjection | null = null;
   const source: DesktopAppsProjectionSource = {
-    listCommittedReleases: async () => [],
+    listCommittedReleases: async () => [makeCommittedRelease()],
     listPackageJobs: async () => [],
     listRuns: async () => [],
     listRegistrations: async () => {
@@ -694,14 +741,14 @@ test('createAppsPanelProjectionReloader starts awaitRefresh immediately while lo
         markAwaitStarted();
         return {
           targets: [liveV2],
-          stale: false,
+          status: 'loaded' as const,
           updatedAtUnixMs: liveUpdatedAtMs,
           refreshInProgress: false,
         };
       }
       return {
         targets: [staleV1],
-        stale: true,
+        status: 'stale' as const,
         updatedAtUnixMs: persistedUpdatedAtMs,
         refreshInProgress: true,
       };
@@ -743,8 +790,9 @@ test('createAppsPanelProjectionReloader starts awaitRefresh immediately while lo
     const entry = latest.entries[0]!;
     assert.equal(entry.catalogTarget?.version, '2.0.0');
     assert.equal(entry.catalogStale, false);
-    assert.ok((entry.catalogTarget?.approvedTargetSelector.length ?? 0) > 0);
-    assert.equal(canRequestCatalogInstall(entry), true);
+    assert.equal(entry.catalogTarget?.approvedTargetSelector.length, 0);
+    assert.equal(canRequestCatalogInstall(entry), false);
+    assert.equal(canRequestCatalogUpdate(entry), true);
   } finally {
     reloader.dispose();
   }

@@ -26,7 +26,30 @@ import {
 export interface StorefrontDirectory {
   home(signal: AbortSignal): Promise<StorefrontHome>;
   list(filters: StorefrontFilters, signal: AbortSignal): Promise<StorefrontPage>;
-  detail(slug: string, signal: AbortSignal): Promise<StorefrontDetail>;
+  detail(slug: string, signal: AbortSignal, version?: string): Promise<StorefrontDetail>;
+}
+
+// A cursor belongs to one filtered view. A changed view starts over with
+// the same filters, and a failed request leaves the caller's page intact.
+export async function continueStorefront(
+  api: StorefrontDirectory,
+  filters: StorefrontFilters,
+  current: StorefrontPage,
+  signal: AbortSignal,
+): Promise<{ value: StorefrontPage; batch: StorefrontCard[] }> {
+  let next: StorefrontPage | undefined;
+  try {
+    next = await api.list({ ...filters, after: current.next! }, signal);
+  } catch (error) {
+    if (!(error instanceof Error && error.message === 'storefront-invalid-cursor')) throw error;
+  }
+  if (!next || current.revision !== next.revision) {
+    signal.throwIfAborted();
+    const { after: _cursor, ...firstPage } = filters;
+    const first = await api.list(firstPage, signal);
+    return { value: first, batch: first.products };
+  }
+  return { value: { ...next, products: [...current.products, ...next.products] }, batch: next.products };
 }
 
 export function StorefrontSpotlight({
@@ -312,15 +335,8 @@ export function StorefrontCatalog({
     setMore(true);
     setListError(false);
     try {
-      const next = await api.list({ ...filters, after: currentPage.next }, abort.signal);
-      if (!abort.signal.aborted) {
-        if (next.revision !== currentPage.revision) {
-          setListError(true);
-          setListing({ key: filterKey, page: { ...currentPage, next: null } });
-        } else {
-          setListing({ key: filterKey, page: { ...next, products: [...currentPage.products, ...next.products] } });
-        }
-      }
+      const { value: page } = await continueStorefront(api, filters, currentPage, abort.signal);
+      if (!abort.signal.aborted) setListing({ key: filterKey, page });
     } catch {
       if (!abort.signal.aborted) setListError(true);
     } finally {
@@ -528,7 +544,7 @@ export function StorefrontCatalog({
         {showScopedListError && (
           <div className="sf-status" role="status">
             <p>{zh ? '暂时无法更新应用列表。' : 'Could not refresh the app list.'}</p>
-            <button type="button" className="sf-action sf-secondary" onClick={() => setRefresh((t) => t + 1)}>
+            <button type="button" className="sf-action sf-secondary" onClick={() => currentPage?.next ? void loadMore() : setRefresh((t) => t + 1)}>
               {zh ? '重试' : 'Try again'}
             </button>
           </div>

@@ -121,6 +121,7 @@ function makeDetail(slug: string, overrides: Partial<StorefrontDetail> = {}): St
   return {
     ...card,
     schema_version: 2,
+    revision: REV,
     detail_status: 'published',
     publisher: null,
     storefront: {
@@ -231,6 +232,24 @@ afterEach(async () => {
   }
   document.body.innerHTML = '';
   vi.useRealTimers();
+});
+
+it('keeps management accessible without exposing public actions for pending or suspended details', async () => {
+  const manage = vi.fn();
+  for (const status of ['pending', 'blocked'] as const) {
+    const container = await renderNode(
+      <StorefrontDetailView
+        product={makeDetail('alpha', { detail_status: status })} language="en"
+        onBack={vi.fn()} actions={<button>Install</button>} requirements={<button>Open Web</button>}
+        extraControls={<button className="local" onClick={manage}>Manage local copy</button>}
+      />,
+    );
+    expect(container.querySelector('.sf-actions')).toBeNull();
+    expect(container.querySelector('.sf-prerequisites')).toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toMatch(/synchronized|suspended/);
+    await act(async () => container.querySelector<HTMLButtonElement>('.local')!.click());
+  }
+  expect(manage).toHaveBeenCalledTimes(2);
 });
 
 describe('CapsuleCard and carrier badges', () => {

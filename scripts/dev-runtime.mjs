@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDevelopmentRealm, developmentRealmEnvironment, parseRealmArguments, supervisorRealmArguments } from './lib/development-realm.mjs';
 import { ensureManagedWebDevCarrier } from './lib/dev-carrier.mjs';
+import { registryLinkerFlag } from './lib/runtime-registry-key.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = realpathSync(path.resolve(scriptDir, '..'));
@@ -49,6 +50,7 @@ export function resolveSourceRuntimeLaunch(input = {}) {
     os.tmpdir(),
     `nimi-source-runtime-supervisor-${process.pid}-${Date.now()}`,
   );
+  const registryFlag = registryLinkerFlag(input.env ?? process.env, { supervisor: true });
   const supervisorExecutable = path.join(
     tempRoot,
     platform === 'win32' ? 'nimi-source-runtime-supervisor.exe' : 'nimi-source-runtime-supervisor',
@@ -63,7 +65,7 @@ export function resolveSourceRuntimeLaunch(input = {}) {
     environment: { ...(input.env ?? process.env), ...developmentRealmEnvironment(realm) },
     build: {
       command: 'go',
-      args: ['build', '-o', supervisorExecutable, './cmd/nimi-source-supervisor'],
+      args: ['build', '-o', supervisorExecutable, ...(registryFlag ? ['-ldflags', registryFlag] : []), './cmd/nimi-source-supervisor'],
     },
     run: {
       command: supervisorExecutable,

@@ -40,6 +40,8 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo

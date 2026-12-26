@@ -70,7 +70,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
       await catalogGate;
       if (catalogFails) throw Error('Catalog unavailable');
       if (catalogStillRefreshing && !options?.awaitRefresh) {
-        return { targets: [], stale: true, updatedAtUnixMs: 123, refreshInProgress: true };
+        return { targets: [], status: 'stale' as const, updatedAtUnixMs: 123, refreshInProgress: true };
       }
       const target: ApprovedAppCatalogTarget = { appId: 'example.remote', displayName: 'Remote app', version: catalogVersion,
         approvedTargetSelector: new Uint8Array([Number(catalogVersion[0])]),
@@ -81,7 +81,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
         assetName: 'remote.nimiapp', assetSize: '42', executionProfileRef: 'windows-user-mode-as-invoker-v1',
         windowsCodeSigning: 'unsigned', macosNotarization: 'not-applicable', policyBlocked: false, policyRevision: '0',
       };
-      return [target];
+      return { status: 'loaded', targets: [target] };
     },
     readPackageInfo: async () => { counts.info++; return { appId: 'example.remote', version: catalogVersion,
       iconPngBase64: `remote${catalogVersion}`, summary: `Remote summary ${catalogVersion}`,
@@ -108,7 +108,8 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
   };
   try {
     await show(true); await settle();
-    assert.equal(loaded().entries.length, 2);
+    assert.equal(loaded().entries.length, 1);
+    assert.equal(counts.info, 0, 'catalog-only rows must not cause remote metadata reads');
     assert.equal(loaded().entries.find(e => e.localDevelopment)?.iconUrl, 'data:image/png;base64,local1');
     const first = loaded();
     const initialReads = { ...counts };
@@ -124,7 +125,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
     assert.equal(counts.readme, initialReads.readme);
     assert.equal(counts.info, initialReads.info);
     assert.ok(counts.inventory > initialReads.inventory, 'local lifecycle still refreshes');
-    assert.ok(paints.every(p => p?.status === 'loaded' && p.entries.length === 2 && p.entries.every(e => e.iconUrl)));
+    assert.ok(paints.every(p => p?.status === 'loaded' && p.entries.length === 1 && p.entries.every(e => e.iconUrl)));
 
     await show(false); revision = 2; await show(true); await settle();
     assert.equal(loaded().entries.find(e => e.localDevelopment)?.iconUrl, 'data:image/png;base64,local2');
@@ -135,11 +136,12 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
     assert.equal(loaded().entries.some(e => e.localDevelopment), false, 'removed registrations do not survive refresh');
     catalogVersion = '2.0.0';
     await act(async () => state.retryProjection()); await settle();
-    assert.equal(loaded().entries[0]?.iconUrl, 'data:image/png;base64,remote2.0.0');
+    assert.equal(loaded().entries.length, 0);
+    assert.equal(counts.info, 0);
     assert.ok(counts.catalog > initialReads.catalog, 'explicit retry bypasses catalog freshness');
 
     await show(false);
-    const cachedCatalog = client.getQueryCache().find({ queryKey: ['desktop', 'apps-panel-catalog'] })!;
+    const cachedCatalog = client.getQueryCache().find({ queryKey: ['desktop', 'apps-overview-catalog'] })!;
     client.setQueryData(cachedCatalog.queryKey, cachedCatalog.state.data, { updatedAt: Date.now() - 61_000 });
     const beforeExpiryRefresh = counts.catalog;
     await show(true); await settle();
@@ -162,7 +164,7 @@ test('Apps remount reuses artwork and catalog, refreshes local changes, and resp
     catalogFails = false;
     await act(async () => state.retryProjection()); await settle();
     assert.equal(loaded().catalogStatus, 'loaded');
-    assert.equal(loaded().entries.length, 1, 'a successful retry restores the catalog');
+    assert.equal(loaded().entries.length, 0, 'an uninstalled target is not a local app');
 
     await show(false); present = true; aiEligible = true;
     let rejectOldAI!: (error: Error) => void;

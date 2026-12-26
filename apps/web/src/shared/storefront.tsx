@@ -44,8 +44,11 @@ async function getStorefrontJson(path: string, signal: AbortSignal) {
     redirect: 'error',
     headers: { Accept: 'application/json' },
   });
+  if (response.status === 400 && (await response.json()).error === 'invalid_cursor') {
+    throw new Error('storefront-invalid-cursor');
+  }
   if (!response.ok)
-    throw new Error(response.status === 404 ? 'storefront-not-found' : 'storefront-unavailable');
+    throw new Error(response.status === 404 || response.status === 410 ? 'storefront-not-found' : 'storefront-unavailable');
   return response.json() as Promise<unknown>;
 }
 
@@ -59,8 +62,9 @@ export const publicStorefrontDirectory: StorefrontDirectory = {
       if (value !== undefined && value !== '') p.set(key, String(value));
     return storefrontPageSchema.parse(await getStorefrontJson(p.size ? '?' + p.toString() : '', signal));
   },
-  async detail(slug, signal) {
-    const detail = storefrontDetailSchema.parse(await getStorefrontJson('/' + encodeURIComponent(slug), signal));
+  async detail(slug, signal, version) {
+    const query = version === undefined ? '' : '?version=' + encodeURIComponent(version);
+    const detail = storefrontDetailSchema.parse(await getStorefrontJson('/' + encodeURIComponent(slug) + query, signal));
     if (detail.slug !== slug) throw new Error('storefront-product-mismatch');
     return detail;
   },

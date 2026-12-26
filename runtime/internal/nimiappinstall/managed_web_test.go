@@ -327,7 +327,7 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	ref := expected.AppID + "@" + expected.Version
 	revision := strings.Repeat("a", 40)
 	encode := base64.RawURLEncoding.EncodeToString
-	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(ref)) + "." + encode([]byte(expected.TargetID)) + "." + encode([]byte(revision)))
+	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode([]byte(ref)) + "." + encode([]byte(expected.TargetID)) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,6 +400,11 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	// A newer Registry head still serves this exact installed descriptor. Only
 	// the HTTPS transport is local; selection, archive and tree checks are real.
 	target.RegistryRevision = strings.Repeat("b", 40)
+	// Ordinary withdrawal stops new distribution, not an exact installed repair.
+	target.Visibility = "hidden"
+	if _, err := validateResolvedInstallTarget(target); err == nil {
+		t.Fatal("hidden target accepted for new installation")
+	}
 	registry.targets[ref] = target
 	installed.downloader = newDownloader(roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != target.Target.AssetURL {

@@ -19,7 +19,7 @@ func TestAppInfoDownloadBindsOnlyTheSmallApprovedReleaseAsset(t *testing.T) {
 	digest := sha256.Sum256(raw)
 	revision := strings.Repeat("a", 40)
 	encode := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
-	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode("publisher.app@1.2.3") + "." + encode("windows-x86_64") + "." + encode(revision))
+	selector, err := publicappregistry.ParseApprovedTargetSelector("nats_v1_" + encode("publisher.app@1.2.3") + "." + encode("windows-x86_64") + "." + encode(revision) + "."+strings.Repeat("1",64)+".100")
 	if err != nil {
 		t.Fatal(err)
 	}

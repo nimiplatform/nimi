@@ -4,6 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiappinstall"
+	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry/registrytest"
+	"io"
+	"log/slog"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -25,14 +31,16 @@ type dynamicApprovedAppCatalogProvider struct {
 	err     error
 }
 
-func (p *dynamicApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.ResolvedApprovedTarget, error) {
+func (p *dynamicApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.BrowseTarget, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
 		return nil, p.err
 	}
-	out := make([]publicappregistry.ResolvedApprovedTarget, len(p.targets))
-	copy(out, p.targets)
+	out := make([]publicappregistry.BrowseTarget, len(p.targets))
+	for j, t := range p.targets {
+		out[j] = publicappregistry.Summary(t)
+	}
 	return out, nil
 }
 
@@ -53,7 +61,7 @@ func makeBrowseTestApprovedTarget(t *testing.T, appID, version string, killSwitc
 	revision := strings.Repeat("a", 40)
 	descriptorID := appID + "@" + version
 	selectorText := "nats_v1_" + encode([]byte(descriptorID)) + "." +
-		encode([]byte(targetID)) + "." + encode([]byte(revision))
+		encode([]byte(targetID)) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100"
 	selector, err := publicappregistry.ParseApprovedTargetSelector(selectorText)
 	if err != nil {
 		t.Fatal(err)
@@ -126,17 +134,17 @@ func TestApprovedAppCatalogBrowsePersistsDisplayOnlySnapshotAcrossRestart(t *tes
 
 	// Cold offline (no persisted snapshot yet) MUST fail with APP_CATALOG_UNAVAILABLE.
 	provider.Set(nil, publicappregistry.ErrRegistryUnavailable)
-	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{}); status.Code(err) != codes.Unavailable {
+	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{target.AppID}}); status.Code(err) != codes.Unavailable {
 		t.Fatalf("cold offline error = %v, want Unavailable", err)
 	}
 
-	// Online fetch returns fresh targets (stale=false), non-empty selector, and updated_at=t0.
+	// Online fetch returns fresh targets (stale=false), no action selector, and updated_at=t0.
 	provider.Set([]publicappregistry.ResolvedApprovedTarget{target}, nil)
-	fresh, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	fresh, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{target.AppID}})
 	if err != nil {
 		t.Fatalf("fresh catalog fetch failed: %v", err)
 	}
-	if fresh.GetStale() || fresh.GetRefreshInProgress() || !fresh.GetUpdatedAt().AsTime().Equal(t0) || len(fresh.GetTargets()) != 1 || len(fresh.GetTargets()[0].GetApprovedTargetSelector()) == 0 {
+	if fresh.GetStale() || fresh.GetRefreshInProgress() || !fresh.GetUpdatedAt().AsTime().Equal(t0) || len(fresh.GetTargets()) != 1 || len(fresh.GetTargets()[0].GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("fresh response = stale:%v refreshInProgress:%v updatedAt:%v targets:%d", fresh.GetStale(), fresh.GetRefreshInProgress(), fresh.GetUpdatedAt().AsTime(), len(fresh.GetTargets()))
 	}
 
@@ -151,14 +159,14 @@ func TestApprovedAppCatalogBrowsePersistsDisplayOnlySnapshotAcrossRestart(t *tes
 	restartedService := New(nil, WithLocalAppKernel(reopened), WithApprovedAppCatalogProvider(provider), WithClock(now))
 	t.Cleanup(restartedService.Close)
 
-	stale, err := restartedService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	stale, err := restartedService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{target.AppID}})
 	if err != nil {
 		t.Fatalf("stale catalog fallback failed: %v", err)
 	}
 	if !stale.GetStale() || !stale.GetRefreshInProgress() || !stale.GetUpdatedAt().AsTime().Equal(t0) || len(stale.GetTargets()) != 1 {
 		t.Fatalf("stale response = stale:%v refreshInProgress:%v updatedAt:%v targets:%d", stale.GetStale(), stale.GetRefreshInProgress(), stale.GetUpdatedAt().AsTime(), len(stale.GetTargets()))
 	}
-	settled, err := restartedService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	settled, err := restartedService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{target.AppID}, AwaitRefresh: true})
 	if err != nil {
 		t.Fatalf("await stale catalog settle failed: %v", err)
 	}
@@ -170,12 +178,7 @@ func TestApprovedAppCatalogBrowsePersistsDisplayOnlySnapshotAcrossRestart(t *tes
 	if len(projected.GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("stale catalog target leaked approved_target_selector: %q", string(projected.GetApprovedTargetSelector()))
 	}
-	if projected.GetAppId() != target.AppID || projected.GetDisplayName() != target.DisplayName ||
-		projected.GetVersion() != target.Version || projected.GetDescriptorId() != target.DescriptorID ||
-		projected.GetPublisherGithubNamespace() != "publisher" || projected.GetSourceLicenseSpdxExpression() != "MIT" ||
-		projected.GetProductOrigin() != "open-source-adapted" || projected.GetProductUpstream().GetName() != "Upstream Project" ||
-		projected.GetAdmissionTrustTier() != "community" || projected.GetAssetSize() != 4242 ||
-		len(projected.GetAppAccess()) != 1 || projected.GetAppAccess()[0] != "runtime.consume" {
+	if projected.GetAppId() != target.AppID || projected.GetDescriptorId() != target.DescriptorID || projected.GetTargetId() != target.Target.TargetID || projected.GetVersion() != target.Version || projected.GetProductOrigin() != target.Origin || projected.GetAssetSize() != 0 || len(projected.GetAppAccess()) != 0 {
 		t.Fatalf("stale display projection lost fields: %+v", projected)
 	}
 
@@ -240,13 +243,35 @@ func TestApprovedAppCatalogBrowseNeverRenewsAllowButPersistsObservedKillSwitch(t
 		t.Fatal(err)
 	}
 
-	provider := &dynamicApprovedAppCatalogProvider{}
-	service := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(provider), WithClock(now))
+	blocked := false
+	before := http.DefaultTransport
+	http.DefaultTransport = publicationTransport(func(request *http.Request) (*http.Response, error) {
+		var reason any
+		if blocked {
+			reason = "security-review-revoked"
+		}
+		body := registrytest.JSON(map[string]any{"schema": 1, "apps": map[string]any{target.AppID: map[string]any{
+			"origin": "community", "visibility": "public", "kill_switch": map[string]any{"active": blocked, "revision": 1, "reason": reason},
+			"targets": map[string]any{target.Target.TargetID: map[string]any{"version": "1.2.3", "descriptor_sha256": strings.Repeat("1", 64), "descriptor_bytes": 100}},
+		}}})
+		if request.URL.String() == registrytest.Current {
+			body = registrytest.Head(target.RegistryRevision, body)
+		}
+		return registrytest.Response(request, body), nil
+	})
+	t.Cleanup(func() { http.DefaultTransport = before })
+	client := publicappregistry.NewSignedClient(registrytest.PublicKey())
+	co, err := nimiappinstall.NewCoordinator(client, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	co.SetClock(now)
+	t.Cleanup(func() { _ = co.Close() })
+	service := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(client), WithAppInstallCoordinator(co), WithClock(now))
 	t.Cleanup(service.Close)
 
 	// Opening the store online 48h later MUST NOT renew the installed target's VerifiedAt.
 	currentTime = t0.Add(48 * time.Hour)
-	provider.Set([]publicappregistry.ResolvedApprovedTarget{target}, nil)
 	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -257,8 +282,7 @@ func TestApprovedAppCatalogBrowseNeverRenewsAllowButPersistsObservedKillSwitch(t
 
 	// Opening the store online when kill-switch IS active persists the deny over the old allow.
 	currentTime = t0.Add(49 * time.Hour)
-	killedTarget := makeBrowseTestApprovedTarget(t, "publisher.browse-policy", "1.2.3", true)
-	provider.Set([]publicappregistry.ResolvedApprovedTarget{killedTarget}, nil)
+	blocked = true
 	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +301,7 @@ type blockingApprovedAppCatalogProvider struct {
 	release chan struct{}
 }
 
-func (p *blockingApprovedAppCatalogProvider) ListCurrentPlatformTargets(ctx context.Context) ([]publicappregistry.ResolvedApprovedTarget, error) {
+func (p *blockingApprovedAppCatalogProvider) ListCurrentPlatformTargets(ctx context.Context) ([]publicappregistry.BrowseTarget, error) {
 	p.calls.Add(1)
 	p.mu.Lock()
 	entered := p.entered
@@ -301,8 +325,10 @@ func (p *blockingApprovedAppCatalogProvider) ListCurrentPlatformTargets(ctx cont
 	if p.err != nil {
 		return nil, p.err
 	}
-	out := make([]publicappregistry.ResolvedApprovedTarget, len(p.targets))
-	copy(out, p.targets)
+	out := make([]publicappregistry.BrowseTarget, len(p.targets))
+	for j, t := range p.targets {
+		out[j] = publicappregistry.Summary(t)
+	}
 	return out, nil
 }
 
@@ -326,7 +352,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	seedProvider := &dynamicApprovedAppCatalogProvider{}
 	seedProvider.Set([]publicappregistry.ResolvedApprovedTarget{v1}, nil)
 	seedSvc := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(seedProvider), WithClock(now))
-	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{}); err != nil {
+	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}}); err != nil {
 		t.Fatalf("seed browse snapshot: %v", err)
 	}
 	seedSvc.Close()
@@ -346,7 +372,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	t.Cleanup(service.Close)
 
 	// 1. Default cold-open call MUST return persisted v1 immediately BEFORE slow network resolves.
-	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil {
 		t.Fatalf("cold-open default call failed: %v", err)
 	}
@@ -364,7 +390,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	}
 
 	// 2. Concurrent second default call returns persisted snapshot immediately without duplicate fetch.
-	secondCold, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	secondCold, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !secondCold.GetStale() || !secondCold.GetRefreshInProgress() {
 		t.Fatalf("second cold-open call = %+v err=%v", secondCold, err)
 	}
@@ -379,7 +405,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	}
 	awaitCh := make(chan awaitOutcome, 1)
 	go func() {
-		resp, awaitErr := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+		resp, awaitErr := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 		awaitCh <- awaitOutcome{resp: resp, err: awaitErr}
 	}()
 	select {
@@ -399,7 +425,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	}
 	if outcome.resp.GetStale() || outcome.resp.GetRefreshInProgress() ||
 		len(outcome.resp.GetTargets()) != 1 || outcome.resp.GetTargets()[0].GetVersion() != "2.0.0" ||
-		len(outcome.resp.GetTargets()[0].GetApprovedTargetSelector()) == 0 {
+		len(outcome.resp.GetTargets()[0].GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("unexpected live await_refresh response: stale=%v refreshInProgress=%v targets=%+v",
 			outcome.resp.GetStale(), outcome.resp.GetRefreshInProgress(), outcome.resp.GetTargets())
 	}
@@ -408,7 +434,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	}
 
 	// 4. Follow-up await_refresh right after completion returns just-completed live response with 0 duplicate calls.
-	coalesced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	coalesced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil || coalesced.GetStale() || coalesced.GetRefreshInProgress() || coalesced.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("coalesced await_refresh = %+v err=%v", coalesced, err)
 	}
@@ -421,7 +447,7 @@ func TestApprovedAppCatalogColdOpenReturnsPersistedSnapshotBeforeSlowRefreshAndS
 	slowProvider.entered = nil
 	slowProvider.release = nil
 	slowProvider.mu.Unlock()
-	forced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true})
+	forced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, ForceRefresh: true})
 	if err != nil || forced.GetStale() || forced.GetRefreshInProgress() || forced.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("force_refresh = %+v err=%v", forced, err)
 	}
@@ -455,7 +481,7 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 	seedProvider := &dynamicApprovedAppCatalogProvider{}
 	seedProvider.Set([]publicappregistry.ResolvedApprovedTarget{v1}, nil)
 	seedSvc := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(seedProvider), WithClock(now))
-	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{}); err != nil {
+	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}}); err != nil {
 		t.Fatalf("seed browse snapshot: %v", err)
 	}
 	seedSvc.Close()
@@ -469,7 +495,7 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 	t.Cleanup(service.Close)
 
 	// 1. Default cold-open returns cached v1 immediately with refresh_in_progress=true and empty selector.
-	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil {
 		t.Fatalf("cold-open default call failed: %v", err)
 	}
@@ -500,13 +526,13 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 
 	// 2. Advance clock by 3.5 seconds (past the 3s coalesce window) and call await_refresh=true.
 	advanceClock(3500 * time.Millisecond)
-	delayedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	delayedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil {
 		t.Fatalf("delayed await_refresh (3.5s) failed: %v", err)
 	}
 	if delayedResp.GetStale() || delayedResp.GetRefreshInProgress() ||
 		len(delayedResp.GetTargets()) != 1 || delayedResp.GetTargets()[0].GetVersion() != "2.0.0" ||
-		len(delayedResp.GetTargets()[0].GetApprovedTargetSelector()) == 0 {
+		len(delayedResp.GetTargets()[0].GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("delayed await_refresh (3.5s) reverted to stale or missing selector: stale=%v refreshInProgress=%v targets=%+v",
 			delayedResp.GetStale(), delayedResp.GetRefreshInProgress(), delayedResp.GetTargets())
 	}
@@ -516,13 +542,13 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 
 	// 3. Advance clock further (10s total past completion) and confirm await_refresh=true still delivers live v2.
 	advanceClock(6500 * time.Millisecond)
-	laterResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	laterResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil {
 		t.Fatalf("delayed await_refresh (10s) failed: %v", err)
 	}
 	if laterResp.GetStale() || laterResp.GetRefreshInProgress() ||
 		len(laterResp.GetTargets()) != 1 || laterResp.GetTargets()[0].GetVersion() != "2.0.0" ||
-		len(laterResp.GetTargets()[0].GetApprovedTargetSelector()) == 0 {
+		len(laterResp.GetTargets()[0].GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("delayed await_refresh (10s) = stale:%v refreshInProgress:%v targets:%+v",
 			laterResp.GetStale(), laterResp.GetRefreshInProgress(), laterResp.GetTargets())
 	}
@@ -534,7 +560,7 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 	provider.mu.Lock()
 	provider.err = publicappregistry.ErrRegistryUnavailable
 	provider.mu.Unlock()
-	offlineForced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true})
+	offlineForced, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, ForceRefresh: true})
 	if err != nil {
 		t.Fatalf("offline force_refresh failed: %v", err)
 	}
@@ -549,7 +575,7 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 	}
 
 	// Follow-up await_refresh after failed offline force_refresh MUST NOT resurrect old live install selectors.
-	offlineAwait, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	offlineAwait, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil {
 		t.Fatalf("await_refresh after offline force_refresh failed: %v", err)
 	}
@@ -569,13 +595,13 @@ func TestApprovedAppCatalogAwaitRefreshDeliversCompletedLiveResultPastCoalesceWi
 	}
 	freshService := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(freshProvider), WithClock(now))
 	t.Cleanup(freshService.Close)
-	coldAwait, err := freshService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	coldAwait, err := freshService.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil {
 		t.Fatalf("cold await_refresh failed: %v", err)
 	}
 	if coldAwait.GetStale() || coldAwait.GetRefreshInProgress() ||
 		len(coldAwait.GetTargets()) != 1 || coldAwait.GetTargets()[0].GetVersion() != "2.0.0" ||
-		len(coldAwait.GetTargets()[0].GetApprovedTargetSelector()) == 0 {
+		len(coldAwait.GetTargets()[0].GetApprovedTargetSelector()) != 0 {
 		t.Fatalf("cold await_refresh silently returned stale instead of live fetch: stale=%v refreshInProgress=%v targets=%+v",
 			coldAwait.GetStale(), coldAwait.GetRefreshInProgress(), coldAwait.GetTargets())
 	}
@@ -592,7 +618,7 @@ type ignoreCancelApprovedAppCatalogProvider struct {
 	release chan struct{}
 }
 
-func (p *ignoreCancelApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.ResolvedApprovedTarget, error) {
+func (p *ignoreCancelApprovedAppCatalogProvider) ListCurrentPlatformTargets(context.Context) ([]publicappregistry.BrowseTarget, error) {
 	p.calls.Add(1)
 	p.mu.Lock()
 	entered := p.entered
@@ -609,8 +635,10 @@ func (p *ignoreCancelApprovedAppCatalogProvider) ListCurrentPlatformTargets(cont
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	out := make([]publicappregistry.ResolvedApprovedTarget, len(p.targets))
-	copy(out, p.targets)
+	out := make([]publicappregistry.BrowseTarget, len(p.targets))
+	for j, t := range p.targets {
+		out[j] = publicappregistry.Summary(t)
+	}
 	return out, nil
 }
 
@@ -656,7 +684,7 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	seedProvider := &dynamicApprovedAppCatalogProvider{}
 	seedProvider.Set([]publicappregistry.ResolvedApprovedTarget{v1}, nil)
 	seedSvc := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(seedProvider), WithClock(now))
-	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{}); err != nil {
+	if _, err := seedSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}}); err != nil {
 		t.Fatalf("seed browse snapshot: %v", err)
 	}
 	seedSvc.Close()
@@ -676,7 +704,7 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	service := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(provider), WithClock(now))
 	t.Cleanup(service.Close)
 
-	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	coldResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !coldResp.GetStale() || !coldResp.GetRefreshInProgress() || coldResp.GetTargets()[0].GetVersion() != "1.0.0" {
 		t.Fatalf("cold-open before quiesce = %+v err=%v", coldResp, err)
 	}
@@ -696,14 +724,14 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	}
 
 	// While quiesced, default browse returns cached 1.0.0 with refresh_in_progress=false and starts no new fetch.
-	quiescedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	quiescedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !quiescedResp.GetStale() || quiescedResp.GetRefreshInProgress() || quiescedResp.GetTargets()[0].GetVersion() != "1.0.0" {
 		t.Fatalf("quiesced default browse = %+v err=%v", quiescedResp, err)
 	}
-	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); status.Code(err) != codes.Canceled {
+	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, ForceRefresh: true}); status.Code(err) != codes.Canceled {
 		t.Fatalf("quiesced force_refresh error = %v, want Canceled", err)
 	}
-	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true}); status.Code(err) != codes.Canceled {
+	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true}); status.Code(err) != codes.Canceled {
 		t.Fatalf("quiesced await_refresh error = %v, want Canceled", err)
 	}
 	if calls := provider.calls.Load(); calls != 1 {
@@ -716,7 +744,7 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	provider.entered = nil
 	provider.release = nil
 	provider.mu.Unlock()
-	resumedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AwaitRefresh: true})
+	resumedResp, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}, AwaitRefresh: true})
 	if err != nil || resumedResp.GetStale() || resumedResp.GetRefreshInProgress() || resumedResp.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("post-abort await_refresh = %+v err=%v", resumedResp, err)
 	}
@@ -740,7 +768,7 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	raceSvc := New(nil, WithLocalAppKernel(kernel), WithApprovedAppCatalogProvider(ignoreProvider), WithClock(now))
 	t.Cleanup(raceSvc.Close)
 
-	raceCold, err := raceSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	raceCold, err := raceSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !raceCold.GetRefreshInProgress() || raceCold.GetTargets()[0].GetVersion() != "2.0.0" {
 		t.Fatalf("race cold-open = %+v err=%v", raceCold, err)
 	}
@@ -772,7 +800,7 @@ func TestApprovedAppCatalogRefreshQuiesceAbortAndPersistGuard(t *testing.T) {
 	// 4. Permanent CloseLocalAppStorage cannot be reopened by ResumeDataRootAfterAbort.
 	raceSvc.CloseLocalAppStorage()
 	raceSvc.ResumeDataRootAfterAbort()
-	closedResp, err := raceSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{})
+	closedResp, err := raceSvc.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{AppIds: []string{v1.AppID}})
 	if err != nil || !closedResp.GetStale() || closedResp.GetRefreshInProgress() {
 		t.Fatalf("closed service unexpectedly started refresh: %+v err=%v", closedResp, err)
 	}

@@ -367,7 +367,7 @@ export async function serveHostedWeb(request, env, context) {
       request.method,
       env.DB,
       env.ASSETS_BUCKET,
-      request.headers.get('If-None-Match'),
+      request.headers,
       context,
     );
   }

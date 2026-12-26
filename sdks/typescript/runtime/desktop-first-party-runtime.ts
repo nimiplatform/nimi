@@ -99,6 +99,7 @@ export type NimiDesktopMachineProductRuntimeClient = {
     | 'subscribeRuntimeHealthEvents'>;
   readonly apps: Pick<DesktopMachineProductRuntimeMethods,
     | 'listApprovedAppCatalogTargets'
+    | 'resolveApprovedAppTarget'
     | 'startAppPackageInstall'
     | 'prepareLocalAppPackage'
     | 'getAppPackageInfo'
@@ -545,6 +546,7 @@ export function createNimiDesktopFirstPartyRuntimeClients(
       }),
       apps: Object.freeze({
         listApprovedAppCatalogTargets: machineProductRuntime.listApprovedAppCatalogTargets,
+        resolveApprovedAppTarget: machineProductRuntime.resolveApprovedAppTarget,
           startAppPackageInstall: machineProductRuntime.startAppPackageInstall,
           prepareLocalAppPackage: machineProductRuntime.prepareLocalAppPackage,
           getAppPackageInfo: machineProductRuntime.getAppPackageInfo,

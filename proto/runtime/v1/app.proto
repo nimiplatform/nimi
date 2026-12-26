@@ -425,6 +425,14 @@ enum AppPackageTerminalResult {
   APP_PACKAGE_TERMINAL_RESULT_CANCELED = 3;
 }
 
+// The last effective denial for this exact installation. A missing row and
+// a maintainer block remain distinct. This message cannot grant permission.
+message InstalledAppPolicyDenial {
+  ReasonCode reason_code = 1;
+  string reason = 2;
+  uint64 revision = 3;
+}
+
 message CommittedAppRelease {
   string app_id = 1;
   AppPackageSourceClass source_class = 2;
@@ -437,6 +445,11 @@ message CommittedAppRelease {
   string display_name = 13;
   repeated string app_access = 14;
   bool program_files_missing = 15;
+  // Approved at installation, retained independently from storefront visibility.
+  string product_origin = 16;
+  AppProductUpstream product_upstream = 17;
+  string admission_trust_tier = 18;
+  InstalledAppPolicyDenial policy_denial = 19;
 }
 
 message AppPackageJob {
@@ -547,7 +560,7 @@ message ApprovedAppCatalogTarget {
   optional string macos_developer_id_subject = 27;
   // Absent when the admitted release carries no declaration (undeclared).
   AppSafetyDeclaration safety_declaration = 28;
-  // Registry-reviewed product attribution projected from product.json into index.json.
+  // Registry-reviewed product attribution projected from product.json into the signed desktop index.
   string product_origin = 29;
   AppProductUpstream product_upstream = 30;
   // Registry admission review depth tier (e.g. first-party, verified-partner, community).
@@ -561,9 +574,13 @@ message ListApprovedAppCatalogTargetsRequest {
   // When true, join an active background refresh (or return the just-completed
   // refresh result) and wait for it to settle without starting a duplicate fetch.
   bool await_refresh = 2;
+  // Empty selects this installation's verified Apps. A public page contains at most 50 distinct IDs.
+  repeated string app_ids = 3;
 }
 
 message ListApprovedAppCatalogTargetsResponse {
+  // Discovery only. Entries carry identity, target, version, origin and policy;
+  // never a selector. Resolve the exact displayed target to install or read its declaration.
   repeated ApprovedAppCatalogTarget targets = 1;
   ReasonCode reason_code = 2;
   // True when targets come from Runtime's persisted verified public browse
@@ -576,6 +593,18 @@ message ListApprovedAppCatalogTargetsResponse {
   // True when Runtime returned a persisted display-only browse projection
   // immediately while a singleflight live Registry refresh is still running.
   bool refresh_in_progress = 5;
+  string host_target = 6;
+}
+
+message ResolveApprovedAppTargetRequest {
+  string app_id = 1;
+  string target_id = 2;
+  string version = 3;
+}
+
+message ResolveApprovedAppTargetResponse {
+  ApprovedAppCatalogTarget target = 1;
+  ReasonCode reason_code = 2;
 }
 
 message ListCommittedAppReleasesRequest {}
@@ -777,6 +806,7 @@ service RuntimeAppPackageService {
   rpc StartLocalAppPackageInstall(StartLocalAppPackageInstallRequest) returns (StartLocalAppPackageInstallResponse);
   rpc StartLocalAppPackageUpdate(StartLocalAppPackageUpdateRequest) returns (StartLocalAppPackageUpdateResponse);
   rpc ListApprovedAppCatalogTargets(ListApprovedAppCatalogTargetsRequest) returns (ListApprovedAppCatalogTargetsResponse);
+  rpc ResolveApprovedAppTarget(ResolveApprovedAppTargetRequest) returns (ResolveApprovedAppTargetResponse);
   rpc ListCommittedAppReleases(ListCommittedAppReleasesRequest) returns (ListCommittedAppReleasesResponse);
   rpc ListAppPackageJobs(ListAppPackageJobsRequest) returns (ListAppPackageJobsResponse);
   rpc GetAppPackageJob(GetAppPackageJobRequest) returns (GetAppPackageJobResponse);

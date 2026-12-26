@@ -21,8 +21,8 @@ const detailInput = z.strictObject({
   slug: storefrontSlug,
   version: z
     .string()
-    .max(80)
-    .regex(/^[0-9A-Za-z.-]+$/u)
+    .max(128)
+    .regex(/^[0-9A-Za-z.+-]+$/u)
     .optional(),
 });
 type Request = { readonly event: NimiElectronIpcMainInvokeEvent; readonly payload: unknown };
@@ -32,6 +32,7 @@ export type StorefrontDirectoryFetch = (
   init: {
     readonly method: 'GET';
     readonly credentials: 'omit';
+    readonly cache: 'no-store';
     readonly redirect: 'error';
     readonly signal: AbortSignal;
     readonly headers: Readonly<Record<string, string>>;
@@ -143,6 +144,7 @@ export function storefrontDirectoryCommands(
       response = await fetchImpl(endpoint + path, {
         method: 'GET',
         credentials: 'omit',
+        cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
         headers: { Accept: 'application/json' },
@@ -151,11 +153,23 @@ export function storefrontDirectoryCommands(
       throw new Error('storefront-directory-unavailable');
     }
     if (!response.ok) {
-      throw new Error(response.status === 404 ? 'storefront-not-found' : 'storefront-directory-unavailable');
+      if (response.status === 404 && path.includes('?version=')) {
+        const body = await readBoundedJson(response, maxBytes).catch(() => null);
+        if (typeof body === 'object' && body && 'error' in body && body.error === 'version_not_found') {
+          throw new Error('storefront-version-changed');
+        }
+      }
+      if (response.status === 400 && path.startsWith('?')) {
+        const body = await readBoundedJson(response, maxBytes);
+        if (typeof body === 'object' && body && 'error' in body && body.error === 'invalid_cursor') {
+          throw new Error('storefront-invalid-cursor');
+        }
+      }
+      throw new Error(response.status === 404 || response.status === 410 ? 'storefront-not-found' : 'storefront-directory-unavailable');
     }
     const body = await readBoundedJson(response, maxBytes);
     try {
-      return schema.parse(body);
+      return { value: schema.parse(body), headers: response.headers };
     } catch {
       throw new Error('storefront-directory-unavailable');
     }
@@ -163,23 +177,34 @@ export function storefrontDirectoryCommands(
   return {
     storefront_read_home({ event, payload }: Request) {
       empty.parse(payload);
-      return read(event, '/home', storefrontHomeSchema);
+      return read(event, '/home', storefrontHomeSchema).then(result => result.value);
     },
     storefront_list_catalog({ event, payload }: Request) {
       const params = new URLSearchParams();
       for (const [k, v] of Object.entries(storefrontFiltersSchema.parse(payload)))
         if (v !== undefined) params.set(k, String(v));
-      return read(event, params.size ? '?' + params.toString() : '', storefrontPageSchema);
+      return read(event, params.size ? '?' + params.toString() : '', storefrontPageSchema).then(result => result.value);
     },
     async storefront_read_detail({ event, payload }: Request) {
       const { slug, version } = detailInput.parse(payload);
-      const result = await read(
+      const { value: result, headers } = await read(
         event,
         '/' + slug + (version ? '?version=' + encodeURIComponent(version) : ''),
         storefrontDetailSchema,
       );
       if (result.slug !== slug) throw new Error('storefront-product-mismatch');
-      return result;
+      if (version && result.technical && result.technical.version !== version) throw new Error('storefront-version-changed');
+      const control = headers.get('cache-control') ?? '';
+      if (/\bno-store\b/iu.test(control) && !result.blocked && result.detail_status !== 'blocked') {
+        return { ...result, detail_status: 'pending' as const };
+      }
+      // Reuse previews only through the remaining edge lifetime.
+      const lifetime = Number(control.match(/\bmax-age=(\d+)/iu)?.[1] ?? 0);
+      const age = Number(headers.get('age') ?? 0);
+      const now = Date.now();
+      const date = Date.parse(headers.get('date') ?? '');
+      const elapsed = Math.max(0, age * 1000, Number.isFinite(date) ? now - date : 0);
+      return { ...result, freshUntil: now + Math.min(60, lifetime) * 1000 - elapsed };
     },
   };
 }

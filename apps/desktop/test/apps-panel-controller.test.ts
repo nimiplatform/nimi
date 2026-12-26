@@ -9,7 +9,7 @@ import {
   createAppsPanelProjectionReloader,
   appsPanelHasInFlightWork,
   assertAppsAction,
-  requestAppsInstallFromDetail,
+  requestAppsPackageFromDetail,
 } from '../src/shell/renderer/features/apps/apps-panel-controller.js';
 import type {
   DesktopAppsEntry,
@@ -124,18 +124,16 @@ describe('Desktop Apps controller action boundary', () => {
       publisherGithubNamespace: 'publisher', targetId: 'windows-x86_64', os: 'windows', arch: 'x86_64',
       executionProfileRef: 'windows-user-mode-as-invoker-v1',
       assetName: 'example.nimiapp', assetSize: '42', windowsCodeSigning: 'unsigned', macosNotarization: 'not-applicable',
-      policyBlocked: false, policyRevision: '0',
+      policyBlocked: false, policyRevision: '0', appAccess: [], capabilityContractRefs: [],
+      sourceRepository: 'https://github.com/publisher/example', sourceLicenseSpdxExpression: 'MIT',
+      storagePolicyKind: 'nimi-mediated-default', osStorageDisclosures: [], productOrigin: 'community', admissionTrustTier: 'community',
     } as ApprovedAppCatalogTarget;
-    const entry: DesktopAppsEntry = {
-      identity: { entryKey: 'verified:publisher.example', appId: target.appId, sourceClass: 'verified', displayName: target.displayName, updatedAtUnixMs: 0 },
-      catalogTarget: target, localDevelopment: null, committedRelease: null, packageJob: null, run: null, aiConfigSummary: null, iconUrl: null, summary: null,
-    };
     const starts: Uint8Array[] = [];
     const controller = createAppsInstallIntentController({
       startInstall: async (selector) => { starts.push(selector); return { kind: 'started' }; },
       refresh: () => undefined,
     });
-    const requested = await requestAppsInstallFromDetail(entry, controller);
+    const requested = await requestAppsPackageFromDetail('install', undefined, target, async () => target, controller);
     assert.equal(requested.kind, 'confirmation-required');
     assert.equal(starts.length, 0);
     await controller.confirm();
@@ -350,7 +348,7 @@ it('shows inventory on retry before project content loads, then fills in that co
 });
 
 it('local lifecycle refresh completes while Catalog is pending and does not refetch it', async () => {
-  let resolveCatalog!: (value: ApprovedAppCatalogTarget[]) => void;
+  let resolveCatalog!: (value: { status: 'loaded'; targets: ApprovedAppCatalogTarget[] }) => void;
   let catalogCalls = 0;
   let version = '1.0.0';
   let current: DesktopAppsPanelProjection | null = null;
@@ -358,7 +356,7 @@ it('local lifecycle refresh completes while Catalog is pending and does not refe
   const reloader = createAppsPanelProjectionReloader({
     source: {
       listApprovedCatalogTargets: () => { catalogCalls += 1; return new Promise((resolve) => { resolveCatalog = resolve; }); },
-      listCommittedReleases: async () => [{ displayName: 'Example', appAccess: [], programFilesMissing: false, appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, version, releaseRef: 'release', launchSelector: new Uint8Array([1]) }],
+      listCommittedReleases: async () => [{ displayName: 'Example', appAccess: [], programFilesMissing: false, productOrigin: '', admissionTrustTier: '', appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, version, releaseRef: 'release', launchSelector: new Uint8Array([1]) }],
       listPackageJobs: async () => [], listRegistrations: async () => [], listRuns: async () => [],
     },
     getCurrent: () => current,
@@ -377,7 +375,7 @@ it('local lifecycle refresh completes while Catalog is pending and does not refe
   if (updated.status !== 'loaded') throw new Error('local projection failed');
   assert.equal(updated.entries[0]?.committedRelease?.version, '2.0.0');
   assert.equal(catalogCalls, 1);
-  resolveCatalog([]);
+  resolveCatalog({ status: 'loaded', targets: [] });
   await catalog;
   const final = observations.at(-1)!;
   if (final.status !== 'loaded') throw new Error('local projection failed');
@@ -389,7 +387,7 @@ it('local lifecycle refresh completes while Catalog is pending and does not refe
 it('a late AI refresh cannot replace information from a newer installed release', () => {
   const entry = (version: string): DesktopAppsEntry => ({
     identity: { entryKey: 'verified:example.app', appId: 'example.app', sourceClass: 'verified', displayName: 'Example', updatedAtUnixMs: 1 },
-    committedRelease: { appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, displayName: 'Example', appAccess: [], programFilesMissing: false, version, releaseRef: `release:${version}`, launchSelector: new Uint8Array([1]) },
+    committedRelease: { appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, displayName: 'Example', appAccess: [], programFilesMissing: false, productOrigin: '', admissionTrustTier: '', version, releaseRef: `release:${version}`, launchSelector: new Uint8Array([1]) },
     catalogTarget: null, localDevelopment: null, packageJob: null, run: null, aiConfigSummary: null,
     appInfoKey: `installed:01:release:${version}`, iconUrl: `icon:${version}`, summary: `summary:${version}`,
   });

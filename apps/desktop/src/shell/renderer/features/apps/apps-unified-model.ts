@@ -1,10 +1,11 @@
-import { isAiRuntimeAccessDomain } from '@nimiplatform/storefront-ui/core';
+import semver from 'semver';
+import { isAiRuntimeAccessDomain, isStorefrontDetailReady } from '@nimiplatform/storefront-ui/core';
 // Single shared entry readiness, host-target, and CTA decision model for
 // the unified Desktop Apps workspace (left rail, continue strip, cover wall,
 // and single-column detail view).
 // @nimi-authority: rule.nimi.desktop.shell-ui.storefront-composition
 
-import { AppPackageJobPhase, type AppPackageJob } from '@nimiplatform/sdk/runtime/wire-types';
+import { AppPackageJobPhase, ReasonCode, type AppPackageJob } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   appName,
   isChinese,
@@ -18,6 +19,7 @@ import type {
 import { formatBytes } from '../../components/download-format.js';
 import {
   actionPlanForEntry,
+  appPolicyDenial,
   appsActionsLocked,
   appsStopDisabled,
   canRequestCatalogInstall,
@@ -51,11 +53,6 @@ export type UnifiedAppStateKind =
   | 'available-to-install'
   | 'unsupported'
   | 'blocked';
-
-export interface ResolvedDesktopHost {
-  readonly targetId: string | null;
-  readonly os: 'macos' | 'windows' | 'linux' | null;
-}
 
 export interface ResolvedProductDesktopTarget {
   readonly targetId: string;
@@ -106,162 +103,32 @@ export function isPackageJobActive(job: AppPackageJob | null | undefined): job i
 }
 
 
-function normalizeHostOs(raw: string | null | undefined): 'macos' | 'windows' | 'linux' | null {
-  const lower = (raw ?? '').trim().toLowerCase();
-  if (!lower || lower === 'any') return null;
-  if (lower.includes('mac') || lower.includes('darwin')) return 'macos';
-  if (lower.includes('win')) return 'windows';
-  if (lower.includes('linux')) return 'linux';
-  return null;
-}
-
-function inferOsFromNavigator(): 'macos' | 'windows' | 'linux' | null {
-  const nav = typeof navigator !== 'undefined'
-    ? (navigator as Navigator & { readonly userAgentData?: { readonly platform?: string } })
-    : undefined;
-  const uaPlatform = nav?.userAgentData?.platform;
-  if (uaPlatform) {
-    const detected = normalizeHostOs(uaPlatform);
-    if (detected) return detected;
-  }
-  const ua = nav?.userAgent ?? '';
-  if (ua) {
-    if (/macintosh|mac os x/iu.test(ua)) return 'macos';
-    if (/windows/iu.test(ua)) return 'windows';
-    if (/linux/iu.test(ua)) return 'linux';
-  }
-  return null;
-}
-
-/**
- * Resolves the current Desktop host OS and exact target ID from Runtime's
- * approved catalog targets (never assuming arch from `navigator.platform`).
- */
-export function inferDesktopHostTarget(
-  allEntries: readonly DesktopAppsEntry[],
-  explicitHostTarget?: string | null,
-): ResolvedDesktopHost {
-  const trimmedExplicit = explicitHostTarget?.trim() || '';
-  if (trimmedExplicit) {
-    return {
-      targetId: trimmedExplicit,
-      os: normalizeHostOs(trimmedExplicit),
-    };
-  }
-  for (const entry of allEntries) {
-    const target = entry.catalogTarget;
-    if (!target || target.os === 'any' || target.arch === 'any') continue;
-    const os = normalizeHostOs(target.os);
-    const targetId = target.targetId?.trim() || (os && target.arch ? `${os}-${target.arch}` : '');
-    if (targetId && targetId !== 'desktop-universal') {
-      return { targetId, os };
-    }
-  }
-  return {
-    targetId: null,
-    os: inferOsFromNavigator(),
-  };
-}
-
+// Mirror Runtime's host/universal preference. A directory selection is only a
+// version hint until ResolveApprovedAppTarget confirms this exact pair.
 export function resolveProductDesktopTarget(
   product: StorefrontCard | StorefrontDetail | null | undefined,
-  verifiedEntry: DesktopAppsEntry | null | undefined,
-  allEntries: readonly DesktopAppsEntry[],
-  explicitHostTarget?: string | null,
+  hostTarget?: string | null,
 ): { readonly target: ResolvedProductDesktopTarget | null; readonly unsupported: boolean } {
   const releases = product?.pc_target_releases ?? {};
-  const releaseEntries = Object.entries(releases);
-
-  // 1. Authoritative match from Runtime's host-matched approved catalog target.
-  // The install request executes against Runtime's approved target, never an
-  // external directory snapshot, so Runtime owns version and size; directory
-  // size is used only as a fallback for the exact same version.
-  const runtimeTarget = verifiedEntry?.catalogTarget;
-  if (runtimeTarget) {
-    const matched = releases[runtimeTarget.targetId]
-      ?? (runtimeTarget.targetId === 'desktop-universal' ? releases['desktop-universal'] : undefined);
-    const runtimeSize = runtimeTarget.assetSize ? Number(runtimeTarget.assetSize) : null;
-    const hasRuntimeSize = typeof runtimeSize === 'number' && Number.isFinite(runtimeSize) && runtimeSize > 0;
-    const sameVersionDirectorySize = matched
-      && matched.version === runtimeTarget.version
-      && typeof matched.size === 'number'
-      && Number.isFinite(matched.size)
-      && matched.size > 0
-      ? matched.size
-      : null;
-    const sizeBytes = hasRuntimeSize ? runtimeSize : sameVersionDirectorySize;
-    return {
-      target: {
-        targetId: runtimeTarget.targetId || 'desktop-universal',
-        version: runtimeTarget.version,
-        sizeBytes,
-        sizeLabel: formatPackageByteSize(sizeBytes),
-      },
-      unsupported: false,
-    };
-  }
-
-  // 2. Match against confirmed host targetId (from Runtime or explicit host config).
-  const host = inferDesktopHostTarget(allEntries, explicitHostTarget);
-  if (host.targetId && releases[host.targetId]) {
-    const rel = releases[host.targetId]!;
-    const sizeBytes = typeof rel.size === 'number' && rel.size > 0 ? rel.size : null;
-    return {
-      target: {
-        targetId: host.targetId,
-        version: rel.version,
-        sizeBytes,
-        sizeLabel: formatPackageByteSize(sizeBytes),
-      },
-      unsupported: false,
-    };
-  }
-
-  // 3. Universal desktop release works across macOS and Windows.
-  if (releases['desktop-universal']) {
-    const rel = releases['desktop-universal']!;
-    const sizeBytes = typeof rel.size === 'number' && rel.size > 0 ? rel.size : null;
-    return {
-      target: {
-        targetId: 'desktop-universal',
-        version: rel.version,
-        sizeBytes,
-        sizeLabel: formatPackageByteSize(sizeBytes),
-      },
-      unsupported: false,
-    };
-  }
-
-  // 4. When exact host arch was not yet confirmed by Runtime (e.g. cold/empty
-  // catalog), check OS compatibility without guessing an incompatible arch.
-  if (releaseEntries.length > 0) {
-    if (host.os) {
-      const sameOs = releaseEntries.filter(([key, rel]) => {
-        const relOs = normalizeHostOs(rel.os) ?? normalizeHostOs(key);
-        return relOs === host.os;
-      });
-      if (sameOs.length === 0) {
-        return { target: null, unsupported: true };
-      }
-      if (!host.targetId && sameOs.length === 1) {
-        const [targetId, rel] = sameOs[0]!;
-        const sizeBytes = typeof rel.size === 'number' && rel.size > 0 ? rel.size : null;
-        return {
-          target: {
-            targetId,
-            version: rel.version,
-            sizeBytes,
-            sizeLabel: formatPackageByteSize(sizeBytes),
-          },
-          unsupported: false,
-        };
-      }
-    }
-    return { target: null, unsupported: Boolean(host.targetId) };
-  }
-
-  const declaresDesktop = Boolean(product?.distribution_modes.includes('desktop'));
-  return { target: null, unsupported: declaresDesktop && Boolean(host.os) };
+  const native = hostTarget ? releases[hostTarget] : undefined;
+  const universal = releases['desktop-universal'];
+  const chooseUniversal = universal && (!native || (semver.valid(universal.version)
+    && semver.valid(native.version) && semver.gte(universal.version, native.version)));
+  const release = chooseUniversal ? universal : native;
+  if (!release) return {
+    target: null,
+    unsupported: Boolean(hostTarget && (product?.distribution_modes.includes('desktop') || Object.keys(releases).length)),
+  };
+  const sizeBytes = release.size || null;
+  return {
+    target: {
+      targetId: chooseUniversal ? 'desktop-universal' : hostTarget!,
+      version: release.version,
+      sizeBytes,
+      sizeLabel: formatPackageByteSize(sizeBytes),
+    },
+    unsupported: false,
+  };
 }
 
 export function formatActivePackageJobProgress(job: AppPackageJob): string | null {
@@ -314,6 +181,7 @@ function desktopInstallBadge(
 export function resolveUnifiedAppStatus(input: {
   readonly appId: string;
   readonly product?: StorefrontCard | StorefrontDetail | null;
+  readonly catalogTarget?: DesktopAppsEntry['catalogTarget'];
   readonly allEntries: readonly DesktopAppsEntry[];
   readonly pending: readonly AppsPendingAction[];
   readonly language: string;
@@ -339,26 +207,30 @@ export function resolveUnifiedAppStatus(input: {
   const packageJobPhaseKey = activePackageJob ? appPackagePhaseLocaleKey(activePackageJob) : null;
   const packageJobProgress = activePackageJob ? formatActivePackageJobProgress(activePackageJob) : null;
 
-  const policyBlocked = Boolean(product?.blocked || verifiedEntry?.catalogTarget?.policyBlocked);
+  const denial = verifiedEntry && appPolicyDenial(verifiedEntry);
+  const absent = denial?.reasonCode === ReasonCode.APP_CATALOG_ROW_ABSENT;
+  const suspended = Boolean(product?.blocked || input.catalogTarget?.policyBlocked || (denial && !absent));
+  const policyBlocked = suspended || absent;
+  const ready = !product || !('detail_status' in product) || isStorefrontDetailReady(product);
   const installed = Boolean(verifiedEntry?.committedRelease);
   const needsRepair = Boolean(
     verifiedEntry?.committedRelease?.programFilesMissing
     && !activePackageJob
     && !isRunning
-    && !verifiedEntry.catalogTarget?.policyBlocked,
+    && !policyBlocked,
   );
-  const hasUpdate = Boolean(verifiedEntry && canRequestCatalogUpdate(verifiedEntry));
-  const canInstallNow = Boolean(verifiedEntry && canRequestCatalogInstall(verifiedEntry));
 
   const { target: desktopTarget, unsupported: rawDesktopUnsupported } = resolveProductDesktopTarget(
     product,
-    verifiedEntry,
-    allEntries,
     hostTarget,
   );
+  const sameTarget = !product || (desktopTarget && verifiedEntry?.catalogTarget?.targetId === desktopTarget.targetId
+    && verifiedEntry.catalogTarget.version === desktopTarget.version);
+  const hasUpdate = Boolean(ready && !policyBlocked && sameTarget && verifiedEntry && canRequestCatalogUpdate(verifiedEntry));
+  const canInstallNow = Boolean(ready && !policyBlocked && sameTarget && verifiedEntry && canRequestCatalogInstall(verifiedEntry));
   const desktopUnsupported = !installed && !activePackageJob && rawDesktopUnsupported;
 
-  const webOpenable = Boolean(product?.web?.url && !product.blocked);
+  const webOpenable = Boolean(ready && product?.web?.url && !suspended);
   const webUrl = webOpenable ? product!.web!.url : null;
 
   const detailAppAccess = product && 'technical' in product ? (product.technical?.app_access ?? []) : [];
@@ -417,7 +289,7 @@ export function resolveUnifiedAppStatus(input: {
   const readyToOpen = !product?.blocked && (
     isRunning
     || runTransition !== null
-    || (installed && actionPlan?.primary?.id === 'launch')
+    || (!policyBlocked && installed && actionPlan?.primary?.id === 'launch')
     || webOpenable
   );
 
@@ -467,6 +339,8 @@ export function resolveUnifiedAppStatus(input: {
       });
       break;
     case 'blocked':
+      cardBadges.push({ id: 'blocked', label: absent ? (zh ? '目录已移除' : 'No longer listed') : (zh ? '已暂停分发' : 'Suspended'), tone: 'muted' });
+      break;
     case 'available-to-install':
       cardBadges.push(desktopInstallBadge({ policyBlocked, desktopUnsupported, desktopTarget }, zh));
       break;

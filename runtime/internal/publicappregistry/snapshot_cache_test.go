@@ -59,7 +59,7 @@ func TestImmutableSnapshotReuseStillObservesCurrentPolicy(t *testing.T) {
 	ctx := context.Background()
 	descriptor := validDescriptorDocument()
 	source := validMemorySource(t, testRevisionA, descriptor)
-	client := &Client{source: source}
+	client := source.client()
 	snapshot, err := client.Load(ctx)
 	if err != nil {
 		t.Fatal(err)

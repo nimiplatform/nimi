@@ -286,7 +286,7 @@ func (coordinator *Coordinator) runLocalPackage(ctx context.Context, worker *ins
 	_, err = coordinator.finishPackageInstall(ctx, job, filepath.Join(coordinator.workPath, work, "package.nimiapp"), root, metadata.Expected, nimiapppackage.Materialized{}, "",
 		func(materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
 			return coordinator.localRegistrationInput(metadata, job.TargetRef, materialized)
-		}, nil)
+		}, nil, nil)
 	if err != nil && coordinator.logger != nil {
 		coordinator.logger.Error("local App package operation failed", "job_id", job.JobID, "error", err)
 	}

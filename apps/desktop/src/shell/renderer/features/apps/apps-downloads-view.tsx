@@ -28,7 +28,19 @@ export function isAppDownloadJob(job: AppPackageJob): boolean {
       || (job.kind === AppPackageJobKind.UNINSTALL && job.reasonCode === 'program-cleanup-pending'));
 }
 
-export function catalogTargetMatchesJob(target: ApprovedAppCatalogTarget | null, job: AppPackageJob): boolean {
+/** A failed job can retry only the recorded version and platform. The
+ * display fields identify the request, never the selector used to start it. */
+export function downloadJobSelection(job: AppPackageJob, hostTarget?: string) {
+  if (job.sourceClass !== AppPackageSourceClass.VERIFIED || !job.targetVersion
+    || (job.kind !== AppPackageJobKind.INSTALL && job.kind !== AppPackageJobKind.UPDATE)) return null;
+  const universal = job.targetOs === 'any' && job.targetArch === 'any';
+  const arch = job.targetArch === 'arm64' ? 'aarch64' : job.targetArch;
+  const targetId = universal ? 'desktop-universal' : hostTarget;
+  if (!targetId || (!universal && targetId !== job.targetOs + '-' + arch)) return null;
+  return { appId: job.appId, targetId, version: job.targetVersion };
+}
+
+function catalogTargetMatchesJob(target: ApprovedAppCatalogTarget | null, job: AppPackageJob): boolean {
   const selected = new TextEncoder().encode(job.targetRef);
   return Boolean(target && selected.length === target.approvedTargetSelector.length
     && selected.every((byte, index) => byte === target.approvedTargetSelector[index]));
@@ -80,7 +92,8 @@ export function AppsDownloadsNavigation({ onOpen }: { readonly onOpen: () => voi
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040b
-export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
+export function AppsDownloadsView({ downloads, entries, selectedTarget, onViewApp, onRetry }: {
+  readonly selectedTarget?: ApprovedAppCatalogTarget;
   readonly downloads: AppsDownloadsContextValue;
   readonly entries: readonly DesktopAppsEntry[];
   readonly onViewApp: (job: AppPackageJob) => void;
@@ -199,8 +212,7 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
     const id = packageJobKey(job);
     const expanded = downloads.selectedJobId === id;
     const position = queued.findIndex((candidate) => packageJobKey(candidate) === id);
-    const matchingEntry = entries.find((entry) => entry.identity.appId === job.appId && entry.identity.sourceClass === (job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'user_imported' : 'verified'));
-    const catalog = catalogTargetMatchesJob(matchingEntry?.catalogTarget ?? null, job) ? matchingEntry?.catalogTarget : null;
+    const catalog = expanded && catalogTargetMatchesJob(selectedTarget ?? null, job) ? selectedTarget : null;
     const hint = phaseHint(job);
     const showHint = hint && (!packageJobIsTerminal(job) || job.reasonCode === 'program-cleanup-pending' || failedDownloadNeedsAttention(job, jobs) || expanded);
     const isDragging = draggedId === id;

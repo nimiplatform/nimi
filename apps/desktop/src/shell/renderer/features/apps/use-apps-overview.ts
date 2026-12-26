@@ -7,10 +7,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { createDesktopAppsLiveBridge } from './apps-live-bridge.js';
 import { useAppsPresentationCache } from './use-apps-presentation-cache.js';
-import { mergeAppPresentation, normalizeCatalogTargetsResponse, retainCurrentAppPresentation, projectAppsPanel, timestampUnixMs, type DesktopAppsCatalogProjection, type DesktopAppsCatalogReadOptions, type DesktopAppsPanelProjection, type DesktopAppsProjectionSource } from './apps-panel-projection.js';
+import { mergeAppPresentation, retainCurrentAppPresentation, projectAppsPanel, type DesktopAppsCatalogProjection, type DesktopAppsCatalogReadOptions, type DesktopAppsPanelProjection, type DesktopAppsProjectionSource } from './apps-panel-projection.js';
+
+import { installedCatalogKey, readApprovedCatalog } from './apps-catalog.js';
 
 const inventoryKey = ['desktop', 'apps-overview'] as const;
-const overviewCatalogKey = ['desktop', 'apps-overview-catalog'] as const;
 
 // Subscribe once in the persistent shell, independently of sign-in and the
 // currently selected tab. All overview consumers share this local inventory.
@@ -56,7 +57,7 @@ export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, option
     },
   });
   const catalog = useQuery({
-    queryKey: overviewCatalogKey,
+    queryKey: installedCatalogKey,
     staleTime: 15_000,
     networkMode: 'always',
     enabled: options.enabled,
@@ -65,9 +66,7 @@ export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, option
       forceNextCatalogRefreshRef.current = false;
       try {
         if (!source.listApprovedCatalogTargets) return { status: 'not-implemented', targets: [] };
-        const projected = normalizeCatalogTargetsResponse(
-          await source.listApprovedCatalogTargets(forceRefresh ? { forceRefresh: true } : undefined),
-        );
+        const projected = await source.listApprovedCatalogTargets(forceRefresh ? { forceRefresh: true } : undefined);
         const appIds = new Set<string>();
         for (const target of projected.targets) {
           if (appIds.has(target.appId)) throw Error(`Runtime Apps Catalog conflict: multiple targets for verified:${target.appId}`);
@@ -85,20 +84,18 @@ export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, option
     let cancelled = false;
     void (async () => {
       try {
-        const projected = normalizeCatalogTargetsResponse(
-          await source.listApprovedCatalogTargets!({ awaitRefresh: true }),
-        );
+        const projected = await source.listApprovedCatalogTargets!({ awaitRefresh: true });
         const appIds = new Set<string>();
         for (const target of projected.targets) {
           if (appIds.has(target.appId)) throw Error(`Runtime Apps Catalog conflict: multiple targets for verified:${target.appId}`);
           appIds.add(target.appId);
         }
         if (cancelled) return;
-        client.setQueryData<DesktopAppsCatalogProjection>(overviewCatalogKey, projected);
+        client.setQueryData<DesktopAppsCatalogProjection>(installedCatalogKey, projected);
       } catch {
         if (cancelled) return;
         client.setQueryData<DesktopAppsCatalogProjection | undefined>(
-          overviewCatalogKey,
+          installedCatalogKey,
           (previous) => (previous?.refreshInProgress
             ? { ...previous, refreshInProgress: false }
             : previous),
@@ -116,6 +113,7 @@ export function useAppsOverviewQuery(source: DesktopAppsProjectionSource, option
     const catalogStale = catalog.data?.status === 'stale';
     return {
       ...inventory.data,
+      hostTarget: catalog.data?.hostTarget,
       catalogStatus: catalog.isPaused ? 'unavailable' as const : catalog.data?.status ?? 'loading',
       catalogUpdatedAtUnixMs: catalog.isPaused ? null : (catalog.data?.updatedAtUnixMs ?? null),
       ...(catalog.data?.refreshInProgress && !catalog.isPaused ? { catalogRefreshInProgress: true } : {}),
@@ -165,19 +163,7 @@ export function useAppsOverview(options: { readonly enabled?: boolean } = {}) {
         if (r.reasonCode !== ReasonCode.ACTION_EXECUTED) throw Error(String(r.reasonCode));
         return r.jobs;
       }),
-      listApprovedCatalogTargets: async (readOptions?: DesktopAppsCatalogReadOptions) => {
-        const r = await apps.listApprovedAppCatalogTargets({
-          forceRefresh: Boolean(readOptions?.forceRefresh),
-          awaitRefresh: Boolean(readOptions?.awaitRefresh),
-        });
-        if (r.reasonCode !== ReasonCode.ACTION_EXECUTED) throw Error(String(r.reasonCode));
-        return {
-          targets: r.targets,
-          stale: r.stale,
-          updatedAtUnixMs: timestampUnixMs(r.updatedAt) || null,
-          refreshInProgress: r.refreshInProgress,
-        };
-      },
+      listApprovedCatalogTargets: (options?: DesktopAppsCatalogReadOptions) => readApprovedCatalog(apps, options),
       readPackageInfo: async (request) => {
         const r = await apps.getAppPackageInfo(request);
         if (r.reasonCode !== ReasonCode.ACTION_EXECUTED || !r.info) throw Error(String(r.reasonCode));

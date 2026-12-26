@@ -13,7 +13,7 @@ import (
 func testSelector(t *testing.T, descriptorID, targetID, revision string) ApprovedTargetSelector {
 	t.Helper()
 	encode := base64.RawURLEncoding.EncodeToString
-	selector, err := ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptorID)) + "." + encode([]byte(targetID)) + "." + encode([]byte(revision)))
+	selector, err := ParseApprovedTargetSelector("nats_v1_" + encode([]byte(descriptorID)) + "." + encode([]byte(targetID)) + "." + encode([]byte(revision)) + "." + strings.Repeat("1", 64) + ".100")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,29 +67,14 @@ func TestDescriptorCarriesOptionalSafetyDeclarationThroughOneParser(t *testing.T
 
 func TestIndexOriginUpstreamValidation(t *testing.T) {
 	baseRow := func(origin string, upstream *ProductUpstream) registryIndexDocument {
-		return registryIndexDocument{
-			SchemaVersion: 1,
-			Apps: map[string]registryAppRow{
-				"publisher.example-app": {
-					DisplayName:     "Example App",
-					Visibility:      "public",
-					AdmissionStatus: "approved",
-					Origin:          origin,
-					Upstream:        upstream,
-					LatestAdmittedReleaseByTarget: map[string]descriptorPointer{
-						"windows-x86_64": {
-							DescriptorID: "publisher.example-app@1.2.3",
-							Path:         "descriptors/publisher.example-app/1.2.3.json",
-						},
-					},
-				},
-			},
-		}
+		idx := validIndexDocument(validDescriptorDocument())
+		r := idx.Apps["publisher.example-app"]
+		r.Origin = origin
+		r.Upstream = upstream
+		idx.Apps["publisher.example-app"] = r
+		return idx
 	}
 
-	if err := validateIndex(baseRow("", nil)); err != nil {
-		t.Fatalf("legacy index row without origin must remain valid during bootstrap: %v", err)
-	}
 	if err := validateIndex(baseRow("nimi-official", nil)); err != nil {
 		t.Fatalf("nimi-official row rejected: %v", err)
 	}

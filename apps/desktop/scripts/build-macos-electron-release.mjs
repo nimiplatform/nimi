@@ -15,6 +15,7 @@ import {
 import { createRequire } from 'node:module';
 import { hashProductFile } from '../../../scripts/lib/product-update-manifest.mjs';
 import { buildMacOSProductUpdater } from './build-macos-product-updater.mjs';
+import { registryLinkerFlag } from '../../../scripts/lib/runtime-registry-key.mjs';
 import { PRODUCT_UPDATE_POLICY } from '../../../config/product-update-policy.mjs';
 import { statSync } from 'node:fs';
 import path from 'node:path';
@@ -84,6 +85,7 @@ if ([layoutOnly, production].filter(Boolean).length !== 1
 const selectedRealm = production ? macOSReleaseRealmBaseURL(process.env.NIMI_MACOS_RELEASE_REALM_URL) : undefined;
 if (production) requireMacOSProductUpdateTrust(selectedRealm,PRODUCT_UPDATE_POLICY.publicKey);
 const publicProductRelease = production && macOSPublicProductRelease(selectedRealm);
+const registryFlag = registryLinkerFlag(process.env, { required: publicProductRelease });
 if (process.platform !== 'darwin' || process.arch !== 'arm64') {
   throw new Error('macOS Electron release must be built natively on Apple Silicon');
 }
@@ -352,19 +354,18 @@ async function buildReleaseInputs({
 
   const runtimeOutput = path.join(sourceRoot, 'nimi-runtime');
   const goArguments = ['build', '-trimpath', '-buildvcs=true', '-o', runtimeOutput];
+  const flags = [`-X main.Version=${version}`];
+  if (registryFlag) flags.push(registryFlag);
   if (releaseInput) {
-    goArguments.push('-ldflags', [
-      `-X main.Version=${version}`,
+    flags.push(
       `-X github.com/nimiplatform/nimi/runtime/internal/protectedlocal.MacOSTeamID=${releaseInput.teamId}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/entrypoint.macOSProtectedRealmBaseURL=${releaseInput.realmBaseURL}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoLibrarySHA256=${videoLibrary.librarySHA256}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoArchiveSHA256=${videoLibrary.archiveSHA256}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/engine.macOSProductMLXMetallibSHA256=${mlxBundle.metallibSHA256}`,
-    ].join(' '));
-  } else {
-    goArguments.push('-ldflags', `-X main.Version=${version}`);
+    );
   }
-  goArguments.push('./cmd/nimi');
+  goArguments.push('-ldflags', flags.join(' '), './cmd/nimi');
   runReleaseCommand('go', goArguments, {
     cwd: path.join(repoRoot, 'runtime'),
     env: macOSReleaseGoCompileEnvironment({ release: releaseInput, minimumMacOSVersion }),

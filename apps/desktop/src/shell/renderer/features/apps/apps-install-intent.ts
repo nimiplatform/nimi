@@ -12,6 +12,8 @@ export interface AppsInstallIntentSnapshot {
   readonly publisherGithubNamespace: string;
   readonly version: string;
   readonly assetName: string;
+  readonly appAccess: readonly string[];
+  readonly capabilityContractRefs: readonly string[];
   readonly assetSize: string;
   readonly os: 'windows' | 'macos' | 'any';
   readonly windowsCodeSigning: 'signed' | 'unsigned' | 'not-applicable';
@@ -181,6 +183,8 @@ export function snapshotAppsInstallIntent(target: ApprovedAppCatalogTarget): App
     publisherGithubNamespace: target.publisherGithubNamespace,
     version: target.version,
     assetName: target.assetName,
+    appAccess: [...target.appAccess],
+    capabilityContractRefs: [...target.capabilityContractRefs],
     assetSize: target.assetSize,
     os: managedWeb ? 'any' : macos ? 'macos' : 'windows',
     windowsCodeSigning: (managedWeb || macos) ? 'not-applicable' : target.windowsCodeSigning as 'signed' | 'unsigned',
@@ -194,13 +198,18 @@ export function approvedCatalogTargetMatchesIntent(
   target: ApprovedAppCatalogTarget,
   intent: AppsInstallIntentSnapshot,
 ): boolean {
-  return !target.policyBlocked
-    && target.appId === intent.appId
-    && target.descriptorId === intent.descriptorId
-    && target.targetId === intent.targetId
-    && target.observedRegistryRevision === intent.observedRegistryRevision
-    && target.approvedTargetSelector.length === intent.approvedTargetSelector.length
-    && target.approvedTargetSelector.every((value, index) => value === intent.approvedTargetSelector[index]);
+  if (target.policyBlocked || target.appId !== intent.appId || target.descriptorId !== intent.descriptorId
+    || target.targetId !== intent.targetId || target.version !== intent.version) return false;
+  // List results contain no selector or declarations. Keep the original choice
+  // for Runtime to verify by descriptor digest, even across unrelated commits.
+  if (!target.approvedTargetSelector.length) return true;
+  return target.assetName === intent.assetName && target.assetSize === intent.assetSize
+    && target.displayName === intent.displayName && target.publisherGithubNamespace === intent.publisherGithubNamespace
+    && target.windowsCodeSigning === intent.windowsCodeSigning && target.macosNotarization === intent.macosNotarization
+    && (target.observedSigningSubject ?? null) === intent.observedSigningSubject
+    && JSON.stringify(target.appAccess) === JSON.stringify(intent.appAccess)
+    && JSON.stringify(target.capabilityContractRefs) === JSON.stringify(intent.capabilityContractRefs)
+    && JSON.stringify(target.safetyDeclaration ?? null) === JSON.stringify(intent.safetyDeclaration);
 }
 
 function cloneIntent(intent: AppsInstallIntentSnapshot): AppsInstallIntentSnapshot {

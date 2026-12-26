@@ -94,6 +94,8 @@ func (coordinator *Coordinator) failInstall(
 
 func installFailureReason(err error) string {
 	switch {
+	case errors.Is(err, publicappregistry.ErrCatalogAppNotFound):
+		return "catalog-row-absent"
 	case errors.Is(err, publicappregistry.ErrPolicyBlocked):
 		return "policy-blocked"
 	case errors.Is(err, publicappregistry.ErrStaleSelection), errors.Is(err, ErrInstallTarget):
@@ -187,7 +189,7 @@ func sameInstalledRegistration(actual localappkernel.Registration, expected loca
 }
 
 func publicSelector(value string) (publicappregistry.ApprovedTargetSelector, error) {
-	return publicappregistry.ParseApprovedTargetSelector(value)
+	return publicappregistry.ParseCommittedReference(value)
 }
 
 func (coordinator *Coordinator) cleanupJobArtifacts(jobID string) error {

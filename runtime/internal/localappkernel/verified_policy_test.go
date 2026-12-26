@@ -137,7 +137,7 @@ func TestVerifiedPolicyVerificationPersistsAcrossRestartAndClearsOnUpdateOrUnins
 		t.Fatalf("deny did not overwrite allow: %+v err=%v", got, err)
 	}
 
-	// Update to v1.1.0 without InitialPolicyVerification clears the old v1.0.0 policy record.
+	// An update must not clear a denial received between last network check and local commit.
 	releaseRefV2 := "nats_v1_rel2"
 	prevRelease := committed.Release
 	updJob, err := store.Begin(ctx, BeginPackageJobInput{
@@ -154,7 +154,7 @@ func TestVerifiedPolicyVerificationPersistsAcrossRestartAndClearsOnUpdateOrUnins
 		}
 	}
 	appRootV2 := filepath.Join(dataRoot, "apps", "packages", "releases", updJob.JobID)
-	updated, err := store.CommitPackageRelease(ctx, CommitPackageReleaseInput{
+	update := CommitPackageReleaseInput{
 		JobID:            updJob.JobID,
 		Version:          "1.1.0",
 		AppInfoJSON:      []byte(`{"app":"example","v":"1.1.0"}`),
@@ -168,7 +168,19 @@ func TestVerifiedPolicyVerificationPersistsAcrossRestartAndClearsOnUpdateOrUnins
 			ProvenanceRevision: 2, ExecutionProfileRef: "windows-user-mode-as-invoker-v1",
 			HostExecutableDigest: "bii_v1_host2", PayloadRootDigest: "sha256:payload2",
 		},
-	})
+	}
+	if _, err := store.CommitPackageRelease(ctx, update); !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("committed through known denial: %v", err)
+	}
+	got.Status = VerifiedPolicyAllowed
+	got.PolicyReason = ""
+	got.PolicyRevision = 8
+	got.RegistryRevision = strings.Repeat("b", 40)
+	got.VerifiedAt = clock.Add(time.Minute)
+	if _, err := store.RecordVerifiedPolicy(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := store.CommitPackageRelease(ctx, update)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +312,7 @@ func TestRecordVerifiedPolicyEnforcesMonotonicDenyPrecedenceAndDelete(t *testing
 	if effective.Status != VerifiedPolicyAllowed || !effective.VerifiedAt.Equal(t0.Add(2*time.Minute)) || effective.RegistryRevision != strings.Repeat("a", 40) {
 		t.Fatalf("older allow did not return preserved monotonic allow: %+v", effective)
 	}
-	if got := mustGet(); !got.VerifiedAt.Equal(t0.Add(2 * time.Minute)) || got.RegistryRevision != strings.Repeat("a", 40) {
+	if got := mustGet(); !got.VerifiedAt.Equal(t0.Add(2*time.Minute)) || got.RegistryRevision != strings.Repeat("a", 40) {
 		t.Fatalf("older allow rolled VerifiedAt backward: %+v", got)
 	}
 

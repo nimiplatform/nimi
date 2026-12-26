@@ -29,3 +29,25 @@ func (store *PackageLifecycleStore) ReadLaunchConfig(ctx context.Context, handle
 	}
 	return raw, nil
 }
+
+// CompleteVerifiedLaunchConfig adds verified descriptor facts only while the
+// same release and previously inspected launch configuration are installed.
+func (store *PackageLifecycleStore) CompleteVerifiedLaunchConfig(ctx context.Context, key CommittedRelease, before, after []byte) error {
+	store.kernel.mu.Lock()
+	defer store.kernel.mu.Unlock()
+	result, err := store.kernel.db.ExecContext(ctx, `UPDATE app_package_launch_config SET config_json=?
+ WHERE app_id=? AND source_class='verified' AND release_ref=? AND config_json=?
+ AND EXISTS(SELECT 1 FROM committed_app_release WHERE app_id=? AND source_class='verified' AND release_ref=? AND registration_handle=?)`,
+		after, key.AppID, key.ReleaseRef, before, key.AppID, key.ReleaseRef, key.RegistrationHandle)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrRevisionConflict
+	}
+	return nil
+}

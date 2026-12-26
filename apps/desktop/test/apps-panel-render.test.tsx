@@ -35,6 +35,7 @@ import {
   AppPackageProgressBasis,
   AppPackageSourceClass,
   AppPackageTerminalResult,
+  ReasonCode,
   type AppPackageInfo,
   type AppPackageJob,
   type ApprovedAppCatalogTarget,
@@ -378,7 +379,7 @@ test('installed AI model tabs follow installed access, independently of Catalog 
     }));
     assert.ok(tabLabels(markup).some((label) => /^AI models$/iu.test(label ?? '')));
     const catalogOnlyAccess: DesktopAppsEntry = {
-      ...installed, committedRelease: { ...installed.committedRelease!, appAccess: [] },
+      ...installed, appInfo: { capabilityContractRefs: ['text.generate'], osStorageDisclosure: [], version: '1.0.0' } as AppPackageInfo, committedRelease: { ...installed.committedRelease!, appAccess: [] },
       catalogTarget: { ...catalogRuntimeEntry().catalogTarget!, appAccess: ['runtime.consume'] },
     };
     const withoutAccess = renderView(baseProps({
@@ -1167,6 +1168,27 @@ test('installed App detail summarizes capabilities and leaves technical Registry
 });
 
 
+test('offline detail keeps attribution and approval depth of the installed version without a catalog', async () => {
+  await initI18n();
+  await changeLocale('en');
+  const base = installedRuntimeEntry();
+  const entry = {
+    ...base, catalogTarget: null,
+    committedRelease: {
+      ...base.committedRelease!, productOrigin: 'open-source-adapted', admissionTrustTier: 'verified-partner',
+      productUpstream: { name: 'Sample project', url: 'https://example.org/project' },
+    },
+  };
+  const markup = renderView(baseProps({
+    projection: { status: 'loaded', entries: [entry], catalogStatus: 'unavailable', runtimeError: null },
+    selectedEntryKey: entry.identity.entryKey,
+  }));
+  assert.equal(JSDOM.fragment(markup).querySelector('[data-testid="apps-detail-origin-badge"]')?.textContent, 'Open-Source Adapted');
+  assert.match(markup, /Sample project/u);
+  assert.match(markup, /Verified-partner admission review/u);
+  await changeLocale('zh');
+});
+
 test('an installed App keeps a later Registry policy block visible as an independent fact', async () => {
   await initI18n();
   await changeLocale('en');
@@ -1201,6 +1223,29 @@ test('imported package details never claim Registry approval', async () => {
   }));
   assert.ok(markup.includes('Imported'));
   assert.ok(!markup.includes('Registry approved'));
+  await changeLocale('zh');
+});
+
+test('installed denial remains visible without an online catalog, and an absent row differs from a suspension', async () => {
+  await initI18n();
+  await changeLocale('en');
+  const base = installedRuntimeEntry();
+  for (const reasonCode of [ReasonCode.APP_CATALOG_ROW_ABSENT, ReasonCode.APP_PACKAGE_POLICY_BLOCKED]) {
+    const entry = {
+      ...base, catalogTarget: null,
+      committedRelease: {
+        ...base.committedRelease!, policyDenial: { reasonCode, reason: 'publisher-suspended', revision: '8' },
+      },
+    };
+    const markup = renderView(baseProps({
+      projection: { status: 'loaded', entries: [entry], catalogStatus: 'unavailable', runtimeError: null },
+      selectedEntryKey: entry.identity.entryKey,
+    }));
+    assert.doesNotMatch(markup, /data-testid="apps-installed-launch"/);
+    assert.match(markup, /data-testid="apps-about-more"/);
+    const reason = JSDOM.fragment(markup).querySelector('[data-testid="apps-catalog-policy-blocked"]')?.textContent;
+    assert.match(reason ?? '', reasonCode === ReasonCode.APP_CATALOG_ROW_ABSENT ? /no longer in the desktop catalog/ : /publisher-suspended/);
+  }
   await changeLocale('zh');
 });
 

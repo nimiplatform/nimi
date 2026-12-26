@@ -169,6 +169,7 @@ const RUNTIME_RPC_AUTH_POSTURES: Readonly<Record<string, RuntimeRpcAuthPosture>>
   "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob": "protected_origin_required",
+  "/nimi.runtime.v1.RuntimeAppPackageService/ResolveApprovedAppTarget": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair": "protected_origin_required",

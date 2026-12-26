@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { writeNimiAppArchive } from '../../../app-tools/lib/app-pack.mjs';
-import { compareSemverDesc, reconcilePolicies, publishProduct } from '../publish.mjs';
+import { compareSemverDesc, reconcilePolicies, publishProduct, readPublishedDesktopIndex } from '../publish.mjs';
 import { serveHostedWeb } from '../worker.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
@@ -83,6 +83,35 @@ async function seedV2Catalog(db, slugs, rev = 'a'.repeat(64), commit = 'b'.repea
       .run();
   }
 }
+
+test('desktop gate authenticates official root and public index bytes before exposing a new target', async t => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const key = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url').toString('base64');
+  const index = JSON.stringify({ schema: 1, apps: { 'test.alpha': { visibility: 'public' } } });
+  const targets = { sha256: createHash('sha256').update(index).digest('hex'), size: Buffer.byteLength(index) };
+  const now = Math.floor(Date.now() / 1000);
+  const root = (issued) => {
+    const payload = Buffer.from(JSON.stringify({
+      schema: 'nimi-desktop/v1', repository: 'nimiplatform/nimi-app-registry',
+      commit: 'a'.repeat(40), generation: 2, issued, expires: issued + 2592000, targets,
+    }));
+    return { kid: 'registry-v1', payload: payload.toString('base64'), signature: sign(null, payload, privateKey).toString('base64') };
+  };
+  let envelope = root(now), object = index;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    if (url === 'https://registry.nimi.ai/desktop/v1/current.json') return Response.json(envelope);
+    assert.equal(url, 'https://registry.nimi.ai/desktop/v1/indexes/' + targets.sha256 + '.json');
+    return new Response(object);
+  });
+  assert.deepEqual(await readPublishedDesktopIndex(key), JSON.parse(index).apps);
+  object += ' ';
+  await assert.rejects(readPublishedDesktopIndex(key), /index readback mismatch/);
+  envelope = root(now - 2592001);
+  await assert.rejects(readPublishedDesktopIndex(key), /expired/);
+  envelope.signature = Buffer.alloc(64).toString('base64');
+  await assert.rejects(readPublishedDesktopIndex(key), /signature failed/);
+});
 
 test('one gateway stages immutable assets, switches and rolls back versions, and preserves suspension and tenant isolation', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-registry-'));
@@ -163,6 +192,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await writeFile(file, JSON.stringify(data));
   };
   const bodies = new Map();
+  let desktopActive = false;
   async function product(slug, version, paused = false, blocked = false, { spaOnly = false, crossOriginIsolation = undefined, assets = 0 } = {}) {
     const id = 'test.' + slug,
       stem = 'products/' + id;
@@ -198,6 +228,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     const digest = createHash('sha256').update(zip).digest('hex');
     bodies.set(slug + '/' + version, zip);
     await write(stem + '/product.json', {
+      distribution_modes: desktopActive && slug === 'alpha' ? ['desktop', 'hosted-web'] : ['hosted-web'],
       app_id: id,
       slug,
       display_name: slug,
@@ -225,15 +256,15 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   git('init', '-qb', 'main');
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
-  await write('index.json', { apps: {} });
   await product('alpha', '1.0.0', false, false, { crossOriginIsolation: true });
   await product('beta', '1.0.0');
   let head;
+  const published = {};
   const apply = async () => {
     git('add', '.');
     git('commit', '-qm', 'selection');
     head = git('rev-parse', 'HEAD');
-    await reconcilePolicies(root, head, store, async () => head);
+    await reconcilePolicies(root, head, store, async () => head, async () => published);
   };
   const get = (url, opts) => mf.dispatchFetch(url, opts);
   const row = async (slug) => (await store.query('SELECT * FROM products WHERE slug=?', slug)).results[0];
@@ -262,6 +293,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   };
   await apply();
   for (const slug of ['alpha', 'beta']) await publishProduct(root, head, store, await row(slug), io);
+  await bucket.put('storefront-docs/test.alpha/storefront-1.json', JSON.stringify({ rev: 1 }));
   await seedV2Catalog(db, ['alpha', 'beta'], 'a'.repeat(64), head);
 
   assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
@@ -341,18 +373,53 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     404,
   );
   const betaPolicy = (await row('beta')).policy_commit;
-  const nativeIndex = { apps: { 'test.alpha': {
-    visibility: 'public', latest_admitted_release_by_target: { 'windows-x86_64': { descriptor_id: 'test.alpha@1.0.0' } },
-  } } };
-  await write('index.json', nativeIndex);
+  const prepareDesktop = async (version) => {
+    const descriptor = { version };
+    const bytes = Buffer.from(JSON.stringify(descriptor));
+    await write('descriptors/test.alpha/' + version + '.json', descriptor);
+    await write('products/test.alpha/desktop/active.json', {
+      visibility: 'public',
+      latest_admitted_release_by_target: { 'windows-x86_64': { descriptor_id: 'test.alpha@' + version } },
+    });
+    return {
+      visibility: 'public', kill_switch: { active: false },
+      targets: { 'windows-x86_64': {
+        version, descriptor_bytes: bytes.length, descriptor_sha256: createHash('sha256').update(bytes).digest('hex'),
+      } },
+    };
+  };
+  desktopActive = true;
+  await product('alpha', '1.0.0', false, false, { crossOriginIsolation: true });
+  published['test.alpha'] = await prepareDesktop('1.0.0');
   await apply();
   assert.deepEqual(Object.keys(JSON.parse((await row('alpha')).pc_target_versions_json)), ['windows-x86_64']);
   const alphaPolicy = (await row('alpha')).policy_commit;
-  nativeIndex.apps['test.alpha'].latest_admitted_release_by_target['windows-x86_64'].descriptor_id = 'test.alpha@1.0.1';
-  await write('index.json', nativeIndex);
-  await apply();
-  assert.notEqual((await row('alpha')).policy_commit, alphaPolicy);
   assert.equal((await row('beta')).policy_commit, betaPolicy);
+  const checkpoint = async () => (await store.query('SELECT revision FROM registry_state')).results[0].revision;
+  await write('index.json', { apps: {} });
+  await assert.rejects(apply(), /Legacy Registry root/);
+  assert.equal(await checkpoint(), alphaPolicy);
+  await rm(path.join(root, 'index.json'));
+  await rm(path.join(root, 'products/test.alpha/desktop/active.json'));
+  await product('beta', '1.0.0', false, true);
+  await assert.rejects(apply(), /desktop\/active.json/);
+  assert.equal(await checkpoint(), alphaPolicy);
+  assert.equal((await row('beta')).blocked, 1);
+  assert.deepEqual(JSON.parse((await row('alpha')).pc_target_versions_json), { 'windows-x86_64': '1.0.0' });
+  await product('beta', '1.0.1');
+  const nextTarget = await prepareDesktop('1.0.1');
+  await assert.rejects(apply(), /Desktop target is not published/);
+  assert.equal(await checkpoint(), head);
+  assert.deepEqual(JSON.parse((await row('alpha')).pc_target_versions_json), { 'windows-x86_64': '1.0.0' });
+  assert.equal((await row('beta')).blocked, 0);
+  await publishProduct(root, head, store, await row('beta'), io);
+  assert.equal((await row('beta')).active_version, '1.0.1');
+  published['test.alpha'] = nextTarget;
+  await reconcilePolicies(root, head, store, async () => head, async () => published);
+  assert.notEqual((await row('alpha')).policy_commit, alphaPolicy);
+  assert.deepEqual(JSON.parse((await row('alpha')).pc_target_versions_json), { 'windows-x86_64': '1.0.1' });
+  assert.notEqual((await row('beta')).policy_commit, betaPolicy);
+  assert.equal((await row('beta')).blocked, 0);
 
   // Switch alpha 1.0.1 to a non-isolated SPA-only bundle -> routing_mode becomes 'spa' and COOP/COEP turn off.
   await product('alpha', '1.0.1', false, false, { spaOnly: true, crossOriginIsolation: false, assets: 8 });
@@ -386,7 +453,19 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal(inFlight, 0);
   assert.equal((await row('alpha')).pending, 1);
   assert.equal((await row('alpha')).active_version, '1.0.0');
-  await publishProduct(root, head, store, await row('alpha'), io);
+  await assert.rejects(
+    publishProduct(root, head, store, await row('alpha'), {
+      ...io, probe: async () => new Response(null, { status: 503 }),
+    }),
+    /Published host has not verified/,
+  );
+  const awaitingProbe = await row('alpha');
+  assert.equal(awaitingProbe.ready, 0);
+  assert.equal(awaitingProbe.pending, 1);
+  const unverified = await (await get('https://catalog.internal/.well-known/nimi-apps?carrier=hosted-web')).json();
+  assert.ok(!unverified.products.some(item => item.slug === 'alpha'));
+  await publishProduct(root, head, store, awaitingProbe, io);
+  assert.equal((await row('alpha')).ready, 1);
   assert.equal(await (await get('https://alpha.nimi.xyz/assets/test-7.txt')).text(), 'file-7');
   assert.equal((await row('alpha')).active_routing_mode, 'spa');
   assert.equal((await row('alpha')).active_cross_origin_isolation, 0);
@@ -488,6 +567,19 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await get('https://alpha.nimi.xyz/')).status, 403);
   assert.equal((await get('https://alpha.nimi.xyz/api/runtime-access/context/end', { method: 'POST' })).status, 200);
   assert.equal((await get('https://beta.nimi.xyz/')).status, 200);
+
+  // A new target has not appeared at the public origin. Another product's urgent suspension still applies.
+  await product('beta', '1.0.0', false, true);
+  await product('alpha', '1.0.2');
+  await prepareDesktop('1.0.2');
+  await assert.rejects(apply(), /Desktop target is not published/);
+  assert.equal((await get('https://beta.nimi.xyz/')).status, 403);
+  assert.equal((await row('alpha')).blocked, 1);
+  // Reverting the interrupted selection must compare against the partially applied D1 rows.
+  await product('beta', '1.0.0');
+  await product('alpha', '1.0.2', false, true);
+  await apply();
+  assert.equal((await get('https://beta.nimi.xyz/')).status, 200);
 });
 
 test('SPA routing_mode validates reviewed bundles and serves deep links, conditional HTML, and immediate takedown through workerd', async (t) => {
@@ -517,7 +609,6 @@ test('SPA routing_mode validates reviewed bundles and serves deep links, conditi
   git('init', '-qb', 'main');
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
-  await write('index.json', { apps: {} });
 
   const stageBundle = async (slug, version, files, routingMode) => {
     const id = 'test.' + slug;
@@ -541,6 +632,7 @@ test('SPA routing_mode validates reviewed bundles and serves deep links, conditi
     const zip = writeNimiAppArchive([...files, { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) }]);
     const digest = createHash('sha256').update(zip).digest('hex');
     await write(stem + '/product.json', {
+      distribution_modes: ['hosted-web'],
       app_id: id, slug, display_name: slug, publisher: 'test',
       repository: 'https://github.com/test/' + slug, license: 'MIT',
       summary: { en: slug, zh: slug }, visibility: 'public', kill_switch: { active: false },
@@ -793,6 +885,7 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
     bodies.set(slug + '/' + version, zip);
     digests.set(slug + '/' + version, digest);
     await write(stem + '/product.json', {
+      distribution_modes: ['hosted-web'],
       app_id: id,
       slug,
       display_name: slug,
@@ -821,7 +914,6 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   git('init', '-qb', 'main');
   git('config', 'user.name', 'Fixture');
   git('config', 'user.email', 'fixture@example.invalid');
-  await write('index.json', { apps: {} });
   await writeProduct('alpha', '1.0.0');
   await writeProduct('beta', '1.0.0');
   await writeProduct('gamma', '1.0.0');

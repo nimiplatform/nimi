@@ -490,6 +490,8 @@ test('composed portal mode isolates Account Web, Creative Public Web, /window.ht
             products: [
               { slug: 'open-notebook', blocked: false },
               { slug: 'blocked-demo', blocked: true },
+              { slug: 'newly-listed', blocked: false },
+              { slug: 'withdrawn-demo', blocked: false },
             ],
             next: null,
           });
@@ -537,7 +539,7 @@ test('composed portal mode isolates Account Web, Creative Public Web, /window.ht
 
   const legacyExample = await composedWorker.fetch(new Request('https://nimi.ai/apps/zhiyu'), env);
   assert.equal(legacyExample.status, 302);
-  assert.equal(legacyExample.headers.get('location'), 'https://nimi.ai/zh/examples/zhiyu/');
+  assert.equal(legacyExample.headers.get('location'), 'https://nimi.ai/zh/apps/zhiyu/');
 
   // 3. /window.html SAMEORIGIN exception vs normal public page DENY
   const winRes = await composedWorker.fetch(new Request('https://nimi.ai/window.html'), env);
@@ -583,14 +585,23 @@ test('composed portal mode isolates Account Web, Creative Public Web, /window.ht
   assert.ok(sitemapXml.includes('https://nimi.ai/en/apps/open-notebook/'));
   assert.ok(!sitemapXml.includes('blocked-demo'));
 
-  // 6. Degraded APP_HOST 503 still serves static reviewed App detail page cleanly
+  assert.ok(sitemapXml.includes('https://nimi.ai/en/apps/newly-listed/'));
+  assert.ok(sitemapXml.includes('https://nimi.ai/zh/apps/newly-listed/'));
+  assert.ok(!sitemapXml.includes('withdrawn-demo'));
+
+  // 6. A failed live check cannot expose a stale static action.
   const degradedEnv = {
     ASSETS: env.ASSETS,
     APP_HOST: { fetch: async () => new Response('Unavailable', { status: 503 }) },
   };
   const degradedDetail = await composedWorker.fetch(new Request('https://nimi.ai/en/apps/open-notebook/'), degradedEnv);
-  assert.equal(degradedDetail.status, 200);
-  assert.match(await degradedDetail.text(), /Open Notebook/u);
+  assert.equal(degradedDetail.status, 503);
+  assert.equal(degradedDetail.headers.get('cache-control'), 'no-store');
+  assert.equal(degradedDetail.headers.get('retry-after'), '30');
+  assert.doesNotMatch(await degradedDetail.text(), /Open Notebook/u);
+  const absent = await composedWorker.fetch(new Request('https://nimi.ai/en/apps/unlisted/'), env);
+  assert.equal(absent.status, 404);
+  assert.equal((await composedWorker.fetch(new Request('https://nimi.ai/sitemap.xml'), degradedEnv)).status, 503);
 
   // 7. Unknown public document path serves /404.html with HTTP 404 (never SPA 200 fallback)
   const unknownPage = await composedWorker.fetch(new Request('https://nimi.ai/unknown-public-route'), env);

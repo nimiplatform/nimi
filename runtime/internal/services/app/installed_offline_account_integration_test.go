@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry/registrytest"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -119,24 +120,9 @@ func (tr *d1d5RegistryTransport) RoundTrip(request *http.Request) (*http.Respons
 	if offline {
 		return nil, errors.New("simulated registry unreachable")
 	}
-	if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
-		ref := revision + " refs/heads/main\x00object-format=sha1\n"
-		adv := fmt.Sprintf("001e# service=git-upload-pack\n0000%04x%s0000", len(ref)+4, ref)
-		resp := &http.Response{
-			StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-			Body: io.NopCloser(strings.NewReader(adv)), ContentLength: int64(len(adv)), Request: request,
-		}
-		resp.Header.Set("Content-Type", "application/x-git-upload-pack-advertisement")
-		return resp, nil
-	}
-	if request.URL.Host == "raw.githubusercontent.com" {
-		prefix := "/nimiplatform/nimi-app-registry/" + revision + "/"
-		path := strings.TrimPrefix(request.URL.Path, prefix)
-		raw, ok := documents[path]
-		if !ok || path == request.URL.Path {
-			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil)), Request: request}, nil
-		}
-		if path == "index.json" && killSwitchRev > 0 {
+	if request.URL.Host == "registry.nimi.ai" {
+		raw := documents["index.json"]
+		if killSwitchRev > 0 {
 			var index map[string]any
 			if err := json.Unmarshal(raw, &index); err != nil {
 				return nil, err
@@ -150,10 +136,7 @@ func (tr *d1d5RegistryTransport) RoundTrip(request *http.Request) (*http.Respons
 			row["kill_switch"] = map[string]any{"active": blocked, "reason": reason, "revision": killSwitchRev}
 			raw, _ = json.Marshal(index)
 		}
-		return &http.Response{
-			StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-			Body: io.NopCloser(bytes.NewReader(raw)), ContentLength: int64(len(raw)), Request: request,
-		}, nil
+		return registrytest.Serve(request, revision, documents, raw)
 	}
 	if request.URL.String() == assetURL {
 		return &http.Response{
@@ -226,15 +209,15 @@ func buildD1D5ManagedWebAppInfoJSON(t *testing.T, appID, version string) []byte 
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(nimiapppackage.AppInfo{
-		Format:                          "nimi.app-info/v1",
-		AppID:                           appID,
-		Version:                         version,
-		TargetID:                        nimiapppackage.ManagedWebTargetID,
-		DisplayName:                     "Offline D1D5 App",
-		Summary:                         "Verified App for D1xD5 offline integration test.",
-		Icon:                            nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(iconBuf.Bytes())},
-		ReadmeMarkdown:                  "Offline integration test App.",
-		ReleaseNotesMarkdown:            "Release " + version,
+		Format:                 "nimi.app-info/v1",
+		AppID:                  appID,
+		Version:                version,
+		TargetID:               nimiapppackage.ManagedWebTargetID,
+		DisplayName:            "Offline D1D5 App",
+		Summary:                "Verified App for D1xD5 offline integration test.",
+		Icon:                   nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(iconBuf.Bytes())},
+		ReadmeMarkdown:         "Offline integration test App.",
+		ReleaseNotesMarkdown:   "Release " + version,
 		License:                nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
 		Carriers:               []string{"managed-web"},
 		SurfaceTone:            "auto",
@@ -452,7 +435,7 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 	if err != nil {
 		t.Fatal(err)
 	}
-	installClient := publicappregistry.NewCanonicalClient()
+	installClient := publicappregistry.NewSignedClient(registrytest.PublicKey())
 	installCoordinator, err := nimiappinstall.NewCoordinator(installClient, installKernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		_ = installKernel.Close()
@@ -584,7 +567,7 @@ func newD1D5OfflineColdStartFixture(t *testing.T, name string) *d1d5OfflineFixtu
 	}
 	t.Cleanup(func() { _ = kernel.Close() })
 
-	registryClient := publicappregistry.NewCanonicalClient()
+	registryClient := publicappregistry.NewSignedClient(registrytest.PublicKey())
 	coordinator, err := nimiappinstall.NewCoordinator(registryClient, kernel, slog.New(slog.NewTextHandler(io.Discard, nil)), auditlog.New(64))
 	if err != nil {
 		t.Fatal(err)

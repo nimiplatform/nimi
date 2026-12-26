@@ -31,6 +31,31 @@ func ProgramFilesMissing(registration localappkernel.Registration) (bool, error)
 
 func (coordinator *Coordinator) revalidatePackageJob(ctx context.Context, selector publicappregistry.ApprovedTargetSelector, kind localappkernel.PackageJobKind) (publicappregistry.ResolvedApprovedTarget, error) {
 	if kind == localappkernel.PackageJobRepair {
+		if selector.NeedsDescriptorPin() {
+			appID, _, _ := strings.Cut(selector.DescriptorID(), "@")
+			current, err := coordinator.lifecycle.GetCommittedRelease(ctx, appID, localappkernel.SourceClassVerified)
+			if err != nil {
+				return publicappregistry.ResolvedApprovedTarget{}, err
+			}
+			ref, _ := selector.Encode()
+			if current.ReleaseRef != ref {
+				return publicappregistry.ResolvedApprovedTarget{}, publicappregistry.ErrStaleSelection
+			}
+			raw, err := coordinator.lifecycle.ReadLaunchConfig(ctx, current.RegistrationHandle, ref)
+			if err != nil {
+				return publicappregistry.ResolvedApprovedTarget{}, err
+			}
+			var config installedLaunchConfig
+			if err := jsonstrict.Decode(raw, &config); err != nil {
+				return publicappregistry.ResolvedApprovedTarget{}, err
+			}
+			if config.DescriptorSHA256 != "" || config.DescriptorBytes != 0 {
+				selector, err = selector.WithCommittedPin(config.DescriptorSHA256, config.DescriptorBytes)
+				if err != nil {
+					return publicappregistry.ResolvedApprovedTarget{}, err
+				}
+			}
+		}
 		return coordinator.registry.RevalidateInstalled(ctx, selector)
 	}
 	return coordinator.registry.Revalidate(ctx, selector)
@@ -40,8 +65,6 @@ func (coordinator *Coordinator) revalidatePackageJob(ctx context.Context, select
 func (coordinator *Coordinator) StartRepair(ctx context.Context, handle string, requireStopped func(string) error) (localappkernel.PackageJob, error) {
 	coordinator.operations.RLock()
 	defer coordinator.operations.RUnlock()
-	coordinator.launchMu.Lock()
-	defer coordinator.launchMu.Unlock()
 	if coordinator.isClosing() {
 		return localappkernel.PackageJob{}, ErrInstallQuiescing
 	}
@@ -60,14 +83,11 @@ func (coordinator *Coordinator) StartRepair(ctx context.Context, handle string, 
 	if !missing {
 		return localappkernel.PackageJob{}, ErrAppAlreadyInstalled
 	}
-	if err := requireStopped(handle); err != nil {
-		return localappkernel.PackageJob{}, err
-	}
 	selector, err := publicSelector(release.ReleaseRef)
 	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
-	resolved, err := coordinator.registry.RevalidateInstalled(ctx, selector)
+	resolved, err := coordinator.revalidatePackageJob(ctx, selector, localappkernel.PackageJobRepair)
 	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
@@ -84,12 +104,26 @@ func (coordinator *Coordinator) StartRepair(ctx context.Context, handle string, 
 	if err := jsonstrict.Decode(stored, &config); err != nil || !reflect.DeepEqual(config.Expected, packageExpectation(resolved)) {
 		return localappkernel.PackageJob{}, errors.Join(ErrInstallTarget, err)
 	}
+	coordinator.launchMu.Lock()
+	defer coordinator.launchMu.Unlock()
+	current, err := coordinator.resolveUninstall(ctx, handle)
+	if err != nil || !reflect.DeepEqual(current.release, release) {
+		return localappkernel.PackageJob{}, errors.Join(ErrInstallTarget, err)
+	}
+	if err := requireStopped(handle); err != nil {
+		return localappkernel.PackageJob{}, err
+	}
 	total := uint64(resolved.Target.Size)
-	job, err := coordinator.lifecycle.Begin(ctx, localappkernel.BeginPackageJobInput{
-		AppID: release.AppID, SourceClass: release.SourceClass, Kind: localappkernel.PackageJobRepair,
-		TargetRef: release.ReleaseRef, PreviousRelease: &release, ProgressBasis: localappkernel.PackageProgressBytes,
-		BytesTotal: &total, Cancelable: true, DisplayName: resolved.DisplayName, TargetVersion: release.Version,
-		TargetOS: resolved.Target.OS, TargetArch: resolved.Target.Arch,
+	var job localappkernel.PackageJob
+	err = coordinator.registry.WithCurrentTarget(ctx, resolved, true, func() error {
+		var e error
+		job, e = coordinator.lifecycle.Begin(ctx, localappkernel.BeginPackageJobInput{
+			AppID: release.AppID, SourceClass: release.SourceClass, Kind: localappkernel.PackageJobRepair,
+			TargetRef: release.ReleaseRef, PreviousRelease: &release, ProgressBasis: localappkernel.PackageProgressBytes,
+			BytesTotal: &total, Cancelable: true, DisplayName: resolved.DisplayName, TargetVersion: release.Version,
+			TargetOS: resolved.Target.OS, TargetArch: resolved.Target.Arch,
+		})
+		return e
 	})
 	if err != nil {
 		return localappkernel.PackageJob{}, err

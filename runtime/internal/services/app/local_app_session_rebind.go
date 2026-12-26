@@ -109,7 +109,7 @@ func (s *Service) RebindLocalAppSessionProjection(ctx context.Context) (authserv
 	if err := ctx.Err(); err != nil {
 		return authservice.LocalAppSessionProjection{}, err
 	}
-	if err := connection.RotateSession(previousHandle, next.handle); err != nil {
+	if err := s.issueLocalAppSession(ctx, connection, next, func() error { return connection.RotateSession(previousHandle, next.handle) }); err != nil {
 		return fail()
 	}
 	s.localAppSessionMu.Lock()

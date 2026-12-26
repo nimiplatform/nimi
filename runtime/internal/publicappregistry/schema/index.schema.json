@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://registry.nimi.ai/schema/index.schema.json",
+  "title": "Signed Nimi desktop index",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "apps"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "apps": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/appId"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "visibility",
+          "origin",
+          "kill_switch",
+          "targets"
+        ],
+        "properties": {
+          "visibility": {
+            "enum": [
+              "public",
+              "hidden"
+            ]
+          },
+          "origin": {
+            "$ref": "common.schema.json#/$defs/productOrigin"
+          },
+          "upstream": {
+            "$ref": "common.schema.json#/$defs/productUpstream"
+          },
+          "kill_switch": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "active",
+              "reason",
+              "revision"
+            ],
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "active": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "reason": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "targets": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "$ref": "common.schema.json#/$defs/targetId"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "descriptor_sha256",
+                "descriptor_bytes"
+              ],
+              "properties": {
+                "version": {
+                  "$ref": "common.schema.json#/$defs/version"
+                },
+                "descriptor_sha256": {
+                  "$ref": "common.schema.json#/$defs/sha256"
+                },
+                "descriptor_bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "origin": {
+                  "const": "open-source-adapted"
+                }
+              },
+              "required": [
+                "origin"
+              ]
+            },
+            "then": {
+              "properties": {
+                "upstream": {
+                  "$ref": "common.schema.json#/$defs/productUpstream"
+                }
+              },
+              "required": [
+                "upstream"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "upstream": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "upstream"
+              ]
+            },
+            "then": {
+              "properties": {
+                "origin": {
+                  "const": "open-source-adapted"
+                }
+              },
+              "required": [
+                "origin"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

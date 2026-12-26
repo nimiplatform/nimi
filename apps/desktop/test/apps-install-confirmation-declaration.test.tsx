@@ -39,6 +39,7 @@ test('the existing install and update confirmations carry the declaration summar
     appId: 'publisher.example', displayName: 'Example', publisherGithubNamespace: 'publisher', version: '1.2.0', assetName: 'example.nimiapp', assetSize: '42',
     os: 'windows' as const, windowsCodeSigning: 'unsigned' as const, macosNotarization: 'not-applicable' as const, observedSigningSubject: null,
     safetyDeclaration: declaration({ intendedAudience: 'teen' }),
+    appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'],
   };
   const root = createRoot(dom.window.document.getElementById('root')!);
   try {
@@ -49,6 +50,8 @@ test('the existing install and update confirmations carry the declaration summar
     assert.match(dialog.textContent ?? '', /Teens/u);
     assert.match(dialog.textContent ?? '', /Continue and install/u, 'the confirmation action is unchanged');
     assert.match(dialog.textContent ?? '', /42 bytes/u);
+    assert.match(dialog.textContent ?? '', /runtime\.consume/u);
+    assert.match(dialog.textContent ?? '', /text\.generate/u);
     await act(async () => { await changeLocale('zh'); });
     assert.match(dialog.textContent ?? '', /42 字节/u);
     await act(async () => { await changeLocale('en'); });

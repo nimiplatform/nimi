@@ -92,7 +92,7 @@ units:
     kind: rule
     title: Ordinary update atomically selects a new release
     modality: must
-    statement: A verified update consumes one newly admitted exact approved descriptor target while a user_imported update requires one newly and explicitly selected immutable artifact; both run through validation and staging before one atomic active-release and source-generation commit, neither changes provenance nor silently promotes user_imported to verified, and neither mutates the Registered App Subject, declaration, session, snapshot, or App access truth.
+    statement: A verified update rechecks the selected descriptor digest, target and current application policy without silently advancing the version. It consumes one newly admitted exact approved descriptor target while a user_imported update requires one newly and explicitly selected immutable artifact; both run through validation and staging before one atomic active-release and source-generation commit, neither changes provenance nor silently promotes user_imported to verified, and neither mutates the Registered App Subject, declaration, session, snapshot, or App access truth.
     condition: Whenever an ordinary update is requested or committed.
     failure: Reject an ineligible, unvalidated, non-atomic, or source-class-changing update and preserve the prior installed release.
     relations:

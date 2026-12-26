@@ -1,5 +1,6 @@
 import { storefrontImage, type StorefrontCard, type StorefrontFilters } from '@nimiplatform/storefront-ui/core';
-import { actionPlanForEntry, appsActionsLocked, type AppsPendingAction } from '../apps-card-actions.js';
+import { ReasonCode } from '@nimiplatform/sdk/runtime/wire-types';
+import { actionPlanForEntry, appPolicyDenial, appsActionsLocked, type AppsPendingAction } from '../apps-card-actions.js';
 import { appRunVisualState, entryNeedsAttention } from '../apps-card-fields.js';
 import type { AppsRailFilterId } from '../apps-entry-groups.js';
 import type { DesktopAppsEntry } from '../apps-panel-projection.js';
@@ -63,7 +64,7 @@ export function resolveUnifiedAppResults({
   const scope = shelf && new Set(shelf.items.map(product => product.app_id));
   const hasFilters = Boolean(genreFilter || carrierFilter || filterId !== 'all' || sourceFilter !== 'all');
   const filtered = Boolean(query || hasFilters);
-  const localOnly = (directory.status !== 'loading' && !directory.products.length)
+  const localOnly = (directory.status !== 'loading' && !directory.products.length && !genreFilter && !carrierFilter && !shelf)
     || sourceFilter === 'local_development' || sourceFilter === 'user_imported';
   const localEntries = loadedEntries.filter(entry => {
     if (scope || genreFilter || (carrierFilter && carrierFilter !== 'desktop')) return false;
@@ -88,7 +89,8 @@ export function resolveUnifiedAppResults({
   const statusByAppId = new Map<string, UnifiedAppStatus>();
   const rows = new Map<string, { appId: string; status: UnifiedAppStatus; iconUrl: string | null }>();
   const resolve = (appId: string, product: StorefrontCard | null) => resolveUnifiedAppStatus({
-    appId, product, allEntries: loadedEntries, pending: pendingActions, language, hostTarget,
+    appId, product: product && (directory.recentAt || directory.webUnavailable?.has(product.slug)) ? { ...product, web: null } : product,
+    catalogTarget: directory.targets?.get(appId), allEntries: loadedEntries, pending: pendingActions, language, hostTarget,
   });
   function register(appId: string, product: StorefrontCard | null) {
     const status = resolve(appId, product);
@@ -98,8 +100,7 @@ export function resolveUnifiedAppResults({
     if (sourceFilter === 'local_development' || sourceFilter === 'user_imported') return;
     if (sourceFilter === 'installed' && !installed?.committedRelease) return;
     if (scope && (!product || !scope.has(appId))) return;
-    if (product?.blocked && !installed?.committedRelease) return;
-    if (!product && installed?.catalogTarget?.policyBlocked && !installed.committedRelease) return;
+    if (!product && !installed?.committedRelease && !status.activePackageJob) return;
     if (filterId === 'installed' && !status.readyToOpen) return;
     if (filterId === 'running' && !status.isRunning && !status.runTransition) return;
     if (filterId === 'updates' && !status.hasUpdate) return;
@@ -114,7 +115,14 @@ export function resolveUnifiedAppResults({
       : installed?.iconUrl ?? null;
     rows.set(appId, { appId, status: { ...status, displayName: name }, iconUrl });
   }
-  for (const product of directory.products) register(product.app_id, product);
+  const blocked = new Set(loadedEntries.filter(entry => appPolicyDenial(entry)?.reasonCode === ReasonCode.APP_PACKAGE_POLICY_BLOCKED)
+    .map(entry => entry.identity.appId));
+  const visibleProduct = (product: StorefrontCard) => !product.blocked && product.active_revision !== null
+    && !directory.unavailable?.has(product.slug)
+    && !blocked.has(product.app_id) && !directory.targets?.get(product.app_id)?.policyBlocked
+    && Boolean(product.web || product.pc_targets.length || product.bundled_target?.installers.length);
+  const publicProducts = (shelf?.items ?? directory.products).filter(visibleProduct);
+  for (const product of publicProducts) register(product.app_id, product);
   for (const entry of loadedEntries) {
     if (entry.identity.sourceClass === 'verified' && !statusByAppId.has(entry.identity.appId)) {
       register(entry.identity.appId, null);
@@ -130,13 +138,10 @@ export function resolveUnifiedAppResults({
   for (const row of unifiedRows) {
     (railGroups[railGroup(row.status)] ??= []).push(row);
   }
-  const productsById = new Map(directory.products.map(product => [product.app_id, product]));
-  const matchingProducts = (shelf?.items ?? directory.products).flatMap(({ app_id }) => {
-    const product = productsById.get(app_id);
-    return product && rows.has(app_id) ? [product] : [];
-  });
+  const productsById = new Map(publicProducts.map(product => [product.app_id, product]));
+  const matchingProducts = publicProducts.filter(product => rows.has(product.app_id));
   return {
-    unifiedRows, railGroups, localDevEntries, privateImportedEntries, matchingProducts, filtered, statusByAppId, productsById,
+    resolve, visibleProduct, unifiedRows, railGroups, localDevEntries, privateImportedEntries, matchingProducts, filtered, statusByAppId, productsById,
     shelf, sourceFilter, carrierFilter, localOnly, hasFilters, projectSelector,
     showLocal: !scope && Boolean(query || filterId !== 'all' || sourceFilter !== 'all' || carrierFilter),
   };
