@@ -33,7 +33,7 @@ test('Home update UI preserves consent and recovery, and acknowledges current an
       { version: '0.1.0', path: 'C:/Program Files/Nimi/Product/0.1.0', identitySha256: 'a'.repeat(64), directoryId: 'volume:file', logicalBytes: 1024, eligible: true, complete: true, reason: 'obsolete' },
       { version: '0.3.0', path: 'C:/Program Files/Nimi/Product/0.3.0', identitySha256: 'b'.repeat(64), directoryId: 'volume:other', logicalBytes: 2048, eligible: false, complete: true, reason: 'retained-code-version' },
     ] }),
-    cleanupRetention: async (versions: string[]) => { cleanups.push(versions); return { results: [{ version: '0.1.0', removed: false, deletedBytes: 0, reason: 'UPDATE_RETENTION_IN_USE_OR_LOCKED' }] }; },
+    cleanupRetention: async (versions: string[]) => { cleanups.push(versions); return { results: [{ version: '0.1.0', removed: false, deletedBytes: 0, reason: 'UPDATE_RETENTION_IN_USE_OR_LOCKED: open C:/private/nimi.exe' }] }; },
   };
   const bindings = { app: { commands: { productUpdate: port } } } as DesktopCanonicalRendererBindings;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -116,7 +116,8 @@ test('Home update UI preserves consent and recovery, and acknowledges current an
     await act(async () => button('Delete 1 old versions').click());
     assert.deepEqual(cleanups, [['0.1.0']]);
     assert.match(dom.window.document.body.textContent ?? '', /Retained or partially removed/);
-    assert.match(dom.window.document.body.textContent ?? '', /UPDATE_RETENTION_IN_USE_OR_LOCKED/);
+    assert.match(dom.window.document.body.textContent ?? '', /Files are in use or locked.*refresh the preview/);
+    assert.doesNotMatch(dom.window.document.body.textContent ?? '', /UPDATE_RETENTION_|private\/nimi/);
   } finally {
     await act(async () => root.unmount()); client.clear(); await new Promise((resolve) => setTimeout(resolve, 0)); dom.window.close();
     for (const [key, descriptor] of original) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); }

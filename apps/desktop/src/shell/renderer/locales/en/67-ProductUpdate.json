@@ -29,7 +29,7 @@
     "unsupported": "Updates are unavailable on this platform.",
     "quiescing": "Closing apps and tasks safely…",
     "handoff": "Preparing system installation and restart…",
-    "awaiting-activation": "Confirming the running version and Runtime health…",
+    "awaiting-activation": "Confirming the running version and local service health…",
     "completed": "Nimi was updated and is healthy.",
     "recovery-required": "The update needs repair. Preserve your data and use the verified formal installer."
   },
@@ -62,18 +62,18 @@
     "UPDATE_HANDOFF_INVALID": "The update handoff could not be verified. Repair your installation using the verified official installer.",
     "UPDATE_AUTHORIZATION_CANCELED": "System permission was canceled. The update was not installed.",
     "UPDATE_INSTALL_FAILED": "Installation failed. Keep your data intact and try again using the verified official installer.",
-    "UPDATE_RUNTIME_HANDOFF_FAILED": "Runtime could not stop safely. Installation was stopped.",
+    "UPDATE_RUNTIME_HANDOFF_FAILED": "Nimi's local service could not stop safely. Installation was stopped.",
     "UPDATE_PARENT_EXIT_FAILED": "Nimi did not close in time. The update was not installed.",
     "UPDATE_ACTIVATION_IDENTITY_FAILED": "The running product does not match the approved update. Repair your installation using the verified official installer.",
-    "UPDATE_RUNTIME_HEALTH_FAILED": "The updated Runtime is not healthy. Preserve your data and follow its repair guidance.",
-    "UPDATE_RUNTIME_APPROVAL_REQUIRED": "Approve Nimi Runtime in System Settings to finish the update.",
+    "UPDATE_RUNTIME_HEALTH_FAILED": "The updated local service did not pass health checks. Preserve your data and follow the repair guidance.",
+    "UPDATE_RUNTIME_APPROVAL_REQUIRED": "Approve Nimi's local service in System Settings to finish the update.",
     "UPDATE_HOME_REOPEN_FAILED": "Home could not reopen. Use the verified installer and the independent Recovery.txt instructions.",
     "UPDATE_CHECK_UNAVAILABLE": "Checking is paused until Nimi safely restarts.",
     "UPDATE_REOPEN_BLOCKED": "Nimi could not stop safely. It remains open; resolve the running App or resource issue and try the safe restart again.",
     "UPDATE_RECOVERY_STATE_FAILED": "Update diagnostics are unavailable. Nimi can still start or safely restart when its safety checks pass.",
     "UPDATE_REOPEN_UNAVAILABLE": "A current-version restart is not available in this state.",
-    "UPDATE_SERVICE_STOP_FAILED": "Runtime did not stop safely. Keep your data intact and repair your installation using the verified official installer.",
-    "UPDATE_SERVICE_START_FAILED": "The installed Runtime could not start. Keep your data intact and follow the Runtime repair guidance.",
+    "UPDATE_SERVICE_STOP_FAILED": "Nimi's local service did not stop safely. Keep your data intact and repair your installation using the verified official installer.",
+    "UPDATE_SERVICE_START_FAILED": "The updated local service could not start. Keep your data intact and follow the repair guidance.",
     "UPDATE_HANDOFF_IN_PROGRESS": "Another Nimi update is still in progress. Wait for it to finish before trying again."
   },
   "restart": "Restart and update",
@@ -97,9 +97,11 @@
     "retainedResult": "Retained or partially removed; {{size}} of logical files removed.",
     "reasons": {
       "current-or-newer": "Current or newer version.",
-      "current-service": "Referenced by the Runtime service.",
+      "current-service": "Still in use by Nimi's local service.",
       "retained-code-version": "Recent complete code version retained.",
       "live-code": "Code from this version is still running.",
+      "inUse": "Files are in use or locked. Close Nimi and its apps, then reopen Nimi and refresh the preview.",
+      "changed": "The files have changed since the preview. Refresh the preview before trying again.",
       "unknown": "Not eligible: unknown, changed, unavailable or protected content."
     }
   }

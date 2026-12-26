@@ -29,7 +29,7 @@
     "unsupported": "当前平台暂不支持更新。",
     "quiescing": "正在安全停止 App 和任务…",
     "handoff": "正在转交系统安装并重新打开…",
-    "awaiting-activation": "正在确认运行版本与 Runtime 健康状态…",
+    "awaiting-activation": "正在确认运行版本与本机服务状态…",
     "completed": "Nimi 已更新，健康检查通过。",
     "recovery-required": "更新需要修复。请保留数据，使用已验证的正式安装器恢复。"
   },
@@ -62,18 +62,18 @@
     "UPDATE_HANDOFF_INVALID": "无法验证更新交接信息，请使用已验证的正式安装器修复。",
     "UPDATE_AUTHORIZATION_CANCELED": "系统授权已取消，未安装更新。",
     "UPDATE_INSTALL_FAILED": "安装失败。请保留数据，使用已验证的正式安装器重试。",
-    "UPDATE_RUNTIME_HANDOFF_FAILED": "Runtime 未能安全停止，安装已中止。",
+    "UPDATE_RUNTIME_HANDOFF_FAILED": "本机服务未能安全停止，安装已中止。",
     "UPDATE_PARENT_EXIT_FAILED": "Nimi 未及时退出，未安装更新。",
     "UPDATE_ACTIVATION_IDENTITY_FAILED": "实际运行的产品与获准更新不符，请使用正式安装器修复。",
-    "UPDATE_RUNTIME_HEALTH_FAILED": "更新后的 Runtime 健康检查未通过，请保留数据并按 Runtime 修复说明处理。",
-    "UPDATE_RUNTIME_APPROVAL_REQUIRED": "请在系统设置中批准 Nimi Runtime，以完成更新。",
+    "UPDATE_RUNTIME_HEALTH_FAILED": "更新后的本机服务检查未通过，请保留数据并按修复说明处理。",
+    "UPDATE_RUNTIME_APPROVAL_REQUIRED": "请在系统设置中批准 Nimi 本机服务，以完成更新。",
     "UPDATE_HOME_REOPEN_FAILED": "Home 无法重开，请使用已验证的正式安装器，并参照独立的 Recovery.txt 说明进行恢复。",
     "UPDATE_CHECK_UNAVAILABLE": "需要安全重开 Nimi 后才能继续检查。",
     "UPDATE_REOPEN_BLOCKED": "Nimi 无法安全停止，将继续保持打开状态。请先处理运行中的 App 或资源占用问题，再尝试安全重开。",
     "UPDATE_RECOVERY_STATE_FAILED": "无法读取或保存更新诊断信息。Nimi 仍可正常启动，并在通过安全检查后重开。",
     "UPDATE_REOPEN_UNAVAILABLE": "当前状态下无法重开现有版本。",
-    "UPDATE_SERVICE_STOP_FAILED": "Runtime 未能安全停止。请保留数据，使用已验证的正式安装器修复。",
-    "UPDATE_SERVICE_START_FAILED": "安装后的 Runtime 未能启动。请保留数据并按 Runtime 的修复说明处理。",
+    "UPDATE_SERVICE_STOP_FAILED": "本机服务未能安全停止。请保留数据，使用已验证的正式安装器修复。",
+    "UPDATE_SERVICE_START_FAILED": "安装后的本机服务未能启动。请保留数据并按修复说明处理。",
     "UPDATE_HANDOFF_IN_PROGRESS": "另一项 Nimi 更新仍在进行，请等待完成后再试。"
   },
   "restart": "重启并更新",
@@ -97,9 +97,11 @@
     "retainedResult": "已保留或部分清理；本次已移除文件逻辑大小 {{size}}。",
     "reasons": {
       "current-or-newer": "当前版本或更高版本。",
-      "current-service": "Runtime 服务仍引用此版本。",
+      "current-service": "本机服务仍在使用此版本。",
       "retained-code-version": "保留的较新完整代码版本。",
       "live-code": "此版本仍有代码运行。",
+      "inUse": "文件正在使用或已被锁定。请退出 Nimi 和所有应用，重新打开 Nimi 后刷新预览。",
+      "changed": "预览后文件已发生变化。请刷新预览后重试。",
       "unknown": "暂不可清理：内容未知、已变化、无法读取或受保护。"
     }
   }

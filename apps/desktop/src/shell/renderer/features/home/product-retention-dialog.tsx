@@ -6,6 +6,27 @@ import type { DesktopProductUpdatePort } from '../../renderer/product-update-por
 
 const bytes = (value: number) => `${(value / 1024 / 1024).toFixed(1)} MiB`;
 
+function retentionReasonKey(reason: string) {
+  // The updater may append the OS error and file path after the reason code.
+  const code = reason.split(':', 1)[0];
+  switch (code) {
+    case 'UPDATE_RETENTION_IN_USE_OR_LOCKED':
+    case 'UPDATE_RETENTION_VERSION_IN_USE':
+      return 'inUse';
+    case 'UPDATE_RETENTION_PREVIEW_CHANGED':
+    case 'UPDATE_RETENTION_DIRECTORY_CHANGED':
+    case 'UPDATE_RETENTION_CONTENT_CHANGED':
+      return 'changed';
+    case 'current-or-newer':
+    case 'current-service':
+    case 'retained-code-version':
+    case 'live-code':
+      return code;
+    default:
+      return 'unknown';
+  }
+}
+
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-013
 export function ProductRetentionDialog({ port, disabled }: { port: DesktopProductUpdatePort; disabled: boolean }) {
   const { t } = useTranslation();
@@ -52,7 +73,7 @@ export function ProductRetentionDialog({ port, disabled }: { port: DesktopProduc
               {preview.entries.map(entry => <li key={entry.path} className="rounded-lg border border-[var(--nimi-border-subtle)] p-3">
                 <p className="font-medium">{entry.version} · {entry.eligible ? bytes(entry.logicalBytes) : t('ProductUpdate.retention.kept')}</p>
                 <p className="break-all text-xs text-[var(--nimi-text-muted)]">{entry.path}</p>
-                {!entry.eligible ? <p>{t(`ProductUpdate.retention.reasons.${entry.reason}`, { defaultValue: t('ProductUpdate.retention.reasons.unknown') })}</p> : null}
+                {!entry.eligible ? <p>{t(`ProductUpdate.retention.reasons.${retentionReasonKey(entry.reason)}`)}</p> : null}
                 {entry.identitySha256 ? <details className="text-xs"><summary>{t('ProductUpdate.details')}</summary><code className="break-all">{entry.identitySha256}</code></details> : null}
               </li>)}
             </ul>
@@ -61,7 +82,7 @@ export function ProductRetentionDialog({ port, disabled }: { port: DesktopProduc
         </> : null}
         {result ? <ul className="space-y-2" role="status">{result.results.map(item => <li key={item.version}>
           <p>{item.version} · {t(item.removed ? 'ProductUpdate.retention.removed' : 'ProductUpdate.retention.retainedResult', { size: bytes(item.deletedBytes) })}</p>
-          {item.reason ? <code className="break-all text-xs">{item.reason}</code> : null}
+          {item.reason ? <p className="text-xs text-[var(--nimi-text-muted)]">{t(`ProductUpdate.retention.reasons.${retentionReasonKey(item.reason)}`)}</p> : null}
         </li>)}</ul> : null}
       </div>
     </OverlayShell>
