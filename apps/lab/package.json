@@ -28,11 +28,11 @@
     "@nimiplatform/sdk": "workspace:*",
     "@sparkjsdev/spark": "2.4.0",
     "fflate": "0.8.4",
-    "i18next": "26.7.2",
+    "i18next": "27.2.2",
     "lucide-react": "1.89.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-i18next": "17.1.13",
+    "react-i18next": "18.0.3",
     "three": "0.187.0"
   },
   "devDependencies": {
