@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createWindowsProductIdentity, verifyWindowsUnsignedInstaller, windowsNsisScript } from './windows-product-release.mjs';
@@ -83,31 +83,80 @@ test('installer exposes a confirmed, version-bound removal and keeps shortcuts i
   assert.doesNotMatch(script, /\$INSTDIR|\/REBOOTOK|RMDir \/r/iu);
 });
 
-test('standalone install shows progress and bilingual outcomes while updates and /S stay silent', () => {
+test('standalone install shows progress and bilingual outcomes while updates and /S stay silent', async () => {
   const script = windowsNsisScript({ root: 'C:\\payload', output: 'C:\\Nimi.exe', version: '0.4.0', extraction: { logicalBytes: 4096, entries: 8 } });
   assert.ok(script.includes('SilentInstall normal'));
   assert.ok(!script.includes('SilentInstall silent'));
-  assert.ok(script.includes('Page instfiles'));
-  assert.ok(script.includes('AutoCloseWindow true'));
-  const onInit = script.slice(script.indexOf('Function .onInit'), script.indexOf('FunctionEnd'));
-  assert.ok(onInit.includes('"/Uninstall"') && onInit.includes('"/UpdateJob="') && onInit.includes('SetSilent silent'));
-  const afterMutex = script.slice(script.indexOf('aftermutex:'));
-  assert.ok(afterMutex.includes('StrCmp $updateMode 1 done'));
-  assert.ok(afterMutex.includes('IfSilent done'));
+  const ui = await readFile(new URL('./windows-installer-ui.nsh', import.meta.url), 'utf8');
+  assert.ok(ui.includes('MUI_PAGE_INSTFILES') && ui.includes('MUI_PAGE_FINISH'));
+  assert.ok(ui.includes('IfSilent done'));
+  assert.ok(script.slice(script.indexOf('aftermutex:')).includes('Call CheckInstallResult'));
   for (const key of [
-    'StatusPreparing', 'StatusExtracting', 'StatusConfiguring', 'Installed',
-    'DiskSpace', 'InstallInUse', 'InstallStopFailed', 'InstallStartFailed',
-    'UnsupportedArch', 'InstallerBusy', 'PriorServiceConflict', 'VersionConflict', 'InstallFailed',
+    'CheckingSystem', 'CheckingFiles', 'ExtractingFiles', 'ConfiguringService', 'FinishingSetup',
+    'SetupComplete', 'DiskFull', 'InstallInUse', 'CannotStop', 'CannotStart', 'ExpiredUpdate',
+    'RequiresX64', 'InstallerBusy', 'PriorServiceConflict', 'VersionConflict', 'SetupFailed',
   ]) {
-    assert.ok(script.includes(`LangString ${key} \${LANG_ENGLISH}`), `missing English LangString ${key}`);
-    assert.ok(script.includes(`LangString ${key} \${LANG_SIMPCHINESE}`), `missing Chinese LangString ${key}`);
-    assert.ok(script.includes(`$(${key})`), `unreferenced LangString ${key}`);
+    assert.ok(ui.includes(`LangString ${key} \${LANG_ENGLISH}`), `missing English LangString ${key}`);
+    assert.ok(ui.includes(`LangString ${key} \${LANG_SIMPCHINESE}`), `missing Chinese LangString ${key}`);
+    assert.ok(ui.includes(`$(${key})`) || script.includes(`InstallStep ${key}`), `unreferenced LangString ${key}`);
   }
-  for (const code of ['30', '31', '33', '34', '36', '37', '38', '39']) {
-    assert.ok(afterMutex.includes(`$2 = ${code}`), `missing interactive handler for exit code ${code}`);
+  for (const code of ['30', '31', '32', '33', '34', '36', '37', '38', '39']) {
+    assert.ok(ui.includes(`$2 = ${code}`), `missing interactive handler for exit code ${code}`);
   }
   assert.ok(script.includes('IntCmp $2 258 busy fail fail'));
   assert.ok(script.includes('SetErrorLevel 36') && script.includes('SetErrorLevel 37'));
+});
+
+test('NSIS opens the wizard only for interactive setup and preserves silent failure codes', { skip: process.platform !== 'win32' }, async t => {
+  if (spawnSync('makensis', ['/VERSION'], { windowsHide: true }).error?.code === 'ENOENT') return t.skip('makensis unavailable');
+  const local = path.resolve('.nimi/local');
+  await mkdir(local, { recursive: true });
+  const dir = await mkdtemp(path.join(local, 'nsis-mode-'));
+  try {
+    const output = path.join(dir, 'mode.exe'), script = path.join(dir, 'mode.nsi');
+    await mkdir(path.join(dir, 'resources'));
+    await copyFile(path.resolve('apps/desktop/assets/nimi-home-symbol.ico'), path.join(dir, 'resources/nimi-home-symbol.ico'));
+    const setup = windowsNsisScript({ root: dir, output, version: '0.4.0', extraction: { logicalBytes: 4096, entries: 8 } });
+    // Compile the production pages and routing without any installer sections.
+    // Stop at GUI initialization or return a known result from the silent path.
+    const startup = setup.match(/^[\s\S]*?^Function \.onInit\n[\s\S]*?^FunctionEnd$/mu)[0];
+    assert.doesNotMatch(startup, /^Section\b/mu);
+    const probe = startup.replace('RequestExecutionLevel admin', 'RequestExecutionLevel user');
+    assert.ok(probe.includes('RequestExecutionLevel user'));
+    await writeFile(script, `!define MUI_CUSTOMFUNCTION_GUIINIT WizardEntered
+${probe}
+Function WizardEntered
+  SetErrorLevel 40
+  Quit
+FunctionEnd
+Section
+  StrCmp $uninstall 1 removal
+  SetErrorLevel 33
+  Call CheckInstallResult
+  Goto done
+  removal:
+  SetErrorLevel 41
+  done:
+SectionEnd
+`);
+    const options = { cwd: dir, windowsHide: true, env: { ...process.env, TEMP: dir, TMP: dir } };
+    execFileSync('makensis', ['/NOCONFIG', '/INPUTCHARSET', 'UTF8', '/WX', '/V2', script], options);
+    for (const [args, expected] of [
+      [[], 40],
+      [['/S'], 33],
+      [['/UpdateJob=C:\\jobs\\update.json', `/UpdateHash=${'a'.repeat(64)}`], 33],
+      [['/S', '/UpdateJob=C:\\jobs\\Nimi update.json', `/UpdateHash=${'a'.repeat(64)}`], 33],
+      [['/Uninstall'], 41],
+      [['/S', '/Uninstall'], 5],
+      [['/Uninstall', '/D=C:\\other'], 5],
+    ]) {
+      const result = spawnSync(output, args, { ...options, timeout: 5_000 });
+      assert.ifError(result.error);
+      assert.equal(result.status, expected, args.join(' '));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('NSIS embeds a standalone uninstaller with only the protected bootstrap payload', { skip: process.platform !== 'win32' }, async t => {
@@ -120,7 +169,8 @@ test('NSIS embeds a standalone uninstaller with only the protected bootstrap pay
   try {
     const root = path.join(dir, 'payload'), version = '0.4.0-rc.1';
     const output = path.join(dir, `Nimi-${version}-windows-amd64.exe`), script = path.join(dir, 'product.nsi');
-    await mkdir(root);
+    await mkdir(path.join(root, 'resources'), { recursive: true });
+    await copyFile(path.resolve('apps/desktop/assets/nimi-home-symbol.ico'), path.join(root, 'resources/nimi-home-symbol.ico'));
     for (const name of ['Nimi.exe', 'NimiAppHost.exe', 'NimiProductUpdater.exe', 'nimi-product-identity.json']) {
       await writeFile(path.join(root, name), `fixture ${name}`);
     }
@@ -137,7 +187,7 @@ test('NSIS embeds a standalone uninstaller with only the protected bootstrap pay
     ]);
     const setup = entries(execFileSync('7z', ['l', '-slt', '-ba', output], options).toString());
     const product = setup.filter(name => name.includes('\\Product\\'));
-    assert.deepEqual(product.map(name => path.basename(name)), ['Nimi.exe', 'NimiProductUpdater.exe', 'nimi-product-identity.json']);
+    assert.deepEqual(product.map(name => path.basename(name)), ['Nimi.exe', 'NimiProductUpdater.exe', 'nimi-product-identity.json', 'nimi-home-symbol.ico']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

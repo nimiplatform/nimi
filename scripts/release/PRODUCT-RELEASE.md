@@ -70,6 +70,15 @@ This inventory has no update expiry. The EXE digest is computed after NSIS
 finishes. The builder writes all three files to
 `.nimi/local/windows-product/<version>` and refuses to overwrite a prior build.
 
+For Windows setup acceptance, open the full installer without arguments and
+approve the Windows administrator prompt. Confirm that setup waits for
+**Install**, shows progress and offers **Open Nimi** only after success.
+Check that **Finish** opens Home as the desktop user when selected and exits
+without opening Home when cleared. A failed installation should explain
+how to retry. For an update started in Home, Windows can still prompt for
+authorization. The updater passes `/S`, skips the wizard and handles reopening
+Home itself.
+
 For Windows reinstall acceptance, quit Home and its Apps first. Use the Nimi
 entry in **Installed apps**. If that entry is missing, run the verified full
 installer for the installed version with `/Uninstall` as its only argument.
