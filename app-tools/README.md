@@ -228,6 +228,8 @@ pnpm exec nimi-app pack --storefront --rev 1 --production --json
 
 If Hosted Web or the Storefront goes live first, keep pending desktop candidates in `dist/nimi-app` with their `.nimiapp`, `.target.json`, `.app-info.json` and any `.candidate.json` files. If you remove a verified temporary Electron staging directory, rebuild that target before packing it again.
 
+Native desktop Apps using a publisher-owned macOS runner configure `.github/nimi-app-build.json` before tagging; see [Optional macOS build workflow](#optional-macos-build-workflow) (for `nimiplatform`-maintained repositories, read the active workflow revision from [config/macos-app-build.json](https://github.com/nimiplatform/nimi/blob/main/config/macos-app-build.json) and [RELEASE.md](https://github.com/nimiplatform/nimi/blob/main/RELEASE.md#dedicated-macos-build-workflow-for-nimiplatform-apps)).
+
 ### Optional macOS build workflow
 
 The desktop workflow uses GitHub-hosted runners by default. No external build workflow or runner group is required. Local CLI commands use the local computer. Pull requests stay on hosted runners.

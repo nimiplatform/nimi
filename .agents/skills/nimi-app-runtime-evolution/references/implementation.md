@@ -18,6 +18,8 @@ Use the project's single mainline contract packages for ordinary App work. Build
 
 For unpublished changes, deliver complete `.tgz` archives through explicit `pnpm-workspace.yaml` overrides. These are allowed in `dev` and local `pack --target <t> --production`. They are blocked in `check --production`, `build --production`, `check/pack --storefront --production` and `web-release`. Reinstall with `pnpm install` so `node_modules` matches `pnpm-lock.yaml`. Record source/build identity, versions, lock integrity, target and native trust profile in existing delivery notes.
 
+For `nimiplatform/*` native desktop Apps targeting `macos-aarch64`, read `macos_workflow` from [config/macos-app-build.json](../../../../config/macos-app-build.json) (see [RELEASE.md](../../../../RELEASE.md#dedicated-macos-build-workflow-for-nimiplatform-apps)) to populate or refresh `.github/nimi-app-build.json` before `pnpm exec nimi-app sync`.
+
 ## Verify the consumer outcome
 
 Return to the original App input and downstream action through [real App acceptance](../../nimi-app-acceptance/SKILL.md). Reuse the same-package `@nimiplatform/app-shell` starter baseline for first integration or affected foundation wiring. A missing prerequisite blocks only its dependent checks.

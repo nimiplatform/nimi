@@ -1,0 +1,5 @@
+{
+  "org": "nimiplatform",
+  "runner_group": "nimi-app-build",
+  "macos_workflow": "nimiplatform/nimi/.github/workflows/nimi-app-macos-build.yml@4be242478d4387fe7d178b059ca6d2488138f3ff"
+}

@@ -80,7 +80,7 @@ It adds Nimi support for FEATURE. [Report issues with this version](FORK_SUPPORT
 1. Make App Tools available in the project. Prepare the root [Home introduction](introduction.md), real development and build scripts, and any declared test command. App scripts must not invoke their own `nimi-app build` or `nimi-app test` wrapper recursively.
 2. Run `pnpm exec nimi-app init --adopt --dry-run` using the App's v2 `nimi.app.yaml`. Add `--json` for a machine-readable plan. If the manifest is absent, include `--input <json-path>` with `{ "manifest": { ... } }` in both preview and apply.
 3. Review the planned files and dependency changes. The preview does not run Nimi Coding. Before applying, install `@nimiplatform/nimi-coding` locally in the App's declared range. If missing from `package.json`, add it as a dev dependency using the range shown in the preview (`ownerSteps` in JSON). A successful preview alone cannot confirm that the tool is installed.
-4. Run `pnpm exec nimi-app init --adopt`, then `pnpm install` to resolve any newly declared packages. Run `pnpm exec nimi-app sync` and `pnpm exec nimi-app check`. Verify the affected tests and [actual user journeys](acceptance.md).
+4. Run `pnpm exec nimi-app init --adopt`, then `pnpm install` to resolve any newly declared packages. For native desktop Apps using a publisher-owned macOS build workflow (including `nimiplatform`-maintained repos), see [Release](release.md#native-desktop) to write `.github/nimi-app-build.json` before syncing. Run `pnpm exec nimi-app sync` and `pnpm exec nimi-app check`. Verify the affected tests and [actual user journeys](acceptance.md).
 
 ## Checking boundaries without false positives
 

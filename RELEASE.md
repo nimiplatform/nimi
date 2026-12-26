@@ -97,6 +97,14 @@ Ecosystem Apps built with `@nimiplatform/app-tools` (`nimi.app.yaml` `schema_ver
 4. **Registry Admission**: Open an admission PR in [nimiplatform/nimi-app-registry](https://github.com/nimiplatform/nimi-app-registry) referencing the immutable GitHub Release.
 5. **Verification**: Human Registry review admits the release to catalog consumers. Desktop package installation, launch, and Runtime App Access remain independent runtime checks on supported targets (currently macOS `arm64` and Windows `x86_64`).
 
+### Dedicated macOS build workflow for nimiplatform Apps
+
+`nimiplatform`-maintained native desktop Apps targeting `macos-aarch64` route their macOS release build through Org Runner Group `nimi-app-build` instead of GitHub-hosted macOS runners. The active approved workflow revision is published in [config/macos-app-build.json](config/macos-app-build.json).
+
+- **Configure an App**: Read `macos_workflow` from [config/macos-app-build.json](config/macos-app-build.json) and write `.github/nimi-app-build.json` with **only** `repository` (`nimiplatform/<repo>`) and `macos_workflow` (do not copy `org` or `runner_group`), then run `pnpm exec nimi-app sync` and commit.
+- **Access and prerequisites**: Runner Group `nimi-app-build` is open to `nimiplatform` repositories, provided GitHub Actions is enabled on the repository (re-enable manually on forks if GitHub auto-disabled it), the Mac runner host is online, and `macos_workflow` matches the active SHA in [config/macos-app-build.json](config/macos-app-build.json). A routing file alone grants no cross-org access.
+- **Workflow SHA updates**: Runner Group `nimi-app-build` allows only the single active workflow SHA. When `.github/workflows/nimi-app-macos-build.yml` rotates, update the Runner Group allowlist and [config/macos-app-build.json](config/macos-app-build.json) together. Existing released Apps do not need eager migration; refresh `.github/nimi-app-build.json` and re-run `pnpm exec nimi-app sync` on demand before cutting that App's next release.
+
 ---
 
 ## 5. Post-release cleanup checklist
