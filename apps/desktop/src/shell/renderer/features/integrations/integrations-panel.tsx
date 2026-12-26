@@ -25,7 +25,8 @@ import type {
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
-import { integrationErrorCode, integrationErrorTranslationKey } from './integration-error.js';
+import { integrationErrorCode, integrationErrorTranslationKey, isFeishuConfigurationError } from './integration-error.js';
+import { FeishuSetupGuide } from './feishu-setup-guide.js';
 import { IntegrationErrorNotice } from './integration-error-notice.js';
 import { IntegrationSetupQr } from './integration-setup-qr.js';
 import { integrationSetupPending, observeIntegrationSetup } from './integration-setup-observer.js';
@@ -128,6 +129,7 @@ export function IntegrationsPanel({
   );
   const [refreshRef, setRefreshRef] = useState('');
   const refreshingFeishu = adapter === 'feishu' && Boolean(refreshRef);
+  const creatingFeishu = adapter === 'feishu' && feishuMode === 'create';
   const verificationCode = useRef<HTMLInputElement>(null);
   const setupRef = useRef<NimiIntegrationConnectionSetup | null>(null);
   setupRef.current = setup;
@@ -1060,7 +1062,7 @@ export function IntegrationsPanel({
                 </label>
               </>
             ) : null}
-            {adapter !== 'weixin' && !(adapter === 'feishu' && feishuMode === 'create') ? (
+            {adapter !== 'weixin' && !creatingFeishu ? (
               <label className="flex flex-col gap-1.5 text-sm">
                 {t(
                   refreshingFeishu
@@ -1084,30 +1086,16 @@ export function IntegrationsPanel({
                 />
               </label>
             ) : null}
-            {adapter === 'feishu' ? (
-              <div className="text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
-                {!refreshingFeishu ? <p>{t('Integrations.feishuManualHelp')}</p> : null}
-                <details className="mt-2">
-                  <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
-                    {t(refreshingFeishu ? 'Integrations.feishuConfigurationDetails' : 'Integrations.operationDetails')}
-                  </summary>
-                  {refreshingFeishu ? <p className="mt-2">{t('Integrations.feishuManualHelp')}</p> : null}
-                  <ul className="mt-2 flex flex-col gap-1.5">
-                    {(
-                      t('Integrations.feishuScopeHelp', { returnObjects: true }) as unknown as readonly {
-                        label: string;
-                        scope: string;
-                      }[]
-                    ).map((item) => (
-                      <li key={item.scope} className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="shrink-0">{item.label}</span>
-                        <code className="break-all rounded bg-[var(--nimi-surface-active)] px-1.5 py-0.5 text-xs">
-                          {item.scope}
-                        </code>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+            {creatingFeishu && setup?.status !== 'completed' ? (
+              <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+                {t('Integrations.feishuCreateHelp')}
+              </p>
+            ) : null}
+            {adapter === 'feishu' && feishuMode === 'manual' && !refreshRef && setup?.status !== 'completed'
+              && !isFeishuConfigurationError(error?.code) && !isFeishuConfigurationError(setup?.errorCode) ? (
+              <div className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+                <p>{t('Integrations.feishuManualHelp')}</p>
+                <FeishuSetupGuide />
               </div>
             ) : null}
             {adapter === 'qq-official' ? (
@@ -1142,18 +1130,8 @@ export function IntegrationsPanel({
                   </p>
                 ) : null}
                 {setup.accountLabel ? <p className="mt-1">{setup.accountLabel}</p> : null}
-                {setup.verificationUrl ? (
-                  <div className="flex flex-col items-center pt-1">
-                    <IntegrationSetupQr value={setup.verificationUrl} label={t('Integrations.scanQr')} />
-                    <a
-                      className="mt-2 rounded-sm text-xs text-[var(--nimi-action-primary-bg)] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                      href={setup.verificationUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t('Integrations.verifyLink')}
-                    </a>
-                  </div>
+                {setupActive && setup.verificationUrl ? (
+                  <IntegrationSetupQr key={setup.verificationUrl} value={setup.verificationUrl} adapter={setup.adapter} />
                 ) : null}
                 {setupActive && setup.adapter === 'weixin' && setup.status === 'awaiting-input' ? (
                   <>
@@ -1227,7 +1205,7 @@ export function IntegrationsPanel({
                 type="submit"
                 tone="primary"
                 disabled={busy || (adapter !== 'weixin' && !name.trim())}
-                leadingIcon={!busy && adapter === 'weixin' && !refreshRef ? <QrCode size={15} /> : undefined}
+                leadingIcon={!busy && !refreshRef && (adapter === 'weixin' || creatingFeishu) ? <QrCode size={15} /> : undefined}
               >
                 {t(
                   busy
@@ -1236,7 +1214,9 @@ export function IntegrationsPanel({
                       ? 'Integrations.refreshConnection'
                       : adapter === 'weixin'
                         ? 'Integrations.connectWeixin'
-                        : 'Integrations.connect',
+                        : creatingFeishu
+                          ? 'Integrations.feishuGenerateQr'
+                          : 'Integrations.connect',
                 )}
               </Button>
             ) : null}

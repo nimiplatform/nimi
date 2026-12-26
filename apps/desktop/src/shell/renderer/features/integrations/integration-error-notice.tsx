@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next';
+import { FeishuSetupGuide } from './feishu-setup-guide.js';
+import { isFeishuConfigurationError } from './integration-error.js';
 
 export function IntegrationErrorNotice({ message, code }: { message: string; code?: string }) {
   const { t } = useTranslation();
   return (
     <>
       <p>{message}</p>
+      {isFeishuConfigurationError(code) ? <FeishuSetupGuide /> : null}
       {code === 'INTEGRATION_TELEGRAM_WEBHOOK_CONFLICT' ? (
         <details className="mt-2 text-sm leading-relaxed">
           <summary className="cursor-pointer rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]">

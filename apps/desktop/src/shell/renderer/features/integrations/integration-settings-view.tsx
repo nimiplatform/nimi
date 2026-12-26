@@ -2,6 +2,7 @@ import { Button } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import type { NimiIntegrationTarget } from '@nimiplatform/sdk/app';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
+import { FeishuSetupGuide } from './feishu-setup-guide.js';
 
 export function integrationAvailabilityKey(target: NimiIntegrationTarget) {
   return target.available
@@ -110,6 +111,7 @@ export function IntegrationSettingsView({
             </div>
           </section>
         ) : null}
+        {target.kind === 'feishu' ? <FeishuSetupGuide /> : null}
         <details
           key={target.targetRef}
           className={`${showAccount || target.kind !== 'app' ? 'border-t border-[var(--nimi-border-subtle)] pt-4 ' : ''}text-xs text-[var(--nimi-text-muted)]`}

@@ -218,7 +218,9 @@
   "selfId": "OneBot 账号 ID",
   "setupExpires": "设置会话有效期：{{time}}",
   "scanQr": "扫码连接当前账号",
-  "verifyLink": "打开账号验证",
+  "verifyLink": "在浏览器中打开账号验证",
+  "openQrInBrowser": "在浏览器中打开二维码",
+  "verifyLinkFailed": "无法打开浏览器，请重试。",
   "cancelSetup": "取消连接",
   "cancelingSetup": "正在取消…",
   "connectionCanceled": "已取消本次连接。",
@@ -242,32 +244,45 @@
   "feishuChangeAppHelp": "如需更换飞书应用，请新建连接。",
   "feishuOriginalAppId": "原应用 ID（App ID）",
   "feishuNewAppSecret": "新应用密钥（App Secret）",
-  "feishuConfigurationDetails": "飞书后台配置与权限",
   "refreshIdentityHelp": "更新前请先停止现有操作。请重新填写原 App ID（或原 OneBot self_id 和监听地址）并输入新凭据；Nimi 核验身份与配置一致后，将保留此连接和已有应用许可。如需更换身份或配置，请新建连接。",
   "addInstead": "新建连接",
   "verificationCode": "微信中显示的验证码",
   "verificationInvalid": "请填写微信中显示的非空数字验证码。",
   "submitVerification": "提交验证码",
-  "feishuManualHelp": "请在飞书开发者后台启用机器人，选择「使用长连接接收事件」，添加「接收消息」事件，开通下列应用权限后发布。无需用户身份权限。",
+  "feishuManualHelp": "请确保飞书应用已启用机器人并完成发布。",
+  "feishuGenerateQr": "生成二维码",
+  "feishuCreateHelp": "扫码确认后将创建飞书应用。机器人会申请发送和更新消息、接收私聊和群内 @ 消息、上传和下载图片及文件的权限。",
+  "feishuGuideLink": "如何配置飞书应用？",
+  "feishuGuideTitle": "飞书应用配置指南",
+  "feishuGuideBefore": "连接前，启用并发布机器人",
+  "feishuGuideBot": "在飞书开发者后台打开企业自建应用，在「添加应用能力」中添加「机器人」。",
+  "feishuGuidePermissions": "在「权限管理」中搜索以下代码，开通对应的应用身份权限。无需开通用户身份权限。",
+  "feishuGuidePublish": "在「版本管理与发布」中创建并发布新版本。生效后，从「凭证与基础信息」获取 App ID 和 App Secret，回到 Nimi 填写并连接。",
+  "feishuGuideAfter": "连接后，设置消息接收",
+  "feishuGuideReceive": "在 Nimi 的「应用授权」中，给要使用机器人的应用授予「接收消息」权限。打开该应用，启动消息接收并保持运行。",
+  "feishuGuideEvent": "回到飞书后台的「事件与回调」→「事件配置」，选择「使用长连接接收事件」并保存。添加「接收消息」事件（im.message.receive_v1），再发布新版本。",
+  "feishuCopyScope": "复制「{{label}}」权限代码",
+  "feishuScopeCopied": "已复制「{{label}}」权限代码",
+  "feishuScopeCopyFailed": "复制失败，请选中权限代码手动复制。",
   "feishuScopeHelp": [
     {
-      "label": "发送与更新",
+      "label": "发送和更新消息",
       "scope": "im:message:send_as_bot"
     },
     {
-      "label": "私聊接收",
+      "label": "接收私聊消息",
       "scope": "im:message.p2p_msg:readonly"
     },
     {
-      "label": "群内 @",
+      "label": "接收群内 @ 消息",
       "scope": "im:message.group_at_msg:readonly"
     },
     {
-      "label": "上传媒体",
+      "label": "上传图片和文件",
       "scope": "im:resource"
     },
     {
-      "label": "下载消息媒体",
+      "label": "下载消息附件",
       "scope": "im:message:readonly"
     }
   ],
@@ -370,5 +385,5 @@
   "closeSetupHelp": "关闭此窗口会取消尚未完成的连接设置。",
   "affectedApps": "以下应用的使用许可也会撤销",
   "endpointPlaceholder": "https://example.com/mcp",
-  "qrUnavailableFallback": "无法生成二维码，请使用下方验证链接继续。"
+  "qrUnavailableFallback": "无法在此处生成二维码。"
 }

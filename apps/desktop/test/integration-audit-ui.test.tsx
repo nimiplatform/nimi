@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
+import QRCode from 'qrcode';
+import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
 import { integrationOperationDisplayName, integrationOperationPresentation } from '../src/shell/renderer/features/integrations/integration-operation-presentation.js';
 
@@ -106,6 +108,65 @@ async function openServiceConnection(document: Document, kind: string) {
   return document.querySelector('form')!;
 }
 function deferred<T>() { let resolve!:(value:T)=>void;const promise=new Promise<T>(accept=>{resolve=accept;});return {promise,resolve}; }
+
+test('Weixin offers browser retry only after QR generation fails', async t => {
+  const start = deferred<void>();
+  const encode = QRCode.toDataURL;
+  t.mock.method(QRCode, 'toDataURL', async (value: string, options: QRCode.QRCodeToDataURLOptions) => {
+    await start.promise;
+    return encode(value, options);
+  });
+  const setup = {
+    setupId: 'verify', adapter: 'weixin', status: 'awaiting-confirmation',
+    // This fits the setup URL limit but exceeds the QR encoder's capacity.
+    verificationUrl: 'https://liteapp.weixin.qq.com/q?scan=' + 'x'.repeat(3200),
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  };
+  await homePanel({
+    getManagement: empty,
+    startConnectionSetup: async () => setup,
+    getConnectionSetup: async () => setup,
+    cancelConnectionSetup: async () => ({ ...setup, status: 'canceled', verificationUrl: '' }),
+  }, async (document, dom) => {
+    const calls: unknown[] = [];
+    Object.assign(dom.window, {
+      __NIMI_ELECTRON_TEST__: {
+        invoke: async (command: string, payload: unknown) => {
+          calls.push({ command, payload });
+          if (calls.length === 1) throw new Error(setup.verificationUrl);
+          return { opened: calls.length === 3 };
+        },
+      },
+    });
+    const form = await openServiceConnection(document, 'weixin');
+    await act(async () => form.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+    const panel = form.querySelector('[data-testid=integration-setup]')!;
+    assert.ok(panel.querySelector('[aria-busy=true]'));
+    assert.equal(panel.querySelector('a'), null);
+    await act(async () => start.resolve());
+    assert.match(panel.querySelector('[role=status]')?.textContent ?? '', /could not generate/i);
+    assert.equal(panel.querySelector('img'), null);
+    const link = panel.querySelector<HTMLAnchorElement>('a')!;
+    assert.equal(link.textContent, 'Open QR code in browser');
+    assert.equal(link.href, setup.verificationUrl);
+    assert.deepEqual(calls, []);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const click = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true });
+      await act(async () => { link.dispatchEvent(click); });
+      assert.equal(click.defaultPrevented, true, 'Home denies popup navigation');
+      assert.equal(calls.length, attempt);
+      assert.deepEqual(calls.at(-1), {
+        command: NIMI_STANDARD_SHELL_COMMANDS['oauth.openExternalUrl'],
+        payload: { payload: { url: setup.verificationUrl } },
+      });
+      const alert = form.querySelector('[role=alert]');
+      if (attempt < 3) assert.match(alert?.textContent ?? '', /browser.*try again/i);
+      else assert.equal(alert, null);
+      assert.ok(!form.textContent?.includes(setup.verificationUrl));
+      assert.ok(link.isConnected);
+    }
+  });
+});
 
 for (const exit of ['cancel', 'close'] as const) test(`Home ${exit} keeps a failed cancellation retryable and closes only after confirmation`, async () => {
   const setup = { setupId: 'cancel-flow', adapter: 'weixin', status: 'awaiting-confirmation', verificationUrl: 'https://liteapp.weixin.qq.com/fixture', expiresAt: new Date(Date.now() + 60000).toISOString() };
@@ -327,6 +388,68 @@ test('editing a grant preserves missing catalog operations until explicitly with
     await act(async () => operation.click());
     await clickNamed(document, 'Save permissions');
     assert.deepEqual(writes, [{ consumerRef: consumer.consumerRef, targetRef: target.targetRef, operations: ['missing.tool'] }]);
+  });
+});
+
+test('Feishu keeps the guide outside the form and copies only the chosen permission code', async () => {
+  const copied: string[] = [];
+  await homePanel({ getManagement: empty }, async (document, dom) => {
+    Object.defineProperty(dom.window.navigator, 'clipboard', { value: {
+      writeText: async (value: string) => {
+        if (copied.length) throw new Error('clipboard unavailable');
+        copied.push(value);
+      },
+    } });
+    const form = await openServiceConnection(document, 'feishu');
+    const secret = form.querySelector<HTMLInputElement>('input[type=password]')!;
+    secret.value = 'form-only';
+    assert.match(form.textContent!, /bot enabled and is published/);
+    assert.doesNotMatch(form.textContent!, /im:|Full operation description|persistent connection/);
+    await clickNamed(document, 'How do I set up my Feishu app?');
+    const guide = [...document.querySelectorAll('[role=dialog]')].find(e => e.textContent?.includes('Feishu app setup guide'))!;
+    assert.ok(guide && !form.contains(guide));
+    assert.match(guide.textContent!, /App ID and App Secret.*Start receiving messages.*im\.message\.receive_v1/);
+    const codes = [...guide.querySelectorAll('code')];
+    assert.deepEqual(codes.map(e => e.textContent), [
+      'im:message:send_as_bot', 'im:message.p2p_msg:readonly', 'im:message.group_at_msg:readonly',
+      'im:resource', 'im:message:readonly',
+    ]);
+    await act(async () => guide.querySelector<HTMLButtonElement>('button[aria-label="Copy permission code for Group mentions"]')!.click());
+    assert.deepEqual(copied, ['im:message.group_at_msg:readonly']);
+    assert.match(guide.textContent!, /Copied permission code for Group mentions/);
+    await act(async () => guide.querySelector<HTMLButtonElement>('button[aria-label="Copy permission code for Media uploads"]')!.click());
+    assert.match(guide.textContent!, /Copy failed.*manually/);
+    assert.ok(guide.textContent!.includes('im:resource'));
+    await act(async () => guide.querySelector<HTMLButtonElement>('button[aria-label=Close]')!.click());
+    assert.equal(document.querySelector('form'), form);
+    assert.equal(secret.value, 'form-only');
+    await pickOption(document, 'integration-feishu-mode', 'Create an app with an official QR code');
+    assert.match(form.textContent!, /request permission.*direct messages and group mentions/);
+    assert.equal(form.querySelector('button[type=submit]')!.textContent, 'Generate QR code');
+    assert.doesNotMatch(form.textContent!, /set up my Feishu app|bot enabled|im:|Full operation description/);
+    assert.equal(form.querySelector('input[type=password]'), null);
+  });
+});
+
+test('Feishu configuration help stays available after connecting and on relevant errors, outside credential updates', async () => {
+  const target = { targetRef: 'bot', kind: 'feishu', integrationId: 'feishu', displayName: 'Team bot', accountLabel: '', available: true, operations: [], permittedOperations: [] };
+  const calls = ['INTEGRATION_FEISHU_PROVIDER_REJECTED', 'INTEGRATION_TIMEOUT'].map((errorCode, index) => ({
+    callId: String(index), targetRef: target.targetRef, operation: 'feishu.updates.read', status: 'failed', errorCode,
+    createdAt: '2026-10-09T10:00:00Z', consumerDisplayName: 'Test', targetDisplayName: 'Team bot', accountLabel: '',
+  }));
+  await homePanel({ getManagement: async () => ({ targets: [target], consumers: [], permissions: [], calls }) }, async document => {
+    await clickNamed(document, 'Usage records');
+    for (const index of [0, 1]) {
+      await act(async () => document.querySelector<HTMLButtonElement>(`button[aria-controls="detail-${index}"]`)!.click());
+      const row = document.getElementById(`detail-${index}`)!;
+      assert.equal(row.textContent!.includes('How do I set up my Feishu app?'), index === 0);
+    }
+    await clickNamed(document, 'Connection information');
+    assert.match(document.querySelector('[data-testid=integration-settings]')!.textContent!, /How do I set up my Feishu app/);
+    await clickNamed(document, 'Update authentication');
+    const drawer = document.querySelector('[data-testid=integration-connection-drawer]')!;
+    assert.match(drawer.textContent!, /Original App ID.*New App Secret/);
+    assert.doesNotMatch(drawer.textContent!, /set up my Feishu app|im:|bot enabled|group mentions/);
   });
 });
 
@@ -631,6 +754,10 @@ for (const [adapter, code, hint] of [
     assert.deepEqual(actions, adapter === 'weixin' ? ['start', 'get'] : ['start', 'submit', 'get']);
     assert.match(form.textContent || '', /Setup failed/u);
     assert.match(form.textContent || '', hint);
+    if (adapter === 'feishu') {
+      assert.match(form.querySelector('[data-testid=integration-setup]')!.textContent!, /How do I set up my Feishu app/);
+      assert.equal(form.querySelectorAll('button[aria-haspopup=dialog]').length, 1);
+    }
     assert.doesNotMatch(form.textContent || '', /integration service is unavailable/iu);
     assert.doesNotMatch(form.textContent || '', /PRIVATE_PROVIDER_SENTINEL/u);
     if (adapter !== 'weixin') assert.equal(form.querySelector<HTMLInputElement>('input[type=password]')!.value, '');

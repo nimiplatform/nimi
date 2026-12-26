@@ -47,3 +47,7 @@ export function integrationErrorTranslationKey(code: string, adapter: string): s
     ? 'Integrations.configurationInvalidOnebot'
     : `Integrations.errors.${code}`;
 }
+
+export function isFeishuConfigurationError(code?: string): boolean {
+  return code === 'INTEGRATION_FEISHU_IDENTITY_INVALID' || code === 'INTEGRATION_FEISHU_PROVIDER_REJECTED';
+}

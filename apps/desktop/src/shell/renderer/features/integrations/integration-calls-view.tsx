@@ -4,6 +4,8 @@ import { Button, SelectField } from '@nimiplatform/kit/ui';
 import { CheckCircle2, ChevronDown, ChevronUp, Circle, CircleAlert, Clock3, RefreshCw } from 'lucide-react';
 import type { NimiIntegrationCall, NimiIntegrationTarget } from '@nimiplatform/sdk/app';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
+import { FeishuSetupGuide } from './feishu-setup-guide.js';
+import { isFeishuConfigurationError } from './integration-error.js';
 import { integrationOperationDisplayName, integrationOperationPresentation } from './integration-operation-presentation.js';
 
 const statuses = ['accepted', 'completed', 'failed', 'canceled', 'unconfirmed'] as const;
@@ -199,11 +201,14 @@ export function IntegrationCallsView({
                         className="border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-5 py-4"
                       >
                         {call.errorCode ? (
-                          <p className="mb-3 text-sm leading-6" role="status">
-                            {t(`Integrations.errors.${call.errorCode}`, {
-                              defaultValue: t('Integrations.unknownCallError'),
-                            })}
-                          </p>
+                          <div className="mb-3 text-sm leading-6">
+                            <p role="status">
+                              {t(`Integrations.errors.${call.errorCode}`, {
+                                defaultValue: t('Integrations.unknownCallError'),
+                              })}
+                            </p>
+                            {isFeishuConfigurationError(call.errorCode) ? <FeishuSetupGuide /> : null}
+                          </div>
                         ) : null}
                         {call.status === 'unconfirmed' ? (
                           <p className="mb-3 text-sm text-[var(--nimi-status-warning)]">

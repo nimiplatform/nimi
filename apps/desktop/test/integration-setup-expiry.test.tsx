@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
+import QRCode from 'qrcode';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
 
 
@@ -59,6 +60,7 @@ test(`Home presents a safe, actionable native identity conflict in ${locale}`, a
 // UI engineering fixture only: failed owner reads never stand in for successful
 // platform setup or Desktop-supervised product acceptance.
 test('Home recovers setup controls and clears QR and OTP after persistent RPC failure', async t => {
+  const encode = t.mock.method(QRCode, 'toDataURL');
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   const values = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, HTMLFormElement: dom.window.HTMLFormElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -86,7 +88,10 @@ test('Home recovers setup controls and clears QR and OTP after persistent RPC fa
     assert.deepEqual(startedInputs, [{targetRef:'',adapter:'weixin',accountLabel:'',config:{weixin:{}}}]);
     const panel = dom.window.document.querySelector('[data-testid="integration-connection-drawer"]')!;
     assert.equal(form.querySelector('button[type="submit"]'), null);
-    assert.ok(panel.querySelector('a[href="https://liteapp.weixin.qq.com/fixture"]'));
+    await act(async () => { await encode.mock.calls[0]!.result; });
+    const qr = panel.querySelector<HTMLImageElement>('[data-testid=integration-setup] img');
+    assert.match(qr?.src ?? '', /^data:image\/png;base64,/);
+    assert.equal(panel.querySelector('[data-testid=integration-setup] a'), null);
     const otp = panel.querySelector('input[autocomplete="one-time-code"]') as HTMLInputElement;
     assert.ok(otp); otp.value = '123456';
     for (let index = 0; index < 3; index++) await act(async () => { t.mock.timers.tick(1000); });
@@ -94,7 +99,7 @@ test('Home recovers setup controls and clears QR and OTP after persistent RPC fa
     await act(async () => { t.mock.timers.tick(1000); });
     assert.equal(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, false);
     assert.equal(otp.value, ''); assert.equal(panel.querySelector('input[autocomplete="one-time-code"]'), null);
-    assert.equal(panel.querySelector('a[href="https://liteapp.weixin.qq.com/fixture"]'), null);
+    assert.equal(panel.querySelector('[data-testid=integration-setup] img, [data-testid=integration-setup] a'), null);
     assert.match(panel.textContent || '', /expired before its final status could be confirmed/u);
     assert.equal(canceled, 0, 'local observation expiry must not claim or issue remote cancellation');
     await act(async () => { t.mock.timers.tick(60000); }); assert.equal(queries, 3);
@@ -170,6 +175,7 @@ test(`Home shows one account and a truthful ${terminalStatus} terminal result`, 
 }
 
 test('a late initial submit cannot replace a new setup after expiry or restore its QR', async t => {
+  const encode = t.mock.method(QRCode, 'toDataURL');
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   const values = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, HTMLFormElement: dom.window.HTMLFormElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -215,12 +221,16 @@ test('a late initial submit cannot replace a new setup after expiry or restore i
     await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
     const panel = dom.window.document.querySelector('[data-testid="integration-setup"]')!;
     assert.match(panel.textContent || '', /New setup/u);
-    assert.ok(panel.querySelector('a[href="https://liteapp.weixin.qq.com/new"]'));
+    await act(async () => { await encode.mock.calls[0]!.result; });
+    assert.equal(encode.mock.calls[0]!.arguments[0], newSetup.verificationUrl);
+    const qr = panel.querySelector('img');
+    assert.ok(qr);
     await act(async () => { resolveOld({ ...oldSetup, status: 'verifying', verificationUrl: 'https://liteapp.weixin.qq.com/expired' }); });
     assert.match(panel.textContent || '', /New setup/u);
     assert.equal(panel.textContent?.includes('Old setup'), false);
-    assert.ok(panel.querySelector('a[href="https://liteapp.weixin.qq.com/new"]'));
-    assert.equal(panel.querySelector('a[href="https://liteapp.weixin.qq.com/expired"]'), null);
+    assert.equal(panel.querySelector('img'), qr);
+    assert.equal(panel.querySelector('a'), null);
+    assert.equal(encode.mock.callCount(), 1);
     assert.equal(starts, 2); assert.equal(submits, 1);
     assert.equal(form.querySelector('button[type=submit]'), null, 'a live setup does not offer another start');
   } finally {
