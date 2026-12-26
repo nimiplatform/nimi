@@ -1,6 +1,11 @@
 import React, { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { currentFocusTarget, NimiOverlayContainer, useOverlayContainer } from './overlay-container.js';
+import {
+  currentFocusTarget,
+  NimiOverlayContainer,
+  OverlayContentLayerProvider,
+  useOverlayContainer,
+} from './overlay-container.js';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { FOCUSABLE_ELEMENTS_SELECTOR } from '../a11y/focus.js';
@@ -108,7 +113,9 @@ function DialogPresenceLayer({
           {...panelMotion}
           style={{ ...panelMotion.style, ...style, ...(isPresent ? undefined : { pointerEvents: 'none' }) }}
         >
-          {children}
+          <OverlayContentLayerProvider value="dialog">
+            {children}
+          </OverlayContentLayerProvider>
         </motion.div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
@@ -370,7 +377,9 @@ function OverlayShellPresenceLayer({
         ...(isPresent ? undefined : { pointerEvents: 'none' }),
       }}
     >
-      {panelInner}
+      <OverlayContentLayerProvider value="dialog">
+        {panelInner}
+      </OverlayContentLayerProvider>
     </motion.div>
   );
   if (container) {

@@ -1,4 +1,8 @@
-import { useOverlayContainer } from './overlay-container.js';
+import {
+  overlayContentLayerClassName,
+  useOverlayContainer,
+  useOverlayContentLayer,
+} from './overlay-container.js';
 import React, { forwardRef, type ReactNode } from 'react';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { FIELD_TRIGGER_FOCUS_CLASS_NAME } from '../a11y/focus.js';
@@ -46,7 +50,7 @@ export type SelectFieldProps = {
   className?: string;
   selectClassName?: string;
   contentClassName?: string;
-  /** Raises portalled options above a containing dialog without changing their popover semantics. */
+  /** Raises portalled options above a containing dialog without changing their popover semantics. Defaults to `'dialog'` inside Kit dialogs. */
   contentLayer?: 'popover' | 'dialog';
   onValueChange?: (value: string) => void;
   onChange?: (event: SelectFieldChangeEvent) => void;
@@ -103,7 +107,7 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
     className,
     selectClassName,
     contentClassName,
-    contentLayer = 'popover',
+    contentLayer,
     onValueChange,
     onChange,
     onOpenChange,
@@ -116,6 +120,7 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
 ) {
   // Radix reserves the empty string for clearing selection and showing the placeholder.
   const container = useOverlayContainer();
+  const resolvedContentLayer = useOverlayContentLayer(contentLayer);
   const safeOptions = options.filter((option) => option.value !== '');
 
   React.useEffect(() => {
@@ -278,12 +283,8 @@ export const SelectField = forwardRef<HTMLButtonElement, SelectFieldProps>(funct
             ref={contentRef}
             position="popper"
             sideOffset={6}
-            data-nimi-select-layer={contentLayer}
-            className={cn(
-              contentLayer === 'dialog'
-                ? 'z-[calc(var(--nimi-z-dialog)+1)]'
-                : 'z-[var(--nimi-z-popover)]',
-            )}
+            data-nimi-select-layer={resolvedContentLayer}
+            className={overlayContentLayerClassName(resolvedContentLayer)}
           >
             <OverlayExitCapture onBeforeUnmount={() => {
               if (!requestedOpenRef.current) captureExitSnapshot();

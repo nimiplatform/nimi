@@ -304,6 +304,21 @@ test('inside a modal Dialog the panel layers above it and Escape/pointer stay co
   expect(onOpenChange).not.toHaveBeenCalled();
 });
 
+test('inside a Dialog the panel inherits the dialog layer without an explicit contentLayer prop', async () => {
+  await mount(
+    <Dialog open onOpenChange={() => undefined}>
+      <DialogContent>
+        <DatePicker value="2024-05-20" onValueChange={() => undefined} />
+      </DialogContent>
+    </Dialog>,
+  );
+  const input = document.querySelector('[role="dialog"] input, .nimi-overlay-panel input') as HTMLInputElement;
+  await openPanel(input);
+  const panelEl = panel() as HTMLElement;
+  expect(panelEl.className).toContain('z-[calc(var(--nimi-z-dialog)+1)]');
+  expect(panelEl.className).not.toContain('z-[var(--nimi-z-popover)]');
+});
+
 test('sm and md apply their respective input layouts', async () => {
   await mount(
     <div>

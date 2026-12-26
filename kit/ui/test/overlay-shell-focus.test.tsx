@@ -355,3 +355,90 @@ test('nested OverlayShell Escape dismisses only the topmost dialog first, then t
   });
   expect(container.querySelector('[data-testid="parent-closes"]')?.textContent).toBe('1');
 });
+
+test('PopoverContent and SelectField inside OverlayShell automatically layer above the dialog', async () => {
+  function DialogPopoverJourney() {
+    const [dialogOpen, setDialogOpen] = useState(true);
+    const [popoverOpen, setPopoverOpen] = useState(false);
+    const [selected, setSelected] = useState('bedrock');
+    return (
+      <>
+        <Popover open>
+          <PopoverTrigger asChild>
+            <button type="button">Outside trigger</button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <span data-testid="outside-popover-body">Outside</span>
+          </PopoverContent>
+        </Popover>
+        <OverlayShell
+          open={dialogOpen}
+          title="Add cloud service"
+          closeLabel="Close"
+          onClose={() => setDialogOpen(false)}
+          data-testid="dialog-with-popovers"
+        >
+          <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" data-testid="inside-popover-trigger">{selected}</button>
+            </PopoverTrigger>
+            <PopoverContent>
+              <button
+                type="button"
+                data-testid="inside-popover-option"
+                onClick={() => {
+                  setSelected('deepseek');
+                  setPopoverOpen(false);
+                }}
+              >
+                DeepSeek
+              </button>
+            </PopoverContent>
+          </Popover>
+          <SelectField
+            open
+            value="api_key"
+            aria-label="Credential type"
+            options={[{ value: 'api_key', label: 'API Key' }]}
+          />
+        </OverlayShell>
+      </>
+    );
+  }
+
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<DialogPopoverJourney />));
+
+  const outsidePopover = document.querySelector('[data-testid="outside-popover-body"]')?.closest('[data-nimi-popover-layer]');
+  expect(outsidePopover?.getAttribute('data-nimi-popover-layer')).toBe('popover');
+  expect(outsidePopover?.className).toContain('z-[var(--nimi-z-popover)]');
+
+  const selectContent = document.querySelector('[data-nimi-select-layer]');
+  expect(selectContent?.getAttribute('data-nimi-select-layer')).toBe('dialog');
+  expect(selectContent?.className).toContain('z-[calc(var(--nimi-z-dialog)+1)]');
+
+  const trigger = document.querySelector<HTMLButtonElement>('[data-testid="inside-popover-trigger"]')!;
+  await act(async () => trigger.click());
+
+  const insidePopover = document.querySelector('[data-testid="inside-popover-option"]')?.closest('[data-nimi-popover-layer]');
+  expect(insidePopover?.getAttribute('data-nimi-popover-layer')).toBe('dialog');
+  expect(insidePopover?.className).toContain('z-[calc(var(--nimi-z-dialog)+1)]');
+  expect(insidePopover?.className).not.toContain('z-[var(--nimi-z-popover)]');
+
+  // Escape closes only the popover, keeping the parent dialog open.
+  await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(document.querySelector('[data-testid="inside-popover-option"]')).toBeNull();
+  });
+  expect(document.querySelector('[data-testid="dialog-with-popovers"]')).toBeTruthy();
+
+  // Reopen and choose an option without dismissing the dialog.
+  await act(async () => trigger.click());
+  const option = document.querySelector<HTMLButtonElement>('[data-testid="inside-popover-option"]')!;
+  await act(async () => option.click());
+  expect(document.querySelector('[data-testid="dialog-with-popovers"]')).toBeTruthy();
+  expect(document.querySelector('[data-testid="inside-popover-trigger"]')?.textContent).toBe('deepseek');
+});

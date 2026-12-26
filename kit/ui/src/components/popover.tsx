@@ -1,4 +1,8 @@
-import { useOverlayContainer } from './overlay-container.js';
+import {
+  overlayContentLayerClassName,
+  useOverlayContainer,
+  useOverlayContentLayer,
+} from './overlay-container.js';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEventHandler, type ReactNode } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '../design-tokens.js';
@@ -86,6 +90,8 @@ type PopoverContentProps = {
   align?: 'start' | 'center' | 'end';
   side?: 'top' | 'right' | 'bottom' | 'left';
   sideOffset?: number;
+  /** Raises the portalled popover above a containing dialog without changing its popover semantics. Defaults to `'dialog'` inside Kit dialogs. */
+  contentLayer?: 'popover' | 'dialog';
   children?: ReactNode;
   onMouseEnter?: MouseEventHandler<HTMLDivElement>;
   onMouseLeave?: MouseEventHandler<HTMLDivElement>;
@@ -99,6 +105,7 @@ function PopoverPresenceLayer({
   align,
   side,
   sideOffset,
+  resolvedContentLayer,
   rest,
   className,
   panelMotion,
@@ -108,7 +115,8 @@ function PopoverPresenceLayer({
   align: 'start' | 'center' | 'end';
   side: 'top' | 'right' | 'bottom' | 'left';
   sideOffset: number;
-  rest: Omit<PopoverContentProps, 'className' | 'align' | 'side' | 'sideOffset' | 'children'>;
+  resolvedContentLayer: 'popover' | 'dialog';
+  rest: Omit<PopoverContentProps, 'className' | 'align' | 'side' | 'sideOffset' | 'contentLayer' | 'children'>;
   className?: string;
   panelMotion: NimiOverlayMotionProps;
   children?: ReactNode;
@@ -123,8 +131,9 @@ function PopoverPresenceLayer({
         align={align}
         side={side}
         sideOffset={sideOffset}
+        data-nimi-popover-layer={resolvedContentLayer}
         aria-hidden={!isPresent || undefined}
-        className={cn('z-[var(--nimi-z-popover)] outline-none', !isPresent && 'pointer-events-none')}
+        className={cn(overlayContentLayerClassName(resolvedContentLayer), 'outline-none', !isPresent && 'pointer-events-none')}
         style={isPresent ? undefined : { pointerEvents: 'none' }}
         {...rest}
       >
@@ -151,10 +160,12 @@ export function PopoverContent({
   align = 'center',
   side = 'bottom',
   sideOffset = 4,
+  contentLayer,
   children,
   ...rest
 }: PopoverContentProps) {
   const container = useOverlayContainer();
+  const resolvedContentLayer = useOverlayContentLayer(contentLayer);
   const { open, modal, registerBeforeClose } = useContext(PopoverPresenceContext);
   const openRef = useRef(open);
   openRef.current = open;
@@ -231,7 +242,8 @@ export function PopoverContent({
               align={align}
               side={side}
               sideOffset={sideOffset}
-              className="z-[var(--nimi-z-popover)] outline-none"
+              data-nimi-popover-layer={resolvedContentLayer}
+              className={cn(overlayContentLayerClassName(resolvedContentLayer), 'outline-none')}
               {...rest}
             >
               <OverlayExitCapture onBeforeUnmount={() => {
@@ -274,6 +286,7 @@ export function PopoverContent({
           align={align}
           side={side}
           sideOffset={sideOffset}
+          resolvedContentLayer={resolvedContentLayer}
           rest={rest}
           className={className}
           panelMotion={panelMotion}

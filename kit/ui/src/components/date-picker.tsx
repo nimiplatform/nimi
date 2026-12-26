@@ -20,6 +20,10 @@ import { createPortal } from 'react-dom';
 import { Calendar } from 'lucide-react';
 import { FIELD_TRIGGER_FOCUS_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
 import { useNimiReducedMotion } from '../motion/index.js';
+import {
+  overlayContentLayerClassName,
+  useOverlayContentLayer,
+} from './overlay-container.js';
 
 const DEFAULT_MIN_YEAR = 1900;
 const ITEM_H = 28;
@@ -406,7 +410,7 @@ export interface DatePickerPanelProps {
   readonly minYear?: number;
   /** Inclusive lower date bound; the displayed field value is preserved until confirmation. */
   readonly minDate?: Date;
-  /** Raises the portalled panel above a containing dialog without changing its popover semantics. */
+  /** Raises the portalled panel above a containing dialog without changing its popover semantics. Defaults to `'dialog'` inside Kit dialogs. */
   readonly contentLayer?: 'popover' | 'dialog';
   /** Copy overrides; omitted keys follow the document language. */
   readonly labels?: Partial<DatePickerLabels>;
@@ -416,9 +420,10 @@ export interface DatePickerPanelProps {
 }
 
 export const DatePickerPanel = forwardRef<HTMLDivElement, DatePickerPanelProps>(function DatePickerPanel(
-  { anchorRef, open, value, maxDate, minYear = DEFAULT_MIN_YEAR, minDate, contentLayer = 'popover', labels, onChange, onClear, onClose },
+  { anchorRef, open, value, maxDate, minYear = DEFAULT_MIN_YEAR, minDate, contentLayer, labels, onChange, onClear, onClose },
   ref,
 ) {
+  const resolvedContentLayer = useOverlayContentLayer(contentLayer);
   const effectiveMax = maxDate ?? todayAtNoon();
   const effectiveMaxKey = formatDateValue(effectiveMax);
   const maxYear = effectiveMax.getFullYear();
@@ -473,7 +478,7 @@ export const DatePickerPanel = forwardRef<HTMLDivElement, DatePickerPanelProps>(
       role="dialog"
       aria-labelledby={panelTitleId}
       className={`nimi-date-picker-panel fixed rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-3.5 shadow-[var(--nimi-elevation-floating)] text-[var(--nimi-text-primary)] box-border ${
-        contentLayer === 'dialog' ? 'z-[calc(var(--nimi-z-dialog)+1)]' : 'z-[var(--nimi-z-popover)]'
+        overlayContentLayerClassName(resolvedContentLayer)
       }`}
       onClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
@@ -590,7 +595,7 @@ export interface DatePickerProps {
   readonly minYear?: number;
   /** Inclusive YYYY-MM-DD lower bound for selection, without changing the saved field value. */
   readonly minDate?: string;
-  /** Raises the portalled panel above a containing dialog without changing its popover semantics. */
+  /** Raises the portalled panel above a containing dialog without changing its popover semantics. Defaults to `'dialog'` inside Kit dialogs. */
   readonly contentLayer?: 'popover' | 'dialog';
   /** Copy overrides; omitted keys follow the document language. */
   readonly labels?: Partial<DatePickerLabels>;
@@ -609,10 +614,11 @@ export function DatePicker({
   maxDate,
   minYear = DEFAULT_MIN_YEAR,
   minDate,
-  contentLayer = 'popover',
+  contentLayer,
   labels,
   autoOpenNonce,
 }: DatePickerProps) {
+  const resolvedContentLayer = useOverlayContentLayer(contentLayer);
   const [phase, setPhase] = useState<'closed' | 'opening' | 'open' | 'closing'>('closed');
   const open = phase === 'open';
   const mounted = phase !== 'closed';
@@ -769,7 +775,7 @@ export function DatePicker({
             maxDate={parsedMax}
             minYear={minYear}
             minDate={parsedMin}
-            contentLayer={contentLayer}
+            contentLayer={resolvedContentLayer}
             onChange={(next) => {
               const clamped = clampToMax(parseDateValue(next), parsedMax);
               onValueChange?.(formatDateValue(clamped));
