@@ -32,6 +32,7 @@ import {
   TextField,
 } from '@nimiplatform/kit/ui';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { recipeHasIncompatibleRecommendedModels } from './runtime-capability-presentation.js';
@@ -513,8 +514,8 @@ export function SavedConfigsView(props: {
     }, (message, cause) => {
       const explanation = isNimiError(cause) && cause.reasonCode === 'AI_LOADOUT_MODEL_CONTRACT_FAILED'
         ? t('runtimeConfig.localModels.validation.incompatible')
-        : t('runtimeConfig.loadouts.createFailed');
-      setCreateFormError(`${explanation} (${message})`);
+        : toDesktopUserFacingError(cause ?? message, t('runtimeConfig.loadouts.createFailed'), t).message;
+      setCreateFormError(explanation);
     });
   }, [assets, createAxes, createContextSize, createContextValidation.valid, customDisplayName, displayName, loadoutsClient, preselectedNeedsManualSlot, recommendations, run, selectedRecipe, t]);
 
@@ -619,10 +620,15 @@ export function SavedConfigsView(props: {
     });
   }, []);
 
-  const formatManageError = useCallback((message: string) => (
+  const formatManageError = useCallback((message: string, cause?: unknown) => (
     /revision|conflict|stale|precondition/i.test(message)
       ? t('runtimeConfig.loadouts.revisionConflict')
-      : message
+      : toDesktopUserFacingError(
+          cause ?? message,
+          t('runtimeConfig.loadouts.updateFailed', { defaultValue: 'Could not update this configuration. Please try again.' }),
+          t,
+          { allowLocalizedErrorMessage: true },
+        ).message
   ), [t]);
 
   const requestUpdate = useCallback((loadout: NimiMachineLoadout, slotId: string, nextModelAssetId: string) => {
@@ -675,8 +681,8 @@ export function SavedConfigsView(props: {
         return next;
       });
     };
-    const onError = (message: string) => {
-      const formatted = formatManageError(message);
+    const onError = (message: string, cause?: unknown) => {
+      const formatted = formatManageError(message, cause);
       setManageError(formatted);
       setAxisErrors((current) => ({ ...current, [errorKey]: formatted }));
       setCandidateErrors((current) => ({ ...current, [candidateErrorKey]: formatted }));
@@ -712,8 +718,8 @@ export function SavedConfigsView(props: {
       const updated = await loadoutsClient.update(updateInput, selected);
       advanceEditDraftRevision(loadout.loadoutId, updated);
     };
-    const onError = (message: string) => {
-      setManageError(formatManageError(message));
+    const onError = (message: string, cause?: unknown) => {
+      setManageError(formatManageError(message, cause));
     };
     if (selected) {
       requestImpact({ kind: 'update', title: loadout.displayName, run: action, onError });
@@ -745,8 +751,8 @@ export function SavedConfigsView(props: {
       const updated = await loadoutsClient.update(updateInput, selected);
       advanceEditDraftRevision(loadout.loadoutId, updated);
     };
-    const onError = (message: string) => {
-      setManageError(formatManageError(message));
+    const onError = (message: string, cause?: unknown) => {
+      setManageError(formatManageError(message, cause));
     };
     if (selected) {
       requestImpact({ kind: 'update', title: loadout.displayName, run: action, onError });

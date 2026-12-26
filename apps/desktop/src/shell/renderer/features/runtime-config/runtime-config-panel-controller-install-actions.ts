@@ -11,6 +11,7 @@ import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-e
 import { formatKnownDownloadSize, isRuntimeInstallCancellation } from './runtime-config-model-center-utils';
 import type { SetRuntimeConfigBanner } from './runtime-config-panel-controller-utils';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export type RuntimeConfigInstallResult =
   | { readonly status: 'completed' }
@@ -160,17 +161,23 @@ export function useRuntimeConfigInstallActions(input: UseRuntimeConfigInstallAct
         });
         return { status: 'cancelled' };
       }
+      const described = toDesktopUserFacingError(
+        error,
+        translateRuntimeLocalText('BridgeErrors.generic', 'Operation failed. Please try again later.'),
+        t,
+      );
       setStatusBanner({
         kind: 'error',
         message: translateRuntimeLocalText(
           'runtimeConfig.local.catalogInstallFailed',
           'Catalog model install failed: {{message}}',
-          { message: error instanceof Error ? error.message : String(error || '') },
+          { message: described.message },
         ),
+        ...(described.technicalDetail ? { technicalDetail: described.technicalDetail } : {}),
       });
       return { status: 'failed', error };
     }
-  }, [runInstallPlanLifecycle, setStatusBanner, translateRuntimeLocalText]);
+  }, [runInstallPlanLifecycle, setStatusBanner, t, translateRuntimeLocalText]);
 
   return {
     installResolvedModelPlan,

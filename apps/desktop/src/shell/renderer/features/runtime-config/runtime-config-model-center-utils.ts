@@ -145,17 +145,17 @@ export function basenameFromRuntimePath(value: string | undefined): string {
 export function localSpeechReasonSummary(reasonCode: string | undefined): string {
   switch (String(reasonCode || '').trim()) {
     case ReasonCode.AI_LOCAL_SPEECH_PREFLIGHT_BLOCKED:
-      return 'Runtime could not start the local speech capability on this host.';
+      return 'Could not start local speech on this device.';
     case ReasonCode.AI_LOCAL_SPEECH_DOWNLOAD_CONFIRMATION_REQUIRED:
-      return 'Explicit download confirmation is required before Local Speech setup can continue.';
+      return 'Explicit download confirmation is required before local speech setup can continue.';
     case ReasonCode.AI_LOCAL_SPEECH_ENV_INIT_FAILED:
-      return 'Runtime local speech environment initialization failed.';
+      return 'Could not prepare the local speech environment on this device.';
     case ReasonCode.AI_LOCAL_SPEECH_HOST_INIT_FAILED:
-      return 'Runtime could not start the local speech capability.';
+      return 'Could not start local speech on this device.';
     case ReasonCode.AI_LOCAL_SPEECH_CAPABILITY_DOWNLOAD_FAILED:
-      return 'A required Runtime local speech asset is missing.';
+      return 'A required local speech file is missing or failed to download.';
     case ReasonCode.AI_LOCAL_SPEECH_BUNDLE_DEGRADED:
-      return 'The Runtime local speech bundle is unavailable.';
+      return 'Local speech files on this device are incomplete or unavailable.';
     default:
       return '';
   }

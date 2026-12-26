@@ -3,8 +3,8 @@ import {
   isNimiBrowserManagedConnectorProfile,
   NIMI_CHATGPT_PLAN_REVOCATION_UNCONFIRMED_ACTION_HINT,
   type NimiRuntimeConnectorCatalogEntry,
-  formatNimiRuntimeErrorBanner as formatRuntimeConfigErrorBanner,
 } from '@nimiplatform/sdk/runtime';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 import {
   ChatGPTPlanWelcomeDialog,
   chatGPTPlanDisclosureSeen,
@@ -43,8 +43,6 @@ import { testSelectedConnectorCommand } from './runtime-config-provider-commands
 import type { RuntimeConfigState } from './runtime-config-state-types';
 import { type ApiVendor } from './runtime-config-state-types';
 type CloudPageProps = { model: RuntimeConfigPanelControllerModel; state: RuntimeConfigState; };
-const PROVIDER_CATALOG_ERROR_LABEL = 'Load provider catalog failed';
-const CONNECTORS_LOAD_ERROR_LABEL = 'Load connectors failed';
 
 export function CloudServicesPage({ model, state }: CloudPageProps) {
   const navigation = useHomeNavigation();
@@ -85,11 +83,8 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
   const connectorsRef = useRef(state.connectors);
   connectorsRef.current = state.connectors;
   const reportError = useCallback((label: string, error: unknown) => {
-    model.setPageFeedback({
-      kind: 'error',
-      message: formatRuntimeConfigErrorBanner(label, error),
-    });
-  }, [model]);
+    model.setPageFeedback(toDesktopErrorFeedback(error, label, t));
+  }, [model, t]);
   // Shared managed-OAuth orchestration: the same hook backs the in-task
   // connector creation form; generation + snapshot guards make a stale
   // completion after a page switch, cancel, or account change a no-op.
@@ -138,7 +133,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
               )),
             };
           });
-          reportError(CONNECTORS_LOAD_ERROR_LABEL, error);
+          reportError(t('runtimeConfig.cloudWorkspace.connectionsReadFailed'), error);
         }
         if (isCurrent()) refineConnector(operation.connector.id, acquiredConnectorId);
       } else {
@@ -150,7 +145,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
               ? replaceConnectorsInState(prev, [...connectors, ...prev.connectors.filter(connector => connector.isDraft)]) : prev;
           });
         } catch (error) {
-          if (isCurrent()) reportError(CONNECTORS_LOAD_ERROR_LABEL, error);
+          if (isCurrent()) reportError(t('runtimeConfig.cloudWorkspace.connectionsReadFailed'), error);
         }
       }
       if (isCurrent()) {
@@ -295,7 +290,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     void loadProviderCatalog()
       .catch((error) => {
         if (!cancelled) {
-          reportError(PROVIDER_CATALOG_ERROR_LABEL, error);
+          reportError(t('runtimeConfig.cloudWorkspace.providerCatalogReadFailed'), error);
         }
       });
     return () => {
@@ -492,7 +487,7 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
           <CloudConnectorDetailPanel
             key={selectedConnector?.id ?? 'empty'}
             deleting={deletingConnectorId === selectedConnectorId}
-            onDelete={() => onDeleteConnector(selectedConnectorId).catch((e) => { reportError('Remove connector failed', e); throw e; })}
+            onDelete={() => onDeleteConnector(selectedConnectorId).catch((e) => { reportError(t('runtimeConfig.cloudWorkspace.removeConnectionFailed'), e); throw e; })}
             onConfigure={entry => { if (selectedConnector) setConfigureEntry({ connectorId: selectedConnector.id, entry }); }}
             onOpenHistory={days => { if (selectedConnector) setHistoryView({ connectorId: selectedConnector.id, days }); }}
             onOpenOwner={openReferencedOwner}

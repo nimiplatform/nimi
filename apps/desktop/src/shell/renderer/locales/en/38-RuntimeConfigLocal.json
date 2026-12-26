@@ -1,4 +1,4 @@
 {
-  "runtimeUnavailableTitle": "Runtime unavailable / Local model writes paused",
-  "runtimeUnavailableBody": "Local model install, import, start, stop, restart, and remove actions are disabled until the runtime reconnects."
+  "runtimeUnavailableTitle": "Local service unavailable · Local model changes paused",
+  "runtimeUnavailableBody": "Installing, importing, starting, stopping, restarting, or removing local models is paused until the local service reconnects."
 }

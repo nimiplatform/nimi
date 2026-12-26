@@ -1,7 +1,7 @@
 import { Button, ConfirmDialog, EmptyState, InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatNimiRuntimeErrorBanner } from '@nimiplatform/sdk/runtime';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import {
   ExternalExecutorAuthKind,
   ExternalExecutorStatus,
@@ -128,7 +128,7 @@ export function ExternalExecutorsPage(props: {
       });
     } catch (error) {
       if (seq !== listSeqRef.current) return;
-      setListError(formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.loadFailed'), error));
+      setListError(toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.loadFailed'), t).message);
     } finally {
       if (seq === listSeqRef.current) {
         setListLoading(false);
@@ -150,7 +150,7 @@ export function ExternalExecutorsPage(props: {
       setSavedTargets(items);
     } catch (error) {
       if (seq !== targetSeqRef.current) return;
-      setTargetsError(formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.loadTargetsFailed'), error));
+      setTargetsError(toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.loadTargetsFailed'), t).message);
     } finally {
       if (seq === targetSeqRef.current) {
         setTargetsLoading(false);
@@ -168,7 +168,7 @@ export function ExternalExecutorsPage(props: {
       setOllamaDiscovery(response);
     } catch (error) {
       if (seq !== targetSeqRef.current) return;
-      setOllamaError(formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.discoverFailed'), error));
+      setOllamaError(toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.discoverFailed'), t).message);
     } finally {
       if (seq === targetSeqRef.current) {
         setOllamaLoading(false);
@@ -230,7 +230,7 @@ export function ExternalExecutorsPage(props: {
       });
     } catch (error) {
       setExecutorSubmitError(
-        formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.saveFailed'), error),
+        toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.saveFailed'), t).message,
       );
     } finally {
       setExecutorSaving(false);
@@ -253,13 +253,15 @@ export function ExternalExecutorsPage(props: {
             })
           : t('runtimeConfig.externalExecutors.feedback.testFailed', {
               name: updated.displayName,
-              detail: response.health?.detail || t('runtimeConfig.externalExecutors.health.unreachable'),
+              detail: response.health?.detail
+                ? toDesktopUserFacingError(response.health.detail, t('runtimeConfig.externalExecutors.health.unreachable'), t).message
+                : t('runtimeConfig.externalExecutors.health.unreachable'),
             }),
       });
     } catch (error) {
       emitFeedbackToast({
         kind: 'error',
-        message: formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.testFailed'), error),
+        message: toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.testFailed'), t).message,
       });
     } finally {
       setTestingExecutorId('');
@@ -286,7 +288,7 @@ export function ExternalExecutorsPage(props: {
     } catch (error) {
       emitFeedbackToast({
         kind: 'error',
-        message: formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.statusFailed'), error),
+        message: toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.statusFailed'), t).message,
       });
     } finally {
       setTogglingExecutorId('');
@@ -308,7 +310,7 @@ export function ExternalExecutorsPage(props: {
     } catch (error) {
       emitFeedbackToast({
         kind: 'error',
-        message: formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.errors.deleteFailed'), error),
+        message: toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.errors.deleteFailed'), t).message,
       });
     } finally {
       setDeletingExecutor(false);
@@ -350,7 +352,7 @@ export function ExternalExecutorsPage(props: {
       });
     } catch (error) {
       setTargetSubmitError(
-        formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.comfy.errors.saveFailed'), error),
+        toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.comfy.errors.saveFailed'), t).message,
       );
     } finally {
       setTargetSaving(false);
@@ -372,7 +374,7 @@ export function ExternalExecutorsPage(props: {
     } catch (error) {
       emitFeedbackToast({
         kind: 'error',
-        message: formatNimiRuntimeErrorBanner(t('runtimeConfig.externalExecutors.comfy.errors.deleteFailed'), error),
+        message: toDesktopUserFacingError(error, t('runtimeConfig.externalExecutors.comfy.errors.deleteFailed'), t).message,
       });
     } finally {
       setDeletingTarget(false);

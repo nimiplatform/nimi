@@ -426,22 +426,25 @@ test('locked local models read as guidance and offer no retry that meets the sam
   assert.doesNotMatch(card, /runtime-setup-task-retry|Choose another model|>Back<\/span><\/button>/);
 });
 
-test('any other failure keeps its reported text and names a distinct reason code once', () => {
+test('any other failure shows user-facing copy and folds its reason code under technical details once', () => {
   const store = makeStore();
   const bare = taskOn(store, {
     capabilityContract: 'text.generate', status: 'failed',
     failure: { stage: 'create-candidate', reasonCode: 'AI_LOADOUT_NOT_CONFIGURED', message: 'AI_LOADOUT_NOT_CONFIGURED' },
   });
   const bareMarkup = renderView(<RuntimeConfigSetupTaskView taskId={bare.taskId} store={store} ports={fakePorts()} onClose={() => {}} />);
+  assert.match(bareMarkup, /Could not complete this setup step\. Please try again\./);
   assert.equal(bareMarkup.match(/AI_LOADOUT_NOT_CONFIGURED/gu)?.length, 1);
-  assert.doesNotMatch(bareMarkup, /Technical details/);
+  assert.match(bareMarkup, /<details[^>]*><summary[^>]*>Technical details<\/summary><span[^>]*>AI_LOADOUT_NOT_CONFIGURED<\/span><\/details>/);
 
   const described = taskOn(store, {
     capabilityContract: 'text.generate', status: 'needs-attention',
     failure: { stage: 'resolve-preparation', reasonCode: 'RUNTIME_SETUP_CONDITION_CONFLICT', message: 'The candidate configuration was modified outside this task.' },
   });
   const describedMarkup = renderView(<RuntimeConfigSetupTaskView taskId={described.taskId} store={store} ports={fakePorts()} onClose={() => {}} />);
-  assert.match(describedMarkup, /The candidate configuration was modified outside this task\. \(RUNTIME_SETUP_CONDITION_CONFLICT\)/);
+  assert.match(describedMarkup, /The candidate configuration was modified outside this task\./);
+  assert.doesNotMatch(describedMarkup, /\(RUNTIME_SETUP_CONDITION_CONFLICT\)/);
+  assert.match(describedMarkup, /<details[^>]*><summary[^>]*>Technical details<\/summary><span[^>]*>RUNTIME_SETUP_CONDITION_CONFLICT<\/span><\/details>/);
 });
 
 test('the conversation quick start explains a missing model file instead of showing its reason code', () => {

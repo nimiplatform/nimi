@@ -1,4 +1,4 @@
-import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiTabs, StatusBadge } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, IconButton, InlineAlert, LoadingSkeleton, NimiTabs, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 import { isNimiRuntimeLocalEnvironmentDependencyJobActiveState, isNimiRuntimeLocalEnvironmentDependencyReadyState } from '@nimiplatform/sdk/runtime';
 import { AppPackageJobPhase, AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
@@ -28,6 +28,7 @@ import { ModelTransferRecoveryActions } from './model-transfer-recovery-actions.
 import { useCapabilityInventory } from './runtime-capability-inventory.js';
 import { useRuntimeModelLibrary } from './use-runtime-model-library.js';
 import { DownloadSetupModels } from './download-setup-models.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 const AppDownloadsDetail = lazy(async () => ({ default: (await import('../apps/apps-package-management.js')).AppPackageDownloads }));
 
@@ -113,7 +114,7 @@ export function GlobalDownloadsView() {
       await fn();
       await downloads?.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(toDesktopUserFacingError(caught, t('BridgeErrors.generic'), t, { allowLocalizedErrorMessage: true }).message);
     } finally {
       setBusy(false);
     }
@@ -137,9 +138,18 @@ export function GlobalDownloadsView() {
       return false;
     }
   };
+  const removeLabel = t('runtimeConfig.downloads.removeRecord');
   const removeButton = (records: readonly DownloadHistoryRecord[]) => lane === 'history' ? (
-    <Button size="sm" tone="ghost" leadingIcon={<Trash2 size={14} />} disabled={busy || !historyScope}
-      onClick={() => removeHistory(records)}>{t('runtimeConfig.downloads.removeRecord')}</Button>
+    <Tooltip content={removeLabel} placement="top">
+      <IconButton
+        size="sm"
+        tone="ghost"
+        icon={<Trash2 size={14} aria-hidden="true" />}
+        aria-label={removeLabel}
+        disabled={busy || !historyScope}
+        onClick={() => removeHistory(records)}
+      />
+    </Tooltip>
   ) : null;
   const transferRow = (item: NonNullable<typeof downloads>['transfers'][number], attempts = 1, embedded = false, records = [transferHistoryRecord(item)]) => {
     const stage = transferStage(item);

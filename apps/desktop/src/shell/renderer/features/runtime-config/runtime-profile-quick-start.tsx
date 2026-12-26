@@ -35,6 +35,7 @@ import {
   loadoutModelPresentation,
   resolvePrimaryRecipeSlot,
 } from './runtime-config-loadout-model-display.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { runtimeSetupFailureText } from './runtime-setup-failure-message.js';
 
@@ -480,7 +481,7 @@ export function MultiModalStarterSection(props: {
                   }
                   props.onOpenCapability(recipe.capabilityContract);
                 } catch (caught) {
-                  setError(caught instanceof Error ? caught.message : String(caught));
+                  setError(toDesktopUserFacingError(caught, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message);
                 }
               }}
             />
@@ -534,7 +535,7 @@ function StarterCapabilityCard(props: {
   const hasExactRecommendation = selected ? canBuildRecommendedPortableProfile(selected, props.catalog) : false;
   const filesOnDevice = hasExactRecommendation && exactSlotOffers.every(({ exact }) => Boolean(exact?.installedAsset));
 
-  const exactDownloadBytes = (() => {
+  const downloadBytes = (() => {
     if (!hasExactRecommendation) return null;
     if (filesOnDevice) return 0;
     let total = 0;
@@ -546,7 +547,8 @@ function StarterCapabilityCard(props: {
     }
     return total;
   })();
-  const downloadBytes = filesOnDevice ? 0 : exactDownloadBytes;
+  const downloadSize = downloadBytes !== null && downloadBytes > 0 ? formatBytes(downloadBytes) : null;
+  const showSizeInAction = !props.forApp && downloadSize !== null;
 
   const modelTitle = selected && hasExactRecommendation
     ? starterModelTitle(selected, props.catalog)
@@ -559,8 +561,8 @@ function StarterCapabilityCard(props: {
     : !hasExactRecommendation ? t('runtimeConfig.loadouts.chooseModels')
     : filesOnDevice
       ? t('runtimeConfig.quickStart.configureOnDevice')
-      : downloadBytes !== null && downloadBytes > 0
-        ? t('runtimeConfig.quickStart.reviewDownload', { size: formatBytes(downloadBytes) })
+      : showSizeInAction
+        ? t('runtimeConfig.quickStart.reviewDownload', { size: downloadSize })
         : t('runtimeConfig.quickStart.use');
 
   return (
@@ -626,20 +628,22 @@ function StarterCapabilityCard(props: {
                 <Check size={13} className="shrink-0 text-[var(--nimi-status-success)]" aria-hidden="true" />
                 {t('runtimeConfig.product.deviceRecommendation')}
               </span>
-              <span className="inline-flex items-center gap-1">
-                {filesOnDevice ? (
-                  <Check size={13} className="shrink-0 text-[var(--nimi-status-success)]" aria-hidden="true" />
-                ) : (
-                  <Download size={13} className="shrink-0 text-[var(--nimi-status-warning)]" aria-hidden="true" />
-                )}
-                {filesOnDevice
-                  ? t('runtimeConfig.product.modelsOnDevice')
-                  : downloadBytes !== null && downloadBytes > 0
-                    ? t('runtimeConfig.product.downloadSize', { size: formatBytes(downloadBytes) })
-                    : props.libraryLoading
-                      ? t('Common.loading')
-                      : t('runtimeConfig.product.downloadSizeUnknown')}
-              </span>
+              {!showSizeInAction && (
+                <span className="inline-flex items-center gap-1">
+                  {filesOnDevice ? (
+                    <Check size={13} className="shrink-0 text-[var(--nimi-status-success)]" aria-hidden="true" />
+                  ) : (
+                    <Download size={13} className="shrink-0 text-[var(--nimi-status-warning)]" aria-hidden="true" />
+                  )}
+                  {filesOnDevice
+                    ? t('runtimeConfig.product.modelsOnDevice')
+                    : downloadSize !== null
+                      ? t('runtimeConfig.product.downloadSize', { size: downloadSize })
+                      : props.libraryLoading
+                        ? t('Common.loading')
+                        : t('runtimeConfig.product.downloadSizeUnknown')}
+                </span>
+              )}
             </div>}
 
             {contextFit ? (

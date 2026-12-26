@@ -2,12 +2,13 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { RuntimeSetupTaskFailure } from './runtime-setup-task-store.js';
 import { formatNimiExecutionDiagnosticSummary } from './runtime-config-error-diagnostic.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export type RuntimeSetupFailureNotice = Pick<RuntimeSetupTaskFailure, 'message' | 'reasonCode' | 'diagnostic' | 'retryAfterSeconds'>;
 
 // Desktop's protected Runtime carrier reports only the typed reason, so a
 // Runtime failure's message is usually the bare reason code. Reasons a person
-// can act on get plain guidance instead; null keeps the reported text.
+// can act on get plain guidance instead; null falls back to shared user-facing mapping.
 function setupFailureGuidance(failure: RuntimeSetupFailureNotice, t: TFunction): string | null {
   switch (failure.reasonCode) {
     case 'RUNTIME_SETUP_DOWNLOAD_REVIEW_REQUIRED':
@@ -30,7 +31,7 @@ function setupFailureGuidance(failure: RuntimeSetupFailureNotice, t: TFunction):
       });
     case 'AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED':
       return t('runtimeConfig.setupTask.modelStoragePermissionDenied', {
-        defaultValue: 'Nimi cannot access the model storage folder. Check its permissions for this Runtime and try again.',
+        defaultValue: 'Nimi cannot access the model storage folder. Check folder permissions and try again.',
       });
     case 'AI_LOCAL_MODEL_STORAGE_LINK_UNSUPPORTED':
       return t('runtimeConfig.setupTask.modelStorageLinkUnsupported', {
@@ -41,42 +42,53 @@ function setupFailureGuidance(failure: RuntimeSetupFailureNotice, t: TFunction):
   }
 }
 
-/** One line for compact surfaces: the guidance when there is one, otherwise the reported text. */
+function resolveSetupFailureHeadline(failure: RuntimeSetupFailureNotice, t: TFunction): string {
+  const specific = setupFailureGuidance(failure, t);
+  if (specific) return specific;
+  const fallback = t('runtimeConfig.setupTask.genericFailure', {
+    defaultValue: 'Could not complete this setup step. Please try again.',
+  });
+  const projected = toDesktopUserFacingError(
+    { reasonCode: failure.reasonCode, message: failure.message },
+    fallback,
+    t,
+    { allowLocalizedErrorMessage: true },
+  );
+  return projected.message;
+}
+
+/** One line for compact surfaces: user-facing guidance without raw engineering codes. */
 export function runtimeSetupFailureText(failure: RuntimeSetupFailureNotice, t: TFunction): string {
-  return setupFailureGuidance(failure, t) ?? failure.message;
+  return resolveSetupFailureHeadline(failure, t);
 }
 
 /**
- * A setup failure inside an alert. Guidance keeps its reason code under
- * technical details; any other failure shows the reported text, plus its
- * reason code when that differs from the text.
+ * A setup failure inside an alert. Always presents plain user-facing guidance
+ * as the primary headline, and folds raw message / reasonCode / diagnostics
+ * under collapsible Technical details.
  */
 export function RuntimeSetupFailureMessage(props: { readonly failure: RuntimeSetupFailureNotice }) {
   const { t } = useTranslation();
   const { message, reasonCode, diagnostic } = props.failure;
-  const guidance = setupFailureGuidance(props.failure, t);
+  const headline = resolveSetupFailureHeadline(props.failure, t);
   const diagnosticSummary = formatNimiExecutionDiagnosticSummary(diagnostic);
-  if (!guidance) {
-    const headline = reasonCode && reasonCode !== message ? `${message} (${reasonCode})` : message;
-    if (!diagnosticSummary) return <div>{headline}</div>;
-    return (
-      <>
-        <div>{headline}</div>
-        <details className="mt-1 text-xs">
-          <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
-          <span className="break-all font-mono">{diagnosticSummary}</span>
-        </details>
-      </>
-    );
+  const rawMessage = typeof message === 'string' ? message.trim() : '';
+  const detailParts = [
+    rawMessage && rawMessage !== headline && rawMessage !== reasonCode ? rawMessage : '',
+    reasonCode && reasonCode !== headline ? reasonCode : '',
+    diagnosticSummary,
+  ].filter(Boolean);
+  const technicalDetail = detailParts.join(' · ');
+
+  if (!technicalDetail) {
+    return <div>{headline}</div>;
   }
   return (
     <>
-      <div>{guidance}</div>
+      <div>{headline}</div>
       <details className="mt-1 text-xs">
         <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
-        <span className="break-all font-mono">
-          {diagnosticSummary ? `${reasonCode} · ${diagnosticSummary}` : reasonCode}
-        </span>
+        <span className="break-all font-mono">{technicalDetail}</span>
       </details>
     </>
   );

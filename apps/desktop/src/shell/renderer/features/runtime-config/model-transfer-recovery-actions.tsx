@@ -9,6 +9,7 @@ import { useDesktopRendererCommands } from '../../renderer/binding-context.js';
 import { useGlobalDownloads } from './global-downloads-context.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import { basenameFromRuntimePath } from './runtime-config-model-center-utils.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 type RecoveryTransfer = Pick<NimiRuntimeLocalTransferProgressEvent, 'availableActions' | 'relatedInstallSessionId'>;
 type RecoveryAction = 'check_sync' | 'view_related_transfer' | 'import_file' | 'import_directory';
@@ -33,7 +34,7 @@ export function TransferRecoveryControls(props: {
       await props.onAction(action);
       if (action === 'check_sync') setNotice(t('runtimeConfig.downloads.checkSyncStarted'));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(toDesktopUserFacingError(caught, t('BridgeErrors.generic'), t, { allowLocalizedErrorMessage: true }).message);
     } finally { running.current = false; setBusy(false); }
   };
   const actions = props.event.availableActions;

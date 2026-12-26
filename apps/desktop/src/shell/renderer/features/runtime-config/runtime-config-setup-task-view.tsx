@@ -6,6 +6,7 @@ import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { DESKTOP_NIMI_APP_ID } from '../chat/chat-nimi-app-ai-config.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { resolveRuntimeSetupReturnTarget } from './runtime-setup-task-open.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import type {
   NimiLoadoutRecipe,
   NimiLoadoutRecipeContextFit,
@@ -57,7 +58,7 @@ import { RuntimeSetupTaskCloudPanel } from './runtime-config-setup-task-cloud.js
 import { SetupTaskAdvancedSection } from './runtime-config-setup-task-advanced.js';
 import { componentPresentation } from './runtime-environment-presentation.js';
 import { RuntimeConfigurationEnvironment } from './runtime-configuration-environment.js';
-import { RuntimeSetupFailureMessage } from './runtime-setup-failure-message.js';
+import { RuntimeSetupFailureMessage, runtimeSetupFailureText } from './runtime-setup-failure-message.js';
 
 function useSetupTaskTransferProgress(
   installPlanIds: readonly string[],
@@ -785,9 +786,9 @@ export function RuntimeConfigSetupTaskView(props: {
           setReuseMessage(result.failure.message);
         }
       })
-      .catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => setActionError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message))
       .finally(() => setBusy(false));
-  }, [props.ports, props.store, task]);
+  }, [props.ports, props.store, t, task]);
 
   const resolvePlan = useCallback(async (acceptExternalCandidateState?: boolean): Promise<RuntimeSetupPreparationPlan | null> => {
     setActionError('');
@@ -806,9 +807,9 @@ export function RuntimeConfigSetupTaskView(props: {
       } }));
       return result.value;
     }
-    if (result.status === 'blocked') setActionError(result.failure.message);
+    if (result.status === 'blocked') setActionError(runtimeSetupFailureText(result.failure, t));
     return null;
-  }, [props.ports, props.store, props.taskId]);
+  }, [props.ports, props.store, props.taskId, t]);
 
   // The reviewed plan lives only in this view's state, so reopening a
   // review-stage task within the same session would otherwise strand it with
@@ -818,9 +819,9 @@ export function RuntimeConfigSetupTaskView(props: {
     if (taskStatus !== 'review' || plan || planning.current) return;
     setBusy(true);
     void resolvePlan()
-      .catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => setActionError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message))
       .finally(() => setBusy(false));
-  }, [taskStatus, plan, resolvePlan]);
+  }, [taskStatus, plan, resolvePlan, t]);
 
   const onReviewPreparation = useCallback((recipeId?: string, reviewImportedFiles = false) => {
     const current = props.store.getTask(props.taskId);
@@ -847,14 +848,14 @@ export function RuntimeConfigSetupTaskView(props: {
           ...(draft?.profileId ? { provenance: { source_profile_id: draft.profileId } } : {}),
         });
         if (created.status !== 'ok') {
-          if (created.status === 'blocked') setActionError(created.failure.message);
+          if (created.status === 'blocked') setActionError(runtimeSetupFailureText(created.failure, t));
           return;
         }
       }
       await resolvePlan();
-    })().catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+    })().catch((error: unknown) => setActionError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message))
       .finally(() => { planning.current = false; setBusy(false); });
-  }, [props.ports, props.store, props.taskId, props.disabled, recipes, resolvePlan]);
+  }, [props.ports, props.store, props.taskId, props.disabled, recipes, resolvePlan, t]);
 
   // Opening an explicitly started task may prepare its unselected draft for
   // review. It never downloads, selects, or saves an app route. A sole
@@ -891,10 +892,10 @@ export function RuntimeConfigSetupTaskView(props: {
       reviewedPlan: plan,
       choices,
     }).then((result) => {
-      if (result.status === 'blocked') setActionError(result.failure.message);
-    }).catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+      if (result.status === 'blocked') setActionError(runtimeSetupFailureText(result.failure, t));
+    }).catch((error: unknown) => setActionError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message))
       .finally(() => setBusy(false));
-  }, [advancedOpen, busy, choices, plan, props.ports, props.store, props.taskId]);
+  }, [advancedOpen, busy, choices, plan, props.ports, props.store, props.taskId, t]);
 
   const onReverify = useCallback(() => {
     if (busy) return;
@@ -904,7 +905,7 @@ export function RuntimeConfigSetupTaskView(props: {
     void (async () => {
       if (task?.failure?.machineSelected) {
         const result = await resumeRuntimeSetupOwnerRoute(props.store, props.taskId, props.ports);
-        if (result.status === 'blocked') setActionError(result.failure.message);
+        if (result.status === 'blocked') setActionError(runtimeSetupFailureText(result.failure, t));
         return;
       }
       if (task?.draft?.route === 'cloud') {
@@ -918,9 +919,9 @@ export function RuntimeConfigSetupTaskView(props: {
       }
       if (!task?.candidateLoadoutId) return;
       await resolvePlan(true);
-    })().catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+    })().catch((error: unknown) => setActionError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message))
       .finally(() => setBusy(false));
-  }, [busy, props.store, props.taskId, props.ports, resolvePlan, task]);
+  }, [busy, props.store, props.taskId, props.ports, resolvePlan, t, task]);
 
   // Standalone setup drafts are discarded on exit. A profile item returns to
   // its enclosing review, which still owns the task and its selected choices.

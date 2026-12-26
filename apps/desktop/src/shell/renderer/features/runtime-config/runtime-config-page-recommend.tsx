@@ -1,4 +1,5 @@
 import { formatBytes } from '../../components/download-format.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -840,7 +841,7 @@ function ContextualMarketDetail(props: {
       setPlan(await client.resolveOfferInstallPlan(props.context.candidate.offerRef));
     } catch (error) {
       setPlan(null);
-      setPlanError(errorMessage(error));
+      setPlanError(formatInstallPlanError(error, t));
     } finally {
       setPlanLoading(false);
     }
@@ -856,7 +857,7 @@ function ContextualMarketDetail(props: {
       }
       if (result.status === 'failed') {
         setPlan(null);
-        setPlanError(errorMessage(result.error));
+        setPlanError(formatInstallPlanError(result.error, t));
         return;
       }
       await Promise.all([
@@ -866,7 +867,7 @@ function ContextualMarketDetail(props: {
       props.onBack();
     } catch (error) {
       setPlan(null);
-      setPlanError(errorMessage(error));
+      setPlanError(formatInstallPlanError(error, t));
     } finally {
       setBusy(false);
     }
@@ -1181,9 +1182,11 @@ function formatInstallPlanError(error: unknown, t: TFunction): string {
       defaultValue: 'Hugging Face rate limit reached. Wait for the reset window to pass, then retry.',
     });
   }
-  return errorMessage(error);
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || 'Unknown Runtime error');
+  return toDesktopUserFacingError(
+    error,
+    t('runtimeConfig.recommend.installPlanFailed', {
+      defaultValue: 'Could not prepare the download plan. Please try again.',
+    }),
+    t,
+  ).message;
 }

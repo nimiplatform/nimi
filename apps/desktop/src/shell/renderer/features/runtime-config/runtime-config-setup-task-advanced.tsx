@@ -27,6 +27,7 @@ import {
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import { RuntimeTextContextSizeField } from './runtime-config-text-context-field.js';
 import { runtimeSetupFailureText } from './runtime-setup-failure-message.js';
+import { toDesktopUserFacingError, type DesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { updateRuntimeSetupCandidate } from './runtime-setup-task-runner.js';
 import type {
   RuntimeSetupTask,
@@ -68,7 +69,7 @@ export function RuntimeLoadoutOptionsEditor(props: {
   const { recipe, candidate, assets, verifiedAssets, draft, onChange: writeDraft } = props;
   const hasLlamaContextField = supportsLlamaTextContextSize(recipe);
   const [offerHint, setOfferHint] = useState('');
-  const [applyError, setApplyError] = useState('');
+  const [applyError, setApplyError] = useState<DesktopUserFacingError | null>(null);
   const [applying, setApplying] = useState(false);
   const [pickerSlotId, setPickerSlotId] = useState<string | null>(null);
 
@@ -179,15 +180,15 @@ export function RuntimeLoadoutOptionsEditor(props: {
   const onApply = useCallback(async () => {
     if (!props.onApply || props.disabled || applying || contextInvalid) return;
     if (!parsedOptions) {
-      setApplyError(t('runtimeConfig.setupTask.advanced.optionsInvalid'));
+      setApplyError({ message: t('runtimeConfig.setupTask.advanced.optionsInvalid') });
       return;
     }
     setApplying(true);
-    setApplyError('');
+    setApplyError(null);
     try {
       await props.onApply({ ...draft, options: parsedOptions, axes: boundAxes });
     } catch (error) {
-      setApplyError(error instanceof Error ? error.message : String(error));
+      setApplyError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }));
     } finally {
       setApplying(false);
     }
@@ -389,7 +390,17 @@ export function RuntimeLoadoutOptionsEditor(props: {
           </Button>
           {props.onDiscard && changed ? <Button tone="ghost" disabled={disabled} onClick={props.onDiscard}>{t('runtimeConfig.product.customization.discard')}</Button> : null}
           {props.changed !== undefined ? <span role="status" className="text-xs text-[var(--nimi-text-secondary)]">{t(changed ? 'runtimeConfig.product.customization.pending' : 'runtimeConfig.product.customization.current')}</span> : null}
-          {applyError ? <InlineAlert tone="warning">{applyError}</InlineAlert> : null}
+          {applyError ? (
+            <InlineAlert tone="warning">
+              <p>{applyError.message}</p>
+              {applyError.technicalDetail ? (
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer">{t('Feedback.technicalDetails')}</summary>
+                  <span className="break-all font-mono">{applyError.technicalDetail}</span>
+                </details>
+              ) : null}
+            </InlineAlert>
+          ) : null}
         </div>
       ) : null}
     </fieldset>

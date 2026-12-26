@@ -13,7 +13,8 @@ import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { ChatGPTPlanPendingNotice, chatGPTPlanSignInLabel } from './runtime-config-chatgpt-plan.js';
 import { useConnectorOAuthAcquisition } from './runtime-config-connector-oauth-session.js';
 import { useRuntimeConfigConnectorSdk } from './runtime-config-connector-sdk-context.js';
-import { connectorCredentialFormatErrorCopy } from './runtime-config-connector-error-copy.js';
+import { connectorCredentialFormatErrorCopy, humanizeConnectorError } from './runtime-config-connector-error-copy.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import {
   creatableConnectorProviders,
   listConnectorAuthOptionsForProvider,
@@ -75,12 +76,12 @@ export function RuntimeConfigConnectorCreateForm(props: {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setCatalogError(error instanceof Error ? error.message : String(error || 'Load provider catalog failed'));
+        setCatalogError(toDesktopUserFacingError(error, t('runtimeConfig.cloudWorkspace.providerCatalogReadFailed'), t).message);
       });
     return () => {
       active = false;
     };
-  }, [sdkListProviderCatalog]);
+  }, [sdkListProviderCatalog, t]);
 
   const managedProviders = useMemo(
     () => creatableConnectorProviders(providerCatalog).sort((a, b) => nimiRuntimeConfigConnectorVendorLabel(providerToVendor(a.provider)).localeCompare(nimiRuntimeConfigConnectorVendorLabel(providerToVendor(b.provider)))),
@@ -126,7 +127,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
     onAcquired: (acquired) => {
       props.onCreated(acquired.connectorId);
     },
-    onError: (message) => setSaveError(message),
+    onError: (message) => setSaveError(humanizeConnectorError(message, t, 'save')),
   });
   const oauthBusy = oauth.busy;
 
@@ -170,7 +171,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
       if (mounted.current && currentAuthContext.current === submittedAuthContext) props.onCreated(created.id);
     } catch (error) {
       if (mounted.current && currentAuthContext.current === submittedAuthContext) {
-        setSaveError(connectorCredentialFormatErrorCopy(error, t) ?? (error instanceof Error ? error.message : String(error || 'Save failed')));
+        setSaveError(connectorCredentialFormatErrorCopy(error, t) ?? humanizeConnectorError(error, t, 'save'));
       }
     } finally {
       if (mounted.current) setSaving(false);

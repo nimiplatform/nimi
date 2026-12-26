@@ -42,7 +42,8 @@ async function withCreateDialog(run: (ui: {
   const requests: { resolve(): void; reject(error: Error): void }[] = [];
   const service = {
     sdkListProviderCatalog: async () => [
-      { provider: providerId, defaultEndpoint: 'https://provider.example.test', requiresExplicitEndpoint: false, managedSupported: true },
+      { provider: providerId, defaultEndpoint: providerId === 'bedrock' ? '' : 'https://provider.example.test', requiresExplicitEndpoint: providerId === 'bedrock', managedSupported: true },
+      ...(providerId === 'bedrock' ? [{ provider: 'deepseek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresExplicitEndpoint: false, managedSupported: true }] : []),
       { provider: 'existing-credentials-only', inlineSupported: false, managedSupported: true },
     ],
     sdkCreateConnector: () => new Promise((resolve, reject) => requests.push({
@@ -136,4 +137,34 @@ test('account changes clear the pending key and discard old-account creation res
     await ui.escape();
     assert.equal(ui.closeCount(), 1);
   });
+});
+
+test('Add Cloud Service vendor dropdown layers above the dialog and switches providers without closing it', async () => {
+  await withCreateDialog(async ui => {
+    const dialogPanel = ui.document.querySelector<HTMLElement>('[data-testid="runtime-connector-create-dialog"]');
+    assert.ok(dialogPanel);
+    assert.match(dialogPanel.className, /z-\[var\(--nimi-z-dialog\)\]/);
+
+    const vendorTrigger = ui.document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]');
+    assert.ok(vendorTrigger);
+    await act(async () => vendorTrigger.click());
+    await ui.settle();
+
+    const listbox = ui.document.querySelector<HTMLElement>('[role="listbox"]');
+    assert.ok(listbox);
+    const popoverContent = listbox.closest<HTMLElement>('[data-nimi-popover-layer]');
+    assert.ok(popoverContent);
+    assert.equal(popoverContent.getAttribute('data-nimi-popover-layer'), 'dialog');
+    assert.match(popoverContent.className, /z-\[calc\(var\(--nimi-z-dialog\)\+1\)\]/);
+    assert.doesNotMatch(popoverContent.className, /z-\[var\(--nimi-z-popover\)\]/);
+
+    const deepSeekOption = Array.from(listbox.querySelectorAll<HTMLButtonElement>('[role="option"]'))
+      .find(option => /deepseek/i.test(option.textContent || ''));
+    assert.ok(deepSeekOption);
+    await act(async () => deepSeekOption.click());
+    await ui.settle();
+
+    assert.equal(ui.closeCount(), 0);
+    assert.match(vendorTrigger.textContent || '', /deepseek/i);
+  }, 'bedrock');
 });

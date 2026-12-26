@@ -33,6 +33,7 @@ import {
 } from './runtime-config-page-loadouts.js';
 import { RuntimeTextContextSizeField } from './runtime-config-text-context-field.js';
 import type { RuntimeSetupTaskDraft } from './runtime-setup-task-store.js';
+import { toDesktopUserFacingError, type DesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 const NOT_USED = '__not-used__';
 
@@ -162,7 +163,7 @@ export function RuntimeCapabilityCustomize(props: {
   const [optionsEdited, setOptionsEdited] = useState(false);
   const [pickingSlotId, setPickingSlotId] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState('');
+  const [applyError, setApplyError] = useState<DesktopUserFacingError | null>(null);
 
   const parsedOptions = parseLoadoutOptionsJson(optionsText);
   const optionsInvalid = parsedOptions === null;
@@ -350,16 +351,16 @@ export function RuntimeCapabilityCustomize(props: {
     setNumericDrafts({});
     setOptionsEdited(false);
     setPickingSlotId(null);
-    setApplyError('');
+    setApplyError(null);
   };
   const apply = async () => {
     if (disabled || !parsedOptions || contextInvalid || !changed) return;
     setApplying(true);
-    setApplyError('');
+    setApplyError(null);
     try {
       await props.onApply({ ...draft, options: parsedOptions });
     } catch (error) {
-      setApplyError(error instanceof Error ? error.message : String(error));
+      setApplyError(toDesktopUserFacingError(error, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }));
     } finally {
       setApplying(false);
     }
@@ -581,7 +582,19 @@ export function RuntimeCapabilityCustomize(props: {
               {props.applyLabel ?? t('runtimeConfig.product.customization.apply')}
             </Button>
           </div>
-          {applyError ? <div className="mt-2.5"><InlineAlert tone="warning">{applyError}</InlineAlert></div> : null}
+          {applyError ? (
+            <div className="mt-2.5">
+              <InlineAlert tone="warning">
+                <p>{applyError.message}</p>
+                {applyError.technicalDetail ? (
+                  <details className="mt-1 text-xs">
+                    <summary className="cursor-pointer">{t('Feedback.technicalDetails')}</summary>
+                    <span className="break-all font-mono">{applyError.technicalDetail}</span>
+                  </details>
+                ) : null}
+              </InlineAlert>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

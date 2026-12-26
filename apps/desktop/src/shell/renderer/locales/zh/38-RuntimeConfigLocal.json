@@ -1,4 +1,4 @@
 {
-  "runtimeUnavailableTitle": "Runtime 不可用 / 本地模型管理已暂停",
-  "runtimeUnavailableBody": "Runtime 恢复前，无法安装、导入、启动、停止、重启或移除本地模型。"
+  "runtimeUnavailableTitle": "本机服务暂不可用 · 本地模型管理已暂停",
+  "runtimeUnavailableBody": "本机服务恢复前，暂时无法安装、导入、启动、停止、重启或移除本地模型。"
 }

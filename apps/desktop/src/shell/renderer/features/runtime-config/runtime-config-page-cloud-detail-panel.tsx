@@ -388,7 +388,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                   </label>
                   <RuntimeSelect
                     value={selectedConnector.vendor}
-                    onChange={(nextVendor) => { void props.onChangeConnectorVendor(nextVendor).catch((err) => props.reportError('Switch vendor failed', err)); }}
+                    onChange={(nextVendor) => { void props.onChangeConnectorVendor(nextVendor).catch((err) => props.reportError(t('runtimeConfig.cloudWorkspace.switchVendorFailed'), err)); }}
                     disabled={!canEditVendor}
                     className="w-full"
                     options={vendorOptions}

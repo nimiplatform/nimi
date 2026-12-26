@@ -414,7 +414,10 @@ export function RuntimeSetupTaskCloudPanel(props: {
       {connectorsError ? (
         <InlineAlert tone="danger">
           <div>{t('runtimeConfig.setupTask.cloud.loadFailed', { defaultValue: 'Cloud options could not be loaded.' })}</div>
-          <div className="mt-1 break-all font-mono text-xs">{connectorsError}</div>
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer">{t('Feedback.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+            <div className="mt-1 break-all font-mono text-[11px]">{connectorsError}</div>
+          </details>
           <Button size="sm" tone="secondary" className="mt-2" onClick={() => setReloadNonce((value) => value + 1)}>
             {t('Common.retry', { defaultValue: 'Retry' })}
           </Button>
@@ -512,14 +515,20 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {liveRefreshError ? (
             <InlineAlert tone="warning" data-testid="runtime-setup-cloud-live-refresh-error">
               <div>{t('runtimeConfig.setupTask.cloud.liveRefreshFailed', { defaultValue: 'Live models could not be refreshed.' })}</div>
-              <div className="mt-1 break-all font-mono text-xs">{liveRefreshError}</div>
+              <details className="mt-1 text-xs">
+                <summary className="cursor-pointer">{t('Feedback.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+                <div className="mt-1 break-all font-mono text-[11px]">{liveRefreshError}</div>
+              </details>
             </InlineAlert>
           ) : null}
           {targets === null && !targetsError ? <LoadingSkeleton className="h-16 w-full" /> : null}
           {targetsError ? (
             <InlineAlert tone="danger">
               <div>{t('runtimeConfig.setupTask.cloud.loadFailed', { defaultValue: 'Cloud options could not be loaded.' })}</div>
-              <div className="mt-1 break-all font-mono text-xs">{targetsError}</div>
+              <details className="mt-1 text-xs">
+                <summary className="cursor-pointer">{t('Feedback.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+                <div className="mt-1 break-all font-mono text-[11px]">{targetsError}</div>
+              </details>
               <Button tone="secondary" size="sm" className="mt-2" onClick={() => setReloadNonce((value) => value + 1)}>{t('Common.retry', { defaultValue: 'Retry' })}</Button>
             </InlineAlert>
           ) : null}

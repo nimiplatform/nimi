@@ -1,8 +1,10 @@
 import { useGlobalDownloads } from './global-downloads-context.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { NimiRuntimeLocalTransferProgressEvent } from '@nimiplatform/sdk/runtime';
 import { emitRuntimeLog } from '@nimiplatform/kit/telemetry';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service';
 import {
   partitionTransferSessionsByDisplayState,
@@ -19,6 +21,7 @@ type UseLocalModelCenterDownloadsInput = {
 };
 
 export function useLocalModelCenterDownloads(input: UseLocalModelCenterDownloadsInput) {
+  const { t } = useTranslation();
   const localEnvironmentClient = useRuntimeConfigLocalEnvironmentClient();
   const sharedDownloads = useGlobalDownloads();
   const progressCache = useLocalModelCenterProgressCache();
@@ -101,10 +104,14 @@ export function useLocalModelCenterDownloads(input: UseLocalModelCenterDownloads
         });
         emitFeedbackToast({
           kind: 'error',
-          message: errorMessage || 'Transfer action failed.',
+          message: toDesktopUserFacingError(
+            err,
+            t('runtimeConfig.downloads.actionFailed', { defaultValue: 'Could not update download. Please try again.' }),
+            t,
+          ).message,
         });
       });
-  }, []);
+  }, [bindings.clock, progressCache, t]);
 
   const onPauseDownload = useCallback((installSessionId: string) => {
     mergeSessionSummary(

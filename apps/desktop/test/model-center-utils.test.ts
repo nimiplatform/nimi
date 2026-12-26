@@ -160,7 +160,7 @@ describe('speech blocking summaries', () => {
   test('maps speech download confirmation reason to user-facing summary', () => {
     assert.equal(
       localSpeechReasonSummary(ReasonCode.AI_LOCAL_SPEECH_DOWNLOAD_CONFIRMATION_REQUIRED),
-      'Explicit download confirmation is required before Local Speech setup can continue.',
+      'Explicit download confirmation is required before local speech setup can continue.',
     );
   });
 
@@ -170,7 +170,7 @@ describe('assetUnhealthyReasonSummary', () => {
   test('prefers the speech-specific summary for a speech reason code', () => {
     assert.equal(
       assetUnhealthyReasonSummary(ReasonCode.AI_LOCAL_SPEECH_BUNDLE_DEGRADED),
-      'The Runtime local speech bundle is unavailable.',
+      'Local speech files on this device are incomplete or unavailable.',
     );
   });
 

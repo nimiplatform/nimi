@@ -8,7 +8,7 @@ import type {
 } from '@nimiplatform/sdk/runtime';
 import { capabilityIcon, Button, InlineAlert, LoadingSkeleton, TextareaField } from '@nimiplatform/kit/ui';
 import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
-import { Check, FileText, Lock } from 'lucide-react';
+import { ArrowRight, Check, FileText, Lock } from 'lucide-react';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
@@ -594,8 +594,10 @@ function ShareDonePanel(props: {
           </p>
           {done.included.map((item) => (
             <p key={item.capabilityContract} className="flex flex-wrap items-center gap-2 text-sm text-[var(--nimi-text-primary)]">
-              <span>
-                {props.useLabel(item.capabilityContract)} → <strong className="font-semibold">{item.model}</strong>
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <span>{props.useLabel(item.capabilityContract)}</span>
+                <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-[var(--nimi-text-muted)]" />
+                <strong className="font-semibold">{item.model}</strong>
               </span>
               <ExportPortabilityTag portability={item.portability} t={t} />
             </p>

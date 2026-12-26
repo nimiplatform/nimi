@@ -25,6 +25,7 @@ import {
   type RuntimeSetupRunnerPorts,
 } from './runtime-setup-task-runner.js';
 import { runtimeSetupFailureText } from './runtime-setup-failure-message.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useRuntimeSetupTasks, type RuntimeSetupTaskStore } from './runtime-setup-task-store.js';
 
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r026
@@ -107,11 +108,11 @@ export function RuntimeProfileTaskView(props: {
           acceptExternalCandidateState: retry,
         });
         if (result.status === 'ok') next[task.taskId] = result.value;
-        else if (result.status === 'blocked') setError(result.failure.message);
+        else if (result.status === 'blocked') setError(runtimeSetupFailureText(result.failure, t));
       }
       setPlans(next);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      setError(toDesktopUserFacingError(caught, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message);
     } finally {
       setChecking(false);
     }
@@ -154,7 +155,7 @@ export function RuntimeProfileTaskView(props: {
       choices,
       mode,
     }).then(() => invalidateDesktopLoadoutQueries(queryClient))
-      .catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)));
+      .catch((caught) => setError(toDesktopUserFacingError(caught, t('runtimeConfig.setupTask.genericFailure'), t, { allowLocalizedErrorMessage: true }).message));
   };
   if (detail && !tasks.some((task) => task.taskId === detail)) return (
     <InlineAlert tone="warning">

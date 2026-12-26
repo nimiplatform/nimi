@@ -231,9 +231,11 @@ test('cold-start overview presents multi-modal starters with pre-selected recipe
   assert.match(html, /64K/);
   assert.match(html, /256K/);
   assert.match(html, /查看推荐 · 5\.00 GB/);
+  assert.equal(html.match(/5\.00 GB/g)?.length, 1);
   // Image card reports on-device files without claiming readiness.
   assert.match(html, /data-starter-capability="image.generate"/);
   assert.match(html, /Model V Zimage/i);
+  assert.match(html, /已在本机/);
   assert.match(html, /配置并启用/);
   assert.doesNotMatch(html, /data-ready-capability=/);
   // Unsupported audio card explains limitation honestly and offers Cloud Services escape.

@@ -1,4 +1,5 @@
 import { Button, ScrollArea, SearchField, SegmentedControl, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
@@ -304,7 +305,7 @@ function LocalDebugContent({ onCollapse }: { onCollapse: () => void }) {
               TOKEN_TEXT_PRIMARY,
             )}
           />
-          <span className={cn('text-[length:var(--nimi-type-caption-size)]', TOKEN_TEXT_MUTED)} aria-hidden="true">→</span>
+          <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" className={cn('shrink-0', TOKEN_TEXT_MUTED)} />
           <input
             type="datetime-local"
             aria-label={t('runtimeConfig.runtime.auditCustomRangeTo', { defaultValue: 'End time' })}

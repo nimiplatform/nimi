@@ -7,6 +7,8 @@ import {
   DesktopUnifiedStageLayout,
 } from '../../components/desktop-unified-stage-shell.js';
 import type { NimiLoadoutRecipe, NimiMachineLoadout } from '@nimiplatform/sdk/runtime';
+import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { extractNimiExecutionDiagnostic } from './runtime-config-error-diagnostic.js';
 import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, Server, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -302,6 +304,11 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     store.updateTask(taskId, current => ({ draft: { ...current.draft, route: 'local', recipeId: recipe.recipeId, pendingAxes } }));
     return createRuntimeSetupCandidate(store, taskId, ports, { recipeId: recipe.recipeId, axes });
   };
+  const toFailureNotice = (caught: unknown): RuntimeSetupFailureNotice => ({
+    message: caught instanceof Error ? caught.message : String(caught),
+    reasonCode: extractNimiErrorFields(caught).reasonCode || undefined,
+    diagnostic: extractNimiExecutionDiagnostic(caught),
+  });
   const onStart = async (recipeId?: string, previous?: NimiMachineLoadout, targetCapability = visibleCapability) => {
     if (!targetCapability) return;
     setBusy(true);
@@ -339,7 +346,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
       }
       openSetupTask(task.taskId);
     } catch (caught) {
-      setError({ message: caught instanceof Error ? caught.message : String(caught) });
+      setError(toFailureNotice(caught));
     } finally {
       setBusy(false);
     }
@@ -403,7 +410,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
         },
       });
     } catch (caught) {
-      setError({ message: caught instanceof Error ? caught.message : String(caught) });
+      setError(toFailureNotice(caught));
     } finally {
       setBusy(false);
     }
@@ -417,7 +424,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     setError(null);
     void pending.run()
       .catch((caught: unknown) => {
-        setError({ message: caught instanceof Error ? caught.message : String(caught) });
+        setError(toFailureNotice(caught));
       })
       .finally(() => {
         setBusy(false);
@@ -466,7 +473,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
       }
       emitFeedbackToast({ kind: 'success', message: t('runtimeConfig.product.modelPicker.selected') });
     } catch (caught) {
-      setError({ message: caught instanceof Error ? caught.message : String(caught) });
+      setError(toFailureNotice(caught));
     } finally {
       setBusy(false);
     }
@@ -483,7 +490,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
       store.updateTask(task.taskId, (current) => ({ draft: { ...(current.draft ?? {}), route: 'local', recipeId } }));
       openSetupTask(task.taskId);
     } catch (caught) {
-      setError({ message: caught instanceof Error ? caught.message : String(caught) });
+      setError(toFailureNotice(caught));
     } finally {
       setBusy(false);
     }
@@ -558,10 +565,10 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     setError(null);
     if (target?.kind === 'destination') {
       void returnFromRuntimeSetup(navigation, target.destination)
-        .catch(error => setError({ message: error instanceof Error ? error.message : String(error) }));
+        .catch(error => setError(toFailureNotice(error)));
     } else if (target?.kind === 'tab' && target.tab === 'apps' && source?.ownerAppId) {
       void returnFromRuntimeSetup(navigation, { id: 'apps', appId: source.ownerAppId, appSection: 'ai-models', appConfigRef: source.configRef })
-        .catch(error => setError({ message: error instanceof Error ? error.message : String(error) }));
+        .catch(error => setError(toFailureNotice(error)));
     } else if (target?.kind === 'tab') void navigation.push({ id: target.tab });
     else void navigation.push(homeRuntimeDestination('aiSettings'));
     void inventory.refetch();

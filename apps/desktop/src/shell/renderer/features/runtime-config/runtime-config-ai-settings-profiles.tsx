@@ -830,10 +830,13 @@ function ProfileUsePanel(props: {
         <InlineAlert tone="danger">
           <div>
             {t('runtimeConfig.profiles.feedbackPreviewFailed', {
-              defaultValue: 'This portable AIProfile could not be previewed.',
+              defaultValue: 'This shared setup could not be previewed.',
             })}
           </div>
-          <div className="mt-1 text-xs">{previewError || props.draft.error}</div>
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+            <div className="mt-1 break-all font-mono text-[11px]">{previewError || props.draft.error}</div>
+          </details>
         </InlineAlert>
       ) : null}
       <section className="space-y-4" aria-label={t('runtimeConfig.aiSettings.profileContents')}>
