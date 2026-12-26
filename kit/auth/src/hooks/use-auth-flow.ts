@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { toErrorMessage } from '../logic/oauth-helpers.js';
+import { toAuthUiErrorMessage, toErrorMessage } from '../logic/oauth-helpers.js';
 import type { WebAccountAuthAdapter } from '../platform/web-account-auth-adapter.js';
 import type { AuthView, EmbeddedAuthStage } from '../types/auth-types.js';
 import type { AuthMenuSetters } from '../logic/auth-menu-handlers.js';
@@ -234,7 +234,7 @@ export function useAuthFlow(config: UseAuthFlowConfig): UseAuthFlowReturn {
       }
     }).catch((error) => {
       setPending(false);
-      setLoginError(toErrorMessage(error, authMessage('emailCheckFailed')));
+      setLoginError(toAuthUiErrorMessage(error, authMessage('emailCheckFailed')));
     });
   };
 

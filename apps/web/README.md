@@ -27,9 +27,13 @@ pnpm dev:web
 pnpm --filter @nimiplatform/web dev
 ```
 
-When `NIMI_REALM_URL` is configured, the Vite dev server proxies `/api` to Realm on the same origin. Startup checks enforce two rules:
+For signed-in development, start a [local Realm](../../LOCAL_DEVELOPMENT.md#optional-env-configuration), set `NIMI_DEV_REALM=local` before starting Web and open its configured Web origin (by default `http://localhost:3000/account?lang=zh` and Realm on port `3002`). The profile uses `NIMI_DEV_REALM_URL` and `NIMI_DEV_WEB_URL`. Local accounts and PC bindings belong to that Realm.
 
-- **Same-workspace reuse**: If this workspace's Web dev server is already running on the configured port (default `3000`) with the same mode and official origin, the command prints the active URL and exits cleanly without taking over process ownership.
+The production Realm requires an approved Web origin. With an HTTPS `NIMI_REALM_URL`, the loopback Vite server proxies account requests under `/api` and preserves the browser's origin. The sign-in form can load even when Realm rejects email submission from that address with HTTP 403. Validated OAuth continuations still use their approved origin.
+
+Startup checks enforce two rules:
+
+- **Same-workspace reuse**: If this workspace's Web dev server is already running on the configured port (default `3000`) with the same mode, Web origin and Realm target, the command prints the active URL and exits cleanly without taking over process ownership.
 - **Port conflicts**: If another process or checkout holds the port, startup fails explicitly instead of killing it or switching ports.
 
 ### Local HTTPS & LAN Testing (for `/account/runtime`)
@@ -49,7 +53,7 @@ Run the checks relevant to the change from the repository root.
 pnpm --filter @nimiplatform/web test              # Full suite (dev server + hosting + interaction + unit)
 pnpm --filter @nimiplatform/web test:dev          # Dev server startup/reuse tests
 pnpm --filter @nimiplatform/web test:hosting      # Cloudflare Pages routing/header tests
-pnpm --filter @nimiplatform/web test:interaction  # Runtime confirmation UI tests
+pnpm --filter @nimiplatform/web test:interaction  # Home navigation and Runtime confirmation UI tests
 pnpm --filter @nimiplatform/web typecheck
 pnpm --filter @nimiplatform/web lint
 pnpm --filter @nimiplatform/web build

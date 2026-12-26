@@ -119,11 +119,14 @@ function loadRootEnv(): void {
   try { process.loadEnvFile(file); } catch { /* optional local input */ }
 }
 
+function isLoopback({ hostname }: URL): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 function httpOrigin(value: unknown): string | null {
   try {
     const parsed = new URL(String(value || '').trim());
-    const loopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
-    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && loopback) ? parsed.origin : null;
+    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && isLoopback(parsed)) ? parsed.origin : null;
   } catch {
     return null;
   }
@@ -158,17 +161,17 @@ function accountDevSpaPlugin() {
   };
 }
 
+function developmentProxy(target: string) {
+  return { target, changeOrigin: true, secure: !isLoopback(new URL(target)) };
+}
+
 export default defineConfig(({ command, mode }) => {
   loadRootEnv();
   const env = loadEnv(mode, import.meta.dirname, '');
   const realmProxyTarget = httpOrigin(env.NIMI_REALM_URL || process.env.NIMI_REALM_URL);
   const catalogProxyTarget = httpOrigin(env.NIMI_CATALOG_URL || process.env.NIMI_CATALOG_URL) ?? 'https://nimi.ai';
   const catalogProxy = {
-    '/.well-known/nimi-apps': {
-      target: catalogProxyTarget,
-      changeOrigin: true,
-      secure: !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/u.test(catalogProxyTarget),
-    },
+    '/.well-known/nimi-apps': developmentProxy(catalogProxyTarget),
   };
   const publicEnv = resolveWebPublicEnv({ source: { ...process.env, ...env }, realmProxyTarget, mode });
   const sdkDist = path.resolve(import.meta.dirname, '../../sdks/typescript/dist');
@@ -203,10 +206,10 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         ...catalogProxy,
         ...(realmProxyTarget ? {
-          '/api': { target: realmProxyTarget, changeOrigin: true, secure: false },
-          '/health': { target: realmProxyTarget, changeOrigin: true, secure: false },
-          '/healthz': { target: realmProxyTarget, changeOrigin: true, secure: false },
-          '/readyz': { target: realmProxyTarget, changeOrigin: true, secure: false },
+          '/api': developmentProxy(realmProxyTarget),
+          '/health': developmentProxy(realmProxyTarget),
+          '/healthz': developmentProxy(realmProxyTarget),
+          '/readyz': developmentProxy(realmProxyTarget),
         } : {}),
       },
     },

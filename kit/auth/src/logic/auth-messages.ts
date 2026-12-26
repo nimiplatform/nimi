@@ -30,6 +30,7 @@ export const authMessages = {
   twoFactorSuccess: ["Signed in with two-factor authentication.", "2FA 验证成功，已登录。"],
   twoFactorFailed: ["Could not verify the authenticator code. Try again.", "2FA 验证失败，请重试。"],
   emailCheckFailed: ["Could not check the email address. Try again.", "邮箱检查失败，请重试。"],
+  signInOriginDenied: ["Sign-in is unavailable at this address. Open the sign-in page approved for this account service.", "账号服务不允许从当前网址登录。请使用该服务指定的登录网址。"],
   providerSuccess: ["Signed in with {{provider}}.", "{{provider}} 登录成功。"],
   providerFailure: ["Could not sign in with {{provider}}. Try again.", "{{provider}} 登录失败，请重试。"],
   runtimeUnavailable: ["The local account service is unavailable. Start Nimi and try again.", "本机账号服务暂时不可用，请确认 Nimi 服务已启动后重试。"],

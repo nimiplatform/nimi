@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { localBrowserApiOrigin } from '../../../scripts/lib/development-realm.mjs';
+import { localBrowserApiOrigin, resolveDevelopmentRealm } from '../../../scripts/lib/development-realm.mjs';
 import { createServer, loadEnv, resolveConfig } from 'vite';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -11,11 +11,13 @@ const identityPath = '/__nimi_web_dev__';
 
 function serverIdentity(config, origin) {
   const root = realpathSync(config.root);
+  const realm = config.server.proxy?.['/api']?.target;
   return {
     application: 'nimi-web',
     workspace: createHash('sha256').update(process.platform === 'win32' ? root.toLowerCase() : root).digest('hex'),
     mode: config.mode,
     origin: origin?.origin ?? '',
+    realmOrigin: realm ? new URL(realm).origin : '',
   };
 }
 
@@ -65,17 +67,18 @@ async function isSameServer(url, identity) {
     return actual.application === identity.application
       && actual.workspace === identity.workspace
       && actual.mode === identity.mode
-      && actual.origin === identity.origin;
+      && actual.origin === identity.origin
+      && actual.realmOrigin === identity.realmOrigin;
   } catch {
     return false;
   }
 }
 
 export function localWebDevRealmOrigin(env, mode) {
-  if (mode !== 'development' || env.NIMI_DEV_REALM !== 'local' || !env.NIMI_REALM_URL) return undefined;
-  const web = env.NIMI_WEB_DEV_ORIGIN || env.NIMI_DEV_WEB_URL;
-  if (!web) return undefined;
-  return localBrowserApiOrigin(env.NIMI_REALM_URL, web);
+  if (mode !== 'development' || env.NIMI_DEV_REALM !== 'local') return undefined;
+  // The root template can still point NIMI_REALM_URL at production in local mode.
+  const realm = resolveDevelopmentRealm('local', env);
+  return localBrowserApiOrigin(realm.apiOrigin, env.NIMI_WEB_DEV_ORIGIN || realm.webOrigin);
 }
 
 export async function startWebDevServer(options = {}) {
@@ -115,7 +118,7 @@ export async function startWebDevServer(options = {}) {
     if (error?.code !== 'EADDRINUSE' && error?.message !== `Port ${port} is already in use`) throw error;
     // Another task may have won the listen race after our initial probe.
     if (await isSameServer(url, identity)) return reuse();
-    throw new Error(`Port ${port} is occupied, but its service is not a matching Web server for this workspace and mode. Stop the conflicting service explicitly or choose --port <port>.`, { cause: error });
+    throw new Error(`Port ${port} is occupied, but its service is not a matching Web server for this workspace, mode and Realm. Stop the conflicting service explicitly or choose --port <port>.`, { cause: error });
   }
 }
 
@@ -135,7 +138,7 @@ async function main() {
     },
   });
   if (values.help) {
-    console.log('Nimi Web dev: [--port <port>] [--host <host>] [--mode <mode>] [--config <file>] [--base <path>] [--open] [--force]\nHTTPS and LAN listeners require NIMI_WEB_DEV_ORIGIN. Reuses the same workspace, mode and official origin; ports are always strict.');
+    console.log('Nimi Web dev: [--port <port>] [--host <host>] [--mode <mode>] [--config <file>] [--base <path>] [--open] [--force]\nHTTPS and LAN listeners require NIMI_WEB_DEV_ORIGIN. Reuse requires matching workspace, mode, origin and Realm. Ports are always strict.');
     return;
   }
   const port = values.port === undefined ? undefined : Number(values.port);
@@ -144,13 +147,16 @@ async function main() {
   const trustedOrigin = process.env.NIMI_WEB_DEV_ORIGIN || env.NIMI_WEB_DEV_ORIGIN;
   const browserApiOrigin = localWebDevRealmOrigin({ ...env, ...process.env }, values.mode ?? 'development');
   if (browserApiOrigin) process.env.NIMI_REALM_URL = browserApiOrigin;
+  // Vite also uses the listener hostname for its printed URL and --open.
+  const localHost = !trustedOrigin && browserApiOrigin && new URL(browserApiOrigin).hostname === 'localhost'
+    ? 'localhost' : undefined;
   const result = await startWebDevServer({
     trustedOrigin,
     mode: values.mode,
     configFile: values.config,
     base: values.base,
     forceOptimizeDeps: values.force,
-    server: { port, host: values.host, open: values.open },
+    server: { port, host: values.host ?? localHost, open: values.open },
   });
   if (result.server) {
     if (trustedOrigin) console.log(`[web-dev] Official origin: ${result.url}`);

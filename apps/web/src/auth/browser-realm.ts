@@ -10,14 +10,19 @@ function realmOrigin(search: string): string {
   const continuation = readValidatedOauthNext(search);
   if (continuation) return new URL(continuation).origin;
   const configured = String(import.meta.env.VITE_NIMI_REALM_BASE_URL || '').trim();
-  if (configured) {
-    const parsed = new URL(configured);
-    if (!isSecureBrowserSessionOrigin(parsed)) throw new Error('Realm origin is not admitted.');
-    return parsed.origin;
+  return accountApiOrigin(window.location.origin, configured, import.meta.env.DEV);
+}
+
+export function accountApiOrigin(pageOrigin: string, configured: string, development: boolean): string {
+  const target = new URL(configured || pageOrigin);
+  if (!isSecureBrowserSessionOrigin(target)) throw new Error('Realm origin is not admitted.');
+  // Account Web's loopback dev server already proxies /api. Keep remote HTTPS
+  // sessions first-party without changing the origin admitted for OAuth above.
+  if (development && target.protocol === 'https:') {
+    const page = new URL(pageOrigin);
+    if (page.protocol === 'http:' && isSecureBrowserSessionOrigin(page)) return page.origin;
   }
-  const current = new URL(window.location.origin);
-  if (!isSecureBrowserSessionOrigin(current)) throw new Error('Realm origin is not admitted.');
-  return current.origin;
+  return target.origin;
 }
 
 export function webRealmOrigin(): string {

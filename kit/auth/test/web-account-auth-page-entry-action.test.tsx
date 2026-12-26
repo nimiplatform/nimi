@@ -28,6 +28,40 @@ function authAdapter() {
 }
 
 describe('WebAccountAuthPage entry action semantics', () => {
+  it.each([
+    ['Origin is not allowed by CORS', '账号服务不允许从当前网址登录。请使用该服务指定的登录网址。'],
+    ['Unknown service failure', '邮箱检查失败，请重试。'],
+    ['Invalid email format', '邮箱格式不正确。'],
+  ])('explains an email check failure before requesting credentials (%s)', async (error, message) => {
+    const previousLang = document.documentElement.lang;
+    document.documentElement.lang = 'zh';
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const adapter = authAdapter();
+    adapter.checkEmail.mockRejectedValue(new Error(error));
+    try {
+      act(() => root.render(<WebAccountAuthPage initialStage="email" adapter={adapter}
+        session={{ mode: 'embedded' }} branding={{ networkLabel: 'Nimi', logo: '/logo.png' }}
+        appearance={{ theme: 'default' }} background={null} />));
+      const email = container.querySelector<HTMLInputElement>('input[type=email]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email, 'tester@example.test');
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(container.querySelector('[role=alert]')?.textContent).toBe(message);
+      expect(container.querySelector('input[type=email]')).toBe(email);
+      expect(adapter.passwordLogin).not.toHaveBeenCalled();
+      expect(adapter.requestEmailOtp).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      document.documentElement.lang = previousLang;
+    }
+  });
+
   it('rejects an eleven-character new password in English and submits twelve characters', async () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);

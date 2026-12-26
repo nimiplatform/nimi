@@ -1,12 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createNimiError } from '@nimiplatform/sdk/types';
+import { accountApiOrigin } from '../src/auth/browser-realm.js';
 import { createBrowserSessionReader, createBrowserSessionRenewal } from '../src/auth/browser-session-reader.js';
 import { loadWebCurrentAccount } from '../src/auth/web-account-adapter.js';
 
 const error = (reasonCode: string) =>
   createNimiError({ reasonCode, source: 'realm', message: reasonCode });
 const direct = <T>(work: () => Promise<T>) => work();
+
+test('loopback development routes HTTPS Realm account requests through the Vite API proxy', () => {
+  for (const page of ['http://127.0.0.1:3000', 'http://localhost:3000', 'http://[::1]:3000']) {
+    assert.equal(accountApiOrigin(page, 'https://realm.nimi.test', true), page);
+  }
+  assert.equal(accountApiOrigin('https://localhost:3443', '', true), 'https://localhost:3443');
+});
+
+test('account routing preserves local Realm and production origins and rejects insecure targets', () => {
+  const page = 'http://localhost:3000';
+  const remote = 'https://realm.nimi.test';
+  assert.equal(accountApiOrigin(page, 'http://localhost:3002', true), 'http://localhost:3002');
+  assert.equal(accountApiOrigin(page, remote, false), remote);
+  assert.equal(accountApiOrigin('https://nimi.test', remote, false), remote);
+  assert.equal(accountApiOrigin('http://other.test', remote, true), remote);
+  assert.throws(() => accountApiOrigin(page, 'http://realm.nimi.test', true), /not admitted/);
+});
 
 function renewalStorage() {
   const values = new Map<string, string>();

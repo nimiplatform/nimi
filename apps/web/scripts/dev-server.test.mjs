@@ -43,6 +43,8 @@ test('rejects another workspace or mode without stopping its server', async (t) 
   const other = await fixture(t);
   await assert.rejects(startWebDevServer({ ...other, server: { ...other.server, port } }), /not a matching Web server/);
   await assert.rejects(startWebDevServer({ ...options, mode: 'other-mode', server: { ...options.server, port } }), /not a matching Web server/);
+  const proxy = { '/api': { target: 'http://localhost:3002' } };
+  await assert.rejects(startWebDevServer({ ...options, server: { ...options.server, port, proxy } }), /not a matching Web server/);
   assert.equal((await fetch(first.url)).status, 200);
 });
 
@@ -128,4 +130,13 @@ test('standalone Web development uses the login hostname for a loopback password
   assert.equal(localWebDevRealmOrigin(env, 'development'), 'http://localhost:3002');
   assert.equal(localWebDevRealmOrigin({ ...env, NIMI_DEV_REALM: 'official' }, 'development'), undefined);
   assert.equal(localWebDevRealmOrigin(env, 'production'), undefined);
+});
+
+test('selecting local in the Web server uses the development Realm even with the official Web default', () => {
+  const env = { NIMI_DEV_REALM: 'local', NIMI_REALM_URL: 'https://realm.nimi.ai' };
+  assert.equal(localWebDevRealmOrigin(env, 'development'), 'http://localhost:3002');
+  assert.equal(localWebDevRealmOrigin({
+    ...env, NIMI_DEV_REALM_URL: 'http://127.0.0.1:4202', NIMI_DEV_WEB_URL: 'http://localhost:4200',
+  }, 'development'), 'http://localhost:4202');
+  assert.throws(() => localWebDevRealmOrigin({ ...env, NIMI_DEV_REALM_URL: env.NIMI_REALM_URL }, 'development'));
 });

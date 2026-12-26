@@ -261,6 +261,7 @@ export function localizeAuthError(message: string): string {
 function matchedAuthError(message: string): string | undefined {
   const lowered = message.toLowerCase();
 
+  if (lowered === 'origin is not allowed by cors') return authMessage('signInOriginDenied');
   if (lowered.includes('invalid email or password') || lowered.includes('invalid credentials') || lowered.includes('unauthorized')) {
     return authMessage('invalidCredentials');
   }
