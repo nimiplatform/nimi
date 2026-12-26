@@ -4,13 +4,10 @@ import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
+import { installDomGlobals } from './helpers/desktop-layout-dom.mjs';
 
-test('Home filters access sources, exposes approval scope and ends only the selected connection', async () => {
-  const dom = new JSDOM('<div id="root"></div>');
-  const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
-    HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, React, IS_REACT_ACT_ENVIRONMENT: true };
-  const before = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
+test('Home separates permissions, single connection disconnect and source pause with live confirmation', async () => {
+  const { cleanup } = installDomGlobals();
   const { createRoot } = await import('react-dom/client');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
@@ -25,16 +22,17 @@ test('Home filters access sources, exposes approval scope and ends only the sele
   await store.navigation.push({ id: 'connections', connectionAppId: 'example.app' });
   let state: GetRemoteAccessStateResponse = { enabled: true, bindingId: 'binding', connectionState: RemoteAccessConnectionState.LISTENING, reasonCode: '',
     sources: [{ clientId: 'source', appId: 'example.app', displayName: 'Example App', origin: 'https://example.app', sourceRevision: '1', state: RemoteSourceAccessState.ALLOWED,
-      officialManager: false, appAccess: [], capabilityContractRefs: [], pendingRequestId: '' },
+      officialManager: false, appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'], pendingRequestId: '' },
       { clientId: 'pending', appId: 'example.app', displayName: 'Pending App', origin: 'https://pending.example', sourceRevision: '2', state: RemoteSourceAccessState.CHANGED,
         officialManager: false, appAccess: ['runtime.consume'], capabilityContractRefs: [], pendingRequestId: 'request' },
-      { clientId: 'paused', appId: 'example.app', displayName: 'Paused App', origin: 'https://paused.example', sourceRevision: '1', state: RemoteSourceAccessState.PAUSED,
-        officialManager: false, appAccess: [], capabilityContractRefs: [], pendingRequestId: '' }],
+      { clientId: 'paused', appId: 'example.app', displayName: 'Official Manager', origin: 'https://paused.example', sourceRevision: '1', state: RemoteSourceAccessState.PAUSED,
+        officialManager: true, appAccess: [], capabilityContractRefs: [], pendingRequestId: '' }],
     connectedPeers: 2, connections: [
       { connectionId: 'first', clientId: 'source', connectedAt: { seconds: '1700000000', nanos: 0 } },
       { connectionId: 'second', clientId: 'source', connectedAt: { seconds: '1700000001', nanos: 0 } },
     ] };
   const ended: unknown[] = [];
+  const changes: unknown[] = [];
   let failRead = false;
   const remoteAccess = {
     async getRemoteAccessState() { if (failRead) throw new Error('Read failed'); return state; },
@@ -43,12 +41,21 @@ test('Home filters access sources, exposes approval scope and ends only the sele
       state = { ...state, connectedPeers: 1, connections: state.connections.filter(row => row.connectionId !== request.connectionId) };
       return { state };
     },
-    async setRemoteSourcePaused() { assert.fail('ending one connection must not pause its source'); },
+    async setRemoteSourcePaused(request: { clientId: string; paused: boolean; expectedBindingId: string }) {
+      changes.push(request);
+      state = { ...state, connectedPeers: 0, connections: [], sources: state.sources.map(source =>
+        source.clientId !== request.clientId ? source : {
+          ...source, state: request.paused ? RemoteSourceAccessState.PAUSED : RemoteSourceAccessState.ALLOWED,
+        }) };
+      return { state };
+    },
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const root = createRoot(document.getElementById('root')!);
   const settle = async (predicate: () => boolean) => {
-    for (let i = 0; i < 40 && !predicate(); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    // Allow the dialog's exit animation to release the portal before the next interaction.
+    const deadline = Date.now() + 1500;
+    while (!predicate() && Date.now() < deadline) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
     assert.ok(predicate());
   };
   try {
@@ -58,6 +65,21 @@ test('Home filters access sources, exposes approval scope and ends only the sele
       </DesktopRendererBindingProvider></DesktopMotionProvider>
     </AppStoreProvider></QueryClientProvider>));
     await settle(() => document.querySelectorAll('[data-testid="remote-connection"]').length === 2);
+    const clickButton = async (scope: string, name: string) => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>(`${scope} button`)].find(item => item.textContent === name);
+      assert.ok(button && !button.disabled, name);
+      await act(async () => button.click());
+    };
+    const source = '[data-testid="remote-source:source"]';
+    const dialog = '[role="dialog"]';
+    const accessHelp = [...document.querySelectorAll('button')].find(button => button.textContent === 'About access')!;
+    const helpText = document.getElementById(accessHelp.getAttribute('aria-controls')!)!;
+    assert.equal(helpText.hidden, true);
+    await act(async () => accessHelp.click());
+    assert.equal(helpText.hidden, false);
+    assert.match(helpText.textContent!, /primary PC, and source version/);
+    await act(async () => accessHelp.click());
+    assert.equal(helpText.hidden, true);
     const clickFilter = async (name: string) => {
       const button = [...document.querySelectorAll<HTMLButtonElement>('[aria-pressed]')].find(element => element.textContent?.startsWith(name));
       assert.ok(button);
@@ -68,14 +90,32 @@ test('Home filters access sources, exposes approval scope and ends only the sele
     assert.ok(document.querySelector('[data-testid="remote-source:pending"]')?.textContent?.includes('Cloud calls use this PC'));
     assert.ok(document.body.textContent?.includes('AI use and this application'));
     assert.ok(document.body.textContent?.includes('Allow this source'));
+    assert.ok(document.querySelector('article')?.textContent?.includes('Approval applies to this account'));
     await clickFilter('Paused');
     assert.equal(document.querySelectorAll('article').length, 1);
     await act(async () => (document.querySelector('article button[aria-expanded]') as HTMLButtonElement).click());
     assert.ok(document.querySelector('article')?.textContent?.includes('Resume access'));
+    assert.match(document.querySelector('article')!.textContent!, /verifying your ownership on each connection/);
+    assert.doesNotMatch(document.querySelector('article')!.textContent!, /Approval applies|until you resume access/);
+    assert.equal(document.querySelector('article details'), null);
     await clickFilter('Connected');
     assert.equal(document.querySelectorAll('article').length, 1);
     await act(async () => (document.querySelector('article button[aria-expanded]') as HTMLButtonElement).click());
-    assert.ok(document.querySelector('article')?.textContent?.includes('Pausing closes all connections'));
+    const permissions = document.querySelector('article')!;
+    assert.match(permissions.textContent!, /Cloud calls use this PC/);
+    assert.doesNotMatch(permissions.textContent!, /Approval applies|until you resume access/);
+    const details = permissions.querySelector('details')!;
+    assert.equal(details.open, false);
+    await act(async () => details.querySelector('summary')!.click());
+    assert.equal(details.open, true);
+    assert.match(details.textContent!, /text.generate/);
+    await clickButton(source, 'Pause access');
+    await settle(() => Boolean(document.querySelector(dialog)));
+    assert.match(document.querySelector(dialog)!.textContent!, /Pause access for Example App/);
+    assert.match(document.querySelector(dialog)!.textContent!, /\(2\).*live requests/);
+    await clickButton(dialog, 'Cancel');
+    await settle(() => !document.querySelector(dialog));
+    assert.deepEqual(changes, []);
     await act(async () => (document.querySelector('[data-connection-id="second"] button') as HTMLButtonElement).click());
     await settle(() => document.querySelectorAll('[data-testid="remote-connection"]').length === 1);
     assert.deepEqual(ended, [{ connectionId: 'second', expectedBindingId: 'binding' }]);
@@ -94,6 +134,42 @@ test('Home filters access sources, exposes approval scope and ends only the sele
     failRead = false;
     await act(async () => { await client.invalidateQueries({ queryKey: ['home-remote-access'] }); });
     await settle(() => !pause?.disabled);
+    assert.deepEqual(changes, []);
+    await clickButton(source, 'Pause access');
+    await settle(() => Boolean(document.querySelector(dialog)));
+    assert.match(document.querySelector(dialog)!.textContent!, /\(1\)/);
+    await clickButton(dialog, 'Pause access');
+    await settle(() => !document.querySelector(dialog) && !document.querySelector(source));
+    const pauseRequest = { clientId: 'source', paused: true, expectedBindingId: 'binding' };
+    assert.deepEqual(changes, [pauseRequest]);
+    await clickFilter('All');
+    await clickButton(source, 'Resume access');
+    await settle(() => Boolean(document.body.textContent?.includes('Access resumed for Example App')));
+    assert.deepEqual(changes, [pauseRequest, { ...pauseRequest, paused: false }]);
+    // A connection established after the last poll must not be silently interrupted.
+    state = { ...state, connectedPeers: 1, connections: [
+      { connectionId: 'new', clientId: 'source', connectedAt: { seconds: '1700000010', nanos: 0 } },
+    ] };
+    await clickButton(source, 'Pause access');
+    await settle(() => Boolean(document.querySelector(dialog)));
+    await clickButton(dialog, 'Cancel');
+    await settle(() => !document.querySelector(dialog));
+    state = { ...state, connectedPeers: 0, connections: [] };
+    await act(async () => { await client.invalidateQueries({ queryKey: ['home-remote-access'] }); });
+    await settle(() => !document.querySelector('[data-connection-id="new"]'));
+    assert.equal(changes.length, 2);
+    failRead = true;
+    await clickButton(source, 'Pause access');
+    await settle(() => Boolean(document.body.textContent?.includes('Showing the last records we could load')));
+    assert.equal(changes.length, 2);
+    failRead = false;
+    await act(async () => { await client.invalidateQueries({ queryKey: ['home-remote-access'] }); });
+    await settle(() => !document.body.textContent?.includes('Showing the last records we could load'));
+    await clickButton(source, 'Pause access');
+    await settle(() => Boolean(document.body.textContent?.includes('Access paused for Example App')));
+    assert.equal(document.querySelector(dialog), null);
+    assert.deepEqual(changes[2], pauseRequest);
+    assert.ok(document.querySelector(source)?.textContent?.includes('Resume access'));
     await act(async () => { await store.navigation.push({ id: 'connections', connectionSourceId: 'pending' }); });
     await settle(() => Boolean(document.querySelector('[data-testid="remote-source:pending"]')));
     assert.equal(document.querySelectorAll('article').length, 1);
@@ -101,8 +177,7 @@ test('Home filters access sources, exposes approval scope and ends only the sele
     await client.cancelQueries();
     await act(async () => root.unmount());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)); });
-    client.clear(); store.navigation.dispose(); dom.window.close();
-    for (const [key, descriptor] of before) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); }
+    client.clear(); store.navigation.dispose(); cleanup();
   }
 });
 

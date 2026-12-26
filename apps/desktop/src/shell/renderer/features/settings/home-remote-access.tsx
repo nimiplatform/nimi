@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, type QueryStatus } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineAlert, LoadingSkeleton, NimiText, SearchField, Toggle } from '@nimiplatform/kit/ui';
-import { Check, ChevronDown, ChevronRight, Globe2, Monitor, Radio, SearchX, ShieldCheck } from 'lucide-react';
+import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiText, SearchField, Toggle } from '@nimiplatform/kit/ui';
+import { Check, ChevronDown, ChevronRight, Globe2, Info, Monitor, Radio, SearchX, ShieldCheck } from 'lucide-react';
 import {
   AppPackageSourceClass,
   ReasonCode,
@@ -31,6 +31,8 @@ import {
   resolveTunnelBindingSelection,
   type TunnelInstallationCandidate,
 } from './home-remote-tunnel-binding.js';
+
+type RemoteSource = GetRemoteAccessStateResponse['sources'][number];
 
 const SOURCE_AVATAR_TONES = [
   { bg: 'color-mix(in srgb, var(--nimi-action-primary-bg) 12%, transparent)', fg: 'var(--nimi-action-primary-bg)' },
@@ -99,6 +101,13 @@ export function HomeRemoteAccess({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'error'; message: string; technicalDetail?: string } | null>(null);
   const [search, setSearch] = useState('');
+  const [showAccessHelp, setShowAccessHelp] = useState(false);
+  const accessHelpId = useId();
+  const [pauseRequest, setPauseRequest] = useState<{
+    bindingId: string;
+    clientId: string;
+    sourceRevision: RemoteSource['sourceRevision'];
+  } | null>(null);
   const [filter, setFilter] = useState<'all' | 'pending' | 'connected' | 'paused'>('all');
   const [selectedTunnelSelectors, setSelectedTunnelSelectors] = useState<Record<string, string>>({});
   const submitting = useRef(false);
@@ -126,11 +135,16 @@ export function HomeRemoteAccess({
   const sameBinding = Boolean(thisRuntime && primaryBindingId && query.data?.bindingId === primaryBindingId);
   const enabled = Boolean(query.data?.enabled && (sameBinding || !thisRuntime));
   const binding = enabled ? query.data?.bindingId || '' : primaryBindingId;
-  const connectedSources = new Set((query.data?.connections ?? []).map((connection) => connection.clientId));
-  const isPendingSource = (source: GetRemoteAccessStateResponse['sources'][number]) =>
+  const connectionsBySource = new Map<string, GetRemoteAccessStateResponse['connections']>();
+  for (const connection of query.data?.connections ?? []) {
+    const group = connectionsBySource.get(connection.clientId);
+    if (group) group.push(connection);
+    else connectionsBySource.set(connection.clientId, [connection]);
+  }
+  const isPendingSource = (source: RemoteSource) =>
     source.state === RemoteSourceAccessState.PENDING || source.state === RemoteSourceAccessState.CHANGED;
-  const sourcePriority = (source: GetRemoteAccessStateResponse['sources'][number]) =>
-    isPendingSource(source) ? 2 : connectedSources.has(source.clientId) ? 1 : 0;
+  const sourcePriority = (source: RemoteSource) =>
+    isPendingSource(source) ? 2 : connectionsBySource.has(source.clientId) ? 1 : 0;
 
   const sources = sameBinding
     ? (query.data?.sources || [])
@@ -177,14 +191,14 @@ export function HomeRemoteAccess({
   });
 
   const api = sdk.accountProduct().remoteAccess;
-  async function action(work: () => Promise<{ state?: GetRemoteAccessStateResponse; auditDiagnostic?: unknown }>, successMessage?: string) {
+  async function action(work: () => Promise<{ state?: GetRemoteAccessStateResponse; auditDiagnostic?: unknown } | undefined>, successMessage?: string) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
     setFeedback(null);
     try {
       const result = await work();
-      if (!mounted.current) return;
+      if (!mounted.current || !result) return;
       if (result.auditDiagnostic) setFeedback({ kind: 'info', message: t('Settings.remoteAccess.audit') });
       await query.refetch();
       if (mounted.current && successMessage && !result.auditDiagnostic) {
@@ -250,7 +264,7 @@ export function HomeRemoteAccess({
     {
       id: 'connected',
       label: t('Settings.remoteAccess.connected'),
-      count: sources.filter((source) => connectedSources.has(source.clientId)).length,
+      count: sources.filter((source) => connectionsBySource.has(source.clientId)).length,
       pendingAccent: false,
     },
     {
@@ -266,7 +280,7 @@ export function HomeRemoteAccess({
     const matchesFilter =
       filter === 'all' ||
       (filter === 'pending' && isPendingSource(source)) ||
-      (filter === 'connected' && connectedSources.has(source.clientId)) ||
+      (filter === 'connected' && connectionsBySource.has(source.clientId)) ||
       (filter === 'paused' && source.state === RemoteSourceAccessState.PAUSED);
     return (
       matchesFilter &&
@@ -277,9 +291,47 @@ export function HomeRemoteAccess({
 
   const visiblePending = visibleSources.filter(isPendingSource);
   const visibleManaged = visibleSources.filter((source) => !isPendingSource(source));
-  const hasVisibleLiveConnections = visibleManaged.some((source) => connectedSources.has(source.clientId));
+  const hasVisibleLiveConnections = visibleManaged.some((source) => connectionsBySource.has(source.clientId));
 
   const recordsKnown = sameBinding && query.isSuccess;
+  const pauseSource = primaryStateKnown && recordsKnown && pauseRequest?.bindingId === primaryBindingId
+    ? visibleManaged.find((source) => source.clientId === pauseRequest.clientId
+      && source.sourceRevision === pauseRequest.sourceRevision && source.state === RemoteSourceAccessState.ALLOWED)
+    : undefined;
+  const pauseCount = pauseSource ? connectionsBySource.get(pauseSource.clientId)?.length ?? 0 : 0;
+
+  useEffect(() => {
+    if (pauseRequest && !pauseSource) setPauseRequest(null);
+  }, [pauseRequest, pauseSource]);
+
+  function changeAccess(source: RemoteSource, confirmed = false) {
+    const paused = source.state !== RemoteSourceAccessState.PAUSED;
+    const { clientId, sourceRevision, displayName } = source;
+    const needsCheck = paused && !confirmed;
+    const askToPause = () => setPauseRequest({ bindingId: primaryBindingId, clientId, sourceRevision });
+    if (needsCheck && connectionsBySource.has(clientId)) {
+      askToPause();
+      return;
+    }
+    setPauseRequest(null);
+    void action(async () => {
+      if (needsCheck) {
+        // A connection may have arrived since the last poll. Never infer idle from a failed read.
+        const { data, isSuccess } = await query.refetch();
+        if (!mounted.current || !isSuccess || data.bindingId !== primaryBindingId) return;
+        const current = data.sources.find((item) => item.clientId === clientId);
+        if (current?.state !== RemoteSourceAccessState.ALLOWED || current.sourceRevision !== sourceRevision) return;
+        if (data.connections.some((connection) => connection.clientId === clientId)) {
+          askToPause();
+          return;
+        }
+      }
+      return api.setRemoteSourcePaused({ clientId, paused, expectedBindingId: primaryBindingId });
+    }, paused
+      ? t('Settings.remoteAccess.pauseSuccess', { name: displayName })
+      : t('Settings.remoteAccess.resumeSuccess', { name: displayName }));
+  }
+
   const toggleDisabled = busy || query.isError || !primaryStateKnown || !query.data || !binding || (!enabled && !thisRuntime);
 
   const heroAmbientStyle: CSSProperties =
@@ -467,9 +519,22 @@ export function HomeRemoteAccess({
       <section className="min-w-0 space-y-4" aria-label={t('Settings.remoteAccess.applicationAccess')}>
         <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3.5">
-            <NimiText as="h3" role="section-title" className="text-[0.9375rem]">
-              {t('Settings.remoteAccess.applicationAccess')}
-            </NimiText>
+            <div className="flex items-center gap-1">
+              <NimiText as="h3" role="section-title" className="text-[0.9375rem]">
+                {t('Settings.remoteAccess.applicationAccess')}
+              </NimiText>
+              <Button
+                tone="ghost"
+                size="sm"
+                leadingIcon={<Info size={14} aria-hidden="true" />}
+                aria-expanded={showAccessHelp}
+                aria-controls={accessHelpId}
+                onClick={() => setShowAccessHelp((open) => !open)}
+                className="px-2 text-xs text-[var(--nimi-text-secondary)]"
+              >
+                {t('Settings.remoteAccess.accessHelp')}
+              </Button>
+            </div>
 
             {sources.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Settings.remoteAccess.filterByAccessStatus')}>
@@ -526,6 +591,10 @@ export function HomeRemoteAccess({
             ) : null}
           </div>
         </div>
+
+        <p id={accessHelpId} hidden={!showAccessHelp} className="px-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+          {t('Settings.remoteAccess.once')}
+        </p>
 
         {query.isError && sources.length > 0 ? (
           <InlineAlert tone="warning">
@@ -585,8 +654,7 @@ export function HomeRemoteAccess({
                 source={source}
                 locale={i18n.language}
                 t={t}
-                connections={(query.data?.connections ?? [])
-                  .filter((connection) => connection.clientId === source.clientId)
+                connections={(connectionsBySource.get(source.clientId) ?? [])
                   .sort(
                     (a, b) =>
                       Number(a.connectedAt?.seconds ?? 0) - Number(b.connectedAt?.seconds ?? 0) ||
@@ -594,15 +662,7 @@ export function HomeRemoteAccess({
                       a.connectionId.localeCompare(b.connectionId),
                   )}
                 disabled={busy || query.isError || !primaryStateKnown}
-                onPause={() =>
-                  void action(() =>
-                    api.setRemoteSourcePaused({
-                      clientId: source.clientId,
-                      paused: source.state !== RemoteSourceAccessState.PAUSED,
-                      expectedBindingId: primaryBindingId,
-                    }),
-                  )
-                }
+                onPause={() => changeAccess(source)}
                 onEnd={(connectionId) =>
                   void action(() => api.disconnectRemoteConnection({ connectionId, expectedBindingId: primaryBindingId }), t('Settings.remoteAccess.ended'))
                 }
@@ -682,6 +742,21 @@ export function HomeRemoteAccess({
           )
         ) : null}
       </section>
+      <ConfirmDialog
+        open={Boolean(pauseSource)}
+        title={pauseSource && t('Settings.remoteAccess.pauseTitle', { name: pauseSource.displayName })}
+        message={(
+          <div className="space-y-2 leading-relaxed">
+            {pauseCount > 0 ? <p>{t('Settings.remoteAccess.pauseConnections', { count: pauseCount })}</p> : null}
+            <p>{t('Settings.remoteAccess.pauseHint')}</p>
+          </div>
+        )}
+        confirmLabel={t('Settings.remoteAccess.pause')}
+        confirmTone="primary"
+        cancelLabel={t('Common.cancel')}
+        onConfirm={() => { if (pauseSource) changeAccess(pauseSource, true); }}
+        onClose={() => setPauseRequest(null)}
+      />
     </div>
   );
 }
@@ -719,7 +794,7 @@ function PendingSourceCard({
   onAllow,
   onReject,
 }: {
-  source: GetRemoteAccessStateResponse['sources'][number];
+  source: RemoteSource;
   t: ReturnType<typeof useTranslation>['t'];
   disabled: boolean;
   committedReleases: readonly CommittedAppRelease[];
@@ -940,7 +1015,7 @@ function ManagedSourceRow({
   onEnd,
   onToggleRemoteWake,
 }: {
-  source: GetRemoteAccessStateResponse['sources'][number];
+  source: RemoteSource;
   connections: GetRemoteAccessStateResponse['connections'];
   locale: string;
   t: ReturnType<typeof useTranslation>['t'];
@@ -950,6 +1025,7 @@ function ManagedSourceRow({
   onToggleRemoteWake?: (allowRemoteWake: boolean) => void;
 }) {
   const paused = source.state === RemoteSourceAccessState.PAUSED;
+  const accessAction = paused ? t('Settings.remoteAccess.resume') : t('Settings.remoteAccess.pause');
   const [expanded, setExpanded] = useState(false);
   const tone = pickSourceTone(source.clientId, source.officialManager, false);
   const hasBoundWakeSelector = Boolean(source.boundWakeLaunchSelector && source.boundWakeLaunchSelector.length > 0 && onToggleRemoteWake);
@@ -1011,9 +1087,11 @@ function ManagedSourceRow({
             size="sm"
             disabled={disabled}
             onClick={onPause}
+            aria-label={`${accessAction} · ${source.displayName}`}
+            aria-haspopup={!paused && connections.length > 0 ? 'dialog' : undefined}
             className={paused ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-secondary)]'}
           >
-            {paused ? t('Settings.remoteAccess.resume') : t('Settings.remoteAccess.pause')}
+            {accessAction}
           </Button>
           <Button
             tone="ghost"
@@ -1114,13 +1192,17 @@ function ManagedSourceRow({
               <NimiText role="helper">{t('Settings.remoteAccess.noAccessScopeDeclared')}</NimiText>
             )
           ) : null}
-          <p className="text-xs leading-relaxed text-[var(--nimi-text-muted)]">
-            {t('Settings.remoteAccess.pauseHint')} {t('Settings.remoteAccess.once')}
-          </p>
           {source.capabilityContractRefs.length > 0 ? (
-            <div className="font-mono text-[0.6875rem] break-all text-[var(--nimi-text-muted)]">
-              {source.capabilityContractRefs.join(' · ')}
-            </div>
+            <details className="group text-[var(--nimi-text-secondary)]">
+              <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
+                <ChevronRight size={12} className="transition-transform group-open:rotate-90" aria-hidden="true" />
+                {t('Feedback.technicalDetails')}
+              </summary>
+              <div className="mt-2 space-y-1">
+                <p>{t('Settings.remoteAccess.capability')}</p>
+                <code className="select-text break-all">{source.capabilityContractRefs.join(' · ')}</code>
+              </div>
+            </details>
           ) : null}
         </div>
       ) : null}
