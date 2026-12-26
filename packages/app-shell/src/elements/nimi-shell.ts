@@ -4245,14 +4245,16 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         : undefined;
       const homeUrl = this.getOfficialUrl('/');
       if (introUrl) {
-        const a = createEl(doc, 'a', 'link', `${copy.aboutApp} ↗`);
+        const a = createEl(doc, 'a', 'link');
+        a.append(copy.aboutApp, centerIcon(doc, 'external'));
         a.href = introUrl;
         a.target = '_blank';
         a.rel = 'noreferrer';
         linksRow.appendChild(a);
       }
       if (homeUrl) {
-        const a = createEl(doc, 'a', 'link', `${copy.learnNimi} ↗`);
+        const a = createEl(doc, 'a', 'link');
+        a.append(copy.learnNimi, centerIcon(doc, 'external'));
         a.href = homeUrl;
         a.target = '_blank';
         a.rel = 'noreferrer';

@@ -437,9 +437,17 @@ export const SHELL_BASE_CSS = /* css */ `
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--_status-info-text);
   text-decoration: none;
   font-weight: 500;
+}
+
+.link .center-icon {
+  width: 13px;
+  height: 13px;
 }
 
 .link:hover {
