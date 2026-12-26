@@ -27,6 +27,7 @@ import { MyHandleShareCard } from './my-handle-share-card.js';
 import { loadHumanContactPage, useReceivedFriendRequests, type ContactSection, type ContactRow, type ContactPage } from './human-contact-data.js';
 import { RelationshipActionsMenu } from './relationship-actions-menu.js';
 import { ArrowLeft, Ban, ChevronDown, ChevronUp, Inbox, MessageCircle, UserPlus, X } from 'lucide-react';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 type RelationshipAction = RealmModel<'FriendshipAction'>;
 type Confirmation = { row: ContactRow; action: 'remove' | 'block' | 'unblock' };
@@ -177,7 +178,13 @@ function AccountContactsPanel({
       if (removesCurrentRow && selectedBlocked?.id === row.id) setSelectedBlocked(null);
       refresh();
     } catch (error) {
-      if (scope.isCurrent()) { setConfirmation(null); setFeedback({ error: true, message: error instanceof Error ? error.message : t('Relationship.contacts.actionFailed') }); }
+      if (scope.isCurrent()) {
+        setConfirmation(null);
+        setFeedback({
+          error: true,
+          message: toDesktopUserFacingError(error, t('Relationship.contacts.actionFailed'), t, { allowLocalizedErrorMessage: true }).message,
+        });
+      }
     } finally {
       const current = scope.isCurrent(); scope.dispose(); if (operation.current === scope) operation.current = null;
       if (current && mounted.current) setPending(null);
@@ -401,11 +408,6 @@ function AccountContactsPanel({
                 },
               ]}
             />
-          ) : null}
-          {view === 'blocked' ? (
-            <p className="px-1 text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
-              {t('Relationship.contacts.blockedDescription')}
-            </p>
           ) : null}
         </div>
       )}

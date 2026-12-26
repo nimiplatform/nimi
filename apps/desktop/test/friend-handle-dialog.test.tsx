@@ -74,14 +74,14 @@ test('the mounted inline friend lookup submits without a profile read, survives 
       </QueryClientProvider>,
     ));
     assert.match(button().textContent ?? '', /Send friend request/);
-    assert.equal(dom.window.document.querySelector('input')?.placeholder, 'e.g. @alex');
+    assert.equal(dom.window.document.querySelector('input')?.placeholder, 'Enter their full username, e.g. @alex');
     assert.match(text(), /@eric_nimi/);
     await act(async () => { buttonByText('Copy')?.click(); });
     assert.deepEqual(copied, ['@eric_nimi']);
     assert.ok(buttonByText('Copied'));
 
     await act(async () => { await changeLocale('zh'); });
-    assert.equal(dom.window.document.querySelector('input')?.placeholder, '例如：@alex');
+    assert.equal(dom.window.document.querySelector('input')?.placeholder, '输入完整用户名，如 @alex');
     await act(async () => { await changeLocale('en'); });
 
     await edit(' @bob ');

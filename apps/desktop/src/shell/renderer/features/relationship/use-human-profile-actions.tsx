@@ -5,6 +5,7 @@ import { useAppStoreApi, useHomeNavigation } from '../../app-shell/providers/app
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { useRealmHumanChatData } from '../chat/data/realm-human-chat-data-context.js';
 import type { HumanProfileData } from '../profile/profile-model.js';
 import { BlockUserConfirmDialog, RemoveFriendConfirmDialog } from './profile-detail-dialogs.js';
@@ -46,7 +47,14 @@ export function useHumanProfileActions(profile: (ActionTarget & Pick<HumanProfil
       if (success) emitFeedbackToast({ kind: 'success', message: success });
       refresh();
     } catch (error) {
-      if (scope.isCurrent()) { setConfirmation(null); emitFeedbackToast({ kind: 'error', message: error instanceof Error ? error.message : t('Relationship.contacts.actionFailed') }); refresh(); }
+      if (scope.isCurrent()) {
+        setConfirmation(null);
+        emitFeedbackToast({
+          kind: 'error',
+          message: toDesktopUserFacingError(error, t('Relationship.contacts.actionFailed'), t, { allowLocalizedErrorMessage: true }).message,
+        });
+        refresh();
+      }
     } finally {
       const current = scope.isCurrent(); scope.dispose(); if (operation.current === scope) operation.current = null;
       if (current && mounted.current) setBusy(false);

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore, useAppStoreApi } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export type ReportUserTarget = { id: string; displayName: string };
 export type ReportMessageReference = { chatId: string; messageId: string; previewText?: string | null; attachmentLabel?: string | null };
@@ -69,7 +70,7 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
       });
       if (scope.isCurrent()) setReceipt(result);
     } catch (cause) {
-      if (scope.isCurrent()) setError(cause instanceof Error ? cause.message : t('Relationship.report.failed'));
+      if (scope.isCurrent()) setError(toDesktopUserFacingError(cause, t('Relationship.report.failed'), t).message);
     } finally {
       const current = scope.isCurrent(); scope.dispose(); if (operation.current === scope) operation.current = null;
       if (current) setPending(false);

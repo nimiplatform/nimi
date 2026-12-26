@@ -129,10 +129,7 @@ export function FriendHandleLookupView({
   return (
     <div className="mx-auto w-full max-w-[32rem] px-1 pt-4 sm:pt-10" data-testid="friend-handle-lookup">
       <header className="mb-6 flex items-center justify-between gap-5">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">{t('Relationship.findByHandleTitle')}</h1>
-          <p className="mt-1.5 text-sm leading-5 text-[var(--nimi-text-secondary)]">{t('Relationship.handleHint')}</p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">{t('Relationship.findByHandleTitle')}</h1>
         <FriendGreeting />
       </header>
       <form onSubmit={(event) => { void submitRequest(event); }} className="flex flex-col gap-5">
