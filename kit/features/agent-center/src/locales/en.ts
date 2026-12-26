@@ -427,6 +427,7 @@ export const agentCenterEnCatalog = {
   "AgentCenter.common.retryLabel": "Retry",
   "AgentCenter.error.retry": "Retry",
   "AgentCenter.error.load": "Some companion settings could not be loaded.",
+  "AgentCenter.error.actionFailed": "Could not complete this action. Please try again.",
   "AgentCenter.error.details": "Technical details",
   "AgentCenter.aiConfig.capabilityConfigurationDescription": "Choose an on-device or cloud model. Runtime checks availability before the task starts.",
   "AgentCenter.aiConfig.sharedScopeNotice": "Shared across all Local Partners on your account. Changing a model here applies to every partner and is separate from App-level AI Models.",

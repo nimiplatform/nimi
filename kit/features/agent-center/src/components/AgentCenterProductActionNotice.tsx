@@ -76,7 +76,15 @@ export function AgentCenterProductActionNotice(props: {
             {nextStepLabel}
           </Button>
         )}
-        {failure ? <span aria-live="polite">{failure}</span> : null}
+        {failure ? (
+          <div aria-live="polite" className="text-xs">
+            <span>{translateAgentCenter(props.i18n, 'AgentCenter.error.actionFailed', 'Could not complete this action. Please try again.')}</span>
+            <details className="mt-1">
+              <summary className="cursor-pointer">{translateAgentCenter(props.i18n, 'AgentCenter.error.details', 'Technical details')}</summary>
+              <span className="break-all font-mono">{failure}</span>
+            </details>
+          </div>
+        ) : null}
       </div>
     </InlineAlert>
   );

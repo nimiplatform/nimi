@@ -397,7 +397,8 @@ describe('AgentCenter UI session contract', () => {
     rejectPage?.(new Error('page owner unavailable'));
     await flush();
     expect(loadMore).toHaveBeenCalledTimes(1);
-    expect(node.textContent).toContain('Could not load more Memory. page owner unavailable');
+    expect(node.textContent).toContain('Could not load more Memory.');
+    expect(node.querySelector('details')?.textContent).toContain('page owner unavailable');
   });
 
   it('keeps delete-all reachable when the bounded page is empty but owner counts remain', async () => {

@@ -312,13 +312,13 @@ function AgentCenterResourcePackCard({
       {persistentNotice ? <InlineAlert tone="warning">{persistentNotice}</InlineAlert> : null}
       {localError && localError.message !== persistentNotice ? (
         <InlineAlert tone="warning">
-          {fileIssue ? <>
-            {translateAgentCenter(i18n, fileIssue, agentCenterEnCatalog[fileIssue])}
-            <details className="mt-1 break-words text-xs">
-              <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
-              {localError.message}
-            </details>
-          </> : localError.message}
+          {fileIssue
+            ? translateAgentCenter(i18n, fileIssue, agentCenterEnCatalog[fileIssue])
+            : translateAgentCenter(i18n, 'AgentCenter.error.actionFailed', agentCenterEnCatalog['AgentCenter.error.actionFailed'])}
+          <details className="mt-1 break-words text-xs">
+            <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+            {localError.message}
+          </details>
         </InlineAlert>
       ) : null}
       </div>
@@ -489,7 +489,11 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
       const failure = message(error, copy.resourceLimit);
-      setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
+      setOperation({
+        state: 'validation-failed',
+        reasonCode: failure.reasonCode,
+        message: failure.reasonCode === 'resource-exhausted' ? copy.resourceLimit : copy.saveUnconfirmed,
+      });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
     }
@@ -507,7 +511,11 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return;
       const failure = message(error, copy.resourceLimit);
-      setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
+      setOperation({
+        state: 'validation-failed',
+        reasonCode: failure.reasonCode,
+        message: failure.reasonCode === 'resource-exhausted' ? copy.resourceLimit : copy.saveUnconfirmed,
+      });
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
     }
@@ -526,7 +534,11 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     } catch (error) {
       if (activeSessionRef.current !== operationSession) return false;
       const failure = message(error, copy.resourceLimit);
-      setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
+      setOperation({
+        state: 'validation-failed',
+        reasonCode: failure.reasonCode,
+        message: failure.reasonCode === 'resource-exhausted' ? copy.resourceLimit : copy.saveUnconfirmed,
+      });
       return false;
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;

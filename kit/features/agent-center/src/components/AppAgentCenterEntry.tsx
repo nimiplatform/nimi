@@ -7,6 +7,7 @@ import type {
 } from '@nimiplatform/kit/core/sdk-contract';
 import { Avatar, Button, InlineAlert, LoadingSkeleton, Surface, cn } from '@nimiplatform/kit/ui';
 import { createAgentCenterI18n } from '../locales/index.js';
+import { translateAgentCenter } from '../i18n.js';
 import { createAppAgentCenterSession } from '../session.js';
 import type {
   AgentCenterHostMechanics,
@@ -295,7 +296,15 @@ export function AppAgentCenterEntry(props: AppAgentCenterEntryProps) {
         {loading ? <LoadingSkeleton lines={2} label={copy.loading} /> : null}
         {failure ? (
           <div className="space-y-2">
-            <InlineAlert tone="warning">{failure.message || copy.loadFailed}</InlineAlert>
+            <InlineAlert tone="warning">
+              {copy.loadFailed}
+              {failure.message ? (
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', 'Technical details')}</summary>
+                  <span className="break-all font-mono">{failure.message}</span>
+                </details>
+              ) : null}
+            </InlineAlert>
             <Button size="sm" tone="secondary" onClick={() => { void loadReferences(); }}>{copy.retry}</Button>
           </div>
         ) : null}

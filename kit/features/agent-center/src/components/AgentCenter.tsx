@@ -678,12 +678,10 @@ export function AgentCenter(props: AgentCenterProps) {
           data-agent-center-load-error="true"
           tone="danger"
         >
-          {Object.values(store.snapshot.reads).includes('failed') ? (
-            <>
-              {translateAgentCenter(props.i18n, 'AgentCenter.error.load', agentCenterEnCatalog['AgentCenter.error.load'])}
-              <details className="mt-1 text-xs"><summary className={cnAgentCenter('cursor-pointer rounded-sm', FOCUS_RING_CLASS_NAME)}>{translateAgentCenter(props.i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>{store.snapshot.error}</details>
-            </>
-          ) : store.snapshot.error}
+          <>
+            {translateAgentCenter(props.i18n, 'AgentCenter.error.load', agentCenterEnCatalog['AgentCenter.error.load'])}
+            <details className="mt-1 text-xs"><summary className={cnAgentCenter('cursor-pointer rounded-sm', FOCUS_RING_CLASS_NAME)}>{translateAgentCenter(props.i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>{store.snapshot.error}</details>
+          </>
         </InlineAlert>
       ) : null}
       <NimiTabs

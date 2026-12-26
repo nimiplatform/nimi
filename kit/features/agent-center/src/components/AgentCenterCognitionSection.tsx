@@ -229,10 +229,22 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                 {translateAgentCenter(i18n, 'AgentCenter.cognition.memory.adoptionRequired', 'This existing Agent will not remember anything until you explicitly enable Memory.')}
               </InlineAlert>
             ) : null}
-            {actionError ? <InlineAlert className="mt-3" tone="danger">{actionError}</InlineAlert> : null}
+            {actionError ? (
+              <InlineAlert className="mt-3" tone="danger">
+                {translateAgentCenter(i18n, 'AgentCenter.error.actionFailed', agentCenterEnCatalog['AgentCenter.error.actionFailed'])}
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+                  <span className="break-all font-mono">{actionError}</span>
+                </details>
+              </InlineAlert>
+            ) : null}
             {loadMoreError ? (
               <InlineAlert className="mt-3" tone="danger">
-                {translateAgentCenter(i18n, 'AgentCenter.cognition.memory.loadMoreFailed', 'Could not load more Memory.')}{' '}{loadMoreError}
+                {translateAgentCenter(i18n, 'AgentCenter.cognition.memory.loadMoreFailed', 'Could not load more Memory.')}
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+                  <span className="break-all font-mono">{loadMoreError}</span>
+                </details>
               </InlineAlert>
             ) : null}
             {memory && memory.items.length > 0 && ['building', 'failed', 'unavailable'].includes(cognition.memoryState) ? (
@@ -269,7 +281,21 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                   {editingMemoryId === item.memoryId ? (
                     <div className="grid gap-2">
                       <TextareaField aria-label={translateAgentCenter(i18n, 'AgentCenter.cognition.memory.correctionLabel', 'Correct Memory')} onChange={(event) => setCorrection(event.currentTarget.value)} value={correction} />
-                      {correctionError ? <InlineAlert tone="danger">{correctionError}</InlineAlert> : null}
+                      {correctionError ? (
+                        <InlineAlert tone="danger">
+                          {correctionError === translateAgentCenter(i18n, 'AgentCenter.cognition.memory.correctionRejected', agentCenterEnCatalog['AgentCenter.cognition.memory.correctionRejected'])
+                            ? correctionError
+                            : (
+                              <>
+                                {translateAgentCenter(i18n, 'AgentCenter.error.actionFailed', agentCenterEnCatalog['AgentCenter.error.actionFailed'])}
+                                <details className="mt-1 text-xs">
+                                  <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+                                  <span className="break-all font-mono">{correctionError}</span>
+                                </details>
+                              </>
+                            )}
+                        </InlineAlert>
+                      ) : null}
                       <div className="flex justify-end gap-2">
                         <Button disabled={pendingAction !== null} onClick={() => { setEditingMemoryId(null); setCorrection(''); setCorrectionError(null); }} size="sm" tone="ghost">{translateAgentCenter(i18n, 'AgentCenter.cognition.memory.cancel', 'Cancel')}</Button>
                         <Button
@@ -357,7 +383,15 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
         message={<div className="grid min-w-0 gap-3">
           <p className="m-0">{text('AgentCenter.cognition.memory.forgetWarning')}</p>
           {forgetMemory ? <blockquote className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-3 text-[length:var(--nimi-type-body-sm-size)]">{memoryLabel(forgetMemory)}</blockquote> : null}
-          {dialogError ? <InlineAlert tone="danger">{dialogError}</InlineAlert> : null}
+          {dialogError ? (
+            <InlineAlert tone="danger">
+              {translateAgentCenter(i18n, 'AgentCenter.error.actionFailed', agentCenterEnCatalog['AgentCenter.error.actionFailed'])}
+              <details className="mt-1 text-xs">
+                <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+                <span className="break-all font-mono">{dialogError}</span>
+              </details>
+            </InlineAlert>
+          ) : null}
         </div>}
         onClose={() => { setForgetMemoryId(null); setDialogError(null); }}
         onConfirm={() => {
@@ -374,7 +408,15 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
         loading={pendingAction === 'delete-all'}
         message={<div className="grid gap-3">
           <p className="m-0">{text('AgentCenter.cognition.memory.deleteAllWarning')}</p>
-          {dialogError ? <InlineAlert tone="danger">{dialogError}</InlineAlert> : null}
+          {dialogError ? (
+            <InlineAlert tone="danger">
+              {translateAgentCenter(i18n, 'AgentCenter.error.actionFailed', agentCenterEnCatalog['AgentCenter.error.actionFailed'])}
+              <details className="mt-1 text-xs">
+                <summary className="cursor-pointer">{translateAgentCenter(i18n, 'AgentCenter.error.details', agentCenterEnCatalog['AgentCenter.error.details'])}</summary>
+                <span className="break-all font-mono">{dialogError}</span>
+              </details>
+            </InlineAlert>
+          ) : null}
         </div>}
         onClose={() => { setDeleteAllOpen(false); setDialogError(null); }}
         onConfirm={() => {
