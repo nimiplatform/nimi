@@ -6,11 +6,27 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SystemEntryApp, SystemEntryUsageView } from '../src/shell/renderer/system-entry/system-entry-app.js';
 import type { SystemEntryBridge, SystemEntrySnapshot } from '../src/shell/shared/system-entry-types.js';
 
-test('scope or coverage notes never hide the partial usage marker', () => {
-  const html = renderToStaticMarkup(<SystemEntryUsageView locale="en" usage={{ status: 'partial', observedAt: null, periodLabel: 'Today',
-    attempts: '2', localAttempts: '1', cloudAttempts: '1', costs: [], partial: true, note: 'Current account · Recorded since 00:00' }} />);
-  assert.match(html, /Partial data/);
-  assert.match(html, /Recorded since 00:00/);
+test('overview keeps scope, partial coverage, unknown routes and distinct currency estimates visible together', () => {
+  const usage = { status: 'partial' as const, observedAt: null, periodLabel: '2026-12-25 · Asia/Shanghai',
+    attempts: '9007199254740993', localAttempts: null, cloudAttempts: null, partial: true, note: 'Recorded since 04:17 PM',
+    costs: [{ currency: 'USD', estimate: '0.1394553' }, { currency: 'EUR', estimate: '0.02' }] };
+  const document = JSDOM.fragment(renderToStaticMarkup(<SystemEntryUsageView locale="en" usage={usage} />));
+  assert.match(document.textContent!, /This account on this device/);
+  assert.match(document.textContent!, /2026-12-25 · Asia\/Shanghai/);
+  assert.match(document.textContent!, /Partial data/);
+  assert.match(document.textContent!, /Recorded since 04:17 PM/);
+  assert.deepEqual([...document.querySelectorAll('dd')].map(node => node.textContent), ['9,007,199,254,740,993', '—', '—']);
+  assert.deepEqual([...document.querySelectorAll('.se-usage-cost strong span')].map(node => node.textContent), ['USD 0.1394553', 'EUR 0.02']);
+});
+
+test('loading and unavailable usage do not present a count, a cost or a partial result', () => {
+  for (const status of ['loading', 'unavailable'] as const) {
+    const usage = { status, observedAt: null, periodLabel: 'Today', attempts: null, localAttempts: null,
+      cloudAttempts: null, costs: [], partial: true, note: '' };
+    const document = JSDOM.fragment(renderToStaticMarkup(<SystemEntryUsageView locale="zh" usage={usage} />));
+    assert.match(document.textContent!, status === 'loading' ? /正在读取/ : /暂时无法确认/);
+    assert.doesNotMatch(document.textContent!, /执行次数|费用|数据不完整/);
+  }
 });
 
 test('overview shows zero only when all recorded executions have a confirmed local route', () => {

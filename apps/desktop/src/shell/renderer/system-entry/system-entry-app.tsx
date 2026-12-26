@@ -66,15 +66,44 @@ function Section({ label, section, limit, empty, locale, act, busy, action, atte
 export function SystemEntryUsageView({ usage, locale, onOpen, busy = false }: { usage: SystemEntryUsage; locale: SystemEntryLocale; onOpen?: () => void; busy?: boolean }) {
   const t = entryI18n.getFixedT(locale);
   const available = usage.status === 'available' || usage.status === 'partial';
+  const counts = [
+    { label: t('SystemEntry.attempts'), value: formatSystemEntryCount(usage.attempts, locale) },
+    { label: t('SystemEntry.local'), value: formatSystemEntryCount(usage.localAttempts, locale) },
+    { label: t('SystemEntry.cloud'), value: formatSystemEntryCount(usage.cloudAttempts, locale) },
+  ];
+  // A third of the tray fits up to seven digits plus grouping separators.
+  const useRows = counts.some(({ value }) => value.length > 9);
   return <section className="se-usage" aria-label={t('SystemEntry.usage')}>
-    <div className="se-section-heading"><h2>{usage.periodLabel || t('SystemEntry.usage')}</h2>{onOpen ? <button className="se-text-action" onClick={onOpen} disabled={busy}>{t('SystemEntry.usageDetails')}</button> : null}</div>
-    <div className="se-usage-count">{available ? `${formatSystemEntryCount(usage.attempts, locale)} ${usage.attempts === '1' ? t('SystemEntry.attempt') : t('SystemEntry.attempts')}` : usage.status === 'loading' ? t('SystemEntry.loading') : t('SystemEntry.unavailable')}</div>
-    {available ? <>
-      <div className="se-usage-breakdown">{t('SystemEntry.local')} {formatSystemEntryCount(usage.localAttempts, locale)}<span aria-hidden="true">·</span>{t('SystemEntry.cloud')} {formatSystemEntryCount(usage.cloudAttempts, locale)}</div>
-      {usage.costs.length > 0 || isSystemEntryLocalOnlyUsage(usage) ? <div className="se-usage-cost">{t('SystemEntry.estimate')} {usage.costs.length ? usage.costs.map(cost => `${cost.currency} ${cost.estimate}`).join(' · ') : '0'}</div> : <div className="se-usage-cost">{t('SystemEntry.noPrice')}</div>}
-    </> : null}
-    {usage.note && <p className="se-source-status">{usage.note}</p>}
-    {usage.partial && available && <p className="se-source-status">{t('SystemEntry.partial')}</p>}
+    <div className="se-section-heading">
+      <h2>{t('SystemEntry.usage')}</h2>
+      {onOpen && <button className="se-text-action" onClick={onOpen} disabled={busy}>
+        {t('SystemEntry.usageDetails')}<ArrowUpRight size={14} aria-hidden="true" />
+      </button>}
+    </div>
+    <div className="se-usage-context">
+      <span>{t('SystemEntry.usageScope')}</span>
+      <span>{usage.periodLabel}</span>
+    </div>
+    {available ? <div className="se-usage-summary">
+      <dl className={useRows ? 'se-usage-rows' : 'se-usage-counts'}>
+        {counts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+      <div className="se-usage-cost">
+        {usage.costs.length > 0 || isSystemEntryLocalOnlyUsage(usage) ? <>
+          <span>{t('SystemEntry.estimate')}</span>{' '}
+          <strong>{usage.costs.length ? usage.costs.map(cost => (
+            <span key={cost.currency}>{cost.currency} {cost.estimate}</span>
+          )) : '0'}</strong>
+        </> : t('SystemEntry.noPrice')}
+      </div>
+    </div> : <p className="se-source-status">{usage.status === 'loading' ? t('SystemEntry.loading') : t('SystemEntry.unavailable')}</p>}
+    {available && (usage.partial || usage.note) && <div className="se-usage-notice">
+      <span className="se-usage-flag">
+        <AlertCircle size={14} aria-hidden="true" />
+        {usage.partial && t('SystemEntry.partial')}
+      </span>
+      {usage.note && <span className="se-usage-note">{usage.note}</span>}
+    </div>}
   </section>;
 }
 
@@ -152,8 +181,21 @@ export function SystemEntryApp() {
         <SystemEntryUsageView usage={data.usage} locale={locale} busy={busy} onOpen={() => act({ kind: 'usage' })} />
       </>}
       {bridge && !data && <div className="se-empty" role="status"><AlertCircle size={25} aria-hidden="true" /><h2>{snapshot?.admission.state === 'ready' ? t('SystemEntry.disconnected') : gateTitle}</h2><p>{snapshot?.admission.state === 'ready' ? snapshot.observation === 'waiting' ? t('SystemEntry.loadingDetail') : t('SystemEntry.disconnectedDetail') : t('SystemEntry.gateDetail')}</p><button className="se-secondary" disabled={busy} onClick={() => act({ kind: 'refresh' })}><RefreshCw size={15} aria-hidden="true" />{t('SystemEntry.refresh')}</button></div>}
-      {error || snapshot?.actionError ? <p className="se-error" role="alert">{error === 'stale' ? t('SystemEntry.stale') : t('SystemEntry.failed')}</p> : null}
     </main>
-    <footer className="se-footer"><button className="se-primary" disabled={!bridge || busy} onClick={() => act({ kind: 'home' })}>{t('SystemEntry.openHome')}</button>{data ? <button className="se-icon-button" disabled={busy} aria-label={notificationLabel} title={notificationLabel} onClick={() => act(notificationAction)}>{paused || !data.notificationsEnabled ? <BellOff size={18} /> : <Bell size={18} />}</button> : null}<button className="se-icon-button" disabled={!bridge || busy} aria-label={t('SystemEntry.downloads')} title={t('SystemEntry.downloads')} onClick={() => act({ kind: 'downloads' })} hidden={!data}><Download size={18} /></button></footer>
+    <footer className="se-footer">
+      {(error || snapshot?.actionError) && <p className="se-error" role="alert">
+        <AlertCircle size={15} aria-hidden="true" />
+        {error === 'stale' ? t('SystemEntry.stale') : t('SystemEntry.failed')}
+      </p>}
+      <div className="se-actions">
+        <button className="se-primary" disabled={!bridge || busy} onClick={() => act({ kind: 'home' })}>{t('SystemEntry.openHome')}</button>
+        {data && <button className="se-icon-button" disabled={busy} aria-label={notificationLabel} title={notificationLabel} onClick={() => act(notificationAction)}>
+          {paused || !data.notificationsEnabled ? <BellOff size={18} /> : <Bell size={18} />}
+        </button>}
+        <button className="se-icon-button" disabled={!bridge || busy} aria-label={t('SystemEntry.downloads')} title={t('SystemEntry.downloads')} onClick={() => act({ kind: 'downloads' })} hidden={!data}>
+          <Download size={18} />
+        </button>
+      </div>
+    </footer>
   </div>;
 }

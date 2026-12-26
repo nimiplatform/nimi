@@ -54,8 +54,7 @@ export function projectSystemEntryWork(read: SystemEntryRead<DesktopAIActivitySn
 export function projectSystemEntryUsage(read: SystemEntryRead<DesktopAIUsageSummary>, range: SystemEntryDayRange, locale: SystemEntryLocale): SystemEntryUsage {
   const periodLabel = `${range.date} · ${range.timeZone}`;
   const empty: SystemEntryUsage = { status: read.status === 'loading' ? 'loading' : 'unavailable', observedAt: null,
-    periodLabel, attempts: null, localAttempts: null, cloudAttempts: null, costs: [], partial: true,
-    note: locale === 'zh' ? '当前账户 · 此设备；用量暂时无法确认' : 'Current account · this device; usage unavailable' };
+    periodLabel, attempts: null, localAttempts: null, cloudAttempts: null, costs: [], partial: true, note: '' };
   const summary = read.value;
   if (read.status !== 'ready' || !summary?.totals) return empty;
   const attempts = decimalCount(summary.totals.attemptCount);
@@ -81,21 +80,24 @@ export function projectSystemEntryUsage(read: SystemEntryRead<DesktopAIUsageSumm
   }
   const partial = !summary.sourceComplete || !summary.timeComplete || !summary.quantityComplete
     || !groupsValid || summary.partialReasons.length > 0 || invalidCost;
-  const notes = [locale === 'zh' ? '当前账户 · 此设备' : 'Current account · this device'];
+  const notes: string[] = [];
   if (!summary.sourceComplete) notes.push(locale === 'zh' ? '部分执行来源尚未覆盖' : 'Some execution sources are not covered');
   if (!summary.timeComplete) {
     const began = systemEntryTimestampIso(summary.coverageFrom);
-    notes.push(locale === 'zh' ? '当天记录不完整' : 'Day coverage is incomplete');
-    if (began) notes.push((locale === 'zh' ? '记录始于 ' : 'Recorded since ') + new Intl.DateTimeFormat(locale, { timeZone: range.timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(began)));
+    if (began) {
+      const time = new Intl.DateTimeFormat(locale, { timeZone: range.timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(began));
+      notes.push(locale === 'zh' ? `记录始于 ${time}` : `Recorded since ${time}`);
+    } else {
+      notes.push(locale === 'zh' ? '当天记录不完整' : 'Day coverage is incomplete');
+    }
   }
   if (BigInt(decimalCount(summary.totals.pendingUsageCount) ?? '0') > 0n) notes.push(locale === 'zh' ? '部分用量待返回' : 'Some usage is pending');
   else if (!summary.quantityComplete) notes.push(locale === 'zh' ? '部分计费用量缺失' : 'Some billing quantities are missing');
   if (BigInt(decimalCount(summary.totals.unpricedAttemptCount) ?? '0') > 0n || invalidCost) notes.push(locale === 'zh' ? '部分费用无法估算' : 'Some costs cannot be estimated');
   if (unknown > 0n) notes.push(locale === 'zh' ? '含来源未确认的执行' : 'Includes executions with an unknown route');
-  if (costs.length) notes.push(locale === 'zh' ? '费用为估算值' : 'Costs are estimates');
   return { status: partial ? 'partial' : 'available', observedAt: systemEntryTimestampIso(summary.readAt), periodLabel,
     attempts, localAttempts: groupsValid ? String(local) : null, cloudAttempts: groupsValid ? String(cloud) : null,
-    costs: costs.slice(0, 8), partial: partial || costs.length > 8, note: notes.join(' · ').slice(0, 512) };
+    costs: costs.slice(0, 8), partial: partial || costs.length > 8, note: notes.join('\n').slice(0, 512) };
 }
 
 function decimalCount(value: string | undefined): string | null {

@@ -65,11 +65,24 @@ test('usage keeps estimates separated and reports missing price/coverage without
   assert.equal(view.attempts, '3'); assert.equal(view.localAttempts, '2'); assert.equal(view.cloudAttempts, '1');
   assert.deepEqual(view.costs, [{ currency: 'USD', estimate: '0.012' }, { currency: 'EUR', estimate: '0.02' }]);
   assert.equal(view.partial, true);
-  assert.match(view.note, /Day coverage is incomplete/);
   assert.match(view.note, /Recorded since/);
   assert.match(view.note, /not covered/); assert.match(view.note, /pending/); assert.match(view.note, /cannot be estimated/);
   const missing = projectSystemEntryUsage({ status: 'unavailable', value: null, error: 'read-failed' }, range, 'en');
   assert.equal(missing.attempts, null); assert.deepEqual(missing.costs, []);
+});
+
+test('usage notes explain partial records once and leave the scope and estimate label to the overview', () => {
+  const range = systemEntryDayRange(Date.parse('2026-10-23T09:00:00Z'), 'Asia/Shanghai');
+  const value = summary();
+  value.estimates = [{ currency: 'USD', estimatedAmount: '0.1394553', pricingBasis: 'captured' }];
+  const read = { status: 'ready' as const, value, error: null };
+  assert.equal(projectSystemEntryUsage(read, range, 'en').note, '');
+  value.timeComplete = false;
+  value.coverageFrom = systemEntryTimestamp(Date.parse('2026-10-23T08:17:00Z'));
+  assert.equal(projectSystemEntryUsage(read, range, 'zh').note, '记录始于 16:17');
+  assert.match(projectSystemEntryUsage(read, range, 'en').note, /^Recorded since 04:17\sPM$/);
+  value.coverageFrom = undefined;
+  assert.equal(projectSystemEntryUsage(read, range, 'en').note, 'Day coverage is incomplete');
 });
 
 test('route totals are withheld when group coverage is incomplete or does not match the total', () => {
