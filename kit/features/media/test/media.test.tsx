@@ -76,6 +76,8 @@ describe('bounded image transport recovery', () => {
    expect(unavailable).not.toHaveBeenCalled();
    await act(async()=>{retry.dispatchEvent(new Event('error'));});
    expect(refresh).toHaveBeenCalledTimes(1);expect(unavailable).toHaveBeenCalledTimes(1);expect(element.querySelector('img')).toBeNull();
+   const fallbackSpan=element.querySelector('span[role="img"]');
+   expect(fallbackSpan?.className).toContain('inline-flex items-center justify-center');
   }finally{await act(async()=>root.unmount());element.remove();}
  });
  it('does not retry when the business read no longer authorizes the image', async()=>{

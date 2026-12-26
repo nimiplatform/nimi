@@ -70,7 +70,7 @@ export function MediaImage({ delivery, externalUrl, purpose, sizes, maxPixelWidt
     setFailed(null);
     setReload((value) => value + 1);
   }
-  if (unavailable) return <span className={className} role="img" aria-label={alt}>{fallback ?? null}</span>;
+  if (unavailable) return <span className={className ? `inline-flex items-center justify-center ${className}` : 'inline-flex items-center justify-center'} role="img" aria-label={alt}>{fallback ?? null}</span>;
   return <picture key={picture} style={{ display: 'contents' }}>
     {/* The browser re-evaluates this resolution limit when zoom or display density changes. */}
     {bounded && measuredWidth !== null ? (
