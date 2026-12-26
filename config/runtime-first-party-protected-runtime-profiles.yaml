@@ -110,6 +110,7 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource
       - method_id: /nimi.runtime.v1.RuntimeAgentService/ListAgents
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetAgent
+      - method_id: /nimi.runtime.v1.RuntimeAgentService/TerminateAgent
       - method_id: /nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetConversationAnchorSnapshot
       - method_id: /nimi.runtime.v1.RuntimeAgentService/ListAgentConversationSummaries

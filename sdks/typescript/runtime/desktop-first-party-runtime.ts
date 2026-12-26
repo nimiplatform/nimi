@@ -144,6 +144,7 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'listAgents'
     | 'resolveDesktopAgentReference'
     | 'getAgent'
+    | 'terminateAgent'
     | 'openConversationAnchor'
     | 'getConversationAnchorSnapshot'
     | 'listAgentConversationSummaries'
@@ -386,6 +387,7 @@ export function createNimiDesktopFirstPartyRuntimeClients(
     listAgents: protectedAgents.listAgents,
     resolveDesktopAgentReference: protectedAgents.resolveDesktopAgentReference,
     getAgent: protectedAgent(protectedAgents.getAgent),
+    terminateAgent: protectedAgent(protectedAgents.terminateAgent),
     openConversationAnchor: protectedAgents.openConversationAnchor,
     getConversationAnchorSnapshot: protectedAgents.getConversationAnchorSnapshot,
     listAgentConversationSummaries: protectedAgents.listAgentConversationSummaries,

@@ -40,6 +40,31 @@ test('Desktop protected Host runtime does not expose an App Product Plane client
   assert.equal(calls.length, 0);
 });
 
+test('Desktop termination sends the selected local ref with only the host app in context', async () => {
+  const calls: CoreUnaryRequest[] = [];
+  const transport: CoreTransport = {
+    async unary<Response>(request: CoreUnaryRequest): Promise<Response> {
+      calls.push(request);
+      return { ack: { ok: true } } as Response;
+    },
+    async *serverStream<Response>(): AsyncIterable<Response> {
+      throw new Error('unexpected Runtime stream');
+    },
+  };
+  const { accountProduct } = createNimiDesktopFirstPartyRuntimeClients({ appId: 'nimi.desktop', transport });
+  const result = await accountProduct.agents.terminateAgent({
+    agentId: 'local-agent:selected',
+    reason: 'partner-removed',
+    context: { appId: 'other', subjectUserId: 'other', ownerUserId: 'other', localAgentRef: 'local-agent:other', runtimeSourceRef: 'other' },
+  });
+  assert.equal(result.ack?.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.methodId, '/nimi.runtime.v1.RuntimeAgentService/TerminateAgent');
+  assert.deepEqual(calls[0]?.body, {
+    agentId: 'local-agent:selected', reason: 'partner-removed', context: { appId: 'nimi.desktop' },
+  });
+});
+
 test('Desktop machine product exposes Catalog and package intents without native completion', async () => {
   const calls: CoreUnaryRequest[] = [];
   const transport: CoreTransport = {

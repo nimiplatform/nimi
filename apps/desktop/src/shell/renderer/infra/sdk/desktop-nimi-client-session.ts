@@ -16,7 +16,6 @@ import {
   type NimiDesktopFirstPartyRuntimeClients,
   type NimiDesktopMachineProductRuntimeClient,
   type NimiDesktopRuntimeAgentPurposeClient,
-  type NimiHostRuntimeAgentLifecycleClient,
   type NimiRuntimeAccountCaller,
   type NimiRuntimeAgentAuthClient,
   type NimiRuntimeAgentLifecycleSurface,
@@ -78,12 +77,6 @@ export type DesktopHostRuntimeAgentClient = {
   readonly appId: string;
   readonly auth: NimiRuntimeAgentAuthClient;
   readonly agent: NimiDesktopRuntimeAgentPurposeClient;
-};
-
-type DesktopLifecycleCompatibleHostRuntimeAgentClient = DesktopHostRuntimeAgentClient & {
-  readonly agent: NimiDesktopRuntimeAgentPurposeClient & {
-    readonly terminateAgent: never;
-  };
 };
 
 export type DesktopRuntimeAgentDiscoverySurface = Pick<
@@ -403,26 +396,20 @@ export function getDesktopAgentConfigureClient() {
 	return getDesktopFormalAppClient().agentConfigure;
 }
 
-export function getDesktopHostRuntimeAgentClient(): DesktopHostRuntimeAgentClient;
-export function getDesktopHostRuntimeAgentClient(): DesktopLifecycleCompatibleHostRuntimeAgentClient;
-export function getDesktopHostRuntimeAgentClient() {
+export function getDesktopHostRuntimeAgentClient(): DesktopHostRuntimeAgentClient {
   const session = getDesktopRuntimeRealmSession();
   return {
     appId: session.appId,
     auth: session.accountRuntime.auth,
     agent: session.runtimeClients.agentPurpose,
-  } as DesktopLifecycleCompatibleHostRuntimeAgentClient;
+  };
 }
 
 export function createDesktopRuntimeAgentDiscoverySurface(
   getSubjectUserId: () => string | Promise<string | undefined> | undefined,
 ): DesktopRuntimeAgentDiscoverySurface {
   const lifecycle = createNimiHostRuntimeAgentLifecycleSurface({
-    // The SDK lifecycle constructor predates the protected Desktop profiles.
-    // Desktop exposes only this read-only projection, and the structural gate
-    // rejects lifecycle-only operations and alternate raw-client paths.
-    getRuntime:
-      getDesktopHostRuntimeAgentClient as unknown as () => NimiHostRuntimeAgentLifecycleClient,
+    getRuntime: getDesktopHostRuntimeAgentClient,
     getSubjectUserId,
     withScopes: withDesktopRuntimeProtectedScopes,
   });

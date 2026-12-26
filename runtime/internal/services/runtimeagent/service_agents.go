@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Service) TerminateAgent(ctx context.Context, req *runtimev1.TerminateAgentRequest) (*runtimev1.TerminateAgentResponse, error) {
+	if _, err := s.authorizeProtectedAccountAgent(ctx, req.GetContext(), req.GetAgentId(), "runtime.agent.admin"); err != nil {
+		return nil, err
+	}
 	return s.agentAdminRuntime().terminate(ctx, req)
 }
 

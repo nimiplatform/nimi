@@ -72,6 +72,11 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 		return nil, err
 	}
 	r.svc.mu.RUnlock()
+	// An unavailable deletion owner must not interrupt a live partner before
+	// Runtime can even start the durable termination.
+	if r.svc.sourceCognitionBridge == nil || r.svc.cognitionMemoryTermination == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_SERVICE_UNAVAILABLE)
+	}
 	r.svc.beginAgentTerminationFence(localAgentRef)
 	defer r.svc.endAgentTerminationFence(localAgentRef)
 	realtimeExecutor, realtimeFences := r.svc.fenceAgentRealtimeSessions(localAgentRef)
@@ -113,10 +118,6 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 			<-job.Done
 		}
 	}
-	if r.svc.sourceCognitionBridge == nil {
-		r.svc.mu.Unlock()
-		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, fmt.Errorf("source Cognition bridge is unavailable"), grpcerr.ReasonOptions{Message: "source Cognition deletion is unavailable"})
-	}
 	snapshot, found, snapshotErr := r.svc.realmSourceSnapshotStoreV2.sourceSnapshot(ctx, localAgentRef)
 	if snapshotErr != nil || !found {
 		r.svc.mu.Unlock()
@@ -126,10 +127,6 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, snapshotErr, grpcerr.ReasonOptions{Message: "source Cognition deletion binding is unavailable"})
 	}
 	scopeID := sourceCognitionScopeID(localAgentRef)
-	if r.svc.cognitionMemoryTermination == nil {
-		r.svc.mu.Unlock()
-		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, fmt.Errorf("Cognition Memory termination is unavailable"), grpcerr.ReasonOptions{Message: "Cognition Memory deletion is unavailable"})
-	}
 	_, fenceErr := r.svc.cognitionMemoryTermination.PrepareAgentTermination(
 		ctx,
 		localAgentRef,

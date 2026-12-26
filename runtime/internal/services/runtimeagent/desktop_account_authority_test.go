@@ -63,6 +63,51 @@ func TestDesktopAccountProductIdentityRejectsWrongOwnerAndInvalidation(t *testin
 	}
 }
 
+func TestDesktopTerminateAgentRequiresOwnedSelector(t *testing.T) {
+	t.Parallel()
+	svc := newRuntimeAgentTestService(t)
+	target := testMaterializeLocalAgent(t, svc, "account-current", "remove-this-partner")
+	other := testMaterializeLocalAgent(t, svc, "account-other", "keep-this-partner")
+	invalidated := make(chan struct{})
+	close(invalidated)
+	ctx := desktopAccountProductTestPrincipalContext("account-current", make(chan struct{}))
+	selector := func() *runtimev1.AgentRequestContext { return &runtimev1.AgentRequestContext{AppId: "nimi.desktop"} }
+	for _, tc := range []struct {
+		name     string
+		ctx      context.Context
+		selector *runtimev1.AgentRequestContext
+		id       string
+		code     codes.Code
+	}{
+		{"wrong owner", ctx, selector(), other, codes.NotFound},
+		{"foreign app", ctx, &runtimev1.AgentRequestContext{AppId: "another.app"}, target, codes.PermissionDenied},
+		{"body identity", ctx, &runtimev1.AgentRequestContext{AppId: "nimi.desktop", LocalAgentRef: other}, target, codes.InvalidArgument},
+		{"missing selector", ctx, nil, target, codes.InvalidArgument},
+		{"missing id", ctx, selector(), "", codes.InvalidArgument},
+		{"retired session", desktopAccountProductTestPrincipalContext("account-current", invalidated), selector(), target, codes.Unauthenticated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.TerminateAgent(tc.ctx, &runtimev1.TerminateAgentRequest{Context: tc.selector, AgentId: tc.id})
+			if status.Code(err) != tc.code {
+				t.Fatalf("expected %v, got %v", tc.code, err)
+			}
+		})
+	}
+	if _, err := svc.agentByID(target); err != nil {
+		t.Fatalf("denied call changed target: %v", err)
+	}
+	response, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{Context: selector(), AgentId: target})
+	if err != nil || !response.GetAck().GetOk() {
+		t.Fatalf("remove own partner: %v, %v", response, err)
+	}
+	if _, err := svc.agentByID(target); status.Code(err) != codes.NotFound {
+		t.Fatalf("removed partner still present: %v", err)
+	}
+	if _, err := svc.agentByID(other); err != nil {
+		t.Fatalf("other account's partner changed: %v", err)
+	}
+}
+
 func TestM1DesktopAccountRuntimeAgentOwnershipMatrix(t *testing.T) {
 	svc := newRuntimeAgentTestService(t)
 	currentAgentID := testMaterializeLocalAgent(t, svc, "account-current", "m1-current-agent")

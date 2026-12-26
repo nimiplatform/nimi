@@ -11,6 +11,7 @@ import (
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	cognitionservice "github.com/nimiplatform/nimi/runtime/internal/services/cognition"
 	"google.golang.org/grpc/codes"
@@ -456,9 +457,18 @@ func TestTerminateAgentFailsClosedWhenSourceCognitionOwnerIsUnavailable(t *testi
 	if _, err := materializeRealmSourceTestAgent(t, svc, ctx, &realmSourceTestAgentInput{Context: testRuntimeAgentIdentityContext(runtimeSourceRef)}); err != nil {
 		t.Fatal(err)
 	}
-	svc.sourceCognitionBridge = nil
-	if _, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{Context: testRuntimeAgentIdentityContext(runtimeSourceRef)}); status.Code(err) != codes.Unavailable {
-		t.Fatalf("TerminateAgent with unavailable Cognition owner = %v", err)
+	bridge := svc.sourceCognitionBridge
+	for _, missing := range []string{"source", "memory"} {
+		if missing == "source" {
+			svc.sourceCognitionBridge = nil
+		} else {
+			svc.sourceCognitionBridge = bridge
+			svc.cognitionMemoryTermination = nil
+		}
+		_, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{Context: testRuntimeAgentIdentityContext(runtimeSourceRef)})
+		if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.Unavailable || reason != runtimev1.ReasonCode_AI_LOCAL_SERVICE_UNAVAILABLE {
+			t.Fatalf("TerminateAgent with unavailable %s owner = %v", missing, err)
+		}
 	}
 	if _, err := svc.GetAgent(ctx, &runtimev1.GetAgentRequest{Context: testRuntimeAgentIdentityContext(runtimeSourceRef)}); err != nil {
 		t.Fatalf("failed termination removed Runtime Agent: %v", err)

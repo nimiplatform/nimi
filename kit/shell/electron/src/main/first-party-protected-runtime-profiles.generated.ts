@@ -108,6 +108,7 @@ export const NIMI_ELECTRON_FIRST_PARTY_PROTECTED_RUNTIME_PROFILES = {
       "/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/ListAgents": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/GetAgent": { kind: "unary" },
+      "/nimi.runtime.v1.RuntimeAgentService/TerminateAgent": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/GetConversationAnchorSnapshot": { kind: "unary" },
       "/nimi.runtime.v1.RuntimeAgentService/ListAgentConversationSummaries": { kind: "unary" },
