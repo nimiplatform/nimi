@@ -11,7 +11,7 @@ import { useDesktopRendererCommands } from '../../renderer/binding-context.js';
 import { formatBytes } from '../../components/download-format.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { appIconUrlsForEntries } from '../apps/apps-entry-groups.js';
-import { appPackageFailureReason } from '../apps/apps-card-fields.js';
+import { appPackageFailureReason, hasPackageTransferProgress } from '../apps/apps-card-fields.js';
 import { useAppsDownloads } from '../apps/apps-downloads-context.js';
 import { packageJobKey } from '../apps/apps-downloads-observer.js';
 import { appDownloadPhase } from '../apps/apps-downloads-view.js';
@@ -505,6 +505,8 @@ export function GlobalDownloadsView() {
             {appGroups.map(({ job, attempts, jobs }) => {
               const entry = appEntries.get(job.appId);
               const stage = appJobStage(appDownloadPhase(job));
+              const lane = appJobLane(job.phase);
+              const showBytes = lane !== 'active' || hasPackageTransferProgress(job);
               const failure = appPackageFailureReason(job);
               const displayName = job.displayName || entry?.identity.displayName || job.appId;
               return (
@@ -513,10 +515,10 @@ export function GlobalDownloadsView() {
                   testId={`download-app:${packageJobKey(job)}`}
                   title={displayName}
                   kind="app"
-                  lane={appJobLane(job.phase)}
+                  lane={lane}
                   stage={stage}
-                  bytes={Number(job.bytesCompleted)}
-                  total={Number(job.bytesTotal)}
+                  bytes={showBytes ? Number(job.bytesCompleted) : 0}
+                  total={showBytes ? Number(job.bytesTotal) : undefined}
                   attempts={attempts}
                   headerAction={removeButton(jobs.map(appHistoryRecord))}
                   at={job.updatedAt ? new Date(Number(job.updatedAt.seconds) * 1000).toISOString() : undefined}

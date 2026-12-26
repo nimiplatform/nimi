@@ -191,8 +191,20 @@ export function appPackagePhaseLocaleKey(job: AppPackageJob): AppPackagePhaseLoc
   }
 }
 
+// Runtime retains the transfer counters while verifying and staging the package.
+// They cannot measure the progress of those later phases.
+export function hasPackageTransferProgress(job: AppPackageJob): boolean {
+  return job.progressBasis === AppPackageProgressBasis.BYTES && (
+    job.phase === AppPackageJobPhase.DOWNLOADING
+    || job.phase === AppPackageJobPhase.PAUSED
+    || job.phase === AppPackageJobPhase.READING_LOCAL
+    || job.phase === AppPackageJobPhase.ACQUIRING_MISSING
+    || (job.phase === AppPackageJobPhase.QUEUED && Number(job.bytesCompleted) > 0)
+  );
+}
+
 export function appPackageProgressText(job: AppPackageJob): string | null {
-  if (job.progressBasis === AppPackageProgressBasis.BYTES && job.bytesTotal) {
+  if (hasPackageTransferProgress(job) && job.bytesTotal) {
     const completed = safeUnsignedBigInt(job.bytesCompleted);
     const total = safeUnsignedBigInt(job.bytesTotal);
     if (completed !== null && total !== null && total > 0n) {

@@ -1192,7 +1192,11 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
       try {
-        const renderCatalog = (recent: StorefrontCard[]) => act(async () => {
+        const renderCatalog = (
+          recent: StorefrontCard[],
+          hostTarget = 'windows-x86_64',
+          entries = [privateInscape],
+        ) => act(async () => {
           root.render(
             <AppStoreProvider store={store}>
               <TooltipProvider>
@@ -1200,12 +1204,12 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   unifiedDirectory={directory}
                   destination={{ id: 'apps' }}
                   navigation={store.navigation}
-                  hostTarget="windows-x86_64"
+                  hostTarget={hostTarget}
                   onOpenExternal={async (url) => { openedExternal.push(url); }}
                   recentWeb={{ products: recent, open: (url) => { openedExternal.push(url); } }}
                   projection={{
                     status: 'loaded',
-                    entries: [privateInscape],
+                    entries,
                     catalogStatus: 'loaded',
                     runtimeError: null,
                   }}
@@ -1285,6 +1289,20 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(reopen, 'a visited Web app can be reopened from Continue');
         await act(async () => reopen.click());
         assert.deepEqual(openedExternal, [parentos.web!.url]);
+
+        await renderCatalog([], 'macos-aarch64');
+        const macRow = doc.querySelector('[data-testid="apps-rail-app-nimi.parentos"]');
+        assert.match(macRow?.textContent ?? '', /当前操作系统暂不支持桌面安装，可直接使用网页版/);
+        assert.doesNotMatch(macRow?.textContent ?? '', /桌面未安装/);
+
+        const staging = makeEntry({
+          appId: 'nimi.parentos',
+          packageJob: { phase: AppPackageJobPhase.STAGING, bytesCompleted: '1024000' },
+        });
+        await renderCatalog([], 'windows-x86_64', [staging]);
+        const installing = doc.querySelector('[data-testid="apps-rail-app-nimi.parentos"]');
+        assert.match(installing?.textContent ?? '', /正在准备发布文件/);
+        assert.doesNotMatch(installing?.textContent ?? '', /正在下载|100%/);
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
@@ -1569,6 +1587,8 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(doc.querySelector('[data-testid="apps-store-detail-open-web"]'));
         assert.equal(doc.querySelector('[data-testid="apps-store-detail-install"]'), null);
         assert.equal(doc.querySelector('.sf-prerequisites'), null);
+        const webReadyChip = doc.querySelector('[data-testid="apps-detail-web-ready-desktop-uninstalled"]');
+        assert.equal(webReadyChip, null, 'an incompatible desktop build must not be advertised as merely uninstalled');
         const unsupportedNote = doc.querySelector('.sf-actions [data-testid="apps-detail-unsupported-os"]');
         assert.ok(unsupportedNote, 'dual-carrier app must explain why desktop install is unavailable on unsupported OS');
         assert.match(unsupportedNote.textContent ?? '', /not available for this operating system.*web version/i);

@@ -14,16 +14,17 @@ import (
 
 const macOSExecutionProfileRef = "macos-user-mode-same-session-v1"
 
-func makeStagingParents(root *os.Root, parent string, mode os.FileMode) error {
+func makeStagingParents(root *os.Root, parent string, mode os.FileMode, prepared map[string]bool) error {
 	if err := root.MkdirAll(parent, mode); err != nil {
 		return err
 	}
-	if mode == 0o755 {
-		for directory := parent; directory != "."; directory = filepath.Dir(directory) {
+	for directory := parent; directory != "." && !prepared[directory]; directory = filepath.Dir(directory) {
+		if mode == 0o755 {
 			if err := root.Chmod(directory, mode); err != nil {
 				return err
 			}
 		}
+		prepared[directory] = true
 	}
 	return nil
 }

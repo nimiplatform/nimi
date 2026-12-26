@@ -4,6 +4,7 @@ import type { LocalDevelopmentRegistration } from '../src/shell/renderer/feature
 import {
   appArtworkFor,
   appPackagePhaseLocaleKey,
+  appPackageProgressText,
   appRunTransition,
   appRunVisualState,
   appSourceForEntry,
@@ -164,6 +165,22 @@ describe('Apps Runtime package presentation', () => {
     reasonCode: '',
     cancelable: false,
   } as AppPackageJob;
+
+  it('reports file transfer bytes only during transfer, keeping distinct installation step progress', () => {
+    const job = {
+      ...uninstallingJob, kind: AppPackageJobKind.INSTALL,
+      progressBasis: AppPackageProgressBasis.BYTES, bytesCompleted: '1024', bytesTotal: '1024',
+    };
+    for (const phase of [AppPackageJobPhase.VERIFYING, AppPackageJobPhase.STAGING, AppPackageJobPhase.COMMITTING]) {
+      assert.equal(appPackageProgressText({ ...job, phase }), null);
+    }
+    assert.equal(appPackageProgressText({ ...job, phase: AppPackageJobPhase.QUEUED, bytesCompleted: '0' }), null);
+    assert.equal(appPackageProgressText({ ...job, phase: AppPackageJobPhase.DOWNLOADING, bytesCompleted: '512' }), '50%');
+    assert.equal(appPackageProgressText({
+      ...job, phase: AppPackageJobPhase.STAGING,
+      progressBasis: AppPackageProgressBasis.STEPS, stepsCompleted: '2', stepsTotal: '3',
+    }), '2/3');
+  });
 
   it('preserves local-development priority and maps imported committed releases', () => {
     const local = entry();

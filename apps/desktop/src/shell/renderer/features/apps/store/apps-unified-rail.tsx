@@ -212,15 +212,16 @@ export function AppsUnifiedRail({
       );
     }
     if (status.runTransition || status.activePackageJob) {
+      const label = status.runTransition
+        ? t(`Apps.runState.${status.runTransition}`)
+        : status.packageJobPhaseKey ? t(`Apps.phase.${status.packageJobPhaseKey}`) : t('Apps.rail.progressSection');
       return (
-        <span className="inline-flex shrink-0 items-center text-[var(--nimi-text-secondary)]">
-          <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          <span className="sr-only">
-            {status.runTransition
-              ? t(`Apps.runState.${status.runTransition}`)
-              : status.packageJobPhaseKey ? t(`Apps.phase.${status.packageJobPhaseKey}`) : t('Apps.rail.progressSection')}
+        <Tooltip content={label} placement="top">
+          <span className="inline-flex shrink-0 items-center text-[var(--nimi-text-secondary)]">
+            <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <span className="sr-only">{label}</span>
           </span>
-        </span>
+        </Tooltip>
       );
     }
     if (status.isRunning) {
@@ -233,6 +234,9 @@ export function AppsUnifiedRail({
     }
     if (status.stateKind === 'web-ready-desktop-uninstalled') {
       return <span className="sr-only">{t('Apps.unified.webReadyDesktopUninstalled')}</span>;
+    }
+    if (status.stateKind === 'web-only' && status.desktopUnsupported) {
+      return <span className="sr-only">{t('Apps.unified.unsupportedOsWebAvailable')}</span>;
     }
     return null;
   };

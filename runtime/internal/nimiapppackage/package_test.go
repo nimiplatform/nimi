@@ -37,7 +37,7 @@ type archiveFixtureEntry struct {
 
 type runtimeEntryVerifierFunc func(context.Context, string, [sha256.Size]byte) error
 
-func macOSArchiveFixture(t *testing.T, linkTarget string) (string, Expected) {
+func macOSArchiveFixture(t *testing.T, linkTarget string, extra ...archiveFixtureEntry) (string, Expected) {
 	t.Helper()
 	manifest := validManifest()
 	manifest.OS, manifest.Arch, manifest.TargetID = "macos", "arm64", "macos-aarch64"
@@ -55,6 +55,7 @@ func macOSArchiveFixture(t *testing.T, linkTarget string) (string, Expected) {
 		canonicalFixtureEntry("payload/Example.app/Contents/Frameworks/F.framework/Versions/Current", []byte(linkTarget), 0o777),
 	)
 	entries[len(entries)-1].mode = 0o120777
+	entries = append(entries, extra...)
 	archive, expected := writeArchiveFixture(t, entries)
 	expected.OS, expected.Arch, expected.TargetID = manifest.OS, manifest.Arch, manifest.TargetID
 	expected.RuntimeEntry, expected.ExecutionProfileRef = manifest.RuntimeEntry, macOSExecutionProfileRef

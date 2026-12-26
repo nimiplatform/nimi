@@ -11,6 +11,7 @@ import {
   SHELL_CHROME_TOOLTIP_CLASS,
 } from '../../app-shell/layouts/shell-chrome-classes.js';
 import { useAppsDownloads } from '../apps/apps-downloads-context.js';
+import { hasPackageTransferProgress } from '../apps/apps-card-fields.js';
 import { packageJobIsTerminal } from '../apps/apps-downloads-observer.js';
 import { useGlobalDownloads } from './global-downloads-context.js';
 import { isDownloadTerminal } from './runtime-config-model-center-utils.js';
@@ -28,7 +29,7 @@ export function GlobalDownloadsNavigation({ onOpen, selected = false }: { readon
   const known = activeTransfers.length + activeAppJobs.length > 0
     && !downloads?.environments.some((job) => isNimiRuntimeLocalEnvironmentDependencyJobActiveState(job.state))
     && activeTransfers.every((item) => typeof item.bytesTotal === 'number' && item.bytesTotal > 0)
-    && activeAppJobs.every((job) => Number(job.bytesTotal) > 0);
+    && activeAppJobs.every((job) => hasPackageTransferProgress(job) && Number(job.bytesTotal) > 0);
   const received = activeTransfers.reduce((total, item) => total + item.bytesReceived + item.bytesReused, 0)
     + activeAppJobs.reduce((total, job) => total + Number(job.bytesCompleted), 0);
   const total = activeTransfers.reduce((sum, item) => sum + (item.bytesTotal ?? 0), 0)

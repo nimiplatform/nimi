@@ -149,7 +149,11 @@ export function discoveryCardStatus(
   language: string,
 ): string {
   const zh = isChinese(language);
-  if (status.stateKind === 'unsupported' || (status.stateKind === 'web-ready-desktop-uninstalled' && carrier === 'desktop')) {
+  const showDesktopStatus = carrier === 'desktop' && (
+    status.stateKind === 'web-ready-desktop-uninstalled'
+    || (status.stateKind === 'web-only' && status.desktopUnsupported)
+  );
+  if (status.stateKind === 'unsupported' || showDesktopStatus) {
     return desktopInstallBadge(status, zh).label;
   }
   return status.cardBadges
@@ -270,7 +274,7 @@ export function resolveUnifiedAppStatus(input: {
     stateKind = 'blocked';
   } else if (installed) {
     stateKind = 'installed';
-  } else if (webOpenable && declaresDesktop) {
+  } else if (webOpenable && declaresDesktop && !desktopUnsupported) {
     stateKind = 'web-ready-desktop-uninstalled';
   } else if (webOpenable) {
     stateKind = 'web-only';

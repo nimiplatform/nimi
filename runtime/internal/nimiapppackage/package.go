@@ -333,7 +333,13 @@ func materialize(ctx context.Context, archivePath string, ownerRoot *os.Root, st
 	var archiveHostDigest [sha256.Size]byte
 	hostHasher := sha256.New()
 	buffer := make([]byte, 128*1024)
-	for _, entry := range archive.canonical.entries {
+	entries := archive.canonical.entries
+	lastFile := len(entries) - 1
+	for lastFile >= 0 && entries[lastFile].Mode&os.ModeSymlink != 0 {
+		lastFile--
+	}
+	prepared := make(map[string]bool)
+	for index, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			_ = root.Close()
 			return Materialized{}, err
@@ -359,8 +365,8 @@ func materialize(ctx context.Context, archivePath string, ownerRoot *os.Root, st
 		writeDigestHeader(tree, entry.Name, int64(entry.UncompressedSize))
 		name := filepath.FromSlash(entry.Name)
 		parent := filepath.Dir(name)
-		if parent != "." {
-			if err := makeStagingParents(root, parent, directoryMode); err != nil {
+		if parent != "." && !prepared[parent] {
+			if err := makeStagingParents(root, parent, directoryMode, prepared); err != nil {
 				_ = root.Close()
 				return Materialized{}, fmt.Errorf("create nimiapp staging directory: %w", err)
 			}
@@ -394,7 +400,7 @@ func materialize(ctx context.Context, archivePath string, ownerRoot *os.Root, st
 		}
 		var syncErr error
 		if durable {
-			syncErr = output.Sync()
+			syncErr = syncStagedFile(output, index == lastFile)
 		}
 		closeOutputErr := output.Close()
 		if copyErr != nil || syncErr != nil || closeOutputErr != nil {
