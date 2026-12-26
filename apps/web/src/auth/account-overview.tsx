@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
-import { StatusBadge } from '@nimiplatform/kit/ui';
+import { HomeExplore } from './account-home-explore.js';
 import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
@@ -11,11 +11,10 @@ import {
   ArrowUpRight,
   Blocks,
   Check,
-  ChevronRight,
   Clipboard,
   Compass,
   Copy,
-  Monitor,
+  Info,
   RefreshCw,
   ShieldCheck,
   TriangleAlert,
@@ -50,6 +49,7 @@ export type OverviewRuntimeStatus =
 export type PrimaryRuntimeSummary = PrimaryRuntimeBindingSummary;
 
 export type HostedWebAppEntry = {
+  appId: string;
   slug: string;
   displayName: string;
   names?: Record<string, string>;
@@ -79,6 +79,7 @@ export function hostedWebAppsFromProducts(
     const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
     const icon = card.media.icon;
     entries.push({
+      appId: card.app_id,
       slug: card.slug,
       displayName: card.display_name,
       names: card.names,
@@ -112,6 +113,52 @@ function resolveAppBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): string | 
   if (localizedTag) return localizedTag;
   if (app.genre) return storefrontText(app.genre.label, locale);
   return null;
+}
+
+// Editorial artwork is associated with catalog identities only. The directory owns eligibility and URLs.
+const HOME_IDEAS = [
+  { appId: 'io.github.nimiplatform.asbplayer', title: 'homeListening', image: new URL('./home-art/listening.webp', import.meta.url).href },
+  { appId: 'io.github.nimiplatform.chatbox', title: 'homeReading', image: new URL('./home-art/reading.webp', import.meta.url).href },
+  { appId: 'io.github.nimiplatform.bolt-diy', title: 'homeCoding', image: new URL('./home-art/coding.webp', import.meta.url).href },
+] as const;
+
+function AppIcon({ app, locale }: { app: HostedWebAppEntry; locale: 'zh' | 'en' }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const icon = app.icons?.[locale] ?? app.iconUrl;
+  return icon && icon !== failedUrl ? (
+    <img
+      className="ac-home-app-icon"
+      src={icon}
+      crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
+      alt=""
+      width={80}
+      height={80}
+      decoding="async"
+      onError={() => setFailedUrl(icon)}
+    />
+  ) : (
+    <span className="ac-home-app-icon ac-app-tile-icon--fallback"><Blocks aria-hidden="true" /></span>
+  );
+}
+
+function LaunchLink({ shortcut, className, locale, children, task }: {
+  shortcut: { name: string; detail: string; launch: string; paused: boolean };
+  className: string;
+  locale: 'zh' | 'en';
+  children: ReactNode;
+  task?: string;
+}) {
+  const c = accountCopyForLocale(locale);
+  const label = task ? `${task} · ${shortcut.name}` : shortcut.name;
+  return shortcut.paused ? (
+    <Link className={className} to={shortcut.detail} aria-label={`${label} · ${c('appsPaused')} · ${c('overviewAppDetails')}`}>
+      {children}
+    </Link>
+  ) : (
+    <a className={className} href={shortcut.launch} target="_blank" rel="noreferrer" aria-label={`${c('overviewOpenAppAria')} ${label}`}>
+      {children}
+    </a>
+  );
 }
 
 export function InstallNimiPanel({
@@ -274,7 +321,6 @@ export function AccountOverviewView({
   const { copyText: copyHandleText, status: handleCopyStatus } = useCopyFeedback(2000);
   const copiedHandle = handleCopyStatus === 'copied';
   const copyHandleFailed = handleCopyStatus === 'error';
-  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const twoFactor = user.isTwoFactorEnabled === true;
@@ -321,201 +367,105 @@ export function AccountOverviewView({
       ? new Date(validAfterMs).toLocaleTimeString(zh ? 'zh-CN' : 'en-US')
       : null;
 
-    const hostTone = connected
-      ? 'success'
-      : presence === 'recently_online'
-        ? 'success'
-        : presence === 'offline'
-          ? 'warning'
-          : 'neutral';
-    const hostStateLabel = connected
-      ? c('overviewDirect')
-      : presence === 'recently_online'
-        ? c('overviewOnline')
-        : presence === 'offline'
-          ? c('overviewOffline')
-          : c('overviewBoundBadge');
+    const showOffline = !connected && presence === 'offline';
+    const shortcuts = quickApps.map((app) => {
+      const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
+      const source = app.web.client_id && access?.bindingId === binding.bindingId
+        ? access.sources.find((item) => item.clientId === app.web.client_id)
+        : undefined;
+      const paused = source?.state === RemoteSourceAccessState.PAUSED;
+      return {
+        app, name, paused,
+        detail: withLocaleQuery(`/account/apps/${app.slug}`, locale),
+        launch: buildAppLaunchUrl(app.web.url, locale),
+      };
+    });
+
+    const ideas = HOME_IDEAS.flatMap((idea) => {
+      const shortcut = shortcuts.find(({ app }) => app.appId === idea.appId);
+      return shortcut ? [{ ...idea, shortcut }] : [];
+    });
 
     return (
       <div className="ac-overview ac-overview--bound" data-overview-mode="bound">
-        <header className="ac-home-greeting">
-          <div className="ac-space-identity">
-            <AccountAvatar user={user} size="normal" />
-            <div className="ac-portal-greeting">
-              <div className="ac-portal-greeting-row">
-                <h1 tabIndex={-1}>
-                  {c('overviewBoundHeading')}
-                  {locale === 'en' ? ' ' : ''}
-                  {displayName}
-                </h1>
-                {handle ? <span className="ac-space-handle">@{handle}</span> : null}
-              </div>
-              <p className="ac-space-subtitle">{c('welcome')}</p>
-            </div>
-          </div>
-
-          <div className="ac-home-greeting-actions">
-            <Link to="/account/runtime" className="ac-home-host-chip">
-              <Monitor size={15} aria-hidden="true" />
-              <span className="ac-home-host-chip-name">{binding.displayName || c('runtime')}</span>
-              <StatusBadge tone={hostTone}>{hostStateLabel}</StatusBadge>
-              <ChevronRight size={14} aria-hidden="true" />
-            </Link>
-
-            {pendingReceivedCount && pendingReceivedCount > 0 ? (
-              <Link to="/account/friends?view=received" className="ac-space-pending-link">
-                <UsersRound size={14} aria-hidden="true" />
-                <span>
-                  {pendingReceivedCount} {c('overviewPendingRequests')}
-                </span>
-                <ArrowRight size={13} aria-hidden="true" />
-              </Link>
-            ) : null}
-          </div>
-        </header>
-
-        {validAfterText ? (
-          <HomeRecessedWell padding="sm" className="flex items-center justify-between gap-3">
-            <span className="ac-space-activation">
-              {c('runtimeActivationTime')}{' '}
-              <time dateTime={binding.validAfter}>{validAfterText}</time>
+        {(validAfterText || showOffline) && (
+          <HomeRecessedWell padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {validAfterText
+                ? <>{c('runtimeActivationTime')} <time dateTime={binding.validAfter}>{validAfterText}</time></>
+                : c('homeOfflineNote')}
             </span>
-            <Link to="/account/runtime" className="ac-text-link">
+            <Link to={withLocaleQuery('/account/runtime', locale)} className="ac-text-link">
               {c('overviewManageHost')}
             </Link>
           </HomeRecessedWell>
-        ) : null}
-
+        )}
         <section className="ac-home-section" aria-labelledby="ac-webapps-title">
           <div className="ac-home-section-head">
-            <div className="ac-home-section-title">
-              <h2 id="ac-webapps-title">
-                {catalogStatus !== 'ready' || quickApps.length > 0 ? c('overviewWebAppsTitle') : c('overviewNoWebAppsTitle')}
-              </h2>
-            </div>
-            <Link className="ac-launchpad-explore" to={appsHref}>
-              <span>{c('overviewExploreApps')}</span>
-              <ArrowRight size={14} aria-hidden="true" />
+            <h1 id="ac-webapps-title" tabIndex={-1}>{c('homeQuickLaunch')}</h1>
+            <Link className="ac-home-more" to={appsHref}>
+              {c('homeAllApps')} <ArrowRight size={19} aria-hidden="true" />
             </Link>
           </div>
-
-          {catalogFeedback ?? (quickApps.length > 0 ? (
-            <div className="ac-quick-apps-grid">
-              {quickApps.map((app) => {
-                const badge = resolveAppBadge(app, locale);
-                const icon = app.icons?.[locale] ?? app.iconUrl;
-                const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
-                const matchedSource = app.web.client_id
-                  ? access?.sources.find((item) => item.clientId === app.web.client_id)
-                  : undefined;
-                const isPaused = matchedSource?.state === RemoteSourceAccessState.PAUSED;
-                const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
+          {catalogFeedback ?? (shortcuts.length ? (
+            <div className="ac-launchers">
+              {shortcuts.map((shortcut) => {
+                const { app, name, detail, paused } = shortcut;
+                const description = [resolveAppBadge(app, locale), app.summary[locale]].filter(Boolean).join(' · ');
                 return (
-                  <article className="ac-quick-app-card" key={app.slug}>
-                    <Link to={detailHref} className="ac-quick-app-main">
-                      <span className="ac-app-tile-icon-frame">
-                        {icon && !failedIcons[icon] ? (
-                          <img
-                            src={icon}
-                            crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
-                            alt=""
-                            width={42}
-                            height={42}
-                            className="ac-app-tile-icon"
-                            loading="lazy"
-                            decoding="async"
-                            onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
-                          />
-                        ) : (
-                          <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
-                            <Blocks size={18} />
-                          </span>
-                        )}
-                      </span>
-                      <div className="ac-quick-app-copy">
-                        <div className="ac-quick-app-title-row">
-                          <strong>{name}</strong>
-                          {badge ? <span className="ac-app-tile-category">{badge}</span> : null}
-                        </div>
-                        <p className="ac-quick-app-summary">{app.summary[locale]}</p>
-                      </div>
-                    </Link>
-
-                    {isPaused ? (
-                      <Link className="ac-quick-app-btn ac-quick-app-btn--muted" to={detailHref}>
-                        <span>{c('appsPaused')}</span>
-                      </Link>
-                    ) : (
-                      <a
-                        className="ac-quick-app-btn"
-                        href={buildAppLaunchUrl(app.web.url, locale)}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`${c('overviewOpenAppAria')} ${name}`}
+                  <div className="ac-launcher" key={app.slug}>
+                    <LaunchLink shortcut={shortcut} className="ac-launcher-main" locale={locale}>
+                      <AppIcon app={app} locale={locale} />
+                      <strong>{name}</strong>
+                      {paused && <span className="ac-launcher-status">{c('appsPaused')}</span>}
+                    </LaunchLink>
+                    {!paused && (
+                      <Link
+                        className="ac-launcher-info"
+                        to={detail}
+                        title={description || name}
+                        aria-label={`${c('overviewAppDetails')} · ${name}`}
                       >
-                        <span>{c('appsOpen')}</span>
-                        <ArrowUpRight size={13} aria-hidden="true" />
-                      </a>
+                        <Info size={16} aria-hidden="true" />
+                      </Link>
                     )}
-                  </article>
+                  </div>
                 );
               })}
             </div>
           ) : (
-            <HomeRecessedWell padding="md" className="flex flex-wrap items-center justify-between gap-4">
-              <p className="text-sm text-[var(--nimi-text-secondary)]">{c('overviewNoWebAppsBody')}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={appsHref}>
-                  <Blocks size={15} aria-hidden="true" />
-                  <span>{c('overviewExploreApps')}</span>
-                </Link>
-                <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={exploreHref}>
-                  <Compass size={15} aria-hidden="true" />
-                  <span>{c('overviewExploreHome')}</span>
-                </Link>
-              </div>
-            </HomeRecessedWell>
+            <p className="ac-muted">{c('overviewNoWebAppsBody')}</p>
           ))}
         </section>
 
-        <section className="ac-portal-shortcuts" aria-label={c('overviewQuickNav')}>
-          <Link to={exploreHref} className="ac-portal-shortcut">
-            <span className="ac-portal-shortcut-icon" aria-hidden="true">
-              <Compass size={18} />
-            </span>
-            <div className="ac-portal-shortcut-copy">
-              <strong>{c('overviewExploreHome')}</strong>
-              <p>{c('overviewExploreSummary')}</p>
-            </div>
-            <ChevronRight size={15} aria-hidden="true" />
-          </Link>
+        <HomeExplore accountId={String(user.id)} locale={locale}>
+          {ideas.length > 0 && (
+            <section className="ac-home-section" aria-labelledby="ac-ideas-title">
+              <h2 id="ac-ideas-title">{c('homeIdeas')}</h2>
+              <div className="ac-app-ideas">
+                {ideas.map(({ shortcut, title, image }) => (
+                  <LaunchLink key={shortcut.app.slug} shortcut={shortcut} className="ac-app-idea" locale={locale} task={c(title)}>
+                    <img className="ac-idea-art" src={image} alt="" width={960} height={564} loading="lazy" />
+                    <div className="ac-idea-caption">
+                      <AppIcon app={shortcut.app} locale={locale} />
+                      <div>
+                        <strong>{c(title)}</strong>
+                        <span>{shortcut.name}{shortcut.paused && ` · ${c('appsPaused')}`}</span>
+                      </div>
+                      {shortcut.paused ? <Info size={18} aria-hidden="true" /> : <ArrowUpRight size={21} aria-hidden="true" />}
+                    </div>
+                  </LaunchLink>
+                ))}
+              </div>
+            </section>
+          )}
+        </HomeExplore>
 
-          <Link to="/account/runtime" className="ac-portal-shortcut">
-            <span className="ac-portal-shortcut-icon" aria-hidden="true">
-              <Monitor size={18} />
-            </span>
-            <div className="ac-portal-shortcut-copy">
-              <strong>{c('overviewManageHost')}</strong>
-              <p>{c('overviewHostSummary')}</p>
-            </div>
-            <ChevronRight size={15} aria-hidden="true" />
-          </Link>
-
-          <Link to="/account/security" className="ac-portal-shortcut">
-            <span className="ac-portal-shortcut-icon" aria-hidden="true">
-              <ShieldCheck size={18} />
-            </span>
-            <div className="ac-portal-shortcut-copy">
-              <strong>{c('overviewStatusSecurity')}</strong>
-              <p>
-                {twoFactor
-                  ? `${c('twoFactor')} · ${c('enabled')}`
-                  : c('overviewSecuritySummary')}
-              </p>
-            </div>
-            <ChevronRight size={15} aria-hidden="true" />
-          </Link>
-        </section>
+        <footer className="ac-home-footer">
+          <span>Nimi Home</span>
+          <Link to={withLocaleQuery('/account/download', locale)}>{c('homeDownload')}</Link>
+          <Link to={withLocaleQuery('/account/profile', locale)}>{c('homeAccountSettings')}</Link>
+        </footer>
       </div>
     );
   }
@@ -611,30 +561,13 @@ export function AccountOverviewView({
           </div>
           <div className="ac-quick-apps-grid">
             {quickApps.map((app) => {
-              const icon = app.icons?.[locale] ?? app.iconUrl;
               const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
               const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
               return (
                 <article className="ac-quick-app-card" key={app.slug}>
                   <Link to={detailHref} className="ac-quick-app-main">
                     <span className="ac-app-tile-icon-frame">
-                      {icon && !failedIcons[icon] ? (
-                        <img
-                          src={icon}
-                          crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
-                          alt=""
-                          width={42}
-                          height={42}
-                          className="ac-app-tile-icon"
-                          loading="lazy"
-                          decoding="async"
-                          onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
-                        />
-                      ) : (
-                        <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
-                          <Blocks size={18} />
-                        </span>
-                      )}
+                      <AppIcon app={app} locale={locale} />
                     </span>
                     <div className="ac-quick-app-copy">
                       <strong>{name}</strong>

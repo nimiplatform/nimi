@@ -7,7 +7,7 @@ import {
   type HomeStageContentWidth,
 } from '@nimiplatform/home-shell-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation, type Blocker } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, type Blocker } from 'react-router-dom';
 import {
   AppWindow,
   ArrowDownToLine,
@@ -22,6 +22,7 @@ import {
   LogOut,
   Monitor,
   Pencil,
+  Search,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -39,6 +40,7 @@ import {
   useNimiReducedMotion,
 } from '@nimiplatform/kit/ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
+import { STOREFRONT_SEARCH_MAX_LENGTH } from '@nimiplatform/storefront-ui/core';
 import { accountHandle } from './account-center-model.js';
 import { LanguageToggle } from '../shared/language-toggle.js';
 import { usePublicPageLocale } from '../shared/use-page-locale.js';
@@ -183,7 +185,7 @@ function IdentityMenu({
   working,
   onSignOut,
 }: {
-  placement: 'rail' | 'topbar';
+  placement: 'rail' | 'topbar' | 'home';
   user: Record<string, unknown>;
   displayName: string;
   secondaryIdentity: string | null;
@@ -298,6 +300,7 @@ function IdentityMenu({
     <button
       ref={menuTriggerRef}
       type="button"
+      aria-label={displayName}
       className={`ac-identity-trigger${menuOpen ? ' is-open' : ''}`}
       aria-expanded={menuOpen}
       aria-haspopup="menu"
@@ -475,6 +478,36 @@ function IdentityMenu({
   );
 }
 
+function HomeNavigation({ locale }: { locale: 'zh' | 'en' }) {
+  const c = useAccountCopy();
+  const navigate = useNavigate();
+  const searchLabel = c('overviewSearchAppsPlaceholder');
+  return (
+    <>
+      <nav className="ac-home-nav" aria-label="Nimi Home">
+        <NavLink end to={withLocaleQuery('/account', locale)}>{c('navPortal')}</NavLink>
+        <NavLink to={withLocaleQuery('/account/apps', locale)}>{c('navApps')}</NavLink>
+        <NavLink to={withLocaleQuery('/account/explore', locale)}>{c('navExplore')}</NavLink>
+      </nav>
+      <form
+        className="ac-home-search"
+        role="search"
+        aria-label={searchLabel}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+          const params = new URLSearchParams({ lang: locale });
+          if (query) params.set('q', query);
+          navigate(`/account/apps?${params}`);
+        }}
+      >
+        <button type="submit" aria-label={searchLabel}><Search size={16} aria-hidden="true" /></button>
+        <input type="search" name="q" aria-label={searchLabel} placeholder={searchLabel} maxLength={STOREFRONT_SEARCH_MAX_LENGTH} />
+      </form>
+    </>
+  );
+}
+
 const RAIL_DESTINATIONS: Readonly<Record<string, { to: string; end?: boolean }>> = {
   home: { to: '/account', end: true },
   explore: { to: '/account/explore' },
@@ -519,6 +552,7 @@ export function AccountFrame({
   const [locale, setLocale] = usePublicPageLocale();
   const layoutMode = resolveLayoutMode(location.pathname);
   const stageWidth = resolveStageWidth(layoutMode);
+  const isHome = layoutMode === 'portal';
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const email = typeof user.email === 'string' && user.email.trim() ? user.email.trim() : null;
@@ -537,32 +571,17 @@ export function AccountFrame({
     return false;
   };
 
-  const pcPillMeta = hostStatus
-    ? hostStatus.state === 'connected'
-      ? {
-          tone: 'connected' as const,
-          label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '已直连' : 'Connected'}`,
-        }
-      : hostStatus.state === 'online'
-        ? {
-            tone: 'online' as const,
-            label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '在线' : 'Online'}`,
-          }
-        : hostStatus.state === 'offline'
-          ? {
-              tone: 'offline' as const,
-              label: `${hostStatus.displayName || 'My PC'} · ${locale === 'zh' ? '离线' : 'Offline'}`,
-            }
-          : hostStatus.state === 'unbound'
-            ? {
-                tone: 'unbound' as const,
-                label: locale === 'zh' ? '未绑定主电脑' : 'No primary PC',
-              }
-            : {
-                tone: 'unknown' as const,
-                label: hostStatus.displayName || (locale === 'zh' ? '我的主电脑' : 'My PC'),
-              }
-    : null;
+  const pcName = hostStatus?.state === 'unbound'
+    ? ''
+    : hostStatus?.displayName?.trim() || (locale === 'zh' ? '我的主电脑' : 'My PC');
+  const pcState = hostStatus ? {
+    connected: c('overviewDirect'),
+    online: c('overviewOnline'),
+    offline: locale === 'zh' ? '离线' : 'Offline',
+    unbound: locale === 'zh' ? '未绑定主电脑' : 'No primary PC',
+    unknown: isHome && hostStatus.displayName ? c('overviewBoundBadge') : '',
+  }[hostStatus.state] : '';
+  const pcLabel = [pcName, pcState].filter(Boolean).join(' · ');
 
   const railGroups: readonly HomeShellNavGroup[] = [
     {
@@ -661,10 +680,11 @@ export function AccountFrame({
 
   return (
     <HomeShellFrame
-      className="ac-root ac-root--home-shell"
+      className={`ac-root ac-root--home-shell${isHome ? ' ac-home-frame' : ''}`}
+      stageCardClassName={isHome ? 'ac-home-surface' : undefined}
       dataAccountLayout={layoutMode}
       navLabel="Nimi Home"
-      railVisible={layoutMode !== 'connect'}
+      railVisible={!isHome && layoutMode !== 'connect'}
       skipLink={(
         <a className="ac-skip" href="#account-content">
           {locale === 'zh' ? '跳到主要内容' : 'Skip to content'}
@@ -682,7 +702,8 @@ export function AccountFrame({
         </Tooltip>
       )}
       desktopTopBarLeading={(
-        <Link to={withLocaleQuery('/account', locale)} className="ac-brand ac-brand--compact" aria-label="Nimi Home">
+        <Link to={withLocaleQuery('/account', locale)} className={isHome ? 'ac-brand' : 'ac-brand ac-brand--compact'} aria-label="Nimi Home">
+          {isHome && <img src="/logo.svg" alt="" width={32} height={32} />}
           <span>Nimi Home</span>
         </Link>
       )}
@@ -694,16 +715,24 @@ export function AccountFrame({
       )}
       topBarTrailing={(
         <div className="ac-topbar-actions">
-          {pcPillMeta ? (
+          {isHome && <HomeNavigation locale={locale} />}
+          {hostStatus ? (
             <Link
               to={withLocaleQuery('/account/runtime', locale)}
               data-testid="home-shell-pc-status"
-              data-pc-state={pcPillMeta.tone}
+              data-pc-state={hostStatus.state}
               className="ac-topbar-pc-pill"
-              aria-label={`${c('runtimeNav')}: ${pcPillMeta.label}`}
+              aria-label={`${c('runtimeNav')}: ${pcLabel}`}
+              title={pcLabel}
             >
+              {isHome && <Monitor size={16} aria-hidden="true" />}
               <span className="ac-topbar-pc-dot" aria-hidden="true" />
-              <span className="ac-topbar-pc-label">{pcPillMeta.label}</span>
+              {isHome ? (
+                <>
+                  {pcName && <span className="ac-home-pc-name">{pcName}</span>}
+                  {pcState && <span>{pcState}</span>}
+                </>
+              ) : <span className="ac-topbar-pc-label">{pcLabel}</span>}
             </Link>
           ) : null}
 
@@ -729,8 +758,8 @@ export function AccountFrame({
             />
           </div>
 
-          <div className="md:hidden">
-            <IdentityMenu placement="topbar" {...identityMenuSharedProps} />
+          <div className={isHome ? undefined : "md:hidden"}>
+            <IdentityMenu placement={isHome ? 'home' : 'topbar'} {...identityMenuSharedProps} />
           </div>
         </div>
       )}
@@ -795,7 +824,7 @@ export function AccountFrame({
           contentClassName={
             layoutMode === 'connect'
               ? 'pt-6 pb-12'
-              : 'pt-5 pb-12 max-md:px-4'
+              : isHome ? 'ac-home-column' : 'pt-5 pb-12 max-md:px-4'
           }
         >
           {children}

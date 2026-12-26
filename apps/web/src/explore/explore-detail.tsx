@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import {
+  ArrowRight,
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
@@ -652,9 +653,10 @@ function WorldRelationships({
               className="border-b border-[var(--nimi-border-subtle)] pb-2.5 last:border-b-0 last:pb-0"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                  {edge.from ?? (zh ? '未公开的实体' : 'Unlisted entity')} →{' '}
-                  {edge.to ?? (zh ? '未公开的实体' : 'Unlisted entity')}
+                <strong className="inline-flex flex-wrap items-center gap-1.5 text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  <span>{edge.from ?? (zh ? '未公开的实体' : 'Unlisted entity')}</span>
+                  <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-[var(--nimi-text-muted)]" />
+                  <span>{edge.to ?? (zh ? '未公开的实体' : 'Unlisted entity')}</span>
                 </strong>
                 <small className="text-xs text-[var(--nimi-text-muted)]">{edge.type}</small>
               </div>

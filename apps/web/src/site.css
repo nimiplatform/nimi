@@ -151,6 +151,15 @@
   outline-offset: 2px;
 }
 
+.web-auth-footer-arrow {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.web-auth-footer-link:hover .web-auth-footer-arrow {
+  transform: translateX(-2px);
+}
+
 .web-auth-footer-dot {
   color: var(--nimi-text-muted);
   opacity: 0.5;
@@ -167,7 +176,9 @@
 @media (prefers-reduced-motion: reduce) {
   .web-account-session-action,
   .web-auth-brand,
-  .web-auth-footer-link { transition: none; }
+  .web-auth-footer-link,
+  .web-auth-footer-arrow { transition: none; }
+  .web-auth-footer-link:hover .web-auth-footer-arrow { transform: none; }
 }
 
 .web-account-status nav,

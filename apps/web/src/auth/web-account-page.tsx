@@ -1,4 +1,5 @@
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
@@ -333,7 +334,7 @@ export function WebAccountPage() {
         <footer className="web-auth-footer">
           <nav className="web-auth-footer-links" aria-label={isZh ? '官网导航' : 'Site navigation'}>
             <Link reloadDocument to={homeHref} className="web-auth-footer-link">
-              <span aria-hidden="true">←</span>
+              <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" className="web-auth-footer-arrow" />
               <span>{t('Account.backHome')}</span>
             </Link>
             <span aria-hidden="true" className="web-auth-footer-dot">·</span>

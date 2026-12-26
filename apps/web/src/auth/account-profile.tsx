@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Copy } from 'lucide-react';
+import { ArrowRight, Camera, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   AVATAR_MESH_PALETTES,
@@ -529,7 +529,7 @@ function UsernameEditor({
           <p className="ac-muted ac-handle-confirm-intro">{c('usernameConfirmIntro')}</p>
           <div className="ac-handle-diff" data-testid="web-handle-confirm-diff">
             <s>@{currentHandle}</s>
-            <span aria-hidden="true">→</span>
+            <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" className="ac-handle-diff-arrow" />
             <strong>@{candidate}</strong>
           </div>
           <div className="ac-actions">

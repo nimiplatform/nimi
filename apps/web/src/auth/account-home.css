@@ -1,0 +1,447 @@
+/* Home uses the account shell's scroll viewport, with one horizontal masthead. */
+.ac-home-frame {
+  --home-inset: clamp(16px, 3.2vw, 44px);
+  --home-gap: clamp(10px, 1.1vw, 16px);
+  --home-radius: var(--nimi-radius-md, 12px);
+}
+.ac-home-frame > header,
+.ac-home-frame .ac-home-column {
+  width: 100%;
+  max-width: var(--nimi-home-content-max-w-wide);
+  margin-inline: auto;
+  padding-inline: var(--home-inset);
+}
+.ac-home-frame > header {
+  position: relative;
+  gap: clamp(24px, 4vw, 60px);
+  height: 90px;
+  background: transparent;
+  border: 0;
+}
+.ac-home-frame > header > :last-child,
+.ac-home-frame .ac-topbar-actions {
+  flex: 1;
+  min-width: 0;
+}
+.ac-home-frame .ac-brand {
+  gap: 8px;
+  font-weight: 700;
+  line-height: 1;
+}
+.ac-home-frame .ac-brand img {
+  width: 36px;
+  height: 36px;
+}
+.ac-home-nav {
+  display: flex;
+  gap: clamp(18px, 3vw, 40px);
+  margin-right: auto;
+  font-size: 1.0625rem;
+  font-weight: 550;
+}
+.ac-home-nav a {
+  padding-block: 8px;
+  color: var(--ac-ink);
+  border-bottom: 3px solid transparent;
+}
+.ac-home-nav a[aria-current="page"] {
+  color: var(--ac-accent);
+  border-color: currentColor;
+}
+.ac-home-nav a:hover,
+.ac-home-search button:hover,
+.ac-home-frame .ac-topbar-pc-pill:hover {
+  color: var(--ac-accent);
+}
+.ac-home-search {
+  display: flex;
+  align-items: center;
+  width: clamp(155px, 18vw, 250px);
+  height: 36px;
+  padding-right: 12px;
+  border: 1px solid var(--ac-line-strong);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--nimi-surface-card) 55%, transparent);
+}
+.ac-home-search:focus-within {
+  background: var(--nimi-surface-card);
+  border-color: var(--ac-accent);
+}
+.ac-home-search button {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 36px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--ac-body);
+}
+.ac-home-search input {
+  min-width: 0;
+  flex: 1;
+  font-size: .875rem;
+  color: var(--ac-ink);
+  background: transparent;
+}
+.ac-home-search input::placeholder {
+  color: var(--ac-body);
+}
+.ac-home-frame .ac-identity-trigger,
+.ac-home-frame .ac-topbar-pc-pill {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+}
+.ac-home-frame .ac-topbar-pc-pill {
+  height: 36px;
+  font-size: .875rem;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.ac-home-pc-name {
+  overflow: hidden;
+  max-width: 112px;
+  text-overflow: ellipsis;
+}
+.ac-home-frame .ac-identity-trigger {
+  position: relative;
+  display: flex;
+}
+.ac-home-frame .ac-avatar--small {
+  width: 36px;
+  height: 36px;
+  font-size: .9375rem;
+}
+.ac-home-frame .ac-identity-trigger-name,
+.ac-home-frame .ac-identity-trigger-chevron {
+  display: none;
+}
+.ac-home-frame .ac-identity-popover {
+  max-height: calc(100dvh - 98px);
+  overflow-y: auto;
+}
+.ac-home-frame .ac-home-surface {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ac-home-frame .ac-home-column {
+  padding-block: clamp(24px, 3.6vw, 48px) 32px;
+}
+.ac-overview--bound {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(36px, 5.2vw, 68px);
+}
+.ac-overview--bound .ac-home-section {
+  gap: clamp(14px, 1.9vw, 24px);
+}
+.ac-overview--bound :is(h1, h2) {
+  font-size: clamp(1.3rem, 2.4vw, 1.75rem);
+  line-height: 1.28;
+  letter-spacing: -.025em;
+  font-weight: 700;
+}
+.ac-home-more,
+.ac-home-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ac-accent);
+  font-weight: 600;
+  font-size: clamp(.875rem, 1.6vw, 1.05rem);
+}
+.ac-home-more:hover,
+.ac-home-footer a:hover {
+  color: var(--ac-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Direct launches and the separate app information link. */
+.ac-launchers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: 24px;
+  padding-block: 6px 0;
+}
+.ac-launcher {
+  --icon-size: clamp(60px, 7.6vw, 88px);
+  position: relative;
+  min-width: 0;
+  text-align: center;
+}
+.ac-launcher-main {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  padding-inline: 4px;
+  gap: 10px;
+  color: var(--ac-ink);
+  font-size: clamp(.875rem, 1.55vw, 1rem);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border-radius: var(--home-radius);
+}
+.ac-home-app-icon {
+  width: var(--icon-size, 100%);
+  height: var(--icon-size, 100%);
+  object-fit: cover;
+  border-radius: 23%;
+  box-shadow: 0 4px 10px rgb(15 23 42 / 10%);
+}
+.ac-launcher-status {
+  color: var(--ac-body);
+  font-size: .8125rem;
+}
+.ac-launcher-info {
+  position: absolute;
+  top: -8px;
+  right: max(0px, calc(50% - var(--icon-size) / 2 - 22px));
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--ac-body);
+  border-radius: 50%;
+}
+.ac-launcher-info:hover,
+.ac-launcher-info:focus-visible {
+  color: var(--ac-accent);
+  background-color: var(--ac-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ac-launcher:not(:hover, :focus-within) .ac-launcher-info {
+    opacity: 0;
+  }
+}
+
+/* Editorial images are cropped within the gallery. Labels stay live and localizable. */
+.ac-stories {
+  display: flex;
+  gap: var(--home-gap);
+  height: clamp(228px, 29vw, 378px);
+}
+.ac-story,
+.ac-world-art,
+.ac-idea-art {
+  overflow: hidden;
+  border-radius: var(--home-radius);
+}
+.ac-story {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: var(--nimi-surface-sunken);
+}
+.ac-story--world {
+  flex: 2.2;
+}
+.ac-story-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 3px;
+  padding: 72px clamp(14px, 2vw, 24px) 16px;
+  color: #fff;
+  background: linear-gradient(transparent, rgb(9 17 34 / 78%));
+  text-shadow: 0 1px 4px rgb(0 0 0 / 36%);
+}
+.ac-story-caption strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(1.125rem, 2.25vw, 1.625rem);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ac-story-caption svg {
+  flex: none;
+}
+.ac-story-caption strong span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ac-story-caption > span,
+.ac-worlds strong,
+.ac-worlds a > span,
+.ac-idea-caption div span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ac-app-ideas,
+.ac-worlds {
+  display: grid;
+  gap: var(--home-gap);
+}
+.ac-app-ideas {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ac-idea-art {
+  width: 100%;
+  aspect-ratio: 960 / 564;
+  object-fit: cover;
+}
+.ac-idea-caption {
+  --icon-size: 42px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 6px 0;
+}
+.ac-idea-caption > svg {
+  color: var(--ac-accent);
+}
+.ac-idea-caption strong,
+.ac-worlds strong {
+  font-size: clamp(.9375rem, 1.65vw, 1.125rem);
+  line-height: 1.45;
+}
+.ac-idea-caption div span,
+.ac-worlds a > span {
+  font-size: .875rem;
+  color: var(--ac-body);
+}
+.ac-worlds {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ac-world-art {
+  width: 100%;
+  aspect-ratio: 1.28;
+  margin-bottom: 8px;
+}
+.ac-worlds a,
+.ac-app-idea {
+  color: var(--ac-ink);
+  border-radius: var(--home-radius);
+}
+.ac-overview--bound :is(.ac-worlds a, .ac-app-idea, .ac-launcher-main):is(:hover, :focus-visible) {
+  color: var(--ac-accent);
+}
+.ac-home-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ac-line-strong);
+  color: var(--ac-body);
+}
+.ac-home-footer span {
+  margin-right: auto;
+}
+.ac-home-footer a {
+  font-size: .875rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-launcher-main .ac-home-app-icon,
+  .ac-idea-art,
+  .ac-story img,
+  .ac-world-art img {
+    transition: transform var(--nimi-motion-fast) ease;
+  }
+  .ac-launcher-main:hover .ac-home-app-icon,
+  .ac-app-idea:hover .ac-idea-art {
+    transform: translateY(-3px);
+  }
+  .ac-story:hover img,
+  .ac-worlds a:hover img {
+    transform: scale(1.035);
+  }
+}
+
+@media (max-width: 1170px) {
+  .ac-home-frame .ac-friend-alert-pill {
+    display: none;
+  }
+  .ac-home-frame .ac-identity-trigger-dot {
+    display: block;
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+}
+@media (max-width: 980px) {
+  .ac-home-frame > header {
+    height: 110px;
+    padding-bottom: 44px;
+    gap: 12px;
+  }
+  .ac-home-frame .ac-topbar-actions {
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .ac-home-nav, .ac-home-search {
+    position: absolute;
+    bottom: 4px;
+  }
+  .ac-home-nav {
+    left: var(--home-inset);
+    font-size: .9375rem;
+    gap: clamp(12px, 4vw, 24px);
+  }
+  .ac-home-search {
+    right: var(--home-inset);
+    width: min(38vw, 230px);
+  }
+  .ac-home-frame .ac-identity-popover {
+    max-height: calc(100dvh - 78px);
+  }
+}
+@media (max-width: 760px) {
+  .ac-launchers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ac-idea-caption {
+    --icon-size: 32px;
+    gap: 8px;
+    padding-inline: 0;
+  }
+  .ac-worlds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 20px;
+  }
+}
+@media (max-width: 660px) {
+  .ac-home-frame .ac-brand { font-size: 1.0625rem; gap: 4px; }
+  .ac-home-pc-name { max-width: 12vw; }
+  .ac-home-frame .ac-topbar-pc-pill { gap: 4px; margin: 0; font-size: .8125rem; }
+  .ac-home-frame .ac-topbar-lang > div > button { padding-inline: 5px; }
+  .ac-home-frame .ac-avatar--small { width: 30px; height: 30px; }
+  .ac-home-frame .ac-brand img { width: 30px; height: 30px; }
+  .ac-stories {
+    display: grid;
+    height: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-story { aspect-ratio: 4/5; }
+  .ac-story--world { grid-column: 1 / -1; aspect-ratio: 1.7; }
+  .ac-skeleton-block.ac-stories { aspect-ratio: 1.7; }
+  .ac-story-caption { padding: 48px 12px 12px; font-size: .8125rem; }
+  .ac-app-ideas { grid-template-columns: 1fr; gap: 16px; }
+  .ac-app-idea {
+    display: grid;
+    grid-template-columns: 36% minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+  .ac-idea-caption { padding: 0; grid-template-columns: minmax(0, 1fr) auto; }
+  .ac-idea-caption .ac-home-app-icon { display: none; }
+  .ac-home-footer { column-gap: 14px; }
+}
+@media (max-width: 500px) {
+  .ac-home-frame .ac-brand span { display: none; }
+  .ac-home-pc-name { max-width: 18vw; }
+  .ac-launcher { --icon-size: 54px; }
+  .ac-launcher-info { top: -13px; right: -2px; background: var(--nimi-surface-card); }
+}
+@media (max-width: 370px) {
+  .ac-home-frame .ac-topbar-pc-pill > svg { display: none; }
+  .ac-home-pc-name { max-width: 14vw; }
+  .ac-home-nav { font-size: .8125rem; gap: 9px; }
+  .ac-home-search { width: 34vw; }
+  .ac-home-search button { width: 28px; }
+}

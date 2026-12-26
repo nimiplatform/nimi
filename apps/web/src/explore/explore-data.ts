@@ -35,9 +35,10 @@ export async function loadCatalog(
   q: string,
   cursor: string | null,
   signal: AbortSignal,
+  limit = 20,
 ): Promise<CatalogPage> {
   const query = {
-    limit: 20,
+    limit,
     ...(q ? { q } : {}),
     ...(cursor ? { cursor } : {}),
   };

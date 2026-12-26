@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "pnpm run typecheck",
     "test:dev": "node --test scripts/dev-server.test.mjs",
-    "test:interaction": "vitest run --environment jsdom --no-file-parallelism test/account-runtime-confirmation.test.tsx",
+    "test:interaction": "vitest run --environment jsdom --no-file-parallelism test/account-runtime-confirmation.test.tsx test/account-home-navigation.test.tsx",
     "test:hosting": "node --test scripts/cloudflare-hosting.test.mjs",
     "test:unit": "tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts",
     "test:prepared": "pnpm run test:interaction && pnpm run test:unit",

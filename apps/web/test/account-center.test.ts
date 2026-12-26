@@ -487,7 +487,7 @@ test('unbound account overview guides new desktop users with honest Beta disclos
   }
 });
 
-test('bound account overview surfaces primary host management, verified Web apps, and pending requests', () => {
+test('bound account overview keeps launches, app details, discovery and account links distinct', () => {
   const user = {
     id: 'u-1',
     displayName: 'Halliday',
@@ -510,6 +510,7 @@ test('bound account overview surfaces primary host management, verified Web apps
         },
         hostedWebApps: [
           {
+            appId: 'nimi.zhiyu',
             slug: 'zhiyu',
             displayName: '织羽',
             summary: { zh: '跨软件接续的伙伴应用', en: 'Companion app across screens' },
@@ -524,14 +525,49 @@ test('bound account overview surfaces primary host management, verified Web apps
     ),
   );
   assert.match(html, /data-overview-mode="bound"/);
-  assert.ok(html.includes('Halliday MacBook Pro'));
-  assert.ok(html.includes('href="/account/runtime"'));
+  assert.ok(!html.includes('Halliday MacBook Pro'), 'The top bar owns the PC status');
+  assert.ok(html.includes('href="/account/download?lang=zh"'));
+  assert.ok(html.includes('href="/account/profile?lang=zh"'));
   assert.ok(html.includes('href="https://zhiyu.nimi.xyz/?nimi_launch=1&amp;lang=zh"'));
   assert.ok(html.includes('href="/account/apps/zhiyu?lang=zh"'));
   assert.ok(html.includes('href="/account/explore?lang=zh"'));
-  assert.ok(html.includes('href="/account/friends?view=received"'));
-  assert.ok(html.includes('2 条好友申请待处理'));
+  assert.ok(!html.includes('href="/account/friends?view=received"'), 'Pending requests are in the global account menu');
   assert.ok(!html.includes('v0.4.0'), 'Launchpad app tiles omit semver clutter on the main face');
+});
+
+test('Home only links published matching app ideas, and routes both launch targets to details when paused', () => {
+  const app = {
+    appId: 'io.github.nimiplatform.chatbox',
+    slug: 'chatbox',
+    displayName: 'Chatbox',
+    summary: { zh: '文档对话', en: 'Chat over documents' },
+    iconUrl: null,
+    web: { url: 'https://chatbox.nimi.xyz/', version: '1.0.0', client_id: 'chatbox.web' },
+  };
+  function home(appId: string, paused: boolean) {
+    return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AccountOverviewView, {
+      user: { id: 'u-1' }, runtimeStatus: { kind: 'bound', binding: { bindingId: 'b-1', displayName: 'PC', validAfter: '' } },
+      platform: 'windows', locale: 'en', hostedWebApps: [{ ...app, appId }],
+      access: paused ? {
+        enabled: true, bindingId: 'b-1', connectionState: 3, connectedPeers: 1,
+        reasonCode: '', connections: [], wakePolicies: [],
+        sources: [{
+          clientId: app.web.client_id, appId, displayName: 'Chatbox', origin: 'https://chatbox.nimi.xyz',
+          sourceRevision: '1', officialManager: false, appAccess: [], capabilityContractRefs: [],
+          state: RemoteSourceAccessState.PAUSED, pendingRequestId: '', autoApproved: false,
+          remoteWakeAllowed: false, boundWakeLaunchSelector: new Uint8Array(),
+        }],
+      } : null,
+    })));
+  }
+  const live = home(app.appId, false);
+  assert.match(live, /Read a long document/);
+  assert.equal(live.match(/href="https:\/\/chatbox\.nimi\.xyz\/\?nimi_launch=1&amp;lang=en"/g)?.length, 2);
+  assert.doesNotMatch(home('another.publisher.chatbox', false), /Read a long document/);
+  const paused = home(app.appId, true);
+  assert.doesNotMatch(paused, /nimi_launch/);
+  assert.match(paused, /Paused/);
+  assert.equal(paused.match(/href="\/account\/apps\/chatbox\?lang=en"/g)?.length, 2);
 });
 
 test('hosted web app parser maps v2 taxonomy genres and tags while omitting unknown genres', () => {
@@ -598,7 +634,7 @@ test('hosted web app parser maps v2 taxonomy genres and tags while omitting unkn
   assert.equal(parsed[1]?.category, undefined);
 });
 
-test('bound overview hides past activation timestamps, surfaces future activation windows, and shows category filters when multiple categories exist', () => {
+test('bound overview preserves future activation notices and app descriptions without repeating the directory', () => {
   const user = {
     id: 'u-1',
     displayName: 'Halliday',
@@ -607,6 +643,7 @@ test('bound overview hides past activation timestamps, surfaces future activatio
   };
   const apps = [
     {
+      appId: 'nimi.open-notebook',
       slug: 'open-notebook',
       displayName: 'Open Notebook',
       summary: { zh: '个人研究工作区', en: 'Private research workspace' },
@@ -616,6 +653,7 @@ test('bound overview hides past activation timestamps, surfaces future activatio
       web: { url: 'https://open-notebook.nimi.xyz/', version: '1.15.1' },
     },
     {
+      appId: 'nimi.openmontage',
       slug: 'openmontage',
       displayName: 'OpenMontage',
       summary: { zh: '视频编排工坊', en: 'Video composition studio' },
@@ -701,17 +739,16 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'Home stays sidebar-free');
   assert.ok(portalHtml.includes('home-stage-scroll-viewport'), 'HomeStageContent marks its ScrollArea viewport');
   assert.ok(portalHtml.includes('data-stage-width="wide"'), 'Portal/Apps/Explore routes use wide 1400px canvas');
-  assert.ok(portalHtml.includes('data-testid="home-shell-desktop-rail"'), 'Desktop left icon rail is rendered inside HomeShellFrame');
-  assert.ok(portalHtml.includes('data-testid="nav-item:home"'));
-  assert.ok(portalHtml.includes('data-testid="nav-item:explore"'));
-  assert.ok(portalHtml.includes('data-testid="nav-item:apps"'));
-  assert.ok(portalHtml.includes('data-testid="nav-item:runtime"'));
-  assert.ok(portalHtml.includes('data-testid="nav-item:settings"'), 'Desktop-aligned Settings gear sits in rail footer');
-  assert.ok(!portalHtml.includes('data-testid="nav-item:download"'), 'Download icon no longer clutters primary left rail');
-  assert.ok(portalHtml.includes('data-testid="home-shell-pc-status"'), 'Global My PC status pill renders in top bar');
-  assert.ok(portalHtml.includes('data-testid="home-shell-mobile-tabs"'));
-  assert.ok(portalHtml.includes('data-testid="mobile-nav:explore"'));
-  assert.ok(portalHtml.includes('data-testid="mobile-nav:apps"'));
+  assert.ok(!portalHtml.includes('data-testid="home-shell-desktop-rail"'));
+  assert.ok(!portalHtml.includes('data-testid="home-shell-mobile-tabs"'));
+  assert.match(portalHtml, /aria-current="page"[^>]*href="\/account\?lang=(?:zh|en)"/);
+  for (const path of ['apps', 'explore', 'runtime']) {
+    assert.ok(portalHtml.includes(`href="/account/${path}?lang=`));
+  }
+  assert.ok(portalHtml.includes('role="search"'));
+  assert.ok(portalHtml.includes('name="q"'));
+  assert.equal(portalHtml.match(/home-shell-pc-status/g)?.length, 1);
+  assert.ok(portalHtml.includes('href="/account/friends?view=received"'));
   assert.ok(portalHtml.includes('ac-friend-alert-pill'));
   assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared LanguageToggle');
   assert.match(portalHtml, /aria-haspopup="menu"[^>]*aria-label="(?:语言|Language)"/);
@@ -765,6 +802,8 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
     ),
   );
   assert.match(hostHtml, /data-account-layout="host"/);
+  assert.ok(hostHtml.includes('data-testid="home-shell-desktop-rail"'));
+  assert.ok(hostHtml.includes('data-testid="home-shell-mobile-tabs"'));
   assert.ok(!hostHtml.includes('ac-settings-sidebar'));
 
   const downloadHtml = renderToStaticMarkup(

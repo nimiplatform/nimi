@@ -45,6 +45,7 @@ import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './accou
 import { onAccountForeground } from './account-foreground.js';
 import type { AccountRouteContext } from '../account-router.js';
 import './account-center.css';
+import './account-home.css';
 
 const AccountExplore = lazy(() =>
   import('../explore/account-explore.js').then((module) => ({
@@ -287,7 +288,7 @@ export function AccountManagementPage() {
     ) as AccountCopyKey;
     document.title = `${c(key)} · Nimi`;
     document
-      .querySelector<HTMLHeadingElement>('.ac-page-heading h1, .ac-hero-header h1, .ac-portal-greeting h1, .download-hero h1')
+      .querySelector<HTMLHeadingElement>('.ac-page-heading h1, .ac-overview--bound h1, .ac-hero-header h1, .ac-portal-greeting h1, .download-hero h1')
       ?.focus({ preventScroll: true });
   }, [location.pathname, i18n.language]);
   async function performSignOut(owner: string, verify: boolean) {

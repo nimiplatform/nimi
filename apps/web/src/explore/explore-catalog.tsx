@@ -19,7 +19,7 @@ import {
   type ExploreTab,
 } from './explore-data.js';
 
-function catalogCard(entry: CatalogEntry) {
+export function catalogCard(entry: CatalogEntry) {
   if (entry.type === 'world') {
     const { world } = entry;
     const { assets, external } = world.media;
@@ -49,11 +49,13 @@ export function ExploreImage({
   delivery,
   url,
   world = false,
+  sizes = 'auto, (max-width: 640px) 50vw, 24vw',
   className = '',
 }: {
   delivery?: RealmModel<'MediaDeliveryDto'> | null;
   url?: string | null;
   world?: boolean;
+  sizes?: string;
   className?: string;
 }) {
   const purposes = world
@@ -67,7 +69,7 @@ export function ExploreImage({
       delivery={delivery}
       externalUrl={url}
       purpose={purpose}
-      sizes="auto, (max-width: 640px) 50vw, 24vw"
+      sizes={sizes}
       maxPixelWidth={960}
       fallback={
         <span className="flex h-full w-full items-center justify-center bg-[var(--nimi-surface-sunken)] text-[var(--nimi-text-muted)]">

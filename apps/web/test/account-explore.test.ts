@@ -14,6 +14,7 @@ import {
   worldPath,
   type CharacterRef,
 } from '../src/explore/explore-data.js';
+import { HomeExploreView } from '../src/auth/account-home-explore.js';
 import { exploreCatalogPath } from '../src/explore/explore-catalog.js';
 import { resolveExploreScrollViewport } from '../src/explore/account-explore.js';
 import { CharacterAction } from '../src/explore/explore-detail.js';
@@ -26,6 +27,26 @@ const sampleRef: CharacterRef = {
   sourceHash: 'hash-123',
   worldEntityRef: { kind: 'worldEntity', worldId: 'world-emberware', entityId: 'ent-linxia' },
 };
+
+test('Home features one world once, keeps character and world detail links localized, and supports partial catalogs', () => {
+  const world = (id: string) => ({
+    to: worldPath(id), title: id, summary: 'Coastal town', eyebrow: 'Summer', delivery: null, url: null,
+  });
+  const character = { ...world('Linxia'), to: characterPath(sampleRef) };
+  function render(worlds: ReturnType<typeof world>[]) {
+    return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(HomeExploreView, {
+      worlds, characters: [character], locale: 'zh', loading: false,
+      problem: worlds.length ? null : 'Worlds unavailable', ideas: 'App activities',
+    })));
+  }
+  const html = render([world('a'), world('b')]);
+  assert.equal(html.match(/href="\/account\/explore\/worlds\/a\?lang=zh"/g)?.length, 1);
+  assert.match(html, /characters\/worldCharacter\/world-emberware\/char-linxia\?lang=zh/);
+  assert.match(html, /Linxia.*App activities.*更多世界.*worlds\/b\?lang=zh/);
+  const partial = render([]);
+  assert.match(partial, /Worlds unavailable.*Linxia.*App activities/);
+  assert.doesNotMatch(partial, /更多世界/);
+});
 
 function makeZhiyuProduct(overrides: Partial<StorefrontDetail> = {}): StorefrontDetail {
   return {

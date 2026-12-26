@@ -4296,6 +4296,10 @@
 .ac-handle-diff strong {
   color: var(--ac-accent);
 }
+.ac-handle-diff-arrow {
+  color: var(--ac-muted);
+  flex: none;
+}
 
 /* ========================================================================= */
 /* Responsive Breakpoints & Reduced Motion                                   */
@@ -5474,44 +5478,6 @@
   white-space: nowrap;
 }
 
-.ac-home-greeting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 4px;
-}
-
-.ac-home-greeting-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.ac-home-host-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--nimi-radius-md, 12px);
-  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
-  background: var(--nimi-surface-panel, #f6f9fc);
-  color: var(--nimi-text-primary, #0f172a);
-  font-size: 13px;
-  font-weight: 500;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.ac-home-host-chip:hover {
-  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
-}
-
-.ac-home-host-chip-name {
-  font-weight: 600;
-}
-
 .ac-home-section {
   display: flex;
   flex-direction: column;
@@ -5523,12 +5489,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.ac-home-section-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .ac-quick-apps-grid {
@@ -5627,61 +5587,6 @@
   background: var(--nimi-surface-panel, #f6f9fc);
   border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
   color: var(--nimi-text-primary, #0f172a);
-}
-
-.ac-portal-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.ac-portal-shortcut {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--nimi-radius-md, 12px);
-  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.1));
-  background: var(--nimi-surface-panel, #f6f9fc);
-  color: var(--nimi-text-secondary, #475569);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.ac-portal-shortcut:hover {
-  border-color: var(--nimi-border-strong, rgba(15, 23, 42, 0.2));
-  background: var(--nimi-surface-card, #ffffff);
-  color: var(--nimi-text-primary, #0f172a);
-}
-
-.ac-portal-shortcut-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  flex-shrink: 0;
-  background: var(--nimi-surface-card, #ffffff);
-  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.08));
-  color: var(--nimi-action-primary-bg, #1476d4);
-}
-
-.ac-portal-shortcut-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.ac-portal-shortcut-copy strong {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--nimi-text-primary, #0f172a);
-}
-
-.ac-portal-shortcut-copy p {
-  font-size: 12px;
-  color: var(--nimi-text-secondary, #475569);
-  margin-top: 2px;
 }
 
 .ac-onboarding-card {
