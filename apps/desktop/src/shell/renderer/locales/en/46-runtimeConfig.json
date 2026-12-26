@@ -3513,6 +3513,20 @@
     "choose": "Choose a partner to view or manage",
     "settings": "Partner settings",
     "manage": "Manage partner",
+    "remove": {
+      "action": "Remove partner",
+      "title": "Remove {{name}}?",
+      "warning": "This cannot be undone. The following data for this partner will be permanently deleted from your account on this device:",
+      "conversations": "All sessions, chat history, conversation summaries and memories",
+      "settings": "Local character profile, appearance, behavior and other partner settings",
+      "activity": "Scheduled tasks, life simulation data and partner activity recorded by Nimi",
+      "retained": "The original character, world, other partners and shared AI settings will stay intact. Adding this character again won’t restore the deleted data.",
+      "confirm": "Confirm removal",
+      "pending": "Removing…",
+      "failed": "Couldn’t confirm removal. Check your partner list and try again if this partner is still there.",
+      "memoryUnavailable": "The local memory service is unavailable. Your partner wasn’t removed. Try again when the service is available.",
+      "success": "Removed {{name}}"
+    },
     "chat": "Open in chat app",
     "source": "Source character: {{name}}",
     "sourceLoading": "Reading source profile…",
@@ -3591,7 +3605,6 @@
       "showAll": "View all partners",
       "back": "Back to partners"
     },
-    "characterProfile": "Character profile",
     "meetingReference": "First meeting · character setting",
     "status": {
       "life": "Life simulation",

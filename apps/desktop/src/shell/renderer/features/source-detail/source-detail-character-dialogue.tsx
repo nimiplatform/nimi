@@ -5,11 +5,12 @@ import { EntityAvatar } from '../../components/entity-avatar.js';
 import type { SourceDetailData } from './source-detail-model.js';
 import { CharacterProfileText } from './source-detail-character-content.js';
 
-export function CharacterDialogue({ source, includeGreeting = true, showTitle = false, separated = false }: {
+export function CharacterDialogue({ source, includeGreeting = true, showTitle = false, separated = false, fullText = false }: {
   source: SourceDetailData;
   includeGreeting?: boolean;
   showTitle?: boolean;
   separated?: boolean;
+  fullText?: boolean;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -61,22 +62,23 @@ export function CharacterDialogue({ source, includeGreeting = true, showTitle = 
     <div key={selected} id={`${id}-panel`} role={samples.length > 1 ? 'tabpanel' : undefined}
       aria-labelledby={samples.length > 1 ? `${id}-tab-${selected}` : undefined}
       className={`${showTitle || samples.length > 1 ? 'mt-4' : ''} grid min-w-0 gap-3.5`}>
-      <CharacterDialogueExchange source={source} user={sample.user} character={sample.character} />
+      <CharacterDialogueExchange source={source} user={sample.user} character={sample.character} fullText={fullText} />
     </div>
   </section>;
 }
 
-export function CharacterDialogueExchange({ source, user, character }: {
+export function CharacterDialogueExchange({ source, user, character, fullText = false }: {
   source: SourceDetailData;
   user?: string | null;
   character: string;
+  fullText?: boolean;
 }) {
   const { t } = useTranslation();
   return <>
       {user ? <div data-testid="world-character-dialogue-user" className="flex min-w-0 flex-col items-end gap-1">
         <span className="text-[0.6875rem] font-medium text-[var(--nimi-text-muted)]">{t('SourceDetail.worldCharacter.dialogueYou')}</span>
         <div className="char-dialogue-bubble-user max-w-[84%] rounded-[14px] rounded-tr-[4px] px-4 py-2.5">
-          <CharacterProfileText text={user} lines={4} textClassName="text-sm leading-[1.72] text-[var(--nimi-text-primary)]" />
+          <CharacterProfileText text={user} lines={fullText ? 0 : 4} textClassName="text-sm leading-[1.72] text-[var(--nimi-text-primary)]" />
         </div>
       </div> : null}
       <div data-testid="world-character-dialogue-character" className="flex min-w-0 items-start gap-2.5">
@@ -86,7 +88,7 @@ export function CharacterDialogueExchange({ source, user, character }: {
         <div className="min-w-0 flex-1">
           <p className="text-[0.6875rem] font-medium text-[var(--nimi-text-muted)]">{source.displayName}</p>
           <div className="char-dialogue-bubble-character mt-1 rounded-[14px] rounded-tl-[4px] px-4 py-3">
-            <CharacterProfileText testId="world-character-opening-line" text={character} lines={5} textClassName="text-[0.90625rem] leading-[1.76] text-[var(--nimi-text-primary)]" />
+            <CharacterProfileText testId="world-character-opening-line" text={character} lines={fullText ? 0 : 5} textClassName="text-[0.90625rem] leading-[1.76] text-[var(--nimi-text-primary)]" />
           </div>
         </div>
       </div>

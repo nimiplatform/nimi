@@ -9,8 +9,7 @@ import { captureAccountActionScope } from '../../app-shell/providers/account-act
 import { captureHomeNavigationScope } from '../../app-shell/providers/home-navigation.js';
 import { characterSourceMaterializationFailureMessage, characterSourceMaterializationMessage, characterSourceRefKey, resolveCharacterSourceState } from '../explore/character-source-materialization';
 import { CharacterSourceConfirmationPendingError, ensureCharacterSourceMaterialized } from '../relationship/character-source-launch-target.js';
-import { localAgentListQueryKey } from '../agents/local-agent-list-model';
-import { isSameCharacter, readPartnerDirectoryForSource } from '../agents/partner-directory-model.js';
+import { isSameCharacter, readPartnerDirectoryForSource, refreshPartnerInventory } from '../agents/partner-directory-model.js';
 import { readHomePartner } from '../agents/partner-navigation.js';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 
@@ -104,11 +103,7 @@ export function SourceDetailPanel({
     }
 
     const createdRef = await ensureCharacterSourceMaterialized(source, ownerUserId, i18n.t, bindings.sdk, isCurrent);
-    await queryClient.invalidateQueries({ queryKey: ['source-detail-partners', ownerUserId] });
-    await queryClient.invalidateQueries({ queryKey: ['home-partners', ownerUserId] });
-    await queryClient.invalidateQueries({ queryKey: ['source-detail-local-agents'], exact: false });
-    await queryClient.invalidateQueries({ queryKey: localAgentListQueryKey(ownerUserId), exact: true });
-    await queryClient.invalidateQueries({ queryKey: ['desktop-local-app-agent-references'], exact: false });
+    await refreshPartnerInventory(queryClient, ownerUserId);
     return createdRef;
   };
 

@@ -1,5 +1,7 @@
 import { decodeNimiRuntimeAgentSourceContextStatus, isRuntimeLocalAgentRef } from '@nimiplatform/sdk/runtime';
 import { AgentLifecycleStatus, type LocalAgentRecord } from '@nimiplatform/sdk/runtime/wire-types';
+import type { QueryClient } from '@tanstack/react-query';
+import { localAgentListQueryKey } from './local-agent-list-model.js';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 import type { CharacterSourceRefV3 } from '../realm-source/realm-source-identity.js';
 
@@ -35,6 +37,17 @@ export function projectPartnerRecord(record: LocalAgentRecord, accountId: string
 }
 
 export const partnerDirectoryQueryKey = (accountId: string, realm: string) => ['home-partners', accountId, realm] as const;
+
+export async function refreshPartnerInventory(client: QueryClient, accountId: string) {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: ['home-partners', accountId] }),
+    client.invalidateQueries({ queryKey: ['source-detail-partners', accountId] }),
+    client.invalidateQueries({ queryKey: localAgentListQueryKey(accountId), exact: true }),
+    client.invalidateQueries({ queryKey: ['home-rail-agent-references'] }),
+    client.invalidateQueries({ queryKey: ['desktop-local-app-agent-references'] }),
+    client.invalidateQueries({ queryKey: ['source-detail-local-agents'] }),
+  ]);
+}
 
 export async function readPartnerDirectoryPage(sdk: DesktopRendererSdkPort, accountId: string, pageToken = '') {
   const page = await sdk.withRuntimeProtectedScopes(['runtime.agent.read'], options => sdk.accountProduct().agents.listAgents({

@@ -1,5 +1,6 @@
 import { createNimiClientId } from '@nimiplatform/sdk';
 import type { TFunction } from 'i18next';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import {
   isRuntimeLocalAgentRef,
   normalizeNimiRuntimeAgentText,
@@ -87,7 +88,7 @@ export function characterSourceMaterializationRejectedMessage(t: TFunction): str
   return translate(
     t,
     'Explore.characterSourceMaterializationRejected',
-    'Runtime rejected this partner handoff. Refresh the character and try again.',
+    'Could not add this partner right now. Refresh the character page and try again.',
   );
 }
 
@@ -105,7 +106,12 @@ export function characterSourceMaterializationFailureMessage(
     || normalized.includes('capacity exceeded')) {
     return characterSourceMaterializationRejectedMessage(t);
   }
-  return message || characterSourceMaterializationMessage(t);
+  return toDesktopUserFacingError(
+    error,
+    characterSourceMaterializationMessage(t),
+    t,
+    { allowLocalizedErrorMessage: true },
+  ).message;
 }
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r006

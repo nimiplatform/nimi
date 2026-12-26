@@ -3513,6 +3513,20 @@
     "choose": "选择一位伙伴，查看资料或管理设置",
     "settings": "伙伴设置",
     "manage": "管理伙伴",
+    "remove": {
+      "action": "移除伙伴",
+      "title": "移除「{{name}}」？",
+      "warning": "将永久删除这位伙伴在这台设备上的以下数据，无法撤销。",
+      "conversations": "所有会话、聊天记录、对话摘要和记忆",
+      "settings": "本地角色资料、外观、行为等专属设置",
+      "activity": "定时任务、生活模拟数据和 Nimi 记录的伙伴活动",
+      "retained": "原始角色、所在世界、其他伙伴和共用的 AI 配置会保留。重新添加该角色也无法恢复以上数据。",
+      "confirm": "确认移除",
+      "pending": "正在移除…",
+      "failed": "暂时无法确认移除结果。请检查伙伴列表，若这位伙伴仍在，请重试。",
+      "memoryUnavailable": "本机记忆服务不可用，未能移除伙伴。请在服务恢复后重试。",
+      "success": "已移除「{{name}}」"
+    },
     "chat": "在聊天应用中交流",
     "source": "来源角色：{{name}}",
     "sourceLoading": "正在读取来源资料…",
@@ -3591,7 +3605,6 @@
       "showAll": "查看全部伙伴",
       "back": "返回伙伴总览"
     },
-    "characterProfile": "角色资料",
     "meetingReference": "初次相遇 · 设定参考",
     "status": {
       "life": "生活模拟",

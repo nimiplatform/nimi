@@ -177,10 +177,12 @@ async function withDomHarness(run: (ctx: {
 
 function makeBindings({
   getAgent,
+  terminateAgent,
   getWorldCharacter,
   getWorldEntity,
 }: {
   getAgent: () => Promise<{ agent: ReturnType<typeof partnerAgentRecord> }>;
+  terminateAgent?: (request: { agentId: string }) => Promise<{ ack?: { ok: boolean } }>;
   getWorldCharacter?: () => Promise<unknown>;
   getWorldEntity?: () => Promise<unknown>;
 }) {
@@ -188,7 +190,7 @@ function makeBindings({
     sdk: {
       appId: () => 'nimi.desktop',
       withRuntimeProtectedScopes: async (_scopes: unknown, call: (options: object) => unknown) => call({}),
-      accountProduct: () => ({ agents: { getAgent } }),
+      accountProduct: () => ({ agents: { getAgent, terminateAgent } }),
       resolveDesktopAgentReference: async () => ({
         reference: { agentHandle: 'agent_gan', displayName: '甘老杓', avatarUrl: 'https://cdn.example.test/gan.png' },
       }),
@@ -270,6 +272,7 @@ test('PartnerDetails uses partner skeleton while agent loads and isomorphic load
     assert.ok(document.querySelector('[data-testid="world-character-world-pill"]')?.textContent?.includes('鲤灯夜游：星河渡水上夜市'));
     assert.ok(document.querySelector('[data-testid="world-character-dossier-column"]'));
     assert.ok(document.body.textContent?.includes('正在读取来源资料'));
+    assert.doesNotMatch(document.body.textContent ?? '', /角色资料/);
 
     // 3. Once profile lands in cache, transition cleanly to CharacterSourceDetailPage.
     const profileData = await fullWorldCharacterProfile();
@@ -280,6 +283,7 @@ test('PartnerDetails uses partner skeleton while agent loads and isomorphic load
       );
     });
     await waitForDetail(document, '[data-testid="character-source-detail-page"]');
+    assert.doesNotMatch(document.body.textContent ?? '', /角色资料|正在读取来源资料/);
     assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
     assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
   });
@@ -352,6 +356,7 @@ test('PartnerDetails places manage partner and desktop avatar actions inside the
     const avatarItem = menuItems.find(item => item.textContent?.includes('设置桌面形象'));
     assert.ok(manageItem, 'overflow menu should contain 管理伙伴');
     assert.ok(avatarItem, 'overflow menu should contain 设置桌面形象');
+    assert.equal(menuItems.at(-1)?.textContent, '移除伙伴');
     assert.equal(manageItem.disabled, false);
     assert.equal(avatarItem.disabled, false);
 
@@ -369,5 +374,95 @@ test('PartnerDetails places manage partner and desktop avatar actions inside the
     assert.ok(manageItemAgain);
     await act(async () => { manageItemAgain.click(); });
     assert.equal(store.navigation.getSnapshot().current.destination.partner?.settingsSection, 'overview');
+  });
+});
+
+async function openRemoval(document: Document) {
+  const more = document.querySelector<HTMLButtonElement>('button[aria-label="更多伙伴操作"]')!;
+  await act(async () => { more.click(); });
+  const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].at(-1);
+  assert.equal(remove?.textContent, '移除伙伴');
+  await act(async () => { remove!.click(); });
+  await waitForDetail(document, '[role="dialog"][aria-modal="true"]');
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+  const button = (text: string) => [...dialog.querySelectorAll('button')].find(item => item.textContent === text)!;
+  return { dialog, cancel: button('取消'), confirm: button('确认移除') };
+}
+
+test('partner removal is explicit, cancellable and waits for the exact partner acknowledgement', async () => {
+  await withDomHarness(async ({ document, store, mount }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const inventory = ['home-partners', 'account-a', 'realm', '1'];
+    client.setQueryData(inventory, { pages: [], pageParams: [] });
+    const pending = deferred<{ ack: { ok: boolean } }>();
+    const calls: string[] = [];
+    await mount(client, makeBindings({
+      getAgent: async () => ({ agent: partnerAgentRecord(false) }),
+      terminateAgent: request => { calls.push(request.agentId); return pending.promise; },
+    }));
+    await waitForDetail(document, 'button[aria-label="更多伙伴操作"]');
+    const { dialog, cancel } = await openRemoval(document);
+    for (const text of ['甘老杓', '无法撤销', '这台设备', '聊天记录', '记忆', '专属设置', '定时任务', '原始角色', '其他伙伴']) {
+      assert.ok(dialog.textContent?.includes(text), text);
+    }
+    await act(async () => { cancel.click(); });
+    assert.equal(calls.length, 0);
+    assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, 'local-agent:gan');
+    const retry = await openRemoval(document);
+    await act(async () => { retry.confirm.click(); retry.confirm.click(); });
+    assert.deepEqual(calls, ['local-agent:gan']);
+    assert.equal(retry.cancel.disabled, true);
+    assert.equal(client.getQueryState(inventory)?.isInvalidated, false);
+    await act(async () => { pending.resolve({ ack: { ok: true } }); });
+    assert.equal(client.getQueryState(inventory)?.isInvalidated, true);
+    const destination = store.navigation.getSnapshot().current.destination;
+    assert.equal(destination.contactView, 'partners');
+    assert.equal(destination.partner, undefined);
+  });
+});
+
+test('failed and unacknowledged removals leave the selected partner in place and allow retry', async () => {
+  await withDomHarness(async ({ document, store, mount }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const inventory = ['home-partners', 'account-a', 'realm'];
+    let calls = 0;
+    await mount(client, makeBindings({
+      getAgent: async () => ({ agent: partnerAgentRecord(false) }),
+      terminateAgent: async () => {
+        if (++calls === 1) return {};
+        if (calls === 3) throw Object.assign(new Error(), { reasonCode: 'AI_LOCAL_SERVICE_UNAVAILABLE' });
+        throw new Error('transport disconnected');
+      },
+    }));
+    await waitForDetail(document, 'button[aria-label="更多伙伴操作"]');
+    const { dialog, confirm } = await openRemoval(document);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      client.setQueryData(inventory, { pages: [], pageParams: [] });
+      await act(async () => { confirm.click(); });
+      assert.equal(calls, attempt);
+      assert.equal(client.getQueryState(inventory)?.isInvalidated, true);
+      assert.match(dialog.textContent!, attempt === 3 ? /记忆服务不可用/ : /无法确认移除结果/);
+      assert.equal(confirm.disabled, false);
+      assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, 'local-agent:gan');
+    }
+  });
+});
+
+test('late removal acknowledgement does not redirect a later selection', async () => {
+  await withDomHarness(async ({ document, store, mount }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const pending = deferred<{ ack: { ok: boolean } }>();
+    await mount(client, makeBindings({
+      getAgent: async () => ({ agent: partnerAgentRecord(false) }),
+      terminateAgent: () => pending.promise,
+    }));
+    await waitForDetail(document, 'button[aria-label="更多伙伴操作"]');
+    const { confirm } = await openRemoval(document);
+    await act(async () => { confirm.click(); });
+    await act(async () => {
+      await store.navigation.push({ id: 'contacts', contactView: 'partners', partner: { localAgentRef: 'local-agent:other' } });
+      pending.resolve({ ack: { ok: true } });
+    });
+    assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, 'local-agent:other');
   });
 });

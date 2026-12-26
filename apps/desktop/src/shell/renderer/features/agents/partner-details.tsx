@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ActionMenu, Avatar, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { AgentCenter, type AgentCenterI18n } from '@nimiplatform/kit/features/agent-center';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
-import { ArrowLeft, BookOpen, Globe, MessageCircle, MoreHorizontal, Settings, List, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, BookOpen, Globe, MessageCircle, MoreHorizontal, Settings, List, Sparkles, Trash2, UserRound } from 'lucide-react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useDesktopAgentCenterSession } from './agent-center-session.js';
@@ -21,6 +21,7 @@ import { PartnerActivity } from './partner-activity.js';
 import { PartnerDisplay } from './partner-display.js';
 import { PartnerProfileLoading } from './partner-profile-loading.js';
 import { PartnerLifeSpacePresence } from './partner-life-space-presence.js';
+import { PartnerRemovalDialog } from './partner-removal-dialog.js';
 
 const P = 'runtimeConfig.partners';
 
@@ -54,6 +55,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   });
   const [actionError, setActionError] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [removalOpen, setRemovalOpen] = useState(false);
   const chat = usePartnerChat(accountId);
   const chatError = chat.failed === 'partner-chat' ? t('Chat.receiverUnavailable') : chat.failed ? t(`${P}.actionFailed`) : null;
   const setupStore = useRuntimeSetupTaskStore();
@@ -103,6 +105,13 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       icon: <Sparkles size={15} />,
       disabled: !active || Boolean(chat.openingRef),
       onSelect: () => { void chat.openChat(partner, 'partner-chat'); },
+    },
+    {
+      id: 'remove-partner',
+      label: t(`${P}.remove.action`),
+      icon: <Trash2 size={15} />,
+      tone: 'danger',
+      onSelect: () => setRemovalOpen(true),
     },
   ];
   const actions = <div className="flex flex-wrap items-center justify-end gap-2 max-[760px]:justify-start">
@@ -162,15 +171,21 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
     void profile.refetch();
   };
   return <div className="space-y-5" data-testid="partner-details">
+    {removalOpen ? <PartnerRemovalDialog
+      accountId={accountId}
+      scopeKey={scopeKey}
+      localAgentRef={localAgentRef}
+      name={partner.displayName || t(`${P}.unnamed`)}
+      onClose={() => setRemovalOpen(false)}
+    /> : null}
     {!settings && !showActivity && publicProfile ? <CharacterSourceDetailPage source={publicProfile}
       onOpenWorld={() => { void navigation.push({ id: 'world-detail', worldId: publicProfile.worldId }); }}
       onPrimaryAction={() => { void chat.openChat(partner); }}
       partner={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl,
         actions, status: renderStatusContent('stack'),
-        sourceNotice: <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-xs font-medium text-[var(--nimi-text-muted)]">{t(`${P}.characterProfile`)}</span>
-          {source.data?.updated ? <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.sourceUpdated`)}</p> : null}
-        </div>,
+        sourceNotice: source.data?.updated
+          ? <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.sourceUpdated`)}</p>
+          : null,
       }} /> : !settings && !showActivity && isLoadingPublicProfile ? <PartnerProfileLoading
       displayName={partner.displayName || t(`${P}.unnamed`)}
       avatarUrl={reference.data?.reference?.avatarUrl}
@@ -179,10 +194,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       onOpenWorld={loadingWorldId ? () => { void navigation.push({ id: 'world-detail', worldId: loadingWorldId }); } : undefined}
       actions={actions}
       status={renderStatusContent('stack')}
-      sourceNotice={<div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-[var(--nimi-text-muted)]">{t(`${P}.characterProfile`)}</span>
-        <span role="status" className="text-xs text-[var(--nimi-text-muted)]">{t(`${P}.sourceLoading`)}</span>
-      </div>}
+      sourceNotice={<p role="status" className="text-xs text-[var(--nimi-text-muted)]">{t(`${P}.sourceLoading`)}</p>}
     /> : showFallbackCard ? <header data-testid="partner-fallback-header" className="desktop-recessed-well p-5">
       {settings || showActivity ? (
         <div className="mb-3">

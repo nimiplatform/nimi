@@ -162,7 +162,7 @@ export const DOSSIER_SECTION_HEADING_CLASS = 'text-[14px] font-semibold tracking
 export const DOSSIER_FIELD_LABEL_CLASS = 'text-xs font-medium text-[var(--nimi-text-muted)]';
 export const DOSSIER_BODY_TEXT_CLASS = 'text-[0.8125rem] leading-[1.7] text-[var(--nimi-text-secondary)]';
 
-// Clamp only the reading preview; the complete authored text remains available.
+// A zero line limit shows the complete text without a preview toggle.
 export function CharacterProfileText({
   text,
   lines = 4,
@@ -190,7 +190,7 @@ export function CharacterProfileText({
     setExpanded(false);
     setCollapsible(false);
     const element = ref.current;
-    if (!element) return;
+    if (!element || lines <= 0) return;
     let cancelled = false;
     const measure = () => {
       if (cancelled) return;
@@ -466,7 +466,10 @@ export function CharacterGuidanceCard({ source }: { source: SourceDetailData }) 
   );
 }
 
-export function CharacterProfileSpecsCard({ source }: { source: SourceDetailData }) {
+export function CharacterProfileSpecsCard({ source, inlineAppearance = false }: {
+  source: SourceDetailData;
+  inlineAppearance?: boolean;
+}) {
   const { t } = useTranslation();
   const identitySpecs = characterIdentitySpecs(source);
   const appearanceDetails = characterAppearanceDetails(source);
@@ -503,24 +506,30 @@ export function CharacterProfileSpecsCard({ source }: { source: SourceDetailData
 
       {appearanceDetails.length ? (
         <div className={identitySpecs.length ? 'mt-4 border-t border-[color-mix(in_srgb,var(--nimi-border-subtle)_70%,transparent)] pt-3.5' : 'mt-3'}>
-          <CharacterAppearanceDisclosure source={source} />
+          <CharacterAppearance details={appearanceDetails} inline={inlineAppearance} />
         </div>
       ) : null}
     </section>
   );
 }
 
-export function CharacterAppearanceDisclosure({ source }: { source: SourceDetailData }) {
+function CharacterAppearance({ details, inline }: { details: string[]; inline: boolean }) {
   const { t } = useTranslation();
-  const details = characterAppearanceDetails(source);
-  if (!details.length) return null;
+  const title = t('SourceDetail.worldCharacter.appearanceVoiceTitle');
+  const content = <div className="mt-2 grid gap-2">
+    {details.map(text => <CharacterProfileText key={text} text={text} lines={inline ? 0 : 4} textClassName={DOSSIER_BODY_TEXT_CLASS} />)}
+  </div>;
+  if (inline) {
+    return <section>
+      <h3 className={DOSSIER_FIELD_LABEL_CLASS}>{title}</h3>
+      {content}
+    </section>;
+  }
   return <details data-testid="world-character-appearance-disclosure" className="group text-[var(--nimi-text-secondary)]">
     <summary className={`flex w-full cursor-pointer list-none items-center justify-between gap-2 rounded-md py-0.5 ${DOSSIER_FIELD_LABEL_CLASS} transition-colors hover:text-[var(--nimi-text-primary)] group-open:text-[var(--nimi-text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden`}>
-      <span>{t('SourceDetail.worldCharacter.appearanceVoiceTitle')}</span>
+      <span>{title}</span>
       <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--nimi-text-muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" />
     </summary>
-    <div className="mt-2 grid gap-2">
-      {details.map(text => <CharacterProfileText key={text} text={text} lines={4} textClassName={DOSSIER_BODY_TEXT_CLASS} />)}
-    </div>
+    {content}
   </details>;
 }

@@ -1,7 +1,7 @@
 import { MediaImage } from '@nimiplatform/kit/features/media';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Globe, Pause, Play, ScrollText } from 'lucide-react';
+import { ChevronRight, Globe, Pause, Play, ScrollText } from 'lucide-react';
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import { DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import type { SourceDetailData } from './source-detail-model.js';
@@ -516,30 +516,15 @@ export function CharacterSourceDetailPage(props: CharacterSourceDetailPageProps)
               >
                 {hasStageColumn ? (
                   <div data-testid="world-character-stage-column" className="grid min-w-0 content-start gap-10">
-                    {partner?.sourceNotice ? <div>{partner.sourceNotice}</div> : null}
+                    {partner?.sourceNotice}
                     <CharacterAboutSection source={source} />
                     {hasMeeting ? (
-                      partner ? (
-                        <details
-                          data-testid="world-character-partner-meeting-reference"
-                          className="group rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-6"
-                        >
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg text-sm font-semibold text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden">
-                            <span>{t('runtimeConfig.partners.meetingReference')}</span>
-                            <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-[var(--nimi-text-muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-                          </summary>
-                          <div className="mt-5 border-t border-[var(--nimi-border-subtle)] pt-5">
-                            <CharacterFirstMeeting source={source} />
-                          </div>
-                        </details>
-                      ) : (
-                        <div
-                          data-testid="world-character-interaction-stage"
-                          className="rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-6"
-                        >
-                          <CharacterFirstMeeting source={source} />
-                        </div>
-                      )
+                      <div
+                        data-testid={partner ? 'world-character-partner-meeting-reference' : 'world-character-interaction-stage'}
+                        className="rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-6"
+                      >
+                        <CharacterFirstMeeting source={source} asReference={Boolean(partner)} />
+                      </div>
                     ) : null}
                     <CharacterLifeEventsSection lifeEvents={lifeEvents} />
                   </div>
@@ -551,7 +536,7 @@ export function CharacterSourceDetailPage(props: CharacterSourceDetailPageProps)
                     className="grid min-w-0 content-start gap-6 rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-6 sm:p-7"
                   >
                     {partner?.status ? <div className="char-folio-section">{partner.status}</div> : null}
-                    <CharacterProfileSpecsCard source={source} />
+                    <CharacterProfileSpecsCard source={source} inlineAppearance={Boolean(partner)} />
                     <CharacterGuidanceCard source={source} />
                     <WorldCharacterRelationshipCluesSection source={source} />
                     <WorldCharacterBackgroundSections source={source} />

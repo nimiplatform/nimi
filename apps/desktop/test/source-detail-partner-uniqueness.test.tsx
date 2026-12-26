@@ -49,13 +49,14 @@ test('source detail offers the exact partner action without duplicate creation o
   assert.match(html, /data-primary-action="open_partner"/);
   assert.doesNotMatch(html, /Create another|创建另一位|character-choose-partner/);
 });
-test('partner presentation preserves Runtime identity, public profile, isomorphic dual columns and collapsed first-meeting reference', () => {
+test('partner details show meeting, appearance and voice inline alongside Runtime identity and public profile updates', () => {
   const withMeeting = toSourceDetailData({
     ...liBaiRaw,
     characterProfile: {
       ...liBaiRaw.characterProfile,
+      bodyDescription: '白衣佩剑。',
       interaction: {
-        tone: null,
+        tone: '声如洪钟。',
         cadence: null,
         scenario: '长安酒肆初逢。',
         greeting: '且饮一杯，再谈诗。',
@@ -71,7 +72,10 @@ test('partner presentation preserves Runtime identity, public profile, isomorphi
   assert.match(html, /Public profile updated/);
   assert.match(html, /data-testid="world-character-stage-column"/);
   assert.match(html, /data-testid="world-character-dossier-column"/);
-  assert.match(html, /data-testid="world-character-partner-meeting-reference"/);
-  assert.doesNotMatch(html, /<details[^>]*data-testid="world-character-partner-meeting-reference"[^>]*open/);
+  assert.match(html, /长安酒肆初逢。/);
+  assert.match(html, /且饮一杯，再谈诗。/);
+  assert.match(html, /白衣佩剑。/);
+  assert.match(html, /声如洪钟。/);
+  assert.doesNotMatch(html, /<details\b/);
   assert.doesNotMatch(html, /data-primary-action=/);
 });
