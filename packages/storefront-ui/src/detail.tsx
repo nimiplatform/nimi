@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ExternalLink, Images } from 'lucide-react';
-import { storefrontLanguage, storefrontText, type StorefrontDetail } from './core.js';
+import { storefrontImage, storefrontLanguage, storefrontText, type StorefrontCard, type StorefrontDetail } from './core.js';
 import {
   AppIcon,
   ExperienceGallery,
   OriginLabel,
+  StorefrontIntroduction,
   StorefrontOverview,
   StorefrontTags,
   storefrontGenre,
@@ -50,6 +51,32 @@ function ExternalHref({
   );
 }
 
+function DetailBack({ zh, onBack }: { zh: boolean; onBack: () => void }) {
+  return (
+    <button type="button" className="sf-back" onClick={onBack}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      {zh ? '返回应用' : 'Back to apps'}
+    </button>
+  );
+}
+
+function DetailIdentity({ product, language, summary }: {
+  product: StorefrontCard | StorefrontDetail;
+  language: string;
+  summary: string;
+}) {
+  return (
+    <div className="sf-detail-identity">
+      <AppIcon product={product} language={language} />
+      <div>
+        <h1>{appName(product, language)}</h1>
+        <OriginLabel product={product} language={language} />
+        {summary && <p>{summary}</p>}
+      </div>
+    </div>
+  );
+}
+
 export function StorefrontDetailView({
   product: p,
   language,
@@ -82,7 +109,6 @@ export function StorefrontDetailView({
   const zh = isChinese(language);
   const s = p.storefront;
   const defaultLocale = s?.default_locale ?? p.default_locale ?? 'en';
-  const name = appName(p, language);
   const [ownTab, setOwnTab] = useState<'overview' | 'specs'>('overview');
   const [galleryExpanded, setGalleryExpanded] = useState(!collapsibleGallery);
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -153,19 +179,9 @@ export function StorefrontDetailView({
       style={artworkStyle(p)}
       data-nimi-density="regular"
     >
-      <button type="button" className="sf-back" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {zh ? '返回应用' : 'Back to apps'}
-      </button>
+      <DetailBack zh={zh} onBack={onBack} />
       <header className="sf-detail-head">
-        <div className="sf-detail-identity">
-          <AppIcon product={p} language={language} />
-          <div>
-            <h1>{name}</h1>
-            <OriginLabel product={p} language={language} />
-            {summary && <p>{summary}</p>}
-          </div>
-        </div>
+        <DetailIdentity product={p} language={language} summary={summary} />
         {p.blocked ? (
           <p role="status">{zh ? '此应用已暂停分发。' : 'Distribution is suspended.'}</p>
         ) : actions && <div className="sf-actions">{actions}</div>}
@@ -220,19 +236,9 @@ export function StorefrontDetailView({
           ) : (
             <StorefrontOverview artwork={artwork}>{facts}</StorefrontOverview>
           )}
-          {!!highlights.some((h) => !h.showcase_id) && (
-            <div className="sf-highlights">
-              {highlights
-                .filter((h) => !h.showcase_id)
-                .map((h) => (
-                  <section key={h.id}>
-                    <h3>{h.title}</h3>
-                    <p>{h.description}</p>
-                  </section>
-                ))}
-            </div>
-          )}
-          {intro && <section className="sf-introduction">{readme(intro)}</section>}
+          <StorefrontIntroduction key={`intro-${p.app_id}`} language={language} highlights={highlights}>
+            {intro?.trim() ? readme(intro) : null}
+          </StorefrontIntroduction>
           {p.detail_status === 'pending' && (
             <p role="status" className="sf-status">
               {zh ? '此版本的详细资料正在同步。' : 'Version information is being synchronized.'}
@@ -372,26 +378,123 @@ function targetName(id: string, zh: boolean) {
   );
 }
 
+type DetailPreview = {
+  card?: StorefrontCard;
+  section: 'overview' | 'specs';
+  collapsedGallery: boolean;
+};
+
+function DetailSkeleton({ preview, language, onBack, status }: {
+  preview: DetailPreview;
+  language: string;
+  onBack: () => void;
+  status: string;
+}) {
+  const { card, section, collapsedGallery } = preview;
+  const zh = isChinese(language);
+  const art = card && storefrontImage(card.media.hero_banner ?? card.media.capsule_wide, language);
+  // Home disables all CSS animations for reduced motion. Keep the delay independent.
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const placeholder = { 'aria-hidden': true, 'data-sf-skeleton': visible ? 'visible' : 'waiting' };
+  const gallery = !collapsedGallery && (
+    <>
+      <div className="sf-placeholder sf-stage" />
+      <div className="sf-thumbs">
+        <span className="sf-placeholder sf-stage" />
+        <span className="sf-placeholder sf-stage" />
+        <span className="sf-placeholder sf-stage" />
+      </div>
+    </>
+  );
+  return (
+    <article className="sf sf-detail sf-detail-desktop" style={card && artworkStyle(card)} data-nimi-density="regular">
+      <DetailBack zh={zh} onBack={onBack} />
+      <span className="sr-only" role="status">{status}</span>
+      <div aria-busy="true">
+        <header className="sf-detail-head">
+          {card ? (
+            <DetailIdentity
+              product={card}
+              language={language}
+              summary={storefrontText(card.summaries, language, card.default_locale)}
+            />
+          ) : (
+            <div className="sf-detail-identity" {...placeholder}>
+              <span className="sf-placeholder sf-icon" />
+              <div className="sf-summary-copy" style={{ flex: 1 }}>
+                <span className="sf-placeholder" style={{ width: '42%', height: 26 }} />
+                <span className="sf-placeholder" style={{ width: '22%' }} />
+                <span className="sf-placeholder" style={{ width: '86%' }} />
+              </div>
+            </div>
+          )}
+          <div className="sf-actions" {...placeholder}>
+            <span className="sf-placeholder sf-action" style={{ width: 152 }} />
+            {card?.web && card.pc_targets.length > 0 && (
+              <span className="sf-placeholder sf-action" style={{ width: 204 }} />
+            )}
+          </div>
+        </header>
+        <div {...placeholder}>
+          <div className="sf-detail-nav">
+            <span className="sf-placeholder" style={{ width: 64, marginBlock: 14 }} />
+            <span className="sf-placeholder" style={{ width: 140 }} />
+          </div>
+          {section === 'specs' ? (
+            <div className="sf-specs">
+              <dl>
+                {Array.from({ length: 7 }, (_, i) => (
+                  <div key={i}>
+                    <dt className="sf-placeholder" style={{ width: '60%' }} />
+                    <dd className="sf-placeholder" />
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <StorefrontOverview
+              gallery={gallery}
+              artwork={<div className="sf-placeholder" style={{ aspectRatio: art ? art.width / art.height : '21 / 9' }} />}
+            >
+              <span className="sf-placeholder" style={{ width: '76%', height: 20 }} />
+              <span className="sf-placeholder" style={{ width: '58%' }} />
+              <span className="sf-placeholder" style={{ width: '84%' }} />
+              <span className="sf-placeholder" style={{ width: '65%' }} />
+            </StorefrontOverview>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export function StorefrontDetailPage({
   api,
   slug,
   language,
   onBack,
   render,
+  preview,
 }: {
   api: StorefrontDirectory;
   slug: string;
   language: string;
   onBack: () => void;
   render: (p: StorefrontDetail) => ReactNode;
+  preview?: DetailPreview;
 }) {
   const [data, setData] = useState<StorefrontDetail | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const keepCurrentDetail = Boolean(preview);
 
   useEffect(() => {
     const stop = new AbortController();
-    setData(null);
+    setData((previous) => keepCurrentDetail && previous?.slug === slug ? previous : null);
     setError('');
     api
       .detail(slug, stop.signal)
@@ -399,13 +502,19 @@ export function StorefrontDetailPage({
         if (!stop.signal.aborted) setData(p);
       })
       .catch((e) => {
-        if (!stop.signal.aborted) setError(e instanceof Error ? e.message : 'unavailable');
+        if (stop.signal.aborted) return;
+        setData(null);
+        setError(e instanceof Error && e.message ? e.message : 'unavailable');
       });
     return () => stop.abort();
-  }, [api, slug, attempt]);
+  }, [api, slug, attempt, keepCurrentDetail]);
 
   if (data?.slug === slug) return <>{render(data)}</>;
   const zh = isChinese(language);
+  const loading = zh ? '正在读取应用详情…' : 'Loading app details…';
+  if (!error && preview) {
+    return <DetailSkeleton preview={preview} language={language} onBack={onBack} status={loading} />;
+  }
   return (
     <section className="sf sf-status" aria-busy={!error}>
       <p role="status">
@@ -417,19 +526,14 @@ export function StorefrontDetailPage({
             : zh
               ? '暂时无法读取应用详情。'
               : 'App details are unavailable.'
-          : zh
-            ? '正在读取应用详情…'
-            : 'Loading app details…'}
+          : loading}
       </p>
       {error && (
         <button type="button" className="sf-action sf-secondary" onClick={() => setAttempt((n) => n + 1)}>
           {zh ? '重试' : 'Try again'}
         </button>
       )}
-      <button type="button" className="sf-back" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {zh ? '返回应用' : 'Back to apps'}
-      </button>
+      <DetailBack zh={zh} onBack={onBack} />
     </section>
   );
 }

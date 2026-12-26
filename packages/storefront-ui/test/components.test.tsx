@@ -140,7 +140,7 @@ function makeDetail(slug: string, overrides: Partial<StorefrontDetail> = {}): St
           introduction_markdown: 'Intro body',
           highlights: [
             { id: 'hl-1', title: 'Linked feature', description: 'Shown on slide 1', showcase_id: 'slide-1' },
-            { id: 'hl-2', title: 'General highlight', description: 'Always visible' },
+            { id: 'hl-2', title: 'General highlight', description: 'Available on every slide' },
           ],
         },
         zh: {
@@ -489,6 +489,61 @@ describe('ExperienceGallery and StoreImage', () => {
 });
 
 describe('StorefrontDetailView', () => {
+  it.each(['desktop', 'web'] as const)('keeps %s notes after the introduction, independent of the selected image', async (variant) => {
+    const product = makeDetail('alpha');
+    const view = (item: StorefrontDetail, language = 'en') => (
+      <StorefrontDetailView product={item} language={language} variant={variant} onBack={vi.fn()}
+        renderIntroduction={(markdown) => <p>{markdown}</p>} />
+    );
+    const container = await renderNode(view(product));
+    const intro = container.querySelector('.sf-introduction')!;
+    expect(intro.firstElementChild?.textContent).toBe('Intro body');
+    expect(container.querySelector('.sf-caption')?.textContent).toContain('Linked feature');
+    expect(container.querySelector('.sf-overview')?.textContent).not.toContain('General highlight');
+    const notes = intro.querySelector('details')!;
+    expect(notes.open).toBe(false);
+    notes.scrollIntoView = vi.fn();
+    const summary = notes.querySelector('summary')!;
+    expect(summary.textContent).toBe('Additional details');
+    await act(async () => summary.click());
+    expect(notes.open).toBe(true);
+    await vi.waitFor(() => expect(notes.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+    expect(notes.querySelector('dt')?.textContent).toBe('General highlight');
+    expect(notes.querySelector('dd')?.textContent).toBe('Available on every slide');
+    expect(notes.textContent).not.toContain('Linked feature');
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!.click());
+    expect(container.textContent).not.toContain('Linked feature');
+    expect(intro.querySelector('details')?.open).toBe(true);
+
+    await renderNode(view(makeDetail('beta')));
+    expect(container.querySelector('.sf-introduction details')?.hasAttribute('open')).toBe(false);
+    await renderNode(view(product, 'zh'));
+    expect(container.querySelector('.sf-introduction')?.textContent).toBe('中文介绍');
+    expect(container.querySelector('.sf-introduction details')).toBeNull();
+  });
+
+  it('shows standalone notes directly when there is no introduction and omits an empty section', async () => {
+    const product = makeDetail('alpha');
+    const copy = product.storefront!.locales.zh!;
+    copy.introduction_markdown = '   ';
+    copy.highlights = [
+      { id: 'first', title: '本地编辑', description: '可直接修改图形。' },
+      { id: 'second', title: '导出', description: '可保存为 SVG。' },
+    ];
+    const view = () => <StorefrontDetailView product={product} language="zh" onBack={vi.fn()} />;
+    const container = await renderNode(view());
+    expect(container.querySelector('.sf-introduction details')).toBeNull();
+    expect([...container.querySelectorAll('.sf-introduction dt')].map((term) => term.textContent))
+      .toEqual(['本地编辑', '导出']);
+    copy.introduction_markdown = '使用指南';
+    await renderNode(view());
+    expect(container.querySelector('.sf-introduction summary')?.textContent).toBe('补充说明');
+    copy.introduction_markdown = '';
+    copy.highlights = [];
+    await renderNode(view());
+    expect(container.querySelector('.sf-introduction')).toBeNull();
+  });
+
   it('omits Publisher row when publisher is null, labels capabilities/access, and routes external links via onOpenExternal', async () => {
     const product = makeDetail('alpha', {
       publisher: null,

@@ -448,6 +448,53 @@ export function StorefrontOverview({ gallery, artwork, children }: {
   );
 }
 
+type StorefrontHighlights = StorefrontPreview['locales'][string]['highlights'];
+
+export function StorefrontHighlightList({ items }: {
+  items: readonly { id?: string; title: string; description: string }[];
+}) {
+  if (!items.length) return null;
+  return (
+    <dl className="sf-highlight-list">
+      {items.map((item, index) => (
+        <div key={item.id ?? index}>
+          <dt>{item.title}</dt>
+          <dd>{item.description}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function StorefrontIntroduction({ language, highlights = [], children }: {
+  language: string;
+  highlights?: StorefrontHighlights;
+  children?: ReactNode;
+}) {
+  const notes = highlights.filter((item) => !item.showcase_id);
+  if (!children && !notes.length) return null;
+  const list = <StorefrontHighlightList items={notes} />;
+  return (
+    <section className="sf-introduction">
+      {children}
+      {children && notes.length > 0 ? (
+        <details
+          className="sf-intro-notes"
+          onToggle={({ currentTarget }) => {
+            if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
+          }}
+        >
+          <summary>
+            <ChevronRight size={16} aria-hidden="true" />
+            {isChinese(language) ? '补充说明' : 'Additional details'}
+          </summary>
+          {list}
+        </details>
+      ) : list}
+    </section>
+  );
+}
+
 export type GallerySelection = [number, React.Dispatch<React.SetStateAction<number>>];
 
 export function ExperienceGallery({
@@ -462,7 +509,7 @@ export function ExperienceGallery({
   posters: StorefrontPoster[];
   language: string;
   defaultLocale: string;
-  highlights?: { id: string; title: string; description: string; showcase_id?: string }[];
+  highlights?: StorefrontHighlights;
   selection?: GallerySelection;
   artwork?: ReactNode;
   children?: ReactNode;
@@ -647,14 +694,7 @@ export function ExperienceGallery({
           <small>{carrier}{p.is_fictional_sample && (zh ? ' · 虚构示例' : ' · Fictional example')}</small>
         </div>
         <p>{caption}</p>
-        {highlights
-          .filter((h) => h.showcase_id === p.id)
-          .map((h) => (
-            <div className="sf-linked-highlight" key={h.id}>
-              <h4>{h.title}</h4>
-              <p>{h.description}</p>
-            </div>
-          ))}
+        <StorefrontHighlightList items={highlights.filter((item) => item.showcase_id === p.id)} />
       </section>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sf sf-lightbox" onClose={() => setOpen(false)}>

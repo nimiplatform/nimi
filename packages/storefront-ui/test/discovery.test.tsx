@@ -1,7 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AppDiscovery, type DiscoveryApp, type AppDiscoveryProps } from '../src/index.js';
+import { AppDiscovery, AppDiscoveryFilters, type DiscoveryApp, type AppDiscoveryProps } from '../src/index.js';
 
 const host = document.createElement('div');
 let root: Root;
@@ -45,8 +45,7 @@ function app(name: string): DiscoveryApp {
 
 function mount(props: Partial<AppDiscoveryProps>) {
   act(() => root.render(<AppDiscovery language="en" apps={[]} features={[]} shelves={[]} filtered={false}
-    onClear={vi.fn()} platform={{ value: 'all', options: [{ value: 'all', label: 'All' }], onChange: vi.fn() }}
-    {...props} />));
+    onClear={vi.fn()} {...props} />));
 }
 
 function press(label: string) {
@@ -62,7 +61,10 @@ it('returns the original category value and an empty string for all categories',
   onTestFinished(() => { HTMLElement.prototype.scrollIntoView = scroll; });
   const onChange = vi.fn();
   const options = [{ value: '', label: 'All categories' }, { value: 'creative-studio', label: 'Creative studio' }];
-  const render = (value: string) => mount({ genre: { value, options, onChange }, filtered: Boolean(value) });
+  const render = (value: string) => act(() => root.render(
+    <AppDiscoveryFilters language="en" genre={{ value, options, onChange }}
+      platform={{ value: 'all', options: [{ value: 'all', label: 'All' }], onChange: vi.fn() }} />,
+  ));
   render('');
   const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="App category"]')!;
   async function choose(label: string) {
@@ -80,6 +82,37 @@ it('returns the original category value and an empty string for all categories',
   expect(trigger.textContent).toBe('Creative studio');
   await choose('All categories');
   expect(onChange).toHaveBeenLastCalledWith('');
+});
+
+it('uses the selected layout while loading without hiding real apps or announcing empty results', () => {
+  const props = { loadingLabel: 'Loading apps', empty: <p>Empty catalog</p> };
+  mount(props);
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading apps');
+  expect(host.textContent).not.toContain('Empty catalog');
+  expect(host.querySelector('.sf-discovery-grid [tabindex], .sf-discovery-grid button')).toBeNull();
+  press('List view');
+  mount({ ...props, filtered: true });
+  expect(host.querySelector('.sf-discovery-list .sf-placeholder')).toBeTruthy();
+  expect(host.textContent).not.toContain('No matching apps');
+  mount({ ...props, apps: [app('A')] });
+  expect(host.querySelector('.sf-discovery-list [data-app-id="A"]')).toBeTruthy();
+  expect(host.textContent).not.toContain('Loading apps');
+  mount({ empty: props.empty });
+  expect(host.textContent).toBe('Empty catalog');
+});
+
+it('switches the full catalog layout in place and keeps the selection while filtering', () => {
+  const apps = [app('A'), app('B')];
+  mount({ apps });
+  expect(host.querySelector('h3')?.textContent).toBe('All apps 2');
+  press('List view');
+  expect(host.querySelectorAll('.sf-discovery-list article')).toHaveLength(2);
+  expect(host.textContent).not.toContain('Back to explore');
+  mount({ apps: apps.slice(0, 1), filtered: true });
+  expect(host.querySelectorAll('.sf-discovery-list article')).toHaveLength(1);
+  press('Grid view');
+  mount({ apps });
+  expect(host.querySelectorAll('.sf-discovery-grid article')).toHaveLength(2);
 });
 
 it('keeps media selection separate from opening an app and only reports the visible feature', () => {

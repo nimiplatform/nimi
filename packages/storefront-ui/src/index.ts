@@ -2,9 +2,11 @@ export { StorefrontCatalog, StorefrontSpotlight, type StorefrontDirectory } from
 export { useStorefrontPreviews } from './card-preview.js';
 export {
   AppDiscovery,
+  AppDiscoveryFilters,
   useDiscoveryImages,
   useDiscoveryView,
   type AppDiscoveryProps,
+  type AppDiscoveryFiltersProps,
   type DiscoveryApp,
   type DiscoveryFeature,
   type DiscoveryFilter,
@@ -19,6 +21,8 @@ export {
   ExperienceGallery,
   OriginLabel,
   ProductLink,
+  StorefrontHighlightList,
+  StorefrontIntroduction,
   StorefrontOverview,
   StorefrontTags,
   StoreImage,

@@ -43,18 +43,23 @@ export interface DiscoveryFilter {
   onChange: (value: string) => void;
 }
 
+export interface AppDiscoveryFiltersProps {
+  language: string;
+  heading?: string;
+  platform: DiscoveryFilter;
+  genre?: DiscoveryFilter & Pick<SelectFieldProps, 'contentLayer'>;
+  search?: ReactNode;
+}
+
 export interface AppDiscoveryProps {
   language: string;
   apps: readonly DiscoveryApp[];
   features: readonly DiscoveryFeature[];
   shelves: readonly DiscoveryShelf[];
-  platform: DiscoveryFilter;
-  genre?: DiscoveryFilter & Pick<SelectFieldProps, 'contentLayer'>;
-  search?: ReactNode;
   filtered: boolean;
   onClear: () => void;
+  loadingLabel?: string;
   empty?: ReactNode;
-  heading?: string;
   allTitle?: string;
   resultTitle?: string;
   noResults?: string;
@@ -63,7 +68,7 @@ export interface AppDiscoveryProps {
   view?: DiscoveryView;
 }
 
-type Section = { mode: 'explore' | 'all'; shelfId: null } | { mode: 'shelf'; shelfId: string };
+type Section = { mode: 'explore'; shelfId: null } | { mode: 'shelf'; shelfId: string };
 
 /** Keep this in the parent when detail navigation unmounts the catalog. */
 export function useDiscoveryView() {
@@ -98,6 +103,23 @@ type CardContext = {
   language: string;
   defer: ReturnType<typeof useDiscoveryImages>;
 };
+
+function DiscoverySkeleton({ list }: { list: boolean }) {
+  return (
+    <div className={list ? 'sf-discovery-list' : 'sf-discovery-grid'} aria-hidden="true" data-sf-skeleton="visible">
+      {Array.from({ length: 12 }, (_, index) => (
+        <div key={index} className="sf-discovery-app">
+          <div className={list ? 'sf-placeholder sf-icon' : 'sf-placeholder sf-discovery-cover'} />
+          <div className="sf-discovery-copy">
+            <span className="sf-placeholder" style={{ width: '46%' }} />
+            {!list && <span className="sf-placeholder" style={{ width: '64%' }} />}
+            <span className="sf-placeholder" style={{ width: '82%' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function DiscoveryCard({ app, language, list, defer, group }: CardContext & {
   app: DiscoveryApp;
@@ -283,8 +305,32 @@ function Shelf({ shelf, language, defer, view, onBrowse }: CardContext & {
   );
 }
 
-export function AppDiscovery({ language, apps, features, shelves, genre, platform, search, filtered,
-  onClear, empty, heading, allTitle, resultTitle, noResults, className, onFeatureChange, view: suppliedView }: AppDiscoveryProps) {
+export function AppDiscoveryFilters({ language, heading, genre, platform, search }: AppDiscoveryFiltersProps) {
+  const zh = isChinese(language);
+  return (
+    <div className="sf sf-discovery" data-nimi-density="regular">
+      <div className="sf-discovery-row sf-discovery-filters">
+        <div className="sf-discovery-tools">
+          {heading && <h2>{heading}</h2>}
+          {search && <div className="sf-discovery-search">{search}</div>}
+          {genre && (
+            <div className="sf-discovery-genre">
+              <SelectField aria-label={zh ? '应用分类' : 'App category'} contentLayer={genre.contentLayer} className="min-h-8"
+                value={genre.value || ALL_GENRES}
+                options={genre.options.map(item => item.value ? item : { ...item, value: ALL_GENRES })}
+                onValueChange={value => genre.onChange(value === ALL_GENRES ? '' : value)} />
+            </div>
+          )}
+        </div>
+        <SegmentedControl size="sm" className="shadow-none" ariaLabel={zh ? '平台筛选' : 'Platforms'} items={[...platform.options]}
+          value={platform.value} onValueChange={platform.onChange} />
+      </div>
+    </div>
+  );
+}
+
+export function AppDiscovery({ language, apps, features, shelves, filtered, loadingLabel,
+  onClear, empty, allTitle, resultTitle, noResults, className, onFeatureChange, view: suppliedView }: AppDiscoveryProps) {
   const localView = useDiscoveryView();
   const view = suppliedView ?? localView;
   const defer = useDiscoveryImages();
@@ -298,6 +344,7 @@ export function AppDiscovery({ language, apps, features, shelves, genre, platfor
   useEffect(() => { onFeatureChange?.(activeId); }, [activeId, onFeatureChange]);
 
   const visible = shelf ? shelf.items : apps;
+  const loading = Boolean(loadingLabel) && !visible.length;
   const title = filtered ? resultTitle ?? (zh ? '匹配的应用' : 'Matching apps') : shelf ? shelf.title : all;
   function back() {
     if (filtered) onClear();
@@ -305,30 +352,8 @@ export function AppDiscovery({ language, apps, features, shelves, genre, platfor
   }
   return (
     <div className={'sf sf-discovery' + (className ? ' ' + className : '')} data-nimi-density="regular">
-      {explore && !apps.length && !features.length && !shelves.length && empty ? empty : (
+      {explore && !loading && !apps.length && !features.length && !shelves.length && empty ? empty : (
         <>
-          <div className="sf-discovery-row sf-discovery-filters">
-            <div className="sf-discovery-tools">
-              {heading && <h2>{heading}</h2>}
-              {search && <div className="sf-discovery-search">{search}</div>}
-              {genre && (
-                <div className="sf-discovery-genre">
-                  <SelectField aria-label={zh ? '应用分类' : 'App category'} contentLayer={genre.contentLayer} className="min-h-8"
-                    value={genre.value || ALL_GENRES}
-                    options={genre.options.map(item => item.value ? item : { ...item, value: ALL_GENRES })}
-                    onValueChange={value => genre.onChange(value === ALL_GENRES ? '' : value)} />
-                </div>
-              )}
-            </div>
-            <div className="sf-discovery-tools">
-              <SegmentedControl size="sm" className="shadow-none" ariaLabel={zh ? '平台筛选' : 'Platforms'} items={[...platform.options]}
-                value={platform.value} onValueChange={platform.onChange} />
-              {explore && (
-                <Button size="sm" tone="ghost" onClick={() => view.setSection({ mode: 'all', shelfId: null })}
-                  trailingIcon={<ChevronRight size={14} aria-hidden="true" />}>{all}</Button>
-              )}
-            </div>
-          </div>
           {feature && (
             <Spotlight feature={feature} language={language} position={featureIndex + 1} count={features.length}
               onStep={step => view.setFeatureId(features[(featureIndex + step + features.length) % features.length]!.app.id)} />
@@ -340,28 +365,29 @@ export function AppDiscovery({ language, apps, features, shelves, genre, platfor
                 onBrowse={() => view.setSection({ mode: 'shelf', shelfId: item.id })} />
             );
           })}
-          <section className="sf-discovery-results">
+          <section className="sf-discovery-results" aria-busy={loading || undefined}>
             <div className="sf-discovery-row">
-              <h3>{title} <span role="status">{visible.length}</span></h3>
-              {!explore && (
-                <div className="sf-discovery-tools">
+              <h3>{title}{!loading && <> <span role="status">{visible.length}</span></>}</h3>
+              <div className="sf-discovery-tools">
+                {!explore && (
                   <Button size="sm" tone="ghost" onClick={back}>
                     {filtered ? (zh ? '清除筛选' : 'Clear filters') : (zh ? '返回探索' : 'Back to explore')}
                   </Button>
-                  <IconButton size="sm" aria-label={view.list ? (zh ? '网格视图' : 'Grid view') : (zh ? '列表视图' : 'List view')}
-                    onClick={() => view.setList(!view.list)}
-                    icon={view.list ? <LayoutGrid size={16} aria-hidden="true" /> : <Rows3 size={16} aria-hidden="true" />} />
-                </div>
-              )}
+                )}
+                <IconButton size="sm" aria-label={view.list ? (zh ? '网格视图' : 'Grid view') : (zh ? '列表视图' : 'List view')}
+                  onClick={() => view.setList(!view.list)}
+                  icon={view.list ? <LayoutGrid size={16} aria-hidden="true" /> : <Rows3 size={16} aria-hidden="true" />} />
+              </div>
             </div>
-            {visible.length ? (
-              <div className={!explore && view.list ? 'sf-discovery-list' : 'sf-discovery-grid'}>
+            {loading ? <DiscoverySkeleton list={view.list} /> : visible.length ? (
+              <div className={view.list ? 'sf-discovery-list' : 'sf-discovery-grid'}>
                 {visible.map(app => (
-                  <DiscoveryCard key={app.id} app={app} group="catalog" language={language} list={!explore && view.list} defer={defer} />
+                  <DiscoveryCard key={app.id} app={app} group="catalog" language={language} list={view.list} defer={defer} />
                 ))}
               </div>
             ) : <p role="status" className="sf-status">{noResults ?? (zh ? '没有匹配的应用' : 'No matching apps')}</p>}
           </section>
+          {loading && <span role="status" className="sf-sr">{loadingLabel}</span>}
         </>
       )}
     </div>
