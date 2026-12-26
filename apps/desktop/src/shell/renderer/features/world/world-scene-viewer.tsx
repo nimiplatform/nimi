@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Expand, MapPin, X } from 'lucide-react';
-import { MediaImage } from '@nimiplatform/kit/features/media';
+import { MediaAvatar, MediaImage } from '@nimiplatform/kit/features/media';
 import { Button, DialogDescription, DialogTitle, IconButton, NimiText, OverlayShell, ScrollArea } from '@nimiplatform/kit/ui';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
-import { EntityAvatar } from '../../components/entity-avatar.js';
 import type { WorldCharacter, WorldPublicMediaAsset, WorldSceneItem } from './world-detail-types.js';
 
 function isInternalSlugTitle(value: string): boolean {
@@ -456,15 +455,15 @@ export function WorldSceneViewer({
                 const subtitle = [character.role?.trim(), character.faction?.trim()].filter(Boolean).join(' · ');
                 const body = (
                   <>
-                    <EntityAvatar
-                      imageUrl={character.avatarUrl}
-                      media={character.avatarMedia}
-                      name={character.name}
-                      kind="source"
-                      sizeClassName="h-9 w-9 shrink-0"
-                      radiusClassName="rounded-[10px]"
-                      innerRadiusClassName="rounded-[8px]"
-                      textClassName="text-sm"
+                    <MediaAvatar
+                      externalUrl={character.avatarUrl}
+                      delivery={character.avatarMedia}
+                      alt={character.name}
+                      pixelSize={36}
+                      shape="rounded"
+                      tone="accent"
+                      className="h-9 w-9 rounded-[10px] bg-transparent"
+                      fallbackClassName="text-sm text-[var(--nimi-text-secondary)]"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-[var(--nimi-text-primary)]">{character.name}</span>
@@ -572,23 +571,18 @@ export function WorldSceneViewer({
             <NimiText as="h3" role="label" className="text-[var(--nimi-text-secondary)]">
               {t('WorldDetail.discovery.sceneResources')}
             </NimiText>
-            <ul className="space-y-2">
+            <ol className="list-[decimal-leading-zero] divide-y divide-[var(--nimi-border-subtle)] rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] py-0.5 pr-3.5 pl-10 text-sm leading-6 text-[var(--nimi-text-primary)] marker:text-xs marker:font-semibold marker:text-[var(--nimi-text-muted)]">
               {resources.map(({ resource, displayTitle, summary }) => (
-                <li
-                  key={resource.id}
-                  className="rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-2.5"
-                >
-                  {displayTitle ? (
-                    <div className="text-sm font-medium text-[var(--nimi-text-primary)]">{displayTitle}</div>
-                  ) : null}
+                <li key={resource.id} className="space-y-0.5 py-2 pl-1 break-words">
+                  {displayTitle ? <h4 className="font-semibold">{displayTitle}</h4> : null}
                   {summary ? (
-                    <p className={`${displayTitle ? 'mt-1 ' : ''}whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--nimi-text-secondary)]`}>
+                    <p className="whitespace-pre-wrap text-pretty text-[var(--nimi-text-secondary)] first:text-[var(--nimi-text-primary)]">
                       {summary}
                     </p>
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </ol>
           </section>
         ) : null}
       </ScrollArea>

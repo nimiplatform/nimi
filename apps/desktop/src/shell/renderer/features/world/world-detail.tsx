@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '../../app-shell/providers/app-store';
 
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 import { WorldDetailPage } from './world-detail-template';
 import type { WorldCharacter } from './world-detail-types';
@@ -104,7 +105,7 @@ export function WorldDetail({ detail, onRetry, onBack, initialSubpage }: WorldDe
     try {
       followed.toggle(world.id);
     } catch (error) {
-      const message = error instanceof Error ? error.message : i18n.t('World.atlas.followed.error');
+      const message = toDesktopUserFacingError(error, i18n.t('World.atlas.followed.error'), i18n.t.bind(i18n)).message;
       setFeedback({ kind: 'error', message });
     }
   };
