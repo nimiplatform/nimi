@@ -143,6 +143,8 @@ export function ProfilePage() {
           const uploaded = await uploadNimiRealmResourceFile(bindings.sdk.realm(), {
             kind: 'image',
             file,
+            fileName: file.name,
+            deliveryAccess: 'PUBLIC',
             failureMessage: t('Profile.avatarUploadFailed'),
             options: { signal: scope.signal },
             cancelOnAbort: false,

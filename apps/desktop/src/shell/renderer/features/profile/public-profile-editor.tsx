@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 import {
   AVATAR_MESH_PALETTES,
   Button,
   ConfirmDialog,
   FieldShell,
+  IconButton,
   OverlayShell,
   SelectField,
   TextareaField,
   TextField,
+  Tooltip,
   cn,
   getAvatarMonogram,
   renderAvatarMeshPresetFile,
+  useNimiTheme,
   type AvatarMeshPaletteId,
   type RenderAvatarMeshPresetOptions,
 } from '@nimiplatform/kit/ui';
@@ -22,6 +25,8 @@ import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion.js';
 import { Card, FormFeedback, PageShell, Section, StatusBadge } from '../settings/settings-layout-components.js';
+import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 import { formatCountryName, ProfileCountryField } from '../relationship/profile-country-field.js';
 import {
   formatProfileLanguages,
@@ -73,24 +78,24 @@ function formatVisibilityLabel(
 
 function ProfilePreviewCard({
   previewProfile,
+  avatar,
   formattedHandle,
   locale,
   visibility,
   dirty,
-  copiedHandle,
+  copyButton,
   testId,
   onOpenFullProfile,
-  onCopyHandle,
 }: {
   previewProfile: HumanProfileData;
+  avatar: Pick<ComponentProps<typeof EntityAvatar>, 'imageUrl' | 'media' | 'meshPalette'>;
   formattedHandle: string;
   locale: string;
   visibility?: ProfileVisibilitySummary | null;
   dirty: boolean;
-  copiedHandle?: boolean;
+  copyButton?: ReactNode;
   testId: string;
   onOpenFullProfile?: () => void;
-  onCopyHandle?: () => void;
 }) {
   const { t } = useTranslation();
   const localizedCountry = formatCountryName(previewProfile.countryCode, locale);
@@ -110,8 +115,8 @@ function ProfilePreviewCard({
         <div className="px-4 pb-4">
           <div className="-mt-7 mb-2.5 flex items-end justify-between gap-2">
             <EntityAvatar
-              imageUrl={previewProfile.avatarUrl}
-              media={previewProfile.avatarMedia}
+              key={avatar.imageUrl}
+              {...avatar}
               name={previewProfile.displayName}
               seed={previewProfile.id || previewProfile.handle || previewProfile.displayName}
               kind="human"
@@ -161,7 +166,7 @@ function ProfilePreviewCard({
               ))}
             </ul>
           ) : null}
-          {onOpenFullProfile || (onCopyHandle && formattedHandle) ? (
+          {onOpenFullProfile || copyButton ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nimi-border-subtle)] pt-3">
               {onOpenFullProfile ? (
                 <button
@@ -172,15 +177,7 @@ function ProfilePreviewCard({
                   {t('Profile.viewFullProfile')}
                 </button>
               ) : <span />}
-              {onCopyHandle && formattedHandle ? (
-                <button
-                  type="button"
-                  onClick={onCopyHandle}
-                  className="rounded-sm text-xs text-[var(--nimi-text-secondary)] transition-[transform,color] duration-150 hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                >
-                  {copiedHandle ? t('Profile.usernameCopied') : t('Profile.copyUsername')}
-                </button>
-              ) : null}
+              {copyButton}
             </div>
           ) : null}
         </div>
@@ -207,6 +204,7 @@ export function PublicProfileEditor({
   const locale = i18n.getCurrentLocale();
   const navigation = useHomeNavigation();
   const reducedMotion = useDesktopReducedMotion();
+  const { scheme } = useNimiTheme();
 
   const [baseline, setBaseline] = useState(() => buildEditableProfileDraft(profile));
   const [draft, setDraft] = useState(baseline);
@@ -217,9 +215,15 @@ export function PublicProfileEditor({
   const [uploading, setUploading] = useState(false);
   const [openingWeb, setOpeningWeb] = useState(false);
   const [draggingAvatar, setDraggingAvatar] = useState(false);
-  const [selectedPresetId, setSelectedPresetId] = useState<AvatarMeshPaletteId | null>(null);
+  const [pendingPresetId, setPendingPresetId] = useState<AvatarMeshPaletteId | null>(null);
+  const [uploadedPreset, setUploadedPreset] = useState<{
+    paletteId: AvatarMeshPaletteId;
+    resourceId: string;
+    monogram: string;
+    scheme: 'light' | 'dark';
+  } | null>(null);
   const [copiedHandle, setCopiedHandle] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<InlineFeedbackState | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
   const fileInput = useRef<HTMLInputElement>(null);
@@ -231,9 +235,19 @@ export function PublicProfileEditor({
   const mounted = useRef(true);
   const latestOwnerProfile = useRef(profile);
 
-  const changedFields = useMemo(() => profileChangedFields(baseline, draft), [baseline, draft]);
+  const changedFields = useMemo(() => {
+    const fields = profileChangedFields(baseline, draft);
+    if (pendingPresetId && !fields.includes('avatar')) fields.unshift('avatar');
+    return fields;
+  }, [baseline, draft, pendingPresetId]);
   const dirty = changedFields.length > 0;
   const avatarDirty = changedFields.includes('avatar');
+  const monogram = getAvatarMonogram(draft.displayName.trim() || profile.displayName);
+  const draftPreset = uploadedPreset?.resourceId === draft.avatarResourceId ? uploadedPreset : null;
+  const selectedPresetId = pendingPresetId ?? draftPreset?.paletteId;
+  const matchingPresetId = draftPreset?.monogram === monogram && draftPreset.scheme === scheme
+    ? draftPreset.paletteId
+    : null;
   const fieldErrors = useMemo(() => profileDraftFieldErrors(draft), [draft]);
   const formattedHandle = formatHandle(profile.handle);
 
@@ -312,11 +326,29 @@ export function PublicProfileEditor({
       focusFirstInvalidField(errors);
       return false;
     }
-    const patch = profileDraftPatch(baseline, draft);
-    if (!Object.keys(patch).length) return true;
+    if (!dirty) return true;
     setSaving(true);
     setFeedback(null);
+    let failureMessage = t('Profile.updateError');
     try {
+      let submission = draft;
+      if (avatarDirty && selectedPresetId && selectedPresetId !== matchingPresetId) {
+        failureMessage = t('Profile.avatarUploadFailed');
+        const renderPreset = onRenderAvatarPreset ?? renderAvatarMeshPresetFile;
+        const file = await renderPreset({ name: draft.displayName.trim(), paletteId: selectedPresetId, scheme });
+        if (!mounted.current) return false;
+        const avatar = await onUploadAvatar(file);
+        if (!mounted.current || !avatar) return false;
+        if (!avatar.avatarResourceId) throw new Error(failureMessage);
+        // Keep the uploaded resource in the draft if the profile update needs a retry.
+        submission = { ...draft, ...avatar };
+        setDraft(submission);
+        setUploadedPreset({ paletteId: selectedPresetId, resourceId: avatar.avatarResourceId, monogram, scheme });
+        failureMessage = t('Profile.updateError');
+      }
+      setPendingPresetId(null);
+      const patch = profileDraftPatch(baseline, submission);
+      if (!Object.keys(patch).length) return true;
       const updated = await onSave(patch);
       if (!mounted.current || !updated) return false;
       latestOwnerProfile.current = updated;
@@ -330,7 +362,7 @@ export function PublicProfileEditor({
       return true;
     } catch (error) {
       if (mounted.current) {
-        setFeedback({ kind: 'error', message: error instanceof Error ? error.message : t('Profile.updateError') });
+        setFeedback(toDesktopErrorFeedback(error, failureMessage, t));
       }
       return false;
     } finally {
@@ -342,7 +374,7 @@ export function PublicProfileEditor({
     const next = buildEditableProfileDraft(latestOwnerProfile.current);
     setBaseline(next);
     setDraft(next);
-    setSelectedPresetId(null);
+    setPendingPresetId(null);
     setTouchedName(false);
     setSubmittedOnce(false);
     setPreview(false);
@@ -365,38 +397,12 @@ export function PublicProfileEditor({
       const avatar = await onUploadAvatar(file);
       if (mounted.current && avatar) {
         edit(avatar);
-        setSelectedPresetId(null);
+        setPendingPresetId(null);
         setFeedback({ kind: 'success', message: t('Profile.avatarUploadSuccess') });
       }
     } catch (error) {
       if (mounted.current) {
-        setFeedback({ kind: 'error', message: error instanceof Error ? error.message : t('Profile.avatarUploadFailed') });
-      }
-    } finally {
-      if (mounted.current) setUploading(false);
-    }
-  };
-
-  const applyAvatarPreset = async (paletteId: AvatarMeshPaletteId) => {
-    if (busy) return;
-    setUploading(true);
-    setFeedback(null);
-    try {
-      const renderPreset = onRenderAvatarPreset ?? renderAvatarMeshPresetFile;
-      const file = await renderPreset({
-        name: draft.displayName.trim() || profile.displayName,
-        paletteId,
-      });
-      if (!mounted.current) return;
-      const avatar = await onUploadAvatar(file);
-      if (mounted.current && avatar) {
-        edit(avatar);
-        setSelectedPresetId(paletteId);
-        setFeedback({ kind: 'success', message: t('Profile.avatarUploadSuccess') });
-      }
-    } catch (error) {
-      if (mounted.current) {
-        setFeedback({ kind: 'error', message: error instanceof Error ? error.message : t('Profile.avatarUploadFailed') });
+        setFeedback(toDesktopErrorFeedback(error, t('Profile.avatarUploadFailed'), t));
       }
     } finally {
       if (mounted.current) setUploading(false);
@@ -442,10 +448,7 @@ export function PublicProfileEditor({
       await onManageUsernameInWeb();
     } catch (error) {
       if (mounted.current) {
-        setFeedback({
-          kind: 'error',
-          message: error instanceof Error ? error.message : t('Profile.manageUsernameUnavailable'),
-        });
+        setFeedback(toDesktopErrorFeedback(error, t('Profile.manageUsernameUnavailable'), t));
       }
     } finally {
       if (mounted.current) setOpeningWeb(false);
@@ -478,6 +481,26 @@ export function PublicProfileEditor({
   }, [changedFields, locale, saving, t]);
 
   const previewProfile = previewProfileDraft(profile, draft);
+  // A local preset must replace both the previous photo and its responsive delivery.
+  const avatar = selectedPresetId && avatarDirty
+    ? { meshPalette: selectedPresetId }
+    : { imageUrl: draft.avatarUrl, media: draft.avatarMedia, meshPalette: selectedPresetId };
+  const copyLabel = copiedHandle ? t('Profile.usernameCopied') : t('Profile.copyUsername');
+  const copyButton = onCopyHandle && formattedHandle ? (
+    <Tooltip content={copyLabel} placement="top">
+      <IconButton
+        tone="ghost"
+        size="sm"
+        data-testid="profile-copy-username"
+        aria-label={copyLabel}
+        className="h-7 w-7 min-h-0 text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]"
+        icon={copiedHandle
+          ? <Check size={14} className="text-[var(--nimi-status-success)]" aria-hidden="true" />
+          : <Copy size={14} aria-hidden="true" />}
+        onClick={() => { void handleCopyUsername(); }}
+      />
+    </Tooltip>
+  ) : null;
   const busy = saving || uploading;
   const showNameError = (touchedName || submittedOnce) && fieldErrors.displayName;
   const nameErrorText = showNameError
@@ -571,7 +594,7 @@ export function PublicProfileEditor({
           const action = confirmAction;
           setConfirmAction(null);
           if (action === 'remove-photo') {
-            setSelectedPresetId(null);
+            setPendingPresetId(null);
             edit({ avatarUrl: null, avatarResourceId: null, avatarMedia: null });
           } else if (action === 'discard') {
             discard();
@@ -624,14 +647,14 @@ export function PublicProfileEditor({
         <div className="mx-auto w-full max-w-md">
           <ProfilePreviewCard
             previewProfile={previewProfile}
+            avatar={avatar}
             formattedHandle={formattedHandle}
             locale={locale}
             visibility={profileVisibility}
             dirty={dirty}
-            copiedHandle={copiedHandle}
+            copyButton={copyButton}
             testId="profile-draft-preview"
             onOpenFullProfile={onOpenFullProfile}
-            onCopyHandle={onCopyHandle ? () => { void handleCopyUsername(); } : undefined}
           />
         </div>
       ) : (
@@ -661,8 +684,8 @@ export function PublicProfileEditor({
                   )}
                 >
                   <EntityAvatar
-                    imageUrl={draft.avatarUrl}
-                    media={draft.avatarMedia}
+                    key={avatar.imageUrl}
+                    {...avatar}
                     name={draft.displayName.trim() || profile.displayName}
                     seed={profile.id || profile.handle || draft.displayName.trim() || profile.displayName}
                     kind="human"
@@ -694,7 +717,7 @@ export function PublicProfileEditor({
                     >
                       {uploading ? t('Profile.avatarUploading') : t('Profile.changePhoto')}
                     </Button>
-                    {draft.avatarUrl || draft.avatarResourceId ? (
+                    {pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? (
                       <Button
                         tone="ghost"
                         size="sm"
@@ -721,7 +744,6 @@ export function PublicProfileEditor({
                       defaultValue: locale.startsWith('zh') ? palette.labelZh : palette.labelEn,
                     });
                     const selected = selectedPresetId === palette.id;
-                    const monogram = getAvatarMonogram(draft.displayName.trim() || profile.displayName);
                     return (
                       <button
                         key={palette.id}
@@ -731,7 +753,10 @@ export function PublicProfileEditor({
                         aria-label={t('Profile.applyAvatarPreset', { color: colorLabel })}
                         aria-pressed={selected}
                         title={colorLabel}
-                        onClick={() => { void applyAvatarPreset(palette.id); }}
+                        onClick={() => {
+                          setPendingPresetId(palette.id === matchingPresetId ? null : palette.id);
+                          setFeedback(null);
+                        }}
                         className={cn(
                           'relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold transition-transform hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:pointer-events-none disabled:opacity-50',
                           selected && 'ring-2 ring-[var(--nimi-action-primary-bg)]',
@@ -765,16 +790,7 @@ export function PublicProfileEditor({
                     >
                       {formattedHandle}
                     </span>
-                    {onCopyHandle && formattedHandle ? (
-                      <Button
-                        tone="ghost"
-                        size="sm"
-                        leadingIcon={copiedHandle ? <Check size={13} /> : <Copy size={13} />}
-                        onClick={() => { void handleCopyUsername(); }}
-                      >
-                        {copiedHandle ? t('Profile.usernameCopied') : t('Profile.copyUsername')}
-                      </Button>
-                    ) : null}
+                    {copyButton}
                   </div>
                   <p className="text-xs text-[var(--nimi-text-muted)]">
                     {t('Profile.usernameWebHandoffHint')}
@@ -954,6 +970,7 @@ export function PublicProfileEditor({
             </div>
             <ProfilePreviewCard
               previewProfile={previewProfile}
+              avatar={avatar}
               formattedHandle={formattedHandle}
               locale={locale}
               visibility={profileVisibility}

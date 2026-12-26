@@ -39,6 +39,7 @@ test('public profile editor', async (t) => {
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   const { createRoot } = await import('react-dom/client');
+  const { NimiThemeProvider } = await import('@nimiplatform/kit/ui');
   const { initI18n, changeLocale, productionDesktopI18n } = await import('../src/shell/renderer/i18n/index.js');
   const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
@@ -62,8 +63,11 @@ test('public profile editor', async (t) => {
   const updates: JsonObject[] = [];
   let fail = true;
   const root = createRoot(dom.window.document.getElementById('root')!);
+  const render = (content: React.ReactNode) => root.render(<NimiThemeProvider scheme="dark">{content}</NimiThemeProvider>);
   const button = (text: string) => [...dom.window.document.querySelectorAll('button')]
     .find((element) => element.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  const buttonInDialog = (text: string) => [...dom.window.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find((element) => element.textContent?.trim() === text);
   const bio = () => dom.window.document.querySelector('textarea')!;
   const typeBio = async (value: string) => {
     await act(async () => {
@@ -76,7 +80,7 @@ test('public profile editor', async (t) => {
       const copied: string[] = [];
       let webHandoffCount = 0;
       await act(async () => {
-        root.render(
+        render(
           <AppStoreProvider store={store}>
             <DesktopI18nResourceProvider resource={productionDesktopI18n}>
               <DesktopMotionProvider>
@@ -104,8 +108,13 @@ test('public profile editor', async (t) => {
       assert.equal([...dom.window.document.querySelectorAll('input')].some((input) => input.value === '@alice'), false);
 
       // Copy handle & Web account handoff work cleanly without polluting draft
-      await act(async () => { button('Copy username')!.click(); });
+      const copyHandleButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="profile-copy-username"]')!;
+      assert.ok(copyHandleButton, 'copy username button must exist');
+      assert.equal(copyHandleButton.textContent?.trim(), '', 'copy username button must be icon-only without visible text');
+      assert.equal(copyHandleButton.getAttribute('aria-label'), 'Copy username');
+      await act(async () => { copyHandleButton.click(); });
       assert.deepEqual(copied, ['@alice']);
+      assert.equal(copyHandleButton.getAttribute('aria-label'), 'Username copied');
       await act(async () => { button('Change in Web account')!.click(); });
       assert.equal(webHandoffCount, 1);
 
@@ -121,6 +130,10 @@ test('public profile editor', async (t) => {
       assert.match(previewText, /Unsaved draft/);
       assert.match(previewText, /Paris, France/);
       assert.doesNotMatch(previewText, /、/);
+      const previewCopy = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="profile-draft-preview"] [data-testid="profile-copy-username"]')!;
+      assert.equal(previewCopy.textContent, '');
+      await act(async () => { previewCopy.click(); });
+      assert.deepEqual(copied, ['@alice', '@alice']);
       await act(async () => { button('Continue editing')!.click(); });
       assert.equal(bio().value, 'Unsaved draft');
 
@@ -163,31 +176,35 @@ test('public profile editor', async (t) => {
 
       await act(async () => { button('Discard changes')!.click(); });
       assert.match(dom.window.document.querySelector('[data-testid="profile-tags-field"]')!.textContent!, /worldbuilder/, 'discard requires confirmation before reverting');
-      const confirmDiscard = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-        .find((element) => element.textContent?.trim() === 'Discard changes');
+      const confirmDiscard = buttonInDialog('Discard changes');
       assert.ok(confirmDiscard);
       await act(async () => { confirmDiscard.click(); });
       assert.equal(bio().value, 'Unsaved draft', 'discard returns to the latest saved owner profile');
       assert.doesNotMatch(dom.window.document.querySelector('[data-testid="profile-tags-field"]')!.textContent!, /worldbuilder/);
     });
 
-    await t.test('default avatar renders Scheme A mesh fallback and preset swatches upload through the standard draft flow', async () => {
-      const renderedPresets: Array<{ name: string; paletteId: string }> = [];
+    await t.test('avatar colors preview locally and only the final choice uploads on explicit save', async () => {
+      const renderedPresets: Array<{ name: string; paletteId: string; scheme?: string }> = [];
       const uploadedFiles: File[] = [];
       const savedPatches: JsonObject[] = [];
+      const photo = 'button[aria-label="Change Photo"]';
+      const photoImage = () => dom.window.document.querySelector<HTMLImageElement>(`${photo} img`);
+      const mesh = (selector: string) => dom.window.document.querySelector(`${selector} [data-nimi-avatar-mesh]`)?.getAttribute('data-nimi-avatar-mesh');
+      const preset = (id: string) => dom.window.document.querySelector<HTMLButtonElement>(`[data-testid="profile-avatar-preset-${id}"]`)!;
       await act(async () => {
-        root.render(
+        render(
           <AppStoreProvider store={store}>
             <DesktopI18nResourceProvider resource={productionDesktopI18n}>
               <DesktopMotionProvider>
                 <PublicProfileEditor
                   profile={profile}
                   onRenderAvatarPreset={async (options) => {
-                    renderedPresets.push({ name: options.name, paletteId: options.paletteId });
+                    renderedPresets.push(options);
                     return new File(['png-bytes'], `nimi-avatar-${options.paletteId}.png`, { type: 'image/png' });
                   }}
                   onUploadAvatar={async (file) => {
                     uploadedFiles.push(file);
+                    if (file.name === 'nimi-avatar-rose.png') throw new Error('Upload unavailable');
                     return {
                       avatarUrl: `https://cdn.nimi.test/${file.name}`,
                       avatarResourceId: `res-${file.name}`,
@@ -196,10 +213,20 @@ test('public profile editor', async (t) => {
                   }}
                   onSave={async (patch) => {
                     savedPatches.push(patch);
+                    if (savedPatches.length === 1) throw new Error('Could not save profile');
+                    const resourceId = String(patch.avatarResourceId);
+                    const url = `https://cdn.nimi.test/${resourceId}`;
                     return {
                       ...profile,
-                      avatarUrl: patch.avatarResourceId ? `https://cdn.nimi.test/${String(patch.avatarResourceId)}` : null,
-                      avatarResourceId: typeof patch.avatarResourceId === 'string' ? patch.avatarResourceId : null,
+                      avatarUrl: url,
+                      avatarResourceId: resourceId,
+                      avatarMedia: {
+                        resourceId, contentVersion: 'a'.repeat(64), publicationGeneration: 1, policyVersion: 'v1',
+                        expiresAt: null, originalUrl: null, previewUrl: null, video: null,
+                        images: [{ purpose: 'avatar', families: [{
+                          mimeType: 'image/webp', sources: [{ url, width: 80, height: 80, mimeType: 'image/webp' }],
+                        }] }],
+                      },
                     };
                   }}
                 />
@@ -209,30 +236,72 @@ test('public profile editor', async (t) => {
         );
       });
 
-      const avatarFallback = dom.window.document.querySelector('[data-nimi-avatar-mesh]');
-      assert.ok(avatarFallback, 'default avatar fallback must emit Scheme A mesh attribute');
+      const originalColor = mesh(photo);
+      assert.ok(originalColor, 'default avatar fallback must emit Scheme A mesh attribute');
 
       const presetButtons = dom.window.document.querySelectorAll('[data-testid="profile-avatar-preset-picker"] button');
       assert.equal(presetButtons.length, 8, 'must expose all 8 curated Scheme A default presets');
 
-      const mintPreset = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="profile-avatar-preset-mint"]')!;
-      await act(async () => { mintPreset.click(); });
-      assert.deepEqual(renderedPresets, [{ name: 'Alice', paletteId: 'mint' }]);
+      await act(async () => { preset('rose').click(); });
+      assert.equal(mesh(photo), 'rose');
+      assert.equal(mesh('[data-testid="profile-live-preview"]'), 'rose');
+      await act(async () => { button('Discard changes')!.click(); });
+      await act(async () => { buttonInDialog('Discard changes')!.click(); });
+      assert.equal(mesh(photo), originalColor);
+      assert.equal(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'), null);
+
+      await act(async () => { preset('sage').click(); });
+      await act(async () => { preset('mint').click(); });
+      assert.equal(preset('sage').getAttribute('aria-pressed'), 'false');
+      assert.equal(preset('mint').getAttribute('aria-pressed'), 'true');
+      assert.equal(mesh(photo), 'mint');
+      assert.ok(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'));
+      await act(async () => { button('Preview')!.click(); });
+      assert.equal(mesh('[data-testid="profile-draft-preview"]'), 'mint');
+      await act(async () => { button('Continue editing')!.click(); });
+      assert.equal(mesh(photo), 'mint');
+      assert.equal(renderedPresets.length, 0);
+      assert.equal(uploadedFiles.length, 0);
+      assert.equal(savedPatches.length, 0);
+
+      await act(async () => { button('Save profile')!.click(); });
+      assert.deepEqual(renderedPresets, [{ name: 'Alice', paletteId: 'mint', scheme: 'dark' }]);
       assert.equal(uploadedFiles.length, 1);
       assert.equal(uploadedFiles[0]!.name, 'nimi-avatar-mint.png');
-      assert.equal(mintPreset.getAttribute('aria-pressed'), 'true');
+      assert.match(dom.window.document.body.textContent!, /Could not save profile/);
+      assert.equal(mesh(photo), 'mint');
+      assert.equal(preset('mint').getAttribute('aria-pressed'), 'true');
       assert.ok(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'));
 
       await act(async () => { button('Save profile')!.click(); });
-      assert.deepEqual(savedPatches, [{ avatarResourceId: 'res-nimi-avatar-mint.png' }]);
+      assert.equal(uploadedFiles.length, 1, 'retry should reuse the uploaded image');
+      const expectedPatch = { avatarResourceId: 'res-nimi-avatar-mint.png' };
+      assert.deepEqual(savedPatches, [expectedPatch, expectedPatch]);
+      assert.equal(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'), null);
+      assert.match(photoImage()!.src, /mint/);
+      await act(async () => { preset('mint').click(); });
+      assert.equal(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'), null);
+
+      await act(async () => { preset('rose').click(); });
+      assert.equal(photoImage(), null, 'the saved delivery must not cover the new color');
+      assert.equal(mesh(photo), 'rose');
+      await act(async () => { button('Save profile')!.click(); });
+      assert.equal(savedPatches.length, 2, 'failed upload must not submit the old photo');
+      assert.match(dom.window.document.body.textContent!, /Upload unavailable/);
+      assert.equal(mesh(photo), 'rose');
+      await act(async () => { button('Discard changes')!.click(); });
+      await act(async () => { buttonInDialog('Discard changes')!.click(); });
+      assert.match(photoImage()!.src, /mint/);
+      await act(async () => { photoImage()!.dispatchEvent(new dom.window.Event('error')); });
+      await act(async () => { photoImage()!.dispatchEvent(new dom.window.Event('error')); });
+      assert.equal(photoImage(), null);
+      assert.equal(mesh(photo), 'mint', 'unavailable media keeps the saved preset color');
 
       await act(async () => { button('Remove photo')!.click(); });
-      assert.equal(mintPreset.getAttribute('aria-pressed'), 'true', 'photo removal requires confirmation');
-      const confirmRemovePhoto = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
-        .find((element) => element.textContent?.trim() === 'Remove photo');
-      assert.ok(confirmRemovePhoto);
-      await act(async () => { confirmRemovePhoto.click(); });
-      assert.equal(mintPreset.getAttribute('aria-pressed'), 'false');
+      assert.equal(preset('mint').getAttribute('aria-pressed'), 'true', 'photo removal requires confirmation');
+      await act(async () => { buttonInDialog('Remove photo')!.click(); });
+      assert.equal(preset('mint').getAttribute('aria-pressed'), 'false');
+      assert.equal(mesh(photo), originalColor);
       assert.ok(dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'));
     });
 
@@ -289,7 +358,7 @@ test('public profile editor', async (t) => {
       };
       project('alice');
       await act(async () => {
-        root.render(
+        render(
           <AppStoreProvider store={store}>
             <DesktopI18nResourceProvider resource={productionDesktopI18n}>
               <DesktopMotionProvider>
@@ -359,7 +428,7 @@ test('public profile editor', async (t) => {
       };
       project('alice');
       await act(async () => {
-        root.render(
+        render(
           <AppStoreProvider store={store}>
             <DesktopI18nResourceProvider resource={productionDesktopI18n}>
               <DesktopMotionProvider>
@@ -386,6 +455,84 @@ test('public profile editor', async (t) => {
       assert.ok(reading);
       await act(async () => { project('bob'); release(new ArrayBuffer(file.size)); });
       assert.equal(prepareCalls, 0);
+      await act(async () => { root.render(null); });
+      queryClient.clear();
+    });
+
+    await t.test('profile avatar upload requests PUBLIC delivery so preview and saved avatars render without signed grant failures', async () => {
+      const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+      const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+      const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
+      const { currentUserProfileQueryKey } = await import('../src/shell/renderer/features/profile/current-user-profile.js');
+      const { ProfilePage } = await import('../src/shell/renderer/features/settings/settings-account-panel.js');
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+      store.setState({
+        bootstrapReady: true,
+        runtimeDefaults: { realm: { realmBaseUrl: 'https://realm.test' } } as never,
+      });
+      store.getState().applyRuntimeAccountProjection({
+        status: 'authenticated',
+        user: { id: 'alice', realmEnvironmentId: 'realm' },
+        sequence: '1',
+        reasonCode: 0,
+        accountReasonCode: 0,
+        authorizationRevision: 'alice',
+      });
+      queryClient.setQueryData(
+        currentUserProfileQueryKey('https://realm.test', 'realm', 'alice', 'alice'),
+        { id: 'alice', handle: 'alice', displayName: 'Alice' },
+      );
+      const preparedBodies: Array<Record<string, unknown>> = [];
+      const bindings = {
+        sdk: {
+          realm: () => ({
+            account: { getMySettings: async () => ({ profileVisibility: 'PUBLIC' }) },
+            resources: {
+              createImageDirectUpload: async (req: { body: Record<string, unknown> }) => {
+                preparedBodies.push(req.body);
+                throw new Error('stop_after_prepare');
+              },
+            },
+          }),
+        },
+      };
+      const socialResource = {
+        loadCurrentUser: async () => ({ id: 'alice', handle: 'alice', displayName: 'Alice' }),
+        updateUserProfile: async () => { throw new Error('not called'); },
+      };
+      await act(async () => {
+        render(
+          <AppStoreProvider store={store}>
+            <DesktopI18nResourceProvider resource={productionDesktopI18n}>
+              <DesktopMotionProvider>
+                <DesktopRendererBindingProvider bindings={bindings as never}>
+                  <QueryClientProvider client={queryClient}>
+                    <RealmSocialDataProvider resource={socialResource as never}>
+                      <ProfilePage />
+                    </RealmSocialDataProvider>
+                  </QueryClientProvider>
+                </DesktopRendererBindingProvider>
+              </DesktopMotionProvider>
+            </DesktopI18nResourceProvider>
+          </AppStoreProvider>,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const file = new File(['png-bytes'], 'nimi-avatar-rose.png', { type: 'image/png' });
+      const input = dom.window.document.querySelector<HTMLInputElement>('input[type=file]')!;
+      assert.ok(input, 'file input must be mounted on ProfilePage');
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      await act(async () => {
+        input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      });
+      assert.equal(preparedBodies.length, 1);
+      assert.equal(preparedBodies[0]!.deliveryAccess, 'PUBLIC');
+      assert.equal(preparedBodies[0]!.label, 'nimi-avatar-rose.png');
+      await act(async () => {
+        root.render(null);
+        store.setState({ bootstrapReady: false, runtimeDefaults: null });
+      });
       queryClient.clear();
     });
   } finally {
